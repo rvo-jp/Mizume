@@ -1,0 +1,342 @@
+{
+  "libpng": "1.6.49",
+  "plan": "24c0fec77609c69bad5ff9feaf53d44bb2706763",
+  "conventional_controls": {
+    "cpp": {
+      "seconds": 1.0291469170479104,
+      "candidates": {
+        "broken_ties": {
+          "exhaustive_checks": 16777216,
+          "failures": 43180
+        },
+        "approved_ties": {
+          "exhaustive_checks": 16777216,
+          "failures": 0,
+          "libpng_checks": 4096
+        }
+      }
+    },
+    "rust": {
+      "seconds": 1.4494529169751331,
+      "candidates": {
+        "broken_ties": {
+          "exhaustive_checks": 16777216,
+          "failures": 43180
+        },
+        "approved_ties": {
+          "exhaustive_checks": 16777216,
+          "failures": 0,
+          "libpng_checks": 4096
+        }
+      }
+    }
+  },
+  "binary_sha256": [
+    "4e85002f7f6ebb6904087380e6a147426fb11b37369f7901e1e50f791511f124",
+    "8dfbc4f56719cdef2d8b4b2d19f98c23d08f9af4489533baf85b2b921334c13a"
+  ],
+  "requirement": 197,
+  "repetitions": 5,
+  "trials": [
+    [
+      {
+        "preflight_calls": 2,
+        "preflight_ms": 3020.708209,
+        "preflight_request_bytes": 576,
+        "preflight_reply_bytes": 1118,
+        "confirm_ms": 10.711292,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 2,
+        "preflight_ms": 2925.143625,
+        "preflight_request_bytes": 576,
+        "preflight_reply_bytes": 1118,
+        "confirm_ms": 11.436667,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 2,
+        "preflight_ms": 2860.4397080000003,
+        "preflight_request_bytes": 576,
+        "preflight_reply_bytes": 1118,
+        "confirm_ms": 10.658083,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 2,
+        "preflight_ms": 3062.500667,
+        "preflight_request_bytes": 576,
+        "preflight_reply_bytes": 1118,
+        "confirm_ms": 9.0035,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 2,
+        "preflight_ms": 2820.2250000000004,
+        "preflight_request_bytes": 576,
+        "preflight_reply_bytes": 1118,
+        "confirm_ms": 7.90625,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      }
+    ],
+    [
+      {
+        "preflight_calls": 1,
+        "preflight_ms": 2816.589792,
+        "preflight_request_bytes": 560,
+        "preflight_reply_bytes": 1234,
+        "confirm_ms": 12.016166,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 1,
+        "preflight_ms": 2847.407375,
+        "preflight_request_bytes": 560,
+        "preflight_reply_bytes": 1234,
+        "confirm_ms": 11.493833,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 1,
+        "preflight_ms": 2791.450334,
+        "preflight_request_bytes": 560,
+        "preflight_reply_bytes": 1234,
+        "confirm_ms": 9.016,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 1,
+        "preflight_ms": 2872.818167,
+        "preflight_request_bytes": 560,
+        "preflight_reply_bytes": 1234,
+        "confirm_ms": 12.491208,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      },
+      {
+        "preflight_calls": 1,
+        "preflight_ms": 2849.868542,
+        "preflight_request_bytes": 560,
+        "preflight_reply_bytes": 1234,
+        "confirm_ms": 13.394583,
+        "candidate_status": [
+          "rejected",
+          "verified"
+        ],
+        "condition": {
+          "base_commit": "a0b6a34a57c39b47e3c9ac6423d33ec68de38108",
+          "base_predicate": 110,
+          "function": 193,
+          "inputs": [
+            -1207959393,
+            579862783,
+            92274911
+          ],
+          "requirement": 197,
+          "result": 223,
+          "status": "violated"
+        },
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "snapshot_sha256": "0174066f73a069f1b4648b6d970daa07bbbb94327d0881e56c1124ae25b7a21e",
+        "libpng_checks": 4096,
+        "exhaustive_checks": 16777216
+      }
+    ]
+  ],
+  "medians": [
+    {
+      "preflight_calls": 2,
+      "preflight_ms": 2925.143625,
+      "preflight_request_bytes": 576,
+      "preflight_reply_bytes": 1118,
+      "confirm_ms": 10.658083
+    },
+    {
+      "preflight_calls": 1,
+      "preflight_ms": 2847.407375,
+      "preflight_request_bytes": 560,
+      "preflight_reply_bytes": 1234,
+      "confirm_ms": 12.016166
+    }
+  ]
+}
