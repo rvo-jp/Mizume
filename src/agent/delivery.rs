@@ -1,6 +1,6 @@
 //! Prepare release requests and publish their verified results.
 use super::{
-    Apply, DraftMode, ResponseDetail, RetainedPreflight, apply_checked, guard_snapshot,
+    Apply, DraftMode, MAX_EDITS, ResponseDetail, RetainedPreflight, apply_checked, guard_snapshot,
     merge_commit_receipt, output_path,
     preflight::preflight_requires_session,
     release_selection::{ReleaseSelection, select_release},
@@ -9,13 +9,15 @@ use super::{
 use crate::{
     call_policy::CallPolicy,
     digest::is_sha256,
+    history::COMMIT_ID_PATTERN,
     identity::{AllocationMode, Tag},
     kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
-    model::Id,
+    model::{BYTE_LIMIT, Id},
     native,
     protocol::Request,
     refactor::PublicMigration,
     review::{
+        plan::MAX_REQUIREMENT_REVISIONS,
         proofs,
         release_policy::{self, PolicyFile, Preflight, retention_unavailable},
     },
@@ -24,44 +26,69 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Deliver {
+pub(super) struct Deliver {
     revision: u32,
     #[serde(default)]
+    #[schemars(
+        description = "With dry_run, keep one verified candidate and artifact in this MCP connection, including the winner of a host-approved selection."
+    )]
     retain_preflight: bool,
+    #[schemars(default, schema_with = "request_shape::snapshot_fingerprint")]
     snapshot_sha256: Option<String>,
     call_policy: Option<CallPolicy>,
     public_migration: Option<PublicMigration>,
+    #[schemars(with = "Vec<Value>", length(max = MAX_EDITS))]
     edits: Vec<Request>,
+    #[schemars(schema_with = "request_shape::schema_for_output_name")]
     output: String,
     #[serde(default)]
     dry_run: bool,
+    #[schemars(default, schema_with = "request_shape::sha256_schema")]
     expected_preflight_sha256: Option<String>,
+    #[schemars(default, with = "String", length(max = Tag::ENCODED_LEN), regex(pattern = r"^[A-Za-z0-9_-]{21}[AQgw]$"))]
     preflight_allocation_nonce: Option<Tag>,
+    #[schemars(default, with = "ReleaseSelection")]
     selection: Option<ReleaseSelection>,
+    #[schemars(regex(pattern = COMMIT_ID_PATTERN))]
     preserve_from: Option<String>,
     baseline_evidence: Option<String>,
     allow_toolchain_change: Option<bool>,
+    #[schemars(regex(pattern = COMMIT_ID_PATTERN))]
     plan_from: Option<String>,
     #[serde(default)]
+    #[schemars(length(max = MAX_REQUIREMENT_REVISIONS), extend("uniqueItems" = true))]
     revise_requirements: Vec<Id>,
     revise_requirements_for: Option<Id>,
+    #[schemars(default, with = "native::DeliveryArtifact")]
     artifact: Option<native::DeliveryArtifact>,
+    #[schemars(range(min = 1, max = BYTE_LIMIT))]
     max_fold_buffer_bytes: Option<u32>,
     fold_lookup_budget_bytes: Option<u32>,
+    #[schemars(range(min = 1, max = native::fold_parallel::MAX_LANES))]
     fold_parallel_lanes: Option<u8>,
     #[serde(default)]
     export_library_evidence: bool,
     #[serde(default)]
+    #[schemars(
+        description = "Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."
+    )]
     diagnostics: ResponseDetail,
     #[serde(default)]
+    #[schemars(
+        description = "Use summary to count verified requirements and changes in a successful receipt."
+    )]
     receipt: ResponseDetail,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ConfirmPreflight {
+pub(super) struct ConfirmPreflight {
+    #[schemars(
+        schema_with = "request_shape::sha256_schema",
+        description = "Send this field alone to publish the retained preflight from this connection."
+    )]
     publish_preflight_sha256: String,
 }
 

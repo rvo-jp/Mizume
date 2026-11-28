@@ -37,9 +37,36 @@ def measure(baseline, binary):
     before = {item["name"]: item["inputSchema"] for item in catalog(baseline, "--full")}
     after = {item["name"]: item["inputSchema"] for item in catalog(binary, "--full")}
     assert set(before) == set(after)
+    release_request = dict(revision=0, edits=[], output="published")
+    candidates = [dict(name=name, edits=[]) for name in ("a", "b")]
+    schema_cases = {
+        "apply": [
+            (True, batch({"op": "set_entry", "entry": None})),
+            (True, dict(revision=0, draft="discard", edits=[])),
+            (False, dict(revision=0, edits=[])),
+            (False, {**batch({"op": "set_entry", "entry": None}), "draft": "atomic"}),
+            (False, dict(revision=0, draft="discard", edits=[], retargeted={})),
+        ],
+        "deliver": [
+            (True, release_request),
+            (True, dict(release_request, selection=dict(candidates=candidates))),
+            (True, dict(release_request, selection=dict(candidates=candidates, metric="cost", direction="min"))),
+            (False, dict(release_request, selection=dict(candidates=candidates, direction="min"))),
+            (False, dict(release_request, selection=dict(candidates=candidates, metric=None, direction="min"))),
+            (False, dict(release_request, selection=dict(candidates=candidates, metric="cost\n"))),
+            (True, dict(publish_preflight_sha256="0" * 64)),
+            (False, dict(publish_preflight_sha256="0" * 64, output="published")),
+            (False, dict(revision=0, edits=[])),
+        ],
+    }
     for profile in ((), ("--full",), ("--compact",)):
         for tool in catalog(binary, *profile):
-            Draft202012Validator.check_schema(tool["inputSchema"])
+            schema = tool["inputSchema"]
+            Draft202012Validator.check_schema(schema)
+            validator = Draft202012Validator(schema)
+            for expected, instance in schema_cases.get(tool["name"], ()):
+                if validator.is_valid(instance) != expected:
+                    raise ValueError(f"{profile} {tool['name']}: expected validity {expected}: {instance}")
     old = Draft202012Validator(before["apply"])
     new = Draft202012Validator(after["apply"])
 
@@ -63,8 +90,9 @@ def measure(baseline, binary):
         "i32_boundary": (True, insert("i32", value=2**31 - 1)),
         "i32_overflow": (False, insert("i32", value=2**31)),
         "size_full_unsigned": (True, insert("size", value=str(2**64 - 1))),
-        "size_max_numeric": (True, insert("size", value=2**64 - 1)),
-        "size_overflow_numeric": (False, insert("size", value=2**64)),
+        "size_max_exact_json_integer": (True, insert("size", value=2**53 - 1)),
+        "size_unsafe_json_integer": (False, insert("size", value=2**53)),
+        "size_full_unsigned_as_number": (False, insert("size", value=2**64 - 1)),
         "size_bad_text": (False, insert("size", value="+15")),
         "size_leading_zero": (False, insert("size", value="015")),
         "zero_id": (False, {"op": "remove", "id": 0}),
@@ -117,7 +145,8 @@ def measure(baseline, binary):
     for value, valid in ((digest, True), (digest + "\n", False), ("A" * 64, False),
                          ("a" * 63, False), ("a" * 65, False)):
         submitted = {
-            "apply_base": (new, dict(revision=0, edits=[], snapshot_sha256=value)),
+            "apply_base": (new, {**batch({"op": "set_entry", "entry": None}),
+                                 "snapshot_sha256": value}),
             "deliver_approval": (release, dict(publish_preflight_sha256=value)),
             "deliver_replay": (release, dict(revision=0, edits=[], output="published",
                                              expected_preflight_sha256=value)),
@@ -129,6 +158,7 @@ def measure(baseline, binary):
         "validator": f"jsonschema {version('jsonschema')} (Draft 2020-12)",
         "tools_per_profile": len(after),
         "profiles_checked": 3,
+        "request_envelope_cases": sum(map(len, schema_cases.values())) * 3,
         "accepted_existing_example_edits": dict(examples),
         "accepted_existing_example_edits_total": sum(examples.values()),
         "boundary_cases": record,

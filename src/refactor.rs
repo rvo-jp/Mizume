@@ -754,7 +754,9 @@ pub(crate) struct PublicMigration {
     literal: LiteralSelection,
     name: String,
     variant: String,
+    #[schemars(extend("uniqueItems" = true))]
     caller_modules: Vec<IdOrName>,
+    #[schemars(length(min = 1))]
     retain_delegation: Option<String>,
 }
 

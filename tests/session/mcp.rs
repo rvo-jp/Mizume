@@ -177,6 +177,8 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
         let schema =
             |name: &str| &catalog.iter().find(|tool| tool["name"] == name).unwrap()["inputSchema"];
         let apply = schema("apply");
+        assert_eq!(apply["required"], json!(["revision", "edits"]));
+        assert!(apply["properties"].get("retargeted").is_none());
         assert_eq!(
             apply["allOf"][0]["then"]["properties"]["edits"]["minItems"],
             1
@@ -200,6 +202,14 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
         };
         assert!(single_edit(apply));
         let deliver = schema("deliver");
+        assert_eq!(
+            deliver["oneOf"][0]["required"],
+            json!(["revision", "edits", "output"])
+        );
+        assert_eq!(
+            deliver["oneOf"][1]["required"],
+            json!(["publish_preflight_sha256"])
+        );
         assert!(single_edit(deliver));
         assert_eq!(
             deliver["properties"]["preflight_allocation_nonce"]["maxLength"],

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) const MAX_EXCEPTIONS: usize = 32;
 const MAX_EXAMPLES: usize = 8;
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct CallerException {
     caller: Id,
@@ -179,13 +179,14 @@ impl ScopeIndex {
     }
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CallPolicy {
     function: Id,
     argument: usize,
     value: Literal,
     #[serde(default)]
+    #[schemars(length(max = MAX_EXCEPTIONS))]
     exceptions: Vec<CallerException>,
 }
 

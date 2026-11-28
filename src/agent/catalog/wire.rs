@@ -116,12 +116,6 @@ fn variant<'a>(schema: &'a mut Value, tag: &str, name: &str) -> &'a mut Value {
         .expect("known wire variant")
 }
 
-pub(super) fn sha256() -> Value {
-    let mut value = json!({"type":"string"});
-    constrain_sha256(&mut value);
-    value
-}
-
 fn constrain_sha256(property: &mut Value) {
     property["pattern"] = json!(SHA256_PATTERN);
     property["minLength"] = json!(HEX_LEN);
@@ -198,7 +192,15 @@ pub(super) fn attach_definitions(schema: &mut Value) {
             _ => {}
         }
     }
-    let mut definitions = Map::new();
+    let mut definitions = match schema
+        .as_object_mut()
+        .expect("object schema")
+        .remove("$defs")
+    {
+        Some(Value::Object(definitions)) => definitions,
+        None => Map::new(),
+        _ => unreachable!("schema definitions are an object"),
+    };
     collect(schema, &mut definitions);
     if !definitions.is_empty() {
         schema["$defs"] = Value::Object(definitions);

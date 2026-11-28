@@ -164,10 +164,11 @@ impl Match {
     }
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Apply {
     revision: u32,
+    #[schemars(default, schema_with = "request_shape::snapshot_fingerprint")]
     snapshot_sha256: Option<String>,
     call_policy: Option<CallPolicy>,
     public_migration: Option<PublicMigration>,
@@ -178,13 +179,23 @@ struct Apply {
     #[serde(default)]
     repair_from_base: bool,
     #[serde(default)]
+    #[schemars(
+        description = "On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."
+    )]
     draft: DraftMode,
     #[serde(default)]
+    #[schemars(
+        description = "Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."
+    )]
     diagnostics: ResponseDetail,
     #[serde(default)]
+    #[schemars(
+        description = "Use summary to count verified requirements and changes in a successful receipt."
+    )]
     receipt: ResponseDetail,
     #[serde(skip)]
     retargeted: Option<native::RetargetedCExamples>,
+    #[schemars(with = "Vec<Value>", length(max = MAX_EDITS))]
     edits: Vec<Request>,
 }
 
@@ -196,7 +207,8 @@ enum ResponseDetail {
     Summary,
 }
 
-#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[schemars(inline)]
 #[serde(rename_all = "snake_case")]
 enum DraftMode {
     #[default]

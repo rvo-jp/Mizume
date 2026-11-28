@@ -2,6 +2,7 @@
 
 use super::{Apply, DraftMode, MAX_EDITS};
 use crate::{
+    digest::{HEX_LEN, SHA256_PATTERN},
     kernel::{Outcome, failure},
     model::{Id, MAX_EXACT_JSON_INTEGER, Node},
     native::Artifact,
@@ -43,6 +44,18 @@ pub(super) fn has_unsafe_integer(value: &Value) -> bool {
         Value::Object(fields) => fields.values().any(has_unsafe_integer),
         _ => false,
     }
+}
+
+pub(super) fn sha256_schema(_: &mut schemars::SchemaGenerator) -> Schema {
+    json_schema!({"type":"string","pattern":SHA256_PATTERN,"minLength":HEX_LEN,"maxLength":HEX_LEN})
+}
+
+pub(super) fn snapshot_fingerprint(generator: &mut schemars::SchemaGenerator) -> Schema {
+    let mut schema = sha256_schema(generator);
+    schema.ensure_object().insert("description".into(), json!(
+        "Optional base fingerprint from overview with include_snapshot_sha256:true. Use with the revision when resuming across sessions."
+    ));
+    schema
 }
 
 pub(super) fn valid_output_name(name: &str) -> bool {
@@ -264,6 +277,13 @@ fn is_direct_acceptance_example(edit: &Request, target: Id) -> bool {
         } => targets.as_slice() == [target],
         _ => false,
     }
+}
+
+pub(super) fn direct_edits_schema(_: &mut schemars::SchemaGenerator) -> Schema {
+    json_schema!({
+        "type":"array", "maxItems":MAX_EDITS,
+        "items":{"type":"object","required":["op"],"properties":{"op":{"enum":DIRECT_EDITS}}}
+    })
 }
 
 pub(super) fn is_direct_edit(edit: &Request) -> bool {

@@ -140,9 +140,11 @@ pub(crate) struct Receipt {
     partitions: Option<partitions::Receipt>,
 }
 
+pub(crate) const METRIC_NAME_LIMIT: usize = 48;
+
 pub(crate) fn valid_metric_name(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= 48
+        && name.len() <= METRIC_NAME_LIMIT
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')

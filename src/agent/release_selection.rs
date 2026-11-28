@@ -8,6 +8,7 @@ use crate::{
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
     kernel::{EditChecks, Kernel, Outcome, failure},
     model::Graph,
+    native::release_probe::{METRIC_NAME_LIMIT, valid_metric_name},
     protocol::{Request, execute},
 };
 use serde::Deserialize;
@@ -16,15 +17,20 @@ use std::collections::BTreeSet;
 
 pub(super) const MAX_RELEASE_CANDIDATES: usize = 8;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(inline, extend("dependentRequired" = json!({"direction":["metric"]})))]
 pub(super) struct ReleaseSelection {
+    #[schemars(default, schema_with = "selection_name_schema")]
     metric: Option<String>,
+    #[schemars(default, with = "MetricDirection")]
     direction: Option<MetricDirection>,
+    #[schemars(length(min = 2, max = MAX_RELEASE_CANDIDATES))]
     candidates: Vec<ReleaseCandidate>,
 }
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize, schemars::JsonSchema)]
+#[schemars(inline)]
 #[serde(rename_all = "snake_case")]
 enum MetricDirection {
     #[default]
@@ -32,11 +38,21 @@ enum MetricDirection {
     Max,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(inline)]
 #[serde(deny_unknown_fields)]
 struct ReleaseCandidate {
+    #[schemars(schema_with = "selection_name_schema")]
     name: String,
+    #[schemars(schema_with = "super::request_shape::direct_edits_schema")]
     edits: Vec<Request>,
+}
+
+fn selection_name_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type":"string", "minLength":1, "maxLength":METRIC_NAME_LIMIT,
+        "not":{"pattern":"[^A-Za-z0-9_]"}
+    })
 }
 
 pub(super) fn select_release(
@@ -46,8 +62,6 @@ pub(super) fn select_release(
     selection: ReleaseSelection,
     retained: Option<(&mut Option<RetainedPreflight>, &str)>,
 ) -> Outcome<Value> {
-    use crate::native::release_probe::valid_metric_name;
-
     let metric = selection.metric.as_deref();
     let direction = selection.direction.unwrap_or_default();
     let probe = publication.checks.native_probe;

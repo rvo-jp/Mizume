@@ -2,13 +2,12 @@ mod wire;
 pub(super) use wire::{item_schema, node_guide};
 
 use super::{
-    Build, Describe, InspectCHeader, MAX_EDITS, Nodes, Overview, Review, VerificationRequest,
-    case_alias::Alias, release_selection::MAX_RELEASE_CANDIDATES, request_shape,
+    Apply, Build, Describe, InspectCHeader, Nodes, Overview, Review, VerificationRequest,
+    case_alias::Alias,
+    delivery::{ConfirmPreflight, Deliver},
+    request_shape,
 };
-use crate::{
-    call_policy::MAX_EXCEPTIONS, identity::Tag, model::BYTE_LIMIT, native,
-    review::plan::MAX_REQUIREMENT_REVISIONS,
-};
+use crate::native;
 use serde_json::{Value, json};
 use std::ffi::OsStr;
 
@@ -32,42 +31,10 @@ impl Catalog {
 }
 
 pub(crate) fn tools(catalog: Catalog) -> Value {
-    let release_selection_schema = json!({"type":"object","additionalProperties":false,"required":["candidates"],"dependentRequired":{"direction":["metric"]},
-                    "properties":{"metric":{"type":"string","pattern":"^[A-Za-z0-9_]{1,48}$"},"direction":{"enum":["min","max"]},
-                        "candidates":{"type":"array","minItems":2,"maxItems":MAX_RELEASE_CANDIDATES,
-                            "items":{"type":"object","additionalProperties":false,"required":["name","edits"],
-                                "properties":{"name":{"type":"string","pattern":"^[A-Za-z0-9_]{1,48}$"},
-                                    "edits":{"type":"array","maxItems":MAX_EDITS,"items":{"type":"object","required":["op"],
-                                        "properties":{"op":{"enum":request_shape::DIRECT_EDITS}}}}}}}}});
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
-    let mut snapshot_sha256 = wire::sha256();
-    snapshot_sha256["description"] = json!(
-        "Optional base fingerprint from overview with include_snapshot_sha256:true. Use with the revision when resuming across sessions."
-    );
-    let mut publish_preflight = wire::sha256();
-    publish_preflight["description"] =
-        json!("Send this field alone to publish the retained preflight from this connection.");
-    let literal = wire::reference("Literal");
-    let output = request_shape::output_name_schema();
-    let artifact = wire::generate::<native::DeliveryArtifact>();
-    let diagnostics = json!({"enum":["full","summary"],"description":"Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."});
-    let receipt = json!({"enum":["full","summary"],"description":"Use summary to count verified requirements and changes in a successful receipt."});
     let git_commit = commit_schema();
-    let selection = json!({"oneOf":[id,{"type":"object","required":["value"],"properties":{"value":literal},"additionalProperties":false}]});
-    let policy = json!({"type":"object","required":["function","argument","value"],"additionalProperties":false,
-        "properties":{"function":id,"argument":{"type":"integer","minimum":0},"value":literal,
-        "exceptions":{"type":"array","maxItems":MAX_EXCEPTIONS,"items":{"type":"object","required":["caller","value"],
-        "additionalProperties":false,"properties":{"caller":id,"value":literal}}}}});
-    let id_or_name = json!({"oneOf":[id,{"type":"string"}]});
-    let public_function = json!({"oneOf":[id,{"type":"object","required":["module","name"],
-        "properties":{"module":id_or_name,"name":{"type":"string"}},"additionalProperties":false}]});
-    let migration = json!({"type":"object","additionalProperties":false,"required":["function","literal","name","variant","caller_modules"],
-        "properties":{"function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},
-            "caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true}}});
     let reference_example = wire::reference("ReferenceExample");
-    let edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
-        "items":{"oneOf":wire::edits()["oneOf"]}});
     let mut review = typed_tool::<Review>(
         "review",
         "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use postcondition with base_predicate to check a Boolean function from that commit. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or file_effect_changes for changed file argument roles and unresolved effects. Use prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
@@ -100,14 +67,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             "Read the node guide or a schema. Use edit for an individual edit and kind for an individual node. For a tool, describe its advertised compact schema on a compact connection, or set detail:full for all definitions.",
             true
         ),
-        tool(
+        typed_tool::<Apply>(
             "apply",
             "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement to copy saved inputs and the expected result. Specify inputs such as [{from_input:0},3] or expected_result to change them. Use export_function {module,function} to add a public SPG function to a module without replacing its member list. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract, optionally projecting a detailed return record. For a field projection, set inherit_examples:true to copy retained examples that already specify that field to the wrappers. Use expose_return_details to publish existing parameter and local values in a record while preserving the old scalar API. Place complete_call {function,library} last, alone or after retained examples for that function. It selects the unique pure matching export using examples or approved proofs. For a supported byte traversal with a retained result proof, it can replace the per-byte update. Add byte_fold:true to construct the traversal in an empty function with that proof. When passing exports disagree, the diagnostic can show a native-confirmed input and each candidate's result. equivalent_results means their returns were proven identical. Prepend the approved result as a retained example to save it and complete the call atomically. To let Kernel query an approved prior scalar C implementation, set native_oracle {file,header,sha256,export}. It retains distinguishing observations only when one candidate is verified and committed. For a known affine i32 rule, complete_affine {function} derives the unique wrapping expression from retained examples. An underdetermined result gives an independent input and how many observations are still needed. Supply the approved result for that input as a retained example before the completion edit. With reference_commit, it derives the inputs from the approved pure implementation and requires all-input result equivalence. As a sole edit, complete_dispatch {function,library,flag} uses a Boolean parameter and retained examples to select both branch implementations. Use implement_file_reductions {function,reducers,max_buffer_bytes} to fill a path-to-record Hole with independent per-field updates over one file read. Each reducer specifies field, initial and update. Set verify:true to check saved examples. With repair_from_base:true, try to restore an unchanged retained function example from the committed graph before publishing ordinary edits. With reuse:true, unchanged native observations and approved proofs can be reused from this session. For two branches with only i32, bool or size literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As a sole edit, restore_result_fields {requirement,reference_commit} restores a unique prior record field association per failing function and checks retained proofs and native examples. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Set inherit_examples:true to copy matching retained cases into the new C boundary. inherit_c_examples {id} copies retained examples from a C export's implementation. from_export selects another committed export of the same function and matching C slots. For a retained C pipeline, plan_c_byte_pipeline {symbol,views,statement,example_source:{commit,entry}} prepares revised examples and a Hole. Set isolate_as to a new module function name to keep a shared implementation for other callers. Use it alone in apply and approve the plan before implementing it. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32, bool or size constant and update all graph callers. Use propagate_parameter to thread typed source parameters through private functions to a target argument with a known prior literal. Set retain_parameter_flow to a requirement statement to check future changes. Use enforce_parameter_flow {requirement} to repair known defaults under an unchanged retained policy. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (also accepts bool or {size:N}) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"snapshot_sha256":snapshot_sha256,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"diagnostics":diagnostics,"receipt":receipt,
-                "repair_from_base":{"type":"boolean"},"edits":edits,
-                "draft":{"enum":["keep","resume","discard"],"description":"On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."},
-                "call_policy":policy,"public_migration":migration}),
-            &["revision", "edits"],
             false
         ),
         typed_tool::<Build>(
@@ -120,23 +82,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             "Run saved acceptance conditions. Send api_case:{target,case,revision?} alone to run specific cases against one public API without storing examples. Targeted checks require a complete implementation without file or external effects. Use strict:true to fail if saved checks fail or remain unresolved. Use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed native observations and approved proofs of unchanged functions in this session. For an approved baseline, export_baseline_evidence records pure observations and export_library_evidence also records C return values and output assertions from a verified library.",
             true
         ),
-        tool(
+        typed_tool::<Deliver>(
             "deliver",
             "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. With a host release policy, pass its preflight_sha256 as expected_preflight_sha256 and any preflight_allocation_nonce when publishing the same candidate. Executables require an exit-code example. Dylib and self-contained static_archive require a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set max_fold_buffer_bytes on executables to cap each file fold for this release. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. With a host-approved requirements plan or observation probe, selection publishes the sole passing candidate. Provide metric to choose the unique best passing candidate with a metrics probe. Top-level edits are shared across candidates. If publication fails after commit, retry with edits:[] and a new name.",
-            json!({"revision":revision,"snapshot_sha256":snapshot_sha256,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
-                "artifact":artifact,"export_library_evidence":{"type":"boolean"},"dry_run":{"type":"boolean"},
-                "max_fold_buffer_bytes":{"type":"integer","minimum":1,"maximum":BYTE_LIMIT},
-                "fold_lookup_budget_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX},
-                "fold_parallel_lanes":{"type":"integer","minimum":1,"maximum":native::fold_parallel::MAX_LANES},
-                "expected_preflight_sha256":wire::sha256(),
-                "retain_preflight":{"type":"boolean","description":"With dry_run, keep one verified candidate and artifact in this MCP connection, including the winner of a host-approved selection."},
-                "publish_preflight_sha256":publish_preflight,
-                "preflight_allocation_nonce":{"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$","maxLength":Tag::ENCODED_LEN},
-                "selection":release_selection_schema,
-                "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
-                "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
-                "revise_requirements_for":id}),
-            &[],
             false
         ),
         tool(
@@ -167,22 +115,40 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         let is_delivery = name == "deliver";
         let is_apply = name == "apply";
         let is_build = name == "build";
-        if (is_delivery && catalog != Catalog::Full) || (is_apply && catalog == Catalog::Compact) {
-            let description = if is_delivery {
-                "Commit and publish the tested executable or library using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with edit for one edit or with tool:deliver and detail:full for all definitions."
+        if is_apply || is_delivery {
+            // The request type supplies the batch bounds. Project the edit items for this catalog.
+            let edits = &mut tool["inputSchema"]["properties"]["edits"]["items"];
+            if catalog == Catalog::Compact || (is_delivery && catalog == Catalog::Standard) {
+                *edits = json!({"type":"object","required":["op"],"properties":{"op":wire::edit_names()}});
+                tool["description"] = json!(if is_delivery {
+                    "Commit and publish the tested executable or library using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with edit for one edit or with tool:deliver and detail:full for all definitions."
+                } else {
+                    "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with edit for one operation's fields."
+                });
             } else {
-                "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with edit for one operation's fields."
-            };
-            let item = &mut tool["inputSchema"]["properties"]["edits"]["items"];
-            *item =
-                json!({"type":"object","required":["op"],"properties":{"op":wire::edit_names()}});
-            tool["description"] = json!(description);
+                *edits = json!({"oneOf":wire::edits()["oneOf"]});
+            }
         }
         if is_delivery {
             request_shape::delivery_constraints(&mut tool["inputSchema"]);
-            tool["inputSchema"]["oneOf"] = json!([
-                {"required":["revision","edits","output"],"not":{"required":["publish_preflight_sha256"]}},
-                {"required":["publish_preflight_sha256"],"maxProperties":1}
+            let schema = &mut tool["inputSchema"];
+            let mut confirmation = wire::generate::<ConfirmPreflight>();
+            let confirmation_properties = confirmation["properties"]
+                .as_object_mut()
+                .expect("confirmation properties");
+            let confirmation_size = confirmation_properties.len();
+            schema["properties"]
+                .as_object_mut()
+                .expect("delivery properties")
+                .append(confirmation_properties);
+            let delivery_required = schema
+                .as_object_mut()
+                .expect("delivery schema")
+                .remove("required")
+                .expect("required delivery properties");
+            schema["oneOf"] = json!([
+                {"required":delivery_required,"not":{"required":confirmation["required"]}},
+                {"required":confirmation["required"],"maxProperties":confirmation_size}
             ]);
         }
         if is_apply {
@@ -196,7 +162,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "then":{"required":["revision"],"properties":{"revision":{"type":"integer"}}}
             }));
         }
-        if tool["inputSchema"].get("$defs").is_none() {
+        if is_apply || is_delivery || tool["inputSchema"].get("$defs").is_none() {
             wire::attach_definitions(&mut tool["inputSchema"]);
         }
     }
