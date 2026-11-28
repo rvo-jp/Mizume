@@ -16,27 +16,44 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 (
   set -eu
   cd "$mizume_release_dir/source"
+  mizume_target_dir=${CARGO_TARGET_DIR:-target}
+  if [ -n "${CARGO_BUILD_TARGET:-}" ]; then
+    mizume_target_dir="$mizume_target_dir/$CARGO_BUILD_TARGET"
+  fi
+  mizume_binary="$mizume_target_dir/release/mizume"
   cargo build --release --locked
-  cargo test --locked
-  python3 -m benchmarks.native.release_rehearsal \
-    ./target/release/mizume "$mizume_version"
-  python3 -m benchmarks.native.portable_file_clis
+  cargo test --locked -- --test-threads=1
+  python3 -m benchmarks.native.release_rehearsal "$mizume_binary" "$mizume_version"
+  python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
   python3 -m benchmarks.regression
 )
 ```
 
-リリース用の検査コードは候補と同じコミットの構造操作例と旧 SPG を使用する。Rosetta 向けのビルドでは Cargo に `--target x86_64-apple-darwin` を付け、対応する処理系を `release_rehearsal` と `portable_file_clis --binary` に渡す。証明を含む Python の回帰試験は Z3 を使用する。ネイティブや証明の期限が切れたときは、保存した診断と同時に実行したビルドを確認し、同じ成果物を単独で再試験する。 [依存ツールと試験](../benchmarks/README.md#実行)・[期限の校正](studies/NATIVE_DEADLINES.md)
+リリース用の検査コードは候補と同じコミットの構造操作例と旧 SPG を使用する。Rosetta 向けでは `CARGO_BUILD_TARGET=x86_64-apple-darwin` をエクスポートして実行する。Python の回帰試験も同じ設定で処理系をビルドする。共有ライブラリを Python プロセス内で読む試験では、Rosetta 上で実行する x86_64 の Python を使う。証明を含む Python の回帰試験は Z3 を使用する。ネイティブや証明の期限が切れたときは、保存した診断と同時に実行したビルドを確認し、同じ成果物を単独で再試験する。 [依存ツールと試験](../benchmarks/README.md#実行)・[期限の校正](studies/NATIVE_DEADLINES.md)
 
 各ビルドで、完全なコミット ID、ソースアーカイブと処理系の SHA-256、Rust と Clang の版、OS と実行アーキテクチャを記録する。同じツールチェーンの再ビルドでは、Cargo キャッシュの絶対パスも揃える。別のキャッシュに展開した場合、依存の診断位置が埋め込まれたバイナリのハッシュが変わり得る。成果物の SHA-256 は実際に配布するファイルから採取する。
 
 ## 予行の記録
 
-初版は `0.1.0` を予定している。従来の予行で、macOS arm64 および Rosetta の x86_64、Debian aarch64 のビルドとネイティブ実行を確認した。ビルド、CLI と MCP の接続、旧 SPG の読み込み、履歴を参照する証明の再生成を記録している。 [従来の予行](measurements/native-portability/release-build/results.json)
+初版は `0.1.0` を予定している。macOS arm64 の予行では、Cargo のキャッシュを揃えて異なる展開先からビルドし、同じバイナリを得た。Rust 1.89.0 でも旧 SPG 三件、CLI・MCP、作成・変更後のネイティブ実行と TSV 出力を確認した。 [最初の予行](measurements/native-portability/release-build/results.json)・[ビルドの再現性](measurements/native-portability/release-build/bbc3848.json)
 
-追加の予行では `bbc3848` をアーカイブからビルドした。Rust 1.96.1 の macOS arm64 は異なる展開先でバイナリが一致した。Rust 1.89.0 の arm64 と、Rosetta で実行した Rust 1.96.1 の x86_64 でも CLI・MCP、旧 SPG 三件、作成と変更後の実行、README の TSV 出力を確認した。ファイル CLI の独立採点は 1.96.1 の両アーキテクチャで各261件が通った。 [追加の予行と SHA-256](measurements/native-portability/release-build/bbc3848.json)
+過去の予行では、ビルドや回帰の並行実行中に、ネイティブ検証の期限切れ、証明の未確定、共有ライブラリの観測値の欠落が生じた。該当した試験は、同じ処理系で単独の再実行により通過した。履歴修復と証明を含む別の版でも、順次に実行して Rust 94件、Python 341件、ファイル CLI 261件をすべて確認した。 [更新した版の記録](measurements/native-portability/release-build/29f0ecc.json)
 
-重いビルドを並行した初回の arm64 の回帰実行は Rust 93/94、Python 338/340 だった。Rust の一件はネイティブ検証が期限切れになり、Python の二件では合成・証明の判定が期待と異なった。該当する3件は、ビルドを重ねない再実行で通過した。Rosetta の Rust は94/94。追加の予行は後続修正や Linux 各環境の発行判定には使わない。
+### 修正版の四環境での検査
 
-編集確定と証明による修復の変更を含む `29f0ecc` でも、ソースアーカイブから macOS arm64 をビルドした。ビルドと検査を順次に実行し、Rust の単体・統合94件、Python 341件、ファイル CLI の独立採点261件をすべて通過した。CLI と MCP の版番号、旧 SPG 三件、作成・変更・TSV の動作も確認した。 [更新版の検証記録](measurements/native-portability/release-build/29f0ecc.json)
+外部資源の無効化契約と履歴修復の確定を修正した `c15759b` の同じソースアーカイブを、四環境でビルドした。CLI と MCP の版、旧 SPG 三件、構造操作で作成・変更したネイティブ実行ファイル、README の TSV 出力を全環境で確認した。 [候補と成果物の SHA-256](measurements/native-portability/release-build/c15759b.json)
 
-公開範囲とライセンス、同梱依存の表示、配布先を確定したうえで、検査したコミットの注釈付きタグ、成果物とハッシュ、互換性の範囲と制約を含めたリリースノートを発行する。Git 履歴を参照する保持条件は、配布物に承認版の履歴が揃っているか確認する。
+| 実行環境 | Rust | Rust テスト | Python 回帰 | ファイル CLI 独立採点 |
+| --- | --- | ---: | --- | ---: |
+| macOS arm64 | 1.96.1 | 94/94 | 343/343（全回帰） | 261/261 |
+| macOS x86_64（Rosetta） | 1.96.1 | 94/94 | 89/90（選択試験）、単独再試験に合格 | 261/261 |
+| Debian aarch64（仮想機） | 1.89.0 | 94/94 | 343/343（全回帰） | 261/261 |
+| Debian x86_64（QEMU） | 1.89.0 | 94/94 | 3/3（選択試験） | 261/261 |
+
+ファイル CLI は新規構築・変更・修復で249件のネイティブ実行と12件の出力保持を照合した。Rosetta の Python は x86_64 版を使い、外部アーカイブ・共有ライブラリ、契約検査と履歴修復に関わる試験を選んだ。Debian x86_64 では GNU のクロスツールと QEMU のユーザーモードを使用し、今回の変更に関係する三件を別途実行した。測定範囲は動作と互換性。Linux で失敗していた四件は、試験で共有ライブラリ名を macOS の拡張子に固定していたため、共通の命名規則に揃えた。 macOS arm64 では、同じ Cargo キャッシュを使い、別のディレクトリにソースを展開して再ビルドした。二つの処理系のバイト列と SHA-256 が一致した。
+
+Rosetta の一括試験では、共有ライブラリの初回観測で、一つの入力に対する二回の実行のうち一回が既定の2秒で期限切れになり、観測を拒否した。同じ処理系での単独再試験は3/3件が通った。起動時間と実行時間を分けた原因の測定を続ける。 [検証期限の設計](studies/NATIVE_DEADLINES.md)
+
+## 公開前に確定する事項
+
+Mizume 本体のライセンス宣言は未設定で、`Cargo.toml` は `publish = false` を指定している。配布に含める依存関係のメタデータは `cargo metadata --locked --format-version 1` で確認できる。公開範囲とライセンス、同梱依存の表示、配布先を確定したうえで、検査したコミットの注釈付きタグ、成果物とハッシュ、互換性の範囲と制約を含めたリリースノートを発行する。Git 履歴を参照する保持条件は、配布物に承認版の履歴が揃っているか確認する。

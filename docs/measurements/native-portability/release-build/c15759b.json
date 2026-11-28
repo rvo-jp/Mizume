@@ -1,0 +1,193 @@
+{
+  "source": {
+    "commit": "c15759b588be3ef876434249f1f92b4916fa7259",
+    "tar_sha256": "72318188de49c792854b47ffe0f0fa29071d836406b0b6c8379f2364964fc4a9"
+  },
+  "shared_checks": {
+    "cli_version": "mizume 0.1.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.1.0"
+    },
+    "demo": {
+      "create": {
+        "exit": 30,
+        "intentional_diagnostics": [
+          [
+            "type_mismatch"
+          ],
+          [
+            "unfilled_hole"
+          ]
+        ]
+      },
+      "update": {
+        "exit": 56,
+        "intentional_diagnostics": [
+          [
+            "wrong_replacement_kind"
+          ],
+          [
+            "invalid_target",
+            "missing_child"
+          ]
+        ]
+      }
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
+    "portable_file_cli": {
+      "native_cases": 249,
+      "output_preservation_cases": 12
+    }
+  },
+  "targets": {
+    "linux aarch64": {
+      "environment": {
+        "platform": "Linux 6.12.115+deb13.1-cloud-arm64 aarch64",
+        "rustc": "rustc 1.89.0 (29483883e 2025-08-04)",
+        "clang": "Debian clang version 19.1.7 (3+b1)",
+        "python": "Python 3.13.5",
+        "z3": "Z3 version 4.13.3 - 64 bit",
+        "execution": "Debian 13 ARM virtual machine",
+        "DEBIAN_VERSION_FULL": "13.7",
+        "clang_driver_target": "aarch64-unknown-linux-gnu",
+        "generated_target": "aarch64-unknown-linux-gnu"
+      },
+      "binary_sha256": "c5742a5208539692687d72727e0979ab92cab4d9ff6a502da6f6cacdffa91b35",
+      "rust": {
+        "passed": 94,
+        "failed": 0,
+        "ignored": 0
+      },
+      "python_regression": {
+        "run": 343,
+        "skipped": 0,
+        "selection": "full"
+      }
+    },
+    "linux x86_64": {
+      "environment": {
+        "platform": "Linux 6.12.115+deb13.1-cloud-arm64 aarch64",
+        "rustc": "rustc 1.89.0 (29483883e 2025-08-04)",
+        "clang": "Debian clang version 19.1.7 (3+b1)",
+        "python": "Python 3.13.5",
+        "z3": "Z3 version 4.13.3 - 64 bit",
+        "execution": "QEMU user mode in Debian aarch64, using the Debian x86_64 sysroot",
+        "DEBIAN_VERSION_FULL": "13.7",
+        "qemu-x86_64 version": "10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+        "clang_driver_target": "x86_64-unknown-linux-gnu",
+        "generated_target": "x86_64-unknown-linux-gnu"
+      },
+      "binary_sha256": "8b093ef7788d0a9b884add06e86f333ab637d8c23bfd06b38467ed9dd5406f41",
+      "rust": {
+        "passed": 94,
+        "failed": 0,
+        "ignored": 0
+      },
+      "python_regression": {
+        "run": 3,
+        "skipped": 0,
+        "selection": [
+          "test_declared_resource_invalidation_survives_header_refresh_and_reaches_callers",
+          "test_selects_passing_parent_and_preserves_later_changes",
+          "test_recovery_covers_callers_with_separately_approved_results"
+        ]
+      }
+    },
+    "darwin arm64": {
+      "environment": {
+        "platform": "Darwin 25.6.0 arm64",
+        "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+        "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+        "python": "Python 3.13.5",
+        "z3": "Z3 version 4.15.4 - 64 bit",
+        "execution": "macOS arm64",
+        "ProductVersion": "26.6.2",
+        "BuildVersion": "25G83",
+        "clang_driver_target": "arm64-apple-darwin25.6.0",
+        "generated_target": "arm64-apple-darwin"
+      },
+      "binary_sha256": "b202231db4f85232bdef1004d9f32b83830278b9af771d7069bb67b69a01a641",
+      "rust": {
+        "passed": 94,
+        "failed": 0,
+        "ignored": 0
+      },
+      "python_regression": {
+        "run": 343,
+        "skipped": 0,
+        "selection": "full"
+      }
+    },
+    "darwin x86_64": {
+      "environment": {
+        "platform": "Darwin 25.6.0 arm64",
+        "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+        "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+        "python": "Python 3.13.18",
+        "z3": "Z3 version 4.15.4 - 64 bit",
+        "execution": "Rosetta with x86_64 Python",
+        "ProductVersion": "26.6.2",
+        "BuildVersion": "25G83",
+        "clang_driver_target": "arm64-apple-darwin25.6.0",
+        "generated_target": "x86_64-apple-darwin"
+      },
+      "binary_sha256": "a9313e456e8d51617f7f28adc5668c60d702261490daaf608757ba34f691e670",
+      "rust": {
+        "passed": 94,
+        "failed": 0,
+        "ignored": 0
+      },
+      "python_regression": {
+        "run": 90,
+        "skipped": 0,
+        "failures": 1,
+        "selection": [
+          "retained_postconditions",
+          "test_call_scope",
+          "test_delegation_synthesis",
+          "test_release_plan",
+          "test_native_archive",
+          "test_native_library",
+          "test_history_recovery",
+          "test_result_proofs",
+          "test_verify_surfaces"
+        ],
+        "isolated_retry": "passed",
+        "isolated_runs": 3,
+        "isolated_passed": 3,
+        "initial_failure_test": "test_external_bundle_keeps_private_runtime_paths_and_evidence",
+        "initial_failure_code": "incomplete_library_observation",
+        "initial_pair": [
+          "timed_out",
+          "exited_0"
+        ],
+        "native_timeout_ms": 2000
+      }
+    }
+  },
+  "reproducible_build": {
+    "target": "darwin arm64",
+    "builds_from_distinct_source_directories": 2,
+    "same_absolute_cargo_home": true,
+    "identical_bytes": true,
+    "binary_sha256": "b202231db4f85232bdef1004d9f32b83830278b9af771d7069bb67b69a01a641"
+  }
+}
