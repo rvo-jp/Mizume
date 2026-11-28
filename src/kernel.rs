@@ -61,11 +61,15 @@ enum DerivedInput {
 pub struct Kernel {
     store: Store,
     committed: Arc<Graph>,
-    draft: Option<Graph>,
-    held_checks: Option<EditChecks>,
+    draft: Option<Draft>,
     session_evidence: Option<SessionEvidence>,
     proof_evidence: Option<proofs::Evidence>,
     review_cache: Option<(String, Comparison)>,
+}
+
+struct Draft {
+    graph: Graph,
+    held_checks: Option<EditChecks>,
 }
 
 #[derive(Clone)]
@@ -149,7 +153,6 @@ impl Kernel {
             store,
             committed: Arc::new(committed),
             draft: None,
-            held_checks: None,
             session_evidence: None,
             proof_evidence: None,
             review_cache: None,
@@ -283,11 +286,11 @@ impl Kernel {
     }
 
     pub fn draft(&self) -> Outcome<&Graph> {
-        self.draft.as_ref().ok_or_else(no_transaction)
+        Ok(&self.draft.as_ref().ok_or_else(no_transaction)?.graph)
     }
 
     fn draft_mut(&mut self) -> Outcome<&mut Graph> {
-        self.draft.as_mut().ok_or_else(no_transaction)
+        Ok(&mut self.draft.as_mut().ok_or_else(no_transaction)?.graph)
     }
 
     pub fn begin(&mut self, revision: u32) -> Outcome<()> {
@@ -298,19 +301,23 @@ impl Kernel {
         self.check_begin(revision)?;
         let source = shared.unwrap_or(self.committed.as_ref());
         debug_assert_eq!(source.revision, revision);
-        self.draft = Some(source.clone());
+        self.draft = Some(Draft {
+            graph: source.clone(),
+            held_checks: None,
+        });
         Ok(())
     }
 
     fn check_begin(&self, revision: u32) -> Outcome<()> {
-        if self.draft.is_some() {
-            return Err(failure(
-                "transaction_active",
-                None,
-                "finish the active transaction first",
-            ));
-        }
+        self.require_no_draft()?;
         self.require_revision(revision)
+    }
+
+    pub(crate) fn require_no_draft(&self) -> Outcome<()> {
+        if self.draft.is_some() {
+            return Err(active_transaction());
+        }
+        Ok(())
     }
 
     pub(crate) fn require_revision(&self, revision: u32) -> Outcome<()> {
@@ -332,24 +339,35 @@ impl Kernel {
 
     pub(crate) fn begin_held(&mut self, revision: u32, checks: EditChecks) -> Outcome<()> {
         self.begin(revision)?;
-        self.held_checks = Some(checks);
+        self.draft.as_mut().expect("a draft was opened").held_checks = Some(checks);
         Ok(())
     }
 
     pub(crate) fn resume_checks(&self, revision: u32) -> Outcome<EditChecks> {
+        self.held_checks(revision).cloned()
+    }
+
+    pub(crate) fn discard_held(&mut self, revision: u32) -> Outcome<()> {
+        self.held_checks(revision)?;
+        self.rollback()
+    }
+
+    fn held_checks(&self, revision: u32) -> Outcome<&EditChecks> {
         self.require_revision(revision)?;
-        self.held_checks.clone().ok_or_else(|| {
-            failure(
-                "no_held_draft",
-                None,
-                "start an edit with draft:keep in this session",
-            )
-        })
+        self.draft
+            .as_ref()
+            .and_then(|draft| draft.held_checks.as_ref())
+            .ok_or_else(|| {
+                failure(
+                    "no_held_draft",
+                    None,
+                    "start an edit with draft:keep in this session",
+                )
+            })
     }
 
     pub fn rollback(&mut self) -> Outcome<()> {
         self.draft.take().ok_or_else(no_transaction)?;
-        self.held_checks = None;
         Ok(())
     }
 
@@ -572,7 +590,7 @@ impl Kernel {
         native_oracle: Option<crate::refactor::synthesis::Oracle>,
     ) -> Outcome<(crate::refactor::synthesis::Completion, Vec<Id>)> {
         let path = self.store.path();
-        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        let draft = &mut self.draft.as_mut().ok_or_else(no_transaction)?.graph;
         crate::refactor::synthesis::complete(
             draft,
             function,
@@ -606,7 +624,7 @@ impl Kernel {
         let (commit, approved) = crate::history::snapshot_at(path, &spec.reference_commit)?;
         let first_fresh = Id(self.committed.next_id);
         crate::refactor::integer_holes::complete(
-            self.draft.as_mut().expect("a draft is open"),
+            &mut self.draft.as_mut().expect("a draft is open").graph,
             &approved,
             spec,
             commit,
@@ -854,7 +872,7 @@ impl Kernel {
         reference_commit: &str,
     ) -> Outcome<result_equivalence::Repair> {
         let path = self.store.path();
-        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        let draft = &mut self.draft.as_mut().ok_or_else(no_transaction)?.graph;
         result_equivalence::restore_fields(path, draft, requirement, reference_commit)
     }
 
@@ -1055,7 +1073,7 @@ impl Kernel {
             .anchor()
             .to_owned();
         let path = self.store.path();
-        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        let draft = &mut self.draft.as_mut().ok_or_else(no_transaction)?.graph;
         let expression =
             result_equivalence::restore_expression(path, draft, requirement, function, reference)?;
         let (restoration, verified_requirements) = if let Some(restored) = expression {
@@ -1105,7 +1123,7 @@ impl Kernel {
             .anchor()
             .to_owned();
         let path = self.store.path();
-        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        let draft = &mut self.draft.as_mut().ok_or_else(no_transaction)?.graph;
         let (reference, restoration) = if repair_independent {
             let restored_expressions = result_equivalence::restore_independent_module_expressions(
                 path, draft, regression,
@@ -1260,6 +1278,20 @@ impl Kernel {
         let (prepared, _) =
             self.prepare_commit(policy, migration, true, identity::AllocationMode::Fresh)?;
         self.save_commit(prepared)
+    }
+
+    pub(crate) fn commit_edit(
+        &mut self,
+        checks: &EditChecks,
+        proofs: proofs::Verified,
+        observations: Option<Observations>,
+    ) -> Outcome<Commit> {
+        let mut commit = self.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+        commit.proofs = proofs;
+        if let Some(observations) = observations {
+            self.remember_verification(observations);
+        }
+        Ok(commit)
     }
 
     fn prepared_graph(&self, commit: &PreparedCommit, draft: &Graph) -> Arc<Graph> {
@@ -1455,11 +1487,17 @@ impl Kernel {
     }
 
     pub(crate) fn detach_release_draft(&mut self) -> Outcome<Graph> {
-        debug_assert!(
-            self.held_checks.is_none(),
-            "release alternatives use atomic drafts"
-        );
-        self.draft.take().ok_or_else(no_transaction)
+        if self
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.held_checks.is_some())
+        {
+            return Err(active_transaction());
+        }
+        self.draft
+            .take()
+            .map(|draft| draft.graph)
+            .ok_or_else(no_transaction)
     }
 
     pub(crate) fn finish_detached_release(
@@ -1468,7 +1506,10 @@ impl Kernel {
         release: VerifiedRelease,
     ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
         self.check_begin(draft.revision)?;
-        self.draft = Some(draft);
+        self.draft = Some(Draft {
+            graph: draft,
+            held_checks: None,
+        });
         let result = self.finish_release(release, false);
         if result.is_err() {
             self.rollback().expect("a failed release retains its draft");
@@ -1551,21 +1592,21 @@ impl Kernel {
     }
 
     fn save_commit(&mut self, prepared: PreparedCommit) -> Outcome<Commit> {
-        let mut candidate = self.draft.take().expect("active transaction was validated");
+        let mut draft = self.draft.take().expect("active transaction was validated");
+        let candidate = &mut draft.graph;
         let prior_ids = std::mem::replace(&mut candidate.tracked_ids, prepared.tracked_ids);
         candidate.revision = prepared.receipt.revision;
-        if let Err(error) = self.store.save(&self.committed, &candidate) {
+        if let Err(error) = self.store.save(&self.committed, candidate) {
             candidate.revision = self.committed.revision;
             candidate.tracked_ids = prior_ids;
-            self.draft = Some(candidate);
+            self.draft = Some(draft);
             return Err(match error {
                 SaveError::SnapshotChanged => saved_snapshot_changed(),
                 SaveError::Io(error) => failure("save_failed", None, error.to_string()),
             });
         }
-        self.committed = Arc::new(candidate);
+        self.committed = Arc::new(draft.graph);
         self.review_cache = None;
-        self.held_checks = None;
         Ok(prepared.receipt)
     }
 }
@@ -1647,6 +1688,14 @@ pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {
     Ok(id)
 }
 
+fn active_transaction() -> Failure {
+    failure(
+        "transaction_active",
+        None,
+        "finish the active transaction first",
+    )
+}
+
 fn no_transaction() -> Failure {
     failure("no_transaction", None, "begin a transaction first")
 }
@@ -1714,4 +1763,54 @@ impl Diff {
 struct EntryChange {
     before: Option<Id>,
     after: Option<Id>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn held_draft_keeps_its_checks_when_saving_or_detaching_fails() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("program.spg.json");
+        let mut kernel = Kernel::open(&path).unwrap();
+        kernel
+            .begin_held(
+                0,
+                EditChecks {
+                    verify: true,
+                    reuse: true,
+                    repair_from_base: true,
+                    policy: None,
+                    migration: None,
+                },
+            )
+            .unwrap();
+        let module = kernel
+            .insert(Node::Module {
+                name: "example".to_owned(),
+                functions: Vec::new(),
+                exports: Vec::new(),
+            })
+            .unwrap();
+
+        let failure = kernel.detach_release_draft().err().unwrap();
+        assert_eq!(failure[0].code, "transaction_active");
+        std::fs::create_dir(&path).unwrap();
+        let failure = kernel.commit(None, None).err().unwrap();
+        assert_eq!(failure[0].code, "save_failed");
+        assert_eq!(kernel.committed().revision, 0);
+        assert!(!kernel.committed().nodes.contains_key(&module));
+        assert!(kernel.draft().unwrap().nodes.contains_key(&module));
+        let checks = kernel.resume_checks(0).unwrap();
+        assert!(checks.verify && checks.reuse && checks.repair_from_base);
+
+        std::fs::remove_dir(&path).unwrap();
+        assert_eq!(kernel.commit(None, None).unwrap().revision, 1);
+        assert!(kernel.committed().nodes.contains_key(&module));
+        assert_eq!(
+            kernel.resume_checks(1).err().unwrap()[0].code,
+            "no_held_draft"
+        );
+    }
 }

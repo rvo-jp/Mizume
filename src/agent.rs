@@ -1235,8 +1235,7 @@ fn apply_checked(
         .map_or(EditBatch::Apply(mode), |_| EditBatch::Deliver);
     let verification = batch.validate(&args)?;
     if mode == DraftMode::Discard {
-        kernel.resume_checks(args.revision)?;
-        kernel.rollback()?;
+        kernel.discard_held(args.revision)?;
         return Ok(json!({"revision":args.revision,"discarded":true}));
     }
     let edits_empty = args.edits.is_empty();
@@ -1334,11 +1333,7 @@ fn apply_checked(
             proofs::Verified::default()
         };
         check(kernel, &mut response)?;
-        let mut commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
-        commit.proofs = verified_proofs;
-        if let Some(observations) = observations {
-            kernel.remember_verification(observations);
-        }
+        let commit = kernel.commit_edit(&checks, verified_proofs, observations)?;
         merge_commit_receipt(&mut response, &commit);
         if checks.reuse {
             add_proof_reuse_counts(

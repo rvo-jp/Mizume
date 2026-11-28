@@ -106,13 +106,7 @@ impl RetainedPreflight {
                 )
             })?;
         kernel.require_revision(pending.phase.revision())?;
-        if kernel.draft().is_ok() {
-            return Err(failure(
-                "transaction_active",
-                None,
-                "finish the active transaction first",
-            ));
-        }
+        kernel.require_no_draft()?;
         require_output_available(&pending.output)?;
         pending.policy.require_current()?;
         if matches!(pending.phase, Phase::PendingPublication { .. }) {
