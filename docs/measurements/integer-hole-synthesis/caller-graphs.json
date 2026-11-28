@@ -1,0 +1,107 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "libpng": "1.6.49",
+  "caller_examples": 31,
+  "trials": [
+    [
+      {
+        "seconds": 6.287742750020698,
+        "bytes_total": 243441,
+        "query_count": 9,
+        "first_query": 55843
+      },
+      {
+        "seconds": 5.854787457967177,
+        "bytes_total": 243441,
+        "query_count": 9,
+        "first_query": 55843
+      },
+      {
+        "seconds": 5.869706333964132,
+        "bytes_total": 243441,
+        "query_count": 9,
+        "first_query": 55843
+      },
+      {
+        "seconds": 5.885488249943592,
+        "bytes_total": 243441,
+        "query_count": 9,
+        "first_query": 55843
+      },
+      {
+        "seconds": 5.86735974997282,
+        "bytes_total": 243441,
+        "query_count": 9,
+        "first_query": 55843
+      }
+    ],
+    [
+      {
+        "seconds": 6.368205915903673,
+        "bytes_total": 58805,
+        "query_count": 9,
+        "first_query": 9684
+      },
+      {
+        "seconds": 5.884951665997505,
+        "bytes_total": 58805,
+        "query_count": 9,
+        "first_query": 9684
+      },
+      {
+        "seconds": 5.851742541999556,
+        "bytes_total": 58805,
+        "query_count": 9,
+        "first_query": 9684
+      },
+      {
+        "seconds": 5.84133725007996,
+        "bytes_total": 58805,
+        "query_count": 9,
+        "first_query": 9684
+      },
+      {
+        "seconds": 5.900000666966662,
+        "bytes_total": 58805,
+        "query_count": 9,
+        "first_query": 9684
+      }
+    ]
+  ],
+  "median_seconds": [
+    5.869706333964132,
+    5.884951665997505
+  ],
+  "sha256": [
+    "056644640f2b9bf9258202ca08af1e5b8c9246364a9b046ace93a1e2d9aa3a39",
+    "d09a990d829bcdcad5de138b308c707c348562b6481ac84e624cfb705eaf2cdb"
+  ],
+  "receipt": {
+    "assignments": [
+      {
+        "hole": 147,
+        "value": 1
+      },
+      {
+        "hole": 163,
+        "value": 0
+      },
+      {
+        "hole": 174,
+        "value": 1
+      }
+    ],
+    "counterexamples": 2,
+    "function": 193,
+    "predicate": 110,
+    "reference_commit": "2caf57be15d49479e7eb5e9926d42b41d3d06d71",
+    "requirement": 538,
+    "unique_result": true
+  },
+  "arms": [
+    "duplicate symbolic callee definitions for each observed entry",
+    "share symbolic functions within the draft"
+  ],
+  "fixture": "The Paeth program in benchmarks.compatibility.png_paeth_holes. Each C entry i=0..30 returns paeth(3*i % 256, (131*i + 13) % 256, (41*i + 77) % 256) + 3*i. Expected Paeth output comes from libpng. Retain the original zero case as the 32nd observation.",
+  "order": "paired alternating execution order; separately record the sum of compare.smt2 bytes used in apply"
+}

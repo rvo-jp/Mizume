@@ -9,11 +9,11 @@ use super::{
 use crate::{
     kernel::{Outcome, failure},
     library::c_export,
-    model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
+    model::{EdgeKind, Graph, Id, Input, Literal, Node, ReturnValue, Type},
 };
 use serde::Serialize;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, VecDeque},
     ops::RangeInclusive,
     time::{Duration, Instant},
 };
@@ -89,11 +89,17 @@ pub(crate) fn fit_integer_holes(
             return Err(invalid());
         }
     }
+    let mut examples = if predicate.is_some() {
+        saved_examples(draft, function)
+    } else {
+        Vec::new()
+    };
     let template = IntegerTemplate::lower(
         draft,
         function,
         holes,
         predicate.map(|rule| (approved, rule)),
+        &mut examples,
     )
     .map_err(|issue| failure("integer_holes_unsupported", issue.node, issue.reason))?;
     let values = Boundary {
@@ -104,11 +110,6 @@ pub(crate) fn fit_integer_holes(
         returns: ValueShape::Scalar(Type::I32),
     };
     let unresolved = |message| failure("integer_holes_unresolved", function, message);
-    let mut examples = if predicate.is_some() {
-        direct_examples(draft, function)
-    } else {
-        Vec::new()
-    };
     let initial_examples = examples.len();
     let validate_alternatives = validate_alternatives.filter(|_| predicate.is_some());
     let search_time = if validate_alternatives.is_some() {
@@ -146,7 +147,7 @@ pub(crate) fn fit_integer_holes(
                 "integer_holes_incompatible",
                 function,
                 if predicate.is_some() {
-                    "the specified values cannot satisfy the approved predicate and direct examples"
+                    "the specified values cannot satisfy the approved predicate and saved examples"
                 } else {
                     "the specified values cannot reproduce the approved returns"
                 },
@@ -263,47 +264,71 @@ fn counterexample(
     };
     let inputs = scalar_inputs(&inputs)
         .ok_or_else(|| unresolved("expected integer counterexample inputs"))?;
-    Ok(Some(IntegerExample { inputs, expected }))
+    Ok(Some(IntegerExample {
+        function,
+        inputs,
+        expected,
+    }))
 }
 
-fn direct_examples(graph: &Graph, function: Id) -> Vec<IntegerExample> {
-    let direct_target = |target: &Id| {
-        *target == function
-            || graph
-                .nodes
-                .get(target)
-                .and_then(c_export)
-                .is_some_and(|(_, exported, abi)| {
-                    exported == function
-                        && abi.result().is_none()
-                        && abi.public_layout().is_none()
-                        && abi.returns().graph_type() == Type::I32
-                        && abi
-                            .params()
-                            .all(|parameter| parameter.graph_type() == Type::I32)
-                })
-    };
-    let candidates = graph.nodes.values().filter_map(|node| match node {
-        Node::Requirement {
-            targets,
-            inputs,
-            substitute: None,
-            expected_result: Some(ReturnValue::Scalar(Literal::Integer(value))),
-            ..
-        } if matches!(targets.as_slice(), [target] if direct_target(target)) => {
-            Some(IntegerExample {
-                inputs: scalar_inputs(inputs)?,
-                expected: Some(*value),
-            })
-        }
-        _ => None,
-    });
+fn saved_examples(graph: &Graph, function: Id) -> Vec<IntegerExample> {
+    let incoming = graph.incoming();
+    let mut seen = BTreeSet::from([function]);
+    let mut callers = VecDeque::from([function]);
     let mut examples = Vec::new();
-    for example in candidates {
-        if !examples.contains(&example) {
-            examples.push(example);
-            if examples.len() == MAX_ROUNDS {
-                break;
+    while let Some(function) = callers.pop_front() {
+        let c_entries = incoming.to(function).iter().filter_map(|edge| {
+            let (_, _, abi) = c_export(&graph.nodes[&edge.source])?;
+            (edge.kind == EdgeKind::CExport
+                && abi.result().is_none()
+                && abi.public_layout().is_none()
+                && abi.returns().graph_type() == Type::I32
+                && abi
+                    .params()
+                    .all(|parameter| parameter.graph_type() == Type::I32))
+            .then_some(edge.source)
+        });
+        for entry in std::iter::once(function).chain(c_entries) {
+            for edge in incoming.to(entry) {
+                let Node::Requirement {
+                    targets,
+                    inputs,
+                    substitute: None,
+                    expected_result: Some(ReturnValue::Scalar(Literal::Integer(value))),
+                    ..
+                } = &graph.nodes[&edge.source]
+                else {
+                    continue;
+                };
+                if targets.as_slice() != [entry] {
+                    continue;
+                }
+                let Some(inputs) = scalar_inputs(inputs) else {
+                    continue;
+                };
+                let example = IntegerExample {
+                    function,
+                    inputs,
+                    expected: Some(*value),
+                };
+                if !examples.contains(&example) {
+                    examples.push(example);
+                    if examples.len() == MAX_ROUNDS {
+                        return examples;
+                    }
+                }
+            }
+        }
+        for edge in incoming
+            .to(function)
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::Call)
+        {
+            let caller =
+                std::iter::successors(incoming.parent(edge.source), |&id| incoming.parent(id))
+                    .find(|id| matches!(graph.nodes.get(id), Some(Node::Function { .. })));
+            if let Some(caller) = caller.filter(|&id| seen.insert(id)) {
+                callers.push_back(caller);
             }
         }
     }

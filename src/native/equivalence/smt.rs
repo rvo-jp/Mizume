@@ -251,6 +251,15 @@ impl<'a> Lower<'a> {
         if !self.active.insert(id) {
             return Unsupported::at(id, "recursive_call");
         }
+        let result = self.define_function(id, depth);
+        self.active.remove(&id);
+        if result.is_ok() {
+            self.defined.insert(id);
+        }
+        result
+    }
+
+    fn define_function(&mut self, id: Id, depth: usize) -> Lowered<()> {
         let signature = Signature::read(self.graph, id)?;
         let Node::Function {
             params,
@@ -286,8 +295,6 @@ impl<'a> Lower<'a> {
         writeln!(&mut self.definitions, ") {return_sort}").unwrap();
         slots.write(&mut self.definitions, &result);
         self.definitions.push_str(")\n");
-        self.active.remove(&id);
-        self.defined.insert(id);
         Ok(())
     }
 
@@ -903,12 +910,13 @@ fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> Stri
 
 pub(super) struct IntegerTemplate {
     definition: String,
-    function: String,
+    functions: BTreeMap<Id, String>,
     predicate: Option<String>,
 }
 
 #[derive(Eq, PartialEq)]
 pub(super) struct IntegerExample {
+    pub(super) function: Id,
     pub(super) inputs: Vec<i32>,
     pub(super) expected: Option<i32>,
 }
@@ -919,11 +927,32 @@ impl IntegerTemplate {
         target: Id,
         holes: &[Id],
         approved: Option<(&Graph, Id)>,
+        examples: &mut Vec<IntegerExample>,
     ) -> Lowered<Self> {
         let mut lower = Lower::new(graph, "template");
         lower.integer_holes = holes;
         lower.function(target, 0)?;
-        let function = lower.symbol(target);
+        let mut functions = BTreeMap::from([(target, lower.symbol(target))]);
+        let mut unsupported = BTreeSet::new();
+        examples.retain(|example| {
+            let function = example.function;
+            if functions.contains_key(&function) {
+                return true;
+            }
+            if unsupported.contains(&function) {
+                return false;
+            }
+            if Signature::read(graph, function).is_ok_and(|signature| {
+                signature.returns == Type::I32 && signature.params.iter().all(|&ty| ty == Type::I32)
+            }) && lower.function(function, 0).is_ok()
+            {
+                functions.insert(function, lower.symbol(function));
+                true
+            } else {
+                unsupported.insert(function);
+                false
+            }
+        });
         let mut definition = lower.definitions;
         let predicate = if let Some((graph, predicate)) = approved {
             let mut rule = Lower::new(graph, "predicate");
@@ -934,7 +963,7 @@ impl IntegerTemplate {
             None
         };
         Ok(Self {
-            function,
+            functions,
             definition,
             predicate,
         })
@@ -957,7 +986,7 @@ impl IntegerTemplate {
             writeln!(condition, "(declare-const {input} (_ BitVec 32))").unwrap();
         }
         let before = invoke(&symbol, &inputs);
-        let after = invoke(&self.function, &inputs);
+        let after = invoke(&self.functions[&target], &inputs);
         writeln!(condition, "(assert (distinct {before} {after}))").unwrap();
         Ok(condition)
     }
@@ -988,7 +1017,7 @@ impl IntegerTemplate {
                 .iter()
                 .map(|&input| literal(Literal::Integer(input)))
                 .collect();
-            let application = invoke(&self.function, &inputs);
+            let application = invoke(&self.functions[&example.function], &inputs);
             let condition = if let Some(expected) = example.expected {
                 let result = literal(Literal::Integer(expected));
                 format!("(= {application} {result})")

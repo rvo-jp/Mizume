@@ -54,6 +54,7 @@
 - [ ] 開発用 XXH32 の初期移行と後続変更を既存エージェントに依頼し、既存ライブラリ・開発ツールを使える対照で、構造操作の選択、移行費用、継続保守の費用を測る。
 - [ ] 内部 API の一律変更、局所例外、公開契約の移行を含む実製品の保守課題を比較する。同型フィールドの最初の対応、後続変更の移行漏れと例外、共有・再帰経路の変更、独立変更の統合を採点する。ソースの一括変換も対照に使い、規則・検証の維持費、判断に必要な情報、Kernel の作業量を測る。 [引数の経路を変える実証](docs/studies/CONFIGURATION_SCOPE.md#共有される呼び出し経路を一括で変更する)・[型の移行試験](docs/studies/QOI_PARAMETER_MIGRATION.md)・[対象選定と導入費用の判定](docs/benchmarks/API_MIGRATION.md#実プロジェクトへの移行と継続保守の判定)
 - [ ] 型・効果推論、契約からの合成、機械修復、増分検証から、同じ判断を繰り返す必要を大きく減らせる操作を選ぶ。整数 Hole の一括補完は算術と分類表で動作し、PNG の新規関数では承認した出力条件から値を選べた。承認版や仕様・骨格の準備費用を含め、個別の最適化では扱いにくい未使用課題での修復費用を測る。 [整数の一括補完](docs/studies/INTEGER_HOLE_SYNTHESIS.md) [アフィン式の構築と復旧](docs/studies/AFFINE_SYNTHESIS.md)・[PNG の選択と復旧](docs/studies/RESULT_POSTCONDITIONS.md)
+  - 純粋な呼び出し元の保存例で値を決め、残る選択だけを返す方式を、実際の利用側試験で評価する。ループや外部依存を含む例は現在のネイティブ検査を維持し、どの条件なら探索にも再利用できるかを調べる。
   - 役割が異なる同型の値を設定・上書き・クライアント・診断へ伝える費用を、役割別の型や一元管理された方針を使える Rust・C++ と比較する。 [uv と CMake の通信方針](docs/studies/NETWORK_TIMEOUT_POLICY.md)
   - 公開入口の追加・分割と依存先の変更で、契約と観測をどこまで継承できるか測る。公開名の照合や共通登録表、同じ独立検査を対照に使う。 [SQLx の新しい公開入口](docs/studies/SQLX_STREAM_TERMINATION.md#モジュールの新しい公開入口を検査に加える)・[cJSON の API 追加](docs/studies/CJSON_SORT_POLICY.md)・[CRC32C の共有実装の改訂](docs/benchmarks/CRC32C_BENCHMARK.md#共有する公開入口の一方だけを改訂する)・[fmt と SQLite の期待値の導出](docs/studies/FMT_STATE_REVISIONS.md#旧版の出力から改訂対象と期待値を導く)
   - 状態と操作の境界が変わる実際の利用側で、既存のテスト生成を取り込む費用と、後続の改訂で再登録する費用を評価する。同じ規則を CI へ直接導入する対照を使う。 [SQLite の準備 API とその再利用](docs/studies/SQLITE_PREPARE_SCOPE.md)

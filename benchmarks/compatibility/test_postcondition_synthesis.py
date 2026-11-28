@@ -56,7 +56,10 @@ class PostconditionSynthesisTests(unittest.TestCase):
 
             client = GraphEdits(revision=2, next_id=edit.next_id)
             observed = client.node("call", function=function, args=[client.integer(2)])
-            wrapper = client.function("hold_client_result", [], observed)
+            loop = client.node("while", condition=client.node("bool", value=False),
+                               body=client.node("block", statements=[]))
+            wrapper = client.node("function", name="hold_client_result", params=[], returns="i32",
+                                  body=client.node("block", statements=[loop]), result=observed)
             client.node("module", name="client", functions=[wrapper], exports=[wrapper])
             client.node("requirement", statement="A caller still returns two", targets=[wrapper],
                         retained=True, expected_result=2)
@@ -83,6 +86,53 @@ class PostconditionSynthesisTests(unittest.TestCase):
             self.assertTrue(accepted["completed_integer_holes"]["unique_result"])
             self.assertEqual(accepted["completed_integer_holes"]["assignments"], [dict(hole=hole, value=1)])
             self.assertIn(accepted["inserted"][0]["id"], accepted["verified_requirements"])
+
+    def test_integer_holes_learn_from_a_transitive_c_caller(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "caller.spg.json"
+            rule = GraphEdits()
+            parameters = rule.parameters(["input", "output"])
+            predicate = rule.node("function", name="allow", params=parameters, returns="bool",
+                                  result=rule.node("bool", value=True), body=rule.node("block", statements=[]))
+            rule.node("module", name="rules", functions=[predicate], exports=[predicate])
+            rule.commit(self.binary, graph)
+            git(graph.parent, "init", "--quiet")
+            approved = checkpoint(graph, "Approve the interval before creating the API")
+
+            edit = GraphEdits(revision=1, next_id=rule.next_id)
+            parameter, = edit.parameters(["input"])
+            hole = edit.node("hole", ty="i32")
+            function = edit.function("update", [parameter], edit.binary("multiply", edit.read(parameter), hole))
+            edit.node("module", name="api", functions=[function], exports=[function])
+            parameter, = edit.parameters(["client_input"])
+            step = edit.node("call", function=function, args=[edit.read(parameter)])
+            adjusted = edit.function("adjusted", [parameter], edit.binary("add", step, edit.integer(3)))
+            call_adjusted = edit.node("call", function=adjusted, args=[edit.integer(2)])
+            wrapper = edit.function("wrapper", [], call_adjusted)
+            loop = edit.node("while", condition=edit.node("bool", value=False),
+                             body=edit.node("block", statements=[]))
+            zero = edit.node("call", function=function, args=[edit.integer(0)])
+            looping = edit.node("function", name="looping_client", params=[], returns="i32",
+                                body=edit.node("block", statements=[loop]), result=zero)
+            edit.node("module", name="client", functions=[adjusted, wrapper, looping],
+                      exports=[wrapper, looping])
+            entry = edit.node("c_export", symbol="held_client_result", function=wrapper,
+                              signature=dict(params=[], returns="u32"))
+            fallback = edit.node("requirement", statement="Verify a caller outside the symbolic fragment",
+                                 targets=[looping], retained=True, expected_result=0)
+            saved = edit.node("requirement", statement="The C client continues to return five",
+                              targets=[entry], retained=True, expected_result=5)
+            direct = edit.node("requirement", statement="Zero remains zero", targets=[function],
+                               retained=True, inputs=[0], expected_result=0)
+            edit.commit(self.binary, graph)
+
+            result = checked(self.binary, graph, "apply", dict(revision=2, edits=[dict(
+                op="complete_integer_holes", function=function, holes=[hole], min=0, max=1,
+                reference_commit=approved, predicate=predicate, require_unique_result=True)]))
+            self.assertEqual(result["completed_integer_holes"]["assignments"], [dict(hole=hole, value=1)])
+            self.assertTrue(result["completed_integer_holes"]["unique_result"])
+            self.assertEqual(result["completed_integer_holes"]["counterexamples"], 0)
+            self.assertEqual(set(result["verified_requirements"]), {saved, direct, fallback})
 
     def test_integer_holes_can_prove_unique_behavior_with_multiple_assignments(self):
         with TemporaryDirectory() as directory:
