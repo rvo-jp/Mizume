@@ -34,6 +34,7 @@
 
 - [ ] 外部の状態付き API で、単発の保持例から再利用時の操作順と作用の検査を生成できる範囲を調べる。
   - SDL3 の開発中の変更で、同じ型の戻り値の有効期間が変わった。宣言した外部資源の無効化を、直接・間接呼び出しで検査できる。提供元の有効期間の規則と利用側の必要範囲から、取得・コピー・解放を導けるかを調べる。Rust の借用と Clang の負の能力も、呼び出し側へ契約が伝われば同じ違反を拒否できた。ラッパー生成で一括更新できない経路と、提供元の宣言を維持する仕事を特定する。 [SDL と Dear ImGui の実測](docs/studies/SDL_RESULT_LIFETIMES.md)
+  - SDL2 のロケール取得では旧 ABI が配列・文字列・末尾を一回で解放することを要求する。供給元の形状と所有が変わっても、同じ利用側契約から引き渡し・一括コピー・解放を生成できるかを調べる。 [登録した比較](docs/studies/SDL_RESULT_LIFETIMES.md#旧-abi-に合わせて複合データを引き渡す試験)
   - 既存のテストとコードから操作順、観測対象、保持条件を得る費用を測る。単発試験で見えない故障を比較対象に含める。 libarchive では Clang も共有状態と関数表から後続操作を選べた。形式が未対応の場合と読み取り元が失敗した場合の扱いを分け、既存の観測から保持条件を適用する費用を測る。 [TurboJPEG の状態と試験順](docs/studies/TURBOJPEG_MODE_STATE.md)・[SQLite の保存行](docs/studies/C_HEADER_BINDINGS.md#同じデータ欠落を-microsoftdatasqlite-の配布版で追う)・[libarchive のシーク不具合](docs/studies/LIBARCHIVE_SEEK_STATE.md)
   - 公開入口と検査を別に管理する複数の実製品で、仕様・実装・検査の同期に残る判断、初回の承認準備、後続改訂の費用、検査漏れを測る。公開入口と観測を共通登録表から生成し、条件を自動保存できる CI も対照に含める。 [SQLx の結果ストリーム](docs/studies/SQLX_STREAM_TERMINATION.md)・[Parquet の発行条件](docs/studies/PARQUET_ORDER.md)
 
