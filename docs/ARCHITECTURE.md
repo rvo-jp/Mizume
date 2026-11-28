@@ -155,9 +155,9 @@ macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡
 
 macOS でアーカイブのシンボル検査に失敗した場合は、LLVM ビットコードリーダーを無効にしてネイティブのシンボル表を調べ直す。新しい LLVM の情報を含む Rust アーカイブでも、Mach-O の定義を持つシンボルを照合できる。ハッシュ、シンボルの照合、リンクとネイティブ試験は同じ発行条件で検査する。 [LLVM のシンボル検査オプション](https://llvm.org/docs/CommandGuide/llvm-nm.html)
 
-同じ SPG と生成ヘッダーを四環境で照合した。実行ファイルは同じ終了コードを返した。既存の C 宣言でビルドした利用側は、動的ライブラリとオブジェクトの直接リンクの両方で4件の全幅結果を確認した。macOS x86_64 は Apple Silicon の Rosetta、Linux aarch64 は Debian 13 の仮想機、Linux x86_64 は同じ仮想機の QEMU ユーザーモードを使った。 [実行結果・ハッシュ](measurements/portable-artifacts.json)
+同じ SPG と生成ヘッダーを四環境で照合した。実行ファイルは同じ終了コードを返した。既存の C 宣言でビルドした利用側は、動的ライブラリとオブジェクトの直接リンクの両方で4件の全幅結果を確認した。macOS x86_64 は Apple Silicon の Rosetta、Linux aarch64 は Debian 13 の仮想機、Linux x86_64 は同じ仮想機の QEMU ユーザーモードを使った。 [実行結果・ハッシュ](measurements/native-portability/artifacts/results.json)
 
-静的アーカイブも、同じ SPG とヘッダーで四環境を検証した。各環境で再ビルドした `.a` のバイト列と SHA-256 が一致した。各アーカイブを独立した C の利用側にリンクし、4件の全幅結果を照合した。別の Mizume プロジェクトでもアーカイブをハッシュで指定して発行し、公開関数の64ビット境界を2件検査した。 [macOS の測定](measurements/native-static-archive/macos.json)・[GNU/Linux の測定](measurements/native-static-archive/linux.json)・[生成と依存指定](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)
+静的アーカイブも、同じ SPG とヘッダーで四環境を検証した。各環境で再ビルドした `.a` のバイト列と SHA-256 が一致した。各アーカイブを独立した C の利用側にリンクし、4件の全幅結果を照合した。別の Mizume プロジェクトでもアーカイブをハッシュで指定して発行し、公開関数の64ビット境界を2件検査した。 [macOS の測定](measurements/native-portability/static-archives/macos.json)・[GNU/Linux の測定](measurements/native-portability/static-archives/linux.json)・[生成と依存指定](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)
 
 macOS arm64 では次のコマンドで両アーキテクチャを検証できる。生成した `portable.spg.json` を GNU/Linux にコピーし、最後のコマンドで同じバイト列を使って照合する。
 

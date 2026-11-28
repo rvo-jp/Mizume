@@ -2,45 +2,57 @@
 
 JSON Lines の操作列を `mizume session` に渡して、SPG の作成、編集、検証、ネイティブ実行を再現できます。
 
-## 準備
+## 作成から変更と回復まで
 
-[必要なツール](../README.md#再現)を用意し、リポジトリのルートで次を実行します。
-
-```sh
-cargo build --locked
-repo="$PWD"
-demo_dir="$(mktemp -d)"
-```
-
-[作成と更新のデモ](../README.md#再現)では、`create.jsonl` と `update.jsonl` を順に適用し、二つの実行ファイルの終了コードを比較します。
-
-## 変更のレビュー
-
-作成直後の SPG を基準版として保存し、仕様変更後に影響する公開境界を取得します。上の準備から続けて実行できます。
+[Mizume をビルド](../README.md#開発版の取得とビルド)した後、リポジトリのルートから実行します。[初版の構築](create.jsonl)と[仕様変更](update.jsonl)を順に適用し、初版を別ファイルに保存します。
 
 ```sh
-review_dir="$(mktemp -d)"
+mizume_repo="$PWD"
+mizume_review_dir="$(mktemp -d)"
 (
-  cd "$review_dir" || exit 1
-  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/create.jsonl" > /dev/null &&
-  cp demo.spg.json before.spg.json &&
-  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/update.jsonl" > /dev/null &&
-  "$repo/target/debug/mizume" call demo.spg.json review '{"base":"before.spg.json","section":"boundaries"}'
+  set -eu
+  cd "${mizume_review_dir:?}"
+  mizume="$mizume_repo/target/release/mizume"
+  "$mizume" session demo.spg.json < "$mizume_repo/examples/create.jsonl" > create-responses.jsonl
+  cp demo.spg.json before.spg.json
+  "$mizume" session demo.spg.json < "$mizume_repo/examples/update.jsonl" > update-responses.jsonl
+  initial=0
+  ./demo-v1 || initial=$?
+  updated=0
+  ./demo-v2 || updated=$?
+  printf '初版 %s\n変更後 %s\n' "$initial" "$updated"
+  test "$initial" -eq 30
+  test "$updated" -eq 56
 )
 ```
 
-この変更では 2 ノードが更新され、実行入口 1 件が影響を受けます。静的検査の結果と、外部利用側の未検証状態が応答に入ります。Git のコミットを基準に比較する方法もあります。[レビューの操作](../docs/AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
+初版は終了コード30、変更後は56を返します。応答ログには、型や構造のエラーを起こしてから回復する過程も含まれます。
+
+### 変更のレビュー
+
+同じシェルで、保存した初版と変更後の SPG を比較します。
+
+```sh
+"$mizume_repo/target/release/mizume" call "$mizume_review_dir/demo.spg.json" \
+  review '{"base":"before.spg.json","section":"boundaries"}'
+```
+
+2ノードが更新され、実行入口1件が影響を受けます。静的検査の結果と、外部利用側の検証状況が応答に入ります。 [レビューの操作](../docs/AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
 
 ## 実行時入力と配列
 
-[配列を使う集計例](tally.jsonl) は、選んだ区分のカウントを更新した結果を返します。入力は区分番号、増分、有効化フラグです。この例は `tally.spg.json` に保存します。
+[配列を使う集計例](tally.jsonl) は、選んだ区分のカウントを更新した結果を返します。入力は区分番号、増分、有効化フラグです。ビルド後、リポジトリのルートから実行します。
 
 ```sh
 (
-  cd "$demo_dir" || exit 1
-  "$repo/target/debug/mizume" session tally.spg.json < "$repo/examples/tally.jsonl"
-  ./tally 1 7 true
-  printf 'tally exit: %s\n' "$?"
+  set -eu
+  mizume_repo="$PWD"
+  cd "$(mktemp -d)"
+  "$mizume_repo/target/release/mizume" session tally.spg.json < "$mizume_repo/examples/tally.jsonl"
+  result=0
+  ./tally 1 7 true || result=$?
+  printf 'tally exit %s\n' "$result"
+  test "$result" -eq 21
 )
 ```
 
@@ -48,20 +60,13 @@ review_dir="$(mktemp -d)"
 
 ## TSV ファイルの集計
 
-[TSV 集計の構造操作](tsv.jsonl) は、可変長のファイルを読み取り、区分ごとの集計結果を出力ファイルに発行します。構造操作で作成したグラフを保存し、正常・異常経路の 5 条件を `verify` で確認します。
+[最初のプログラムを動かす](../README.md#最初のプログラムを動かす)の例です。作成時は `verify` が正常・異常経路の5条件を実行します。追加の採点は、例を動かしたシェルから、リポジトリのルートで実行します。
 
 ```sh
-(
-  cd "$demo_dir" || exit 1
-  "$repo/target/debug/mizume" session aggregate.spg.json < "$repo/examples/tsv.jsonl"
-  printf 'A\t4\nB\t5\nA\t3\n' > input.tsv
-  ./aggregate input.tsv output.tsv
-  cat output.tsv
-  python3 "$repo/benchmarks/files/tsv.py" ./aggregate --task tsv-sum --stage change
-)
+python3 -m benchmarks.files.tsv "$mizume_demo_dir/aggregate" --task tsv-sum --stage change
 ```
 
-`output.tsv` には `A` が 7、`B` が 5、`C` と `D` が 0 の 4 行が出力されます。 [比較仕様](../docs/benchmarks/TSV_BENCHMARK.md)
+[比較仕様と採点条件](../docs/benchmarks/TSV_BENCHMARK.md)
 
 ## バイナリ処理
 
@@ -72,7 +77,7 @@ review_dir="$(mktemp -d)"
 
 ### 四環境での再生と採点
 
-16 進デコーダー、ランレングス展開、バイト頻度表、長さ付きレコード抽出を、macOS と GNU/Linux の arm64・x86_64 で構造操作から再生した。各項目で初版・仕様変更・復旧をビルドし、各環境で249件の実行と、出力制限下で旧ファイルを保持する12件がすべて合格した。同じプログラムを再生した最終 SPG は環境間でバイト単位に一致した。x86_64 は macOS で Rosetta、GNU/Linux で QEMU ユーザーモードを使った。 [環境とコンパイラ](../docs/ARCHITECTURE.md#ネイティブ出力のアーキテクチャ)・[各段階の採点](../docs/measurements/portable-file-clis.json)
+16 進デコーダー、ランレングス展開、バイト頻度表、長さ付きレコード抽出を、macOS と GNU/Linux の arm64・x86_64 で構造操作から再生した。各項目で初版・仕様変更・復旧をビルドし、各環境で249件の実行と、出力制限下で旧ファイルを保持する12件がすべて合格した。同じプログラムを再生した最終 SPG は環境間でバイト単位に一致した。x86_64 は macOS で Rosetta、GNU/Linux で QEMU ユーザーモードを使った。 [環境とコンパイラ](../docs/ARCHITECTURE.md#ネイティブ出力のアーキテクチャ)・[各段階の採点](../docs/measurements/native-portability/file-clis/results.json)
 
 ```sh
 cargo build --release --locked

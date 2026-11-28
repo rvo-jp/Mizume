@@ -6,6 +6,51 @@ Mizume は、AI エージェントによるプログラムの理解・構築・�
 
 SPG の保存形式とエージェント向けの操作インターフェースは、それぞれの用途に合わせて最適化できます。エージェントは Kernel に名前、型、参照など、次の判断に必要な情報を問い合わせます。対象を指定した構造的な変更命令を送ると、Kernel が影響する箇所を更新し、確定前に検証します。 [設計と操作の流れ](docs/ARCHITECTURE.md)
 
+## 再現
+
+### 開発版の取得とビルド
+
+GitHub でリポジトリにアクセスできる環境で、ソースを取得します。
+
+```sh
+git clone https://github.com/rvo-jp/Mizume.git
+cd Mizume
+```
+
+リポジトリのルートでビルドします。Rust 1.89 以降と Clang が必要です。macOS は arm64 または x86_64 と Apple Command Line Tools、GNU/Linux は aarch64 または x86_64 と Clang、GNU binutils、C/C++ の開発ライブラリを使います。
+
+```sh
+cargo build --release --locked
+./target/release/mizume --version
+```
+
+### 最初のプログラムを動かす
+
+同じディレクトリで次を実行すると、[TSV 集計の構造操作](examples/tsv.jsonl)からネイティブ実行ファイルを作り、3行の入力を集計します。
+
+```sh
+mizume_repo="$PWD"
+mizume_demo_dir="$(mktemp -d)"
+(
+  set -eu
+  cd "${mizume_demo_dir:?}"
+  "$mizume_repo/target/release/mizume" session aggregate.spg.json \
+    < "$mizume_repo/examples/tsv.jsonl" > session.jsonl
+  printf 'A\t4\nB\t5\nA\t3\n' > input.tsv
+  ./aggregate input.tsv output.tsv
+  cat output.tsv
+  printf '作業先 %s\n' "$mizume_demo_dir"
+)
+```
+
+出力は `A` が7、`B` が5、`C` と `D` が0です。作業先に `aggregate.spg.json`、実行ファイル、構造操作の応答ログが残ります。
+
+### 次に試す
+
+- [Codex CLI・Claude Code から編集する](docs/AGENT_INTEGRATION.md#接続の設定)
+- [作成・変更・回復やその他の実行例を再生する](examples/README.md)
+- [処理系の回帰テストを実行する](benchmarks/README.md#実行)
+
 ## 現在できること
 
 - 型付きの構造操作で関数、配列、分岐、ループ、バイトバッファを編集できます。未完成の式は Hole で表現し、トランザクションで検証して確定します。 [SPG と構造編集](docs/DESIGN.md)
@@ -25,28 +70,7 @@ Efficiency（総開発コスト）、Correctness（不正な変更の防止）�
 
 SPG の `format` は保存形式の識別子です。旧版の読み込みや移行には保存形式と対応する処理系の両方を確認します。 `revision` は各プロジェクト内の確定順を示します。別の枝に同じ番号があり得るため、復元や発行の照合には Git コミットまたは確定版の SHA-256 も使います。MCP の `protocolVersion` は MCP の仕様の版を指します。承認版を参照する条件を再検証できるように、参照先の Git コミットも履歴からたどれる状態で保持します。 [確定版の照合](docs/PROTOCOL.md#構造操作プロトコル)
 
-証明記録は処理系と Z3 のバイナリの SHA-256 に結び付きます。どちらかが変わったときは同じ SPG を再検証して証明記録を生成し直します。初版の予行では、macOS arm64・x86_64 と Debian aarch64 でビルドし、CLI と MCP の版表示、既存 SPG の読み込み、ネイティブ実行を確認しました。 [証明記録の再生成](docs/PROTOCOL.md#承認したソルバーの結果を別のプロセスに引き継ぐ)・[リリースの予行結果](docs/measurements/release-build-rehearsal/results.json)
-
-## 再現
-
-Rust 1.89 以降と Clang が必要です。macOS は arm64 または x86_64 と Apple Command Line Tools、Linux は aarch64 または x86_64 の GNU 環境と Clang、GNU binutils、C/C++ の開発ライブラリを使います。Debian 13 の aarch64 仮想機と x86_64 の QEMU ユーザーモードで確認しました。以下はリポジトリのルートで実行します。
-
-```sh
-cargo build --locked
-repo="$PWD"
-demo_dir="$(mktemp -d)"
-(
-  cd "$demo_dir" || exit 1
-  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/create.jsonl"
-  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/update.jsonl"
-  ./demo-v1; printf 'demo-v1 exit: %s\n' "$?"
-  ./demo-v2; printf 'demo-v2 exit: %s\n' "$?"
-)
-```
-
-初版は終了コード 30、変更後は 56 を返します。再生中に表示される失敗応答は、型、構造、操作エラーの回復を確認するものです。スナップショットと実行ファイルは `demo_dir` に残ります。統合テストは `cargo test --locked`、独立した回帰試験は `python3 -m benchmarks.regression` で実行できます。 [回帰試験の前提と対象指定](benchmarks/README.md#実行)
-
-[配列、TSV、バイナリ処理の再生例](examples/README.md)もあります。
+証明記録は処理系と Z3 のバイナリの SHA-256 に結び付きます。どちらかが変わったときは同じ SPG を再検証して証明記録を生成し直します。初版の予行では、macOS arm64・x86_64 と Debian aarch64 でビルドし、CLI と MCP の版表示、既存 SPG の読み込み、ネイティブ実行を確認しました。 [証明記録の再生成](docs/PROTOCOL.md#承認したソルバーの結果を別のプロセスに引き継ぐ)・[リリースの予行結果](docs/measurements/native-portability/release-build/results.json)
 
 ## 文書
 

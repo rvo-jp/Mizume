@@ -2,11 +2,13 @@
 
 Codex CLI と Claude Code は、Mizume をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
 
-リポジトリのルートで `cargo build --locked` を実行し、次のように登録する。例ではプロジェクトを `demo.spg.json` としている。対象ディレクトリは事前に用意する。
+## 接続の設定
+
+[開発版をビルド](../README.md#開発版の取得とビルド)した後、リポジトリのルートで次のように登録する。例では `demo.spg.json` を作業先とする。既存のプロジェクトを編集する場合は、対象 SPG の絶対パスを指定する。対象ディレクトリは事前に用意する。
 
 ```sh
-codex mcp add mizume -- "$PWD/target/debug/mizume" mcp "$PWD/demo.spg.json"
-claude mcp add --transport stdio mizume -- "$PWD/target/debug/mizume" mcp "$PWD/demo.spg.json"
+codex mcp add mizume -- "$PWD/target/release/mizume" mcp "$PWD/demo.spg.json"
+claude mcp add --transport stdio mizume -- "$PWD/target/release/mizume" mcp "$PWD/demo.spg.json"
 ```
 
 同じプロジェクトを複数の MCP 接続から照会できる。接続は開いた確定版を基準にする。別の接続が保存しても、参照中のノード ID が同じまま別の版を指すことはない。自分の確定応答で基準が進む。別の接続で確定した版を使うには、保持中の作業版を処理してから `overview` に `refresh:true` を指定する。保存済みグラフが変わっていれば、以前の発行候補を破棄する。 [Codex の接続手順](https://developers.openai.com/codex/mcp/)、[Claude Code の接続手順](https://code.claude.com/docs/en/mcp)。
