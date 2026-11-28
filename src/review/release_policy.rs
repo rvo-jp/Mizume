@@ -26,7 +26,6 @@ pub(crate) struct Loaded {
 
 pub(crate) struct Preflight {
     pub(crate) sha256: String,
-    pub(crate) artifact_sha256: String,
     pub(crate) preflight_allocation_nonce: Option<Tag>,
 }
 
@@ -36,7 +35,7 @@ impl Preflight {
         candidate: &Graph,
         approval_sha256: &str,
         output_name: &OsStr,
-        artifact_sha256: String,
+        artifact_sha256: &str,
         preflight_allocation_nonce: Option<Tag>,
     ) -> Outcome<Self> {
         let graph_sha256 = |graph| {
@@ -49,11 +48,10 @@ impl Preflight {
             digest.update(part);
         }
         digest.update(approval_sha256);
-        digest.update(&artifact_sha256);
+        digest.update(artifact_sha256);
         digest.update(output_name.as_encoded_bytes());
         Ok(Self {
             sha256: format!("{:x}", digest.finalize()),
-            artifact_sha256,
             preflight_allocation_nonce,
         })
     }

@@ -70,7 +70,7 @@ pub(super) struct Report<'a> {
     pub(super) checks: Vec<Acceptance<'a>>,
     pub(super) evidence: Evidence,
     pub(super) reused: usize,
-    pub(super) binary: Option<StagedBinary>,
+    pub(super) release: Option<(StagedBinary, String)>,
 }
 
 pub(super) enum Reuse<'a> {
@@ -132,6 +132,7 @@ pub(super) fn verify<'a>(
     let mut checks = Vec::new();
     let mut passed_evidence = BTreeMap::new();
     let mut binary = None;
+    let mut release_sha256 = None;
     let mut reused = 0;
     for (index, group) in groups.into_iter().enumerate() {
         let (first, inputs, _, first_files) = group[0];
@@ -169,7 +170,11 @@ pub(super) fn verify<'a>(
                 &verified.binary
             } else {
                 if binary.is_none() {
-                    binary = Some(StagedBinary::from_code(&code, program.graph(), directory)?);
+                    let staged = StagedBinary::from_code(&code, program.graph(), directory)?;
+                    if directory.is_some() {
+                        release_sha256 = Some(super::file_digest(&staged.binary)?);
+                    }
+                    binary = Some(staged);
                 }
                 binary.as_ref().expect("native binary is staged")
             };
@@ -233,7 +238,7 @@ pub(super) fn verify<'a>(
         runs,
         checks,
         reused,
-        binary,
+        release: binary.zip(release_sha256),
         evidence: Evidence {
             code,
             passed: passed_evidence,

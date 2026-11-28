@@ -70,12 +70,7 @@ impl RetainedPreflight {
     ) -> Value {
         preview["revision"] = json!(draft.revision);
         preview["candidate_revision"] = json!(release.receipt().revision);
-        artifact.report(
-            publication,
-            release.probe.as_ref(),
-            Some(&preflight.artifact_sha256),
-            &mut preview,
-        );
+        artifact.report(publication, release.probe.as_ref(), &mut preview);
         add_preflight_receipt(&mut preview, &preflight);
         preview["retained_preflight"] = json!(true);
         *slot = Some(Self {
@@ -131,7 +126,7 @@ impl RetainedPreflight {
         if matches!(pending.phase, Phase::PendingPublication { .. }) {
             kernel.require_current_snapshot()?;
         }
-        if pending.artifact.binary.sha256()? != pending.preflight.artifact_sha256 {
+        if !pending.artifact.binary.is_unchanged()? {
             return Err(failure(
                 "release_preflight_changed",
                 None,
@@ -154,11 +149,9 @@ impl RetainedPreflight {
             unreachable!("verification was already committed")
         };
         let mut publication_error = Value::Null;
-        let published = pending.artifact.publish(
-            &pending.output,
-            Some(&pending.preflight.artifact_sha256),
-            &mut publication_error,
-        );
+        let published = pending
+            .artifact
+            .publish(&pending.output, &mut publication_error);
         let mut response = if published {
             std::mem::take(&mut pending.preview)
         } else {
@@ -262,10 +255,16 @@ mod tests {
             migration: None,
         };
         let staged = stage_release(&kernel, &checks, &publication, true).unwrap();
-        let digest = staged.artifact.binary.sha256().unwrap();
+        let digest = staged.artifact.binary.sha256().to_owned();
         let draft = kernel.detach_release_draft().unwrap();
         let preflight = kernel
-            .fingerprint_release(&draft, &staged.release, &policy, &output, digest.clone())
+            .fingerprint_release(
+                &draft,
+                &staged.release,
+                &policy,
+                &output,
+                &staged.artifact.binary,
+            )
             .unwrap();
         let mut slot = None;
         let preview = RetainedPreflight::record(

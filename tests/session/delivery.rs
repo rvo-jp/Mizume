@@ -99,6 +99,97 @@ fn library_delivery_refuses_an_unresolved_retained_boundary_outside_its_native_e
 }
 
 #[test]
+fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
+    use sha2::{Digest, Sha256};
+
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let snapshot = root.join("app.spg.json");
+    let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"));
+    process.env_remove("MIZUME_RELEASE_POLICY");
+    let mut session = Session::start(&mut process, "mcp", &snapshot);
+    initialize(&mut session, "2025-11-25");
+    let seed = json!([
+        insert(json!({"kind":"i32","value":9})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"main","params":[],"body":2,"returns":"i32","result":1})
+        ),
+        json!({"op":"set_entry","entry":3}),
+        insert(
+            json!({"kind":"requirement","statement":"Keep exit code 7","targets":[3],
+            "retained":true,"exit_code":7})
+        ),
+    ]);
+    let (error, saved) = tool(&mut session, "apply", json!({"revision":0,"edits":seed}));
+    assert!(!error && saved["revision"] == 1, "{saved}");
+    let (error, built) = tool(&mut session, "build", json!({"output":"debug-app"}));
+    assert!(!error, "{built}");
+    assert_eq!(
+        built,
+        json!({"status":"built","revision":1,"output":root.join("debug-app")})
+    );
+    assert_eq!(
+        Command::new(root.join("debug-app"))
+            .status()
+            .unwrap()
+            .code(),
+        Some(9)
+    );
+    let (error, verified) = tool(&mut session, "verify", json!({"strict":true}));
+    assert!(
+        error && diagnostic(&verified, "acceptance_failed"),
+        "{verified}"
+    );
+    let deliver = |session: &mut Session, edits, dry_run| {
+        tool(
+            session,
+            "deliver",
+            json!({"revision":1,"output":"release-app","edits":edits,"dry_run":dry_run}),
+        )
+    };
+    let (error, rejected) = deliver(&mut session, json!([]), false);
+    assert!(
+        error && diagnostic(&rejected, "acceptance_failed"),
+        "{rejected}"
+    );
+    assert!(!root.join("release-app").exists());
+
+    let fix = json!([{"op":"replace","id":1,"node":{"kind":"i32","value":7}}]);
+    let original = fs::read(&snapshot).unwrap();
+    let (error, preview) = deliver(&mut session, fix.clone(), true);
+    assert!(
+        !error && preview["artifact"]["status"] == "verified",
+        "{preview}"
+    );
+    assert_eq!(preview["revision"], 1);
+    assert_eq!(preview["candidate_revision"], 2);
+    assert_eq!(fs::read(&snapshot).unwrap(), original);
+    assert!(!root.join("release-app").exists());
+    let (error, published) = deliver(&mut session, fix, false);
+    assert!(
+        !error && published["artifact"]["status"] == "published",
+        "{published}"
+    );
+    assert_eq!(published["revision"], 2);
+    let output = root.join("release-app");
+    let digest = format!("{:x}", Sha256::digest(fs::read(&output).unwrap()));
+    assert_eq!(published["artifact"]["sha256"], digest);
+    assert_eq!(preview["artifact"]["sha256"], digest);
+    assert_eq!(Command::new(output).status().unwrap().code(), Some(7));
+    session.close();
+
+    let mut session = Session::open(&snapshot);
+    let output = root.join("session-app");
+    let compiled = session.ok(json!({"op":"compile","output":output}));
+    assert_eq!(
+        compiled,
+        json!({"status":"built","revision":2,"output":output})
+    );
+}
+
+#[test]
 fn delivery_commits_tested_binary_once_and_reports_publication_conflicts() {
     use std::os::unix::fs::PermissionsExt;
 

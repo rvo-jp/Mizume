@@ -112,7 +112,10 @@ pub(super) fn stage(source: Source<'_>) -> Outcome<Staged> {
 impl Staged {
     pub(super) fn require_match(&self) -> Outcome<()> {
         if self.bundle_members.is_empty() {
-            return super::require_staged_library_digest(&self.library, &self.fingerprint.sha256);
+            return super::require_artifact_digest(
+                &self.library.artifact.binary,
+                &self.fingerprint.sha256,
+            );
         }
         let root = self.library.artifact.directory.path();
         for (file, expected) in &self.bundle_members {

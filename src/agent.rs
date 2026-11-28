@@ -1671,16 +1671,12 @@ fn apply_checked(
                 .policy_sha256
                 .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
                 .map(|policy| {
-                    let digest = release.probe.as_ref().map_or_else(
-                        || artifact.binary.sha256(),
-                        |probe| Ok(probe.artifact_sha256.clone()),
-                    )?;
                     kernel.fingerprint_release(
                         kernel.draft()?,
                         &release,
                         policy,
                         publication.path,
-                        digest,
+                        &artifact.binary,
                     )
                 })
                 .transpose()?;
@@ -1752,14 +1748,8 @@ fn apply_checked(
             );
         }
         if let Some((publication, artifact, probe, preflight)) = staged {
-            if artifact.report(
-                publication,
-                probe.as_ref(),
-                preflight
-                    .as_ref()
-                    .map(|value| value.artifact_sha256.as_str()),
-                &mut response,
-            ) && let Some(preflight) = preflight
+            if artifact.report(publication, probe.as_ref(), &mut response)
+                && let Some(preflight) = preflight
             {
                 add_preflight_receipt(&mut response, &preflight);
             }
@@ -1836,8 +1826,8 @@ struct ReleaseArtifact {
 }
 
 impl ReleaseArtifact {
-    fn publish(&self, path: &Path, digest: Option<&str>, response: &mut Value) -> bool {
-        if let Err(diagnostics) = self.binary.publish(path, digest) {
+    fn publish(&self, path: &Path, response: &mut Value) -> bool {
+        if let Err(diagnostics) = self.binary.publish(path) {
             response["artifact"] =
                 json!({"status":"failed","output":path,"diagnostics":diagnostics});
             return false;
@@ -1849,7 +1839,6 @@ impl ReleaseArtifact {
         &self,
         publication: &Publication<'_>,
         probe: Option<&native::release_probe::Receipt>,
-        reported_sha256: Option<&str>,
         response: &mut Value,
     ) -> bool {
         if let Some(cap) = publication.max_fold_buffer_bytes {
@@ -1867,12 +1856,8 @@ impl ReleaseArtifact {
 
         let path = publication.path;
         // The graph has already been committed. A conflicting output must not undo it.
-        if !publication.dry_run {
-            let digest =
-                reported_sha256.or_else(|| probe.map(|probe| probe.artifact_sha256.as_str()));
-            if !self.publish(path, digest, response) {
-                return false;
-            }
+        if !publication.dry_run && !self.publish(path, response) {
+            return false;
         }
         if let Some(evidence) = &self.library_evidence {
             response["baseline_evidence"] = json!(evidence);
@@ -1889,10 +1874,7 @@ impl ReleaseArtifact {
         } else {
             "published"
         };
-        response["artifact"] = json!({"status":status,"output":path});
-        if let Some(digest) = reported_sha256 {
-            response["artifact"]["sha256"] = json!(digest);
-        }
+        response["artifact"] = json!({"status":status,"output":path,"sha256":self.binary.sha256()});
         true
     }
 }
@@ -1933,7 +1915,6 @@ fn stage_release(
         checked,
         publication.path,
         publication.artifact,
-        publication.export_library_evidence,
         publication.max_fold_buffer_bytes,
         publication.fold_options,
     )?;
@@ -1948,6 +1929,7 @@ fn stage_release(
         publication.native_probe,
         publication.history_independent,
     )?;
+    binary.require_unchanged()?;
     Ok(StagedRelease {
         release,
         artifact: ReleaseArtifact {

@@ -47,7 +47,7 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 | `diff` | 任意の `base` | ID を昇順の `added`、`removed`、`updated` で返す。入口が変われば `entry.before` と `entry.after` を返す。 |
 | `commit` | 任意の `call_policy` | 作業版を検証して保存し、新しい `revision` を返す。 |
 | `rollback` | なし | 作業版を破棄する。 |
-| `compile` | `output`、任意の `artifact`（既定は `executable`。ほかに `dylib`、`object`、`static_archive`、`c_header`、`c_import_header`） | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
+| `compile` | `output`、任意の `artifact`（既定は `executable`。ほかに `dylib`、`object`、`static_archive`、`c_header`、`c_import_header`） | 確定版の `revision`、生成先 `output`、`status:"built"` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
 | `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力またはファイル条件がある実行では `runs` を含む。 |
 
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含関係をたどれない場合は壊れた辺の診断を返し、到達不能なノードの診断は包含関係が整った時点で行う。
@@ -929,7 +929,7 @@ Kernel は旧・新版で観測される変更済みの状態に限って、改�
 
 ### 確定前に発行候補を比較する
 
-`deliver` に `dry_run:true` を指定すると、一時領域で候補をビルドし、通常の発行と同じ承認・互換条件・ネイティブ試験を実行する。合格の `artifact.status` は `verified`。応答の `revision` は確定版、`candidate_revision` は候補に割り当てた版を示す。候補の比較は同じ基準版から行え、発行時は選んだ編集を通常の `deliver` に送る。 [同じ発行条件で候補を比較する試験](../benchmarks/migration/test_release_preflight.py)
+`deliver` に `dry_run:true` を指定すると、一時領域で候補をビルドし、通常の発行と同じ承認・互換条件・ネイティブ試験を実行する。合格の `artifact.status` は `verified`。この候補と発行済み成果物には、検証に使ったバイト列の `artifact.sha256` が付く。Kernel は検証後と発行直前に一時成果物を照合する。応答の `revision` は確定版、`candidate_revision` は候補に割り当てた版を示す。候補の比較は同じ基準版から行え、発行時は選んだ編集を通常の `deliver` に送る。 [同じ発行条件で候補を比較する試験](../benchmarks/migration/test_release_preflight.py)
 
 発行環境で `MIZUME_RELEASE_POLICY` を設定している場合、合格した試行は `preflight_sha256` と `artifact.sha256` を返す。正式発行で `expected_preflight_sha256` に前者を指定すると、基準と候補の SPG、発行方針ファイル、プロジェクト内の出力名、ビルドした成果物の内容が試行時と一致することを要求する。いずれかが変わった場合は確定前に `release_preflight_changed` を返す。`expected_preflight_sha256` は `dry_run:true` と併用できない。承認は発行担当が管理し、ハッシュは試行した候補と正式発行の一致を確かめるために使う。正式発行では通常の検証を実行し、発行直前に成果物のハッシュも再照合する。出力名を含める前に取得したハッシュを使う場合は、現行の処理系で事前検証を行う。 [一致と不一致を確かめる試験](../benchmarks/migration/test_release_preflight.py)
 

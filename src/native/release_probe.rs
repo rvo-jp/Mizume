@@ -5,7 +5,7 @@ mod partitions;
 pub(crate) use events::Mismatch as EventMismatch;
 pub(crate) use partitions::Mismatch as PartitionMismatch;
 
-use super::{file_digest, process};
+use super::{file_digest, matches_file_digest, process};
 use crate::{
     diagnostic::{Diagnostic, Execution},
     digest::is_sha256,
@@ -536,7 +536,12 @@ impl Approval {
         Ok(Some(symbols))
     }
 
-    pub(super) fn check(&self, candidate: &Path, prepared: Prepared) -> Outcome<Receipt> {
+    pub(super) fn check(
+        &self,
+        candidate: &Path,
+        artifact_sha256: &str,
+        prepared: Prepared,
+    ) -> Outcome<Receipt> {
         let Prepared {
             exports,
             events,
@@ -566,11 +571,10 @@ impl Approval {
                 "the staged probe differs from the release policy's SHA-256",
             ));
         }
-        let artifact_sha256 = file_digest(candidate)?;
         let name = candidate.file_name().expect("staged artifact filename");
         let artifact = candidate_dir.join(name);
         fs::copy(candidate, &artifact).map_err(probe_io)?;
-        require_exact(&artifact, &artifact_sha256)?;
+        require_exact(&artifact, artifact_sha256)?;
         let report_path = work.path().join("metrics.json");
         let mut arguments = vec![probe_argument(&artifact)?];
         if self.metrics {
@@ -619,7 +623,7 @@ impl Approval {
                 "the approved probe inputs changed during the check",
             ));
         }
-        require_exact(&artifact, &artifact_sha256)?;
+        require_exact(&artifact, artifact_sha256)?;
         let report = self.metrics.then(|| read_metrics(&report_path)).transpose();
         if !matches!(execution, Execution::Exited { code: 0 }) {
             let mut diagnostic = Diagnostic::new(
@@ -638,7 +642,7 @@ impl Approval {
         let partition_result = partitions
             .map(|contract| contract.check(&partitions_path))
             .transpose();
-        require_exact(candidate, &artifact_sha256)?;
+        require_exact(candidate, artifact_sha256)?;
         let (checked_event_cases, partitions) = match (event_result, partition_result) {
             (Ok(events), Ok(partitions)) => (events, partitions),
             (events, partitions) => {
@@ -654,7 +658,7 @@ impl Approval {
         };
         Ok(Receipt {
             probe_sha256: self.sha256.clone(),
-            artifact_sha256,
+            artifact_sha256: artifact_sha256.to_owned(),
             metrics,
             checked_c_exports: exports,
             checked_event_cases,
@@ -800,14 +804,12 @@ fn read_metrics(path: &Path) -> Outcome<Metrics> {
     Ok(report)
 }
 
-pub(super) fn require_exact(artifact: &Path, expected: &str) -> Outcome<()> {
-    if !fs::symlink_metadata(artifact).is_ok_and(|item| item.is_file())
-        || file_digest(artifact)? != expected
-    {
+fn require_exact(artifact: &Path, expected: &str) -> Outcome<()> {
+    if !matches_file_digest(artifact, expected)? {
         return Err(failure(
             "release_probe_artifact_changed",
             None,
-            "the artifact differs from the bytes selected for the approved probe",
+            "the artifact differs from the tested bytes selected for the approved probe",
         ));
     }
     Ok(())

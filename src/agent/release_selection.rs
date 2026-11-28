@@ -218,19 +218,7 @@ pub(super) fn select_release(
         verified_requirements,
     } = staged;
     publication.require_current_policy()?;
-    let expected = release
-        .probe
-        .as_ref()
-        .expect("accepted candidate was probed")
-        .artifact_sha256
-        .clone();
-    if artifact.binary.sha256()? != expected {
-        return Err(failure(
-            "release_probe_artifact_changed",
-            None,
-            "the selected artifact changed after verification",
-        ));
-    }
+    artifact.binary.require_unchanged()?;
     comparison["selected"] = json!(name);
     if let Some(score) = score {
         comparison["value"] = json!(score);
@@ -247,7 +235,7 @@ pub(super) fn select_release(
             .policy_sha256
             .expect("retention requires a policy");
         let preflight = kernel
-            .fingerprint_release(&draft, &release, policy, publication.path, expected)?
+            .fingerprint_release(&draft, &release, policy, publication.path, &artifact.binary)?
             .with_selection(arguments, &comparison);
         response["release_selection"] = comparison;
         return Ok(RetainedPreflight::record(
@@ -262,7 +250,7 @@ pub(super) fn select_release(
     }
     let (_, probe) = kernel.finish_detached_release(draft, release)?;
     response["release_selection"] = comparison;
-    artifact.report(&publication, probe.as_ref(), Some(&expected), &mut response);
+    artifact.report(&publication, probe.as_ref(), &mut response);
     Ok(response)
 }
 

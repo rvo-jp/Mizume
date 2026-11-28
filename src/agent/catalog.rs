@@ -110,7 +110,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         typed_tool::<Build>(
             "build",
-            "Build the committed revision as an executable. For C exports, choose dylib, object, or static_archive for a self-contained .a with its SHA-256. Generate C/C++ declarations with c_header for exports or c_import_header for imports. Use a new filename in the project directory.",
+            "Build the committed revision for development. Returns status:built. Use deliver to verify and publish a release. For C exports, choose dylib, object, or static_archive for a self-contained .a with its SHA-256. Generate C/C++ declarations with c_header for exports or c_import_header for imports. Use a new filename in the project directory.",
             false
         ),
         typed_tool::<VerificationRequest>(

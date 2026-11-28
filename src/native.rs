@@ -164,6 +164,7 @@ pub(crate) fn shared_library_name(name: &OsStr) -> Outcome<&str> {
 
 #[derive(Serialize)]
 pub(crate) struct Compiled {
+    status: &'static str,
     revision: u32,
     output: PathBuf,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -177,6 +178,7 @@ pub(crate) fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outco
         .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
     let destination = directory.join(name);
     let mut result = Compiled {
+        status: "built",
         revision: graph.revision,
         output: output.to_owned(),
         archive_sha256: None,
@@ -651,6 +653,7 @@ impl SessionEvidence {
 
 pub(crate) struct VerifiedExecutable {
     binary: StagedBinary,
+    sha256: String,
     evidence: executable::Evidence,
     max_fold_buffer_bytes: Option<u32>,
 }
@@ -658,7 +661,7 @@ pub(crate) struct VerifiedExecutable {
 pub(crate) struct VerifiedLibrary {
     pub(crate) library: StagedLibrary,
     checks: BTreeMap<Id, FunctionCheck>,
-    evidence_sha256: Option<String>,
+    sha256: String,
 }
 
 impl VerifiedLibrary {
@@ -753,16 +756,15 @@ impl VerifiedArtifact {
                 "call history requires a shared library",
             ));
         };
-        let digest = staged_library_digest(&artifact.library)?;
         let receipts = returns::history::verify(graph, approved, exports, &artifact.library)?;
-        require_staged_library_digest(&artifact.library, &digest)?;
+        self.require_unchanged()?;
         Ok(receipts)
     }
 
-    fn staged_path(&self) -> &Path {
+    fn staged(&self) -> &StagedBinary {
         match self {
-            Self::Executable(executable) => &executable.binary.binary,
-            Self::Dylib(verified) => &verified.library.artifact.binary,
+            Self::Executable(executable) => &executable.binary,
+            Self::Dylib(verified) => &verified.library.artifact,
         }
     }
 
@@ -771,11 +773,22 @@ impl VerifiedArtifact {
         approval: &release_probe::Approval,
         prepared: release_probe::Prepared,
     ) -> Outcome<release_probe::Receipt> {
-        approval.check(self.staged_path(), prepared)
+        approval.check(&self.staged().binary, self.sha256(), prepared)
     }
 
-    pub(crate) fn sha256(&self) -> Outcome<String> {
-        file_digest(self.staged_path())
+    pub(crate) fn sha256(&self) -> &str {
+        match self {
+            Self::Executable(executable) => &executable.sha256,
+            Self::Dylib(verified) => &verified.sha256,
+        }
+    }
+
+    pub(crate) fn is_unchanged(&self) -> Outcome<bool> {
+        matches_file_digest(&self.staged().binary, self.sha256())
+    }
+
+    pub(crate) fn require_unchanged(&self) -> Outcome<()> {
+        require_artifact_digest(&self.staged().binary, self.sha256())
     }
 
     pub(crate) fn library_observations(
@@ -784,25 +797,12 @@ impl VerifiedArtifact {
         let Self::Dylib(artifact) = self else {
             return None;
         };
-        Some((
-            artifact.evidence_sha256.as_deref()?,
-            artifact.checks.values(),
-        ))
+        Some((&artifact.sha256, artifact.checks.values()))
     }
 
-    pub(crate) fn publish(&self, path: &Path, expected_sha256: Option<&str>) -> Outcome<()> {
-        if let Some(digest) = expected_sha256 {
-            release_probe::require_exact(self.staged_path(), digest)?;
-        }
-        match self {
-            Self::Executable(executable) => executable.binary.publish(path),
-            Self::Dylib(verified) => {
-                if let Some(digest) = &verified.evidence_sha256 {
-                    require_staged_library_digest(&verified.library, digest)?;
-                }
-                verified.library.artifact.publish(path)
-            }
-        }
+    pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
+        self.require_unchanged()?;
+        self.staged().publish(path)
     }
 }
 
@@ -826,8 +826,7 @@ pub(crate) fn verify_library_for_evidence(graph: &Graph) -> Outcome<(Verificatio
     require_c_examples(graph)?;
     let checked = CheckedGraph::new(graph)?;
     let library = stage_library(&checked, directory.path(), LibraryOutput::Shared(&filename))?;
-    let (report, digest) = run_staged_library(checked, &library, true)?;
-    Ok((report, digest.expect("evidence was requested")))
+    run_staged_library(checked, &library)
 }
 
 pub(crate) fn verify_external_library(
@@ -895,11 +894,9 @@ fn run_external_library(
 fn run_staged_library<'a>(
     checked: CheckedGraph<'a>,
     library: &StagedLibrary,
-    export_evidence: bool,
-) -> Outcome<(Verification<'a>, Option<String>)> {
-    let digest = export_evidence
-        .then(|| staged_library_digest(library))
-        .transpose()?;
+) -> Outcome<(Verification<'a>, String)> {
+    let path = &library.artifact.binary;
+    let digest = file_digest(path)?;
     let (report, _) = verify_native(
         checked,
         None,
@@ -909,25 +906,26 @@ fn run_staged_library<'a>(
         Some(library),
         None,
     )?;
-    if let Some(digest) = &digest {
-        require_staged_library_digest(library, digest)?;
-    }
+    require_artifact_digest(path, &digest)?;
     Ok((report, digest))
 }
 
-fn require_staged_library_digest(library: &StagedLibrary, expected: &str) -> Outcome<()> {
-    if staged_library_digest(library)? != expected {
+fn require_artifact_digest(path: &Path, expected: &str) -> Outcome<()> {
+    if !matches_file_digest(path, expected)? {
         return Err(failure(
             "verified_artifact_changed",
             None,
-            "the bytes of the verified library changed",
+            "the staged bytes of the verified artifact changed",
         ));
     }
     Ok(())
 }
 
-fn staged_library_digest(library: &StagedLibrary) -> Outcome<String> {
-    file_digest(&library.artifact.binary)
+fn matches_file_digest(path: &Path, expected: &str) -> Outcome<bool> {
+    Ok(
+        fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+            && file_digest(path)? == expected,
+    )
 }
 
 fn file_digest(path: &Path) -> Outcome<String> {
@@ -938,7 +936,6 @@ pub(crate) fn verified_artifact(
     checked: CheckedGraph<'_>,
     output: &Path,
     artifact: DeliveryArtifact,
-    export_library_evidence: bool,
     max_fold_buffer_bytes: Option<u32>,
     fold_options: FoldOptions,
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
@@ -951,8 +948,7 @@ pub(crate) fn verified_artifact(
         let filename = shared_library_name(name)?;
         require_c_examples(graph)?;
         let library = stage_library(&checked, directory, LibraryOutput::Shared(filename))?;
-        let (mut report, evidence_sha256) =
-            run_staged_library(checked, &library, export_library_evidence)?;
+        let (mut report, sha256) = run_staged_library(checked, &library)?;
         let passed = report.for_delivery(graph)?;
         let checks = report
             .function_checks
@@ -965,7 +961,7 @@ pub(crate) fn verified_artifact(
             VerifiedArtifact::Dylib(VerifiedLibrary {
                 library,
                 checks,
-                evidence_sha256,
+                sha256,
             }),
         ));
     }
@@ -983,7 +979,7 @@ pub(crate) fn verified_artifact(
         None,
     )?;
     let passed = report.for_delivery(graph)?;
-    let binary = binary.ok_or_else(|| {
+    let (binary, sha256) = binary.ok_or_else(|| {
         failure(
             "no_executable_requirements",
             None,
@@ -997,6 +993,7 @@ pub(crate) fn verified_artifact(
         passed,
         VerifiedArtifact::Executable(VerifiedExecutable {
             binary,
+            sha256,
             evidence,
             max_fold_buffer_bytes,
         }),
@@ -1017,7 +1014,7 @@ fn verify_native<'a>(
     mode: CheckRun,
     library: Option<&StagedLibrary>,
     retargeted: Option<&RetargetedCExamples>,
-) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
+) -> Outcome<(Verification<'a>, Option<(StagedBinary, String)>)> {
     let graph = checked.graph();
     let analysis = checked.analysis();
     let pending_file_effects = analysis.pending_file_effects.clone();
@@ -1148,7 +1145,7 @@ fn verify_native<'a>(
     report.checks = executable.checks;
     report.reused_executable_checks = executable.reused;
     report.executable_observations = Some(executable.evidence);
-    Ok((report, executable.binary))
+    Ok((report, executable.release))
 }
 
 fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool> {
