@@ -1663,7 +1663,7 @@ impl Diff {
 
     pub(crate) fn between(before: &Graph, after: &Graph) -> Self {
         let mut diff = Self::default();
-        for (&id, node) in &after.nodes {
+        for (&id, node) in after.nodes.in_unshared_pages(&before.nodes) {
             match before.nodes.get(&id) {
                 None => diff.added.push(id),
                 Some(previous) if previous != node => diff.updated.push(id),
@@ -1673,8 +1673,8 @@ impl Diff {
         diff.removed.extend(
             before
                 .nodes
-                .keys()
-                .copied()
+                .in_unshared_pages(&after.nodes)
+                .map(|(&id, _)| id)
                 .filter(|id| !after.nodes.contains_key(id)),
         );
         if before.entry != after.entry {

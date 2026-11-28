@@ -113,6 +113,26 @@ impl NodeTable {
         self.into_iter()
     }
 
+    /// Rows that still need comparing because their page has a separate allocation.
+    pub(crate) fn in_unshared_pages<'a>(
+        &'a self,
+        other: &'a Self,
+    ) -> impl Iterator<Item = (&'a Id, &'a Node)> {
+        self.0
+            .pages
+            .iter()
+            .filter_map(move |(number, page)| {
+                other
+                    .0
+                    .pages
+                    .get(number)
+                    .is_none_or(|other| !Arc::ptr_eq(page, other))
+                    .then(|| page.iter())
+            })
+            .flatten()
+            .map(|(id, node)| (id, node))
+    }
+
     pub(crate) fn keys(&self) -> impl Iterator<Item = &Id> {
         self.iter().map(|(id, _)| id)
     }
@@ -277,6 +297,16 @@ mod tests {
         assert_eq!(next.len(), 2);
         assert_eq!(base[&distant], Node::I32 { value: 17 });
         assert_eq!(next[&distant], Node::I32 { value: 31 });
+        assert!(
+            next.in_unshared_pages(&base)
+                .map(|(&id, _)| id)
+                .eq([distant])
+        );
+        assert!(
+            base.in_unshared_pages(&next)
+                .map(|(&id, _)| id)
+                .eq([first_in_next, distant])
+        );
         assert_eq!(
             base.range_from(Bound::Excluded(last_in_page))
                 .map(|(&id, _)| id)

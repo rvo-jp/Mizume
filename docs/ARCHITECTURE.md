@@ -77,6 +77,12 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.release_analysis \
 
 表の基準版は `07c1df5`。表全体を共有する方式を導入した時点の比較も保存されている。 [全体共有を導入した時点の発行](measurements/shared-node-table/releases.json)・[編集](measurements/shared-node-table/edits.json)
 
+### 作業版の差分計算
+
+確定版と作業版で同じ不変のノード区間を参照している場合、その区間の比較を省ける。追加・削除・変更は共有していない区間から従来のID順で求める。別々に読み込んだ版は全区間を比較する。
+
+約6万ノード、macOS arm64、各5回の計測で、一箇所を編集した作業版の差分を同じ接続で100回取得すると、中央値は連続IDで330→57 ms、まばらなIDで1,461→561 msだった。連続IDで差分が一回の場合は56→53 ms。応答と保存済み SPG は同じだった。変更を元に戻した場合、離れた区間にまたがる追加と削除、別ファイルの基準版も比較した。基準版 `c905d73` と変更版をビルドし、`python3 -m benchmarks.review.draft_diff /path/to/baseline/mizume /path/to/mizume` を実行する。まばらなIDの計測には `--sparse` を加える。 [連続ID](measurements/shared-node-pages/diff.json)・[まばらなID](measurements/shared-node-pages/diff-sparse.json)
+
 ### 参照元と包含親の索引
 
 確定版の参照元の照会と変更レビューの影響分析は、ノードの辺から作る同じ逆向きの索引を使う。照会は対象 ID とページ位置から参照元を選び、必要な場合だけ包含親のノードを返す。索引は必要になったときに作り、ノード表を共有する版で再利用する。ノード表を編集すると索引を破棄する。
