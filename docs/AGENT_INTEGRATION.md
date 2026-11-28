@@ -160,7 +160,7 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 新しい要求を実装前に承認する場合は、同じ SPG に保持付きの実行例・委譲・ファイル条件を保存し、そのコミットの完全な ID を発行時の `plan_from` に指定する。計画版には、まだ合格していない実行例や Hole があってよい。候補で各条件の ID と内容を照合し、実行または静的検査で満たしたことを求める。`planned_requirements` に計画の ID と確認件数を返す。条件の消失・改訂・未確認は `planned_requirements_unmet` として発行・確定を取り消す。自由記述だけの保持要求は `manual` に数え、別途判断する。計画には機械で確認できる条件が一件以上必要。承認済みの旧版も守る場合は、`preserve_from` と `plan_from` を併用する。発行する側が承認した ID を指定する。 [発行と取り消しの試験](../benchmarks/migration/test_release_plan.py)
 
-計画条件の消失や書き換えは、ネイティブコンパイラを起動する前の `stage:"plan"` で検出する。`matched` は候補にそのまま残る条件数。この段階で止まったときは実行検証済みの `satisfied` は 0 件。残った条件の合否は `stage:"verification"` で確認する。 [早期拒否を計測する試験](../benchmarks/migration/test_release_plan.py)
+計画条件の消失や書き換えは、ネイティブコンパイラを起動する前の `stage:"plan"` で検出する。`matched` は候補にそのまま残る条件数。この段階で止まったときの `satisfied` は 0 件。残った条件の合否は `stage:"verification"` で確認する。保存した復旧方針 `preserve_reference:true` も計画条件に含み、同じ定義と有効な対象が残ることを確認する。実際の復旧では、保存例と参照版の観測を使う。 [早期拒否と復旧方針の試験](../benchmarks/migration/test_release_plan.py)
 
 同じ MCP 接続で発行候補を検証してから承認する場合は、対象を満たす実行ファイルを `retain_preflight:true` で保持できる。承認後の `deliver` には、検証結果のハッシュを `publish_preflight_sha256` に指定する。 [同じ接続で保持した候補の発行](PROTOCOL.md#同じ接続で保持した候補を発行する)
 

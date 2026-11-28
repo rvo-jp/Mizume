@@ -3,7 +3,7 @@ use super::{alignment::AlignedBase, fields, proofs};
 use crate::{
     check::validate,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{Graph, Id, Node, RequirementChecks},
     native::VerifiedRequirements,
 };
 use serde_json::{Value, json};
@@ -20,40 +20,20 @@ pub(crate) struct PreparedPlan {
 struct PlannedCheck {
     id: Id,
     original: Id,
-    native: bool,
-    structural: bool,
-    result_equivalence: bool,
-    postcondition: bool,
+    kinds: RequirementChecks,
 }
 
 #[derive(PartialEq, Eq)]
-struct Checks<'a> {
+struct RetainedChecks<'a> {
     targets: &'a [Id],
-    exit: bool,
-    returns: bool,
-    delegation: bool,
-    file_effects: bool,
-    read_limits: bool,
-    call_scope: bool,
-    parameter_flow: bool,
-    result_equivalence: bool,
-    postcondition: bool,
+    kinds: RequirementChecks,
 }
 
-impl<'a> Checks<'a> {
+impl<'a> RetainedChecks<'a> {
     fn retained(node: &'a Node) -> Option<Self> {
         let Node::Requirement {
             retained: true,
             targets,
-            exit_code,
-            expected_result,
-            delegation,
-            allowed_file_effects,
-            file_read_limits,
-            forbid_calls,
-            parameter_flow,
-            preserve_result_from,
-            postcondition,
             ..
         } = node
         else {
@@ -61,28 +41,8 @@ impl<'a> Checks<'a> {
         };
         Some(Self {
             targets,
-            exit: exit_code.is_some(),
-            returns: expected_result.is_some(),
-            delegation: delegation.is_some(),
-            file_effects: allowed_file_effects.is_some(),
-            read_limits: file_read_limits.is_some(),
-            call_scope: forbid_calls.is_some(),
-            parameter_flow: parameter_flow.is_some(),
-            result_equivalence: preserve_result_from.is_some(),
-            postcondition: postcondition.is_some(),
+            kinds: node.requirement_checks()?,
         })
-    }
-
-    fn native(&self) -> bool {
-        self.exit || self.returns
-    }
-
-    fn structural(&self) -> bool {
-        self.delegation
-            || self.file_effects
-            || self.read_limits
-            || self.call_scope
-            || self.parameter_flow
     }
 }
 
@@ -97,14 +57,10 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
     let (mut missing, mut revised) = (0, 0);
     let mut items = Vec::new();
     for (&id, requirement) in &plan.graph.nodes {
-        let Some(checks) = Checks::retained(requirement) else {
+        let Some(checks) = RetainedChecks::retained(requirement) else {
             continue;
         };
-        if !checks.native()
-            && !checks.structural()
-            && !checks.result_equivalence
-            && !checks.postcondition
-        {
+        if !checks.kinds.native() && !checks.kinds.has_saved_condition() {
             prepared.manual += 1;
             continue;
         }
@@ -122,10 +78,7 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
                 prepared.checks.push(PlannedCheck {
                     id,
                     original: plan.source_id(id),
-                    native: checks.native(),
-                    structural: checks.structural(),
-                    result_equivalence: checks.result_equivalence,
-                    postcondition: checks.postcondition,
+                    kinds: checks.kinds,
                 });
                 continue;
             }
@@ -158,14 +111,15 @@ impl PreparedPlan {
         let mut unchecked = 0;
         let mut items = Vec::new();
         for check in &self.checks {
-            if (check.native && verified.native.binary_search(&check.id).is_err())
-                || (check.structural && verified.structural.binary_search(&check.id).is_err())
-                || (check.result_equivalence
+            if (check.kinds.native() && verified.native.binary_search(&check.id).is_err())
+                || (check.kinds.structural()
+                    && verified.structural.binary_search(&check.id).is_err())
+                || (check.kinds.result_equivalence
                     && proofs
                         .verified_result_equivalence
                         .binary_search(&check.id)
                         .is_err())
-                || (check.postcondition
+                || (check.kinds.postcondition
                     && proofs
                         .verified_postconditions
                         .binary_search(&check.id)
@@ -223,7 +177,7 @@ pub(super) fn select_revisions(
             .nodes
             .iter()
             .filter_map(|(&id, node)| {
-                let prior = Checks::retained(node)?;
+                let prior = RetainedChecks::retained(node)?;
                 (prior.targets == [target] && Some(node) != candidate.nodes.get(&id)).then_some(id)
             })
             .collect();
@@ -242,14 +196,14 @@ pub(super) fn select_revisions(
     for &id in &revisions {
         let old = previous.nodes.get(&id);
         let new = candidate.nodes.get(&id);
-        let prior = old.and_then(Checks::retained);
+        let prior = old.and_then(RetainedChecks::retained);
         if !plan.is_some_and(|plan| {
             plan.checks
                 .binary_search_by_key(&id, |check| check.id)
                 .is_ok()
         }) || old == new
             || prior.is_none()
-            || prior != new.and_then(Checks::retained)
+            || prior != new.and_then(RetainedChecks::retained)
         {
             return Err(failure(
                 "invalid_requirement_revision",

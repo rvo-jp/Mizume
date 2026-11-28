@@ -169,6 +169,38 @@ class ReleasePlanTests(unittest.TestCase):
         self.assertEqual(accepted["planned_requirements"]["satisfied"], 1)
         self.assertEqual(accepted["artifact"]["status"], "published")
 
+    def test_release_plan_requires_the_stored_recovery_policy(self):
+        e = GraphEdits()
+        entry = e.function("run", [], e.integer(7))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("module", name="api", functions=[entry], exports=[entry])
+        example = e.node("requirement", statement="Return seven", targets=[entry],
+                         exit_code=7, retained=True)
+        policy = dict(kind="requirement", statement="Use prior return values in ambiguous recovery",
+                      targets=[entry], retained=True, preserve_reference=True)
+        stored = e.node(**policy)
+        e.commit(self.binary, self.graph)
+        plan = self.checkpoint("Approve the execution example and recovery policy")
+        omit = [dict(op="set_requirement_retained", id=stored, retained=False),
+                dict(op="remove", id=stored)]
+        amend = [omit[0], dict(op="replace", id=stored,
+                              node=dict(policy, statement="Use a different recovery policy"))]
+        missing = self.refuse(plan, omit, "omitted", "missing", stored)
+        revised = self.refuse(plan, amend, "amended", "revised", stored)
+        for report in (missing, revised):
+            self.assertEqual((report["required"], report["matched"], report["manual"]), (2, 1, 0))
+            self.assertEqual(report["stage"], "plan")
+
+        reply, verified = call(self.binary, self.graph, "verify", {})
+        self.assertFalse(reply["isError"], verified)
+        self.assertIn(stored, verified["structural"])
+        reply, accepted = self.deliver(plan, [], "kept")
+        self.assertFalse(reply["isError"], accepted)
+        self.assertEqual(accepted["verified_requirements"], [example])
+        self.assertEqual(accepted["planned_requirements"]["satisfied"], 2)
+        self.assertEqual(accepted["planned_requirements"]["manual"], 0)
+        self.assertEqual(run([self.project / "kept"], self.project, 5)[0], 7)
+
     def test_approved_revision_does_not_allow_regressions_in_other_saved_examples(self):
         e = GraphEdits()
         param, = e.parameters(["selection"])

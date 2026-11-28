@@ -120,39 +120,22 @@ enum StaticCondition {
 
 impl Requirement {
     fn from_node(node: &Node, pending: bool) -> Option<Self> {
-        let Node::Requirement {
-            retained,
-            preserve_reference,
-            preserve_result_from,
-            postcondition,
-            delegation,
-            allowed_file_effects,
-            file_read_limits,
-            forbid_calls,
-            parameter_flow,
-            exit_code,
-            expected_result,
-            ..
-        } = node
-        else {
+        let Node::Requirement { retained, .. } = node else {
             return None;
         };
-        let has_condition = delegation.is_some()
-            || allowed_file_effects.is_some()
-            || forbid_calls.is_some()
-            || parameter_flow.is_some();
+        let checks = node.requirement_checks()?;
         Some(Self {
             retained: *retained,
-            native_example: exit_code.is_some() || expected_result.is_some(),
-            static_condition: has_condition.then_some(if pending {
+            native_example: checks.native(),
+            static_condition: checks.static_rules().then_some(if pending {
                 StaticCondition::Pending
             } else {
                 StaticCondition::Checked
             }),
-            runtime_read_limit: file_read_limits.is_some(),
-            preserve_reference: *preserve_reference,
-            result_equivalence: preserve_result_from.is_some(),
-            postcondition: postcondition.is_some(),
+            runtime_read_limit: checks.read_limit,
+            preserve_reference: checks.reference_policy,
+            result_equivalence: checks.result_equivalence,
+            postcondition: checks.postcondition,
         })
     }
 }

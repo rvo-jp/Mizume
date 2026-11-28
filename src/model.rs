@@ -1754,7 +1754,75 @@ macro_rules! node_edges {
     };
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RequirementChecks {
+    exit: bool,
+    pub(crate) returns: bool,
+    delegation: bool,
+    file_effects: bool,
+    pub(crate) read_limit: bool,
+    call_scope: bool,
+    parameter_flow: bool,
+    pub(crate) reference_policy: bool,
+    pub(crate) result_equivalence: bool,
+    pub(crate) postcondition: bool,
+}
+
+impl RequirementChecks {
+    pub(crate) fn native(self) -> bool {
+        self.exit || self.returns
+    }
+
+    pub(crate) fn static_rules(self) -> bool {
+        self.delegation || self.file_effects || self.call_scope || self.parameter_flow
+    }
+
+    pub(crate) fn structural(self) -> bool {
+        self.static_rules() || self.read_limit || self.reference_policy
+    }
+
+    pub(crate) fn has_saved_condition(self) -> bool {
+        self.structural() || self.result_equivalence || self.postcondition
+    }
+}
+
 impl Node {
+    pub(crate) fn requirement_checks(&self) -> Option<RequirementChecks> {
+        let Self::Requirement {
+            exit_code,
+            expected_result,
+            delegation,
+            allowed_file_effects,
+            file_read_limits,
+            forbid_calls,
+            parameter_flow,
+            preserve_reference,
+            preserve_result_from,
+            postcondition,
+            retained: _,
+            statement: _,
+            targets: _,
+            substitute: _,
+            inputs: _,
+            files: _,
+        } = self
+        else {
+            return None;
+        };
+        Some(RequirementChecks {
+            exit: exit_code.is_some(),
+            returns: expected_result.is_some(),
+            delegation: delegation.is_some(),
+            file_effects: allowed_file_effects.is_some(),
+            read_limit: file_read_limits.is_some(),
+            call_scope: forbid_calls.is_some(),
+            parameter_flow: parameter_flow.is_some(),
+            reference_policy: *preserve_reference,
+            result_equivalence: preserve_result_from.is_some(),
+            postcondition: postcondition.is_some(),
+        })
+    }
+
     pub(crate) fn return_example(
         statement: String,
         targets: Vec<Id>,

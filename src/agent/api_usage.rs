@@ -992,18 +992,10 @@ fn collect_requirements<'a>(
     let mut file_contracts = FileContracts::default();
     for (&id, node) in &graph.nodes {
         let Node::Requirement {
-            expected_result,
             targets,
             statement,
             retained,
-            postcondition,
-            preserve_reference,
-            preserve_result_from,
-            delegation,
             allowed_file_effects,
-            file_read_limits,
-            forbid_calls,
-            parameter_flow,
             ..
         } = node
         else {
@@ -1023,17 +1015,10 @@ fn collect_requirements<'a>(
         let Some(requirements) = selected.get_mut(target) else {
             continue;
         };
-        let evidence = if postcondition.is_some()
-            || *preserve_reference
-            || preserve_result_from.is_some()
-            || delegation.is_some()
-            || allowed_file_effects.is_some()
-            || file_read_limits.is_some()
-            || forbid_calls.is_some()
-            || parameter_flow.is_some()
-        {
+        let checks = node.requirement_checks().expect("requirement node");
+        let evidence = if checks.has_saved_condition() {
             Evidence::SavedCondition
-        } else if expected_result.is_some() {
+        } else if checks.returns {
             Evidence::SavedExample
         } else {
             Evidence::Statement
