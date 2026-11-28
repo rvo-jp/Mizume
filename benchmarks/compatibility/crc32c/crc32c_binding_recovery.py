@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from time import monotonic
 
-from benchmarks.agents.compare import ARTIFACTS, provenance
+from benchmarks.agents.compare import provenance
 from benchmarks.compatibility.crc32c import crc32c_adoption as crc
 from benchmarks.compatibility.crc32c import crc32c_agent_trials as pilot
 from benchmarks.compatibility.crc32c import crc32c_mizume as native
@@ -69,7 +69,7 @@ def replay(args, binary, client, initial, root, changed, *, require_binding_rece
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
-    parser.add_argument("--pilot", type=Path, default=ROOT / "docs/measurements/crc32c/crc32c-agent-pilot.jsonl")
+    parser.add_argument("--pilot", type=Path, default=pilot.PUBLISHED_PILOT)
     parser.add_argument("--before", type=Path, required=True)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--checkout", type=Path, required=True)

@@ -36,7 +36,7 @@ Mizume の実装形態を決める前に、継続保守で必要な四つの責�
 
 承認版との比較、共有ライブラリの観測、事前検証のハッシュは、確定後のリビジョンと追跡 ID を持つ同じ候補を参照する。必要な場合に一度組み立てる。初期の計測は、候補の共有で複製が3回から1回になり、通常発行で全体解析が実行ファイルで3→2回、動的ライブラリで4→2回になった。経過時間は試行ごとにぶれた。 [候補の共有](measurements/release-snapshot/results.json)・[通常発行の解析](measurements/release-analysis/results.json)
 
-候補比較用の個別の受け渡しを、ノード表で解析を共有する実装に置き換えた。独立関数2万件の発行では、旧例の再実行を伴う全体解析が実行ファイルで5→3回、動的ライブラリで4→3回、既存版の再発行では両方で2→1回だった。macOS arm64、各5回の中央値は、旧例を再実行する実行ファイルで868→809 ms、実行ファイルの再発行で338→314 ms。通常発行は解析回数が同じで、時間差は実行ファイルで約4 ms、動的ライブラリで約1 msだった。すべての成功応答、拒否診断、SPG とバイナリのハッシュを照合した。 [全試行](measurements/shared-structural-check/results.json)・[候補比較だけで解析を共有した時点の結果](measurements/release-comparison-structure/results.json)
+候補比較用の個別の受け渡しを、ノード表で解析を共有する実装に置き換えた。独立関数2万件の発行では、旧例の再実行を伴う全体解析が実行ファイルで5→3回、動的ライブラリで4→3回、既存版の再発行では両方で2→1回だった。macOS arm64、各5回の中央値は、旧例を再実行する実行ファイルで868→809 ms、実行ファイルの再発行で338→314 ms。通常発行は解析回数が同じで、時間差は実行ファイルで約4 ms、動的ライブラリで約1 msだった。すべての成功応答、拒否診断、SPG とバイナリのハッシュを照合した。 [全試行](measurements/shared-structural-check/results.json)・[候補比較だけで解析を共有した時点の結果](measurements/release-comparison-structure/results.json)・[当時の事前検証と発行のハッシュ](https://github.com/rvo-jp/Mizume/blob/374011c5b79121a5510be342978ac92ebe6b1f3a/docs/measurements/release-comparison-structure/fingerprints.json)
 
 再計測は基準版 `b9fdf51` と変更版を `python3 -m benchmarks.migration.release_analysis /path/to/baseline /path/to/candidate --functions 20000 --repetitions 5` に渡す。型チェックの増分化では、変更ノードの包含先や変更したシグネチャの参照元だけを再検査できるか、全体検証と照合する。 [ネイティブ観測と証明を再利用する条件](PROTOCOL.md#同じセッションで検証結果を再利用する)
 

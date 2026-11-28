@@ -107,7 +107,7 @@ def main():
     parser.add_argument("--report", type=Path, help="new JSONL report for the matched agent stage")
     parser.add_argument("--before", type=Path, help="processor from before the pipeline operation")
     parser.add_argument("--z3", type=Path)
-    parser.add_argument("--pilot", type=Path, default=ROOT / "docs/measurements/crc32c/crc32c-agent-pilot.jsonl")
+    parser.add_argument("--pilot", type=Path, default=pilot.PUBLISHED_PILOT)
     parser.add_argument("--codex", default="codex")
     comparison = parser.add_mutually_exclusive_group()
     comparison.add_argument("--offers", action="store_true", help="compare two processors with the same pipeline edits")

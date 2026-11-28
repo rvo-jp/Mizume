@@ -19,6 +19,8 @@ Mizume・Rust・C++ の各 5 系列。同じ Codex とモデル `gpt-6.2-sol` �
 
 ## 外部利用側
 
+公開済み試行の提出物は、各 JSON Lines の `input_sha256`・`output_sha256`・`handoff_sha256` などの値と同じ名前で保存する。複数の試行が同じ入力や提出物を参照する場合も一つの ZIP を使う。新規試行が出力する提出物は、指定した報告ファイルに隣接する `.sources` ディレクトリに保存する。 [公開済み試行の提出物](../measurements/crc32c/sources/)
+
 macOS arm64 で上流の Release ビルドに最適化を許す。上流ヘッダーで一度だけコンパイルした C17 利用側に各候補をロードする。上流の両 C 関数の全幅結果、入力分割、非整列ポインタ、長さ 0・1・7・8・15・16・31・32・63・64・255・256・4096・65536 を対象にする。空入力でも有効な非ヌルポインタを渡す。RFC の 32 バイト 4 パターンを照合し、独立したビット単位の Castagnoli 計算と比較する。故障対照には初期 CRC の無視、末尾バイトの脱落、戻り値上位ビットの反転を用い、どの外部試験が失敗したかを残す。
 
 性能はシード付きの一括 CRC を 0・32・4096・1,048,576 バイトで測り、同じ入力・回数で最終 CRC を照合する。各実装につき各サイズで暖機 1 回・本計時 9 回。事前に固定したシードで実行順を入れ替え、同じホストでエージェント試行と同時に計時しない。各サイズで合格提出のループ時間中央値を両対照の 1.10 倍以内、最大常駐量中央値を 1.25 倍以内とする。安全性の観測には入力の保持、境界直前で終わるバッファの実行と異常終了の検出を含める。上流の C++ 名前空間の ABI、全入力の数学的証明、デバイス別の性能は評価範囲外。
@@ -158,7 +160,7 @@ python3 -m benchmarks.compatibility.crc32c.crc32c_agent_trials PILOT.jsonl \
 
 ### 予備試験の結果
 
-全方式が三段階に合格した。いずれも、各提出で既存 C API の852結果と下流の568結果が一致し、上流の C API 試験を通った。回帰の開始版では、保存用の210件だけが不一致となった。 [各段階の計測と採点](../measurements/crc32c/crc32c-agent-pilot.jsonl)・[再採点用の提出物](../measurements/crc32c/crc32c-agent-pilot.jsonl.sources/)
+全方式が三段階に合格した。いずれも、各提出で既存 C API の852結果と下流の568結果が一致し、上流の C API 試験を通った。回帰の開始版では、保存用の210件だけが不一致となった。 [各段階の計測と採点](../measurements/crc32c/crc32c-agent-pilot.jsonl)・[再採点用の提出物](../measurements/crc32c/sources/)
 
 | 方式 | 累積入力 | うちキャッシュ済み | 出力 | エージェント稼働時間 | ツール呼び出し |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -190,7 +192,7 @@ python3 -m benchmarks.compatibility.crc32c.crc32c_binding_recovery AGENTS.jsonl 
 
 機械再生では、旧処理系は `no_snapshot_repair` を返した。新処理系は、同じ故障版の公開宣言一つで参照先だけを変更した。保存条件32件と外部利用側1,420件に合格した。別の統合テストでは、C 署名の符号まで変わったときは復旧を拒否し、対象外の実装変更と保持例を維持することを確認した。 [再現結果](../measurements/crc32c/crc32c-binding-recovery.jsonl)・[回帰試験](../../benchmarks/recovery/test_history_recovery.py)
 
-エージェント試験では四方式とも3回すべて合格した。修復を加えた Mizume では3回とも `recover` が同じ C 宣言を復元した。エージェントが復旧後に保存例を一つ追加した回もあった。 [全試行と独立採点](../measurements/crc32c/crc32c-binding-recovery.jsonl)・[提出物](../measurements/crc32c/crc32c-binding-recovery.jsonl.sources/)
+エージェント試験では四方式とも3回すべて合格した。修復を加えた Mizume では3回とも `recover` が同じ C 宣言を復元した。エージェントが復旧後に保存例を一つ追加した回もあった。 [全試行と独立採点](../measurements/crc32c/crc32c-binding-recovery.jsonl)・[提出物](../measurements/crc32c/sources/)
 
 | 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
 | --- | ---: | ---: | ---: |
@@ -210,7 +212,7 @@ python3 -m benchmarks.compatibility.crc32c.crc32c_binding_recovery RECEIPTS.json
     --before /path/to/mizume-at-9c891b3 --checkout CHECKOUT --z3 /path/to/z3 --receipts --agents
 ```
 
-両処理系で3回すべて合格し、全試行が `recover` で同じ公開入口を復旧した。入力中央値は142,803→116,274（18.6%減）、時間中央値は29.47→26.09秒、ツール呼び出し中央値は10→8回だった。`recover` の前は中央値4→0回、後は6→4回。6試行すべてで確定後に `verify` と `review` を呼び、変更版の1試行では確定後だけで9回呼んだ。少数試行で、応答とツール説明の効果は分離していない。以前に同じ故障を直した Rust・C++ の入力中央値より低くなったが、追加照会が消えることや、他の故障にも差が出ることは確認していない。 [全試行](../measurements/crc32c/crc32c-recovery-receipts.jsonl)・[再採点用の提出物](../measurements/crc32c/crc32c-recovery-receipts.jsonl.sources/)
+両処理系で3回すべて合格し、全試行が `recover` で同じ公開入口を復旧した。入力中央値は142,803→116,274（18.6%減）、時間中央値は29.47→26.09秒、ツール呼び出し中央値は10→8回だった。`recover` の前は中央値4→0回、後は6→4回。6試行すべてで確定後に `verify` と `review` を呼び、変更版の1試行では確定後だけで9回呼んだ。少数試行で、応答とツール説明の効果は分離していない。以前に同じ故障を直した Rust・C++ の入力中央値より低くなったが、追加照会が消えることや、他の故障にも差が出ることは確認していない。 [全試行](../measurements/crc32c/crc32c-recovery-receipts.jsonl)・[再採点用の提出物](../measurements/crc32c/sources/)
 
 ## 公開入口の構築を引き受ける
 
@@ -224,7 +226,7 @@ python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout CHECKOUT 
     --report PIPELINES.jsonl --z3 /path/to/z3
 ```
 
-四方式とも3回すべて合格した。生成ありの Mizume は全3回で一括操作を使い、二つの公開入口を1編集で構築した。生成以外の例追加や確認を含むと、入力中央値は処理系の対照より3.3%少なく、ツール呼び出しの中央値は15回から16回に増えた。 [全試行と独立採点](../measurements/crc32c/crc32c-pipeline-agents.jsonl)・[提出物](../measurements/crc32c/crc32c-pipeline-agents.jsonl.sources/)
+四方式とも3回すべて合格した。生成ありの Mizume は全3回で一括操作を使い、二つの公開入口を1編集で構築した。生成以外の例追加や確認を含むと、入力中央値は処理系の対照より3.3%少なく、ツール呼び出しの中央値は15回から16回に増えた。 [全試行と独立採点](../measurements/crc32c/crc32c-pipeline-agents.jsonl)・[提出物](../measurements/crc32c/sources/)
 
 | 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
 | --- | ---: | ---: | ---: |
@@ -244,7 +246,7 @@ python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout CHECKOUT 
     --before /path/to/mizume-at-8473e63 --report OFFERS.jsonl --z3 /path/to/z3 --offers
 ```
 
-両処理系で3回すべて合格した。変更版は全3回でヘッダー照会が提示した一括操作を使い、二つの入口を1編集で構築した。全編集スキーマの取得は対照の3回から変更版の0回になった。変更版の1試行は操作を絞って約2.6 KBの説明を取得した。MCP 応答バイト数中央値は55,848→11,910（78.7%減）、累積入力中央値は204,869→167,250（18.4%減）、時間は43.46→37.78秒、ツール呼び出しは14→13回だった。対照の2試行では発行に必要とは指定していない保存例を別編集で追加した。`apply` と `build` は変更版でも全3回に残り、累積入力は以前の同じ開始状態での Rust・C++ より多かった。開発コスト全体を下げる次の候補は、要求に必要な検証と成果物生成を一つの発行操作にまとめ、完了に必要な応答を返す経路。 [全試行](../measurements/crc32c/crc32c-header-offers.jsonl)・[再採点用の提出物](../measurements/crc32c/crc32c-header-offers.jsonl.sources/)
+両処理系で3回すべて合格した。変更版は全3回でヘッダー照会が提示した一括操作を使い、二つの入口を1編集で構築した。全編集スキーマの取得は対照の3回から変更版の0回になった。変更版の1試行は操作を絞って約2.6 KBの説明を取得した。MCP 応答バイト数中央値は55,848→11,910（78.7%減）、累積入力中央値は204,869→167,250（18.4%減）、時間は43.46→37.78秒、ツール呼び出しは14→13回だった。対照の2試行では発行に必要とは指定していない保存例を別編集で追加した。`apply` と `build` は変更版でも全3回に残り、累積入力は以前の同じ開始状態での Rust・C++ より多かった。開発コスト全体を下げる次の候補は、要求に必要な検証と成果物生成を一つの発行操作にまとめ、完了に必要な応答を返す経路。 [全試行](../measurements/crc32c/crc32c-header-offers.jsonl)・[再採点用の提出物](../measurements/crc32c/sources/)
 
 ## 承認した旧 C 入口から発行時の条件を作る
 
@@ -260,7 +262,7 @@ python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout CHECKOUT 
   --before /path/to/mizume-at-e699b5e --report DELIVERY.jsonl --z3 /path/to/z3
 ```
 
-四方式とも3回合格した。変更版の3試行は `deliver` で24件ずつ新しい保持例を作った。旧処理系の提出には、二つの入口に直接付いた保持例はなかった。外部採点の合否は全方式で同じで、保持例の追加は共通採点の必須条件に含めていない。 [全試行と独立採点](../measurements/crc32c/crc32c-pipeline-delivery-agents.jsonl)・[提出物](../measurements/crc32c/crc32c-pipeline-delivery-agents.jsonl.sources/)
+四方式とも3回合格した。変更版の3試行は `deliver` で24件ずつ新しい保持例を作った。旧処理系の提出には、二つの入口に直接付いた保持例はなかった。外部採点の合否は全方式で同じで、保持例の追加は共通採点の必須条件に含めていない。 [全試行と独立採点](../measurements/crc32c/crc32c-pipeline-delivery-agents.jsonl)・[提出物](../measurements/crc32c/sources/)
 
 | 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
 | --- | ---: | ---: | ---: |

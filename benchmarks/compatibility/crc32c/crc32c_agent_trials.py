@@ -22,6 +22,7 @@ from benchmarks.migration.migration_replay import archive, restore, source_direc
 from benchmarks.native.upstream_abi import output
 
 
+PUBLISHED_PILOT = ROOT / "docs/measurements/crc32c/crc32c-agent-pilot.jsonl"
 ARMS = ("mizume", "rust", "cpp")
 PHASES = ("addition", "exception", "recovery")
 BUDGETS = (300, 500_000)
@@ -496,10 +497,12 @@ def recorded_stage(report, directory, phase):
     if (config["upstream"] != crc.UPSTREAM or len(matching) != len(ARMS) or set(rows) != set(ARMS)
             or not all(row["accepted"] for row in rows.values())):
         raise ValueError("expected one accepted pilot row from each development approach")
+    archives = (PUBLISHED_PILOT.with_name("sources") if report.resolve() == PUBLISHED_PILOT
+                else source_directory(report))
     values = {}
     for arm, row in rows.items():
         approved = directory / arm
-        restore(source_directory(report), row["handoff_sha256"], approved)
+        restore(archives, row["handoff_sha256"], approved)
         values[arm] = ((approved / ARTIFACTS[arm]).read_bytes(), row["input_sha256"])
     return config, values
 

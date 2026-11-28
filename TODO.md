@@ -106,7 +106,7 @@
 
 ## 回帰試験と再現資産を維持する
 
-- [ ] 整理後の測定資料について、測定と採点が使う資産への参照を確認する。同じ内容の提出アーカイブを共有できるか、一意の入力・成果物・採点の対応を維持して確かめる。`release-comparison-structure/fingerprints.json` を使う再現手順または報告を特定し、現行の検証に使う証拠と Git 履歴から再現する記録の配置を見直す。 [測定データの配置](docs/measurements/README.md#新規実験の配置)・[比較時の記録](docs/measurements/release-comparison-structure/fingerprints.json)
+- [ ] XXH32 の統合保守と修復方式の比較で、同じ内容の提出物を共有できるか調べる。CRC32C では公開済み試行の提出物を共有し、報告ごとのダイジェストから復元できた。異なる採点器が同じ入力を参照する場合も、報告・入力・採点の対応が維持されることを確認する。 [測定データの配置](docs/measurements/README.md#新規実験の配置)・[CRC32C の提出物](docs/benchmarks/CRC32C_BENCHMARK.md#外部利用側)
 
 ## Mizume 自身を構造操作で保守する
 
