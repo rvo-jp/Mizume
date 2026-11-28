@@ -1,0 +1,277 @@
+{
+  "host": "Darwin-arm64",
+  "binary_sha256": "05d9b9e1f9781eca97a4f9ea041fc6931ea1b81c3ca85e8d10b022bca2faeb5a",
+  "trials": [
+    {
+      "direct": false,
+      "policy_bytes": 749,
+      "rows": {
+        "explicit": {
+          "arguments": {
+            "revision": 1,
+            "edits": [],
+            "output": "release.dylib",
+            "receipt": "summary",
+            "snapshot_sha256": "270ce6815e816043e4c0fb27aa93da5d0aedc6d5f6fe51b04289bca09be7ff21",
+            "artifact": "dylib",
+            "rebind_archive": {
+              "exchange": {
+                "archive": 1,
+                "candidate_archive_sha256": "88850b00b75f03fde1ba43b8e4ecfca0c842393f3e2fc2cf43dcd8350361bcd7",
+                "baseline": {
+                  "path": "/private/var/folders/4b/cfqmxsxx6c1fzhq_2n8tm9kh0000gn/T/mizume-approved-archive-48js4ssa/provider/provider.spg.json",
+                  "sha256": "cba7173628bd8ecb871dae0e2a499d767c663441e4de59f554cfa57ed927de7f"
+                },
+                "candidate": {
+                  "path": "/private/var/folders/4b/cfqmxsxx6c1fzhq_2n8tm9kh0000gn/T/mizume-approved-archive-48js4ssa/new-provider/provider.spg.json",
+                  "sha256": "ee3c27d31c2ccff84731b77deb2e7314b92a5f3973ae810f32602bef9830e97d"
+                }
+              },
+              "header": "provider.h"
+            }
+          },
+          "argument_bytes": 769,
+          "response_bytes": 1217,
+          "response": {
+            "artifact": {
+              "output": "/private/var/folders/4b/cfqmxsxx6c1fzhq_2n8tm9kh0000gn/T/mizume-approved-archive-48js4ssa/combined/explicit/release.dylib",
+              "status": "published"
+            },
+            "change_counts": {
+              "added": 0,
+              "entry_changed": false,
+              "removed": 0,
+              "updated": 3
+            },
+            "inserted": [],
+            "linked_rebinding": {
+              "all_equivalent": true,
+              "archive": 1,
+              "baseline_archive_sha256": "b60665d4c0be764b4b64fa3a941973e8a31a331665f5ec54f564bff66f6b09d8",
+              "baseline_sha256": "cba7173628bd8ecb871dae0e2a499d767c663441e4de59f554cfa57ed927de7f",
+              "bindings_checked": 2,
+              "boundaries_checked": 200,
+              "candidate_archive_sha256": "88850b00b75f03fde1ba43b8e4ecfca0c842393f3e2fc2cf43dcd8350361bcd7",
+              "candidate_sha256": "ee3c27d31c2ccff84731b77deb2e7314b92a5f3973ae810f32602bef9830e97d",
+              "equivalent": 200,
+              "rebindings": [
+                {
+                  "export": 14,
+                  "function": 6,
+                  "import": 2,
+                  "new_symbol": "source_adjust_next",
+                  "old_symbol": "source_adjust"
+                },
+                {
+                  "export": 15,
+                  "function": 12,
+                  "import": 3,
+                  "new_symbol": "source_balance_next",
+                  "old_symbol": "source_balance"
+                }
+              ],
+              "revision": 1,
+              "scope": "linked_scalar_returns",
+              "snapshot_sha256": "270ce6815e816043e4c0fb27aa93da5d0aedc6d5f6fe51b04289bca09be7ff21",
+              "unresolved": []
+            },
+            "refactorings": [
+              {
+                "checked_import_symbols": 2,
+                "edit": 2,
+                "native_archive": 1
+              }
+            ],
+            "revision": 2,
+            "verified_requirements_count": 1
+          },
+          "native_pairs": 1400,
+          "artifact_sha256": "151f9b48bde662d79c704639f88bb12597ab7f143b41074dc7002e0d76e44dfe",
+          "final_graph_sha256": "927ea3f3da725c27b8b294ca52128832456033b58a81578b10a0439138799f70"
+        },
+        "approved": {
+          "arguments": {
+            "revision": 1,
+            "edits": [],
+            "output": "release.dylib",
+            "receipt": "summary",
+            "rebind_approved_archive": true
+          },
+          "argument_bytes": 101,
+          "response_bytes": 598,
+          "response": {
+            "artifact": {
+              "output": "/private/var/folders/4b/cfqmxsxx6c1fzhq_2n8tm9kh0000gn/T/mizume-approved-archive-48js4ssa/combined/approved/release.dylib",
+              "status": "published"
+            },
+            "change_counts": {
+              "added": 0,
+              "entry_changed": false,
+              "removed": 0,
+              "updated": 3
+            },
+            "inserted": [],
+            "linked_rebinding": {
+              "bindings_checked": 2,
+              "boundaries_checked": 200,
+              "equivalent": 200,
+              "scope": "linked_scalar_returns",
+              "unresolved": []
+            },
+            "refactorings": [
+              {
+                "checked_import_symbols": 2,
+                "edit": 2,
+                "native_archive": 1
+              }
+            ],
+            "release_policy_sha256": "35176b31a351e64b5c1ad007bbb7c4e302a8c14d46813ba532899f07c16679cd",
+            "revision": 2,
+            "verified_requirements_count": 1
+          },
+          "native_pairs": 1400,
+          "artifact_sha256": "151f9b48bde662d79c704639f88bb12597ab7f143b41074dc7002e0d76e44dfe",
+          "final_graph_sha256": "927ea3f3da725c27b8b294ca52128832456033b58a81578b10a0439138799f70"
+        }
+      },
+      "controls": {
+        "absent_policy": true,
+        "explicit_override": true,
+        "different_revision": true,
+        "modified_graph": true,
+        "policy_changed_during_proof": true
+      }
+    },
+    {
+      "direct": true,
+      "policy_bytes": 749,
+      "rows": {
+        "explicit": {
+          "arguments": {
+            "revision": 1,
+            "edits": [],
+            "output": "release.dylib",
+            "receipt": "summary",
+            "snapshot_sha256": "975a30cff26fec0752758e8c59023fa252cf35476856bd4dfcc899297b6fc1e6",
+            "artifact": "dylib",
+            "rebind_archive": {
+              "exchange": {
+                "archive": 1,
+                "candidate_archive_sha256": "88850b00b75f03fde1ba43b8e4ecfca0c842393f3e2fc2cf43dcd8350361bcd7",
+                "baseline": {
+                  "path": "/private/var/folders/4b/cfqmxsxx6c1fzhq_2n8tm9kh0000gn/T/mizume-approved-archive-48js4ssa/provider/provider.spg.json",
+                  "sha256": "cba7173628bd8ecb871dae0e2a499d767c663441e4de59f554cfa57ed927de7f"
+                },
+                "candidate": {
+                  "path": "/private/var/folders/4b/cfqmxsxx6c1fzhq_2n8tm9kh0000gn/T/mizume-approved-archive-48js4ssa/new-provider/provider.spg.json",
+                  "sha256": "ee3c27d31c2ccff84731b77deb2e7314b92a5f3973ae810f32602bef9830e97d"
+                }
+              },
+              "header": "provider.h"
+            }
+          },
+          "argument_bytes": 769,
+          "response_bytes": 987,
+          "response": {
+            "artifact": {
+              "status": "blocked"
+            },
+            "linked_rebinding": {
+              "all_equivalent": false,
+              "archive": 1,
+              "baseline_archive_sha256": "b60665d4c0be764b4b64fa3a941973e8a31a331665f5ec54f564bff66f6b09d8",
+              "baseline_sha256": "cba7173628bd8ecb871dae0e2a499d767c663441e4de59f554cfa57ed927de7f",
+              "bindings_checked": 2,
+              "boundaries_checked": 201,
+              "candidate_archive_sha256": "88850b00b75f03fde1ba43b8e4ecfca0c842393f3e2fc2cf43dcd8350361bcd7",
+              "candidate_sha256": "ee3c27d31c2ccff84731b77deb2e7314b92a5f3973ae810f32602bef9830e97d",
+              "equivalent": 200,
+              "rebindings": [
+                {
+                  "export": 14,
+                  "function": 6,
+                  "import": 2,
+                  "new_symbol": "source_adjust_next",
+                  "old_symbol": "source_adjust"
+                },
+                {
+                  "export": 15,
+                  "function": 12,
+                  "import": 3,
+                  "new_symbol": "source_balance_next",
+                  "old_symbol": "source_balance"
+                }
+              ],
+              "revision": 1,
+              "scope": "linked_scalar_returns",
+              "snapshot_sha256": "975a30cff26fec0752758e8c59023fa252cf35476856bd4dfcc899297b6fc1e6",
+              "unresolved": [
+                {
+                  "check": {
+                    "baseline_result": 41,
+                    "candidate_result": 50,
+                    "inputs": [
+                      0
+                    ],
+                    "status": "different"
+                  },
+                  "id": 2018
+                }
+              ]
+            },
+            "revision": 1
+          },
+          "native_pairs": 0,
+          "artifact_sha256": null,
+          "final_graph_sha256": "c3f7db7a20d1bbc17d9feb775ab79e337990cf43a50d1915cbd0e8943868e38d"
+        },
+        "approved": {
+          "arguments": {
+            "revision": 1,
+            "edits": [],
+            "output": "release.dylib",
+            "receipt": "summary",
+            "rebind_approved_archive": true
+          },
+          "argument_bytes": 101,
+          "response_bytes": 276,
+          "response": {
+            "artifact": {
+              "status": "blocked"
+            },
+            "linked_rebinding": {
+              "bindings_checked": 2,
+              "boundaries_checked": 201,
+              "equivalent": 200,
+              "scope": "linked_scalar_returns",
+              "unresolved": [
+                {
+                  "check": {
+                    "baseline_result": 41,
+                    "candidate_result": 50,
+                    "inputs": [
+                      0
+                    ],
+                    "status": "different"
+                  },
+                  "id": 2018
+                }
+              ]
+            },
+            "revision": 1
+          },
+          "native_pairs": 0,
+          "artifact_sha256": null,
+          "final_graph_sha256": "c3f7db7a20d1bbc17d9feb775ab79e337990cf43a50d1915cbd0e8943868e38d"
+        }
+      },
+      "controls": {
+        "absent_policy": true,
+        "explicit_override": true,
+        "different_revision": true,
+        "modified_graph": true,
+        "policy_changed_during_proof": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "schema_bytes": {
+    "compact": 34932,
+    "approved-archive": 753
+  },
+  "profile_scope_validated": true,
+  "bounds": [
+    {
+      "direct": false,
+      "preview_status": "verified",
+      "unresolved": [],
+      "native_pairs": 56
+    },
+    {
+      "direct": true,
+      "preview_status": "blocked",
+      "unresolved": [
+        {
+          "check": {
+            "baseline_result": 41,
+            "candidate_result": 50,
+            "inputs": [
+              0
+            ],
+            "status": "different"
+          },
+          "id": 98,
+          "name": "direct"
+        }
+      ],
+      "native_pairs": 0
+    }
+  ]
+}

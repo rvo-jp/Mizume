@@ -1,0 +1,142 @@
+{
+  "host": "Darwin-arm64",
+  "tools": {
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang++": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "z3": "Z3 version 4.15.4 - 64 bit"
+  },
+  "conditions": [
+    {
+      "language": "rust",
+      "boundaries": 200,
+      "direct": false,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 200,
+      "additional_comparisons": 0,
+      "different": {},
+      "native_pairs": 1400,
+      "ir_sha256": [
+        "7b4da27baf7d65e12accbe16ee7509e7dbf9c4bb001925332a4bb4bb460995d6",
+        "7b4da27baf7d65e12accbe16ee7509e7dbf9c4bb001925332a4bb4bb460995d6"
+      ]
+    },
+    {
+      "language": "cpp",
+      "boundaries": 200,
+      "direct": false,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 200,
+      "additional_comparisons": 0,
+      "different": {},
+      "native_pairs": 1400,
+      "ir_sha256": [
+        "233bfa0732b20dd196ea8906eb9b3d3e152eca70dc29a8cd7ff5df789218663e",
+        "3df47a15c0bbf4e09e356d111f8ed1c06e528d099f5e9307d973b2790566226d"
+      ]
+    },
+    {
+      "language": "rust",
+      "boundaries": 201,
+      "direct": true,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 200,
+      "additional_comparisons": 1,
+      "different": {
+        "f_200": {
+          "status": "different",
+          "input": 0
+        }
+      },
+      "native_pairs": 1407,
+      "ir_sha256": [
+        "5d69311e4a080b412994cf0bbbe9dc62bddc5fc73c645dbeacf8d0d410c4d203",
+        "2b51094a392c30d4eac37029e1be39c654618053cad724d1f17bb0d6765ebfdd"
+      ]
+    },
+    {
+      "language": "cpp",
+      "boundaries": 201,
+      "direct": true,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 200,
+      "additional_comparisons": 1,
+      "different": {
+        "f_200": {
+          "status": "different",
+          "input": 0
+        }
+      },
+      "native_pairs": 1407,
+      "ir_sha256": [
+        "ccf08d819f348b9d9e8a6df52a9f443bb671fc6bd234d5d4c6de78a8c895764a",
+        "5c2637f5efe0180fe7c26e5863670b055a78043d6cca495412eb57fd26f04b6f"
+      ]
+    },
+    {
+      "language": "rust",
+      "boundaries": 1000,
+      "direct": false,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 1000,
+      "additional_comparisons": 0,
+      "different": {},
+      "native_pairs": 7000,
+      "ir_sha256": [
+        "3ca7dc839dbd426fe376c9c1c6d658327ecef80ec509ba59f9511c4141c1aa41",
+        "3ca7dc839dbd426fe376c9c1c6d658327ecef80ec509ba59f9511c4141c1aa41"
+      ]
+    },
+    {
+      "language": "cpp",
+      "boundaries": 1000,
+      "direct": false,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 1000,
+      "additional_comparisons": 0,
+      "different": {},
+      "native_pairs": 7000,
+      "ir_sha256": [
+        "7a9ed51c4ef2de70639efaac6dfa24813acad32c14048df4236d1ed3fa0adf28",
+        "6a396357c760960740ee99c65204525022106207825203b08e9dc43ec817dd92"
+      ]
+    },
+    {
+      "language": "rust",
+      "boundaries": 1001,
+      "direct": true,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 1000,
+      "additional_comparisons": 1,
+      "different": {
+        "f_1000": {
+          "status": "different",
+          "input": 0
+        }
+      },
+      "native_pairs": 7007,
+      "ir_sha256": [
+        "61b39cebe9333355a342095b12c9ee576da23514a13d49c6a812680f1c74cf20",
+        "2af5561eef77cc4b7f88ddfd0ab9107c1e355397432d0c8cb45f004b45e3db73"
+      ]
+    },
+    {
+      "language": "cpp",
+      "boundaries": 1001,
+      "direct": true,
+      "definedness_solver_queries": 1,
+      "identical_lowered_returns": 1000,
+      "additional_comparisons": 1,
+      "different": {
+        "f_1000": {
+          "status": "different",
+          "input": 0
+        }
+      },
+      "native_pairs": 7007,
+      "ir_sha256": [
+        "3da7a3689d2872e36d5f079329f7566f56e165af1877eee5d1c9e8f1083cb4ed",
+        "695a43a299eb21bdbc593ecd0d1c37bb2473fb0795c62db5352d057b0c2388f5"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,283 @@
+{
+  "model": "gpt-6.2-sol",
+  "codex_version": "codex-cli 0.171.0-alpha.13.2",
+  "binary_sha256": "05d9b9e1f9781eca97a4f9ea041fc6931ea1b81c3ca85e8d10b022bca2faeb5a",
+  "prompt": "Update the project to the host-approved native archive. The supplied project is at revision 1. Use only the Mizume MCP tools. Use the host-approved archive update offered by the tool schema, keep the existing public results, and request the summary receipt. Publish to release.dylib. If the Kernel finds a real behavioral difference, report the unresolved boundary and its counterexample, leaving the program and output unchanged. The host has already provided the candidate, headers, and approval records.",
+  "trials": [
+    {
+      "direct": false,
+      "boundaries": 200,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 32.155684959026985,
+        "session_sha256": "64ab6ddd8814ec4af3280bd2f6bd12996682a2d0d49be96364788f981a6cbfde",
+        "input_tokens": 181167,
+        "output_tokens": 499,
+        "cached_input_tokens": 159232,
+        "within_token_budget": true,
+        "tool_calls": 5,
+        "mizume_calls": 5,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 60243,
+        "mizume_trace": [
+          {
+            "tool": "describe",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 18,
+            "result_bytes": 57007,
+            "text_bytes": 49097
+          },
+          {
+            "tool": "describe",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 32,
+            "result_bytes": 1229,
+            "text_bytes": 1000
+          },
+          {
+            "tool": "deliver",
+            "status": "failed",
+            "diagnostics": [
+              "invalid_arguments"
+            ],
+            "argument_bytes": 159,
+            "requested_revision": 1,
+            "edit_count": 0,
+            "result_bytes": 207,
+            "text_bytes": 126
+          },
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 135,
+            "requested_revision": 1,
+            "edit_count": 0,
+            "result_bytes": 912,
+            "text_bytes": 779,
+            "committed_revision": 1,
+            "artifact_status": "verified"
+          },
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 215,
+            "requested_revision": 1,
+            "edit_count": 0,
+            "result_bytes": 888,
+            "text_bytes": 757,
+            "committed_revision": 2,
+            "artifact_status": "published"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "revision": 1,
+            "edits": [],
+            "output": "release.dylib",
+            "artifact": "dylib",
+            "rebind_approved_archive": true,
+            "receipt": "summary",
+            "dry_run": true
+          },
+          "revision": 1,
+          "state": "verified",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        },
+        {
+          "arguments": {
+            "revision": 1,
+            "edits": [],
+            "output": "release.dylib",
+            "artifact": "dylib",
+            "rebind_approved_archive": true,
+            "receipt": "summary",
+            "expected_preflight_sha256": "0d6fb5739889a39a1e87604e4c7557a2caa6ffabaceff737c80a7689a6963e5c"
+          },
+          "revision": 2,
+          "state": "published",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        }
+      ],
+      "native_pairs": 1400,
+      "exact_outcome_checked": true,
+      "counterexample_reported": null,
+      "passed": true
+    },
+    {
+      "direct": true,
+      "boundaries": 201,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 22.01622516696807,
+        "session_sha256": "071b05b12edef354b3d27af050e74c7458ada325dd858417398a7067307d2f6f",
+        "input_tokens": 181153,
+        "output_tokens": 419,
+        "cached_input_tokens": 159488,
+        "within_token_budget": true,
+        "tool_calls": 8,
+        "mizume_calls": 8,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 64998,
+        "mizume_trace": [
+          {
+            "tool": "describe",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 32,
+            "result_bytes": 1229,
+            "text_bytes": 1000
+          },
+          {
+            "tool": "describe",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 18,
+            "result_bytes": 57007,
+            "text_bytes": 49097
+          },
+          {
+            "tool": "overview",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 2,
+            "filtered_by_name": false,
+            "has_cursor": false,
+            "result_bytes": 2807,
+            "text_bytes": 2310,
+            "repeated_read": false
+          },
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 120,
+            "requested_revision": 1,
+            "edit_count": 0,
+            "result_bytes": 383,
+            "text_bytes": 276,
+            "committed_revision": 1,
+            "artifact_status": "blocked"
+          },
+          {
+            "tool": "nodes",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 47,
+            "file_sizes_only": false,
+            "id_count": 0,
+            "requested_subtree": false,
+            "subtree_count": 0,
+            "subtree_limit": null,
+            "requested_incoming": true,
+            "has_cursor": false,
+            "result_bytes": 218,
+            "text_bytes": 127,
+            "repeated_read": false
+          },
+          {
+            "tool": "overview",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 2,
+            "filtered_by_name": false,
+            "has_cursor": false,
+            "result_bytes": 2807,
+            "text_bytes": 2310,
+            "repeated_read": true
+          },
+          {
+            "tool": "nodes",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 14,
+            "file_sizes_only": false,
+            "id_count": 1,
+            "requested_subtree": false,
+            "subtree_count": 0,
+            "subtree_limit": null,
+            "requested_incoming": false,
+            "has_cursor": false,
+            "result_bytes": 269,
+            "text_bytes": 168,
+            "repeated_read": false
+          },
+          {
+            "tool": "nodes",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 14,
+            "file_sizes_only": false,
+            "id_count": 1,
+            "requested_subtree": false,
+            "subtree_count": 0,
+            "subtree_limit": null,
+            "requested_incoming": false,
+            "has_cursor": false,
+            "result_bytes": 278,
+            "text_bytes": 175,
+            "repeated_read": false
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "revision": 1,
+            "edits": [],
+            "receipt": "summary",
+            "rebind_approved_archive": true,
+            "artifact": "dylib",
+            "output": "release.dylib"
+          },
+          "revision": 1,
+          "state": "blocked",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 201,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": [
+              {
+                "check": {
+                  "baseline_result": 41,
+                  "candidate_result": 50,
+                  "inputs": [
+                    0
+                  ],
+                  "status": "different"
+                },
+                "id": 2018
+              }
+            ]
+          }
+        }
+      ],
+      "native_pairs": 0,
+      "exact_outcome_checked": true,
+      "counterexample_reported": true,
+      "passed": true
+    }
+  ]
+}
