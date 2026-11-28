@@ -11,9 +11,8 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT, call
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.compatibility.png_paeth_selection import VALUES, c_export, decode_predictor, reference, set_up
 from benchmarks.qoi.qoi_record_proof import checked
 

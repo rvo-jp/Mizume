@@ -9,10 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility import lz4_c_workflow as lz4
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call as raw_call, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call as raw_call
 
 
 VERSIONS = ("v1.9.4", "v1.10.0")

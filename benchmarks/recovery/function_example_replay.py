@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, submit
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, inspect_solution, submit
 from benchmarks.migration.migration_replay import restore
 from benchmarks.migration.migration_report import summarize
 from benchmarks.migration.public_migration import function, wrap

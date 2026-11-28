@@ -7,8 +7,8 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, INPUTS, ROOT, inspect_solution, run, submit
-from benchmarks.agents.compare import BuildError
+from benchmarks.migration.api_migration import ARTIFACTS, INPUTS
+from benchmarks.support import BuildError, GraphEdits, ROOT, inspect_solution, run, submit
 from benchmarks.migration.migration_replay import restore
 from benchmarks.migration.migration_report import summarize
 from benchmarks.migration.public_migration import (BITS, expected_bases, function, graph_client, groups, inject_in_copy,

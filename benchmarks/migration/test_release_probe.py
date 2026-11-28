@@ -4,16 +4,13 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 from time import sleep
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.native.native_format import LINUX, library_name
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, compile_probe, git, initialized_executable
+from benchmarks.native.native_format import library_name
 
 
 CHECK_RESULT = """
@@ -42,27 +39,6 @@ int main(int argc, char **argv) {
     return 0;
 }
 """
-
-
-def initialized_executable(binary, root):
-    graph = root / "program.spg.json"
-    initial = GraphEdits()
-    function = initial.function("report", [], initial.integer(17))
-    initial.requests.append(dict(op="set_entry", entry=function))
-    initial.node("requirement", statement="Return the defined status", retained=True,
-                 targets=[function], inputs=[], exit_code=17)
-    initial.commit(binary, graph)
-    return graph
-
-
-def compile_probe(root, name, source):
-    path = root / f"{name}.c"
-    path.write_text(source)
-    executable = root / name
-    link = ["-ldl"] if LINUX else []
-    run(["clang", "-std=c17", path, *link, "-o", executable], cwd=root,
-        check=True, capture_output=True, timeout=10)
-    return dict(executable=str(executable), sha256=sha256(executable.read_bytes()).hexdigest())
 
 
 class NativeReleaseProbeTests(unittest.TestCase):

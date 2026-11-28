@@ -17,10 +17,8 @@ from benchmarks.compatibility import fmt_state_revisions as fmt
 from benchmarks.compatibility import format_revision_rules as rules
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import ROOT, call, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def encoded(value):

@@ -6,8 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, run
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git, run
 from benchmarks.migration.parameter_flow import DEFAULT, calibrated, grade, graph, step
 from benchmarks.native.native_format import library_name
 

@@ -6,8 +6,7 @@ from pathlib import Path
 from platform import machine, system
 from tempfile import TemporaryDirectory, TemporaryFile
 
-from benchmarks.migration.api_migration import GraphEdits
-from benchmarks.migration.migration_transport import rpc_requests, tool_body
+from benchmarks.support import GraphEdits, rpc_requests, tool_body
 from benchmarks.native.native_process import measured
 
 

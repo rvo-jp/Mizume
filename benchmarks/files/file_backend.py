@@ -12,7 +12,8 @@ from benchmarks.files import file_cli
 from benchmarks.files import hex_decode
 from benchmarks.files import rle_decode
 from benchmarks.files import tsv
-from benchmarks.agents.compare import ROOT, submit, version
+from benchmarks.support import ROOT, submit
+from benchmarks.agents.compare import version
 
 
 def order(pair):

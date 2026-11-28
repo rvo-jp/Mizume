@@ -114,7 +114,7 @@ def measure(baseline, binary):
 
 
 def seed_flag(binary, project):
-    from benchmarks.migration.api_migration import GraphEdits
+    from benchmarks.support import GraphEdits
 
     edit = GraphEdits()
     zero = edit.integer(0)
@@ -135,7 +135,7 @@ def seed_flag(binary, project):
 def agent_smoke(args):
     from benchmarks.agents.compare import agent_run, codex_metrics
     from benchmarks.migration.api_migration import COMPARISON_MODEL
-    from benchmarks.recovery.literal_repair_replay import call
+    from benchmarks.support import call
 
     args.model = COMPARISON_MODEL
     args.seconds, args.token_budget = 75, 100_000

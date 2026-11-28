@@ -11,8 +11,7 @@ from time import monotonic
 from benchmarks.compatibility.zlib_count_contract import (
     FILL, RELEASES, bind, build, command, fixtures,
 )
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.recovery.draft_recovery import exchange
+from benchmarks.support import ROOT, exchange
 
 SYMBOL = "uncompress2"
 STATEMENT = "Preserve the C status, input and output lengths, and output bytes"

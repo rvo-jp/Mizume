@@ -8,8 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.qoi.qoi_record_proof import checked
 
 

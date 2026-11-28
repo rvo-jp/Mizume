@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from benchmarks.agents.api_case_edit import capture
 from benchmarks.agents.api_case_production import order
 from benchmarks.agents.compare import agent_run, codex_metrics, provenance
-from benchmarks.migration.api_migration import COMPARISON_MODEL, GraphEdits
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import GraphEdits, call
 
 
 MODES = ("existing", "contracts")

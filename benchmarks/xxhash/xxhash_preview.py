@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.migration.migration_replay import digest, restore
 from benchmarks.migration.migration_transport import host_call
 from benchmarks.xxhash.xxhash_handoff_grade import upstream_client

@@ -5,8 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, submit
 
 
 class DelegationSynthesisTests(unittest.TestCase):

@@ -11,7 +11,7 @@ from releases import RELEASES, corpus
 from specification import Specification
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from benchmarks.migration.api_migration import GraphEdits, submit
+from benchmarks.support import GraphEdits, submit
 
 
 def lookup(edits, name, param, boundaries):

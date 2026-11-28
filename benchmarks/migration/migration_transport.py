@@ -9,7 +9,8 @@ import shlex
 import statistics
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, COMPARISON_MODEL, ROOT
+from benchmarks.migration.api_migration import ARTIFACTS, COMPARISON_MODEL
+from benchmarks.support import ROOT, compact, rpc_request, tool_body
 from benchmarks.native.native_process import measured
 from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, provenance
 from benchmarks.migration.public_migration import INPUTS, check, groups, inspect_solution, make_public
@@ -19,37 +20,8 @@ CONDITIONS = [(transport, tool) for transport in ("mcp", "shell") for tool in ("
 SCALES = [(clients, other) for clients in (2, 32, 200) for other in (0, 200)]
 
 
-def compact(value):
-    return json.dumps(value, separators=(",", ":"), sort_keys=True)
-
-
 def sha(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def rpc_request(tool, args):
-    return rpc_requests([(tool, args)])
-
-
-def rpc_requests(calls):
-    messages = [
-        {"jsonrpc":"2.0", "id":1, "method":"initialize", "params":{"protocolVersion":"2025-06-18", "capabilities":{},
-         "clientInfo":{"name":"transport-benchmark","version":"1"}}},
-        {"jsonrpc":"2.0", "method":"notifications/initialized"},
-    ]
-    messages.extend({"jsonrpc":"2.0", "id":id, "method":"tools/call", "params":{"name":tool,"arguments":args}}
-                    for id,(tool,args) in enumerate(calls,2))
-    return "".join(compact(m) + "\n" for m in messages).encode()
-
-
-def tool_body(result):
-    if not isinstance(result, dict) or result.get("isError", False) is not False:
-        raise ValueError("MCP tool failed")
-    content = result.get("content", [])
-    if (not isinstance(content, list) or len(content) != 1 or not isinstance(content[0], dict)
-            or content[0].get("type") != "text"):
-        raise ValueError("expected one JSON text content")
-    return json.loads(content[0]["text"])
 
 
 def host_call(binary, project, transport, tool, args):

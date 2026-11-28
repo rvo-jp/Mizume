@@ -9,8 +9,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.test_release_probe import initialized_executable
+from benchmarks.support import git, initialized_executable
 
 
 def branches(binary, root):

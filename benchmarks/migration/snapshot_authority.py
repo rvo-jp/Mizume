@@ -12,10 +12,8 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 from time import perf_counter
 
-from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.test_release_probe import initialized_executable
+from benchmarks.support import call, git, initialized_executable
 from benchmarks.native.graph_memory import seed
-from benchmarks.recovery.literal_repair_replay import call
 
 
 class GitAuthority:

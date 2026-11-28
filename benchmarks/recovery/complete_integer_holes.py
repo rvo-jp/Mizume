@@ -11,10 +11,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from benchmarks.migration.api_migration import GraphEdits
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, call, git
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 UTF8PROC = "8ca6144c85c165987cb1c5d8395c7314e13d4cd7"

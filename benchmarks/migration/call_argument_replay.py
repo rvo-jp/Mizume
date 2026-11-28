@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, ROOT, grade
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.migration.api_migration import ARTIFACTS, grade
+from benchmarks.support import ROOT, call
 from benchmarks.migration.migration_replay import digest, restore, sources
 from benchmarks.migration.migration_report import summarize
 

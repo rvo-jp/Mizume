@@ -18,10 +18,8 @@ from benchmarks.compatibility.sqlite.sqlite_pdo_recovery import (
 from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, exported_symbols, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 ENTRY, ALIAS = "insert_sequence", "insert_compat"

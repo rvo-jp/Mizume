@@ -3,8 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
-from benchmarks.migration.migration_transport import rpc_requests
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, inspect_solution, rpc_requests, run, submit
 from benchmarks.migration.public_migration import make_public
 
 

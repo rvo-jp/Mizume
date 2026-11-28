@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT
 from benchmarks.qoi.qoi_module_proofs import RGBA, checkpoint, fault, set_up
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.compatibility.scalar_compatibility import QOI_COMMIT, native_function, prepare_upstream_index

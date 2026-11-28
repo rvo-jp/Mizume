@@ -9,9 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility import crc32c_adoption as crc, crc32c_mizume as mizume
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.upstream_abi import output
-from benchmarks.recovery.literal_repair_replay import call
 
 
 ARCHITECTURES = ("arm64", "x86_64")

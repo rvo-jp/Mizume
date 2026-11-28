@@ -7,8 +7,9 @@ from pathlib import Path, PurePosixPath
 import tempfile
 import zipfile
 
-from benchmarks.migration.api_migration import ROOT, grade
-from benchmarks.agents.compare import ARTIFACTS, BuildError, version
+from benchmarks.support import BuildError, ROOT
+from benchmarks.migration.api_migration import grade
+from benchmarks.agents.compare import ARTIFACTS, version
 from benchmarks.migration.public_migration import InjectionUnavailable, grade_public, inject_in_copy, verify_fault
 
 

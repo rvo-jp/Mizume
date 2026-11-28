@@ -6,8 +6,8 @@ from pathlib import Path
 import re
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, inspect_solution, run, submit
-from benchmarks.agents.compare import BuildError
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import BuildError, inspect_solution, run, submit
 from benchmarks.migration.migration_replay import digest, restore, sources
 from benchmarks.migration.public_migration import InjectionUnavailable, function, inject_in_copy, verify_fault
 from benchmarks.recovery.recovery_examples import SOURCE_DIR, examples, fixture_path, observe

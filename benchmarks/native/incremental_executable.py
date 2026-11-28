@@ -7,11 +7,10 @@ import shutil
 from statistics import median
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import ROOT, submit
-from benchmarks.recovery.draft_recovery import exchange, histogram_edits
+from benchmarks.support import ROOT, call, exchange, submit
+from benchmarks.recovery.draft_recovery import histogram_edits
 from benchmarks.files.file_cli import Case, grade, OUTPUT_BEFORE
 from benchmarks.files.histogram import FILENAMES, expected, workload
-from benchmarks.recovery.literal_repair_replay import call
 
 REPETITIONS = 5
 

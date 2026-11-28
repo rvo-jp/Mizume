@@ -7,7 +7,7 @@ from shutil import which
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, run
+from benchmarks.support import GraphEdits, ROOT, run
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked

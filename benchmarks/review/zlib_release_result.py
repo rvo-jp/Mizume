@@ -6,10 +6,8 @@ import os
 from unittest.mock import patch
 
 from benchmarks.compatibility import zlib_count_workflow as zlib
-from benchmarks.migration.api_migration import GraphEdits
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, call, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def compare(binary, graph, publish, old, new, cases, boundary):

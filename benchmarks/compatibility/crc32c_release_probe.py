@@ -14,8 +14,7 @@ from unittest.mock import patch
 from benchmarks.compatibility import crc32c_adoption as crc, crc32c_mizume
 from benchmarks.compatibility.crc32c_runtime import source_libraries
 from benchmarks.compatibility.crc32c_table_proof import crc32c_call, lookup_step, setup
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.native.native_format import LINUX, library_name
 from benchmarks.native.upstream_abi import output
 

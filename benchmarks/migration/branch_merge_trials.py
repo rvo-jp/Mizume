@@ -8,11 +8,10 @@ import shlex
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT, call
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.xxhash.integrated_maintenance import build_library
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.migration.migration_replay import restore
 from benchmarks.native.native_example_batch_trials import workload
 from benchmarks.native.upstream_abi import output

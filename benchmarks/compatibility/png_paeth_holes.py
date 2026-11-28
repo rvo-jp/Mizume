@@ -17,12 +17,11 @@ from benchmarks.compatibility.png_paeth_recovery_controls import CPP, RUST, full
 from benchmarks.compatibility.png_paeth_selection import (
     VALUES, approved_program, binding, c_export, choice, decode_predictor, less, ranges, reference,
 )
-from benchmarks.migration.api_migration import GraphEdits
+from benchmarks.support import GraphEdits, call
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.native.native_process import solver_tracker
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def seed(binary, graph, *, max_value, require_unique_result=False):

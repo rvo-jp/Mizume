@@ -9,11 +9,10 @@ import subprocess
 import tempfile
 from time import monotonic
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT, call
 from benchmarks.recovery.history_patch_controls import ARMS, candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.xxhash.integrated_maintenance import build_library
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.migration.migration_replay import digest, restore, write_sources
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data

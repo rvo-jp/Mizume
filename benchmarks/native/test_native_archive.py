@@ -10,14 +10,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, run
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git, run
 from benchmarks.migration.retained_preflight import confirmation, project as release_session
 from benchmarks.native.native_format import (
     DYNAMIC_RPATH, LINUX, MMAP_OPTIONS, exported_symbols, installed_names, library_name, loader_name,
 )
-from benchmarks.recovery.draft_recovery import exchange
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import call, exchange
 
 
 class NativeArchiveTests(unittest.TestCase):

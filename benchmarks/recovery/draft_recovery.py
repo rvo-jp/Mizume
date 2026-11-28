@@ -5,26 +5,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import ROOT, submit
-from benchmarks.agents.compare import run
+from benchmarks.support import ROOT, call, exchange, submit
 from benchmarks.files.file_cli import case_passed, exercise
 from benchmarks.files.histogram import FILENAMES, workload
-from benchmarks.recovery.literal_repair_replay import call
-from benchmarks.migration.migration_transport import rpc_requests
-
-
-def exchange(binary, project, calls):
-    request = rpc_requests(calls)
-    code, output, error, seconds = run([binary,"mcp",project], project.parent, 35, request.decode())
-    events = [json.loads(line) for line in output.splitlines()]
-    if code or [row.get("id") for row in events] != list(range(1, len(calls) + 2)):
-        raise ValueError((error[-500:], events))
-    results = []
-    for row in events[1:]:
-        content, = row["result"]["content"]
-        results.append(json.loads(content["text"]))
-    wire = dict(request_bytes=len(request), response_bytes=len(output.encode()), seconds=seconds)
-    return wire, events[1:], results
 
 
 def histogram_edits():

@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory, TemporaryFile
 
-from benchmarks.migration.migration_transport import compact
+from benchmarks.support import compact
 from benchmarks.native.graph_memory import seed, sparse_ids
 from benchmarks.native.native_process import measured
 

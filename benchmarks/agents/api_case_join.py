@@ -13,12 +13,12 @@ from unittest.mock import patch
 
 from benchmarks.agents.api_case_edit import MCP_ENV, success
 from benchmarks.agents.api_case_production import MODES, order, run_trial, summarize
-from benchmarks.agents.compare import ROOT, provenance
+from benchmarks.support import call
+from benchmarks.agents.compare import provenance
 from benchmarks.compatibility.fmt_api_selection import EXPECTED, INPUTS, prepare, seed
 from benchmarks.compatibility.fmt_state_probe import observe
 from benchmarks.migration.api_migration import COMPARISON_MODEL
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 ALIAS = "format_selected"

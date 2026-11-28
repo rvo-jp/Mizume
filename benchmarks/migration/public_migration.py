@@ -7,7 +7,8 @@ import re
 import shutil
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, INPUTS, ROOT, expected_calls, inspect_solution, run, submit, write_project
+from benchmarks.migration.api_migration import ARTIFACTS, INPUTS, expected_calls, write_project
+from benchmarks.support import GraphEdits, ROOT, inspect_solution, run, submit
 
 LEGACY = "fee"
 ADJUSTABLE = "fee_with_delta"

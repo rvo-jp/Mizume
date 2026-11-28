@@ -9,10 +9,8 @@ from tempfile import TemporaryDirectory
 import zlib
 
 from benchmarks.compatibility.crc32c_table_proof import ok, signed
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.upstream_abi import output
-from benchmarks.recovery.literal_repair_replay import call
 
 
 MODULUS = 65521

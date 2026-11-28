@@ -11,8 +11,7 @@ from statistics import median
 from subprocess import run as subprocess_run
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.migration.retained_preflight import confirmation, project
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.provenance.simdutf_observations import build_revision, run

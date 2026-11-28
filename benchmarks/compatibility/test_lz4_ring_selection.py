@@ -12,7 +12,7 @@ import unittest
 
 from benchmarks.compatibility.lz4_public_abi import request
 from benchmarks.compatibility.lz4_ring_selection import MAXIMUM, OFFSET, SYMBOL, prepare, scalar
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 
 

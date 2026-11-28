@@ -7,10 +7,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.files.file_cli import Case, case_passed, exercise
 from benchmarks.files.histogram import FILENAMES, INPUT, OUTPUT, expected, workload
-from benchmarks.recovery.literal_repair_replay import call
 
 ARCHIVE = ROOT / "docs/measurements/histogram-codex-0-repair.spg.json.gz"
 PROBE = b"ABABABABA"

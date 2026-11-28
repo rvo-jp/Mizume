@@ -10,7 +10,7 @@ import tempfile
 from time import monotonic
 from urllib.parse import unquote, urlparse
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.agents.lsp_query import query
 from benchmarks.migration.migration_replay import restore

@@ -70,7 +70,7 @@ class ScalingTests(unittest.TestCase):
             summarize_scales([first], self.binary)
 
     def test_reject_incorrect_initial_scale_even_if_all_grades_pass(self):
-        from benchmarks.migration.api_migration import ROOT
+        from benchmarks.support import ROOT
         binary = ROOT / "target/release/mizume"
         self.config["environment"]["mizume_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
         with self.assertRaisesRegex(ValueError, "starter differs"):

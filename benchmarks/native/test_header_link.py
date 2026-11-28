@@ -7,7 +7,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 
 

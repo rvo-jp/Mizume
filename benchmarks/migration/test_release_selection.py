@@ -10,12 +10,9 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.retained_preflight import confirmation, project
-from benchmarks.migration.test_release_probe import compile_probe
+from benchmarks.support import GraphEdits, ROOT, call, compile_probe, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 class ReleaseSelectionTests(unittest.TestCase):

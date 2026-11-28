@@ -6,7 +6,8 @@ import tempfile
 import unittest
 import zipfile
 
-from benchmarks.migration.api_migration import ROOT, write_project
+from benchmarks.support import ROOT
+from benchmarks.migration.api_migration import write_project
 from benchmarks.migration.migration_replay import archive, check_receipts, restore, source_directory
 from benchmarks.migration.migration_trials import sources
 
@@ -127,7 +128,8 @@ class SourceArchiveTests(unittest.TestCase):
     def test_supplied_examples_follow_the_real_public_migration_and_fault(self):
         from types import SimpleNamespace
         from unittest.mock import patch
-        from benchmarks.migration.api_migration import ARTIFACTS, inspect_solution, submit
+        from benchmarks.migration.api_migration import ARTIFACTS
+        from benchmarks.support import inspect_solution, submit
         from benchmarks.migration.migration_trials import trial
         from benchmarks.migration.public_migration import make_public
         from benchmarks.recovery.recovery_examples import replay_example_start, starting_examples

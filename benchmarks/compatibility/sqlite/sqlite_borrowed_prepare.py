@@ -13,9 +13,8 @@ from unittest.mock import patch
 from benchmarks.compatibility.sqlite.sqlite_prepare_scope import NEW, checkout, compiler_args
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, exported_symbols, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 FIXTURE = Path(__file__).with_name("sqlite_borrowed_prepare_fixture.c").resolve()

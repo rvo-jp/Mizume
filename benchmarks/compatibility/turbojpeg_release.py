@@ -11,10 +11,8 @@ from unittest.mock import patch
 
 from benchmarks.compatibility.turbojpeg_mode_state import POLICIES, RELEASES, build
 from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, installed_names, library_name, loader_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 VERSIONS = ("3.0.0", "3.1.0")

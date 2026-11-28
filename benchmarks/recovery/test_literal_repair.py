@@ -4,7 +4,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, run, submit
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, run, submit
 
 
 class LiteralRepairTests(unittest.TestCase):

@@ -8,8 +8,8 @@ import shutil
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
-from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, git, inspect_solution, run, submit
 from benchmarks.migration.public_migration import make_public
 from benchmarks.native.native_format import (
     DYNAMIC_RPATH, LINUX, SHARED_COMPILER_OPTIONS, exported_symbols, library_dependencies, library_name, loader_name,

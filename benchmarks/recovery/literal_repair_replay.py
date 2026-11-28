@@ -5,23 +5,12 @@ import json
 from pathlib import Path
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, ROOT, run, submit
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import ROOT, call, submit
 from benchmarks.migration.migration_replay import digest, restore, sources
-from benchmarks.migration.migration_transport import rpc_request
 from benchmarks.migration.public_migration import grade_public
 from benchmarks.recovery.recovery_examples import ORIGIN, ORIGIN_SHA256, SOURCE_DIR, examples, install
 from benchmarks.recovery.recovery_trials import AUDIT, AUDIT_SHA256
-
-
-def call(binary, source, tool, args):
-    code, out, _, _ = run([binary, "mcp", source], source.parent, 30, rpc_request(tool, args).decode())
-    init, reply = map(json.loads, out.splitlines())
-    if code != 0 or init["id"] != 1 or reply["id"] != 2:
-        raise ValueError("incomplete MCP exchange")
-    result = reply["result"]
-    part, = result["content"]
-    response = json.loads(part["text"])
-    return result, response
 
 
 def request_repair(binary, source, revision):

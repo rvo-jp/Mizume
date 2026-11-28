@@ -10,7 +10,8 @@ import tempfile
 import time
 
 from benchmarks.migration.api_migration import COMPARISON_MODEL, grade, write_project
-from benchmarks.agents.compare import ARTIFACTS, ROOT, BuildError, edit_size, launch, provenance, version
+from benchmarks.agents.compare import ARTIFACTS, edit_size, launch, provenance, version
+from benchmarks.support import BuildError, ROOT
 from benchmarks.migration.migration_replay import archive, digest, restore, source_directory, sources
 from benchmarks.migration.public_migration import InjectionUnavailable, compilation_database, grade_public, inject_in_copy, make_public, verify_fault
 from benchmarks.recovery.recovery_examples import HINT, check_supplied, fixture_contents, install, observe, starting_examples, starting_values

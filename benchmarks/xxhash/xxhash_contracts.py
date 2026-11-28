@@ -6,8 +6,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from benchmarks.migration.api_migration import ROOT, submit
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import ROOT, call, submit
 from benchmarks.migration.public_migration import wrap
 from benchmarks.xxhash.xxhash_migration import LIB, UPSTREAM, core, link_original_client, read_client, sha
 from benchmarks.native.upstream_abi import output

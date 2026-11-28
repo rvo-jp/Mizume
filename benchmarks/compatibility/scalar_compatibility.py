@@ -13,9 +13,8 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
+from benchmarks.support import GraphEdits, ROOT, call, submit
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 
 QOI_COMMIT = "ffb2d2cb74a1de60819b21b939f7209aa53e91c1"
 FIXTURES = [(0, 0, 0, 255), (255, 128, 71, 255), (4, 6, 7, 1), (224, 1, 255, 128)]

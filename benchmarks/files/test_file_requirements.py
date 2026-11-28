@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from benchmarks.files import file_cli
-from benchmarks.agents.compare import ROOT, submit
+from benchmarks.support import ROOT, submit
 
 
 class FileRequirementTests(unittest.TestCase):

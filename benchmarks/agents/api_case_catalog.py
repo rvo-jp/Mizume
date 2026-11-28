@@ -11,10 +11,10 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from benchmarks.agents.api_case_edit import TASKS, REQUEST, query, success, trial
-from benchmarks.agents.compare import ROOT, provenance
+from benchmarks.support import call
+from benchmarks.agents.compare import provenance
 from benchmarks.compatibility.sqlite.sqlite_borrowed_prepare import graph_for, prepare
 from benchmarks.migration.api_migration import COMPARISON_MODEL
-from benchmarks.recovery.literal_repair_replay import call
 
 
 MODES = ("baseline", "scope")

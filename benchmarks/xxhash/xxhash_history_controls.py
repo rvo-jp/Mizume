@@ -11,7 +11,7 @@ import sys
 import tarfile
 import tempfile
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.native.upstream_abi import output
 from benchmarks.xxhash.xxhash_contracts import PROBES, fixture_bytes, reference_data
 from benchmarks.xxhash.xxhash_history import UNSEEDED_PROBES, check_consumers

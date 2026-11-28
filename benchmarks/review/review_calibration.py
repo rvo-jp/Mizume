@@ -7,8 +7,8 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, INPUTS, ROOT, inspect_solution, run
-from benchmarks.migration.concurrent_git import commit, git
+from benchmarks.migration.api_migration import ARTIFACTS, INPUTS
+from benchmarks.support import GraphEdits, ROOT, commit, git, inspect_solution, run
 from benchmarks.migration.public_exception import change_route
 from benchmarks.migration.public_migration import BITS, check, function, inject_in_copy, make_public, text_client
 

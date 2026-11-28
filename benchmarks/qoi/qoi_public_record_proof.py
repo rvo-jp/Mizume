@@ -12,9 +12,8 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.compatibility.scalar_compatibility import QOI_COMMIT

@@ -19,8 +19,17 @@ from benchmarks.files import hex_decode
 from benchmarks.files import histogram
 from benchmarks.files import rle_decode
 from benchmarks.files import tsv
-from benchmarks.agents.compare import (ARTIFACTS, MATCH_EXIT, MISMATCH_EXIT, ROOT, build_case, edit_size,
-                     inspect_solution, launch, provenance, run, submit, version)
+from benchmarks.agents.compare import (
+    ARTIFACTS,
+    MATCH_EXIT,
+    MISMATCH_EXIT,
+    build_case,
+    edit_size,
+    launch,
+    provenance,
+    version,
+)
+from benchmarks.support import ROOT, inspect_solution, run, submit
 from benchmarks.agents.workloads import Case as FunctionCase
 
 

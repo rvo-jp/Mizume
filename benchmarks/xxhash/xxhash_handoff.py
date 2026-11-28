@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import shutil
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.native.upstream_abi import output
 from benchmarks.xxhash.xxhash_contracts import reference_data
 from benchmarks.xxhash.xxhash_history import approved_graph, inject_graph_fault

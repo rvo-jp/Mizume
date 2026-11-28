@@ -7,9 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.draft_recovery import exchange
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, exchange
 
 
 class HistoryRecoveryTests(unittest.TestCase):

@@ -15,7 +15,7 @@ from threading import Barrier, Event
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT
 from benchmarks.native.native_deadline_trials import POLICIES, observe
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.compatibility.zlib_count_contract import command

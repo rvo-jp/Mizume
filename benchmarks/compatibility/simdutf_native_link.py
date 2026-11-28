@@ -10,8 +10,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.provenance.simdutf_observations import VERSIONS, build_library, build_probe, read_observations, run, utf16_inputs
 from benchmarks.compatibility.simdutf_compatibility import DETAILS_VERSION, LEGACY_VERSION, SENTINEL, STATUS, check_legacy_c_facade, request, writable
 

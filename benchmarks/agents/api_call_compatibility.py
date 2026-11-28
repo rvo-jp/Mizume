@@ -12,8 +12,7 @@ from benchmarks.agents.api_case_scope import connect
 from benchmarks.files.file_cli import case_passed, exercise
 from benchmarks.files.histogram import FILENAMES, workload
 from benchmarks.files.histogram_file_paths import ARCHIVE, fixture
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call
 
 
 PAGE = dict(view="public_api", module="processing", include_file_paths=True)

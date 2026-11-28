@@ -10,7 +10,7 @@ from subprocess import PIPE, Popen
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from benchmarks.migration.api_migration import GraphEdits
+from benchmarks.support import GraphEdits
 
 
 def verify_after_edit(binary, path, initial, next_id, count):

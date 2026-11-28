@@ -9,7 +9,7 @@ import unittest
 from benchmarks.files import file_cli
 from benchmarks.files import file_report
 from benchmarks.files import rle_decode
-from benchmarks.agents.compare import ROOT, submit
+from benchmarks.support import ROOT, submit
 
 
 class OutputWriteTests(unittest.TestCase):

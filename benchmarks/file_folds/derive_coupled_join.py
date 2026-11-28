@@ -12,8 +12,7 @@ from tempfile import TemporaryDirectory
 from benchmarks.compatibility.crc32c_table_proof import low_byte
 from benchmarks.file_folds.derive_segment_join import verify_candidate
 from benchmarks.file_folds.derive_variable_join import MASK, approve, publish
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.native.native_process import measured
 
 

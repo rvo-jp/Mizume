@@ -11,7 +11,7 @@ from time import monotonic
 from urllib.parse import unquote, urlparse
 
 from benchmarks.agents.lsp_query import query
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
+from benchmarks.support import GraphEdits, ROOT, submit
 from benchmarks.qoi import qoi_parameter_migration as qoi
 from benchmarks.recovery.history_recovery_trials import git
 

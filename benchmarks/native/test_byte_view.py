@@ -4,9 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, run, submit
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, call, run, submit
 from benchmarks.native.native_format import DYNAMIC_RPATH, MMAP_OPTIONS, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 class ByteViewTests(unittest.TestCase):

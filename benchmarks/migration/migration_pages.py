@@ -9,8 +9,7 @@ from platform import machine, system
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, call
 from benchmarks.review.incoming_index import exchange
 from benchmarks.native.native_format import library_name
 

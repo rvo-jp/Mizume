@@ -4,8 +4,7 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call
 
 
 class FileEffectTests(unittest.TestCase):

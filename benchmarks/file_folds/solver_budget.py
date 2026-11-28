@@ -11,9 +11,7 @@ from unittest.mock import patch
 from zlib import crc32
 
 from benchmarks.file_folds.file_fold_schedule import file_checksum
-from benchmarks.migration.api_migration import GraphEdits
-from benchmarks.migration.concurrent_git import git
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, call, git
 
 
 SOLVER_SHIM = """#!/usr/bin/env python3

@@ -9,9 +9,9 @@ from statistics import median
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import COMPARISON_MODEL, GraphEdits, ROOT
-from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, run
-from benchmarks.migration.migration_transport import rpc_requests, tool_body
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import GraphEdits, ROOT, rpc_requests, run, tool_body
+from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics
 
 PROFILES = ("full","standard","compact")
 ANSWER_ONLY = "Reply with exactly OK. Do not use tools or inspect files."

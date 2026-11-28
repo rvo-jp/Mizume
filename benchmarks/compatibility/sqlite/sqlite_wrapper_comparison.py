@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.compatibility.sqlite import sqlite_close_retry, sqlite_finalize
 from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 
 
 SOURCES = Path(__file__).resolve().with_name("wrappers")

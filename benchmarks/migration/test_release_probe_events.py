@@ -9,11 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import ROOT, call, compile_probe, git, initialized_executable
 from benchmarks.migration.retained_preflight import confirmation, project
-from benchmarks.migration.test_release_probe import compile_probe, initialized_executable
-from benchmarks.recovery.literal_repair_replay import call
 
 
 END = {"kind": "end"}

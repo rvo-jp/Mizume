@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 from benchmarks.compatibility.lz4_public_abi import RELEASES, build_upstream, request
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 
 

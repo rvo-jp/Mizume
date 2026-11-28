@@ -8,9 +8,7 @@ import platform
 import shutil
 import tempfile
 
-from benchmarks.agents.compare import run
-from benchmarks.recovery.literal_repair_replay import call
-from benchmarks.migration.migration_transport import rpc_requests, tool_body
+from benchmarks.support import call, rpc_requests, run, tool_body
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
 from benchmarks.xxhash.xxhash_examples import check, oracle_examples

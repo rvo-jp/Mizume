@@ -10,9 +10,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.compatibility.scalar_compatibility import QOI_COMMIT, native_function, original_graph, prepare_upstream_index
 
 FIXTURES = [(0, 0, 0, 0), (255, 3, 7, 255), (128, 255, 7, 128), (1, 7, 128, 1)]

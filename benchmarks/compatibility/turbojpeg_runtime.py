@@ -13,9 +13,8 @@ from unittest.mock import patch
 from benchmarks.compatibility import turbojpeg_release as release
 from benchmarks.compatibility.turbojpeg_mode_state import POLICIES, RELEASES, build
 from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT, call
 from benchmarks.native.native_format import LINUX, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 GEOMETRY = ("-DJPEG_MAX_SIDE=96", "-DJPEG_SLOT_BYTES=65536")

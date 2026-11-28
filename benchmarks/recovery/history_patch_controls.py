@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import time
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.xxhash.integrated_maintenance import audit, upstream_client
 from benchmarks.migration.migration_replay import digest, restore, write_sources

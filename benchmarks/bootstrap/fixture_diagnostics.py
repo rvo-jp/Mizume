@@ -11,7 +11,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT
 
 
 SIZES = (0, 1, 64, 4096, 8209)

@@ -8,10 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.compatibility.crc32c_table_proof import blank_traversal
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.recovery.draft_recovery import exchange
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, exchange, git
 
 
 class CallSynthesisTests(unittest.TestCase):

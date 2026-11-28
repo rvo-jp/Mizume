@@ -11,9 +11,8 @@ import subprocess
 import tempfile
 import time
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 DEFAULT = 3

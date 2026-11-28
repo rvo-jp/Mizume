@@ -6,8 +6,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call
 
 READS = 200
 LIMIT = 400

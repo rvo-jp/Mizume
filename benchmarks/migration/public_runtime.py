@@ -9,7 +9,8 @@ import statistics
 import tempfile
 from pathlib import Path
 
-from benchmarks.migration.api_migration import ARTIFACTS, ROOT, GraphEdits, inspect_solution, run, submit
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, inspect_solution, run, submit
 from benchmarks.agents.compare import provenance
 from benchmarks.migration.migration_replay import restore, source_directory
 from benchmarks.migration.migration_report import is_digest, summarize

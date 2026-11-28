@@ -9,8 +9,7 @@ from subprocess import PIPE, Popen
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.migration_transport import rpc_requests
+from benchmarks.support import GraphEdits, ROOT, rpc_requests
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.compatibility.scalar_compatibility import QOI_COMMIT, original_graph, prepare_upstream_index

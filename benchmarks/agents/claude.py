@@ -3,7 +3,8 @@
 import hashlib
 import json
 
-from benchmarks.agents.compare import ARTIFACTS, DELIVERY, MCP_SERVER, mizume_call, record_mizume_result, run
+from benchmarks.agents.compare import ARTIFACTS, DELIVERY, MCP_SERVER, mizume_call, record_mizume_result
+from benchmarks.support import run
 
 
 def metrics(execution, token_budget):

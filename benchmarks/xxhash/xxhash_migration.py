@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
+from benchmarks.support import GraphEdits, ROOT, submit
 from benchmarks.migration.public_migration import wrap
 from benchmarks.native.upstream_abi import CASES, output
 

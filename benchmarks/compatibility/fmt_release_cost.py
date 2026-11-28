@@ -16,7 +16,7 @@ from benchmarks.compatibility import fmt_wide_generated as wide
 from benchmarks.compatibility import format_revision_rules as rules
 from benchmarks.compatibility.fmt_state_probe import observe
 from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 
 
 ARMS = ("mizume", "cpp", "rust_external", "cpp_external", "rust")

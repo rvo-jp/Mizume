@@ -6,13 +6,12 @@ from pathlib import Path
 import tempfile
 from time import monotonic
 
-from benchmarks.migration.api_migration import ROOT, submit
-from benchmarks.migration.migration_transport import rpc_request
+from benchmarks.support import ROOT, rpc_request, submit
 from benchmarks.qoi.qoi_parameter_migration import (
     HEADER_LENGTH, QOI_COMMIT, checked_call, compare_image, install_typed_client,
     kind_of, make_graph, reference_headers, work_items,
 )
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import call
 
 
 def measure(binary, upstream, directory, callers):

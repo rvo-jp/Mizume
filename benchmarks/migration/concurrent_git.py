@@ -1,26 +1,11 @@
 """Calibrate standard Git merges followed by the same native public-value checks."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 from benchmarks.migration.concurrent_changes import CASES, read_exports
-
-
-def git(project, *args, check=True):
-    # The calibration owns this temporary repo. Use reproducible commits and local tools.
-    env = {**os.environ, "GIT_CONFIG_GLOBAL":os.devnull, "GIT_CONFIG_NOSYSTEM":"1",
-           "GIT_AUTHOR_DATE":"2000-01-01T00:00:00Z", "GIT_COMMITTER_DATE":"2000-01-01T00:00:00Z"}
-    return subprocess.run(["git", "-c", "user.name=Benchmark", "-c", "user.email=benchmark@example.invalid",
-                           "-c", "core.hooksPath=/dev/null", *args], cwd=project, env=env, capture_output=True,
-                          check=check, text=True, timeout=30)
-
-
-def commit(project, message):
-    git(project, "add", ".")
-    git(project, "commit", "--quiet", "-m", message)
-    return git(project, "rev-parse", "HEAD").stdout.strip()
+from benchmarks.support import commit, git
 
 
 def definition(project, arm, name, value):

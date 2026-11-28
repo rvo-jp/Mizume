@@ -12,11 +12,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility import crc32c_adoption as crc
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.portable_artifacts import artifact_architecture
 from benchmarks.native.upstream_abi import output
-from benchmarks.recovery.literal_repair_replay import call
 
 EXTEND = "crc32c_extend"
 VALUE = "crc32c_value"

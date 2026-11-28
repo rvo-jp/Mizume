@@ -9,12 +9,11 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.migration.branch_merge_trials import PROJECT, commit, fixture_example
 from benchmarks.recovery.history_patch_controls import candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.xxhash.integrated_maintenance import build_library
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.migration.migration_replay import restore, write_sources
 from benchmarks.native.native_example_batch_trials import workload
 from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data

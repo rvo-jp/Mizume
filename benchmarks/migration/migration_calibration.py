@@ -8,7 +8,8 @@ import shlex
 import statistics
 import tempfile
 
-from benchmarks.migration.api_migration import COMPARISON_MODEL, ROOT, write_project
+from benchmarks.migration.api_migration import COMPARISON_MODEL, write_project
+from benchmarks.support import ROOT
 from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, provenance
 
 CONDITIONS = [(profile, reads) for profile in ("standard", "mizume") for reads in (0, 1)]

@@ -16,10 +16,9 @@ from benchmarks.compatibility.png_paeth_decision import add_example, request
 from benchmarks.compatibility.png_paeth_selection import (
     SAVED, VALUES, approved_program, c_export, decode_predictor, implementation, reference,
 )
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.qoi.qoi_record_proof import checked
-from benchmarks.recovery.literal_repair_replay import call
 
 
 CONTROL = """

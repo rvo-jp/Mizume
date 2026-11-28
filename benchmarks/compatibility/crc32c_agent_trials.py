@@ -16,8 +16,8 @@ from unittest.mock import patch
 from benchmarks.agents.compare import ARTIFACTS, agent_run, codex_metrics, provenance, version
 from benchmarks.compatibility import crc32c_adoption as crc
 from benchmarks.compatibility import crc32c_mizume as mizume
-from benchmarks.migration.api_migration import COMPARISON_MODEL, GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.migration.migration_replay import archive, restore, source_directory
 from benchmarks.native.upstream_abi import output
 

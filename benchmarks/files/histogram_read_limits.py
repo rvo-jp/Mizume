@@ -6,11 +6,10 @@ from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT, call
 from benchmarks.files.file_cli import case_passed, exercise
 from benchmarks.files.histogram import FILENAMES, expected, workload
 from benchmarks.files.histogram_file_paths import fixture
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.native.native_process import measured
 
 LIMIT = 1024 * 1024

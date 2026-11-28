@@ -10,9 +10,9 @@ import subprocess
 import tempfile
 import time
 
-from benchmarks.migration.api_migration import COMPARISON_MODEL, ROOT
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import ROOT, call
 from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, provenance, version
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.migration.migration_transport import host_call
 from benchmarks.migration.migration_replay import archive, digest, restore, source_directory, write_sources
 from benchmarks.native.upstream_abi import output

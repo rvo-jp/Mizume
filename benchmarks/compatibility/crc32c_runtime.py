@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from benchmarks.compatibility import crc32c_adoption as crc, crc32c_mizume as mizume
 from benchmarks.compatibility.crc32c_table_proof import bitwise_remainder, trial
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS
 from benchmarks.native.upstream_abi import output
 

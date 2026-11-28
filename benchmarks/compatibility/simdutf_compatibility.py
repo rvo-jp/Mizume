@@ -7,9 +7,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
-from benchmarks.recovery.literal_repair_replay import call
-from benchmarks.migration.migration_transport import rpc_request
+from benchmarks.support import GraphEdits, ROOT, call, rpc_request, submit
 from benchmarks.provenance.simdutf_observations import VERSIONS, build_probe, read_observations, run, utf16_inputs
 
 

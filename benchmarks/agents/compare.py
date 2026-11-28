@@ -6,17 +6,13 @@ from collections import Counter
 from difflib import SequenceMatcher
 import hashlib
 import json
-import os
 from pathlib import Path
 import platform
 import random
 import re
-import signal
 import statistics
-import subprocess
 import sys
 import tempfile
-import time
 
 from benchmarks.agents import arrays
 from benchmarks.agents.workloads import (
@@ -24,7 +20,8 @@ from benchmarks.agents.workloads import (
     Case, cases, signature_seed,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
+from benchmarks.support import BuildError, ROOT, inspect_solution, run, submit
+
 MATCH_EXIT = 42
 MISMATCH_EXIT = 13
 MCP_SERVER = "mizume"
@@ -37,71 +34,6 @@ DELIVERY = {
     ),
 }
 ARTIFACTS = {"mizume": "solution.spg.json", "rust": "solution.rs", "cpp": "solution.cpp"}
-
-
-class BuildError(ValueError):
-    def __init__(self, message, codes):
-        super().__init__(message)
-        self.codes = sorted(set(codes))
-
-
-def run(command, cwd, timeout, input_text=None):
-    started = time.perf_counter()
-    with subprocess.Popen(
-        command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, encoding="utf-8", errors="replace", start_new_session=True,
-    ) as proc:
-        try:
-            out, err = proc.communicate(input_text, timeout=timeout)
-            return proc.returncode, out, err, time.perf_counter() - started
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            out, err = proc.communicate()
-            return None, out, err, time.perf_counter() - started
-
-
-def run_python_module(module, arguments, cwd, timeout):
-    # Start the benchmark's own module while keeping the child in its trial directory.
-    bootstrap = (
-        "import runpy, sys; sys.path.insert(0, sys.argv.pop(1)); "
-        "runpy.run_module(sys.argv.pop(1), run_name='__main__', alter_sys=True)"
-    )
-    return run([sys.executable, "-I", "-c", bootstrap, ROOT, module, *arguments], cwd, timeout)
-
-
-def submit(binary, graph, requests):
-    data = "".join(json.dumps(request) + "\n" for request in requests)
-    code, output, _, _ = run([binary, "session", graph], graph.parent, 30, data)
-    if code != 0:
-        raise ValueError("Mizume session did not complete the evaluator operations")
-    replies = [json.loads(line) for line in output.splitlines()]
-    if len(replies) != len(requests):
-        raise ValueError("Mizume session did not complete the evaluator operations")
-    rejected = [reply for reply in replies if not reply.get("ok")]
-    if rejected:
-        raise BuildError(
-            "Mizume rejected the evaluator operation",
-            (diagnostic["code"] for reply in rejected for diagnostic in reply["diagnostics"]),
-        )
-    return [reply["result"] for reply in replies]
-
-
-def inspect_solution(binary, source):
-    if not source.is_file():
-        raise ValueError("missing solution")
-    snapshot, = submit(binary, source, [{"op": "inspect"}])
-    functions = {}
-    for node_id, node in snapshot["nodes"].items():
-        if node["kind"] == "function":
-            functions.setdefault((None, node["name"]), []).append(int(node_id))
-        elif node["kind"] == "module":
-            for member in node["functions"]:
-                function = snapshot["nodes"][str(member)]
-                functions.setdefault((node["name"], function["name"]), []).append(member)
-    return snapshot, functions
 
 
 def build_case(arm, source, case, directory, binary, solution):

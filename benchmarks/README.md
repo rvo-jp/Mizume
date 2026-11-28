@@ -4,7 +4,8 @@
 
 | ディレクトリ | 内容 |
 | --- | --- |
-| [agents/](agents/) | エージェント接続、共通の実行・計測処理 |
+| [support.py](support.py) | 共通の SPG 構築、MCP 通信、子プロセス、再現用 Git、ネイティブ試験の部品 |
+| [agents/](agents/) | エージェント接続と費用の計測 |
 | [migration/](migration/) | API 移行、構造編集、分岐の統合 |
 | [recovery/](recovery/) | 履歴と保存例を使った回帰修復 |
 | [review/](review/) | 変更レビュー、証跡、増分検証 |

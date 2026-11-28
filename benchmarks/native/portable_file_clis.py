@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.files import frame_filter, hex_decode, histogram, rle_decode
 from benchmarks.files.file_cli import STAGES, grade
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 from benchmarks.native.portable_artifacts import artifact_architecture
 
 

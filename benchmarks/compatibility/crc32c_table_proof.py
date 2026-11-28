@@ -9,10 +9,8 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 from benchmarks.compatibility import crc32c_adoption as upstream
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 WORD_MASK = 0xffffffff

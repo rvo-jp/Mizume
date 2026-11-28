@@ -9,10 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.test_release_probe import compile_probe, initialized_executable
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import ROOT, call, compile_probe, git, initialized_executable
 
 
 def span(start, ticks, micros):

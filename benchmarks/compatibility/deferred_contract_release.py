@@ -6,10 +6,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 TIERS = (0, 1, 2)

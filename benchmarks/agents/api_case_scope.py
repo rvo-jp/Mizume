@@ -9,8 +9,7 @@ from subprocess import PIPE, Popen
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.migration_transport import compact, rpc_requests, tool_body
+from benchmarks.support import GraphEdits, ROOT, compact, rpc_requests, tool_body
 
 
 SIZES = (2, 20, 200, 2000)

@@ -14,10 +14,8 @@ from unittest.mock import patch
 from benchmarks.compatibility.turbojpeg_mode_state import BYTE_POINTER, RELEASES, build, c_constants
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 HEADER_IDS = ("TJINIT_DECOMPRESS", "TJPARAM_JPEGWIDTH", "TJPARAM_JPEGHEIGHT", "TJPF_RGB")

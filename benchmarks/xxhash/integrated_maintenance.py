@@ -9,10 +9,10 @@ import sys
 import tempfile
 import time
 
-from benchmarks.migration.api_migration import COMPARISON_MODEL, GraphEdits, ROOT, submit
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import GraphEdits, ROOT, call, run, run_python_module, submit
 from benchmarks.native.byte_boundary import DRIVER, SIZES, loaded_library, schedule
-from benchmarks.agents.compare import agent_run, codex_metrics, provenance, run, run_python_module, version
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.agents.compare import agent_run, codex_metrics, provenance, version
 from benchmarks.migration.migration_replay import archive, restore, write_sources
 from benchmarks.native.native_process import measured
 from benchmarks.native.upstream_abi import output

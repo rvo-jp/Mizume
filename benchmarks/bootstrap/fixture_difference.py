@@ -11,10 +11,9 @@ import random
 from statistics import median
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import library_name
 from benchmarks.qoi.qoi_parameter_migration import command
-from benchmarks.recovery.literal_repair_replay import call
 
 
 CANONICAL = ROOT / "src/native/returns/fixture_difference.spg.json"

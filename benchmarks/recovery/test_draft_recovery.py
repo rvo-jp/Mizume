@@ -5,8 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.draft_recovery import exchange
+from benchmarks.support import GraphEdits, ROOT, exchange
 
 
 class DraftRecoveryTests(unittest.TestCase):

@@ -8,7 +8,8 @@ from pathlib import Path
 import sys
 import tempfile
 
-from benchmarks.agents.compare import ARTIFACTS, ROOT, launch, submit
+from benchmarks.agents.compare import ARTIFACTS, launch
+from benchmarks.support import ROOT, submit
 from benchmarks.files import tsv
 
 

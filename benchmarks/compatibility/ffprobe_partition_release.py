@@ -10,9 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility import ffprobe_duration as ffprobe
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, git
 
 
 def embedded_archive(tree, work, wav, *, rename_packet_fields=False):

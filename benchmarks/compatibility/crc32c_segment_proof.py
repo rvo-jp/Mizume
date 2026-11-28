@@ -9,9 +9,7 @@ from time import monotonic
 from benchmarks.compatibility import crc32c_adoption as crc
 from benchmarks.compatibility import crc32c_mizume as native
 from benchmarks.compatibility.crc32c_table_proof import bitwise_step, c_entry, lookup_step, ok
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, git
 
 
 def compose(edits, name, extend):

@@ -34,9 +34,7 @@ from benchmarks.file_folds.derive_variable_join import (
 )
 from benchmarks.file_folds.file_fold_bundle import seed as seed_bundle
 from benchmarks.file_folds.file_fold_schedule import POLYNOMIAL, file_checksum
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, git
 
 
 class FileFoldTests(unittest.TestCase):

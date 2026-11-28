@@ -5,7 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, MISMATCH_EXIT, ROOT, run, submit
+from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, MISMATCH_EXIT
+from benchmarks.support import ROOT, run, submit
 from benchmarks.files import file_cli
 from benchmarks.files import rle_decode
 from benchmarks.files.tsv_compare import build, policy_return, repair_policy_probe, write_policy

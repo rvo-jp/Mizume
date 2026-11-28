@@ -4,8 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, run
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, run
 
 
 class SnapshotRepairTests(unittest.TestCase):

@@ -15,10 +15,8 @@ from benchmarks.compatibility.turbojpeg_header_state import HEADER_IDS, generate
 from benchmarks.compatibility.turbojpeg_mode_state import RELEASES, build, c_constants
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import ROOT, call, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def package(root, upstream, include, reuse_handle):

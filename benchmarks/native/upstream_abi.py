@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
+from benchmarks.support import GraphEdits, ROOT, submit
 
 # Each check uses the release's own header for both the program and the type comparison.
 CASES = {

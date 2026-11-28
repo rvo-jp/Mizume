@@ -13,7 +13,7 @@ from benchmarks.compatibility import fmt_selection_reuse as selection
 from benchmarks.compatibility import fmt_state_revisions as fmt
 from benchmarks.compatibility import fmt_wide_generated as wide
 from benchmarks.compatibility import format_revision_rules as rules
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT
 
 
 class Refused(ValueError):

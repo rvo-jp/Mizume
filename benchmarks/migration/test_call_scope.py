@@ -5,10 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.draft_recovery import exchange
+from benchmarks.support import GraphEdits, ROOT, call, exchange
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 
 
 class CallScopeTests(unittest.TestCase):

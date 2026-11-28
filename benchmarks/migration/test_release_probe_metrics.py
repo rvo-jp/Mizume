@@ -8,9 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.migration.test_release_probe import compile_probe, initialized_executable
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import ROOT, call, compile_probe, initialized_executable
 
 
 class ReleaseProbeMetricsTests(unittest.TestCase):

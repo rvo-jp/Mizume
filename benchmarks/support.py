@@ -1,0 +1,217 @@
+"""Shared transport and fixtures for Mizume's independent benchmarks."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+from benchmarks.native.native_format import LINUX
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(command, cwd, timeout, input_text=None):
+    started = time.perf_counter()
+    with subprocess.Popen(
+        command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, encoding="utf-8", errors="replace", start_new_session=True,
+    ) as proc:
+        try:
+            out, err = proc.communicate(input_text, timeout=timeout)
+            return proc.returncode, out, err, time.perf_counter() - started
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            out, err = proc.communicate()
+            return None, out, err, time.perf_counter() - started
+
+
+def run_python_module(module, arguments, cwd, timeout):
+    # Start the benchmark's own module while keeping the child in its trial directory.
+    bootstrap = (
+        "import runpy, sys; sys.path.insert(0, sys.argv.pop(1)); "
+        "runpy.run_module(sys.argv.pop(1), run_name='__main__', alter_sys=True)"
+    )
+    return run([sys.executable, "-I", "-c", bootstrap, ROOT, module, *arguments], cwd, timeout)
+
+
+class BuildError(ValueError):
+    def __init__(self, message, codes):
+        super().__init__(message)
+        self.codes = sorted(set(codes))
+
+
+def submit(binary, graph, requests):
+    data = "".join(json.dumps(request) + "\n" for request in requests)
+    code, output, _, _ = run([binary, "session", graph], graph.parent, 30, data)
+    if code != 0:
+        raise ValueError("Mizume session did not complete the evaluator operations")
+    replies = [json.loads(line) for line in output.splitlines()]
+    if len(replies) != len(requests):
+        raise ValueError("Mizume session did not complete the evaluator operations")
+    rejected = [reply for reply in replies if not reply.get("ok")]
+    if rejected:
+        raise BuildError(
+            "Mizume rejected the evaluator operation",
+            (diagnostic["code"] for reply in rejected for diagnostic in reply["diagnostics"]),
+        )
+    return [reply["result"] for reply in replies]
+
+
+def inspect_solution(binary, source):
+    if not source.is_file():
+        raise ValueError("missing solution")
+    snapshot, = submit(binary, source, [{"op": "inspect"}])
+    functions = {}
+    for node_id, node in snapshot["nodes"].items():
+        if node["kind"] == "function":
+            functions.setdefault((None, node["name"]), []).append(int(node_id))
+        elif node["kind"] == "module":
+            for member in node["functions"]:
+                function = snapshot["nodes"][str(member)]
+                functions.setdefault((node["name"], function["name"]), []).append(member)
+    return snapshot, functions
+
+
+class GraphEdits:
+    def __init__(self, revision=0, next_id=1):
+        self.requests = [{"op": "begin", "revision": revision}]
+        self.next_id = next_id
+
+    def node(self, kind, **fields):
+        identifier = self.next_id
+        self.next_id += 1
+        self.requests.append({"op": "insert", "node": {"kind": kind, **fields}})
+        return identifier
+
+    def integer(self, value):
+        return self.node("i32", value=value)
+
+    def read(self, binding):
+        return self.node("read", binding=binding)
+
+    def binary(self, op, left, right):
+        return self.node("binary", op=op, left=left, right=right)
+
+    def parameters(self, names):
+        return [self.node("parameter", name=name, ty="i32") for name in names]
+
+    def function(self, name, params, result):
+        return self.node("function", name=name, params=params, body=self.node("block", statements=[]),
+                         returns="i32", result=result)
+
+    def byte_fold(self, name, step, state_type="i32"):
+        seed = self.node("parameter", name="seed", ty=state_type)
+        data = self.node("parameter", name="data", ty="byte_view")
+        state = self.node("let", name="state", ty=state_type, value=self.read(seed))
+        offset = self.node("let", name="offset", ty="size", value=self.node("size", value=0))
+        length = self.node("view_len", view=self.read(data))
+        condition = self.binary("size_less_than", self.read(offset), length)
+        byte = self.node("view_byte", view=self.read(data), index=self.read(offset))
+        invocation = dict(kind="call", function=step, args=[self.read(state), byte])
+        call_id = self.node(**invocation)
+        update = self.node("set", binding=state, value=call_id)
+        one = self.node("size", value=1)
+        advance = self.node("set", binding=offset, value=self.binary("size_add", self.read(offset), one))
+        repeat = self.node("while", condition=condition, body=self.node("block", statements=[update,advance]))
+        function = self.node("function", name=name, params=[seed,data], returns=state_type,
+                              body=self.node("block", statements=[state,offset,repeat]), result=self.read(state))
+        return function, call_id, invocation, one
+
+    def commit(self, binary, source):
+        submit(binary, source, [*self.requests, {"op": "commit"}])
+
+
+def compact(value):
+    return json.dumps(value, separators=(",", ":"), sort_keys=True)
+
+
+def rpc_request(tool, args):
+    return rpc_requests([(tool, args)])
+
+
+def rpc_requests(calls):
+    messages = [
+        {"jsonrpc":"2.0", "id":1, "method":"initialize", "params":{"protocolVersion":"2025-06-18", "capabilities":{},
+         "clientInfo":{"name":"transport-benchmark","version":"1"}}},
+        {"jsonrpc":"2.0", "method":"notifications/initialized"},
+    ]
+    messages.extend({"jsonrpc":"2.0", "id":id, "method":"tools/call", "params":{"name":tool,"arguments":args}}
+                    for id,(tool,args) in enumerate(calls,2))
+    return "".join(compact(m) + "\n" for m in messages).encode()
+
+
+def tool_body(result):
+    if not isinstance(result, dict) or result.get("isError", False) is not False:
+        raise ValueError("MCP tool failed")
+    content = result.get("content", [])
+    if (not isinstance(content, list) or len(content) != 1 or not isinstance(content[0], dict)
+            or content[0].get("type") != "text"):
+        raise ValueError("expected one JSON text content")
+    return json.loads(content[0]["text"])
+
+
+def call(binary, source, tool, args):
+    code, out, _, _ = run([binary, "mcp", source], source.parent, 30, rpc_request(tool, args).decode())
+    init, reply = map(json.loads, out.splitlines())
+    if code != 0 or init["id"] != 1 or reply["id"] != 2:
+        raise ValueError("incomplete MCP exchange")
+    result = reply["result"]
+    part, = result["content"]
+    response = json.loads(part["text"])
+    return result, response
+
+
+def exchange(binary, project, calls):
+    request = rpc_requests(calls)
+    code, output, error, seconds = run([binary,"mcp",project], project.parent, 35, request.decode())
+    events = [json.loads(line) for line in output.splitlines()]
+    if code or [row.get("id") for row in events] != list(range(1, len(calls) + 2)):
+        raise ValueError((error[-500:], events))
+    results = []
+    for row in events[1:]:
+        content, = row["result"]["content"]
+        results.append(json.loads(content["text"]))
+    wire = dict(request_bytes=len(request), response_bytes=len(output.encode()), seconds=seconds)
+    return wire, events[1:], results
+
+
+def git(project, *args, check=True):
+    # The calibration owns this temporary repo. Use reproducible commits and local tools.
+    env = {**os.environ, "GIT_CONFIG_GLOBAL":os.devnull, "GIT_CONFIG_NOSYSTEM":"1",
+           "GIT_AUTHOR_DATE":"2000-01-01T00:00:00Z", "GIT_COMMITTER_DATE":"2000-01-01T00:00:00Z"}
+    return subprocess.run(["git", "-c", "user.name=Benchmark", "-c", "user.email=benchmark@example.invalid",
+                           "-c", "core.hooksPath=/dev/null", *args], cwd=project, env=env, capture_output=True,
+                          check=check, text=True, timeout=30)
+
+
+def commit(project, message):
+    git(project, "add", ".")
+    git(project, "commit", "--quiet", "-m", message)
+    return git(project, "rev-parse", "HEAD").stdout.strip()
+
+
+def initialized_executable(binary, root):
+    graph = root / "program.spg.json"
+    initial = GraphEdits()
+    function = initial.function("report", [], initial.integer(17))
+    initial.requests.append(dict(op="set_entry", entry=function))
+    initial.node("requirement", statement="Return the defined status", retained=True,
+                 targets=[function], inputs=[], exit_code=17)
+    initial.commit(binary, graph)
+    return graph
+
+
+def compile_probe(root, name, source):
+    path = root / f"{name}.c"
+    path.write_text(source)
+    executable = root / name
+    link = ["-ldl"] if LINUX else []
+    subprocess.run(["clang", "-std=c17", path, *link, "-o", executable], cwd=root,
+        check=True, capture_output=True, timeout=10)
+    return dict(executable=str(executable), sha256=sha256(executable.read_bytes()).hexdigest())

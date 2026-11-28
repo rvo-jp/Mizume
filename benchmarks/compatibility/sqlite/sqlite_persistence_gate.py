@@ -13,10 +13,8 @@ from benchmarks.compatibility.sqlite import sqlite_finalize, sqlite_probe_covera
 from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import LINUX, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def skip_unlocked_write(snapshot, scope):

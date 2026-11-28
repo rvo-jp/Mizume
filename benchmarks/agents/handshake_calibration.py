@@ -9,10 +9,10 @@ import statistics
 import tempfile
 
 from benchmarks.migration.api_migration import ARTIFACTS, COMPARISON_MODEL
-from benchmarks.agents.compare import agent_run, codex_metrics, provenance, run
+from benchmarks.agents.compare import agent_run, codex_metrics, provenance
+from benchmarks.support import rpc_request, run
 from benchmarks.migration.migration_calibration import observation
 from benchmarks.migration.migration_report import is_digest
-from benchmarks.migration.migration_transport import rpc_request
 
 BINARIES = {"before": "16c4e2e49385558a83cd3c5e4cbb38d3423ade22d1658a21510c192cc7478f1a",
             "after": "d04b90a805954fcedf57f441122edf5aacb5841a0b31fc6c597b541119616924"}

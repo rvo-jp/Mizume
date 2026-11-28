@@ -14,9 +14,8 @@ from unittest.mock import patch
 from benchmarks.compatibility.fmt_state_probe import CAPACITY, observe
 from benchmarks.compatibility.fmt_state_revisions import ALTERNATE, DIGESTS, SIGNATURE, digest
 from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 FORMATS = {"plain": "{}", "alternate": "{:#}", "padded": "{:08}", "both": "{:#08}"}

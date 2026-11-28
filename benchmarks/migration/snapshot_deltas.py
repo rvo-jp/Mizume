@@ -9,11 +9,9 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import call, git, initialized_executable
 from benchmarks.migration.snapshot_authority import GitAuthority, SqliteAuthority, edit_from
-from benchmarks.migration.test_release_probe import initialized_executable
 from benchmarks.native.graph_memory import seed
-from benchmarks.recovery.literal_repair_replay import call
 
 
 PAGE_SIZE = 1024

@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import ROOT, GraphEdits
+from benchmarks.support import GraphEdits, ROOT
 from benchmarks.migration.branch_merge_trials import PROJECT, add_variant, commit, grade, graph_apply, merge
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.recovery.history_recovery_trials import git

@@ -8,9 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, run
-from benchmarks.migration.concurrent_git import git
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, git, run
 
 
 class ReleasePlanTests(unittest.TestCase):

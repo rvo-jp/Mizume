@@ -7,9 +7,10 @@ import random
 import statistics
 import tempfile
 
-from benchmarks.agents.compare import ROOT, provenance
+from benchmarks.support import ROOT, compact
+from benchmarks.agents.compare import provenance
 from benchmarks.migration.migration_report import is_digest
-from benchmarks.migration.migration_transport import PROJECT, SCALES, compact, expected_native, setup, sha
+from benchmarks.migration.migration_transport import PROJECT, SCALES, expected_native, setup, sha
 from benchmarks.native.native_process import measured
 
 

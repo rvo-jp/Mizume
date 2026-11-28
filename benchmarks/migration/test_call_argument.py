@@ -4,8 +4,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, run
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, call, run
 
 
 class CallArgumentTests(unittest.TestCase):

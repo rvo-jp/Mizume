@@ -6,12 +6,11 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import ROOT
+from benchmarks.support import ROOT, call
 from benchmarks.migration.branch_merge_trials import PROJECT, commit, grade
 from benchmarks.recovery.historical_example_repair import SYMBOL, prepare, seed_revision
 from benchmarks.recovery.history_patch_controls import candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.migration.migration_replay import restore, write_sources
 from benchmarks.xxhash.xxhash_trials import files
 

@@ -11,7 +11,7 @@ import tempfile
 from time import monotonic, sleep
 
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.migration.migration_transport import rpc_request
+from benchmarks.support import rpc_request
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.xxhash.xxhash_contracts import example_edits, reference_data
 from benchmarks.xxhash.xxhash_history import inject_graph_fault

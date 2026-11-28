@@ -10,10 +10,10 @@ import subprocess
 import tempfile
 import time
 
-from benchmarks.migration.api_migration import COMPARISON_MODEL, ROOT
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import ROOT, call
 from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, provenance
 from benchmarks.xxhash.integrated_maintenance import audit, upstream_client
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.migration.migration_replay import archive, digest, restore
 from benchmarks.recovery.repair_rounds import FIXTURE, requests, specimen
 from benchmarks.xxhash.xxhash_migration import UPSTREAM, sha

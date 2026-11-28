@@ -10,7 +10,8 @@ from benchmarks.agents.compare import provenance
 from benchmarks.compatibility import crc32c_adoption as crc
 from benchmarks.compatibility import crc32c_agent_trials as pilot
 from benchmarks.compatibility import crc32c_mizume as native
-from benchmarks.migration.api_migration import COMPARISON_MODEL, GraphEdits, ROOT
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import GraphEdits, ROOT
 
 
 def edit_size(edits):

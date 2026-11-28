@@ -12,10 +12,9 @@ from benchmarks.agents.compare import ARTIFACTS, provenance
 from benchmarks.compatibility import crc32c_adoption as crc
 from benchmarks.compatibility import crc32c_agent_trials as pilot
 from benchmarks.compatibility import crc32c_mizume as native
-from benchmarks.migration.api_migration import COMPARISON_MODEL, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.api_migration import COMPARISON_MODEL
+from benchmarks.support import ROOT, call, git
 from benchmarks.migration.migration_replay import digest
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def hash_file(path):

@@ -13,10 +13,8 @@ from unittest.mock import patch
 from benchmarks.compatibility import zlib_count_contract as oracle
 from benchmarks.compatibility import zlib_count_workflow as zlib
 from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call as raw_call, git
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.literal_repair_replay import call as raw_call
 
 
 RELEASES = {"v1.2.9": "uncompress2", "v1.3.2": "uncompress2_z"}

@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT
 from benchmarks.native.native_format import DYNAMIC_RPATH, library_name
 
 HEADER = """#include <stddef.h>

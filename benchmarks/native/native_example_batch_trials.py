@@ -9,9 +9,8 @@ import subprocess
 import tempfile
 from time import monotonic
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.migration.migration_replay import restore
 from benchmarks.xxhash.xxhash_contracts import example_edits, fixture_bytes, reference_data
 from benchmarks.xxhash.xxhash_history import inject_graph_fault

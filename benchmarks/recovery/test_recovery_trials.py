@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import ARTIFACTS, ROOT
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import ROOT
 from benchmarks.agents.compare import record_mizume_result
 from benchmarks.migration.migration_replay import restore
 from benchmarks.recovery.recovery_examples import ORIGIN, SOURCE_DIR, handoffs

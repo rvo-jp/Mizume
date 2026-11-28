@@ -10,8 +10,7 @@ from benchmarks.compatibility import crc32c_adoption as crc
 from benchmarks.compatibility import crc32c_agent_trials as pilot
 from benchmarks.compatibility import crc32c_mizume as mizume
 from benchmarks.compatibility.crc32c_pipelines import wrappers
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import ROOT, call
 from benchmarks.native.upstream_abi import output
 
 

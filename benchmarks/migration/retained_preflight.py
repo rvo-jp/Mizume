@@ -14,11 +14,8 @@ from subprocess import PIPE, Popen, check_output, run
 from tempfile import TemporaryDirectory, TemporaryFile
 from time import perf_counter_ns
 
-from benchmarks.migration.api_migration import GraphEdits
-from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.migration_transport import compact, rpc_requests
+from benchmarks.support import GraphEdits, compact, git, initialized_executable, rpc_requests
 from benchmarks.migration.release_analysis import seed
-from benchmarks.migration.test_release_probe import initialized_executable
 
 
 def require(response, code=None):

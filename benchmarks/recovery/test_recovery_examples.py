@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from benchmarks.migration.api_migration import ARTIFACTS, ROOT
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import ROOT
 from benchmarks.recovery.function_example_replay import examples
 from benchmarks.migration.public_migration import all_pass, check, inject_in_copy, make_public, wrap
 from benchmarks.recovery.recovery_examples import install, observe

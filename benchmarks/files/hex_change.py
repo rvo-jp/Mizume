@@ -10,7 +10,8 @@ import tempfile
 
 from benchmarks.files import file_cli
 from benchmarks.files import hex_decode
-from benchmarks.agents.compare import ARTIFACTS, ROOT, provenance, submit
+from benchmarks.agents.compare import ARTIFACTS, provenance
+from benchmarks.support import ROOT, submit
 from benchmarks.files.tsv_compare import artifact_sha256, build, policy_bytes, trial
 
 

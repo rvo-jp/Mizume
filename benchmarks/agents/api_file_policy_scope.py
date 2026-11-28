@@ -9,8 +9,7 @@ from tempfile import TemporaryDirectory
 from benchmarks.agents.api_call_compatibility import CONTEXT, seed
 from benchmarks.files.histogram import expected
 from benchmarks.files.histogram_file_paths import PROBE, native_probe
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call
 
 
 def size(value):

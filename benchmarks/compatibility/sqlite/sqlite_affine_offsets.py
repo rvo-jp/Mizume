@@ -11,11 +11,9 @@ from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def controls(path, page_size):

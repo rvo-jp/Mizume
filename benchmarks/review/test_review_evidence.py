@@ -9,11 +9,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call, exchange
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.draft_recovery import exchange
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 
 
 class ReviewEvidenceTests(unittest.TestCase):

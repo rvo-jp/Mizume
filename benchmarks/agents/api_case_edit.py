@@ -12,11 +12,11 @@ import tempfile
 from typing import NamedTuple
 from unittest.mock import patch
 
-from benchmarks.agents.compare import ROOT, agent_run, codex_metrics, provenance
+from benchmarks.support import ROOT, call
+from benchmarks.agents.compare import agent_run, codex_metrics, provenance
 from benchmarks.compatibility.sqlite.sqlite_borrowed_prepare import EXPECTED, graph_for, prepare
 from benchmarks.migration.api_migration import COMPARISON_MODEL
 from benchmarks.native.native_format import exported_symbols, library_name
-from benchmarks.recovery.literal_repair_replay import call
 
 
 ALIAS = "prepare_for_job"

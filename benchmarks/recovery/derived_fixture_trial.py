@@ -6,8 +6,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from benchmarks.agents.compare import run
-from benchmarks.migration.migration_transport import rpc_request
+from benchmarks.support import rpc_request, run
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.xxhash.xxhash_contracts import reference_data
 

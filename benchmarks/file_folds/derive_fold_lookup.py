@@ -16,8 +16,7 @@ from unittest.mock import patch
 from benchmarks.compatibility import crc32c_adoption
 from benchmarks.compatibility.crc32c_table_proof import bitwise_step, lookup_step, low_byte, ok, signed
 from benchmarks.file_folds.file_fold_schedule import BLOCK
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.native.native_format import library_name
 from benchmarks.native.native_process import measured
 

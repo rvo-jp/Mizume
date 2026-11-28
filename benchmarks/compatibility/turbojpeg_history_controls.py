@@ -11,7 +11,7 @@ from time import monotonic
 
 from benchmarks.compatibility.turbojpeg_header_state import header_examples
 from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import git
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, library_name, loader_name
 
 

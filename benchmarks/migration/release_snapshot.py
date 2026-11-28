@@ -10,8 +10,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.migration_transport import rpc_request, tool_body
+from benchmarks.support import git, rpc_request, tool_body
 from benchmarks.migration.release_analysis import seed
 
 

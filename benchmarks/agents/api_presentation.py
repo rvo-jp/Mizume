@@ -12,8 +12,9 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-from benchmarks.agents.compare import ROOT, agent_run, codex_metrics, provenance, run
-from benchmarks.migration.api_migration import COMPARISON_MODEL, GraphEdits
+from benchmarks.support import GraphEdits, ROOT, run
+from benchmarks.agents.compare import agent_run, codex_metrics, provenance
+from benchmarks.migration.api_migration import COMPARISON_MODEL
 
 
 DETAILS = ("signature", "contract", "implementation")

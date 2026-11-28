@@ -6,7 +6,7 @@ import shutil
 import statistics
 import tempfile
 
-from benchmarks.migration.api_migration import ROOT, submit
+from benchmarks.support import ROOT, submit
 from benchmarks.native.byte_boundary import DRIVER, SIZES, loaded_library, schedule
 from benchmarks.migration.migration_replay import restore, source_directory
 from benchmarks.native.native_process import measured

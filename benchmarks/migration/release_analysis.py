@@ -10,8 +10,7 @@ import statistics
 import subprocess
 import tempfile
 
-from benchmarks.migration.api_migration import GraphEdits
-from benchmarks.migration.migration_transport import rpc_request
+from benchmarks.support import GraphEdits, rpc_request
 from benchmarks.native.native_format import library_name
 from benchmarks.native.native_process import measured
 

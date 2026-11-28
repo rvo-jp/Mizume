@@ -8,7 +8,8 @@ from benchmarks.files import file_cli
 from benchmarks.files import file_report
 from benchmarks.files import histogram
 from benchmarks.files import rle_decode
-from benchmarks.agents.compare import ARTIFACTS, BuildError, ROOT, submit
+from benchmarks.agents.compare import ARTIFACTS
+from benchmarks.support import BuildError, ROOT, submit
 from benchmarks.files.tsv_compare import artifact_paths, artifact_sha256, build, provide_initial_intent, write_policy
 
 

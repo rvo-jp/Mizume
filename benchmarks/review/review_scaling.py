@@ -8,8 +8,7 @@ from statistics import median
 from time import perf_counter
 import tempfile
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, run
-from benchmarks.migration.concurrent_git import commit, git
+from benchmarks.support import GraphEdits, ROOT, commit, git, run
 from benchmarks.review.review_calibration import graph_query
 
 CASES = ((2, 0), (2, 200), (2, 2000), (2, 20000), (200, 0), (200, 20000))

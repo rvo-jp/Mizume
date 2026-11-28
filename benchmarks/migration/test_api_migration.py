@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from benchmarks.migration.api_migration import ARTIFACTS, ROOT, grade, inspect_solution, submit, write_project
+from benchmarks.migration.api_migration import ARTIFACTS, grade, write_project
+from benchmarks.support import ROOT, inspect_solution, submit
 
 
 class MigrationOracleTests(unittest.TestCase):

@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 from time import monotonic
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
+from benchmarks.support import GraphEdits, ROOT, submit
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.xxhash.integrated_maintenance import build_library

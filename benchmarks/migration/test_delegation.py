@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
-from benchmarks.agents.compare import BuildError
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import BuildError, GraphEdits, ROOT, inspect_solution, run, submit
 
 
 class DelegationTests(unittest.TestCase):

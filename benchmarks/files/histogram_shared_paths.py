@@ -5,11 +5,10 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.files.file_cli import Case, case_passed, exercise
 from benchmarks.files.histogram import FILENAMES, expected, workload
 from benchmarks.files.histogram_file_paths import PROBE, fixture, native_probe
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def apply(binary, graph, revision, edits, verify=False):

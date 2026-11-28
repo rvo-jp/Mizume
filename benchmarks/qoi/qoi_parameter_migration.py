@@ -11,11 +11,9 @@ import tempfile
 from time import monotonic
 from urllib.parse import unquote, urlparse
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
+from benchmarks.support import GraphEdits, ROOT, call, rpc_request, submit
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.agents.lsp_query import query
-from benchmarks.migration.migration_transport import rpc_request
 
 
 QOI_COMMIT = "ffb2d2cb74a1de60819b21b939f7209aa53e91c1"

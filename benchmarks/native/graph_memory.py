@@ -8,7 +8,7 @@ from random import Random
 from statistics import median
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits
+from benchmarks.support import GraphEdits
 from benchmarks.migration.migration_transport import host_call
 
 

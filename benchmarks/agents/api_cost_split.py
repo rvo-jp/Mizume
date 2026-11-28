@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from statistics import median
 
-from benchmarks.agents.compare import ROOT
+from benchmarks.support import ROOT
 
 
 WEIGHTS = (0, 0.1, 0.5, 1)

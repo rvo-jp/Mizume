@@ -13,12 +13,11 @@ from unittest.mock import patch
 
 from benchmarks.compatibility import parquet_order as parquet
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.native.native_format import (
     SHARED_COMPILER_OPTIONS, installed_names, library_identity_flag, library_name, loader_name,
 )
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import call
 
 
 CASES = ("int96", "legacy_int96", "legacy_nan")

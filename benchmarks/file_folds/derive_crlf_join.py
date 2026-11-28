@@ -13,8 +13,7 @@ from tempfile import TemporaryDirectory
 from benchmarks.file_folds.derive_coupled_join import function, get, record_value
 from benchmarks.file_folds.derive_finite_join import CAPACITY, condition, fixtures
 from benchmarks.file_folds.derive_variable_join import approve, publish
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.native.native_process import measured
 
 

@@ -11,9 +11,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.compatibility.lz4_partial_contract import GUARD, encode, plaintexts
 from benchmarks.native.native_example_batch_trials import semantic_snapshot
 from benchmarks.provenance.simdutf_observations import run

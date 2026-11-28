@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, ROOT, run, submit
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import ROOT, run, submit
 from benchmarks.recovery.function_example_replay import examples, install_graph_examples
 from benchmarks.migration.migration_replay import digest, restore, sources
 from benchmarks.migration.migration_report import summarize

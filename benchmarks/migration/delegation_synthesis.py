@@ -7,10 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.agents.compare import run
+from benchmarks.support import ROOT, call, run
 from benchmarks.xxhash.integrated_maintenance import build_library
-from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.native.native_example_batch_trials import workload
 from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
 from benchmarks.xxhash.xxhash_examples import check, oracle_examples

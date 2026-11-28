@@ -7,8 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT, submit
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call, submit
 from benchmarks.migration.migration_transport import host_call
 from benchmarks.migration.public_migration import wrap
 from benchmarks.native.upstream_abi import output

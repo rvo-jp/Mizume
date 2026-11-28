@@ -9,7 +9,8 @@ import tempfile
 
 from benchmarks.files import file_cli
 from benchmarks.files import rle_decode
-from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, ROOT, BuildError, edit_size, launch, provenance, submit
+from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, edit_size, launch, provenance
+from benchmarks.support import BuildError, ROOT, submit
 from benchmarks.files.file_backend import timed_executables
 from benchmarks.files.tsv_compare import build, repair_policy_probe
 

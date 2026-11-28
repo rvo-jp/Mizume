@@ -6,62 +6,14 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, ROOT, build_case, inspect_solution, run, submit
+from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, build_case
+from benchmarks.support import GraphEdits, ROOT, inspect_solution, run
 from benchmarks.agents.workloads import Case
 
 
 COMPARISON_MODEL = "gpt-6.2-sol"
 PHASES = ("seed", "uniform", "exception")
 INPUTS = ((0, 1), (17, -2), (-23, 9), (-2**31, 2**31 - 1), (2**31 - 1, -2**31))
-
-
-class GraphEdits:
-    def __init__(self, revision=0, next_id=1):
-        self.requests = [{"op": "begin", "revision": revision}]
-        self.next_id = next_id
-
-    def node(self, kind, **fields):
-        identifier = self.next_id
-        self.next_id += 1
-        self.requests.append({"op": "insert", "node": {"kind": kind, **fields}})
-        return identifier
-
-    def integer(self, value):
-        return self.node("i32", value=value)
-
-    def read(self, binding):
-        return self.node("read", binding=binding)
-
-    def binary(self, op, left, right):
-        return self.node("binary", op=op, left=left, right=right)
-
-    def parameters(self, names):
-        return [self.node("parameter", name=name, ty="i32") for name in names]
-
-    def function(self, name, params, result):
-        return self.node("function", name=name, params=params, body=self.node("block", statements=[]),
-                         returns="i32", result=result)
-
-    def byte_fold(self, name, step, state_type="i32"):
-        seed = self.node("parameter", name="seed", ty=state_type)
-        data = self.node("parameter", name="data", ty="byte_view")
-        state = self.node("let", name="state", ty=state_type, value=self.read(seed))
-        offset = self.node("let", name="offset", ty="size", value=self.node("size", value=0))
-        length = self.node("view_len", view=self.read(data))
-        condition = self.binary("size_less_than", self.read(offset), length)
-        byte = self.node("view_byte", view=self.read(data), index=self.read(offset))
-        invocation = dict(kind="call", function=step, args=[self.read(state), byte])
-        call_id = self.node(**invocation)
-        update = self.node("set", binding=state, value=call_id)
-        one = self.node("size", value=1)
-        advance = self.node("set", binding=offset, value=self.binary("size_add", self.read(offset), one))
-        repeat = self.node("while", condition=condition, body=self.node("block", statements=[update,advance]))
-        function = self.node("function", name=name, params=[seed,data], returns=state_type,
-                              body=self.node("block", statements=[state,offset,repeat]), result=self.read(state))
-        return function, call_id, invocation, one
-
-    def commit(self, binary, source):
-        submit(binary, source, [*self.requests, {"op": "commit"}])
 
 
 def write_project(arm, root, binary, callers, unrelated, phase="seed"):

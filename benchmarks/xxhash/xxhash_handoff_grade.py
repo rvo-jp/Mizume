@@ -6,9 +6,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from benchmarks.migration.api_migration import submit
-from benchmarks.agents.compare import run_python_module
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import call, run_python_module, submit
 from benchmarks.migration.public_migration import wrap
 from benchmarks.native.upstream_abi import output
 from benchmarks.xxhash.xxhash_contracts import reference_data

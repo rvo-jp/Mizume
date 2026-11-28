@@ -11,10 +11,9 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from zlib import crc32
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import LINUX
 from benchmarks.native.native_process import measured
-from benchmarks.recovery.literal_repair_replay import call
 
 
 FILE_LIMIT = 32 * 1024 * 1024

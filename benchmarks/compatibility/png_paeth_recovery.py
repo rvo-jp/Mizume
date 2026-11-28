@@ -16,13 +16,12 @@ from benchmarks.compatibility.png_paeth_recovery_controls import full_domain
 from benchmarks.compatibility.png_paeth_selection import (
     SAVED, VALUES, approved_program, c_export, decode_predictor, implementation, reference,
 )
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import library_name
 from benchmarks.native.native_process import solver_tracker
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.recovery.literal_repair_replay import call
 
 
 def protection(function, commit):

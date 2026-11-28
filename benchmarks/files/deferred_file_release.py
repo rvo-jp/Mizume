@@ -9,8 +9,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.recovery.literal_repair_replay import call
+from benchmarks.support import GraphEdits, ROOT, call
 
 
 PENDING = 75

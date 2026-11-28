@@ -18,8 +18,7 @@ from unittest.mock import patch
 from benchmarks.compatibility.crc32c_table_proof import ok
 from benchmarks.file_folds.derive_finite_join import EXCEPTION_BYTE, EXCEPTION_COUNT, fixtures, seed
 from benchmarks.file_folds.derive_variable_join import approve
-from benchmarks.migration.api_migration import ROOT
-from benchmarks.migration.concurrent_git import git
+from benchmarks.support import ROOT, git
 from benchmarks.native.native_process import measured
 
 

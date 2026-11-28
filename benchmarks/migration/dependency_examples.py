@@ -6,7 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 
-from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
+from benchmarks.migration.api_migration import ARTIFACTS
+from benchmarks.support import GraphEdits, ROOT, inspect_solution, run, submit
 from benchmarks.migration.dependency_client import VARIANTS
 from benchmarks.recovery.literal_repair_replay import request_repair
 from benchmarks.migration.migration_replay import digest, restore, sources

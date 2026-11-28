@@ -13,13 +13,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
-from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.migration_transport import rpc_requests
+from benchmarks.support import GraphEdits, ROOT, call, git, initialized_executable, rpc_requests
 from benchmarks.migration.release_analysis import seed
 from benchmarks.migration.retained_preflight import approved, confirmation, pinned_proposal, project
-from benchmarks.migration.test_release_probe import initialized_executable
-from benchmarks.recovery.literal_repair_replay import call
 
 
 class ReleasePreflightTests(unittest.TestCase):

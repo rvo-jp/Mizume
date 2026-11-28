@@ -8,9 +8,8 @@ from pathlib import Path
 import platform
 from tempfile import TemporaryDirectory
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, exchange
 from benchmarks.native.native_format import library_name
-from benchmarks.recovery.draft_recovery import exchange
 
 DEFAULT = 7
 
