@@ -523,7 +523,7 @@ pub(crate) fn propose(
     };
     let roots = affected_roots(graph, reference, current)?;
     verify(reference)?.passed_requirements()?;
-    select_restoration(graph, reference, current, roots, None)
+    select_restoration(graph, reference, current, roots, None, false)
 }
 
 /// The base and draft share a revision because the current transaction has not
@@ -557,7 +557,7 @@ pub(crate) fn propose_from_base(
     }
     let roots = affected_roots(draft, base, current)?;
     verify(base)?.passed_requirements()?;
-    select_restoration(draft, base, current, roots, check_candidate)
+    select_restoration(draft, base, current, roots, check_candidate, true)
 }
 
 fn check_reference(graph: &Graph, reference: &Graph) -> Outcome<()> {
@@ -580,9 +580,17 @@ pub(super) fn propose_against_passing(
     reference: &Graph,
     current: &Verification<'_>,
     check_candidate: Option<&mut CheckCandidate<'_>>,
+    minimize_questions: bool,
 ) -> Outcome<(Repair, Vec<Id>)> {
     let roots = affected_roots(graph, reference, current)?;
-    select_restoration(graph, reference, current, roots, check_candidate)
+    select_restoration(
+        graph,
+        reference,
+        current,
+        roots,
+        check_candidate,
+        minimize_questions,
+    )
 }
 
 type AffectedRoots = BTreeMap<(Id, Option<Substitution>), bool>;
@@ -623,6 +631,7 @@ fn select_restoration(
     current: &Verification<'_>,
     roots: AffectedRoots,
     mut check_candidate: Option<&mut CheckCandidate<'_>>,
+    minimize_questions: bool,
 ) -> Outcome<(Repair, Vec<Id>)> {
     let eligible: BTreeSet<_> = graph
         .nodes
@@ -654,6 +663,7 @@ fn select_restoration(
             &roots,
             &eligible,
             check_candidate.take(),
+            minimize_questions,
         )?
     {
         return Ok(result);

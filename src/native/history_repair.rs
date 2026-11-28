@@ -279,12 +279,26 @@ fn against_reference(
             .as_mut()
             .map_or(Ok(true), |check| check(trial))
     };
+    let policies = preserve::stored_policies(&staged);
+    let minimize_questions = explicit.is_none() && policies.is_empty();
     let filter = has_proofs.then_some(&mut prove as &mut snapshot_repair::CheckCandidate<'_>);
     let proposed = if ids.is_empty() {
-        snapshot_repair::propose_against_passing(graph, reference, current, filter)
+        snapshot_repair::propose_against_passing(
+            graph,
+            reference,
+            current,
+            filter,
+            minimize_questions,
+        )
     } else {
         let augmented = verify_with_evidence(&staged, previous.as_ref())?;
-        snapshot_repair::propose_against_passing(&staged, reference, &augmented, filter)
+        snapshot_repair::propose_against_passing(
+            &staged,
+            reference,
+            &augmented,
+            filter,
+            minimize_questions,
+        )
     };
 
     let (mut repair, passed) = match proposed {
@@ -296,7 +310,8 @@ fn against_reference(
             {
                 return Err(diagnostics);
             }
-            let resolution = preserve::resolve(&staged, reference, diagnostics, explicit)?;
+            let resolution =
+                preserve::resolve(&staged, reference, diagnostics, explicit, &policies)?;
             reference_policies = resolution.policies;
             using_reference = true;
             for example in resolution.examples {
@@ -306,7 +321,13 @@ fn against_reference(
             let augmented = verify_with_evidence(&staged, previous.as_ref())?;
             let filter =
                 has_proofs.then_some(&mut prove as &mut snapshot_repair::CheckCandidate<'_>);
-            snapshot_repair::propose_against_passing(&staged, reference, &augmented, filter)?
+            snapshot_repair::propose_against_passing(
+                &staged,
+                reference,
+                &augmented,
+                filter,
+                minimize_questions,
+            )?
         }
     };
     repair.record_examples(&ids);

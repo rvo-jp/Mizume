@@ -20,6 +20,7 @@ pub(super) fn select(
     roots: &AffectedRoots,
     eligible: &BTreeSet<Id>,
     check_candidate: Option<&mut CheckCandidate<'_>>,
+    minimize_questions: bool,
 ) -> Outcome<Option<(Repair, Vec<Id>)>> {
     if roots.len() < 2 || !current.exited_normally() {
         return Ok(None);
@@ -147,15 +148,21 @@ pub(super) fn select(
         group_solutions.push(solutions);
     }
 
+    let mut proven = None;
     if group_solutions.iter().any(|solutions| solutions.len() > 1)
         && let Some(check) = check_candidate
     {
-        group_solutions = proven_choices(graph, reference, &group_solutions, check)?;
+        let combinations = proven_combinations(graph, reference, &group_solutions, check)?;
+        for (group, solutions) in group_solutions.iter_mut().enumerate() {
+            solutions.retain(|id| combinations.iter().any(|nodes| *id == nodes[group]));
+        }
+        proven = Some(combinations);
     }
 
     let mut selected = Vec::new();
     let mut unresolved = Vec::new();
-    for ((component, examples), solutions) in jobs.iter().zip(&group_solutions) {
+    for (group, ((component, examples), solutions)) in jobs.iter().zip(&group_solutions).enumerate()
+    {
         if let [id] = solutions.as_slice() {
             selected.push(*id);
             continue;
@@ -170,10 +177,28 @@ pub(super) fn select(
         for item in &mut diagnostics {
             item.repair_group = component.first().copied();
         }
-        unresolved.extend(diagnostics);
+        unresolved.push((group, diagnostics));
     }
     if !unresolved.is_empty() {
-        return Err(unresolved);
+        if minimize_questions && let Some(combinations) = &proven {
+            // Only use a group to distinguish combinations if its diagnostic
+            // has an observable input for each remaining candidate.
+            let observable_groups = unresolved
+                .iter()
+                .filter(|(_, diagnostics)| {
+                    diagnostics
+                        .iter()
+                        .all(|item| item.distinguishing_example.is_some())
+                })
+                .fold(0, |groups, (group, _)| groups | (1 << group));
+            if let Some(needed) = distinguishing_groups(combinations, observable_groups) {
+                unresolved.retain(|(group, _)| needed & (1 << group) != 0);
+            }
+        }
+        return Err(unresolved
+            .into_iter()
+            .flat_map(|(_, diagnostics)| diagnostics)
+            .collect());
     }
     selected.sort_unstable();
     for &id in &selected {
@@ -196,7 +221,7 @@ pub(super) fn select(
     )))
 }
 
-fn proven_choices(
+fn proven_combinations(
     graph: &Graph,
     reference: &Graph,
     groups: &[Vec<Id>],
@@ -218,7 +243,7 @@ fn proven_choices(
             .collect();
     }
 
-    let mut choices = vec![BTreeSet::new(); groups.len()];
+    let mut proven = Vec::new();
     for nodes in combinations {
         // A retained proof may span two groups that are independent in the
         // native examples. Check the whole combination with the current rules.
@@ -227,18 +252,40 @@ fn proven_choices(
             trial.nodes.insert(id, reference.nodes[&id].clone());
         }
         if check(&trial)? {
-            for (options, node) in choices.iter_mut().zip(nodes) {
-                options.insert(node);
-            }
+            proven.push(nodes);
         }
     }
-    if choices.iter().any(BTreeSet::is_empty) {
+    if proven.is_empty() {
         return Err(no_proven_repair());
     }
-    Ok(choices
-        .into_iter()
-        .map(|options| options.into_iter().collect())
-        .collect())
+    Ok(proven)
+}
+
+fn distinguishing_groups(combinations: &[Vec<Id>], observable_groups: usize) -> Option<usize> {
+    // The selected groups must distinguish every surviving combination. An
+    // answer that fixes a choice in each group determines the other choices.
+    let mut best: Option<usize> = None;
+    for groups in 1..=observable_groups {
+        if groups & !observable_groups != 0
+            || best.is_some_and(|best| groups.count_ones() >= best.count_ones())
+        {
+            continue;
+        }
+        let distinct: BTreeSet<_> = combinations
+            .iter()
+            .map(|nodes| {
+                nodes
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(group, node)| (groups & (1 << group) != 0).then_some(node))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        if distinct.len() == combinations.len() {
+            best = Some(groups);
+        }
+    }
+    best
 }
 
 fn search_limit(count: usize) -> crate::kernel::Failure {

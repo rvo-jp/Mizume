@@ -18,8 +18,8 @@ pub(super) fn resolve(
     reference: &Graph,
     diagnostics: crate::kernel::Failure,
     explicit: Option<&str>,
+    policies: &BTreeMap<Id, (Id, &str)>,
 ) -> Outcome<Resolution> {
-    let policies = stored_policies(current);
     if explicit.is_none() && policies.is_empty() {
         return Err(diagnostics);
     }
@@ -68,7 +68,7 @@ pub(super) fn resolve(
     }
 }
 
-fn stored_policies(graph: &Graph) -> BTreeMap<Id, (Id, &str)> {
+pub(super) fn stored_policies(graph: &Graph) -> BTreeMap<Id, (Id, &str)> {
     let mut policies = BTreeMap::new();
     for (&id, node) in &graph.nodes {
         if let Node::Requirement {

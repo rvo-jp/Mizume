@@ -840,7 +840,9 @@ class HistoryRecoveryTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_approved_proofs_resolve_independent_repairs(self):
-        for stage, scope in (("apply", "module"), ("recover", "joint"), ("recover", "partial")):
+        scenarios = (("apply", "module"), ("recover", "joint"), ("recover", "partial"),
+                     ("recover", "coupled"), ("recover", "coupled_explicit"), ("recover", "observable"))
+        for stage, scope in scenarios:
             with self.subTest(stage=stage, scope=scope):
                 project = self.graph.with_name(f"independent-{scope}.spg.json")
                 edits = GraphEdits()
@@ -848,9 +850,23 @@ class HistoryRecoveryTests(unittest.TestCase):
                 for name in ("read", "write"):
                     arg, = edits.parameters(["value"])
                     scale, offset = edits.integer(0), edits.integer(0)
-                    shifted = edits.binary("add", offset, edits.read(arg))
-                    result = edits.binary("multiply", scale, shifted)
-                    function = edits.function(name, [arg], result)
+                    if scope == "observable" and name == "read":
+                        # The scalar probes 1, -1 and MIN are all uninformative
+                        # for this group. The proof couples it to write(1).
+                        marker = edits.node("let", name="marker", ty="i32", value=edits.integer(0))
+                        equal = edits.binary("equal", edits.read(arg), edits.integer(42))
+                        mark = edits.node("set", binding=marker, value=edits.integer(1))
+                        branch = edits.node("if", condition=equal,
+                                            then_block=edits.node("block", statements=[mark]),
+                                            else_block=edits.node("block", statements=[]))
+                        shifted = edits.binary("add", offset, edits.read(marker))
+                        result = edits.binary("multiply", scale, shifted)
+                        function = edits.node("function", name=name, params=[arg], returns="i32",
+                                              body=edits.node("block", statements=[marker, branch]), result=result)
+                    else:
+                        shifted = edits.binary("add", offset, edits.read(arg))
+                        result = edits.binary("multiply", scale, shifted)
+                        function = edits.function(name, [arg], result)
                     functions.append(function)
                     scales.append(scale)
                     offsets.append(offset)
@@ -858,11 +874,17 @@ class HistoryRecoveryTests(unittest.TestCase):
                                                statement=f"Keep {name} at zero on this input",
                                                targets=[function], inputs=[0], expected_result=0))
                 target = functions[0]
-                if scope == "joint":
+                if scope in ("joint", "coupled", "coupled_explicit", "observable"):
                     value, = edits.parameters(["value"])
-                    a, b = [edits.node("call", function=fn, args=[edits.read(value)]) for fn in functions]
-                    weighted = edits.binary("multiply", edits.integer(2), a)
-                    target = edits.function("weighted_total", [value], edits.binary("add", weighted, b))
+                    arguments = ([edits.integer(42), edits.integer(1)] if scope == "observable"
+                                 else [edits.read(value), edits.read(value)])
+                    a, b = [edits.node("call", function=fn, args=[arg])
+                            for fn, arg in zip(functions, arguments, strict=True)]
+                    if scope == "joint":
+                        result = edits.binary("add", edits.binary("multiply", edits.integer(2), a), b)
+                    else:
+                        result = edits.binary("subtract", a, b)
+                    target = edits.function("combined", [value], result)
                     functions.append(target)
                 module = edits.node("module", name="api", functions=functions, exports=functions)
                 edits.commit(self.binary, project)
@@ -881,31 +903,41 @@ class HistoryRecoveryTests(unittest.TestCase):
                     self.assertFalse(response["isError"], body)
                     self.checkpoint(project)
                     request = {"revision": 3}
+                    if scope == "coupled_explicit":
+                        request["preserve_reference"] = "Keep the approved result of each public function"
                 else:
                     request = dict(revision=2, verify=True, repair_from_base=True, edits=changes)
 
                 saved = project.read_bytes()
                 response, body = call(self.binary, project, stage, request)
-                if scope == "partial":
+                if scope in ("partial", "coupled", "observable"):
                     self.assertTrue(response["isError"], body)
                     questions = [d for d in body["diagnostics"] if d["code"] == "ambiguous_snapshot_repair"]
-                    self.assertEqual([q["node"] for q in questions], [scales[1], offsets[1]])
+                    self.assertEqual(len(questions), 2)
+                    [index] = [i for i, scale in enumerate(scales) if scale == questions[0]["node"]]
+                    if scope in ("partial", "observable"):
+                        self.assertEqual(index, 1)
+                    self.assertEqual(questions[1]["node"], offsets[index])
                     self.assertEqual(project.read_bytes(), saved)
                     choice = questions[1]
                     self.assertEqual(choice["distinguishing_example"]["observed"], 1)
                     response, body = call(self.binary, project, "recover", dict(
                         revision=3, retain_example=dict(
                             reference_commit=choice["recovery_reference"],
-                            example=dict(from_requirement=examples[1], expected_result=1,
+                            example=dict(from_requirement=examples[index], expected_result=1,
                                          with_argument=choice["distinguishing_example"]["with_argument"],
-                                         statement="Allow the second public result to change here"),
+                                         statement="Allow this public result to change here"),
                         )))
                     self.assertFalse(response["isError"], body)
-                    restored = [scales[0], offsets[1]]
+                    restored = [scales[0], offsets[1]] if scope == "partial" else offsets
                     examples.append(body["snapshot_repair"]["retained_example"])
                 else:
                     self.assertFalse(response["isError"], body)
                     restored = scales
+                    if scope == "coupled_explicit":
+                        added = body["snapshot_repair"]["retained_examples"]
+                        self.assertEqual(len(added), 2)
+                        examples.extend(added)
                 self.assertEqual(body["snapshot_repair"]["nodes"], restored)
                 self.assertEqual(body["verified_requirements"], examples)
                 self.assertEqual(body["verified_result_equivalence"], [requirement])
