@@ -15,12 +15,181 @@
     }
   },
   "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "scope_controls": {
+    "clang_excludes": {
+      "stable": {
+        "direct": {
+          "accepted": true,
+          "errors": []
+        },
+        "indirect": {
+          "accepted": true,
+          "errors": []
+        },
+        "after": {
+          "accepted": true,
+          "errors": []
+        }
+      },
+      "only_provider": {
+        "direct": {
+          "accepted": false,
+          "errors": [
+            "cannot call function 'advance' while result scope 'pool' is held [-Werror,-Wthread-safety-analysis]"
+          ]
+        },
+        "indirect": {
+          "accepted": true,
+          "errors": []
+        },
+        "after": {
+          "accepted": true,
+          "errors": []
+        }
+      },
+      "propagated": {
+        "direct": {
+          "accepted": false,
+          "errors": [
+            "cannot call function 'advance' while result scope 'pool' is held [-Werror,-Wthread-safety-analysis]"
+          ]
+        },
+        "indirect": {
+          "accepted": false,
+          "errors": [
+            "cannot call function 'outer' while result scope 'pool' is held [-Werror,-Wthread-safety-analysis]"
+          ]
+        },
+        "after": {
+          "accepted": true,
+          "errors": []
+        }
+      }
+    },
+    "clang_negative": {
+      "stable": {
+        "direct": {
+          "accepted": true,
+          "errors": []
+        },
+        "indirect": {
+          "accepted": true,
+          "errors": []
+        },
+        "after": {
+          "accepted": true,
+          "errors": []
+        }
+      },
+      "only_provider": {
+        "direct": {
+          "accepted": false,
+          "errors": [
+            "calling function 'advance' requires negative capability '!pool' [-Werror,-Wthread-safety-analysis]",
+            "cannot call function 'advance' while result scope 'pool' is held [-Werror,-Wthread-safety-analysis]"
+          ]
+        },
+        "indirect": {
+          "accepted": false,
+          "errors": [
+            "calling function 'advance' requires negative capability '!pool' [-Werror,-Wthread-safety-analysis]"
+          ]
+        },
+        "after": {
+          "accepted": false,
+          "errors": [
+            "calling function 'advance' requires negative capability '!pool' [-Werror,-Wthread-safety-analysis]"
+          ]
+        }
+      },
+      "propagated": {
+        "direct": {
+          "accepted": false,
+          "errors": [
+            "cannot call function 'advance' while result scope 'pool' is held [-Werror,-Wthread-safety-analysis]"
+          ]
+        },
+        "indirect": {
+          "accepted": false,
+          "errors": [
+            "cannot call function 'outer' while result scope 'pool' is held [-Werror,-Wthread-safety-analysis]"
+          ]
+        },
+        "after": {
+          "accepted": true,
+          "errors": []
+        }
+      }
+    },
+    "rust_borrow": {
+      "stable": {
+        "direct": {
+          "accepted": true,
+          "errors": []
+        },
+        "indirect": {
+          "accepted": true,
+          "errors": []
+        },
+        "after": {
+          "accepted": true,
+          "errors": []
+        }
+      },
+      "only_provider": {
+        "direct": {
+          "accepted": false,
+          "errors": [
+            "mismatched types",
+            "cannot borrow `pool` as mutable because it is also borrowed as immutable"
+          ]
+        },
+        "indirect": {
+          "accepted": false,
+          "errors": [
+            "mismatched types"
+          ]
+        },
+        "after": {
+          "accepted": false,
+          "errors": [
+            "mismatched types"
+          ]
+        }
+      },
+      "propagated": {
+        "direct": {
+          "accepted": false,
+          "errors": [
+            "cannot borrow `pool` as mutable because it is also borrowed as immutable"
+          ]
+        },
+        "indirect": {
+          "accepted": false,
+          "errors": [
+            "cannot borrow `pool` as mutable because it is also borrowed as immutable"
+          ]
+        },
+        "after": {
+          "accepted": true,
+          "errors": []
+        }
+      }
+    }
+  },
   "sdl": {
     "stages": {
       "before": {
         "clang_types": {
           "SDL_GetClipboardText": "char *(void)",
-          "SDL_GetGamepads": "SDL_JoystickID *(int *)"
+          "SDL_GetGamepads": "SDL_JoystickID *(int *)",
+          "SDL_GetBasePath": "const char *(void)"
+        },
+        "base_path": {
+          "annotation": "SDL_DECLSPEC",
+          "returns_cached_path": true,
+          "definition_sha256": "01725737e7fd0746ae7f4e2da1b81e81112e55e578d6d497c326a30985c384c1"
         },
         "explicit_thread_cleanup": false,
         "temporary_annotations": [],
@@ -29,7 +198,13 @@
       "event_temporary": {
         "clang_types": {
           "SDL_GetClipboardText": "const char *(void)",
-          "SDL_GetGamepads": "const SDL_JoystickID *(int *)"
+          "SDL_GetGamepads": "const SDL_JoystickID *(int *)",
+          "SDL_GetBasePath": "const char *(void)"
+        },
+        "base_path": {
+          "annotation": "SDL_DECLSPEC",
+          "returns_cached_path": true,
+          "definition_sha256": "01725737e7fd0746ae7f4e2da1b81e81112e55e578d6d497c326a30985c384c1"
         },
         "explicit_thread_cleanup": false,
         "temporary_annotations": [],
@@ -38,7 +213,13 @@
       "manual_temporary": {
         "clang_types": {
           "SDL_GetClipboardText": "const char *(void)",
-          "SDL_GetGamepads": "const SDL_JoystickID *(int *)"
+          "SDL_GetGamepads": "const SDL_JoystickID *(int *)",
+          "SDL_GetBasePath": "const char *(void)"
+        },
+        "base_path": {
+          "annotation": "SDL_DECLSPEC_TEMP",
+          "returns_cached_path": true,
+          "definition_sha256": "01725737e7fd0746ae7f4e2da1b81e81112e55e578d6d497c326a30985c384c1"
         },
         "explicit_thread_cleanup": true,
         "temporary_annotations": [
@@ -129,7 +310,13 @@
       "rollback": {
         "clang_types": {
           "SDL_GetClipboardText": "char *(void)",
-          "SDL_GetGamepads": "SDL_JoystickID *(int *)"
+          "SDL_GetGamepads": "SDL_JoystickID *(int *)",
+          "SDL_GetBasePath": "const char *(void)"
+        },
+        "base_path": {
+          "annotation": "SDL_DECLSPEC",
+          "returns_cached_path": true,
+          "definition_sha256": "01725737e7fd0746ae7f4e2da1b81e81112e55e578d6d497c326a30985c384c1"
         },
         "explicit_thread_cleanup": false,
         "temporary_annotations": [],
@@ -172,7 +359,13 @@
       "stable_3_2_0": {
         "clang_types": {
           "SDL_GetClipboardText": "char *(void)",
-          "SDL_GetGamepads": "SDL_JoystickID *(int *)"
+          "SDL_GetGamepads": "SDL_JoystickID *(int *)",
+          "SDL_GetBasePath": "const char *(void)"
+        },
+        "base_path": {
+          "annotation": "SDL_DECLSPEC",
+          "returns_cached_path": true,
+          "definition_sha256": "01725737e7fd0746ae7f4e2da1b81e81112e55e578d6d497c326a30985c384c1"
         },
         "explicit_thread_cleanup": false,
         "temporary_annotations": [],

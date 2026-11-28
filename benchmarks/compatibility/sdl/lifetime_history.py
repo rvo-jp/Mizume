@@ -1,6 +1,7 @@
-"""Compare SDL header lifetime metadata and fixed downstream ImGui edits."""
+"""Compare SDL lifetime contracts, downstream ImGui edits and compiler controls."""
 
 from argparse import ArgumentParser
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -23,9 +24,44 @@ IMGUI = {
 FOCUS = {"SDL_GetClipboardText": "SDL_clipboard.h", "SDL_GetGamepads": "SDL_gamepad.h"}
 BACKEND = "backends/imgui_impl_sdl3.cpp"
 DECLARATION = re.compile(
-    r"^extern\s+(SDL_DECLSPEC(?:_TEMP|_FREE)?)\s+([^;]+?)\s+SDLCALL\s+"
+    r"^extern\s+(SDL_DECLSPEC(?:_TEMP|_FREE)?)\s+([^;]+?)\bSDLCALL\s+"
     r"(SDL_\w+)\(([^;]*)\);", re.MULTILINE,
 )
+
+CPP_SCOPE = """
+struct [[clang::capability("result scope")]] Pool {
+    const Pool &operator!() const { return *this; }
+};
+static Pool pool;
+struct [[clang::scoped_lockable]] Live {
+    Live(Pool &scope) __attribute__((acquire_capability(scope))) {}
+    ~Live() __attribute__((release_capability())) {}
+};
+int advance() @LEAF@ { return 0; }
+int middle() @WRAPPERS@ { return advance(); }
+int outer() @WRAPPERS@ { return middle(); }
+int client() @INITIAL@ {
+    { Live hold(pool); @DURING@ }
+    @AFTER@
+    return 0;
+}
+"""
+
+RUST_SCOPE = """
+struct Pool;
+struct Live<'a>(&'a Pool);
+impl Drop for Live<'_> {
+    fn drop(&mut self) { let _ = self.0; }
+}
+fn advance(_: @LEAF@ Pool) {}
+fn middle(pool: @WRAPPERS@ Pool) { advance(pool); }
+fn outer(pool: @WRAPPERS@ Pool) { middle(pool); }
+fn main() {
+    let mut pool = Pool;
+    { let _hold = Live(&pool); @DURING@ }
+    @AFTER@
+}
+"""
 
 
 def run(*args, cwd=None, data=None):
@@ -62,8 +98,17 @@ def observe_sdl(repo, workspace):
             for annotation, result, symbol, inputs in DECLARATION.findall(source):
                 declarations[symbol] = (annotation, re.sub(r"\s+", "", result + "(" + inputs + ")"))
         annotated[stage] = declarations
+        base_path = run("git", "show", f"{revision}:src/filesystem/SDL_filesystem.c", cwd=repo)
+        definition = re.search(rb"^const char \*SDL_GetBasePath\(void\)\n\{.*?^}", base_path, re.M | re.S)
+        if not definition:
+            raise ValueError(("base path definition not found", revision))
         history[stage] = {
-            "clang_types": signatures(target / "include", FOCUS),
+            "clang_types": signatures(target / "include", FOCUS | {"SDL_GetBasePath": "SDL_filesystem.h"}),
+            "base_path": {
+                "annotation": declarations["SDL_GetBasePath"][0],
+                "returns_cached_path": b"return CachedBasePath;" in definition[0],
+                "definition_sha256": sha256(definition[0]).hexdigest(),
+            },
             "explicit_thread_cleanup": "SDL_FreeTemporaryMemory" in declarations,
             "temporary_annotations": sorted(
                 name for name, (macro, _) in declarations.items() if macro == "SDL_DECLSPEC_TEMP"
@@ -105,16 +150,62 @@ def observe_imgui(repo):
     return result
 
 
+def observe_scope_control(workspace, control):
+    if control == "rust_borrow":
+        template, suffix = RUST_SCOPE, "rs"
+        old, new = "&", "&mut"
+        initial = ""
+        compiler = ["rustc", "--crate-name", "scope_control", "--edition=2024", "--emit=metadata",
+                    "-o", str(workspace / "scope.rmeta")]
+    else:
+        template, suffix = CPP_SCOPE, "cc"
+        old = ""
+        initial = "__attribute__((requires_capability(!pool)))" if control == "clang_negative" else ""
+        new = initial or "__attribute__((locks_excluded(pool)))"
+        compiler = ["clang++", "-std=c++20", "-fsyntax-only", "-Wthread-safety", "-Werror=thread-safety"]
+        if control == "clang_negative":
+            compiler.append("-Wthread-safety-negative")
+
+    path = workspace / f"scope.{suffix}"
+    rows = {}
+    for policy, (leaf, wrappers) in {
+        "stable": (old, old),
+        "only_provider": (new, old),
+        "propagated": (new, new),
+    }.items():
+        rows[policy] = {}
+        for placement, target in (("direct", "advance"), ("indirect", "outer"), ("after", "outer")):
+            argument = ((leaf if target == "advance" else wrappers) + " pool"
+                        if control == "rust_borrow" else "")
+            call = f"{target}({argument});"
+            source = (template.replace("@LEAF@", leaf).replace("@WRAPPERS@", wrappers).replace("@INITIAL@", initial)
+                      .replace("@DURING@", "" if placement == "after" else call)
+                      .replace("@AFTER@", call if placement == "after" else ""))
+            path.write_text(source)
+            result = subprocess.run([*compiler, str(path)], capture_output=True, text=True, timeout=20)
+            errors = re.findall(r"^.*error(?:\[\w+\])?: (.*)$", result.stderr, re.M)
+            rows[policy][placement] = {
+                "accepted": result.returncode == 0,
+                "errors": [error for error in errors if not error.startswith("aborting due to")][:2],
+            }
+    return rows
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("sdl_checkout", type=Path)
     parser.add_argument("imgui_checkout", type=Path)
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-sdl-lifetimes-") as temporary:
-        observed = observe_sdl(args.sdl_checkout.resolve(), Path(temporary))
+        workspace = Path(temporary)
+        observed = observe_sdl(args.sdl_checkout.resolve(), workspace)
+        controls = {control: observe_scope_control(workspace, control)
+                    for control in ("clang_excludes", "clang_negative", "rust_borrow")}
     print(json.dumps({
         "source": {"sdl": SDL, "imgui": IMGUI},
         "clang": run("clang", "--version").decode().splitlines()[0],
+        "rustc": run("rustc", "--version").decode().strip(),
+        "scope_controls": controls,
         "sdl": observed,
         "imgui": observe_imgui(args.imgui_checkout.resolve()),
     }, indent=2))
