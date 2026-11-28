@@ -49,7 +49,7 @@ pub(crate) fn session(
     mut input: impl BufRead,
     mut output: impl Write,
 ) -> io::Result<bool> {
-    let mut kernel = match Kernel::open(path) {
+    let mut kernel = match Kernel::open_agent(path) {
         Ok(kernel) => kernel,
         Err(diagnostics) => {
             eprintln!("{}", json!({ "diagnostics":diagnostics }));

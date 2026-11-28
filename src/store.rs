@@ -17,8 +17,15 @@ use std::{
 
 pub struct Store {
     path: PathBuf,
-    _lock: File,
+    lease: Option<File>,
+    lock_scope: LockScope,
     version: SnapshotVersion,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LockScope {
+    Session,
+    Request,
 }
 
 #[derive(PartialEq, Eq)]
@@ -80,6 +87,24 @@ impl SnapshotVersion {
     }
 }
 
+fn lock_directory(directory: &Path) -> io::Result<File> {
+    let path = directory.join(".mizume.lock");
+    regular_file_metadata(&path)?;
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    lock.try_lock().map_err(|error| match error {
+        TryLockError::WouldBlock => io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "another Mizume operation holds this directory",
+        ),
+        TryLockError::Error(error) => error,
+    })?;
+    Ok(lock)
+}
+
 pub(crate) enum SaveError {
     SnapshotChanged,
     Io(io::Error),
@@ -95,6 +120,14 @@ impl Store {
     }
 
     pub fn open(path: &Path) -> io::Result<Self> {
+        Self::open_at(path, LockScope::Session)
+    }
+
+    pub(crate) fn open_agent(path: &Path) -> io::Result<Self> {
+        Self::open_at(path, LockScope::Request)
+    }
+
+    fn open_at(path: &Path, lock_scope: LockScope) -> io::Result<Self> {
         let Some(name) = snapshot_name(path) else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -102,27 +135,32 @@ impl Store {
             ));
         };
         let directory = parent(path).canonicalize()?;
-        let lock_path = directory.join(".mizume.lock");
-        regular_file_metadata(&lock_path)?;
-        let lock = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(lock_path)?;
-        lock.try_lock().map_err(|error| match error {
-            TryLockError::WouldBlock => io::Error::new(
-                io::ErrorKind::WouldBlock,
-                "another Mizume session holds this directory",
-            ),
-            TryLockError::Error(error) => error,
-        })?;
-
-        let path = directory.join(name);
+        let lease = (lock_scope == LockScope::Session)
+            .then(|| lock_directory(&directory))
+            .transpose()?;
         Ok(Self {
-            path,
-            _lock: lock,
+            path: directory.join(name),
+            lease,
+            lock_scope,
             version: SnapshotVersion::Unknown,
         })
+    }
+
+    pub(crate) fn holds_session_lock(&self) -> bool {
+        self.lock_scope == LockScope::Session
+    }
+
+    pub(crate) fn begin_request(&mut self) -> io::Result<bool> {
+        if self.lease.is_some() {
+            return Ok(false);
+        }
+        self.lease = Some(lock_directory(self.directory())?);
+        Ok(true)
+    }
+
+    pub(crate) fn finish_request(&mut self) {
+        debug_assert!(self.lock_scope == LockScope::Request);
+        self.lease.take();
     }
 
     pub fn load_initial(&mut self) -> io::Result<Graph> {
@@ -158,6 +196,11 @@ impl Store {
     }
 
     pub(crate) fn save(&mut self, committed: &Graph, candidate: &Graph) -> Result<(), SaveError> {
+        if self.lease.is_none() {
+            return Err(SaveError::Io(io::Error::other(
+                "saving a project requires its write lock",
+            )));
+        }
         let temp = stage_snapshot(&self.path, candidate).map_err(SaveError::Io)?;
         let staged = temp.as_file().metadata().map_err(SaveError::Io)?;
         let digest =

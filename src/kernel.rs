@@ -121,16 +121,26 @@ struct PreparedCommit {
     saved_graph: OnceCell<Arc<Graph>>,
 }
 
+fn project_open_error(error: std::io::Error) -> Failure {
+    let code = if error.kind() == std::io::ErrorKind::WouldBlock {
+        "project_busy"
+    } else {
+        "open_failed"
+    };
+    failure(code, None, error.to_string())
+}
+
 impl Kernel {
     pub fn open(path: &Path) -> Outcome<Self> {
-        let mut store = Store::open(path).map_err(|error| {
-            let code = if error.kind() == std::io::ErrorKind::WouldBlock {
-                "project_busy"
-            } else {
-                "open_failed"
-            };
-            failure(code, None, error.to_string())
-        })?;
+        Self::open_store(Store::open(path))
+    }
+
+    pub(crate) fn open_agent(path: &Path) -> Outcome<Self> {
+        Self::open_store(Store::open_agent(path))
+    }
+
+    fn open_store(store: std::io::Result<Store>) -> Outcome<Self> {
+        let mut store = store.map_err(project_open_error)?;
         let committed = store
             .load_initial()
             .map_err(|error| failure("load_failed", None, error.to_string()))?;
@@ -144,6 +154,38 @@ impl Kernel {
             proof_evidence: None,
             review_cache: None,
         })
+    }
+
+    pub(crate) fn refresh_agent_snapshot(&mut self) -> Outcome<bool> {
+        if self.draft.is_some() {
+            return Err(failure(
+                "transaction_active",
+                None,
+                "finish or discard the held draft before opening a new view",
+            ));
+        }
+        if self.store.holds_session_lock() {
+            return Ok(false);
+        }
+        let fresh = Self::open_agent(self.store.path())?;
+        if self.committed == fresh.committed {
+            self.store = fresh.store;
+            return Ok(false);
+        }
+        *self = fresh;
+        Ok(true)
+    }
+
+    pub(crate) fn agent_write<T>(
+        &mut self,
+        operation: impl FnOnce(&mut Self) -> Outcome<T>,
+    ) -> Outcome<T> {
+        let scoped = self.store.begin_request().map_err(project_open_error)?;
+        let result = operation(self);
+        if scoped {
+            self.store.finish_request();
+        }
+        result
     }
 
     pub fn committed(&self) -> &Graph {

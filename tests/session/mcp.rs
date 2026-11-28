@@ -57,6 +57,104 @@ fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
     }
 }
 
+#[test]
+fn mcp_sessions_keep_their_base_until_refresh_and_preserve_a_peers_commit() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("shared.spg.json");
+    let mut first = Session::open_as("mcp", &path);
+    initialize(&mut first, "2025-11-25");
+    let (failed, created) = tool(
+        &mut first,
+        "apply",
+        json!({"revision":0,"edits":[
+            insert(json!({"kind":"i32","value":3})),
+            insert(json!({"kind":"block","statements":[]})),
+            insert(json!({"kind":"function","name":"value","params":[],
+                          "body":2,"returns":"i32","result":1})),
+        ]}),
+    );
+    assert!(!failed && created["revision"] == 1, "{created}");
+
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .open(temp.path().join(".mizume.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    let mut second = Session::open_as("mcp", &path);
+    initialize(&mut second, "2025-11-25");
+    let (failed, viewed) = tool(&mut second, "overview", json!({}));
+    assert!(!failed && viewed["revision"] == 1, "{viewed}");
+    let module =
+        |name: &str| insert(json!({"kind":"module","name":name,"functions":[],"exports":[]}));
+    let (failed, busy) = tool(
+        &mut second,
+        "apply",
+        json!({"revision":1,"edits":[module("blocked")]}),
+    );
+    assert!(failed && diagnostic(&busy, "project_busy"), "{busy}");
+    drop(lock);
+
+    let (failed, held) = tool(
+        &mut first,
+        "apply",
+        json!({"revision":1,"draft":"keep","edits":[
+            {"op":"replace","id":1,"node":{"kind":"bool","value":true}}
+        ]}),
+    );
+    assert!(failed && diagnostic(&held, "type_mismatch"), "{held}");
+    let (failed, peer) = tool(
+        &mut second,
+        "apply",
+        json!({
+            "revision":1,"edits":[module("peer")]
+        }),
+    );
+    assert!(!failed && peer["revision"] == 2, "{peer}");
+
+    let (failed, pinned) = tool(&mut first, "overview", json!({}));
+    assert!(!failed && pinned["revision"] == 1, "{pinned}");
+    let (failed, refused) = tool(&mut first, "overview", json!({"refresh":true}));
+    assert!(
+        failed && diagnostic(&refused, "transaction_active"),
+        "{refused}"
+    );
+    let (failed, discard) = tool(
+        &mut first,
+        "apply",
+        json!({
+            "revision":1,"draft":"discard","edits":[]
+        }),
+    );
+    assert!(!failed && discard["discarded"] == true, "{discard}");
+    let (failed, current) = tool(&mut first, "overview", json!({"refresh":true}));
+    assert!(!failed && current["revision"] == 2, "{current}");
+    let (failed, changed) = tool(
+        &mut first,
+        "apply",
+        json!({
+            "revision":2,"edits":[module("continued")]
+        }),
+    );
+    assert!(!failed && changed["revision"] == 3, "{changed}");
+    let (failed, stale) = tool(
+        &mut second,
+        "apply",
+        json!({
+            "revision":2,"edits":[module("discarded")]
+        }),
+    );
+    assert!(
+        failed && diagnostic(&stale, "saved_snapshot_changed"),
+        "{stale}"
+    );
+    let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["revision"], 3);
+    assert_eq!(saved["nodes"]["4"]["name"], "peer");
+    assert_eq!(saved["nodes"]["5"]["name"], "continued");
+    first.close();
+    second.close();
+}
+
 fn schema_variant<'a>(schema: &'a Value, tag: &str, name: &str) -> &'a Value {
     schema["oneOf"]
         .as_array()

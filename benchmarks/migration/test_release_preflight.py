@@ -361,11 +361,13 @@ int main(int argc, char **argv) {
                     self.assertTrue(select([session.stdout], [], [], 20)[0], "MCP response timed out")
                     return json.loads(session.stdout.readline())
 
-                session.stdin.write(rpc_requests([("deliver", dict(args, dry_run=True))]))
+                session.stdin.write(rpc_requests([("deliver", dict(args, dry_run=True, retain_preflight=True))]))
                 self.assertEqual(receive()["id"], 1)
                 preview = receive()["result"]
                 self.assertFalse(preview["isError"], preview)
-                sha = json.loads(preview["content"][0]["text"])["preflight_sha256"]
+                preview_body = json.loads(preview["content"][0]["text"])
+                self.assertTrue(preview_body["retained_preflight"])
+                sha = preview_body["preflight_sha256"]
                 same_contents = root / "replacement.spg.json"
                 same_contents.write_bytes(graph.read_bytes())
                 same_contents.replace(graph)
@@ -391,6 +393,23 @@ int main(int argc, char **argv) {
                     self.assertEqual(report["diagnostics"][0]["code"], code)
                     self.assertEqual(graph.read_bytes(), other)
                     self.assertFalse((root / args["output"]).exists())
+                refresh = dict(jsonrpc="2.0", id=7, method="tools/call", params=dict(
+                    name="overview", arguments=dict(refresh=True, include_snapshot_sha256=True)))
+                session.stdin.write(json.dumps(refresh).encode() + b"\n")
+                view = receive()["result"]
+                self.assertFalse(view["isError"], view)
+                current = json.loads(view["content"][0]["text"])
+                self.assertEqual(current["revision"], args["revision"])
+                self.assertNotEqual(current["snapshot_sha256"], snapshot)
+                finish = dict(jsonrpc="2.0", id=8, method="tools/call", params=dict(
+                    name="deliver", arguments=dict(publish_preflight_sha256=sha)))
+                session.stdin.write(json.dumps(finish).encode() + b"\n")
+                refused = receive()["result"]
+                self.assertTrue(refused["isError"], refused)
+                result = json.loads(refused["content"][0]["text"])
+                self.assertEqual(result["diagnostics"][0]["code"], "preflight_not_retained")
+                self.assertEqual(graph.read_bytes(), other)
+                self.assertFalse((root / args["output"]).exists())
                 session.stdin.close()
 
             requested = dict(revision=args["revision"], edits=args["edits"], snapshot_sha256=snapshot)

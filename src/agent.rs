@@ -65,6 +65,8 @@ enum VerificationRequest {
 #[serde(deny_unknown_fields)]
 struct Overview {
     #[serde(default)]
+    refresh: bool,
+    #[serde(default)]
     #[schemars(
         description = "Return the committed snapshot fingerprint for apply or deliver across sessions."
     )]
@@ -359,6 +361,12 @@ pub fn call(
     let previous_hits = proof_receipt::hits();
     let mut result = match name {
         "overview" => with_args(args, |args: Overview| {
+            if args.refresh
+                && kernel.refresh_agent_snapshot()?
+                && let Some(slot) = retained
+            {
+                *slot = None;
+            }
             let include_snapshot_sha256 = args.include_snapshot_sha256;
             let mut response = overview(args, kernel)?;
             if include_snapshot_sha256 {
@@ -366,16 +374,28 @@ pub fn call(
             }
             Ok(response)
         }),
-        "alias_c_export" => with_args(args, |args| case_alias::alias(kernel, args)),
+        "alias_c_export" => with_args(args, |args| {
+            kernel.agent_write(|kernel| case_alias::alias(kernel, args))
+        }),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, describe),
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
         "apply" => with_args(args, |args: Apply| {
-            guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
-            apply(args, kernel)
+            let discarding = args.draft == DraftMode::Discard;
+            let edit = |kernel: &mut Kernel| {
+                guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
+                apply(args, kernel)
+            };
+            if discarding {
+                edit(kernel)
+            } else {
+                kernel.agent_write(edit)
+            }
         }),
-        "deliver" => delivery::deliver(args, kernel, retained),
-        "build" => with_args(args, |args| build(args, kernel)),
+        "deliver" => kernel.agent_write(|kernel| delivery::deliver(args, kernel, retained)),
+        "build" => with_args(args, |args| {
+            kernel.agent_write(|kernel| build(args, kernel))
+        }),
         "verify" => with_args(args, |args| match args {
             VerificationRequest::ApiCase { api_case } => api_usage::observe_case(kernel, api_case),
             VerificationRequest::Saved(saved) => verify(kernel, saved),
@@ -423,13 +443,15 @@ pub fn call(
             )
         }),
         "recover" => with_args(args, |args: Recover| {
-            let receipt = kernel.recover(
-                args.revision,
-                args.retain_example.as_ref(),
-                args.preserve_reference.as_deref(),
-                args.repair_independent,
-            )?;
-            Ok(json!(receipt))
+            kernel.agent_write(|kernel| {
+                let receipt = kernel.recover(
+                    args.revision,
+                    args.retain_example.as_ref(),
+                    args.preserve_reference.as_deref(),
+                    args.repair_independent,
+                )?;
+                Ok(json!(receipt))
+            })
         }),
         _ => return None,
     };
