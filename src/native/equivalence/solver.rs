@@ -30,7 +30,7 @@ pub(super) enum Strategy {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Budget {
+pub(super) enum Purpose {
     Verification,
     FoldPlanning,
 }
@@ -40,14 +40,14 @@ pub(super) fn solve(
     signature: &Boundary,
     outputs: &[(&str, &ValueShape)],
     strategy: Strategy,
-    budget: Budget,
+    purpose: Purpose,
 ) -> Result<Option<Counterexample>, &'static str> {
     let executable = solver()?;
     // Verification can reuse a proven formula across strategies. Optional fold
-    // planning still uses its own bounded strategy to choose the native plan.
-    let obligation = match budget {
-        Budget::Verification => proof_receipt::request_obligation(&query),
-        Budget::FoldPlanning => None,
+    // planning must make the same choice without that request-local cache.
+    let obligation = match purpose {
+        Purpose::Verification => proof_receipt::request_obligation(&query),
+        Purpose::FoldPlanning => None,
     };
     // Equivalent expressions benefit from arithmetic normalization.
     query.push_str(match strategy {

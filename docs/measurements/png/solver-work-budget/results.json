@@ -1,0 +1,42 @@
+{
+  "host": "Darwin arm64",
+  "z3": "Z3 version 4.15.4 - 64 bit",
+  "binary_sha256": [
+    "5f698bd47c359f70a47a5c110dff6c01fb4330135e7e25442f3c4af6d1856061",
+    "cf01772402690c17a57b21feac19d96071d58cdfccd7ec90ce8b3f206eb2adf2"
+  ],
+  "source_commits": [
+    "a15e74c",
+    "932ce39"
+  ],
+  "source_trees": [
+    "2411a5667a892fdf1a243f940b6feb23fca3bed9",
+    "4e013dd9b2f0a7ffd448ea568eca57f5a2869730"
+  ],
+  "trials": [
+    {"repetition":0,"arm":0,"action":"release","pause_seconds":0,"status":"published","seconds":1.0545109999366105,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"-t:1000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":0,"arm":0,"action":"release","pause_seconds":1.05,"status":"postcondition_unresolved","reason":"solver_unknown","seconds":2.590569957974367,"checks":[{"limit":"-t:1000","suspended":true,"answer":"unknown"},{"limit":"-t:1000","suspended":true,"answer":"unknown"}]},
+    {"repetition":0,"arm":0,"action":"release","pause_seconds":2.3,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.126297499984503,"checks":[]},
+    {"repetition":0,"arm":0,"action":"synthesis","pause_seconds":0,"status":"completed","seconds":5.918326708022505,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":0,"arm":1,"action":"release","pause_seconds":0,"status":"published","seconds":1.0161186249461025,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":0,"arm":1,"action":"release","pause_seconds":1.05,"status":"published","seconds":2.216635375050828,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"rlimit=10000000","suspended":true,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":0,"arm":1,"action":"release","pause_seconds":2.3,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.113518040976487,"checks":[]},
+    {"repetition":0,"arm":1,"action":"synthesis","pause_seconds":0,"status":"completed","seconds":6.809453750029206,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unknown"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":1,"arm":1,"action":"release","pause_seconds":0,"status":"published","seconds":1.043579624965787,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":1,"arm":1,"action":"release","pause_seconds":1.05,"status":"published","seconds":2.224797167000361,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"rlimit=10000000","suspended":true,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":1,"arm":1,"action":"release","pause_seconds":2.3,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.1135860841022804,"checks":[]},
+    {"repetition":1,"arm":1,"action":"synthesis","pause_seconds":0,"status":"completed","seconds":6.914307874976657,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"sat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unknown"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":1,"arm":0,"action":"release","pause_seconds":0,"status":"published","seconds":1.2752575000049546,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"-t:1000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":1,"arm":0,"action":"release","pause_seconds":1.05,"status":"postcondition_unresolved","reason":"solver_unknown","seconds":2.552823583013378,"checks":[{"limit":"-t:1000","suspended":true,"answer":"unknown"},{"limit":"-t:1000","suspended":true,"answer":"unknown"}]},
+    {"repetition":1,"arm":0,"action":"release","pause_seconds":2.3,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.1220904591027647,"checks":[]},
+    {"repetition":1,"arm":0,"action":"synthesis","pause_seconds":0,"status":"integer_holes_unresolved","reason":null,"seconds":5.119636042043567,"checks":[{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"}]},
+    {"repetition":2,"arm":0,"action":"release","pause_seconds":0,"status":"published","seconds":1.3882773329969496,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"-t:1000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":2,"arm":0,"action":"release","pause_seconds":1.05,"status":"postcondition_unresolved","reason":"solver_unknown","seconds":2.8906233749585226,"checks":[{"limit":"-t:1000","suspended":true,"answer":"unknown"},{"limit":"-t:1000","suspended":true,"answer":"unknown"}]},
+    {"repetition":2,"arm":0,"action":"release","pause_seconds":2.3,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.395903875003569,"checks":[]},
+    {"repetition":2,"arm":0,"action":"synthesis","pause_seconds":0,"status":"integer_holes_unresolved","reason":"solver_unknown","seconds":6.308059999952093,"checks":[{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"sat"},{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unknown"}]},
+    {"repetition":2,"arm":1,"action":"release","pause_seconds":0,"status":"published","seconds":1.455566291930154,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":2,"arm":1,"action":"release","pause_seconds":1.05,"status":"published","seconds":2.807346082990989,"artifact_sha256":"6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6","checks":[{"limit":"rlimit=10000000","suspended":true,"answer":"unsat"}],"independent_inputs":16777216},
+    {"repetition":2,"arm":1,"action":"release","pause_seconds":2.3,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.3798204159829766,"checks":[]},
+    {"repetition":2,"arm":1,"action":"synthesis","pause_seconds":0,"status":"integer_holes_unresolved","reason":"solver_timeout","seconds":2.3659824170172215,"checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"sat"}]}
+  ]
+}

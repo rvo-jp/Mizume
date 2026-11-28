@@ -76,14 +76,14 @@ pub(crate) fn verify_postcondition(
         &signature,
         &outputs,
         solver::Strategy::Postcondition,
-        solver::Budget::Verification,
+        solver::Purpose::Verification,
     ) {
         Err("solver_unknown") => solver::solve(
             query,
             &signature,
             &outputs,
             solver::Strategy::BitBlast,
-            solver::Budget::Verification,
+            solver::Purpose::Verification,
         ),
         outcome => outcome,
     };

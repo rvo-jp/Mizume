@@ -3,7 +3,7 @@ use super::{
     Equivalence, Postcondition, compare_results, compare_scalar, is_public_function,
     shape::{Boundary, ValueShape},
     smt::{Domain, IntegerExample, IntegerTemplate},
-    solver::{self, Budget, Strategy},
+    solver::{self, Purpose, Strategy},
     verify_postcondition,
 };
 use crate::{
@@ -136,7 +136,7 @@ pub(crate) fn fit_integer_holes(
             &values,
             &[],
             Strategy::BitBlast,
-            Budget::Verification,
+            Purpose::Verification,
         )
         .map_err(unresolved)?
         else {
@@ -242,7 +242,7 @@ fn counterexample(
             (approved, function),
             (candidate, function),
             Domain::All,
-            Budget::Verification,
+            Purpose::Verification,
         ) {
             Ok(None) => return Ok(None),
             Ok(Some(witness)) => {

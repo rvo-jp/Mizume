@@ -28,11 +28,11 @@ arguments = sys.argv[1:]
 with Popen([os.environ["MIZUME_TEST_Z3"], *arguments], stdout=PIPE) as child:
     suspended = False
     if (folder / "suspend").exists():
-        time.sleep(0.08)
+        time.sleep(float(os.environ.get("MIZUME_TEST_Z3_BEFORE_PAUSE", "0.08")))
         if child.poll() is None:
             child.send_signal(SIGSTOP)
             try:
-                time.sleep(1.1)
+                time.sleep(float(os.environ.get("MIZUME_TEST_Z3_PAUSE", "1.1")))
             finally:
                 child.send_signal(SIGCONT)
             suspended = True
@@ -43,6 +43,13 @@ with (folder / "solver.jsonl").open("a") as log:
 sys.stdout.buffer.write(output)
 sys.exit(child.returncode)
 """
+
+
+def write_solver_shim(folder):
+    solver = folder / "z3"
+    solver.write_text(SOLVER_SHIM)
+    solver.chmod(0o700)
+    return solver
 
 
 def prepare(binary, folder):
@@ -61,10 +68,7 @@ def prepare(binary, folder):
     baseline = git(folder, "rev-parse", "HEAD").stdout.strip()
     policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=baseline,
                                       fold_lookup_budget_bytes=1028)))
-    solver = folder / "z3"
-    solver.write_text(SOLVER_SHIM)
-    solver.chmod(0o700)
-    return graph, policy, solver
+    return graph, policy, write_solver_shim(folder)
 
 
 def measure(binary, solver, folder, expected):
