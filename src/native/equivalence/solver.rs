@@ -94,7 +94,7 @@ pub(super) fn solve(
         Some(line)
     };
     let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
-    let (exit, output) = run(&executable, directory.path(), &query)?;
+    let (exit, output) = run(&executable, directory.path(), &query, strategy)?;
     match answer_status(exit, &output, model_line)? {
         "unsat" => {
             if let Some(key) = record {
@@ -154,8 +154,18 @@ fn solver() -> Result<PathBuf, &'static str> {
     }
 }
 
-fn run(executable: &Path, work: &Path, query: &str) -> Result<(i32, String), &'static str> {
-    // Limit search work independently of the outer process deadline.
+fn run(
+    executable: &Path,
+    work: &Path,
+    query: &str,
+    strategy: Strategy,
+) -> Result<(i32, String), &'static str> {
+    // Let the preferred postcondition tactic return unknown before it consumes
+    // the process deadline so the bit-blasting fallback can still run.
+    let work_limit = match strategy {
+        Strategy::Postcondition => "rlimit=3000000",
+        _ => "rlimit=10000000",
+    };
     let source = work.join("compare.smt2");
     let output = work.join("answer.txt");
     fs::write(&source, query).map_err(|_| "solver_workspace_unavailable")?;
@@ -164,7 +174,7 @@ fn run(executable: &Path, work: &Path, query: &str) -> Result<(i32, String), &'s
         executable,
         [
             "-smt2".to_owned(),
-            "rlimit=10000000".to_owned(),
+            work_limit.to_owned(),
             "compare.smt2".to_owned(),
         ],
         work,
