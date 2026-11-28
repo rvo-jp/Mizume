@@ -1238,10 +1238,39 @@ fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
     );
     assert_eq!(fs::read(root.join("verified.a")).unwrap(), contents);
     assert_eq!(fs::read(&source).unwrap(), before);
+    let (failed, overview) = tool(
+        &mut session,
+        "overview",
+        json!({"include_snapshot_sha256":true}),
+    );
+    assert!(!failed, "{overview}");
+    let revision = overview["revision"].as_u64().unwrap();
+    for (revision, fingerprint, diagnostic_code) in [
+        (
+            Value::Null,
+            overview["snapshot_sha256"].clone(),
+            "invalid_arguments",
+        ),
+        (json!(revision + 1), Value::Null, "stale_revision"),
+        (json!(revision), json!("0".repeat(64)), "stale_snapshot"),
+    ] {
+        let (failed, result) = tool(
+            &mut session,
+            "build",
+            json!({
+                "artifact":"c_header","output":"provider.h","revision":revision,"snapshot_sha256":fingerprint
+            }),
+        );
+        assert!(failed && diagnostic(&result, diagnostic_code), "{result}");
+        assert!(!root.join("provider.h").exists());
+    }
     let (failed, result) = tool(
         &mut session,
         "build",
-        json!({"artifact":"c_header","output":"provider.h"}),
+        json!({
+            "artifact":"c_header","output":"provider.h",
+            "revision":revision,"snapshot_sha256":overview["snapshot_sha256"]
+        }),
     );
     assert!(!failed, "{result}");
     session.close();

@@ -209,6 +209,9 @@ struct Build {
     output: String,
     #[serde(default)]
     artifact: native::Artifact,
+    revision: Option<u32>,
+    #[schemars(regex(pattern = crate::digest::SHA256_PATTERN), length(min = crate::digest::HEX_LEN, max = crate::digest::HEX_LEN))]
+    snapshot_sha256: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1365,6 +1368,18 @@ fn verify_edits(
 }
 
 fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {
+    match (args.revision, args.snapshot_sha256.as_deref()) {
+        (Some(revision), Some(expected)) => guard_snapshot(kernel, revision, Some(expected))?,
+        (Some(revision), None) => kernel.require_revision(revision)?,
+        (None, Some(_)) => {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "snapshot_sha256 requires the revision from overview",
+            ));
+        }
+        (None, None) => {}
+    }
     let destination = output_path(kernel, &args.output)?;
     Ok(json!(native::compile(
         kernel.committed(),

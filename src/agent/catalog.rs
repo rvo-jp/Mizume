@@ -112,7 +112,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         typed_tool::<Build>(
             "build",
-            "Build the committed revision for development. Returns status:built. Use deliver to verify and publish a release. For C exports, choose dylib, object, or static_archive for a self-contained .a with its SHA-256. Generate C/C++ declarations with c_header for exports or c_import_header for imports. Use a new filename in the project directory.",
+            "Build the committed revision for development. Set revision and optionally snapshot_sha256 to use an inspected snapshot. Returns status:built. Use deliver to verify and publish a release. For C exports, choose dylib, object, or static_archive for a self-contained .a with its SHA-256. Generate C/C++ declarations with c_header for exports or c_import_header for imports. Use a new filename in the project directory.",
             false
         ),
         typed_tool::<VerificationRequest>(
@@ -189,7 +189,12 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             request_shape::apply_constraints(&mut tool["inputSchema"]);
         }
         if is_build {
-            request_shape::restrict_artifact_output(&mut tool["inputSchema"]);
+            let schema = &mut tool["inputSchema"];
+            request_shape::restrict_artifact_output(schema);
+            schema["allOf"].as_array_mut().expect("tool constraints").push(json!({
+                "if":{"required":["snapshot_sha256"],"properties":{"snapshot_sha256":{"type":"string"}}},
+                "then":{"required":["revision"],"properties":{"revision":{"type":"integer"}}}
+            }));
         }
         if tool["inputSchema"].get("$defs").is_none() {
             wire::attach_definitions(&mut tool["inputSchema"]);
