@@ -1,7 +1,7 @@
 //! Prepare release requests and publish their verified results.
 use super::{
     Apply, DraftMode, MAX_EDITS, ResponseDetail, RetainedPreflight, apply_checked, guard_snapshot,
-    merge_commit_receipt, output_path,
+    merge_receipt, output_path,
     preflight::preflight_requires_session,
     release_selection::{ReleaseSelection, select_release},
     request_shape, summarize_edit_receipt, with_args,
@@ -383,7 +383,7 @@ pub(super) fn finish(
     publication.require_current_policy()?;
     if let Some(slot) = retained {
         let preflight = preflight.expect("retention requires an approved preflight");
-        merge_commit_receipt(&mut response, release.receipt());
+        merge_receipt(&mut response, release.receipt());
         summarize_edit_receipt(detail, &mut response);
         let draft = kernel.detach_release_draft()?;
         return Ok(RetainedPreflight::record(
@@ -398,7 +398,7 @@ pub(super) fn finish(
     }
     let (commit, probe) = kernel.finish_release(release, publication.dry_run)?;
 
-    merge_commit_receipt(&mut response, &commit);
+    merge_receipt(&mut response, &commit);
     if publication.dry_run {
         response["revision"] = json!(kernel.committed().revision);
         response["candidate_revision"] = json!(commit.revision);

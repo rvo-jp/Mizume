@@ -1318,12 +1318,10 @@ fn apply_checked(
             );
         }
         let observations = if verification.runs_saved_examples(checks.verify) {
-            Some(verify_edits(
-                kernel,
-                &checks,
-                &mut response,
-                args.retargeted.as_ref(),
-            )?)
+            let (verification, observations) =
+                kernel.verify_draft_examples(&checks, args.retargeted.as_ref())?;
+            merge_receipt(&mut response, &verification);
+            Some(observations)
         } else {
             None
         };
@@ -1334,7 +1332,7 @@ fn apply_checked(
         };
         check(kernel, &mut response)?;
         let commit = kernel.commit_edit(&checks, verified_proofs, observations)?;
-        merge_commit_receipt(&mut response, &commit);
+        merge_receipt(&mut response, &commit);
         if checks.reuse {
             add_proof_reuse_counts(
                 &mut response,
@@ -1363,11 +1361,14 @@ fn apply_checked(
     result
 }
 
-fn merge_commit_receipt(response: &mut Value, commit: &crate::kernel::Commit) {
+fn merge_receipt(response: &mut Value, receipt: &impl serde::Serialize) {
+    let Value::Object(fields) = json!(receipt) else {
+        unreachable!("receipt serializes as an object");
+    };
     response
         .as_object_mut()
-        .expect("edit receipt is an object")
-        .append(json!(commit).as_object_mut().expect("commit is an object"));
+        .expect("response is an object")
+        .extend(fields);
 }
 
 fn summarize_edit_receipt(detail: ResponseDetail, response: &mut Value) {
@@ -1401,55 +1402,6 @@ fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {
         ));
     }
     Ok(kernel.directory().join(output))
-}
-
-fn verify_edits(
-    kernel: &mut Kernel,
-    checks: &EditChecks,
-    response: &mut Value,
-    retargeted: Option<&native::RetargetedCExamples>,
-) -> Outcome<native::Observations> {
-    let mut report = kernel.verify_graph(kernel.draft()?, checks.reuse, retargeted)?;
-    let mut passed = report.passed_requirements_with_proofs(proofs::has_checks(kernel.draft()?));
-    if let Err(diagnostics) = &mut passed
-        && checks.repair_from_base
-    {
-        let base = kernel.committed();
-        let (repair, _) =
-            native::snapshot_repair::propose_from_base(kernel.draft()?, base, &report).map_err(
-                |details| {
-                    let mut combined = std::mem::take(diagnostics);
-                    combined.extend(details);
-                    combined
-                },
-            )?;
-        let restorations: Vec<_> = repair
-            .nodes()
-            .iter()
-            .map(|&id| (id, base.nodes[&id].clone()))
-            .collect();
-        drop(report);
-        for (id, restored) in restorations {
-            kernel.replace(id, restored)?;
-        }
-        report = kernel.verify_graph(kernel.draft()?, checks.reuse, retargeted)?;
-        passed = report.passed_requirements();
-        response["snapshot_repair"] = json!(repair);
-    }
-    response["verified_requirements"] = json!(passed?);
-    if retargeted.is_some() {
-        response["verified_alias_examples_count"] = json!(report.retargeted_check_count());
-    }
-    if !report.pending_file_effects.is_empty() {
-        response["pending_file_effects"] = json!(report.pending_file_effects);
-    }
-    if !report.pending_delegations.is_empty() {
-        response["pending_delegations"] = json!(report.pending_delegations);
-    }
-    if checks.reuse {
-        report.add_reuse_counts(response);
-    }
-    Ok(report.into_observations())
 }
 
 fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {

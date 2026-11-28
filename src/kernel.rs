@@ -1,10 +1,14 @@
 use crate::{
     call_policy::CallPolicy,
-    check::{CheckedGraph, validate, validate_transition},
+    check::{CheckedGraph, PendingDelegation, validate, validate_transition},
     diagnostic::{Diagnostic, RevisionConflict},
+    effects::PendingFileEffects,
     identity::{self, TrackedIds},
     model::{ArchiveTargets, Graph, Id, Input, Node, ReturnValue, Substitution},
-    native::{self, Observations, SessionEvidence, Verification, c_interface::approval},
+    native::{
+        self, Observations, RetargetedCExamples, ReuseCounts, SessionEvidence, Verification,
+        c_interface::approval, snapshot_repair,
+    },
     refactor::{
         BindCArgument, BoundCArgument, BytePipelines, CallArgumentChange, CallArgumentReceipt,
         CompatibilityPredicate, ExportedPipeline, ExposeResultDetails, ExposedResultDetails,
@@ -79,6 +83,21 @@ pub(crate) struct EditChecks {
     pub repair_from_base: bool,
     pub policy: Option<CallPolicy>,
     pub migration: Option<PublicMigration>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct EditVerification {
+    verified_requirements: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshot_repair: Option<snapshot_repair::Repair>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified_alias_examples_count: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pending_file_effects: Vec<PendingFileEffects>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pending_delegations: Vec<PendingDelegation>,
+    #[serde(flatten)]
+    reuse: Option<ReuseCounts>,
 }
 
 #[derive(Clone, Copy)]
@@ -228,10 +247,47 @@ impl Kernel {
         &self,
         graph: &'a Graph,
         reuse: bool,
-        retargeted: Option<&native::RetargetedCExamples>,
+        retargeted: Option<&RetargetedCExamples>,
     ) -> Outcome<Verification<'a>> {
         let evidence = self.session_evidence.as_ref().filter(|_| reuse);
         native::verify_in_session(graph, evidence, retargeted)
+    }
+
+    pub(crate) fn verify_draft_examples(
+        &mut self,
+        checks: &EditChecks,
+        retargeted: Option<&RetargetedCExamples>,
+    ) -> Outcome<(EditVerification, Observations)> {
+        let mut report = self.verify_graph(self.draft()?, checks.reuse, retargeted)?;
+        let mut passed = report.passed_requirements_with_proofs(proofs::has_checks(self.draft()?));
+        let mut snapshot_repair = None;
+        if let Err(diagnostics) = &mut passed
+            && checks.repair_from_base
+        {
+            let base = Arc::clone(&self.committed);
+            let (repair, _) = snapshot_repair::propose_from_base(self.draft()?, &base, &report)
+                .map_err(|details| {
+                    let mut combined = std::mem::take(diagnostics);
+                    combined.extend(details);
+                    combined
+                })?;
+            drop(report);
+            for &id in repair.nodes() {
+                self.replace(id, base.nodes[&id].clone())?;
+            }
+            report = self.verify_graph(self.draft()?, checks.reuse, retargeted)?;
+            passed = report.passed_requirements();
+            snapshot_repair = Some(repair);
+        }
+        let verification = EditVerification {
+            verified_requirements: passed?,
+            snapshot_repair,
+            verified_alias_examples_count: retargeted.map(|_| report.retargeted_check_count()),
+            pending_file_effects: std::mem::take(&mut report.pending_file_effects),
+            pending_delegations: std::mem::take(&mut report.pending_delegations),
+            reuse: checks.reuse.then(|| report.reuse_counts()),
+        };
+        Ok((verification, report.into_observations()))
     }
 
     pub(crate) fn remember_verification(&mut self, observed: Observations) {

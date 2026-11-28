@@ -1232,8 +1232,10 @@ fn verify_native<'a>(
         literal_repairs: literal_repair::suggest(graph, &function_checks),
         function_checks,
         retargeted_checks,
-        reused_function_checks,
-        reused_executable_checks: 0,
+        reuse_counts: ReuseCounts {
+            reused_function_checks,
+            reused_executable_checks: 0,
+        },
         executable_observations: None,
     };
     if criteria.is_empty() {
@@ -1255,7 +1257,7 @@ fn verify_native<'a>(
     report.execution = executable.execution;
     report.runs = executable.runs;
     report.checks = executable.checks;
-    report.reused_executable_checks = executable.reused;
+    report.reuse_counts.reused_executable_checks = executable.reused;
     report.executable_observations = Some(executable.evidence);
     Ok((report, executable.release))
 }
@@ -1361,6 +1363,12 @@ fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Executio
     execute_native(binary, args, directory, Stdio::null())
 }
 
+#[derive(Clone, Copy, Serialize)]
+pub(crate) struct ReuseCounts {
+    reused_function_checks: usize,
+    reused_executable_checks: usize,
+}
+
 #[derive(Serialize)]
 pub struct Verification<'a> {
     revision: u32,
@@ -1380,9 +1388,7 @@ pub struct Verification<'a> {
     #[serde(skip)]
     retargeted_checks: Vec<returns::Check>,
     #[serde(skip)]
-    reused_function_checks: usize,
-    #[serde(skip)]
-    reused_executable_checks: usize,
+    reuse_counts: ReuseCounts,
     #[serde(skip)]
     executable_observations: Option<executable::Evidence>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1394,9 +1400,18 @@ impl Verification<'_> {
         self.retargeted_checks.len()
     }
 
+    pub(crate) fn reuse_counts(&self) -> ReuseCounts {
+        self.reuse_counts
+    }
+
     pub(crate) fn add_reuse_counts(&self, response: &mut serde_json::Value) {
-        response["reused_function_checks"] = serde_json::json!(self.reused_function_checks);
-        response["reused_executable_checks"] = serde_json::json!(self.reused_executable_checks);
+        let serde_json::Value::Object(counts) = serde_json::json!(self.reuse_counts) else {
+            unreachable!("reuse counts serialize as an object");
+        };
+        response
+            .as_object_mut()
+            .expect("verification response is an object")
+            .extend(counts);
     }
 
     pub(crate) fn into_observations(self) -> Observations {
