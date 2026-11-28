@@ -1,6 +1,7 @@
 """Verify bounded file capabilities through parameter forwarding and path returns."""
 import json
 from pathlib import Path
+from subprocess import run
 import tempfile
 import unittest
 
@@ -73,6 +74,21 @@ class FileReadLimitTests(unittest.TestCase):
         self.assertFalse(reply["isError"],selection)
         self.assertEqual(selection["nodes"][1]["node"]["file_read_limits"],strict["file_read_limits"])
         self.assertTrue(any(item["id"]==ids[1] for item in selection["incoming"]["sources"]))
+
+    def test_large_read_policy_preserves_the_byte_buffer_ceiling(self):
+        buffer_limit = 8 * 1024 * 1024
+        reply, report = self.apply(self.policy(dict(parameter=self.a, max_bytes=buffer_limit + 1)))
+        self.assertFalse(reply["isError"], report)
+        reply, report = call(self.binary, self.graph, "build", dict(output="buffered"))
+        self.assertFalse(reply["isError"], report)
+        root = self.graph.parent
+        source = root / "input"
+        source.write_bytes(b"A" * buffer_limit)
+        command = [root / "buffered", source, source, "true"]
+        self.assertEqual(run(command, timeout=5).returncode, 0)
+        with source.open("ab") as file:
+            file.write(b"A")
+        self.assertEqual(run(command, timeout=5).returncode, 65)
 
     def test_zero_budget_allows_only_empty_files(self):
         reply, outcome = self.apply(self.policy(dict(parameter=self.a,max_bytes=0)),
@@ -270,7 +286,6 @@ class FileReadLimitTests(unittest.TestCase):
             self.policy(dict(parameter=self.pick,max_bytes=2)),
             self.policy(good,dict(good,max_bytes=3)),
             self.policy(dict(max_bytes=2),dict(max_bytes=3)),
-            self.policy(dict(parameter=self.a,max_bytes=8*1024*1024+1)),
         ):
             with self.subTest(rule=rule):
                 reply, verdict = self.apply(rule)

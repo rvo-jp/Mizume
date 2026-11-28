@@ -48,9 +48,11 @@ class FileFoldTests(unittest.TestCase):
         self.folder = Path(temporary.name).resolve()
         self.project = self.folder / "crc.spg.json"
 
-    def seed(self, *, twice=False):
+    def seed(self, *, twice=False, buffers=None):
         e = GraphEdits()
-        nodes = file_checksum(e, [3, 2] if twice else [3])
+        if buffers is None:
+            buffers = [3, 2] if twice else [3]
+        nodes = file_checksum(e, buffers)
         self.input, self.output = nodes["input"], nodes["output"]
         self.entry, self.step, self.module = nodes["entry"], nodes["step"], nodes["module"]
         self.fold = nodes["folds"][0]
@@ -161,6 +163,28 @@ class FileFoldTests(unittest.TestCase):
         self.assertEqual(len(result["verified_requirements"]), 2)
         self.native("limited", content, 0, observed)
         self.native("limited", b"abcd", 65)
+
+    def test_fold_accepts_a_large_explicit_limit_and_respects_the_shared_total(self):
+        self.seed(buffers=[64 * 1024, 64 * 1024])
+        default_limit = 8 * 1024 * 1024
+        allowed_size = default_limit + 1
+        one_too_large = b"a" * (allowed_size + 1)
+        allowed = one_too_large[:-1]
+        self.success("build", output="implicit")
+        self.native("implicit", allowed, 65)
+        edits = [dict(op="insert", node=dict(
+            kind="requirement", statement="Set the streaming and shared budgets",
+            retained=True, targets=[self.entry],
+            file_read_limits=[
+                dict(parameter=self.input, max_bytes=allowed_size + 1),
+                dict(scope="per_invocation", max_bytes=2 * allowed_size),
+            ],
+        ))]
+        self.success("apply", revision=1, edits=edits)
+        self.success("build", output="large")
+        self.native("large", allowed, 0, crc32(allowed, crc32(allowed)))
+        self.native("large", one_too_large, 65)
+        self.native("large", one_too_large + b"z", 65)
 
     def test_host_profile_pins_the_fold_buffer_and_publishes_the_reviewed_artifact(self):
         self.seed()

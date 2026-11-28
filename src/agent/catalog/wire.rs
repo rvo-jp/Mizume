@@ -67,23 +67,8 @@ pub(super) fn edits() -> &'static Value {
             "native_archive",
         ));
         require_archive_pin(variant(&mut schema, "op", "update_native_archive"));
-        let limit = schema["$defs"]["FileReadLimit"]
-            .as_object_mut()
-            .expect("file read limit schema");
-        let per_invocation = ReadLimitScope::PerInvocation;
-        limit["properties"]["scope"]["default"] = json!(ReadLimitScope::default());
-        limit.insert(
-            "if".into(),
-            json!({"required":["scope"],"properties":{"scope":{"const":per_invocation}}}),
-        );
-        limit.insert(
-            "then".into(),
-            json!({"properties":{"max_bytes":{"maximum":per_invocation.max_bytes()}}}),
-        );
-        limit.insert(
-            "else".into(),
-            json!({"properties":{"max_bytes":{"maximum":ReadLimitScope::PerRead.max_bytes()}}}),
-        );
+        schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
+            json!(ReadLimitScope::default());
         c_scalar_positions(&mut schema);
         let example = &mut schema["$defs"]["ReferenceExample"];
         example["properties"]["statement"]["minLength"] = json!(1);

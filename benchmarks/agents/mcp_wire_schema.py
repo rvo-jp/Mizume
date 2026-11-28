@@ -55,7 +55,7 @@ def measure(baseline, binary):
 
     digest = "0" * 64
     arch = "aarch64-apple-darwin"
-    max_read = 8 * 1024 * 1024
+    max_read = 2**32 - 1
 
     cases = {
         "bool": (True, insert("bool", value=True)),
@@ -83,6 +83,7 @@ def measure(baseline, binary):
         "archive_unknown_target": (False, insert("native_archive", name="fixture", targets={"unknown": digest})),
         "archive_empty_targets": (False, insert("native_archive", name="fixture", targets={})),
         "archive_bad_digest": (False, insert("native_archive", name="fixture", sha256="x" * 64)),
+        "eight_mib_read_limit": (True, read_limit(max_bytes=8 * 1024 * 1024)),
         "default_read_limit": (True, read_limit(max_bytes=max_read)),
         "default_read_limit_overflow": (False, read_limit(max_bytes=max_read + 1)),
         "explicit_read_limit_overflow": (False, read_limit(scope="per_read", max_bytes=max_read + 1)),

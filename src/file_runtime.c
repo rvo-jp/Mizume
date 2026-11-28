@@ -97,18 +97,16 @@ static int read_checked(int fd, void *buffer, size_t capacity, size_t remaining,
     return 0;
 }
 
-static size_t available_budget(const struct read_budget *budget) {
-    uint64_t limit = byte_limit;
-    if (budget != NULL) {
-        if (budget->per_read < limit) {
-            limit = budget->per_read;
-        }
-        if (budget->remaining < limit) {
-            limit = budget->remaining;
-        }
-        if (budget->shared_remaining != NULL && *budget->shared_remaining < limit) {
-            limit = *budget->shared_remaining;
-        }
+static size_t available_budget(const struct read_budget *budget, uint64_t ceiling) {
+    if (budget == NULL) {
+        return byte_limit;
+    }
+    uint64_t limit = budget->per_read < ceiling ? budget->per_read : ceiling;
+    if (budget->remaining < limit) {
+        limit = budget->remaining;
+    }
+    if (budget->shared_remaining != NULL && *budget->shared_remaining < limit) {
+        limit = *budget->shared_remaining;
     }
     return (size_t)limit;
 }
@@ -152,7 +150,7 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     if (buffer == NULL) {
         _Exit(no_memory);
     }
-    int status = path == NULL ? 0 : read_file(buffer, path, available_budget(budget));
+    int status = path == NULL ? 0 : read_file(buffer, path, available_budget(budget, byte_limit));
     if (status != 0) {
         mizume_bytes_drop(buffer);
         _Exit(status);
@@ -310,7 +308,7 @@ static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk
 
 void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
                       fold_chunk apply, uint32_t capacity, const struct fold_schedule *schedule) {
-    size_t limit = available_budget(budget);
+    size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_regular(path, limit, &fd);
     if (status != 0) {

@@ -137,13 +137,6 @@ pub(crate) struct ParameterFlow {
 }
 
 impl ReadLimitScope {
-    pub(crate) const fn max_bytes(self) -> u32 {
-        match self {
-            Self::PerRead => BYTE_LIMIT as u32,
-            Self::PerInvocation => u32::MAX,
-        }
-    }
-
     fn is_per_read(&self) -> bool {
         *self == Self::PerRead
     }

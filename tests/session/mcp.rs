@@ -194,21 +194,10 @@ fn mcp_advertises_the_file_read_limits_checked_by_the_kernel() {
     let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
     assert!(!failed, "{apply}");
     let read_limit = &apply["inputSchema"]["$defs"]["FileReadLimit"];
-    let per_read = 8 * 1024 * 1024;
+    let bounds = &read_limit["properties"]["max_bytes"];
     assert_eq!(read_limit["properties"]["scope"]["default"], "per_read");
-    assert_eq!(read_limit["if"]["required"], json!(["scope"]));
-    assert_eq!(
-        read_limit["if"]["properties"]["scope"]["const"],
-        "per_invocation"
-    );
-    assert_eq!(
-        read_limit["else"]["properties"]["max_bytes"]["maximum"],
-        per_read
-    );
-    assert_eq!(
-        read_limit["then"]["properties"]["max_bytes"]["maximum"],
-        u32::MAX
-    );
+    assert_eq!(bounds["minimum"], 0);
+    assert_eq!(bounds["maximum"], u32::MAX);
 
     let (failed, receipt) = tool(
         &mut session,
@@ -227,13 +216,15 @@ fn mcp_advertises_the_file_read_limits_checked_by_the_kernel() {
         }))]})
     };
     let committed = fs::read(&path).unwrap();
+    let overflow = u64::from(u32::MAX) + 1;
     for limit in [
-        json!({"max_bytes":per_read + 1}),
-        json!({"scope":"per_read","max_bytes":per_read + 1}),
+        json!({"max_bytes":overflow}),
+        json!({"scope":"per_read","max_bytes":overflow}),
+        json!({"scope":"per_invocation","max_bytes":overflow}),
     ] {
         let (failed, result) = tool(&mut session, "apply", edit(1, limit));
         assert!(
-            failed && diagnostic(&result, "invalid_file_read_limit"),
+            failed && diagnostic(&result, "invalid_arguments"),
             "{result}"
         );
         assert_eq!(fs::read(&path).unwrap(), committed);
@@ -241,7 +232,7 @@ fn mcp_advertises_the_file_read_limits_checked_by_the_kernel() {
     let (failed, receipt) = tool(
         &mut session,
         "apply",
-        edit(1, json!({"max_bytes":per_read})),
+        edit(1, json!({"max_bytes":u32::MAX})),
     );
     assert!(!failed, "{receipt}");
     let (failed, receipt) = tool(
