@@ -1,0 +1,31 @@
+{
+  "binary_sha256": "9d35f02cec00bd294f8bd58158732a32189497f594e4d3c509628a7f16c16913",
+  "tool_schema_bytes": 489,
+  "trials": [
+    {
+      "direct": false,
+      "state": "published",
+      "native_pairs": 56,
+      "unresolved": []
+    },
+    {
+      "direct": true,
+      "state": "blocked",
+      "native_pairs": 0,
+      "unresolved": [
+        {
+          "check": {
+            "baseline_result": 41,
+            "candidate_result": 50,
+            "inputs": [
+              0
+            ],
+            "status": "different"
+          },
+          "id": 98,
+          "name": "direct"
+        }
+      ]
+    }
+  ]
+}

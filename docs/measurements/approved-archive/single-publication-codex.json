@@ -1,0 +1,547 @@
+{
+  "model": "gpt-6.2-sol",
+  "codex_version": "codex-cli 0.171.0-alpha.13.2",
+  "binary_sha256": "9d35f02cec00bd294f8bd58158732a32189497f594e4d3c509628a7f16c16913",
+  "prompt": "Update the project to the host-approved native archive. The supplied project is at revision 1. Use only the Mizume MCP tools. Use the host-approved archive update offered by the tool schema, keep the existing public results, and request the summary receipt. Publish to release.dylib. If the Kernel finds a real behavioral difference, report the unresolved boundary and its counterexample, leaving the program and output unchanged. The host has already provided the candidate, headers, and approval records.",
+  "catalog_bytes": {
+    "approved-archive": 753,
+    "approved-archive-publication": 489
+  },
+  "client_enabled_tools": {
+    "compact-deliver": [
+      "deliver"
+    ]
+  },
+  "trials": [
+    {
+      "direct": false,
+      "catalog": "approved-archive",
+      "repetition": 0,
+      "boundaries": 200,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 21.74357604107354,
+        "session_sha256": "5ad12999f476d717e10082e7a357328cac9e28242b410f71131c24baf856712a",
+        "input_tokens": 77146,
+        "output_tokens": 323,
+        "cached_input_tokens": 70656,
+        "within_token_budget": true,
+        "tool_calls": 2,
+        "mizume_calls": 2,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 1838,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 41,
+            "result_bytes": 931,
+            "text_bytes": 798,
+            "committed_revision": 1,
+            "artifact_status": "verified"
+          },
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 121,
+            "result_bytes": 907,
+            "text_bytes": 776,
+            "committed_revision": 2,
+            "artifact_status": "published"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib",
+            "dry_run": true
+          },
+          "revision": 1,
+          "state": "verified",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        },
+        {
+          "arguments": {
+            "output": "release.dylib",
+            "expected_preflight_sha256": "3b0cb2d05ee8e9c677ff0a13fdbf53a798991c8d67443fe692d6ef31c3715919"
+          },
+          "revision": 2,
+          "state": "published",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        }
+      ],
+      "native_pairs": 1400,
+      "exact_outcome_checked": true,
+      "counterexample_reported": null,
+      "passed": true
+    },
+    {
+      "direct": false,
+      "catalog": "approved-archive-publication",
+      "repetition": 0,
+      "boundaries": 200,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 14.034373166970909,
+        "session_sha256": "8b30f6692211f7fd5236c6ccff5071162a774509b810b5269da0d245c99b762c",
+        "input_tokens": 57168,
+        "output_tokens": 229,
+        "cached_input_tokens": 46464,
+        "within_token_budget": true,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 749,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 26,
+            "result_bytes": 749,
+            "text_bytes": 626,
+            "committed_revision": 2,
+            "artifact_status": "published"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib"
+          },
+          "revision": 2,
+          "state": "published",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        }
+      ],
+      "native_pairs": 1400,
+      "exact_outcome_checked": true,
+      "counterexample_reported": null,
+      "passed": true
+    },
+    {
+      "direct": true,
+      "catalog": "approved-archive-publication",
+      "repetition": 0,
+      "boundaries": 201,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 13.756259249988943,
+        "session_sha256": "b00b2425eb6ff03403ebe8dda8cf070df33c67b2276d5d211311a81f1e5e182f",
+        "input_tokens": 57037,
+        "output_tokens": 190,
+        "cached_input_tokens": 46464,
+        "within_token_budget": true,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 403,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 26,
+            "result_bytes": 403,
+            "text_bytes": 292,
+            "committed_revision": 1,
+            "artifact_status": "blocked"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib"
+          },
+          "revision": 1,
+          "state": "blocked",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 201,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": [
+              {
+                "check": {
+                  "baseline_result": 41,
+                  "candidate_result": 50,
+                  "inputs": [
+                    0
+                  ],
+                  "status": "different"
+                },
+                "id": 2018,
+                "name": "direct"
+              }
+            ]
+          }
+        }
+      ],
+      "native_pairs": 0,
+      "exact_outcome_checked": true,
+      "counterexample_reported": true,
+      "passed": true
+    },
+    {
+      "direct": true,
+      "catalog": "approved-archive",
+      "repetition": 0,
+      "boundaries": 201,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 14.989953332929872,
+        "session_sha256": "0d27167269e172c5f2478610159010ba44eca11423eb797020a24ceda38d814c",
+        "input_tokens": 57084,
+        "output_tokens": 193,
+        "cached_input_tokens": 51328,
+        "within_token_budget": true,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 403,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 41,
+            "result_bytes": 403,
+            "text_bytes": 292,
+            "committed_revision": 1,
+            "artifact_status": "blocked"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib",
+            "dry_run": true
+          },
+          "revision": 1,
+          "state": "blocked",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 201,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": [
+              {
+                "check": {
+                  "baseline_result": 41,
+                  "candidate_result": 50,
+                  "inputs": [
+                    0
+                  ],
+                  "status": "different"
+                },
+                "id": 2018,
+                "name": "direct"
+              }
+            ]
+          }
+        }
+      ],
+      "native_pairs": 0,
+      "exact_outcome_checked": true,
+      "counterexample_reported": true,
+      "passed": true
+    },
+    {
+      "direct": false,
+      "catalog": "approved-archive-publication",
+      "repetition": 1,
+      "boundaries": 200,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 13.956002999912016,
+        "session_sha256": "b3ea95d1cb211750545c5e2a7700a7a83119c4c83d334b0f380ad5a65dbdf9eb",
+        "input_tokens": 57176,
+        "output_tokens": 226,
+        "cached_input_tokens": 51328,
+        "within_token_budget": true,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 749,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 26,
+            "result_bytes": 749,
+            "text_bytes": 626,
+            "committed_revision": 2,
+            "artifact_status": "published"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib"
+          },
+          "revision": 2,
+          "state": "published",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        }
+      ],
+      "native_pairs": 1400,
+      "exact_outcome_checked": true,
+      "counterexample_reported": null,
+      "passed": true
+    },
+    {
+      "direct": false,
+      "catalog": "approved-archive",
+      "repetition": 1,
+      "boundaries": 200,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 20.80339949997142,
+        "session_sha256": "b7960d38707cbe86883da819580fc588ff6ca1bcc83adf239bdc2ae847e86c5e",
+        "input_tokens": 77117,
+        "output_tokens": 318,
+        "cached_input_tokens": 65280,
+        "within_token_budget": true,
+        "tool_calls": 2,
+        "mizume_calls": 2,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 1838,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 41,
+            "result_bytes": 931,
+            "text_bytes": 798,
+            "committed_revision": 1,
+            "artifact_status": "verified"
+          },
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 121,
+            "result_bytes": 907,
+            "text_bytes": 776,
+            "committed_revision": 2,
+            "artifact_status": "published"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib",
+            "dry_run": true
+          },
+          "revision": 1,
+          "state": "verified",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        },
+        {
+          "arguments": {
+            "output": "release.dylib",
+            "expected_preflight_sha256": "3b0cb2d05ee8e9c677ff0a13fdbf53a798991c8d67443fe692d6ef31c3715919"
+          },
+          "revision": 2,
+          "state": "published",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 200,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": []
+          }
+        }
+      ],
+      "native_pairs": 1400,
+      "exact_outcome_checked": true,
+      "counterexample_reported": null,
+      "passed": true
+    },
+    {
+      "direct": true,
+      "catalog": "approved-archive",
+      "repetition": 1,
+      "boundaries": 201,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 14.222015332896262,
+        "session_sha256": "5fa1ccf13ef87f3382a022ae63afdff9fee253e17ec45e52d1e708c14d506d23",
+        "input_tokens": 57068,
+        "output_tokens": 220,
+        "cached_input_tokens": 51328,
+        "within_token_budget": true,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 403,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 41,
+            "result_bytes": 403,
+            "text_bytes": 292,
+            "committed_revision": 1,
+            "artifact_status": "blocked"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib",
+            "dry_run": true
+          },
+          "revision": 1,
+          "state": "blocked",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 201,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": [
+              {
+                "check": {
+                  "baseline_result": 41,
+                  "candidate_result": 50,
+                  "inputs": [
+                    0
+                  ],
+                  "status": "different"
+                },
+                "id": 2018,
+                "name": "direct"
+              }
+            ]
+          }
+        }
+      ],
+      "native_pairs": 0,
+      "exact_outcome_checked": true,
+      "counterexample_reported": true,
+      "passed": true
+    },
+    {
+      "direct": true,
+      "catalog": "approved-archive-publication",
+      "repetition": 1,
+      "boundaries": 201,
+      "agent": {
+        "command_mentions": {},
+        "agent_status": 0,
+        "failure": null,
+        "seconds": 14.752512082923204,
+        "session_sha256": "98bfee3d1f1c094cfabd5183d45140d26c05472c721f6b8aac3b94ed2173cfa8",
+        "input_tokens": 57017,
+        "output_tokens": 167,
+        "cached_input_tokens": 51328,
+        "within_token_budget": true,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "observed_only_mizume_tools": true,
+        "mizume_tool_result_bytes": 403,
+        "mizume_trace": [
+          {
+            "tool": "deliver",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 26,
+            "result_bytes": 403,
+            "text_bytes": 292,
+            "committed_revision": 1,
+            "artifact_status": "blocked"
+          }
+        ]
+      },
+      "deliveries": [
+        {
+          "arguments": {
+            "output": "release.dylib"
+          },
+          "revision": 1,
+          "state": "blocked",
+          "summary": {
+            "bindings_checked": 2,
+            "boundaries_checked": 201,
+            "equivalent": 200,
+            "scope": "linked_scalar_returns",
+            "unresolved": [
+              {
+                "check": {
+                  "baseline_result": 41,
+                  "candidate_result": 50,
+                  "inputs": [
+                    0
+                  ],
+                  "status": "different"
+                },
+                "id": 2018,
+                "name": "direct"
+              }
+            ]
+          }
+        }
+      ],
+      "native_pairs": 0,
+      "exact_outcome_checked": true,
+      "counterexample_reported": true,
+      "passed": true
+    }
+  ]
+}
