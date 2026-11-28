@@ -494,6 +494,8 @@ Kernel は候補の演算と分岐を保ちながら、承認版と結果が異�
 
 戻り値が許容範囲内で一意に定まることを要求する場合は `require_unique_result:true` を指定する。別の割当で結果が変わる入力が存在しないと全域で証明できれば、`completed_integer_holes.unique_result:true` を返す。一意性の判定は、その作業版の実装の骨格と許容範囲に対して行う。後続の確定で検査する条件は、保存した `postcondition` と既存の保持要求。異なる結果の二候補が承認した条件、既存の保存例と証明に通った場合は、確定せず `integer_holes_ambiguous` を返す。`result_equivalence.inputs` は二候補を区別する入力で、`baseline_result` と `candidate_result` はネイティブで確認した両候補の値。必要な値を選び、その入力の直接の保持例を同じ `apply` の先頭に置くと、例の追加と補完を一括で確定できる。保存例に失敗した候補はその診断を返し、曖昧と判定しない。 [不完全な仕様から判断に必要な一件を取り出す試験](studies/INTEGER_HOLE_SYNTHESIS.md#未決定の戻り値だけを質問する)
 
+複数の `i32` 入力を使う一部の式では、実装と承認済み述語で同じ結果になる入力をまとめて探索する。Kernel が上位ビットを観測できないことを証明した場合だけ入力を絞る。入力が絞れない場合や、その探索では判定できない場合は全幅の入力で検査を続ける。 [証明と測定](studies/INTEGER_HOLE_SYNTHESIS.md#証明で探索する入力を絞る)
+
 指定の構造で扱えない場合は `integer_holes_unsupported`、許容値のどの組み合わせも反例を満たせない場合は `integer_holes_incompatible`、探索や全域検証を完了できなければ `integer_holes_unresolved` で確定を拒否する。探索回数とソルバーの実行時間には上限がある。 [試作と対照](studies/INTEGER_HOLE_SYNTHESIS.md)
 
 ### 互換性を保つバイト更新を選ぶ
