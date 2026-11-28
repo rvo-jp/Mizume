@@ -1,0 +1,274 @@
+{
+  "host": "Darwin arm64",
+  "repetitions": 8,
+  "binaries": [
+    "c123980a42bcd246a67f823c8bf6e7be47c1c6c05ca1b7f70a6647ba38d3f273",
+    "a265775581329d97bec9c45fa91213cf5110b34920a29577691bd6e5ff144fe9"
+  ],
+  "cases": [
+    {
+      "condition": "same",
+      "functions": 20002,
+      "nodes": 60012,
+      "snapshot_bytes": 4060392,
+      "measurements": [
+        [
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 326510042,
+            "user_seconds": 0.223344,
+            "system_seconds": 0.071368,
+            "max_rss_bytes": 46448640
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 298489709,
+            "user_seconds": 0.2251,
+            "system_seconds": 0.06532,
+            "max_rss_bytes": 46350336
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 324106584,
+            "user_seconds": 0.233985,
+            "system_seconds": 0.072837,
+            "max_rss_bytes": 46366720
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 279091625,
+            "user_seconds": 0.21222,
+            "system_seconds": 0.060529,
+            "max_rss_bytes": 46383104
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 281538750,
+            "user_seconds": 0.21451099999999998,
+            "system_seconds": 0.060240999999999996,
+            "max_rss_bytes": 46399488
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 279333084,
+            "user_seconds": 0.213475,
+            "system_seconds": 0.05971,
+            "max_rss_bytes": 46317568
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 279154042,
+            "user_seconds": 0.21281699999999998,
+            "system_seconds": 0.059989999999999995,
+            "max_rss_bytes": 46399488
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 280215459,
+            "user_seconds": 0.21337799999999998,
+            "system_seconds": 0.060292,
+            "max_rss_bytes": 46284800
+          }
+        ],
+        [
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 202164500,
+            "user_seconds": 0.139482,
+            "system_seconds": 0.041901,
+            "max_rss_bytes": 45744128
+          },
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 189713708,
+            "user_seconds": 0.142822,
+            "system_seconds": 0.039855,
+            "max_rss_bytes": 45744128
+          },
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 198830083,
+            "user_seconds": 0.146942,
+            "system_seconds": 0.044524999999999995,
+            "max_rss_bytes": 45793280
+          },
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 180307209,
+            "user_seconds": 0.13707,
+            "system_seconds": 0.03811,
+            "max_rss_bytes": 45711360
+          },
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 175051500,
+            "user_seconds": 0.13522699999999999,
+            "system_seconds": 0.035039,
+            "max_rss_bytes": 45678592
+          },
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 172844708,
+            "user_seconds": 0.134077,
+            "system_seconds": 0.034057,
+            "max_rss_bytes": 45760512
+          },
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 170785500,
+            "user_seconds": 0.132149,
+            "system_seconds": 0.034338,
+            "max_rss_bytes": 45727744
+          },
+          {
+            "git_blob_reads": 1,
+            "wall_ns": 172915375,
+            "user_seconds": 0.133818,
+            "system_seconds": 0.034774,
+            "max_rss_bytes": 45678592
+          }
+        ]
+      ],
+      "median_ns": [
+        280877104.5,
+        177679354.5
+      ],
+      "max_rss_median_bytes": [
+        46374912.0,
+        45735936.0
+      ]
+    },
+    {
+      "condition": "different",
+      "functions": 20002,
+      "nodes": 60012,
+      "snapshot_bytes": 4060392,
+      "measurements": [
+        [
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 292744084,
+            "user_seconds": 0.22150999999999998,
+            "system_seconds": 0.06349099999999999,
+            "max_rss_bytes": 46366720
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 277529334,
+            "user_seconds": 0.211217,
+            "system_seconds": 0.059689,
+            "max_rss_bytes": 46448640
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 280206708,
+            "user_seconds": 0.21326599999999998,
+            "system_seconds": 0.060521,
+            "max_rss_bytes": 46415872
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 287054834,
+            "user_seconds": 0.215379,
+            "system_seconds": 0.064043,
+            "max_rss_bytes": 46366720
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 276677834,
+            "user_seconds": 0.210332,
+            "system_seconds": 0.060002999999999994,
+            "max_rss_bytes": 46399488
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 275129000,
+            "user_seconds": 0.210537,
+            "system_seconds": 0.058586,
+            "max_rss_bytes": 46317568
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 275020084,
+            "user_seconds": 0.20995799999999998,
+            "system_seconds": 0.058908999999999996,
+            "max_rss_bytes": 46268416
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 276879333,
+            "user_seconds": 0.210966,
+            "system_seconds": 0.059723,
+            "max_rss_bytes": 46465024
+          }
+        ],
+        [
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 280443083,
+            "user_seconds": 0.212411,
+            "system_seconds": 0.061683999999999996,
+            "max_rss_bytes": 46284800
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 275771958,
+            "user_seconds": 0.21087399999999998,
+            "system_seconds": 0.058900999999999995,
+            "max_rss_bytes": 46317568
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 277428417,
+            "user_seconds": 0.211138,
+            "system_seconds": 0.06012,
+            "max_rss_bytes": 46284800
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 326950916,
+            "user_seconds": 0.235206,
+            "system_seconds": 0.079833,
+            "max_rss_bytes": 46284800
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 276040583,
+            "user_seconds": 0.210805,
+            "system_seconds": 0.059253999999999994,
+            "max_rss_bytes": 46333952
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 277318375,
+            "user_seconds": 0.21171299999999998,
+            "system_seconds": 0.059789999999999996,
+            "max_rss_bytes": 46268416
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 288229458,
+            "user_seconds": 0.21141,
+            "system_seconds": 0.061555,
+            "max_rss_bytes": 46366720
+          },
+          {
+            "git_blob_reads": 2,
+            "wall_ns": 276241875,
+            "user_seconds": 0.21082399999999998,
+            "system_seconds": 0.059448999999999995,
+            "max_rss_bytes": 46333952
+          }
+        ]
+      ],
+      "median_ns": [
+        277204333.5,
+        277373396.0
+      ],
+      "max_rss_median_bytes": [
+        46383104.0,
+        46301184.0
+      ]
+    }
+  ]
+}
