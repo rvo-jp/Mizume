@@ -2,6 +2,7 @@
 use super::verification::confirm_public_header;
 use crate::{
     check::{input_values_compatible, return_value_compatible, validate},
+    digest::is_sha256,
     kernel::{Outcome, failure, insert_node},
     library,
     model::{CSignatureRef, Graph, Id, Input, Literal, Node, ReturnValue, Type},
@@ -291,11 +292,11 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
     }
     let proposal: Proposal = read_manifest(&directory.join(name))?;
     if proposal.format != FORMAT
-        || !valid_digest(&proposal.library_sha256)
+        || !is_sha256(&proposal.library_sha256)
         || proposal
             .runtime_bundle_sha256
             .as_deref()
-            .is_some_and(|bundle| !valid_digest(bundle))
+            .is_some_and(|bundle| !is_sha256(bundle))
     {
         return Err(invalid(
             "the observation file needs a supported format and a library SHA-256",
@@ -507,13 +508,6 @@ fn read_manifest<T: DeserializeOwned>(path: &Path) -> Outcome<T> {
 
 fn digest(graph: &Graph) -> Outcome<String> {
     fingerprint(graph).map_err(|error| invalid(error.to_string()))
-}
-
-fn valid_digest(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn invalid(message: impl Into<String>) -> crate::kernel::Failure {

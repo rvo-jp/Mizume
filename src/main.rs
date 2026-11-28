@@ -4,6 +4,7 @@ mod agent;
 mod call_policy;
 mod check;
 mod diagnostic;
+mod digest;
 mod effects;
 mod entry;
 mod history;

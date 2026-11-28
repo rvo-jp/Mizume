@@ -83,6 +83,16 @@ def measure(baseline, binary):
         "archive_unknown_target": (False, insert("native_archive", name="fixture", targets={"unknown": digest})),
         "archive_empty_targets": (False, insert("native_archive", name="fixture", targets={})),
         "archive_bad_digest": (False, insert("native_archive", name="fixture", sha256="x" * 64)),
+        "archive_digest_with_newline": (False, insert("native_archive", name="fixture", sha256=digest + "\n")),
+        "archive_target_digest_with_newline": (False, insert(
+            "native_archive", name="fixture", targets={arch: digest + "\n"}
+        )),
+        "archive_reference": (True, insert(
+            "c_import", symbol="entry", signature={"params": [], "returns": "i32"}, archive=digest
+        )),
+        "archive_reference_with_newline": (False, insert(
+            "c_import", symbol="entry", signature={"params": [], "returns": "i32"}, archive=digest + "\n"
+        )),
         "eight_mib_read_limit": (True, read_limit(max_bytes=8 * 1024 * 1024)),
         "default_read_limit": (True, read_limit(max_bytes=max_read)),
         "default_read_limit_overflow": (False, read_limit(max_bytes=max_read + 1)),
@@ -103,6 +113,18 @@ def measure(baseline, binary):
         if actual != expected:
             raise ValueError(f"{name}: expected validity {expected}, got {actual}")
         record[name] = {"before_valid": old.is_valid(instance), "after_valid": actual}
+    release = Draft202012Validator(after["deliver"])
+    for value, valid in ((digest, True), (digest + "\n", False), ("A" * 64, False),
+                         ("a" * 63, False), ("a" * 65, False)):
+        submitted = {
+            "apply_base": (new, dict(revision=0, edits=[], snapshot_sha256=value)),
+            "deliver_approval": (release, dict(publish_preflight_sha256=value)),
+            "deliver_replay": (release, dict(revision=0, edits=[], output="published",
+                                             expected_preflight_sha256=value)),
+        }
+        for name, (validator, instance) in submitted.items():
+            if validator.is_valid(instance) != valid:
+                raise ValueError(f"{name}: unexpected SHA-256 validity {value!r}")
     return {
         "validator": f"jsonschema {version('jsonschema')} (Draft 2020-12)",
         "tools_per_profile": len(after),
@@ -110,6 +132,7 @@ def measure(baseline, binary):
         "accepted_existing_example_edits": dict(examples),
         "accepted_existing_example_edits_total": sum(examples.values()),
         "boundary_cases": record,
+        "fingerprint_cases": 5 * 3,
     }
 
 

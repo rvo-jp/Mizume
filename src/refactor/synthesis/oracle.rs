@@ -1,6 +1,7 @@
 //! Resolve a candidate choice against the public boundary of an approved library.
 use super::{computed_example, diagnose};
 use crate::{
+    digest::is_sha256,
     kernel::{Outcome, failure, insert_node},
     library,
     model::{Graph, Id, Literal, Node, Type},
@@ -15,7 +16,7 @@ use std::path::Path;
 pub(crate) struct Oracle {
     file: String,
     header: String,
-    #[schemars(regex(pattern = "^[0-9a-f]{64}$"))]
+    #[schemars(regex(pattern = crate::digest::SHA256_PATTERN), length(min = crate::digest::HEX_LEN, max = crate::digest::HEX_LEN))]
     sha256: String,
     export: Id,
 }
@@ -54,11 +55,7 @@ impl Oracle {
             .file_name()
             .and_then(|name| name.to_str())
             != Some(self.file.as_str())
-            || self.sha256.len() != 64
-            || self
-                .sha256
-                .bytes()
-                .any(|byte| !matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            || !is_sha256(&self.sha256)
         {
             return Err(invalid());
         }

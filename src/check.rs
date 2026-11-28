@@ -6,6 +6,7 @@ pub(crate) mod parameter_flow;
 
 use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
+use crate::digest::is_sha256;
 use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
@@ -94,11 +95,7 @@ fn c_argument_layout_matches(
 }
 
 fn check_archive_digest(sha: &str, id: Id, analysis: &mut Analysis) {
-    if sha.len() != 64
-        || !sha
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
+    if !is_sha256(sha) {
         analysis.error(
             "invalid_archive_digest",
             id,

@@ -8,6 +8,7 @@ pub(crate) use partitions::Mismatch as PartitionMismatch;
 use super::{file_digest, process};
 use crate::{
     diagnostic::{Diagnostic, Execution},
+    digest::is_sha256,
     history,
     kernel::{Outcome, failure},
     library,
@@ -165,10 +166,10 @@ impl Approval {
 
     pub(crate) fn valid(&self) -> bool {
         self.executable.is_absolute()
-            && valid_digest(&self.sha256)
-            && self.case_generators().all(|generator| {
-                generator.executable.is_absolute() && valid_digest(&generator.sha256)
-            })
+            && is_sha256(&self.sha256)
+            && self
+                .case_generators()
+                .all(|generator| generator.executable.is_absolute() && is_sha256(&generator.sha256))
     }
 
     pub(crate) fn valid_events(&self) -> bool {
@@ -720,13 +721,6 @@ impl CaseGenerator {
         }
         Ok(bytes)
     }
-}
-
-fn valid_digest(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn resource_identity(node: &Node) -> Option<(&str, &str, &str, Option<&ArchivePin>)> {

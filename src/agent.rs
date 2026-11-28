@@ -11,6 +11,7 @@ use crate::{
     call_policy::CallPolicy,
     check::MAX_DEPTH,
     diagnostic::{DraftReceipt, summarize_native_failures},
+    digest::is_sha256,
     effects::EffectIndex,
     identity::{AllocationMode, Tag},
     kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
@@ -526,7 +527,7 @@ pub fn call(
                 args.apply_release_policy(&policy.fields)?;
             }
             if let Some(digest) = &args.expected_preflight_sha256
-                && (args.dry_run || release_policy.is_none() || !valid_sha256(digest))
+                && (args.dry_run || release_policy.is_none() || !is_sha256(digest))
             {
                 return Err(failure(
                     "invalid_arguments",
@@ -761,18 +762,11 @@ pub fn call(
     Some(result)
 }
 
-fn valid_sha256(digest: &str) -> bool {
-    digest.len() == 64
-        && digest
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
 fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Outcome<()> {
     let Some(expected) = expected else {
         return Ok(());
     };
-    if !valid_sha256(expected) {
+    if !is_sha256(expected) {
         return Err(failure(
             "invalid_arguments",
             None,

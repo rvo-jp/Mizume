@@ -1,6 +1,7 @@
 //! Baseline observations carried by an explicitly approved Git snapshot.
 use crate::{
     diagnostic::Execution,
+    digest::{is_sha256, read_sha256},
     effects::EffectIndex,
     history,
     kernel::{Outcome, failure},
@@ -14,7 +15,6 @@ use std::{
     collections::BTreeSet,
     env,
     fs::File,
-    io,
     path::Path,
     process::{Command, Stdio},
 };
@@ -208,13 +208,6 @@ impl Evidence {
     }
 }
 
-fn is_sha256(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-}
-
 pub(super) fn eligible_c(graph: &Graph, id: Id) -> bool {
     let Some(Node::Requirement {
         retained: true,
@@ -264,11 +257,10 @@ fn graph_digest(graph: &Graph) -> Outcome<String> {
 }
 
 fn compiler() -> Outcome<Compiler> {
-    let mut executable = env::current_exe()
+    let executable = env::current_exe()
         .and_then(File::open)
         .map_err(|_| invalid("could not identify this Mizume executable"))?;
-    let mut digest = Sha256::new();
-    io::copy(&mut executable, &mut digest)
+    let executable_sha256 = read_sha256(executable)
         .map_err(|_| invalid("could not fingerprint this Mizume executable"))?;
     let clang = Command::new("clang")
         .arg("--version")
@@ -280,7 +272,7 @@ fn compiler() -> Outcome<Compiler> {
     }
     Ok(Compiler {
         target: format!("{}-{}", env::consts::OS, env::consts::ARCH),
-        executable_sha256: format!("{:x}", digest.finalize()),
+        executable_sha256,
         clang_version_sha256: format!("{:x}", Sha256::digest(clang.stdout)),
     })
 }

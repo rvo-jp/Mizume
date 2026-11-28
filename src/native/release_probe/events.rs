@@ -2,6 +2,7 @@
 use crate::{
     check::forwarding::transparent_target,
     diagnostic::Diagnostic,
+    digest::is_sha256,
     history,
     kernel::{Outcome, failure},
     library,
@@ -13,7 +14,7 @@ use std::{
     path::Path,
 };
 
-use super::{MAX_GENERATED_JSON_BYTES, read_report, valid_digest, valid_metric_name};
+use super::{MAX_GENERATED_JSON_BYTES, read_report, valid_metric_name};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -249,7 +250,7 @@ impl Baseline {
             && self
                 .generated_revision_sha256
                 .as_deref()
-                .is_none_or(valid_digest)
+                .is_none_or(is_sha256)
             && (self.generated_revision_sha256.is_none() || self.revise_generated_states.is_empty())
             && self.revise_generated_states.iter().all(|(name, groups)| {
                 valid_metric_name(name)
@@ -296,11 +297,11 @@ impl Configuration {
                     && changes
                         .add_generated_cases_sha256
                         .as_deref()
-                        .is_none_or(valid_digest)
+                        .is_none_or(is_sha256)
                     && changes
                         .replace_generated_cases_sha256
                         .as_deref()
-                        .is_none_or(valid_digest)
+                        .is_none_or(is_sha256)
                     && !(changes.add_generated_cases_sha256.is_some()
                         && changes.replace_generated_cases_sha256.is_some())
                     && changes.add_states.iter().chain(&changes.revise_states).all(
@@ -523,10 +524,7 @@ fn valid_views(views: &BTreeMap<String, View>) -> bool {
 impl Contract {
     pub(super) fn valid(&self) -> bool {
         (!self.cases.0.is_empty() || self.generated_cases_sha256.is_some())
-            && self
-                .generated_cases_sha256
-                .as_deref()
-                .is_none_or(valid_digest)
+            && self.generated_cases_sha256.as_deref().is_none_or(is_sha256)
             && !self.views.is_empty()
             && self.baseline.as_ref().is_none_or(Baseline::valid)
             && self.cases.valid()

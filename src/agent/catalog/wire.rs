@@ -1,5 +1,6 @@
 //! Agent schemas are projections of the input types that Serde accepts.
 use crate::{
+    digest::{HEX_LEN, SHA256_PATTERN},
     model::{CAbiType, ReadLimitScope},
     protocol::Request,
 };
@@ -115,8 +116,20 @@ fn variant<'a>(schema: &'a mut Value, tag: &str, name: &str) -> &'a mut Value {
         .expect("known wire variant")
 }
 
+pub(super) fn sha256() -> Value {
+    let mut value = json!({"type":"string"});
+    constrain_sha256(&mut value);
+    value
+}
+
+fn constrain_sha256(property: &mut Value) {
+    property["pattern"] = json!(SHA256_PATTERN);
+    property["minLength"] = json!(HEX_LEN);
+    property["maxLength"] = json!(HEX_LEN);
+}
+
 fn require_archive_pin(archive: &mut Value) {
-    archive["properties"]["sha256"]["pattern"] = json!("^[0-9a-f]{64}$");
+    constrain_sha256(&mut archive["properties"]["sha256"]);
     let targets = &mut archive["properties"]["targets"];
     targets["type"] = json!("object"); // The custom deserializer rejects an explicit null.
     targets["minProperties"] = json!(1);
@@ -125,7 +138,7 @@ fn require_archive_pin(archive: &mut Value) {
         .expect("target names")
         .values_mut()
     {
-        digest["pattern"] = json!("^[0-9a-f]{64}$");
+        constrain_sha256(digest);
     }
     archive["oneOf"] = json!([
         {"required":["sha256"],"properties":{"sha256":{"type":"string"}}},

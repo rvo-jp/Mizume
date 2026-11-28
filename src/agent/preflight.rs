@@ -1,8 +1,7 @@
 //! Hold one verified native artifact and its draft for approval in the same MCP connection.
-use super::{
-    Publication, ReleaseArtifact, add_preflight_receipt, require_output_available, valid_sha256,
-};
+use super::{Publication, ReleaseArtifact, add_preflight_receipt, require_output_available};
 use crate::{
+    digest::is_sha256,
     kernel::{Failure, Kernel, Outcome, VerifiedRelease, failure},
     model::Graph,
     review::release_policy::{self, Preflight},
@@ -80,7 +79,7 @@ impl RetainedPreflight {
         expected: &str,
     ) -> Outcome<Value> {
         let slot = slot.ok_or_else(preflight_requires_session)?;
-        if !valid_sha256(expected) {
+        if !is_sha256(expected) {
             return Err(failure(
                 "invalid_arguments",
                 None,

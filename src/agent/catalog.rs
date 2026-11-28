@@ -40,11 +40,13 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                                         "properties":{"op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained"]}}}}}}}}});
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
-    let sha256_pattern = "^[0-9a-f]{64}$";
-    let snapshot_sha256 = json!({
-        "type":"string","pattern":sha256_pattern,
-        "description":"Optional base fingerprint from overview with include_snapshot_sha256:true. Use with the revision when resuming across sessions."
-    });
+    let mut snapshot_sha256 = wire::sha256();
+    snapshot_sha256["description"] = json!(
+        "Optional base fingerprint from overview with include_snapshot_sha256:true. Use with the revision when resuming across sessions."
+    );
+    let mut publish_preflight = wire::sha256();
+    publish_preflight["description"] =
+        json!("Send this field alone to publish the retained preflight from this connection.");
     let literal = wire::reference("Literal");
     let output = json!({"type":"string","pattern":OUTPUT_NAME_PATTERN});
     let diagnostics = json!({"enum":["full","summary"],"description":"Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."});
@@ -124,9 +126,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "max_fold_buffer_bytes":{"type":"integer","minimum":1,"maximum":BYTE_LIMIT},
                 "fold_lookup_budget_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX},
                 "fold_parallel_lanes":{"type":"integer","minimum":1,"maximum":native::fold_parallel::MAX_LANES},
-                "expected_preflight_sha256":{"type":"string","pattern":sha256_pattern},
+                "expected_preflight_sha256":wire::sha256(),
                 "retain_preflight":{"type":"boolean","description":"With dry_run, keep one verified candidate and artifact in this MCP connection, including the winner of a host-approved selection."},
-                "publish_preflight_sha256":{"type":"string","pattern":sha256_pattern,"description":"Send this field alone to publish the retained preflight from this connection."},
+                "publish_preflight_sha256":publish_preflight,
                 "preflight_allocation_nonce":{"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
                 "selection":release_selection_schema,
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,

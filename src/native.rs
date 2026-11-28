@@ -25,13 +25,13 @@ use self::{host::Host, process::execute_native};
 use crate::{
     check::{Buildable, CheckedGraph, PendingDelegation},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution, PendingCondition},
+    digest::read_sha256,
     effects::PendingFileEffects,
     kernel::{Outcome, failure},
     model::{BYTE_LIMIT, FileContents, Graph, Id, Input, Node},
     store::parent,
 };
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     ffi::OsStr,
@@ -867,10 +867,7 @@ fn staged_library_digest(library: &StagedLibrary) -> Outcome<String> {
 }
 
 fn file_digest(path: &Path) -> Outcome<String> {
-    let mut artifact = fs::File::open(path).map_err(output_failure)?;
-    let mut digest = Sha256::new();
-    io::copy(&mut artifact, &mut digest).map_err(output_failure)?;
-    Ok(format!("{:x}", digest.finalize()))
+    read_sha256(fs::File::open(path).map_err(output_failure)?).map_err(output_failure)
 }
 
 pub(crate) fn verified_artifact(

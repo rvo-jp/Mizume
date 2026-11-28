@@ -1,5 +1,8 @@
 //! Reuse exact SMT obligations from a proof run approved by the host.
-use crate::kernel::{Outcome, failure};
+use crate::{
+    digest::read_sha256,
+    kernel::{Outcome, failure},
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -194,9 +197,7 @@ fn regular_file(path: &Path) -> Outcome<File> {
 }
 
 fn file_digest(path: &Path) -> Outcome<String> {
-    let mut hash = Sha256::new();
-    io::copy(&mut regular_file(path)?, &mut hash).map_err(io_error)?;
-    Ok(format!("{:x}", hash.finalize()))
+    read_sha256(regular_file(path)?).map_err(io_error)
 }
 
 fn digest(bytes: &[u8]) -> String {

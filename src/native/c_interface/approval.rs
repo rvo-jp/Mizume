@@ -1,6 +1,7 @@
 //! Compare the final release imports to headers selected by the release host.
 use super::{Host, confirm_archive_imports};
 use crate::{
+    digest::is_sha256,
     history,
     kernel::{Outcome, failure},
     library,
@@ -51,11 +52,7 @@ pub(crate) fn valid(approvals: &[Approval], shared_library: bool) -> bool {
             let mut exports = BTreeSet::new();
             approval.archive != Id(0)
                 && archives.insert((approval.archive, approval.sha256.as_str()))
-                && approval.sha256.len() == 64
-                && approval
-                    .sha256
-                    .bytes()
-                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                && is_sha256(&approval.sha256)
                 && history::valid_oid(&approval.commit)
                 && Path::new(&approval.header).extension() == Some(OsStr::new("h"))
                 && (1..=64).contains(&approval.files.len())

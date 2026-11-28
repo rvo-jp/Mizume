@@ -1,6 +1,7 @@
 //! Stage an external shared library and the explicitly pinned files it loads by relative path.
 use super::{Host, StagedBinary, StagedLibrary, file_digest, output_failure};
 use crate::{
+    digest::is_sha256,
     kernel::{Outcome, failure},
     model::deserialize_unique_keys,
     store::parent,
@@ -148,7 +149,7 @@ fn read(path: &Path) -> Outcome<Bundle> {
         || !bundle
             .files
             .iter()
-            .all(|(name, digest)| relative(name) && valid_digest(digest))
+            .all(|(name, digest)| relative(name) && is_sha256(digest))
     {
         return Err(invalid(
             "use format 1 with a library entry, 1 to 256 relative files and lowercase SHA-256",
@@ -160,13 +161,6 @@ fn read(path: &Path) -> Outcome<Bundle> {
 fn relative(name: &str) -> bool {
     name.split('/')
         .all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', '\0']))
-}
-
-fn valid_digest(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
 fn invalid(message: impl Into<String>) -> crate::kernel::Failure {

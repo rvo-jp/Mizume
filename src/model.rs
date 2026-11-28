@@ -359,8 +359,13 @@ impl<'a> ArchiveSource<'a> {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ArchivePin {
-    Digest(#[schemars(regex(pattern = "^[0-9a-f]{64}$"))] String),
-    Shared { dependency: Id },
+    Digest(
+        #[schemars(regex(pattern = crate::digest::SHA256_PATTERN), length(min = crate::digest::HEX_LEN, max = crate::digest::HEX_LEN))]
+         String,
+    ),
+    Shared {
+        dependency: Id,
+    },
 }
 
 #[derive(Clone, Copy)]
