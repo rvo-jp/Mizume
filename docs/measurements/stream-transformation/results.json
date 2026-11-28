@@ -1,0 +1,111 @@
+{
+  "output_bounds": {
+    "squeeze_early": {
+      "total": 67108864,
+      "chunk": 32768
+    },
+    "squeeze_late": {
+      "total": 67108864,
+      "chunk": 32769
+    },
+    "squeeze_underscore": {
+      "total": 67108864,
+      "chunk": 32769
+    },
+    "squeeze_fault": {
+      "total": 67108864,
+      "chunk": 32769
+    },
+    "newline": {
+      "total": 67108864,
+      "chunk": 32769
+    },
+    "drop_cr": {
+      "total": 67108864,
+      "chunk": 32768
+    },
+    "squeeze_carriage": {
+      "total": 67108864,
+      "chunk": 32769
+    },
+    "normal_then_squeeze": {
+      "total": 67108864,
+      "chunk": 32769
+    },
+    "drop_then_squeeze": {
+      "total": 67108864,
+      "chunk": 32769
+    }
+  },
+  "squeeze": {
+    "status": "equivalent",
+    "reachable_pairs": 2,
+    "checked_steps": 512
+  },
+  "line_endings": {
+    "status": "different",
+    "input": [
+      13
+    ]
+  },
+  "exhaustive_short_inputs": 781,
+  "underscore": {
+    "except_underscore": {
+      "status": "equivalent",
+      "reachable_pairs": 2,
+      "checked_steps": 510
+    },
+    "intentional_change": {
+      "status": "different",
+      "input": [
+        95
+      ]
+    },
+    "outside_policy": {
+      "status": "different",
+      "input": [
+        91
+      ]
+    }
+  },
+  "pipeline": {
+    "removable_normalization": {
+      "status": "equivalent",
+      "reachable_pairs": 4,
+      "checked_steps": 1024
+    },
+    "changed_consumer": {
+      "status": "different",
+      "input": [
+        13
+      ]
+    },
+    "interior_example": [
+      48,
+      13,
+      48
+    ],
+    "omit_after_underscore": {
+      "status": "equivalent",
+      "reachable_pairs": 4,
+      "checked_steps": 1024
+    },
+    "omit_after_preserving_carriage_return": {
+      "status": "different",
+      "input": [
+        13,
+        10
+      ]
+    }
+  },
+  "native_fixtures": 36,
+  "git_fixtures": 9,
+  "gnu_tr_fixtures": 9,
+  "failure_and_alias_checks": 6,
+  "large_input_bytes": 33554432,
+  "large_artifacts": 4,
+  "source_control_transitions": {
+    "cpp": 3598,
+    "rust": 3598
+  }
+}

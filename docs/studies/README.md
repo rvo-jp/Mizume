@@ -5,6 +5,7 @@
 ## 実装の導出と発行
 
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
+- [状態を持つファイル変換の合成](STREAM_TRANSFORMATION.md)
 - [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
 - [保存例からのアフィン式の構築](AFFINE_SYNTHESIS.md)
 - [承認済みの振る舞いから複数の整数を決める](INTEGER_HOLE_SYNTHESIS.md)
