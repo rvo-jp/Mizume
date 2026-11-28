@@ -1467,15 +1467,21 @@ impl Kernel {
         dry_run: bool,
     ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
         let commit = if dry_run || release.commit.receipt.revision == self.committed.revision {
-            if !self.store.is_current(&self.committed) {
-                return Err(saved_snapshot_changed());
-            }
+            self.require_current_snapshot()?;
             self.rollback()?;
             release.commit.receipt
         } else {
             self.save_commit(release.commit)?
         };
         Ok((commit, release.probe))
+    }
+
+    pub(crate) fn require_current_snapshot(&self) -> Outcome<()> {
+        if self.store.is_current(&self.committed) {
+            Ok(())
+        } else {
+            Err(saved_snapshot_changed())
+        }
     }
 
     fn prepare_commit(
