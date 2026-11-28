@@ -1,5 +1,8 @@
 //! Exhaust the small set of interacting scalar restorations if no single one passes.
-use super::{Repair, Selection, inconclusive_trial, scalar_restoration, verify_candidate};
+use super::{
+    CheckCandidate, Repair, Selection, inconclusive_trial, keep_proven_solutions,
+    scalar_restoration, verify_candidate,
+};
 use crate::{
     check::validate,
     diagnostic::Diagnostic,
@@ -14,6 +17,7 @@ pub(super) fn select(
     reference: &Graph,
     candidates: &BTreeSet<Id>,
     single_trials: usize,
+    check_candidate: Option<&mut CheckCandidate<'_>>,
 ) -> Outcome<Option<(Repair, Vec<Id>)>> {
     if !(2..=4).contains(&candidates.len())
         || single_trials != candidates.len()
@@ -45,6 +49,11 @@ pub(super) fn select(
                 trial.nodes.insert(id, original.nodes[&id].clone());
             }
         }
+    }
+    if solutions.len() > 1
+        && let Some(check) = check_candidate
+    {
+        keep_proven_solutions(trial, original, reference, &mut solutions, check)?;
     }
     match solutions.len() {
         0 => Ok(None),

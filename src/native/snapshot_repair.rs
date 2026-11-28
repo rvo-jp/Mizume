@@ -17,6 +17,8 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 const MAX_TRIALS: usize = 8;
 
+type CheckCandidate<'a> = dyn FnMut(&Graph) -> Outcome<bool> + 'a;
+
 #[derive(Serialize)]
 pub(crate) struct Repair {
     reference_revision: u32,
@@ -521,7 +523,7 @@ pub(crate) fn propose(
     };
     let roots = affected_roots(graph, reference, current)?;
     verify(reference)?.passed_requirements()?;
-    select_restoration(graph, reference, current, roots)
+    select_restoration(graph, reference, current, roots, None)
 }
 
 /// The base and draft share a revision because the current transaction has not
@@ -530,6 +532,7 @@ pub(crate) fn propose_from_base(
     draft: &Graph,
     base: &Graph,
     current: &Verification<'_>,
+    check_candidate: Option<&mut CheckCandidate<'_>>,
 ) -> Outcome<(Repair, Vec<Id>)> {
     if !current.exited_normally() {
         return Err(failure(
@@ -554,7 +557,7 @@ pub(crate) fn propose_from_base(
     }
     let roots = affected_roots(draft, base, current)?;
     verify(base)?.passed_requirements()?;
-    select_restoration(draft, base, current, roots)
+    select_restoration(draft, base, current, roots, check_candidate)
 }
 
 fn check_reference(graph: &Graph, reference: &Graph) -> Outcome<()> {
@@ -578,7 +581,7 @@ pub(super) fn propose_against_passing(
     current: &Verification<'_>,
 ) -> Outcome<(Repair, Vec<Id>)> {
     let roots = affected_roots(graph, reference, current)?;
-    select_restoration(graph, reference, current, roots)
+    select_restoration(graph, reference, current, roots, None)
 }
 
 type AffectedRoots = BTreeMap<(Id, Option<Substitution>), bool>;
@@ -618,6 +621,7 @@ fn select_restoration(
     reference: &Graph,
     current: &Verification<'_>,
     roots: AffectedRoots,
+    mut check_candidate: Option<&mut CheckCandidate<'_>>,
 ) -> Outcome<(Repair, Vec<Id>)> {
     let eligible: BTreeSet<_> = graph
         .nodes
@@ -671,15 +675,20 @@ fn select_restoration(
             native_trials += 1;
             let report = verify(&trial)?;
             if let Ok(passed) = report.passed_requirements() {
-                solutions.push((id, passed));
+                solutions.push(([id], passed));
             } else if !report.exited_normally() {
                 return Err(inconclusive_trial(id));
             }
         }
         trial.nodes.insert(id, graph.nodes[&id].clone());
     }
+    if solutions.len() > 1
+        && let Some(check) = check_candidate.take()
+    {
+        keep_proven_solutions(&mut trial, graph, reference, &mut solutions, check)?;
+    }
     if solutions.len() > 1 {
-        let ids: Vec<_> = solutions.iter().map(|&(id, _)| id).collect();
+        let ids: Vec<_> = solutions.iter().map(|&([id], _)| id).collect();
         return Err(ambiguous(
             &mut trial,
             reference,
@@ -688,10 +697,16 @@ fn select_restoration(
             "restoring this node passes the saved checks",
         ));
     }
-    let Some((id, passed)) = solutions.pop() else {
+    let Some(([id], passed)) = solutions.pop() else {
         if coverage.is_none()
-            && let Some(result) =
-                pairs::select(&mut trial, graph, reference, &candidates, native_trials)?
+            && let Some(result) = pairs::select(
+                &mut trial,
+                graph,
+                reference,
+                &candidates,
+                native_trials,
+                check_candidate,
+            )?
         {
             return Ok(result);
         }
@@ -717,6 +732,35 @@ fn select_restoration(
         },
         passed,
     ))
+}
+
+fn keep_proven_solutions<const N: usize>(
+    trial: &mut Graph,
+    original: &Graph,
+    reference: &Graph,
+    solutions: &mut Vec<([Id; N], Vec<Id>)>,
+    check: &mut CheckCandidate<'_>,
+) -> Outcome<()> {
+    for (nodes, passed) in std::mem::take(solutions) {
+        for id in nodes {
+            trial.nodes.insert(id, reference.nodes[&id].clone());
+        }
+        let accepted = check(trial)?;
+        for id in nodes {
+            trial.nodes.insert(id, original.nodes[&id].clone());
+        }
+        if accepted {
+            solutions.push((nodes, passed));
+        }
+    }
+    if solutions.is_empty() {
+        return Err(failure(
+            "no_proven_snapshot_repair",
+            None,
+            "all restorations that pass saved examples violate a required proof",
+        ));
+    }
+    Ok(())
 }
 
 fn eligible_restoration(old: &Node, current: &Node) -> bool {

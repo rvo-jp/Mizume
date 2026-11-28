@@ -287,14 +287,31 @@ impl Kernel {
     ) -> Outcome<CheckedExamples> {
         let draft = self.draft()?;
         let mut report = self.verify_graph(draft, checks.reuse, retargeted)?;
-        let mut passed = report.passed_requirements_with_proofs(proofs::has_checks(draft));
+        let has_proofs = proofs::has_checks(draft);
+        let mut passed = report.passed_requirements_with_proofs(has_proofs);
         let mut repaired = None;
         let mut snapshot_repair = None;
         if let Err(diagnostics) = &mut passed
             && checks.repair_from_base
         {
-            let (repair, _) = snapshot_repair::propose_from_base(draft, &self.committed, &report)
-                .map_err(|details| {
+            let mut check = |candidate: &Graph| match self
+                .verify_edit_proofs(candidate, checks.reuse)
+            {
+                Ok(_) => Ok(true),
+                Err(diagnostics) if diagnostics.iter().all(Diagnostic::failed_candidate_check) => {
+                    Ok(false)
+                }
+                Err(diagnostics) => Err(diagnostics),
+            };
+            let check_candidate =
+                has_proofs.then_some(&mut check as &mut dyn FnMut(&Graph) -> Outcome<bool>);
+            let (repair, _) = snapshot_repair::propose_from_base(
+                draft,
+                &self.committed,
+                &report,
+                check_candidate,
+            )
+            .map_err(|details| {
                 let mut combined = std::mem::take(diagnostics);
                 combined.extend(details);
                 combined
@@ -348,7 +365,10 @@ impl Kernel {
     }
 
     pub(crate) fn verify_draft_proofs(&self, reuse: bool) -> Outcome<proofs::Verified> {
-        let draft = self.draft()?;
+        self.verify_edit_proofs(self.draft()?, reuse)
+    }
+
+    fn verify_edit_proofs(&self, draft: &Graph, reuse: bool) -> Outcome<proofs::Verified> {
         if !proofs::has_checks(draft) {
             return Ok(proofs::Verified::default());
         }

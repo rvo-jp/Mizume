@@ -6,6 +6,7 @@ from shutil import which
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from benchmarks.support import GraphEdits, call, exchange, regression_binary
 
@@ -772,6 +773,60 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(state[str(returning)]["value"], 7)
         self.assertEqual(state[str(argument)]["value"], 3)
         self.assertEqual(state[str(resumed["inserted"][0]["id"])]["statement"], note["statement"])
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_approved_proof_resolves_ambiguous_native_edit_repairs(self):
+        for shift in (False, True):
+            with self.subTest(additional_regression=shift):
+                project = self.graph.with_name(f"repair-{shift}.spg.json")
+                edits = GraphEdits()
+                scale = edits.integer(0)
+                offset = edits.integer(0)
+                argument, = edits.parameters(["value"])
+                shifted = edits.binary("add", offset, edits.read(argument))
+                result = edits.binary("multiply", scale, shifted)
+                changes = [self.replace(node, "i32", value=1) for node in (scale, offset)]
+                expected_restoration = {"node": scale}
+                if shift:
+                    summand = edits.integer(0)
+                    result = edits.binary("add", result, summand)
+                    changes.append(self.replace(summand, "i32", value=2))
+                    expected_restoration = {"nodes": [scale, summand]}
+                entry = edits.function("compute", [argument], result)
+                edits.node("module", name="api", functions=[entry], exports=[entry])
+                example = edits.node("requirement", retained=True, statement="Keep the result at zero",
+                                     targets=[entry], inputs=[0], expected_result=0)
+                edits.commit(self.binary, project)
+                self.git("add", "--", project.relative_to(self.repo).as_posix())
+                self.git("commit", "--quiet", "-m", "Approve every result")
+                approved = self.git("rev-parse", "HEAD")
+                proof = dict(kind="requirement", retained=True, targets=[entry],
+                             statement="Keep the result on every input", preserve_result_from=approved)
+                response, body = call(self.binary, project, "apply", dict(
+                    revision=1, verify=True, edits=[dict(op="insert", node=proof)]))
+                self.assertFalse(response["isError"], body)
+                [requirement] = body["verified_result_equivalence"]
+
+                saved = project.read_bytes()
+                request = dict(revision=2, verify=True, repair_from_base=True, edits=changes)
+                with patch.dict(os.environ, MIZUME_Z3=str((self.repo / "missing-z3").resolve())):
+                    response, body = call(self.binary, project, "apply", request)
+                self.assertTrue(response["isError"], body)
+                self.assertIn("result_equivalence_unresolved", [d["code"] for d in body["diagnostics"]])
+                self.assertEqual(project.read_bytes(), saved)
+
+                response, body = call(self.binary, project, "apply", request)
+                self.assertFalse(response["isError"], body)
+                for key, value in expected_restoration.items():
+                    self.assertEqual(body["snapshot_repair"][key], value)
+                self.assertEqual(body["verified_requirements"], [example])
+                self.assertEqual(body["verified_result_equivalence"], [requirement])
+                state = json.loads(project.read_bytes())
+                self.assertEqual(state["revision"], 3)
+                self.assertEqual(state["nodes"][str(scale)]["value"], 0)
+                self.assertEqual(state["nodes"][str(offset)]["value"], 1)
+                if shift:
+                    self.assertEqual(state["nodes"][str(summand)]["value"], 0)
 
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
