@@ -7,6 +7,13 @@ import sys
 import time
 
 
+def solver_tracker(directory):
+    tracker = directory / "count-z3"
+    tracker.write_text('#!/bin/sh\nprintf "x\\n" >> "$MIZUME_SOLVER_LOG"\nexec "$MIZUME_SOLVER_BINARY" "$@"\n')
+    tracker.chmod(0o700)
+    return tracker
+
+
 def measured(command, *, cwd=None, timeout=30, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
     # Called from the main thread of a benchmark CLI. wait4 returns usage for this exact child.
     if sys.platform not in ("darwin", "linux"):

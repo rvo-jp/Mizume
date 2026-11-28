@@ -18,6 +18,7 @@ from benchmarks.compatibility.png_paeth_selection import (
 )
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.native.native_format import library_name
+from benchmarks.native.native_process import solver_tracker
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.recovery.history_recovery_trials import git
@@ -306,9 +307,7 @@ def traced_recovery(binary, graph, revision, tracker, solver, budget):
 
 
 def profile_recovery(binary, before, root, solver):
-    tracker = root / "count-z3"
-    tracker.write_text('#!/bin/sh\nprintf "x\\n" >> "$MIZUME_SOLVER_LOG"\nexec "$MIZUME_SOLVER_BINARY" "$@"\n')
-    tracker.chmod(0o700)
+    tracker = solver_tracker(root)
     oracle, version = reference(root)
     profile = []
     for clients in (4, 32, 200):

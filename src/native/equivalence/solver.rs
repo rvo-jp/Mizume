@@ -65,18 +65,6 @@ pub(super) fn solve(
     if reused {
         return Ok(None);
     }
-    let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
-    match run(&executable, directory.path(), &query, budget)?.trim() {
-        "unsat" => {
-            if let Some(key) = record {
-                proof_receipt::discharged(key);
-            }
-            return Ok(None);
-        }
-        "unknown" | "timeout" => return Err("solver_unknown"),
-        "sat" => {}
-        _ => return Err("unexpected_solver_answer"),
-    }
     let args = arguments(signature);
     let requested = args
         .iter()
@@ -87,20 +75,61 @@ pub(super) fn solve(
         .map(|(symbol, _)| symbol)
         .collect::<Vec<_>>()
         .join(" ");
-    if requested.is_empty() {
-        return Ok(Some(
+    let model_line = if requested.is_empty() {
+        None
+    } else {
+        let line = query.lines().count() + 1;
+        query.push_str(&format!("(get-value ({requested}))\n"));
+        Some(line)
+    };
+    let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
+    let (exit, output) = run(&executable, directory.path(), &query, budget)?;
+    match answer_status(exit, &output, model_line)? {
+        "unsat" => {
+            if let Some(key) = record {
+                proof_receipt::discharged(key);
+            }
+            Ok(None)
+        }
+        "unknown" | "timeout" => Err("solver_unknown"),
+        "sat" if model_line.is_none() => Ok(Some(
             decode(&mut "".split_ascii_whitespace(), &args, signature, outputs)
                 .expect("an empty model only has empty records"),
-        ));
+        )),
+        "sat" => parse(&output, &args, signature, outputs)
+            .map(Some)
+            .ok_or("unexpected_solver_model"),
+        _ => unreachable!("validated solver status"),
     }
-    query.push_str(&format!("(get-value ({requested}))\n"));
-    let output = run(&executable, directory.path(), &query, budget)?;
-    if matches!(output.lines().next(), Some("unknown" | "timeout")) {
-        return Err("solver_unknown");
+}
+
+fn answer_status(exit: i32, output: &str, model_line: Option<usize>) -> Result<&str, &'static str> {
+    let output = output.trim();
+    let mut lines = output.lines();
+    let status = lines.next().unwrap_or_default();
+    if exit == 0 {
+        return match status {
+            "sat" if model_line.is_some() || output == status => Ok(status),
+            "unsat" | "unknown" | "timeout" if output == status => Ok(status),
+            _ => Err("unexpected_solver_answer"),
+        };
     }
-    parse(&output, &args, signature, outputs)
-        .map(Some)
-        .ok_or("unexpected_solver_model")
+    // Z3 reports a command error for get-value after unsat or unknown.
+    // Accept only that error at the line appended to this query.
+    if exit == 1
+        && matches!(status, "unsat" | "unknown" | "timeout")
+        && let (Some(expected), Some(message)) = (model_line, lines.next())
+        && lines.next().is_none()
+        && let Some(location) = message
+            .strip_prefix("(error \"line ")
+            .and_then(|message| message.strip_suffix(": model is not available\")"))
+        && let Some((line, column)) = location.split_once(" column ")
+        && line.parse::<usize>().ok() == Some(expected)
+        && column.parse::<usize>().is_ok_and(|column| column > 0)
+    {
+        return Ok(status);
+    }
+    Err("solver_execution_failed")
 }
 
 fn solver() -> Result<PathBuf, &'static str> {
@@ -116,7 +145,7 @@ fn run(
     work: &Path,
     query: &str,
     budget: Budget,
-) -> Result<String, &'static str> {
+) -> Result<(i32, String), &'static str> {
     // Optional fold plans affect the published bytes. Prefer a fixed amount
     // of solver work so scheduling stalls do not choose a different plan
     // while the shared process deadline still permits both proofs to finish.
@@ -145,11 +174,13 @@ fn run(
             "solver_execution_failed"
         }
     })?;
-    match result {
-        Execution::Exited { code: 0 } => {}
+    let code = match result {
+        Execution::Exited {
+            code: code @ (0 | 1),
+        } => code,
         Execution::TimedOut => return Err("solver_timeout"),
         _ => return Err("solver_execution_failed"),
-    }
+    };
     let mut answer = String::new();
     File::open(output)
         .and_then(|file| file.take(MAX_REPLY).read_to_string(&mut answer))
@@ -157,7 +188,7 @@ fn run(
     if answer.len() as u64 >= MAX_REPLY {
         return Err("solver_answer_limit");
     }
-    Ok(answer)
+    Ok((code, answer))
 }
 
 fn parse(
@@ -248,6 +279,36 @@ fn entry(tokens: &mut std::str::SplitAsciiWhitespace<'_>, name: &str, ty: Type) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absent_models_only_allow_the_expected_command_error() {
+        let missing = "(error \"line 32 column 24: model is not available\")";
+        assert_eq!(
+            answer_status(1, &format!("unsat\n{missing}\n"), Some(32)),
+            Ok("unsat")
+        );
+        assert_eq!(
+            answer_status(1, &format!("unknown\n{missing}\n"), Some(32)),
+            Ok("unknown")
+        );
+        assert_eq!(answer_status(0, "unsat\n", None), Ok("unsat"));
+        for (exit, answer, line) in [
+            (1, format!("unsat\n{missing}\n"), Some(31)),
+            (1, format!("unsat\n{missing}\n"), None),
+            (0, format!("unsat\n{missing}\n"), Some(32)),
+            (2, format!("unsat\n{missing}\n"), Some(32)),
+            (1, format!("sat\n{missing}\n"), Some(32)),
+            (1, format!("unsat\n{missing}\nerror\n"), Some(32)),
+            (
+                1,
+                "unsat\n(error \"line 32 column 24: unknown constant\")".into(),
+                Some(32),
+            ),
+            (0, "sat\nunexpected\n".into(), None),
+        ] {
+            assert!(answer_status(exit, &answer, line).is_err());
+        }
+    }
 
     #[test]
     fn counterexample_has_exact_types_and_outputs() {

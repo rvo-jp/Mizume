@@ -1,0 +1,84 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "libpng": "1.6.49",
+  "solver": "Z3 version 4.15.4 - 64 bit",
+  "mizume_sha256": "53378737b4db76dc33870b7363a58a49f078ef16b50e6e456a9c494bf650287b",
+  "png_checks": 4096,
+  "exhaustive_inputs": 16777216,
+  "trials": [
+    {
+      "seconds": 7.453993417089805,
+      "assignments": [
+        {
+          "hole": 147,
+          "value": 1
+        },
+        {
+          "hole": 163,
+          "value": 0
+        },
+        {
+          "hole": 174,
+          "value": 1
+        }
+      ],
+      "counterexamples": 2,
+      "native_artifact_sha256": "2c73c37ce1272f88232fb2cb551c66405e6819722b3be6c2ba2f33b0d55cac73",
+      "proved": true,
+      "later_regression_rejected": true
+    }
+  ],
+  "seconds_median": 7.453993417089805,
+  "incompatible_preserved": true,
+  "source_controls": [
+    "cpp",
+    "rust"
+  ],
+  "comparison": {
+    "binary_sha256": [
+      "ebc13e67c20fb31154b678a93a9489aef7c3be7317de2f3cc282b080d224532b",
+      "53378737b4db76dc33870b7363a58a49f078ef16b50e6e456a9c494bf650287b"
+    ],
+    "seconds": [
+      [
+        7.312006500083953,
+        7.277652250020765,
+        7.365104041993618,
+        7.304232917027548,
+        7.2912326250225306
+      ],
+      [
+        7.045145250041969,
+        7.0780899580568075,
+        7.170208416995592,
+        7.0618244159268215,
+        7.086306125042029
+      ]
+    ],
+    "median_seconds": [
+      7.304232917027548,
+      7.0780899580568075
+    ],
+    "solver_launches_for_apply_and_deliver": [
+      17,
+      12
+    ],
+    "assignments": [
+      {
+        "hole": 147,
+        "value": 1
+      },
+      {
+        "hole": 163,
+        "value": 0
+      },
+      {
+        "hole": 174,
+        "value": 1
+      }
+    ],
+    "counterexamples": 2,
+    "native_artifact_sha256": "2c73c37ce1272f88232fb2cb551c66405e6819722b3be6c2ba2f33b0d55cac73",
+    "proved": true
+  }
+}

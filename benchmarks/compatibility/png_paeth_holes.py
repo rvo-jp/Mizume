@@ -5,11 +5,13 @@ from itertools import product
 import json
 from pathlib import Path
 import platform
+from shutil import which
 from statistics import median
 from subprocess import check_output, run
 import os
 from tempfile import TemporaryDirectory
 from time import monotonic
+from unittest.mock import patch
 
 from benchmarks.compatibility.png_paeth_recovery_controls import CPP, RUST, full_domain
 from benchmarks.compatibility.png_paeth_selection import (
@@ -17,6 +19,7 @@ from benchmarks.compatibility.png_paeth_selection import (
 )
 from benchmarks.migration.api_migration import GraphEdits
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
+from benchmarks.native.native_process import solver_tracker
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.recovery.literal_repair_replay import call
@@ -115,23 +118,53 @@ def source_tests(root, exhaustive, expected):
     return outputs
 
 
+def compare_versions(root, binaries, solver, exhaustive, expected, repeats):
+    root.mkdir()
+    tracker = solver_tracker(root)
+    trials, launches = [[], []], []
+    expected_receipt = None
+    for index in range(repeats):
+        for arm in (index % 2, 1 - index % 2):
+            trial = attempt(binaries[arm], root / f"trial-{index}-{arm}", exhaustive, expected, exercise=False)
+            receipt = {key:value for key, value in trial.items() if key != "seconds"}
+            expected_receipt = expected_receipt or receipt
+            assert receipt == expected_receipt
+            trials[arm].append(trial["seconds"])
+    for arm, binary in enumerate(binaries):
+        log = root / f"solver-{arm}.log"
+        with patch.dict(os.environ, dict(MIZUME_Z3=str(tracker), MIZUME_SOLVER_BINARY=solver,
+                                        MIZUME_SOLVER_LOG=str(log))):
+            trial = attempt(binary, root / f"trace-{arm}", exhaustive, expected, exercise=False)
+        assert {key:value for key, value in trial.items() if key != "seconds"} == expected_receipt
+        launches.append(len(log.read_text().splitlines()))
+    return dict(binary_sha256=[sha256(binary.read_bytes()).hexdigest() for binary in binaries],
+                seconds=trials, median_seconds=[median(rows) for rows in trials],
+                solver_launches_for_apply_and_deliver=launches, **expected_receipt)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--before", type=Path, help="Compare synthesis time and solver launches with this binary.")
     parser.add_argument("--repetitions", type=int, default=5)
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("provide a positive number of repetitions")
     binary = args.binary.resolve()
-    solver = check_output([os.environ.get("MIZUME_Z3", "z3"), "-version"],
+    solver_path = os.environ.get("MIZUME_Z3") or which("z3")
+    if not solver_path:
+        parser.error("provide Z3 in PATH or MIZUME_Z3")
+    solver_path = str(Path(solver_path).resolve())
+    solver = check_output([solver_path, "-version"],
                           text=True, timeout=10).strip()
     with TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         decoder, version = reference(root)
         exhaustive = full_domain(root)
         expected = {inputs:decode_predictor(decoder,*inputs) for inputs in product(VALUES, repeat=3)}
+        runs = 1 if args.before else args.repetitions
         rows = [attempt(binary, root / f"trial-{index}", exhaustive, expected, exercise=index==0)
-                for index in range(args.repetitions)]
+                for index in range(runs)]
         bad = root / "impossible"
         bad.mkdir()
         graph = bad / "program.spg.json"
@@ -141,11 +174,15 @@ def main():
         assert response["isError"] and error["diagnostics"][0]["code"] == "integer_holes_incompatible", error
         assert graph.read_bytes() == snapshot
         controls = source_tests(root, exhaustive, expected)
+        if args.before:
+            comparison = compare_versions(root / "comparison", [args.before.resolve(), binary],
+                                          solver_path, exhaustive, expected, args.repetitions)
+    extra = {"comparison": comparison} if args.before else {}
     print(json.dumps(dict(host=platform.platform(), libpng=version, solver=solver,
                           mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
                           png_checks=len(expected), exhaustive_inputs=256**3,
                           trials=rows, seconds_median=median(row["seconds"] for row in rows),
-                          incompatible_preserved=True, source_controls=controls), indent=2))
+                          incompatible_preserved=True, source_controls=controls, **extra), indent=2))
 
 
 if __name__ == "__main__":
