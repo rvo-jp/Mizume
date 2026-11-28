@@ -24,7 +24,7 @@ use crate::{
     protocol::{Reply, Request, execute},
     refactor::{IdOrName, PublicMigration, resolve_module},
     review::{
-        Baseline, ExampleScope, Projection, Section as ReviewSection, proofs,
+        Baseline, ExampleScope, Projection, Section as ReviewSection,
         verification::{Verify, add_proof_reuse_counts, verify},
     },
 };
@@ -1317,21 +1317,13 @@ fn apply_checked(
                 response,
             );
         }
-        let observations = if verification.runs_saved_examples(checks.verify) {
-            let (verification, observations) =
-                kernel.verify_draft_examples(&checks, args.retargeted.as_ref())?;
-            merge_receipt(&mut response, &verification);
-            Some(observations)
-        } else {
-            None
-        };
-        let verified_proofs = if checks.verify || verification.is_specialized() {
-            kernel.verify_draft_proofs(checks.reuse && !verification.is_specialized())?
-        } else {
-            proofs::Verified::default()
-        };
-        check(kernel, &mut response)?;
-        let commit = kernel.commit_edit(&checks, verified_proofs, observations)?;
+        let (commit, verified_examples) =
+            kernel.finish_edit(&checks, verification, args.retargeted.as_ref(), |kernel| {
+                check(kernel, &mut response)
+            })?;
+        if let Some(verified_examples) = verified_examples {
+            merge_receipt(&mut response, &verified_examples);
+        }
         merge_receipt(&mut response, &commit);
         if checks.reuse {
             add_proof_reuse_counts(

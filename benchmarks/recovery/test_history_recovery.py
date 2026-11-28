@@ -744,13 +744,34 @@ class HistoryRecoveryTests(unittest.TestCase):
                inputs=[3],expected_result=7)
         e.commit(self.binary,self.graph)
         saved = self.graph.read_bytes()
-        reply, failure = call(self.binary,self.graph,"apply",dict(
-            revision=1,verify=True,repair_from_base=True,call_policy=dict(function=target,argument=0,value=3),
-            edits=[self.replace(returning,"i32",value=8),self.replace(argument,"i32",value=4)],
-        ))
-        self.assertTrue(reply["isError"],failure)
-        self.assertEqual(failure["diagnostics"][0]["code"],"call_policy_failed")
-        self.assertEqual(self.graph.read_bytes(),saved)
+        request = dict(
+            revision=1, verify=True, repair_from_base=True,
+            call_policy=dict(function=target, argument=0, value=3),
+            edits=[self.replace(returning, "i32", value=8), self.replace(argument, "i32", value=4)],
+        )
+        reply, failure = call(self.binary, self.graph, "apply", request)
+        self.assertTrue(reply["isError"], failure)
+        self.assertEqual(failure["diagnostics"][0]["code"], "call_policy_failed")
+        self.assertEqual(self.graph.read_bytes(), saved)
+
+        note = dict(kind="requirement", statement="Record the migration", targets=[caller])
+        resume = dict(revision=1, draft="resume", edits=[
+            self.replace(argument, "i32", value=3),
+            dict(op="insert", node=note),
+        ])
+        _, events, results = exchange(self.binary, self.graph, [
+            ("apply", dict(request, draft="keep")), ("apply", resume),
+        ])
+        self.assertEqual([event["result"]["isError"] for event in events], [True, False], results)
+        blocked, resumed = results
+        self.assertEqual(blocked["diagnostics"][0]["code"], "call_policy_failed")
+        self.assertEqual(blocked["diagnostics"][0]["draft"]["applied_edits"], 2)
+        self.assertEqual(resumed["revision"], 2)
+        self.assertEqual(resumed["snapshot_repair"]["node"], returning)
+        state = self.state()["nodes"]
+        self.assertEqual(state[str(returning)]["value"], 7)
+        self.assertEqual(state[str(argument)]["value"], 3)
+        self.assertEqual(state[str(resumed["inserted"][0]["id"])]["statement"], note["statement"])
 
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()

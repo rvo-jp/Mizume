@@ -3,7 +3,7 @@
 use super::{Apply, DraftMode, MAX_EDITS};
 use crate::{
     digest::{HEX_LEN, SHA256_PATTERN},
-    kernel::{Outcome, failure},
+    kernel::{BatchVerification, Outcome, failure},
     model::{Id, MAX_EXACT_JSON_INTEGER, Node},
     native::Artifact,
     protocol::Request,
@@ -238,27 +238,6 @@ impl EditBatch {
 
     fn can_plan_pipeline(self, verify: bool, edits: usize) -> bool {
         matches!(self, Self::Apply(DraftMode::Atomic)) && !verify && edits == PIPELINE_PLAN_EDITS
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum BatchVerification {
-    Ordinary,
-    VerifiedEdit,
-    RecheckExamples,
-}
-
-impl BatchVerification {
-    pub(super) fn is_specialized(self) -> bool {
-        !matches!(self, Self::Ordinary)
-    }
-
-    pub(super) fn runs_saved_examples(self, requested: bool) -> bool {
-        match self {
-            Self::Ordinary => requested,
-            Self::VerifiedEdit => false,
-            Self::RecheckExamples => true,
-        }
     }
 }
 

@@ -85,6 +85,33 @@ pub(crate) struct EditChecks {
     pub migration: Option<PublicMigration>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum BatchVerification {
+    Ordinary,
+    VerifiedEdit,
+    RecheckExamples,
+}
+
+impl BatchVerification {
+    pub(crate) fn is_specialized(self) -> bool {
+        !matches!(self, Self::Ordinary)
+    }
+
+    fn runs_saved_examples(self, requested: bool) -> bool {
+        match self {
+            Self::Ordinary => requested,
+            Self::VerifiedEdit => false,
+            Self::RecheckExamples => true,
+        }
+    }
+}
+
+struct CheckedExamples {
+    receipt: EditVerification,
+    observations: Observations,
+    repaired: Option<Graph>,
+}
+
 #[derive(Serialize)]
 pub(crate) struct EditVerification {
     verified_requirements: Vec<Id>,
@@ -253,33 +280,34 @@ impl Kernel {
         native::verify_in_session(graph, evidence, retargeted)
     }
 
-    pub(crate) fn verify_draft_examples(
-        &mut self,
+    fn check_edit_examples(
+        &self,
         checks: &EditChecks,
         retargeted: Option<&RetargetedCExamples>,
-    ) -> Outcome<(EditVerification, Observations)> {
-        let mut report = self.verify_graph(self.draft()?, checks.reuse, retargeted)?;
-        let mut passed = report.passed_requirements_with_proofs(proofs::has_checks(self.draft()?));
+    ) -> Outcome<CheckedExamples> {
+        let draft = self.draft()?;
+        let mut report = self.verify_graph(draft, checks.reuse, retargeted)?;
+        let mut passed = report.passed_requirements_with_proofs(proofs::has_checks(draft));
+        let mut repaired = None;
         let mut snapshot_repair = None;
         if let Err(diagnostics) = &mut passed
             && checks.repair_from_base
         {
-            let base = Arc::clone(&self.committed);
-            let (repair, _) = snapshot_repair::propose_from_base(self.draft()?, &base, &report)
+            let (repair, _) = snapshot_repair::propose_from_base(draft, &self.committed, &report)
                 .map_err(|details| {
-                    let mut combined = std::mem::take(diagnostics);
-                    combined.extend(details);
-                    combined
-                })?;
-            drop(report);
+                let mut combined = std::mem::take(diagnostics);
+                combined.extend(details);
+                combined
+            })?;
+            let trial = repaired.insert(draft.clone());
             for &id in repair.nodes() {
-                self.replace(id, base.nodes[&id].clone())?;
+                trial.nodes.insert(id, self.committed.nodes[&id].clone());
             }
-            report = self.verify_graph(self.draft()?, checks.reuse, retargeted)?;
+            report = self.verify_graph(trial, checks.reuse, retargeted)?;
             passed = report.passed_requirements();
             snapshot_repair = Some(repair);
         }
-        let verification = EditVerification {
+        let receipt = EditVerification {
             verified_requirements: passed?,
             snapshot_repair,
             verified_alias_examples_count: retargeted.map(|_| report.retargeted_check_count()),
@@ -287,7 +315,11 @@ impl Kernel {
             pending_delegations: std::mem::take(&mut report.pending_delegations),
             reuse: checks.reuse.then(|| report.reuse_counts()),
         };
-        Ok((verification, report.into_observations()))
+        Ok(CheckedExamples {
+            receipt,
+            observations: report.into_observations(),
+            repaired,
+        })
     }
 
     pub(crate) fn remember_verification(&mut self, observed: Observations) {
@@ -1336,18 +1368,48 @@ impl Kernel {
         self.save_commit(prepared)
     }
 
-    pub(crate) fn commit_edit(
+    pub(crate) fn finish_edit(
         &mut self,
         checks: &EditChecks,
-        proofs: proofs::Verified,
-        observations: Option<Observations>,
-    ) -> Outcome<Commit> {
-        let mut commit = self.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
-        commit.proofs = proofs;
-        if let Some(observations) = observations {
-            self.remember_verification(observations);
+        verification: BatchVerification,
+        retargeted: Option<&RetargetedCExamples>,
+        check: impl FnOnce(&Self) -> Outcome<()>,
+    ) -> Outcome<(Commit, Option<EditVerification>)> {
+        let mut examples = verification
+            .runs_saved_examples(checks.verify)
+            .then(|| self.check_edit_examples(checks, retargeted))
+            .transpose()?;
+        let previous =
+            if let Some(repaired) = examples.as_mut().and_then(|output| output.repaired.take()) {
+                Some(std::mem::replace(self.draft_mut()?, repaired))
+            } else {
+                None
+            };
+        let result = (|| {
+            let proofs = if checks.verify || verification.is_specialized() {
+                self.verify_draft_proofs(checks.reuse && !verification.is_specialized())?
+            } else {
+                proofs::Verified::default()
+            };
+            check(self)?;
+            let mut commit = self.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+            commit.proofs = proofs;
+            let receipt = examples.map(|output| {
+                self.remember_verification(output.observations);
+                output.receipt
+            });
+            Ok((commit, receipt))
+        })();
+        if result.is_err()
+            && let Some(previous) = previous
+        {
+            // Keep edits supplied by the caller. A refused repair is only a trial.
+            self.draft
+                .as_mut()
+                .expect("failed edit retains its draft")
+                .graph = previous;
         }
-        Ok(commit)
+        result
     }
 
     fn prepared_graph(&self, commit: &PreparedCommit, draft: &Graph) -> Arc<Graph> {
