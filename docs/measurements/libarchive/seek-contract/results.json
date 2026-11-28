@@ -1,0 +1,1112 @@
+{
+  "changed_fields": [
+    "struct archive.state"
+  ],
+  "versions": {
+    "3.8.7": {
+      "delta": null,
+      "native": {
+        "tar": {
+          "without_seek": {
+            "archive_read_data": {
+              "seek_status": null,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": null,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": null,
+              "operation_result": 196609,
+              "usable": true
+            }
+          },
+          "after_seek": {
+            "archive_read_data": {
+              "seek_status": -30,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": -30,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": -30,
+              "operation_result": 196609,
+              "usable": true
+            }
+          }
+        },
+        "zip": {
+          "without_seek": {
+            "archive_read_data": {
+              "seek_status": null,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": null,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": null,
+              "operation_result": 327680,
+              "usable": true
+            }
+          },
+          "after_seek": {
+            "archive_read_data": {
+              "seek_status": -30,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": -30,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": -30,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": -30,
+              "operation_result": 327680,
+              "usable": true
+            }
+          }
+        }
+      },
+      "rar": {
+        "successful_seek": {
+          "seek_status": 0,
+          "callback_calls": 2,
+          "operation_result": 20,
+          "usable": true
+        },
+        "transport_failure": {
+          "seek_status": -30,
+          "callback_calls": 1,
+          "operation_result": 20,
+          "usable": true
+        }
+      },
+      "paths": {
+        "direct": {
+          "archive_read_data": {
+            "struct archive.state": null
+          },
+          "archive_read_data_block": {
+            "struct archive.state": null
+          },
+          "archive_read_data_into_fd": {
+            "struct archive.state": [
+              "archive_read_data_into_fd",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header": {
+            "struct archive.state": null
+          },
+          "archive_read_data_skip": {
+            "struct archive.state": [
+              "archive_read_data_skip",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header2": {
+            "struct archive.state": null
+          },
+          "archive_format": {
+            "struct archive.state": null
+          }
+        },
+        "with_dispatch": {
+          "archive_read_data": {
+            "struct archive.state": [
+              "archive_read_data",
+              "archive_read_data_block",
+              "_archive_read_data_block",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_data_block": {
+            "struct archive.state": [
+              "archive_read_data_block",
+              "_archive_read_data_block",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_data_into_fd": {
+            "struct archive.state": [
+              "archive_read_data_into_fd",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header": {
+            "struct archive.state": [
+              "archive_read_next_header",
+              "_archive_read_next_header",
+              "_archive_read_next_header2"
+            ]
+          },
+          "archive_read_data_skip": {
+            "struct archive.state": [
+              "archive_read_data_skip",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header2": {
+            "struct archive.state": [
+              "archive_read_next_header2",
+              "_archive_read_next_header2"
+            ]
+          },
+          "archive_format": {
+            "struct archive.state": null
+          }
+        }
+      },
+      "obligations": {
+        "tar:archive_read_data": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "tar:archive_read_data_block": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "tar:archive_read_data_into_fd": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "tar:archive_read_data_skip": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "tar:archive_read_next_header": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "tar:archive_read_next_header2": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "zip:archive_read_data": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "zip:archive_read_data_block": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "zip:archive_read_data_into_fd": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "zip:archive_read_data_skip": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "zip:archive_read_next_header": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        },
+        "zip:archive_read_next_header2": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": true
+        }
+      }
+    },
+    "3.8.8": {
+      "delta": {
+        "added": [
+          [
+            "struct archive.state",
+            [
+              [
+                true,
+                [
+                  "BinaryOperator",
+                  "==",
+                  [
+                    "MemberExpr",
+                    "struct archive_format_descriptor.seek_data",
+                    [
+                      "MemberExpr",
+                      "struct archive_read.format",
+                      [
+                        "DeclRefExpr",
+                        "a"
+                      ]
+                    ]
+                  ],
+                  [
+                    "CStyleCastExpr",
+                    [
+                      "IntegerLiteral",
+                      "0"
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            [
+              "IntegerLiteral",
+              "32768"
+            ]
+          ],
+          [
+            "struct archive.state",
+            [
+              [
+                true,
+                [
+                  "BinaryOperator",
+                  "==",
+                  [
+                    "DeclRefExpr",
+                    "r"
+                  ],
+                  [
+                    "UnaryOperator",
+                    "-",
+                    [
+                      "IntegerLiteral",
+                      "30"
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            [
+              "IntegerLiteral",
+              "32768"
+            ]
+          ]
+        ],
+        "removed": []
+      },
+      "native": {
+        "tar": {
+          "without_seek": {
+            "archive_read_data": {
+              "seek_status": null,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": null,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": null,
+              "operation_result": 196609,
+              "usable": true
+            }
+          },
+          "after_seek": {
+            "archive_read_data": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_data_block": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_next_header": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_data_skip": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_next_header2": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_format": {
+              "seek_status": -30,
+              "operation_result": 196609,
+              "usable": true
+            }
+          }
+        },
+        "zip": {
+          "without_seek": {
+            "archive_read_data": {
+              "seek_status": null,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": null,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": null,
+              "operation_result": 327680,
+              "usable": true
+            }
+          },
+          "after_seek": {
+            "archive_read_data": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_data_block": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_next_header": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_data_skip": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_read_next_header2": {
+              "seek_status": -30,
+              "operation_result": -30,
+              "usable": false
+            },
+            "archive_format": {
+              "seek_status": -30,
+              "operation_result": 327680,
+              "usable": true
+            }
+          }
+        }
+      },
+      "rar": {
+        "successful_seek": {
+          "seek_status": 0,
+          "callback_calls": 2,
+          "operation_result": 20,
+          "usable": true
+        },
+        "transport_failure": {
+          "seek_status": -30,
+          "callback_calls": 1,
+          "operation_result": -30,
+          "usable": false
+        }
+      },
+      "paths": {
+        "direct": {
+          "archive_read_data": {
+            "struct archive.state": null
+          },
+          "archive_read_data_block": {
+            "struct archive.state": null
+          },
+          "archive_read_data_into_fd": {
+            "struct archive.state": [
+              "archive_read_data_into_fd",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header": {
+            "struct archive.state": null
+          },
+          "archive_read_data_skip": {
+            "struct archive.state": [
+              "archive_read_data_skip",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header2": {
+            "struct archive.state": null
+          },
+          "archive_format": {
+            "struct archive.state": null
+          }
+        },
+        "with_dispatch": {
+          "archive_read_data": {
+            "struct archive.state": [
+              "archive_read_data",
+              "archive_read_data_block",
+              "_archive_read_data_block",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_data_block": {
+            "struct archive.state": [
+              "archive_read_data_block",
+              "_archive_read_data_block",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_data_into_fd": {
+            "struct archive.state": [
+              "archive_read_data_into_fd",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header": {
+            "struct archive.state": [
+              "archive_read_next_header",
+              "_archive_read_next_header",
+              "_archive_read_next_header2"
+            ]
+          },
+          "archive_read_data_skip": {
+            "struct archive.state": [
+              "archive_read_data_skip",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header2": {
+            "struct archive.state": [
+              "archive_read_next_header2",
+              "_archive_read_next_header2"
+            ]
+          },
+          "archive_format": {
+            "struct archive.state": null
+          }
+        }
+      },
+      "obligations": {
+        "tar:archive_read_data": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "tar:archive_read_data_block": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "tar:archive_read_data_into_fd": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "tar:archive_read_data_skip": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "tar:archive_read_next_header": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "tar:archive_read_next_header2": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data_block": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data_into_fd": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data_skip": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "zip:archive_read_next_header": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        },
+        "zip:archive_read_next_header2": {
+          "seek_status": -30,
+          "ready": true,
+          "still_usable": false,
+          "preservation": false,
+          "strict_old_status": false
+        }
+      }
+    },
+    "3.8.9": {
+      "delta": {
+        "added": [],
+        "removed": [
+          [
+            "struct archive.state",
+            [
+              [
+                true,
+                [
+                  "BinaryOperator",
+                  "==",
+                  [
+                    "MemberExpr",
+                    "struct archive_format_descriptor.seek_data",
+                    [
+                      "MemberExpr",
+                      "struct archive_read.format",
+                      [
+                        "DeclRefExpr",
+                        "a"
+                      ]
+                    ]
+                  ],
+                  [
+                    "CStyleCastExpr",
+                    [
+                      "IntegerLiteral",
+                      "0"
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            [
+              "IntegerLiteral",
+              "32768"
+            ]
+          ]
+        ]
+      },
+      "native": {
+        "tar": {
+          "without_seek": {
+            "archive_read_data": {
+              "seek_status": null,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": null,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": null,
+              "operation_result": 196609,
+              "usable": true
+            }
+          },
+          "after_seek": {
+            "archive_read_data": {
+              "seek_status": -25,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": -25,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": -25,
+              "operation_result": 196609,
+              "usable": true
+            }
+          }
+        },
+        "zip": {
+          "without_seek": {
+            "archive_read_data": {
+              "seek_status": null,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": null,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": null,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": null,
+              "operation_result": 327680,
+              "usable": true
+            }
+          },
+          "after_seek": {
+            "archive_read_data": {
+              "seek_status": -25,
+              "operation_result": 8,
+              "usable": true
+            },
+            "archive_read_data_block": {
+              "seek_status": -25,
+              "operation_result": 1,
+              "usable": true
+            },
+            "archive_read_data_into_fd": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_data_skip": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_read_next_header2": {
+              "seek_status": -25,
+              "operation_result": 0,
+              "usable": true
+            },
+            "archive_format": {
+              "seek_status": -25,
+              "operation_result": 327680,
+              "usable": true
+            }
+          }
+        }
+      },
+      "rar": {
+        "successful_seek": {
+          "seek_status": 0,
+          "callback_calls": 2,
+          "operation_result": 20,
+          "usable": true
+        },
+        "transport_failure": {
+          "seek_status": -30,
+          "callback_calls": 1,
+          "operation_result": -30,
+          "usable": false
+        }
+      },
+      "paths": {
+        "direct": {
+          "archive_read_data": {
+            "struct archive.state": null
+          },
+          "archive_read_data_block": {
+            "struct archive.state": null
+          },
+          "archive_read_data_into_fd": {
+            "struct archive.state": [
+              "archive_read_data_into_fd",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header": {
+            "struct archive.state": null
+          },
+          "archive_read_data_skip": {
+            "struct archive.state": [
+              "archive_read_data_skip",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header2": {
+            "struct archive.state": null
+          },
+          "archive_format": {
+            "struct archive.state": null
+          }
+        },
+        "with_dispatch": {
+          "archive_read_data": {
+            "struct archive.state": [
+              "archive_read_data",
+              "archive_read_data_block",
+              "_archive_read_data_block",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_data_block": {
+            "struct archive.state": [
+              "archive_read_data_block",
+              "_archive_read_data_block",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_data_into_fd": {
+            "struct archive.state": [
+              "archive_read_data_into_fd",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header": {
+            "struct archive.state": [
+              "archive_read_next_header",
+              "_archive_read_next_header",
+              "_archive_read_next_header2"
+            ]
+          },
+          "archive_read_data_skip": {
+            "struct archive.state": [
+              "archive_read_data_skip",
+              "__archive_check_magic"
+            ]
+          },
+          "archive_read_next_header2": {
+            "struct archive.state": [
+              "archive_read_next_header2",
+              "_archive_read_next_header2"
+            ]
+          },
+          "archive_format": {
+            "struct archive.state": null
+          }
+        }
+      },
+      "obligations": {
+        "tar:archive_read_data": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "tar:archive_read_data_block": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "tar:archive_read_data_into_fd": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "tar:archive_read_data_skip": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "tar:archive_read_next_header": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "tar:archive_read_next_header2": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data_block": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data_into_fd": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "zip:archive_read_data_skip": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "zip:archive_read_next_header": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        },
+        "zip:archive_read_next_header2": {
+          "seek_status": -25,
+          "ready": true,
+          "still_usable": true,
+          "preservation": true,
+          "strict_old_status": false
+        }
+      }
+    }
+  }
+}

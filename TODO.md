@@ -25,7 +25,7 @@
 - [ ] TurboJPEG の上流・利用側の履歴から、実装候補や検査自体の更新が必要な製品要求を特定する。既存候補の一括選択は三方式で自動化できたため、契約や構造情報で候補の作成・維持を省ける場合に反復比較する。C アダプターと自動発行の準備費用を含める。 [TurboJPEG の実測](docs/studies/TURBOJPEG_MODE_STATE.md)
 
 - [ ] 外部の状態付き API で、単発の保持例から再利用時の操作順と作用の検査を生成できる範囲を調べる。
-  - 既存のテストとコードから操作順、観測対象、保持条件を得る費用を測る。単発試験で見えない故障を比較対象に含める。 [TurboJPEG の状態と試験順](docs/studies/TURBOJPEG_MODE_STATE.md)・[SQLite の保存行](docs/studies/C_HEADER_BINDINGS.md#同じデータ欠落を-microsoftdatasqlite-の配布版で追う)・[libarchive のシーク不具合](docs/studies/LIBARCHIVE_SEEK_STATE.md)
+  - 既存のテストとコードから操作順、観測対象、保持条件を得る費用を測る。単発試験で見えない故障を比較対象に含める。 libarchive では Clang も共有状態と関数表から後続操作を選べた。形式が未対応の場合と読み取り元が失敗した場合の扱いを分け、既存の観測から保持条件を適用する費用を測る。 [TurboJPEG の状態と試験順](docs/studies/TURBOJPEG_MODE_STATE.md)・[SQLite の保存行](docs/studies/C_HEADER_BINDINGS.md#同じデータ欠落を-microsoftdatasqlite-の配布版で追う)・[libarchive のシーク不具合](docs/studies/LIBARCHIVE_SEEK_STATE.md)
   - 公開入口と検査を別に管理する複数の実製品で、仕様・実装・検査の同期に残る判断、初回の承認準備、後続改訂の費用、検査漏れを測る。公開入口と観測を共通登録表から生成し、条件を自動保存できる CI も対照に含める。 [SQLx の結果ストリーム](docs/studies/SQLX_STREAM_TERMINATION.md)・[Parquet の発行条件](docs/studies/PARQUET_ORDER.md)
 
 - [ ] 既存の利用側テストを通した後にも、複数の公開境界をまたぐ条件の対応付けや、正当な互換性改訂の伝播が残る実事例を特定する。jq.py の再現では既存 CI で診断の改訂箇所を検出できた。検出だけのための追加機構より、既存の試験や登録表を使っても残る変更を測る。 [jq の比較](docs/studies/JQ_EXISTING_TESTS.md)・[検査条件の引き継ぎ](docs/PROTOCOL.md#発行時に既存の結果列とビューを維持する)・[SQLx の保存行](docs/studies/SQLX_STREAM_TERMINATION.md#入力と保存結果を一緒に引き継ぐ)

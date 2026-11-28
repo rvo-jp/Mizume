@@ -150,13 +150,13 @@ OBSERVERS = {
 }
 
 
-def observe(library, fixtures):
+def observe(library, fixtures, observers=OBSERVERS):
     observation = {}
     for format_name, contents in fixtures.items():
         traces = {}
         for probe in (False, True):
             results = {}
-            for name, observer in OBSERVERS.items():
+            for name, observer in observers.items():
                 with reader(library, format_name, contents) as archive:
                     seek = library.archive_seek_data(archive, 0, os.SEEK_CUR) if probe else None
                     status, usable = observer(library, archive)

@@ -22,6 +22,24 @@ libarchive 3.8.8 では、シークをサポートしない形式で `archive_se
 
 この試験では、同じハンドルで実行できる5つの観測を選び、シーク可否確認を各観測に一括して前置した。操作の選定と、その失敗後も読み取れるという規則には人の判断を使った。3.8.9 の上流テストも同種の回帰を ustar と RAR5 で検出する。従来の CI でも同じ合成と検出を行える。次に費用差を測るなら、既存のテストから使える操作・形式・保持条件をどれだけ取り出せるか、後続版で追加した入口の検査にどれだけ判断を要するかを測る。この時点の試験はネイティブライブラリの観測と既存テストの比較までで、Kernel による対象の導出や、エージェントによる保守費用は未計測。
 
+## 後続操作の選定と失敗理由の区別
+
+公式三版のビルド設定を Clang に渡し、`archive_seek_data` に増減したフィールド書き込みを AST から取得した。3.8.8 は、形式にシーク操作がないときと、シーク操作自体が `ARCHIVE_FATAL` を返したときの二箇所で `archive.state` を更新する。3.8.9 は、形式に操作がないときの更新だけを取り除く。 [3.8.8 の読み取り実装](https://github.com/libarchive/libarchive/blob/v3.8.8/libarchive/archive_read.c)・[3.8.9 の公開ヘッダー](https://github.com/libarchive/libarchive/blob/v3.8.9/libarchive/archive.h)
+
+以前の5観測に、呼び出し側が領域を用意する `archive_read_next_header2` と、形式を答える `archive_format` を追加した。変更フィールドを読む関数を直接呼び出しだけで辿ると、7観測中2観測が対象になった。読取りハンドルの生成時に登録する関数表の接続も辿ると、読み取りに関わる6観測すべてが対象になり、`archive_format` は対象外だった。追加したヘッダー読み取りも、回帰版ではシーク確認後に失敗し、修正版で回復した。観測操作と合法な開始状態は事前に用意した。選定はこの読取りハンドルとビルド構成に限る。 [各版の選定経路と実測](../measurements/libarchive/seek-contract/results.json)
+
+「この形式はシークできないが、確認後も読み取りを続けられる」という条件を、同じ候補版で確認操作を挟む場合と挟まない場合の差で調べた。候補版の通常の読み取りが基準版と一致することも独立して確認した。
+
+| libarchive | 確認後も読み取りが可能 | 確認のコードまで旧版と同じ | RAR の読取り元が失敗した後も読み取りが可能 |
+| --- | ---: | ---: | --- |
+| 3.8.7 | 12/12 | 12/12 | 可 |
+| 3.8.8 | 0/12 | 0/12 | 不可 |
+| 3.8.9 | 12/12 | 0/12 | 不可 |
+
+RAR は上流の正常な試験アーカイブを使った。利用側のシーク用コールバックを成功させる対照では、三版ともシーク結果が0で、その後の内容が一致した。コールバックが実際の失敗を表す `ARCHIVE_FATAL` を返した場合、3.8.9 は後続読み取りにも `ARCHIVE_FATAL` を返した。形式非対応と読み取り元の失敗を「負の結果」の一種類として扱うと、後者まで継続を要求してしまう。保持する方針には、失敗の理由と、後続操作に必要な状態を含める。 [コールバックの公開契約](https://github.com/libarchive/libarchive/blob/v3.8.9/libarchive/archive.h#L274-L279)・[正常な RAR 観測の上流試験](https://github.com/libarchive/libarchive/blob/v3.8.9/libarchive/test/test_read_format_rar.c)
+
+この選定は既存の C 実装と登録済み観測から実行できた。Mizume で検証すべき追加の効果は、読み取り元や形式の契約を一度記録し、公開入口の追加・改訂の後にも、正しい失敗理由と観測を対応させる費用が減るかどうか。外部依存の実際の状態遷移を、C の型だけから確定することはできない。
+
 ## 再現
 
 各公式リリースの `libarchive-<version>.tar.gz` を展開する。ソース配布物の SHA-256 は次のとおり。 [3.8.7](https://github.com/libarchive/libarchive/releases/tag/v3.8.7)・[3.8.8](https://github.com/libarchive/libarchive/releases/tag/v3.8.8)・[3.8.9](https://github.com/libarchive/libarchive/releases/tag/v3.8.9)
@@ -39,7 +57,8 @@ for version in 3.8.7 3.8.8 3.8.9; do
     tests=ON
     if [ "$version" = 3.8.7 ]; then tests=OFF; fi
     cmake -S "libarchive-$version" -B "build-$version" \
-        -DCMAKE_BUILD_TYPE=Release -DENABLE_TEST="$tests"
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+        -DENABLE_TEST="$tests"
     cmake --build "build-$version" --target archive
     if [ "$tests" = ON ]; then
         cmake --build "build-$version" --target libarchive_test
@@ -53,4 +72,10 @@ python3 /path/to/mizume/benchmarks/compatibility/libarchive_seek_history.py \
 
 ctest --test-dir build-3.8.8 -R '^libarchive_test_' --output-on-failure
 ctest --test-dir build-3.8.9 -R '^libarchive_test_' --output-on-failure
+```
+
+後続操作の選定は Mizume リポジトリから実行する。公開三版のソースとビルドを含むディレクトリを指定する。Clang で生成した `compile_commands.json` と `libarchive.dylib` を使う。
+
+```sh
+python3 -m benchmarks.compatibility.libarchive.seek_contract /path/to/build-parent
 ```
