@@ -40,6 +40,7 @@
 - [GEOS の曲線を使う側の契約](GEOS_OFFSET_CONTRACTS.md)
 - [SDL の受け取り値の有効期間を引き継ぐ](SDL_RESULT_LIFETIMES.md)
 - [libarchive のシークと読み取り状態](LIBARCHIVE_SEEK_STATE.md)
+- [libzip の保存条件を引き継ぐ](LIBZIP_ARCHIVE_COMMIT.md)
 - [simdutf の詳細 API](SIMDUTF_OBSERVATIONS.md)
 - [zlib の入出力長](ZLIB_COUNTS.md)
 - [Zstandard の資源管理](ZSTD_RESOURCES.md)

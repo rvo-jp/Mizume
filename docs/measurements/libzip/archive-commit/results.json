@@ -1,0 +1,173 @@
+{
+  "environment": {
+    "platform": "macOS 26.6.2 arm64",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "cmake": "cmake version 3.28.3",
+    "python": "3.13.5"
+  },
+  "observations": [
+    {
+      "version": "1.5.2",
+      "source_sha256": "be694a4abb2ffe5ec02074146757c8b56084dbcebf329123c84b205417435e15",
+      "cases": [
+        {
+          "case": "open-existing-zero",
+          "reported": "open-existing-zero accepted=1",
+          "file_exists": true,
+          "members": null
+        },
+        {
+          "case": "empty-default",
+          "reported": "empty-default exists=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "empty-keep unsupported",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "shrink-checked",
+          "reported": "shrink-checked status=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "shrink-unchecked unsupported",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.6.0",
+      "source_sha256": "70c4bb351dec256fb727053a161faa14c6fe244988b12943800aafc5ccbf5aff",
+      "cases": [
+        {
+          "case": "open-existing-zero",
+          "reported": "open-existing-zero accepted=0",
+          "file_exists": true,
+          "members": null
+        },
+        {
+          "case": "empty-default",
+          "reported": "empty-default exists=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "empty-keep unsupported",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "shrink-checked",
+          "reported": "shrink-checked status=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "shrink-unchecked unsupported",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.10.0",
+      "source_sha256": "52a60b46182587e083b71e2b82fcaaba64dd5eb01c5b1f1bc71069a3858e40fe",
+      "cases": [
+        {
+          "case": "open-existing-zero",
+          "reported": "open-existing-zero accepted=0",
+          "file_exists": true,
+          "members": null
+        },
+        {
+          "case": "empty-default",
+          "reported": "empty-default exists=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "empty-keep exists=1",
+          "file_exists": true,
+          "members": {}
+        },
+        {
+          "case": "shrink-checked",
+          "reported": "shrink-checked status=-1 length_mismatch=1",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "shrink-unchecked unsupported",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.10.1",
+      "source_sha256": "9669ae5dfe3ac5b3897536dc8466a874c8cf2c0e3b1fdd08d75b273884299363",
+      "cases": [
+        {
+          "case": "open-existing-zero",
+          "reported": "open-existing-zero accepted=0",
+          "file_exists": true,
+          "members": null
+        },
+        {
+          "case": "empty-default",
+          "reported": "empty-default exists=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "empty-keep exists=1",
+          "file_exists": true,
+          "members": {}
+        },
+        {
+          "case": "shrink-checked",
+          "reported": "shrink-checked status=-1 length_mismatch=1",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "shrink-unchecked status=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        }
+      ]
+    }
+  ]
+}
