@@ -107,3 +107,25 @@ cargo build --release --locked
 python3 -m benchmarks.native.borrowed_windows target/release/mizume "$MIZUME_LMDB_DIR"
 python3 -m benchmarks.native.borrowed_windows target/release/mizume "$MIZUME_LMDB_DIR" --sanitize --repetitions 1
 ```
+
+## 行 ID が使える場合に必要なバイトだけを読み直す
+
+SQLite に行 ID を使った部分読取りを加えた。順に読むカーソルは各行の ID・長さ・先頭バイトを保存する。全内容の一致が必要な場合も、長さや先頭が異なればそこで判定できる。残りは同じ読み取りトランザクションの `sqlite3_blob_read` で、最大4 KiBの作業領域に収まるように読み直す。元のバイト列を保持するためのコピーは作らない。行を進める操作の数と、キーによる部分読取りの回数とバイト数は別に数える。 [SQLite の部分読取り](https://www.sqlite.org/c3ref/blob_read.html)
+
+| 条件、64行・各1 MiB | コピーする SQLite | 別カーソルで読み直す SQLite | 行 ID で読み直す SQLite | 読取り専用 LMDB |
+| --- | ---: | ---: | ---: | ---: |
+| 隣接する全内容を比較 | 18.1 ms | 23.7 ms | 29.8 ms | 8.2 ms |
+| 8行に1回、3行前と比較 | 14.5 ms | 22.3 ms | 14.1 ms | 3.4 ms |
+| 間隔が異なる二種類の比較 | 16.9 ms | 32.5 ms | 24.6 ms | 6.7 ms |
+
+macOS arm64 で各5回の中央値。SQLite の行 ID を使う方式は、順次に読む操作64回と最大4 KiBの作業領域で、全条件の結果が一致した。隣接の比較では46件の値から計約46 MiB、8行に1回の比較では1件から計約1 MiBを追加で読み直した。216件の小さな入力で空・長さ違い・読み取り区間をまたぐ違いを調べ、バイト単位の独立計算と読み直し回数まで一致した。Sanitizer でも通り、作業領域を必要とする比較で予算を0にした場合と、指定の行数に届かない場合は結果を出さずに失敗した。 [全試行](../measurements/keyed-value-reread/results.json)・[サニタイザー](../measurements/keyed-value-reread/sanitized.json)
+
+順次読取りを一回に制限し、アプリケーションの作業領域を4 KiBに抑える場合、キーでの読取りを許せば SQLite でも全内容を比較できる。行の再取得に使うキーと厳密に同じ読み取り版を確保する必要がある。試作の計画器は、比較する各行が最大サイズの場合の追加読取り上限で判断する。作業領域も追加のキー読取りも使えない条件では、今回の候補では有効な参照を維持する LMDB が適合する。
+
+再現にはローカル研究ブランチ `research/keyed-value-reread` の `e83157a` と上記の LMDB を使う。
+
+```sh
+cargo build --release --locked
+python3 -m benchmarks.native.borrowed_windows_keyed target/release/mizume "$MIZUME_LMDB_DIR"
+python3 -m benchmarks.native.borrowed_windows_keyed target/release/mizume "$MIZUME_LMDB_DIR" --sanitize --repetitions 1
+```

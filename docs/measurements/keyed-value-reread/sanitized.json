@@ -1,0 +1,616 @@
+{
+  "host": "Darwin-arm64",
+  "binary_sha256": "cf3ccc125c63ccaeceab4ab9a4a7326c71a3d4a89726ee63489fe6bb42915ec7",
+  "lmdb_sha256": "79abaea8dbdc854206920bcbc14947daf0685a9d5f31db8fc9f6a783dc3e120f",
+  "row_count": 64,
+  "max_row_bytes": 1048576,
+  "repetitions": 1,
+  "sanitize": true,
+  "controls": {
+    "exact_comparisons": 216,
+    "copy_cap_zero_refused": true,
+    "short_input_refused": true,
+    "prefix_needs_no_reread": true
+  },
+  "results": {
+    "prefix": {
+      "expected": [
+        46,
+        6
+      ],
+      "metrics": {
+        "sqlite_buffer": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_keyed_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1,
+          "scratch_bytes": 0,
+          "blob_opens": 0,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "samples_ms": {
+        "sqlite_buffer": [
+          182.028917
+        ],
+        "sqlite_reread": [
+          79.594958
+        ],
+        "lmdb_readonly_borrow": [
+          59.12825
+        ],
+        "sqlite_keyed_reread": [
+          79.335083
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 182.028917,
+        "sqlite_reread": 79.594958,
+        "lmdb_readonly_borrow": 59.12825,
+        "sqlite_keyed_reread": 79.335083
+      },
+      "approved_plans": {
+        "sqlite_buffer": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "sqlite_only": {
+        "sqlite_buffer": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "no_keyed_reads": {
+        "sqlite_buffer": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "no_payload_buffer": {
+        "sqlite_buffer": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      }
+    },
+    "adjacent": {
+      "expected": [
+        38
+      ],
+      "metrics": {
+        "sqlite_buffer": {
+          "copied_bytes": 66060288,
+          "peak_copied_bytes": 1048576,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 127,
+          "ordered_cursors": 2
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_keyed_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1,
+          "scratch_bytes": 4096,
+          "blob_opens": 46,
+          "blob_requests": 11776,
+          "blob_bytes": 48234450
+        }
+      },
+      "samples_ms": {
+        "sqlite_buffer": [
+          107.210708
+        ],
+        "sqlite_reread": [
+          98.662459
+        ],
+        "lmdb_readonly_borrow": [
+          65.698375
+        ],
+        "sqlite_keyed_reread": [
+          99.284125
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 107.210708,
+        "sqlite_reread": 98.662459,
+        "lmdb_readonly_borrow": 65.698375,
+        "sqlite_keyed_reread": 99.284125
+      },
+      "approved_plans": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 16128,
+          "blob_bytes": 66060225
+        }
+      },
+      "sqlite_only": {
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 16128,
+          "blob_bytes": 66060225
+        }
+      },
+      "no_keyed_reads": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "no_payload_buffer": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      }
+    },
+    "spaced": {
+      "expected": [
+        46,
+        0
+      ],
+      "metrics": {
+        "sqlite_buffer": {
+          "copied_bytes": 7340032,
+          "peak_copied_bytes": 1048576,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 118,
+          "ordered_cursors": 2
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_keyed_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1,
+          "scratch_bytes": 4096,
+          "blob_opens": 1,
+          "blob_requests": 256,
+          "blob_bytes": 1048575
+        }
+      },
+      "samples_ms": {
+        "sqlite_buffer": [
+          80.726958
+        ],
+        "sqlite_reread": [
+          95.284834
+        ],
+        "lmdb_readonly_borrow": [
+          59.611292
+        ],
+        "sqlite_keyed_reread": [
+          80.122292
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 80.726958,
+        "sqlite_reread": 95.284834,
+        "lmdb_readonly_borrow": 59.611292,
+        "sqlite_keyed_reread": 80.122292
+      },
+      "approved_plans": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 1792,
+          "blob_bytes": 7340025
+        }
+      },
+      "sqlite_only": {
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 1792,
+          "blob_bytes": 7340025
+        }
+      },
+      "no_keyed_reads": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "no_payload_buffer": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      }
+    },
+    "overlapping": {
+      "expected": [
+        9,
+        8,
+        10
+      ],
+      "metrics": {
+        "sqlite_buffer": {
+          "copied_bytes": 41943040,
+          "peak_copied_bytes": 3145728,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 182,
+          "ordered_cursors": 3
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_keyed_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1,
+          "scratch_bytes": 4096,
+          "blob_opens": 29,
+          "blob_requests": 7424,
+          "blob_bytes": 30408675
+        }
+      },
+      "samples_ms": {
+        "sqlite_buffer": [
+          86.289625
+        ],
+        "sqlite_reread": [
+          161.743916
+        ],
+        "lmdb_readonly_borrow": [
+          75.963208
+        ],
+        "sqlite_keyed_reread": [
+          107.411541
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 86.289625,
+        "sqlite_reread": 161.743916,
+        "lmdb_readonly_borrow": 75.963208,
+        "sqlite_keyed_reread": 107.411541
+      },
+      "approved_plans": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 12800,
+          "blob_bytes": 52428750
+        }
+      },
+      "sqlite_only": {
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 12800,
+          "blob_bytes": 52428750
+        }
+      },
+      "no_keyed_reads": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "no_payload_buffer": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      }
+    },
+    "distant": {
+      "expected": [
+        15
+      ],
+      "metrics": {
+        "sqlite_buffer": {
+          "copied_bytes": 38797312,
+          "peak_copied_bytes": 28311552,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 101,
+          "ordered_cursors": 2
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1
+        },
+        "sqlite_keyed_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_steps": 64,
+          "ordered_cursors": 1,
+          "scratch_bytes": 4096,
+          "blob_opens": 22,
+          "blob_requests": 5632,
+          "blob_bytes": 23068650
+        }
+      },
+      "samples_ms": {
+        "sqlite_buffer": [
+          85.844916
+        ],
+        "sqlite_reread": [
+          91.061834
+        ],
+        "lmdb_readonly_borrow": [
+          63.615875
+        ],
+        "sqlite_keyed_reread": [
+          90.088125
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 85.844916,
+        "sqlite_reread": 91.061834,
+        "lmdb_readonly_borrow": 63.615875,
+        "sqlite_keyed_reread": 90.088125
+      },
+      "approved_plans": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        },
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 9472,
+          "blob_bytes": 38797275
+        }
+      },
+      "sqlite_only": {
+        "sqlite_keyed_reread": {
+          "scratch_bytes": 4096,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 9472,
+          "blob_bytes": 38797275
+        }
+      },
+      "no_keyed_reads": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      },
+      "no_payload_buffer": {
+        "lmdb_readonly_borrow": {
+          "scratch_bytes": 0,
+          "retained_bytes": 0,
+          "row_steps": 64,
+          "cursors": 1,
+          "blob_requests": 0,
+          "blob_bytes": 0
+        }
+      }
+    }
+  }
+}
