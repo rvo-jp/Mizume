@@ -3,8 +3,10 @@ use crate::{
     history::valid_oid,
     identity::Tag,
     kernel::{Outcome, failure},
-    model::{BYTE_LIMIT, Graph, Id},
-    native::{DeliveryArtifact, MAX_HISTORY_EXPORTS, c_interface::approval, release_probe},
+    model::{Graph, Id},
+    native::{
+        DeliveryArtifact, FoldOptions, MAX_HISTORY_EXPORTS, c_interface::approval, release_probe,
+    },
     store::fingerprint,
 };
 use serde::Deserialize;
@@ -140,28 +142,15 @@ impl Policy {
                 "use format 1 with an approved baseline, plan, native probe, header list, or fold resource limits",
             ));
         }
-        if !self
+        let folds = FoldOptions {
+            lookup_budget: self.fold_lookup_budget_bytes,
+            max_lanes: self.fold_parallel_lanes,
+        };
+        if let Some(message) = self
             .artifact
-            .valid_fold_buffer_cap(self.max_fold_buffer_bytes)
+            .fold_limit_error(self.max_fold_buffer_bytes, folds)
         {
-            return Err(invalid(format!(
-                "max_fold_buffer_bytes requires an executable and 1 to {BYTE_LIMIT} bytes"
-            )));
-        }
-        if !self
-            .artifact
-            .valid_fold_lookup_budget(self.fold_lookup_budget_bytes)
-        {
-            return Err(invalid("fold_lookup_budget_bytes requires an executable"));
-        }
-        if !self
-            .artifact
-            .valid_fold_parallel_lanes(self.fold_parallel_lanes)
-        {
-            return Err(invalid(format!(
-                "fold_parallel_lanes requires an executable and 1 to {} lanes",
-                crate::native::fold_parallel::MAX_LANES
-            )));
+            return Err(invalid(message));
         }
         if [&self.preserve_from, &self.plan_from]
             .iter()
@@ -170,13 +159,12 @@ impl Policy {
         {
             return Err(invalid("pinned approvals need full Git commit IDs"));
         }
-        if self.baseline_evidence.is_some() && self.preserve_from.is_none()
-            || self.allow_toolchain_change && self.baseline_evidence.is_none()
-        {
-            return Err(invalid(
-                "a pinned observation file needs a baseline approval, and a toolchain change needs that file",
-            ));
-        }
+        validate_baseline(
+            self.preserve_from.as_deref(),
+            self.baseline_evidence.as_deref(),
+            self.allow_toolchain_change,
+        )
+        .map_err(invalid)?;
         if self
             .native_probe
             .as_ref()
@@ -258,21 +246,52 @@ impl Policy {
                 "history_independent requires an approved baseline and up to eight distinct C export IDs",
             ));
         }
-        let revisions: BTreeSet<_> = self.revise_requirements.iter().copied().collect();
-        if revisions.len() != self.revise_requirements.len()
-            || revisions.len() > super::plan::MAX_REQUIREMENT_REVISIONS
-            || revisions.contains(&Id(0))
-            || self.revise_requirements_for == Some(Id(0))
-            || (!revisions.is_empty() && self.revise_requirements_for.is_some())
-            || ((!revisions.is_empty() || self.revise_requirements_for.is_some())
-                && (self.preserve_from.is_none() || self.plan_from.is_none()))
-        {
-            return Err(invalid(
-                "pin the baseline and plan with distinct revision IDs or one approved target",
-            ));
-        }
+        requirement_revisions(
+            &self.revise_requirements,
+            self.revise_requirements_for,
+            self.preserve_from
+                .as_ref()
+                .zip(self.plan_from.as_ref())
+                .is_some(),
+        )
+        .map_err(invalid)?;
         Ok(())
     }
+}
+
+pub(crate) fn validate_baseline(
+    baseline: Option<&str>,
+    evidence: Option<&str>,
+    allow_toolchain_change: bool,
+) -> Result<(), &'static str> {
+    if allow_toolchain_change && evidence.is_none() {
+        return Err("allow_toolchain_change requires an approved baseline_evidence file");
+    }
+    if evidence.is_some() && baseline.is_none() {
+        return Err("baseline evidence requires an approved preserve_from commit");
+    }
+    Ok(())
+}
+
+pub(crate) fn requirement_revisions(
+    ids: &[Id],
+    target: Option<Id>,
+    has_baseline_and_plan: bool,
+) -> Result<BTreeSet<Id>, String> {
+    use super::plan::MAX_REQUIREMENT_REVISIONS;
+    let revisions: BTreeSet<_> = ids.iter().copied().collect();
+    if revisions.len() != ids.len()
+        || revisions.len() > MAX_REQUIREMENT_REVISIONS
+        || revisions.contains(&Id(0))
+        || target == Some(Id(0))
+        || (!revisions.is_empty() && target.is_some())
+        || ((!revisions.is_empty() || target.is_some()) && !has_baseline_and_plan)
+    {
+        return Err(format!(
+            "with preserve_from and plan_from, choose up to {MAX_REQUIREMENT_REVISIONS} distinct revise_requirements IDs or one revise_requirements_for target"
+        ));
+    }
+    Ok(revisions)
 }
 
 pub(crate) fn pin<T: Clone + PartialEq>(

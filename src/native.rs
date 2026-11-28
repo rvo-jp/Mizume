@@ -63,20 +63,26 @@ pub(crate) enum DeliveryArtifact {
 }
 
 impl DeliveryArtifact {
-    pub(crate) fn valid_fold_buffer_cap(self, cap: Option<u32>) -> bool {
-        cap.is_none_or(|bytes| {
-            self == Self::Executable && bytes != 0 && bytes as usize <= BYTE_LIMIT
-        })
-    }
-
-    pub(crate) fn valid_fold_lookup_budget(self, budget: Option<u32>) -> bool {
-        budget.is_none() || self == Self::Executable
-    }
-
-    pub(crate) fn valid_fold_parallel_lanes(self, lanes: Option<u8>) -> bool {
-        lanes.is_none_or(|lanes| {
-            self == Self::Executable && (1..=fold_parallel::MAX_LANES).contains(&lanes)
-        })
+    pub(crate) fn fold_limit_error(self, cap: Option<u32>, options: FoldOptions) -> Option<String> {
+        let executable = self == Self::Executable;
+        if cap.is_some_and(|bytes| !executable || bytes == 0 || bytes as usize > BYTE_LIMIT) {
+            return Some(format!(
+                "max_fold_buffer_bytes requires an executable and 1 to {BYTE_LIMIT} bytes"
+            ));
+        }
+        if options.lookup_budget.is_some() && !executable {
+            return Some("fold_lookup_budget_bytes requires an executable".to_owned());
+        }
+        if options
+            .max_lanes
+            .is_some_and(|lanes| !executable || !(1..=fold_parallel::MAX_LANES).contains(&lanes))
+        {
+            return Some(format!(
+                "fold_parallel_lanes requires an executable and 1 to {} lanes",
+                fold_parallel::MAX_LANES
+            ));
+        }
+        None
     }
 }
 

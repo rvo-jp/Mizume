@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) struct Tag([u8; 16]);
 
 impl Tag {
+    pub(crate) const ENCODED_LEN: usize = 22;
+
     fn fresh() -> Outcome<Self> {
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes)
@@ -28,7 +30,7 @@ impl Serialize for Tag {
 impl<'de> Deserialize<'de> for Tag {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let input = String::deserialize(deserializer)?;
-        if input.len() != 22 {
+        if input.len() != Self::ENCODED_LEN {
             return Err(serde::de::Error::custom(
                 "invalid allocation identity tag length",
             ));

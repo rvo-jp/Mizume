@@ -16,15 +16,13 @@ use crate::{
     effects::EffectIndex,
     identity::{AllocationMode, Tag},
     kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
-    model::{BYTE_LIMIT, EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
+    model::{EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
     native,
     protocol::{Reply, Request, execute},
     refactor::{IdOrName, PublicMigration, resolve_module},
     review::{
-        Baseline, ExampleScope, Projection, Section as ReviewSection,
-        plan::MAX_REQUIREMENT_REVISIONS,
-        proofs,
-        release_policy::retention_unavailable,
+        Baseline, ExampleScope, Projection, Section as ReviewSection, proofs,
+        release_policy::{self, retention_unavailable},
         verification::{Verify, add_proof_reuse_counts, verify},
     },
 };
@@ -498,7 +496,7 @@ pub fn call(
             .get("selection")
             .is_some_and(|selection| !selection.is_null())
         && args.get("retain_preflight").and_then(Value::as_bool) == Some(true))
-    .then(|| crate::review::release_policy::request_digest(&args));
+    .then(|| release_policy::request_digest(&args));
     let mut result = match name {
         "overview" => with_args(args, |args: Overview| {
             let include_snapshot_sha256 = args.include_snapshot_sha256;
@@ -523,7 +521,7 @@ pub fn call(
         }
         "deliver" => with_args(args, |mut args: Deliver| {
             guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
-            let release_policy = crate::review::release_policy::load()?;
+            let release_policy = release_policy::load()?;
             if let Some(policy) = &release_policy {
                 args.apply_release_policy(&policy.fields)?;
             }
@@ -543,39 +541,14 @@ pub fn call(
                 return Err(failure("invalid_arguments", None, message));
             }
             let artifact = args.artifact.unwrap_or_default();
-            if !artifact.valid_fold_buffer_cap(args.max_fold_buffer_bytes) {
-                return Err(failure(
-                    "invalid_arguments",
-                    None,
-                    format!(
-                        "max_fold_buffer_bytes requires an executable and 1 to {BYTE_LIMIT} bytes"
-                    ),
-                ));
-            }
-            if !artifact.valid_fold_lookup_budget(args.fold_lookup_budget_bytes) {
-                return Err(failure(
-                    "invalid_arguments",
-                    None,
-                    "fold_lookup_budget_bytes requires an executable",
-                ));
-            }
-            if !artifact.valid_fold_parallel_lanes(args.fold_parallel_lanes) {
-                return Err(failure(
-                    "invalid_arguments",
-                    None,
-                    format!(
-                        "fold_parallel_lanes requires an executable and 1 to {} lanes",
-                        native::fold_parallel::MAX_LANES
-                    ),
-                ));
-            }
-            let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();
-            if allow_toolchain_change && args.baseline_evidence.is_none() {
-                return Err(failure(
-                    "invalid_arguments",
-                    None,
-                    "allow_toolchain_change requires an approved baseline_evidence file",
-                ));
+            let fold_options = native::FoldOptions {
+                lookup_budget: args.fold_lookup_budget_bytes,
+                max_lanes: args.fold_parallel_lanes,
+            };
+            if let Some(message) =
+                artifact.fold_limit_error(args.max_fold_buffer_bytes, fold_options)
+            {
+                return Err(failure("invalid_arguments", None, message));
             }
             if args.export_library_evidence && !matches!(artifact, native::DeliveryArtifact::Dylib)
             {
@@ -585,28 +558,22 @@ pub fn call(
                     "library evidence requires artifact:dylib",
                 ));
             }
-            if args.baseline_evidence.is_some() && args.preserve_from.is_none() {
-                return Err(failure(
-                    "invalid_arguments",
-                    None,
-                    "baseline evidence requires an approved preserve_from commit",
-                ));
-            }
-            let revisions = BTreeSet::from_iter(args.revise_requirements.iter().copied());
-            if revisions.len() != args.revise_requirements.len()
-                || revisions.len() > MAX_REQUIREMENT_REVISIONS
-                || (!revisions.is_empty() && args.revise_requirements_for.is_some())
-                || ((!revisions.is_empty() || args.revise_requirements_for.is_some())
-                    && (args.preserve_from.is_none() || args.plan_from.is_none()))
-            {
-                return Err(failure(
-                    "invalid_arguments",
-                    None,
-                    format!(
-                        "with preserve_from and plan_from, choose up to {MAX_REQUIREMENT_REVISIONS} distinct revise_requirements IDs or one revise_requirements_for target"
-                    ),
-                ));
-            }
+            let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();
+            release_policy::validate_baseline(
+                args.preserve_from.as_deref(),
+                args.baseline_evidence.as_deref(),
+                allow_toolchain_change,
+            )
+            .map_err(|message| failure("invalid_arguments", None, message))?;
+            let revisions = release_policy::requirement_revisions(
+                &args.revise_requirements,
+                args.revise_requirements_for,
+                args.preserve_from
+                    .as_ref()
+                    .zip(args.plan_from.as_ref())
+                    .is_some(),
+            )
+            .map_err(|message| failure("invalid_arguments", None, message))?;
             let path = output_path(kernel, &args.output)?;
             require_output_available(&path)?;
             let edits = Apply {
@@ -647,10 +614,7 @@ pub fn call(
                 revise_requirements_for: args.revise_requirements_for,
                 artifact,
                 max_fold_buffer_bytes: args.max_fold_buffer_bytes,
-                fold_options: native::FoldOptions {
-                    lookup_budget: args.fold_lookup_budget_bytes,
-                    max_lanes: args.fold_parallel_lanes,
-                },
+                fold_options,
                 export_library_evidence: args.export_library_evidence,
             };
             let keep = if args.retain_preflight {
@@ -1457,22 +1421,16 @@ fn apply_checked(
     check: impl FnOnce(&Kernel, &mut Value) -> Outcome<()>,
 ) -> Outcome<Value> {
     let mode = args.draft;
-    if matches!(mode, DraftMode::Resume | DraftMode::Discard)
-        && (args.verify
-            || args.reuse
-            || args.repair_from_base
-            || args.call_policy.is_some()
-            || args.public_migration.is_some())
-    {
+    let batch = publication
+        .as_ref()
+        .map_or(EditBatch::Apply(mode), |_| EditBatch::Deliver);
+    if batch.has_changed_held_checks(&args) {
         return Err(failure(
             "invalid_arguments",
             None,
             "a held draft uses the checks provided with its initial edit",
         ));
     }
-    let batch = publication
-        .as_ref()
-        .map_or(EditBatch::Apply(mode), |_| EditBatch::Deliver);
     let count = batch.edit_count();
     if !count.contains(&args.edits.len()) {
         let message = if mode == DraftMode::Discard {

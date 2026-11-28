@@ -6,7 +6,8 @@ use super::{
     case_alias::Alias, release_selection::MAX_RELEASE_CANDIDATES, request_shape,
 };
 use crate::{
-    call_policy::MAX_EXCEPTIONS, model::BYTE_LIMIT, native, review::plan::MAX_REQUIREMENT_REVISIONS,
+    call_policy::MAX_EXCEPTIONS, identity::Tag, model::BYTE_LIMIT, native,
+    review::plan::MAX_REQUIREMENT_REVISIONS,
 };
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -129,7 +130,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "expected_preflight_sha256":wire::sha256(),
                 "retain_preflight":{"type":"boolean","description":"With dry_run, keep one verified candidate and artifact in this MCP connection, including the winner of a host-approved selection."},
                 "publish_preflight_sha256":publish_preflight,
-                "preflight_allocation_nonce":{"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+                "preflight_allocation_nonce":{"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$","maxLength":Tag::ENCODED_LEN},
                 "selection":release_selection_schema,
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},

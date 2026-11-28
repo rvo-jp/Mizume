@@ -87,7 +87,17 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             apply["allOf"][1]["then"]["properties"]["edits"]["maxItems"],
             0
         );
+        assert_eq!(
+            apply["allOf"][2]["then"]["properties"]["verify"]["const"],
+            false
+        );
+        assert_eq!(apply["allOf"][3]["then"]["required"], json!(["verify"]));
         let deliver = schema("deliver");
+        assert_eq!(
+            deliver["properties"]["preflight_allocation_nonce"]["maxLength"],
+            22
+        );
+        assert_eq!(deliver["allOf"][1]["then"]["required"], json!(["dry_run"]));
         assert_eq!(
             deliver["dependentRequired"]["preflight_allocation_nonce"],
             json!(["expected_preflight_sha256"])
@@ -133,6 +143,34 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             "deliver",
             json!({"revision":0,"output":"release","edits":[],
                            "preflight_allocation_nonce":"A".repeat(22)}),
+            "invalid_arguments",
+        ),
+        (
+            "apply",
+            json!({"revision":0,"draft":"resume","verify":true,"edits":[]}),
+            "invalid_arguments",
+        ),
+        (
+            "apply",
+            json!({"revision":0,"repair_from_base":true,"edits":[{"op":"set_entry","entry":null}]}),
+            "invalid_arguments",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[],"dry_run":true,
+                "expected_preflight_sha256":"0".repeat(64)}),
+            "invalid_arguments",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[], "artifact":"dylib",
+                "fold_lookup_budget_bytes":0}),
+            "invalid_arguments",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[],
+                "revise_requirements":[1],"revise_requirements_for":2}),
             "invalid_arguments",
         ),
         (

@@ -1,6 +1,6 @@
 //! Rules that can be checked without a project or a host release policy.
 
-use super::{DraftMode, MAX_EDITS};
+use super::{Apply, DraftMode, MAX_EDITS};
 use schemars::{Schema, json_schema};
 use serde_json::{Value, json};
 use std::{fmt::Write, ops::RangeInclusive};
@@ -53,23 +53,51 @@ impl EditBatch {
         }
     }
 
+    pub(super) fn has_changed_held_checks(self, args: &Apply) -> bool {
+        matches!(self, Self::Apply(DraftMode::Resume | DraftMode::Discard))
+            && (args.verify
+                || args.reuse
+                || args.repair_from_base
+                || args.call_policy.is_some()
+                || args.public_migration.is_some())
+    }
+
     pub(super) fn can_plan_pipeline(self, verify: bool, edits: usize) -> bool {
         matches!(self, Self::Apply(DraftMode::Atomic)) && !verify && edits == PIPELINE_PLAN_EDITS
     }
 }
 
+fn enabled(field: &str) -> Value {
+    json!({"required":[field],"properties":{(field):{"const":true}}})
+}
+
+fn without_fields(fields: &[&str]) -> Value {
+    let fields: Vec<_> = fields
+        .iter()
+        .map(|field| json!({"required":[field]}))
+        .collect();
+    json!({"not":{"anyOf":fields}})
+}
+
 pub(super) fn apply_constraints(schema: &mut Value) {
     let standard = EditBatch::Apply(DraftMode::Atomic).edit_count();
     let discard = EditBatch::Apply(DraftMode::Discard).edit_count();
+    let held = json!({"required":["draft"],"properties":{"draft":{"enum":["resume","discard"]}}});
+    let mut retained_checks = without_fields(&["call_policy", "public_migration"]);
+    retained_checks["properties"] = json!({
+        "verify":{"const":false}, "reuse":{"const":false}, "repair_from_base":{"const":false}
+    });
     schema["allOf"] = json!([
         {
-            "if":{"not":{"required":["draft"],"properties":{"draft":{"enum":["resume","discard"]}}}},
+            "if":{"not":held},
             "then":{"properties":{"edits":{"minItems":standard.start()}}}
         },
         {
             "if":{"required":["draft"],"properties":{"draft":{"const":"discard"}}},
             "then":{"properties":{"edits":{"maxItems":discard.end()}}}
         },
+        {"if":held,"then":retained_checks},
+        {"if":{"anyOf":[enabled("reuse"), enabled("repair_from_base")]}, "then":enabled("verify")},
         {
             "if":{"required":["edits"],"properties":{"edits":{"contains":{
                 "required":["op"],"properties":{"op":{"const":PIPELINE_PLAN}}
@@ -89,6 +117,32 @@ pub(super) fn delivery_constraints(schema: &mut Value) {
         names.retain(|name| name != PIPELINE_PLAN);
     }
     schema["dependentRequired"] = json!({(PREFLIGHT_NONCE):[PREFLIGHT_DIGEST]});
+    let fold_options = without_fields(&[
+        "max_fold_buffer_bytes",
+        "fold_lookup_budget_bytes",
+        "fold_parallel_lanes",
+    ]);
+    schema["allOf"] = json!([
+        {"if":enabled("dry_run"),"then":without_fields(&[PREFLIGHT_DIGEST])},
+        {"if":enabled("retain_preflight"),"then":enabled("dry_run")},
+        {
+            "if":{"required":["selection"]},
+            "then":{"allOf":[without_fields(&[PREFLIGHT_DIGEST]),
+                {"if":enabled("dry_run"),"then":enabled("retain_preflight")} ]}
+        },
+        {
+            "if":{"required":["artifact"],"properties":{"artifact":{"const":"dylib"}}},
+            "then":fold_options
+        },
+        {
+            "if":enabled("export_library_evidence"),
+            "then":{"properties":{"artifact":{"const":"dylib"}}}
+        },
+        {
+            "if":{"required":["revise_requirements"],"properties":{"revise_requirements":{"minItems":1}}},
+            "then":without_fields(&["revise_requirements_for"])
+        }
+    ]);
 }
 
 pub(super) fn unbound_preflight_nonce(nonce: bool, digest: bool) -> Option<String> {
