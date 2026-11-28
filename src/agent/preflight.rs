@@ -26,14 +26,6 @@ pub(super) fn preflight_requires_session() -> Failure {
     )
 }
 
-pub(super) fn retention_unavailable() -> Failure {
-    failure(
-        "preflight_retention_unavailable",
-        None,
-        "retain an approved executable preflight without external code, external validation, or historical comparisons",
-    )
-}
-
 pub(super) fn require_policy(expected: &str) -> Outcome<()> {
     if !release_policy::load()?.is_some_and(|policy| policy.sha256 == expected) {
         return Err(failure(

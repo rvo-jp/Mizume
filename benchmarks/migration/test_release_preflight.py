@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 from select import select
+from shlex import quote
+from shutil import which
 from subprocess import PIPE, Popen, run
 from tempfile import TemporaryDirectory
 import unittest
@@ -13,7 +15,8 @@ from unittest.mock import patch
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.migration_transport import rpc_requests
-from benchmarks.migration.retained_preflight import approved, confirmation, project
+from benchmarks.migration.release_analysis import seed
+from benchmarks.migration.retained_preflight import approved, confirmation, pinned_proposal, project
 from benchmarks.migration.test_release_probe import initialized_executable
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -236,6 +239,65 @@ int main(int argc, char **argv) {
             self.assertEqual(release["artifact"]["sha256"], sha256(output.read_bytes()).hexdigest())
             self.assertEqual(preview["artifact"]["sha256"], release["artifact"]["sha256"])
             self.assertEqual(graph.read_bytes(), original)
+
+    def test_retained_approval_keeps_checked_history_and_plan_without_reading_them_again(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve() / "project"
+            cases, filename = seed(self.binary, root, "executable", 1)
+            graph = root / filename
+            original = graph.read_bytes()
+            baseline = cases["approved"][0]["preserve_from"]
+            approvals, edits = pinned_proposal(self.binary, graph, baseline)
+            policy = approved(root, **approvals)
+            policy_bytes = policy.read_bytes()
+            initial = json.loads(original)
+            foreign = GraphEdits(initial["revision"], initial["next_id"])
+            foreign.node("c_import", symbol="fixture_import", signature=dict(params=[], returns="i32"))
+            foreign.commit(self.binary, graph)
+            git(root, "add", graph.name)
+            git(root, "commit", "-qm", "A baseline with external native code")
+            foreign_baseline = git(root, "rev-parse", "HEAD").stdout.strip()
+            graph.write_bytes(original)
+
+            executable = root / "with-history"
+            arguments = dict(revision=1, edits=edits, output=executable.name,
+                             dry_run=True, retain_preflight=True)
+            no_history = root / "deny-history"
+            toolchain = root / "tools"
+            toolchain.mkdir()
+            git_wrapper = toolchain / "git"
+            git_wrapper.write_text('#!/bin/sh\n[ -e deny-history ] && exit 91\n'
+                                   f'exec {quote(which("git"))} "$@"\n')
+            git_wrapper.chmod(0o755)
+            path = os.pathsep.join((str(toolchain), os.environ["PATH"]))
+            with project(self.binary, graph, policy, PATH=path) as exchange:
+                exchange(dict(arguments, edits=[]), code="planned_requirements_unmet")
+                approved(root, **{**approvals, "preserve_from": foreign_baseline})
+                exchange(arguments, code="preflight_retention_unavailable")
+                policy.write_bytes(policy_bytes)
+                preview, _ = exchange(arguments)
+                self.assertTrue(preview["retained_preflight"])
+                self.assertEqual(preview["preservation"]["base_commit"], baseline)
+                self.assertEqual(preview["preservation"]["checks"]["baseline_comparison"]["passes_in_both"], 1)
+                self.assertEqual(preview["planned_requirements"]["plan_commit"], approvals["plan_from"])
+                self.assertEqual(preview["planned_requirements"]["satisfied"], 2)
+                self.assertEqual(graph.read_bytes(), original)
+                self.assertFalse(executable.exists())
+                approved(root, **{**approvals, "preserve_from": foreign_baseline})
+                exchange(confirmation(preview), code="release_policy_changed")
+                policy.write_bytes(policy_bytes)
+                no_history.touch()
+                replay = dict(revision=1, edits=edits, output=executable.name,
+                              expected_preflight_sha256=preview["preflight_sha256"])
+                exchange(replay, code="invalid_repair_history")
+                self.assertFalse(executable.exists())
+                self.assertEqual(graph.read_bytes(), original)
+                released, _ = exchange(confirmation(preview))
+            self.assertEqual(released["revision"], 2)
+            self.assertEqual(released["preservation"], preview["preservation"])
+            self.assertEqual(released["planned_requirements"], preview["planned_requirements"])
+            self.assertEqual(sha256(executable.read_bytes()).hexdigest(), preview["artifact"]["sha256"])
+            self.assertEqual(run([executable], timeout=5).returncode, 7)
 
     def test_preflight_does_not_overwrite_a_git_checkout_in_an_open_session(self):
         with TemporaryDirectory() as directory:

@@ -22,10 +22,11 @@ use crate::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
         plan::MAX_REQUIREMENT_REVISIONS,
         proofs,
+        release_policy::retention_unavailable,
         verification::{Verify, add_proof_reuse_counts, verify},
     },
 };
-use preflight::{preflight_requires_session, require_policy, retention_unavailable};
+use preflight::{preflight_requires_session, require_policy};
 use release_selection::{ReleaseSelection, select_release};
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -298,6 +299,7 @@ impl Deliver {
 struct Publication<'a> {
     path: &'a Path,
     dry_run: bool,
+    retain_preflight: bool,
     expected_preflight_sha256: Option<&'a str>,
     preflight_allocation_nonce: Option<Tag>,
     policy_sha256: Option<&'a str>,
@@ -587,6 +589,7 @@ pub fn call(
             let publication = Publication {
                 path: &path,
                 dry_run: args.dry_run,
+                retain_preflight: args.retain_preflight,
                 expected_preflight_sha256: args.expected_preflight_sha256.as_deref(),
                 preflight_allocation_nonce: args.preflight_allocation_nonce,
                 policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
@@ -620,8 +623,7 @@ pub fn call(
                     || !matches!(publication.artifact, native::DeliveryArtifact::Executable)
                     || publication.native_probe.is_some()
                     || !publication.native_headers.is_empty()
-                    || publication.preserve_from.is_some()
-                    || publication.plan_from.is_some()
+                    || publication.baseline_evidence.is_some()
                     || args.selection.is_some()
                 {
                     return Err(retention_unavailable());
@@ -1905,6 +1907,7 @@ fn stage_release(
             plan: publication.plan_from,
             revise_requirements: publication.revise_requirements,
             revise_requirements_for: publication.revise_requirements_for,
+            retain_preflight: publication.retain_preflight,
         },
         advance,
     )?;

@@ -13,6 +13,8 @@ from subprocess import PIPE, Popen, check_output, run
 from tempfile import TemporaryDirectory, TemporaryFile
 from time import perf_counter_ns
 
+from benchmarks.migration.api_migration import GraphEdits
+from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.migration_transport import compact, rpc_requests
 from benchmarks.migration.release_analysis import seed
 from benchmarks.migration.test_release_probe import initialized_executable
@@ -72,9 +74,10 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def approved(root):
+def approved(root, **approvals):
     policy = root / "policy.json"
-    policy.write_text(json.dumps(dict(format=1, artifact="executable", max_fold_buffer_bytes=65536)))
+    policy.write_text(json.dumps(dict(format=1, artifact="executable",
+                                    max_fold_buffer_bytes=65536, **approvals)))
     return policy
 
 
@@ -83,7 +86,26 @@ def normalize(receipt):
     return receipt
 
 
-def timings(root, binaries, functions, edits, repeats):
+def pinned_proposal(binary, graph, baseline):
+    original = graph.read_bytes()
+    initial = json.loads(original)
+    entry = initial["entry"]
+    result = initial["nodes"][str(entry)]["result"]
+    additions = GraphEdits(initial["revision"], initial["next_id"])
+    additions.node("requirement", statement="Keep the approved exit result after updating the computation",
+                   targets=[entry], exit_code=7, retained=True)
+    additions.commit(binary, graph)
+    git(graph.parent, "add", graph.name)
+    git(graph.parent, "commit", "-qm", "Approve the second executable condition")
+    plan = git(graph.parent, "rev-parse", "HEAD").stdout.strip()
+    graph.write_bytes(original)
+    left, right = additions.integer(3), additions.integer(4)
+    additions.requests.append(dict(op="replace", id=result,
+                                   node=dict(kind="binary", op="add", left=left, right=right)))
+    return dict(preserve_from=baseline, plan_from=plan), additions.requests[1:]
+
+
+def timings(root, binaries, functions, edits, repeats, *, pinned):
     fixture = root / "seed"
     conditions, filename = seed(binaries[0], fixture, "executable", functions)
     original = (fixture / filename).read_bytes()
@@ -93,15 +115,23 @@ def timings(root, binaries, functions, edits, repeats):
     proposal = dict(conditions["publish"][0], receipt="summary", edits=[
         dict(op="replace", id=target, node=dict(kind="i32", value=-1)) for target in targets[-edits:]
     ])
+    approvals = {}
+    if pinned:
+        baseline = conditions["approved"][0]["preserve_from"]
+        approvals, additions = pinned_proposal(binaries[0], fixture / filename, baseline)
+        proposal["edits"].extend(additions)
     metrics = []
     for index in range(repeats):
         checks, arms = [None, None], [None, None]
         for arm in (index % 2, 1 - index % 2):
             destination = root / f"run-{index}-{arm}"
-            destination.mkdir()
+            if pinned:
+                shutil.copytree(fixture, destination)
+            else:
+                destination.mkdir()
             graph = destination / filename
             graph.write_bytes(original)
-            policy = approved(destination)
+            policy = approved(destination, **approvals)
             with project(binaries[arm], graph, policy) as call:
                 preview_request = dict(proposal, dry_run=True)
                 if arm:
@@ -109,6 +139,11 @@ def timings(root, binaries, functions, edits, repeats):
                 preview, preview_ms = call(preview_request)
                 assert preview["artifact"]["status"] == "verified" and graph.read_bytes() == original
                 assert preview.pop("retained_preflight", False) == bool(arm)
+                if pinned:
+                    preservation, planned = preview["preservation"], preview["planned_requirements"]
+                    assert preservation["base_commit"] == approvals["preserve_from"]
+                    assert preservation["checks"]["baseline_comparison"]["passes_in_both"] == 1
+                    assert planned["plan_commit"] == approvals["plan_from"] and planned["satisfied"] == 2
                 request = (confirmation(preview) if arm else
                            dict(proposal, expected_preflight_sha256=preview["preflight_sha256"]))
                 report, publish_ms = call(request)
@@ -122,7 +157,7 @@ def timings(root, binaries, functions, edits, repeats):
             shutil.rmtree(destination)
         assert checks[0] == checks[1]
         metrics.append(arms)
-    return metrics
+    return metrics, approvals
 
 
 def refusal_controls(root, binary):
@@ -250,17 +285,23 @@ def main():
     parser.add_argument("--functions", type=int, default=10_000)
     parser.add_argument("--edits", type=int, default=200)
     parser.add_argument("--repetitions", type=int, default=5)
+    parser.add_argument("--pinned", action="store_true",
+                        help="Replay one affected baseline example and retain two checks from another Git commit.")
     parser.add_argument("--codex", help="Also exercise retained publication through this Codex CLI.")
     args = parser.parse_args()
-    if not 1 <= args.edits <= min(256, args.functions) or args.repetitions < 1:
-        parser.error("provide 1 to 256 edits, sufficient functions, and positive repetitions")
+    edit_limit = 252 if args.pinned else 256
+    if not 1 <= args.edits <= min(edit_limit, args.functions) or args.repetitions < 1:
+        parser.error(f"provide 1 to {edit_limit} edits, sufficient functions, and positive repetitions")
     with TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         binaries = [args.baseline.resolve(), args.candidate.resolve()]
-        trials = timings(root, binaries, args.functions, args.edits, args.repetitions)
+        trials, approvals = timings(root, binaries, args.functions, args.edits, args.repetitions,
+                                    pinned=args.pinned)
         controls = refusal_controls(root / "controls", binaries[1])
     result = dict(host=f"{system()} {machine()}", functions=args.functions, edits=args.edits,
                   binaries_sha256=list(map(digest, binaries)), trials=trials, controls=controls)
+    if approvals:
+        result["pinned_approvals"] = approvals
     if args.codex:
         result["agent"] = agent_smoke(binaries[1], args.codex)
     print(json.dumps(result, indent=2))

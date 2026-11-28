@@ -13,7 +13,8 @@ use crate::{
     },
     review::{
         Baseline, Comparison, Projection, Section, evidence, plan, proofs,
-        release_policy::Preflight, result_equivalence,
+        release_policy::{Preflight, retention_unavailable},
+        result_equivalence,
     },
     store::{SaveError, Store, fingerprint, load_snapshot},
 };
@@ -91,6 +92,7 @@ pub(crate) struct ReleaseChecks<'a> {
     pub(crate) plan: Option<&'a str>,
     pub(crate) revise_requirements: &'a BTreeSet<Id>,
     pub(crate) revise_requirements_for: Option<Id>,
+    pub(crate) retain_preflight: bool,
 }
 
 pub(crate) struct PreparedRelease {
@@ -1321,6 +1323,9 @@ impl Kernel {
             }
             if let Some(reference) = release.baseline {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
+                if release.retain_preflight && baseline.has_native_imports() {
+                    return Err(retention_unavailable());
+                }
                 let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
                 if let Some(name) = release.baseline_evidence {
                     let record = evidence::load(

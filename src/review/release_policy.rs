@@ -273,6 +273,14 @@ pub(crate) fn conflict(field: &str) -> crate::kernel::Failure {
     )
 }
 
+pub(crate) fn retention_unavailable() -> crate::kernel::Failure {
+    failure(
+        "preflight_retention_unavailable",
+        None,
+        "retain an approved executable preflight without external native code, external approval inputs, or solver contracts",
+    )
+}
+
 fn invalid(message: impl Into<String>) -> crate::kernel::Failure {
     failure("invalid_release_policy", None, message)
 }

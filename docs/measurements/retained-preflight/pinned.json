@@ -1,0 +1,88 @@
+{
+  "host": "Darwin arm64",
+  "functions": 10000,
+  "edits": 200,
+  "binaries_sha256": [
+    "6f4b62382f7c3ee6adf5415625c6a25a968f6957e0c10b48147c8696e99ee113",
+    "558dd2711fb61dc8a6b2ab2b71766921b7be94da9f3f2f8ca51f270631cc8c8d"
+  ],
+  "trials": [
+    [
+      {
+        "preview_ms": 664.597417,
+        "approval_ms": 671.812666,
+        "approval_bytes": 12730
+      },
+      {
+        "preview_ms": 688.274459,
+        "approval_ms": 24.161333,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 659.805375,
+        "approval_ms": 692.622042,
+        "approval_bytes": 12730
+      },
+      {
+        "preview_ms": 646.412291,
+        "approval_ms": 24.094875,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 656.057209,
+        "approval_ms": 669.415042,
+        "approval_bytes": 12730
+      },
+      {
+        "preview_ms": 656.607042,
+        "approval_ms": 22.694458,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 663.858042,
+        "approval_ms": 684.361875,
+        "approval_bytes": 12730
+      },
+      {
+        "preview_ms": 654.456792,
+        "approval_ms": 23.665167,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 666.747625,
+        "approval_ms": 649.374542,
+        "approval_bytes": 12730
+      },
+      {
+        "preview_ms": 645.414459,
+        "approval_ms": 23.956458,
+        "approval_bytes": 95
+      }
+    ]
+  ],
+  "controls": {
+    "wrong_digest_refused": true,
+    "policy_change_refused": true,
+    "occupied_path_preserved": true,
+    "altered_artifact_refused": true,
+    "held_draft_preserved": true,
+    "rebuild_failed_with_compiler_disabled": true,
+    "retained_publication_passed": true,
+    "exact_tracked_allocation_retained": true,
+    "consumed_only_once": true,
+    "reconnect_discards_preflight": true,
+    "same_revision_change_refused": true
+  },
+  "pinned_approvals": {
+    "preserve_from": "4c428f7088efa923fa2f39a6a435632794970853",
+    "plan_from": "24ec780095816aaba9f0147c852fdc8989a85752"
+  }
+}
