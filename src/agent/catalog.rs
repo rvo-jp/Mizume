@@ -166,6 +166,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         let name = tool["name"].as_str().expect("every tool has a name");
         let is_delivery = name == "deliver";
         let is_apply = name == "apply";
+        let is_build = name == "build";
         if (is_delivery && catalog != Catalog::Full) || (is_apply && catalog == Catalog::Compact) {
             let description = if is_delivery {
                 "Commit and publish the tested executable or library using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
@@ -186,6 +187,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         }
         if is_apply {
             request_shape::apply_constraints(&mut tool["inputSchema"]);
+        }
+        if is_build {
+            request_shape::restrict_artifact_output(&mut tool["inputSchema"]);
         }
         if tool["inputSchema"].get("$defs").is_none() {
             wire::attach_definitions(&mut tool["inputSchema"]);

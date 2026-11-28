@@ -41,6 +41,10 @@ use std::{
     sync::Arc,
 };
 
+const OBJECT_SUFFIX: &str = ".o";
+const STATIC_ARCHIVE_SUFFIX: &str = ".a";
+const C_HEADER_SUFFIX: &str = ".h";
+
 #[derive(Clone, Copy, Default, serde::Deserialize, schemars::JsonSchema)]
 #[schemars(inline)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +56,27 @@ pub(crate) enum Artifact {
     StaticArchive,
     CHeader,
     CImportHeader,
+}
+
+impl Artifact {
+    pub(crate) fn output_name_pattern(self) -> Option<String> {
+        let (suffix, version) = match self {
+            Self::Executable => return None,
+            Self::Object => (OBJECT_SUFFIX, ""),
+            Self::StaticArchive => (STATIC_ARCHIVE_SUFFIX, ""),
+            Self::CHeader | Self::CImportHeader => (C_HEADER_SUFFIX, ""),
+            Self::Dylib => {
+                let host = Host::current()?;
+                let version = if host.is_linux() {
+                    r"(?:\.[0-9]+)*"
+                } else {
+                    ""
+                };
+                (host.library_suffix(), version)
+            }
+        };
+        Some(format!(r"\{suffix}{version}$"))
+    }
 }
 
 #[derive(Clone, Copy, Default, serde::Deserialize, schemars::JsonSchema, PartialEq)]
@@ -216,7 +241,7 @@ pub(crate) fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outco
             .artifact
         }
         Artifact::Object => {
-            require_suffix(name, ".o")?;
+            require_suffix(name, OBJECT_SUFFIX)?;
             stage_library(
                 &CheckedGraph::new(graph)?,
                 &directory,
@@ -225,7 +250,7 @@ pub(crate) fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outco
             .artifact
         }
         Artifact::StaticArchive => {
-            require_suffix(name, ".a")?;
+            require_suffix(name, STATIC_ARCHIVE_SUFFIX)?;
             let staged = stage_library(
                 &CheckedGraph::new(graph)?,
                 &directory,
@@ -361,9 +386,13 @@ fn publish_c_header(
     if destination
         .extension()
         .and_then(|extension| extension.to_str())
-        != Some("h")
+        != C_HEADER_SUFFIX.strip_prefix('.')
     {
-        return Err(failure("invalid_output", None, "use a .h filename"));
+        return Err(failure(
+            "invalid_output",
+            None,
+            format!("use a {C_HEADER_SUFFIX} filename"),
+        ));
     }
     let text = crate::library::c_header(graph, imports)?;
     let stage = tempfile::tempdir_in(directory).map_err(output_failure)?;
@@ -1021,7 +1050,7 @@ pub(crate) fn verified_artifact(
             .file_name()
             .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
         let output = if artifact == DeliveryArtifact::StaticArchive {
-            require_suffix(name, ".a")?;
+            require_suffix(name, STATIC_ARCHIVE_SUFFIX)?;
             LibraryOutput::StaticArchive
         } else {
             LibraryOutput::Shared(shared_library_name(name)?)

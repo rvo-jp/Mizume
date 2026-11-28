@@ -36,13 +36,15 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | `alias_c_export` | 指定した保存例に一意に合う C 公開入口を選び、同じ関数・宣言で別名を追加する。保存条件を実行してから確定し、他候補の結果が不明または複数の一致があれば保留する。 |
 | `inspect_c_header` | 外部 C ヘッダーの指定した関数から型を取得する。バイト長や資源との対応を決めたら、`import_c_header` 編集で型と引数順を生成・照合できる。同じ編集の `wrapper` で型付きの公開関数も作れる。 [指定方法](PROTOCOL.md#外部の-c-ヘッダーから宣言を作る) |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。同じ MCP 接続内で失敗した作業版を保持し、修正分だけ送って再開できる。C ABI の固定引数付き入口は既存シンボルから一操作で生成できる。 [失敗した編集の再開](#失敗した編集の再開)・[C ABI の指定形式](PROTOCOL.md#c-公開関数の固定引数付き入口) |
-| `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは動的ライブラリ（`dylib`）、`object`、`c_header` を生成できる。外部 C 関数の実装を照合するヘッダーは `c_import_header`。 [C 宣言からのヘッダー生成](PROTOCOL.md#c-および-c-向けヘッダーを生成する) |
+| `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは動的ライブラリ（`dylib`）、静的アーカイブ（`static_archive`）、`object`、`c_header` を生成できる。外部 C 関数の実装を照合するヘッダーは `c_import_header`。 [C 宣言からのヘッダー生成](PROTOCOL.md#c-および-c-向けヘッダーを生成する) |
 | `verify` | 保存済みの自動受け入れ条件を確定版で実行する。`summary:true` で条件数と最大 4 件の診断を返す。`strict:true` は保存検査の失敗や未確認をツールのエラーとして返し、CLI では非ゼロで終了する。詳細照会の `checks` は実行入口、`function_checks` は公開関数、`structural` は保存した構造条件の検証結果。一意な修復候補があれば次の操作を `suggested_call` で取得できる。 [修復の適用条件](PROTOCOL.md#一意な修正の検証付き適用) |
 | `review` | 基準スナップショットと確定版を比べ、変更・影響を受ける要求と公開境界、静的検査で残った課題を取得する。 [変更範囲と検証状況](#変更範囲と検証状況を確認する) |
 | `deliver` | 最後の一括編集をネイティブ検証して確定し、検証に使用した実行ファイルまたは動的ライブラリを指定名で発行する。 |
 | `recover` | Git HEAD と一致する SPG で公開関数や C 宣言の保持例、または直接保持した戻り値の同値条件が失敗した場合に、一意な修復を検証して確定する。 [探索・確定条件](PROTOCOL.md#git-履歴から参照版を選んで回帰を直す) |
 
 一覧は ID 昇順で、包含部分木は既定で最大 64 件、ルートや参照元は最大 20 件ずつ返す。先頭の照会では `after` を省略する。`next_after` が整数なら次の照会の `after` に渡し、`null` なら終了する。`after:null` には終端を示す診断を返す。複数回の問い合わせを合わせて扱うときは、応答の `revision` が一致することを確認する。
+
+MCP の入力スキーマは、指定した成果物に必要なファイル名の接尾辞を示す。動的ライブラリは macOS で `.dylib`、Linux で `.so` または `.so.1.2` のような版付きの名前を使う。静的アーカイブは `.a`、オブジェクトは `.o`、C ヘッダーは `.h`。
 
 `nodes` で要求の保存条件を調べるときは `file_sizes_only: true` を指定できる。ID 指定・部分木・参照元の本文すべてで、ファイル条件に `file_sizes.setup` と `file_sizes.expect` が付き、各ファイル名にバイト数が対応する。0 は空ファイル、期待値の `null` はファイルの不存在を表す。関数例で `byte_view` の入力を持つ位置には `{"byte_count":数値}` を返す。ほかの引数と戻り値の期待値は通常どおり取得できる。必要ならサイズ指定を外した `nodes` で内容を取得する。同じバイト列を新しい関数例に使う場合は、`apply` の [`derive_example`](PROTOCOL.md#保存済み入力を再利用して関数例を追加する) で要求 ID と 0 始まりの入力位置を指定できる。
 
@@ -150,7 +152,7 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 ### 検証した成果物を発行する
 
-`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。既定の `artifact:"executable"` には終了コード条件が少なくとも 1 件、`artifact:"dylib"` と `artifact:"static_archive"` には C 公開宣言を対象にした実行例が少なくとも 1 件必要。静的アーカイブは、その `.a` をリンクして検査する。 [静的アーカイブの発行](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)指定した成果物を作業領域で作り、全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した成果物がある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
+`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。既定の `artifact:"executable"` には終了コード条件が少なくとも 1 件、`artifact:"dylib"` と `artifact:"static_archive"` には C 公開宣言を対象にした実行例が少なくとも 1 件必要。静的アーカイブは、その `.a` をリンクして検査する。指定した成果物を作業領域で作り、全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した成果物がある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。 [静的アーカイブの発行](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)
 
 承認済みのリリースを継承する場合は `preserve_from` にその完全な Git コミット ID を指定する。今回の保存条件の検査に加え、確定予定の版に対して `preservation` と同じ旧契約の検査を行い、`passed` の場合に発行する。基準版からの回帰があれば `release_preservation_failed`、条件の改訂や未確認事項が残れば `release_preservation_needs_review` を返し、編集も発行も取り消す。診断には基準 ID、件数、少数の事例が入る。
 

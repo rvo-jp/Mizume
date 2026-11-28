@@ -4,6 +4,7 @@ use super::{Apply, DraftMode, MAX_EDITS};
 use crate::{
     kernel::{Outcome, failure},
     model::{Id, Node},
+    native::Artifact,
     protocol::Request,
 };
 use schemars::{Schema, json_schema};
@@ -57,6 +58,41 @@ pub(super) fn output_name_schema() -> Schema {
     json_schema!({"type":"string","pattern":"^[A-Za-z0-9_-]","not":{"anyOf":[
         {"pattern":"[^A-Za-z0-9_.-]"},{"pattern":reserved}
     ]}})
+}
+
+pub(super) fn schema_for_shared_library_name(_: &mut schemars::SchemaGenerator) -> Schema {
+    let mut name = output_name_schema();
+    if let Some(pattern) = Artifact::Dylib.output_name_pattern() {
+        name.ensure_object()
+            .insert("allOf".into(), json!([{"pattern":pattern}]));
+    }
+    name
+}
+
+pub(super) fn restrict_artifact_output(schema: &mut Value) {
+    let kinds = schema["properties"]["artifact"]["enum"]
+        .as_array()
+        .expect("artifact choices");
+    let rules = kinds
+        .iter()
+        .filter_map(|kind| {
+            let artifact: Artifact =
+                serde_json::from_value(kind.clone()).expect("known artifact type");
+            let pattern = artifact.output_name_pattern()?;
+            Some(json!({
+                "if":{"required":["artifact"],"properties":{"artifact":{"const":kind}}},
+                "then":{"properties":{"output":{"pattern":pattern}}}
+            }))
+        })
+        .collect::<Vec<_>>();
+    schema
+        .as_object_mut()
+        .expect("tool object")
+        .entry("allOf")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .expect("tool constraints")
+        .extend(rules);
 }
 
 #[derive(Clone, Copy)]
@@ -353,6 +389,7 @@ pub(super) fn delivery_constraints(schema: &mut Value) {
         },
         single_operation()
     ]);
+    restrict_artifact_output(schema);
 }
 
 pub(super) fn unbound_preflight_nonce(nonce: bool, digest: bool) -> Option<String> {

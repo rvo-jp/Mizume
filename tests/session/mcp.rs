@@ -122,6 +122,25 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             output["not"]["anyOf"][1]["pattern"],
             r"\.[Ss][Pp][Gg]\.[Jj][Ss][Oo][Nn]$"
         );
+        let artifact_pattern = |tool: &Value, artifact: &str| {
+            tool["allOf"].as_array().unwrap().iter().find_map(|rule| {
+                (rule["if"]["properties"]["artifact"]["const"] == artifact)
+                    .then(|| rule["then"]["properties"]["output"]["pattern"].clone())
+                    .filter(Value::is_string)
+            })
+        };
+        assert_eq!(
+            artifact_pattern(schema("build"), "c_header"),
+            Some(json!(r"\.h$"))
+        );
+        assert_eq!(
+            artifact_pattern(schema("build"), "object"),
+            Some(json!(r"\.o$"))
+        );
+        assert_eq!(
+            artifact_pattern(deliver, "static_archive"),
+            Some(json!(r"\.a$"))
+        );
         assert_eq!(&deliver["properties"]["output"], output);
     }
 
@@ -194,6 +213,21 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
                 {"op":"repair_literal"},{"op":"set_entry","entry":null}
             ]}),
             "invalid_edit",
+        ),
+        (
+            "build",
+            json!({"artifact":"c_header","output":"provider.txt"}),
+            "invalid_output",
+        ),
+        (
+            "build",
+            json!({"artifact":"object","output":"provider.a"}),
+            "invalid_output",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"artifact":"static_archive","output":"product.o","edits":[]}),
+            "invalid_output",
         ),
         (
             "build",

@@ -273,7 +273,7 @@ struct InspectCHeader {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PipelineRelease {
-    #[schemars(schema_with = "request_shape::schema_for_output_name")]
+    #[schemars(schema_with = "request_shape::schema_for_shared_library_name")]
     output: String,
     #[schemars(extend("anyOf" = json!([{"pattern":crate::history::COMMIT_ID_PATTERN},{"const":"HEAD"}])))]
     preserve_from: String,
@@ -281,6 +281,10 @@ struct PipelineRelease {
 }
 
 fn inspect_c_header(args: InspectCHeader, kernel: &Kernel) -> Outcome<Value> {
+    if let Some(release) = &args.release {
+        output_path(kernel, &release.output)?;
+        native::shared_library_name(OsStr::new(&release.output))?;
+    }
     let prototypes = native::c_interface::inspect(kernel.directory(), &args.header, &args.symbols)?;
     let graph = kernel.committed();
     let (choices, more) = crate::refactor::compatible_accumulators(graph, &prototypes);
@@ -298,8 +302,6 @@ fn inspect_c_header(args: InspectCHeader, kernel: &Kernel) -> Outcome<Value> {
         let mut edit = json!({"op":"export_c_byte_pipelines","header":args.header,
                               "accumulator":choice.id,"pipelines":pipelines,"retained":true});
         if let Some(release) = args.release {
-            output_path(kernel, &release.output)?;
-            native::shared_library_name(OsStr::new(&release.output))?;
             let (commit, reference) = kernel.git_snapshot(&release.preserve_from)?;
             let entries = crate::refactor::pipeline_example_sources(graph, &reference, choice.id);
             let selected = release.example_entry.or_else(|| {
