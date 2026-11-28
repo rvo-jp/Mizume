@@ -25,6 +25,13 @@ from benchmarks.compatibility.xxhash.xxhash_migration import LIB, UPSTREAM, core
 from benchmarks.compatibility.xxhash.xxhash_trials import files, observations, prove_mcp, safe_error
 
 
+INTEGRATED_REPORTS = {
+    arm: ROOT / f"docs/measurements/integrated-maintenance-{arm}.jsonl"
+    for arm in ("codex", "cpp", "rust")
+}
+PUBLISHED_SOURCES = ROOT / "docs/measurements/xxhash/maintenance/sources"
+
+
 PHASES = ("add", "record", "recovery")
 PROMPTS = {
     "add": "Publish a new C API XXH32_unseeded(const void *data, size_t length) -> uint32_t, "
@@ -360,6 +367,8 @@ def retime(args, root, client, report):
     for path in args.retime:
         config, *rows = map(json.loads, path.read_bytes().splitlines())
         config = config["config"]
+        sources = (PUBLISHED_SOURCES if path.resolve() in INTEGRATED_REPORTS.values()
+                   else path.with_suffix(".sources"))
         if (config["preflight"] or config["upstream"] != UPSTREAM
                 or config["baseline_sha256"] != sha(args.baseline)
                 or config["environment"]["mizume_sha256"] != sha(args.integrated)):
@@ -373,7 +382,6 @@ def retime(args, root, client, report):
             arm = condition if condition in ("rust", "cpp") else "mizume"
             binary = args.baseline if condition == "baseline" else args.integrated
             project = root / condition
-            sources = path.with_suffix(".sources")
             before = root / (condition + "-before")
             restore(sources, row["input_sha256"], before)
             restore(sources, row["output_sha256"], project)

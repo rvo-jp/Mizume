@@ -7,6 +7,7 @@ import shlex
 import subprocess
 from tempfile import TemporaryDirectory
 
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES
 from benchmarks.support import GraphEdits, ROOT
 from benchmarks.migration.branch_merge_trials import PROJECT, add_variant, commit, grade, graph_apply, merge
 from benchmarks.recovery.history_patch_controls import history
@@ -72,7 +73,7 @@ def run(binary, root):
 def source_control(binary, driver, arm, root):
     _, _, accepted = history(arm,root)
     project = root/"source"
-    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources",accepted,project)
+    restore(PUBLISHED_SOURCES,accepted,project)
     path = project/("src/lib.rs" if arm=="rust" else "unseeded.cpp")
     private = ("\n#[allow(dead_code)]\nfn obsolete_profile_helper() -> u32 { 0 }\n"
                if arm=="rust" else "\n[[maybe_unused]] static unsigned obsolete_profile_helper() { return 0; }\n")

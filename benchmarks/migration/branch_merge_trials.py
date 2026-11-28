@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from benchmarks.support import ROOT, call
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES, build_library
 from benchmarks.migration.migration_replay import restore
 from benchmarks.native.native_example_batch_trials import workload
 from benchmarks.native.upstream_abi import output
@@ -173,8 +173,7 @@ def source_control(arm, binary, driver, tool, directory):
     directory.mkdir()
     _, _, accepted = history(arm, directory)
     project = directory / "project"
-    archive = ROOT / f"docs/measurements/integrated-maintenance-{arm}.sources"
-    restore(archive, accepted, project)
+    restore(PUBLISHED_SOURCES, accepted, project)
     file = "src/lib.rs" if arm == "rust" else "unseeded.cpp"
     git(project, "init", "-b", "local", "--quiet")
     if tool == "mergiraf":

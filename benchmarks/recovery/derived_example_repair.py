@@ -13,7 +13,7 @@ from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.migration.branch_merge_trials import PROJECT, commit, fixture_example
 from benchmarks.recovery.history_patch_controls import candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES, build_library
 from benchmarks.migration.migration_replay import restore, write_sources
 from benchmarks.native.native_example_batch_trials import workload
 from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
@@ -137,7 +137,7 @@ def control(arm, work, binary, symbols, data, expected, oracle, preserve_referen
     work.mkdir()
     _, _, clean = history(arm, work)
     accepted = work/"accepted"
-    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources", clean, accepted)
+    restore(PUBLISHED_SOURCES, clean, accepted)
     base = files(accepted)
     file = "src/lib.rs" if arm == "rust" else "unseeded.cpp"
     wrappers = "\n".join(source_wrapper(arm, symbol) for symbol in symbols)

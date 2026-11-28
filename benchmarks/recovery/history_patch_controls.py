@@ -9,7 +9,7 @@ import time
 
 from benchmarks.support import ROOT
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.compatibility.xxhash.integrated_maintenance import audit, upstream_client
+from benchmarks.compatibility.xxhash.integrated_maintenance import INTEGRATED_REPORTS, PUBLISHED_SOURCES, audit, upstream_client
 from benchmarks.migration.migration_replay import digest, restore, write_sources
 from benchmarks.compatibility.xxhash.xxhash_trials import files, safe_error
 
@@ -20,14 +20,13 @@ HUNK = re.compile(rb"^@@ [-+]\d+(?:,\d+)? [-+]\d+(?:,\d+)? @@", re.M)
 
 
 def history(arm, root):
-    report = ROOT / f"docs/measurements/integrated-maintenance-{arm}.jsonl"
+    report = INTEGRATED_REPORTS[arm]
     rows = list(map(json.loads, report.read_bytes().splitlines()))
     introduction, = [row for row in rows if row.get("phase") == "add_handoff"]
     recovery, = [row for row in rows if row.get("phase") == "recovery" and row.get("passed")]
     old, current = root / "older", root / "fault"
-    source = report.with_suffix(".sources")
-    restore(source, introduction["output_sha256"], old)
-    restore(source, recovery["input_sha256"], current)
+    restore(PUBLISHED_SOURCES, introduction["output_sha256"], old)
+    restore(PUBLISHED_SOURCES, recovery["input_sha256"], current)
     return old, current, recovery["output_sha256"]
 
 

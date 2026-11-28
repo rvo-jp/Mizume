@@ -13,9 +13,9 @@ import time
 from benchmarks.migration.api_migration import COMPARISON_MODEL
 from benchmarks.support import ROOT, call
 from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, provenance
-from benchmarks.compatibility.xxhash.integrated_maintenance import audit, upstream_client
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES, audit, upstream_client
 from benchmarks.migration.migration_replay import archive, digest, restore
-from benchmarks.recovery.repair_rounds import FIXTURE, requests, specimen
+from benchmarks.recovery.repair_rounds import requests, specimen
 from benchmarks.compatibility.xxhash.xxhash_migration import UPSTREAM, sha
 from benchmarks.compatibility.xxhash.xxhash_trials import files, safe_error
 
@@ -41,7 +41,7 @@ def git(project, *args):
 
 
 def setup(project, start):
-    restore(FIXTURE.with_suffix(".sources"), start, project)
+    restore(PUBLISHED_SOURCES, start, project)
     graph = project / PROJECT
     fault = graph.read_bytes()
     reference = project / "passing.spg.json"
@@ -65,7 +65,7 @@ def archives():
         fault = files(graph.parent)
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        restore(FIXTURE.with_suffix(".sources"), accepted, project)
+        restore(PUBLISHED_SOURCES, accepted, project)
         graph = project / PROJECT
         expected = digest({PROJECT:graph.read_bytes()})
     return start, expected, digest(fault)

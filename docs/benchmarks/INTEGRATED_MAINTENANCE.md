@@ -58,4 +58,4 @@ python3 -m benchmarks.compatibility.xxhash.integrated_maintenance REPORT.jsonl -
   --baseline BASELINE --integrated INTEGRATED --rust-analyzer RUST_ANALYZER
 ```
 
-元のエージェント試行では実行器を `45922e4`、修正後の Rust では `e3358cb`、修正後の C++ では `c21523b` に固定した。修正した対照だけを実行するには `--condition rust` または `--condition cpp` を使う。`--retime` に三つの試行記録を渡すと、同じ場所にある `.sources` ディレクトリから最終提出を復元し、モデルを使わず再採点・計時できる。
+元のエージェント試行では実行器を `45922e4`、修正後の Rust では `e3358cb`、修正後の C++ では `c21523b` に固定した。修正した対照だけを実行するには `--condition rust` または `--condition cpp` を使う。`--retime` に三つの試行記録を渡すと、記録内のダイジェストから最終提出を復元し、モデルを使わず再採点・計時できる。公開済み試行と、その提出を引き継ぐ修復方式の比較には共通の提出物を使う。新しい試行では出力先の `.sources` を使う。 [再採点用の提出物](../measurements/xxhash/maintenance/sources/)

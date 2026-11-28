@@ -10,7 +10,7 @@ import tempfile
 from time import monotonic
 from urllib.parse import unquote, urlparse
 
-from benchmarks.support import ROOT
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.agents.lsp_query import query
 from benchmarks.migration.migration_replay import restore
@@ -79,7 +79,7 @@ def observe(arm, server):
         folder = Path(directory).resolve()
         _, _, accepted = history(arm, folder / "archives")
         project = folder / "working"
-        restore(ROOT / "docs/measurements" / f"integrated-maintenance-{arm}.sources", accepted, project)
+        restore(PUBLISHED_SOURCES, accepted, project)
         source, rotation = existing_unit(arm, project)
         inject_control_fault(source, rotation)
         if arm == "rust":

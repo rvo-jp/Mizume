@@ -16,7 +16,7 @@ from benchmarks.migration.branch_merge_trials import PROJECT, commit, fixture_ex
 from benchmarks.recovery.derived_example_repair import apply, gate_image, grade
 from benchmarks.recovery.history_patch_controls import candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES, build_library
 from benchmarks.migration.migration_replay import restore, write_sources
 from benchmarks.native.native_example_batch_trials import workload
 from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
@@ -244,7 +244,7 @@ def control(arm, work, binary, data, expected, oracle, profile, use_coverage):
     work.mkdir()
     _,_,accepted = history(arm,work)
     base = work/"accepted"
-    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources",accepted,base)
+    restore(PUBLISHED_SOURCES,accepted,base)
     content = files(base)
     name = "src/lib.rs" if arm=="rust" else "unseeded.cpp"
     wrapper = definition(arm)
@@ -289,7 +289,7 @@ def transaction_control(arm, work, binary, data, expected, oracle, profile, symb
     work.mkdir()
     _,_,accepted = history(arm,work)
     source = work/"accepted"
-    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources",accepted,source)
+    restore(PUBLISHED_SOURCES,accepted,source)
     content = files(source)
     name = "src/lib.rs" if arm=="rust" else "unseeded.cpp"
     definitions = b"\n".join(definition(arm,symbol) for symbol in symbols)

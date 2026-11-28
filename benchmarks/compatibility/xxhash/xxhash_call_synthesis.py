@@ -14,7 +14,7 @@ from time import monotonic
 from benchmarks.support import GraphEdits, ROOT, call, exchange, git
 from benchmarks.migration.branch_merge_trials import fixture_example
 from benchmarks.recovery.history_patch_controls import history
-from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES, build_library
 from benchmarks.migration.migration_replay import restore
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.review.review_calibration import graph_query
@@ -83,7 +83,7 @@ def control(binary, arm, directory, payload, wanted):
     directory.mkdir()
     _, _, accepted = history(arm,directory)
     project = directory/"project"
-    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources",accepted,project)
+    restore(PUBLISHED_SOURCES,accepted,project)
     image = build_library(arm,project,directory/"before",binary)
     choices = check(image,[dict(symbol=name,bytes=payload,expected=wanted) for name in WRAPPERS])
     selected, = [row["symbol"] for row in choices if row["passed"]]
@@ -202,7 +202,7 @@ def dispatch_control(binary, arm, directory, saved):
     directory.mkdir()
     _, _, accepted = history(arm, directory)
     project = directory / "project"
-    restore(ROOT / f"docs/measurements/integrated-maintenance-{arm}.sources", accepted, project)
+    restore(PUBLISHED_SOURCES, accepted, project)
     image = build_library(arm, project, directory / "before", binary)
     choices = {}
     for flag, case in saved.items():

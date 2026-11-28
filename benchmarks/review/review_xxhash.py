@@ -12,7 +12,7 @@ from time import monotonic
 from benchmarks.support import GraphEdits, ROOT, call, commit, exchange, git
 from benchmarks.migration.branch_merge_trials import EXISTING, grade
 from benchmarks.recovery.history_patch_controls import history
-from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES, build_library
 from benchmarks.migration.migration_replay import restore
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.review.review_calibration import graph_query
@@ -223,7 +223,7 @@ def inspect_text(arm, binary, root, oracle):
     origin = root / f"{arm}-archives"
     _, _, archive = history(arm, origin)
     project = root / arm
-    restore(MEASUREMENTS / f"integrated-maintenance-{arm}.sources", archive, project)
+    restore(PUBLISHED_SOURCES, archive, project)
     seeds = oracle_examples(oracle, fixture_bytes, EXISTING)
     tests = [row for row in seeds if row["symbol"] == "XXH32"]
     for row in tests:
@@ -335,7 +335,7 @@ def inspect_selection(binary, root, oracle):
                                ("cpp", "unseeded.cpp", "XXH32(data, length, 0)")):
         _, _, archive = history(arm, root / f"{arm}-archives")
         project = root / arm
-        restore(MEASUREMENTS / f"integrated-maintenance-{arm}.sources", archive, project)
+        restore(PUBLISHED_SOURCES, archive, project)
         source = project / filename
         original = source.read_text()
         if original.count(old) != 1:

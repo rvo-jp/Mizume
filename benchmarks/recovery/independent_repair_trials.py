@@ -9,10 +9,9 @@ import subprocess
 import tempfile
 from time import monotonic
 
-from benchmarks.support import ROOT, call
+from benchmarks.support import call
 from benchmarks.recovery.history_patch_controls import ARMS, candidates, history, initialize
-from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES, build_library
 from benchmarks.migration.migration_replay import digest, restore, write_sources
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
@@ -98,9 +97,8 @@ def spg(binary, baseline, run, examples):
 def source(arm, run, binary, examples):
     run.mkdir()
     _,_,verified = history(arm,run)
-    file = ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources"
     prior_dir = run/"passing"
-    restore(file,verified,prior_dir)
+    restore(PUBLISHED_SOURCES, verified, prior_dir)
     prior = files(prior_dir)
     path = "src/lib.rs" if arm=="rust" else "unseeded.cpp"
     zero,one = b"length, 0)",b"length, 1)"

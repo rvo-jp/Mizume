@@ -6,9 +6,10 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+from benchmarks.compatibility.xxhash.integrated_maintenance import PUBLISHED_SOURCES
 from benchmarks.support import ROOT, call
 from benchmarks.migration.branch_merge_trials import PROJECT, commit, grade
-from benchmarks.recovery.historical_example_repair import SYMBOL, prepare, seed_revision
+from benchmarks.recovery.historical_example_repair import SYMBOL, prepare
 from benchmarks.recovery.history_patch_controls import candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.migration.migration_replay import restore, write_sources
@@ -77,7 +78,7 @@ def control(binary, arm, directory):
     directory.mkdir()
     _,_,accepted = history(arm,directory)
     image = directory/"accepted"
-    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources",accepted,image)
+    restore(PUBLISHED_SOURCES,accepted,image)
     base = files(image)
     file = "src/lib.rs" if arm=="rust" else "unseeded.cpp"
     wrapper = RUST_WRAPPER if arm=="rust" else CPP_WRAPPER

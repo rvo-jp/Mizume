@@ -10,13 +10,13 @@ import tempfile
 from benchmarks.migration.api_migration import COMPARISON_MODEL
 from benchmarks.support import ROOT, call
 from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, provenance
-from benchmarks.compatibility.xxhash.integrated_maintenance import audit, upstream_client
+from benchmarks.compatibility.xxhash.integrated_maintenance import INTEGRATED_REPORTS, PUBLISHED_SOURCES, audit, upstream_client
 from benchmarks.migration.migration_replay import archive, digest, restore
 from benchmarks.compatibility.xxhash.xxhash_migration import UPSTREAM, sha
 from benchmarks.compatibility.xxhash.xxhash_trials import files, observations, prove_mcp, safe_error
 
 
-FIXTURE = ROOT / "docs/measurements/integrated-maintenance-codex.jsonl"
+FIXTURE = INTEGRATED_REPORTS["codex"]
 WORKFLOWS = {
     "open": "Choose any of the provided Mizume repair and verification tools.",
     "preview": ("Call Mizume verify with summary:true and reference:passing.spg.json. If it offers a unique "
@@ -97,7 +97,7 @@ def preflight(args, root, client, start, expected):
     result_hashes = {}
     for name in ("atomic", "preview"):
         project = root / name
-        restore(FIXTURE.with_suffix(".sources"), start, project)
+        restore(PUBLISHED_SOURCES, start, project)
         graph = project / "solution.spg.json"
         before = files(project)
         audit(project, "mizume", "fault", args.binary, client, before)
@@ -123,7 +123,7 @@ def preflight(args, root, client, start, expected):
 
 def trial(args, root, client, arm, repetition, start, expected):
     project = root / "project"
-    restore(FIXTURE.with_suffix(".sources"), start, project)
+    restore(PUBLISHED_SOURCES, start, project)
     before = files(project)
     result = agent_run(args, "mizume", project, args.common_prompt + "\n\n" + args.routes[arm],
                        allow_build=True, persist_session=True)
@@ -183,7 +183,7 @@ def main():
             order = [block[i:] + block[:i] for i in range(len(block))]
         else:
             source = root / "discovery_input"
-            restore(FIXTURE.with_suffix(".sources"), start, source)
+            restore(PUBLISHED_SOURCES, start, source)
             revision = json.loads((source / "solution.spg.json").read_bytes())["revision"]
             recipe = {"revision": revision, "edits": [{"op":"repair_from_snapshot","reference":"passing.spg.json"}]}
             args.common_prompt += (f"\n\nKnown tool name: mcp__{MCP_SERVER}__apply. Use these exact arguments: "
