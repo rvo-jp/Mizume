@@ -41,7 +41,8 @@ const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume observe-library <contract.spg.json> <shared-library | --bundle manifest.json> <public.h> <inputs.json>
        mizume record-proofs <project.spg.json>
        mizume track-ids <project.spg.json>
-       mizume merge-driver <base> <current> <incoming> [project.spg.json]";
+       mizume merge-driver <base> <current> <incoming> [project.spg.json]
+       mizume --version";
 
 fn write_outcome(result: Outcome<Value>, diagnostic_limit: usize) -> ExitCode {
     match result {
@@ -247,6 +248,10 @@ fn main() -> ExitCode {
                 .map(|receipt| json!(receipt)),
                 8,
             )
+        }
+        [flag] if flag == "--version" => {
+            println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
         }
         [flag] if flag == "--help" => {
             println!("{USAGE}");

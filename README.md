@@ -17,6 +17,14 @@ SPG の保存形式とエージェント向けの操作インターフェース�
 
 Efficiency（総開発コスト）、Correctness（不正な変更の防止）、Reliability（継続保守での要求漏れ・回帰の防止）を個別に評価しています。公開 API では契約条件を自動で引き継ぎ、後続変更の回帰や承認済み試験の消失を発行前に検出できました。Rust・C++ も、同じ旧例と検査手順を使った比較で同じ回帰を検出できました。既存の開発環境を含む総費用や、実プロジェクトでの欠陥流出率での優位性は未実証です。 [評価基準](docs/EVALUATION.md#中長期の採用基準)・[LZ4 の三方式比較](docs/studies/LZ4_COMPATIBILITY.md#公開ラッパーで契約を引き継ぐ)・[開発コストの比較](docs/benchmarks/API_MIGRATION.md#6-規模を通じた公開-api-移行の判定)
 
+## バージョン管理
+
+処理系の版は `Cargo.toml` の `package.version` を正本とし、`mizume --version` と MCP の接続応答 `serverInfo.version` に同じ値を出します。リリースは、この番号と対応する注釈付き Git タグ `vX.Y.Z` でソースを固定します。ビルドや測定を再現するときは、番号に加えて正確な Git コミットを記録し、配布したバイナリは SHA-256 で照合します。
+
+初期開発の `0.x.y` では、既存の使い方を保つ修正でパッチ番号を進め、公開機能を増やす場合や互換性を変える場合はマイナー番号を進めます。リリースノートには互換性の変更、移行方法、検証した対象環境を記載します。公開済みのタグと配布物は固定し、修正は次のリリースとして発行します。 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)
+
+SPG の `format` は保存形式の識別子です。旧版の読み込みや移行には保存形式と対応する処理系の両方を確認します。 `revision` は各プロジェクト内の確定順を示します。別の枝に同じ番号があり得るため、復元や発行の照合には Git コミットまたは確定版の SHA-256 も使います。MCP の `protocolVersion` は MCP の仕様の版を指します。 [確定版の照合](docs/PROTOCOL.md#構造操作プロトコル)
+
 ## 再現
 
 Rust 1.89 以降と Clang が必要です。macOS は arm64 または x86_64 と Apple Command Line Tools、Linux は aarch64 または x86_64 の GNU 環境と Clang、GNU binutils、C/C++ の開発ライブラリを使います。Debian 13 の aarch64 仮想機と x86_64 の QEMU ユーザーモードで確認しました。以下はリポジトリのルートで実行します。

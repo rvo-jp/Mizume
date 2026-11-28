@@ -10,6 +10,7 @@
 | エージェント、Kernel、SPG、コード生成の責務 | [アーキテクチャ](ARCHITECTURE.md) |
 | 型、Hole、要求、構造編集、永続化 | [SPG と構造編集](DESIGN.md) |
 | CLI と MCP の操作、応答、診断 | [構造操作プロトコル](PROTOCOL.md) |
+| 処理系の版番号、配布、SPG の版との関係 | [バージョン管理](../README.md#バージョン管理) |
 | SPG ノードの意味とフィールドの調べ方 | [ノードリファレンス](NODES.md) |
 | Git の枝を統合する条件と競合への対処 | [Git の枝の統合](BRANCH_MERGE.md) |
 
