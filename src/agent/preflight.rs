@@ -1,6 +1,7 @@
 //! Hold one verified native artifact and its draft for approval in the same MCP connection.
 use super::delivery::{
-    Publication, ReleaseArtifact, add_preflight_receipt, require_output_available,
+    Publication, ReleaseArtifact, add_preflight_receipt, publication_failure,
+    require_output_available,
 };
 use crate::{
     digest::is_sha256,
@@ -139,13 +140,10 @@ impl RetainedPreflight {
         let Phase::PendingPublication { revision, probe } = &pending.phase else {
             unreachable!("verification was already committed")
         };
-        let mut publication_error = Value::Null;
-        let published = pending.artifact.publish(
-            &pending.output,
-            Some(&pending.policy),
-            &mut publication_error,
-        );
-        let mut response = if published {
+        let publication = pending
+            .artifact
+            .publish(&pending.output, Some(&pending.policy));
+        let mut response = if publication.is_ok() {
             std::mem::take(&mut pending.preview)
         } else {
             pending.preview.clone()
@@ -156,13 +154,8 @@ impl RetainedPreflight {
         receipt.remove("candidate_revision");
         receipt.remove("retained_preflight");
         response["revision"] = json!(*revision);
-        if published {
-            response["artifact"]["status"] = json!("published");
-            if let Some(probe) = probe {
-                response["native_probe"] = json!(probe);
-            }
-        } else {
-            response["artifact"] = publication_error["artifact"].take();
+        if let Err(diagnostics) = publication {
+            response["artifact"] = publication_failure(&pending.output, diagnostics);
             let receipt = response
                 .as_object_mut()
                 .expect("preflight receipt is an object");
@@ -176,6 +169,11 @@ impl RetainedPreflight {
             }
             response["artifact"]["retry_retained_publication"] = json!(true);
             *slot = Some(pending);
+        } else {
+            response["artifact"]["status"] = json!("published");
+            if let Some(probe) = probe {
+                response["native_probe"] = json!(probe);
+            }
         }
         Ok(response)
     }

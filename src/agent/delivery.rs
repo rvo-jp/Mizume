@@ -11,7 +11,7 @@ use crate::{
     digest::is_sha256,
     history::COMMIT_ID_PATTERN,
     identity::{AllocationMode, Tag},
-    kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
+    kernel::{EditChecks, Failure, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
     model::{BYTE_LIMIT, Id},
     native,
     protocol::Request,
@@ -431,21 +431,9 @@ pub(super) struct ReleaseArtifact {
 }
 
 impl ReleaseArtifact {
-    pub(super) fn publish(
-        &self,
-        path: &Path,
-        policy: Option<&PolicyFile>,
-        response: &mut Value,
-    ) -> bool {
-        let published = self
-            .binary
-            .publish(path, || policy.map_or(Ok(()), PolicyFile::require_current));
-        if let Err(diagnostics) = published {
-            response["artifact"] =
-                json!({"status":"failed","output":path,"diagnostics":diagnostics});
-            return false;
-        }
-        true
+    pub(super) fn publish(&self, path: &Path, policy: Option<&PolicyFile>) -> Outcome<()> {
+        self.binary
+            .publish(path, || policy.map_or(Ok(()), PolicyFile::require_current))
     }
 
     pub(super) fn report(
@@ -469,7 +457,10 @@ impl ReleaseArtifact {
 
         let path = publication.path;
         // The graph has already been committed. A conflicting output must not undo it.
-        if !publication.dry_run && !self.publish(path, publication.policy, response) {
+        if !publication.dry_run
+            && let Err(diagnostics) = self.publish(path, publication.policy)
+        {
+            response["artifact"] = publication_failure(path, diagnostics);
             return false;
         }
         if let Some(evidence) = &self.library_evidence {
@@ -490,6 +481,10 @@ impl ReleaseArtifact {
         response["artifact"] = json!({"status":status,"output":path,"sha256":self.binary.sha256()});
         true
     }
+}
+
+pub(super) fn publication_failure(path: &Path, diagnostics: Failure) -> Value {
+    json!({"status":"failed","output":path,"diagnostics":diagnostics})
 }
 
 pub(super) fn stage_release(
