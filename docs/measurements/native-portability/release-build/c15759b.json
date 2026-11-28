@@ -180,6 +180,30 @@
           "exited_0"
         ],
         "native_timeout_ms": 2000
+      },
+      "complementary_python_regression": {
+        "selection": "complement of python_regression.selection in the fixed source archive",
+        "binary_sha256": "b089762d047e956773dbc47f31c1efa930653d241535253fd7b8a5051e80b6ae",
+        "python": "3.13.18",
+        "selected_test_ids_sha256": "91f356cbabec09211defc18843d69f3fff8b86e3c4f1f9778c9cddddc3b765c8",
+        "run": 253,
+        "passed": 252,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0,
+        "initial_failure": {
+          "test": "benchmarks.migration.test_release_selection.ReleaseSelectionTests.test_unique_winner_reuses_the_artifact_and_does_not_probe_again",
+          "code": "function_example_failed",
+          "candidate": "candidate_0",
+          "execution": "timed_out",
+          "native_timeout_ms": 2000
+        },
+        "isolated_retry": {
+          "runs": 3,
+          "passed": 3
+        },
+        "python_package_sha256": "0c3b06cbceff2c45077eb81718e604893401365a394f16a7ac380e92ce150e41",
+        "z3_package_sha256": "8bb3439772cafd75240d61abf255e89122850bab93563d1283b048359ab4e88f"
       }
     }
   },
