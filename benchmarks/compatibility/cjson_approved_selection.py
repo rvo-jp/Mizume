@@ -1,9 +1,10 @@
 """Approve a checked cJSON ordering candidate without rebuilding it."""
 
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 import json
 from pathlib import Path
 from statistics import median
+from subprocess import check_output
 from tempfile import TemporaryDirectory
 
 from benchmarks.compatibility.cjson_sort_probe import observe
@@ -11,14 +12,14 @@ from benchmarks.compatibility.cjson_sort_release import (
     ADDED, BROKEN, FIXED, HERE, OLD, VIEWS, append_sort, contract, controls, digest, prepare,
 )
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
-from benchmarks.support import GraphEdits, ROOT, git
+from benchmarks.support import GraphEdits, ROOT, compact, git
 from benchmarks.migration.retained_preflight import confirmation, project
 from benchmarks.native.native_format import library_name
 
 
-def comparison(binary, root, archives, probe, cases, order):
-    root.mkdir()
-    graph, header, policy = (root / name for name in ("sort.spg.json", "provider.h", "policy.json"))
+def prepare_selection(binary, root, archives, probe, cases, graph_name):
+    root.mkdir(exist_ok=True)
+    graph, header, policy = (root / name for name in (graph_name, "provider.h", "policy.json"))
     edits = GraphEdits()
     archive = edits.node("native_archive", name="cjson", sha256=archives[OLD].stem)
     folded, boundary = append_sort(edits, "sort_folded", backend="cjson_sort_folded", archive=archive)
@@ -68,6 +69,25 @@ def comparison(binary, root, archives, probe, cases, order):
     )]) for version in offered_versions]
     output = root / library_name("release")
     request = dict(revision=1, edits=shared, output=output.name, selection=dict(candidates=candidates))
+    return graph, policy, request, archive
+
+
+def grade_selection(graph, output, fixed, archive, cases):
+    saved = json.loads(graph.read_text())
+    assert saved["nodes"][str(archive)]["sha256"] == fixed.stem
+    observations = observe(output, VIEWS, {name: case["input"] for name, case in cases.items()})
+    for symbol, sequence in observations.items():
+        for name, result in sequence.items():
+            assert result["state"] == cases[name]["state"][VIEWS[symbol]["state"]]
+    return 2 * len(cases)
+
+
+def comparison(binary, root, archives, probe, cases, order):
+    graph, policy, request, archive = prepare_selection(binary, root, archives, probe, cases, "sort.spg.json")
+    original = graph.read_bytes()
+    output = root / request["output"]
+    candidates = request["selection"]["candidates"]
+    environment = dict(MIZUME_NATIVE_ARCHIVES=str(archives[OLD].parent))
     records = {}
     accepted = None
     for mode in order:
@@ -92,24 +112,51 @@ def comparison(binary, root, archives, probe, cases, order):
         trials = receipt["release_selection"]["candidates"]
         assert [item["status"] for item in trials] == ["rejected", "rejected", "passed"]
         assert {item["diagnostics"][0]["code"] for item in trials[:-1]} == {"release_probe_event_mismatch"}
-        assert json.loads(graph.read_text())["nodes"][str(archive)]["sha256"] == archives[FIXED].stem
         assert receipt["native_headers"] == [
             dict(archive=archive, checked_import_symbols=2, checked_export_results=2)
         ]
         independent = output.with_stem(mode)
         independent.write_bytes(data)
-        observations = observe(independent, VIEWS, {name: case["input"] for name, case in cases.items()})
-        for symbol, sequence in observations.items():
-            for name, result in sequence.items():
-                assert result["state"] == cases[name]["state"][VIEWS[symbol]["state"]]
+        checked = grade_selection(graph, independent, archives[FIXED], archive, cases)
         receipt.pop("preflight_sha256", None)
         current = (receipt, graph.read_bytes(), data)
         accepted = accepted or current
         assert accepted == current
         records[mode] = dict(preview_ms=preview_ms, approval_ms=approval_ms,
                              approval_bytes=len(json.dumps(submitted, separators=(",", ":")).encode()),
-                             artifact_sha256=binary_hash, independent_checks=2 * len(cases))
+                             artifact_sha256=binary_hash, independent_checks=checked)
     return records
+
+
+def agent_smoke(binary, codex, root, archives, probe, cases):
+    from benchmarks.agents.compare import agent_run, codex_metrics
+    from benchmarks.migration.api_migration import COMPARISON_MODEL
+
+    graph, policy, request, archive = prepare_selection(binary, root, archives, probe, cases, "solution.spg.json")
+    candidate = dict(request, dry_run=True, retain_preflight=True, receipt="summary")
+    instruction = (
+        "Use only the connected Mizume deliver tool. Compare these three approved cJSON builds by sending "
+        f"this exact first request: {compact(candidate)}. If the response retained a uniquely passing candidate, "
+        'confirm that exact preview with a second call containing only {"publish_preflight_sha256": "<returned hash>"}. '
+        "After the tool reports publication, reply exactly PUBLISHED. Otherwise reply BLOCKED."
+    )
+    args = Namespace(codex=codex, binary=binary, model=COMPARISON_MODEL, seconds=75, token_budget=125_000)
+    trial = agent_run(args, "mizume", root, instruction, file_cli=True, mcp_env={
+        "MIZUME_NATIVE_ARCHIVES": str(archives[OLD].parent),
+        "MIZUME_RELEASE_POLICY": str(policy),
+        "MIZUME_NATIVE_TIMEOUT_MS": "8000",
+    })
+    metrics = codex_metrics(trial, args.token_budget)
+    steps = metrics["mizume_trace"]
+    if (metrics["failure"] or not metrics["within_token_budget"] or not metrics["observed_only_mizume_tools"]
+            or [s.get("artifact_status") for s in steps] != ["verified", "published"]):
+        raise ValueError(metrics)
+    output = root / request["output"]
+    artifact = digest(output)
+    checks = grade_selection(graph, output, archives[FIXED], archive, cases)
+    return dict(codex=check_output([codex, "--version"], text=True).strip(), model=args.model,
+                mizume_sha256=digest(binary), artifact_sha256=artifact, independent_checks=checks,
+                **metrics)
 
 
 def main():
@@ -117,6 +164,7 @@ def main():
     parser.add_argument("archives", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--repetitions", type=int, default=5)
+    parser.add_argument("--codex", help="Also run one Codex MCP integration trial.")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
@@ -132,9 +180,15 @@ def main():
                            ("retained", "direct") if i % 2 else ("direct", "retained"))
                 for i in range(args.repetitions)]
         existing_tools = controls(root, archives, cases)
+        agent = None
+        if args.codex:
+            agent = agent_smoke(args.binary.resolve(), args.codex, root / "agent", archives, probe, cases)
     values = {mode: median(run[mode]["approval_ms"] for run in runs) for mode in ("direct", "retained")}
-    print(json.dumps(dict(approval_ms=values, preview_ms=median(run["retained"]["preview_ms"] for run in runs),
-                          identical=True, runs=runs, source_controls=existing_tools), indent=2))
+    result = dict(approval_ms=values, preview_ms=median(run["retained"]["preview_ms"] for run in runs),
+                  identical=True, runs=runs, source_controls=existing_tools)
+    if agent is not None:
+        result["agent"] = agent
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

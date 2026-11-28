@@ -37,6 +37,10 @@ Mizume 内で共通編集を各候補に繰り返すと、送る編集データ�
 
 承認前に候補の比較とビルドを済ませられることを示す計測。候補の選び方や契約の作成費用は計時外で、工程全体の速度差は確認していない。Rust・C++ の対照も同じ候補と検査から1.7.9を選び、実行を確認した成果物を保持できた。 [全試行と対照の合否](../measurements/cjson-approved-selection/results.json)・[発行手順](../PROTOCOL.md#一回の要求で選択して発行する)
 
+### 実エージェントから選択を承認する
+
+Codex CLI 0.171.0-alpha.13.2 と `gpt-6.2-sol` に正確な比較要求と承認手順を与えた。エージェントは MCP の `deliver` を比較と承認に各1回使い、確定版には検査に通った cJSON 1.7.9 が入り、成果物を独立して読み込んだ16件の観測にも合格した。比較要求は1,459バイト、承認は95バイト。実行時間は29.6秒、累積入力77,701トークン（うちキャッシュ65,536）、出力678トークンだった。対象発見や候補作成の費用を除いた1件の疎通試験。 [実行記録](../measurements/cjson-approved-selection/codex.json)
+
 ## 再現
 
 Clang、ar、Rust、Git、Python 3.11以降を使う。参照先の四つのタグのソースアーカイブを取得し、`cjson-1.4.7.tar.gz`、`cjson-1.5.0.tar.gz`、`cjson-1.7.8.tar.gz`、`cjson-1.7.9.tar.gz` として同じディレクトリに保存する。スクリプトは SHA-256 を照合して一時ディレクトリでビルドする。実測環境は macOS arm64。 [1.4.7](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.4.7)・[1.5.0](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.5.0)・[1.7.8](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.7.8)・[1.7.9](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.7.9)
@@ -46,3 +50,5 @@ cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.cjson_sort_release /path/to/cjson-archives
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.cjson_approved_selection /path/to/cjson-archives
 ```
+
+同じ比較に Codex の疎通試験を加える場合は、承認済みの CLI へのパスを `--codex /path/to/codex` で指定する。
