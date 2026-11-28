@@ -1,0 +1,784 @@
+{
+  "upstream_commit": "94e5f23e736f2bb67ebdf90727353e65344f9fc0",
+  "max_length_bytes": 1048576,
+  "data_pattern": "(131*i + floor(i/251)) mod 256",
+  "spg_host": "macOS arm64",
+  "clang_host": "macOS arm64",
+  "apple_clang": "21.0.0",
+  "z3": "4.15.4",
+  "mizume_commit": "36d6595",
+  "mizume_binary_sha256": "69ee7061ad7eb9558fa874271bcba24adcf10e126ad45e8ac80d66dba76fd59e",
+  "fuzzer_host": "Debian GNU/Linux 13 arm64 virtual machine",
+  "debian_clang": "19.1.7",
+  "max_fuzzer_calls_per_trial": 6000,
+  "clang_precompiled_header_ns": 725147125,
+  "cases": [
+    {
+      "name": "new_small_length",
+      "known_length": 2,
+      "labelled_sample": {
+        "length": 2,
+        "seed": 0,
+        "expected": 3171105257,
+        "observed": 3171105256,
+        "regression": true
+      },
+      "spg": {
+        "analysis_ns": 29920333,
+        "witnesses": [
+          {
+            "guard": 220,
+            "status": "candidate",
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "prior": 3171105257,
+            "observed": 3171105256,
+            "regression": true
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 153249958,
+        "solver_ns": 29148666,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "candidate",
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "observed": 3171105256,
+            "regression": true
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 969,
+          "elapsed_ns": 131867250,
+          "mismatch": {
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "observed": 3171105256
+          }
+        },
+        {
+          "seed": 17,
+          "runs": 93,
+          "elapsed_ns": 9277500,
+          "mismatch": {
+            "length": 2,
+            "seed": 4278305791,
+            "expected": 2220230565,
+            "observed": 2220230564
+          }
+        },
+        {
+          "seed": 97,
+          "runs": 1002,
+          "elapsed_ns": 149471875,
+          "mismatch": {
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "observed": 3171105256
+          }
+        },
+        {
+          "seed": 191,
+          "runs": 1093,
+          "elapsed_ns": 171019792,
+          "mismatch": {
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "observed": 3171105256
+          }
+        },
+        {
+          "seed": 307,
+          "runs": 1386,
+          "elapsed_ns": 185460626,
+          "mismatch": {
+            "length": 2,
+            "seed": 2150696968,
+            "expected": 3681733166,
+            "observed": 3681733167
+          }
+        }
+      ]
+    },
+    {
+      "name": "new_rare_length",
+      "known_length": 65537,
+      "labelled_sample": {
+        "length": 65537,
+        "seed": 0,
+        "expected": 1692163804,
+        "observed": 1692163805,
+        "regression": true
+      },
+      "spg": {
+        "analysis_ns": 10508458,
+        "witnesses": [
+          {
+            "guard": 220,
+            "status": "candidate",
+            "length": 65537,
+            "seed": 0,
+            "expected": 1692163804,
+            "prior": 1692163804,
+            "observed": 1692163805,
+            "regression": true
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 152552083,
+        "solver_ns": 9861500,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "candidate",
+            "length": 65537,
+            "seed": 0,
+            "expected": 1692163804,
+            "observed": 1692163805,
+            "regression": true
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 965,
+          "elapsed_ns": 153557042,
+          "mismatch": {
+            "length": 65537,
+            "seed": 2147483648,
+            "expected": 1837292901,
+            "observed": 1837292900
+          }
+        },
+        {
+          "seed": 17,
+          "runs": 1755,
+          "elapsed_ns": 210265834,
+          "mismatch": {
+            "length": 65537,
+            "seed": 2147483904,
+            "expected": 2085684010,
+            "observed": 2085684011
+          }
+        },
+        {
+          "seed": 97,
+          "runs": 739,
+          "elapsed_ns": 89882709,
+          "mismatch": {
+            "length": 65537,
+            "seed": 4211146754,
+            "expected": 4049291217,
+            "observed": 4049291216
+          }
+        },
+        {
+          "seed": 191,
+          "runs": 1054,
+          "elapsed_ns": 148968084,
+          "mismatch": {
+            "length": 65537,
+            "seed": 4110417920,
+            "expected": 2785654625,
+            "observed": 2785654624
+          }
+        },
+        {
+          "seed": 307,
+          "runs": 1814,
+          "elapsed_ns": 240385833,
+          "mismatch": {
+            "length": 65537,
+            "seed": 655887,
+            "expected": 2889397425,
+            "observed": 2889397424
+          }
+        }
+      ]
+    },
+    {
+      "name": "length_and_seed",
+      "known_length": 1000003,
+      "labelled_sample": {
+        "length": 1000003,
+        "seed": 2147483648,
+        "expected": 2998404555,
+        "observed": 2998404554,
+        "regression": true
+      },
+      "spg": {
+        "analysis_ns": 9418708,
+        "witnesses": [
+          {
+            "guard": 224,
+            "status": "candidate",
+            "length": 1000003,
+            "seed": 2147483648,
+            "expected": 2998404555,
+            "prior": 2998404555,
+            "observed": 2998404554,
+            "regression": true
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 153332125,
+        "solver_ns": 8318750,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "candidate",
+            "length": 1000003,
+            "seed": 2147483648,
+            "expected": 2998404555,
+            "observed": 2998404554,
+            "regression": true
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 6000,
+          "elapsed_ns": 1007598334
+        },
+        {
+          "seed": 17,
+          "runs": 6000,
+          "elapsed_ns": 984041834
+        },
+        {
+          "seed": 97,
+          "runs": 6000,
+          "elapsed_ns": 927749417
+        },
+        {
+          "seed": 191,
+          "runs": 6000,
+          "elapsed_ns": 976906126
+        },
+        {
+          "seed": 307,
+          "runs": 6000,
+          "elapsed_ns": 1126787625
+        }
+      ]
+    },
+    {
+      "name": "nested_live_bound",
+      "known_length": 253,
+      "labelled_sample": {
+        "length": 253,
+        "seed": 0,
+        "expected": 2118300371,
+        "observed": 2118300370,
+        "regression": true
+      },
+      "spg": {
+        "analysis_ns": 14976584,
+        "witnesses": [
+          {
+            "guard": 226,
+            "status": "candidate",
+            "length": 1048576,
+            "seed": 0,
+            "expected": 3309283365,
+            "prior": 3309283365,
+            "observed": 3309283365,
+            "regression": false
+          },
+          {
+            "guard": 220,
+            "status": "candidate",
+            "length": 253,
+            "seed": 0,
+            "expected": 2118300371,
+            "prior": 2118300371,
+            "observed": 2118300370,
+            "regression": true
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 151481667,
+        "solver_ns": 14438209,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "candidate",
+            "length": 1048576,
+            "seed": 0,
+            "expected": 3309283365,
+            "observed": 3309283365,
+            "regression": false
+          },
+          {
+            "guard_index": 1,
+            "status": "candidate",
+            "length": 253,
+            "seed": 0,
+            "expected": 2118300371,
+            "observed": 2118300370,
+            "regression": true
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 817,
+          "elapsed_ns": 75482000,
+          "mismatch": {
+            "length": 253,
+            "seed": 37748737,
+            "expected": 3276082136,
+            "observed": 3276082137
+          }
+        },
+        {
+          "seed": 17,
+          "runs": 634,
+          "elapsed_ns": 86507417,
+          "mismatch": {
+            "length": 253,
+            "seed": 0,
+            "expected": 2118300371,
+            "observed": 2118300370
+          }
+        },
+        {
+          "seed": 97,
+          "runs": 4340,
+          "elapsed_ns": 426777083,
+          "mismatch": {
+            "length": 253,
+            "seed": 0,
+            "expected": 2118300371,
+            "observed": 2118300370
+          }
+        },
+        {
+          "seed": 191,
+          "runs": 1262,
+          "elapsed_ns": 151984792,
+          "mismatch": {
+            "length": 253,
+            "seed": 3086617088,
+            "expected": 811848923,
+            "observed": 811848922
+          }
+        },
+        {
+          "seed": 307,
+          "runs": 775,
+          "elapsed_ns": 82601167,
+          "mismatch": {
+            "length": 253,
+            "seed": 0,
+            "expected": 2118300371,
+            "observed": 2118300370
+          }
+        }
+      ]
+    },
+    {
+      "name": "nested_dead_bound",
+      "known_length": 2,
+      "labelled_sample": {
+        "length": 2,
+        "seed": 0,
+        "expected": 3171105257,
+        "observed": 3171105257,
+        "regression": false
+      },
+      "spg": {
+        "analysis_ns": 15284209,
+        "witnesses": [
+          {
+            "guard": 226,
+            "status": "candidate",
+            "length": 1048576,
+            "seed": 0,
+            "expected": 3309283365,
+            "prior": 3309283365,
+            "observed": 3309283365,
+            "regression": false
+          },
+          {
+            "guard": 220,
+            "status": "unreachable_in_scope"
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 151532208,
+        "solver_ns": 14043458,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "candidate",
+            "length": 1048576,
+            "seed": 0,
+            "expected": 3309283365,
+            "observed": 3309283365,
+            "regression": false
+          },
+          {
+            "guard_index": 1,
+            "status": "unreachable_in_scope"
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 6000,
+          "elapsed_ns": 372657708
+        },
+        {
+          "seed": 17,
+          "runs": 6000,
+          "elapsed_ns": 289741125
+        },
+        {
+          "seed": 97,
+          "runs": 6000,
+          "elapsed_ns": 350663001
+        },
+        {
+          "seed": 191,
+          "runs": 6000,
+          "elapsed_ns": 480533084
+        },
+        {
+          "seed": 307,
+          "runs": 6000,
+          "elapsed_ns": 354310792
+        }
+      ]
+    },
+    {
+      "name": "bounded_length_exclusion",
+      "known_length": 2000001,
+      "labelled_sample": {
+        "length": 1048576,
+        "seed": 0,
+        "expected": 3309283365,
+        "observed": 3309283365,
+        "regression": false
+      },
+      "spg": {
+        "analysis_ns": 7221833,
+        "witnesses": [
+          {
+            "guard": 220,
+            "status": "unreachable_in_scope"
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 154176000,
+        "solver_ns": 6381250,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "unreachable_in_scope"
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 6000,
+          "elapsed_ns": 749676917
+        },
+        {
+          "seed": 17,
+          "runs": 6000,
+          "elapsed_ns": 710682000
+        },
+        {
+          "seed": 97,
+          "runs": 6000,
+          "elapsed_ns": 882324875
+        },
+        {
+          "seed": 191,
+          "runs": 6000,
+          "elapsed_ns": 612466417
+        },
+        {
+          "seed": 307,
+          "runs": 6000,
+          "elapsed_ns": 609441042
+        }
+      ]
+    },
+    {
+      "name": "input_byte_dependency",
+      "known_length": 2,
+      "labelled_sample": {
+        "length": 2,
+        "seed": 0,
+        "expected": 3171105257,
+        "observed": 3171105256,
+        "regression": true
+      },
+      "spg": {
+        "analysis_ns": 400709,
+        "witnesses": [
+          {
+            "guard": 226,
+            "status": "unsupported"
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 153886250,
+        "solver_ns": 13542,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "unsupported"
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 969,
+          "elapsed_ns": 136586917,
+          "mismatch": {
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "observed": 3171105256
+          }
+        },
+        {
+          "seed": 17,
+          "runs": 93,
+          "elapsed_ns": 9715666,
+          "mismatch": {
+            "length": 2,
+            "seed": 4278305791,
+            "expected": 2220230565,
+            "observed": 2220230564
+          }
+        },
+        {
+          "seed": 97,
+          "runs": 1002,
+          "elapsed_ns": 148248833,
+          "mismatch": {
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "observed": 3171105256
+          }
+        },
+        {
+          "seed": 191,
+          "runs": 1093,
+          "elapsed_ns": 171366208,
+          "mismatch": {
+            "length": 2,
+            "seed": 0,
+            "expected": 3171105257,
+            "observed": 3171105256
+          }
+        },
+        {
+          "seed": 307,
+          "runs": 1386,
+          "elapsed_ns": 181661291,
+          "mismatch": {
+            "length": 2,
+            "seed": 2150696968,
+            "expected": 3681733166,
+            "observed": 3681733167
+          }
+        }
+      ]
+    },
+    {
+      "name": "existing_condition_shift",
+      "known_length": 16,
+      "labelled_sample": {
+        "length": 16,
+        "seed": 0,
+        "expected": 1682244499,
+        "observed": 3476143189,
+        "regression": true
+      },
+      "spg": {
+        "analysis_ns": 9120000,
+        "witnesses": [
+          {
+            "guard": 144,
+            "status": "candidate",
+            "length": 16,
+            "seed": 0,
+            "expected": 1682244499,
+            "prior": 1682244499,
+            "observed": 3476143189,
+            "regression": true
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 153166750,
+        "solver_ns": 8199875,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "candidate",
+            "length": 16,
+            "seed": 0,
+            "expected": 1682244499,
+            "observed": 1682244498,
+            "regression": true
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 3,
+          "elapsed_ns": 7269917,
+          "mismatch": {
+            "length": 16,
+            "seed": 0,
+            "expected": 1682244499,
+            "observed": 1682244498
+          }
+        },
+        {
+          "seed": 17,
+          "runs": 5,
+          "elapsed_ns": 6384250,
+          "mismatch": {
+            "length": 16,
+            "seed": 0,
+            "expected": 1682244499,
+            "observed": 1682244498
+          }
+        },
+        {
+          "seed": 97,
+          "runs": 6,
+          "elapsed_ns": 5773792,
+          "mismatch": {
+            "length": 16,
+            "seed": 0,
+            "expected": 1682244499,
+            "observed": 1682244498
+          }
+        },
+        {
+          "seed": 191,
+          "runs": 6,
+          "elapsed_ns": 5640916,
+          "mismatch": {
+            "length": 16,
+            "seed": 0,
+            "expected": 1682244499,
+            "observed": 1682244498
+          }
+        },
+        {
+          "seed": 307,
+          "runs": 4,
+          "elapsed_ns": 5985042,
+          "mismatch": {
+            "length": 16,
+            "seed": 0,
+            "expected": 1682244499,
+            "observed": 1682244498
+          }
+        }
+      ]
+    },
+    {
+      "name": "equivalent_new_boundary",
+      "known_length": 65537,
+      "labelled_sample": {
+        "length": 65537,
+        "seed": 0,
+        "expected": 1692163804,
+        "observed": 1692163804,
+        "regression": false
+      },
+      "spg": {
+        "analysis_ns": 9361208,
+        "witnesses": [
+          {
+            "guard": 220,
+            "status": "candidate",
+            "length": 65537,
+            "seed": 0,
+            "expected": 1692163804,
+            "prior": 1692163804,
+            "observed": 1692163804,
+            "regression": false
+          }
+        ]
+      },
+      "clang": {
+        "ast_ns": 156037584,
+        "solver_ns": 9369625,
+        "witnesses": [
+          {
+            "guard_index": 0,
+            "status": "candidate",
+            "length": 65537,
+            "seed": 0,
+            "expected": 1692163804,
+            "observed": 1692163804,
+            "regression": false
+          }
+        ]
+      },
+      "fuzzer": [
+        {
+          "seed": 1,
+          "runs": 6000,
+          "elapsed_ns": 391618709
+        },
+        {
+          "seed": 17,
+          "runs": 6000,
+          "elapsed_ns": 290227292
+        },
+        {
+          "seed": 97,
+          "runs": 6000,
+          "elapsed_ns": 349885542
+        },
+        {
+          "seed": 191,
+          "runs": 6000,
+          "elapsed_ns": 480292250
+        },
+        {
+          "seed": 307,
+          "runs": 6000,
+          "elapsed_ns": 354924042
+        }
+      ]
+    }
+  ]
+}
