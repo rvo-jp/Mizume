@@ -392,7 +392,7 @@ pub(super) fn delivery_constraints(schema: &mut Value) {
         },
         {
             "if":enabled("export_library_evidence"),
-            "then":{"properties":{"artifact":{"not":{"const":"executable"}}}}
+            "then":{"required":["artifact"],"properties":{"artifact":{"not":{"const":"executable"}}}}
         },
         {
             "if":{"required":["revise_requirements"],"properties":{"revise_requirements":{"minItems":1}}},

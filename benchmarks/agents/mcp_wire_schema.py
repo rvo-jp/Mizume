@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 
 from jsonschema import Draft202012Validator
 
+from benchmarks.native.native_format import library_name
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -49,6 +51,12 @@ def measure(baseline, binary):
         ],
         "deliver": [
             (True, release_request),
+            (False, dict(release_request, export_library_evidence=True)),
+            (False, dict(release_request, artifact="executable", export_library_evidence=True)),
+            (True, dict(release_request, output=library_name("published"),
+                        artifact="dylib", export_library_evidence=True)),
+            (True, dict(release_request, output="published.a", artifact="static_archive",
+                        export_library_evidence=True)),
             (True, dict(release_request, selection=dict(candidates=candidates))),
             (True, dict(release_request, selection=dict(candidates=candidates, metric="cost", direction="min"))),
             (False, dict(release_request, selection=dict(candidates=candidates, direction="min"))),
@@ -111,6 +119,14 @@ def measure(baseline, binary):
         "archive_unknown_target": (False, insert("native_archive", name="fixture", targets={"unknown": digest})),
         "archive_empty_targets": (False, insert("native_archive", name="fixture", targets={})),
         "archive_bad_digest": (False, insert("native_archive", name="fixture", sha256="x" * 64)),
+        "archive_resource_effect_confirmation": (True, {
+            "op": "update_native_archive", "id": 1, "header": "provider.h", "sha256": digest,
+            "import_invalidations": [{"import": 2, "invalidates": [3]}],
+        }),
+        "archive_duplicate_resources": (False, {
+            "op": "update_native_archive", "id": 1, "header": "provider.h", "sha256": digest,
+            "import_invalidations": [{"import": 2, "invalidates": [3, 3]}],
+        }),
         "archive_digest_with_newline": (False, insert("native_archive", name="fixture", sha256=digest + "\n")),
         "archive_target_digest_with_newline": (False, insert(
             "native_archive", name="fixture", targets={arch: digest + "\n"}
