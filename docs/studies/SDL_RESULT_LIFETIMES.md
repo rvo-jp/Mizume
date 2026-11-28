@@ -53,12 +53,24 @@ SDL2 の `SDL_GetPreferredLocales` は、言語と国名の文字列、末尾の
 
 供給元の契約に根拠がない場合は計画を保留する。C++ と Rust の対照も同じ契約からコードを生成できる。既存の手書き互換レイヤーと比べて移せる構築作業、共通の生成器と比べても残る導入・維持費をそれぞれ確かめる。最初は処理系に組み込まず、旧 ABI と所有権の受け渡しを同時に守れる範囲を確認する。
 
+Clang で四時点の宣言を確認した。ロケールがイベント単位の一時値に変わった時点は、この関数の変更開始 `4f8c348` を使った。三つの生成経路を C、C++、Rust でビルドし、固定した SDL2 ヘッダーを別の翻訳単位から使う C 利用側で採点した。実ライブラリの代わりに、各時点の公開型と所有権に合わせた供給元を使った。 [イベント単位の公開宣言](https://github.com/libsdl-org/SDL/blob/4f8c34840257aa83bf37cb19977376c744b0063e/include/SDL3/SDL_locale.h)・[各条件の実測](../measurements/sdl/locale-abi-adaptation/results.json)
+
+| 供給元が返す形 | 生成した動作 | 合格 |
+| --- | --- | --- |
+| 旧版と同じ所有付きレコード配列 | 追加の割り当てなしで引き渡す | 各方式 6/6 |
+| イベント単位の一時ポインタ配列 | 一回の割り当てで文字列までコピーする | 各方式 6/6 |
+| スレッド単位の一時ポインタ配列 | 利用側の処理中にコピーし、プールの解放は行わない | 各方式 6/6 |
+| 所有付きポインタ配列 | 一括コピーし、割り当てに失敗した場合も取得元を一回解放する | 各方式 6/6 |
+
+修正前の互換レイヤーは、空でない三条件で文字列が返却ブロックの外を指した。採点は外部のポインタを逆参照する前に拒否した。修正済みの互換レイヤーの該当三時点と三つの生成経路で、合否、コピー用の割り当て試行、取得元の解放時点は一致した。観測した範囲では、単一の ABI アダプターは C++・Rust の生成器でも構築できる。Mizume でさらに仕事を省ける候補は、既に承認した使用範囲と所有権を複数の API に適用し、依存更新時に再利用できるかにある。実装の組み込みは、導入費と維持費にその差が見込める実事例を確認してから判断する。
+
 ## 再現
 
 SDL と Dear ImGui の履歴を取得し、リポジトリのルートで次を実行する。Clang で公開宣言を解析し、Clang と Rust で対照をコンパイルする。一時ディレクトリは終了時に削除される。
 
 ```sh
 python3 -m benchmarks.compatibility.sdl.lifetime_history SDL IMGUI
+python3 -m benchmarks.compatibility.sdl.locale_adapter SDL SDL2_COMPAT
 ```
 
-[再現コード](../../benchmarks/compatibility/sdl/lifetime_history.py)
+[有効期間とコンパイラの比較](../../benchmarks/compatibility/sdl/lifetime_history.py)・[旧 ABI の採点](../../benchmarks/compatibility/sdl/locale_adapter.py)
