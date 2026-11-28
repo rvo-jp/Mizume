@@ -31,11 +31,15 @@ def run(*command, input=None):
 
 def build_library(repository, build, cxx, version):
     commit, _, _ = VERSIONS[version]
+    build_revision(repository, build, cxx, commit)
+
+
+def build_revision(repository, build, cxx, commit, options=()):
     build.mkdir()
     archive = run("git", "-C", repository, "archive", "--format=tar", commit)
     run("tar", "-xf", "-", "-C", build, input=archive)
     run("cmake", "-S", build, "-B", build / "out", "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF",
-        "-DSIMDUTF_TESTS=OFF", "-DSIMDUTF_TOOLS=OFF", f"-DCMAKE_CXX_COMPILER={cxx}")
+        "-DSIMDUTF_TESTS=OFF", "-DSIMDUTF_TOOLS=OFF", f"-DCMAKE_CXX_COMPILER={cxx}", *options)
     run("cmake", "--build", build / "out", "--target", "simdutf", "--parallel", "2")
 
 

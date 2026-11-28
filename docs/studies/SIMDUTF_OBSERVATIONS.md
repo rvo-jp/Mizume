@@ -66,6 +66,22 @@ python3 -m benchmarks.compatibility.simdutf_native_link /path/to/simdutf --prepa
 export MIZUME_NATIVE_ARCHIVES="$PWD/authorized-archives"
 ```
 
+## 機能構成を変えながら公開契約を保持する
+
+v9.3.3、v9.4.0、v9.5.0 を同じ C++17 設定でビルドした。各版で Base64 だけを無効にすると、公開ヘッダーに宣言がある UTF-8 のコードポイント数と UTF-16 のコード単位数の C シンボルもリンクできなくなった。C API を使う C++ と Rust は、各3版で同じリンク失敗を検出した。C++ API を直接呼ぶ対照は全6構成で、NUL、補助平面の文字、64バイト前後の入力を含む26件に合格した。C インターフェースの実装は複数の機能をまとめて条件にしている。 [上流の ABI 条件](https://github.com/simdutf/simdutf/blob/v9.4.0/README.md#abi-compatibility)・[C インターフェースのビルド条件](https://github.com/simdutf/simdutf/blob/v9.5.0/src/simdutf_c.cpp)
+
+同じ公開 C 入口を持つ製品を、標準構成の v9.3.3、縮小構成の v9.4.0、標準構成の v9.5.0 の順で発行した。縮小構成では C++ API を呼ぶ二つの薄いアダプターを作り、Mizume の公開入口と保持例の ID を維持した。未適応のアーカイブに差し替える候補は `missing_native_symbol`、同じ型を持つ二つのカウントの呼び出し先を取り違えた候補は `unproven_native_export_result` で拒否した。最後の版では二つの既存入口を維持し、Base64 出力長の公開入口と11件の保持例を追加した。
+
+候補を再検証して発行する方式と、ホストが許した静的アーカイブの事前検証結果を引き継ぐ方式を、順序を交互に各5回実行した。発行応答、確定 SPG、各成果物のバイト列は両方式で一致した。別のロードで各成果物の全条件を再確認した。 [計測と6構成のリンク結果](../measurements/simdutf-profile-release/results.json)
+
+| 発行先 | 保存例 | 承認から発行までの中央値、再検証 | 同じ事前検証を引き継ぐ |
+| --- | ---: | ---: | ---: |
+| v9.3.3 | 26 | 740 ms | 3 ms |
+| v9.4.0、Base64 無効 | 26 | 1,460 ms | 10 ms |
+| v9.5.0 | 37 | 1,500 ms | 12 ms |
+
+この測定は同じ Mizume の二つの発行経路を比較し、アダプターの設計や承認条件の準備は計時範囲から外している。Rust と C++ の発行工程でも、検査した成果物のバイト列を保持して発行できる。次の比較では、変更された公開入口を見つけて適切なアダプターへ接続し、利用側の契約を繰り返し検証するまでの作業を数える。
+
 ### 観測と利用側の試験を再現する
 
 ```sh
@@ -74,8 +90,11 @@ cargo build --release --locked
 python3 -m benchmarks.compatibility.simdutf_compatibility /path/to/simdutf
 python3 -m benchmarks.compatibility.simdutf_compatibility /path/to/simdutf --compare-observed-migration
 python3 -m benchmarks.compatibility.simdutf_native_link /path/to/simdutf
+python3 -m benchmarks.compatibility.simdutf_profile_release /path/to/simdutf
 ```
 
 観測の再現には指定する Git リポジトリに 4 リリース、3 方式の比較と外部リンクには v9.1.0 と v9.2.0 のコミットが必要。ビルドと利用側の実行は一時ディレクトリで行う。
+
+機能構成の比較には v9.3.3、v9.4.0、v9.5.0 のコミット、CMake、Clang、Rust、macOS の `libtool` を使う。
 
 発行時間を比較する場合は、`--compare-c-replay /path/to/previous/mizume` で、旧 C 例を候補で再実行する `f554cb6` の実行ファイルを指定する。

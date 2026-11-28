@@ -1,0 +1,420 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "source_link_checks": [
+    {
+      "tag": "v9.3.3",
+      "commit": "59589cd3df6823cbfdbd253cde3377e7c3e1fe9b",
+      "reduced": false,
+      "archive_sha256": "e34354838da99bd8d8508bc9306e5e0c3153d61a7c4b073fdd747edc59792856",
+      "results": {
+        "cpp_c_api": {
+          "linked": true,
+          "cases": 26
+        },
+        "cpp": {
+          "linked": true,
+          "cases": 26
+        },
+        "rust_c_api": {
+          "linked": true,
+          "cases": 26
+        }
+      }
+    },
+    {
+      "tag": "v9.3.3",
+      "commit": "59589cd3df6823cbfdbd253cde3377e7c3e1fe9b",
+      "reduced": true,
+      "archive_sha256": "9dc96e9ba88b86b4d161037fef003d44d8e71394b90c4b549272f34f56d8a7fc",
+      "results": {
+        "cpp_c_api": {
+          "linked": false,
+          "cases": 0
+        },
+        "cpp": {
+          "linked": true,
+          "cases": 26
+        },
+        "rust_c_api": {
+          "linked": false,
+          "cases": 0
+        }
+      }
+    },
+    {
+      "tag": "v9.4.0",
+      "commit": "358e33c97848dda568c5b113e1be6acb8d63dfb9",
+      "reduced": false,
+      "archive_sha256": "778ca20b6b1c0391d0f728d5ab7d90db7512b529ead90392aad8ee70d5ab72b6",
+      "results": {
+        "cpp_c_api": {
+          "linked": true,
+          "cases": 26
+        },
+        "cpp": {
+          "linked": true,
+          "cases": 26
+        },
+        "rust_c_api": {
+          "linked": true,
+          "cases": 26
+        }
+      }
+    },
+    {
+      "tag": "v9.4.0",
+      "commit": "358e33c97848dda568c5b113e1be6acb8d63dfb9",
+      "reduced": true,
+      "archive_sha256": "bda8e1f62d3fe6fe078e39ee006d3d98598ada2967ef8618a9800060cb6c94f5",
+      "results": {
+        "cpp_c_api": {
+          "linked": false,
+          "cases": 0
+        },
+        "cpp": {
+          "linked": true,
+          "cases": 26
+        },
+        "rust_c_api": {
+          "linked": false,
+          "cases": 0
+        }
+      }
+    },
+    {
+      "tag": "v9.5.0",
+      "commit": "9064366fa571fac03bcd28db35af597e97fba842",
+      "reduced": false,
+      "archive_sha256": "9f66395df78b7d82bedd46dee139e65b8ea5a4a5b5492de0fbf3b9656e04fdcf",
+      "results": {
+        "cpp_c_api": {
+          "linked": true,
+          "cases": 26
+        },
+        "cpp": {
+          "linked": true,
+          "cases": 26
+        },
+        "rust_c_api": {
+          "linked": true,
+          "cases": 26
+        }
+      }
+    },
+    {
+      "tag": "v9.5.0",
+      "commit": "9064366fa571fac03bcd28db35af597e97fba842",
+      "reduced": true,
+      "archive_sha256": "90fa1d00b31b11ee0fccc12cd726934eba3141c97b8ace19de3bf6f75498c59b",
+      "results": {
+        "cpp_c_api": {
+          "linked": false,
+          "cases": 0
+        },
+        "cpp": {
+          "linked": true,
+          "cases": 26
+        },
+        "rust_c_api": {
+          "linked": false,
+          "cases": 0
+        }
+      }
+    }
+  ],
+  "approved_archives": [
+    "e34354838da99bd8d8508bc9306e5e0c3153d61a7c4b073fdd747edc59792856",
+    "1f40b819d03b6f24ccc8958c5e344324fc883d5dbd90982381afe79a70193132",
+    "e29df467c2b51e2c42484c1f9abb6dce6a7e31b2a265a75f99599733104a9606"
+  ],
+  "medians": [
+    {
+      "replay": {
+        "preflight_ms": 761.855792,
+        "approval_ms": 739.766125
+      },
+      "retained": {
+        "preflight_ms": 758.220791,
+        "approval_ms": 3.008291
+      }
+    },
+    {
+      "replay": {
+        "preflight_ms": 1488.99975,
+        "approval_ms": 1459.656959
+      },
+      "retained": {
+        "preflight_ms": 1465.688792,
+        "approval_ms": 10.180916
+      }
+    },
+    {
+      "replay": {
+        "preflight_ms": 1505.860791,
+        "approval_ms": 1500.417334
+      },
+      "retained": {
+        "preflight_ms": 1486.601875,
+        "approval_ms": 12.001541
+      }
+    }
+  ],
+  "trials": [
+    [
+      {
+        "replay": {
+          "preflight_ms": 761.855792,
+          "approval_ms": 736.030708,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        },
+        "retained": {
+          "preflight_ms": 761.429416,
+          "approval_ms": 2.819791,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        }
+      },
+      {
+        "replay": {
+          "preflight_ms": 1447.243041,
+          "approval_ms": 1448.412125,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        },
+        "retained": {
+          "preflight_ms": 1465.688792,
+          "approval_ms": 9.425208,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        }
+      },
+      {
+        "replay": {
+          "preflight_ms": 1484.172041,
+          "approval_ms": 1503.104083,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        },
+        "retained": {
+          "preflight_ms": 1486.601875,
+          "approval_ms": 10.424584,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        }
+      }
+    ],
+    [
+      {
+        "retained": {
+          "preflight_ms": 736.77875,
+          "approval_ms": 3.008291,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        },
+        "replay": {
+          "preflight_ms": 755.563625,
+          "approval_ms": 739.596875,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        }
+      },
+      {
+        "retained": {
+          "preflight_ms": 1455.096833,
+          "approval_ms": 8.397291,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        },
+        "replay": {
+          "preflight_ms": 1488.99975,
+          "approval_ms": 1459.656959,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        }
+      },
+      {
+        "retained": {
+          "preflight_ms": 1464.157167,
+          "approval_ms": 11.041667,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        },
+        "replay": {
+          "preflight_ms": 1507.709667,
+          "approval_ms": 1500.417334,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        }
+      }
+    ],
+    [
+      {
+        "replay": {
+          "preflight_ms": 931.346291,
+          "approval_ms": 739.766125,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        },
+        "retained": {
+          "preflight_ms": 758.220791,
+          "approval_ms": 3.015834,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        }
+      },
+      {
+        "replay": {
+          "preflight_ms": 1859.564542,
+          "approval_ms": 1474.822209,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        },
+        "retained": {
+          "preflight_ms": 1499.670166,
+          "approval_ms": 11.801708,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        }
+      },
+      {
+        "replay": {
+          "preflight_ms": 1878.563583,
+          "approval_ms": 1455.986709,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        },
+        "retained": {
+          "preflight_ms": 1496.498708,
+          "approval_ms": 13.428334,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        }
+      }
+    ],
+    [
+      {
+        "retained": {
+          "preflight_ms": 732.6965,
+          "approval_ms": 3.013333,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        },
+        "replay": {
+          "preflight_ms": 778.052125,
+          "approval_ms": 779.604834,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        }
+      },
+      {
+        "retained": {
+          "preflight_ms": 1447.135625,
+          "approval_ms": 10.76075,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        },
+        "replay": {
+          "preflight_ms": 1475.14925,
+          "approval_ms": 1465.051,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        }
+      },
+      {
+        "retained": {
+          "preflight_ms": 1485.115334,
+          "approval_ms": 12.001541,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        },
+        "replay": {
+          "preflight_ms": 1505.860791,
+          "approval_ms": 1505.876125,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        }
+      }
+    ],
+    [
+      {
+        "replay": {
+          "preflight_ms": 736.88225,
+          "approval_ms": 749.615459,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        },
+        "retained": {
+          "preflight_ms": 915.459125,
+          "approval_ms": 2.980375,
+          "artifact_sha256": "1bf2a5b9cd214257b6aaa9073c8bd926bb261150271c466b8011deda9b6ff520",
+          "graph_sha256": "02d95735a3b8353c801e8cda7d60ab9c9e7e0db046b4b2ca99a1e2dbf98ce64f",
+          "verified_cases": 26
+        }
+      },
+      {
+        "replay": {
+          "preflight_ms": 1497.885916,
+          "approval_ms": 1455.413541,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        },
+        "retained": {
+          "preflight_ms": 1482.042417,
+          "approval_ms": 10.180916,
+          "artifact_sha256": "7d0f54ddec6bbb3e9c5606421f0ea357a20e66f6953b8729e9d068fc4a9a38b6",
+          "graph_sha256": "59eb9da73a478db9d5d23cf71fdee054bd3c21bbe5b14889eaf01249bce9107b",
+          "verified_cases": 26
+        }
+      },
+      {
+        "replay": {
+          "preflight_ms": 1489.854167,
+          "approval_ms": 1489.407458,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        },
+        "retained": {
+          "preflight_ms": 1509.076,
+          "approval_ms": 12.191709,
+          "artifact_sha256": "8c1f99844071a8f6bb133f439710f8cb20d8a1c6fb45523b4eebf57187b18354",
+          "graph_sha256": "fe6a71c9b0a5cc2614db9aa4d4b7ff9bd3c7c92556aef70b113562112276f8c7",
+          "verified_cases": 37
+        }
+      }
+    ]
+  ],
+  "tools": {
+    "clang++": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "cmake": "cmake version 3.28.3"
+  },
+  "identical_receipts": true
+}
