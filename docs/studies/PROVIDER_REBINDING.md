@@ -99,6 +99,12 @@ python3 -m benchmarks.native.approved_archive_agent target/release/mizume \
   --catalogs compact approved-archive --repetitions 2
 ```
 
+### 操作を一つに絞った汎用接続との比較
+
+Codex 側の `enabled_tools` で汎用の `deliver` だけを提示し、専用接続と再度比較した。各条件を2回実行し、8件とも発行または保留の採点に合格した。汎用接続を一つに絞っても、発行時に各5回、保留時に3〜4回呼び出した。4試行で合計11件の `invalid_arguments` があり、専用接続は発行時に各2回、保留時に各1回で引数エラーは0件だった。累積入力の中央値は発行が136,632→77,092、保留が106,145→57,069トークン。専用接続では引数、応答の反例、接続時の説明も変わるため、個々の変更の寄与は分けられない。 [ツールを一つに固定した全試行](../measurements/approved-archive/catalog-allowlist.json)
+
+ローカルの `research/approved-archive-allowlist` の `28b6359` で、上記の比較の `--catalogs` を `compact-deliver approved-archive` に変更して実行する。試行には先と同一の処理系バイナリを用いた。
+
 ## 確認範囲と次の比較
 
 試作が扱うのは、明示した C ABI が `i32 → i32` の純粋な関数、確定済みの利用側 SPG、現行の候補を再生成できる単一ターゲットの静的アーカイブ。旧版には同じ再生成か、ホストが承認したビルド記録を使う。返す値の検査では、実行時間、メモリや外部資源への作用、未記録の製品要求は扱わない。外部の供給元が生成したアーカイブで同じ保証を得るには、対象とする振る舞いの記録と、実際に配布したバイナリとの対応付けが必要になる。
