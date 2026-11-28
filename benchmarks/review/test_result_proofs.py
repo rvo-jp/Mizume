@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from benchmarks.review.grouped_module_proofs import candidate
 from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.recovery.history_recovery_trials import git
 
@@ -279,6 +280,27 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertNotEqual(blocked.returncode,0)
             [diagnostic] = json.loads(blocked.stdout)["diagnostics"]
             self.assertEqual(diagnostic["code"],"result_equivalence_unresolved")
+
+    def test_module_group_reports_the_first_difference_and_requires_proof(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            project, _, requirement, functions = candidate(self.binary, root / "project", 4, "different")
+            request = dict(strict=True, summary=True)
+            previous = project.read_bytes()
+            event, response = call(self.binary, project, "verify", request)
+            self.assertTrue(event["isError"], response)
+            issue, = response["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_failed")
+            evidence = issue["result_equivalence"]
+            self.assertEqual((evidence["requirement"], evidence["function"]), (requirement, functions[1]))
+            self.assertEqual(evidence["status"], "different")
+            with patch.dict(os.environ, {"MIZUME_Z3": str(root / "unavailable-z3")}):
+                event, response = call(self.binary, project, "verify", request)
+            self.assertTrue(event["isError"], response)
+            issue, = response["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_unresolved")
+            self.assertEqual(issue["result_equivalence"]["function"], functions[0])
+            self.assertEqual(project.read_bytes(), previous)
 
     def test_module_obligation_uses_the_approved_set_of_public_functions(self):
         with TemporaryDirectory() as directory:

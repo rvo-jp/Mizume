@@ -13,7 +13,7 @@ use crate::{
     history,
     kernel::Outcome,
     model::{Graph, Id, Node},
-    native::equivalence::Equivalence,
+    native::equivalence::{self, Equivalence},
 };
 use serde::Serialize;
 use serde_json::json;
@@ -233,25 +233,37 @@ pub(crate) fn check(
             std::slice::from_ref(&scope)
         };
 
-        for &function in functions {
-            if module.is_some() && !current_exports.contains(&function) {
-                checks.push(row(
-                    Some(function),
-                    Some(reference.source_id(function)),
-                    false,
-                    Equivalence::Inconclusive {
-                        reason: "required_module_export_unavailable",
-                    },
-                ));
-                if stop {
-                    break 'requirements;
+        let observed = observations
+            .entry(commit.clone())
+            .or_insert_with(BTreeMap::new);
+        for targets in functions.chunks(equivalence::SCALAR_GROUP_SIZE) {
+            let proved = module.is_some()
+                && evidence.is_none()
+                && targets.len() > 1
+                && targets
+                    .iter()
+                    .all(|id| current_exports.contains(id) && !observed.contains_key(id))
+                && equivalence::proves_scalar_group(&reference.graph, candidate, targets);
+            for &function in targets {
+                if module.is_some() && !current_exports.contains(&function) {
+                    checks.push(row(
+                        Some(function),
+                        Some(reference.source_id(function)),
+                        false,
+                        Equivalence::Inconclusive {
+                            reason: "required_module_export_unavailable",
+                        },
+                    ));
+                    if stop {
+                        break 'requirements;
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let (prior, reused, result) = observations
-                .entry((commit.clone(), function))
-                .or_insert_with(|| {
+                let (prior, reused, result) = observed.entry(function).or_insert_with(|| {
                     let prior = reference.source_id(function);
+                    if proved {
+                        return (Some(prior), false, Equivalence::Equivalent);
+                    }
                     if reference.graph.nodes.contains_key(&function)
                         && reuse.as_mut().is_some_and(|previous| {
                             previous.equality(&(commit.clone(), prior, function))
@@ -274,9 +286,10 @@ pub(crate) fn check(
                         ),
                     }
                 });
-            checks.push(row(Some(function), *prior, *reused, result.clone()));
-            if stop && !matches!(result, Equivalence::Equivalent) {
-                break 'requirements;
+                checks.push(row(Some(function), *prior, *reused, result.clone()));
+                if stop && !matches!(result, Equivalence::Equivalent) {
+                    break 'requirements;
+                }
             }
         }
     }

@@ -14,7 +14,7 @@ mod solver;
 use crate::{
     diagnostic::Execution,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, ReturnValue},
+    model::{Graph, Id, Input, ReturnValue, Type},
     native::run_function_examples,
 };
 use serde::Serialize;
@@ -49,6 +49,25 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
         ));
     }
     Ok(compare_results(prior, candidate, target))
+}
+
+pub(crate) const SCALAR_GROUP_SIZE: usize = 64;
+
+/// Prove all unary i32 boundaries together. An unresolved group leaves each comparison to its caller.
+pub(crate) fn proves_scalar_group(prior: &Graph, candidate: &Graph, targets: &[Id]) -> bool {
+    use shape::{Boundary, ValueShape};
+    let signature = Boundary {
+        params: vec![ValueShape::Scalar(Type::I32)],
+        returns: ValueShape::Scalar(Type::I32),
+    };
+    match smt::scalar_group_query(prior, candidate, targets, &signature) {
+        Ok(None) => true,
+        Ok(Some((query, strategy))) => matches!(
+            solver::solve(query, &signature, &[], strategy, Budget::Verification),
+            Ok(None)
+        ),
+        Err(_) => false,
+    }
 }
 
 /// Compare returns after the caller has established the function's scope.

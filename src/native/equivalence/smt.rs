@@ -796,6 +796,42 @@ pub(super) fn query(
     Ok(Some((query, strategy)))
 }
 
+// Any difference can choose a witnessing value for the shared input.
+pub(super) fn scalar_group_query(
+    before_graph: &Graph,
+    after_graph: &Graph,
+    functions: &[Id],
+    signature: &Boundary,
+) -> Lowered<Option<(String, Strategy)>> {
+    let mut before = Lower::new(before_graph, "before");
+    let mut after = Lower::new(after_graph, "after");
+    let args = arguments(signature);
+    let mut differences = String::new();
+    for &id in functions {
+        if &Boundary::for_function(before_graph, id)? != signature
+            || &Boundary::for_function(after_graph, id)? != signature
+        {
+            return Unsupported::at(id, "different_group_signature");
+        }
+        before.function(id, 0)?;
+        after.function(id, 0)?;
+        let left = invoke(&before.symbol(id), &args);
+        let right = invoke(&after.symbol(id), &args);
+        write!(differences, " (distinct {left} {right})").unwrap();
+    }
+    if before.definitions == after.definitions.replace("after_f", "before_f") {
+        return Ok(None);
+    }
+    let mut query = preamble(signature, &args, &[&before.definitions, &after.definitions]);
+    writeln!(query, "(assert (or{differences}))").unwrap();
+    let strategy = if before.uses_tables || after.uses_tables {
+        Strategy::BitBlast
+    } else {
+        Strategy::Equality
+    };
+    Ok(Some((query, strategy)))
+}
+
 pub(super) fn split_candidates(
     graph: &Graph,
     functions: &[Id],
