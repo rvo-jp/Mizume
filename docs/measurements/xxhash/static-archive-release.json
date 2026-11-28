@@ -1,0 +1,19 @@
+{
+  "revision": "36d6595",
+  "host": "Darwin arm64",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "upstream": "94e5f23e736f2bb67ebdf90727353e65344f9fc0",
+  "mizume_sha256": "69ee7061ad7eb9558fa874271bcba24adcf10e126ad45e8ac80d66dba76fd59e",
+  "actual_archive_sha256": "a55f419c527af57f46fb1f8c26e1a4f52804088333d8979884a330dcc7fdce71",
+  "artifact_bytes": 1032,
+  "independent_c_cases": 480,
+  "checked_c_requirements": 7,
+  "without_probe_failures": 12,
+  "wrong_length": [
+    2
+  ],
+  "guarded_rejection": "release_probe_failed",
+  "guarded_verified_status": "verified",
+  "guarded_release_status": "published",
+  "same_saved_graph": true
+}
