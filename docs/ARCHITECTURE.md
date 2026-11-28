@@ -119,11 +119,13 @@ SPG 内のノードを1行に収め、割当元などの外側の構造は従来
 
 ## ネイティブ出力のアーキテクチャ
 
-macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、GNU/Linux では `aarch64-unknown-linux-gnu` または `x86_64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。OS ごとに別のアーカイブを使う場合も、共有依存の同じ ID に各ハッシュを登録できる。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
+macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、GNU/Linux では `aarch64-unknown-linux-gnu` または `x86_64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリ・静的アーカイブの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。OS ごとに別のアーカイブを使う場合も、共有依存の同じ ID に各ハッシュを登録できる。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
 
 macOS でアーカイブのシンボル検査に失敗した場合は、LLVM ビットコードリーダーを無効にしてネイティブのシンボル表を調べ直す。新しい LLVM の情報を含む Rust アーカイブでも、Mach-O の定義を持つシンボルを照合できる。ハッシュ、シンボルの照合、リンクとネイティブ試験は同じ発行条件で検査する。 [LLVM のシンボル検査オプション](https://llvm.org/docs/CommandGuide/llvm-nm.html)
 
 同じ SPG と生成ヘッダーを四環境で照合した。実行ファイルは同じ終了コードを返した。既存の C 宣言でビルドした利用側は、動的ライブラリとオブジェクトの直接リンクの両方で4件の全幅結果を確認した。macOS x86_64 は Apple Silicon の Rosetta、Linux aarch64 は Debian 13 の仮想機、Linux x86_64 は同じ仮想機の QEMU ユーザーモードを使った。 [実行結果・ハッシュ](measurements/portable-artifacts.json)
+
+静的アーカイブの試験では、同じ SPG とヘッダーを使い、macOS arm64 と x86_64 各々で再ビルドした `.a` のバイト列と SHA-256 が一致した。各アーカイブを C の利用側にリンクし、4件の全幅結果を照合した。GNU/Linux での静的アーカイブ生成の実行検証は別途追う。 [静的アーカイブの測定](measurements/native-static-archive/macos.json)・[生成と依存指定](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)
 
 macOS arm64 では次のコマンドで両アーキテクチャを検証できる。生成した `portable.spg.json` を GNU/Linux にコピーし、最後のコマンドで同じバイト列を使って照合する。
 

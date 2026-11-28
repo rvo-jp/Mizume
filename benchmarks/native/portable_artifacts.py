@@ -106,10 +106,18 @@ def exercise(binary, graph, arch):
     execute(root / "program", cwd=root, expected=42)
     request(binary, graph, "build", dict(artifact="object", output="probe.o"))
     artifact_architecture(root / "probe.o", arch)
+    archive = root / "libprobe.a"
+    packed = request(binary, graph, "build", dict(artifact="static_archive", output=archive.name))
+    rebuilt = request(binary, graph, "build", dict(artifact="static_archive", output="rebuilt.a"))
+    expected = sha256(archive.read_bytes()).hexdigest()
+    if (packed["archive_sha256"] != expected or rebuilt["archive_sha256"] != expected
+            or archive.read_bytes() != (root / "rebuilt.a").read_bytes() or graph.read_bytes() != before):
+        raise ValueError("the static archive could not be reproduced from the committed graph")
+    artifact_architecture(archive, arch)
     request(binary, graph, "build", dict(artifact="c_header", output="generated.h"))
     (root / "client.c").write_text(CLIENT)
     target = (f"--target={arch}-unknown-linux-gnu",) if linux else ("-arch", arch)
-    for kind, package in (("dynamic", library), ("static", "probe.o")):
+    for kind, package in (("dynamic", library), ("object", "probe.o"), ("archive", archive.name)):
         name = f"client-{kind}"
         execute("clang", *target, "-std=c17", "-Werror", "-include", "original.h",
                 "client.c", package, DYNAMIC_RPATH, "-o", name, cwd=root)
@@ -117,7 +125,7 @@ def exercise(binary, graph, arch):
     return dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), revision=1,
                 checked_requirements=requirements, executable_exit=42, native_cases_per_c_client=4,
                 artifacts={name:sha256((root / name).read_bytes()).hexdigest()
-                           for name in ("program", library, "probe.o", "generated.h")})
+                           for name in ("program", library, "probe.o", archive.name, "generated.h")})
 
 
 def main():

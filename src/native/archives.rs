@@ -19,6 +19,35 @@ const ARCHIVE_HEADER: &[u8; 8] = b"!<arch>\n";
 // Both Mach-O universal headers encode their magic in big-endian order.
 const UNIVERSAL_MAGICS: [[u8; 4]; 2] = [[0xca, 0xfe, 0xba, 0xbe], [0xca, 0xfe, 0xba, 0xbf]];
 
+/// Pack the validated native object with stable member names and archive metadata.
+pub(super) fn pack_object(object: &Path, directory: &Path) -> Outcome<PathBuf> {
+    let host = Host::required()?;
+    let member = "provider.o";
+    let name = "provider.a";
+    fs::rename(object, directory.join(member)).map_err(super::output_failure)?;
+    let mut command = if host.is_linux() {
+        let mut ar = Command::new("ar");
+        ar.args(["-rcsD", name, member]);
+        ar
+    } else {
+        let mut libtool = Command::new("libtool");
+        libtool.args(["-static", "-D", "-o", name, member]);
+        libtool
+    };
+    let completed = command
+        .current_dir(directory)
+        .output()
+        .map_err(|error| failure("backend_unavailable", None, error.to_string()))?;
+    if !completed.status.success() {
+        return Err(failure(
+            "static_archive_failed",
+            None,
+            String::from_utf8_lossy(&completed.stderr),
+        ));
+    }
+    Ok(directory.join(name))
+}
+
 pub(super) fn stage(
     graph: &Graph,
     imports: &BTreeSet<Id>,

@@ -49,6 +49,7 @@ pub(crate) enum Artifact {
     Executable,
     Dylib,
     Object,
+    StaticArchive,
     CHeader,
     CImportHeader,
 }
@@ -88,7 +89,16 @@ enum BackendArtifact<'a> {
         filename: &'a str,
         exports: &'a Path,
     },
+    Object {
+        pic: bool,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum LibraryOutput<'a> {
+    Shared(&'a str),
     Object,
+    StaticArchive,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -152,41 +162,84 @@ pub(crate) fn shared_library_name(name: &OsStr) -> Outcome<&str> {
         })
 }
 
-pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> {
+#[derive(Serialize)]
+pub(crate) struct Compiled {
+    revision: u32,
+    output: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archive_sha256: Option<String>,
+}
+
+pub(crate) fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<Compiled> {
     let directory = parent(output).canonicalize().map_err(output_failure)?;
     let name = output
         .file_name()
         .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
     let destination = directory.join(name);
+    let mut result = Compiled {
+        revision: graph.revision,
+        output: output.to_owned(),
+        archive_sha256: None,
+    };
     let staged = match artifact {
         Artifact::Executable => StagedBinary::build(&Buildable::new(graph)?, Some(&directory))?,
         Artifact::CHeader | Artifact::CImportHeader => {
-            return publish_c_header(
+            publish_c_header(
                 graph,
                 &directory,
                 &destination,
                 matches!(artifact, Artifact::CImportHeader),
-            );
+            )?;
+            return Ok(result);
         }
-        Artifact::Dylib | Artifact::Object => {
-            let dylib = match artifact {
-                Artifact::Dylib => Some(shared_library_name(name)?),
-                Artifact::Object
-                    if name
-                        .to_str()
-                        .is_some_and(|filename| filename.ends_with(".o")) =>
-                {
-                    None
-                }
-                Artifact::Object => {
-                    return Err(failure("invalid_output", None, "use a UTF-8 .o filename"));
-                }
-                _ => unreachable!("library artifact"),
-            };
-            stage_library(&CheckedGraph::new(graph)?, &directory, dylib)?.artifact
+        Artifact::Dylib => {
+            let filename = shared_library_name(name)?;
+            stage_library(
+                &CheckedGraph::new(graph)?,
+                &directory,
+                LibraryOutput::Shared(filename),
+            )?
+            .artifact
+        }
+        Artifact::Object => {
+            require_suffix(name, ".o")?;
+            stage_library(
+                &CheckedGraph::new(graph)?,
+                &directory,
+                LibraryOutput::Object,
+            )?
+            .artifact
+        }
+        Artifact::StaticArchive => {
+            require_suffix(name, ".a")?;
+            let staged = stage_library(
+                &CheckedGraph::new(graph)?,
+                &directory,
+                LibraryOutput::StaticArchive,
+            )?
+            .artifact;
+            let file = fs::File::open(&staged.binary).map_err(output_failure)?;
+            result.archive_sha256 = Some(read_sha256(file).map_err(output_failure)?);
+            staged
         }
     };
-    staged.publish(&destination)
+    staged.publish(&destination)?;
+    Ok(result)
+}
+
+fn require_suffix(name: &OsStr, suffix: &str) -> Outcome<()> {
+    if name
+        .to_str()
+        .is_some_and(|filename| filename.ends_with(suffix))
+    {
+        Ok(())
+    } else {
+        Err(failure(
+            "invalid_output",
+            None,
+            format!("use a UTF-8 {suffix} filename"),
+        ))
+    }
 }
 
 pub(crate) struct StagedLibrary {
@@ -197,13 +250,21 @@ pub(crate) struct StagedLibrary {
 fn stage_library(
     checked: &CheckedGraph<'_>,
     parent: &Path,
-    dylib: Option<&str>,
+    output: LibraryOutput<'_>,
 ) -> Outcome<StagedLibrary> {
     let graph = checked.graph();
-    let (ir, imports) = crate::library::llvm(checked, dylib.is_none())?;
+    let (ir, imports) = crate::library::llvm(checked, !matches!(output, LibraryOutput::Shared(_)))?;
+    let archive = matches!(output, LibraryOutput::StaticArchive);
+    if archive && !imports.is_empty() {
+        return Err(failure(
+            "static_archive_requires_self_contained_library",
+            None,
+            "use an object and link its external dependencies in the consuming build",
+        ));
+    }
     let directory = tempfile::tempdir_in(parent).map_err(output_failure)?;
     let exports = directory.path().join("exports.txt");
-    let (backend, libraries) = if let Some(filename) = dylib {
+    let (backend, libraries) = if let LibraryOutput::Shared(filename) = output {
         let names = Host::required()?
             .export_list(crate::library::exports(graph).map(|(_, symbol, _, _)| symbol));
         fs::write(&exports, names).map_err(output_failure)?;
@@ -215,9 +276,12 @@ fn stage_library(
             archives::stage(graph, &imports, directory.path(), &[])?,
         )
     } else {
-        (BackendArtifact::Object, Vec::new())
+        (BackendArtifact::Object { pic: archive }, Vec::new())
     };
-    let binary = generate(ir, FileRuntime::None, backend, directory.path(), &libraries)?;
+    let mut binary = generate(ir, FileRuntime::None, backend, directory.path(), &libraries)?;
+    if archive {
+        binary = archives::pack_object(&binary, directory.path())?;
+    }
     Ok(StagedLibrary {
         artifact: StagedBinary { binary, directory },
         has_external: !imports.is_empty(),
@@ -761,7 +825,7 @@ pub(crate) fn verify_library_for_evidence(graph: &Graph) -> Outcome<(Verificatio
     let filename = format!("mizume-evidence{}", Host::required()?.library_suffix());
     require_c_examples(graph)?;
     let checked = CheckedGraph::new(graph)?;
-    let library = stage_library(&checked, directory.path(), Some(&filename))?;
+    let library = stage_library(&checked, directory.path(), LibraryOutput::Shared(&filename))?;
     let (report, digest) = run_staged_library(checked, &library, true)?;
     Ok((report, digest.expect("evidence was requested")))
 }
@@ -886,7 +950,7 @@ pub(crate) fn verified_artifact(
             .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
         let filename = shared_library_name(name)?;
         require_c_examples(graph)?;
-        let library = stage_library(&checked, directory, Some(filename))?;
+        let library = stage_library(&checked, directory, LibraryOutput::Shared(filename))?;
         let (mut report, evidence_sha256) =
             run_staged_library(checked, &library, export_library_evidence)?;
         let passed = report.for_delivery(graph)?;
@@ -1131,8 +1195,11 @@ fn generate(
                 command.arg("-ldl");
             }
         }
-        BackendArtifact::Object => {
+        BackendArtifact::Object { pic } => {
             command.arg("-c");
+            if pic {
+                command.arg("-fPIC");
+            }
         }
         BackendArtifact::Dylib { filename, exports } => {
             host.shared_library(&mut command, filename, exports);

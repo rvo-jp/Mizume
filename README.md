@@ -10,7 +10,7 @@ SPG の保存形式とエージェント向けの操作インターフェース�
 
 - 型付きの構造操作で関数、配列、分岐、ループ、バイトバッファを編集できます。未完成の式は Hole で表現し、トランザクションで検証して確定します。 [SPG と構造編集](docs/DESIGN.md)
 - Kernel は承認した出力条件と利用側の保存例から実装を補完できます。対応する純粋な関数では全入力を検証し、振る舞いに判断が残る場合は候補を区別する入力を返します。 [保存例を使った補完](docs/studies/INTEGER_HOLE_SYNTHESIS.md)・[互換性の検証と復旧](docs/studies/SCALAR_COMPATIBILITY.md)
-- macOS と GNU/Linux の arm64・x86_64 で、実行ファイル、動的ライブラリ、オブジェクトを生成できます。C の公開ヘッダーを SPG の署名から生成し、承認した旧ライブラリの観測を保持条件へ引き継げます。 [ネイティブ生成](docs/ARCHITECTURE.md)・[既存ライブラリとの連携](docs/AGENT_INTEGRATION.md#既存の共有ライブラリを承認済み契約で検査する)
+- macOS と GNU/Linux の arm64・x86_64 で、実行ファイル、動的ライブラリ、オブジェクト、静的アーカイブを生成できます。C の公開ヘッダーを SPG の署名から生成し、承認した旧ライブラリの観測を保持条件へ引き継げます。 [ネイティブ生成](docs/ARCHITECTURE.md)・[既存ライブラリとの連携](docs/AGENT_INTEGRATION.md#既存の共有ライブラリを承認済み契約で検査する)
 - 変更レビューでは、Git 基準版から影響する公開境界と要求を辿ります。発行では互換条件と承認した改訂を照合し、事前検証で確認した成果物を発行できます。 [変更レビュー](docs/AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)・[発行時の検証](docs/AGENT_INTEGRATION.md#検証した成果物を発行する)
 - ファイルを一回読んで複数の結果を求める処理を構築し、同じ SPG を配布条件に合わせて発行できます。適用条件を証明できた処理は参照表や並列処理を使えます。 [発行設定と実測](docs/studies/FILE_FOLD_SCHEDULE.md)
 - Codex CLI で MCP を通じた構築、別セッションでの仕様変更、回帰修正を実証しました。Claude Code では MCP 接続を確認しました。 [接続手順](docs/AGENT_INTEGRATION.md)・[三方式の比較](docs/benchmarks/RLE_BENCHMARK.md#公開ポリシー契約での再計測)

@@ -39,7 +39,7 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 | `diff` | 任意の `base` | ID を昇順の `added`、`removed`、`updated` で返す。入口が変われば `entry.before` と `entry.after` を返す。 |
 | `commit` | 任意の `call_policy` | 作業版を検証して保存し、新しい `revision` を返す。 |
 | `rollback` | なし | 作業版を破棄する。 |
-| `compile` | `output`、任意の `artifact`（既定は `executable`。ほかに `dylib`、`object`、`c_header`、`c_import_header`） | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
+| `compile` | `output`、任意の `artifact`（既定は `executable`。ほかに `dylib`、`object`、`static_archive`、`c_header`、`c_import_header`） | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
 | `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力またはファイル条件がある実行では `runs` を含む。 |
 
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含関係をたどれない場合は壊れた辺の診断を返し、到達不能なノードの診断は包含関係が整った時点で行う。
@@ -235,6 +235,16 @@ macOS のユニバーサル静的アーカイブを一つのハッシュで固�
 simdutf の二つのリリースでは、上流を別パスでビルドしても版指定に使うハッシュが一致する準備手順を確認した。 [再ビルド手順](studies/SIMDUTF_OBSERVATIONS.md#同じハッシュでアーカイブを再ビルドする)
 
 アーカイブが見つからないか指定した内容と異なる場合、宣言したシンボルがない場合は診断を返す。`artifact:"object"` は引き続き外部リンク用のオブジェクトを生成し、リンク先を選ぶ外部ビルドが依存版を管理する。 [二つの simdutf リリースの検証](studies/SIMDUTF_OBSERVATIONS.md#外部ビルドで-simdutf-を差し替える)
+
+### 確定版の C 公開関数を静的アーカイブにする
+
+`build` またはセッションの `compile` で `artifact:"static_archive"` と拡張子 `.a` の出力名を指定する。確定版から自己完結した C 公開関数の静的アーカイブを生成し、応答の `archive_sha256` に生成したバイト列の SHA-256 を返す。`c_header` で同じ C 公開宣言を生成できる。別の Mizume プロジェクトへ渡す場合は、ホストが `<SHA-256>.a` として配置し、利用側が上記の共有依存にその値を指定する。
+
+```json
+{"artifact":"static_archive","output":"libprovider.a"}
+```
+
+生成した位置独立オブジェクトを、GNU/Linux では GNU `ar`、macOS では Apple `libtool` の決定的な形式でまとめる。既存の出力ファイルがある場合は `output_exists` を返す。公開関数が外部インポートに到達する場合は `static_archive_requires_self_contained_library` を返す。依存のあるライブラリを組み立てる場合は、`object` の出力を利用側のビルドでリンクする。 [GNU ar の形式](https://sourceware.org/binutils/docs/binutils/ar-cmdline.html)・[Apple libtool の形式](https://github.com/apple-oss-distributions/cctools/blob/main/misc/libtool.c)
 
 ## C の資源を範囲内で使う
 

@@ -461,11 +461,11 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             kernel.rollback()?;
             Reply::Empty {}
         }
-        Request::Compile { output, artifact } => {
-            let committed = kernel.committed();
-            native::compile(committed, &output, artifact)?;
-            Reply::Query(json!({ "revision": committed.revision, "output": output }))
-        }
+        Request::Compile { output, artifact } => Reply::Query(json!(native::compile(
+            kernel.committed(),
+            &output,
+            artifact
+        )?)),
         Request::Verify(args) => Reply::Query(verification::verify(kernel, args)?),
     };
     Ok(reply)

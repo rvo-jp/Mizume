@@ -1,0 +1,63 @@
+{
+  "spg_sha256": "72f72ae22ed4b1179c1481bab31cb67c8f61a6612fa15c4e82d14adbb6378735",
+  "targets": {
+    "arm64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "libprobe.a": "e9fef569078cffbde645ac6e70e4c64bdbcf36bcb0533413560994d08aca0fb1",
+        "probe.dylib": "b53765aa9ac67163558df80c78812555fe19a89b764603cf0821c2795063442f",
+        "probe.o": "21bf87b0a78ac983c92859c8ee9794e1e515c1b06b21810f79f88de9cd5e5fa4",
+        "program": "20cb9b98038057014223b79d73f23224e685e342380a09a1324bd1515b5fc271"
+      },
+      "binary_sha256": "adff3367810ae2f80eaa0a8ccac0848d2fffe18673d7b10fe470c991743b5afd",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    },
+    "x86_64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "libprobe.a": "d2671d7449befb66a4bc66973a1eea764ab2ab93351e286bc19ebc3b3d260a04",
+        "probe.dylib": "2cb3ebe8f678873fa43e724eda819702babeb784e75dfa342024013abb96347e",
+        "probe.o": "d1a41fcdaa49b95ff09757a20c65365c09539799030c60c4f0a23c78bca005ee",
+        "program": "1a064548cc63ef2f60912ec44424e4cc172971847e2d98b90eb400b7c8113381"
+      },
+      "binary_sha256": "999a08346fe6d105aa69d0747de7dc2a86e2aef4ba40c2bb007ef5ec0801f3aa",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    }
+  }
+}

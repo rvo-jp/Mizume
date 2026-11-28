@@ -2062,7 +2062,9 @@ fn verify_edits(
 
 fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {
     let destination = output_path(kernel, &args.output)?;
-    let graph = kernel.committed();
-    native::compile(graph, &destination, args.artifact)?;
-    Ok(json!({"revision":graph.revision,"output":destination}))
+    Ok(json!(native::compile(
+        kernel.committed(),
+        &destination,
+        args.artifact
+    )?))
 }

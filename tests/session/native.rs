@@ -1139,6 +1139,110 @@ fn native_size_examples_preserve_large_values_in_mixed_batches_and_review() {
 }
 
 #[test]
+fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
+    use sha2::{Digest, Sha256};
+
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let source = root.join("provider.spg.json");
+    let mut session = Session::open_as("mcp", &source);
+    initialize(&mut session, "2025-06-18");
+    let edits = [
+        insert(json!({"kind":"parameter","name":"x","ty":"i32"})),
+        insert(json!({"kind":"read","binding":1})),
+        insert(json!({"kind":"i32","value":17})),
+        insert(json!({"kind":"binary","op":"add","left":2,"right":3})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"shifted","params":[1],"returns":"i32","body":5,"result":4}),
+        ),
+        insert(json!({"kind":"module","name":"provider","functions":[6],"exports":[6]})),
+        insert(json!({"kind":"c_export","symbol":"shifted","function":6,
+            "signature":{"params":["i32"],"returns":"i32"}})),
+    ];
+    let (failed, result) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{result}");
+    let (failed, result) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"static_archive","output":"wrong.o"}),
+    );
+    assert!(failed && diagnostic(&result, "invalid_output"), "{result}");
+    assert!(!root.join("wrong.o").exists());
+    let (failed, receipt) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"static_archive","output":"libprovider.a"}),
+    );
+    assert!(!failed, "{receipt}");
+    let archive = root.join("libprovider.a");
+    let contents = fs::read(&archive).unwrap();
+    assert!(contents.starts_with(b"!<arch>\n"));
+    assert_eq!(receipt["revision"], 1);
+    assert_eq!(
+        receipt["archive_sha256"],
+        format!("{:x}", Sha256::digest(&contents))
+    );
+    let (failed, result) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"static_archive","output":"libprovider.a"}),
+    );
+    assert!(failed && diagnostic(&result, "output_exists"), "{result}");
+    assert_eq!(fs::read(&archive).unwrap(), contents);
+    let (failed, result) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"c_header","output":"provider.h"}),
+    );
+    assert!(!failed, "{result}");
+    session.close();
+
+    let other = root.join("other checkout");
+    fs::create_dir(&other).unwrap();
+    let copied = other.join("producer.spg.json");
+    fs::copy(&source, &copied).unwrap();
+    let second_archive = other.join("rebuild.a");
+    let mut second = Session::open(&copied);
+    let repeated =
+        second.ok(json!({"op":"compile","artifact":"static_archive","output":second_archive}));
+    assert_eq!(repeated["archive_sha256"], receipt["archive_sha256"]);
+    assert_eq!(fs::read(second_archive).unwrap(), contents);
+    second.close();
+
+    fs::write(
+        root.join("client.cpp"),
+        concat!(
+            "#include \"provider.h\"\n#include <climits>\n",
+            "int main() { return shifted(-3) != 14 || shifted(INT_MAX - 16) != INT_MIN; }\n"
+        ),
+    )
+    .unwrap();
+    let mut build = Command::new("clang++");
+    if cfg!(target_os = "macos") {
+        let arch = if cfg!(target_arch = "x86_64") {
+            "x86_64"
+        } else {
+            "arm64"
+        };
+        build.args(["-arch", arch]);
+    }
+    let result = build
+        .current_dir(root)
+        .args(["-std=c++17", "client.cpp", "libprovider.a", "-o", "client"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(
+        Command::new(root.join("client"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
 fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     use sha2::{Digest, Sha256};
 
@@ -1246,6 +1350,16 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     );
     assert!(!failed, "{result}");
     assert_eq!(result["artifact"]["status"], "published");
+    let (failed, result) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"static_archive","output":"librequires_pin.a"}),
+    );
+    assert!(
+        failed && diagnostic(&result, "static_archive_requires_self_contained_library"),
+        "{result}"
+    );
+    assert!(!root.join("librequires_pin.a").exists());
 
     let (failed, result) = tool(
         &mut session,

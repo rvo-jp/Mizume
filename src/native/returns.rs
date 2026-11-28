@@ -6,7 +6,8 @@ pub(crate) use history::MAX_HISTORY_EXPORTS;
 
 use super::{
     BackendArtifact, CheckRun, FileRuntime, FunctionEvidence, INCONCLUSIVE_CANDIDATE,
-    StagedLibrary, archives, execute_native, generate, host::Host, output_failure, stage_library,
+    LibraryOutput, StagedLibrary, archives, execute_native, generate, host::Host, output_failure,
+    stage_library,
 };
 use crate::{
     check::{
@@ -383,7 +384,11 @@ fn run_linked_batch(
     let owned_library = (!boundaries.is_empty() && library.is_none())
         .then(|| {
             let filename = format!("mizume-test{}", Host::required()?.library_suffix());
-            stage_library(&CheckedGraph::new(graph)?, &path, Some(&filename))
+            stage_library(
+                &CheckedGraph::new(graph)?,
+                &path,
+                LibraryOutput::Shared(&filename),
+            )
         })
         .transpose()?;
     let staged_library = if boundaries.is_empty() {
