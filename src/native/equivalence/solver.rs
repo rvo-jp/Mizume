@@ -92,7 +92,7 @@ pub(super) fn solve(
         Some(line)
     };
     let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
-    let (exit, output) = run(&executable, directory.path(), &query, budget)?;
+    let (exit, output) = run(&executable, directory.path(), &query)?;
     match answer_status(exit, &output, model_line)? {
         "unsat" => {
             if let Some(key) = record {
@@ -152,19 +152,8 @@ fn solver() -> Result<PathBuf, &'static str> {
     }
 }
 
-fn run(
-    executable: &Path,
-    work: &Path,
-    query: &str,
-    budget: Budget,
-) -> Result<(i32, String), &'static str> {
-    // Optional fold plans affect the published bytes. Prefer a fixed amount
-    // of solver work so scheduling stalls do not choose a different plan
-    // while the shared process deadline still permits both proofs to finish.
-    let limit = match budget {
-        Budget::Verification => "-t:1000",
-        Budget::FoldPlanning => "rlimit=10000000",
-    };
+fn run(executable: &Path, work: &Path, query: &str) -> Result<(i32, String), &'static str> {
+    // Limit search work independently of the outer process deadline.
     let source = work.join("compare.smt2");
     let output = work.join("answer.txt");
     fs::write(&source, query).map_err(|_| "solver_workspace_unavailable")?;
@@ -173,7 +162,7 @@ fn run(
         executable,
         [
             "-smt2".to_owned(),
-            limit.to_owned(),
+            "rlimit=10000000".to_owned(),
             "compare.smt2".to_owned(),
         ],
         work,
