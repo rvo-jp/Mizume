@@ -1600,7 +1600,10 @@ fn apply_checked(
         let (commit, staged) = if let Some(publication) = &publication {
             if retained.is_some() {
                 let candidate = kernel.draft()?;
-                if candidate.has_native_imports() || proofs::has_checks(candidate) {
+                if candidate.has_native_imports()
+                    || (native::equivalence::proof_receipt::approval().is_some()
+                        && proofs::has_checks(candidate))
+                {
                     return Err(retention_unavailable());
                 }
             }

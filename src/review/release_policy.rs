@@ -277,7 +277,7 @@ pub(crate) fn retention_unavailable() -> crate::kernel::Failure {
     failure(
         "preflight_retention_unavailable",
         None,
-        "retain an approved native preflight without external native code, external approval inputs, or solver contracts",
+        "retain an approved native preflight without external native code, external approval inputs, or an approved solver receipt",
     )
 }
 

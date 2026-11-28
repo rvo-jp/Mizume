@@ -1,0 +1,105 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "binaries_sha256": [
+    "2c1c925c08b676f1c9e8e8f749d9b71262ae394d4468272415fb5655a520e13d",
+    "fa8e11089f0c8fdce63e6ca6c9e2e53b8dfe246da1b8b852662df14e7c5131ff"
+  ],
+  "libpng": "1.6.49",
+  "solver": "Z3 version 4.15.4 - 64 bit",
+  "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "proof_requirements": [
+    197
+  ],
+  "plan_checks": 2,
+  "png_checks": 4096,
+  "exhaustive": 16777216,
+  "trials": [
+    [
+      {
+        "preview_ms": 2834.8355,
+        "approval_ms": 2459.545834,
+        "preview_launches": 2,
+        "approval_launches": 2
+      },
+      {
+        "preview_ms": 2362.463791,
+        "approval_ms": 2423.802458,
+        "preview_launches": 2,
+        "approval_launches": 2
+      },
+      {
+        "preview_ms": 2379.242417,
+        "approval_ms": 2461.590125,
+        "preview_launches": 2,
+        "approval_launches": 2
+      },
+      {
+        "preview_ms": 2378.932375,
+        "approval_ms": 2433.108666,
+        "preview_launches": 2,
+        "approval_launches": 2
+      },
+      {
+        "preview_ms": 2389.432542,
+        "approval_ms": 2421.252292,
+        "preview_launches": 2,
+        "approval_launches": 2
+      }
+    ],
+    [
+      {
+        "preview_ms": 2397.310583,
+        "approval_ms": 12.446167,
+        "preview_launches": 2,
+        "approval_launches": 0
+      },
+      {
+        "preview_ms": 2397.736959,
+        "approval_ms": 10.521834,
+        "preview_launches": 2,
+        "approval_launches": 0
+      },
+      {
+        "preview_ms": 2416.549167,
+        "approval_ms": 6.94575,
+        "preview_launches": 2,
+        "approval_launches": 0
+      },
+      {
+        "preview_ms": 2367.796375,
+        "approval_ms": 12.906084,
+        "preview_launches": 2,
+        "approval_launches": 0
+      },
+      {
+        "preview_ms": 2412.0295,
+        "approval_ms": 11.400083,
+        "preview_launches": 2,
+        "approval_launches": 0
+      }
+    ]
+  ],
+  "medians": [
+    {
+      "preview_ms": 2379.242417,
+      "approval_ms": 2433.108666,
+      "preview_launches": 2,
+      "approval_launches": 2
+    },
+    {
+      "preview_ms": 2397.736959,
+      "approval_ms": 11.400083,
+      "preview_launches": 2,
+      "approval_launches": 0
+    }
+  ],
+  "identical_receipts": true,
+  "artifact_sha256": "ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506",
+  "snapshot_sha256": "2f8388001419318c8f3f2b74e6326c9722d2ed9abefedc42083594f484b668d2",
+  "controls": {
+    "regression_refused": true,
+    "replay_refused_without_solver": true,
+    "held_bytes_published_without_solver": true,
+    "external_proof_receipt_retention_refused": true
+  }
+}
