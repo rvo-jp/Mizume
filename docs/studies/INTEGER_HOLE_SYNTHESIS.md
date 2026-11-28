@@ -43,7 +43,13 @@ Paeth に31の C 公開入口を追加し、各入口で異なる入力と戻り
 
 同じ三つの同点規則を未定とし、C++ と Rust では八つの候補を一度のビルドで生成した。各入力を下位8ビットに正規化するので、256の三乗通りで全候補の戻り値を比較できる。二方式とも同じ二候補が全域で合格し、他の六候補は21,590または43,180入力で独立の参照と違った。二候補が通るのは、左と上の距離が同じときに、その一つの規則を変えても戻り値が変わらないため。Mizume も戻り値の一意性を証明し、この二候補のうち一つを選んだ。三方式が選んだ成果物を、libpng の4,096入力と全正規化入力で改めて照合した。
 
-macOS arm64 で実行順を回して各5回、候補の生成から選択までの中央値は Mizume 5.70秒、C++ 0.84秒、Rust 0.92秒だった。Mizume の計時には全32ビット入力の証明と保持契約の確定を含む。C++ と Rust は正規化を含むソースとこの問題専用の全列挙器を用意した。三方式とも仕様と最初の実装の骨格を事前に準備した。この入力域は専用の全列挙に向いている。次の比較は、小さな有限領域へ縮約できない変更と、利用側の条件を追加・改訂するときの費用で行う。 [三方式の全試行](../measurements/integer-hole-synthesis/source-policy-search.json)
+macOS arm64 で実行順を回して各5回、候補の生成から選択までの中央値は Mizume 5.70秒、C++ 0.84秒、Rust 0.92秒だった。Mizume の計時には全32ビット入力の証明と保持契約の確定を含む。C++ と Rust は正規化を含むソースとこの問題専用の全列挙器を用意した。三方式とも仕様と最初の実装の骨格を事前に準備した。この入力域は専用の全列挙に向いているため、次節では候補の組み合わせが多い課題を扱う。 [三方式の全試行](../measurements/integer-hole-synthesis/source-policy-search.json)
+
+## C++ のモデル検査器から整数を選ぶ
+
+六つの値に各−1,024〜1,024を許す算術課題で、C++ と CBMC も反例から候補を絞った。CBMC の反例を使い、まず観測済みの入出力すべてに合う割当を一つ取得し、次にその割当で旧版との違いが出る入力を探す。約7.4×10¹⁹の割当を列挙する必要はない。C++ と Mizume は同じ六値を選び、全32ビット入力の同値性を証明し、各成果物が12,051入力を通った。境界を一つずらす後続変更は、両方式が同じ入力 `-14` で検出した。
+
+macOS arm64 で順序を交互に各5回実行し、候補選択と全入力検査までの中央値は C++ と CBMC 1.08秒、Mizume 1.00秒。C++ は12件の反例を使い、CBMC を26回起動した。Mizume は14件の反例を使い、同値条件の保存も行った。出発点には両方とも候補の骨格と旧版を置いた。C++ 用の探索と検証のハーネスは事前に作成した。この課題では、候補が多くても検査手順を準備すれば両方式の処理時間は近い。継続比較では利用側の既存条件を取り込み、呼び出し方や保証が改訂された後も同じ手順を使う費用を計上する。 [全試行](../measurements/integer-hole-synthesis/cpp-counterexamples.json)
 
 ## 再現
 
@@ -55,6 +61,8 @@ MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
   python3 -m benchmarks.compatibility.png_paeth_holes target/release/mizume
 MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
   python3 -m benchmarks.compatibility.png_paeth_policy_search target/release/mizume
+MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
+  python3 -m benchmarks.recovery.cpp_integer_cegis target/release/mizume /path/to/cbmc
 ```
 
 Paeth の照合には `pkg-config` で参照できる libpng の開発環境を使う。

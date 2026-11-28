@@ -1,0 +1,242 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "candidate_combinations": 74003413131604275201,
+  "tool_versions": {
+    "cbmc": "6.11.0 (cbmc-6.11.0)",
+    "cpp": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "mizume_solver": "Z3 version 4.15.4 - 64 bit"
+  },
+  "mizume_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+  "median_ms": {
+    "cpp": 1081.1344999819994,
+    "mizume": 999.3737089680508
+  },
+  "trials": {
+    "cpp": [
+      {
+        "elapsed_ms": 1378.3196669537574,
+        "witnesses": [
+          0,
+          -1073741825,
+          -4,
+          -14,
+          1,
+          -13,
+          1073741820,
+          211,
+          47,
+          27,
+          18,
+          25
+        ],
+        "native_cases": 12051,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "cbmc_invocations": 26,
+        "regression": {
+          "input": -14
+        },
+        "artifact_sha256": "25f66a3b63e5961dbb2573d720d3649bcd925e1dea2fe65db22a98f66b9b5fd3"
+      },
+      {
+        "elapsed_ms": 1060.291042085737,
+        "witnesses": [
+          0,
+          -1073741825,
+          -4,
+          -14,
+          1,
+          -13,
+          1073741820,
+          211,
+          47,
+          27,
+          18,
+          25
+        ],
+        "native_cases": 12051,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "cbmc_invocations": 26,
+        "regression": null,
+        "artifact_sha256": "2063ce023c1714cc418aec272d64c328c60f5a6b6f3fae6dd9b629adeffa9ac1"
+      },
+      {
+        "elapsed_ms": 1081.1344999819994,
+        "witnesses": [
+          0,
+          -1073741825,
+          -4,
+          -14,
+          1,
+          -13,
+          1073741820,
+          211,
+          47,
+          27,
+          18,
+          25
+        ],
+        "native_cases": 12051,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "cbmc_invocations": 26,
+        "regression": null,
+        "artifact_sha256": "55840f9f3024715caa132162480caeec671e099c2debf3ef6e6c3ace88ba59c8"
+      },
+      {
+        "elapsed_ms": 1100.6549580488354,
+        "witnesses": [
+          0,
+          -1073741825,
+          -4,
+          -14,
+          1,
+          -13,
+          1073741820,
+          211,
+          47,
+          27,
+          18,
+          25
+        ],
+        "native_cases": 12051,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "cbmc_invocations": 26,
+        "regression": null,
+        "artifact_sha256": "f623cd75da49db9c18eedb612365470520bfc8392b88ef774e11efb1771cb817"
+      },
+      {
+        "elapsed_ms": 1080.5922499857843,
+        "witnesses": [
+          0,
+          -1073741825,
+          -4,
+          -14,
+          1,
+          -13,
+          1073741820,
+          211,
+          47,
+          27,
+          18,
+          25
+        ],
+        "native_cases": 12051,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "cbmc_invocations": 26,
+        "regression": null,
+        "artifact_sha256": "8ec85129feff43a529344e17f51b1dc101086537a73e13e717cacef347bd69a0"
+      }
+    ],
+    "mizume": [
+      {
+        "tracked": false,
+        "elapsed_ms": 1018.5155420331284,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": true
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 1033.3222500048578,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 999.3737089680508,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 993.5169579694048,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 979.7616250580177,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      }
+    ]
+  }
+}
