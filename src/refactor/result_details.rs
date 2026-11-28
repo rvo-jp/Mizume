@@ -227,7 +227,7 @@ fn check_observation_source(base: &Graph, draft: &Graph, legacy: Id) -> Outcome<
             "the function and its dependencies must match the committed revision",
         ));
     }
-    let effects = EffectIndex::build(base, false).report(legacy);
+    let effects = EffectIndex::of(base, false).report(legacy);
     if effects.external_call.is_some()
         || effects.read.is_some()
         || effects.write.is_some()

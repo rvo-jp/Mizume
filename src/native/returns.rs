@@ -288,7 +288,7 @@ pub(super) fn run_group_with_mode(
     if examples.len() < 2 || !graph.has_native_imports() {
         return run_linked_batch(graph, substitute, examples, mode, probes, library, false);
     }
-    let effects = EffectIndex::build(graph, false);
+    let effects = EffectIndex::of(graph, false);
     let external = |id| effects.report(id).external_call.is_some();
     let replacement_external = substitute.is_some_and(|alias| external(alias.replacement));
     let mut batches = BTreeMap::<Linkage, (Vec<usize>, Vec<_>)>::new();

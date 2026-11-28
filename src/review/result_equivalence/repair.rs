@@ -125,7 +125,7 @@ pub(crate) fn restore_independent_module_expressions(
     mut regression: ModuleRegression,
 ) -> Outcome<Vec<ModuleExpressionRepair>> {
     // The permitted operator and literal edits preserve the call graph.
-    let effects = EffectIndex::build(graph, false);
+    let effects = EffectIndex::shared(graph, false);
     let mut already_affected = BTreeSet::new();
     let mut repairs = Vec::new();
     loop {
@@ -277,7 +277,7 @@ fn authorize_module_restoration(
     reference: &AlignedBase,
     repaired_function: Id,
 ) -> Outcome<()> {
-    let effects = EffectIndex::build(graph, false);
+    let effects = EffectIndex::of(graph, false);
     let affected = effects.caller_closure([repaired_function]);
     // C exports already require membership in a public module.
     let mut uncovered: BTreeSet<_> = graph

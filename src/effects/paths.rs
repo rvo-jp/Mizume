@@ -17,13 +17,14 @@ fn origins(
         .chain(known.is_none_or(BTreeSet::is_empty).then_some(None))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Operation {
     pub kind: FileEffect,
     pub path: Id,
     pub witness: EffectWitness,
 }
 
+#[derive(Debug)]
 pub(super) struct DirectUse {
     pub operation: Operation,
     pub origins: Origins,
@@ -166,6 +167,7 @@ pub(crate) struct UsePage {
     pub origins: Vec<FileUse>,
 }
 
+#[derive(Debug)]
 pub(crate) struct PathIndex {
     pub(super) direct: Vec<DirectUse>,
     values: BTreeMap<Id, Origins>,
@@ -176,7 +178,7 @@ impl PathIndex {
     pub(super) fn build(
         graph: &Graph,
         callers: &BTreeMap<Id, Vec<(Id, Id)>>,
-        operations: Vec<Operation>,
+        operations: impl Iterator<Item = Operation>,
     ) -> Self {
         let param_index: BTreeMap<_, _> = graph
             .nodes

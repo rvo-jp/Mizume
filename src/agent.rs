@@ -879,7 +879,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     let after = cursor(args.after)?;
     let effects =
         (args.include_file_effects || args.include_file_paths || args.file_effect.is_some())
-            .then(|| EffectIndex::build(graph, args.include_file_paths));
+            .then(|| EffectIndex::of(graph, args.include_file_paths));
     let roots_only = names.is_empty() && module.is_none() && args.file_effect.is_none();
     let matches_scope = |function, name: &str| {
         let member = memberships.get(&function);
@@ -896,7 +896,9 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     let add_effects = |function, summary: &mut Value| {
         if let Some(index) = &effects {
             summary["file_effects"] = json!(index.report(function));
-            if let Some(paths) = &index.paths {
+            if args.include_file_paths
+                && let Some(paths) = index.paths()
+            {
                 summary["file_paths"] = json!({
                     "read":paths.page(function, FileEffect::Read),
                     "write":paths.page(function, FileEffect::Write),

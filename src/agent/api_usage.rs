@@ -223,7 +223,7 @@ pub(super) fn call_compatibility(
             coverage.incompatible_signature += 1;
             continue;
         }
-        let index = effects.get_or_insert_with(|| EffectIndex::build(graph, needs_paths));
+        let index = effects.get_or_insert_with(|| EffectIndex::of(graph, needs_paths));
         let module = memberships[&id].module;
         let mut file_policy = None;
         if let Some(proofs) = &mut proofs {
@@ -764,7 +764,7 @@ pub(super) fn observe_case(kernel: &Kernel, args: NativeCase) -> Outcome<Value> 
         Node::CExport { function, .. } => function,
         _ => target,
     };
-    let effects = EffectIndex::build(graph, false).report(function);
+    let effects = EffectIndex::of(graph, false).report(function);
     if effects.read.is_some()
         || effects.write.is_some()
         || effects.external_call.is_some()

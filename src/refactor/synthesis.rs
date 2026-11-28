@@ -30,7 +30,7 @@ pub(super) fn pure_exports(
     returns: Type,
     types: &[Type],
 ) -> Vec<Id> {
-    let effects = EffectIndex::build(graph, false);
+    let effects = EffectIndex::of(graph, false);
     exports
         .iter()
         .copied()

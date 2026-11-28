@@ -42,10 +42,7 @@ impl Observed {
         if report.external_call.is_some() {
             observed.unknown.insert(Uncertainty::ExternalCall);
         }
-        let paths = index
-            .paths
-            .as_ref()
-            .expect("the comparison indexes file paths");
+        let paths = index.paths().expect("the comparison indexes file paths");
         for kind in [FileEffect::Read, FileEffect::Write] {
             for site in paths.uses(function, kind) {
                 let argument = site.parameter.map(|parameter| {
@@ -151,8 +148,8 @@ pub(super) fn compare(
     if boundaries.is_empty() {
         return comparison;
     }
-    let before_index = EffectIndex::build(base, true);
-    let after_index = EffectIndex::build(candidate, true);
+    let before_index = EffectIndex::of(base, true);
+    let after_index = EffectIndex::of(candidate, true);
     let mut before = BTreeMap::new();
     let mut after = BTreeMap::new();
     let absent = Observed::default();
@@ -161,13 +158,13 @@ pub(super) fn compare(
             let function = function(id, boundary);
             before
                 .entry(function)
-                .or_insert_with(|| Observed::from_function(base, &before_index, function))
+                .or_insert_with(|| Observed::from_function(base, before_index, function))
         });
         let new = row.after.as_ref().map_or(&absent, |boundary| {
             let function = function(id, boundary);
             after
                 .entry(function)
-                .or_insert_with(|| Observed::from_function(candidate, &after_index, function))
+                .or_insert_with(|| Observed::from_function(candidate, after_index, function))
         });
         let added = Changes::between(old, new, |id| id);
         let removed = Changes::between(new, old, |id| baseline.source_id(id));

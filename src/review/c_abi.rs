@@ -24,7 +24,7 @@ pub(super) fn shared_library_examples(
         if !graph.has_native_imports() {
             return false;
         }
-        let effects = EffectIndex::build(graph, false);
+        let effects = EffectIndex::of(graph, false);
         exports(graph).any(|(_, _, function, _)| effects.report(function).external_call.is_some())
     });
     if !links_native {

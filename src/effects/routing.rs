@@ -40,10 +40,9 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         .map_err(|message| failure("invalid_file_effect_requirement", requirement, message))?
         .into_iter()
         .collect();
-    let index = EffectIndex::build(&trial, true);
+    let index = EffectIndex::shared(&trial, true);
     let paths = index
-        .paths
-        .as_ref()
+        .paths()
         .expect("the index was built with path origins");
     let mut routed = 0;
     for use_ in &paths.direct {
@@ -152,8 +151,7 @@ fn route_calls(
     permissions: &BTreeMap<Id, PermissionSet<'_>>,
 ) -> Outcome<usize> {
     let paths = index
-        .paths
-        .as_ref()
+        .paths()
         .expect("the index was built with path origins");
     // A callee that reaches a modified function could acquire a different effect summary.
     let affected = index.caller_closure(permissions.keys().copied());

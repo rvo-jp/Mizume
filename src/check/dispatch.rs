@@ -16,7 +16,7 @@ pub(crate) struct UnchangedDispatches<'a> {
     before: &'a Graph,
     candidate: &'a Graph,
     dispatches: BTreeMap<Id, Branches>,
-    effects: Option<EffectIndex>,
+    effects: Option<&'a EffectIndex>,
     unchanged: BTreeMap<Id, bool>,
 }
 
@@ -26,11 +26,11 @@ impl<'a> UnchangedDispatches<'a> {
         // An unselected branch can affect process startup through its native
         // imports. Both complete wrappers must be free of them.
         if !dispatches.is_empty() && before.has_native_imports() {
-            let index = EffectIndex::build(before, false);
+            let index = EffectIndex::of(before, false);
             dispatches.retain(|&id, _| index.report(id).external_call.is_none());
         }
         let effects = (!dispatches.is_empty() && candidate.has_native_imports())
-            .then(|| EffectIndex::build(candidate, false));
+            .then(|| EffectIndex::of(candidate, false));
         if let Some(index) = &effects {
             dispatches.retain(|&id, _| index.report(id).external_call.is_none());
         }
@@ -53,7 +53,7 @@ impl<'a> UnchangedDispatches<'a> {
         let delegate = dispatch.delegates[usize::from(*flag)];
         *self.unchanged.entry(delegate).or_insert_with(|| {
             self.effects
-                .get_or_insert_with(|| EffectIndex::build(self.candidate, false))
+                .get_or_insert_with(|| EffectIndex::of(self.candidate, false))
                 .is_pure(delegate)
                 && same_function_slice(self.before, self.candidate, delegate, None)
         })

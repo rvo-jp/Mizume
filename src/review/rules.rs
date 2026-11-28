@@ -199,7 +199,7 @@ pub(super) fn run(
         })
         .then(|| CallIndex::new(candidate));
     let indexes = RuleIndexes {
-        effects: effects.as_ref(),
+        effects,
         calls: calls.as_ref(),
         entry: entry.as_ref(),
         flows: flows.as_ref(),

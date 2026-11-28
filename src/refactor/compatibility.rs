@@ -64,7 +64,7 @@ impl CompatibilityPredicate {
                 .ok_or_else(|| unsupported_result(function))?,
             _ => return Err(unsupported_result(function)),
         };
-        let effects = EffectIndex::build(graph, false);
+        let effects = EffectIndex::of(graph, false);
         for id in [function, except_when] {
             if !effects.is_pure(id) {
                 return Err(failure(

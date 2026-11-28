@@ -1,7 +1,7 @@
 //! Keep immutable node pages shared when a draft changes only part of a graph.
 
 use super::{Id, Node, StructuralInputs, incoming::Incoming};
-use crate::check::Analysis;
+use crate::{check::Analysis, effects::EffectIndex};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
 use std::{
     collections::{BTreeMap, btree_map},
@@ -29,6 +29,7 @@ struct Storage {
     len: usize,
     incoming: OnceLock<Incoming>,
     analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
+    effects: OnceLock<Arc<EffectIndex>>,
 }
 
 impl Clone for Storage {
@@ -50,7 +51,15 @@ impl NodeTable {
         let storage = Arc::make_mut(&mut self.0);
         storage.incoming.take();
         storage.analysis.take();
+        storage.effects.take();
         storage
+    }
+
+    pub(crate) fn effect_index(
+        &self,
+        build: impl FnOnce() -> Arc<EffectIndex>,
+    ) -> &Arc<EffectIndex> {
+        self.0.effects.get_or_init(build)
     }
 
     pub(crate) fn len(&self) -> usize {

@@ -76,8 +76,8 @@ pub(crate) fn from_reference(
     let (parameters, body, result) = signature(graph, function).ok_or_else(invalid)?;
     let (original, _, _) = signature(approved, function).ok_or_else(invalid)?;
     if parameters.len() != original.len()
-        || !EffectIndex::build(approved, false).is_pure(function)
-        || (!is_stub(graph, body, result) && !EffectIndex::build(graph, false).is_pure(function))
+        || !EffectIndex::of(approved, false).is_pure(function)
+        || (!is_stub(graph, body, result) && !EffectIndex::of(graph, false).is_pure(function))
     {
         return Err(invalid());
     }

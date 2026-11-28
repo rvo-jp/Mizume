@@ -10,11 +10,11 @@ use paths::{Operation, PathIndex};
 use serde::Serialize;
 use std::{
     borrow::Cow,
-    cell::OnceCell,
     collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
+    sync::{Arc, OnceLock},
 };
 
-#[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq)]
 enum Signal {
     Effect(FileEffect),
     OutputWrite,
@@ -42,30 +42,54 @@ pub(crate) struct FunctionEffects {
     pub external_call: Option<EffectWitness>,
 }
 
+#[derive(Debug)]
 pub(crate) struct EffectIndex {
     witnesses: BTreeMap<(Id, Signal), EffectWitness>,
     callers: BTreeMap<Id, Vec<(Id, Id)>>,
-    pub(crate) paths: Option<PathIndex>,
-    assigned: OnceCell<BTreeSet<Id>>,
+    operations: Vec<Operation>,
+    paths: OnceLock<PathIndex>,
+    assigned: OnceLock<BTreeSet<Id>>,
 }
 
 impl EffectIndex {
-    pub(crate) fn for_policies<'a>(
-        graph: &Graph,
-        policies: impl Iterator<Item = &'a FileEffectPolicy>,
-    ) -> Option<Self> {
+    pub(crate) fn for_policies<'graph, 'policy>(
+        graph: &'graph Graph,
+        policies: impl Iterator<Item = &'policy FileEffectPolicy>,
+    ) -> Option<&'graph Self> {
         let mut policies = policies.peekable();
         policies.peek()?;
         let include_paths = policies.any(|policy| {
             matches!(policy, FileEffectPolicy::Always(allowed) if allowed.iter().any(|permission|
                 !matches!(permission, FilePermission::Any(_))))
         });
-        Some(Self::build(graph, include_paths))
+        Some(Self::of(graph, include_paths))
+    }
+
+    pub(crate) fn of(graph: &Graph, include_paths: bool) -> &Self {
+        Self::cached(graph, include_paths)
+    }
+
+    pub(crate) fn shared(graph: &Graph, include_paths: bool) -> Arc<Self> {
+        Arc::clone(Self::cached(graph, include_paths))
+    }
+
+    fn cached(graph: &Graph, include_paths: bool) -> &Arc<Self> {
+        let index = graph.nodes.effect_index(|| Arc::new(Self::build(graph)));
+        if include_paths {
+            index.paths.get_or_init(|| {
+                PathIndex::build(graph, &index.callers, index.operations.iter().copied())
+            });
+        }
+        index
+    }
+
+    pub(crate) fn paths(&self) -> Option<&PathIndex> {
+        self.paths.get()
     }
 
     /// A structurally validated graph has unique containment and resolved calls.
     /// Reverse propagation visits each call edge once per kind of evidence.
-    pub(crate) fn build(graph: &Graph, include_paths: bool) -> Self {
+    fn build(graph: &Graph) -> Self {
         let mut callers = BTreeMap::<Id, Vec<(Id, Id)>>::new();
         let mut witnesses = BTreeMap::<_, EffectWitness>::new();
         let mut operations = Vec::new();
@@ -91,9 +115,7 @@ impl EffectIndex {
                             };
                             let entry = witnesses.entry((function, signal)).or_insert(witness);
                             entry.operation = entry.operation.min(id);
-                            if include_paths
-                                && let (Signal::Effect(kind), Some(path)) = (signal, path)
-                            {
+                            if let (Signal::Effect(kind), Some(path)) = (signal, path) {
                                 operations.push(Operation {
                                     kind,
                                     path,
@@ -120,12 +142,12 @@ impl EffectIndex {
                 }
             }
         }
-        let paths = include_paths.then(|| PathIndex::build(graph, &callers, operations));
         Self {
             witnesses,
             callers,
-            paths,
-            assigned: OnceCell::new(),
+            operations,
+            paths: OnceLock::new(),
+            assigned: OnceLock::new(),
         }
     }
 
@@ -213,7 +235,7 @@ pub(crate) fn check_requirements(
     contracts
         .into_iter()
         .filter_map(|(requirement, targets, allowed)| {
-            check_requirement(graph, &index, requirement, targets, allowed, diagnostics)
+            check_requirement(graph, index, requirement, targets, allowed, diagnostics)
         })
         .collect()
 }
@@ -344,10 +366,7 @@ pub(crate) fn assess_file_policy(
                 parameter: None,
             });
         }
-        let paths = index
-            .paths
-            .as_ref()
-            .expect("some policy scopes an effect by path");
+        let paths = index.paths().expect("some policy scopes an effect by path");
         for site in paths.uses(target, effect) {
             if let Some(parameter) = site.parameter {
                 if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {

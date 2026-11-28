@@ -62,13 +62,13 @@ impl Evidence {
         checks: impl Iterator<Item = &'a FunctionCheck> + Clone,
         source: Option<LibraryFingerprint>,
     ) -> Outcome<Self> {
-        let eligibility = EffectIndex::build(graph, false);
+        let eligibility = EffectIndex::of(graph, false);
         let passed: BTreeSet<_> = checks
             .clone()
             .filter(|check| {
                 check.passed
                     && check.reusable_observation()
-                    && eligible(graph, check.requirement, &eligibility)
+                    && eligible(graph, check.requirement, eligibility)
             })
             .map(|check| check.requirement)
             .take(MAX_EXAMPLES + 1)
@@ -159,11 +159,11 @@ impl Evidence {
                 "evidence needs a compatible compiler or an explicitly allowed toolchain change",
             ));
         }
-        let eligibility = EffectIndex::build(graph, false);
+        let eligibility = EffectIndex::of(graph, false);
         if !self
             .passed
             .iter()
-            .all(|&id| eligible(graph, id, &eligibility))
+            .all(|&id| eligible(graph, id, eligibility))
         {
             return Err(invalid(
                 "evidence may cover only retained pure function examples in the approved graph",
