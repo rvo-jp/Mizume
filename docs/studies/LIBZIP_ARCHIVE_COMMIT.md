@@ -37,7 +37,9 @@ libzippp の 6.1、7.0、7.1 を libzip 1.9.2 と 1.10.1 のそれぞれに静�
 
 KDE Ark 26.08.1 の公開ソースでは、追加・削除・コメント・移動・複製の五操作が、確定の `zip_close` を呼んだ後に、開くときの `errcode` を検査していた。削除と移動は確定前に項目削除のイベントも送る。別件では、Ark の遅延読み込みに渡した相対パスが Dolphin 内で作業ディレクトリの変更の影響を受けたと報告されている。今回、Ark 本体は起動せず、公開ソースの確認と、libzippp でパスの挙動を再現した。 [KDE の配布ソース](https://download.kde.org/stable/release-service/26.08.1/src/ark-26.08.1.tar.xz)・[確定失敗の報告](https://bugs.kde.org/show_bug.cgi?id=526851)・[Dolphin 上の報告](https://bugs.kde.org/show_bug.cgi?id=526854)
 
-次に調べるのは、**確定した ZIP と利用側の完了状態を対応させる契約**。Rust・C++ の対照にも、作業元を明示する共通関数と、確定成功を表す値を渡す共通アダプター、保存内容と利用側の完了状態を独立に照合する CI を置く。各公開入口のイベントや呼び出し元が変わっても、同じ承認から検査の適用先を導く必要が残るかを調べる。Ark の二報告は校正候補に使える。実エージェントの反復比較には、後続改訂を含む変更列と強い対照にも残る負担を確認してから進む。 [対象選定の条件](../benchmarks/API_MIGRATION.md#一度承認した契約を複数の工程で使う)
+C++17 の校正では、同じ五操作を小さなドライバーで実装し、一つの共通関数で `zip_close` の結果を判定した。libzip 1.11.4 で通常確定と確定中止を各操作で一回ずつ試した。通常確定の五件では保存内容が期待どおりで、完了通知は各一件だった。中止した五件では、旧 ZIP のバイト列がすべて一致し、完了通知はなかった。Python の ZIP リーダーで項目と内容を判定した。Clang は `[[nodiscard]]` の戻り値を捨てるコードを `-Werror=unused-result` で拒否した。 [10条件の測定値](../measurements/libzip/archive-commit/ark-control.json)・[libzip の確定 API](https://libzip.org/documentation/zip_close/)
+
+この対照で確認した範囲は、五操作の保存内容と模擬通知の対応まで。Ark の UI、呼び出し側での状態管理、後続改訂は調べていない。共通関数とテストで吸収できた範囲は対照の基準にする。公開入口や利用側が変わる改訂で、条件の適用先を見つけ直す手間や通知を誤る経路が残る場合に、継続保守の候補として再評価する。 [対象選定の条件](../benchmarks/API_MIGRATION.md#一度承認した契約を複数の工程で使う)
 
 ## 再現
 
@@ -51,4 +53,10 @@ C++ ラッパーの試験には、同じ場所に libzip 1.9.2 と 1.10.1、お�
 
 ```sh
 python3 -m benchmarks.compatibility.libzip.close_contract /path/to/libzip-tarballs --libzippp
+```
+
+五操作の C++ 対照には、Clang++、C++17、`pkg-config` から参照できる libzip 1.10 以降を使う。測定版は 1.11.4。
+
+```sh
+python3 -m benchmarks.compatibility.libzip.ark_commit_control
 ```

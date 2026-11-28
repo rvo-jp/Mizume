@@ -1,0 +1,146 @@
+{
+  "ignoring_commit_is_rejected": true,
+  "cases": [
+    {
+      "operation": "add",
+      "scenario": "success",
+      "complete": true,
+      "cancelled": false,
+      "same_archive_bytes": false,
+      "libzip": "1.11.4",
+      "notification_count": 1,
+      "comment": "",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare",
+        "added.txt": "new"
+      }
+    },
+    {
+      "operation": "add",
+      "scenario": "cancel",
+      "complete": false,
+      "cancelled": true,
+      "same_archive_bytes": true,
+      "libzip": "1.11.4",
+      "notification_count": 0,
+      "comment": "",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare"
+      }
+    },
+    {
+      "operation": "delete",
+      "scenario": "success",
+      "complete": true,
+      "cancelled": false,
+      "same_archive_bytes": false,
+      "libzip": "1.11.4",
+      "notification_count": 1,
+      "comment": "",
+      "members": {
+        "spare.txt": "spare"
+      }
+    },
+    {
+      "operation": "delete",
+      "scenario": "cancel",
+      "complete": false,
+      "cancelled": true,
+      "same_archive_bytes": true,
+      "libzip": "1.11.4",
+      "notification_count": 0,
+      "comment": "",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare"
+      }
+    },
+    {
+      "operation": "comment",
+      "scenario": "success",
+      "complete": true,
+      "cancelled": false,
+      "same_archive_bytes": false,
+      "libzip": "1.11.4",
+      "notification_count": 1,
+      "comment": "annotated",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare"
+      }
+    },
+    {
+      "operation": "comment",
+      "scenario": "cancel",
+      "complete": false,
+      "cancelled": true,
+      "same_archive_bytes": true,
+      "libzip": "1.11.4",
+      "notification_count": 0,
+      "comment": "",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare"
+      }
+    },
+    {
+      "operation": "move",
+      "scenario": "success",
+      "complete": true,
+      "cancelled": false,
+      "same_archive_bytes": false,
+      "libzip": "1.11.4",
+      "notification_count": 1,
+      "comment": "",
+      "members": {
+        "moved.txt": "saved",
+        "spare.txt": "spare"
+      }
+    },
+    {
+      "operation": "move",
+      "scenario": "cancel",
+      "complete": false,
+      "cancelled": true,
+      "same_archive_bytes": true,
+      "libzip": "1.11.4",
+      "notification_count": 0,
+      "comment": "",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare"
+      }
+    },
+    {
+      "operation": "copy",
+      "scenario": "success",
+      "complete": true,
+      "cancelled": false,
+      "same_archive_bytes": false,
+      "libzip": "1.11.4",
+      "notification_count": 1,
+      "comment": "",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare",
+        "copied.txt": "saved"
+      }
+    },
+    {
+      "operation": "copy",
+      "scenario": "cancel",
+      "complete": false,
+      "cancelled": true,
+      "same_archive_bytes": true,
+      "libzip": "1.11.4",
+      "notification_count": 0,
+      "comment": "",
+      "members": {
+        "original.txt": "saved",
+        "spare.txt": "spare"
+      }
+    }
+  ]
+}
