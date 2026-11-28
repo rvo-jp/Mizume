@@ -1,0 +1,73 @@
+{
+  "source_commit": "db6977e",
+  "spg_sha256": "72f72ae22ed4b1179c1481bab31cb67c8f61a6612fa15c4e82d14adbb6378735",
+  "targets": {
+    "aarch64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "libprobe.a": "206b9dc823294252d3ca729fa3bfd6ae9c68da3c2a5f552ffd9f22678f061272",
+        "libprobe.so.1": "ae9bef17b46eb0948d4947f4f8039f2313282173563688216e0f82a597c7a525",
+        "probe.o": "9781bea5eb909b822a0ccfe165627f8192dede6c9f55244d89153003d5a62898",
+        "program": "8c58d2e9d7347c422d26c7652077fd5c0b087b95fdc49ecc76be4eab80f5d0d9"
+      },
+      "binary_sha256": "d4420d4b4cb18fb4232c869608e393ff9479a8c52f6aea1af08ea8827932c88d",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1,
+      "verified_archive_consumer_cases": 2
+    },
+    "x86_64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "libprobe.a": "6d7bda729d1019303bb5df9bf858427252ef17dd9aeaa780cbead945804afea0",
+        "libprobe.so.1": "f3763a499fe69c3fd927fa25f8cee65251f4194d0cd746f93e665d8cc05e3ed9",
+        "probe.o": "fd7b7f04d75a124dd949ca3753d005d1acae5412a0d42e152f32e790ca52f3e7",
+        "program": "97bc00cce887a47710fcca99166c7e9d3cbbbedc981219711dfeed38b154274a"
+      },
+      "binary_sha256": "9890a0a12c9cb7c9941b643bd10fa27adc63dec4967dbc6bcd44c76637db05d5",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1,
+      "verified_archive_consumer_cases": 2
+    }
+  },
+  "tools": {
+    "clang": "19.1.7",
+    "gnu_binutils": "2.44",
+    "os": "Debian 13",
+    "qemu_user": "10.0.13",
+    "rustc": "1.96.1"
+  }
+}

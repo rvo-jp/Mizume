@@ -3,7 +3,9 @@
 from argparse import ArgumentParser
 from hashlib import sha256
 import json
+from os import environ
 from pathlib import Path
+from shutil import copyfile
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -32,16 +34,16 @@ int main(void) {
 """
 
 
-def execute(binary, *args, cwd, data=None, expected=0):
-    result = subprocess.run([binary,*args],cwd=cwd,input=data,capture_output=True,timeout=60)
+def execute(binary, *args, cwd, data=None, expected=0, env=None):
+    result = subprocess.run([binary,*args],cwd=cwd,input=data,env=env,capture_output=True,timeout=60)
     if result.returncode != expected:
         raise ValueError((binary, args, result.returncode, result.stdout, result.stderr))
     return result.stdout
 
 
-def request(binary, graph, tool, args):
+def request(binary, graph, tool, args, *, env=None):
     return json.loads(execute(binary, "call", graph.name, tool, "-",
-                              cwd=graph.parent, data=json.dumps(args).encode()))
+                              cwd=graph.parent, data=json.dumps(args).encode(), env=env))
 
 
 def artifact_architecture(path, expected=None):
@@ -90,6 +92,36 @@ def seed_graph(binary, graph):
     request(binary, graph, "apply", dict(revision=0, edits=edits.requests[1:]))
 
 
+def verify_archive_consumer(binary, archive, digest):
+    client = archive.parent / "mizume-client"
+    client.mkdir()
+    archives = client / "archives"
+    archives.mkdir()
+    copyfile(archive, archives / f"{digest}.a")
+    graph = client / "consumer.spg.json"
+    edits = GraphEdits()
+    pin = edits.node("native_archive", name="probe", sha256=digest)
+    signature = dict(params=["size"], returns="size")
+    imported = edits.node("c_import", symbol="advance", signature=signature, archive=dict(dependency=pin))
+    offset = edits.node("parameter", name="offset", ty="size")
+    returned = edits.node("unsafe_c_call", args=[edits.read(offset)], **{"import": imported})
+    delegate = edits.node("function", name="delegated", params=[offset], returns="size", result=returned,
+                          body=edits.node("block", statements=[]))
+    edits.node("module", name="consumer", functions=[delegate], exports=[delegate])
+    boundary = edits.node("c_export", symbol="delegated", function=delegate, signature=signature)
+    cases = [
+        edits.node("requirement", statement="Retain the archive's full-width size result",
+                   targets=[boundary], retained=True, inputs=[{"size": argument}], expected_result={"size": result})
+        for argument, result in ((4294967299, 4294967304), (2**64 - 2, 3))
+    ]
+    report = request(binary, graph, "deliver",
+                     dict(revision=0, edits=edits.requests[1:], output=library_name("consumer"), artifact="dylib"),
+                     env={**environ, "MIZUME_NATIVE_ARCHIVES": str(archives)})
+    if report["artifact"]["status"] != "published" or report["verified_requirements"] != cases:
+        raise ValueError(("the independent consumer could not use the pinned archive", report))
+    return len(cases)
+
+
 def exercise(binary, graph, arch):
     root = graph.parent
     before = graph.read_bytes()
@@ -124,6 +156,7 @@ def exercise(binary, graph, arch):
         execute(root / name, cwd=root)
     return dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), revision=1,
                 checked_requirements=requirements, executable_exit=42, native_cases_per_c_client=4,
+                verified_archive_consumer_cases=verify_archive_consumer(binary, archive, expected),
                 artifacts={name:sha256((root / name).read_bytes()).hexdigest()
                            for name in ("program", library, "probe.o", archive.name, "generated.h")})
 

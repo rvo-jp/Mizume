@@ -125,7 +125,7 @@ macOS でアーカイブのシンボル検査に失敗した場合は、LLVM ビ
 
 同じ SPG と生成ヘッダーを四環境で照合した。実行ファイルは同じ終了コードを返した。既存の C 宣言でビルドした利用側は、動的ライブラリとオブジェクトの直接リンクの両方で4件の全幅結果を確認した。macOS x86_64 は Apple Silicon の Rosetta、Linux aarch64 は Debian 13 の仮想機、Linux x86_64 は同じ仮想機の QEMU ユーザーモードを使った。 [実行結果・ハッシュ](measurements/portable-artifacts.json)
 
-静的アーカイブの試験では、同じ SPG とヘッダーを使い、macOS arm64 と x86_64 各々で再ビルドした `.a` のバイト列と SHA-256 が一致した。各アーカイブを C の利用側にリンクし、4件の全幅結果を照合した。GNU/Linux での静的アーカイブ生成の実行検証は別途追う。 [静的アーカイブの測定](measurements/native-static-archive/macos.json)・[生成と依存指定](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)
+静的アーカイブも、同じ SPG とヘッダーで四環境を検証した。各環境で再ビルドした `.a` のバイト列と SHA-256 が一致した。各アーカイブを独立した C の利用側にリンクし、4件の全幅結果を照合した。別の Mizume プロジェクトでもアーカイブをハッシュで指定して発行し、公開関数の64ビット境界を2件検査した。 [macOS の測定](measurements/native-static-archive/macos.json)・[GNU/Linux の測定](measurements/native-static-archive/linux.json)・[生成と依存指定](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)
 
 macOS arm64 では次のコマンドで両アーキテクチャを検証できる。生成した `portable.spg.json` を GNU/Linux にコピーし、最後のコマンドで同じバイト列を使って照合する。
 

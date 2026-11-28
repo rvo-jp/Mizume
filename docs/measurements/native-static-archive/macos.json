@@ -9,7 +9,7 @@
         "probe.o": "21bf87b0a78ac983c92859c8ee9794e1e515c1b06b21810f79f88de9cd5e5fa4",
         "program": "20cb9b98038057014223b79d73f23224e685e342380a09a1324bd1515b5fc271"
       },
-      "binary_sha256": "adff3367810ae2f80eaa0a8ccac0848d2fffe18673d7b10fe470c991743b5afd",
+      "binary_sha256": "d534a5300755d03165f57713cd289af8a8e273ab30bb78496fcb858df36b9e85",
       "checked_requirements": {
         "dylib": [
           19,
@@ -28,7 +28,9 @@
       },
       "executable_exit": 42,
       "native_cases_per_c_client": 4,
-      "revision": 1
+      "revision": 1,
+      "source_commit": "db6977e",
+      "verified_archive_consumer_cases": 2
     },
     "x86_64": {
       "artifacts": {
@@ -57,7 +59,9 @@
       },
       "executable_exit": 42,
       "native_cases_per_c_client": 4,
-      "revision": 1
+      "revision": 1,
+      "source_commit": "d77f5b0",
+      "verified_archive_consumer_cases": 2
     }
   }
 }
