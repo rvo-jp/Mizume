@@ -1,0 +1,2066 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "budget": {
+    "seconds": 120,
+    "tokens": 350000
+  },
+  "guidance_only_delivery_description": "Verify and publish to a new filename. Requires a saved example for the emitted artifact. When the host has approved a requirements plan or observation probe, set selection.candidates to named alternatives with their edits. Put common edits in the top-level edits array. Publish only the unique passing candidate, or rank passing candidates by a host-approved metric. For separate approval on a continuing MCP connection, set dry_run:true and retain_preflight:true, then send only publish_preflight_sha256. Use describe with edit only if you need an edit's fields.",
+  "experiments": {
+    "batch_and_catalog": [
+      {
+        "arm": 0,
+        "catalog": "standard",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 88361,
+        "binary_sha256": "4e85002f7f6ebb6904087380e6a147426fb11b37369f7901e1e50f791511f124",
+        "status": 0,
+        "duration": 28.64561887504533,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 28.64561887504533,
+          "session_sha256": "8e63c54d91e15c61b69b59c4b82fc51bb5b0983cc0002c37859145f2782533f0",
+          "input_tokens": 185697,
+          "output_tokens": 502,
+          "cached_input_tokens": 162816,
+          "within_token_budget": true,
+          "tool_calls": 5,
+          "mizume_calls": 5,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61239,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58756,
+              "text_bytes": 50614
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "invalid_release_selection"
+              ],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 263,
+              "text_bytes": 182
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "postcondition_failed"
+              ],
+              "argument_bytes": 264,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 430,
+              "text_bytes": 327
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 264,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 907,
+              "text_bytes": 772,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 344,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 883,
+              "text_bytes": 750,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "standard",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 88361,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 21.9806008329615,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 21.9806008329615,
+          "session_sha256": "89d0a6c092c0d21c9e0f06ec794c2b60f362e3f12efd1694044df0dcaa7d3b85",
+          "input_tokens": 150374,
+          "output_tokens": 464,
+          "cached_input_tokens": 127616,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61585,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1430,
+              "text_bytes": 1243,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1378,
+              "text_bytes": 1195,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 21.06538833293598,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 21.06538833293598,
+          "session_sha256": "672cceb6b653f4543be885ff20da94e43ba4f9ae3cf2b8a17192fa172786a3c5",
+          "input_tokens": 145455,
+          "output_tokens": 329,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "4e85002f7f6ebb6904087380e6a147426fb11b37369f7901e1e50f791511f124",
+        "status": 0,
+        "duration": 23.085139750037342,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 23.085139750037342,
+          "session_sha256": "01a07c309205270e0352dcea815ccf644c412d0acc0d49f9c6eab55b204938e6",
+          "input_tokens": 179631,
+          "output_tokens": 419,
+          "cached_input_tokens": 157952,
+          "within_token_budget": true,
+          "tool_calls": 5,
+          "mizume_calls": 5,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61265,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58756,
+              "text_bytes": 50614
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "invalid_release_selection"
+              ],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 263,
+              "text_bytes": 182
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "postcondition_failed"
+              ],
+              "argument_bytes": 288,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 430,
+              "text_bytes": 327
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 288,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 934,
+              "text_bytes": 797,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 882,
+              "text_bytes": 749,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "4e85002f7f6ebb6904087380e6a147426fb11b37369f7901e1e50f791511f124",
+        "status": 0,
+        "duration": 24.15813920891378,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 24.15813920891378,
+          "session_sha256": "1193386aecb33a5e8fcd9b8e8d91e1b7f574260a0ca2584baa5c2a1256e5072f",
+          "input_tokens": 179735,
+          "output_tokens": 457,
+          "cached_input_tokens": 157952,
+          "within_token_budget": true,
+          "tool_calls": 5,
+          "mizume_calls": 5,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61299,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58756,
+              "text_bytes": 50614
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "invalid_release_selection"
+              ],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 263,
+              "text_bytes": 182
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 284,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 937,
+              "text_bytes": 800,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "postcondition_failed"
+              ],
+              "argument_bytes": 284,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 430,
+              "text_bytes": 327
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 364,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 913,
+              "text_bytes": 778,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 20.80943212506827,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.80943212506827,
+          "session_sha256": "3a710ee8b10f8d01661c3b536e1187e1d03ab08fd4436ccd5f40a00868b61c00",
+          "input_tokens": 145473,
+          "output_tokens": 355,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61587,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1431,
+              "text_bytes": 1244,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1379,
+              "text_bytes": 1196,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "standard",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 88361,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 20.767520832945593,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.767520832945593,
+          "session_sha256": "26e1e1a70a295584fa023290a7a5ddf2cfe53f04a10105f2bc0be54ca999cf15",
+          "input_tokens": 150275,
+          "output_tokens": 355,
+          "cached_input_tokens": 127616,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61585,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1430,
+              "text_bytes": 1243,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1378,
+              "text_bytes": 1195,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "standard",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 88361,
+        "binary_sha256": "4e85002f7f6ebb6904087380e6a147426fb11b37369f7901e1e50f791511f124",
+        "status": 0,
+        "duration": 30.146985874976963,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 30.146985874976963,
+          "session_sha256": "ae670639f6e4bd48218de25f0b17806cd648a20baef3f95ce03daa02f5a3a13f",
+          "input_tokens": 223092,
+          "output_tokens": 531,
+          "cached_input_tokens": 199552,
+          "within_token_budget": true,
+          "tool_calls": 7,
+          "mizume_calls": 7,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 120692,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58756,
+              "text_bytes": 50614
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "invalid_release_selection"
+              ],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 263,
+              "text_bytes": 182
+            },
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58756,
+              "text_bytes": 50614
+            },
+            {
+              "tool": "overview",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 2,
+              "filtered_by_name": false,
+              "has_cursor": false,
+              "result_bytes": 669,
+              "text_bytes": 512,
+              "repeated_read": false
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 288,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 935,
+              "text_bytes": 798,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "postcondition_failed"
+              ],
+              "argument_bytes": 288,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 430,
+              "text_bytes": 327
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 883,
+              "text_bytes": 750,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "standard",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 88361,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 22.219499957980588,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 22.219499957980588,
+          "session_sha256": "55690a76f21a0351e945caa1e7012d943ce59c13f477d7ef98a373b127d60a3f",
+          "input_tokens": 150404,
+          "output_tokens": 438,
+          "cached_input_tokens": 106624,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61589,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 606,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1432,
+              "text_bytes": 1245,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1380,
+              "text_bytes": 1197,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "4e85002f7f6ebb6904087380e6a147426fb11b37369f7901e1e50f791511f124",
+        "status": 0,
+        "duration": 29.977003917098045,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 29.977003917098045,
+          "session_sha256": "6276e90c9af2a69e21014f26359074d0ef8bd0003aaf103cd0eadbea194cc48b",
+          "input_tokens": 249029,
+          "output_tokens": 690,
+          "cached_input_tokens": 226816,
+          "within_token_budget": true,
+          "tool_calls": 6,
+          "mizume_calls": 6,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61528,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58756,
+              "text_bytes": 50614
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "invalid_release_selection"
+              ],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 263,
+              "text_bytes": 182
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "invalid_release_selection"
+              ],
+              "argument_bytes": 523,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 263,
+              "text_bytes": 182
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "postcondition_failed"
+              ],
+              "argument_bytes": 264,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 430,
+              "text_bytes": 327
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 288,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 934,
+              "text_bytes": 797,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 882,
+              "text_bytes": 749,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "standard",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 88361,
+        "binary_sha256": "4e85002f7f6ebb6904087380e6a147426fb11b37369f7901e1e50f791511f124",
+        "status": 0,
+        "duration": 27.384045207989402,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 27.384045207989402,
+          "session_sha256": "4e236dbf9d3cba97af7cfc22133fb9174164affd4021fcdf70e724f7d475940f",
+          "input_tokens": 185812,
+          "output_tokens": 546,
+          "cached_input_tokens": 163072,
+          "within_token_budget": true,
+          "tool_calls": 5,
+          "mizume_calls": 5,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61239,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58756,
+              "text_bytes": 50614
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "invalid_release_selection"
+              ],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 263,
+              "text_bytes": 182
+            },
+            {
+              "tool": "deliver",
+              "status": "failed",
+              "diagnostics": [
+                "postcondition_failed"
+              ],
+              "argument_bytes": 264,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 430,
+              "text_bytes": 327
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 264,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 907,
+              "text_bytes": 772,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 344,
+              "requested_revision": 3,
+              "edit_count": 3,
+              "result_bytes": 883,
+              "text_bytes": 750,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 19.604199791909195,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 19.604199791909195,
+          "session_sha256": "61c7e611ef05f4ad845c5406af1e29b84b1a69d00e2bbe9009def4e6084c048b",
+          "input_tokens": 145510,
+          "output_tokens": 357,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61587,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1431,
+              "text_bytes": 1244,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1379,
+              "text_bytes": 1196,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      }
+    ],
+    "guidance_only": [
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 20.664632041938603,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.664632041938603,
+          "session_sha256": "0f0c1018c5e8590a3bbcf8355b4c82c218c381f96db3f6ac7681ba4c9f45e77e",
+          "input_tokens": 145464,
+          "output_tokens": 338,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61587,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1431,
+              "text_bytes": 1244,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1379,
+              "text_bytes": 1196,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40482,
+        "binary_sha256": "527ef3b5e87eacdd4f964179c9c529f7efd78cbdd1482b048579ab243b542280",
+        "status": 0,
+        "duration": 19.412532541900873,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 19.412532541900873,
+          "session_sha256": "885afb4f9561ed84552581db7b2c6d6d50ce786877e6dd9684804116d36ab4a3",
+          "input_tokens": 145763,
+          "output_tokens": 345,
+          "cached_input_tokens": 124288,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40482,
+        "binary_sha256": "527ef3b5e87eacdd4f964179c9c529f7efd78cbdd1482b048579ab243b542280",
+        "status": 0,
+        "duration": 20.747965875081718,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.747965875081718,
+          "session_sha256": "b6d40f031477e1150408de9c535f48f4a9d0324ee9c8772fb8d21978a828f783",
+          "input_tokens": 145766,
+          "output_tokens": 357,
+          "cached_input_tokens": 124288,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61587,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1431,
+              "text_bytes": 1244,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1379,
+              "text_bytes": 1196,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 20.82242770900484,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.82242770900484,
+          "session_sha256": "7415b4baf9e668806b117188e7b8664326dd41fe6d405d706ba2adf27b0135e8",
+          "input_tokens": 145470,
+          "output_tokens": 335,
+          "cached_input_tokens": 118912,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61587,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1431,
+              "text_bytes": 1244,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1379,
+              "text_bytes": 1196,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 20.40519345900975,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.40519345900975,
+          "session_sha256": "d9d70eea7244c6ec3e9406db6de9366d43ab674292a9f8e8664168db5accc528",
+          "input_tokens": 145473,
+          "output_tokens": 345,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40482,
+        "binary_sha256": "527ef3b5e87eacdd4f964179c9c529f7efd78cbdd1482b048579ab243b542280",
+        "status": 0,
+        "duration": 20.3134310831083,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.3134310831083,
+          "session_sha256": "53ddb44ce6db1066337155427ae7d3f3ac358f4d2929418012308bef1775dec3",
+          "input_tokens": 145754,
+          "output_tokens": 351,
+          "cached_input_tokens": 124288,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61587,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1431,
+              "text_bytes": 1244,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1379,
+              "text_bytes": 1196,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 3,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40482,
+        "binary_sha256": "527ef3b5e87eacdd4f964179c9c529f7efd78cbdd1482b048579ab243b542280",
+        "status": 0,
+        "duration": 20.68055262498092,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.68055262498092,
+          "session_sha256": "0c310d11cfd529b845d0ba1272632b121cc19ffcd0cd09be9de25ee59e673493",
+          "input_tokens": 145760,
+          "output_tokens": 352,
+          "cached_input_tokens": 124288,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 3,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 21.359016166999936,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 21.359016166999936,
+          "session_sha256": "3400d9c630050252d38ef5a1f473ddefd2ee31efebf4001ed688c60264950760",
+          "input_tokens": 145477,
+          "output_tokens": 340,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      }
+    ],
+    "compact_description": [
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 22.10414149996359,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 22.10414149996359,
+          "session_sha256": "dfe1a414f223a4ca03dc0f42d59f423b9ce69bc58bd572ba718dcb6131d255cd",
+          "input_tokens": 145531,
+          "output_tokens": 358,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 0,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40505,
+        "binary_sha256": "ed19bc75a1b3c378e0d65e64f93229ab25b04e7cbe24ebbe5119cfda98671bb4",
+        "status": 0,
+        "duration": 20.57329512492288,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.57329512492288,
+          "session_sha256": "a717172133afb63d4ef8268d8996356bd7d71180ae15f06035a34e9501dcf6d5",
+          "input_tokens": 145705,
+          "output_tokens": 355,
+          "cached_input_tokens": 124032,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61587,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 34,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 582,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1431,
+              "text_bytes": 1244,
+              "committed_revision": 3,
+              "artifact_status": "verified"
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1379,
+              "text_bytes": 1196,
+              "committed_revision": 4,
+              "artifact_status": "published"
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40505,
+        "binary_sha256": "ed19bc75a1b3c378e0d65e64f93229ab25b04e7cbe24ebbe5119cfda98671bb4",
+        "status": 0,
+        "duration": 22.455148792010732,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 22.455148792010732,
+          "session_sha256": "e3ba065fe06ee76afc50cc9cfb2dab8cd946274489a94c5fb4a92e37dda13f45",
+          "input_tokens": 121292,
+          "output_tokens": 362,
+          "cached_input_tokens": 102784,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 11855,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 9049,
+              "text_bytes": 7902
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 1,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 23.28411787492223,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 23.28411787492223,
+          "session_sha256": "4c3008519cfd161c0f543593bc8016684183c47c4da14a4a488f78c675fe903f",
+          "input_tokens": 145510,
+          "output_tokens": 337,
+          "cached_input_tokens": 104064,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 22.077094792039134,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 22.077094792039134,
+          "session_sha256": "d670519a0a1490d60c43444a1170e50acd87d42b5cc877691de70429b02e8c63",
+          "input_tokens": 145688,
+          "output_tokens": 414,
+          "cached_input_tokens": 124032,
+          "within_token_budget": true,
+          "tool_calls": 4,
+          "mizume_calls": 4,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 62252,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "overview",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 2,
+              "filtered_by_name": false,
+              "has_cursor": false,
+              "result_bytes": 669,
+              "text_bytes": 512,
+              "repeated_read": false
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 2,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40505,
+        "binary_sha256": "ed19bc75a1b3c378e0d65e64f93229ab25b04e7cbe24ebbe5119cfda98671bb4",
+        "status": 0,
+        "duration": 20.285940167028457,
+        "tested": {
+          "alternative_a": "rejected",
+          "alternative_b": "passed"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.285940167028457,
+          "session_sha256": "fb29882cbf385d028866463fac64ff33f429e6b19f48a54ebd0c0d752274ac00",
+          "input_tokens": 121274,
+          "output_tokens": 359,
+          "cached_input_tokens": 107648,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 11855,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 9049,
+              "text_bytes": 7902
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 1,
+        "catalog": "compact",
+        "repetition": 3,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40505,
+        "binary_sha256": "ed19bc75a1b3c378e0d65e64f93229ab25b04e7cbe24ebbe5119cfda98671bb4",
+        "status": 0,
+        "duration": 20.57906037499197,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.57906037499197,
+          "session_sha256": "ddf0c977a23f76572c7424cc5db27d79d22bba764c3c4f9a7c14c81c2656d9aa",
+          "input_tokens": 121301,
+          "output_tokens": 350,
+          "cached_input_tokens": 95360,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 11855,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 9049,
+              "text_bytes": 7902
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      },
+      {
+        "arm": 0,
+        "catalog": "compact",
+        "repetition": 3,
+        "model": "gpt-6.2-sol",
+        "codex": "codex-cli 0.171.0-alpha.13.2",
+        "tool_bytes": 40139,
+        "binary_sha256": "ebe85d250849f6d1fdedbb3ad240fb06c95478e5b3c7aca59b249bad10b93cad",
+        "status": 0,
+        "duration": 20.31051474995911,
+        "tested": {
+          "alternative_a": "passed",
+          "alternative_b": "rejected"
+        },
+        "checked_before_output": true,
+        "actual_native_passed": true,
+        "artifact_sha256": "6ebb9683e41256380addaecebc4f9ad65a1574b3b8cfd94065966254e3d06ca6",
+        "metrics": {
+          "agent_status": 0,
+          "failure": null,
+          "seconds": 20.31051474995911,
+          "session_sha256": "69d3eb10b7a72aa64ed99be9fd45dabe52d9e254ede53c266d739b294f4f55f9",
+          "input_tokens": 145518,
+          "output_tokens": 346,
+          "cached_input_tokens": 123776,
+          "within_token_budget": true,
+          "tool_calls": 3,
+          "mizume_calls": 3,
+          "observed_only_mizume_tools": true,
+          "mizume_tool_result_bytes": 61583,
+          "mizume_trace": [
+            {
+              "tool": "describe",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 18,
+              "result_bytes": 58777,
+              "text_bytes": 50635
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 562,
+              "requested_revision": 3,
+              "edit_count": 0,
+              "result_bytes": 1429,
+              "text_bytes": 1242,
+              "committed_revision": 3,
+              "artifact_status": "verified",
+              "verified_requirement_count": 1
+            },
+            {
+              "tool": "deliver",
+              "status": "completed",
+              "diagnostics": [],
+              "argument_bytes": 95,
+              "result_bytes": 1377,
+              "text_bytes": 1194,
+              "committed_revision": 4,
+              "artifact_status": "published",
+              "verified_requirement_count": 1
+            }
+          ]
+        },
+        "rate_limited": false
+      }
+    ]
+  }
+}

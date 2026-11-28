@@ -356,6 +356,30 @@ python3 -m benchmarks.agents.api_case_production sqlite-scope.jsonl --archives /
 python3 -m benchmarks.agents.api_case_production sqlite-scope.jsonl --summarize
 ```
 
+## 承認済み候補を選ぶときのスキーマ
+
+同じ Paeth 予測器について、二つの修正候補を Codex に渡した。ホストが同じ発行計画を固定し、両候補を検査して一意に合格した場合だけ発行する課題とした。正しい候補が置かれる順序も入れ替えた。Codex CLI 0.171.0-alpha.13.2、モデル `gpt-6.2-sol`。各試行で候補を両方確認し、実際に発行した成果物が独立の全数検査に合格したかを採点した。 [Paeth の検査と Rust・C++ の対照](../studies/RESULT_POSTCONDITIONS.md#承認計画で公開候補を選ぶ)
+
+| 候補の検証 | MCP のカタログ | 成功 | ツール呼出し | 累積入力 | キャッシュを除いた入力 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 個別 | 通常 | 3/3 | 5 | 185,812 | 22,881 |
+| 個別 | 縮約 | 3/3 | 5 | 179,735 | 21,783 |
+| 一括 | 通常 | 3/3 | 3 | 150,374 | 22,758 |
+| 一括 | 縮約 | 3/3 | 3 | 145,473 | 21,697 |
+
+各行の中央値。一括選択では候補の判定を Kernel に委ねられた。入力の減少の多くは再送されたキャッシュ済み入力だった。12試行すべてで、エージェントは `describe {"tool":"deliver"}` から約58.8 KBの完全な入力スキーマを取得した。接続時のカタログを縮約するだけでは、その後の照会が同じ量を返した。
+
+縮約接続を固定して各4試行で比較した。案内だけを短い手順に置き換えても4試行すべてが完全版を取得し、累積入力の中央値は145,472→145,762だった。接続時と同じ縮約スキーマを `describe` の既定値にすると、4回のうち3回が約9.0 KBの応答で進み、一回は明示的に完全版を要求した。中央値は累積入力145,525→121,297、キャッシュを除いた入力21,749→20,091、ツール呼出しは両方3回。いずれも4/4で正しく発行した。モデルの違いや、新規実装・長期保守における効果は別の課題で測る。 [各試行](../measurements/png/approved-plan-selection/codex.json)・[完全版を取得する方法](../AGENT_INTEGRATION.md#接続時に渡すツール定義)
+
+一括選択とカタログの比較は基準版 `afeee3c` と変更版 `327f2dc` の Release ビルドを使う。縮約スキーマの既定応答は `327f2dc` と `4059007` の Release ビルドで比較する。Z3 と認証済み Codex CLI を用意する。
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png.png_plan_agents \
+  --baseline BASELINE --candidate CANDIDATE --z3 /path/to/z3 --factorial
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png.png_plan_agents \
+  --baseline BASELINE --candidate CANDIDATE --z3 /path/to/z3 --catalog compact --repetitions 4
+```
+
 ## キャッシュを含む累積入力の読み方
 
 同じ課題と反復の組で、CLI が報告した累積入力をキャッシュ済みとそれ以外に分けた。各組で差を求めてから中央値を取る。以下の値は比較版から基準版を引いた差で、各行は6組。キャッシュ済み入力を通常の入力の0.1倍と仮定した重み付き入力も示す。これは料金の見積もり用の感度で、実際の料金や出力の費用は含まない。
