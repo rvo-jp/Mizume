@@ -39,6 +39,12 @@ Paeth に31の C 公開入口を追加し、各入口で異なる入力と戻り
 
 定数7に「整数 Hole × 0」を足す例では、リテラルを変えても実行結果が変わらず、戻り値の一意性を確認した。Paeth の三つの未定値についても、結果が一致することを5試行すべてで確認し、各成果物は libpng の4,096入力と独立した C 判定器の16,777,216通りを通った。 [Paeth の測定](../measurements/integer-hole-synthesis/unique-result.json)
 
+## C++ と Rust で全候補を検査する
+
+同じ三つの同点規則を未定とし、C++ と Rust では八つの候補を一度のビルドで生成した。各入力を下位8ビットに正規化するので、256の三乗通りで全候補の戻り値を比較できる。二方式とも同じ二候補が全域で合格し、他の六候補は21,590または43,180入力で独立の参照と違った。二候補が通るのは、左と上の距離が同じときに、その一つの規則を変えても戻り値が変わらないため。Mizume も戻り値の一意性を証明し、この二候補のうち一つを選んだ。三方式が選んだ成果物を、libpng の4,096入力と全正規化入力で改めて照合した。
+
+macOS arm64 で実行順を回して各5回、候補の生成から選択までの中央値は Mizume 5.70秒、C++ 0.84秒、Rust 0.92秒だった。Mizume の計時には全32ビット入力の証明と保持契約の確定を含む。C++ と Rust は正規化を含むソースとこの問題専用の全列挙器を用意した。三方式とも仕様と最初の実装の骨格を事前に準備した。この入力域は専用の全列挙に向いている。次の比較は、小さな有限領域へ縮約できない変更と、利用側の条件を追加・改訂するときの費用で行う。 [三方式の全試行](../measurements/integer-hole-synthesis/source-policy-search.json)
+
 ## 再現
 
 ```sh
@@ -47,6 +53,8 @@ MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
   python3 -m benchmarks.recovery.complete_integer_holes target/release/mizume /path/to/utf8proc
 MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
   python3 -m benchmarks.compatibility.png_paeth_holes target/release/mizume
+MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
+  python3 -m benchmarks.compatibility.png_paeth_policy_search target/release/mizume
 ```
 
 Paeth の照合には `pkg-config` で参照できる libpng の開発環境を使う。

@@ -63,7 +63,8 @@ def seed(binary, graph, *, max_value, require_unique_result=False):
     return request, holes, normalize
 
 
-def attempt(binary, root, exhaustive, expected, *, exercise, require_unique_result=False):
+def attempt(binary, root, exhaustive, expected, *, exercise, require_unique_result=False,
+            time_publication=False):
     root.mkdir()
     graph = root / "program.spg.json"
     request, holes, wrong_predicate = seed(binary, graph, max_value=1,
@@ -87,11 +88,15 @@ def attempt(binary, root, exhaustive, expected, *, exercise, require_unique_resu
     output = library_name("paeth")
     released = checked(binary, graph, "deliver", dict(revision=3, edits=[], output=output, artifact="dylib"))
     assert released["verified_postconditions"] == [requirement]
+    published = monotonic()
     actual = c_export(root / output)
     assert all(actual(*inputs) == value for inputs, value in expected.items())
     assert exhaustive(actual) == 0
     result = dict(seconds=seconds, assignments=receipt["assignments"], counterexamples=receipt["counterexamples"],
                   native_artifact_sha256=sha256((root/output).read_bytes()).hexdigest(), proved=True)
+    if time_publication:
+        result.update(publication_seconds=published - start - seconds,
+                      independent_check_seconds=monotonic() - published)
     if require_unique_result:
         assert receipt["unique_result"] is True
         result["unique_result"] = True
