@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, regression_binary, submit
 
 
@@ -159,7 +160,7 @@ class DelegationSynthesisTests(unittest.TestCase):
             self.assertEqual(delegated["function"],detailed)
             self.assertEqual([nodes[str(id)]["binding"] for id in delegated["args"]],params)
 
-        library = self.graph.parent / "compat.dylib"
+        library = self.graph.parent / library_name("compat")
         submit(self.binary,self.graph,[{"op":"compile","artifact":"dylib","output":str(library)}])
         loaded = ctypes.CDLL(str(library))
         for name in ("old", "old_compat"):

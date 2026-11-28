@@ -460,8 +460,7 @@ class NativeLibraryTests(unittest.TestCase):
                 source = root / "external.c"
                 source.write_text(f"#include <stdint.h>\nint32_t {symbol}(int32_t n) {{ return n + {default}; }}\n")
                 artifact = root / library_name("external")
-                linker_flag = "-dynamiclib" if artifact.suffix == ".dylib" else "-shared"
-                code, _, error, _ = run(["clang", linker_flag, "-fPIC", source, "-o", artifact], root, 30)
+                code, _, error, _ = run(["clang", *SHARED_COMPILER_OPTIONS, source, "-o", artifact], root, 30)
                 self.assertEqual(code, 0, error)
                 initial = artifact.read_bytes()
                 status, output, report, _ = run([self.binary, "check-library", graph, artifact], root, 30)
@@ -482,7 +481,7 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(status, 0, output)
             self.assertEqual(json.loads(output), checked)
             header.write_text("unsigned int fee(int input);\n")
-            status, output, _, _ = run([self.binary, "check-library", graph, root / "missing.dylib", header], root, 30)
+            status, output, _, _ = run([self.binary, "check-library", graph, root / library_name("missing"), header], root, 30)
             self.assertEqual(status, 1, output)
             self.assertEqual(json.loads(output)["diagnostics"][0]["code"], "c_header_binding_mismatch")
 

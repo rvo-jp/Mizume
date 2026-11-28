@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, git, regression_binary, run
 
 
@@ -160,10 +161,10 @@ class ReleasePlanTests(unittest.TestCase):
         e.commit(self.binary, self.graph)
         plan = self.checkpoint("Approve the outstanding structural condition")
         note = dict(op="insert", node=dict(kind="requirement", statement="Review documentation", targets=[entry]))
-        report = self.refuse(plan, [note], "pending.dylib", "unchecked", rule, artifact="dylib")
+        report = self.refuse(plan, [note], library_name("pending"), "unchecked", rule, artifact="dylib")
         self.assertEqual(report["stage"], "verification")
         reply, accepted = self.deliver(plan, [dict(op="implement_delegation", requirement=rule)],
-                                       "ready.dylib", artifact="dylib")
+                                       library_name("ready"), artifact="dylib")
         self.assertFalse(reply["isError"], accepted)
         self.assertEqual(accepted["planned_requirements"]["satisfied"], 1)
         self.assertEqual(accepted["artifact"]["status"], "published")

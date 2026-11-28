@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.compatibility.qoi.qoi_module_proofs import checkpoint
@@ -85,8 +86,8 @@ class RetainedPostconditionTests(unittest.TestCase):
         self.assertEqual(issue["postcondition"]["inputs"],[2])
         self.assertEqual(issue["postcondition"]["result"],10)
         self.rejected("deliver","postcondition_failed",revision=2,edits=regression,
-                      artifact="dylib",output="refused.dylib",preserve_from=accepted)
-        self.assertFalse((self.root/"refused.dylib").exists())
+                      artifact="dylib",output=library_name("refused"),preserve_from=accepted)
+        self.assertFalse((self.root/library_name("refused")).exists())
         self.ok("apply",revision=2,edits=regression)
         report = self.ok("verify",summary=True)
         self.assertEqual(report["failed"],0)
@@ -106,16 +107,16 @@ class RetainedPostconditionTests(unittest.TestCase):
             dict(op="replace",id=self.requirement,node=revised),
         ]
         self.rejected("deliver","postcondition_requirement_changed",revision=3,edits=change,
-                      artifact="dylib",output="unapproved.dylib")
+                      artifact="dylib",output=library_name("unapproved"))
         self.ok("apply",revision=3,edits=change)
         plan = checkpoint(self.graph,"Approve the revised acceptance plan")
         git(self.root,"checkout","--quiet",approved)
         release = self.ok("deliver",revision=2,edits=change+self.regression(),artifact="dylib",
-                          output="approved.dylib",preserve_from=approved,plan_from=plan,
+                          output=library_name("approved"),preserve_from=approved,plan_from=plan,
                           revise_requirements=[self.requirement],receipt="summary")
         self.assertEqual(release["artifact"]["status"],"published")
         self.assertEqual(release["verified_postconditions_count"],1)
-        library = ctypes.CDLL(str(self.root/"approved.dylib"))
+        library = ctypes.CDLL(str(self.root/library_name("approved")))
         score = library.score
         score.argtypes=[ctypes.c_int32]
         score.restype=ctypes.c_int32

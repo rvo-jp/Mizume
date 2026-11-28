@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, exchange, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 
@@ -142,13 +143,13 @@ class CallScopeTests(unittest.TestCase):
             revised = dict(scope,forbid_calls=dict(modules=[selected],except_callers=[fallback]))
             relax = [dict(op="set_requirement_retained",id=scope_id,retained=False),
                      dict(op="replace",id=scope_id,node=revised)]
-            release = dict(revision=1,artifact="dylib",output="updated.dylib",edits=[*relax,changed],
+            release = dict(revision=1,artifact="dylib",output=library_name("updated"),edits=[*relax,changed],
                            preserve_from=baseline)
             reply, refused = call(self.binary,graph,"deliver",release)
             self.assertTrue(reply["isError"],refused)
             self.assertEqual(refused["diagnostics"][0]["code"],"release_preservation_failed",refused)
             self.assertEqual(graph.read_bytes(),base)
-            self.assertFalse((project/"updated.dylib").exists())
+            self.assertFalse((project/library_name("updated")).exists())
 
             reply, approved = call(self.binary,graph,"apply",dict(revision=1,edits=relax))
             self.assertFalse(reply["isError"],approved)
