@@ -1,0 +1,752 @@
+{
+  "experiment_commit": "fd79a3e20fd9aea66bca012e81ea4e98a4aa5931",
+  "base_commit": "deee98e",
+  "platform": "macOS 26.6.2 arm64",
+  "repetitions": 7,
+  "maximum_input_bytes": 67108864,
+  "maximum_buffer_bytes": 1048576,
+  "sequential_cc": "Apple clang 21.0.0",
+  "rustc_for_mizume_and_uutils": "rustc 1.96.1",
+  "solver": "Z3 4.15.4",
+  "binary_sha256": {
+    "mizume": "69524fa44bab4e363fcd26907b9c9ef2852e85c919539f7b079f1115a6ae84fe",
+    "z3": "2f4cc81460f49c8c9b8d4851df08282450ce223a961f20d35b3a036b2584ad88",
+    "gnu_wc": "03f4b6f1ff98ebb54ced3c5a205ccdd2b41f1727c0efb580296fd23076adda59",
+    "rust_wc": "4beac878e13cbd2fb98c813174c3e19b8b164c20ff73de6f5ba9b23a72f1e38c"
+  },
+  "input_archive_sha256": {
+    "gnu_coreutils_9.12": "a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210",
+    "uutils_coreutils_0.13.0": "5830c023555ea8e98505e8cfb09524d3097f427c5e58ef197a943e6cb73af9b0"
+  },
+  "performance_inputs_bytes": {
+    "source_like": 33800000,
+    "long_lines": 16777216
+  },
+  "stages": [
+    {
+      "tab_width": 8,
+      "cap": null,
+      "selected": 8,
+      "attempts": [
+        {
+          "period": 1,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 647538688,
+                "2": 654452798
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 8,
+                "2": 654452798
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 647538687,
+                  "2": 654452798
+                },
+                "record": 3
+              },
+              9
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 2,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 637534216,
+                "2": 805306371
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 8,
+                "2": 805306371
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 637534215,
+                  "2": 805306371
+                },
+                "record": 3
+              },
+              9
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 4,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 1073741832,
+                "2": 1073741832
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 8,
+                "2": 677688662
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 1073741824,
+                  "2": 677688662
+                },
+                "record": 3
+              },
+              9
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 8,
+          "result": {
+            "status": "equivalent"
+          }
+        }
+      ],
+      "native": {
+        "fixtures": 37,
+        "passed": {
+          "mizume": 37,
+          "derived_1": 37,
+          "derived_4": 37,
+          "gnu_wc": 37,
+          "rust_wc": 11
+        },
+        "differences": [
+          {
+            "case": "random-0",
+            "expected": 53,
+            "actual": 61
+          },
+          {
+            "case": "random-1",
+            "expected": 100,
+            "actual": 111
+          },
+          {
+            "case": "random-2",
+            "expected": 46,
+            "actual": 47
+          },
+          {
+            "case": "random-3",
+            "expected": 48,
+            "actual": 53
+          },
+          {
+            "case": "random-4",
+            "expected": 48,
+            "actual": 51
+          },
+          {
+            "case": "random-5",
+            "expected": 52,
+            "actual": 56
+          },
+          {
+            "case": "random-7",
+            "expected": 48,
+            "actual": 50
+          },
+          {
+            "case": "random-8",
+            "expected": 76,
+            "actual": 81
+          },
+          {
+            "case": "random-9",
+            "expected": 95,
+            "actual": 99
+          },
+          {
+            "case": "random-10",
+            "expected": 79,
+            "actual": 86
+          },
+          {
+            "case": "random-11",
+            "expected": 123,
+            "actual": 136
+          },
+          {
+            "case": "random-13",
+            "expected": 58,
+            "actual": 66
+          },
+          {
+            "case": "random-14",
+            "expected": 96,
+            "actual": 99
+          },
+          {
+            "case": "random-15",
+            "expected": 56,
+            "actual": 63
+          },
+          {
+            "case": "random-16",
+            "expected": 101,
+            "actual": 114
+          },
+          {
+            "case": "random-17",
+            "expected": 70,
+            "actual": 78
+          },
+          {
+            "case": "random-19",
+            "expected": 35,
+            "actual": 37
+          },
+          {
+            "case": "random-20",
+            "expected": 127,
+            "actual": 130
+          },
+          {
+            "case": "random-21",
+            "expected": 48,
+            "actual": 51
+          },
+          {
+            "case": "random-22",
+            "expected": 59,
+            "actual": 78
+          },
+          {
+            "case": "random-24",
+            "expected": 66,
+            "actual": 72
+          },
+          {
+            "case": "random-25",
+            "expected": 65,
+            "actual": 67
+          },
+          {
+            "case": "random-26",
+            "expected": 80,
+            "actual": 83
+          },
+          {
+            "case": "random-27",
+            "expected": 74,
+            "actual": 78
+          },
+          {
+            "case": "random-28",
+            "expected": 85,
+            "actual": 94
+          },
+          {
+            "case": "random-29",
+            "expected": 99,
+            "actual": 112
+          }
+        ],
+        "timings": {
+          "source_like": {
+            "mizume": {
+              "median_ms": 67.101958,
+              "trials_ms": [
+                70.105417,
+                66.265417,
+                67.101958,
+                67.179666,
+                66.168584,
+                66.799292,
+                67.349667
+              ]
+            },
+            "derived_1": {
+              "median_ms": 125.346291,
+              "trials_ms": [
+                131.871459,
+                126.273625,
+                125.1245,
+                125.17075,
+                125.209167,
+                125.528458,
+                125.346291
+              ]
+            },
+            "derived_4": {
+              "median_ms": 43.302292,
+              "trials_ms": [
+                56.281625,
+                43.340083,
+                43.357791,
+                43.272625,
+                43.2725,
+                43.302292,
+                43.282292
+              ]
+            },
+            "gnu_wc": {
+              "median_ms": 40.76,
+              "trials_ms": [
+                41.319334,
+                40.554,
+                40.806291,
+                40.76,
+                41.062208,
+                40.441084,
+                40.455208
+              ]
+            },
+            "rust_wc": {
+              "median_ms": 48.433083,
+              "trials_ms": [
+                49.078375,
+                60.566917,
+                48.492167,
+                48.433083,
+                48.413291,
+                48.323458,
+                48.327375
+              ]
+            }
+          },
+          "long_lines": {
+            "mizume": {
+              "median_ms": 34.999042,
+              "trials_ms": [
+                37.604875,
+                34.609709,
+                34.999042,
+                35.347375,
+                35.111792,
+                34.884208,
+                34.513708
+              ]
+            },
+            "derived_1": {
+              "median_ms": 64.718583,
+              "trials_ms": [
+                67.216333,
+                64.466375,
+                64.59975,
+                64.961916,
+                64.718583,
+                65.275875,
+                64.442375
+              ]
+            },
+            "derived_4": {
+              "median_ms": 22.896917,
+              "trials_ms": [
+                23.050125,
+                22.87825,
+                22.962833,
+                22.869959,
+                22.98575,
+                22.773834,
+                22.896917
+              ]
+            },
+            "gnu_wc": {
+              "median_ms": 22.776917,
+              "trials_ms": [
+                22.782792,
+                22.792167,
+                22.743333,
+                22.826,
+                22.676791,
+                22.776917,
+                22.593292
+              ]
+            },
+            "rust_wc": {
+              "median_ms": 23.406666,
+              "trials_ms": [
+                23.449583,
+                23.420792,
+                24.813,
+                23.348541,
+                23.282292,
+                23.406666,
+                23.325917
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "tab_width": 4,
+      "cap": null,
+      "selected": 4,
+      "attempts": [
+        {
+          "period": 1,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 536870916,
+                "2": 536870916
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 4,
+                "2": 4456448
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 536870912,
+                  "2": 4456448
+                },
+                "record": 3
+              },
+              9
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 2,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 1033895936,
+                "2": 1033895936
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 4,
+                "2": 269029376
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 1033895934,
+                  "2": 269029376
+                },
+                "record": 3
+              },
+              9
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 4,
+          "result": {
+            "status": "equivalent"
+          }
+        }
+      ],
+      "native": {
+        "fixtures": 37,
+        "passed": {
+          "mizume": 37,
+          "derived_1": 37,
+          "derived_4": 37
+        },
+        "differences": [],
+        "timings": {
+          "source_like": {
+            "mizume": {
+              "median_ms": 66.905875,
+              "trials_ms": [
+                67.832209,
+                66.401417,
+                66.95125,
+                66.22875,
+                67.213084,
+                66.648042,
+                66.905875
+              ]
+            },
+            "derived_1": {
+              "median_ms": 126.165958,
+              "trials_ms": [
+                125.330584,
+                127.018167,
+                126.735917,
+                126.714833,
+                125.148083,
+                126.165958,
+                125.441041
+              ]
+            },
+            "derived_4": {
+              "median_ms": 43.418791,
+              "trials_ms": [
+                43.461,
+                43.392833,
+                43.577166,
+                43.445708,
+                43.414917,
+                43.209916,
+                43.418791
+              ]
+            }
+          },
+          "long_lines": {
+            "mizume": {
+              "median_ms": 34.965084,
+              "trials_ms": [
+                35.392666,
+                35.161917,
+                34.721666,
+                34.642375,
+                34.965084,
+                34.603041,
+                35.041042
+              ]
+            },
+            "derived_1": {
+              "median_ms": 64.784125,
+              "trials_ms": [
+                65.989,
+                65.885834,
+                64.784125,
+                64.814083,
+                64.586417,
+                64.62525,
+                64.549958
+              ]
+            },
+            "derived_4": {
+              "median_ms": 22.917792,
+              "trials_ms": [
+                23.003625,
+                22.885583,
+                23.165375,
+                22.901042,
+                22.931209,
+                22.917792,
+                22.902667
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "tab_width": 8,
+      "cap": 80,
+      "selected": null,
+      "attempts": [
+        {
+          "period": 1,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 80,
+                "2": 536870919
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 318875519,
+                "2": 536870919
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 318875518,
+                  "2": 536870919
+                },
+                "record": 3
+              },
+              44
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 2,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 80,
+                "2": 1073741824
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 419788926,
+                "2": 1073741824
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 419788925,
+                  "2": 1073741824
+                },
+                "record": 3
+              },
+              101
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 4,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 80,
+                "2": 630194176
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 627572735,
+                "2": 630194176
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 627572735,
+                  "2": 630194176
+                },
+                "record": 3
+              },
+              8
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 8,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 80,
+                "2": 603980497
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 725,
+                "2": 603980497
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 724,
+                  "2": 603980497
+                },
+                "record": 3
+              },
+              44
+            ],
+            "status": "different"
+          }
+        },
+        {
+          "period": 16,
+          "result": {
+            "baseline_result": {
+              "fields": {
+                "1": 80,
+                "2": 1073741824
+              },
+              "record": 3
+            },
+            "candidate_result": {
+              "fields": {
+                "1": 1073741824,
+                "2": 1073741824
+              },
+              "record": 3
+            },
+            "inputs": [
+              {
+                "fields": {
+                  "1": 1073741824,
+                  "2": 419548666
+                },
+                "record": 3
+              },
+              170
+            ],
+            "status": "different"
+          }
+        }
+      ],
+      "native": {
+        "fixtures": 37,
+        "passed": {
+          "mizume": 37
+        },
+        "differences": [],
+        "timings": {
+          "source_like": {
+            "mizume": {
+              "median_ms": 71.868792,
+              "trials_ms": [
+                73.044125,
+                71.064167,
+                71.987334,
+                70.931958,
+                71.13725,
+                71.868792,
+                71.926958
+              ]
+            }
+          },
+          "long_lines": {
+            "mizume": {
+              "median_ms": 38.704125,
+              "trials_ms": [
+                39.956875,
+                38.683375,
+                38.704125,
+                38.795333,
+                39.111416,
+                38.327875,
+                38.673625
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}
