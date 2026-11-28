@@ -1,0 +1,137 @@
+{
+  "host": "Darwin-arm64",
+  "global_newline_counterexample": {
+    "status": "different",
+    "input": [
+      34,
+      13,
+      10,
+      34
+    ]
+  },
+  "wrong_delimiter_counterexample": {
+    "status": "different",
+    "input": [
+      44
+    ]
+  },
+  "old_consumer_counterexample": {
+    "status": "different",
+    "input": [
+      44
+    ]
+  },
+  "exact_migration": {
+    "status": "equivalent",
+    "reachable_pairs": 12,
+    "checked_steps": 594
+  },
+  "input_limit": 67108864,
+  "output_limit": 201326595,
+  "valid_cases": 171,
+  "invalid_cases": 7,
+  "runtime_states": 10,
+  "target_acceptance": {
+    "status": "equivalent",
+    "reachable_pairs": 12,
+    "checked_steps": 594
+  },
+  "source_controls": {
+    "cpp": {
+      "verified_before": 171,
+      "verified_after": 171,
+      "verified_source_migration": 171,
+      "byte_identical_output": 171
+    },
+    "rust": {
+      "verified_before": 171,
+      "verified_after": 171,
+      "verified_source_migration": 171,
+      "byte_identical_output": 171
+    }
+  },
+  "performance": {
+    "gtfs-mbta-stop-times.csv": {
+      "source_sha256": "8fbd19f00e471e438827352afa05b52f77940cf8f9fb1d748d18d7bc80528cbf",
+      "source_bytes": 723504,
+      "repetitions": 46,
+      "workload_bytes": 33281184,
+      "output_sha256": "a0cec31ae6fbe6b5a88fde5e18d7f1c9944452b5ee13ef709ccb1198e53bcfe6",
+      "time_ms": {
+        "mizume": [
+          130.737667,
+          128.868417,
+          127.800959,
+          130.2505,
+          122.724375,
+          139.411042,
+          121.512167
+        ],
+        "cpp": [
+          331.48875,
+          387.186458,
+          381.179458,
+          330.649792,
+          331.982833,
+          330.216833,
+          330.367125
+        ],
+        "rust": [
+          152.972708,
+          153.535333,
+          147.715375,
+          151.902458,
+          152.215333,
+          209.868458,
+          151.863292
+        ]
+      },
+      "median_ms": {
+        "mizume": 128.868417,
+        "cpp": 331.48875,
+        "rust": 152.215333
+      }
+    },
+    "game.csv": {
+      "source_sha256": "111b76a0c8c943163c195c00ca820a80e6bde62dfe02faecb8f7bf9917338b99",
+      "source_bytes": 2600000,
+      "repetitions": 12,
+      "workload_bytes": 31200000,
+      "output_sha256": "5277b5a85ce342aa1a4c44f68b50515d59700ce6f8276bb7c7f9097c78549240",
+      "time_ms": {
+        "mizume": [
+          106.010708,
+          111.967084,
+          113.562416,
+          110.504375,
+          108.685958,
+          112.940334,
+          104.718666
+        ],
+        "cpp": [
+          633.028,
+          619.54875,
+          624.308125,
+          702.975459,
+          680.653541,
+          628.938666,
+          620.867708
+        ],
+        "rust": [
+          272.891709,
+          268.905667,
+          261.617209,
+          272.773666,
+          267.374875,
+          270.723083,
+          271.603167
+        ]
+      },
+      "median_ms": {
+        "mizume": 110.504375,
+        "cpp": 628.938666,
+        "rust": 270.723083
+      }
+    }
+  }
+}

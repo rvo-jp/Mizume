@@ -30,3 +30,26 @@ Rust と C++ に同じ遷移の公開境界を実装すると、両方とも照�
 cargo build --release --locked
 python3 -m benchmarks.files.stream_transducer --gnu-tr /path/to/gnu/tr
 ```
+
+## CSV の区切り形式を変えても値を保持する
+
+行外の区切り文字がカンマのファイルを、セミコロン区切りに移す。引用符内のカンマ、セミコロン、重ねた引用符、CRLF はデータとして保持する。この試作の入力契約は ASCII の印字可能文字、引用符、CRLF と LF。引用されていない空行は対象から外し、ヘッダーや列数は解釈しない。ファイル全体の出力は各フィールドを引用し、行末に LF を使う。 [RFC 4180 の文法](https://datatracker.ietf.org/doc/html/rfc4180#section-2)
+
+旧形式と新形式をフィールド値・列境界・行境界のイベントに変換する遷移と、新形式への直列化を、構造操作でネイティブ化した。受理できる元の入力では、新形式として読めることと、読んだイベントが完全に一致することを別々に証明した。どちらも到達可能な12状態組、594遷移を照合した。元の文法で EOF に到達できる最短の続きを使うことで、空欄や引用符の途中を誤って反例にしない。改行を一律に変換する案は引用符で囲んだ CRLF の4バイト、利用側の区切り形式を変更しない案はカンマ1バイトが最短の反例だった。
+
+導出した実行ファイルは到達可能な10状態を使い、64 MiB の入力に対する192 MiB + 3バイトの出力上限を計算した。正常171例には引用符や CRLF が読込み境界にまたがる例も含む。文法違反の7例では既存の出力ファイルを変更しなかった。Rust の `csv` 1.4.0 と C++ の `csv-parser` 5.8.0 は、正常171例すべてで入力・出力を同じ値として読み取り、両方のライブラリで移行しても同じバイト列を生成した。小さな変換と入力言語を512組生成し、長さ8までの全入力を列挙する対照でも最短反例の判定が一致した。 [Rust の公開 API](https://docs.rs/csv/1.4.0/csv/)・[C++ の配布版](https://github.com/vincentlaucsb/csv-parser/releases/tag/v5.8.0)
+
+| Rust の `csv` が同梱するデータを繰り返した入力 | バイト数 | 融合して生成 | Rust ライブラリ | C++ ライブラリ |
+| --- | ---: | ---: | ---: | ---: |
+| GTFS の停留所時刻 | 33,281,184 | 128.9 ms | 152.2 ms | 331.5 ms |
+| ゲームの記録 | 31,200,000 | 110.5 ms | 270.7 ms | 628.9 ms |
+
+macOS arm64 で各7回、ファイルの読取りから出力先の置換までの中央値。各回で三方式の出力ハッシュが一致した。Rust は32 KiB のバッファを指定した。C++ はファイル向けの入力とバッファ付き出力を使った。生成器はフィールドの配列を作らず、合成した遷移を1パスで実行する。同じ遷移表の生成は従来方式でも可能。比較できたのは、指定した入力に対する、今回の融合した実行方式と二つの既存ライブラリの差。一般的な CSV の機能、各対照の不正入力時の方針、エージェントが文法と契約を用意する費用は測定範囲外。 [入力の識別子と全試行](../measurements/csv-contract-migration/results.json)
+
+ローカル研究ブランチ `research/csv-contract-migration` の `ce3c75b` で再現する。対照に使う固定版は [C++ の csv.hpp](https://github.com/vincentlaucsb/csv-parser/releases/download/v5.8.0/csv.hpp)、[Rust の csv](https://static.crates.io/crates/csv/csv-1.4.0.crate)、[csv-core](https://static.crates.io/crates/csv-core/csv-core-0.1.13.crate)。
+
+```sh
+cargo build --release --locked
+python3 -m unittest benchmarks.files.test_regular_domain
+python3 -m benchmarks.files.csv_migration --pinned-controls /path/to/downloads --repetitions 7
+```
