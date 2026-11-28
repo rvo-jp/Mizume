@@ -408,6 +408,9 @@ pub(crate) struct ImportSpec {
     #[serde(default)]
     #[schemars(extend("uniqueItems" = true))]
     non_null_empty: Vec<usize>,
+    /// Declared resource effects. Omission preserves effects when refreshing this import.
+    #[schemars(extend("uniqueItems" = true))]
+    invalidates: Option<Vec<Id>>,
     pub(crate) wrapper: Option<contract::ImportWrapper>,
 }
 
@@ -603,6 +606,12 @@ pub(crate) fn bind(graph: &Graph, prototype: &Prototype, spec: ImportSpec) -> Ou
         result: spec.result,
         non_null_empty: spec.non_null_empty,
         borrow,
+        invalidates: spec.invalidates.unwrap_or_else(|| {
+            match spec.id.and_then(|id| graph.nodes.get(&id)) {
+                Some(Node::CImport { invalidates, .. }) => invalidates.clone(),
+                _ => Vec::new(),
+            }
+        }),
         layout: Some(CArgumentLayout {
             arguments,
             on_overflow: spec.on_overflow,

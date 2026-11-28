@@ -1279,6 +1279,83 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertFalse(reply["isError"], verified)
                 self.assertEqual(verified["verified_requirements"], checks)
 
+    def test_declared_resource_invalidation_survives_header_refresh_and_reaches_callers(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            digest = self.make_archive(root, root, "pool", """
+                struct pool { int active; };
+                static struct pool state;
+                static int ticks;
+                struct pool *open_pool(void) { state.active = 1; return &state; }
+                void close_pool(struct pool *pool) { pool->active = 0; }
+                int poll_pool(void) { ticks = state.active ? -1 : ticks + 1; return 0; }
+                int pool_ticks(void) { return ticks; }
+            """)
+            header = root / "pool.h"
+            header.write_text("int poll_pool(void);\n")
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            pool = e.node("c_resource", c_tag="pool", acquire="open_pool", release="close_pool", archive=digest)
+            poll = e.node("c_import", symbol="poll_pool", archive=digest, invalidates=[pool],
+                          signature=dict(params=[], returns="i32"))
+            stats = e.node("c_import", symbol="pool_ticks", archive=digest,
+                           signature=dict(params=[], returns="i32"))
+            operation = e.node("unsafe_c_call", args=[], **{"import": poll})
+            worker = e.function("worker", [], operation)
+            relay = e.function("relay", [], e.node("call", function=worker, args=[]))
+            iteration = e.node("call", function=relay, args=[])
+            run_poll = e.node("let", name="poll", ty="i32", value=iteration)
+            inner = e.node("block", statements=[])
+            scope = e.node("with_c_resource", resource=pool, args=[], body=inner,
+                           on_unavailable=e.node("block", statements=[]))
+            outer = e.node("block", statements=[scope, run_poll])
+            result = e.node("unsafe_c_call", args=[], **{"import": stats})
+            entry = e.node("function", name="main", params=[], body=outer, returns="i32", result=result)
+            e.node("module", name="app", functions=[entry, relay, worker], exports=[entry])
+            e.requests.append(dict(op="set_entry", entry=entry))
+            example = e.node("requirement", retained=True, statement="Poll once after the pool closes",
+                             targets=[entry], exit_code=1, inputs=[])
+            e.commit(self.binary, graph)
+
+            rebound = dict(op="import_c_header", header=header.name, imports=[
+                dict(id=poll, symbol="poll_pool", archive=digest, arguments=[]),
+            ])
+            reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[rebound]))
+            self.assertFalse(reply["isError"], applied)
+            original = graph.read_bytes()
+            self.assertEqual(json.loads(original)["nodes"][str(poll)]["invalidates"], [pool])
+            for resources in ([pool, pool], [entry]):
+                invalid_import = dict(rebound["imports"][0], invalidates=resources)
+                invalid = dict(rebound, imports=[invalid_import])
+                reply, rejected = call(self.binary, graph, "apply", dict(revision=2, edits=[invalid]))
+                self.assertTrue(reply["isError"], rejected)
+                [issue] = rejected["diagnostics"]
+                self.assertEqual((issue["code"], issue["node"]), ("invalid_c_resource_invalidation", poll))
+                self.assertEqual(graph.read_bytes(), original)
+
+            enter_scope = [
+                dict(op="replace", id=outer, node=dict(kind="block", statements=[scope])),
+                dict(op="replace", id=inner, node=dict(kind="block", statements=[run_poll])),
+            ]
+            direct = dict(op="replace", id=iteration,
+                          node=dict(kind="unsafe_c_call", args=[], **{"import": poll}))
+            for edits, source in ((enter_scope, operation), ([*enter_scope, direct], iteration)):
+                reply, rejected = call(self.binary, graph, "apply", dict(revision=2, edits=edits))
+                self.assertTrue(reply["isError"], rejected)
+                [issue] = rejected["diagnostics"]
+                self.assertEqual(issue["code"], "active_c_resource_invalidated")
+                self.assertEqual(issue["node"], iteration)
+                self.assertEqual(issue["resource_invalidation"],
+                                 {"resource": pool, "scope": scope, "operation": source})
+                self.assertEqual(graph.read_bytes(), original)
+
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(root)}):
+                reply, delivered = call(self.binary, graph, "deliver", dict(revision=2, edits=[], output="app"))
+            self.assertFalse(reply["isError"], delivered)
+            self.assertEqual(delivered["verified_requirements"], [example])
+            code, output, error, _ = run([root / "app"], cwd=root, timeout=5)
+            self.assertEqual(code, 1, (output, error))
+
     def test_scoped_c_resources_release_in_order_and_never_lend_a_null_handle(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

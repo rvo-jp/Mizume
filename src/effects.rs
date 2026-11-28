@@ -19,6 +19,7 @@ enum Signal {
     Effect(FileEffect),
     OutputWrite,
     ExternalCall,
+    ResourceInvalidation(Id),
     Hole,
 }
 
@@ -107,7 +108,19 @@ impl EffectIndex {
                         callers.entry(*target).or_default().push((function, id));
                     }
                     node => {
-                        if let Some((signal, path)) = classify(node) {
+                        let invalidates = match node {
+                            Node::UnsafeCCall { import, .. } => match graph.nodes.get(import) {
+                                Some(Node::CImport { invalidates, .. }) => invalidates.as_slice(),
+                                _ => &[],
+                            },
+                            _ => &[],
+                        };
+                        let signals = classify(node).into_iter().chain(
+                            invalidates
+                                .iter()
+                                .map(|&id| (Signal::ResourceInvalidation(id), None)),
+                        );
+                        for (signal, path) in signals {
                             let witness = EffectWitness {
                                 function,
                                 operation: id,
@@ -169,6 +182,12 @@ impl EffectIndex {
         self.witnesses
             .get(&(function, Signal::Effect(kind)))
             .copied()
+    }
+
+    pub(crate) fn resource_invalidation(&self, function: Id, resource: Id) -> Option<Id> {
+        self.witnesses
+            .get(&(function, Signal::ResourceInvalidation(resource)))
+            .map(|witness| witness.operation)
     }
 
     pub(crate) fn report(&self, function: Id) -> FunctionEffects {

@@ -1100,6 +1100,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 result,
                 non_null_empty,
                 borrow,
+                invalidates,
                 layout,
             } => {
                 seen.insert(id);
@@ -1133,6 +1134,17 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);
+                let mut resources = BTreeSet::new();
+                if !invalidates.iter().all(|id| {
+                    resources.insert(id)
+                        && matches!(graph.nodes.get(id), Some(Node::CResource { .. }))
+                }) {
+                    analysis.error(
+                        "invalid_c_resource_invalidation",
+                        id,
+                        "select distinct declared resources that this C call can invalidate",
+                    );
+                }
                 if let Some(borrow) = borrow
                     && (!matches!(
                         graph.nodes.get(&borrow.resource),
@@ -2208,6 +2220,7 @@ impl Checker<'_> {
             signature,
             result,
             borrow,
+            invalidates,
             ..
         }) = self.graph.nodes.get(&import)
         else {
@@ -2222,6 +2235,9 @@ impl Checker<'_> {
             return None;
         };
         self.c_resource_scope(id, *borrow, resource_scope, scope);
+        self.check_resource_invalidation(id, scope, |resource| {
+            invalidates.contains(&resource).then_some(id)
+        });
         self.c_arguments(id, args, &signature.params, scope);
         Some(result.as_ref().map_or_else(
             || signature.returns.graph_type(),
@@ -2247,6 +2263,29 @@ impl Checker<'_> {
                 id,
                 "use the matching resource inside its active scope",
             );
+        }
+    }
+
+    fn check_resource_invalidation(
+        &mut self,
+        id: Id,
+        scope: &Scope,
+        mut invalidates: impl FnMut(Id) -> Option<Id>,
+    ) {
+        for (&owner, &resource) in &scope.resources {
+            if let Some(operation) = invalidates(resource) {
+                let mut diagnostic = Diagnostic::new(
+                    "active_c_resource_invalidated",
+                    id,
+                    "perform the invalidating call after the matching resource scope closes",
+                );
+                diagnostic.resource_invalidation = Some(crate::diagnostic::ResourceInvalidation {
+                    resource,
+                    scope: owner,
+                    operation,
+                });
+                self.analysis.diagnostics.push(diagnostic);
+            }
         }
     }
 
@@ -2282,6 +2321,12 @@ impl Checker<'_> {
             }
             return None;
         };
+        if !scope.resources.is_empty() {
+            let effects = EffectIndex::of(self.graph, false);
+            self.check_resource_invalidation(id, scope, |resource| {
+                effects.resource_invalidation(function, resource)
+            });
+        }
         if !self.can_call(scope.module, function) {
             let module = self.memberships[&function].module;
             self.analysis.error(

@@ -36,6 +36,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) pending_condition: Option<PendingCondition>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) resource_invalidation: Option<ResourceInvalidation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub function_result: Option<FunctionResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) history_pair: Option<[Id; 2]>,
@@ -74,6 +76,13 @@ pub struct Diagnostic {
     pub(crate) postcondition: Option<Box<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) native_failure_summary: Option<Box<NativeFailureSummary>>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ResourceInvalidation {
+    pub resource: Id,
+    pub scope: Id,
+    pub operation: Id,
 }
 
 impl Diagnostic {
@@ -117,6 +126,7 @@ impl Diagnostic {
             delegation: None,
             file_effect: None,
             pending_condition: None,
+            resource_invalidation: None,
             function_result: None,
             history_pair: None,
             distinguishing_example: None,

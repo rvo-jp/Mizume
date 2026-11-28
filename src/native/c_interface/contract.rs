@@ -194,6 +194,7 @@ pub(crate) fn declare(
             result,
             on_overflow: None,
             non_null_empty: Vec::new(),
+            invalidates: None,
             wrapper: None,
         },
     )?

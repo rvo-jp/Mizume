@@ -1010,6 +1010,10 @@ pub(crate) enum Node {
         non_null_empty: Vec<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         borrow: Option<CResourceBorrow>,
+        /// Declared foreign effects on active scopes, independent of the C signature.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(extend("uniqueItems" = true))]
+        invalidates: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layout: Option<CArgumentLayout>,
     },
@@ -1720,9 +1724,13 @@ macro_rules! node_edges {
                 result,
                 borrow,
                 archive,
+                invalidates,
                 ..
             } => {
                 c_result_references!(result, $reference);
+                for resource in invalidates {
+                    $reference!(resource);
+                }
                 archive_reference!(archive, $reference);
                 if let Some(CResourceBorrow { resource, .. }) = borrow {
                     $reference!(resource);
