@@ -261,9 +261,27 @@ struct Recover {
     expecting = "an empty object or one tool, edit, or kind selector"
 )]
 enum Describe {
-    Edit { edit: String },
-    Node { kind: String },
-    Tool { tool: Option<String> },
+    Edit {
+        edit: String,
+    },
+    Node {
+        kind: String,
+    },
+    Tool {
+        tool: String,
+        detail: Option<SchemaDetail>,
+    },
+    Guide {
+        #[serde(rename = "tool")]
+        _tool: Option<()>,
+    },
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum SchemaDetail {
+    Compact,
+    Full,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -355,6 +373,7 @@ pub fn call(
     args: Value,
     kernel: &mut Kernel,
     retained: Option<&mut Option<RetainedPreflight>>,
+    catalog: Catalog,
 ) -> Option<Outcome<Value>> {
     use crate::native::equivalence::proof_receipt;
     let _proofs = proof_receipt::request_scope();
@@ -378,7 +397,7 @@ pub fn call(
             kernel.agent_write(|kernel| case_alias::alias(kernel, args))
         }),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
-        "describe" => with_args(args, describe),
+        "describe" => with_args(args, |args| describe(args, catalog)),
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
         "apply" => with_args(args, |args: Apply| {
             let discarding = args.draft == DraftMode::Discard;
@@ -488,8 +507,8 @@ fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Out
     Ok(())
 }
 
-fn describe(args: Describe) -> Outcome<Value> {
-    let name = match args {
+fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
+    let (name, detail) = match args {
         Describe::Edit { edit } => {
             let schema = catalog::item_schema("op", &edit)
                 .ok_or_else(|| failure("unknown_edit", None, edit.clone()))?;
@@ -500,10 +519,16 @@ fn describe(args: Describe) -> Outcome<Value> {
                 .ok_or_else(|| failure("unknown_node_kind", None, kind.clone()))?;
             return Ok(json!({"kind":kind,"inputSchema":schema}));
         }
-        Describe::Tool { tool: Some(name) } => name,
-        Describe::Tool { tool: None } => return Ok(json!({"nodes": catalog::node_guide()})),
+        Describe::Tool { tool, detail } => (tool, detail),
+        Describe::Guide { .. } => return Ok(json!({"nodes": catalog::node_guide()})),
     };
-    let mut catalog = tools(Catalog::Full);
+    let detail = match detail {
+        Some(SchemaDetail::Compact) => Catalog::Compact,
+        Some(SchemaDetail::Full) => Catalog::Full,
+        None if catalog == Catalog::Compact => Catalog::Compact,
+        None => Catalog::Full,
+    };
+    let mut catalog = tools(detail);
     let tool = catalog
         .as_array_mut()
         .expect("the catalog is an array")

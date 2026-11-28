@@ -48,14 +48,14 @@ impl Session {
     fn open_as(command: &str, path: &Path) -> Self {
         Self::start(
             &mut Command::new(env!("CARGO_BIN_EXE_mizume")),
-            command,
+            &[command],
             path,
         )
     }
 
-    fn start(process: &mut Command, command: &str, path: &Path) -> Self {
+    fn start(process: &mut Command, arguments: &[&str], path: &Path) -> Self {
         let mut child = process
-            .arg(command)
+            .args(arguments)
             .arg(path)
             .current_dir(path.parent().unwrap())
             .stdin(Stdio::piped())

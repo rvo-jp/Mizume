@@ -97,7 +97,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         typed_tool::<Describe>(
             "describe",
-            "Read the node guide. Set edit for one operation's schema, kind for one node schema, or tool for a complete tool schema.",
+            "Read the node guide or a schema. Use edit for an individual edit and kind for an individual node. For a tool, describe its advertised compact schema on a compact connection, or set detail:full for all definitions.",
             true
         ),
         tool(
@@ -169,7 +169,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         let is_build = name == "build";
         if (is_delivery && catalog != Catalog::Full) || (is_apply && catalog == Catalog::Compact) {
             let description = if is_delivery {
-                "Commit and publish the tested executable or library using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
+                "Commit and publish the tested executable or library using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with edit for one edit or with tool:deliver and detail:full for all definitions."
             } else {
                 "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with edit for one operation's fields."
             };

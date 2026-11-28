@@ -108,7 +108,7 @@ fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
     let snapshot = root.join("app.spg.json");
     let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"));
     process.env_remove("MIZUME_RELEASE_POLICY");
-    let mut session = Session::start(&mut process, "mcp", &snapshot);
+    let mut session = Session::start(&mut process, &["mcp"], &snapshot);
     initialize(&mut session, "2025-11-25");
     let seed = json!([
         insert(json!({"kind":"i32","value":9})),
@@ -216,7 +216,7 @@ exec /usr/bin/clang "$@"
     process
         .env("PATH", std::env::join_paths(paths).unwrap())
         .env("DELIVERY_TEST_DIR", root);
-    let mut session = Session::start(&mut process, "mcp", &snapshot);
+    let mut session = Session::start(&mut process, &["mcp"], &snapshot);
     initialize(&mut session, "2025-11-25");
     let mut edits = vec![
         insert(json!({"kind":"i32","value":42})),

@@ -341,6 +341,50 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
 }
 
 #[test]
+fn compact_mcp_describes_the_advertised_schema_and_can_show_the_full_schema() {
+    let temp = tempfile::tempdir().unwrap();
+    let graph = temp.path().join("project.spg.json");
+    let process = &mut Command::new(env!("CARGO_BIN_EXE_mizume"));
+    let mut compact = Session::start(process, &["mcp", "--compact"], &graph);
+    initialize(&mut compact, "2025-11-25");
+    let list = rpc(&mut compact, "tools/list", json!({}));
+    let advertised = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "deliver")
+        .unwrap();
+    let (error, concise) = tool(&mut compact, "describe", json!({"tool":"deliver"}));
+    assert!(!error && &concise == advertised);
+    let full = tool(
+        &mut compact,
+        "describe",
+        json!({"tool":"deliver","detail":"full"}),
+    );
+    assert!(!full.0 && full.1["inputSchema"]["$defs"].get("Node").is_some());
+    assert!(concise["inputSchema"]["$defs"].get("Node").is_none());
+    let (error, rejected) = tool(&mut compact, "describe", json!({"detail":"full"}));
+    assert!(error && diagnostic(&rejected, "invalid_arguments"));
+    compact.close();
+
+    let mut standard = Session::open_as("mcp", &graph);
+    initialize(&mut standard, "2025-11-25");
+    assert_eq!(
+        tool(&mut standard, "describe", json!({"tool":"deliver"})),
+        full
+    );
+    assert_eq!(
+        tool(
+            &mut standard,
+            "describe",
+            json!({"tool":"deliver","detail":"compact"})
+        ),
+        (false, concise)
+    );
+    standard.close();
+}
+
+#[test]
 fn mcp_describes_accepted_node_and_edit_fields() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));

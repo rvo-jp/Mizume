@@ -157,8 +157,14 @@ fn dispatch(
             if !request.arguments.is_object() {
                 return Err(INVALID_PARAMS);
             }
-            let result = agent::call(&request.name, request.arguments, kernel, Some(retained))
-                .ok_or(INVALID_PARAMS)?;
+            let result = agent::call(
+                &request.name,
+                request.arguments,
+                kernel,
+                Some(retained),
+                catalog,
+            )
+            .ok_or(INVALID_PARAMS)?;
             let (body, is_error) = match result {
                 Ok(result) => (result, false),
                 Err(diagnostics) => (json!({"diagnostics":diagnostics}), true),

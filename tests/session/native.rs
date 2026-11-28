@@ -1358,7 +1358,7 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     let process = &mut Command::new(env!("CARGO_BIN_EXE_mizume"));
     process.env("MIZUME_NATIVE_ARCHIVES", root.canonicalize().unwrap());
     let graph = root.join("library.spg.json");
-    let mut session = Session::start(process, "mcp", &graph);
+    let mut session = Session::start(process, &["mcp"], &graph);
     initialize(&mut session, "2025-11-25");
     let (filename, target, other) = if cfg!(target_os = "linux") {
         let target = if cfg!(target_arch = "x86_64") {
