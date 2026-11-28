@@ -23,6 +23,7 @@ pub(crate) const MAX_HOLES: usize = 6;
 const MAX_INPUTS: usize = 4;
 const MAX_ROUNDS: usize = 32;
 const SEARCH_TIME: Duration = Duration::from_secs(4);
+type ValidateAlternative<'a> = &'a dyn Fn(&Graph) -> Outcome<()>;
 
 #[derive(Serialize)]
 pub(crate) struct Assignment {
@@ -37,7 +38,7 @@ pub(crate) fn fit_integer_holes(
     holes: &[Id],
     bounds: RangeInclusive<i32>,
     predicate: Option<Id>,
-    validate_alternatives: Option<&dyn Fn(&Graph) -> Outcome<()>>,
+    validate_alternatives: Option<ValidateAlternative<'_>>,
 ) -> Outcome<(Graph, Vec<Assignment>, usize)> {
     let invalid = || {
         failure(

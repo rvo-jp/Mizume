@@ -344,10 +344,10 @@ impl Configuration {
             contract.generated_cases_sha256 = Some(digest.clone());
         }
         if let Some(digest) = &changes.replace_generated_cases_sha256 {
-            if !contract
+            if contract
                 .generated_cases_sha256
                 .as_ref()
-                .is_some_and(|previous| previous != digest)
+                .is_none_or(|previous| previous == digest)
             {
                 return Err(failure(
                     "release_probe_contract_changed",

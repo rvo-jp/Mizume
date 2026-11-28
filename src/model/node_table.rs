@@ -202,15 +202,14 @@ impl NodeTable {
         self.0
             .pages
             .iter()
-            .filter_map(move |(number, page)| {
+            .filter(move |&(number, page)| {
                 other
                     .0
                     .pages
                     .get(number)
                     .is_none_or(|other| !Arc::ptr_eq(page, other))
-                    .then(|| page.iter())
             })
-            .flatten()
+            .flat_map(|(_, page)| page.iter())
             .map(|(id, node)| (id, node))
     }
 
