@@ -7,7 +7,7 @@ use schemars::{JsonSchema, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
 use std::{fmt::Write, sync::OnceLock};
 
-fn generate<T: JsonSchema>() -> Value {
+pub(super) fn generate<T: JsonSchema>() -> Value {
     let mut schema = SchemaSettings::draft2020_12()
         .for_deserialize()
         .into_generator()
@@ -16,15 +16,20 @@ fn generate<T: JsonSchema>() -> Value {
     let root = schema.as_object_mut().expect("object schema");
     root.remove("$schema");
     root.remove("title");
-    integer_ranges(&mut schema);
+    normalize_schema(&mut schema);
     schema
 }
 
 // The generated integer format is an annotation in Draft 2020-12. Enforce the
 // same representable range even if a validator ignores format annotations.
-fn integer_ranges(schema: &mut Value) {
+fn normalize_schema(schema: &mut Value) {
     match schema {
         Value::Object(map) => {
+            // Missing optional fields already express the default. A cursor
+            // may be omitted but does not accept a literal null.
+            if map.get("default").is_some_and(Value::is_null) {
+                map.remove("default");
+            }
             let limits = match map.get("format").and_then(Value::as_str) {
                 Some("int8") => Some((json!(i8::MIN), json!(i8::MAX))),
                 Some("int16") => Some((json!(i16::MIN), json!(i16::MAX))),
@@ -43,9 +48,9 @@ fn integer_ranges(schema: &mut Value) {
                 map.entry("minimum").or_insert(minimum);
                 map.entry("maximum").or_insert(maximum);
             }
-            map.values_mut().for_each(integer_ranges);
+            map.values_mut().for_each(normalize_schema);
         }
-        Value::Array(items) => items.iter_mut().for_each(integer_ranges),
+        Value::Array(items) => items.iter_mut().for_each(normalize_schema),
         _ => {}
     }
 }

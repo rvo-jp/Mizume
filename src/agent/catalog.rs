@@ -2,15 +2,11 @@ mod wire;
 pub(super) use wire::node_guide;
 
 use super::{
-    MAX_EDITS, MAX_NAMES, MAX_NODES, MAX_SUBTREE_PAGE, MAX_SUBTREES, api_usage,
-    release_selection::MAX_RELEASE_CANDIDATES,
+    Build, Describe, InspectCHeader, MAX_EDITS, Nodes, OUTPUT_NAME_PATTERN, Overview, Review,
+    VerificationRequest, case_alias::Alias, release_selection::MAX_RELEASE_CANDIDATES,
 };
 use crate::{
-    call_policy::MAX_EXCEPTIONS,
-    check::MAX_DEPTH,
-    model::{BYTE_LIMIT, EdgeKind},
-    native,
-    review::plan::MAX_REQUIREMENT_REVISIONS,
+    call_policy::MAX_EXCEPTIONS, model::BYTE_LIMIT, native, review::plan::MAX_REQUIREMENT_REVISIONS,
 };
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -43,49 +39,14 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                                     "edits":{"type":"array","maxItems":MAX_EDITS,"items":{"type":"object","required":["op"],
                                         "properties":{"op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained"]}}}}}}}}});
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
-    let mut page_cursor = id.clone();
-    page_cursor["description"] = json!(
-        "Omit for the first page. Use a positive next_after to continue. A null next_after ends pagination."
-    );
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let sha256_pattern = "^[0-9a-f]{64}$";
     let snapshot_sha256 = json!({
         "type":"string","pattern":sha256_pattern,
         "description":"Optional base fingerprint from overview with include_snapshot_sha256:true. Use with the revision when resuming across sessions."
     });
-    let expected_result = wire::reference("ReturnValue");
-    let ty = wire::reference("Type");
-    let symbol = json!({"type":"string","pattern":crate::library::C_SYMBOL_PATTERN});
-    let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
     let literal = wire::reference("Literal");
-    let scalar_case = json!({"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
-                            "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}});
-    let saved_case = json!({"type":"object","required":["from_requirement"],"additionalProperties":false,
-                           "properties":{"from_requirement":id,"expected_result":expected_result}});
-    let api_case = json!({
-                  "description":"Compare direct saved examples at exact typed inputs, including output buffer initial bytes. A saved case can require return fields and output bytes. With from_requirement, optionally give expected_result of the same type to reuse the input and request another return value. Use all_of for several distinct inputs with the same signature. Each entry matches if every case has a complete agreeing example, differs if any case has a known difference, and is unrecorded when evidence is missing. Conflicting evidence takes precedence. incompatible means the input or result types do not fit. Substitution and path examples are excluded.",
-                  "oneOf":[scalar_case,saved_case,{"type":"object","required":["all_of"],"additionalProperties":false,
-                        "properties":{"all_of":{"type":"array","minItems":api_usage::MIN_CASES,
-                            "maxItems":api_usage::MAX_CASES,"items":{"oneOf":[scalar_case,saved_case]}}}}]});
-    let for_call = json!({
-        "type":"object","additionalProperties":false,
-         "required":["allowed_file_effects"],
-        "properties":{
-            "parameters":{"type":"array","maxItems":api_usage::MAX_CALL_PARAMETERS,"items":ty},
-            "returns":ty,
-            "require_retained":{"type":"boolean"},
-            "allowed_file_effects":{"type":"array","maxItems":api_usage::MAX_CALL_PERMISSIONS,"uniqueItems":true,"items":{"oneOf":[
-                {"enum":["read","write"]},
-                {"type":"object","additionalProperties":false,"required":["effect","argument"],
-                    "properties":{"effect":{"enum":["read","write"]},"argument":{"type":"integer","minimum":0,"maximum":api_usage::MAX_CALL_PARAMETERS - 1}}}
-            ]}}
-        }
-    });
-    let matching = json!({"oneOf":[
-        {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},
-        {"type":"object","properties":{"literal":literal},"required":["literal"],"additionalProperties":false}
-    ]});
-    let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
+    let output = json!({"type":"string","pattern":OUTPUT_NAME_PATTERN});
     let diagnostics = json!({"enum":["full","summary"],"description":"Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."});
     let receipt = json!({"enum":["full","summary"],"description":"Use summary to count verified requirements and changes in a successful receipt."});
     let git_commit = commit_schema();
@@ -103,50 +64,36 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let reference_example = wire::reference("ReferenceExample");
     let edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
         "items":{"oneOf":wire::edits()["oneOf"]}});
-    let mut review = tool(
+    let mut review = typed_tool::<Review>(
         "review",
         "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use postcondition with base_predicate to check a Boolean function from that commit. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or file_effect_changes for changed file argument roles and unresolved effects. Use prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
-        json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","file_effect_changes","functions","equivalence","postcondition"]},"after":page_cursor,"target":id,"base_predicate":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"}}),
-        &[],
         true,
     );
     review["inputSchema"]["oneOf"] = json!([{"required":["base"]},{"required":["base_commit"]}]);
     review["inputSchema"]["allOf"] = json!([{
         "if":{"required":["section"],"properties":{"section":{"const":"equivalence"}}},
-        "then":{"required":["base_commit","target"],"properties":{"base_commit":git_commit},
+        "then":{"required":["base_commit","target"],"properties":{"base_commit":git_commit,"target":id},
                 "not":{"required":["after"]}}
     },{
         "if":{"required":["section"],"properties":{"section":{"const":"postcondition"}}},
-        "then":{"required":["base_commit","target","base_predicate"],"properties":{"base_commit":git_commit},
+        "then":{"required":["base_commit","target","base_predicate"],"properties":{"base_commit":git_commit,"target":id,"base_predicate":id},
                 "not":{"required":["after"]}},
         "else":{"not":{"required":["base_predicate"]}}
     }]);
     let mut tools = json!([
-        tool(
+        typed_tool::<Overview>(
             "overview",
             "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures and relevant saved requirements; public_api includes declared file policies when present. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. With case_decision:true, get a unique match or the reason selection is blocked across the entire selected scope. For file constraints use view:public_api and for_call:{allowed_file_effects} to check the entire selector directly. Add parameters or returns only when the requested signature matters. Add require_retained:true inside for_call when a retained guarantee is required. It selects by both the declared permission and its current verification, returns file_contract and module_name, or reports a pending contract. Permissions allow read/write on any path or on a zero-based path argument; [] allows neither. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use a positive next_after to continue; null ends pagination. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":page_cursor,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"include_snapshot_sha256":{"type":"boolean","description":"Return the committed snapshot fingerprint for apply or deliver across sessions."},"case":api_case,"case_decision":{"type":"boolean"},"for_call":for_call,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
-            &[],
             true
         ),
-        tool(
+        typed_tool::<Nodes>(
             "nodes",
             "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact scalar literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. Use incoming_kind:requirement to read requirements without paging through callers. For requirement metadata without file or byte fixture contents use file_sizes_only:true. Use subtrees for several roots. A subtree page has at most 128 nodes; continue with next_after.",
-            json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
-                "max_depth":depth,"matching":matching,
-                "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
-                    "items":{"type":"object","properties":{"root":id,"after":page_cursor,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
-                "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
-                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_kind":{"enum":schemars::schema_for!(EdgeKind).to_value()["enum"]},"incoming_context":{"type":"boolean"},"after":page_cursor}),
-            &[],
             true
         ),
-        tool(
+        typed_tool::<Describe>(
             "describe",
             "Read the node guide, or set tool to retrieve one complete input schema.",
-            json!({"tool":{"type":"string"}}),
-            &[],
             true
         ),
         tool(
@@ -159,20 +106,14 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             &["revision", "edits"],
             false
         ),
-        tool(
+        typed_tool::<Build>(
             "build",
             "Build the committed revision as an executable. For declared C exports, choose dylib or object. Generate C/C++ declarations with c_header for exports or c_import_header for imports. Use a new filename in the project directory.",
-            json!({"output":output,"artifact":{"enum":["executable","dylib","object","c_header","c_import_header"]}}),
-            &["output"],
             false
         ),
-        tool(
+        typed_tool::<VerificationRequest>(
             "verify",
             "Run saved acceptance conditions. Send api_case:{target,case,revision?} alone to run specific cases against one public API without storing examples. Targeted checks require a complete implementation without file or external effects. Use strict:true to fail if saved checks fail or remain unresolved. Use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed native observations and approved proofs of unchanged functions in this session. For an approved baseline, export_baseline_evidence records pure observations and export_library_evidence also records C return values and output assertions from a verified library.",
-            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"strict":{"type":"boolean"},"reuse":{"type":"boolean"},"export_baseline_evidence":{"type":"boolean"},"export_library_evidence":{"type":"boolean"},
-                "api_case":{"type":"object","additionalProperties":false,"required":["target","case"],
-                    "properties":{"target":id,"case":api_case,"revision":revision}}}),
-            &[],
             true
         ),
         tool(
@@ -206,25 +147,14 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             false
         ),
         review,
-        tool(
+        typed_tool::<InspectCHeader>(
             "inspect_c_header",
             "Read selected C prototypes in a project header. For new wrappers that pass a seed through byte views, request just the new symbols. Use byte_pipeline.candidate_call when the accumulator and view order match your requirement. It includes the current revision; no separate node or schema lookup is needed. To add retained examples and publish in one delivery, also pass release {output,preserve_from} with the approved Git commit (or HEAD). If multiple old C entries have retained examples, select release.example_entry. If more typed accumulators exist, select the correct accumulator. Use import_c_header for mapped imports and its wrapper field to generate typed forwarding functions. Use export_c_header to bind other prototypes to existing functions.",
-            json!({"header":{"type":"string"},"symbols":{"type":"array","minItems":1,
-                "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}},
-                "release":{"type":"object","required":["output","preserve_from"],"additionalProperties":false,
-                    "properties":{"output":output,"preserve_from":{"anyOf":[git_commit,{"const":"HEAD"}]},
-                        "example_entry":id}}}),
-            &["header", "symbols"],
             true
         ),
-        tool(
+        typed_tool::<Alias>(
             "alias_c_export",
             "Call directly with module, symbol and case to select, add and verify a C export alias in one transaction. Checks all module candidates unless names limits them. Commits only when one compatible candidate matches and all others differ. Runs the selected examples through the new C symbol and checks saved requirements. An applied receipt confirms the exact C alias and preserved existing nodes and entry. By default uses the current locked revision; pass revision to pin an earlier preview. Refer to a saved case by requirement ID to include saved output bytes. Set inherit_examples:true to copy retained examples to the alias.",
-            json!({"revision":revision,
-                   "module":id_or_name,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES},
-                   "case":api_case,"symbol":symbol,"inherit_examples":{"type":"boolean"},
-                   "diagnostics":{"enum":["summary","full"],"description":"Native failure details. Defaults to summary with counts and representative failed examples."}}),
-            &["module", "case", "symbol"],
             false
         )
     ]);
@@ -250,7 +180,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 {"required":["publish_preflight_sha256"],"maxProperties":1}
             ]);
         }
-        wire::attach_definitions(&mut tool["inputSchema"]);
+        if tool["inputSchema"].get("$defs").is_none() {
+            wire::attach_definitions(&mut tool["inputSchema"]);
+        }
     }
     tools
 }
@@ -266,9 +198,24 @@ fn tool(
     required: &[&str],
     read_only: bool,
 ) -> Value {
+    let schema = json!({"type":"object","properties":properties,"required":required,"additionalProperties":false});
+    schema_tool(name, description, schema, read_only)
+}
+
+fn typed_tool<T: schemars::JsonSchema>(name: &str, description: &str, read_only: bool) -> Value {
+    let mut schema = wire::generate::<T>();
+    schema
+        .as_object_mut()
+        .expect("tool input schema")
+        .entry("type")
+        .or_insert(json!("object"));
+    schema_tool(name, description, schema, read_only)
+}
+
+fn schema_tool(name: &str, description: &str, schema: Value, read_only: bool) -> Value {
     json!({
         "name":name,"description":description,
-        "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
+        "inputSchema":schema,
         "annotations":{"readOnlyHint":read_only,"openWorldHint":false}
     })
 }

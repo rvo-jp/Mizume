@@ -46,27 +46,33 @@ const MAX_SUBTREE_PAGE: usize = 128;
 const OVERVIEW_PARAMETER_BYTES: usize = 2 * 1024;
 const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
 const MAX_EDITS: usize = 256;
+const OUTPUT_NAME_PATTERN: &str = "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$";
+const PAGE_CURSOR_DESCRIPTION: &str = "Omit for the first page. Use a positive next_after to continue. A null next_after ends pagination.";
 
-#[derive(Deserialize, PartialEq, Eq)]
+#[derive(Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum OverviewView {
     PublicApi,
     PublicCApi,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 enum VerificationRequest {
     ApiCase { api_case: api_usage::NativeCase },
     Saved(Verify),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Overview {
     #[serde(default)]
+    #[schemars(
+        description = "Return the committed snapshot fingerprint for apply or deliver across sessions."
+    )]
     include_snapshot_sha256: bool,
     view: Option<OverviewView>,
+    #[schemars(description = api_usage::EXAMPLE_QUERY_DESCRIPTION)]
     case: Option<api_usage::ExampleQuery>,
     for_call: Option<api_usage::CallContext>,
     #[serde(default)]
@@ -81,21 +87,27 @@ struct Overview {
     include_file_paths: bool,
     file_effect: Option<FileEffect>,
     #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
     after: Option<Id>,
     module: Option<IdOrName>,
     #[serde(default)]
+    #[schemars(length(max = MAX_NAMES))]
     names: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Nodes {
     #[serde(default)]
+    #[schemars(length(max = MAX_NODES))]
     ids: Vec<Id>,
     subtree: Option<Id>,
+    #[schemars(range(max = crate::check::MAX_DEPTH))]
     max_depth: Option<usize>,
     matching: Option<Match>,
+    #[schemars(length(min = 1, max = MAX_SUBTREES))]
     subtrees: Option<Vec<Subtree>>,
+    #[schemars(range(min = 1, max = MAX_SUBTREE_PAGE))]
     subtree_limit: Option<usize>,
     incoming_to: Option<Id>,
     incoming_kind: Option<EdgeKind>,
@@ -106,20 +118,23 @@ struct Nodes {
     #[serde(default)]
     draft: bool,
     #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
     after: Option<Id>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Subtree {
     root: Id,
     #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
     after: Option<Id>,
+    #[schemars(range(max = crate::check::MAX_DEPTH))]
     max_depth: Option<usize>,
     matching: Option<Match>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 enum Match {
     Name { name: String },
@@ -170,7 +185,7 @@ struct Apply {
     edits: Vec<Request>,
 }
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum ResponseDetail {
     #[default]
@@ -189,9 +204,10 @@ enum DraftMode {
     Discard,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Build {
+    #[schemars(regex(pattern = OUTPUT_NAME_PATTERN))]
     output: String,
     #[serde(default)]
     artifact: native::Artifact,
@@ -334,10 +350,14 @@ impl Publication<'_> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Review {
+    #[serde(default)]
+    #[schemars(with = "String")]
     base: Option<String>,
+    #[serde(default)]
+    #[schemars(with = "String")]
     base_commit: Option<String>,
     baseline_evidence: Option<String>,
     #[serde(default)]
@@ -346,6 +366,7 @@ struct Review {
     #[serde(default)]
     section: ReviewSection,
     #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
     after: Option<Id>,
     target: Option<Id>,
     base_predicate: Option<Id>,
@@ -367,24 +388,27 @@ struct Recover {
     repair_independent: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Describe {
     tool: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct InspectCHeader {
     header: String,
+    #[schemars(length(min = 1, max = native::c_interface::MAX_SYMBOLS))]
     symbols: Vec<String>,
     release: Option<PipelineRelease>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PipelineRelease {
+    #[schemars(regex(pattern = OUTPUT_NAME_PATTERN))]
     output: String,
+    #[schemars(extend("anyOf" = json!([{"pattern":crate::history::COMMIT_ID_PATTERN},{"const":"HEAD"}])))]
     preserve_from: String,
     example_entry: Option<Id>,
 }

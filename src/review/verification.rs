@@ -78,7 +78,7 @@ pub(super) fn confirm_public_header(
     native::c_interface::confirm(&directory, name, graph, false, exports)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Verify {
     reference: Option<String>,

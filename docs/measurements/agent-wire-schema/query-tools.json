@@ -1,0 +1,139 @@
+{
+  "base_commit": "c6f9905",
+  "profiles": [
+    "standard",
+    "compact",
+    "full"
+  ],
+  "validator": "jsonschema 4.25.1 (Draft 2020-12)",
+  "scalar_edit_examples": 795,
+  "catalog_profiles": 3,
+  "sizes_cli": [
+    [
+      82763,
+      82171
+    ],
+    [
+      34845,
+      34268
+    ],
+    [
+      125571,
+      124964
+    ]
+  ],
+  "sizes_mcp": [
+    [
+      82806,
+      82214
+    ],
+    [
+      34888,
+      34311
+    ],
+    [
+      125614,
+      125007
+    ]
+  ],
+  "tests": {
+    "nodes": 16,
+    "overview": 15,
+    "verify": 7,
+    "alias_c_export": 5,
+    "build": 5,
+    "describe": 3,
+    "review": 12,
+    "inspect_c_header": 3
+  },
+  "codex": {
+    "codex": "codex-cli 0.171.0-alpha.13.2",
+    "model": "gpt-6.2-sol",
+    "runs": [
+      {
+        "binary_sha256": "fa8e11089f0c8fdce63e6ca6c9e2e53b8dfe246da1b8b852662df14e7c5131ff",
+        "exit_status": 0,
+        "exact_checked_response": {
+          "cases": [
+            {
+              "case_index": 0,
+              "status": "matches"
+            }
+          ],
+          "revision": 1,
+          "status": "checked",
+          "target": 6
+        },
+        "failure": null,
+        "tool_calls": 2,
+        "mizume_calls": 2,
+        "input_tokens": 93076,
+        "cached_input_tokens": 71168,
+        "output_tokens": 143,
+        "mizume_trace": [
+          {
+            "tool": "overview",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 43,
+            "filtered_by_name": true,
+            "has_cursor": false,
+            "result_bytes": 408,
+            "text_bytes": 287,
+            "repeated_read": false
+          },
+          {
+            "tool": "verify",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 67,
+            "result_bytes": 177,
+            "text_bytes": 90
+          }
+        ]
+      },
+      {
+        "binary_sha256": "ddbc2e3e4ce6e7dc9e30177f241c82b71512ee92e43af810bfd28d1cc59bcbf1",
+        "exit_status": 0,
+        "exact_checked_response": {
+          "cases": [
+            {
+              "case_index": 0,
+              "status": "matches"
+            }
+          ],
+          "revision": 1,
+          "status": "checked",
+          "target": 6
+        },
+        "failure": null,
+        "tool_calls": 2,
+        "mizume_calls": 2,
+        "input_tokens": 92642,
+        "cached_input_tokens": 81408,
+        "output_tokens": 145,
+        "mizume_trace": [
+          {
+            "tool": "overview",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 43,
+            "filtered_by_name": true,
+            "has_cursor": false,
+            "result_bytes": 408,
+            "text_bytes": 287,
+            "repeated_read": false
+          },
+          {
+            "tool": "verify",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 80,
+            "result_bytes": 177,
+            "text_bytes": 90
+          }
+        ]
+      }
+    ]
+  }
+}

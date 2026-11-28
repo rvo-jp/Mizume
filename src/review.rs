@@ -40,7 +40,7 @@ pub(crate) enum Baseline<'a> {
     Git(&'a str),
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Section {
     #[default]
@@ -59,7 +59,7 @@ pub(crate) enum Section {
     Postcondition,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ExampleScope {
     #[default]

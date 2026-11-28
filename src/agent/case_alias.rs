@@ -1,6 +1,8 @@
 use super::{
     Apply, MAX_NAMES, ResponseDetail,
-    api_usage::{ExampleQuery, MatchingExamples, compare_cases, select_case},
+    api_usage::{
+        EXAMPLE_QUERY_DESCRIPTION, ExampleQuery, MatchingExamples, compare_cases, select_case,
+    },
     apply_checked, resolve_module,
 };
 use crate::{
@@ -14,17 +16,23 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Alias {
     revision: Option<u32>,
     module: IdOrName,
     #[serde(default)]
+    #[schemars(length(max = MAX_NAMES))]
     names: Vec<String>,
+    #[schemars(description = EXAMPLE_QUERY_DESCRIPTION)]
     case: ExampleQuery,
+    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
     symbol: String,
     #[serde(default)]
     inherit_examples: bool,
+    #[schemars(
+        description = "Native failure details. Defaults to summary with counts and representative failed examples."
+    )]
     diagnostics: Option<ResponseDetail>,
 }
 

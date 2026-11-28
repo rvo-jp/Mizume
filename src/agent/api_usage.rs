@@ -20,19 +20,40 @@ const STATEMENT_LIMIT: usize = 480;
 const STATEMENT_BUDGET: usize = 4 * 1024;
 pub(super) const MIN_CASES: usize = 2;
 pub(super) const MAX_CASES: usize = 8;
+pub(super) const EXAMPLE_QUERY_DESCRIPTION: &str = "Compare direct saved examples at exact typed inputs, including output buffer initial bytes. Use from_requirement to reuse a saved input and its expected result. With all_of, give distinct inputs of the same signature. Substitution and path examples are excluded.";
 
 pub(super) const MAX_CALL_PARAMETERS: usize = 32;
 pub(super) const MAX_CALL_PERMISSIONS: usize = MAX_CALL_PARAMETERS * 2 + 2;
 const CALL_SAMPLES: usize = 4;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CallContext {
+    #[schemars(length(max = MAX_CALL_PARAMETERS))]
     parameters: Option<Vec<Type>>,
     returns: Option<Type>,
+    #[schemars(schema_with = "call_permissions_schema")]
     allowed_file_effects: Vec<FilePermission>,
     #[serde(default)]
     require_retained: bool,
+}
+
+fn call_permissions_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let mut permission =
+        <FilePermission as schemars::JsonSchema>::json_schema(generator).to_value();
+    let alternatives = permission["anyOf"]
+        .as_array_mut()
+        .expect("file permission alternatives");
+    alternatives.retain(|choice| choice["properties"].get("parameter").is_none());
+    for choice in alternatives {
+        if let Some(argument) = choice
+            .get_mut("properties")
+            .and_then(|properties| properties.get_mut("argument"))
+        {
+            argument["maximum"] = json!(MAX_CALL_PARAMETERS - 1);
+        }
+    }
+    schemars::json_schema!({"type":"array", "items":permission, "maxItems":MAX_CALL_PERMISSIONS, "uniqueItems":true})
 }
 
 impl CallContext {
@@ -288,7 +309,7 @@ pub(super) fn call_compatibility(
     Ok(result)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub(super) enum ExampleCase {
     Values {
@@ -350,11 +371,14 @@ impl ExampleCase {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub(super) enum ExampleQuery {
     Single(ExampleCase),
-    All { all_of: Vec<ExampleCase> },
+    All {
+        #[schemars(length(min = MIN_CASES, max = MAX_CASES))]
+        all_of: Vec<ExampleCase>,
+    },
 }
 
 struct ResolvedCase {
@@ -708,11 +732,12 @@ pub(super) fn decision(
     Ok(result)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeCase {
     target: Id,
     revision: Option<u32>,
+    #[schemars(description = EXAMPLE_QUERY_DESCRIPTION)]
     case: ExampleQuery,
 }
 
