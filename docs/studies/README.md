@@ -5,6 +5,7 @@
 ## 実装の導出と発行
 
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
+- [CSV 統計の型を表示と後続処理に引き継ぐ](QSV_STATS_CONTRACT.md)
 - [状態を持つファイル変換の合成](STREAM_TRANSFORMATION.md)
 - [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
 - [依存する候補をまとめた検査](FACTORED_RELEASE.md)

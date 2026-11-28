@@ -1,0 +1,152 @@
+{
+  "platform": "Darwin arm64",
+  "qsv": {
+    "21.1.0": {
+      "binary_sha256": "f604a84ad2d1eefce480ac46d5120c1957cf0e4fd77a0913f05307ed46acb6a5",
+      "csv_date": {
+        "min": "2020-06-15",
+        "max": "2020-06-15",
+        "range": "0",
+        "mean": "1995-03-25"
+      },
+      "cache_date": {
+        "min": "2020-06-15",
+        "max": "2020-06-15",
+        "range": 0.0,
+        "mean": 0.0
+      },
+      "cached_empty_name": false,
+      "tojsonl": {
+        "exit": 1,
+        "missing_field": true
+      },
+      "schema": {
+        "exit": 1,
+        "missing_field": true
+      },
+      "weighted": {
+        "mean": "17.5",
+        "median": "20",
+        "approx_exit": 2,
+        "approx_reported_unsupported": true
+      }
+    },
+    "22.0.1": {
+      "binary_sha256": "83975878c8c92031fbdf83353aff0aa4d34d9ef938761e69e741f606294840ee",
+      "csv_date": {
+        "min": "2020-06-15",
+        "max": "2020-06-15",
+        "range": "0",
+        "mean": "1995-03-25"
+      },
+      "cache_date": {
+        "min": "2020-06-15",
+        "max": "2020-06-15",
+        "range": 0.0,
+        "mean": 0.0
+      },
+      "cached_empty_name": false,
+      "tojsonl": {
+        "exit": 1,
+        "missing_field": true
+      },
+      "schema": {
+        "exit": 1,
+        "missing_field": true
+      },
+      "weighted": {
+        "mean": "17.5",
+        "median": "20",
+        "approx_exit": 2,
+        "approx_reported_unsupported": true
+      }
+    },
+    "25.0.0": {
+      "binary_sha256": "ecfe9841dfceba321126df1eb17d63fae73334e2b41b0321a6578c7041e9dec8",
+      "csv_date": {
+        "min": "1970-01-01",
+        "max": "2020-06-15",
+        "range": "18428",
+        "mean": "1995-03-25"
+      },
+      "cache_date": {
+        "min": "1970-01-01",
+        "max": "2020-06-15",
+        "range": 18428.0,
+        "mean": "1995-03-25"
+      },
+      "cached_empty_name": true,
+      "tojsonl": {
+        "exit": 0,
+        "rows": [
+          {
+            "recorded_date": "1970-01-01",
+            "": 5,
+            "value": 10,
+            "weight": 1
+          },
+          {
+            "recorded_date": "2020-06-15",
+            "": 7,
+            "value": 20,
+            "weight": 3
+          }
+        ]
+      },
+      "schema": {
+        "exit": 0,
+        "empty_name_type": [
+          "integer"
+        ]
+      },
+      "weighted": {
+        "mean": "17.5",
+        "median": "20",
+        "approx_exit": 2,
+        "approx_reported_unsupported": true
+      }
+    }
+  },
+  "legacy_cache": {
+    "exit": 0,
+    "cache_bytes_unchanged": true,
+    "empty_name_values": [
+      5,
+      7
+    ],
+    "original_values": [
+      10,
+      20
+    ],
+    "changed_cache_exit": 0,
+    "changed_cache_values": [
+      "10",
+      "20"
+    ]
+  },
+  "duckdb": {
+    "version": "1.4.3",
+    "binary_sha256": "a8abb457fdb477dc4aa83959b2fadf8b7e5b2e7d353c7fb022604e71becc5926",
+    "stats": {
+      "min_date": "1970-01-01",
+      "max_date": "2020-06-15",
+      "mean_date": "1995-03-25",
+      "empty_header_sum": 12,
+      "value_weighted_mean": 17.5
+    },
+    "rows": [
+      {
+        "recorded_date": "1970-01-01",
+        "": 5,
+        "value": 10,
+        "weight": 1
+      },
+      {
+        "recorded_date": "2020-06-15",
+        "": 7,
+        "value": 20,
+        "weight": 3
+      }
+    ]
+  }
+}
