@@ -3,6 +3,7 @@
 mod records;
 
 use super::{read_report, valid_metric_name};
+use crate::digest::sha256_hex;
 use crate::{
     diagnostic::Diagnostic,
     history,
@@ -10,7 +11,6 @@ use crate::{
     model::deserialize_unique_keys,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::{NonZeroU32, NonZeroU64},
@@ -113,7 +113,7 @@ impl Approved {
         Ok(Self {
             views,
             cases: contract.cases,
-            sha256: format!("{:x}", Sha256::digest(bytes)),
+            sha256: sha256_hex(bytes),
             record_projection: contract.record_projection,
         })
     }

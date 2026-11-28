@@ -1,3 +1,4 @@
+use crate::digest::sha256_hex;
 use crate::identity::TrackedIds;
 use crate::model::{
     BYTE_LIMIT, FORMAT, Graph, Id, Input, Node, NodeTable, deserialize_unique_keys,
@@ -8,7 +9,6 @@ use serde::{
     ser::{Error as _, SerializeMap},
 };
 use serde_json::value::to_raw_value;
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     io::{self, Read, Write},
@@ -272,7 +272,7 @@ fn example_inputs(node: &Node) -> Option<&[Input]> {
 }
 
 fn checksum(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
+    sha256_hex(data)
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {

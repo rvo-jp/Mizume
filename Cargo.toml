@@ -11,7 +11,7 @@ getrandom = "0.4"
 schemars = "1.2.1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
-sha2 = "0.10"
+sha2 = { version = "0.11", default-features = false }
 tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]

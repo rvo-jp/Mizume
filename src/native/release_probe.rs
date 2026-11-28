@@ -8,7 +8,7 @@ pub(crate) use partitions::Mismatch as PartitionMismatch;
 use super::{file_digest, matches_file_digest, process};
 use crate::{
     diagnostic::{Diagnostic, Execution},
-    digest::is_sha256,
+    digest::{is_sha256, sha256_hex},
     history,
     kernel::{Outcome, failure},
     library,
@@ -17,7 +17,6 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
-use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -716,7 +715,7 @@ impl CaseGenerator {
         }
         let bytes = read_report(&output, MAX_GENERATED_JSON_BYTES)
             .ok_or_else(|| invalid("generate a regular JSON file of at most 32 MiB"))?;
-        if format!("{:x}", Sha256::digest(&bytes)) != expected {
+        if sha256_hex(&bytes) != expected {
             return Err(failure(
                 "release_probe_generated_cases_changed",
                 None,

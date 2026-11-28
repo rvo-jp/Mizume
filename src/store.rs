@@ -2,7 +2,11 @@ mod snapshot;
 
 pub(crate) use snapshot::read as read_snapshot;
 
-use crate::model::Graph;
+use crate::{
+    digest::{Sha256Writer, encode_sha256, read_sha256_bytes},
+    model::Graph,
+};
+#[cfg(test)]
 use sha2::{Digest, Sha256};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
@@ -39,7 +43,7 @@ impl SnapshotVersion {
             return Ok(Self::Missing);
         };
         // A same-size write can share the file's change timestamp on Linux.
-        let digest = file_digest(&mut File::open(path)?)?;
+        let digest = read_sha256_bytes(File::open(path)?)?;
         let version = Self::from_metadata(&metadata, digest);
         if !regular_file_metadata(path)?
             .is_some_and(|latest| Self::from_metadata(&latest, digest) == version)
@@ -149,7 +153,7 @@ impl Store {
         let temp = stage_snapshot(&self.path, candidate).map_err(SaveError::Io)?;
         let staged = temp.as_file().metadata().map_err(SaveError::Io)?;
         let digest =
-            file_digest(&mut temp.reopen().map_err(SaveError::Io)?).map_err(SaveError::Io)?;
+            read_sha256_bytes(temp.reopen().map_err(SaveError::Io)?).map_err(SaveError::Io)?;
         let version = self
             .current_version(committed)
             .map_err(SaveError::Io)?
@@ -184,12 +188,6 @@ impl Store {
     }
 }
 
-fn file_digest(file: &mut File) -> io::Result<[u8; 32]> {
-    let mut digest = Sha256::new();
-    io::copy(file, &mut digest)?;
-    Ok(digest.finalize().into())
-}
-
 pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
     stage_snapshot(path, graph)?.persist(path)?;
     Ok(())
@@ -208,13 +206,13 @@ fn stage_snapshot(path: &Path, graph: &Graph) -> io::Result<tempfile::NamedTempF
 }
 
 pub(crate) fn fingerprint(graph: &Graph) -> io::Result<String> {
-    let mut digest = Sha256::new();
+    let mut digest = Sha256Writer::default();
     {
         let mut buffer = BufWriter::new(&mut digest);
         serde_json::to_writer(&mut buffer, graph).map_err(io::Error::other)?;
         buffer.flush()?;
     }
-    Ok(format!("{:x}", digest.finalize()))
+    Ok(encode_sha256(digest.finish()))
 }
 
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {

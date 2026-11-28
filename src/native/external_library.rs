@@ -1,5 +1,6 @@
 //! Stage an external shared library and the explicitly pinned files it loads by relative path.
 use super::{Host, StagedBinary, StagedLibrary, file_digest, output_failure};
+use crate::digest::sha256_hex;
 use crate::{
     digest::is_sha256,
     kernel::{Outcome, failure},
@@ -7,7 +8,6 @@ use crate::{
     store::parent,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{self, File},
@@ -90,7 +90,7 @@ pub(super) fn stage(source: Source<'_>) -> Outcome<Staged> {
                 serde_json::to_vec(&bundle).map_err(|error| invalid(error.to_string()))?;
             let fingerprint = LibraryFingerprint {
                 sha256: bundle.files[&bundle.library].clone(),
-                runtime_bundle_sha256: Some(format!("{:x}", Sha256::digest(encoded))),
+                runtime_bundle_sha256: Some(sha256_hex(encoded)),
             };
             (root.join(bundle.library), fingerprint, bundle.files)
         }

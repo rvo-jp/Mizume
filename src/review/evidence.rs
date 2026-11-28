@@ -1,4 +1,5 @@
 //! Baseline observations carried by an explicitly approved Git snapshot.
+use crate::digest::sha256_hex;
 use crate::{
     diagnostic::Execution,
     digest::{is_sha256, read_sha256},
@@ -10,7 +11,6 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     env,
@@ -273,7 +273,7 @@ fn compiler() -> Outcome<Compiler> {
     Ok(Compiler {
         target: format!("{}-{}", env::consts::OS, env::consts::ARCH),
         executable_sha256,
-        clang_version_sha256: format!("{:x}", Sha256::digest(clang.stdout)),
+        clang_version_sha256: sha256_hex(clang.stdout),
     })
 }
 

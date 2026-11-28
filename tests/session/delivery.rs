@@ -100,7 +100,7 @@ fn library_delivery_refuses_an_unresolved_retained_boundary_outside_its_native_e
 
 #[test]
 fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
-    use sha2::{Digest, Sha256};
+    use super::native::sha256;
 
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
@@ -174,7 +174,7 @@ fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
     );
     assert_eq!(published["revision"], 2);
     let output = root.join("release-app");
-    let digest = format!("{:x}", Sha256::digest(fs::read(&output).unwrap()));
+    let digest = sha256(&fs::read(&output).unwrap());
     assert_eq!(published["artifact"]["sha256"], digest);
     assert_eq!(preview["artifact"]["sha256"], digest);
     assert_eq!(Command::new(output).status().unwrap().code(), Some(7));

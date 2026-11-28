@@ -5,6 +5,17 @@ use super::{
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 
+pub(super) fn sha256(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        write!(&mut hex, "{byte:02x}").unwrap();
+    }
+    hex
+}
+
 #[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {
     let _native = native_process_guard();
@@ -1140,8 +1151,6 @@ fn native_size_examples_preserve_large_values_in_mixed_batches_and_review() {
 
 #[test]
 fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
-    use sha2::{Digest, Sha256};
-
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -1180,10 +1189,7 @@ fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
     let contents = fs::read(&archive).unwrap();
     assert!(contents.starts_with(b"!<arch>\n"));
     assert_eq!(receipt["revision"], 1);
-    assert_eq!(
-        receipt["archive_sha256"],
-        format!("{:x}", Sha256::digest(&contents))
-    );
+    assert_eq!(receipt["archive_sha256"], sha256(&contents));
     let (failed, result) = tool(
         &mut session,
         "build",
@@ -1244,8 +1250,6 @@ fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
 
 #[test]
 fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
-    use sha2::{Digest, Sha256};
-
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -1277,7 +1281,7 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     assert!(archive.status.success(), "{archive:?}");
     let archive = root.join("adapter.a");
     let mut contents = fs::read(&archive).unwrap();
-    let digest = format!("{:x}", Sha256::digest(&contents));
+    let digest = sha256(&contents);
     let pinned = root.join(format!("{digest}.a"));
     fs::rename(archive, &pinned).unwrap();
 

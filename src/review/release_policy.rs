@@ -1,5 +1,6 @@
 //! Enforce publication conditions provided by the release environment.
 use crate::{
+    digest::{encode_sha256, sha256_hex},
     history::valid_oid,
     identity::Tag,
     kernel::{Outcome, failure},
@@ -53,7 +54,7 @@ impl Preflight {
         digest.update(artifact_sha256);
         digest.update(output_name.as_encoded_bytes());
         Ok(Self {
-            sha256: format!("{:x}", digest.finalize()),
+            sha256: encode_sha256(digest.finalize().into()),
             preflight_allocation_nonce,
         })
     }
@@ -67,13 +68,13 @@ impl Preflight {
         digest.update(&self.sha256);
         digest.update(arguments);
         digest.update(comparison.to_string());
-        self.sha256 = format!("{:x}", digest.finalize());
+        self.sha256 = encode_sha256(digest.finalize().into());
         self
     }
 }
 
 pub(crate) fn request_digest(args: &serde_json::Value) -> String {
-    format!("{:x}", Sha256::digest(args.to_string()))
+    sha256_hex(args.to_string())
 }
 
 #[derive(Deserialize)]
@@ -123,7 +124,7 @@ pub(crate) fn load() -> Outcome<Option<Loaded>> {
     fields.validate()?;
     Ok(Some(Loaded {
         fields,
-        sha256: format!("{:x}", Sha256::digest(bytes)),
+        sha256: sha256_hex(bytes),
     }))
 }
 

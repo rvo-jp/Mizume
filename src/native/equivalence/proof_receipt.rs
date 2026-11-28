@@ -1,4 +1,5 @@
 //! Reuse exact SMT obligations from a proof run approved by the host.
+use crate::digest::sha256_hex;
 use crate::{
     digest::read_sha256,
     kernel::{Outcome, failure},
@@ -201,7 +202,7 @@ fn file_digest(path: &Path) -> Outcome<String> {
 }
 
 fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    sha256_hex(bytes)
 }
 
 fn io_error(error: io::Error) -> crate::kernel::Failure {

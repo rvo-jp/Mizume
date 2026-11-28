@@ -1,5 +1,6 @@
 //! Stage the exact static archives selected by typed C imports.
 use super::host::Host;
+use crate::digest::encode_sha256;
 use crate::{
     kernel::{Outcome, failure},
     model::{Graph, Id},
@@ -210,7 +211,7 @@ fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outc
         hash.update(&bytes[..count]);
         output.write_all(&bytes[..count]).map_err(write_error)?;
     }
-    if format!("{:x}", hash.finalize()) != digest {
+    if encode_sha256(hash.finalize().into()) != digest {
         return Err(failure(
             "native_archive_digest_mismatch",
             id,
