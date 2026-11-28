@@ -23,6 +23,7 @@ pub(crate) struct IntegerHoles {
     #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
     pub(crate) reference_commit: String,
     predicate: Option<Id>,
+    /// Prove that all admissible assignments have the same result for every input.
     #[serde(default)]
     require_unique_result: bool,
 }

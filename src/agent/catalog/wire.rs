@@ -158,6 +158,21 @@ pub(super) fn edit_names() -> Value {
     json!({"enum":names})
 }
 
+pub(in crate::agent) fn item_schema(tag: &str, name: &str) -> Option<Value> {
+    let schema = if tag == "kind" {
+        &edits()["$defs"]["Node"]
+    } else {
+        edits()
+    };
+    let mut shape = schema["oneOf"]
+        .as_array()?
+        .iter()
+        .find(|variant| variant["properties"][tag]["const"] == name)?
+        .clone();
+    attach_definitions(&mut shape);
+    Some(shape)
+}
+
 pub(super) fn reference(name: &str) -> Value {
     json!({"$ref":format!("#/$defs/{name}")})
 }

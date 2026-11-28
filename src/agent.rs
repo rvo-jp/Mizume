@@ -389,9 +389,15 @@ struct Recover {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct Describe {
-    tool: Option<String>,
+#[serde(
+    deny_unknown_fields,
+    untagged,
+    expecting = "an empty object or one tool, edit, or kind selector"
+)]
+enum Describe {
+    Edit { edit: String },
+    Node { kind: String },
+    Tool { tool: Option<String> },
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -759,8 +765,19 @@ fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Out
 }
 
 fn describe(args: Describe) -> Outcome<Value> {
-    let Some(name) = args.tool else {
-        return Ok(json!({"nodes": catalog::node_guide()}));
+    let name = match args {
+        Describe::Edit { edit } => {
+            let schema = catalog::item_schema("op", &edit)
+                .ok_or_else(|| failure("unknown_edit", None, edit.clone()))?;
+            return Ok(json!({"edit":edit,"inputSchema":schema}));
+        }
+        Describe::Node { kind } => {
+            let schema = catalog::item_schema("kind", &kind)
+                .ok_or_else(|| failure("unknown_node_kind", None, kind.clone()))?;
+            return Ok(json!({"kind":kind,"inputSchema":schema}));
+        }
+        Describe::Tool { tool: Some(name) } => name,
+        Describe::Tool { tool: None } => return Ok(json!({"nodes": catalog::node_guide()})),
     };
     let mut catalog = tools(Catalog::Full);
     let tool = catalog

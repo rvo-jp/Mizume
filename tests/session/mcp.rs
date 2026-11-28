@@ -89,6 +89,31 @@ fn mcp_describes_accepted_node_and_edit_fields() {
             .iter()
             .all(|edit| edit["properties"]["op"]["const"] != "begin")
     );
+    let (failed, holes) = tool(
+        &mut session,
+        "describe",
+        json!({"edit":"complete_integer_holes"}),
+    );
+    assert!(!failed, "{holes}");
+    assert_eq!(holes["edit"], "complete_integer_holes");
+    let mut hole_shape = holes["inputSchema"].clone();
+    let definitions = hole_shape.as_object_mut().unwrap().remove("$defs");
+    assert_eq!(
+        definitions,
+        Some(json!({"Id":apply["inputSchema"]["$defs"]["Id"]}))
+    );
+    assert_eq!(
+        &hole_shape,
+        schema_variant(edits, "op", "complete_integer_holes")
+    );
+    let (failed, unknown) = tool(&mut session, "describe", json!({"edit":"begin"}));
+    assert!(failed && diagnostic(&unknown, "unknown_edit"));
+    let (failed, mixed) = tool(
+        &mut session,
+        "describe",
+        json!({"kind":"bool","tool":"apply"}),
+    );
+    assert!(failed && diagnostic(&mixed, "invalid_arguments"));
     let reductions = schema_variant(edits, "op", "implement_file_reductions");
     for field in ["function", "reducers", "max_buffer_bytes"] {
         assert!(
@@ -109,8 +134,21 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         i32::MAX
     );
     let resource = schema_variant(nodes, "kind", "with_c_resource");
+    let (failed, shape) = tool(&mut session, "describe", json!({"kind":"requirement"}));
+    assert!(!failed, "{shape}");
+    assert_eq!(shape["kind"], "requirement");
+    assert_eq!(
+        shape["inputSchema"]["required"],
+        schema_variant(nodes, "kind", "requirement")["required"]
+    );
+    assert!(shape["inputSchema"]["$defs"].get("ReturnValue").is_some());
+    assert!(shape["inputSchema"]["$defs"].get("Node").is_none());
     let (failed, guide) = tool(&mut session, "describe", json!({}));
     assert!(!failed, "{guide}");
+    assert_eq!(
+        tool(&mut session, "describe", json!({"tool":null})),
+        (false, guide.clone())
+    );
     let line = guide["nodes"]
         .as_str()
         .unwrap()

@@ -1,5 +1,5 @@
 mod wire;
-pub(super) use wire::node_guide;
+pub(super) use wire::{item_schema, node_guide};
 
 use super::{
     Build, Describe, InspectCHeader, MAX_EDITS, Nodes, OUTPUT_NAME_PATTERN, Overview, Review,
@@ -93,7 +93,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         typed_tool::<Describe>(
             "describe",
-            "Read the node guide, or set tool to retrieve one complete input schema.",
+            "Read the node guide. Set edit for one operation's schema, kind for one node schema, or tool for a complete tool schema.",
             true
         ),
         tool(
@@ -167,7 +167,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             let description = if is_delivery {
                 "Commit and publish the tested executable or dylib using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
             } else {
-                "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with tool:apply for typed edit fields."
+                "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with edit for one operation's fields."
             };
             let item = &mut tool["inputSchema"]["properties"]["edits"]["items"];
             *item =

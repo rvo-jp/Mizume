@@ -1,0 +1,490 @@
+{
+  "codex": "codex-cli 0.171.0-alpha.13.2",
+  "model": "gpt-6.2-sol",
+  "libpng": "1.6.49",
+  "exhaustive_cases": 16777216,
+  "libpng_cases": 4096,
+  "shape_verification": {
+    "validator": "jsonschema 4.25.1 (Draft 2020-12)",
+    "edits": 37,
+    "node_kinds": 47,
+    "selector_cases": 9,
+    "complete_apply_bytes": 51870,
+    "complete_integer_holes_bytes": 941,
+    "i32_bytes": 227,
+    "requirement_bytes": 8124
+  },
+  "profile": "compact",
+  "different_binaries_and_direct_selectors": [
+    {
+      "arm": "full_apply_description",
+      "pair": 1,
+      "binary_sha256": "d09a990d829bcdcad5de138b308c707c348562b6481ac84e624cfb705eaf2cdb",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 19.17102929193061,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 94197,
+      "output_tokens": 220,
+      "cached_input_tokens": 70400,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 59384,
+          "text_bytes": 51778
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "targeted_edit_description",
+      "pair": 1,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 20.695035416050814,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 91259,
+      "output_tokens": 187,
+      "cached_input_tokens": 80384,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 33,
+          "result_bytes": 1142,
+          "text_bytes": 941
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "targeted_edit_description",
+      "pair": 2,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 17.65203874988947,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 91277,
+      "output_tokens": 191,
+      "cached_input_tokens": 80384,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 33,
+          "result_bytes": 1142,
+          "text_bytes": 941
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "full_apply_description",
+      "pair": 2,
+      "binary_sha256": "d09a990d829bcdcad5de138b308c707c348562b6481ac84e624cfb705eaf2cdb",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 15.95003291592002,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 76947,
+      "output_tokens": 160,
+      "cached_input_tokens": 61568,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 59384,
+          "text_bytes": 51778
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "full_apply_description",
+      "pair": 3,
+      "binary_sha256": "d09a990d829bcdcad5de138b308c707c348562b6481ac84e624cfb705eaf2cdb",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 18.840617959038354,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 81584,
+      "output_tokens": 229,
+      "cached_input_tokens": 67840,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 59384,
+          "text_bytes": 51778
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "targeted_edit_description",
+      "pair": 3,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 18.667504833079875,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 91253,
+      "output_tokens": 183,
+      "cached_input_tokens": 80384,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 33,
+          "result_bytes": 1142,
+          "text_bytes": 941
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    }
+  ],
+  "same_binary_and_prompt_proxy_switched_one_response": [
+    {
+      "arm": "full_apply_description",
+      "pair": 1,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 20.757288333028555,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 92896,
+      "output_tokens": 230,
+      "cached_input_tokens": 81408,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 59480,
+          "text_bytes": 51870
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "targeted_edit_description",
+      "pair": 1,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 17.84783691598568,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 78388,
+      "output_tokens": 180,
+      "cached_input_tokens": 65792,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 1142,
+          "text_bytes": 941
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "targeted_edit_description",
+      "pair": 2,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 20.5240009999834,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 91698,
+      "output_tokens": 243,
+      "cached_input_tokens": 75776,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 1142,
+          "text_bytes": 941
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "full_apply_description",
+      "pair": 2,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 21.07142799999565,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 93931,
+      "output_tokens": 245,
+      "cached_input_tokens": 81920,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 59480,
+          "text_bytes": 51870
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "full_apply_description",
+      "pair": 3,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 17.72808095801156,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 96546,
+      "output_tokens": 189,
+      "cached_input_tokens": 80896,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 59480,
+          "text_bytes": 51870
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    },
+    {
+      "arm": "targeted_edit_description",
+      "pair": 3,
+      "binary_sha256": "1ab08917619c3c537a538d8ca150925678c6e0c0f4f28342a617abc45c4bbf35",
+      "correct": true,
+      "native": true,
+      "identical": true,
+      "artifact_sha256": "e33465e55a32afad94b3d60d109e0409fa59c8eb5e6cd9261bf5ce7e1639ac08",
+      "failure": null,
+      "seconds": 19.75414425006602,
+      "tool_calls": 2,
+      "mizume_calls": 2,
+      "input_tokens": 98243,
+      "output_tokens": 215,
+      "cached_input_tokens": 91264,
+      "observed_only_mizume_tools": true,
+      "mizume_trace": [
+        {
+          "tool": "describe",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 16,
+          "result_bytes": 1142,
+          "text_bytes": 941
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 230,
+          "requested_revision": 2,
+          "edit_count": 1,
+          "result_bytes": 464,
+          "text_bytes": 355,
+          "committed_revision": 3,
+          "verified_requirement_count": 1
+        }
+      ]
+    }
+  ]
+}
