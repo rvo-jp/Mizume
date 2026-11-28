@@ -18,6 +18,8 @@ Debian aarch64 では、同じサイズで元の更新時刻に戻した書き�
 
 macOS arm64 では、接続を開いて整数一つの変更を確定する時間が、約0.38 MBで16.8→21.0 ms、3.92 MBで79.2→127.2 ms、9.93 MBで210.9→348.0 msだった。各条件を順序を交互に7回測った中央値で、編集応答と保存後のハッシュは一致した。接続開始と確定で行う読み取りを減らす際も、内容の変更を検出できる条件を維持する。 [測定](measurements/snapshot-content-guard/results.json)
 
+同じ9.93 MBのファイルをキャッシュに載せてから、処理系と同じ `sha2` で読みながら SHA-256 を計算すると30.2 ms、8 KiBずつ読み取るだけで1.0 msだった。Python の `hashlib.file_digest` で4.7 msとなり、ハッシュは一致した。各20回の中央値で、この環境ではハッシュの実装も主要な費用だった。 [費用の内訳](measurements/snapshot-content-guard/hash-probe.json)
+
 ### 保存直前に外部から変更する場合
 
 macOS arm64 で、現行の照合が終わってから置換するまでの間に外部操作を入れた。`git switch`、`git restore --worktree`、ファイルへの直接書き込みはそれぞれ成功したが、Mizume の確定で同じ作業ツリーの変更が上書きされた。Git の `index.lock` を使うと切り替えと復元は止まったが、作業ツリーだけへの `git apply` は同じ位置に書き込めた。外部操作が `.mizume.lock` に従う場合は稼働中のセッションを検知し、別の Git 作業ツリーを使う場合は両側の変更を保持した。各条件は独立に3回繰り返した。 [結果](measurements/snapshot-write-race/results.json)
