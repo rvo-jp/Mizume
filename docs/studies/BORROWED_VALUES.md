@@ -83,3 +83,27 @@ python3 -m benchmarks.native.borrowed_values --lmdb "$MIZUME_LMDB_DIR" --repetit
   --control cpp target/benchmarks/lmdb/cpp-control
 python3 -m benchmarks.native.borrowed_values --lmdb "$MIZUME_LMDB_DIR" --repetitions 1 --sanitize
 ```
+
+## ループと行番号の条件から保持量を導く
+
+順序付きのバイト列を読み進め、指定した間隔の過去行と、先頭バイトまたは全内容を照合して件数を数える。比較を行う行は周期と位相で指定できる。先頭だけ使う場合は整数を残し、全内容が要る場合は過去行が最後に使われる位置を算出する。保持量の上限は各行の最大サイズと、保持期間が重なる行の数から求める。同じ比較の構造から、コピーを作る SQLite、同じ読み取りトランザクション内で別カーソルから過去行を読み直す SQLite、参照を維持する読取り専用 LMDB を比較した。Kernel に相当する計画器を研究用スクリプトで実装し、比較関数は Mizume の構造操作から生成した。 [SQLite の読み取りトランザクション](https://www.sqlite.org/lang_transaction.html#read_transactions_versus_write_transactions)
+
+| 条件、64行・各1 MiB | SQLite でコピーする量、最大保持量 | SQLite の読み直し、行を進めた回数 | LMDB でコピーする量、行を進めた回数 |
+| --- | ---: | ---: | ---: |
+| 先頭だけを比較 | 0、0 MiB | 64 | 0 MiB、64 |
+| 隣接する全内容を比較 | 63、1 MiB | 127 | 0 MiB、64 |
+| 8行に1回、3行前と比較 | 7、1 MiB | 118 | 0 MiB、64 |
+| 間隔が異なる2種類の全内容比較 | 40、3 MiB | 182 | 0 MiB、64 |
+| 27行前と比較 | 37、27 MiB | 101 | 0 MiB、64 |
+
+読み直しはアプリケーション用のコピーを0にできる。SQLite の複数カーソルは一つの読み取り版を使う。全内容を比較する条件で、コピーも行の読み直しも許さない場合、試した三計画の中では LMDB のみが適合した。既存の SQLite を維持する条件で、アプリ側のコピーを避けるための追加読取りを許す場合は読み直しを選べる。上限はアプリケーションが保持するバイト列と行を進める操作を数える。DB 内部のメモリ、マップされたページ、物理 I/O は含めない。キーとバイト位置を指定して部分読取りする SQLite の別方式もある。 [SQLite の BLOB 部分読取り](https://www.sqlite.org/c3ref/blob_open.html)
+
+独立した値の比較に対し、空 BLOB、長さの違い、欠番、途中までの読取りを含む1,440件のネイティブ実行と、SQL の自己結合・ウィンドウ関数による960件の結果が一致した。C の橋渡しに AddressSanitizer と UndefinedBehaviorSanitizer を入れて同じ検査を通した。許容値より大きい行、行不足、SQLite の型違い、必要なコピー上限に1バイト足りない実行は結果を出す前に失敗した。6種の合成負荷を各7回測った。間隔の異なる2種類の比較では、SQLite のコピー18.1 ms、読み直し33.5 ms、LMDB6.6 ms。SQL の実行時間は同じ入力、同じ全件結果の二方式を記録した。読み取り形式とライブラリが変わるため、言語間の性能差はこの計測から取り出せない。 [全試行](../measurements/borrowed-value-windows/results.json)・[サニタイザー](../measurements/borrowed-value-windows/sanitized.json)
+
+実験は96行以下の読取り専用データと、行番号で決まる比較に限定した。途中の計算値で次の要求が分かれる処理、上限のない入力、データの移行や同時書込みは別の条件になる。再現にはローカル研究ブランチ `research/borrowed-value-windows` の `8d56e7f` を使い、上記の LMDB をビルドする。
+
+```sh
+cargo build --release --locked
+python3 -m benchmarks.native.borrowed_windows target/release/mizume "$MIZUME_LMDB_DIR"
+python3 -m benchmarks.native.borrowed_windows target/release/mizume "$MIZUME_LMDB_DIR" --sanitize --repetitions 1
+```

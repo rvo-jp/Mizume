@@ -1,0 +1,580 @@
+{
+  "host": "Darwin-arm64",
+  "binary_sha256": "cf3ccc125c63ccaeceab4ab9a4a7326c71a3d4a89726ee63489fe6bb42915ec7",
+  "lmdb_sha256": "79abaea8dbdc854206920bcbc14947daf0685a9d5f31db8fc9f6a783dc3e120f",
+  "sanitize": false,
+  "rows": 64,
+  "row_bytes": 1048576,
+  "calibrations": {
+    "cases": 1440,
+    "rejected": 8,
+    "sql_crosschecks": 960
+  },
+  "repetitions": 7,
+  "trials": {
+    "prefix": {
+      "rows": 64,
+      "expected": [
+        48,
+        13
+      ],
+      "costs": {
+        "sqlite_buffer": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        }
+      },
+      "eligible": {
+        "sqlite_no_copy": [
+          "sqlite_buffer",
+          "sqlite_reread"
+        ],
+        "sqlite_single_scan": [
+          "sqlite_buffer",
+          "sqlite_reread"
+        ],
+        "sqlite_no_copy_or_reread": [
+          "sqlite_buffer",
+          "sqlite_reread"
+        ],
+        "approved_both_no_copy_or_reread": [
+          "sqlite_buffer",
+          "sqlite_reread",
+          "lmdb_readonly_borrow"
+        ]
+      },
+      "time_ms": {
+        "sqlite_buffer": [
+          16.837166,
+          15.251958,
+          15.326,
+          15.408625,
+          15.123292,
+          15.007917,
+          15.44675
+        ],
+        "sqlite_reread": [
+          15.238792,
+          15.509833,
+          14.740791,
+          14.753792,
+          14.772125,
+          14.84175,
+          15.061583
+        ],
+        "lmdb_readonly_borrow": [
+          3.528333,
+          3.767791,
+          3.757792,
+          3.790541,
+          3.769708,
+          3.680417,
+          3.738875
+        ],
+        "sqlite_sql_join": [
+          46.97925,
+          76.389833,
+          79.131417,
+          74.536667,
+          74.931208,
+          75.01325,
+          76.506791
+        ],
+        "sqlite_sql_window": [
+          225.400209,
+          224.312792,
+          244.895458,
+          211.783667,
+          243.545041,
+          219.483125,
+          227.407583
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 15.326,
+        "sqlite_reread": 14.84175,
+        "lmdb_readonly_borrow": 3.757792,
+        "sqlite_sql_join": 75.01325,
+        "sqlite_sql_window": 225.400209
+      }
+    },
+    "adjacent": {
+      "rows": 64,
+      "expected": [
+        41
+      ],
+      "costs": {
+        "sqlite_buffer": {
+          "copied_bytes": 66060288,
+          "peak_copied_bytes": 1048576,
+          "row_advances": 64,
+          "read_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 127,
+          "read_cursors": 2
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        }
+      },
+      "eligible": {
+        "sqlite_no_copy": [
+          "sqlite_reread"
+        ],
+        "sqlite_single_scan": [
+          "sqlite_buffer"
+        ],
+        "sqlite_no_copy_or_reread": [],
+        "approved_both_no_copy_or_reread": [
+          "lmdb_readonly_borrow"
+        ]
+      },
+      "time_ms": {
+        "sqlite_buffer": [
+          18.795208,
+          27.250708,
+          19.942125,
+          22.132875,
+          19.248459,
+          20.299833,
+          21.309125
+        ],
+        "sqlite_reread": [
+          24.566167,
+          25.546334,
+          25.028875,
+          25.00025,
+          24.849458,
+          24.64475,
+          25.436041
+        ],
+        "lmdb_readonly_borrow": [
+          9.08525,
+          9.208041,
+          8.924792,
+          9.465333,
+          9.156583,
+          9.094125,
+          9.179458
+        ],
+        "sqlite_sql_join": [
+          353.796042,
+          489.017208,
+          379.359958,
+          389.48125,
+          522.582458,
+          513.146834,
+          369.351584
+        ],
+        "sqlite_sql_window": [
+          410.462333,
+          288.633,
+          343.5985,
+          401.082084,
+          266.226666,
+          338.882625,
+          377.967666
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 20.299833,
+        "sqlite_reread": 25.00025,
+        "lmdb_readonly_borrow": 9.156583,
+        "sqlite_sql_join": 389.48125,
+        "sqlite_sql_window": 343.5985
+      }
+    },
+    "spaced": {
+      "rows": 64,
+      "expected": [
+        48,
+        0
+      ],
+      "costs": {
+        "sqlite_buffer": {
+          "copied_bytes": 7340032,
+          "peak_copied_bytes": 1048576,
+          "row_advances": 64,
+          "read_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 118,
+          "read_cursors": 2
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        }
+      },
+      "eligible": {
+        "sqlite_no_copy": [
+          "sqlite_reread"
+        ],
+        "sqlite_single_scan": [
+          "sqlite_buffer"
+        ],
+        "sqlite_no_copy_or_reread": [],
+        "approved_both_no_copy_or_reread": [
+          "lmdb_readonly_borrow"
+        ]
+      },
+      "time_ms": {
+        "sqlite_buffer": [
+          18.978416,
+          21.542,
+          16.056458,
+          21.714958,
+          15.785208,
+          15.858208,
+          16.20125
+        ],
+        "sqlite_reread": [
+          34.584666,
+          24.280209,
+          23.373375,
+          23.451542,
+          23.214042,
+          23.098125,
+          23.909833
+        ],
+        "lmdb_readonly_borrow": [
+          4.146666,
+          4.234875,
+          3.996375,
+          5.594167,
+          3.989541,
+          3.999042,
+          4.108667
+        ],
+        "sqlite_sql_join": [
+          313.731,
+          358.833042,
+          340.750417,
+          333.270459,
+          322.168958,
+          327.672041,
+          321.029292
+        ],
+        "sqlite_sql_window": [
+          317.362041,
+          314.273292,
+          312.589291,
+          350.103417,
+          301.535,
+          300.561458,
+          305.43825
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 16.20125,
+        "sqlite_reread": 23.451542,
+        "lmdb_readonly_borrow": 4.108667,
+        "sqlite_sql_join": 327.672041,
+        "sqlite_sql_window": 312.589291
+      }
+    },
+    "overlapping": {
+      "rows": 64,
+      "expected": [
+        12,
+        0,
+        0
+      ],
+      "costs": {
+        "sqlite_buffer": {
+          "copied_bytes": 41943040,
+          "peak_copied_bytes": 3145728,
+          "row_advances": 64,
+          "read_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 182,
+          "read_cursors": 3
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        }
+      },
+      "eligible": {
+        "sqlite_no_copy": [
+          "sqlite_reread"
+        ],
+        "sqlite_single_scan": [
+          "sqlite_buffer"
+        ],
+        "sqlite_no_copy_or_reread": [],
+        "approved_both_no_copy_or_reread": [
+          "lmdb_readonly_borrow"
+        ]
+      },
+      "time_ms": {
+        "sqlite_buffer": [
+          17.504333,
+          27.135208,
+          18.249542,
+          18.030958,
+          17.910333,
+          18.135792,
+          18.368125
+        ],
+        "sqlite_reread": [
+          33.586875,
+          33.8085,
+          33.233375,
+          33.431917,
+          33.206708,
+          33.453333,
+          34.162
+        ],
+        "lmdb_readonly_borrow": [
+          6.451292,
+          6.609958,
+          6.625625,
+          6.679583,
+          6.564417,
+          6.578167,
+          6.684041
+        ],
+        "sqlite_sql_join": [
+          694.384375,
+          696.212834,
+          675.253208,
+          703.023333,
+          754.345375,
+          751.045667,
+          688.518708
+        ],
+        "sqlite_sql_window": [
+          496.990667,
+          481.032625,
+          489.3295,
+          489.565167,
+          482.655458,
+          491.965666,
+          490.694083
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 18.135792,
+        "sqlite_reread": 33.453333,
+        "lmdb_readonly_borrow": 6.609958,
+        "sqlite_sql_join": 696.212834,
+        "sqlite_sql_window": 489.565167
+      }
+    },
+    "same_distance": {
+      "rows": 64,
+      "expected": [
+        0,
+        0
+      ],
+      "costs": {
+        "sqlite_buffer": {
+          "copied_bytes": 62914560,
+          "peak_copied_bytes": 4194304,
+          "row_advances": 64,
+          "read_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 124,
+          "read_cursors": 2
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        }
+      },
+      "eligible": {
+        "sqlite_no_copy": [
+          "sqlite_reread"
+        ],
+        "sqlite_single_scan": [
+          "sqlite_buffer"
+        ],
+        "sqlite_no_copy_or_reread": [],
+        "approved_both_no_copy_or_reread": [
+          "lmdb_readonly_borrow"
+        ]
+      },
+      "time_ms": {
+        "sqlite_buffer": [
+          18.078875,
+          25.514042,
+          19.944291,
+          26.919417,
+          18.418084,
+          18.825459,
+          19.076625
+        ],
+        "sqlite_reread": [
+          23.743958,
+          24.405292,
+          40.7385,
+          23.783583,
+          23.773208,
+          23.725208,
+          33.762875
+        ],
+        "lmdb_readonly_borrow": [
+          4.123167,
+          4.189541,
+          4.640958,
+          8.831208,
+          4.102292,
+          4.133584,
+          4.235209
+        ],
+        "sqlite_sql_join": [
+          673.741292,
+          619.870584,
+          628.203875,
+          656.233375,
+          683.7925,
+          649.859667,
+          637.620416
+        ],
+        "sqlite_sql_window": [
+          468.963083,
+          526.216667,
+          493.908084,
+          524.626584,
+          465.940792,
+          466.110208,
+          475.690125
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 19.076625,
+        "sqlite_reread": 23.783583,
+        "lmdb_readonly_borrow": 4.189541,
+        "sqlite_sql_join": 649.859667,
+        "sqlite_sql_window": 475.690125
+      }
+    },
+    "distant": {
+      "rows": 64,
+      "expected": [
+        8
+      ],
+      "costs": {
+        "sqlite_buffer": {
+          "copied_bytes": 38797312,
+          "peak_copied_bytes": 28311552,
+          "row_advances": 64,
+          "read_cursors": 1
+        },
+        "sqlite_reread": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 101,
+          "read_cursors": 2
+        },
+        "lmdb_readonly_borrow": {
+          "copied_bytes": 0,
+          "peak_copied_bytes": 0,
+          "row_advances": 64,
+          "read_cursors": 1
+        }
+      },
+      "eligible": {
+        "sqlite_no_copy": [
+          "sqlite_reread"
+        ],
+        "sqlite_single_scan": [
+          "sqlite_buffer"
+        ],
+        "sqlite_no_copy_or_reread": [],
+        "approved_both_no_copy_or_reread": [
+          "lmdb_readonly_borrow"
+        ]
+      },
+      "time_ms": {
+        "sqlite_buffer": [
+          19.611666,
+          20.03925,
+          20.084333,
+          20.008666,
+          21.487291,
+          19.8475,
+          20.055125
+        ],
+        "sqlite_reread": [
+          21.764916,
+          22.309042,
+          21.609792,
+          21.717666,
+          23.552041,
+          21.557583,
+          22.422458
+        ],
+        "lmdb_readonly_borrow": [
+          5.730416,
+          5.645708,
+          5.763667,
+          5.712833,
+          9.555459,
+          5.742416,
+          5.812542
+        ],
+        "sqlite_sql_join": [
+          326.002834,
+          337.254334,
+          329.726083,
+          324.859,
+          375.393792,
+          326.504417,
+          486.498
+        ],
+        "sqlite_sql_window": [
+          355.827375,
+          321.232417,
+          335.468417,
+          329.964209,
+          316.56975,
+          268.362375,
+          311.121709
+        ]
+      },
+      "median_ms": {
+        "sqlite_buffer": 20.03925,
+        "sqlite_reread": 21.764916,
+        "lmdb_readonly_borrow": 5.742416,
+        "sqlite_sql_join": 329.726083,
+        "sqlite_sql_window": 321.232417
+      }
+    }
+  }
+}
