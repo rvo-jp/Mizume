@@ -1,0 +1,899 @@
+{
+  "sources": {
+    "uriparser": {
+      "0.9.8": "bfe94f6e54d0abb5afa7bb0411940b7242cb835a",
+      "host_case": "e4774a2bf69c01c3b371f6a5d5f0c0c23577c38d",
+      "port": "c8778b23ee0193df887ace7abf8a5d608b2804fd",
+      "relative_path": "08df3b20b23f0ba9b94a7d31e8b7037065eeaf2e",
+      "1.0.0": "04d8b8df5e0c6bf6c06e472540c015943a613bd2"
+    },
+    "libkml": "916a801ed3143ab82c07ec108bad271aa441da16",
+    "boost": {
+      "smart_ptr": "1650077eee2c62d05d9deeff06a75c058648101a",
+      "config": "2bd6f0dfc52ff1fb1bd502361f4d0c750ce51d93",
+      "assert": "242fdfb1373127331cb229379b50b1dba0f53e49",
+      "core": "622476533c60b979d0b6a406d601c88219092cdb"
+    }
+  },
+  "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "inputs": {
+    "existing_libkml_test": "this/../a/relative/url.kmz/../file.kml#id",
+    "existing_engine_test": "this/../is/a/relative/../uri.x",
+    "stable_absolute": "http://example.org:80/doc.kml",
+    "host_octets": "http://%c3%a9.example/doc.kml",
+    "port_leading_zeros": "http://example.org:00080/doc.kml",
+    "relative_segment": ".//folder/doc.kml",
+    "absolute_segment": "/.//folder/doc.kml",
+    "combined": "http://%c3%a9.example:00080/doc.kml"
+  },
+  "observations": {
+    "0.9.8": {
+      "existing_libkml_test": {
+        "raw": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        }
+      },
+      "existing_engine_test": {
+        "raw": {
+          "uri": "this/../is/a/relative/../uri.x",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        }
+      },
+      "stable_absolute": {
+        "raw": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "host_octets": {
+        "raw": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "normalized": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "reparsed": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        }
+      },
+      "port_leading_zeros": {
+        "raw": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        }
+      },
+      "relative_segment": {
+        "raw": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "/folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "/folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "absolute_segment": {
+        "raw": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "//folder/doc.kml",
+          "host": "folder",
+          "port": null
+        }
+      },
+      "combined": {
+        "raw": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        }
+      }
+    },
+    "host_case": {
+      "existing_libkml_test": {
+        "raw": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        }
+      },
+      "existing_engine_test": {
+        "raw": {
+          "uri": "this/../is/a/relative/../uri.x",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        }
+      },
+      "stable_absolute": {
+        "raw": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "host_octets": {
+        "raw": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        }
+      },
+      "port_leading_zeros": {
+        "raw": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        }
+      },
+      "relative_segment": {
+        "raw": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "/folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "/folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "absolute_segment": {
+        "raw": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "//folder/doc.kml",
+          "host": "folder",
+          "port": null
+        }
+      },
+      "combined": {
+        "raw": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example:00080/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example:00080/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "00080"
+        }
+      }
+    },
+    "port": {
+      "existing_libkml_test": {
+        "raw": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        }
+      },
+      "existing_engine_test": {
+        "raw": {
+          "uri": "this/../is/a/relative/../uri.x",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        }
+      },
+      "stable_absolute": {
+        "raw": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "host_octets": {
+        "raw": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        }
+      },
+      "port_leading_zeros": {
+        "raw": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "relative_segment": {
+        "raw": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "/folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "/folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "absolute_segment": {
+        "raw": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "//folder/doc.kml",
+          "host": "folder",
+          "port": null
+        }
+      },
+      "combined": {
+        "raw": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example:80/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example:80/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "80"
+        }
+      }
+    },
+    "relative_path": {
+      "existing_libkml_test": {
+        "raw": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        }
+      },
+      "existing_engine_test": {
+        "raw": {
+          "uri": "this/../is/a/relative/../uri.x",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        }
+      },
+      "stable_absolute": {
+        "raw": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "host_octets": {
+        "raw": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        }
+      },
+      "port_leading_zeros": {
+        "raw": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "relative_segment": {
+        "raw": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "absolute_segment": {
+        "raw": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "combined": {
+        "raw": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example:80/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example:80/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "80"
+        }
+      }
+    },
+    "1.0.0": {
+      "existing_libkml_test": {
+        "raw": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        }
+      },
+      "existing_engine_test": {
+        "raw": {
+          "uri": "this/../is/a/relative/../uri.x",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "is/a/uri.x",
+          "host": null,
+          "port": null
+        }
+      },
+      "stable_absolute": {
+        "raw": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "host_octets": {
+        "raw": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        }
+      },
+      "port_leading_zeros": {
+        "raw": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://example.org:80/doc.kml",
+          "host": "example.org",
+          "port": "80"
+        }
+      },
+      "relative_segment": {
+        "raw": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "absolute_segment": {
+        "raw": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "combined": {
+        "raw": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example:80/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "80"
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example:80/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "80"
+        }
+      }
+    }
+  },
+  "normalization_masks_on_1_0_0": {
+    "literal_port": {
+      "port_leading_zeros": {
+        "raw": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        }
+      },
+      "host_octets": {
+        "raw": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example/doc.kml",
+          "host": "%C3%A9.example",
+          "port": null
+        }
+      },
+      "combined": {
+        "raw": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://%C3%A9.example:00080/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://%C3%A9.example:00080/doc.kml",
+          "host": "%C3%A9.example",
+          "port": "00080"
+        }
+      }
+    },
+    "literal_host_and_port": {
+      "host_octets": {
+        "raw": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "normalized": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        },
+        "reparsed": {
+          "uri": "http://%c3%a9.example/doc.kml",
+          "host": "%c3%a9.example",
+          "port": null
+        }
+      },
+      "port_leading_zeros": {
+        "raw": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://example.org:00080/doc.kml",
+          "host": "example.org",
+          "port": "00080"
+        }
+      },
+      "combined": {
+        "raw": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "normalized": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        },
+        "reparsed": {
+          "uri": "http://%c3%a9.example:00080/doc.kml",
+          "host": "%c3%a9.example",
+          "port": "00080"
+        }
+      },
+      "existing_libkml_test": {
+        "raw": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "a/relative/file.kml#id",
+          "host": null,
+          "port": null
+        }
+      }
+    },
+    "literal_path": {
+      "absolute_segment": {
+        "raw": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "/.//folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "relative_segment": {
+        "raw": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": ".//folder/doc.kml",
+          "host": null,
+          "port": null
+        }
+      },
+      "existing_libkml_test": {
+        "raw": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "normalized": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        },
+        "reparsed": {
+          "uri": "this/../a/relative/url.kmz/../file.kml#id",
+          "host": null,
+          "port": null
+        }
+      }
+    }
+  }
+}
