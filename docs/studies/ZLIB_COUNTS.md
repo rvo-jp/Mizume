@@ -6,7 +6,7 @@ zlib は v1.2.9 で `uncompress2` を追加した。既存の `uncompress` は�
 
 v1.2.8、v1.2.9、v1.3.2 の公開タグを別々にビルドした。5 個の平文を 3 段階の圧縮率で圧縮した。入力は単一の完全なストリーム、それに一般の末尾データまたは第二の完全なストリームを加えたもの。出力領域は平文と同じ長さ、余裕のある長さ、長さ 2 以上の平文では 1 バイト短い長さを検査した。戻り値・出力長・出力全体に加え、両端の番兵と入力が変わっていないことを確認した。
 
-各公開入口の 117 例のうち、90 例が展開し、27 例は出力容量不足を返した。旧来の結果と出力は三版で一致した。消費量を返す入口では、余分なデータがある合格例 60 件で、渡した総入力長と最初のストリームの消費量が異なった。旧 API の戻り値と展開データだけでは、この差を検査できない。 [宣言別の観測](../measurements/zlib-count-contract.json)
+各公開入口の 117 例のうち、90 例が展開し、27 例は出力容量不足を返した。旧来の結果と出力は三版で一致した。消費量を返す入口では、余分なデータがある合格例 60 件で、渡した総入力長と最初のストリームの消費量が異なった。旧 API の戻り値と展開データだけでは、この差を検査できない。 [宣言別の観測](../measurements/zlib/zlib-count-contract.json)
 
 ## C を直接呼ぶ Mizume 版
 
@@ -14,13 +14,13 @@ Mizume の公開入口 `decode_stream` は状態を返し、呼び出し側の�
 
 初回の発行試験では、ゼロ長の出力領域を表すヌルポインタを渡すと、v1.2.8 が状態エラーを返した。外部ライブラリが長さ 0 でもアドレスを求めることをインポート宣言に記録し、Kernel が長さを 0 に保ったまま呼び出し中のアドレスを渡すようにした。独立した利用側は、ゼロ長の 9 例を非ヌルとヌルの両方で試した。公開入口ごとの 126 件に、Mizume・Rust・C++ のすべてが合格した。
 
-詳細を追加する発行では、保存した旧入口の入力を参照し、117 件ずつの詳細レコードと新しい C 入口の条件を作った。248 編集を含む MCP 要求は 58,461 バイトだった。続く依存更新ではインポートの差し替え一件で、基準版から 351 件の旧例を照合した。消費量の代わりに書き込んだ長さを返す編集は、保持した委譲契約で拒否した。Rust・C++ の対照も、同じ誤りを独立利用側の 126 件で検出し、旧入口はすべて通過した。編集と通信の件数はこの発行手順の記録で、初期構築費用やモデルのトークンは含まない。 [三方式の実行記録](../measurements/zlib-count-workflow.json)
+詳細を追加する発行では、保存した旧入口の入力を参照し、117 件ずつの詳細レコードと新しい C 入口の条件を作った。248 編集を含む MCP 要求は 58,461 バイトだった。続く依存更新ではインポートの差し替え一件で、基準版から 351 件の旧例を照合した。消費量の代わりに書き込んだ長さを返す編集は、保持した委譲契約で拒否した。Rust・C++ の対照も、同じ誤りを独立利用側の 126 件で検出し、旧入口はすべて通過した。編集と通信の件数はこの発行手順の記録で、初期構築費用やモデルのトークンは含まない。 [三方式の実行記録](../measurements/zlib/zlib-count-workflow.json)
 
-詳細レコードの保持例から、委譲先のフィールドを新しい C 入口へ引き継ぐ処理を Kernel に移した。詳細追加時に送る編集は 248 件から 132 件、要求は 58,461 バイトから 33,323 バイトになった。旧版と突き合わせる条件は 117 件、発行の検証は 351 件で一致し、独立した利用側も両入口の各 126 件を通過した。詳細レコードを検証するための 117 件の期待値は、上流ライブラリを別に呼び出した結果から設定した。 [引き継ぎの再実測](../measurements/zlib-field-inheritance.json)
+詳細レコードの保持例から、委譲先のフィールドを新しい C 入口へ引き継ぐ処理を Kernel に移した。詳細追加時に送る編集は 248 件から 132 件、要求は 58,461 バイトから 33,323 バイトになった。旧版と突き合わせる条件は 117 件、発行の検証は 351 件で一致し、独立した利用側も両入口の各 126 件を通過した。詳細レコードを検証するための 117 件の期待値は、上流ライブラリを別に呼び出した結果から設定した。 [引き継ぎの再実測](../measurements/zlib/zlib-field-inheritance.json)
 
 ## 一回の C 呼び出しで二つの長さを公開する
 
-v1.3.2 への更新後、`decode_counts` を追加した。既存の詳細レコードから状態を戻り値に、入力消費量と出力長を別々の `size_t *` に対応付ける。Kernel が C 入口を生成し、詳細レコードの 117 件の保持例を新しい入口へ引き継いだ。例ごとに登録する手順と比べ、発行の編集は 118 件から 2 件、MCP 要求は 32,027 バイトから 738 バイトになった。同じ 468 件を発行時に検証し、Mizume・Rust・C++ 版は独立した利用側の各入口 126 件に合格した。 [公開時の測定](../measurements/zlib-counted-publication.json)
+v1.3.2 への更新後、`decode_counts` を追加した。既存の詳細レコードから状態を戻り値に、入力消費量と出力長を別々の `size_t *` に対応付ける。Kernel が C 入口を生成し、詳細レコードの 117 件の保持例を新しい入口へ引き継いだ。例ごとに登録する手順と比べ、発行の編集は 118 件から 2 件、MCP 要求は 32,027 バイトから 738 バイトになった。同じ 468 件を発行時に検証し、Mizume・Rust・C++ 版は独立した利用側の各入口 126 件に合格した。 [公開時の測定](../measurements/zlib/zlib-counted-publication.json)
 
 二つの長さを書き戻す位置を交換すると、C のプロトタイプも現在のレコードのフィールド型も変わらない。Mizume は旧例を旧版の C の位置に基づいて照合し、確定版と成果物を更新せずに発行を拒否した。同じ誤りを含む Rust・C++ 版も、共通の利用側試験では新しい入口の全 126 件で失敗した。両対照では以前の入口に影響がなかった。今回、試験条件を準備した後の二つの Mizume 手順の通信量を比較した。方式を移行する費用やエージェントの総開発工数は測っていない。
 
@@ -34,7 +34,7 @@ Rust・C++ の対照は既存の C 入口に転送する関数を一つ追加し
 
 v1.2.9 への移行で、C17 の別アダプターが `uncompress2` から状態・出力長・入力消費量を取得するようにした。この参照を呼ぶ SPG とハッシュ固定したアーカイブを、移行の編集とは別に承認した。Kernel に旧入口と参照コミット、三つの戻り値フィールドの対応を渡すと、旧例の入力で参照を実行する。旧状態と出力バイトを照合し、合った例の詳細値を新しい保持条件にした。新しい実装のほか、登録した117件の値と出力条件を Python から上流 API を直接呼んだ観測とも照合した。二つのアダプターは同じ上流版を使うため、照合で直接検査するのは Mizume 側の対応と検証処理。 [操作](../PROTOCOL.md#承認した参照実装から保持例を引き継ぐ)
 
-二つの手順を同一処理系で各 3 回、組ごとに順序を入れ替えて実行した。どちらも C ヘッダーからインポートを生成し、詳細の保持条件を C 入口へ自動で引き継いだ。個別の `derive_example` を参照の指定一件にまとめると、編集は 132 件から 16 件、MCP 要求は 33,368 バイトから 2,524 バイトになった。旧版の 117 例、発行時の 351 例、独立利用側の両入口各 126 例が同じ結果だった。Rust・C++ の利用側試験も合格し、後の v1.3.2 発行と長さの位置違いを検出する試験の結果も一致した。 [実行順と測定結果](../measurements/zlib-approved-reference.json)
+二つの手順を同一処理系で各 3 回、組ごとに順序を入れ替えて実行した。どちらも C ヘッダーからインポートを生成し、詳細の保持条件を C 入口へ自動で引き継いだ。個別の `derive_example` を参照の指定一件にまとめると、編集は 132 件から 16 件、MCP 要求は 33,368 バイトから 2,524 バイトになった。旧版の 117 例、発行時の 351 例、独立利用側の両入口各 126 例が同じ結果だった。Rust・C++ の利用側試験も合格し、後の v1.3.2 発行と長さの位置違いを検出する試験の結果も一致した。 [実行順と測定結果](../measurements/zlib/zlib-approved-reference.json)
 
 発行要求を送ってからの処理時間は中央値 2.96 秒から 3.39 秒になった。事前に用意したアダプターをコンパイルし、参照 SPG をローカルに保存して承認する処理は中央値 0.13 秒。アダプターを設計する時間、承認者が対応を決める時間、モデルの入出力は測っていない。この結果で確認できたのは、参照が用意された後に期待値の算出と登録を Kernel へ移せること。
 
@@ -94,13 +94,13 @@ Rust・C++ では、最適化した LLVM IR から公開入口の C の戻りコ
 
 ### 旧バイナリが返す値を保持例にする
 
-上流の `uncompress2` をそのまま公開する zlib v1.2.9 の共有ライブラリを使った。ヘッダーに対応する C 契約を宣言し、既存の試験で使った入力117件を渡した。Kernel は戻り値・書き込んだ長さ・消費した長さ・出力バッファ全体を二度ずつ観測した。独立した C 利用側、元の平文、出力領域の番兵を使う既存の採点と全件一致した。同じ実行例を個別に登録した場合と、結果を取り込んだ場合の SPG もバイト単位で一致した。上流の v1.2.9 と v1.3.2 をそれぞれ直接検査すると、どちらも117件に合格した。 [上流の公開宣言](https://github.com/madler/zlib/blob/v1.2.9/zlib.h)・[計測結果](../measurements/zlib-observation-adoption.json)
+上流の `uncompress2` をそのまま公開する zlib v1.2.9 の共有ライブラリを使った。ヘッダーに対応する C 契約を宣言し、既存の試験で使った入力117件を渡した。Kernel は戻り値・書き込んだ長さ・消費した長さ・出力バッファ全体を二度ずつ観測した。独立した C 利用側、元の平文、出力領域の番兵を使う既存の採点と全件一致した。同じ実行例を個別に登録した場合と、結果を取り込んだ場合の SPG もバイト単位で一致した。上流の v1.2.9 と v1.3.2 をそれぞれ直接検査すると、どちらも117件に合格した。 [上流の公開宣言](https://github.com/madler/zlib/blob/v1.2.9/zlib.h)・[計測結果](../measurements/zlib/zlib-observation-adoption.json)
 
-個別登録の117編集を一回の `retain_c_observations` に置き換えると、MCP の登録要求は505,552バイトから412バイトになった。別途、298,021バイトの入力ファイルと496,641バイトの観測ファイルがある。macOS arm64 で二回ずつ隔離実行し候補を作る処理は約1.10秒。独立採点側の一回ずつのプロセス内照会は1ミリ秒未満だった。前者にはヘッダー照合・試験実行ファイルの生成と出力の直列化が含まれる。これらはデータ運搬と処理系の作業量の比較。エージェントの入力トークン、独立採点や操作に慣れる費用、強いソース方式との継続保守費は別に測る。Rust・C++ 側にも同じ入力ファイルと既存の採点・スナップショット作成を許す。 [既存方式のスナップショット例](https://insta.rs/docs/quickstart/)・[再現スクリプト](../../benchmarks/compatibility/zlib_observation_adoption.py)
+個別登録の117編集を一回の `retain_c_observations` に置き換えると、MCP の登録要求は505,552バイトから412バイトになった。別途、298,021バイトの入力ファイルと496,641バイトの観測ファイルがある。macOS arm64 で二回ずつ隔離実行し候補を作る処理は約1.10秒。独立採点側の一回ずつのプロセス内照会は1ミリ秒未満だった。前者にはヘッダー照合・試験実行ファイルの生成と出力の直列化が含まれる。これらはデータ運搬と処理系の作業量の比較。エージェントの入力トークン、独立採点や操作に慣れる費用、強いソース方式との継続保守費は別に測る。Rust・C++ 側にも同じ入力ファイルと既存の採点・スナップショット作成を許す。 [既存方式のスナップショット例](https://insta.rs/docs/quickstart/)・[再現スクリプト](../../benchmarks/compatibility/zlib/zlib_observation_adoption.py)
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.zlib_observation_adoption ZLIB_REPOSITORY
+python3 -m benchmarks.compatibility.zlib.zlib_observation_adoption ZLIB_REPOSITORY
 ```
 
 ## 再現
@@ -108,15 +108,15 @@ python3 -m benchmarks.compatibility.zlib_observation_adoption ZLIB_REPOSITORY
 macOS arm64、Apple Clang、Python 3 と、上記のタグを取得したローカルの zlib リポジトリを使う。古い Mac 環境向けの `fdopen` マクロを選ばないよう、現行 SDK の宣言に合わせるコンパイルオプションを渡す。
 
 ```sh
-python3 -m benchmarks.compatibility.zlib_count_contract /path/to/zlib
+python3 -m benchmarks.compatibility.zlib.zlib_count_contract /path/to/zlib
 ```
 
 Mizume の発行と Rust・C++ の対照には `cargo build --release --locked` のあと次を実行する。
 
 ```sh
-python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib
-python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance
-python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit
+python3 -m benchmarks.compatibility.zlib.zlib_count_workflow /path/to/zlib
+python3 -m benchmarks.compatibility.zlib.zlib_count_workflow /path/to/zlib --automatic-inheritance
+python3 -m benchmarks.compatibility.zlib.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline cpp
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust --from-header

@@ -11,7 +11,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import tomllib
 
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 
 
 FIXTURE = Path(__file__).resolve().with_name("sqlx_stream")

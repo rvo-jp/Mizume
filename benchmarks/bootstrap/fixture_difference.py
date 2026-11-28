@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import library_name
-from benchmarks.qoi.qoi_parameter_migration import command
+from benchmarks.compatibility.qoi.qoi_parameter_migration import command
 
 
 CANONICAL = ROOT / "src/native/returns/fixture_difference.spg.json"

@@ -16,8 +16,8 @@ from benchmarks.compatibility.sqlite.sqlite_pdo_recovery import (
     ANCHORS, FIXTURES, ISOLATED, SEQUENCES, UNSEEDED_PAIRS, expected, write_sequences,
 )
 from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
-from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.compatibility.zlib_count_workflow import checkpoint
+from benchmarks.compatibility.zlib.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, exported_symbols, library_name
 

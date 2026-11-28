@@ -82,11 +82,11 @@ XXH32 の `XXH32_unseeded` 宣言を、同じ C 署名を持つ `XXH32_record` �
 
 XXH32 のシード 0 を固定した新しい公開入口を追加した。Kernel が旧関数の保存例から該当する入力を選び、重複する空入力をまとめて 118 件を新しい C 公開宣言に結び付けた。旧関数の保存例 492 件と新しい C の例 118 件に合格し、独立した C 利用側でも 120 件を確認できた。
 
-同じ Mizume API で、旧入力を ID で参照する `derive_example` をまとめて送る対照も試した。候補の公開動作と検査対象は一致した。対照は 2 照会・119 編集で、引数 JSON は合計 20,492 バイト。自動引き継ぎは 1 照会・1 編集で 248 バイトだった。比較には対照が元の条件 ID を特定する作業を含めていない。これは Mizume 内の操作比較で、従来言語のデータ駆動テストでも、入力と期待値を追加 API に流用できる。 [引き継いだ条件と要求サイズ](../measurements/xxhash-inherited-c-examples.jsonl)
+同じ Mizume API で、旧入力を ID で参照する `derive_example` をまとめて送る対照も試した。候補の公開動作と検査対象は一致した。対照は 2 照会・119 編集で、引数 JSON は合計 20,492 バイト。自動引き継ぎは 1 照会・1 編集で 248 バイトだった。比較には対照が元の条件 ID を特定する作業を含めていない。これは Mizume 内の操作比較で、従来言語のデータ駆動テストでも、入力と期待値を追加 API に流用できる。 [引き継いだ条件と要求サイズ](../measurements/xxhash/xxhash-inherited-c-examples.jsonl)
 
-自動引き継ぎを別の作業先で `receipt:"summary"` とともに実行した。610 件の合格と構造変更の件数を返し、MCP の成功応答は 3,785 バイトから 876 バイトになった。発行結果、旧契約の判定、SPG と動的ライブラリの内容は一致した。測定対象はこの操作の応答本文。 [確認した件数と応答サイズ](../measurements/xxhash-inherited-c-examples.jsonl)・[発行の応答](../AGENT_INTEGRATION.md#検証した成果物を発行する)
+自動引き継ぎを別の作業先で `receipt:"summary"` とともに実行した。610 件の合格と構造変更の件数を返し、MCP の成功応答は 3,785 バイトから 876 バイトになった。発行結果、旧契約の判定、SPG と動的ライブラリの内容は一致した。測定対象はこの操作の応答本文。 [確認した件数と応答サイズ](../measurements/xxhash/xxhash-inherited-c-examples.jsonl)・[発行の応答](../AGENT_INTEGRATION.md#検証した成果物を発行する)
 
-別の入口では、固定値 0 と引数の転送を C 公開宣言の委譲契約として保存した。この入口の実行例は 0 件。C の名前と型を保ち、同じ委譲をする別の関数に結び付ける編集は受理した。固定値の違う関数へ結び付ける編集は、実行を指定しない確定でも拒否した。 [実行例とは独立した委譲契約の測定](../measurements/xxhash-inherited-c-examples.jsonl)
+別の入口では、固定値 0 と引数の転送を C 公開宣言の委譲契約として保存した。この入口の実行例は 0 件。C の名前と型を保ち、同じ委譲をする別の関数に結び付ける編集は受理した。固定値の違う関数へ結び付ける編集は、実行を指定しない確定でも拒否した。 [実行例とは独立した委譲契約の測定](../measurements/xxhash/xxhash-inherited-c-examples.jsonl)
 
 ## 定義が同じ旧例を選んで実行する
 
@@ -109,7 +109,7 @@ XXH32 のフラグ付き入口を構築し、`true` の委譲先のシードだ�
 再現には、分岐の選択を導入する前のコミット `8a0d105` と現在版を、同じ Rust・Clang と macOS arm64 環境でビルドする。処理系と基準コミットを固定して、次を実行する。スクリプトは全例と各方式の再検証を要求 ID・結果単位で照合し、旧例のページから回帰の集合も確認する。
 
 ```sh
-python3 -m benchmarks.xxhash.xxhash_call_synthesis --compare-dispatch-review /path/to/8a0d105/mizume
+python3 -m benchmarks.compatibility.xxhash.xxhash_call_synthesis --compare-dispatch-review /path/to/8a0d105/mizume
 ```
 
 ### 同じ動的ライブラリを読む公開入口
@@ -246,4 +246,4 @@ python3 -m benchmarks.review.review_scaling --rules
 python3 -m benchmarks.review.review_lsp --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 ```
 
-分岐を考慮する前後を比較するには、`python3 -m benchmarks.xxhash.xxhash_call_synthesis --compare-dispatch-review /path/to/previous/mizume` で `8a0d105` の実行ファイルを指定する。
+分岐を考慮する前後を比較するには、`python3 -m benchmarks.compatibility.xxhash.xxhash_call_synthesis --compare-dispatch-review /path/to/previous/mizume` で `8a0d105` の実行ファイルを指定する。

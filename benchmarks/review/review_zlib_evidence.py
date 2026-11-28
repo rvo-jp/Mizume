@@ -10,9 +10,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.compatibility import zlib_count_contract as oracle
-from benchmarks.compatibility import zlib_count_workflow as zlib
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib import zlib_count_contract as oracle
+from benchmarks.compatibility.zlib import zlib_count_workflow as zlib
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 from benchmarks.support import GraphEdits, ROOT, call as raw_call, git
 from benchmarks.native.native_format import library_name
 

@@ -12,9 +12,9 @@ from time import monotonic
 from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.migration.migration_replay import restore
-from benchmarks.xxhash.xxhash_contracts import example_edits, fixture_bytes, reference_data
-from benchmarks.xxhash.xxhash_history import inject_graph_fault
-from benchmarks.xxhash.xxhash_migration import wrap
+from benchmarks.compatibility.xxhash.xxhash_contracts import example_edits, fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.xxhash_history import inject_graph_fault
+from benchmarks.compatibility.xxhash.xxhash_migration import wrap
 
 MEASUREMENTS = ROOT / "docs/measurements"
 ARCHIVE = MEASUREMENTS / "history-recovery-agents.sources"

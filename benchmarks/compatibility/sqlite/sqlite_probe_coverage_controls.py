@@ -4,7 +4,7 @@ import re
 import subprocess
 
 from benchmarks.compatibility.sqlite.sqlite_finalize import BASE
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 from benchmarks.native.native_format import exported_symbols
 from benchmarks.review.zlib_source_export_results import ALIAS, DEFINITION, SYMBOL, build
 

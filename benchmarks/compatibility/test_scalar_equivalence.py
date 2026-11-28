@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.compatibility.crc32c_table_proof import low_byte
+from benchmarks.compatibility.crc32c.crc32c_table_proof import low_byte
 from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.recovery.history_recovery_trials import git
 

@@ -1,6 +1,6 @@
 # 型から自動で決められる変更の範囲
 
-公開ライブラリ fmt の二つの変更で、型制約・旧利用側の挙動・要求から、それぞれ何が決まるかを調べた。ここで用いた変換器は、過去版の C++ ヘッダーを対象とする研究用の実装である。対象の構文と利用例を与え、候補を実際にコンパイルして出力を比べる。 [型と利用側ごとの結果](../measurements/fmt-type-dispatch.json)・[後続版での観測](../measurements/fmt-parse-history.json)
+公開ライブラリ fmt の二つの変更で、型制約・旧利用側の挙動・要求から、それぞれ何が決まるかを調べた。ここで用いた変換器は、過去版の C++ ヘッダーを対象とする研究用の実装である。対象の構文と利用例を与え、候補を実際にコンパイルして出力を比べる。 [型と利用側ごとの結果](../measurements/fmt/fmt-type-dispatch.json)・[後続版での観測](../measurements/fmt/fmt-parse-history.json)
 
 ## 空の書式でも子の初期化が必要になる
 
@@ -8,7 +8,7 @@ fmt #3158 では、文字列を分割した範囲を表示すると、要素の�
 
 違いを観測するため、空の書式を受け取ると表示を `!` から `D` に変える利用者定義の要素を用意した。旧製品で要素を単独で表示し、整数を目印にして求めたコンテナの表示枠に埋め込むと、既定表示、括弧省略、明示指定、入れ子の 4 ケースの期待値が得られる。この条件を満たす 2 候補のうち、追加する文が少ない候補は上流修正後のヘッダーとバイト単位で一致した。この合成規則には適用条件がある。文字 `x` は単体とコンテナ内で引用規則が異なり、同じ方法では誤った期待値ができた。
 
-修正後のヘッダーを変更した後続コミットを順に調べると、元の報告例は通り続けた一方、最適化から始まる連続 7 版で子のパーサー呼び出しが失われた。最初の回帰版で 3 候補を作り、保存した 4 ケースの出力と照合すると、読み取り位置を更新してから子を呼ぶ 1 候補に絞れた。更新後に `ranges-test` は 27/27 合格した。後のタプルの修正では子 2 個の呼び出しを観測できたが、別のマップ修正では同じ利用例の出力は変わらなかった。 [最初の回帰版](https://github.com/fmtlib/fmt/commit/fae6f7e0816e37f83a28a1c2d913b764f2352796)・[各版の値と呼び出し回数](../measurements/fmt-parse-history.json)
+修正後のヘッダーを変更した後続コミットを順に調べると、元の報告例は通り続けた一方、最適化から始まる連続 7 版で子のパーサー呼び出しが失われた。最初の回帰版で 3 候補を作り、保存した 4 ケースの出力と照合すると、読み取り位置を更新してから子を呼ぶ 1 候補に絞れた。更新後に `ranges-test` は 27/27 合格した。後のタプルの修正では子 2 個の呼び出しを観測できたが、別のマップ修正では同じ利用例の出力は変わらなかった。 [最初の回帰版](https://github.com/fmtlib/fmt/commit/fae6f7e0816e37f83a28a1c2d913b764f2352796)・[各版の値と呼び出し回数](../measurements/fmt/fmt-parse-history.json)
 
 ## 既存の呼び分けを保存する
 
@@ -41,7 +41,7 @@ Apple Clang 21、同梱 libc++、CMake 3.28.3、rustc 1.96.1 を使用した。`
 
 ```sh
 python3 benchmarks/provenance/fmt_type_dispatch.py "$work_dir" > "$work_dir/dispatch.json"
-cmp "$work_dir/dispatch.json" docs/measurements/fmt-type-dispatch.json
+cmp "$work_dir/dispatch.json" docs/measurements/fmt/fmt-type-dispatch.json
 python3 benchmarks/provenance/fmt_parse_history.py "$work_dir/fmt-history.git" > "$work_dir/parse.json"
-cmp "$work_dir/parse.json" docs/measurements/fmt-parse-history.json
+cmp "$work_dir/parse.json" docs/measurements/fmt/fmt-parse-history.json
 ```

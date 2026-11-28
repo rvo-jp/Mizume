@@ -10,7 +10,7 @@ import shutil
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, library_name
 

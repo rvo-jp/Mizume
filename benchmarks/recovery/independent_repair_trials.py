@@ -12,12 +12,12 @@ from time import monotonic
 from benchmarks.support import ROOT, call
 from benchmarks.recovery.history_patch_controls import ARMS, candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
 from benchmarks.migration.migration_replay import digest, restore, write_sources
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
-from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
-from benchmarks.xxhash.xxhash_examples import check, oracle_examples
-from benchmarks.xxhash.xxhash_trials import files
+from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.xxhash_examples import check, oracle_examples
+from benchmarks.compatibility.xxhash.xxhash_trials import files
 
 WRAPPERS = {"XXH32_unseeded":0,"XXH32_record":1}
 NOTE = "Preserve the new release note."

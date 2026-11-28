@@ -7,7 +7,7 @@ import shutil
 import tempfile
 
 from benchmarks.support import GraphEdits, ROOT, call, submit
-from benchmarks.xxhash.xxhash_migration import sha
+from benchmarks.compatibility.xxhash.xxhash_migration import sha
 
 
 CASES = {

@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-from benchmarks.compatibility import crc32c_adoption as crc
-from benchmarks.compatibility import crc32c_mizume as mz
+from benchmarks.compatibility.crc32c import crc32c_adoption as crc
+from benchmarks.compatibility.crc32c import crc32c_mizume as mz
 from benchmarks.support import GraphEdits, ROOT, git
 
 

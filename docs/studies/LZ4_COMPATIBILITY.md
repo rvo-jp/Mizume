@@ -44,15 +44,15 @@ Rust・C++ の対照でも、同じケースのマニフェストを Git に保�
 
 ### 固定値の正当な改訂を発行する
 
-同じ LZ4 v1.10.0 で、追加したラッパーの製品方針を 64 バイトから 32 バイトへ変える試験を行った。旧版の 64 バイトの例を保持する通常の発行では 12 件の回帰を検出した。新しい計画の C 利用例 12 件と委譲契約 1 件を指定すると、Kernel は指定した改訂を確認して発行した。旧来の二つの C シンボルと署名を保持し、独立した利用側で旧可変長 API 48 件、新しい固定長 API 12 件に合格した。対象外の旧例を保護する動作は別の試験で確認した。 [発行結果の記録](../measurements/lz4-c-workflow.json)・[指定外の旧例を守る試験](../../benchmarks/migration/test_release_plan.py)
+同じ LZ4 v1.10.0 で、追加したラッパーの製品方針を 64 バイトから 32 バイトへ変える試験を行った。旧版の 64 バイトの例を保持する通常の発行では 12 件の回帰を検出した。新しい計画の C 利用例 12 件と委譲契約 1 件を指定すると、Kernel は指定した改訂を確認して発行した。旧来の二つの C シンボルと署名を保持し、独立した利用側で旧可変長 API 48 件、新しい固定長 API 12 件に合格した。対象外の旧例を保護する動作は別の試験で確認した。 [発行結果の記録](../measurements/lz4/lz4-c-workflow.json)・[指定外の旧例を守る試験](../../benchmarks/migration/test_release_plan.py)
 
 ### 上流 C ライブラリを直接呼ぶ
 
 Mizume から上流の `LZ4_decompress_safe_partial` を直接呼ぶ版を作った。ポインタと長さの並び、符号付き 32 ビットの長さ、範囲外の戻り値を C インポートに指定した。製品が求める出力容量と要求長の関係、ゼロ出力の扱いは SPG に記録した。生成した宣言をいずれも上流のヘッダーと C17・C++17 で照合し、Mizume 版は LZ4 のアーカイブだけをリンクした。 [引数順と長さの検査](../PROTOCOL.md#c-の引数の順序と長さの幅を指定する)
 
-アダプターを経由する既存版と、Mizume が接続を生成する版を同じ処理系で実行し、発行の 60 件、追加条件を確認する 61 件、固定長の正当な改訂と独立利用側の結果が一致した。別の C ライブラリで確かめたところ、入力長・出力容量がそれぞれ `INT32_MAX` なら宣言どおりに渡り、どちらかが 1 大きい条件では C を呼ばずに指定した値を返した。同じ呼び出しに `size_t *` の出力長がある場合も、範囲超過時は元の長さとバイト列を保持した。 [発行結果](../measurements/lz4-direct-import.json)・[境界の検査](../../benchmarks/native/test_native_archive.py)
+アダプターを経由する既存版と、Mizume が接続を生成する版を同じ処理系で実行し、発行の 60 件、追加条件を確認する 61 件、固定長の正当な改訂と独立利用側の結果が一致した。別の C ライブラリで確かめたところ、入力長・出力容量がそれぞれ `INT32_MAX` なら宣言どおりに渡り、どちらかが 1 大きい条件では C を呼ばずに指定した値を返した。同じ呼び出しに `size_t *` の出力長がある場合も、範囲超過時は元の長さとバイト列を保持した。 [発行結果](../measurements/lz4/lz4-direct-import.json)・[境界の検査](../../benchmarks/native/test_native_archive.py)
 
-同じ発行を対象指定で行うと、手動で列挙した13条件を Kernel が承認計画から選んだ。選択方法の引数だけを比べると77バイトから31バイトになり、確定済み SPG と外部利用側の60件の観測は一致した。別の発行テストでは70条件を対象指定で改訂し、同じ計画に含まれた別関数の改訂を選ばず、別関数の動作が変わる候補を拒否できた。ここで省けたのは発行時の選択に必要な件数分の ID。承認計画の作成と三方式のエージェント費用は測っていない。 [対象指定の実行記録](../measurements/lz4-scoped-revision.json)・[70条件の回帰テスト](../../benchmarks/migration/test_release_plan.py)
+同じ発行を対象指定で行うと、手動で列挙した13条件を Kernel が承認計画から選んだ。選択方法の引数だけを比べると77バイトから31バイトになり、確定済み SPG と外部利用側の60件の観測は一致した。別の発行テストでは70条件を対象指定で改訂し、同じ計画に含まれた別関数の改訂を選ばず、別関数の動作が変わる候補を拒否できた。ここで省けたのは発行時の選択に必要な件数分の ID。承認計画の作成と三方式のエージェント費用は測っていない。 [対象指定の実行記録](../measurements/lz4/lz4-scoped-revision.json)・[70条件の回帰テスト](../../benchmarks/migration/test_release_plan.py)
 
 ### 同じ承認条件で三方式の発行判定を校正する
 
@@ -68,13 +68,13 @@ LZ4 1.10.0 の既存の公開可変長入口と固定長入口を使う。三方
 
 二つの計画条件違反では、Mizume は確定版を保ち、発行先を作らなかった。計画を指定しない試験用の発行では両方を受理し、独立の48バイト検査にも合格した。Rust・C++ の校正では、マニフェストの検査と、観測を揃えるために別途ビルドした候補の照合を別に行った。表の判定段階は適用した規則を示す。工程の所要時間や実行順の比較には使わない。
 
-この校正で扱う漏れは、発行前に承認された条件の欠落。元の依頼から検査条件を作る仕事、承認版を選び忘れるケース、未提出を含むエージェントの成績は今後の評価対象となる。同じ承認済みの情報を使った三方式に判定差はなかった。 [三方式の校正記録](../measurements/lz4-release-gates.json)
+この校正で扱う漏れは、発行前に承認された条件の欠落。元の依頼から検査条件を作る仕事、承認版を選び忘れるケース、未提出を含むエージェントの成績は今後の評価対象となる。同じ承認済みの情報を使った三方式に判定差はなかった。 [三方式の校正記録](../measurements/lz4/lz4-release-gates.json)
 
 ### 提出された版を変更せずに発行する
 
 同じ48バイトの条件を、候補が確定した後に発行担当から指定した。Mizume の発行担当は、固定した旧版と計画の Git ID、候補のリビジョン、`edits:[]` を渡す。新しい条件を保持する版を受理し、削除や32バイトへの置き換えを含む確定済み候補は、計画の照合段階で拒否した。発行した候補も拒否した二候補も SPG はバイト単位で変わらなかった。修正の適用と同時に発行する経路も同じ二候補を拒否した。
 
-承認済みの計画を渡さない設定では、三方式とも削除と弱体化を含む提出が発行条件を通った。三方式とも独立した48バイトの出力は一致していたため、既存機能試験だけでこの二つの条件漏れは見つからない。Rust・C++ も発行担当が計画を固定した場合は同じ候補を拒否した。試験は発行担当が使う情報の有無を比べ、発行担当が信頼できることを前提とした。エージェントの選択漏れや未提出の発生率は未計測。 [計画の有無と提出後の判定](../measurements/lz4-committed-release.json)
+承認済みの計画を渡さない設定では、三方式とも削除と弱体化を含む提出が発行条件を通った。三方式とも独立した48バイトの出力は一致していたため、既存機能試験だけでこの二つの条件漏れは見つからない。Rust・C++ も発行担当が計画を固定した場合は同じ候補を拒否した。試験は発行担当が使う情報の有無を比べ、発行担当が信頼できることを前提とした。エージェントの選択漏れや未提出の発生率は未計測。 [計画の有無と提出後の判定](../measurements/lz4/lz4-committed-release.json)
 
 ## 既存の公開シンボルを直接引き継ぐ
 
@@ -82,7 +82,7 @@ LZ4 1.10.0 の既存の公開可変長入口と固定長入口を使う。三方
 
 - 実装を Hole にしたまま、v1.9.4 と v1.10.0 それぞれの上流ソースから作った共有ライブラリを直接検査した。旧ヘッダーに結び付けた37例で、展開した全バイトと戻り値が一致した。両ライブラリの公開入口に試験用アダプターを足す必要はなかった。
 - 旧版の実行記録を Git に固定し、旧版の共有ライブラリを外した。v1.10.0 に委譲する Mizume の実装を4編集で発行し、実際の C 入口で37例を再検査した。戻り値を一つ増やした候補は発行を拒否し、確定版は保持された。
-- 別の入力で、両上流ライブラリと Mizume・Rust・C++ の各委譲版すべてが正常な展開40件、出力容量不足36件を通した。実際に指定した出力容量の外側も照合した。三つの委譲版では、負の長さを受けた場合に指定値を返す3件も確認した。Rust・C++ の同じ戻り値の改変も、共通の監査で37件すべてを検出した。 [元のヘッダーと独立した観測](../measurements/lz4-public-abi.json)
+- 別の入力で、両上流ライブラリと Mizume・Rust・C++ の各委譲版すべてが正常な展開40件、出力容量不足36件を通した。実際に指定した出力容量の外側も照合した。三つの委譲版では、負の長さを受けた場合に指定値を返す3件も確認した。Rust・C++ の同じ戻り値の改変も、共通の監査で37件すべてを検出した。 [元のヘッダーと独立した観測](../measurements/lz4/lz4-public-abi.json)
 
 C ヘッダーの型が変わらなくても、同じ型の二つの長さの対応を入れ替えると利用側で意味が変わる。承認済みの対応から変更した候補は、型が同じでも公開境界の変更として識別する。負の長さへの戻り値は生成する実装について明示した方針であり、具体的な長さとバイト列を渡した旧版の観測には含めていない。本試験は既存 ABI と動作を引き継げることを示す。保持入力の選定や導入を含む総費用は測っていない。 [対応を変更した回帰テスト](../../benchmarks/native/test_native_library.py)
 
@@ -90,21 +90,21 @@ C ヘッダーの型が変わらなくても、同じ型の二つの長さの対
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.lz4_public_abi LZ4_1_9_4 LZ4_1_10_0
+python3 -m benchmarks.compatibility.lz4.lz4_public_abi LZ4_1_9_4 LZ4_1_10_0
 ```
 
 ## 旧バイナリへの照会で実装候補を選ぶ
 
 LZ4 v1.9.4 の `LZ4_decoderRingBufferSize` を対象にした。負の入力を拒否するか、公開ヘッダーの上限を含むかを独立に変え、両方の判断が未確定の候補を4つ用意した。従来の通常入力4件では全候補が同じ値を返した。旧ライブラリは上流の変更していないソースからビルドし、上流のヘッダーとバイナリの SHA-256 を使った。この試験の候補差は実験で設定したもので、実際の版間変更の頻度を示すものではない。 [公開ヘッダー](https://github.com/lz4/lz4/blob/v1.9.4/lib/lz4.h)・[上流の実装](https://github.com/lz4/lz4/blob/v1.9.4/lib/lz4.c#L2504-L2514)
 
-Kernel は上限の2,113,929,216と負数の−65,551を選び、旧バイナリでそれぞれ2,113,994,766と0を得た。各入力の観測を別プロセスで再確認し、候補を4件から2件、1件へ減らした。二つの観測付き条件を C 公開宣言に保持し、検証から発行まで272バイトの一回の要求で完了した。三回の中央値は6.003秒。生成した共有ライブラリは、境界値周辺と乱数を含む別の1,024入力で旧ライブラリに一致した。 [三回の結果](../measurements/lz4-ring-selection.json)・[選び方と条件の保持](../PROTOCOL.md#承認した旧バイナリで候補を絞り込む)
+Kernel は上限の2,113,929,216と負数の−65,551を選び、旧バイナリでそれぞれ2,113,994,766と0を得た。各入力の観測を別プロセスで再確認し、候補を4件から2件、1件へ減らした。二つの観測付き条件を C 公開宣言に保持し、検証から発行まで272バイトの一回の要求で完了した。三回の中央値は6.003秒。生成した共有ライブラリは、境界値周辺と乱数を含む別の1,024入力で旧ライブラリに一致した。 [三回の結果](../measurements/lz4/lz4-ring-selection.json)・[選び方と条件の保持](../PROTOCOL.md#承認した旧バイナリで候補を絞り込む)
 
 Rust と C++ の対照も、同じ候補と、条件を区別できる負数・上限の二つを用意すれば、同じ旧バイナリから同じ候補を選び1,024件に合格した。対照には二つの照会入力を実験側から渡した。Mizume はその入力を計算し、選んだ根拠を後続の検査条件にした。候補の準備、参照の承認、既存言語で自動プローブと発行を接続する費用、全入力での同値性は今回の採点範囲外。
 
-承認と異なるバイナリは読み込み前に拒否した。承認した別バイナリがどの候補とも異なる値を返した試験でも、観測を確定せず、元の版を保持した。候補を確定した後に負数の扱いを変える編集は、保持した観測で検出した。 [拒否と後続変更の試験](../../benchmarks/compatibility/test_lz4_ring_selection.py)
+承認と異なるバイナリは読み込み前に拒否した。承認した別バイナリがどの候補とも異なる値を返した試験でも、観測を確定せず、元の版を保持した。候補を確定した後に負数の扱いを変える編集は、保持した観測で検出した。 [拒否と後続変更の試験](../../benchmarks/compatibility/lz4/test_lz4_ring_selection.py)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.lz4_ring_selection /path/to/lz4-1.9.4
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.lz4.lz4_ring_selection /path/to/lz4-1.9.4
 ```
 
 ## 再現
@@ -112,26 +112,26 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.lz4_ring_selection /pa
 macOS arm64 の `clang`、`clang++`、Rust 2024、Apple の `llvm-profdata` と `llvm-cov` を使う。LZ4 のタグ `v1.9.1`、`v1.9.2`、`v1.9.3`、`v1.9.4`、`v1.10.0` の `lib/lz4.c` と `lib/lz4.h` を、それぞれ対応する版のディレクトリに置く。
 
 ```sh
-python3 -m benchmarks.compatibility.lz4_partial_contract LZ4_SOURCES
+python3 -m benchmarks.compatibility.lz4.lz4_partial_contract LZ4_SOURCES
 ```
 
-入力ソースのハッシュ、版ごとの件数、判定が変化する入力の条件、分岐観測を JSON に出力する。 [実行記録](../measurements/lz4-partial-contract.json)・[再現スクリプト](../../benchmarks/compatibility/lz4_partial_contract.py)
+入力ソースのハッシュ、版ごとの件数、判定が変化する入力の条件、分岐観測を JSON に出力する。 [実行記録](../measurements/lz4/lz4-partial-contract.json)・[再現スクリプト](../../benchmarks/compatibility/lz4/lz4_partial_contract.py)
 
 公開ラッパーの比較では macOS arm64 で `cargo build --release --locked` を実行し、LZ4 v1.10.0 の `include/` と `lib/` を含むインストール先を渡す。
 
 ```sh
-python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4
-python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --direct-import
+python3 -m benchmarks.compatibility.lz4.lz4_c_workflow /opt/homebrew/opt/lz4
+python3 -m benchmarks.compatibility.lz4.lz4_c_workflow /opt/homebrew/opt/lz4 --direct-import
 ```
 
-使用したライブラリのハッシュと、三方式での検査結果を JSON に出力する。 [実行記録](../measurements/lz4-c-workflow.json)・[再現スクリプト](../../benchmarks/compatibility/lz4_c_workflow.py)
+使用したライブラリのハッシュと、三方式での検査結果を JSON に出力する。 [実行記録](../measurements/lz4/lz4-c-workflow.json)・[再現スクリプト](../../benchmarks/compatibility/lz4/lz4_c_workflow.py)
 
 ### 試験プロセスの終了を待つ時間
 
-同じ発行済み SPG と固定した外部ライブラリで、C 公開の 61 例の `verify` を単独実行した。5 ミリ秒ごとの確認を macOS のプロセス終了通知に切り替えると、交互に 5 回ずつ実行した中央値は 1.258 秒から 1.017 秒になった。全件の観測値・合否は一致した。これは Clang による試験バイナリ作成と各例の起動・実行を含む。現行の 2 秒の期限では、負荷による遅れとプログラム自体の長時間実行は引き続き区別が必要になる。 [実行記録](../measurements/lz4-native-wait.json)・[macOS の終了通知](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kevent.2.html)
+同じ発行済み SPG と固定した外部ライブラリで、C 公開の 61 例の `verify` を単独実行した。5 ミリ秒ごとの確認を macOS のプロセス終了通知に切り替えると、交互に 5 回ずつ実行した中央値は 1.258 秒から 1.017 秒になった。全件の観測値・合否は一致した。これは Clang による試験バイナリ作成と各例の起動・実行を含む。現行の 2 秒の期限では、負荷による遅れとプログラム自体の長時間実行は引き続き区別が必要になる。 [実行記録](../measurements/lz4/lz4-native-wait.json)・[macOS の終了通知](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kevent.2.html)
 
 現行の処理系同士を比較するときは、比較元の実行ファイルを指定する。保存した測定を再現するときは、変更前の `c16cb28` と終了通知を追加した版を同じ環境でビルドし、当時の環境変数を設定するスクリプトを Git 履歴から取得する。 [計測時のスクリプト](https://github.com/rvo-jp/Mizume/blob/1c686bb9081d3654f555b542eb987138ac8ea906/benchmarks/lz4_c_workflow.py)
 
 ```sh
-python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --compare-native-wait /path/to/baseline-binary
+python3 -m benchmarks.compatibility.lz4.lz4_c_workflow /opt/homebrew/opt/lz4 --compare-native-wait /path/to/baseline-binary
 ```

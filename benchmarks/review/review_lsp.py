@@ -15,7 +15,7 @@ from benchmarks.recovery.history_patch_controls import history
 from benchmarks.agents.lsp_query import query
 from benchmarks.migration.migration_replay import restore
 from benchmarks.review.review_xxhash import existing_unit
-from benchmarks.xxhash.xxhash_history_controls import CRATE, inject_control_fault
+from benchmarks.compatibility.xxhash.xxhash_history_controls import CRATE, inject_control_fault
 
 BOUNDARIES = {"XXH32", "XXH32_unseeded", "XXH32_record"}
 

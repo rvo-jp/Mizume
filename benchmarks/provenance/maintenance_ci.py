@@ -151,7 +151,7 @@ def main():
         # No Linux submission for this case. Native replay verified the failure
         # in the exact old string-elements client (independently archived).
         if project == "fmt":
-            replay = json.loads((MEASUREMENTS / "fmt-candidate-replay.json").read_text())
+            replay = json.loads((MEASUREMENTS / "fmt/fmt-candidate-replay.json").read_text())
             old = replay["3863"]["states"]["reconstructed_worktree"]["observations"]["c++20"]["old_string_elements"]
             if "compile_error" not in old:
                 raise ValueError("missing reconstructed old-client regression")

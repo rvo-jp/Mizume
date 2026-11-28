@@ -12,8 +12,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from benchmarks.support import GraphEdits, ROOT, call, git
-from benchmarks.qoi.qoi_module_proofs import checkpoint
-from benchmarks.qoi.qoi_record_proof import checked
+from benchmarks.compatibility.qoi.qoi_module_proofs import checkpoint
+from benchmarks.compatibility.qoi.qoi_record_proof import checked
 
 
 def controls(path, page_size):

@@ -7,8 +7,8 @@ import json
 import re
 import subprocess
 
-from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.compatibility.zlib_count_workflow import COUNTS, grade_counts
+from benchmarks.compatibility.zlib.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_workflow import COUNTS, grade_counts
 from benchmarks.native.native_format import library_name
 from benchmarks.recovery.history_patch_controls import candidates, initialize
 

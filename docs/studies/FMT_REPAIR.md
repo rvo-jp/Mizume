@@ -1,6 +1,6 @@
 # 要求内の期待出力からネイティブ修正候補を選ぶ
 
-fmt の開発用 11 課題で、要求から実行可能な比較を取り出し、旧版・その当時のテスト・Clang のカバレッジだけで変更箇所と修正を選べるかを調べた。目標は、エージェントによるソースの検索と編集案の列挙を一緒に削減できる条件を知ること。実験は通常の C++ 上で動作する。比較に使った上流修正は既知であり、独立評価ではない。 [使用した公開試行と基底版](MAINTENANCE_TRACES.md)・[全候補と測定値](../measurements/fmt-repair-examples.json)
+fmt の開発用 11 課題で、要求から実行可能な比較を取り出し、旧版・その当時のテスト・Clang のカバレッジだけで変更箇所と修正を選べるかを調べた。目標は、エージェントによるソースの検索と編集案の列挙を一緒に削減できる条件を知ること。実験は通常の C++ 上で動作する。比較に使った上流修正は既知であり、独立評価ではない。 [使用した公開試行と基底版](MAINTENANCE_TRACES.md)・[全候補と測定値](../measurements/fmt/fmt-repair-examples.json)
 
 ## 何が自動で決まったか
 
@@ -34,5 +34,5 @@ fmt の開発用 11 課題で、要求から実行可能な比較を取り出し
 
 ```sh
 python3 benchmarks/provenance/fmt_repair.py "$work_dir" > "$work_dir/fmt-repair.json"
-cmp "$work_dir/fmt-repair.json" docs/measurements/fmt-repair-examples.json
+cmp "$work_dir/fmt-repair.json" docs/measurements/fmt/fmt-repair-examples.json
 ```

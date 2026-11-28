@@ -10,10 +10,10 @@ import tempfile
 from benchmarks.migration.api_migration import COMPARISON_MODEL
 from benchmarks.support import ROOT, call
 from benchmarks.agents.compare import MCP_SERVER, agent_run, codex_metrics, provenance
-from benchmarks.xxhash.integrated_maintenance import audit, upstream_client
+from benchmarks.compatibility.xxhash.integrated_maintenance import audit, upstream_client
 from benchmarks.migration.migration_replay import archive, digest, restore
-from benchmarks.xxhash.xxhash_migration import UPSTREAM, sha
-from benchmarks.xxhash.xxhash_trials import files, observations, prove_mcp, safe_error
+from benchmarks.compatibility.xxhash.xxhash_migration import UPSTREAM, sha
+from benchmarks.compatibility.xxhash.xxhash_trials import files, observations, prove_mcp, safe_error
 
 
 FIXTURE = ROOT / "docs/measurements/integrated-maintenance-codex.jsonl"

@@ -10,8 +10,8 @@ from benchmarks.support import ROOT, call
 from benchmarks.migration.branch_merge_trials import PROJECT, commit
 from benchmarks.recovery.derived_example_repair import BATCH_SYMBOLS, apply, grade, json_bytes, prepare
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.xxhash.integrated_maintenance import build_library
-from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
 
 
 def run(binary, work, template, groups, covered, expected, oracle, native_count):

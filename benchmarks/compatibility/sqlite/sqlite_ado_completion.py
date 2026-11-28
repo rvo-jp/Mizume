@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.compatibility.sqlite import sqlite_finalize
 from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 
 
 SOURCES = Path(__file__).resolve().with_name("ado")

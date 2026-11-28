@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import zlib
 
-from benchmarks.compatibility.crc32c_table_proof import ok, signed
+from benchmarks.compatibility.crc32c.crc32c_table_proof import ok, signed
 from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.upstream_abi import output
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.compatibility import lz4_c_workflow as lz4
+from benchmarks.compatibility.lz4 import lz4_c_workflow as lz4
 from benchmarks.support import GraphEdits, ROOT, call as raw_call, git
 from benchmarks.native.native_format import library_name
 

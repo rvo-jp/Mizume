@@ -19,7 +19,7 @@ LZ4 は `char *`、入力長・出力容量の `int`、スカラーの順序を�
 
 ## インポートから利用側の関数を作る
 
-fmt 10.0.0 に接続する四つの C 宣言を同じヘッダーで照合し、それぞれに対応する Mizume の公開関数を作った。出力先と入力をバイトビューの論理引数として指定した。Kernel が仮引数・引数の読み取り・外部呼び出し・戻り値・モジュールの公開関係を構築した。手組み版と生成版の公開署名は一致し、両版ともバイト出力と戻り値の8件に合格した。二件を追加する編集で後の仮引数名の数を誤ると、試行前のスナップショットを保持した。 [計測データ](../measurements/fmt-import-wrappers.json)
+fmt 10.0.0 に接続する四つの C 宣言を同じヘッダーで照合し、それぞれに対応する Mizume の公開関数を作った。出力先と入力をバイトビューの論理引数として指定した。Kernel が仮引数・引数の読み取り・外部呼び出し・戻り値・モジュールの公開関係を構築した。手組み版と生成版の公開署名は一致し、両版ともバイト出力と戻り値の8件に合格した。二件を追加する編集で後の仮引数名の数を誤ると、試行前のスナップショットを保持した。 [計測データ](../measurements/fmt/fmt-import-wrappers.json)
 
 | ラッパーを構築する要求 | 手組み | 生成 |
 | --- | ---: | ---: |
@@ -28,16 +28,16 @@ fmt 10.0.0 に接続する四つの C 宣言を同じヘッダーで照合し、
 
 仮引数名と論理上の対応は両版で指定した。計測にはヘッダー・外部アーカイブ・試験例の準備費用や、Rust・C++ の利用側の工数を含めていない。
 
-zlib 1.2.9 の `uncompress2` でも、戻りコード・書き込んだ長さ・消費した長さを返すレコード付きの公開関数を生成した。実ライブラリの観測から作った117件で、レコードの値と出力バイトが一致した。 [生成した署名と検査件数](../measurements/zlib-import-wrapper.json)
+zlib 1.2.9 の `uncompress2` でも、戻りコード・書き込んだ長さ・消費した長さを返すレコード付きの公開関数を生成した。実ライブラリの観測から作った117件で、レコードの値と出力バイトが一致した。 [生成した署名と検査件数](../measurements/zlib/zlib-import-wrapper.json)
 
 ```sh
-python3 -m benchmarks.compatibility.fmt_api_selection /path/to/fmt-sources --import-wrappers
-python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --import-wrapper
+python3 -m benchmarks.compatibility.fmt.fmt_api_selection /path/to/fmt-sources --import-wrappers
+python3 -m benchmarks.compatibility.zlib.zlib_count_workflow /path/to/zlib --import-wrapper
 ```
 
 ## 複数の入口から旧版の観測をまとめて保持する
 
-fmt 10.0.0 の共有ライブラリから、同じ2入力で四つの公開入口を観測した。個別に観測・承認した場合と、一括で観測・承認した場合で、同じ8件の保持例を得た。各入口を独立した利用側から再実行し、戻り値と出力バイトを照合した。最後の入口に不正な戻り値の型を入れた一括版では、承認前のスナップショットをバイト単位で保持した。 [操作形式](../PROTOCOL.md#旧ライブラリから保持例を準備する)・[5組の対比較](../measurements/fmt-batch-capture.json)
+fmt 10.0.0 の共有ライブラリから、同じ2入力で四つの公開入口を観測した。個別に観測・承認した場合と、一括で観測・承認した場合で、同じ8件の保持例を得た。各入口を独立した利用側から再実行し、戻り値と出力バイトを照合した。最後の入口に不正な戻り値の型を入れた一括版では、承認前のスナップショットをバイト単位で保持した。 [操作形式](../PROTOCOL.md#旧ライブラリから保持例を準備する)・[5組の対比較](../measurements/fmt/fmt-batch-capture.json)
 
 | 旧版を観測して条件を保持する | 個別 | 一括 |
 | --- | ---: | ---: |
@@ -48,18 +48,18 @@ fmt 10.0.0 の共有ライブラリから、同じ2入力で四つの公開入�
 事前に共有ライブラリと入力ファイルを用意し、同じホストで実行順を交互にした5組の中央値。ヘッダー照合とネイティブ観測は計測に含む。共有ライブラリのビルド、登録後の独立採点、エージェントによる入力選定と承認は計測外。
 
 ```sh
-python3 -m benchmarks.compatibility.fmt_api_selection /path/to/fmt-sources --capture-wrappers
+python3 -m benchmarks.compatibility.fmt.fmt_api_selection /path/to/fmt-sources --capture-wrappers
 ```
 
 ### 保存された入力を外部ライブラリで再利用する
 
-fmt 10.0.0 の二つの保存例を参照して、四入口を観測した。明示入力と参照入力で得た候補ファイルは同じで、戻り値と出力バイトを独立に照合した。入力ファイルは448バイトから82バイト。承認後に旧2件と新8件を再実行して合格した。存在しない種類の参照と128組を超える要求は拒否した。 [fmt の実測](../measurements/fmt-reuse-capture.json)
+fmt 10.0.0 の二つの保存例を参照して、四入口を観測した。明示入力と参照入力で得た候補ファイルは同じで、戻り値と出力バイトを独立に照合した。入力ファイルは448バイトから82バイト。承認後に旧2件と新8件を再実行して合格した。存在しない種類の参照と128組を超える要求は拒否した。 [fmt の実測](../measurements/fmt/fmt-reuse-capture.json)
 
-XXH32 の1 MiBの入力とシードを実バイナリで再観測した。入力ファイルは3,743,865バイトから49バイト。戻り値549,617,062と候補ファイルは明示入力の場合と一致した。参照を使っても、同じ入力を二つにすると合計の1 MiBの上限で拒否した。計測したのは入力ファイルの大きさで、承認に使う候補ファイルの内容は通常どおり保存する。再計測ではネイティブ実行の期限を10秒に設定した。 [XXH32 の実測](../measurements/xxhash-native-observation-reference.json)
+XXH32 の1 MiBの入力とシードを実バイナリで再観測した。入力ファイルは3,743,865バイトから49バイト。戻り値549,617,062と候補ファイルは明示入力の場合と一致した。参照を使っても、同じ入力を二つにすると合計の1 MiBの上限で拒否した。計測したのは入力ファイルの大きさで、承認に使う候補ファイルの内容は通常どおり保存する。再計測ではネイティブ実行の期限を10秒に設定した。 [XXH32 の実測](../measurements/xxhash/xxhash-native-observation-reference.json)
 
 ```sh
-python3 -m benchmarks.compatibility.fmt_api_selection /path/to/fmt-sources --reuse-capture-inputs
-MIZUME_NATIVE_TIMEOUT_MS=10000 python3 -m benchmarks.xxhash.xxhash_call_synthesis --observe-native-reference
+python3 -m benchmarks.compatibility.fmt.fmt_api_selection /path/to/fmt-sources --reuse-capture-inputs
+MIZUME_NATIVE_TIMEOUT_MS=10000 python3 -m benchmarks.compatibility.xxhash.xxhash_call_synthesis --observe-native-reference
 ```
 
 ## CRC32C の公開宣言を生成する
@@ -71,11 +71,11 @@ Google CRC32C の公開 C 関数2件と下流レコード関数2件について�
 | 元の2件 | 285 B | 147 B |
 | 下流追加の2件 | 340 B | 161 B |
 
-同じ上流アーカイブを使い、両手順の最終 SPG がバイト単位で一致した。C・C++ の利用側と公開シンボルを照合し、既存 API の852観測と下流 API 追加後の568観測で結果が一致した。アーカイブ側に挿入した故障の発行拒否も一致した。計測は公開宣言を作る編集部分の JSON に限る。ヘッダーの準備、関数 ID の決定、SPG の実装、意味上の役割の確認はこの計測に含めない。 [同一アーカイブでの対比較](../measurements/crc32c-header-exports.json)・[利用側の採点](../benchmarks/CRC32C_BENCHMARK.md#mizume-での導入と改訂の事前検証)
+同じ上流アーカイブを使い、両手順の最終 SPG がバイト単位で一致した。C・C++ の利用側と公開シンボルを照合し、既存 API の852観測と下流 API 追加後の568観測で結果が一致した。アーカイブ側に挿入した故障の発行拒否も一致した。計測は公開宣言を作る編集部分の JSON に限る。ヘッダーの準備、関数 ID の決定、SPG の実装、意味上の役割の確認はこの計測に含めない。 [同一アーカイブでの対比較](../measurements/crc32c/crc32c-header-exports.json)・[利用側の採点](../benchmarks/CRC32C_BENCHMARK.md#mizume-での導入と改訂の事前検証)
 
 ## バイト処理の公開入口を組み立てる
 
-CRC32C の既存公開関数と下流ヘッダーを指定し、通信用と保存用の二つの実装、仮引数、公開宣言を生成した。各入口でヘッダーからペイロードへ更新状態を渡す構築を、38編集・2,670バイトの手組みと1編集・189バイトの生成で照合した。どちらも旧 API の保存例24件と、既存・下流の外部利用側1,420件に合格した。生成版では各入口の委譲先と入力順を保持し、同じ型のビューを二回使う改変を確定前に拒否した。 [使用方法](../PROTOCOL.md#c-ヘッダーからバイト処理の公開入口を作る)・[構築と採点の記録](../measurements/crc32c-pipelines.json)
+CRC32C の既存公開関数と下流ヘッダーを指定し、通信用と保存用の二つの実装、仮引数、公開宣言を生成した。各入口でヘッダーからペイロードへ更新状態を渡す構築を、38編集・2,670バイトの手組みと1編集・189バイトの生成で照合した。どちらも旧 API の保存例24件と、既存・下流の外部利用側1,420件に合格した。生成版では各入口の委譲先と入力順を保持し、同じ型のビューを二回使う改変を確定前に拒否した。 [使用方法](../PROTOCOL.md#c-ヘッダーからバイト処理の公開入口を作る)・[構築と採点の記録](../measurements/crc32c/crc32c-pipelines.json)
 
 保存用だけヘッダーを対象外にする構築も、`views:[1]` を指定して同じ1編集で生成した。既存・下流の C 利用側の結果は、保存用だけを改訂する要求に一致した。ここで計測したのは構築操作の JSON 配列のバイト数。エージェントが操作を見つけ、適用し、確定を確認する費用は別の比較で調べる。 [エージェント比較](../benchmarks/CRC32C_BENCHMARK.md#公開入口の構築を引き受ける)
 
@@ -225,11 +225,11 @@ macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 の�
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --from-header
+python3 -m benchmarks.compatibility.lz4.lz4_c_workflow /opt/homebrew/opt/lz4 --from-header
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header
-python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
-python3 -m benchmarks.compatibility.crc32c_mizume --checkout /path/to/crc32c --compare-exports
-python3 -m benchmarks.compatibility.crc32c_pipelines --checkout /path/to/crc32c
+python3 -m benchmarks.compatibility.zlib.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
+python3 -m benchmarks.compatibility.crc32c.crc32c_mizume --checkout /path/to/crc32c --compare-exports
+python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout /path/to/crc32c
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_finalize /path/to/sqlite-amalgamation-zips
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_close_retry /path/to/sqlite-amalgamation-zips
 ```

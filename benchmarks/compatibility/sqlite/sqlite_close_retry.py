@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility.sqlite.sqlite_finalize import BASE, RELEASES, bind, build, compare_sources
-from benchmarks.compatibility.zlib_count_workflow import checkpoint
+from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import library_name
 

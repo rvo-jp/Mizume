@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from benchmarks.compatibility.zlib_count_workflow import checkpoint
+from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.support import ROOT, call, compile_probe, git, initialized_executable
 
 

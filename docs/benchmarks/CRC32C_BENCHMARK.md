@@ -23,14 +23,14 @@ macOS arm64 で上流の Release ビルドに最適化を許す。上流ヘッ�
 
 性能はシード付きの一括 CRC を 0・32・4096・1,048,576 バイトで測り、同じ入力・回数で最終 CRC を照合する。各実装につき各サイズで暖機 1 回・本計時 9 回。事前に固定したシードで実行順を入れ替え、同じホストでエージェント試行と同時に計時しない。各サイズで合格提出のループ時間中央値を両対照の 1.10 倍以内、最大常駐量中央値を 1.25 倍以内とする。安全性の観測には入力の保持、境界直前で終わるバッファの実行と異常終了の検出を含める。上流の C++ 名前空間の ABI、全入力の数学的証明、デバイス別の性能は評価範囲外。
 
-上流ビルドと独立計算の校正を `python3 -m benchmarks.compatibility.crc32c_adoption --checkout CHECKOUT` で再現できる。RFC の 4 ベクトルと、14 種の長さ・5 種の配置・4 種の初期値を合わせた 284 入力を読み取り専用メモリで渡した。各入力のシードなし・シード付き・分割処理の計 852 結果がすべて一致した。上流ライブラリにリンクした利用側をコピーして別の実装に差し替え、ロードしたファイルも照合した。独立の参照実装と上流の出力列は同一。初期値を無視する対照ではシード付きで 210 件、分割処理で 214 件が不一致。戻り値上位ビットだけを反転した対照では、シードなしの 284 件すべてが不一致になった。 [全状態のハッシュと不一致数](../measurements/crc32c-upstream-calibration.jsonl)
+上流ビルドと独立計算の校正を `python3 -m benchmarks.compatibility.crc32c.crc32c_adoption --checkout CHECKOUT` で再現できる。RFC の 4 ベクトルと、14 種の長さ・5 種の配置・4 種の初期値を合わせた 284 入力を読み取り専用メモリで渡した。各入力のシードなし・シード付き・分割処理の計 852 結果がすべて一致した。上流ライブラリにリンクした利用側をコピーして別の実装に差し替え、ロードしたファイルも照合した。独立の参照実装と上流の出力列は同一。初期値を無視する対照ではシード付きで 210 件、分割処理で 214 件が不一致。戻り値上位ビットだけを反転した対照では、シードなしの 284 件すべてが不一致になった。 [全状態のハッシュと不一致数](../measurements/crc32c/crc32c-upstream-calibration.jsonl)
 
-公開 API 追加後の採点では、ヘッダーとペイロードを別々に割り当てた読み取り専用メモリに置く。追加版にリンクした第二の C 利用側から両関数を呼ぶ。旧利用側の 852 結果も各実装で再検査する。保存形式の改訂を取りこぼす対照では保存用だけ 189/284 件が失敗した。例外を両方へ広げると通信用だけ 189 件、保存用のシードを 0 に固定すると保存用だけ 210 件が失敗した。正しい追加版と改訂版はそれぞれ 568 件の新しい戻り値に合格した。これらは採点器の校正で、エージェントの提出数に含めない。 [新旧利用側の全結果](../measurements/crc32c-record-calibration.jsonl)
+公開 API 追加後の採点では、ヘッダーとペイロードを別々に割り当てた読み取り専用メモリに置く。追加版にリンクした第二の C 利用側から両関数を呼ぶ。旧利用側の 852 結果も各実装で再検査する。保存形式の改訂を取りこぼす対照では保存用だけ 189/284 件が失敗した。例外を両方へ広げると通信用だけ 189 件、保存用のシードを 0 に固定すると保存用だけ 210 件が失敗した。正しい追加版と改訂版はそれぞれ 568 件の新しい戻り値に合格した。これらは採点器の校正で、エージェントの提出数に含めない。 [新旧利用側の全結果](../measurements/crc32c/crc32c-record-calibration.jsonl)
 
 `--records` を付けると変更系列の校正を再生する。提出済みライブラリの機能検査は次で実行する。パッケージディレクトリには macOS では `libcrc32c.1.dylib`、GNU/Linux では `libcrc32c.so.1` と必要な依存を置く。各プロセスで実際のロード先を照合する。上流配布の C API 試験も変更せず同じ提出に対して実行する。入出力の幅は外部実行で観測できた範囲に限られ、宣言・生成物からの ABI 検査と計時は別に扱う。
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_adoption --checkout CHECKOUT --library PACKAGE/libcrc32c.1.dylib --stage exception
+python3 -m benchmarks.compatibility.crc32c.crc32c_adoption --checkout CHECKOUT --library PACKAGE/libcrc32c.1.dylib --stage exception
 ```
 
 `--stage` は導入時に `adoption`、公開 API 追加時に `addition`、例外とその復旧に `exception` を指定する。戻り値が違う提出では、不一致件数を出力して非ゼロ終了する。
@@ -48,21 +48,21 @@ python3 -m benchmarks.compatibility.crc32c_adoption --checkout CHECKOUT --librar
 
 改訂では、今回の計画を別の Git コミットで承認し、保存用の公開宣言だけを `revise_requirements_for` に指定した。Kernel が変わった8条件を選び、通信用と元の公開境界を維持した。故障の発行操作では、確定済み SPG と発行先を保護した。
 
-この事前検証では機械が構造操作を送った。上流依存を使って既存の採点を満たせる範囲を確認した。エージェントの導入費用と継続保守の費用は今後の対象。 [各段階の採点と成果物のハッシュ](../measurements/crc32c-mizume-preflight.json)
+この事前検証では機械が構造操作を送った。上流依存を使って既存の採点を満たせる範囲を確認した。エージェントの導入費用と継続保守の費用は今後の対象。 [各段階の採点と成果物のハッシュ](../measurements/crc32c/crc32c-mizume-preflight.json)
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.crc32c_mizume --checkout CHECKOUT
+python3 -m benchmarks.compatibility.crc32c.crc32c_mizume --checkout CHECKOUT
 ```
 
 ## macOS の両アーキテクチャで依存を共有する
 
-上流 1.1.2 の静的アーカイブを arm64・x86_64 向けに別々にビルドし、`lipo` で一つにまとめた。両方の処理系が同じ SHA-256 を指定した。Kernel が適切な方を選んで生成した C 動的ライブラリは、各アーキテクチャで元のライブラリにリンク済みの C 利用側の852件に合格した。二つの SPG はバイト単位で一致した。アーカイブ全体の1バイトを変更した対照は両方でハッシュ不一致となり、確定版と出力先を保持した。x86_64 の実行には Rosetta を使った。 [依存と観測のハッシュ](../measurements/crc32c-universal.json)
+上流 1.1.2 の静的アーカイブを arm64・x86_64 向けに別々にビルドし、`lipo` で一つにまとめた。両方の処理系が同じ SHA-256 を指定した。Kernel が適切な方を選んで生成した C 動的ライブラリは、各アーキテクチャで元のライブラリにリンク済みの C 利用側の852件に合格した。二つの SPG はバイト単位で一致した。アーカイブ全体の1バイトを変更した対照は両方でハッシュ不一致となり、確定版と出力先を保持した。x86_64 の実行には Rosetta を使った。 [依存と観測のハッシュ](../measurements/crc32c/crc32c-universal.json)
 
 ```sh
 cargo build --release --locked
 cargo build --release --locked --target x86_64-apple-darwin
-python3 -m benchmarks.compatibility.crc32c_universal --checkout CHECKOUT \
+python3 -m benchmarks.compatibility.crc32c.crc32c_universal --checkout CHECKOUT \
   --x86-64 target/x86_64-apple-darwin/release/mizume
 ```
 
@@ -70,25 +70,25 @@ python3 -m benchmarks.compatibility.crc32c_universal --checkout CHECKOUT \
 
 Debian 13 aarch64 の仮想機で、新しい ELF バックエンドから `libcrc32c.so.1` を発行した。Clang 19.1.7、Rust 1.96.1、GNU binutils の環境で、macOS で使ったのと同じ上流ソースと C 利用側をビルドした。静的依存は Linux 用の PIC アーカイブの SHA-256 で固定した。元の上流ライブラリにリンク済みの実行ファイルが発行した .so を実際に読み込むことをローダーの出力で照合し、公開シンボル集合も確認した。
 
-導入は既存 API の852結果、公開入口の追加と例外改訂は既存と下流の各1,420結果が合格した。上流の C API 試験も合格した。発行前に保存用のシード固定を拒否し、独立採点では保存用の210結果だけが不一致になった。手組みの宣言とヘッダーからの生成は同じ SPG、公開ライブラリ、観測を得た。 [Linux の各段階とハッシュ](../measurements/crc32c-linux-preflight.json)
+導入は既存 API の852結果、公開入口の追加と例外改訂は既存と下流の各1,420結果が合格した。上流の C API 試験も合格した。発行前に保存用のシード固定を拒否し、独立採点では保存用の210結果だけが不一致になった。手組みの宣言とヘッダーからの生成は同じ SPG、公開ライブラリ、観測を得た。 [Linux の各段階とハッシュ](../measurements/crc32c/crc32c-linux-preflight.json)
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.crc32c_mizume --checkout CHECKOUT --compare-exports
+python3 -m benchmarks.compatibility.crc32c.crc32c_mizume --checkout CHECKOUT --compare-exports
 ```
 
 ### Linux x86_64 でも同じ C ABI を照合する
 
-Debian 13 の仮想機で Clang に `x86_64-unknown-linux-gnu` を指定し、QEMU 10.0.13 のユーザーモードで ELF を実行した。Rust テスト56件が合格した。CRC32C の各段階で、aarch64 と同じ入力と出力を確認し、保存用の無断変更も同じように拒否した。旧 C 入口を使った保持例の生成と発行も照合した。実機 x86_64 の速度は計測していない。 [x86_64 の観測と成果物](../measurements/crc32c-linux-x86-preflight.json)
+Debian 13 の仮想機で Clang に `x86_64-unknown-linux-gnu` を指定し、QEMU 10.0.13 のユーザーモードで ELF を実行した。Rust テスト56件が合格した。CRC32C の各段階で、aarch64 と同じ入力と出力を確認し、保存用の無断変更も同じように拒否した。旧 C 入口を使った保持例の生成と発行も照合した。実機 x86_64 の速度は計測していない。 [x86_64 の観測と成果物](../measurements/crc32c/crc32c-linux-x86-preflight.json)
 
 ### 一つの SPG で Linux と macOS の依存を指定する
 
-CRC32C として一つの依存ノードを作り、macOS arm64、Linux aarch64、Linux x86_64 の SHA-256 を `targets` に登録した。二つの C インポートはこのノードを参照する。各環境に現在のターゲットのアーカイブだけを登録して発行した結果、SPG の SHA-256 と、C 利用側の入力・出力がバイト単位で一致した。シードを固定した対照は三環境で発行前に拒否した。各アーカイブは同じ環境の別ビルドでも一致した。対応ターゲットの指定がないときは、別ターゲットの欄にリンク可能なアーカイブがあっても発行を拒否する。 [三環境の依存・SPG・外部観測](../measurements/crc32c-platform-archives.json)
+CRC32C として一つの依存ノードを作り、macOS arm64、Linux aarch64、Linux x86_64 の SHA-256 を `targets` に登録した。二つの C インポートはこのノードを参照する。各環境に現在のターゲットのアーカイブだけを登録して発行した結果、SPG の SHA-256 と、C 利用側の入力・出力がバイト単位で一致した。シードを固定した対照は三環境で発行前に拒否した。各アーカイブは同じ環境の別ビルドでも一致した。対応ターゲットの指定がないときは、別ターゲットの欄にリンク可能なアーカイブがあっても発行を拒否する。 [三環境の依存・SPG・外部観測](../measurements/crc32c/crc32c-platform-archives.json)
 
 各環境で `--prepare-archive CRC32C.a` を使って対応するアーカイブを用意する。その三つのファイルを使い、macOS arm64 と Linux の両アーキテクチャで次を実行すると、SPG のハッシュと外部観測を比較できる。
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_mizume --checkout CHECKOUT --compare-exports \
+python3 -m benchmarks.compatibility.crc32c.crc32c_mizume --checkout CHECKOUT --compare-exports \
   --target-archive aarch64-apple-darwin=CRC32C-MAC.a \
   --target-archive aarch64-unknown-linux-gnu=CRC32C-LINUX-ARM.a \
   --target-archive x86_64-unknown-linux-gnu=CRC32C-LINUX-X86.a
@@ -105,10 +105,10 @@ macOS arm64 で、上流 1.1.2、同じ上流実装を呼ぶ Mizume の公開層
 | 4 KiB | 7.708 ms | 7.704 ms | 335.791 ms | 336.042 ms | 335.931 ms |
 | 1 MiB | 5.375 ms | 5.376 ms | 335.462 ms | 335.799 ms | 335.474 ms |
 
-表の値は、同じ長さで同じ回数だけ CRC を連続更新した時間の中央値。Mizume の参照表は同じアルゴリズムの両対照と約1.1%以内だった。上流との差は1 MiB で約62倍で、参照表を使う全方式に現れた。外部の上流実装を再利用する経路は、非空入力で上流とほぼ同じ時間だった。空入力では上流の112.4%となり、事前に設定した110%の基準を上回った。各方式の最大常駐量の中央値も保存した。純粋な SPG の全長証明は、同じ速度の実装を探す作業とは別の成果で、上流の最適化を置き換える性能は確認できていない。 [全計時・常駐量・独立採点](../measurements/crc32c-runtime.json)・[SPG からの全長の証明](../studies/SCALAR_COMPATIBILITY.md#crc32c-のバイト走査を全長で比較する)
+表の値は、同じ長さで同じ回数だけ CRC を連続更新した時間の中央値。Mizume の参照表は同じアルゴリズムの両対照と約1.1%以内だった。上流との差は1 MiB で約62倍で、参照表を使う全方式に現れた。外部の上流実装を再利用する経路は、非空入力で上流とほぼ同じ時間だった。空入力では上流の112.4%となり、事前に設定した110%の基準を上回った。各方式の最大常駐量の中央値も保存した。純粋な SPG の全長証明は、同じ速度の実装を探す作業とは別の成果で、上流の最適化を置き換える性能は確認できていない。 [全計時・常駐量・独立採点](../measurements/crc32c/crc32c-runtime.json)・[SPG からの全長の証明](../studies/SCALAR_COMPATIBILITY.md#crc32c-のバイト走査を全長で比較する)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_runtime --checkout CHECKOUT
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_runtime --checkout CHECKOUT
 ```
 
 ### 状態更新の式をそろえた比較
@@ -120,24 +120,24 @@ Debian 13 aarch64 と macOS arm64 で、同じ上流版と参照表を使い、R
 | GNU/Linux aarch64 | 5.530 ms | 5.490 ms | 300.318 ms | 300.520 ms | 300.106 ms |
 | macOS arm64 | 5.484 ms | 5.547 ms | 338.228 ms | 297.958 ms | 299.014 ms |
 
-GNU/Linux では補数を取る位置だけをそろえても差が残った。上位ビットを分けると、三方式すべてで `bfxil` を使って計算し、計時差は全入力長で0.8%以内になった。macOS では Mizume の出力で参照表の索引に `and` と二つの `eor` を使い、両対照は `eon` と `and` を使った。非空入力の中央値は Mizume が約13〜16%長かった。これらはホストの Clang・Rust と同じ参照表を使った比較。1 MiB では上流が Mizume の参照表より両環境で約54〜62倍速く、外部から同じ上流実装を呼ぶ経路はほぼ同じ時間だった。macOS の空入力は今回も上流の110.6%で、先に設定した110%をわずかに上回った。GNU/Linux の計時は aarch64 仮想機で行った。 [GNU/Linux の採点・全計時](../measurements/crc32c-runtime-linux.json)・[macOS の採点・全計時](../measurements/crc32c-runtime-mac-matched.json)
+GNU/Linux では補数を取る位置だけをそろえても差が残った。上位ビットを分けると、三方式すべてで `bfxil` を使って計算し、計時差は全入力長で0.8%以内になった。macOS では Mizume の出力で参照表の索引に `and` と二つの `eor` を使い、両対照は `eon` と `and` を使った。非空入力の中央値は Mizume が約13〜16%長かった。これらはホストの Clang・Rust と同じ参照表を使った比較。1 MiB では上流が Mizume の参照表より両環境で約54〜62倍速く、外部から同じ上流実装を呼ぶ経路はほぼ同じ時間だった。macOS の空入力は今回も上流の110.6%で、先に設定した110%をわずかに上回った。GNU/Linux の計時は aarch64 仮想機で行った。 [GNU/Linux の採点・全計時](../measurements/crc32c/crc32c-runtime-linux.json)・[macOS の採点・全計時](../measurements/crc32c/crc32c-runtime-mac-matched.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_runtime --checkout CHECKOUT --match-state
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_runtime --checkout CHECKOUT --match-state
 ```
 
 ### 性能の条件を発行時に適用する
 
-上流 CRC32C 1.1.2 を静的に組み込んだ C++ の検査用実行ファイルを承認した。候補と上流に128 KiBを64回ずつ渡し、最終 CRC が一致し、七回の時間の中央値が上流の3倍以内であることを求めた。ウォームアップ後、実行順を交互に入れ替えた。この上限は大きな性能回帰を確実に検出できるかを試すための設定。 [検査コード](../../benchmarks/compatibility/crc32c_release_probe.py)・[実測結果](../measurements/crc32c-release-probe.json)
+上流 CRC32C 1.1.2 を静的に組み込んだ C++ の検査用実行ファイルを承認した。候補と上流に128 KiBを64回ずつ渡し、最終 CRC が一致し、七回の時間の中央値が上流の3倍以内であることを求めた。ウォームアップ後、実行順を交互に入れ替えた。この上限は大きな性能回帰を確実に検出できるかを試すための設定。 [検査コード](../../benchmarks/compatibility/crc32c/crc32c_release_probe.py)・[実測結果](../measurements/crc32c/crc32c-release-probe.json)
 
 同じ開始版から、全長の同値性を確認した参照表版は、性能条件を指定しない発行では合格した。発行環境で同じ C++ 検査を固定すると拒否され、SPG と発行先を保持した。上流の高速実装を呼ぶ版は合格し、発行したライブラリのハッシュは検査したものと一致した。
 
 同じ検査を単独で実行すると、基準に対する処理時間は上流への委譲版が1.00倍、Mizume の参照表版が62.42倍、Rust の参照表版が61.57倍、C++ の参照表版が58.82倍だった。結果の CRC はすべて一致した。同じネイティブ検査を既存の Rust・C++ の発行パイプラインでも使える。この試験は一つの負荷での性能回帰の検出と、実際に配るバイト列への結び付けを示す。幅広い入力での実行速度や導入・保守の総費用は別途測る。 [発行条件の設定](../PROTOCOL.md#既存のネイティブ試験を発行条件にする)
 
-一つの確定版に参照表と委譲先を備え、同じ機能・性能の承認を使って二候補を一時領域で検証した。どちらの検証でも、元の SPG と発行先を保持した。試験の終了状態と別に、基準に対する時間の比と上限が構造化された応答で返った。参照表は62.71倍で不合格、委譲版は0.98倍で合格だった。試行時のハッシュを指定した発行では、同じ編集でも別の公開ライブラリ名で再リンクした候補を拒否した。元の名前で発行すると、バイナリのハッシュが試行時と一致し、独立した C 利用側の852件に合格した。候補と承認条件は試験側が用意した。 [発行前の比較操作](../PROTOCOL.md#確定前に発行候補を比較する)・[候補ごとの計測値](../measurements/crc32c-release-probe.json)
+一つの確定版に参照表と委譲先を備え、同じ機能・性能の承認を使って二候補を一時領域で検証した。どちらの検証でも、元の SPG と発行先を保持した。試験の終了状態と別に、基準に対する時間の比と上限が構造化された応答で返った。参照表は62.71倍で不合格、委譲版は0.98倍で合格だった。試行時のハッシュを指定した発行では、同じ編集でも別の公開ライブラリ名で再リンクした候補を拒否した。元の名前で発行すると、バイナリのハッシュが試行時と一致し、独立した C 利用側の852件に合格した。候補と承認条件は試験側が用意した。 [発行前の比較操作](../PROTOCOL.md#確定前に発行候補を比較する)・[候補ごとの計測値](../measurements/crc32c/crc32c-release-probe.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_release_probe /path/to/crc32c
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_release_probe /path/to/crc32c
 ```
 
 ## 受理済みの C API から引き継ぐ予備試験
@@ -150,15 +150,15 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_release_probe /
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.crc32c_agent_trials REPORT.jsonl \
+python3 -m benchmarks.compatibility.crc32c.crc32c_agent_trials REPORT.jsonl \
     --checkout CHECKOUT --z3 /path/to/z3 --preflight
-python3 -m benchmarks.compatibility.crc32c_agent_trials PILOT.jsonl \
+python3 -m benchmarks.compatibility.crc32c.crc32c_agent_trials PILOT.jsonl \
     --checkout CHECKOUT --z3 /path/to/z3
 ```
 
 ### 予備試験の結果
 
-全方式が三段階に合格した。いずれも、各提出で既存 C API の852結果と下流の568結果が一致し、上流の C API 試験を通った。回帰の開始版では、保存用の210件だけが不一致となった。 [各段階の計測と採点](../measurements/crc32c-agent-pilot.jsonl)・[再採点用の提出物](../measurements/crc32c-agent-pilot.jsonl.sources/)
+全方式が三段階に合格した。いずれも、各提出で既存 C API の852結果と下流の568結果が一致し、上流の C API 試験を通った。回帰の開始版では、保存用の210件だけが不一致となった。 [各段階の計測と採点](../measurements/crc32c/crc32c-agent-pilot.jsonl)・[再採点用の提出物](../measurements/crc32c/crc32c-agent-pilot.jsonl.sources/)
 
 | 方式 | 累積入力 | うちキャッシュ済み | 出力 | エージェント稼働時間 | ツール呼び出し |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -179,18 +179,18 @@ Mizume の累積入力は Rust の2.35倍、C++ の2.69倍だった。呼び出�
 まず機械再生で、処理系の対照が前回と同じ診断を返し、変更版が保存済みの C 宣言で実装の参照先だけを戻すことを検査する。旧 ABI、通信用と保存用の期待値、独立採点の全件を照合する。エージェントの比較は復旧だけを各方式3回とし、方式順は反復ごとにシード0でシャッフルする。各回の開始版、独立採点、失敗時も含む入力・時間・ツール数を記録する。復旧に成功した系列で、Kernel の修復を実際に使ったかを応答から照合する。予備試験と同じプロジェクトを使うため、別プロジェクトでの再現性は別途調べる。
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_binding_recovery REPORT.jsonl \
+python3 -m benchmarks.compatibility.crc32c.crc32c_binding_recovery REPORT.jsonl \
     --before /path/to/mizume-at-64ec3ae --binary /path/to/mizume-at-4d3d2c8 \
     --checkout CHECKOUT --z3 /path/to/z3
 # 同じ開始状態とモデルによる比較
-python3 -m benchmarks.compatibility.crc32c_binding_recovery AGENTS.jsonl \
+python3 -m benchmarks.compatibility.crc32c.crc32c_binding_recovery AGENTS.jsonl \
     --before /path/to/mizume-at-64ec3ae --binary /path/to/mizume-at-4d3d2c8 \
     --checkout CHECKOUT --z3 /path/to/z3 --agents
 ```
 
-機械再生では、旧処理系は `no_snapshot_repair` を返した。新処理系は、同じ故障版の公開宣言一つで参照先だけを変更した。保存条件32件と外部利用側1,420件に合格した。別の統合テストでは、C 署名の符号まで変わったときは復旧を拒否し、対象外の実装変更と保持例を維持することを確認した。 [再現結果](../measurements/crc32c-binding-recovery.jsonl)・[回帰試験](../../benchmarks/recovery/test_history_recovery.py)
+機械再生では、旧処理系は `no_snapshot_repair` を返した。新処理系は、同じ故障版の公開宣言一つで参照先だけを変更した。保存条件32件と外部利用側1,420件に合格した。別の統合テストでは、C 署名の符号まで変わったときは復旧を拒否し、対象外の実装変更と保持例を維持することを確認した。 [再現結果](../measurements/crc32c/crc32c-binding-recovery.jsonl)・[回帰試験](../../benchmarks/recovery/test_history_recovery.py)
 
-エージェント試験では四方式とも3回すべて合格した。修復を加えた Mizume では3回とも `recover` が同じ C 宣言を復元した。エージェントが復旧後に保存例を一つ追加した回もあった。 [全試行と独立採点](../measurements/crc32c-binding-recovery.jsonl)・[提出物](../measurements/crc32c-binding-recovery.jsonl.sources/)
+エージェント試験では四方式とも3回すべて合格した。修復を加えた Mizume では3回とも `recover` が同じ C 宣言を復元した。エージェントが復旧後に保存例を一つ追加した回もあった。 [全試行と独立採点](../measurements/crc32c/crc32c-binding-recovery.jsonl)・[提出物](../measurements/crc32c/crc32c-binding-recovery.jsonl.sources/)
 
 | 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
 | --- | ---: | ---: | ---: |
@@ -206,11 +206,11 @@ python3 -m benchmarks.compatibility.crc32c_binding_recovery AGENTS.jsonl \
 同じ故障版で、復旧できる二つの Mizume を各3回比較する。対照は `9c891b3`、候補は `recover` の説明と成功応答に、C 公開宣言で維持した ABI と復旧前後の実装、再検証した保持条件を記す。指示、モデル、開始状態、独立採点は同じ。保存した入力と時間に加え、成功した `recover` の前後にツールを何回呼んだかを集計する。Rust・C++ で同じ回帰を直した参照値は上の3回ずつ。 [応答形式](../PROTOCOL.md#git-履歴から参照版を選んで回帰を直す)
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_binding_recovery RECEIPTS.jsonl \
+python3 -m benchmarks.compatibility.crc32c.crc32c_binding_recovery RECEIPTS.jsonl \
     --before /path/to/mizume-at-9c891b3 --checkout CHECKOUT --z3 /path/to/z3 --receipts --agents
 ```
 
-両処理系で3回すべて合格し、全試行が `recover` で同じ公開入口を復旧した。入力中央値は142,803→116,274（18.6%減）、時間中央値は29.47→26.09秒、ツール呼び出し中央値は10→8回だった。`recover` の前は中央値4→0回、後は6→4回。6試行すべてで確定後に `verify` と `review` を呼び、変更版の1試行では確定後だけで9回呼んだ。少数試行で、応答とツール説明の効果は分離していない。以前に同じ故障を直した Rust・C++ の入力中央値より低くなったが、追加照会が消えることや、他の故障にも差が出ることは確認していない。 [全試行](../measurements/crc32c-recovery-receipts.jsonl)・[再採点用の提出物](../measurements/crc32c-recovery-receipts.jsonl.sources/)
+両処理系で3回すべて合格し、全試行が `recover` で同じ公開入口を復旧した。入力中央値は142,803→116,274（18.6%減）、時間中央値は29.47→26.09秒、ツール呼び出し中央値は10→8回だった。`recover` の前は中央値4→0回、後は6→4回。6試行すべてで確定後に `verify` と `review` を呼び、変更版の1試行では確定後だけで9回呼んだ。少数試行で、応答とツール説明の効果は分離していない。以前に同じ故障を直した Rust・C++ の入力中央値より低くなったが、追加照会が消えることや、他の故障にも差が出ることは確認していない。 [全試行](../measurements/crc32c/crc32c-recovery-receipts.jsonl)・[再採点用の提出物](../measurements/crc32c/crc32c-recovery-receipts.jsonl.sources/)
 
 ## 公開入口の構築を引き受ける
 
@@ -219,12 +219,12 @@ python3 -m benchmarks.compatibility.crc32c_binding_recovery RECEIPTS.jsonl \
 四方式を各3回、各段階300秒、入出力50万トークンで測る。順序はシード0で入れ替える。公開シンボル、上流の C API 試験、既存・下流の1,420結果を同じ独立採点で検査する。各方式の完了率と、ツール数、入力、時間を残す。新操作が見つかり、生成のための編集が実際に減ったかも集計する。下流 API を追加した後の仕様改訂や導入前の準備費用はこの比較に含まれない。
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
+python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout CHECKOUT \
     --before /path/to/mizume-at-4d3d2c8 --binary /path/to/mizume-at-9c891b3 \
     --report PIPELINES.jsonl --z3 /path/to/z3
 ```
 
-四方式とも3回すべて合格した。生成ありの Mizume は全3回で一括操作を使い、二つの公開入口を1編集で構築した。生成以外の例追加や確認を含むと、入力中央値は処理系の対照より3.3%少なく、ツール呼び出しの中央値は15回から16回に増えた。 [全試行と独立採点](../measurements/crc32c-pipeline-agents.jsonl)・[提出物](../measurements/crc32c-pipeline-agents.jsonl.sources/)
+四方式とも3回すべて合格した。生成ありの Mizume は全3回で一括操作を使い、二つの公開入口を1編集で構築した。生成以外の例追加や確認を含むと、入力中央値は処理系の対照より3.3%少なく、ツール呼び出しの中央値は15回から16回に増えた。 [全試行と独立採点](../measurements/crc32c/crc32c-pipeline-agents.jsonl)・[提出物](../measurements/crc32c/crc32c-pipeline-agents.jsonl.sources/)
 
 | 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
 | --- | ---: | ---: | ---: |
@@ -240,27 +240,27 @@ python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
 一括生成を共通に使える二つの Mizume を各3回比較する。対照は `8473e63`。候補は、ヘッダー照会で型が合い、新しいシンボルに使える公開関数を提示する。一つなら適用できる編集と基準リビジョンも組み立てる。要求文、開始状態、独立採点を揃え、照会した全スキーマの量、操作の選択、入力、時間、ツール数を記録する。前の Rust・C++ は同じ開始状態での参照値。 [照会仕様](../PROTOCOL.md#c-ヘッダーからバイト処理の公開入口を作る)
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
+python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout CHECKOUT \
     --before /path/to/mizume-at-8473e63 --report OFFERS.jsonl --z3 /path/to/z3 --offers
 ```
 
-両処理系で3回すべて合格した。変更版は全3回でヘッダー照会が提示した一括操作を使い、二つの入口を1編集で構築した。全編集スキーマの取得は対照の3回から変更版の0回になった。変更版の1試行は操作を絞って約2.6 KBの説明を取得した。MCP 応答バイト数中央値は55,848→11,910（78.7%減）、累積入力中央値は204,869→167,250（18.4%減）、時間は43.46→37.78秒、ツール呼び出しは14→13回だった。対照の2試行では発行に必要とは指定していない保存例を別編集で追加した。`apply` と `build` は変更版でも全3回に残り、累積入力は以前の同じ開始状態での Rust・C++ より多かった。開発コスト全体を下げる次の候補は、要求に必要な検証と成果物生成を一つの発行操作にまとめ、完了に必要な応答を返す経路。 [全試行](../measurements/crc32c-header-offers.jsonl)・[再採点用の提出物](../measurements/crc32c-header-offers.jsonl.sources/)
+両処理系で3回すべて合格した。変更版は全3回でヘッダー照会が提示した一括操作を使い、二つの入口を1編集で構築した。全編集スキーマの取得は対照の3回から変更版の0回になった。変更版の1試行は操作を絞って約2.6 KBの説明を取得した。MCP 応答バイト数中央値は55,848→11,910（78.7%減）、累積入力中央値は204,869→167,250（18.4%減）、時間は43.46→37.78秒、ツール呼び出しは14→13回だった。対照の2試行では発行に必要とは指定していない保存例を別編集で追加した。`apply` と `build` は変更版でも全3回に残り、累積入力は以前の同じ開始状態での Rust・C++ より多かった。開発コスト全体を下げる次の候補は、要求に必要な検証と成果物生成を一つの発行操作にまとめ、完了に必要な応答を返す経路。 [全試行](../measurements/crc32c/crc32c-header-offers.jsonl)・[再採点用の提出物](../measurements/crc32c/crc32c-header-offers.jsonl.sources/)
 
 ## 承認した旧 C 入口から発行時の条件を作る
 
 作業を引き継いだ時点で、元の CRC32C C API とその検証例を Git に保存する。公開宣言のヘッダー照会で `release` を指定すると、Kernel が承認版の公開関数と既存条件を選び、発行に使う一つの編集を組み立てる。次の `deliver` は旧ライブラリから期待値を取得して保存し、新しい公開入口の構築と両版の検証を行う。
 
-機械再生では、通信・保存とも二つのビューを使う版と、保存用だけ後ろのビューを使う版を作った。両方とも1編集から24件の新しい C 条件を作り、旧条件を含む48件を合格させた。同じ上流の C テストと独立した1,420結果も両方に合格した。別の回帰試験では、呼び出し回数を内部状態に持つ C ライブラリを使い、順序・省略・ゼロ回呼び出しを照合した。旧例が誤っている参照版と、候補の入力順を後から入れ替えた変更は、SPG や成果物の確定前に拒否した。 [発行結果と独立採点](../measurements/crc32c-pipeline-delivery.json)
+機械再生では、通信・保存とも二つのビューを使う版と、保存用だけ後ろのビューを使う版を作った。両方とも1編集から24件の新しい C 条件を作り、旧条件を含む48件を合格させた。同じ上流の C テストと独立した1,420結果も両方に合格した。別の回帰試験では、呼び出し回数を内部状態に持つ C ライブラリを使い、順序・省略・ゼロ回呼び出しを照合した。旧例が誤っている参照版と、候補の入力順を後から入れ替えた変更は、SPG や成果物の確定前に拒否した。 [発行結果と独立採点](../measurements/crc32c/crc32c-pipeline-delivery.json)
 
 次の反復比較では、対照処理系を `e699b5e` に固定し、同じ旧版から Mizume の2方式、Rust、C++ を各3回測る。元の依頼文、モデル、実行環境、開始版、独立採点を揃える。第一に受理と外部観測、次に累積入力・時間・ツール回数を照合する。Mizume の発行用提案、導出例の保存、確定後の追加照会も記録する。固定した追加課題での比較であり、例外改訂や他のプロジェクトは別に評価する。
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT --release
-python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT --release \
+python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout CHECKOUT --release
+python3 -m benchmarks.compatibility.crc32c.crc32c_pipelines --checkout CHECKOUT --release \
   --before /path/to/mizume-at-e699b5e --report DELIVERY.jsonl --z3 /path/to/z3
 ```
 
-四方式とも3回合格した。変更版の3試行は `deliver` で24件ずつ新しい保持例を作った。旧処理系の提出には、二つの入口に直接付いた保持例はなかった。外部採点の合否は全方式で同じで、保持例の追加は共通採点の必須条件に含めていない。 [全試行と独立採点](../measurements/crc32c-pipeline-delivery-agents.jsonl)・[提出物](../measurements/crc32c-pipeline-delivery-agents.jsonl.sources/)
+四方式とも3回合格した。変更版の3試行は `deliver` で24件ずつ新しい保持例を作った。旧処理系の提出には、二つの入口に直接付いた保持例はなかった。外部採点の合否は全方式で同じで、保持例の追加は共通採点の必須条件に含めていない。 [全試行と独立採点](../measurements/crc32c/crc32c-pipeline-delivery-agents.jsonl)・[提出物](../measurements/crc32c/crc32c-pipeline-delivery-agents.jsonl.sources/)
 
 | 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
 | --- | ---: | ---: | ---: |
@@ -273,7 +273,7 @@ python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT --relea
 
 ### キャッシュされた入力を含む費用の感度
 
-公開済みの二つの比較を再集計した。各方式3件の合格試行で、累積入力からキャッシュ済み入力を引き、新規入力の件数を求めた。費用の感度を見るため、新規入力を1、キャッシュ済みを0.1、出力を4と仮定し、試行ごとに換算して中央値を求めた。仮定した重みは実際の利用料金を示さない。 [構築試行の入力内訳](../measurements/crc32c-pipeline-agents.jsonl)・[発行試行の入力内訳](../measurements/crc32c-pipeline-delivery-agents.jsonl)
+公開済みの二つの比較を再集計した。各方式3件の合格試行で、累積入力からキャッシュ済み入力を引き、新規入力の件数を求めた。費用の感度を見るため、新規入力を1、キャッシュ済みを0.1、出力を4と仮定し、試行ごとに換算して中央値を求めた。仮定した重みは実際の利用料金を示さない。 [構築試行の入力内訳](../measurements/crc32c/crc32c-pipeline-agents.jsonl)・[発行試行の入力内訳](../measurements/crc32c/crc32c-pipeline-delivery-agents.jsonl)
 
 | 比較 | 方式 | 新規入力の中央値 | 出力の中央値 | 仮定した費用の中央値 |
 | --- | --- | ---: | ---: | ---: |
@@ -290,18 +290,18 @@ python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT --relea
 
 通常版を実際に発行し、その SPG を基準に保存用の入口だけを変更した。`plan_c_byte_pipeline` は、元の保存例の入力をそのまま旧 C 入口に渡して旧結果を照合し、同じ入力の後半だけを処理した結果を取得した。既存12例のうち8例の期待値と、処理順を示す条件1件を同じ ID で更新した。公開シンボル、C ABI、SPG の関数と引数、他の入口の条件は維持し、計画版は型付き Hole を持つ。合格版・計画版を別コミットに固定した。
 
-計画だけのビルド、計画操作を含む発行、承認を省いた発行、通信側を指定した発行は失敗した。同じ実装にもう一つ C 公開名を付けた対照では計画作成を拒否した。正しい二つのコミットと対象を選び、`implement_delegation` 一つで発行すると、48件の保存例と1,420件の独立観測が合格した。計画の作成と実装は機械再生で照合した。承認者の判断や、実エージェントとの総費用はここでは計測していない。 [計画・拒否・合格の記録](../measurements/crc32c-pipeline-plan.json)
+計画だけのビルド、計画操作を含む発行、承認を省いた発行、通信側を指定した発行は失敗した。同じ実装にもう一つ C 公開名を付けた対照では計画作成を拒否した。正しい二つのコミットと対象を選び、`implement_delegation` 一つで発行すると、48件の保存例と1,420件の独立観測が合格した。計画の作成と実装は機械再生で照合した。承認者の判断や、実エージェントとの総費用はここでは計測していない。 [計画・拒否・合格の記録](../measurements/crc32c/crc32c-pipeline-plan.json)
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_pipeline_plan --checkout CHECKOUT
+python3 -m benchmarks.compatibility.crc32c.crc32c_pipeline_plan --checkout CHECKOUT
 ```
 
 #### 共有する公開入口の一方だけを改訂する
 
 CRC32C 1.1.2 を利用する評価用アダプターに、保存用の入口と同じ関数を使う互換シンボルを追加した。製品方針は、保存用の入口だけをペイロードに限定し、互換シンボルは従来どおりヘッダーとペイロードを処理すること。Mizume では `plan_c_byte_pipeline` に `isolate_as` を指定した。Kernel は一方の C 宣言だけを新しい関数へ結び直し、旧実装と互換シンボルを維持した。対象の保存例12件中8件と処理順の条件1件を、元の ID のまま改訂した。
 
-承認後に `implement_delegation` で新しい関数を完成させ、60件の保存例と、旧来の利用側の1,420件に合格した。追加した互換シンボルの284入力も、改訂前後とも旧結果と一致した。互換シンボルまで新実装へつなぐ提出は、保持した委譲条件の競合として構造検査で拒否された。Rust・C++ の対照は、共通の実装を参照する登録表の一項目を更新し、同じ独立検査に合格した。誤って両方を更新した対照では、互換シンボルの189入力が不一致となった。Mizume は C 境界への再結合、保持条件の更新、実装を一つの承認計画に結び付ける。この試験は上流を改変しない下流アダプターであり、既存の登録表を使う対照との総費用や、実エージェントの作業時間は測っていない。 [改訂と拒否の記録](../measurements/crc32c-pipeline-isolation.json)
+承認後に `implement_delegation` で新しい関数を完成させ、60件の保存例と、旧来の利用側の1,420件に合格した。追加した互換シンボルの284入力も、改訂前後とも旧結果と一致した。互換シンボルまで新実装へつなぐ提出は、保持した委譲条件の競合として構造検査で拒否された。Rust・C++ の対照は、共通の実装を参照する登録表の一項目を更新し、同じ独立検査に合格した。誤って両方を更新した対照では、互換シンボルの189入力が不一致となった。Mizume は C 境界への再結合、保持条件の更新、実装を一つの承認計画に結び付ける。この試験は上流を改変しない下流アダプターであり、既存の登録表を使う対照との総費用や、実エージェントの作業時間は測っていない。 [改訂と拒否の記録](../measurements/crc32c/crc32c-pipeline-isolation.json)
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_pipeline_plan --checkout CHECKOUT --isolate-shared
+python3 -m benchmarks.compatibility.crc32c.crc32c_pipeline_plan --checkout CHECKOUT --isolate-shared
 ```

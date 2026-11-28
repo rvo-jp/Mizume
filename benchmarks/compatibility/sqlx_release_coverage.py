@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 from benchmarks.compatibility import sqlx_stream_release as release
 from benchmarks.compatibility import sqlx_stream_termination as sqlx
-from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.compatibility.zlib_count_workflow import checkpoint
+from benchmarks.compatibility.zlib.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, exported_symbols, library_name
 

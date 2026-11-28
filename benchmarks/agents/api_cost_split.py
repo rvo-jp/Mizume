@@ -13,7 +13,7 @@ WEIGHTS = (0, 0.1, 0.5, 1)
 EDIT_REPORTS = {
     "sqlite_new_tool": "sqlite-api-alias-production.jsonl",
     "sqlite_verified_receipt": "sqlite-alias-verified-scope.jsonl",
-    "fmt_compound": "fmt-api-cases-codex.jsonl",
+    "fmt_compound": "fmt/fmt-api-cases-codex.jsonl",
 }
 
 

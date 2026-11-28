@@ -205,41 +205,41 @@ XXH32 のシード0と1について、上流の期待値を保存した同じ 1 
 
 対象名を含む要求は97バイト、回答は417バイトだった。同じバイト列を空白なしの JSON 数値配列にすると3,743,744バイトになる。この照会は保存した入力の再読・再送を省く。数値はツール本文の量であり、モデル入力トークンとは別の指標。 [XXH32 の実行条件](API_MIGRATION.md#保存例から既存の実装を選ぶ)
 
-同じ入力 ID にシード0で得られる期待値 `-1424674771` を指定すると、`XXH32_unseeded` が `matches` になった。要求は127バイト。入力の用意と戻り値の選択を分けて、同じ大きな入力を別の判断に使えた。 [両照会の内容](../measurements/xxhash-api-expected-result.json)
+同じ入力 ID にシード0で得られる期待値 `-1424674771` を指定すると、`XXH32_unseeded` が `matches` になった。要求は127バイト。入力の用意と戻り値の選択を分けて、同じ大きな入力を別の判断に使えた。 [両照会の内容](../measurements/xxhash/xxhash-api-expected-result.json)
 
 ```sh
-python3 -m benchmarks.xxhash.xxhash_call_synthesis --api-examples
+python3 -m benchmarks.compatibility.xxhash.xxhash_call_synthesis --api-examples
 ```
 
 実行例を登録していない `XXH32_probe_target` を追加し、同じ1 MiBの入力を `verify.api_case` に ID で渡した。保存例の照会は両方 `unrecorded`。実行ではシード0の期待値に `matches`、もとのシード1の期待値に `differs` を返した。後者では実測した戻り値も得た。観測の前後で SPG はバイト単位で一致した。
 
-続けて承認したシード0の期待値と入力元の ID を `derive_example` に渡した。確定の要求は213バイト。Kernel は元の1 MiBの入力を使って新しい条件を追加し、495件を検証してから確定した。次の照会では新しい保持例を根拠に `unique` と判定した。 [照会・観測・確定の応答](../measurements/xxhash-api-native-case.json)
+続けて承認したシード0の期待値と入力元の ID を `derive_example` に渡した。確定の要求は213バイト。Kernel は元の1 MiBの入力を使って新しい条件を追加し、495件を検証してから確定した。次の照会では新しい保持例を根拠に `unique` と判定した。 [照会・観測・確定の応答](../measurements/xxhash/xxhash-api-native-case.json)
 
 ```sh
-python3 -m benchmarks.xxhash.xxhash_call_synthesis --retain-api-example
+python3 -m benchmarks.compatibility.xxhash.xxhash_call_synthesis --retain-api-example
 ```
 
 ### 同じ戻り値で出力内容が異なる場合
 
 fmt 10.0.0 を使う二つの C ラッパーに `-1e100` を渡した。どちらも8を返すが、`report_number` は `-1.e+100`、`report_column` は `-01e+100` をバッファへ書く。同じ初期バッファから始まる保存例の ID で照会し、書き込み結果が違う入口を `differs`、一致する入口を `matches` と判定した。要求115バイト、応答457バイト。書き込み結果も入力のバイト列も照会に載らない。
 
-同じ保存例を使う `alias_c_export` は、`report_column` の別名を選び、引き継いだ出力例を含む保存条件4件と、新しい C シンボルでの照合例1件の合格を報告した。ビルド後、独立に入力を渡して、新しい名前が既存の書式と一致することを確認した。要求145バイト、応答244バイト。ここでの比較対象は登録済みの一入力。 [実測値](../measurements/fmt-api-alias.json)
+同じ保存例を使う `alias_c_export` は、`report_column` の別名を選び、引き継いだ出力例を含む保存条件4件と、新しい C シンボルでの照合例1件の合格を報告した。ビルド後、独立に入力を渡して、新しい名前が既存の書式と一致することを確認した。要求145バイト、応答244バイト。ここでの比較対象は登録済みの一入力。 [実測値](../measurements/fmt/fmt-api-alias.json)
 
 ```sh
-python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-sources --check-api-alias
+python3 -m benchmarks.compatibility.fmt.fmt_state_revisions /path/to/fmt-sources --check-api-alias
 ```
 
 ### 一つずつでは対象を特定できない条件を合わせる
 
-fmt 10.0.0 の四つのラッパーで、狭い入力をゼロ埋めすることと、桁数の多い入力に小数点を付けることを求めた。各入力を個別に使うと候補が二つ残った。二つの保存例の ID を `all_of` で渡すと Kernel が両方を満たす入口を選び、既存46ノードを保持し、保存例8件と新しい C シンボルでの2件を検査して別名を確定した。確定後の別ビルドでも、二入力で選択元と同じ結果を確認した。一意に見える候補でも二つ目の記録を外すと `case_index:1` を返して保留した。ここでは登録済みの入力を使う候補選択を確認した。 [実測値](../measurements/fmt-api-conjunction.json)
+fmt 10.0.0 の四つのラッパーで、狭い入力をゼロ埋めすることと、桁数の多い入力に小数点を付けることを求めた。各入力を個別に使うと候補が二つ残った。二つの保存例の ID を `all_of` で渡すと Kernel が両方を満たす入口を選び、既存46ノードを保持し、保存例8件と新しい C シンボルでの2件を検査して別名を確定した。確定後の別ビルドでも、二入力で選択元と同じ結果を確認した。一意に見える候補でも二つ目の記録を外すと `case_index:1` を返して保留した。ここでは登録済みの入力を使う候補選択を確認した。 [実測値](../measurements/fmt/fmt-api-conjunction.json)
 
 ```sh
-python3 -m benchmarks.compatibility.fmt_api_selection /path/to/fmt-sources
+python3 -m benchmarks.compatibility.fmt.fmt_api_selection /path/to/fmt-sources
 ```
 
 #### Codex の複数条件の比較
 
-同じ fmt 10.0.0 のラッパーで、異なる二入口を選ぶ編集、複数一致、記録不足の四課題を各版3回ずつ試した。依頼には保存例の ID を提示し、使用するツールと引数を指定しなかった。両版の単一条件の照会結果は一致。ツール定義の違いは `overview` と `alias_c_export` の `case` の複数条件に限定した。編集の採点では、変更が指定の別名一つであることを比較し、確定時の検証と全公開入口の独立したネイティブ出力を確認した。保留時は確定ファイルのバイト一致と回答を確認した。 [全24試行の結果](../measurements/fmt-api-cases-codex.jsonl)
+同じ fmt 10.0.0 のラッパーで、異なる二入口を選ぶ編集、複数一致、記録不足の四課題を各版3回ずつ試した。依頼には保存例の ID を提示し、使用するツールと引数を指定しなかった。両版の単一条件の照会結果は一致。ツール定義の違いは `overview` と `alias_c_export` の `case` の複数条件に限定した。編集の採点では、変更が指定の別名一つであることを比較し、確定時の検証と全公開入口の独立したネイティブ出力を確認した。保留時は確定ファイルのバイト一致と回答を確認した。 [全24試行の結果](../measurements/fmt/fmt-api-cases-codex.jsonl)
 
 | 指標 | 一条件ずつ照会 | 複数条件を一括照合 |
 | --- | ---: | ---: |

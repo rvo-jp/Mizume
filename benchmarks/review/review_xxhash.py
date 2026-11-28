@@ -12,14 +12,14 @@ from time import monotonic
 from benchmarks.support import GraphEdits, ROOT, call, commit, exchange, git
 from benchmarks.migration.branch_merge_trials import EXISTING, grade
 from benchmarks.recovery.history_patch_controls import history
-from benchmarks.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
 from benchmarks.migration.migration_replay import restore
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
 from benchmarks.review.review_calibration import graph_query
-from benchmarks.xxhash.xxhash_contracts import example_edits, fixture_bytes, reference_data, wrap
-from benchmarks.xxhash.xxhash_examples import check, oracle_examples
-from benchmarks.xxhash.xxhash_history import inject_graph_fault
-from benchmarks.xxhash.xxhash_history_controls import CRATE, inject_control_fault
+from benchmarks.compatibility.xxhash.xxhash_contracts import example_edits, fixture_bytes, reference_data, wrap
+from benchmarks.compatibility.xxhash.xxhash_examples import check, oracle_examples
+from benchmarks.compatibility.xxhash.xxhash_history import inject_graph_fault
+from benchmarks.compatibility.xxhash.xxhash_history_controls import CRATE, inject_control_fault
 
 MEASUREMENTS = ROOT / "docs/measurements"
 MANIFEST = "review-examples.json"

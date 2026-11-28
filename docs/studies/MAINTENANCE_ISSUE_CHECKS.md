@@ -24,7 +24,7 @@ bat #2201 と fmt #3272 はどちらも、報告者が「こう使うと動く�
 | 修正候補 | 特定した行について、同じファイルで同じ受信側・メソッドに既に渡されていた別の変数名を試した。候補 2 個のうち `num_digits` はその位置で未定義、`exp` はコンパイルできた。 |
 | 選択と別条件での採点 | 報告内の 6 入力のロケール付き表示で選ぶと候補は 1 個。追加の値・環境と、幅なし・ロケールなしの表示を含む全 126 観測が期待値に一致した。案件の更新後の公式ターゲットは 35/35 合格し、変更後の製品ヘッダーと、この利用側を通常の Clang で最適化したアセンブリ出力はそれぞれ上流修正とバイト単位で一致した。 |
 
-対象行・メソッド名・修正引数を探索への入力に与えていない。探索範囲は単一行の加算と、同じファイルに先例のある変数置換に限る。ここで扱った表示幅の推定には、未指定幅・切り詰め・複数桁幅の文字・色制御列への一般的な保証はない。共通の C++ コンパイラとテストで局所化からネイティブ検証まで到達した。 [再現コード](../../benchmarks/provenance/fmt_width_localization.py)・[計測箇所・棄却候補・検証結果](../measurements/fmt-width-localization.json)
+対象行・メソッド名・修正引数を探索への入力に与えていない。探索範囲は単一行の加算と、同じファイルに先例のある変数置換に限る。ここで扱った表示幅の推定には、未指定幅・切り詰め・複数桁幅の文字・色制御列への一般的な保証はない。共通の C++ コンパイラとテストで局所化からネイティブ検証まで到達した。 [再現コード](../../benchmarks/provenance/fmt_width_localization.py)・[計測箇所・棄却候補・検証結果](../measurements/fmt/fmt-width-localization.json)
 
 ## どのエージェント作業が残るか
 
@@ -49,7 +49,7 @@ macOS arm64、Apple Clang 21、CMake 3.28、en_US.UTF-8、Rust を使用した�
 python3 benchmarks/provenance/maintenance_issue_checks.py "$work_dir" > "$work_dir/request-checks.json"
 cmp "$work_dir/request-checks.json" docs/measurements/maintenance-issue-checks.json
 python3 benchmarks/provenance/fmt_width_localization.py "$work_dir" "$work_dir/request-checks.json" > "$work_dir/width.json"
-cmp "$work_dir/width.json" docs/measurements/fmt-width-localization.json
+cmp "$work_dir/width.json" docs/measurements/fmt/fmt-width-localization.json
 python3 benchmarks/provenance/maintenance_issue_cost.py "$work_dir" > "$work_dir/request-cost.json"
 cmp "$work_dir/request-cost.json" docs/measurements/maintenance-issue-cost.json
 ```

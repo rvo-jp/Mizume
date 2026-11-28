@@ -10,8 +10,8 @@ import tempfile
 
 from benchmarks.support import call, rpc_requests, run, tool_body
 from benchmarks.native.native_example_batch_trials import semantic_snapshot, workload
-from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
-from benchmarks.xxhash.xxhash_examples import check, oracle_examples
+from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.xxhash_examples import check, oracle_examples
 
 REPETITIONS = 5
 

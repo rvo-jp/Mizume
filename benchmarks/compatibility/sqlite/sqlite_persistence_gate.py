@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 from benchmarks.compatibility.sqlite import sqlite_finalize, sqlite_probe_coverage_controls
 from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
-from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.compatibility.zlib_count_workflow import checkpoint
+from benchmarks.compatibility.zlib.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.support import GraphEdits, ROOT, call, git
 from benchmarks.native.native_format import LINUX, library_name
 

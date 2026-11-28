@@ -4,8 +4,8 @@ import re
 from hashlib import sha256
 from time import perf_counter
 
-from benchmarks.compatibility.zlib_count_contract import command
-from benchmarks.compatibility.zlib_count_workflow import grade_counts
+from benchmarks.compatibility.zlib.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_workflow import grade_counts
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, exported_symbols, library_name
 from benchmarks.review.zlib_source_repair import adapter, check_contract
 

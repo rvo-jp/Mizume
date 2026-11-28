@@ -217,7 +217,7 @@ def source_controls(root, archive):
 
 
 def xxhash_smoke(binary, root):
-    from benchmarks.xxhash.xxhash_call_synthesis import WRAPPERS, api_examples, build_library, check
+    from benchmarks.compatibility.xxhash.xxhash_call_synthesis import WRAPPERS, api_examples, build_library, check
 
     first = api_examples(binary, root)
     graph = root / "application" / "solution.spg.json"

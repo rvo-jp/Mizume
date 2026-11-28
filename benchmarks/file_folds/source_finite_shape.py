@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from benchmarks.compatibility.crc32c_table_proof import ok
+from benchmarks.compatibility.crc32c.crc32c_table_proof import ok
 from benchmarks.file_folds.derive_finite_join import CAPACITY, EMBEDDED_LIMIT, seed
 from benchmarks.file_folds.source_finite_join import HERE, compile_runtime, compile_variant, prove
 from benchmarks.support import ROOT

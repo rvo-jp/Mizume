@@ -66,8 +66,8 @@ CRC32C 1.1.2 のヘッダーには、C++17 で使える `std::string_view` 用�
 
 Clang は宣言の印から改名先を選べた。旧名による照会は既定シードを渡す箇所を一つも得られなかった。C++11 ではシード 0 の2箇所が見え、C++17 では誤ったシード 1 を渡す3箇所目も見えた。C++17 で同じヘッダーを含む二つの翻訳単位の結果から、変更すべきソース位置を一つにまとめ、シードを 0 に戻した。 [Clang の AST 照会](https://clang.llvm.org/docs/LibASTMatchers.html)
 
-上流のライブラリを使う独立した C、C++11、C++17 の利用側で計77件の結果を照合した。誤りを入れた版では C++17 専用入口の7件が不一致で、修復後は77件すべてが一致した。C と C++ の明示的なシード指定は、すべての版で従来どおりだった。既存言語でも、宣言の識別子とビルド構成を揃えれば機械的に修復できる。どの構成を検証するかを管理する費用と、Mizume で同じ構成を宣言して維持する費用は未比較。 [測定](../measurements/crc32c-seed-contract/results.json)
+上流のライブラリを使う独立した C、C++11、C++17 の利用側で計77件の結果を照合した。誤りを入れた版では C++17 専用入口の7件が不一致で、修復後は77件すべてが一致した。C と C++ の明示的なシード指定は、すべての版で従来どおりだった。既存言語でも、宣言の識別子とビルド構成を揃えれば機械的に修復できる。どの構成を検証するかを管理する費用と、Mizume で同じ構成を宣言して維持する費用は未比較。 [測定](../measurements/crc32c/crc32c-seed-contract/results.json)
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_seed_contract /path/to/crc32c
+python3 -m benchmarks.compatibility.crc32c.crc32c_seed_contract /path/to/crc32c
 ```

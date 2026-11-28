@@ -11,7 +11,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from benchmarks.compatibility.sqlite import sqlite_close_retry, sqlite_finalize
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 from benchmarks.support import ROOT
 
 

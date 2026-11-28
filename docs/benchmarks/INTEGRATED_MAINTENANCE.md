@@ -53,7 +53,7 @@ Mizume の新旧は各 3 回、MCP のビルドを試行中に完了できなか
 macOS arm64 で Mizume の新旧をそれぞれ `cargo build --release --locked --offline` でビルドし、実行ファイルを別々に保存する。固定した上流チェックアウトと配布クレート、起動できる rust-analyzer を使う。モデルの前に `--preflight` を付けて全方式の参照解で採点する。本試行では新しい出力名を指定し、`--preflight` を外す。
 
 ```sh
-python3 -m benchmarks.xxhash.integrated_maintenance REPORT.jsonl --preflight \
+python3 -m benchmarks.compatibility.xxhash.integrated_maintenance REPORT.jsonl --preflight \
   --checkout XXHASH --crate xxhash-rust-0.8.15.crate \
   --baseline BASELINE --integrated INTEGRATED --rust-analyzer RUST_ANALYZER
 ```

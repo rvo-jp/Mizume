@@ -10,7 +10,7 @@ from platform import machine, system
 from statistics import median
 from tempfile import TemporaryDirectory
 
-from benchmarks.compatibility.crc32c_table_proof import low_byte
+from benchmarks.compatibility.crc32c.crc32c_table_proof import low_byte
 from benchmarks.file_folds.derive_coupled_join import function, get, record_value
 from benchmarks.file_folds.derive_segment_join import verify_candidate
 from benchmarks.file_folds.derive_variable_join import approve, publish

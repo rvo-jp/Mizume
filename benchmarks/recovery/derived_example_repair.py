@@ -13,13 +13,13 @@ from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.migration.branch_merge_trials import PROJECT, commit, fixture_example
 from benchmarks.recovery.history_patch_controls import candidates, history, initialize
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
 from benchmarks.migration.migration_replay import restore, write_sources
 from benchmarks.native.native_example_batch_trials import workload
-from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
-from benchmarks.xxhash.xxhash_examples import check, oracle_examples
-from benchmarks.xxhash.xxhash_migration import wrap
-from benchmarks.xxhash.xxhash_trials import files
+from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.xxhash_examples import check, oracle_examples
+from benchmarks.compatibility.xxhash.xxhash_migration import wrap
+from benchmarks.compatibility.xxhash.xxhash_trials import files
 
 SYMBOL = "XXH32_profile_seed"
 BATCH_SYMBOLS = (SYMBOL, "XXH32_profile_alternate")

@@ -9,9 +9,9 @@ import time
 
 from benchmarks.support import ROOT
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.xxhash.integrated_maintenance import audit, upstream_client
+from benchmarks.compatibility.xxhash.integrated_maintenance import audit, upstream_client
 from benchmarks.migration.migration_replay import digest, restore, write_sources
-from benchmarks.xxhash.xxhash_trials import files, safe_error
+from benchmarks.compatibility.xxhash.xxhash_trials import files, safe_error
 
 
 ARMS = ("rust", "cpp")

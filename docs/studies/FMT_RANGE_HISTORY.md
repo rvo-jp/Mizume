@@ -1,6 +1,6 @@
 # 範囲表示の要求を次の変更へ持ち越す条件
 
-fmt の高費用な開発用 3 件では、いずれも `include/fmt/ranges.h` が変わった。同じ古いテストを次の要求にも使えばエージェントの判断を省けるかを、ベンチマークの変更前・採点差分適用後・実際のマージと、後続の製品版で照合した。各件でマージ版と採点差分適用後の当該ヘッダーはバイト単位で一致し、実行した利用側の結果も一致した。 [選定理由と費用](FMT_REPAIR.md#費用による判定)・[全 12 状態の入力版と観測値](../measurements/fmt-range-history.json)
+fmt の高費用な開発用 3 件では、いずれも `include/fmt/ranges.h` が変わった。同じ古いテストを次の要求にも使えばエージェントの判断を省けるかを、ベンチマークの変更前・採点差分適用後・実際のマージと、後続の製品版で照合した。各件でマージ版と採点差分適用後の当該ヘッダーはバイト単位で一致し、実行した利用側の結果も一致した。 [選定理由と費用](FMT_REPAIR.md#費用による判定)・[全 12 状態の入力版と観測値](../measurements/fmt/fmt-range-history.json)
 
 | 変更 | 修正によって変わった観測 | 後の改訂へ引き継ぐ際の条件 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ fmt の高費用な開発用 3 件では、いずれも `include/fmt/ranges.h` �
 
 各マージ版と #5005 をネイティブ実行し、通常の C++23 と Rust の標準機能で同じ入力を表示した。タプルでは C++ の `std::apply`、Rust の `Display` 実装一つを各要素に適用した。Rust のマクロは試験で使う要素数 2・3・32 に展開した。整数幅や精度を変えた値、参照先の更新、空文字列を含む結合など 8 条件で、C++ は各版で 8/8、Rust は 7/8 が一致した。残った 1 件では数値用の符号指定を文字列にも渡すと、fmt は拒否し、Rust は文字列を埋めて表示した。対応する書式をあらかじめ指定した利用側の試験で、任意の書式文法や利用者定義の型、副作用、浮動小数点の全域、実行速度の同等性までは対象にしていない。
 
-各版で共通の 520 条件のうち、残る 512 条件は 128 個の ASCII 文字を単独の範囲として 3 書式、入れ子の範囲として 1 書式で表示したもの。#5005 の通常の文字列表示は両対照で 128/128 一致した。デバッグ用文字列表示では両対照とも 30/128 が異なった。たとえば NUL を fmt は `\x00`、この libc++ は `\u{0}`、Rust は `\0` と表示した。これは既存のエスケープ規則をどこから取るかという製品上の選択である。 [全条件の集計と相違例](../measurements/fmt-range-controls.json)
+各版で共通の 520 条件のうち、残る 512 条件は 128 個の ASCII 文字を単独の範囲として 3 書式、入れ子の範囲として 1 書式で表示したもの。#5005 の通常の文字列表示は両対照で 128/128 一致した。デバッグ用文字列表示では両対照とも 30/128 が異なった。たとえば NUL を fmt は `\x00`、この libc++ は `\u{0}`、Rust は `\0` と表示した。これは既存のエスケープ規則をどこから取るかという製品上の選択である。 [全条件の集計と相違例](../measurements/fmt/fmt-range-controls.json)
 
 次に、文字ごとの表示を連結する方法と、文字列全体を既存の処理へ渡す方法を比べた。
 
@@ -33,7 +33,7 @@ fmt の高費用な開発用 3 件では、いずれも `include/fmt/ranges.h` �
 
 ## エージェントが実際に作った候補
 
-同じ 3 件の公開試行から、提出された 2 件のパッチと、提出前に上限に達した 1 件の最終作業版を復元した。各案件で変更前・候補・マージ版を同じコンパイラに通し、要求例と既存利用側を別々に実行した。#3863 は 98 回目の呼び出しで返った Git 差分を基底版に適用し、変更したヘッダーの Git オブジェクト ID を照合した。99 回目に記録された一つの文字列置換を再現し、100 回目のヘッダー表示 29 行と 101 回目の変更ファイル一覧も確認した。記録中のシェルコマンドを実行する必要はない。 [試行のハッシュ・各状態のヘッダー・コンパイルと実行結果](../measurements/fmt-candidate-replay.json)
+同じ 3 件の公開試行から、提出された 2 件のパッチと、提出前に上限に達した 1 件の最終作業版を復元した。各案件で変更前・候補・マージ版を同じコンパイラに通し、要求例と既存利用側を別々に実行した。#3863 は 98 回目の呼び出しで返った Git 差分を基底版に適用し、変更したヘッダーの Git オブジェクト ID を照合した。99 回目に記録された一つの文字列置換を再現し、100 回目のヘッダー表示 29 行と 101 回目の変更ファイル一覧も確認した。記録中のシェルコマンドを実行する必要はない。 [試行のハッシュ・各状態のヘッダー・コンパイルと実行結果](../measurements/fmt/fmt-candidate-replay.json)
 
 | 公開試行 | 候補が満たした条件 | 残った問題または確認できた範囲 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ fmt の高費用な開発用 3 件では、いずれも `include/fmt/ranges.h` �
 
 ## 両課題で合格と報告された提出の再ビルド
 
-固定した公開一覧 14 構成のうち、#3158 と #3863 の両方が合格と報告されたのは Gemini 3 Flash と Gemini 3 Pro の 2 構成だった。4 提出すべてで、公式ログには `ranges-test` のコンパイルエラー、ターゲットのビルド失敗、その後の同名バイナリの実行が順に記録されていた。リンク成功の記録はない。採点器は #3158 で 1 件の新条件と 24 件の既存条件、#3863 で 1 件と 33 件を合格と記録した。実行された古いバイナリがどのコミットから作られたかはログから特定できない。 [固定した提出一覧](https://github.com/SWE-bench/experiments/tree/8fa0575cea71b5258b6cd211ee0a3f42a2f5fa1e/evaluation/multilingual)・[試行・ログのハッシュと各バイナリの観測](../measurements/fmt-paired-controls.json)
+固定した公開一覧 14 構成のうち、#3158 と #3863 の両方が合格と報告されたのは Gemini 3 Flash と Gemini 3 Pro の 2 構成だった。4 提出すべてで、公式ログには `ranges-test` のコンパイルエラー、ターゲットのビルド失敗、その後の同名バイナリの実行が順に記録されていた。リンク成功の記録はない。採点器は #3158 で 1 件の新条件と 24 件の既存条件、#3863 で 1 件と 33 件を合格と記録した。実行された古いバイナリがどのコミットから作られたかはログから特定できない。 [固定した提出一覧](https://github.com/SWE-bench/experiments/tree/8fa0575cea71b5258b6cd211ee0a3f42a2f5fa1e/evaluation/multilingual)・[試行・ログのハッシュと各バイナリの観測](../measurements/fmt/fmt-paired-controls.json)
 
 各提出のパッチで変更後のヘッダーの Git オブジェクト ID を照合し、Apple Clang 21・libc++ の C++23 利用側を空の作業先からビルドした。同じ環境で基底版とマージ版も実行した。
 
@@ -58,7 +58,7 @@ fmt の高費用な開発用 3 件では、いずれも `include/fmt/ranges.h` �
 
 各モデルの 2 回の独立試行を合算すると、Flash は 4,917,211＋2,434,314 入力、Pro は 4,083,324＋2,317,006 入力だった。後続の作業だけを無料にしても、初回がそれぞれ 66.9%、63.8% を占める。新方式が後続を完全に自動化できても、初回だけでなお約 271 万入力と 216 万入力を削る必要がある計算になる。これは公開試行で消費された全入力で、いずれも品質を維持した対照の費用には使えない。とくに #3863 では、新しい表示形式が成功する型と、従来どおりコンパイルできるべき型の両方を確かめる必要がある。
 
-[公開履歴の準備](MAINTENANCE_TRACES.md#再現)に加え、下記の各マージ版のアーカイブを用意して `python3 benchmarks/provenance/fmt_paired_controls.py "$work_dir" --fetch` を実行する。出力は [保存した比較](../measurements/fmt-paired-controls.json) と照合できる。
+[公開履歴の準備](MAINTENANCE_TRACES.md#再現)に加え、下記の各マージ版のアーカイブを用意して `python3 benchmarks/provenance/fmt_paired_controls.py "$work_dir" --fetch` を実行する。出力は [保存した比較](../measurements/fmt/fmt-paired-controls.json) と照合できる。
 
 ## 再現
 
@@ -71,19 +71,19 @@ for rev in a44c8f651bd97192f480346b1d084b0c22f7391a 66d71a1b351a29189aede96f5e12
   curl -fsSL "https://codeload.github.com/fmtlib/fmt/tar.gz/$rev" -o "$work_dir/$rev.tar.gz"
 done
 python3 benchmarks/provenance/fmt_range_history.py "$work_dir" > "$work_dir/ranges.json"
-cmp "$work_dir/ranges.json" docs/measurements/fmt-range-history.json
+cmp "$work_dir/ranges.json" docs/measurements/fmt/fmt-range-history.json
 ```
 
 要素型の比較には同じアーカイブ、rustc 1.96.1 と上記の libc++ を使う。fmt 利用側は C++20 で、タプルのオプトインを有効にする。独立した標準 C++ 利用側は C++23 で実行する。
 
 ```sh
 python3 benchmarks/provenance/range_controls/compare.py "$work_dir" > "$work_dir/controls.json"
-cmp "$work_dir/controls.json" docs/measurements/fmt-range-controls.json
+cmp "$work_dir/controls.json" docs/measurements/fmt/fmt-range-controls.json
 ```
 
 公開候補の復元には、上記の公開試行の `.traj.json` も同じディレクトリに置く。
 
 ```sh
 python3 benchmarks/provenance/fmt_candidate_replay.py "$work_dir" > "$work_dir/candidates.json"
-cmp "$work_dir/candidates.json" docs/measurements/fmt-candidate-replay.json
+cmp "$work_dir/candidates.json" docs/measurements/fmt/fmt-candidate-replay.json
 ```

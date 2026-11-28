@@ -13,7 +13,7 @@ from benchmarks.recovery.history_patch_controls import history
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.migration.migration_replay import restore
 from benchmarks.native.native_example_batch_trials import workload
-from benchmarks.xxhash.xxhash_history_controls import CPP_WRAPPER, RUST_WRAPPER
+from benchmarks.compatibility.xxhash.xxhash_history_controls import CPP_WRAPPER, RUST_WRAPPER
 
 SYMBOL = "XXH32_next_profile"
 

@@ -12,7 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 
 
 RELEASES = {

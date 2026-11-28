@@ -11,10 +11,10 @@ from time import monotonic
 from benchmarks.support import GraphEdits, ROOT, submit
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
 from benchmarks.native.native_example_batch_trials import semantic_snapshot
 from benchmarks.review.review_calibration import graph_query
-from benchmarks.xxhash.xxhash_migration import core, wrap
+from benchmarks.compatibility.xxhash.xxhash_migration import core, wrap
 
 
 def oracle(directory, binary):

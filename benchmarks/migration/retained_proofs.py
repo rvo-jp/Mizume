@@ -13,13 +13,13 @@ from statistics import median
 from subprocess import check_output
 from tempfile import TemporaryDirectory
 
-from benchmarks.compatibility.png_paeth_holes import seed
-from benchmarks.compatibility.png_paeth_recovery_controls import full_domain
-from benchmarks.compatibility.png_paeth_selection import VALUES, c_export, decode_predictor, reference
+from benchmarks.compatibility.png.png_paeth_holes import seed
+from benchmarks.compatibility.png.png_paeth_recovery_controls import full_domain
+from benchmarks.compatibility.png.png_paeth_selection import VALUES, c_export, decode_predictor, reference
 from benchmarks.migration.retained_preflight import approved, confirmation, digest, normalize, project
 from benchmarks.native.native_format import library_name
 from benchmarks.native.native_process import solver_tracker
-from benchmarks.qoi.qoi_record_proof import checked
+from benchmarks.compatibility.qoi.qoi_record_proof import checked
 from benchmarks.recovery.history_recovery_trials import git
 
 

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility import parquet_order as parquet
-from benchmarks.compatibility.zlib_count_workflow import checkpoint
+from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.native.native_format import (
     SHARED_COMPILER_OPTIONS, installed_names, library_identity_flag, library_name, loader_name,

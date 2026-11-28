@@ -14,7 +14,7 @@ C++ の CBMC と Rust の Kani でも、同じ判定をする全入力のハー�
 
 QOI が過去の色を保持する配列の添字は、RGBA 四値の重み付き和の下位 6 ビットで決まる。この計算を公開 SPG 関数として構成し、上流の C マクロを呼ぶ別のライブラリで期待値を取得した。変更は、和の二つの項を入れ替える同値な変更と、それに加えて透明度 0 を 255 と扱う故障を注入した変更。透明度が 0 でない 4 例はどちらも通る。比較対象の `i32` は 32 ビット表現を取り、C++ と Rust も同じ幅で折り返す演算を使う。上流の画素に写す際は各値の下位 8 ビットを使う。 [QOI の添字計算](https://github.com/phoboslab/qoi/blob/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h#L322)
 
-三方式で三条件を各 3 回、順序を入れ替えて検証した。すべての通常試験に合格し、同値な変更と全入力では振る舞いが変わる変更を三方式が区別した。どの方式も透明度 0 の反例を見つけ、ネイティブ実行で旧版と新版の結果が異なった。Mizume が返した反例は、上流の画素に写すと `(6, 0, 110, 0)` で、旧版は 20、候補は 9 だった。ループを含む変種を Mizume は `unsupported` とし、CBMC と Kani は実行されないループを含めて同値と判定した。 [27 件の各判定と反例](../measurements/qoi-scalar-compatibility.json)
+三方式で三条件を各 3 回、順序を入れ替えて検証した。すべての通常試験に合格し、同値な変更と全入力では振る舞いが変わる変更を三方式が区別した。どの方式も透明度 0 の反例を見つけ、ネイティブ実行で旧版と新版の結果が異なった。Mizume が返した反例は、上流の画素に写すと `(6, 0, 110, 0)` で、旧版は 20、候補は 9 だった。ループを含む変種を Mizume は `unsupported` とし、CBMC と Kani は実行されないループを含めて同値と判定した。 [27 件の各判定と反例](../measurements/qoi/qoi-scalar-compatibility.json)
 
 | 判定の中央値 | 同値な変更 | 故障を注入した変更 |
 | --- | ---: | ---: |
@@ -34,7 +34,7 @@ Mizume の故障判定は旧版と候補のネイティブ再実行を含む。C
 
 ## 承認した振る舞いから実装を選ぶ
 
-QOI の公開入口を一度 Hole にし、純粋な同じ署名の候補をライブラリに二つ用意した。うち一つが透明度 0 を誤処理する。保存した 4 例による `complete_call` は両方を候補として返した。承認済みの結果同値性を保持して同じ操作を呼ぶと、Kernel が誤った候補を除き、残った転送先を構築した。生成した C 入口は、透明度 0 の 64 入力を含む 256 画素で上流の添字計算と一致した。同値な候補を一つ増やすと二つが残り、未完成の状態を保持した。 [実行記録](../measurements/qoi-equivalent-call-selection.json)
+QOI の公開入口を一度 Hole にし、純粋な同じ署名の候補をライブラリに二つ用意した。うち一つが透明度 0 を誤処理する。保存した 4 例による `complete_call` は両方を候補として返した。承認済みの結果同値性を保持して同じ操作を呼ぶと、Kernel が誤った候補を除き、残った転送先を構築した。生成した C 入口は、透明度 0 の 64 入力を含む 256 画素で上流の添字計算と一致した。同値な候補を一つ増やすと二つが残り、未完成の状態を保持した。 [実行記録](../measurements/qoi/qoi-equivalent-call-selection.json)
 
 エージェントが候補とするモジュールと承認する振る舞いを選んだあと、判別用の入力の作成と候補ごとの判定を Kernel が行う。保存例がない場合も、承認した同値性だけで呼び出し先を構築できることを別の統合試験で確認した。ソルバーが使えないときは判定不能の理由を返した。 [操作と診断](../PROTOCOL.md#保存した条件から呼び出し先を選ぶ)・[呼び出し構築の試験](../../benchmarks/compatibility/test_call_synthesis.py)
 
@@ -42,7 +42,7 @@ QOI の公開入口を一度 Hole にし、純粋な同じ署名の候補をラ�
 
 到達する純粋な処理では、スカラーだけを持つレコードの生成、受け渡し、フィールド取得も解析する。フィールド ID に従って値を固定幅のビット列に配置し、宣言順に対応する部分を取り出す。`bool` のフィールドは 1 ビットで扱う。フィールドの並べ替えや空レコード、中間関数から返るレコードは統合試験で確認した。 [レコードの検証試験](../../benchmarks/compatibility/test_scalar_equivalence.py)
 
-QOI の公開入口を保ったまま、内部の実装を RGBA のレコード引数に移した。`pack_parameters` 一件で移行し、保持した戻り値の同値性を発行条件として通過した。生成された C 入口は 256 画素すべてで上流と一致した。旧入口の赤と透明度の値を交換すると型検査と保存例 12 件はすべて通ったが、同値性の検査が反例 `(0, 0, 0, 1)` を見つけた。添字は 11 から 3 に変わり、候補を発行する操作は拒否された。独立した C 利用側も、故障を含む制御用ライブラリの 128 画素で不一致を検出した。 [発行試験の記録](../measurements/qoi-record-equivalence.json)
+QOI の公開入口を保ったまま、内部の実装を RGBA のレコード引数に移した。`pack_parameters` 一件で移行し、保持した戻り値の同値性を発行条件として通過した。生成された C 入口は 256 画素すべてで上流と一致した。旧入口の赤と透明度の値を交換すると型検査と保存例 12 件はすべて通ったが、同値性の検査が反例 `(0, 0, 0, 1)` を見つけた。添字は 11 から 3 に変わり、候補を発行する操作は拒否された。独立した C 利用側も、故障を含む制御用ライブラリの 128 画素で不一致を検出した。 [発行試験の記録](../measurements/qoi/qoi-record-equivalence.json)
 
 ## モジュールの旧公開範囲を一つの条件で保持する
 
@@ -53,11 +53,11 @@ QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件
 | 20 | 290 バイト | 1.633 秒 | 0.817 秒 |
 | 200 | 292 バイト | 3.003 秒 | 1.374 秒 |
 
-二つの規模を各 3 回計測した。200 件の移行後、上流の C マクロから期待結果を得た独立の利用側で、3,200 件の観測が一致した。1 関数だけ赤と透明度を取り違えるように変更すると、型検査と保存例 8 件を通ったが、保持条件がそれを特定した。反例は `(0, 0, 0, 1)` で、結果は 151 から 143 に変わった。故障を含む比較用ライブラリでは、該当関数だけ 16 観測中 8 件が一致しなかった。公開関数と故障の分布を生成した実験で、モデルの入力・作業時間は測っていない。 [6 件の実行記録](../measurements/qoi-module-equivalence.json)
+二つの規模を各 3 回計測した。200 件の移行後、上流の C マクロから期待結果を得た独立の利用側で、3,200 件の観測が一致した。1 関数だけ赤と透明度を取り違えるように変更すると、型検査と保存例 8 件を通ったが、保持条件がそれを特定した。反例は `(0, 0, 0, 1)` で、結果は 151 から 143 に変わった。故障を含む比較用ライブラリでは、該当関数だけ 16 観測中 8 件が一致しなかった。公開関数と故障の分布を生成した実験で、モデルの入力・作業時間は測っていない。 [6 件の実行記録](../measurements/qoi/qoi-module-equivalence.json)
 
 ### C++ と Rust の対照
 
-承認した同じ公開シンボルを使い、C++ の CBMC と Rust の Kani でも200関数すべてを照合した。対照では10関数ずつ再利用可能なハーネスを生成し、各検査が他の成否で入力を狭めないよう、独立に選べる分岐に置いた。両方式は正しい候補を受理し、故障を注入した一つのシンボルだけを拒否した。各方式で独立の C 利用側は正常版の3,200件が一致し、故障版は該当する8件だけが変わった。 [C++ と Rust の実行記録](../measurements/qoi-module-source-controls.json)
+承認した同じ公開シンボルを使い、C++ の CBMC と Rust の Kani でも200関数すべてを照合した。対照では10関数ずつ再利用可能なハーネスを生成し、各検査が他の成否で入力を狭めないよう、独立に選べる分岐に置いた。両方式は正しい候補を受理し、故障を注入した一つのシンボルだけを拒否した。各方式で独立の C 利用側は正常版の3,200件が一致し、故障版は該当する8件だけが変わった。 [C++ と Rust の実行記録](../measurements/qoi/qoi-module-source-controls.json)
 
 200件の正常版を検証した一回の計測では、CBMC が25.264秒、Kani が37.857秒だった。どちらも検証器の起動とハーネスの処理を含み、独立利用側の実行は別に記録した。一つの大きな C++ ハーネスは90秒以内に判定できず、この計測では分割している。検証器の構成、分割、並列化で費用は変わる。Mizume は承認済みの公開範囲の取得、比較式の生成、発行時の再確認を一つの保存条件にまとめる。対照でこの管理を自動化した場合の差は引き続き調べる。
 
@@ -65,17 +65,17 @@ QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件
 
 200関数をレコード引数に移した版を Git に保存し、割り当ての由来を追跡した。後続の作業版では、1関数または8関数で同じ型の赤と透明度を取り違えた。同時に、故障を含む一つの関数で和の順序を変更し、新しい C 入口と受け入れ条件を追加した。保存例9件は故障版でもすべて合格した。独立の C 利用側では、故障関数一つにつき16件中8件の差を確認した。
 
-1回の `deliver` で、Kernel は保持条件から故障を特定し、承認した移行版から同じ呼び出しのフィールド対応を取り出し、保持条件と保存例を実行して発行した。要求の引数は両方とも257バイト。実行時間は1関数で3.803秒、8関数で6.894秒だった。独立の利用側で3,200件がすべて一致し、和の順序を変えた編集と新しい C 入口も保持された。 [復旧の計測記録](../measurements/qoi-field-repair.json)・[復旧操作](../PROTOCOL.md#承認済みのフィールド対応を復旧する)
+1回の `deliver` で、Kernel は保持条件から故障を特定し、承認した移行版から同じ呼び出しのフィールド対応を取り出し、保持条件と保存例を実行して発行した。要求の引数は両方とも257バイト。実行時間は1関数で3.803秒、8関数で6.894秒だった。独立の利用側で3,200件がすべて一致し、和の順序を変えた編集と新しい C 入口も保持された。 [復旧の計測記録](../measurements/qoi/qoi-field-repair.json)・[復旧操作](../PROTOCOL.md#承認済みのフィールド対応を復旧する)
 
-統合試験では、直接の修正1件で影響を受けた2関数が合格することも確認した。局所候補が二つある場合、指定した版が完全なコミット ID でない場合、対応を復旧しても別の故障が残る場合は確定を拒否した。ここでの対象は、安定した ID があり、同じ呼び出しの値式とフィールドの対応を過去版から確認できる変更。外部を含む作用や、変更前後の意図が複数あり得る場合は別に評価する。 [復旧の統合試験](../../benchmarks/qoi/test_result_field_repair.py)
+統合試験では、直接の修正1件で影響を受けた2関数が合格することも確認した。局所候補が二つある場合、指定した版が完全なコミット ID でない場合、対応を復旧しても別の故障が残る場合は確定を拒否した。ここでの対象は、安定した ID があり、同じ呼び出しの値式とフィールドの対応を過去版から確認できる変更。外部を含む作用や、変更前後の意図が複数あり得る場合は別に評価する。 [復旧の統合試験](../../benchmarks/compatibility/qoi/test_result_field_repair.py)
 
 ## レコードを公開する関数の戻り値を照合する
 
-公開関数のレコード引数と戻り値を、安定したフィールド ID とスカラー型の組で照合する。比較式では、各版の宣言順に入力を配置し、戻り値を共通のフィールド単位で比較する。統合で番号が変わった場合のレコード型と値の対応、空レコード、64 ビットの最大値と真偽値を含む反例、フィールドを追加した際の署名変更を統合試験で確認した。 [公開レコードの統合試験](../../benchmarks/qoi/test_public_record_equivalence.py)・[割り当てが移る統合の試験](../../benchmarks/migration/test_branch_merge.py)
+公開関数のレコード引数と戻り値を、安定したフィールド ID とスカラー型の組で照合する。比較式では、各版の宣言順に入力を配置し、戻り値を共通のフィールド単位で比較する。統合で番号が変わった場合のレコード型と値の対応、空レコード、64 ビットの最大値と真偽値を含む反例、フィールドを追加した際の署名変更を統合試験で確認した。 [公開レコードの統合試験](../../benchmarks/compatibility/qoi/test_public_record_equivalence.py)・[割り当てが移る統合の試験](../../benchmarks/migration/test_branch_merge.py)
 
 QOI の `QOI_OP_DIFF` は、前の画素に色ごとの小さい差分を加えて次の画素を得る。画素をレコードで受け取り、更新後のレコードを返す公開関数を構成した。宣言順を入れ替えた版を発行し、4 種の値から成る各成分の組み合わせと 64 個の差分命令について、実際の上流 C デコーダーとの比較で16,384件が一致した。 [QOI の差分デコード](https://github.com/phoboslab/qoi/blob/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h#L561)
 
-出力の赤と透明度を取り違えた版は、型検査と保存例8件を通った。同値性の検査は両版のネイティブ実行で反例を確認し、発行を拒否した。故障を含む対照用ライブラリを独立した C 利用側で調べると、16,384件中14,080件が上流の結果と異なった。 [実行記録](../measurements/qoi-public-record-equivalence.json)
+出力の赤と透明度を取り違えた版は、型検査と保存例8件を通った。同値性の検査は両版のネイティブ実行で反例を確認し、発行を拒否した。故障を含む対照用ライブラリを独立した C 利用側で調べると、16,384件中14,080件が上流の結果と異なった。 [実行記録](../measurements/qoi/qoi-public-record-equivalence.json)
 
 ## 変更のない関数の証明を再利用する
 
@@ -89,7 +89,7 @@ QOI の色インデックス関数を共有する公開の利用側を20・200�
 
 時間はローカルでリクエストを書いてから応答を受け取るまでの中央値。1関数で加算の順序を入れ替えた場合、残りの公開関数の証明を再利用し、再利用なしの照合でも全件合格した。別の1関数の結果を定数に変える編集は、両版を実行して具体的な差を確認したうえで拒否した。共有処理の式を入れ替えた場合は1,000件すべてを再検証した。追加の回帰試験では、現在の関数が同じでも、承認した述語を別コミットの条件に改訂すると古い判定が使われないことを確認した。
 
-同一版の再検証には規模による差が出た。共有依存の変更では、同じ結果を返す編集でも計算が必要になる。この試験に実プロジェクトの変更分布、CI での新規接続、ソース側の増分ビルドや証明キャッシュを含めた場合の差は未計測。 [計測記録](../measurements/qoi-proof-reuse.json)・[再利用の条件](../PROTOCOL.md#同じセッションで検証結果を再利用する)
+同一版の再検証には規模による差が出た。共有依存の変更では、同じ結果を返す編集でも計算が必要になる。この試験に実プロジェクトの変更分布、CI での新規接続、ソース側の増分ビルドや証明キャッシュを含めた場合の差は未計測。 [計測記録](../measurements/qoi/qoi-proof-reuse.json)・[再利用の条件](../PROTOCOL.md#同じセッションで検証結果を再利用する)
 
 ### 共有する計算の変更を一度だけ証明する
 
@@ -101,11 +101,11 @@ QOI の色インデックス関数を共有する公開の利用側を20・200�
 | 200 | 1.239 秒 | 0.095 秒 | 200 |
 | 1,000 | 6.748 秒 | 0.130 秒 | 1,000 |
 
-1,000件のケースを再利用なしで検査し直すと、中央値6.855秒で全件合格した。共有する式を減算に変える対照では、公開関数が54から10を返す入力を両版で再現し、確定を拒否した。別の試験では、モジュール内の非公開関数の変更でも、同値性と別に承認した出力条件の判定を再利用できた。その関数の結果を変えた場合には、両方が新たに回帰を検出した。局所と共有処理の故障から得た計36件の反例について、期待値を固定版の上流 C 実装でも照合した。これらの比較は、同じ接続で承認済みの証明がある場合の検証時間を扱う。 [両方式の実行記録](../measurements/qoi-proof-reuse.json)
+1,000件のケースを再利用なしで検査し直すと、中央値6.855秒で全件合格した。共有する式を減算に変える対照では、公開関数が54から10を返す入力を両版で再現し、確定を拒否した。別の試験では、モジュール内の非公開関数の変更でも、同値性と別に承認した出力条件の判定を再利用できた。その関数の結果を変えた場合には、両方が新たに回帰を検出した。局所と共有処理の故障から得た計36件の反例について、期待値を固定版の上流 C 実装でも照合した。これらの比較は、同じ接続で承認済みの証明がある場合の検証時間を扱う。 [両方式の実行記録](../measurements/qoi/qoi-proof-reuse.json)
 
 ### 1万関数に広げた場合
 
-同じ生成方法で1万件の公開関数を持つ約13万ノードの SPG を作り、処理系 `9b4a21a` で一回計測した。最初の全件検証は134.280秒、同一版で全件を再利用した検証は0.321秒、共有処理の同値性を確認して1万件の証明を引き継ぐ編集は0.546秒だった。再利用を指定しない厳密検証でも全件合格し、共有処理と局所の故障は両方拒否した。各調査で得た反例の期待値を、上流 C 実装でも確認した。 [1万関数の記録](../measurements/qoi-proof-reuse.json)
+同じ生成方法で1万件の公開関数を持つ約13万ノードの SPG を作り、処理系 `9b4a21a` で一回計測した。最初の全件検証は134.280秒、同一版で全件を再利用した検証は0.321秒、共有処理の同値性を確認して1万件の証明を引き継ぐ編集は0.546秒だった。再利用を指定しない厳密検証でも全件合格し、共有処理と局所の故障は両方拒否した。各調査で得た反例の期待値を、上流 C 実装でも確認した。 [1万関数の記録](../measurements/qoi/qoi-proof-reuse.json)
 
 最初の全件検証では、関数ごとの比較で旧版と現在版の公開範囲を繰り返し作っていた。モジュール単位の検証で既に照合した公開範囲を使うよう変更し、同じ規模を一回計測した。最初の検証は57.805秒、同一版での再利用は0.324秒で、両方で1万件が合格した。接続を開き直した場合は全件検証の費用がかかる。通常の検査でソルバーの起動や照合が占める時間は、さらに分けて計測する。
 
@@ -121,10 +121,10 @@ QOI の同じ公開利用側を生成し、変更前の処理系 `bdbd04d` と�
 | 200 | 1.140 秒 | 0.062 秒 |
 | 1,000 | 5.542 秒 | 0.089 秒 |
 
-同じ処理系で1,000件の共有計算を加算順だけ変え、履歴の合格結果を使わず再検証した場合は5.614秒と5.626秒だった。合格した条件の件数は同じで、両版から得た局所・共有の故障36件の反例を上流の C 実装で照合した。初回検証の約62倍の差は同じ式になるケースでの処理系内比較。契約作成や Rust・C++ の開発費用は含まない。 [全試行とバイナリのハッシュ](../measurements/qoi-identical-proofs.json)・[論理フィールドの試験](../../benchmarks/qoi/test_public_record_equivalence.py)
+同じ処理系で1,000件の共有計算を加算順だけ変え、履歴の合格結果を使わず再検証した場合は5.614秒と5.626秒だった。合格した条件の件数は同じで、両版から得た局所・共有の故障36件の反例を上流の C 実装で照合した。初回検証の約62倍の差は同じ式になるケースでの処理系内比較。契約作成や Rust・C++ の開発費用は含まない。 [全試行とバイナリのハッシュ](../measurements/qoi/qoi-identical-proofs.json)・[論理フィールドの試験](../../benchmarks/compatibility/qoi/test_public_record_equivalence.py)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.qoi.qoi_proof_reuse \
   --consumers 20 200 1000 --repetitions 3 --qoi /path/to/qoi \
   --compare-before /path/to/mizume-at-bdbd04d
 ```
@@ -152,10 +152,10 @@ python3 -m benchmarks.review.grouped_module_proofs /path/to/prior/mizume /path/t
 
 対応する純粋な計算に限り、加算・乗算・排他的論理和・等値比較・論理積・論理和で、二つのオペランドをノード ID 順に変換する。引数の順を入れ替えただけなら、生成時の一時変数の順も揃い、同じ式として扱える。減算の引数順を入れ替えた場合は式の差を保持し、ネイティブ実行で戻り値が異なる反例を確認した。
 
-QOI の公開利用側1,000件で、全件再検証する `shared_fresh` を変更前の `de88ae0` と各3回比較した。共有関数の加算順だけを変えた候補で、中央値は5.647秒から0.094秒になり、全件が合格した。局所・共有の故障から両版で得た12反例は上流 C 実装で照合した。新規ノードへの置換や、加算と減算の置換などで生成式が異なる場合には通常のソルバーに委ねる。 [対比較の記録](../measurements/qoi-commutative-proofs.json)
+QOI の公開利用側1,000件で、全件再検証する `shared_fresh` を変更前の `de88ae0` と各3回比較した。共有関数の加算順だけを変えた候補で、中央値は5.647秒から0.094秒になり、全件が合格した。局所・共有の故障から両版で得た12反例は上流 C 実装で照合した。新規ノードへの置換や、加算と減算の置換などで生成式が異なる場合には通常のソルバーに委ねる。 [対比較の記録](../measurements/qoi/qoi-commutative-proofs.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.qoi.qoi_proof_reuse \
   --consumers 1000 --repetitions 3 --qoi /path/to/qoi \
   --compare-before /path/to/mizume-at-de88ae0
 ```
@@ -164,15 +164,15 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
 
 QOI の同じ32ビット演算、引数順、1,000件の公開利用側を Rust・C++ にも用意した。各方式で承認版と加算の引数順だけを入れ替えた版を別々にコンパイルすると、最適化済み LLVM IR はバイト単位で一致した。同じ箇所を減算にした故障の IR は両方式で異なった。上流 C の色インデックスを使い、各方式で1,000関数の計16,000観測を照合した。承認版と並べ替え版は全件一致し、故障版は12,000件が不一致だった。
 
-並べ替え版の IR を生成し、保存済み IR と照合した時間は3回の中央値で Rust 0.300秒、C++ 0.173秒だった。Mizume 内で計測した0.094秒は構造と式を照合する工程の値で、同じ範囲のビルドやエージェントの作業を測った値ではない。両対照も、この変更なら最適化結果の一致によってソルバーの再実行を省ける。IR が異なる場合の同値性や、対象境界の選定・承認・後続版での維持には別の検証が必要となる。 [IR と独立観測の記録](../measurements/qoi-llvm-controls.json)
+並べ替え版の IR を生成し、保存済み IR と照合した時間は3回の中央値で Rust 0.300秒、C++ 0.173秒だった。Mizume 内で計測した0.094秒は構造と式を照合する工程の値で、同じ範囲のビルドやエージェントの作業を測った値ではない。両対照も、この変更なら最適化結果の一致によってソルバーの再実行を省ける。IR が異なる場合の同値性や、対象境界の選定・承認・後続版での維持には別の検証が必要となる。 [IR と独立観測の記録](../measurements/qoi/qoi-llvm-controls.json)
 
 ```sh
-python3 -m benchmarks.qoi.qoi_llvm_controls /path/to/qoi --consumers 1 1000 --repetitions 3
+python3 -m benchmarks.compatibility.qoi.qoi_llvm_controls /path/to/qoi --consumers 1 1000 --repetitions 3
 ```
 
 ## 検証と発行が別プロセスの場合
 
-QOI の加算 `x + y` を等価な `x - (0 - y)` に置き換えた。Mizume が両版から作る式は異なり、公開利用側ごとに SMT 判定が必要になる。先に公式 Z3 で合格した照会を記録し、別々に起動する三組の厳密検証と共有ライブラリ発行で再利用した。どちらの方式も保存した C 入口の例を実行した。時間はコマンドの起動から応答までの中央値で、旧結果の記録のみ単回。 [再利用の手順](../PROTOCOL.md#承認したソルバーの結果を別のプロセスに引き継ぐ)・[全試行](../measurements/qoi-proof-receipts.json)
+QOI の加算 `x + y` を等価な `x - (0 - y)` に置き換えた。Mizume が両版から作る式は異なり、公開利用側ごとに SMT 判定が必要になる。先に公式 Z3 で合格した照会を記録し、別々に起動する三組の厳密検証と共有ライブラリ発行で再利用した。どちらの方式も保存した C 入口の例を実行した。時間はコマンドの起動から応答までの中央値で、旧結果の記録のみ単回。 [再利用の手順](../PROTOCOL.md#承認したソルバーの結果を別のプロセスに引き継ぐ)・[全試行](../measurements/qoi/qoi-proof-receipts.json)
 
 | 公開利用側 | 記録の作成 | 検証を再実行 → 記録を使用 | 発行で再実行 → 記録を使用 |
 | ---: | ---: | ---: | ---: |
@@ -183,11 +183,11 @@ QOI の加算 `x + y` を等価な `x - (0 - y)` に置き換えた。Mizume が
 
 200件と1,000件の測定では、記録を作成した費用を含めても、その後に検証と発行を一度ずつ実行する時点で短くなった。記録は1,000件で67,197バイト。利用側を一つ等価な式に変更したときは999件を引き継ぎ、変更した式も照合して確定した。その利用側を故障させると、同じ記録を指定しても新しい反例を返し、確定版を保持した。反例の旧結果を上流 QOI でも確認した。発行したライブラリは、200件と1,000件の各試行で、先頭・中間・末尾の公開 C 入口の独立観測768件に合格した。利用側は試験用に生成しており、実製品の費用比は示さない。
 
-同じ書き換えを行った Rust・C++ の対照では、両方式とも変更前と同じネイティブオブジェクトを生成し、故障を加えると両方でオブジェクトが変わった。Rust の LLVM IR は一部の変数名が変わっていた。1,000件のオブジェクト生成と照合は Rust 0.473秒、C++ 0.280秒。独立した16,000件の値を両方式で照合し、等価な版は全件一致、故障版は12,000件が不一致だった。計測はオブジェクトの工程に限り、上表の厳密検証や発行とは区間が異なる。同じ成果物を検証して昇格する CI や、検証の依存関係を管理するキャッシュもこの種の作業を省ける。 [Rust・C++ の対照](../measurements/qoi-proof-receipt-object-controls.json)・[Bazel のキャッシュ](https://bazel.build/remote/caching)・[Why3 の検証結果の管理](https://why3.gitlabpages.inria.fr/why3/manpages.html#session)
+同じ書き換えを行った Rust・C++ の対照では、両方式とも変更前と同じネイティブオブジェクトを生成し、故障を加えると両方でオブジェクトが変わった。Rust の LLVM IR は一部の変数名が変わっていた。1,000件のオブジェクト生成と照合は Rust 0.473秒、C++ 0.280秒。独立した16,000件の値を両方式で照合し、等価な版は全件一致、故障版は12,000件が不一致だった。計測はオブジェクトの工程に限り、上表の厳密検証や発行とは区間が異なる。同じ成果物を検証して昇格する CI や、検証の依存関係を管理するキャッシュもこの種の作業を省ける。 [Rust・C++ の対照](../measurements/qoi/qoi-proof-receipt-object-controls.json)・[Bazel のキャッシュ](https://bazel.build/remote/caching)・[Why3 の検証結果の管理](https://why3.gitlabpages.inria.fr/why3/manpages.html#session)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_receipts /path/to/qoi --consumers 1 20 200 1000
-python3 -m benchmarks.qoi.qoi_llvm_controls /path/to/qoi --consumers 1 20 200 1000 --negated --object
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.qoi.qoi_proof_receipts /path/to/qoi --consumers 1 20 200 1000
+python3 -m benchmarks.compatibility.qoi.qoi_llvm_controls /path/to/qoi --consumers 1 20 200 1000 --negated --object
 ```
 
 ## CRC32C の1バイト更新をテーブルに変更する
@@ -196,10 +196,10 @@ python3 -m benchmarks.qoi.qoi_llvm_controls /path/to/qoi --consumers 1 20 200 10
 
 この式は既定の Z3 の算術探索と `qfbv` では1秒の上限に達した。同じ式を簡約・定数伝播し、ビットごとの論理式に展開して SAT で検査すると約0.071秒で成立した。不変表を含む同値比較にこの方式を使い、発行時に全シード・全バイトの結果の一致を確認した。ソルバーの上限は同じ。1,536件の公開 C 観測が上流ライブラリと一致した。
 
-未収録の1要素を改変しても保存例4件は合格した。全入力の保持条件は発行を拒否し、反例の入力で両版の32ビット結果の1ビットの差をネイティブで確認した。上流でも承認版の結果を取得できた。ここで証明したのは1バイト分の更新。複数バイトの走査や、外部ライブラリ全体を置き換えた場合の速度は別の評価対象となる。 [発行・反例・独立観測](../measurements/crc32c-table-proof.json)
+未収録の1要素を改変しても保存例4件は合格した。全入力の保持条件は発行を拒否し、反例の入力で両版の32ビット結果の1ビットの差をネイティブで確認した。上流でも承認版の結果を取得できた。ここで証明したのは1バイト分の更新。複数バイトの走査や、外部ライブラリ全体を置き換えた場合の速度は別の評価対象となる。 [発行・反例・独立観測](../measurements/crc32c/crc32c-table-proof.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_table_proof --checkout /path/to/crc32c
 ```
 
 ## CRC32C のバイト走査を全長で比較する
@@ -208,52 +208,52 @@ CRC32C の `crc32c_extend` と `crc32c_value` を、外部ライブラリに依�
 
 ビット演算の更新を256要素の参照表に置き換える発行に成功した。上流 1.1.2 にリンク済みの C 利用側で、入力の分割、非整列、空入力などを含む284入力、合計852件の戻り値が一致した。故障として表の1要素を変えた版は保存例4件を通ったが、全長の条件は発行を拒否した。1バイトの反例を両版でネイティブ実行し、上流ライブラリでも承認版の結果を確認した。バイトを飛ばす走査へ変えた場合は、候補の走査が対応範囲外だと診断して発行を拒否した。
 
-この CRC32C では、値を順に読み、一つの32ビット状態へ集約する形を検証した。その形を保ちながら内部のアルゴリズムを置き換える場合、エージェントが入力長ごとの証明やハーネスを用意せずに発行条件を引き継げる。一般のループ、外部 C 実装、変更目的に対する正当性、上流の実行性能と同等かはこの結果の範囲外。 [全長の発行結果](../measurements/crc32c-buffer-proof.json)・[0から255の範囲に限定する回帰試験](../../benchmarks/compatibility/test_scalar_equivalence.py)
+この CRC32C では、値を順に読み、一つの32ビット状態へ集約する形を検証した。その形を保ちながら内部のアルゴリズムを置き換える場合、エージェントが入力長ごとの証明やハーネスを用意せずに発行条件を引き継げる。一般のループ、外部 C 実装、変更目的に対する正当性、上流の実行性能と同等かはこの結果の範囲外。 [全長の発行結果](../measurements/crc32c/crc32c-buffer-proof.json)・[0から255の範囲に限定する回帰試験](../../benchmarks/compatibility/test_scalar_equivalence.py)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --whole-buffer
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_table_proof --checkout /path/to/crc32c --whole-buffer
 ```
 
 ### 別々のビューを走査する公開入口を守る
 
 通信用と保存用の C 公開入口を純粋な SPG で作り、シードからヘッダーとペイロードを順に走査する結果を保持した。1バイト更新を参照表に置き換え、通信用では中間結果を局所変数に移した。Kernel が入力ビューの順序と状態の受け渡しを追い、各更新の同値性から入力長すべてに対する二つの条件を証明した。生成したライブラリは既存 C API の852件と下流 API の568件に合格した。
 
-ヘッダーとペイロードを交換した版と、保存用だけヘッダーを除いた版は、保存例9件をそれぞれ通った。保持した全長の条件は両方の発行を拒否した。交換では各ビュー1バイト、省略ではヘッダーだけ1バイトの反例を求め、それぞれ独立した CRC32C 計算とも照合した。走査順が変わって短い反例が得られない場合は、同値性を未確認とする。 [二つの証明と独立採点](../measurements/crc32c-segments.json)
+ヘッダーとペイロードを交換した版と、保存用だけヘッダーを除いた版は、保存例9件をそれぞれ通った。保持した全長の条件は両方の発行を拒否した。交換では各ビュー1バイト、省略ではヘッダーだけ1バイトの反例を求め、それぞれ独立した CRC32C 計算とも照合した。走査順が変わって短い反例が得られない場合は、同値性を未確認とする。 [二つの証明と独立採点](../measurements/crc32c/crc32c-segments.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_segment_proof --checkout /path/to/crc32c
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_segment_proof --checkout /path/to/crc32c
 ```
 
 ### 複数の更新候補から互換なものだけを選ぶ
 
 同じ公開 CRC32C の走査に、正しい参照表と、一箇所ずつ異なる二つの表を用意した。三候補とも保存例4件に合格した。承認済みの全長条件を保持し、`complete_call` に公開関数と候補モジュールを渡すと、Kernel が同値性を確認して二候補を除外し、もとの呼び出し ID と引数を維持して正しい関数へ切り替えた。保存例を検証した候補は1件。除外した候補についても反例をネイティブで確認する。生成したライブラリの852件は旧利用側で上流と一致した。
 
-編集を指定する JSON は51バイトで、候補の構築、承認条件の作成、会話の入出力は含まない。同値な候補が複数残る場合は確定版を保ち、候補だけを返す。速度や保守性でどれを使うかの選択は残る。 [選択結果と独立採点](../measurements/crc32c-selected-update.json)
+編集を指定する JSON は51バイトで、候補の構築、承認条件の作成、会話の入出力は含まない。同値な候補が複数残る場合は確定版を保ち、候補だけを返す。速度や保守性でどれを使うかの選択は残る。 [選択結果と独立採点](../measurements/crc32c/crc32c-selected-update.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --select-update
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_table_proof --checkout /path/to/crc32c --select-update
 ```
 
 ### 空の関数に走査を組み立てる
 
 同じ CRC32C の署名、旧 C 利用側、三つの候補、承認済みの全長条件を用意し、走査の本体を空にした。 `complete_call` に公開関数、候補モジュール、`byte_fold:true` を渡すと、Kernel が20ノードを追加し、既存の空ブロックと Hole を更新した。発行した動的ライブラリは走査の更新だけを置き換えた試験とバイト単位で一致し、既存利用側の852件に合格した。走査がなくても全長の条件を満たす一つの候補を選べた。
 
-操作の JSON は68バイト。完成済みの参照実装、検証条件、更新候補の準備費用は含まない。検証の成立範囲は、対応する読み取り専用の走査と、純粋な1バイト更新。 [生成したノード数・候補選択・成果物](../measurements/crc32c-constructed-fold.json)
+操作の JSON は68バイト。完成済みの参照実装、検証条件、更新候補の準備費用は含まない。検証の成立範囲は、対応する読み取り専用の走査と、純粋な1バイト更新。 [生成したノード数・候補選択・成果物](../measurements/crc32c/crc32c-constructed-fold.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --construct-fold
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c.crc32c_table_proof --checkout /path/to/crc32c --construct-fold
 ```
 
 ### 共通の走査を固定した Rust と C++ で候補を選ぶ
 
 同じ三つの参照表を使い、Rust の Kani 0.68.0 と C++ の CBMC 6.11.0 で、任意の32ビットのシードと1バイトに対する更新を検査した。両対照では走査を共通の実装として固定し、承認版のビット演算から検証対象の1バイト更新への差し替えだけを許した。三方式とも正しい候補を選び、保存例4件を通る二つの誤った表を拒否した。上流にリンク済みの C 利用側を使うと、両対照の承認版と選んだ候補は852件すべてで一致し、故障版ではそれぞれ212件、188件が一致しなかった。
 
-対照も、準備した証明ハーネスと発行スクリプトで候補選択を自動化できる。この実験で、全長の振る舞いを比較できるのは共通の走査を固定したため。Mizume は走査の構造を照合し、別の機械操作で走査自体を生成できる。保存条件とハーネスを用意した初回費用、別の課題へ適用する費用、エージェントの選択・レビュー費用は未測定。対照の計時は証明器の実行で、Mizume の発行までの計時とは範囲が異なる。 [判定と独立観測](../measurements/crc32c-source-proofs.json)・[Kani 0.68.0 の配布](https://github.com/model-checking/kani/releases/tag/kani-0.68.0)
+対照も、準備した証明ハーネスと発行スクリプトで候補選択を自動化できる。この実験で、全長の振る舞いを比較できるのは共通の走査を固定したため。Mizume は走査の構造を照合し、別の機械操作で走査自体を生成できる。保存条件とハーネスを用意した初回費用、別の課題へ適用する費用、エージェントの選択・レビュー費用は未測定。対照の計時は証明器の実行で、Mizume の発行までの計時とは範囲が異なる。 [判定と独立観測](../measurements/crc32c/crc32c-source-proofs.json)・[Kani 0.68.0 の配布](https://github.com/model-checking/kani/releases/tag/kani-0.68.0)
 
 Kani のスタンドアロン配布に指定された `nightly-2026-08-21` を使う。配布物の `toolchain` からその Rust の sysroot を参照できるようにし、同梱の `cbmc` を C++ の対照にも使う。
 
 ```sh
-python3 -m benchmarks.compatibility.crc32c_source_proofs --checkout /path/to/crc32c \
+python3 -m benchmarks.compatibility.crc32c.crc32c_source_proofs --checkout /path/to/crc32c \
   --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
 ```
 
@@ -283,17 +283,17 @@ macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンド
 cargo build --release --locked
 python3 -m benchmarks.compatibility.scalar_compatibility /path/to/qoi \
   --z3 /path/to/z3 --cbmc /path/to/cbmc --kani /path/to/kani-driver
-python3 -m benchmarks.qoi.qoi_synthesis /path/to/qoi --z3 /path/to/z3
-python3 -m benchmarks.qoi.qoi_record_proof /path/to/qoi --z3 /path/to/z3
-python3 -m benchmarks.qoi.qoi_module_proofs /path/to/qoi --z3 /path/to/z3 --callers 200
-python3 -m benchmarks.qoi.qoi_module_controls /path/to/qoi --callers 200 \
+python3 -m benchmarks.compatibility.qoi.qoi_synthesis /path/to/qoi --z3 /path/to/z3
+python3 -m benchmarks.compatibility.qoi.qoi_record_proof /path/to/qoi --z3 /path/to/z3
+python3 -m benchmarks.compatibility.qoi.qoi_module_proofs /path/to/qoi --z3 /path/to/z3 --callers 200
+python3 -m benchmarks.compatibility.qoi.qoi_module_controls /path/to/qoi --callers 200 \
   --cbmc /path/to/cbmc --kani /path/to/kani-driver
-python3 -m benchmarks.qoi.qoi_field_repair /path/to/qoi --z3 /path/to/z3 --callers 200 --faults 8
-python3 -m benchmarks.qoi.qoi_public_record_proof /path/to/qoi --z3 /path/to/z3
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse --consumers 20 200 1000 --qoi /path/to/qoi
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse --consumers 20 200 1000 --qoi /path/to/qoi \
+python3 -m benchmarks.compatibility.qoi.qoi_field_repair /path/to/qoi --z3 /path/to/z3 --callers 200 --faults 8
+python3 -m benchmarks.compatibility.qoi.qoi_public_record_proof /path/to/qoi --z3 /path/to/z3
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.qoi.qoi_proof_reuse --consumers 20 200 1000 --qoi /path/to/qoi
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.qoi.qoi_proof_reuse --consumers 20 200 1000 --qoi /path/to/qoi \
   --exact-slice-only --binary /path/to/mizume-at-1dbf16a
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.qoi.qoi_proof_reuse \
   --consumers 10000 --repetitions 1 --qoi /path/to/qoi --binary /path/to/mizume-at-9b4a21a
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse --consumers 10000 --repetitions 1 --qoi /path/to/qoi
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.qoi.qoi_proof_reuse --consumers 10000 --repetitions 1 --qoi /path/to/qoi
 ```

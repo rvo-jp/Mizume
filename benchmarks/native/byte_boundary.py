@@ -13,7 +13,7 @@ import tempfile
 
 from benchmarks.native.native_process import measured
 from benchmarks.native.upstream_abi import CASES, output
-from benchmarks.xxhash.xxhash_migration import LIB, check_upstream_signature, core, sha
+from benchmarks.compatibility.xxhash.xxhash_migration import LIB, check_upstream_signature, core, sha
 
 SIZES = {0: 262144, 32: 262144, 4096: 8192, 1048576: 32}
 MODES = ("borrow", "copy")

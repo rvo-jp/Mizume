@@ -17,7 +17,7 @@ Mizume は Git の承認済み条件に `revise_states` の差分を適用した
 | 10.0.0に指数表記の故障を注入 | 小数表記の改訂を承認していても拒否 |
 | 10.0.0から9.1.0へ切り戻し | 10.0.0の承認で拒否 |
 
-Rust・C++ の対照には、入口と状態グループの共通登録表、同じ期待値の差分、同じ観測器を与えた。両対照も同じ判定で、検査したバイナリを発行できた。承認した条件を Git に保存し、次の発行時に読み直した。Mizume では、別名に適用する契約、承認ファイルの参照、検査と発行が処理系に組み込まれる。対照では今回の登録表と検査で同じ手順を構成できた。改訂の意図から該当する三入力・四入力を特定する仕事は、三方式とも残る。エージェントの作業時間、契約の作成費、実行性能は測定していない。 [判定と不一致の記録](../measurements/fmt-state-revisions.json)
+Rust・C++ の対照には、入口と状態グループの共通登録表、同じ期待値の差分、同じ観測器を与えた。両対照も同じ判定で、検査したバイナリを発行できた。承認した条件を Git に保存し、次の発行時に読み直した。Mizume では、別名に適用する契約、承認ファイルの参照、検査と発行が処理系に組み込まれる。対照では今回の登録表と検査で同じ手順を構成できた。改訂の意図から該当する三入力・四入力を特定する仕事は、三方式とも残る。エージェントの作業時間、契約の作成費、実行性能は測定していない。 [判定と不一致の記録](../measurements/fmt/fmt-state-revisions.json)
 
 ## 旧版の出力から改訂対象と期待値を導く
 
@@ -40,7 +40,7 @@ fmt の入力には、正負の整数、二進の各指数と隣の表現、固�
 
 生成結果から旧ケースを削除する変更、入力や結果列の差し替え、承認範囲外の状態差、変更のない項目への承認を拒否した。旧生成器を指定しない場合と、旧承認と異なる出力を再生する場合も拒否した。候補に注入した指数表記の故障と、10.0.0の承認から9.1.0への切り戻しも、実行検査で拒否した。いずれも確定済みの SPG と発行先の状態を比較した。
 
-新しい入力 `2.25` を生成集合へ追加し、11ケースを3入口で検査した。この追加を承認したあとの発行も33組を実行した。上流四版の発行と拒否は、同じ条件で評価した Rust と C++ の対照でも一致した。今回比較したのは判定と引き継ぐ条件で、生成器の作成・保管・更新にかかる総費用は未計測。 広域試験で変わった16,501件の名前を列挙する方式は、現行の発行方針の16 KiB上限に収まらない。次節では、名前の列挙を省いてこの規模の発行検査を実行した。 [生成データでの判定](../measurements/fmt-generated-revisions.json)
+新しい入力 `2.25` を生成集合へ追加し、11ケースを3入口で検査した。この追加を承認したあとの発行も33組を実行した。上流四版の発行と拒否は、同じ条件で評価した Rust と C++ の対照でも一致した。今回比較したのは判定と引き継ぐ条件で、生成器の作成・保管・更新にかかる総費用は未計測。 広域試験で変わった16,501件の名前を列挙する方式は、現行の発行方針の16 KiB上限に収まらない。次節では、名前の列挙を省いてこの規模の発行検査を実行した。 [生成データでの判定](../measurements/fmt/fmt-generated-revisions.json)
 
 ## 広域試験を発行条件にする
 
@@ -48,7 +48,7 @@ fmt 9.1.0 の実出力を61,711種類の IEEE 754 ビット列で取得し、生
 
 同じ対象を名前で列挙した発行方針の `events` 部分は627,201バイト。規則の出力を参照する方式の同じ部分は230バイト、発行方針全体は1,237バイトだった。これには別ファイルの生成器と検査データのサイズを含めていない。生成した新版の全ケースは14,358,737バイト。今回の発行は、生成結果と観測ファイルの上限を32 MiBにして一括で検査した。
 
-fmt 10.0.0 は3つの公開入口で185,133組を通過した。期待値を意図的に変更した候補は、変更を認めたケース内でも規則の値と一致せず拒否された。改訂結果のハッシュの不一致も拒否した。指定外の指数表記に混ぜた故障は、実行検査で検出した。Rust・C++ の対照も同じ規則と入力で185,133組を確認し、同じ指数表記の故障を二入口で検出した。発行の所要時間は次節で比較した。メモリ使用量と規則の作成・保守費用は未計測。 [広域発行の測定値](../measurements/fmt-wide-generated.json)
+fmt 10.0.0 は3つの公開入口で185,133組を通過した。期待値を意図的に変更した候補は、変更を認めたケース内でも規則の値と一致せず拒否された。改訂結果のハッシュの不一致も拒否した。指定外の指数表記に混ぜた故障は、実行検査で検出した。Rust・C++ の対照も同じ規則と入力で185,133組を確認し、同じ指数表記の故障を二入口で検出した。発行の所要時間は次節で比較した。メモリ使用量と規則の作成・保守費用は未計測。 [広域発行の測定値](../measurements/fmt/fmt-wide-generated.json)
 
 ## 準備済みの発行にかかる時間
 
@@ -66,7 +66,7 @@ fmt 10.0.0 は3つの公開入口で185,133組を通過した。期待値を意�
 | C++ CI・外部観測 | 2.44 | 2.68 | 2.66 | 5.39 |
 | Rust CI・外部観測 | 2.79 | 2.84 | 2.74 | 5.63 |
 
-同じ CI で観測を外部化すると、拒否と発行の合計は約1.5〜1.7秒増えた。Mizume と外部観測の対照の間にも約3.5〜3.7秒の差が残った。差の内訳は未分解。Mizume は候補ごとに旧ケース、旧ケースから導く改訂、新しいケースを別々に生成して照合し、SPG と発行条件を引き継ぐ。CI では旧ケースを読み、同じ改訂を一度適用して期待値を作る。両方式とも準備済みの発行は一つの自動化された手順で進められた。規則の発見、初回の設定、エージェントの作業時間はこの計測に含まない。 [各試行の結果](../measurements/fmt-release-cost.json)
+同じ CI で観測を外部化すると、拒否と発行の合計は約1.5〜1.7秒増えた。Mizume と外部観測の対照の間にも約3.5〜3.7秒の差が残った。差の内訳は未分解。Mizume は候補ごとに旧ケース、旧ケースから導く改訂、新しいケースを別々に生成して照合し、SPG と発行条件を引き継ぐ。CI では旧ケースを読み、同じ改訂を一度適用して期待値を作る。両方式とも準備済みの発行は一つの自動化された手順で進められた。規則の発見、初回の設定、エージェントの作業時間はこの計測に含まない。 [各試行の結果](../measurements/fmt/fmt-release-cost.json)
 
 ## 一回の候補選択で承認データを再利用する
 
@@ -80,7 +80,7 @@ fmt の故障版と正常版を、一回の `deliver.selection` に同じ順序�
 | ネイティブ観測の実行数 | 2回 | 2回 |
 | 観測器内で計った時間の合計の中央値 | 1.660秒 | 1.679秒 |
 
-生成器と観測器の内側の時間は、プロセス起動と Kernel でのハッシュ照合・JSON 解析を含まない。再利用は同じ承認版を使う一回の要求内で行い、候補ごとに生成器のハッシュ、公開入口と ABI、継承するビューを確認する。故障版を拒否し、正常版の185,133組と成果物のハッシュを検査して発行した。第二候補で互換入口を削除した場合と、第一候補の検査後に生成器のファイルを変えた場合は、選択全体を拒否し、確定版と出力先を保護した。同じ再利用を持つ CI との比較は次節に示す。 [実測結果](../measurements/fmt-selection-reuse.json)・[候補選択の仕様](../PROTOCOL.md#一回の要求で選択して発行する)
+生成器と観測器の内側の時間は、プロセス起動と Kernel でのハッシュ照合・JSON 解析を含まない。再利用は同じ承認版を使う一回の要求内で行い、候補ごとに生成器のハッシュ、公開入口と ABI、継承するビューを確認する。故障版を拒否し、正常版の185,133組と成果物のハッシュを検査して発行した。第二候補で互換入口を削除した場合と、第一候補の検査後に生成器のファイルを変えた場合は、選択全体を拒否し、確定版と出力先を保護した。同じ再利用を持つ CI との比較は次節に示す。 [実測結果](../measurements/fmt/fmt-selection-reuse.json)・[候補選択の仕様](../PROTOCOL.md#一回の要求で選択して発行する)
 
 ## 候補間の再利用を CI にも適用する
 
@@ -98,7 +98,7 @@ CI では、事前に承認した旧ケースのハッシュを読み、同じ�
 | C++ CI・外部観測 | 4.606 |
 | Rust CI・外部観測 | 4.754 |
 
-同じ外部観測器を使う CI と比べると、Mizume は約2.68〜2.82秒多くかかった。C++ の対照では、二候補目から互換入口を外した場合と、一候補目の実行後に生成器を変更した場合も、出力を発行せず停止した。準備済みの規則で候補を選ぶ工程では、同じ故障を検出でき、CI の方が短かった。規則を発見し、変更後の実装と公開入口に結び付ける費用は未計測。次の比較対象は、利用側でその対応付けを繰り返し更新する実際の作業とする。 [試行ごとの結果](../measurements/fmt-selection-cost.json)
+同じ外部観測器を使う CI と比べると、Mizume は約2.68〜2.82秒多くかかった。C++ の対照では、二候補目から互換入口を外した場合と、一候補目の実行後に生成器を変更した場合も、出力を発行せず停止した。準備済みの規則で候補を選ぶ工程では、同じ故障を検出でき、CI の方が短かった。規則を発見し、変更後の実装と公開入口に結び付ける費用は未計測。次の比較対象は、利用側でその対応付けを繰り返し更新する実際の作業とする。 [試行ごとの結果](../measurements/fmt/fmt-selection-cost.json)
 
 ## 再現
 
@@ -106,23 +106,23 @@ CI では、事前に承認した旧ケースのハッシュを読み、同じ�
 
 ```sh
 cargo build --release --locked
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-archives
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-archives --generated
-MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt_wide_generated /path/to/fmt-archives
-MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt_release_cost /path/to/fmt-archives
-MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt_selection_cost /path/to/fmt-archives
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt.fmt_state_revisions /path/to/fmt-archives
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt.fmt_state_revisions /path/to/fmt-archives --generated
+MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt.fmt_wide_generated /path/to/fmt-archives
+MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt.fmt_release_cost /path/to/fmt-archives
+MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt.fmt_selection_cost /path/to/fmt-archives
 ```
 
 一括選択の比較では、再利用の導入前のコミット `55cd8c5` も別のチェックアウトでリリースビルドする。
 
 ```sh
-MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt_selection_reuse \
+MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt.fmt_selection_reuse \
   /path/to/fmt-archives --baseline-binary /path/to/before/target/release/mizume
 ```
 
 広域試験は、上記の fmt に加え、SQLite の公式アマルガメーションを取得して実行する。スクリプトは SQLite のアーカイブも SHA-256 で照合する。 [SQLite 3.50.4](https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip)・[SQLite 3.51.2](https://www.sqlite.org/2026/sqlite-amalgamation-3510200.zip)
 
 ```sh
-python3 -m benchmarks.compatibility.format_revision_rules \
+python3 -m benchmarks.compatibility.fmt.format_revision_rules \
   --fmt /path/to/fmt-archives --sqlite /path/to/sqlite-archives
 ```

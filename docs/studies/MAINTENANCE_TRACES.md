@@ -96,7 +96,7 @@ bat #2201 の提出は、新しい順序 `--paging=always -P` を満たし、逆
 
 ### 旧テストをそのまま確定条件にすると何が起きるか
 
-fmt 全 11 件で、公開評価が指定した Google Test ターゲットを macOS arm64 上で再ビルドした。変更前・提出候補（未提出の 1 件は復元版）・上流修正のそれぞれに、変更前のテストと採点パッチ適用後のテストを組み合わせた 66 条件で、毎回空のビルドディレクトリを使った。元のプログラムは旧テストで 11/11 合格し、新テストで 0/11。上流修正はそれぞれ 10/11、11/11 だった。対象は各案件に関連するターゲットであり、全構成の CI の合格率は測っていない。 [全 66 条件のテスト数、失敗名、ビルド診断](../measurements/fmt-suite-replay.json)
+fmt 全 11 件で、公開評価が指定した Google Test ターゲットを macOS arm64 上で再ビルドした。変更前・提出候補（未提出の 1 件は復元版）・上流修正のそれぞれに、変更前のテストと採点パッチ適用後のテストを組み合わせた 66 条件で、毎回空のビルドディレクトリを使った。元のプログラムは旧テストで 11/11 合格し、新テストで 0/11。上流修正はそれぞれ 10/11、11/11 だった。対象は各案件に関連するターゲットであり、全構成の CI の合格率は測っていない。 [全 66 条件のテスト数、失敗名、ビルド診断](../measurements/fmt/fmt-suite-replay.json)
 
 - #1683 の提出は新しい左寄せの要求を満たしたが、変更前のゼロ埋め試験に失敗した。#2310 と #3750 の提出は旧テストに合格し、新しい無限大・NaN とロケールの期待値に失敗した。
 - #3248 の正当な上流修正は旧テストで拒否された。`{:>06.0f}` で 0.00884311 を表示する同一入力について、旧版は六つのゼロ、新版は空白五つとゼロを要求する。テスト名を保存するだけでは、維持すべき性質と意図的に改訂された期待値を区別できない。
@@ -119,7 +119,7 @@ cmp "$work_dir/search.json" docs/measurements/maintenance-search-gpt52.json
 python3 benchmarks/provenance/maintenance_ci.py "$work_dir" > "$work_dir/ci.json"
 cmp "$work_dir/ci.json" docs/measurements/maintenance-ci.json
 python3 benchmarks/provenance/fmt_suite_replay.py "$work_dir" > "$work_dir/suites.json"
-cmp "$work_dir/suites.json" docs/measurements/fmt-suite-replay.json
+cmp "$work_dir/suites.json" docs/measurements/fmt/fmt-suite-replay.json
 ```
 
 fmt の再ビルドは Apple Clang 21、libc++、CMake 3.28.3、C++17 を用いた。#1683 では古い試験用の標準提案ヘッダー `test/format` を一時ツリーで名前変更した。これが SDK の `<format>` より先に見つかると、対象の printf 試験に入る前に Google Test のリンクが多重定義で失敗する。六条件すべてに同じ設定を適用した。

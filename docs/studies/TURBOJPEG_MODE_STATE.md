@@ -18,7 +18,7 @@ libjpeg-turbo 2.1.5.1、3.0.0、3.1.0 を使い、圧縮器を使い回すとき
 | 可逆から非可逆に切り替えるときだけ取得し直す | 42 / 42 | 42 / 42 | 21 |
 | モードが変わるたびに取得し直す | 42 / 42 | 42 / 42 | 27 |
 
-今回の条件では、3.0.0 で可逆から非可逆への切り替えだけを別スコープにすると、すべての切り替えを分ける場合より6回少ない取得で全件を通過した。3.1.0 の再利用は、毎回の切り替えで取得し直す方法より15回少ない。比較したのは取得回数と出力。実行時間、メモリ使用量、実エージェントの作業費は測っていない。 [ネイティブ観測](../measurements/turbojpeg-mode-state.json)
+今回の条件では、3.0.0 で可逆から非可逆への切り替えだけを別スコープにすると、すべての切り替えを分ける場合より6回少ない取得で全件を通過した。3.1.0 の再利用は、毎回の切り替えで取得し直す方法より15回少ない。比較したのは取得回数と出力。実行時間、メモリ使用量、実エージェントの作業費は測っていない。 [ネイティブ観測](../measurements/turbojpeg/turbojpeg-mode-state.json)
 
 ## 発行への適用条件
 
@@ -32,13 +32,13 @@ TurboJPEG 3.0.0 と 3.1.0 の静的ライブラリを使い、同じ `encode_ser
 
 同じ検査実行ファイルで三つの取得方針を採点した。42枚の JPEG のモードと寸法を確認し、可逆フレームは独立の復号器で全画素を比較した。空の系列、範囲外の枚数、容量不足でも、戻り値と書き込み範囲を確認した。3.0.0 の再利用候補は12件のモード違いで拒否され、三方式とも可逆から非可逆へ切り替えるときだけ取得し直す方針を選んだ。3.1.0 では三方式とも再利用を選んだ。合格した候補の中で取得回数が最も少ない方針を選ぶ手順は比較用ドライバーで共通にした。
 
-Mizume では承認済みの検査を `deliver` に組み込み、同じ確定版から三候補を検証した。選んだ候補のハッシュを別の合格候補に使うと、発行を拒否して確定版を保持した。正しい候補を発行し、事前検証と発行先の SHA-256 が一致することを確認した。依存を更新するときも旧版のバイナリを維持し、空の系列に関する旧条件を照合した。Rust・C++ の対照は同じ検査で候補を採点した。 別ディレクトリでの再ビルドでも、候補の判定、取得回数、Mizume の発行ファイルのハッシュが一致した。三方式の出力と取得方針が一致したため、この例だけでは採用費用の優位は判断できない。準備の総費用、実行時間、実エージェントの作業は未計測。 [発行結果と対照の記録](../measurements/turbojpeg-release.json)・[候補を確定前に検証する操作](../PROTOCOL.md#確定前に発行候補を比較する)
+Mizume では承認済みの検査を `deliver` に組み込み、同じ確定版から三候補を検証した。選んだ候補のハッシュを別の合格候補に使うと、発行を拒否して確定版を保持した。正しい候補を発行し、事前検証と発行先の SHA-256 が一致することを確認した。依存を更新するときも旧版のバイナリを維持し、空の系列に関する旧条件を照合した。Rust・C++ の対照は同じ検査で候補を採点した。 別ディレクトリでの再ビルドでも、候補の判定、取得回数、Mizume の発行ファイルのハッシュが一致した。三方式の出力と取得方針が一致したため、この例だけでは採用費用の優位は判断できない。準備の総費用、実行時間、実エージェントの作業は未計測。 [発行結果と対照の記録](../measurements/turbojpeg/turbojpeg-release.json)・[候補を確定前に検証する操作](../PROTOCOL.md#確定前に発行候補を比較する)
 
 ### 比較から発行までを一回の要求で行う
 
 承認済みの出力検査をそのまま使い、`deliver.selection` に三候補と取得回数を指定した。3.0.0 では解除時だけ取得し直す方針、3.1.0 では再利用を発行した。3.0.0の再利用は引き続き12件のモード違いで候補から外れた。別々に候補を確認して再送する経路では、3回の事前検証と1回の発行が必要だった。一括選択では1要求で各候補を検査し、選択済みのバイナリを再ビルドせずに発行する。検査の起動回数は、別の統合試験で三候補につき三回と確認した。
 
-同点、全候補不合格、計測値欠落、検査中断、承認内容の変更は確定前に拒否する。今回減らせたのは Mizume の発行手順内の要求数と再検証。Rust・C++ の CI でも同じ選択を自動化できるため、検査や候補の準備を含む総費用は別に比較する。 [二版の結果](../measurements/turbojpeg-selection.json)・[選択操作の仕様](../PROTOCOL.md#確定前に発行候補を比較する)
+同点、全候補不合格、計測値欠落、検査中断、承認内容の変更は確定前に拒否する。今回減らせたのは Mizume の発行手順内の要求数と再検証。Rust・C++ の CI でも同じ選択を自動化できるため、検査や候補の準備を含む総費用は別に比較する。 [二版の結果](../measurements/turbojpeg/turbojpeg-selection.json)・[選択操作の仕様](../PROTOCOL.md#確定前に発行候補を比較する)
 
 ### 自動発行を対照にして更新とロールバックを比べる
 
@@ -51,7 +51,7 @@ Mizume では承認済みの検査を `deliver` に組み込み、同じ確定�
 | 更新 | 3.1.0 | ハンドルを再利用 | 12 | 0 |
 | ロールバック | 3.0.4 | 可逆から非可逆へ戻すときに再取得 | 21 | 12 |
 
-各方式とも一段階あたり1要求で三候補をビルドして検査し、選んだ候補の SHA-256 が発行前後で一致した。発行先から別途実行した検査では各成果物が42枚の出力と3件の入力境界を通り、以前の成果物も保持された。途中で選択基準の変更や旧版向けの分岐の追加は不要だった。Mizume は承認済みの旧 SPG の保存例も検証した。対照は同じ空系列の期待を共通の検査で確認した。Rust・C++ でも配布時のライブラリ名を明示して、一時領域の絶対パスの埋め込みを防いだ。異なる作業領域で繰り返した二回の結果は、成果物のハッシュを含めて一致した。 [四段階の記録](../measurements/turbojpeg-maintenance.json)
+各方式とも一段階あたり1要求で三候補をビルドして検査し、選んだ候補の SHA-256 が発行前後で一致した。発行先から別途実行した検査では各成果物が42枚の出力と3件の入力境界を通り、以前の成果物も保持された。途中で選択基準の変更や旧版向けの分岐の追加は不要だった。Mizume は承認済みの旧 SPG の保存例も検証した。対照は同じ空系列の期待を共通の検査で確認した。Rust・C++ でも配布時のライブラリ名を明示して、一時領域の絶対パスの埋め込みを防いだ。異なる作業領域で繰り返した二回の結果は、成果物のハッシュを含めて一致した。 [四段階の記録](../measurements/turbojpeg/turbojpeg-maintenance.json)
 
 あらかじめ候補と検査が揃った依存更新では、Mizume の一括発行は対照と同じ要求数だった。候補や検査の初回作成費用、既存 CI への導入費用、エージェントの時間とトークンは測定範囲外。三方式とも固定した出力契約を毎回検査しており、ロールバック時にキャッシュ済みバイナリを再配布する方式は測っていない。次に比較する価値があるのは、既存の候補や検査のままでは新しい要求を満たせず、候補・契約の更新が実際に必要になる変更である。
 
@@ -70,15 +70,15 @@ Mizume では承認済みの検査を `deliver` に組み込み、同じ確定�
 | 3.0.0、解除時のみ取得 | 6.1% 増 | 7.7% 減 | 1.0% 減 |
 | 3.1.0、再利用 | 7.4% 減 | 0.1% 増 | 4.2% 増 |
 
-非可逆だけを続ける系列では、すべての方針が一度だけ取得した。切り替え負荷で取得が最少だった方針と、切り替えのたびに取得し直す方針を同一言語で比べると、各プロセスの差は最大2.2%だった。取得回数を減らすと小さい画像で利益が出た。大きい画像の時間を選択基準にするには、その負荷で実測する必要がある。この測定の範囲は固定した入力系列と macOS arm64。検査の準備やエージェントの作業費は別の比較課題。 [三方式の中央値と各プロセスの記録](../measurements/turbojpeg-runtime.json)
+非可逆だけを続ける系列では、すべての方針が一度だけ取得した。切り替え負荷で取得が最少だった方針と、切り替えのたびに取得し直す方針を同一言語で比べると、各プロセスの差は最大2.2%だった。取得回数を減らすと小さい画像で利益が出た。大きい画像の時間を選択基準にするには、その負荷で実測する必要がある。この測定の範囲は固定した入力系列と macOS arm64。検査の準備やエージェントの作業費は別の比較課題。 [三方式の中央値と各プロセスの記録](../measurements/turbojpeg/turbojpeg-runtime.json)
 
 ## ハンドル内に移った画像ヘッダー情報
 
 実際の利用側では、PyTurboJPEG 2.0.0 が TurboJPEG 3 の API へ移行した。旧 `tjDecompressHeader3` は寸法などを出力ポインタに書く。新 `tj3DecompressHeader` は画像の情報をハンドルに記録し、利用側が `tj3Get` で取得する。新しい読み取りと取得の組み合わせを理解するには、同じヘッダーを受け取れるかに加え、同じハンドル上の操作順も調べる必要がある。 [PyTurboJPEG の移行](https://github.com/lilohuang/PyTurboJPEG/pull/107)・[上流のヘッダー契約](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.0/src/turbojpeg.h)
 
-上流の `jpeg_write_tables` で作ったテーブル専用データを、13×7 と19×11の画像の後に同じハンドルへ渡した。TurboJPEG 2.1.5.1 の旧入口は成功を返し、毎回設定した出力の番兵値を保持した。3.0.0 と3.1.0 は新入口でも旧入口でも成功し、直前の画像の寸法を返した。新入口で初期化直後にテーブルだけを読むと、同じく成功し、寸法は `-1` だった。テーブルを読み込んだハンドルでテーブルを省略した画像を復号すると、完全な画像と同じ画素が得られた。初期化直後のハンドルではこの復号が失敗した。画像ごとの寸法照会と、複数の入力で共有する復号状態には別々の契約が必要になる。 [三版の観測](../measurements/turbojpeg-header-state.json)
+上流の `jpeg_write_tables` で作ったテーブル専用データを、13×7 と19×11の画像の後に同じハンドルへ渡した。TurboJPEG 2.1.5.1 の旧入口は成功を返し、毎回設定した出力の番兵値を保持した。3.0.0 と3.1.0 は新入口でも旧入口でも成功し、直前の画像の寸法を返した。新入口で初期化直後にテーブルだけを読むと、同じく成功し、寸法は `-1` だった。テーブルを読み込んだハンドルでテーブルを省略した画像を復号すると、完全な画像と同じ画素が得られた。初期化直後のハンドルではこの復号が失敗した。画像ごとの寸法照会と、複数の入力で共有する復号状態には別々の契約が必要になる。 [三版の観測](../measurements/turbojpeg/turbojpeg-header-state.json)
 
-寸法照会だけを行う Mizume の `image_dimension` は、各入力に新しい `tjhandle` を使い、テーブルだけなら `-1` を返す。`c_tag:"void"` を指定し、上流ヘッダーから読み取りと取得のインポートを生成した。取得・解放も上流シンボルへ直接リンクした。3.0.0 と3.1.0 の発行時に4シンボルを承認ヘッダーと照合し、公開入口の寸法とテーブルの保存例8件が両版で通った。さらに発行ファイルを同一プロセスで繰り返し呼び、各版18件の寸法を照合した。二版間の更新に送った編集は依存の差し替え一つだった。 [資源の宣言](../PROTOCOL.md#c-の資源を範囲内で使う)・[再現コード](../../benchmarks/compatibility/turbojpeg_header_state.py)
+寸法照会だけを行う Mizume の `image_dimension` は、各入力に新しい `tjhandle` を使い、テーブルだけなら `-1` を返す。`c_tag:"void"` を指定し、上流ヘッダーから読み取りと取得のインポートを生成した。取得・解放も上流シンボルへ直接リンクした。3.0.0 と3.1.0 の発行時に4シンボルを承認ヘッダーと照合し、公開入口の寸法とテーブルの保存例8件が両版で通った。さらに発行ファイルを同一プロセスで繰り返し呼び、各版18件の寸法を照合した。二版間の更新に送った編集は依存の差し替え一つだった。 [資源の宣言](../PROTOCOL.md#c-の資源を範囲内で使う)・[再現コード](../../benchmarks/compatibility/turbojpeg/turbojpeg_header_state.py)
 
 現行の資源検査は、ポインタの表現と寿命を扱う。外部 API が今回の入力の寸法を記録したことや、製品がテーブルの共有を必要とするかは、利用側の条件と複数入力の観測で確かめた。C++ と Rust も直接 `void *` の資源を管理できるため、この接続だけで採用費用の差は判断できない。
 
@@ -86,7 +86,7 @@ Mizume では承認済みの検査を `deliver` に組み込み、同じ確定�
 
 実際の TurboJPEG 3.1.0 を使い、寸法照会の依存を、一回ごとにハンドルを解放する版からプロセス内で再利用する試験用の版へ差し替えた。同じ SPG と承認済みの8例を使った。従来の発行検査では、各入力が別プロセスで実行されるため再利用候補も8例すべてに合格した。
 
-発行方針で寸法照会を `history_independent` に指定すると、Kernel は承認済みの8入力から64通りの順序付きペアを作った。再利用候補では、画像の後にテーブルだけを渡すと `-1` の代わりに直前の画像寸法が返った。Kernel は二つの保持例 ID を返し、確定版を保持して発行を拒否した。入力ごとにハンドルを取得する版は全64組に合格した。エージェントによるペアの列挙や追加の保持例の登録は不要だった。 [発行条件](../PROTOCOL.md#承認済みの例を異なる順番で実行する)・[実測](../measurements/turbojpeg-history-gate.json)
+発行方針で寸法照会を `history_independent` に指定すると、Kernel は承認済みの8入力から64通りの順序付きペアを作った。再利用候補では、画像の後にテーブルだけを渡すと `-1` の代わりに直前の画像寸法が返った。Kernel は二つの保持例 ID を返し、確定版を保持して発行を拒否した。入力ごとにハンドルを取得する版は全64組に合格した。エージェントによるペアの列挙や追加の保持例の登録は不要だった。 [発行条件](../PROTOCOL.md#承認済みの例を異なる順番で実行する)・[実測](../measurements/turbojpeg/turbojpeg-history-gate.json)
 
 テーブルを読み込んだハンドルで後続の画像を復号する処理は、状態の引き継ぎを明示した別の契約を必要とする。
 
@@ -96,7 +96,7 @@ Rust・C++ の対照には、寸法照会を実装したネイティブライブ
 
 三方式共通で 3.0.0 の基準版と 3.1.0 に更新した二つの候補を用いた。再利用する候補も毎回取得する候補も単発8例に合格した。ペアを検査すると、三方式ともテーブルだけの入力が画像幅 `19` を返す回帰を同じ組で検出し、発行を拒否した。毎回取得する候補は三方式とも64組に合格して発行できた。Mizume は基準版を再実行する設定と、以前に発行した基準版の8観測を保存して再利用する設定を計測した。
 
-計測には候補のビルド、試験、候補の判定、合格時の配置を含む。Mizume は既存の SPG の互換性照合も行う。Rust・C++ の CI では共通の検査プログラムを最初にビルドして使い回した。基準版、入力、依存ライブラリの準備は各回の計時から外し、方式の順番を回転して直列に実行した。 [各回の記録](../measurements/turbojpeg-history-release-comparison.json)
+計測には候補のビルド、試験、候補の判定、合格時の配置を含む。Mizume は既存の SPG の互換性照合も行う。Rust・C++ の CI では共通の検査プログラムを最初にビルドして使い回した。基準版、入力、依存ライブラリの準備は各回の計時から外し、方式の順番を回転して直列に実行した。 [各回の記録](../measurements/turbojpeg/turbojpeg-history-release-comparison.json)
 
 | 発行操作 | Mizume、基準版を再実行 | Mizume、観測を再利用 | Rust の CI | C++ の CI |
 | --- | ---: | ---: | ---: | ---: |
@@ -112,13 +112,13 @@ Rust・C++ の対照には、寸法照会を実装したネイティブライブ
 macOS arm64、Apple Clang、CMake、Python 3 を使用した。対象のタグとコミットを照合して共有ライブラリをビルドし、出力の検査に使う整数定数は各版の C ヘッダーから取得する。SIMD を有効にする構成を指定した。予備試行の SIMD 無効構成では 3.0.0 が生成した非可逆 JPEG の一部を復号器が拒否したため、モードの比較には復号が成立した構成を使った。 [3.0.1 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.0.1/ChangeLog.md)
 
 ```sh
-python3 -m benchmarks.compatibility.turbojpeg_mode_state /path/to/libjpeg-turbo
+python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_mode_state /path/to/libjpeg-turbo
 cargo build --release --locked
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --one-request
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --maintenance
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_runtime /path/to/libjpeg-turbo
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_header_state /path/to/libjpeg-turbo
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_history /path/to/libjpeg-turbo
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_history /path/to/libjpeg-turbo --compare-repetitions 4
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_release /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_release /path/to/libjpeg-turbo --one-request
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_release /path/to/libjpeg-turbo --maintenance
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_runtime /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_header_state /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_history /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg.turbojpeg_history /path/to/libjpeg-turbo --compare-repetitions 4
 ```

@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import (
     RUSQLITE_VERSION, SOURCES, SQLITE_CPP_COMMIT, SQLITE_CPP_TAG,
 )
-from benchmarks.compatibility.zlib_count_contract import command
+from benchmarks.compatibility.zlib.zlib_count_contract import command
 
 
 FIXTURES = Path(__file__).resolve().with_name("pdo")

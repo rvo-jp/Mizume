@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.compatibility.zlib_count_workflow import checkpoint
+from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.migration.retained_preflight import confirmation, project
 from benchmarks.support import GraphEdits, ROOT, call, compile_probe, git
 from benchmarks.native.native_format import library_name

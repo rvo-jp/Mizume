@@ -58,9 +58,9 @@ cargo build --release --locked
 MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
   python3 -m benchmarks.recovery.complete_integer_holes target/release/mizume /path/to/utf8proc
 MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
-  python3 -m benchmarks.compatibility.png_paeth_holes target/release/mizume
+  python3 -m benchmarks.compatibility.png.png_paeth_holes target/release/mizume
 MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
-  python3 -m benchmarks.compatibility.png_paeth_policy_search target/release/mizume
+  python3 -m benchmarks.compatibility.png.png_paeth_policy_search target/release/mizume
 MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
   python3 -m benchmarks.recovery.cpp_integer_cegis target/release/mizume /path/to/cbmc
 ```

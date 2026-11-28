@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 from zlib import crc32
 
-from benchmarks.compatibility.crc32c_adoption import checksum as crc32c
+from benchmarks.compatibility.crc32c.crc32c_adoption import checksum as crc32c
 from benchmarks.file_folds.derive_coupled_join import (
     EXCEPTION_BYTE as COUPLED_WITNESS_BYTE,
     EXCEPTION_STATE as COUPLED_WITNESS_STATE,

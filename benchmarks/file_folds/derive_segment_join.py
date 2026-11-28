@@ -12,8 +12,8 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from benchmarks.compatibility import crc32c_adoption
-from benchmarks.compatibility.crc32c_table_proof import bitwise_step, lookup_step, low_byte, ok, signed
+from benchmarks.compatibility.crc32c import crc32c_adoption
+from benchmarks.compatibility.crc32c.crc32c_table_proof import bitwise_step, lookup_step, low_byte, ok, signed
 from benchmarks.support import GraphEdits, ROOT, git
 from benchmarks.native.native_format import library_name
 from benchmarks.native.native_process import measured

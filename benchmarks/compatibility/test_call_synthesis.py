@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from benchmarks.compatibility.crc32c_table_proof import blank_traversal
+from benchmarks.compatibility.crc32c.crc32c_table_proof import blank_traversal
 from benchmarks.support import GraphEdits, ROOT, call, exchange, git
 
 

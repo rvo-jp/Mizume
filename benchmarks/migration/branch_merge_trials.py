@@ -11,13 +11,13 @@ from tempfile import TemporaryDirectory
 from benchmarks.support import ROOT, call
 from benchmarks.recovery.history_patch_controls import history
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
 from benchmarks.migration.migration_replay import restore
 from benchmarks.native.native_example_batch_trials import workload
 from benchmarks.native.upstream_abi import output
-from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
-from benchmarks.xxhash.xxhash_examples import check, oracle_examples
-from benchmarks.xxhash.xxhash_history_controls import CPP_WRAPPER, RUST_WRAPPER
+from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.xxhash_examples import check, oracle_examples
+from benchmarks.compatibility.xxhash.xxhash_history_controls import CPP_WRAPPER, RUST_WRAPPER
 
 EXISTING = {"XXH32_unseeded":0, "XXH32_record":1}
 VARIANTS = {"local":("XXH32_local_seed",0), "incoming":("XXH32_incoming_seed",1)}

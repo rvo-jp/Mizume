@@ -8,10 +8,10 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 from benchmarks.support import ROOT, call, run
-from benchmarks.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
 from benchmarks.native.native_example_batch_trials import workload
-from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
-from benchmarks.xxhash.xxhash_examples import check, oracle_examples
+from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.xxhash_examples import check, oracle_examples
 
 
 def apply(binary, graph, revision, edits, verify=False):

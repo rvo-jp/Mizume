@@ -5,7 +5,7 @@ import json
 import os
 from unittest.mock import patch
 
-from benchmarks.compatibility import zlib_count_workflow as zlib
+from benchmarks.compatibility.zlib import zlib_count_workflow as zlib
 from benchmarks.support import GraphEdits, call, git
 from benchmarks.native.native_format import library_name
 

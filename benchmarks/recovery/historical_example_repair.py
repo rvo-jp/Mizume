@@ -10,11 +10,11 @@ from tempfile import TemporaryDirectory
 from benchmarks.support import GraphEdits, ROOT, call
 from benchmarks.migration.branch_merge_trials import PROJECT, commit, fixture_example
 from benchmarks.recovery.history_recovery_trials import git
-from benchmarks.xxhash.integrated_maintenance import build_library
+from benchmarks.compatibility.xxhash.integrated_maintenance import build_library
 from benchmarks.native.native_example_batch_trials import workload
-from benchmarks.xxhash.xxhash_contracts import fixture_bytes, reference_data
-from benchmarks.xxhash.xxhash_examples import check, oracle_examples
-from benchmarks.xxhash.xxhash_migration import wrap
+from benchmarks.compatibility.xxhash.xxhash_contracts import fixture_bytes, reference_data
+from benchmarks.compatibility.xxhash.xxhash_examples import check, oracle_examples
+from benchmarks.compatibility.xxhash.xxhash_migration import wrap
 
 SYMBOL = "XXH32_historical_profile"
 
