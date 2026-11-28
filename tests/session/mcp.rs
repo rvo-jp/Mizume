@@ -1928,6 +1928,18 @@ fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
     let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!failed, "{receipt}");
 
+    let committed = fs::read(&path).unwrap();
+    let (failed, rejection) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[{
+            "op":"replace","id":5,"node":{"kind":"size","value":9007199254740992_u64}
+        }]}),
+    );
+    assert!(failed, "{rejection}");
+    assert_eq!(rejection["diagnostics"][0]["code"], "inexact_json_integer");
+    assert_eq!(fs::read(&path).unwrap(), committed);
+
     let schema = tool(&mut session, "describe", json!({"tool":"overview"})).1;
     assert!(
         schema["inputSchema"]["properties"]["case"]["description"]

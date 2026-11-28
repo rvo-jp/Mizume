@@ -16,7 +16,10 @@ use crate::{
     digest::is_sha256,
     effects::EffectIndex,
     kernel::{EditChecks, Kernel, Outcome, failure},
-    model::{DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
+    model::{
+        DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal, MAX_EXACT_JSON_INTEGER,
+        Node,
+    },
     native,
     protocol::{Reply, Request, execute},
     refactor::{IdOrName, PublicMigration, resolve_module},
@@ -542,6 +545,15 @@ fn with_args<T: serde::de::DeserializeOwned>(
     args: Value,
     handler: impl FnOnce(T) -> Outcome<Value>,
 ) -> Outcome<Value> {
+    if request_shape::has_unsafe_integer(&args) {
+        return Err(failure(
+            "inexact_json_integer",
+            None,
+            format!(
+                "JSON integers must be within ±{MAX_EXACT_JSON_INTEGER}; use an unsigned decimal string for a larger size"
+            ),
+        ));
+    }
     let decoded = serde_json::from_value(args)
         .map_err(|error| failure("invalid_arguments", None, error.to_string()))?;
     handler(decoded)

@@ -3,7 +3,7 @@
 use super::{Apply, DraftMode, MAX_EDITS};
 use crate::{
     kernel::{Outcome, failure},
-    model::{Id, Node},
+    model::{Id, MAX_EXACT_JSON_INTEGER, Node},
     native::Artifact,
     protocol::Request,
 };
@@ -32,6 +32,18 @@ pub(super) const DIRECT_EDITS: &[&str] = &[
     "set_entry",
     "set_requirement_retained",
 ];
+
+pub(super) fn has_unsafe_integer(value: &Value) -> bool {
+    match value {
+        Value::Number(number) => number
+            .as_u64()
+            .or_else(|| number.as_i64().map(i64::unsigned_abs))
+            .is_some_and(|magnitude| magnitude > MAX_EXACT_JSON_INTEGER),
+        Value::Array(items) => items.iter().any(has_unsafe_integer),
+        Value::Object(fields) => fields.values().any(has_unsafe_integer),
+        _ => false,
+    }
+}
 
 pub(super) fn valid_output_name(name: &str) -> bool {
     let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);

@@ -14,6 +14,7 @@ use std::{
 
 pub const FORMAT: u32 = 1;
 pub const BYTE_LIMIT: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_EXACT_JSON_INTEGER: u64 = (1 << 53) - 1;
 pub const USAGE_EXIT: u8 = 64;
 
 #[derive(
@@ -1258,9 +1259,8 @@ pub(crate) enum Node {
 }
 
 mod size_value {
+    use super::MAX_EXACT_JSON_INTEGER;
     use serde::{Deserialize, Deserializer, Serializer, de::Error};
-
-    const MAX_EXACT_JSON_INTEGER: u64 = (1 << 53) - 1;
 
     pub(super) fn serialize<S: Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
         if *value <= MAX_EXACT_JSON_INTEGER {
@@ -1273,7 +1273,7 @@ mod size_value {
     #[derive(Deserialize, schemars::JsonSchema)]
     #[serde(untagged)]
     pub(super) enum Wire {
-        Integer(u64),
+        Integer(#[schemars(range(max = MAX_EXACT_JSON_INTEGER))] u64),
         Decimal(#[schemars(regex(pattern = "^(0|[1-9][0-9]{0,19})$"))] String),
     }
 
