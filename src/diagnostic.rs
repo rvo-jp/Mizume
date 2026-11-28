@@ -81,6 +81,21 @@ impl Diagnostic {
         self.release_probe_events.is_some() || self.release_probe_partitions.is_some()
     }
 
+    pub(crate) fn failed_candidate_check(&self) -> bool {
+        match self.code {
+            "result_equivalence_failed" => self.result_equivalence.is_some(),
+            "postcondition_failed" => self.postcondition.is_some(),
+            "function_example_failed" => self.function_result.as_ref().is_some_and(|result| {
+                matches!(result.execution, Execution::Exited { code: 0 }) && result.actual.is_some()
+            }),
+            "acceptance_failed" => self
+                .acceptance
+                .as_ref()
+                .is_some_and(|result| matches!(result.actual, Execution::Exited { .. })),
+            _ => false,
+        }
+    }
+
     pub fn new(
         code: &'static str,
         node: impl Into<Option<Id>>,

@@ -5,13 +5,14 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from shutil import which
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.migration.retained_preflight import confirmation, project
-from benchmarks.support import GraphEdits, call, compile_probe, git, regression_binary
+from benchmarks.support import GraphEdits, call, compile_probe, commit, git, regression_binary
 from benchmarks.native.native_format import library_name
 
 
@@ -33,6 +34,7 @@ class ReleaseSelectionTests(unittest.TestCase):
         self.gain = edits.integer(0)
         extra = edits.binary("multiply", edits.read(argument), self.gain)
         function = edits.function("value", [argument], edits.binary("add", result, extra))
+        self.function = function
         edits.node("module", name="api", functions=[function], exports=[function])
         boundary = edits.node("c_export", symbol="value", function=function, arity=1)
         edits.node("requirement", statement="Keep zero", retained=True,
@@ -303,6 +305,59 @@ int main(int argc, char **argv) {{
         self.assertEqual(result["diagnostics"][0]["code"], "invalid_release_selection")
         self.assertFalse(self.log.exists())
         self.assertEqual(self.graph.read_bytes(), self.original)
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_host_plan_selects_by_proven_results_and_stops_on_unknown_evidence(self):
+        git(self.root, "init", "--quiet")
+        reference = commit(self.root, "Approve the original function")
+        retained = dict(op="insert", node=dict(kind="requirement", statement="Preserve all results",
+                        retained=True, targets=[self.function], preserve_result_from=reference))
+        response, stored = call(self.binary, self.graph, "apply", dict(revision=1, edits=[retained]))
+        self.assertFalse(response["isError"], stored)
+        requirement = stored["inserted"][0]["id"]
+        plan = commit(self.root, "Approve the result condition and native example")
+        policy = dict(format=1, artifact="dylib", plan_from=plan)
+        self.policy.write_text(json.dumps(policy))
+        original = self.graph.read_bytes()
+        request = dict(self.proposal((2, 3), metric=None), revision=2)
+        output = self.root / request["output"]
+        with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(self.policy)}):
+            with patch.dict(os.environ, {"MIZUME_Z3": str(self.root / "missing-solver")}):
+                response, result = call(self.binary, self.graph, "deliver", request)
+            self.assertTrue(response["isError"], result)
+            failure, = result["diagnostics"]
+            self.assertEqual(failure["code"], "result_equivalence_unresolved")
+            self.assertEqual(self.graph.read_bytes(), original)
+            self.assertFalse(output.exists())
+            self.assertFalse(self.log.exists())
+
+            for factors, expected in (((2, 2), "release_selection_tied"),
+                                      ((3, 4), "release_selection_rejected")):
+                with self.subTest(expected=expected):
+                    alternatives = dict(self.proposal(factors, metric=None), revision=2)
+                    response, result = call(self.binary, self.graph, "deliver", alternatives)
+                    self.assertTrue(response["isError"], result)
+                    self.assertEqual(result["diagnostics"][0]["code"], expected)
+                    self.assertEqual(self.graph.read_bytes(), original)
+                    self.assertFalse(output.exists())
+
+            response, result = call(self.binary, self.graph, "deliver", request)
+        self.assertFalse(response["isError"], result)
+        comparison = result["release_selection"]
+        accepted, rejected = comparison["candidates"]
+        self.assertEqual(comparison["selected"], "candidate_0")
+        self.assertEqual(accepted["status"], "passed")
+        self.assertEqual(rejected["status"], "rejected")
+        failure, = rejected["diagnostics"]
+        self.assertEqual(failure["node"], requirement)
+        self.assertEqual(failure["code"], "result_equivalence_failed")
+        self.assertEqual(result["planned_requirements"]["satisfied"], 2)
+        self.assertEqual(result["artifact"]["sha256"], sha256(output.read_bytes()).hexdigest())
+        image = ctypes.CDLL(str(output))
+        image.value.argtypes = (ctypes.c_int32,)
+        image.value.restype = ctypes.c_int32
+        self.assertEqual(image.value(5), 10)
+        self.assertFalse(self.log.exists())
 
     def test_maximization_can_select_a_later_candidate(self):
         reply, result = self.deliver((2, 2, 3), direction="max")

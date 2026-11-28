@@ -50,13 +50,17 @@ pub(super) fn select_release(
 
     let metric = selection.metric.as_deref();
     let direction = selection.direction.unwrap_or_default();
-    let approved = publication
-        .checks
-        .native_probe
-        .is_some_and(|probe| match metric {
-            Some(name) => valid_metric_name(name) && probe.records_metrics(),
-            None => selection.direction.is_none() && probe.checks_observations(),
-        });
+    let probe = publication.checks.native_probe;
+    let approved = match metric {
+        Some(name) => valid_metric_name(name) && probe.is_some_and(|probe| probe.records_metrics()),
+        None => {
+            // A host policy, when present, supplies the exact plan checked for
+            // each candidate. Requests cannot provide a different plan.
+            let approved_plan = publication.policy.is_some() && publication.checks.plan.is_some();
+            selection.direction.is_none()
+                && (approved_plan || probe.is_some_and(|probe| probe.checks_observations()))
+        }
+    };
     if publication.dry_run != retained.is_some()
         || publication.expected_preflight_sha256.is_some()
         || !approved
@@ -65,7 +69,7 @@ pub(super) fn select_release(
         return Err(failure(
             "invalid_release_selection",
             None,
-            "select 2 to 8 candidates with a host-approved observation or metrics probe. Publish immediately or retain a dry run",
+            "select 2 to 8 candidates with a host-approved plan or native probe. Use a metrics probe to rank candidates. Publish immediately or retain a dry run",
         ));
     }
     let shared_count = args.edits.len();
@@ -122,12 +126,15 @@ pub(super) fn select_release(
                     .and_then(|issue| issue.release_probe_metrics.as_ref());
                 let has_selected_metric = metric
                     .is_some_and(|name| metrics.is_some_and(|metrics| metrics.get(name).is_some()));
-                if (metric.is_none() || has_selected_metric)
-                    && !diagnostics.is_empty()
+                let observed_regression = (metric.is_none() || has_selected_metric)
                     && diagnostics
                         .iter()
-                        .all(Diagnostic::failed_release_observation)
-                {
+                        .all(Diagnostic::failed_release_observation);
+                let failed_saved_checks =
+                    diagnostics.iter().all(Diagnostic::failed_candidate_check);
+                if !diagnostics.is_empty() && (observed_regression || failed_saved_checks) {
+                    let metrics = metrics.map(|values| json!(values));
+                    format_error(&mut diagnostics);
                     trials.push(json!({
                         "name":name,"status":"rejected","metrics":metrics,"diagnostics":diagnostics,
                     }));
