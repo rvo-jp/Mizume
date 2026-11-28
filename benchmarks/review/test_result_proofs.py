@@ -11,9 +11,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from benchmarks.native.native_format import library_name
+from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.review.grouped_module_proofs import candidate
 from benchmarks.support import GraphEdits, ROOT, call
-from benchmarks.recovery.history_recovery_trials import git
 
 
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
@@ -82,7 +83,7 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertEqual(reused, fresh)
             before = graph.read_bytes()
 
-            publication = dict(revision=2, edits=[], artifact="dylib", output="approved.dylib")
+            publication = dict(revision=2, edits=[], artifact="dylib", output=library_name("approved"))
             code, accepted = command("deliver", publication, approved_env)
             self.assertEqual(code, 0, accepted)
             self.assertEqual(accepted["reused_solver_checks"], 1)
@@ -92,12 +93,13 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertEqual([library.compute(n) for n in (-15, 0, 17)], [-30, 0, 34])
 
             change = dict(op="replace", id=factor, node=dict(kind="i32", value=3))
+            rejected = library_name("rejected")
             code, refused = command(
-                "deliver", dict(publication, edits=[change], output="rejected.dylib"), approved_env)
+                "deliver", dict(publication, edits=[change], output=rejected), approved_env)
             self.assertEqual(code, 1, refused)
             self.assertEqual(refused["diagnostics"][0]["code"], "result_equivalence_failed")
             self.assertEqual(graph.read_bytes(), before)
-            self.assertFalse((root / "rejected.dylib").exists())
+            self.assertFalse((root / rejected).exists())
             self.assertEqual(library.compute(17), 34)
 
             archive.write_bytes(raw + b" ")
@@ -151,7 +153,7 @@ class RetainedEquivalenceTests(unittest.TestCase):
                                   else_block=altered.node("block",statements=[]))
             alternate = [*altered.requests[1:],dict(op="replace",id=body,node=dict(kind="block",
                                                                                   statements=[selected,if_zero]))]
-            publish = dict(revision=2,edits=alternate,artifact="dylib",output="proposed.dylib")
+            publish = dict(revision=2,edits=alternate,artifact="dylib",output=library_name("proposed"))
             result, refused = call(self.binary,graph,"deliver",publish)
             self.assertTrue(result["isError"],refused)
             issue, = refused["diagnostics"]
@@ -231,12 +233,13 @@ class RetainedEquivalenceTests(unittest.TestCase):
             left, right = changed.read(selected), changed.integer(0)
             changed.requests.append(dict(op="replace", id=committed["nodes"][str(function)]["result"],
                 node=dict(kind="binary", op="add", left=left, right=right)))
+            missing = library_name("missing-verifier")
             with patch.dict(os.environ,{"MIZUME_Z3":str(root / "unavailable")}):
                 result, refused = call(self.binary,graph,"deliver",dict(revision=3,edits=changed.requests[1:],
-                    artifact="dylib",output="missing-verifier.dylib"))
+                    artifact="dylib",output=missing))
             self.assertTrue(result["isError"],refused)
             self.assertEqual(refused["diagnostics"][0]["code"],"result_equivalence_unresolved")
-            self.assertFalse((root / "missing-verifier.dylib").exists())
+            self.assertFalse((root / missing).exists())
 
     def test_equivalence_can_be_the_only_verified_requirement(self):
         with TemporaryDirectory() as directory:
