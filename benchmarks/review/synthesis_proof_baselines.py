@@ -1,9 +1,14 @@
-"""Compare stored proof lookup during call synthesis across an approved snapshot."""
+"""Compare approved snapshot reuse and shared counterexamples during call synthesis."""
 from argparse import ArgumentParser
+from contextlib import contextmanager
 from ctypes import CDLL, c_int32
 from hashlib import sha256
 import json
 from pathlib import Path
+import os
+from shlex import quote
+from shutil import which
+from unittest.mock import patch
 from platform import machine, system
 from statistics import median
 from tempfile import TemporaryDirectory
@@ -60,7 +65,7 @@ def verify(binary, graph, native):
         raise ValueError("native caller returned the wrong implementation result")
 
 
-def measure_case(binaries, trials, count, alternatives, root, log, library_suffix):
+def measure_case(binaries, trials, count, alternatives, root, log, clang_log, library_suffix, shared):
     graph, request, ids = fixture(binaries[0], root, count, alternatives)
     before = graph.read_bytes()
     observations = [[], []]
@@ -69,44 +74,71 @@ def measure_case(binaries, trials, count, alternatives, root, log, library_suffi
         for arm in (trial % 2, 1 - (trial % 2)):
             graph.write_bytes(before)
             log.write_text("")
+            clang_log.write_text("")
             result, timing = host_call(binaries[arm], graph, "shell", "apply", request)
             blobs = log.read_text().splitlines()
+            compiler_calls = clang_log.read_text().splitlines()
             finished = result["completed_call"]
             expected = dict(function=ids["function"], hole=ids["hole"], callee=ids["selected"],
                             native_trials=0, equivalence_trials=alternatives,
                             eliminated_by_equivalence=alternatives - 1,
                             postcondition_trials=1, eliminated_by_postcondition=0)
+            if shared and arm and alternatives == 8:
+                expected.update(equivalence_trials=2, eliminated_by_equivalence=1,
+                                eliminated_by_shared_counterexample=6)
             after = graph.read_bytes()
             state = json.loads(after)
             if (finished != expected or result["verified_result_equivalence"] != ids["proofs"][:1]
                     or result["verified_postconditions"] != ids["proofs"][1:] or len(set(blobs)) != 1
                     or state["nodes"][str(ids["hole"])]["function"] != ids["selected"]):
                 raise ValueError((result, blobs))
-            key = result, sha256(after).hexdigest()
+            normalized = result.copy()
+            normalized.pop("completed_call")
+            key = normalized, sha256(after).hexdigest()
             if identical is None:
                 identical = key
             if key != identical:
                 raise ValueError((key, identical))
-            observations[arm].append(dict(git_blob_reads=len(blobs), **timing))
+            observations[arm].append(dict(git_blob_reads=len(blobs), clang_calls=len(compiler_calls), completion=finished, **timing))
         if trial == 0:
             verify(binaries[0], graph, root / f"verified{library_suffix}")
     return dict(alternatives=alternatives, nodes=len(json.loads(before)["nodes"]),
                 trials=observations, median_ns=[median(row["wall_ns"] for row in arm) for arm in observations],
                 max_rss_median_bytes=[median(row["max_rss_bytes"] for row in arm) for arm in observations],
-                snapshot_sha256=identical[1], receipt=identical[0]["completed_call"])
+                snapshot_sha256=identical[1])
 
 
-def measure(binaries, count, trials):
+@contextmanager
+def clang_tracking(root):
+    compiler = which("clang")
+    if compiler is None:
+        raise ValueError("Clang required")
+    log = root / "clang-commands.log"
+    wrapper = root / "clang"
+    wrapper.write_text('#!/bin/sh\n'
+                       'for arg in "$@"; do\n'
+                       '    if [ "$arg" = "-o" ]; then\n'
+                       '        printf "%s\\n" "compile" >> "$MIZUME_TRIAL_CLANG_LOG"\n'
+                       '        break\n'
+                       '    fi\n'
+                       'done\n'
+                       f'exec {quote(compiler)} "$@"\n')
+    wrapper.chmod(0o700)
+    with patch.dict(os.environ, MIZUME_TRIAL_CLANG_LOG=str(log)):
+        yield log
+
+
+def measure(binaries, count, trials, shared):
     sys = system()
     suffix = ".dylib" if sys == "Darwin" else ".so"
     with TemporaryDirectory(prefix="mizume-candidate-proofs-") as directory:
         root = Path(directory).resolve()
-        with git_blob_log(root) as log:
+        with git_blob_log(root) as log, clang_tracking(root) as clang_log:
             cases = []
             for alternatives in (1, 8):
                 folder = root / str(alternatives)
                 folder.mkdir()
-                cases.append(measure_case(binaries, trials, count, alternatives, folder, log, suffix))
+                cases.append(measure_case(binaries, trials, count, alternatives, folder, log, clang_log, suffix, shared))
     return dict(host=f"{sys} {machine()}", binaries=[sha256(b.read_bytes()).hexdigest() for b in binaries],
                 repetitions=trials, unrelated_functions=count, cases=cases)
 
@@ -117,8 +149,9 @@ if __name__ == "__main__":
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--functions", default=20000, type=int)
     parser.add_argument("--repetitions", default=8, type=int)
+    parser.add_argument("--shared-counterexample", action="store_true")
     options = parser.parse_args()
     if options.functions < 0 or options.repetitions < 1:
         parser.error("provide a nonnegative function count and at least one repetition")
-    report = measure([options.baseline.resolve(), options.candidate.resolve()], options.functions, options.repetitions)
+    report = measure([options.baseline.resolve(), options.candidate.resolve()], options.functions, options.repetitions, options.shared_counterexample)
     print(json.dumps(report, indent=2))

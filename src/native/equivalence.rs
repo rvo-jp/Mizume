@@ -374,6 +374,10 @@ fn compare_scalar(
     .map_err(|reason| Equivalence::Inconclusive { reason })
 }
 
+pub(crate) fn supports_scalar_comparison(graph: &Graph, function: Id) -> bool {
+    smt::can_lower_function(graph, function)
+}
+
 pub(crate) struct CandidateWitness {
     pub inputs: Vec<Input>,
     pub outputs: Vec<ReturnValue>,

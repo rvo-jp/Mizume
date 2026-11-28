@@ -256,6 +256,72 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertEqual(done["verified_result_equivalence"],[requirement])
         self.assertEqual(done["verified_requirements"],[])
 
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_reuses_a_counterexample_without_accepting_an_unproved_candidate(self):
+        e = self.edits
+        public_arg, = e.parameters(("value",))
+        result = e.read(public_arg)
+        target = e.function("published", [public_arg], result)
+        e.node("module", name="api", functions=[target], exports=[target])
+
+        def broken(name, input_value):
+            arg, = e.parameters(("value",))
+            output = e.node("let", name="chosen", ty="i32", value=e.read(arg))
+            set_wrong = e.node("set", binding=output, value=e.integer(99))
+            wrong_here = e.binary("equal", e.read(arg), e.integer(input_value))
+            decision = e.node("if", condition=wrong_here,
+                              then_block=e.node("block", statements=[set_wrong]),
+                              else_block=e.node("block", statements=[]))
+            return e.node("function", name=name, params=[arg], returns="i32", result=e.read(output),
+                          body=e.node("block", statements=[output, decision]))
+
+        first = broken("wrong_at_zero", 0)
+        unrelated_failure = broken("wrong_at_one", 1)
+        prunable = broken("also_wrong_at_zero", 0)
+        arg, = e.parameters(("value",))
+        identity = e.function("identity", [arg], e.read(arg))
+        arg, = e.parameters(("value",))
+        loop = e.node("while", condition=e.node("bool", value=True),
+                      body=e.node("block", statements=[]))
+        wait = e.node("function", name="wait", params=[arg], returns="i32", result=e.read(arg),
+                      body=e.node("block", statements=[loop]))
+
+        candidates = [first, unrelated_failure, prunable, identity]
+        variants = dict(kind="module", name="alternatives", functions=[*candidates, wait],
+                        exports=candidates)
+        library = e.node(**variants)
+        e.commit(self.binary, self.graph)
+        git(self.graph.parent, "init", "--quiet")
+        git(self.graph.parent, "add", "--", self.graph.name)
+        git(self.graph.parent, "commit", "--quiet", "-m", "Approve the original result")
+        approved = git(self.graph.parent, "rev-parse", "HEAD").stdout.strip()
+        rule = dict(op="insert", node=dict(kind="requirement", statement="Preserve identity",
+                    retained=True, targets=[target], preserve_result_from=approved))
+        hole = dict(op="replace", id=result, node=dict(kind="hole", ty="i32"))
+        enable_wait = dict(op="replace", id=library, node=dict(variants, exports=[*candidates, wait]))
+        reply, staged = self.apply(1, hole, rule, enable_wait)
+        self.assertFalse(reply["isError"], staged)
+        solve = dict(op="complete_call", function=target, library=library)
+        saved = self.graph.read_bytes()
+        reply, unresolved = self.apply(2, solve)
+        self.assertTrue(reply["isError"], unresolved)
+        diagnostic, = unresolved["diagnostics"]
+        self.assertEqual(diagnostic["code"], "synthesis_inconclusive")
+        self.assertEqual(diagnostic["call_synthesis"]["inconclusive"], [wait])
+        self.assertEqual(diagnostic["call_synthesis"]["passing"], [identity])
+        self.assertEqual(self.graph.read_bytes(), saved)
+
+        reply, edited = self.apply(2, dict(op="replace", id=library, node=variants))
+        self.assertFalse(reply["isError"], edited)
+        reply, finished = self.apply(3, solve)
+        self.assertFalse(reply["isError"], finished)
+        info = finished["completed_call"]
+        self.assertEqual(info["callee"], identity)
+        self.assertEqual(info["eliminated_by_equivalence"], 2)
+        self.assertEqual(info["eliminated_by_shared_counterexample"], 1)
+        self.assertEqual(info["equivalence_trials"], 3)
+        self.assertEqual(finished["verified_result_equivalence"], [staged["inserted"][0]["id"]])
+
     def test_dispatch_leaves_an_ambiguous_branch_open_and_reuses_an_observed_input(self):
         e = self.edits
         x, = e.parameters(["value"])

@@ -6,7 +6,7 @@ use super::delegation::forwarding_reads;
 use crate::{
     check::{byte_fold_state, signature_matches, validate},
     diagnostic::{
-        CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, SeparatingExample,
+        CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, Execution, SeparatingExample,
         SynthesisReturn,
     },
     effects::EffectIndex,
@@ -20,7 +20,11 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::json;
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::Arc,
+};
 
 pub(super) const MAX_TRIALS: usize = 8;
 
@@ -53,6 +57,8 @@ pub(crate) struct Completion {
     equivalence_trials: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     eliminated_by_equivalence: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    eliminated_by_shared_counterexample: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     postcondition_trials: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -214,7 +220,15 @@ pub(crate) fn complete(
     let mut passing = Vec::new();
     let mut verified = Vec::new();
     let mut proof_batch = proofs::ProofBatch::new(snapshot);
-    for callee in candidates {
+    let mut can_share_witness = !fold
+        && candidate_count >= 4
+        && returns.is_native_scalar()
+        && types.iter().all(|ty| ty.is_native_scalar());
+    let mut refuted = BTreeSet::new();
+    for (position, &callee) in candidates.iter().enumerate() {
+        if refuted.contains(&callee) {
+            continue;
+        }
         trial.nodes.insert(
             call,
             Node::Call {
@@ -240,6 +254,18 @@ pub(crate) fn complete(
             {
                 eliminated_by_equivalence += 1;
                 result_conflict.get_or_insert_with(|| json!({"candidate":callee,"check":conflict}));
+                let remaining = &candidates[position + 1..];
+                if can_share_witness
+                    && remaining.len() >= 2
+                    && let Equivalence::Different {
+                        inputs,
+                        baseline_result,
+                        ..
+                    } = &conflict.result
+                {
+                    can_share_witness = false;
+                    refuted = refute_with_counterexample(graph, remaining, inputs, baseline_result);
+                }
                 continue;
             }
             if let Some(issue) = checks
@@ -396,6 +422,7 @@ pub(crate) fn complete(
             native_trials,
             equivalence_trials: equivalence.then_some(equivalence_trials),
             eliminated_by_equivalence: equivalence.then_some(eliminated_by_equivalence),
+            eliminated_by_shared_counterexample: (!refuted.is_empty()).then_some(refuted.len()),
             postcondition_trials: postconditions.then_some(postcondition_trials),
             eliminated_by_postcondition: postconditions.then_some(eliminated_by_postcondition),
             native_oracle,
@@ -543,6 +570,39 @@ fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample
                     .collect(),
             })
     })
+}
+
+fn refute_with_counterexample(
+    graph: &Graph,
+    candidates: &[Id],
+    inputs: &[Input],
+    approved: &ReturnValue,
+) -> BTreeSet<Id> {
+    // An empty scalar wrapper forwards each parameter verbatim. Compile one
+    // runner for the remaining pure exports and keep only definite mismatches.
+    let cases: Vec<_> = candidates
+        .iter()
+        .filter(|&&id| equivalence::supports_scalar_comparison(graph, id))
+        .map(|id| (*id, std::slice::from_ref(id), inputs, approved))
+        .collect();
+    if cases.len() < 2 {
+        return BTreeSet::new();
+    }
+    let Ok(Some(observed)) = native::probe_return_examples(graph, &cases) else {
+        return BTreeSet::new();
+    };
+    observed
+        .into_iter()
+        .filter(|check| {
+            matches!(check.result.execution, Execution::Exited { code: 0 })
+                && check
+                    .result
+                    .actual
+                    .as_ref()
+                    .is_some_and(|actual| actual != approved)
+        })
+        .map(|check| check.requirement)
+        .collect()
 }
 
 fn computed_example(

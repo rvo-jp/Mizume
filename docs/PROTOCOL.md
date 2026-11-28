@@ -436,6 +436,8 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 フィールドを選ぶ委譲契約には `inherit_examples:true` を指定できる。Kernel は委譲先の保持例のうち、そのフィールドの期待値が保存され、依存の差し替えを使わない例を選ぶ。各公開入口へ、出力バッファの観測を含む入力と、そのフィールドの期待値を移す。同じ入口・入力・期待値の組は一件にまとめ、追加件数を `inherited_examples` に返す。すでに実装した入口にも、後から追加した条件を同じ操作で引き継げる。C 公開宣言を対象にした例は、`verify:true` または `deliver` でその C 入口から検証する。
 
+`verify` の `structural` は確定版で成立する委譲要求の ID。実行ファイルと関数戻り値のネイティブ試験はそれぞれ `checks` と `function_checks` に現れる。委譲契約だけを持つライブラリにも使える。要件が変わったときは `set_requirement_retained` で保護を解除し、同じトランザクションで契約と実装を改訂して再度保護できる。
+
 ### 旧 API を保って詳細結果を公開する
 
 既に計算している値を公開する場合は `expose_return_details` を使う。戻りレコードの型と、旧結果を保持するフィールドを指定する。残りの各フィールドには、旧関数の同じ型の仮引数か、最上位の本体ブロックで宣言したローカル変数を結び付ける。
@@ -456,6 +458,12 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 保存例で区別できない純粋な関数候補が2～8件ある場合は、必要に応じて一つの入力で異なる戻り値を得られるかを Z3 で調べる。3件以上では、同じ戻り値になる候補の最大数が小さい入力を優先する。見つけた入力は各候補のネイティブ実行で照合し、`call_synthesis.computed_example` に `inputs` と `returns` を返す。各戻り値には候補の `function` と `actual` が付き、3件以上では一つの回答の後に残りうる最大数 `max_remaining` も返す。全候補の戻り値が全入力で同じと証明したときは `equivalent_results:true` を返し、実装の選択を保留する。ソルバーなし、未対応の式、期限切れでは証明済みと扱わない。 [4候補の PNG 比較](studies/RESULT_POSTCONDITIONS.md#四候補を二つの質問で選ぶ)
 
+`apply`・`deliver` では、対象関数の保持付き直接例の `insert` または `derive_example` に続けて、編集配列の最後に `complete_call` を置ける。条件の保存と候補の選択を一度に確定し、候補が選べない場合は条件も保存しない。 [PNG の同点判断](studies/RESULT_POSTCONDITIONS.md#候補を区別する入力を求める)
+
+`preserve_result_from` の保持要求が対象関数にあれば、各候補の転送先を試し、承認した戻り値と異なる候補を除く。判定不能の候補が残った場合は `synthesis_inconclusive` に候補 ID と理由を返す。合格時の `equivalence_trials` は同値性を個別に照合した候補数、`eliminated_by_equivalence` はそこで相違を確認した候補数。空のスカラー転送関数では、最初に確認した反例を残りの転送先にも一括で試せる。確認した不一致だけを除き、件数を `eliminated_by_shared_counterexample` に返す。ほかの保存例があるプロジェクトでは、それにも合格した候補が一つに決まれば確定する。 [QOI での実装選択](studies/SCALAR_COMPATIBILITY.md#承認した振る舞いから実装を選ぶ)
+
+`postcondition` を保持した場合は、各候補の結果を承認した条件関数と組み合わせ、反例を確認できた候補を除く。候補ごとの判定数は `postcondition_trials`、除いた件数は `eliminated_by_postcondition` に入る。保存例、同値性、事後条件が併存する場合はすべて成立する候補に限って確定する。事後条件だけで選択できる場合もあり、合格が複数または判断不能が残る場合は選択を保留する。 [PNG の同点規則での検証](studies/RESULT_POSTCONDITIONS.md#png-の同点規則から実装を選ぶ)
+
 #### 承認した旧バイナリで候補を絞り込む
 
 対象の空関数を指す C 公開宣言があり、そのシンボルが旧ライブラリで動く場合、`complete_call` に `native_oracle:{file,header,sha256,export}` を渡せる。プロジェクトディレクトリから旧ライブラリと対応するヘッダーを指定し、承認したライブラリの SHA-256 と C 公開宣言の ID を渡す。対応する引数と戻り値は `i32` と `size`。要求者が承認した信頼できるライブラリを使う。
@@ -469,14 +477,6 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 `complete_affine {function}` は、引数が0～16個の `i32` で、戻り値が `i32` の空の公開関数を対象にする。式の範囲は定数と各引数の定数倍の和。32ビットでラップする演算を使う。対象関数に直接付いた保持例を最大128件使い、この範囲で係数が一意なら型付き Hole を埋める。保存済みの条件をネイティブ実行で照合し、`completed_affine` に定数と引数順の係数を返す。
 
 矛盾があれば `inconsistent_affine_examples` で拒否する。係数を一意に決められない場合は `underdetermined_affine_expression` と、`affine_synthesis.independent_inputs_needed`、`witness.inputs`、まだ両立する二つの式の出力例を返す。出力例のほかにも条件を満たす値がありうる。`witness.inputs` で承認された値を得て、保持例の追加を先に、`complete_affine` を最後に送ると、条件と構築を一つのトランザクションで確定できる。 [SQLite の実測](studies/AFFINE_SYNTHESIS.md)
-
-`apply`・`deliver` では、対象関数の保持付き直接例の `insert` または `derive_example` に続けて、編集配列の最後に `complete_call` を置ける。条件の保存と候補の選択を一度に確定し、候補が選べない場合は条件も保存しない。 [PNG の同点判断](studies/RESULT_POSTCONDITIONS.md#候補を区別する入力を求める)
-
-`preserve_result_from` の保持要求が対象関数にあれば、各候補の転送先を試し、承認した戻り値と異なる候補を除く。判定不能の候補が残った場合は `synthesis_inconclusive` に候補 ID と理由を返す。合格時の `equivalence_trials` は同値性を照合した候補数、`eliminated_by_equivalence` は相違を確認した候補数。ほかの保存例があるプロジェクトでは、それにも合格した候補が一つに決まれば確定する。 [QOI での実装選択](studies/SCALAR_COMPATIBILITY.md#承認した振る舞いから実装を選ぶ)
-
-`verify` の `structural` は確定版で成立する委譲要求の ID。実行ファイルと関数戻り値のネイティブ試験はそれぞれ `checks` と `function_checks` に現れる。委譲契約だけを持つライブラリにも使える。要件が変わったときは `set_requirement_retained` で保護を解除し、同じトランザクションで契約と実装を改訂して再度保護できる。
-
-`postcondition` を保持した場合は、各候補の結果を承認した条件関数と組み合わせ、反例を確認できた候補を除く。候補ごとの判定数は `postcondition_trials`、除いた件数は `eliminated_by_postcondition` に入る。保存例、同値性、事後条件が併存する場合はすべて成立する候補に限って確定する。事後条件だけで選択できる場合もあり、合格が複数または判断不能が残る場合は選択を保留する。 [PNG の同点規則での検証](studies/RESULT_POSTCONDITIONS.md#png-の同点規則から実装を選ぶ)
 
 `complete_affine` に完全な Git ID の `reference_commit` を指定すると、承認済みの同じ公開関数を原点と各単位ベクトルで実行し、必要な保持例を Kernel が取得する。候補の関数は既に純粋な実装を持つ場合にも置換できる。関数・引数・C 宣言の ID を維持し、生成した式が承認版と全入力で同じ結果を返すことを検証する。結果が違う場合や証明できない場合は `affine_reference_unproved` で拒否する。合格時は同値性の要求を保存し、`completed_affine.reference` に参照コミット・要求 ID・追加した例数を返す。
 

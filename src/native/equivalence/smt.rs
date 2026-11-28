@@ -832,6 +832,10 @@ pub(super) fn scalar_group_query(
     Ok(Some((query, strategy)))
 }
 
+pub(super) fn can_lower_function(graph: &Graph, function: Id) -> bool {
+    Lower::new(graph, "candidate").function(function, 0).is_ok()
+}
+
 pub(super) fn split_candidates(
     graph: &Graph,
     functions: &[Id],

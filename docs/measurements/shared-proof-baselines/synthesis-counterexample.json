@@ -1,0 +1,633 @@
+{
+  "host": "Darwin arm64",
+  "binaries": [
+    "78c8bb1839e29f52dcf3c1f4995403925f01ec57b0af1404f29b10785ff75eaf",
+    "b9cf93ad11d1606c630adfd7e2fcf51c34515e014539cb2983920726de1533c3"
+  ],
+  "repetitions": 8,
+  "unrelated_functions": 20000,
+  "cases": [
+    {
+      "alternatives": 1,
+      "nodes": 60017,
+      "trials": [
+        [
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 470237625,
+            "user_seconds": 0.30000099999999996,
+            "system_seconds": 0.106018,
+            "max_rss_bytes": 47267840
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 397824667,
+            "user_seconds": 0.289066,
+            "system_seconds": 0.088226,
+            "max_rss_bytes": 47251456
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 380606375,
+            "user_seconds": 0.278784,
+            "system_seconds": 0.079008,
+            "max_rss_bytes": 47169536
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 368367875,
+            "user_seconds": 0.272023,
+            "system_seconds": 0.078286,
+            "max_rss_bytes": 47104000
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 378622500,
+            "user_seconds": 0.27905599999999997,
+            "system_seconds": 0.081499,
+            "max_rss_bytes": 47153152
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 378670958,
+            "user_seconds": 0.270885,
+            "system_seconds": 0.08886899999999999,
+            "max_rss_bytes": 46661632
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 363340208,
+            "user_seconds": 0.268509,
+            "system_seconds": 0.077419,
+            "max_rss_bytes": 47104000
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 396162666,
+            "user_seconds": 0.28080299999999997,
+            "system_seconds": 0.082394,
+            "max_rss_bytes": 47529984
+          }
+        ],
+        [
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 627212750,
+            "user_seconds": 0.33808099999999996,
+            "system_seconds": 0.136037,
+            "max_rss_bytes": 48857088
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 404452167,
+            "user_seconds": 0.28911,
+            "system_seconds": 0.09340899999999999,
+            "max_rss_bytes": 47235072
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 416378291,
+            "user_seconds": 0.296396,
+            "system_seconds": 0.098842,
+            "max_rss_bytes": 47104000
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 429843000,
+            "user_seconds": 0.304046,
+            "system_seconds": 0.102618,
+            "max_rss_bytes": 47906816
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 397998958,
+            "user_seconds": 0.282567,
+            "system_seconds": 0.08638699999999999,
+            "max_rss_bytes": 47218688
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 386825459,
+            "user_seconds": 0.271798,
+            "system_seconds": 0.085855,
+            "max_rss_bytes": 47235072
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 386497750,
+            "user_seconds": 0.27858099999999997,
+            "system_seconds": 0.080149,
+            "max_rss_bytes": 47153152
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 0,
+            "completion": {
+              "callee": 14,
+              "eliminated_by_equivalence": 0,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 1,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 373254583,
+            "user_seconds": 0.275706,
+            "system_seconds": 0.081008,
+            "max_rss_bytes": 47267840
+          }
+        ]
+      ],
+      "median_ns": [
+        379638666.5,
+        401225562.5
+      ],
+      "max_rss_median_bytes": [
+        47161344.0,
+        47235072.0
+      ],
+      "snapshot_sha256": "76ac6585c12a9531d9f80303f1b7f1091f74b35c205d376c6e1c5b242c7af71b"
+    },
+    {
+      "alternatives": 8,
+      "nodes": 60038,
+      "trials": [
+        [
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6213107167,
+            "user_seconds": 1.134254,
+            "system_seconds": 0.574349,
+            "max_rss_bytes": 47284224
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6763972500,
+            "user_seconds": 1.3957519999999999,
+            "system_seconds": 0.602511,
+            "max_rss_bytes": 47677440
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6773974500,
+            "user_seconds": 1.306915,
+            "system_seconds": 0.6570429999999999,
+            "max_rss_bytes": 47693824
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6832403167,
+            "user_seconds": 1.298222,
+            "system_seconds": 0.619665,
+            "max_rss_bytes": 47595520
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6521728333,
+            "user_seconds": 1.309095,
+            "system_seconds": 0.633676,
+            "max_rss_bytes": 47661056
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6773757166,
+            "user_seconds": 1.414953,
+            "system_seconds": 0.610574,
+            "max_rss_bytes": 47955968
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6532576625,
+            "user_seconds": 1.343316,
+            "system_seconds": 0.598275,
+            "max_rss_bytes": 47595520
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 14,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 7,
+              "eliminated_by_postcondition": 0,
+              "equivalence_trials": 8,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 6567241000,
+            "user_seconds": 1.392978,
+            "system_seconds": 0.61841,
+            "max_rss_bytes": 47611904
+          }
+        ],
+        [
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 1753665625,
+            "user_seconds": 0.502908,
+            "system_seconds": 0.221964,
+            "max_rss_bytes": 47366144
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 2016927792,
+            "user_seconds": 0.503732,
+            "system_seconds": 0.233974,
+            "max_rss_bytes": 47611904
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 1658526709,
+            "user_seconds": 0.48067499999999996,
+            "system_seconds": 0.187916,
+            "max_rss_bytes": 47906816
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 1740048500,
+            "user_seconds": 0.501298,
+            "system_seconds": 0.186749,
+            "max_rss_bytes": 47923200
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 1826984417,
+            "user_seconds": 0.5100669999999999,
+            "system_seconds": 0.219549,
+            "max_rss_bytes": 47284224
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 1720081125,
+            "user_seconds": 0.517264,
+            "system_seconds": 0.211531,
+            "max_rss_bytes": 47153152
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 1998567250,
+            "user_seconds": 0.52987,
+            "system_seconds": 0.19974899999999998,
+            "max_rss_bytes": 50085888
+          },
+          {
+            "git_blob_reads": 2,
+            "clang_calls": 3,
+            "completion": {
+              "callee": 23,
+              "eliminated_by_equivalence": 1,
+              "eliminated_by_postcondition": 0,
+              "eliminated_by_shared_counterexample": 6,
+              "equivalence_trials": 2,
+              "function": 3,
+              "hole": 1,
+              "native_trials": 0,
+              "postcondition_trials": 1
+            },
+            "wall_ns": 1698239750,
+            "user_seconds": 0.49743099999999996,
+            "system_seconds": 0.195202,
+            "max_rss_bytes": 47923200
+          }
+        ]
+      ],
+      "median_ns": [
+        6665606750.0,
+        1746857062.5
+      ],
+      "max_rss_median_bytes": [
+        47636480.0,
+        47759360.0
+      ],
+      "snapshot_sha256": "f654e017cdc553ae14b55982d2c6154e2dfe6b68a722537a95220750e1797db3"
+    }
+  ]
+}
