@@ -940,12 +940,35 @@ impl IntegerTemplate {
         })
     }
 
+    pub(super) fn differing_results(
+        &self,
+        candidate: &Graph,
+        target: Id,
+        parameters: usize,
+    ) -> Lowered<String> {
+        let mut known = Lower::new(candidate, "known");
+        known.function(target, 0)?;
+        let symbol = known.symbol(target);
+        let mut condition = known.definitions;
+        let inputs: Vec<_> = (0..parameters)
+            .map(|index| format!("probe_{index}"))
+            .collect();
+        for input in &inputs {
+            writeln!(condition, "(declare-const {input} (_ BitVec 32))").unwrap();
+        }
+        let before = invoke(&symbol, &inputs);
+        let after = invoke(&self.function, &inputs);
+        writeln!(condition, "(assert (distinct {before} {after}))").unwrap();
+        Ok(condition)
+    }
+
     pub(super) fn query(
         &self,
         values: &Boundary,
         min: i32,
         max: i32,
         examples: &[IntegerExample],
+        differing_results: Option<&str>,
     ) -> String {
         let slots = arguments(values);
         let mut query = preamble(values, &slots, &[]);
@@ -977,6 +1000,9 @@ impl IntegerTemplate {
                 )
             };
             writeln!(query, "(assert {condition})").unwrap();
+        }
+        if let Some(condition) = differing_results {
+            query.push_str(condition);
         }
         query
     }

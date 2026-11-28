@@ -1,0 +1,122 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "libpng": "1.6.49",
+  "solver": "Z3 version 4.15.4 - 64 bit",
+  "mizume_sha256": "24f83f0902efbe6a55c814638e16cba16c6dfd5c09517cc1d925151e4df664bd",
+  "png_checks": 4096,
+  "exhaustive_inputs": 16777216,
+  "trials": [
+    {
+      "seconds": 5.813110666931607,
+      "assignments": [
+        {
+          "hole": 147,
+          "value": 1
+        },
+        {
+          "hole": 163,
+          "value": 0
+        },
+        {
+          "hole": 174,
+          "value": 1
+        }
+      ],
+      "counterexamples": 2,
+      "native_artifact_sha256": "2c73c37ce1272f88232fb2cb551c66405e6819722b3be6c2ba2f33b0d55cac73",
+      "proved": true,
+      "unique_result": true,
+      "later_regression_rejected": true
+    },
+    {
+      "seconds": 5.634245207998902,
+      "assignments": [
+        {
+          "hole": 147,
+          "value": 1
+        },
+        {
+          "hole": 163,
+          "value": 0
+        },
+        {
+          "hole": 174,
+          "value": 1
+        }
+      ],
+      "counterexamples": 2,
+      "native_artifact_sha256": "2c73c37ce1272f88232fb2cb551c66405e6819722b3be6c2ba2f33b0d55cac73",
+      "proved": true,
+      "unique_result": true
+    },
+    {
+      "seconds": 5.625134374946356,
+      "assignments": [
+        {
+          "hole": 147,
+          "value": 1
+        },
+        {
+          "hole": 163,
+          "value": 0
+        },
+        {
+          "hole": 174,
+          "value": 1
+        }
+      ],
+      "counterexamples": 2,
+      "native_artifact_sha256": "2c73c37ce1272f88232fb2cb551c66405e6819722b3be6c2ba2f33b0d55cac73",
+      "proved": true,
+      "unique_result": true
+    },
+    {
+      "seconds": 5.637205542065203,
+      "assignments": [
+        {
+          "hole": 147,
+          "value": 1
+        },
+        {
+          "hole": 163,
+          "value": 0
+        },
+        {
+          "hole": 174,
+          "value": 1
+        }
+      ],
+      "counterexamples": 2,
+      "native_artifact_sha256": "2c73c37ce1272f88232fb2cb551c66405e6819722b3be6c2ba2f33b0d55cac73",
+      "proved": true,
+      "unique_result": true
+    },
+    {
+      "seconds": 5.605819749995135,
+      "assignments": [
+        {
+          "hole": 147,
+          "value": 1
+        },
+        {
+          "hole": 163,
+          "value": 0
+        },
+        {
+          "hole": 174,
+          "value": 1
+        }
+      ],
+      "counterexamples": 2,
+      "native_artifact_sha256": "2c73c37ce1272f88232fb2cb551c66405e6819722b3be6c2ba2f33b0d55cac73",
+      "proved": true,
+      "unique_result": true
+    }
+  ],
+  "seconds_median": 5.634245207998902,
+  "incompatible_preserved": true,
+  "source_controls": [
+    "cpp",
+    "rust"
+  ]
+}

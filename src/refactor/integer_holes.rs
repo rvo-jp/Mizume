@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct IntegerHoles {
-    function: Id,
+    pub(crate) function: Id,
     #[schemars(length(min = 1, max = MAX_HOLES))]
     holes: Vec<Id>,
     min: i32,
@@ -23,6 +23,8 @@ pub(crate) struct IntegerHoles {
     #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
     pub(crate) reference_commit: String,
     predicate: Option<Id>,
+    #[serde(default)]
+    require_unique_result: bool,
 }
 
 #[derive(Serialize)]
@@ -34,6 +36,8 @@ pub(crate) struct Completion {
     requirement: Id,
     assignments: Vec<Assignment>,
     counterexamples: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unique_result: bool,
 }
 
 pub(crate) fn complete(
@@ -41,6 +45,7 @@ pub(crate) fn complete(
     approved: &Graph,
     spec: IntegerHoles,
     reference_commit: String,
+    verify_saved_proofs: impl Fn(&Graph) -> Outcome<()>,
 ) -> Outcome<(Completion, Vec<Id>)> {
     validate(draft)?;
     validate(approved)?;
@@ -51,13 +56,19 @@ pub(crate) fn complete(
             "use a current graph that preserves allocations from the approved version",
         ));
     }
-    let (mut candidate, assignments, rounds) = fit_integer_holes(
+    let check = |candidate: &Graph| {
+        native::verify(candidate)?.passed_requirements_with_proofs(true)?;
+        verify_saved_proofs(candidate)
+    };
+    let (mut candidate, assignments, counterexamples) = fit_integer_holes(
         approved,
         draft,
         spec.function,
         &spec.holes,
         spec.min..=spec.max,
         spec.predicate,
+        spec.require_unique_result
+            .then_some(&check as &dyn Fn(&Graph) -> Outcome<()>),
     )?;
     let requirement = retain_result_contract(
         &mut candidate,
@@ -74,7 +85,8 @@ pub(crate) fn complete(
             predicate: spec.predicate,
             requirement,
             assignments,
-            counterexamples: rounds - 1,
+            counterexamples,
+            unique_result: spec.require_unique_result,
         },
         verified,
     ))

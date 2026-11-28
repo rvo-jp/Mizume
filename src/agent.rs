@@ -1469,15 +1469,18 @@ fn apply_checked(
             "prepare a byte pipeline plan as a sole apply edit, then approve it before delivery",
         ));
     }
-    let completes_with_examples = match args.edits.split_last() {
-        Some((
-            Request::CompleteCall { function, .. } | Request::CompleteAffine { function, .. },
-            preceding,
-        )) => preceding
+    let completes_with_examples = args.edits.split_last().is_some_and(|(last, preceding)| {
+        let function = match last {
+            Request::CompleteCall { function, .. } | Request::CompleteAffine { function, .. } => {
+                *function
+            }
+            Request::CompleteIntegerHoles(spec) => spec.function,
+            _ => return false,
+        };
+        preceding
             .iter()
-            .all(|edit| is_direct_acceptance_example(edit, *function)),
-        _ => false,
-    };
+            .all(|edit| is_direct_acceptance_example(edit, function))
+    });
     let restores_fields = matches!(args.edits.as_slice(), [Request::RestoreResultFields { .. }]);
     let verified_edit = restores_fields
         || completes_with_examples

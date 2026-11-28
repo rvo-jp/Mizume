@@ -583,9 +583,20 @@ impl Kernel {
         spec: crate::refactor::integer_holes::IntegerHoles,
     ) -> Outcome<(crate::refactor::integer_holes::Completion, Vec<Id>)> {
         self.draft()?;
-        let (commit, approved) =
-            crate::history::snapshot_at(self.store.path(), &spec.reference_commit)?;
-        crate::refactor::integer_holes::complete(self.draft_mut()?, &approved, spec, commit)
+        let path = self.store.path();
+        let (commit, approved) = crate::history::snapshot_at(path, &spec.reference_commit)?;
+        let first_fresh = Id(self.committed.next_id);
+        crate::refactor::integer_holes::complete(
+            self.draft.as_mut().expect("a draft is open"),
+            &approved,
+            spec,
+            commit,
+            |candidate| {
+                let mut graph = candidate.clone();
+                graph.tracked_ids = identity::after_edits(candidate, first_fresh)?;
+                proofs::verify(path, &graph, None).map(|_| ())
+            },
+        )
     }
 
     pub(crate) fn complete_dispatch(

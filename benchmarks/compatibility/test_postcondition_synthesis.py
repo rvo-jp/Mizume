@@ -19,6 +19,96 @@ from benchmarks.qoi.qoi_record_proof import checked
 class PostconditionSynthesisTests(unittest.TestCase):
     binary = ROOT/"target/release/mizume"
 
+    def test_integer_holes_ask_for_one_native_confirmed_result_when_ambiguous(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "choice.spg.json"
+            rule = GraphEdits()
+            scope = rule.parameters(["input", "output"])
+            result = rule.node("bool", value=True)
+            predicate = rule.node("function", name="allow", params=scope, returns="bool", result=result,
+                                  body=rule.node("block", statements=[]))
+            rule.node("module", name="rules", functions=[predicate], exports=[predicate])
+            rule.commit(self.binary, graph)
+            git(graph.parent, "init", "--quiet")
+            approved = checkpoint(graph, "Allow either algebraic value")
+
+            edit = GraphEdits(revision=1, next_id=rule.next_id)
+            parameter, = edit.parameters(["input"])
+            hole = edit.node("hole", ty="i32")
+            function = edit.function("update", [parameter], edit.binary("multiply", edit.read(parameter), hole))
+            edit.node("module", name="api", functions=[function], exports=[function])
+            edit.node("requirement", statement="Zero remains zero", targets=[function],
+                      retained=True, inputs=[0], expected_result=0)
+            edit.commit(self.binary, graph)
+            initial = graph.read_bytes()
+            request = dict(op="complete_integer_holes", function=function, holes=[hole], min=0, max=1,
+                           reference_commit=approved, predicate=predicate, require_unique_result=True)
+            error, body = call(self.binary, graph, "apply", dict(revision=2, edits=[request]))
+            self.assertTrue(error["isError"], body)
+            [diagnostic] = body["diagnostics"]
+            self.assertEqual(diagnostic["code"], "integer_holes_ambiguous")
+            proof = diagnostic["result_equivalence"]
+            self.assertEqual(proof["status"], "different")
+            [value] = proof["inputs"]
+            self.assertNotEqual(value, 0)
+            self.assertEqual({proof["baseline_result"], proof["candidate_result"]}, {0, value})
+            self.assertEqual(graph.read_bytes(), initial)
+
+            client = GraphEdits(revision=2, next_id=edit.next_id)
+            observed = client.node("call", function=function, args=[client.integer(2)])
+            wrapper = client.function("hold_client_result", [], observed)
+            client.node("module", name="client", functions=[wrapper], exports=[wrapper])
+            client.node("requirement", statement="A caller still returns two", targets=[wrapper],
+                        retained=True, expected_result=2)
+            client.commit(self.binary, graph)
+            recorded = graph.read_bytes()
+            failed, rejected = call(self.binary, graph, "apply", dict(revision=3, edits=[request]))
+            self.assertTrue(failed["isError"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], "function_example_failed")
+            self.assertEqual(graph.read_bytes(), recorded)
+            graph.write_bytes(initial)
+
+            answer = dict(kind="requirement", statement="The selected input must be preserved",
+                          targets=[function], retained=True, inputs=[value], expected_result=value)
+            impossible = 1 if value != 1 else -1
+            failed, rejected = call(self.binary, graph, "apply", dict(revision=2, edits=[
+                dict(op="insert", node=dict(answer, expected_result=impossible)), request,
+            ]))
+            self.assertTrue(failed["isError"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], "integer_holes_incompatible")
+            self.assertEqual(graph.read_bytes(), initial)
+            accepted = checked(self.binary, graph, "apply", dict(revision=2, edits=[
+                dict(op="insert", node=answer), request,
+            ]))
+            self.assertTrue(accepted["completed_integer_holes"]["unique_result"])
+            self.assertEqual(accepted["completed_integer_holes"]["assignments"], [dict(hole=hole, value=1)])
+            self.assertIn(accepted["inserted"][0]["id"], accepted["verified_requirements"])
+
+    def test_integer_holes_can_prove_unique_behavior_with_multiple_assignments(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "constant.spg.json"
+            rule = GraphEdits()
+            ignored, = rule.parameters(["output"])
+            predicate = rule.node("function", name="allow", params=[ignored], returns="bool",
+                                  result=rule.node("bool", value=True), body=rule.node("block", statements=[]))
+            rule.node("module", name="rules", functions=[predicate], exports=[predicate])
+            rule.commit(self.binary, graph)
+            git(graph.parent, "init", "--quiet")
+            approved = checkpoint(graph, "Keep the permitted output predicate")
+
+            edit = GraphEdits(revision=1, next_id=rule.next_id)
+            hole = edit.node("hole", ty="i32")
+            product = edit.binary("multiply", hole, edit.integer(0))
+            function = edit.function("constant", [], edit.binary("add", edit.integer(7), product))
+            edit.node("module", name="api", functions=[function], exports=[function])
+            edit.node("requirement", statement="The result stays seven", targets=[function],
+                      retained=True, expected_result=7)
+            edit.commit(self.binary, graph)
+            result = checked(self.binary, graph, "apply", dict(revision=2, edits=[dict(
+                op="complete_integer_holes", function=function, holes=[hole], min=-10, max=10,
+                reference_commit=approved, predicate=predicate, require_unique_result=True)]))
+            self.assertTrue(result["completed_integer_holes"]["unique_result"])
+
     def test_integer_holes_use_direct_examples_with_an_approved_predicate(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

@@ -1,6 +1,6 @@
 //! Fit bounded integers in a pure function using counterexamples to its approved contract.
 use super::{
-    Postcondition, compare_scalar, is_public_function,
+    Equivalence, Postcondition, compare_results, compare_scalar, is_public_function,
     shape::{Boundary, ValueShape},
     smt::{Domain, IntegerExample, IntegerTemplate},
     solver::{self, Budget, Strategy},
@@ -36,6 +36,7 @@ pub(crate) fn fit_integer_holes(
     holes: &[Id],
     bounds: RangeInclusive<i32>,
     predicate: Option<Id>,
+    validate_alternatives: Option<&dyn Fn(&Graph) -> Outcome<()>>,
 ) -> Outcome<(Graph, Vec<Assignment>, usize)> {
     let invalid = || {
         failure(
@@ -108,12 +109,27 @@ pub(crate) fn fit_integer_holes(
     } else {
         Vec::new()
     };
+    let initial_examples = examples.len();
+    let validate_alternatives = validate_alternatives.filter(|_| predicate.is_some());
+    let search_time = if validate_alternatives.is_some() {
+        SEARCH_TIME * 2
+    } else {
+        SEARCH_TIME
+    };
+    let mut selected = None;
+    let mut differing_results = None;
     let start = Instant::now();
-    for round in 1..=MAX_ROUNDS {
-        if start.elapsed() >= SEARCH_TIME {
+    for _ in 0..MAX_ROUNDS {
+        if start.elapsed() >= search_time {
             break;
         }
-        let query = template.query(&values, *bounds.start(), *bounds.end(), &examples);
+        let query = template.query(
+            &values,
+            *bounds.start(),
+            *bounds.end(),
+            &examples,
+            differing_results.as_deref(),
+        );
         let Some(model) = solver::solve(
             query,
             &values,
@@ -123,6 +139,9 @@ pub(crate) fn fit_integer_holes(
         )
         .map_err(unresolved)?
         else {
+            if let Some((graph, assignments)) = selected {
+                return Ok((graph, assignments, examples.len() - initial_examples));
+            }
             return Err(failure(
                 "integer_holes_incompatible",
                 function,
@@ -157,19 +176,47 @@ pub(crate) fn fit_integer_holes(
                 },
             );
         }
-        let Some(example) = counterexample(approved, &candidate, function, predicate)? else {
-            return Ok((candidate, assignments, round));
-        };
-        if examples.contains(&example) {
-            return Err(unresolved(
-                "the candidate did not satisfy an earlier example",
-            ));
+        if let Some(example) = counterexample(approved, &candidate, function, predicate)? {
+            if examples.contains(&example) {
+                return Err(unresolved(
+                    "the candidate did not satisfy an earlier example",
+                ));
+            }
+            examples.push(example);
+            continue;
         }
-        examples.push(example);
+        let Some(validate) = validate_alternatives else {
+            return Ok((candidate, assignments, examples.len() - initial_examples));
+        };
+        if let Some((first, _)) = selected {
+            validate(&first)?;
+            validate(&candidate)?;
+            let witness = compare_results(&first, &candidate, function);
+            if !matches!(witness, Equivalence::Different { .. }) {
+                return Err(unresolved(
+                    "could not reproduce two different results in native code",
+                ));
+            }
+            let mut diagnostics = failure(
+                "integer_holes_ambiguous",
+                function,
+                "choose the required result for the input or narrow the permitted values",
+            );
+            diagnostics[0].result_equivalence = Some(Box::new(serde_json::json!(witness)));
+            return Err(diagnostics);
+        }
+        differing_results = Some(
+            template
+                .differing_results(&candidate, function, signature.params.len())
+                .map_err(|issue| unresolved(issue.reason))?,
+        );
+        selected = Some((candidate, assignments));
     }
-    Err(unresolved(
-        "search budget ended before the approved contract was established",
-    ))
+    Err(unresolved(if selected.is_some() {
+        "search budget ended before the permitted result was proven unique"
+    } else {
+        "search budget ended before the approved contract was established"
+    }))
 }
 
 fn counterexample(

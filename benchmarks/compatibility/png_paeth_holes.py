@@ -25,7 +25,7 @@ from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.recovery.literal_repair_replay import call
 
 
-def seed(binary, graph, *, max_value):
+def seed(binary, graph, *, max_value, require_unique_result=False):
     normalize, absolute, predicate, approved = approved_program(binary, graph)
     base = json.loads(graph.read_bytes())
     edit = GraphEdits(base["revision"], base["next_id"])
@@ -58,13 +58,16 @@ def seed(binary, graph, *, max_value):
     request = dict(revision=2, edits=[dict(op="complete_integer_holes", function=function,
                                           predicate=predicate, reference_commit=approved, holes=holes,
                                           min=0, max=max_value)])
+    if require_unique_result:
+        request["edits"][0]["require_unique_result"] = True
     return request, holes, normalize
 
 
-def attempt(binary, root, exhaustive, expected, *, exercise):
+def attempt(binary, root, exhaustive, expected, *, exercise, require_unique_result=False):
     root.mkdir()
     graph = root / "program.spg.json"
-    request, holes, wrong_predicate = seed(binary, graph, max_value=1)
+    request, holes, wrong_predicate = seed(binary, graph, max_value=1,
+                                          require_unique_result=require_unique_result)
     original = graph.read_bytes()
     if exercise:
         bad = dict(request, edits=[dict(request["edits"][0], predicate=wrong_predicate)])
@@ -89,6 +92,9 @@ def attempt(binary, root, exhaustive, expected, *, exercise):
     assert exhaustive(actual) == 0
     result = dict(seconds=seconds, assignments=receipt["assignments"], counterexamples=receipt["counterexamples"],
                   native_artifact_sha256=sha256((root/output).read_bytes()).hexdigest(), proved=True)
+    if require_unique_result:
+        assert receipt["unique_result"] is True
+        result["unique_result"] = True
     if exercise:
         payload = graph.read_bytes()
         moves = [dict(op="replace", id=hole, node=dict(kind="i32", value=value))
@@ -118,14 +124,15 @@ def source_tests(root, exhaustive, expected):
     return outputs
 
 
-def compare_versions(root, binaries, solver, exhaustive, expected, repeats):
+def compare_versions(root, binaries, solver, exhaustive, expected, repeats, *, require_unique_result):
     root.mkdir()
     tracker = solver_tracker(root)
     trials, launches = [[], []], []
     expected_receipt = None
     for index in range(repeats):
         for arm in (index % 2, 1 - index % 2):
-            trial = attempt(binaries[arm], root / f"trial-{index}-{arm}", exhaustive, expected, exercise=False)
+            trial = attempt(binaries[arm], root / f"trial-{index}-{arm}", exhaustive, expected, exercise=False,
+                            require_unique_result=require_unique_result)
             receipt = {key:value for key, value in trial.items() if key != "seconds"}
             expected_receipt = expected_receipt or receipt
             assert receipt == expected_receipt
@@ -134,7 +141,8 @@ def compare_versions(root, binaries, solver, exhaustive, expected, repeats):
         log = root / f"solver-{arm}.log"
         with patch.dict(os.environ, dict(MIZUME_Z3=str(tracker), MIZUME_SOLVER_BINARY=solver,
                                         MIZUME_SOLVER_LOG=str(log))):
-            trial = attempt(binary, root / f"trace-{arm}", exhaustive, expected, exercise=False)
+            trial = attempt(binary, root / f"trace-{arm}", exhaustive, expected, exercise=False,
+                            require_unique_result=require_unique_result)
         assert {key:value for key, value in trial.items() if key != "seconds"} == expected_receipt
         launches.append(len(log.read_text().splitlines()))
     return dict(binary_sha256=[sha256(binary.read_bytes()).hexdigest() for binary in binaries],
@@ -146,6 +154,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--before", type=Path, help="Compare synthesis time and solver launches with this binary.")
+    parser.add_argument("--require-unique-result", action="store_true", help="Verify uniqueness over the permitted values.")
     parser.add_argument("--repetitions", type=int, default=5)
     args = parser.parse_args()
     if args.repetitions < 1:
@@ -163,12 +172,13 @@ def main():
         exhaustive = full_domain(root)
         expected = {inputs:decode_predictor(decoder,*inputs) for inputs in product(VALUES, repeat=3)}
         runs = 1 if args.before else args.repetitions
-        rows = [attempt(binary, root / f"trial-{index}", exhaustive, expected, exercise=index==0)
+        rows = [attempt(binary, root / f"trial-{index}", exhaustive, expected, exercise=index==0,
+                        require_unique_result=args.require_unique_result)
                 for index in range(runs)]
         bad = root / "impossible"
         bad.mkdir()
         graph = bad / "program.spg.json"
-        request, _, _ = seed(binary, graph, max_value=0)
+        request, _, _ = seed(binary, graph, max_value=0, require_unique_result=args.require_unique_result)
         snapshot = graph.read_bytes()
         response, error = call(binary, graph, "apply", request)
         assert response["isError"] and error["diagnostics"][0]["code"] == "integer_holes_incompatible", error
@@ -176,7 +186,8 @@ def main():
         controls = source_tests(root, exhaustive, expected)
         if args.before:
             comparison = compare_versions(root / "comparison", [args.before.resolve(), binary],
-                                          solver_path, exhaustive, expected, args.repetitions)
+                                          solver_path, exhaustive, expected, args.repetitions,
+                                          require_unique_result=args.require_unique_result)
     extra = {"comparison": comparison} if args.before else {}
     print(json.dumps(dict(host=platform.platform(), libpng=version, solver=solver,
                           mizume_sha256=sha256(binary.read_bytes()).hexdigest(),

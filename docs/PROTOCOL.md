@@ -451,11 +451,13 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 ### 承認版の結果を保ちながら整数の Hole を埋める
 
-`complete_integer_holes` を `apply` の単独編集として使う。`function` は承認版と現行版の同じ公開関数を指す。引数は0〜4個の `i32`、戻り値は `i32`。同じ関数の中にある `i32` の Hole を1〜6個 `holes` に列挙し、各値の許容範囲を包含端の `min` と `max`、承認版を完全な Git ID の `reference_commit` で指定する。
+`complete_integer_holes` は `apply` の単独編集、または対象関数の直接の保持例に続く最後の編集に置く。`function` は承認版と現行版の同じ公開関数を指す。引数は0〜4個の `i32`、戻り値は `i32`。同じ関数の中にある `i32` の Hole を1〜6個 `holes` に列挙し、各値の許容範囲を包含端の `min` と `max`、承認版を完全な Git ID の `reference_commit` で指定する。
 
 Kernel は候補の演算と分岐を保ちながら、承認版と結果が異なる入力を求め、候補の値を絞る。全入力で同じ結果を返すと確認できた候補を、保存例と残りの証明を検査して確定する。`completed_integer_holes` に `assignments`、比較に使った `counterexamples` の件数、引き継いだ要求 ID と参照コミットを返す。同じ振る舞いを持つ複数の割当は、許容範囲と既存の要求の下で候補になりうる。
 
 `predicate` に承認版の公開関数 ID を指定すると、出力条件を使って値を決める。条件関数は対象の各引数と最後に `i32` の結果を受け取り、`bool` を返す。この経路は、条件を承認した時点に存在しない新規関数にも使える。条件を満たさない入力を求め、すべての入力で条件が成立する割当を選ぶ。対象関数を直接呼ぶ保存例と、引数の並べ替えや戻り値の投影を使わず、32ビット整数を渡す C 公開例を探索に使う。依存の置換を使用しない例から、同じ入力と戻り値をまとめて最大32件を使う。選んだ割当は全保存例と残りの証明でも検査する。合格時は条件関数とコミットを保持した `postcondition` を保存する。`completed_integer_holes.predicate` はその条件関数の ID。 [新規のPaeth予測関数での実証](studies/INTEGER_HOLE_SYNTHESIS.md#出力条件から新規関数の同点規則を決める)
+
+戻り値が許容範囲内で一意に定まることを要求する場合は `require_unique_result:true` を指定する。別の割当で結果が変わる入力が存在しないと全域で証明できれば、`completed_integer_holes.unique_result:true` を返す。異なる結果の二候補が承認した条件、既存の保存例と証明に通った場合は、確定せず `integer_holes_ambiguous` を返す。`result_equivalence.inputs` は二候補を区別する入力で、`baseline_result` と `candidate_result` はネイティブで確認した両候補の値。必要な値を選び、その入力の直接の保持例を同じ `apply` の先頭に置くと、例の追加と補完を一括で確定できる。保存例に失敗した候補はその診断を返し、曖昧と判定しない。 [不完全な仕様から判断に必要な一件を取り出す試験](studies/INTEGER_HOLE_SYNTHESIS.md#未決定の戻り値だけを質問する)
 
 指定の構造で扱えない場合は `integer_holes_unsupported`、許容値のどの組み合わせも反例を満たせない場合は `integer_holes_incompatible`、探索や全域検証を完了できなければ `integer_holes_unresolved` で確定を拒否する。探索回数とソルバーの実行時間には上限がある。 [試作と対照](studies/INTEGER_HOLE_SYNTHESIS.md)
 
