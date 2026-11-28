@@ -20,6 +20,13 @@ macOS arm64 では、接続を開いて整数一つの変更を確定する時�
 
 同じ9.93 MBのファイルをキャッシュに載せてから、処理系と同じ `sha2` で読みながら SHA-256 を計算すると30.2 ms、8 KiBずつ読み取るだけで1.0 msだった。Python の `hashlib.file_digest` で4.7 msとなり、ハッシュは一致した。各20回の中央値で、この環境ではハッシュの実装も主要な費用だった。 [費用の内訳](measurements/snapshot-content-guard/hash-probe.json)
 
+同じ SHA-256 を計算する RustCrypto の実装を更新し、解析に実際に使ったバイト列を保存版の識別に結び付けた。macOS arm64 で約9.93 MBの SPG を開いて一件を照会する時間は191.1→143.1 ms、整数一つの編集を確定する時間は327.1→230.9 msだった。各条件の順序を交互にして8回測った中央値。照会応答と保存後の SHA-256 は両版で一致し、最大メモリ使用量は約54 MiBだった。SHA-256 の実装を維持したまま読み書きとハッシュ計算をまとめる試作では、同規模の編集時間は318.2→316.7 msだった。 [各試行](measurements/snapshot-content-guard/sha-backend.json)・[RustCrypto の実装](https://docs.rs/sha2/0.11.2/sha2/)
+
+```sh
+python3 -m benchmarks.native.graph_memory /path/to/previous/mizume /path/to/current/mizume \
+  --functions 2000 --functions 20000 --functions 50000 --overview --repetitions 8
+```
+
 ### 保存直前に外部から変更する場合
 
 macOS arm64 で、現行の照合が終わってから置換するまでの間に外部操作を入れた。`git switch`、`git restore --worktree`、ファイルへの直接書き込みはそれぞれ成功したが、Mizume の確定で同じ作業ツリーの変更が上書きされた。Git の `index.lock` を使うと切り替えと復元は止まったが、作業ツリーだけへの `git apply` は同じ位置に書き込めた。外部操作が `.mizume.lock` に従う場合は稼働中のセッションを検知し、別の Git 作業ツリーを使う場合は両側の変更を保持した。各条件は独立に3回繰り返した。 [結果](measurements/snapshot-write-race/results.json)

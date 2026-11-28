@@ -47,7 +47,7 @@ def sparse_ids(original, last, stride):
     return json.dumps(graph, separators=(",", ":")).encode(), last * stride
 
 
-def measure(baseline, candidate, sizes, repetitions, *, stride=1):
+def measure(baseline, candidate, sizes, repetitions, *, stride=1, overview=False):
     binaries = [baseline, candidate]
     records = []
     with TemporaryDirectory() as directory:
@@ -60,6 +60,8 @@ def measure(baseline, candidate, sizes, repetitions, *, stride=1):
                                                             "node": {"kind": "i32", "value": -1}}]}, 2)]
             if stride != 1:
                 actions.append(("overview", {"after": last - stride * 16}, 1))
+            elif overview:
+                actions.append(("overview", {"names": ["work_0"]}, 1))
             for tool, request, revision in actions:
                 responses = []
                 measurements = [[], []]
@@ -85,7 +87,7 @@ def measure(baseline, candidate, sizes, repetitions, *, stride=1):
                     measurements=measurements,
                     median_rss_bytes=[median(row["max_rss_bytes"] for row in arm) for arm in measurements],
                     median_wall_ns=[median(row["wall_ns"] for row in arm) for arm in measurements],
-                    **({"tool": tool, "id_stride": stride} if stride != 1 else {}),
+                    **({"tool": tool, "id_stride": stride} if stride != 1 or overview else {}),
                 ))
     return dict(host=f"{system()} {machine()}", repetitions=repetitions,
                 binaries_sha256=[sha256(binary.read_bytes()).hexdigest() for binary in binaries], records=records)
@@ -98,12 +100,19 @@ def main():
     parser.add_argument("--repetitions", type=int, default=5)
     parser.add_argument("--sparse", action="store_true",
                         help="Measure an edit and a late page of a graph whose IDs are spaced 32,768 apart.")
+    parser.add_argument("--functions", type=int, action="append", metavar="COUNT",
+                        help="Use a graph with COUNT functions and one example. Repeat for several scales.")
+    parser.add_argument("--overview", action="store_true", help="Also time a targeted read after opening the graph.")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
     sizes = [(20_000, 1)] if args.sparse else [(2_000, 1), (20_000, 1), (20_000, 2_000), (2_000, 20_000)]
+    if args.functions:
+        if min(args.functions) < 1:
+            parser.error("--functions must be positive")
+        sizes = [(functions, 1) for functions in args.functions]
     result = measure(args.baseline.resolve(), args.candidate.resolve(), sizes, args.repetitions,
-                     stride=32768 if args.sparse else 1)
+                     stride=32768 if args.sparse else 1, overview=args.overview)
     print(json.dumps(result, indent=2))
 
 
