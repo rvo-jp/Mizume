@@ -227,7 +227,7 @@ pub(super) fn select_release(
     }
     if let Some((slot, arguments)) = retained {
         let policy = publication
-            .policy_sha256
+            .policy_sha256()
             .expect("retention requires a policy");
         let preflight = kernel
             .fingerprint_release(&draft, &release, policy, publication.path, &artifact.binary)?

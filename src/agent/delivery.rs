@@ -2,7 +2,7 @@
 use super::{
     Apply, DraftMode, ResponseDetail, RetainedPreflight, apply_checked, guard_snapshot,
     merge_commit_receipt, output_path,
-    preflight::{preflight_requires_session, require_policy},
+    preflight::preflight_requires_session,
     release_selection::{ReleaseSelection, select_release},
     request_shape, summarize_edit_receipt, with_args,
 };
@@ -17,7 +17,7 @@ use crate::{
     refactor::PublicMigration,
     review::{
         proofs,
-        release_policy::{self, Preflight, retention_unavailable},
+        release_policy::{self, PolicyFile, Preflight, retention_unavailable},
     },
 };
 use serde::Deserialize;
@@ -127,7 +127,7 @@ pub(super) struct Publication<'a> {
     pub(super) path: &'a Path,
     pub(super) dry_run: bool,
     pub(super) expected_preflight_sha256: Option<&'a str>,
-    pub(super) policy_sha256: Option<&'a str>,
+    pub(super) policy: Option<&'a PolicyFile>,
     pub(super) checks: ReleaseChecks<'a>,
     pub(super) history_independent: &'a [Id],
     pub(super) artifact: native::DeliveryArtifact,
@@ -137,8 +137,12 @@ pub(super) struct Publication<'a> {
 }
 
 impl Publication<'_> {
+    pub(super) fn policy_sha256(&self) -> Option<&str> {
+        self.policy.map(PolicyFile::sha256)
+    }
+
     pub(super) fn require_current_policy(&self) -> Outcome<()> {
-        self.policy_sha256.map_or(Ok(()), require_policy)
+        self.policy.map_or(Ok(()), PolicyFile::require_current)
     }
 }
 
@@ -225,11 +229,11 @@ pub(super) fn deliver(
             retargeted: None,
             edits: args.edits,
         };
-        let policy_sha256 = release_policy.as_ref().map(|policy| policy.sha256.as_str());
+        let policy = release_policy.as_ref().map(|policy| &policy.file);
         let expected_preflight_sha256 = args.expected_preflight_sha256.as_deref();
         let allocation = if expected_preflight_sha256.is_some() {
             AllocationMode::Replay(args.preflight_allocation_nonce)
-        } else if args.dry_run && policy_sha256.is_some() {
+        } else if args.dry_run && policy.is_some() {
             AllocationMode::Preview
         } else {
             AllocationMode::Fresh
@@ -238,7 +242,7 @@ pub(super) fn deliver(
             path: &path,
             dry_run: args.dry_run,
             expected_preflight_sha256,
-            policy_sha256,
+            policy,
             checks: ReleaseChecks {
                 allocation,
                 native_probe: release_policy
@@ -269,7 +273,7 @@ pub(super) fn deliver(
                 .as_ref()
                 .is_some_and(|policy| policy.fields.retain_native_preflight);
             if !publication.dry_run
-                || publication.policy_sha256.is_none()
+                || publication.policy.is_none()
                 || publication
                     .checks
                     .native_probe
@@ -326,7 +330,7 @@ pub(super) fn finish(
         ResponseDetail::Summary => response["change_counts"] = diff.counts(),
     }
     let preflight = publication
-        .policy_sha256
+        .policy_sha256()
         .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
         .map(|policy| {
             kernel.fingerprint_release(
@@ -400,8 +404,16 @@ pub(super) struct ReleaseArtifact {
 }
 
 impl ReleaseArtifact {
-    pub(super) fn publish(&self, path: &Path, response: &mut Value) -> bool {
-        if let Err(diagnostics) = self.binary.publish(path) {
+    pub(super) fn publish(
+        &self,
+        path: &Path,
+        policy: Option<&PolicyFile>,
+        response: &mut Value,
+    ) -> bool {
+        let published = self
+            .binary
+            .publish(path, || policy.map_or(Ok(()), PolicyFile::require_current));
+        if let Err(diagnostics) = published {
             response["artifact"] =
                 json!({"status":"failed","output":path,"diagnostics":diagnostics});
             return false;
@@ -424,13 +436,13 @@ impl ReleaseArtifact {
         if let Some(parallel) = self.binary.fold_parallel_receipt() {
             response["fold_parallel"] = json!(parallel);
         }
-        if let Some(digest) = publication.policy_sha256 {
+        if let Some(digest) = publication.policy_sha256() {
             response["release_policy_sha256"] = json!(digest);
         }
 
         let path = publication.path;
         // The graph has already been committed. A conflicting output must not undo it.
-        if !publication.dry_run && !self.publish(path, response) {
+        if !publication.dry_run && !self.publish(path, publication.policy, response) {
             return false;
         }
         if let Some(evidence) = &self.library_evidence {

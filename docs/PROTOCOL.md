@@ -718,7 +718,7 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable`、`dylib`、`static_archive`）と、承認条件またはファイル畳み込みの資源上限を少なくとも一つ持つ。承認条件は `preserve_from`、`plan_from`、`native_probe`、空でない `native_headers`。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
 
-`deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。通常発行・事前検証・候補選択は、検証後に設定を再読込みする。ハッシュが変わっていれば `release_policy_changed` を返して確定と発行を中止する。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。
+`deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。通常発行・事前検証・候補選択は、検証を終え、SPG を確定する前に同じ設定ファイルのハッシュを照合する。異なれば `release_policy_changed` を返して確定と発行を中止する。正式発行と保持していた候補の発行では、成果物の SHA-256 を照合した後、出力を配置する直前にも確認する。その時点で設定が変わっていれば、確定済みの SPG を保持し、`artifact.status:"failed"` と `release_policy_changed` を返す。開始時に設定ファイルの読込み・構文・承認指定が失敗した場合は `invalid_release_policy` を返す。
 
 統合試験では、正しい実行ファイルを作りながら新しい例を一件削除する候補を用意した。方針を設定した発行では要求を引き継ぎ、エージェントが承認引数を送らなくても削除をコンパイル前に拒否する。例を保持した候補は同じ条件で発行できた。別工程を持つ Rust・C++ でも、同じ固定承認を使えば省略を検出できる。 [既存方式を含む発行条件の校正](studies/LZ4_COMPATIBILITY.md#提出された版を変更せずに発行する)・[固定承認の統合試験](../benchmarks/migration/test_release_plan.py)
 
@@ -958,7 +958,7 @@ Kernel は旧・新版で観測される変更済みの状態に限って、改�
 
 Kernel は保持したリビジョン、保存済み SPG、発行方針、出力先、成果物の SHA-256 を照合し、事前検証で指定した名前で発行する。検証済み候補を使うため、編集、割当の再指定、再ビルド、保存例の再実行を省ける。保持を指定した別の候補が合格すると差し替わる。同じバイナリでも出力名が変われば承認ハッシュが変わり、取り替え前のハッシュは `preflight_not_retained` を返す。接続を閉じると候補を破棄する。
 
-SPG の確定後に出力先が競合するなど、成果物の配置だけに失敗すると `artifact.status:"failed"` と `artifact.retry_retained_publication:true` を返す。出力先が利用可能になったら、同じ接続で元の `publish_preflight_sha256` を送る。Kernel は確定後の SPG、承認方針、成果物のハッシュを照合し、同じ成果物の配置を再試行する。SPG の確定は一度だけ行う。配置に成功するまで、確定版の `native_probe.event_contract` や `baseline_evidence` は返さない。
+SPG の確定後に出力先が競合したり、配置直前に発行方針の不一致が分かったりした場合は `artifact.status:"failed"` と `artifact.retry_retained_publication:true` を返す。出力先と発行方針の条件がそろったら、同じ接続で元の `publish_preflight_sha256` を送る。Kernel は確定後の SPG、承認方針、成果物のハッシュを照合し、同じ成果物の配置を再試行する。SPG の確定は一度だけ行う。配置に成功するまで、確定版の `native_probe.event_contract` や `baseline_evidence` は返さない。
 
 ホストが完全な Git コミット ID で基準版と受け入れ計画を固定した場合は、`preserve_from` と `plan_from` の検証結果も保持できる。事前検証でその場で証明した同値条件と事後条件も引き継ぐ。
 

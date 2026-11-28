@@ -866,8 +866,13 @@ impl VerifiedArtifact {
         Some((&artifact.sha256, artifact.checks.values()))
     }
 
-    pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
+    pub(crate) fn publish(
+        &self,
+        path: &Path,
+        before_publish: impl FnOnce() -> Outcome<()>,
+    ) -> Outcome<()> {
         self.require_unchanged()?;
+        before_publish()?;
         self.staged().publish(path)
     }
 }

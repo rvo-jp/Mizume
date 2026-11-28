@@ -7,7 +7,7 @@ use crate::{
     kernel::{Failure, Kernel, Outcome, VerifiedRelease, failure},
     model::Graph,
     native::release_probe,
-    review::release_policy::{self, Preflight},
+    review::release_policy::{PolicyFile, Preflight},
 };
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ pub(crate) struct RetainedPreflight {
     phase: Phase,
     artifact: ReleaseArtifact,
     preflight: Preflight,
-    policy: String,
+    policy: PolicyFile,
     output: PathBuf,
     preview: Value,
 }
@@ -49,17 +49,6 @@ pub(super) fn preflight_requires_session() -> Failure {
     )
 }
 
-pub(super) fn require_policy(expected: &str) -> Outcome<()> {
-    if !release_policy::load()?.is_some_and(|policy| policy.sha256 == expected) {
-        return Err(failure(
-            "release_policy_changed",
-            None,
-            "the approval changed during release verification",
-        ));
-    }
-    Ok(())
-}
-
 impl RetainedPreflight {
     pub(super) fn record(
         slot: &mut Option<Self>,
@@ -83,9 +72,9 @@ impl RetainedPreflight {
             artifact,
             preflight,
             policy: publication
-                .policy_sha256
+                .policy
                 .expect("retention requires a policy")
-                .to_owned(),
+                .clone(),
             output: publication.path.to_owned(),
             preview: preview.clone(),
         });
@@ -124,7 +113,7 @@ impl RetainedPreflight {
             ));
         }
         require_output_available(&pending.output)?;
-        require_policy(&pending.policy)?;
+        pending.policy.require_current()?;
         if matches!(pending.phase, Phase::PendingPublication { .. }) {
             kernel.require_current_snapshot()?;
         }
@@ -151,9 +140,11 @@ impl RetainedPreflight {
             unreachable!("verification was already committed")
         };
         let mut publication_error = Value::Null;
-        let published = pending
-            .artifact
-            .publish(&pending.output, &mut publication_error);
+        let published = pending.artifact.publish(
+            &pending.output,
+            Some(&pending.policy),
+            &mut publication_error,
+        );
         let mut response = if published {
             std::mem::take(&mut pending.preview)
         } else {
@@ -233,12 +224,17 @@ mod tests {
             ))
             .unwrap();
         let output = kernel.directory().join("product");
-        let policy = "a".repeat(64);
+        let policy_path = root.path().join("policy.json");
+        let original_policy = br#"{"format":1,"artifact":"executable","max_fold_buffer_bytes":32}"#;
+        fs::write(&policy_path, original_policy).unwrap();
+        let policy = crate::review::release_policy::load_file(&policy_path)
+            .unwrap()
+            .file;
         let publication = Publication {
             path: &output,
             dry_run: true,
             expected_preflight_sha256: None,
-            policy_sha256: Some(&policy),
+            policy: Some(&policy),
             checks: ReleaseChecks {
                 allocation: AllocationMode::Preview,
                 native_probe: None,
@@ -271,7 +267,7 @@ mod tests {
             .fingerprint_release(
                 &draft,
                 &staged.release,
-                &policy,
+                policy.sha256(),
                 &output,
                 &staged.artifact.binary,
             )
@@ -309,6 +305,25 @@ mod tests {
         );
         fs::write(&snapshot, &saved).unwrap();
         kernel.require_current_snapshot().unwrap();
+
+        // Model a new approval becoming current after the last confirmation check.
+        policy.require_current().unwrap();
+        fs::write(
+            &policy_path,
+            br#"{"format":1,"artifact":"executable","max_fold_buffer_bytes":1}"#,
+        )
+        .unwrap();
+        let refused = RetainedPreflight::publish_verified(&mut slot, &mut kernel).unwrap();
+        assert_eq!(refused["revision"], 2);
+        assert_eq!(refused["artifact"]["status"], "failed");
+        assert_eq!(
+            refused["artifact"]["diagnostics"][0]["code"],
+            "release_policy_changed"
+        );
+        assert!(!output.exists());
+        assert_eq!(fs::read(&snapshot).unwrap(), saved);
+
+        fs::write(&policy_path, original_policy).unwrap();
         let published = RetainedPreflight::publish_verified(&mut slot, &mut kernel).unwrap();
         assert_eq!(published["revision"], 2);
         assert_eq!(published["preflight_sha256"], preview["preflight_sha256"]);

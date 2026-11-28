@@ -18,13 +18,37 @@ use std::{
     ffi::OsStr,
     fs::{self, File},
     io::Read,
+    path::{Path, PathBuf},
 };
 
 const MAX_POLICY_BYTES: u64 = 16 * 1024;
 
 pub(crate) struct Loaded {
     pub(crate) fields: Policy,
-    pub(crate) sha256: String,
+    pub(crate) file: PolicyFile,
+}
+
+#[derive(Clone)]
+pub(crate) struct PolicyFile {
+    path: PathBuf,
+    sha256: String,
+}
+
+impl PolicyFile {
+    pub(crate) fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    pub(crate) fn require_current(&self) -> Outcome<()> {
+        if sha256_hex(read_policy_bytes(&self.path)?) != self.sha256 {
+            return Err(failure(
+                "release_policy_changed",
+                None,
+                "the approval changed during release verification or publication",
+            ));
+        }
+        Ok(())
+    }
 }
 
 pub(crate) struct Preflight {
@@ -106,8 +130,26 @@ pub(crate) fn load() -> Outcome<Option<Loaded>> {
     let Some(path) = env::var_os("MIZUME_RELEASE_POLICY") else {
         return Ok(None);
     };
+    load_file(Path::new(&path)).map(Some)
+}
+
+pub(crate) fn load_file(path: &Path) -> Outcome<Loaded> {
+    let bytes = read_policy_bytes(path)?;
+    let fields: Policy =
+        serde_json::from_slice(&bytes).map_err(|error| invalid(error.to_string()))?;
+    fields.validate()?;
+    Ok(Loaded {
+        fields,
+        file: PolicyFile {
+            path: path.to_owned(),
+            sha256: sha256_hex(bytes),
+        },
+    })
+}
+
+fn read_policy_bytes(path: &Path) -> Outcome<Vec<u8>> {
     let open_error = |error: std::io::Error| invalid(error.to_string());
-    if !fs::metadata(&path).map_err(open_error)?.is_file() {
+    if !fs::metadata(path).map_err(open_error)?.is_file() {
         return Err(invalid("select a regular release policy JSON file"));
     }
     let mut bytes = Vec::new();
@@ -119,13 +161,7 @@ pub(crate) fn load() -> Outcome<Option<Loaded>> {
     if bytes.len() as u64 > MAX_POLICY_BYTES {
         return Err(invalid("the release policy must fit in 16 KiB"));
     }
-    let fields: Policy =
-        serde_json::from_slice(&bytes).map_err(|error| invalid(error.to_string()))?;
-    fields.validate()?;
-    Ok(Some(Loaded {
-        fields,
-        sha256: sha256_hex(bytes),
-    }))
+    Ok(bytes)
 }
 
 impl Policy {
