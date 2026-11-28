@@ -36,6 +36,10 @@ static int transform(int input, FILE *output) {
         if (status)
             return status;
     }
+#ifdef RESTRICTED_DOMAIN
+    if (!accepting[state])
+        return bad_data;
+#endif
     return emit(output, finish[state].bytes, finish[state].length, &remaining_output);
 }
 

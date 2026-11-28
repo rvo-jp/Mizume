@@ -259,7 +259,7 @@ def calibrate(variants):
                               omit_after_preserving_carriage_return=conflicting_change))
 
 
-def native_program(root, name, transitions, *, max_input, max_output, block=32768):
+def native_program(root, name, transitions, *, max_input, max_output, block=32768, accepted=None):
     states = len(transitions.rows)
     width = max(1, max(map(len, transitions.finish)),
                 max(len(item.output) for row in transitions.rows for item in row))
@@ -277,6 +277,11 @@ def native_program(root, name, transitions, *, max_input, max_output, block=3276
     rows.append("};")
     rows.append(f"static const struct transition finish[{states}] = {{" +
                 ", ".join(c_entry(Transition(0, payload)) for payload in transitions.finish) + "};")
+    if accepted is not None:
+        assert len(accepted) == states
+        rows += ["#define RESTRICTED_DOMAIN 1",
+                 "static const unsigned char accepting[] = {" +
+                 ", ".join(str(int(state)) for state in accepted) + "};"]
     (root / "transitions.h").write_text("\n".join(rows) + "\n")
     program = root / name
     run(["clang", "-std=c17", "-O3", "-DMIZUME_BYTE_LIMIT=8388608",
