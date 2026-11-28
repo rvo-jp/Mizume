@@ -79,6 +79,8 @@ pub(crate) struct Policy {
     #[serde(default)]
     pub(crate) native_headers: Vec<approval::Approval>,
     #[serde(default)]
+    pub(crate) retain_native_preflight: bool,
+    #[serde(default)]
     pub(crate) history_independent: Vec<Id>,
 }
 
@@ -224,6 +226,11 @@ impl Policy {
                 "pin distinct archives with approved header files and valid, unique result sources for shared-library exports",
             ));
         }
+        if self.retain_native_preflight && self.native_headers.is_empty() {
+            return Err(invalid(
+                "retaining a native preflight requires approved static archives and headers",
+            ));
+        }
         let histories = BTreeSet::from_iter(self.history_independent.iter().copied());
         if !histories.is_empty()
             && (self.artifact != DeliveryArtifact::Dylib
@@ -277,7 +284,7 @@ pub(crate) fn retention_unavailable() -> crate::kernel::Failure {
     failure(
         "preflight_retention_unavailable",
         None,
-        "retain an approved native preflight without external native code, external approval inputs, or an approved solver receipt",
+        "retain a preview without external probes, observation files, or approved solver receipts. Static native dependencies require host approval",
     )
 }
 

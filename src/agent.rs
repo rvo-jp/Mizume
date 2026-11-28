@@ -649,10 +649,13 @@ pub fn call(
             };
             if args.retain_preflight {
                 let slot = retained.ok_or_else(preflight_requires_session)?;
+                let retain_native = release_policy
+                    .as_ref()
+                    .is_some_and(|policy| policy.fields.retain_native_preflight);
                 if !publication.dry_run
                     || publication.policy_sha256.is_none()
                     || publication.native_probe.is_some()
-                    || !publication.native_headers.is_empty()
+                    || (!publication.native_headers.is_empty() && !retain_native)
                     || !publication.history_independent.is_empty()
                     || publication.baseline_evidence.is_some()
                     || args.selection.is_some()
@@ -1644,7 +1647,7 @@ fn apply_checked(
         let (commit, staged) = if let Some(publication) = &publication {
             if retained.is_some() {
                 let candidate = kernel.draft()?;
-                if candidate.has_native_imports()
+                if (candidate.has_native_imports() && publication.native_headers.is_empty())
                     || (native::equivalence::proof_receipt::approval().is_some()
                         && proofs::has_checks(candidate))
                 {

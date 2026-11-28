@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT, run
 from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.retained_preflight import confirmation, project as release_session
 from benchmarks.native.native_format import (
     DYNAMIC_RPATH, LINUX, MMAP_OPTIONS, exported_symbols, installed_names, library_name, loader_name,
 )
@@ -21,6 +22,81 @@ from benchmarks.recovery.literal_repair_replay import call
 
 class NativeArchiveTests(unittest.TestCase):
     binary = ROOT / "target/release/mizume"
+
+    def test_retains_an_artifact_with_host_approved_static_archives(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            archives = root / "archives"
+            archives.mkdir()
+            before = self.make_archive(root, archives, "before", "int approved_step(int x) { return x + 1; }")
+            after = self.make_archive(root, archives, "after", """
+                int approved_step(int x) { return x + 1; }
+                int another_step(int x) { return x + 2; }
+            """)
+            self.assertNotEqual(before, after)
+
+            graph = root / "program.spg.json"
+            edit = GraphEdits()
+            pin = dict(kind="native_archive", name="provider", sha256=before)
+            archive = edit.node(**pin)
+            signature = dict(params=["i32"], returns="i32")
+            imported = edit.node("c_import", symbol="approved_step", signature=signature,
+                                 archive={"dependency":archive})
+            parameter, = edit.parameters(["value"])
+            invocation = edit.node("unsafe_c_call", args=[edit.read(parameter)], **{"import":imported})
+            function = edit.function("step", [parameter], invocation)
+            edit.node("module", name="api", functions=[function], exports=[function])
+            boundary = edit.node("c_export", symbol="step", function=function, signature=signature)
+            saved = edit.node("requirement", statement="Retain the old result", targets=[boundary],
+                              inputs=[40], expected_result=41, retained=True)
+            edit.commit(self.binary, graph)
+            original = graph.read_bytes()
+            (root / "provider.h").write_text("int approved_step(int value);\n")
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name, "provider.h")
+            git(root, "commit", "--quiet", "-m", "Approve the old archive and prototype")
+            commit = git(root, "rev-parse", "HEAD").stdout.strip()
+            policy = root / "policy.json"
+            approvals = dict(format=1, artifact="dylib", preserve_from=commit, native_headers=[dict(
+                archive=archive, sha256=after, commit=commit, header="provider.h", files=["provider.h"],
+                return_from=[{"export":"step", "import":"approved_step"}],
+            )])
+            output = root / library_name("approved")
+            request = dict(revision=1, output=output.name, edits=[dict(op="replace", id=archive,
+                           node=dict(pin, sha256=after))])
+            check = dict(request, dry_run=True, retain_preflight=True)
+            with release_session(self.binary, graph, policy, MIZUME_NATIVE_ARCHIVES=str(archives)) as call_tool:
+                policy.write_text(json.dumps(approvals))
+                call_tool(check, code="preflight_retention_unavailable")
+                policy.write_text(json.dumps(dict(approvals, retain_native_preflight=True, native_headers=[])))
+                call_tool(check, code="invalid_release_policy")
+
+                policy.write_text(json.dumps(dict(approvals, retain_native_preflight=True)))
+                approved_bytes = policy.read_bytes()
+                preview, _ = call_tool(check)
+                self.assertTrue(preview["retained_preflight"])
+                self.assertIn(saved, preview["verified_requirements"])
+                self.assertEqual(preview["native_headers"], [dict(archive=archive, checked_import_symbols=1,
+                                                                  checked_export_results=1)])
+                self.assertEqual(graph.read_bytes(), original)
+                self.assertFalse(output.exists())
+
+                policy.write_bytes(approved_bytes + b"\n")
+                call_tool(confirmation(preview), code="release_policy_changed")
+                policy.write_bytes(approved_bytes)
+                for digest in (before, after):
+                    (archives / f"{digest}.a").unlink()
+                call_tool(dict(request, expected_preflight_sha256=preview["preflight_sha256"]),
+                          code="native_archive_unavailable")
+                self.assertEqual(graph.read_bytes(), original)
+                self.assertFalse(output.exists())
+                accepted, _ = call_tool(confirmation(preview))
+                self.assertEqual(accepted["artifact"]["status"], "published")
+                self.assertEqual(sha256(output.read_bytes()).hexdigest(), preview["artifact"]["sha256"])
+                self.assertEqual(accepted["native_headers"], preview["native_headers"])
+                self.assertEqual(accepted["preservation"], preview["preservation"])
+                self.assertEqual(json.loads(graph.read_bytes())["nodes"][str(archive)]["sha256"], after)
+                self.assertEqual(ctypes.CDLL(str(output)).step(40), 41)
 
     def test_release_checks_approved_native_headers_for_the_committed_candidate(self):
         with TemporaryDirectory() as directory:

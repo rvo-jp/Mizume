@@ -1316,7 +1316,10 @@ impl Kernel {
             }
             if let Some(reference) = release.baseline {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
-                if release.retain_preflight && baseline.has_native_imports() {
+                if release.retain_preflight
+                    && release.native_headers.is_empty()
+                    && baseline.has_native_imports()
+                {
                     return Err(retention_unavailable());
                 }
                 let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
