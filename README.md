@@ -25,6 +25,8 @@ Efficiency（総開発コスト）、Correctness（不正な変更の防止）�
 
 SPG の `format` は保存形式の識別子です。旧版の読み込みや移行には保存形式と対応する処理系の両方を確認します。 `revision` は各プロジェクト内の確定順を示します。別の枝に同じ番号があり得るため、復元や発行の照合には Git コミットまたは確定版の SHA-256 も使います。MCP の `protocolVersion` は MCP の仕様の版を指します。 [確定版の照合](docs/PROTOCOL.md#構造操作プロトコル)
 
+証明記録は処理系と Z3 のバイナリの SHA-256 に結び付きます。どちらかが変わったときは同じ SPG を再検証して証明記録を生成し直します。初版の予行では、二つの環境でビルドし、CLI と MCP の版表示、既存 SPG の読み込み、ネイティブ実行を確認しました。 [証明記録の再生成](docs/PROTOCOL.md#承認したソルバーの結果を別のプロセスに引き継ぐ)・[リリースの予行結果](docs/measurements/release-build-rehearsal/results.json)
+
 ## 再現
 
 Rust 1.89 以降と Clang が必要です。macOS は arm64 または x86_64 と Apple Command Line Tools、Linux は aarch64 または x86_64 の GNU 環境と Clang、GNU binutils、C/C++ の開発ライブラリを使います。Debian 13 の aarch64 仮想機と x86_64 の QEMU ユーザーモードで確認しました。以下はリポジトリのルートで実行します。

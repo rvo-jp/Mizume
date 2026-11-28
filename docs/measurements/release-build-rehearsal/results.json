@@ -1,7 +1,7 @@
 {
   "source_archive": {
-    "commit": "3950a4a888e953b59ac51e0f82eec6766cc7a633",
-    "tar_sha256": "d9ccb3b3ed5d676df61772b050be7f284a674770a9f5cbe609e59ee7a7943d1b"
+    "commit": "e6a9f5a728da2524e99dfa38f66236e08bcfd2c3",
+    "tar_sha256": "2c06490c2c3372923ec347a4fcf9476707cdfcd5ca94fc28fec3c507e4ff3bd4"
   },
   "compiler": "rustc 1.89.0 (29483883e 2025-08-04)",
   "mizume_version": "mizume 0.1.0",
@@ -9,8 +9,8 @@
     "os_version": "26.6.2",
     "cargo_build": "cargo +1.89.0 build --release --locked",
     "separate_source_directories": 2,
-    "binary_bytes": 9489808,
-    "sha256": "e823ead2c7cb5707ad2ea10c54637e73af5bc3b85eb658acfd6128baf0dd4029",
+    "binary_bytes": 9476496,
+    "sha256": "84d238c8dab7eca8b7089864848799d75653e2e750705457ee304e166057c8af",
     "same_bytes": true,
     "demo_exit_codes": [
       30,
@@ -20,13 +20,38 @@
       "hex-handoff-504aeb6d.spg.json",
       "rle-bulk-c8ebeb30.spg.json",
       "rle-handoff-cffcfd5f.spg.json"
-    ]
+    ],
+    "apple_regression": {
+      "rustc": "1.96.1",
+      "rust_passed": 93,
+      "python_passed": 340,
+      "z3": "4.15.4"
+    }
   },
   "debian_aarch64": {
     "debian": "13",
     "cargo_test": "cargo +1.89.0 test --locked -j1",
     "rust_passed": 93,
     "unit": 26,
-    "integration": 67
+    "integration": 67,
+    "z3": "4.13.3",
+    "focused_python_passed": 13
+  },
+  "mcp_server_info": {
+    "name": "mizume",
+    "version": "0.1.0"
+  },
+  "old_proof_receipt_with_new_processor": {
+    "previous": {
+      "proofs": 1,
+      "processor": "cf01772402690c17a57b21feac19d96071d58cdfccd7ec90ce8b3f206eb2adf2"
+    },
+    "current": {
+      "proofs": 2,
+      "processor": "020cebee24830fd03659d85288eedcc168a9a3d8bbfea0f791f0e275239328ae"
+    },
+    "previous_receipt_refused": "invalid_proof_receipt",
+    "current_status": "verified",
+    "spg_unchanged": true
   }
 }
