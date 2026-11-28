@@ -226,13 +226,12 @@ pub(crate) fn complete(
         }
         let mut unresolved_equality_check = None;
         let mut unresolved_postcondition_check = None;
+        let mut proof_context = proofs::CheckContext::new(snapshot, &trial, None);
         if equivalence {
             equivalence_trials += 1;
             let checks = result_equivalence::check(
-                snapshot,
-                &trial,
+                &mut proof_context,
                 result_equivalence::Selection::DirectFunction(target),
-                None,
             );
             if let Some(conflict) = checks
                 .iter()
@@ -252,10 +251,8 @@ pub(crate) fn complete(
         if postconditions {
             postcondition_trials += 1;
             let checks = proofs::check_postconditions(
-                snapshot,
-                &trial,
+                &mut proof_context,
                 proofs::Selection::Function(target),
-                None,
             );
             if let Some(conflict) = checks
                 .iter()

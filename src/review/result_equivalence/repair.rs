@@ -1,5 +1,7 @@
 //! Restore approved result conditions with bounded edits to current expressions and field associations.
-use super::{AlignedBase, Check, ModuleRegression, Selection, baseline, check, require};
+use super::{
+    AlignedBase, Check, CheckContext, ModuleRegression, Selection, baseline, check, require,
+};
 use crate::{
     check::validate,
     diagnostic::Diagnostic,
@@ -150,7 +152,10 @@ pub(crate) fn restore_independent_module_expressions(
             expression,
         });
 
-        let checks = check(path, graph, Selection::ModulesUntilFailure, None);
+        let checks = check(
+            &mut CheckContext::new(path, graph, None),
+            Selection::ModulesUntilFailure,
+        );
         let Err(failed) = require(&checks) else {
             return Ok(repairs);
         };
@@ -435,10 +440,13 @@ pub(crate) fn restore_fields(
         ));
     }
 
-    let failures: Vec<_> = check(path, graph, Selection::Requirement(requirement), None)
-        .into_iter()
-        .filter(|check| !matches!(check.result, Equivalence::Equivalent))
-        .collect();
+    let failures: Vec<_> = check(
+        &mut CheckContext::new(path, graph, None),
+        Selection::Requirement(requirement),
+    )
+    .into_iter()
+    .filter(|check| !matches!(check.result, Equivalence::Equivalent))
+    .collect();
     if failures.is_empty() {
         return Err(failure(
             "no_result_regression",

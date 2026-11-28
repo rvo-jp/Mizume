@@ -184,19 +184,50 @@ pub(crate) fn require_preserved(
     Ok(())
 }
 
+pub(crate) struct CheckContext<'a> {
+    path: &'a Path,
+    pub(super) candidate: &'a Graph,
+    evidence: Option<&'a Evidence>,
+    baselines: BTreeMap<String, Result<AlignedBase, &'static str>>,
+}
+
+impl<'a> CheckContext<'a> {
+    pub(crate) fn new(
+        path: &'a Path,
+        candidate: &'a Graph,
+        evidence: Option<&'a Evidence>,
+    ) -> Self {
+        Self {
+            path,
+            candidate,
+            evidence,
+            baselines: BTreeMap::new(),
+        }
+    }
+
+    pub(super) fn baseline(&mut self, commit: &str) -> &Result<AlignedBase, &'static str> {
+        self.baselines
+            .entry(commit.to_owned())
+            .or_insert_with(|| result_equivalence::baseline(self.path, commit, self.candidate))
+    }
+
+    pub(super) fn reuse(&self) -> Option<Reuse<'a>> {
+        self.evidence.map(|prior| prior.reuse_for(self.candidate))
+    }
+}
+
 pub(crate) fn verify(
     path: &Path,
     candidate: &Graph,
     evidence: Option<&Evidence>,
 ) -> Outcome<Verified> {
+    let mut context = CheckContext::new(path, candidate, evidence);
     let equality = result_equivalence::check(
-        path,
-        candidate,
+        &mut context,
         result_equivalence::Selection::StopOnModuleFailure,
-        evidence,
     );
     let verified_result_equivalence = result_equivalence::require(&equality)?;
-    let postconditions = check_postconditions(path, candidate, Selection::StopOnFailure, evidence);
+    let postconditions = check_postconditions(&mut context, Selection::StopOnFailure);
     let verified_postconditions = require_postconditions(&postconditions)?;
     Ok(Verified {
         verified_result_equivalence,
@@ -236,34 +267,44 @@ pub(crate) enum Selection {
 }
 
 pub(crate) fn check_postconditions(
-    path: &Path,
-    candidate: &Graph,
+    context: &mut CheckContext<'_>,
     selection: Selection,
-    evidence: Option<&Evidence>,
 ) -> Vec<Check> {
-    let mut baselines: BTreeMap<String, Result<AlignedBase, &'static str>> = BTreeMap::new();
+    let candidate = context.candidate;
     let mut checks = Vec::new();
-    let mut reuse = evidence.map(|previous| previous.reuse_for(candidate));
+    let mut reuse = context.reuse();
 
-    for (&requirement, node) in &candidate.nodes {
-        let Node::Requirement {
-            postcondition: Some(condition),
-            targets,
-            ..
-        } = node
-        else {
-            continue;
-        };
-        let [function] = targets.as_slice() else {
-            unreachable!("validated postcondition has one target");
-        };
-        if matches!(selection, Selection::Function(wanted) if *function != wanted) {
-            continue;
-        }
+    let applicable = || {
+        candidate.nodes.iter().filter_map(|(&requirement, node)| {
+            let Node::Requirement {
+                postcondition: Some(condition),
+                targets,
+                ..
+            } = node
+            else {
+                return None;
+            };
+            let [function] = targets.as_slice() else {
+                unreachable!("validated postcondition has one target");
+            };
+            if matches!(selection, Selection::Function(wanted) if *function != wanted) {
+                return None;
+            }
+            Some((requirement, function, condition))
+        })
+    };
+    if !context.baselines.is_empty() {
+        let commits: BTreeSet<_> = applicable()
+            .map(|(_, _, condition)| condition.commit.to_ascii_lowercase())
+            .collect();
+        context
+            .baselines
+            .retain(|commit, _| commits.contains(commit));
+    }
+
+    for (requirement, function, condition) in applicable() {
         let commit = condition.commit.to_ascii_lowercase();
-        let baseline = baselines
-            .entry(commit.clone())
-            .or_insert_with(|| result_equivalence::baseline(path, &commit, candidate));
+        let baseline = context.baseline(&commit);
         let key = (commit.clone(), condition.predicate, *function);
         let reused = baseline.is_ok() && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
         let result = match baseline {

@@ -125,12 +125,27 @@ pub(crate) fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
                 diagnostics
             })?;
     }
-    let equality = kernel.result_equivalence(args.reuse, args.strict);
+    let mut context = kernel.proof_context(args.reuse);
+    let equality = result_equivalence::check(
+        &mut context,
+        if args.strict {
+            result_equivalence::Selection::StopOnModuleFailure
+        } else {
+            result_equivalence::Selection::All
+        },
+    );
     let accepted_equality = args
         .strict
         .then(|| result_equivalence::require(&equality))
         .transpose()?;
-    let postconditions = kernel.postconditions(args.reuse, args.strict);
+    let postconditions = proofs::check_postconditions(
+        &mut context,
+        if args.strict {
+            proofs::Selection::StopOnFailure
+        } else {
+            proofs::Selection::All
+        },
+    );
     let accepted_postconditions = args
         .strict
         .then(|| proofs::require_postconditions(&postconditions))

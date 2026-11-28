@@ -6,7 +6,7 @@ pub(crate) use repair::{
     restore_independent_module_expressions, restore_module_expression,
 };
 
-use super::{alignment::AlignedBase, proofs::Evidence};
+use super::{alignment::AlignedBase, proofs::CheckContext};
 use crate::{
     check::validate,
     diagnostic::Diagnostic,
@@ -140,16 +140,11 @@ pub(crate) enum Selection {
     Requirement(Id),
 }
 
-pub(crate) fn check(
-    path: &Path,
-    candidate: &Graph,
-    selection: Selection,
-    evidence: Option<&Evidence>,
-) -> Vec<Check> {
-    let mut baselines = BTreeMap::new();
+pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec<Check> {
+    let candidate = context.candidate;
     let mut observations = BTreeMap::new();
     let mut checks = Vec::new();
-    let mut reuse = evidence.map(|prior| prior.reuse_for(candidate));
+    let mut reuse = context.reuse();
 
     'requirements: for (&requirement, node) in &candidate.nodes {
         if matches!(selection, Selection::Requirement(wanted) if wanted != requirement) {
@@ -179,9 +174,7 @@ pub(crate) fn check(
                 Selection::StopOnModuleFailure | Selection::ModulesUntilFailure
             );
         let commit = commit.to_ascii_lowercase();
-        let baseline = baselines
-            .entry(commit.clone())
-            .or_insert_with(|| baseline(path, &commit, candidate));
+        let baseline = context.baseline(&commit);
         let row = |function, base_function, reused, result| Check {
             requirement,
             function,
@@ -238,7 +231,7 @@ pub(crate) fn check(
             .or_insert_with(BTreeMap::new);
         for targets in functions.chunks(equivalence::SCALAR_GROUP_SIZE) {
             let proved = module.is_some()
-                && evidence.is_none()
+                && reuse.is_none()
                 && targets.len() > 1
                 && targets
                     .iter()

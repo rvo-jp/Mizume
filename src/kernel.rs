@@ -193,34 +193,10 @@ impl Kernel {
         self.session_evidence = SessionEvidence::new(Arc::clone(&self.committed), observed);
     }
 
-    pub(crate) fn result_equivalence(
-        &self,
-        reuse: bool,
-        strict: bool,
-    ) -> Vec<result_equivalence::Check> {
-        let selection = if strict {
-            result_equivalence::Selection::StopOnModuleFailure
-        } else {
-            result_equivalence::Selection::All
-        };
-        result_equivalence::check(
+    pub(crate) fn proof_context(&self, reuse: bool) -> proofs::CheckContext<'_> {
+        proofs::CheckContext::new(
             self.store.path(),
             &self.committed,
-            selection,
-            self.proof_evidence(reuse),
-        )
-    }
-
-    pub(crate) fn postconditions(&self, reuse: bool, strict: bool) -> Vec<proofs::Check> {
-        let selection = if strict {
-            proofs::Selection::StopOnFailure
-        } else {
-            proofs::Selection::All
-        };
-        proofs::check_postconditions(
-            self.store.path(),
-            &self.committed,
-            selection,
             self.proof_evidence(reuse),
         )
     }
@@ -1008,10 +984,8 @@ impl Kernel {
         repair_independent: bool,
     ) -> Outcome<RecoveryReceipt> {
         let checks = result_equivalence::check(
-            self.store.path(),
-            &self.committed,
+            &mut self.proof_context(false),
             result_equivalence::Selection::DirectFunctions,
-            None,
         );
         let Err(failed) = result_equivalence::require(&checks) else {
             return self.recover_from_module_proof(no_failed_examples, repair_independent);
@@ -1073,10 +1047,8 @@ impl Kernel {
         repair_independent: bool,
     ) -> Outcome<RecoveryReceipt> {
         let checks = result_equivalence::check(
-            self.store.path(),
-            &self.committed,
+            &mut self.proof_context(false),
             result_equivalence::Selection::ModulesUntilFailure,
-            None,
         );
         let Err(failed) = result_equivalence::require(&checks) else {
             return Err(no_failed_examples);
