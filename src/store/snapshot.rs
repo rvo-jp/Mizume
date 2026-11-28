@@ -1,11 +1,15 @@
+use crate::identity::TrackedIds;
 use crate::model::{
     BYTE_LIMIT, FORMAT, Graph, Id, Input, Node, NodeTable, deserialize_unique_keys,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Serialize, Serializer,
+    ser::{Error as _, SerializeMap},
+};
+use serde_json::value::to_raw_value;
 use sha2::{Digest, Sha256};
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     io::{self, Read, Write},
     sync::Arc,
@@ -15,8 +19,11 @@ const SHARED_FIXTURE_FORMAT: u32 = 2;
 const MIN_SHARED_BYTES: usize = 4096;
 
 #[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields, bound(deserialize = "N: Deserialize<'de>"))]
-struct Snapshot<N> {
+#[serde(
+    deny_unknown_fields,
+    bound(deserialize = "N: Deserialize<'de>, T: Deserialize<'de>")
+)]
+struct Snapshot<N, T = TrackedIds> {
     format: u32,
     revision: u32,
     next_id: u32,
@@ -25,7 +32,7 @@ struct Snapshot<N> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     byte_fixtures: Option<ByteFixtures>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    tracked_ids: Option<crate::identity::TrackedIds>,
+    tracked_ids: Option<T>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -44,7 +51,7 @@ struct FixtureInput {
     sha256: String,
 }
 
-pub(crate) fn write(output: impl Write, graph: &Graph) -> io::Result<()> {
+pub(crate) fn write(mut output: impl Write, graph: &Graph) -> io::Result<()> {
     if graph
         .tracked_ids
         .as_ref()
@@ -62,66 +69,58 @@ pub(crate) fn write(output: impl Write, graph: &Graph) -> io::Result<()> {
             _ => None,
         })
         .fold(0_usize, usize::saturating_add);
-    if byte_count < MIN_SHARED_BYTES {
-        serde_json::to_writer_pretty(output, graph)?;
-        return Ok(());
-    }
-
-    let mut content = BTreeMap::new();
-    let mut by_bytes = BTreeMap::<&[u8], String>::new();
-    let mut requirements = BTreeMap::new();
-    let mut nodes = BTreeMap::new();
-    for (&id, node) in &graph.nodes {
-        let mut reference_inputs = Vec::new();
-        if let Some(inputs) = example_inputs(node) {
-            for (index, input) in inputs.iter().enumerate() {
-                if let Input::Bytes(bytes) = input {
-                    let key = match by_bytes.entry(bytes.as_ref()) {
-                        Entry::Occupied(slot) => slot.get().clone(),
-                        Entry::Vacant(slot) => {
-                            let key = checksum(bytes);
-                            if content
-                                .insert(key.clone(), STANDARD.encode(bytes))
-                                .is_some()
-                            {
-                                return Err(invalid(
-                                    "distinct shared byte fixtures have the same checksum",
-                                ));
-                            }
-                            slot.insert(key.clone());
-                            key
-                        }
-                    };
-                    reference_inputs.push(FixtureInput { index, sha256: key });
-                }
-            }
-        }
-        if reference_inputs.is_empty() {
-            nodes.insert(id, Cow::Borrowed(node));
-        } else {
-            let mut stored = node.clone();
-            let Node::Requirement { inputs, .. } = &mut stored else {
-                unreachable!("only function examples have fixture inputs");
-            };
-            inputs.retain(|input| !matches!(input, Input::Bytes(_)));
-            nodes.insert(id, Cow::Owned(stored));
-            requirements.insert(id, reference_inputs);
-        }
-    }
+    let byte_fixtures = (byte_count >= MIN_SHARED_BYTES)
+        .then(|| ByteFixtures::collect(graph))
+        .transpose()?;
     let snapshot = Snapshot {
-        format: SHARED_FIXTURE_FORMAT,
+        format: if byte_fixtures.is_some() {
+            SHARED_FIXTURE_FORMAT
+        } else {
+            graph.format
+        },
         revision: graph.revision,
         next_id: graph.next_id,
         entry: graph.entry,
-        nodes,
-        byte_fixtures: Some(ByteFixtures {
-            content,
-            requirements,
-        }),
-        tracked_ids: graph.tracked_ids.clone(),
+        nodes: NodeRows {
+            nodes: &graph.nodes,
+            shared: byte_fixtures.is_some(),
+        },
+        byte_fixtures,
+        tracked_ids: graph.tracked_ids.as_ref(),
     };
-    serde_json::to_writer_pretty(output, &snapshot)?;
-    Ok(())
+    serde_json::to_writer_pretty(&mut output, &snapshot)?;
+    writeln!(output)
+}
+
+/// Serialize each node as a compact JSON value so Git can diff whole node rows.
+/// The surrounding snapshot and allocation origins use the standard layout.
+struct NodeRows<'a> {
+    nodes: &'a NodeTable,
+    shared: bool,
+}
+
+impl Serialize for NodeRows<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.nodes.len()))?;
+        for (id, node) in self.nodes {
+            let raw = if self.shared
+                && example_inputs(node).is_some_and(|inputs| {
+                    inputs.iter().any(|input| matches!(input, Input::Bytes(_)))
+                }) {
+                let mut stored = node.clone();
+                let Node::Requirement { inputs, .. } = &mut stored else {
+                    unreachable!("only function examples have fixture inputs");
+                };
+                inputs.retain(|input| !matches!(input, Input::Bytes(_)));
+                to_raw_value(&stored)
+            } else {
+                to_raw_value(node)
+            }
+            .map_err(S::Error::custom)?;
+            map.serialize_entry(id, &raw)?;
+        }
+        map.end()
+    }
 }
 
 pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
@@ -156,6 +155,47 @@ pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
 }
 
 impl ByteFixtures {
+    fn collect(graph: &Graph) -> io::Result<Self> {
+        let mut content = BTreeMap::new();
+        let mut by_bytes = BTreeMap::<&[u8], String>::new();
+        let mut requirements = BTreeMap::new();
+        for (id, inputs) in graph
+            .nodes
+            .iter()
+            .filter_map(|(id, node)| Some((id, example_inputs(node)?)))
+        {
+            let mut references = Vec::new();
+            for (index, input) in inputs.iter().enumerate() {
+                if let Input::Bytes(bytes) = input {
+                    let key = match by_bytes.entry(bytes.as_ref()) {
+                        Entry::Occupied(slot) => slot.get().clone(),
+                        Entry::Vacant(slot) => {
+                            let key = checksum(bytes);
+                            if content
+                                .insert(key.clone(), STANDARD.encode(bytes))
+                                .is_some()
+                            {
+                                return Err(invalid(
+                                    "distinct shared byte fixtures have the same checksum",
+                                ));
+                            }
+                            slot.insert(key.clone());
+                            key
+                        }
+                    };
+                    references.push(FixtureInput { index, sha256: key });
+                }
+            }
+            if !references.is_empty() {
+                requirements.insert(*id, references);
+            }
+        }
+        Ok(Self {
+            content,
+            requirements,
+        })
+    }
+
     fn restore(self, graph: &mut Graph) -> io::Result<()> {
         if self.content.is_empty() || self.requirements.is_empty() {
             return Err(invalid(
@@ -298,7 +338,10 @@ mod tests {
         let graph = fixture_graph();
         let mut small = graph.clone();
         small.nodes.remove(&Id(2));
-        assert_eq!(encoded(&small), serde_json::to_vec_pretty(&small).unwrap());
+        let disk: Snapshot<NodeTable> = serde_json::from_slice(&encoded(&small)).unwrap();
+        assert_eq!(disk.format, FORMAT);
+        let old = serde_json::to_vec_pretty(&small).unwrap();
+        assert_eq!(read(old.as_slice()).unwrap(), small);
         assert_eq!(read(encoded(&small).as_slice()).unwrap(), small);
 
         let bytes = encoded(&graph);
@@ -315,6 +358,36 @@ mod tests {
             panic!("expected restored byte inputs");
         };
         assert!(Arc::ptr_eq(first, other));
+    }
+
+    #[test]
+    fn a_node_edit_changes_only_its_line_and_revision_in_either_format() {
+        let shared = fixture_graph();
+        let mut plain = shared.clone();
+        plain.nodes.remove(&Id(2));
+        for mut graph in [plain, shared] {
+            graph.tracked_ids = Some(TrackedIds::start(Id(1)).unwrap());
+            graph.tracked_ids = crate::identity::after_edits(&graph, Id(1)).unwrap();
+            let mut edited = graph.clone();
+            let Node::Requirement { statement, .. } = edited.nodes.get_mut(&Id(1)).unwrap() else {
+                panic!("expected requirement node");
+            };
+            *statement = "changed \"condition\"\nand line".into();
+            edited.revision += 1;
+            let before = String::from_utf8(encoded(&graph)).unwrap();
+            let after = String::from_utf8(encoded(&edited)).unwrap();
+            assert!(before.contains("    \"origins\": {\n      \"1\": {\n"));
+            assert_eq!(before.lines().count(), after.lines().count());
+            let edits: Vec<_> = before
+                .lines()
+                .zip(after.lines())
+                .filter_map(|(before, after)| (before != after).then_some(after))
+                .collect();
+            assert_eq!(edits.len(), 2);
+            assert!(edits[0].starts_with("  \"revision\": 1,"));
+            assert!(edits[1].starts_with("    \"1\": {"));
+            assert_eq!(read(after.as_bytes()).unwrap(), edited);
+        }
     }
 
     #[test]
