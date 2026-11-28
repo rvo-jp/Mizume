@@ -1,0 +1,237 @@
+{
+  "source_commit": "c15759b588be3ef876434249f1f92b4916fa7259",
+  "source_archive_sha256": "72318188de49c792854b47ffe0f0fa29071d836406b0b6c8379f2364964fc4a9",
+  "environment": {
+    "platform": "Darwin 25.6.0 arm64",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "python": "Python 3.13.18",
+    "z3": "Z3 version 4.15.4 - 64 bit",
+    "execution": "Rosetta with x86_64 Python",
+    "ProductVersion": "26.6.2",
+    "BuildVersion": "25G83",
+    "clang_driver_target": "arm64-apple-darwin25.6.0",
+    "generated_target": "x86_64-apple-darwin"
+  },
+  "fixture": "benchmarks.native.test_native_library.NativeLibraryTests.test_external_bundle_keeps_private_runtime_paths_and_evidence",
+  "command": "observe-library --bundle",
+  "workload": "Sequential runs with a fresh fixture and generated test executable each run. No build load was added.",
+  "clock": {
+    "unit": "microseconds",
+    "parent": "Monotonic elapsed time around spawn and wait",
+    "child": "Phase marker file modification times relative to the wall clock before spawn",
+    "markers": [
+      "main entry",
+      "after load and lookup, before calling C",
+      "after calling C"
+    ],
+    "missing_marker": "null"
+  },
+  "instrumented_binary_sha256": "41ca77dcc0e60d84a45276615579a53b9c0300fa1205d5bf114ad02adfafb499",
+  "trials": [
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1462567, "before_call_us": 1462455, "finish_us": 1463742, "main_us": 610002, "result": {"code": 0, "status": "exited"}, "spawn_us": 1008},
+        {"after_call_us": 13725, "before_call_us": 13643, "finish_us": 14575, "main_us": 12021, "result": {"code": 0, "status": "exited"}, "spawn_us": 928},
+        {"after_call_us": 13191, "before_call_us": 13106, "finish_us": 14397, "main_us": 11500, "result": {"code": 0, "status": "exited"}, "spawn_us": 822},
+        {"after_call_us": 14250, "before_call_us": 14159, "finish_us": 15275, "main_us": 12439, "result": {"code": 0, "status": "exited"}, "spawn_us": 801},
+        {"after_call_us": 13552, "before_call_us": 13471, "finish_us": 14635, "main_us": 11918, "result": {"code": 0, "status": "exited"}, "spawn_us": 859},
+        {"after_call_us": 12916, "before_call_us": 12831, "finish_us": 13792, "main_us": 11348, "result": {"code": 0, "status": "exited"}, "spawn_us": 797}
+      ]
+    },
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1435171, "before_call_us": 1435066, "finish_us": 1436224, "main_us": 596988, "result": {"code": 0, "status": "exited"}, "spawn_us": 893},
+        {"after_call_us": 13796, "before_call_us": 13701, "finish_us": 14661, "main_us": 12096, "result": {"code": 0, "status": "exited"}, "spawn_us": 950},
+        {"after_call_us": 13309, "before_call_us": 13225, "finish_us": 14270, "main_us": 11563, "result": {"code": 0, "status": "exited"}, "spawn_us": 843},
+        {"after_call_us": 13446, "before_call_us": 13350, "finish_us": 14334, "main_us": 11724, "result": {"code": 0, "status": "exited"}, "spawn_us": 852},
+        {"after_call_us": 13310, "before_call_us": 13208, "finish_us": 14254, "main_us": 11576, "result": {"code": 0, "status": "exited"}, "spawn_us": 826},
+        {"after_call_us": 13049, "before_call_us": 12961, "finish_us": 13946, "main_us": 11432, "result": {"code": 0, "status": "exited"}, "spawn_us": 817}
+      ]
+    },
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1429980, "before_call_us": 1429881, "finish_us": 1431044, "main_us": 594955, "result": {"code": 0, "status": "exited"}, "spawn_us": 909},
+        {"after_call_us": 13843, "before_call_us": 13759, "finish_us": 14846, "main_us": 12214, "result": {"code": 0, "status": "exited"}, "spawn_us": 931},
+        {"after_call_us": 13096, "before_call_us": 13015, "finish_us": 13992, "main_us": 11533, "result": {"code": 0, "status": "exited"}, "spawn_us": 883},
+        {"after_call_us": 12946, "before_call_us": 12864, "finish_us": 13838, "main_us": 11317, "result": {"code": 0, "status": "exited"}, "spawn_us": 805},
+        {"after_call_us": 13088, "before_call_us": 13004, "finish_us": 13964, "main_us": 11420, "result": {"code": 0, "status": "exited"}, "spawn_us": 781},
+        {"after_call_us": 12828, "before_call_us": 12748, "finish_us": 13725, "main_us": 11247, "result": {"code": 0, "status": "exited"}, "spawn_us": 780}
+      ]
+    },
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1428762, "before_call_us": 1428657, "finish_us": 1429805, "main_us": 594022, "result": {"code": 0, "status": "exited"}, "spawn_us": 1120},
+        {"after_call_us": 13278, "before_call_us": 13198, "finish_us": 14128, "main_us": 11772, "result": {"code": 0, "status": "exited"}, "spawn_us": 887},
+        {"after_call_us": 13143, "before_call_us": 13061, "finish_us": 14016, "main_us": 11555, "result": {"code": 0, "status": "exited"}, "spawn_us": 835},
+        {"after_call_us": 13102, "before_call_us": 13020, "finish_us": 14019, "main_us": 11440, "result": {"code": 0, "status": "exited"}, "spawn_us": 828},
+        {"after_call_us": 13059, "before_call_us": 12978, "finish_us": 13932, "main_us": 11463, "result": {"code": 0, "status": "exited"}, "spawn_us": 796},
+        {"after_call_us": 13009, "before_call_us": 12927, "finish_us": 13910, "main_us": 11477, "result": {"code": 0, "status": "exited"}, "spawn_us": 794}
+      ]
+    },
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1460841, "before_call_us": 1460739, "finish_us": 1461825, "main_us": 627812, "result": {"code": 0, "status": "exited"}, "spawn_us": 884},
+        {"after_call_us": 15006, "before_call_us": 14921, "finish_us": 15940, "main_us": 13374, "result": {"code": 0, "status": "exited"}, "spawn_us": 1129},
+        {"after_call_us": 14252, "before_call_us": 14166, "finish_us": 15248, "main_us": 12569, "result": {"code": 0, "status": "exited"}, "spawn_us": 808},
+        {"after_call_us": 13554, "before_call_us": 13472, "finish_us": 14521, "main_us": 12005, "result": {"code": 0, "status": "exited"}, "spawn_us": 897},
+        {"after_call_us": 17067, "before_call_us": 16970, "finish_us": 18191, "main_us": 15100, "result": {"code": 0, "status": "exited"}, "spawn_us": 824},
+        {"after_call_us": 15715, "before_call_us": 15612, "finish_us": 16803, "main_us": 13763, "result": {"code": 0, "status": "exited"}, "spawn_us": 1160}
+      ]
+    },
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1477644, "before_call_us": 1477537, "finish_us": 1478709, "main_us": 606678, "result": {"code": 0, "status": "exited"}, "spawn_us": 922},
+        {"after_call_us": 14060, "before_call_us": 13974, "finish_us": 15487, "main_us": 12278, "result": {"code": 0, "status": "exited"}, "spawn_us": 894},
+        {"after_call_us": 14408, "before_call_us": 14325, "finish_us": 15340, "main_us": 12720, "result": {"code": 0, "status": "exited"}, "spawn_us": 938},
+        {"after_call_us": 16109, "before_call_us": 15974, "finish_us": 17232, "main_us": 14153, "result": {"code": 0, "status": "exited"}, "spawn_us": 858},
+        {"after_call_us": 14958, "before_call_us": 14870, "finish_us": 15965, "main_us": 13291, "result": {"code": 0, "status": "exited"}, "spawn_us": 1031},
+        {"after_call_us": 14824, "before_call_us": 14664, "finish_us": 15976, "main_us": 12988, "result": {"code": 0, "status": "exited"}, "spawn_us": 880}
+      ]
+    },
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1542125, "before_call_us": 1542028, "finish_us": 1543150, "main_us": 649784, "result": {"code": 0, "status": "exited"}, "spawn_us": 911},
+        {"after_call_us": 13725, "before_call_us": 13642, "finish_us": 14613, "main_us": 11984, "result": {"code": 0, "status": "exited"}, "spawn_us": 945},
+        {"after_call_us": 13076, "before_call_us": 12985, "finish_us": 13977, "main_us": 11419, "result": {"code": 0, "status": "exited"}, "spawn_us": 802},
+        {"after_call_us": 13560, "before_call_us": 13473, "finish_us": 14538, "main_us": 11942, "result": {"code": 0, "status": "exited"}, "spawn_us": 803},
+        {"after_call_us": 13714, "before_call_us": 13630, "finish_us": 14671, "main_us": 12032, "result": {"code": 0, "status": "exited"}, "spawn_us": 829},
+        {"after_call_us": 13598, "before_call_us": 13515, "finish_us": 14495, "main_us": 11847, "result": {"code": 0, "status": "exited"}, "spawn_us": 849}
+      ]
+    },
+    {
+      "timeout_ms": 2000,
+      "passed": true,
+      "executions": [
+        {"after_call_us": 1503234, "before_call_us": 1503135, "finish_us": 1504288, "main_us": 591724, "result": {"code": 0, "status": "exited"}, "spawn_us": 929},
+        {"after_call_us": 14110, "before_call_us": 14010, "finish_us": 15267, "main_us": 12164, "result": {"code": 0, "status": "exited"}, "spawn_us": 945},
+        {"after_call_us": 13974, "before_call_us": 13868, "finish_us": 15004, "main_us": 12246, "result": {"code": 0, "status": "exited"}, "spawn_us": 906},
+        {"after_call_us": 13296, "before_call_us": 13211, "finish_us": 14214, "main_us": 11736, "result": {"code": 0, "status": "exited"}, "spawn_us": 904},
+        {"after_call_us": 13203, "before_call_us": 13120, "finish_us": 14124, "main_us": 11552, "result": {"code": 0, "status": "exited"}, "spawn_us": 843},
+        {"after_call_us": 13259, "before_call_us": 13172, "finish_us": 14278, "main_us": 11689, "result": {"code": 0, "status": "exited"}, "spawn_us": 841}
+      ]
+    },
+    {
+      "timeout_ms": 100,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102045, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 896},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102117, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 975}
+      ]
+    },
+    {
+      "timeout_ms": 100,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102056, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 916},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102393, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 1091}
+      ]
+    },
+    {
+      "timeout_ms": 100,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102294, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 1142},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102111, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 992}
+      ]
+    },
+    {
+      "timeout_ms": 100,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102110, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 1482},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 102829, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 1398}
+      ]
+    },
+    {
+      "timeout_ms": 10,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 12001, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 918},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 11843, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 725}
+      ]
+    },
+    {
+      "timeout_ms": 10,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 11982, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 895},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 11852, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 733}
+      ]
+    },
+    {
+      "timeout_ms": 10,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 11993, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 895},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 11822, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 709}
+      ]
+    },
+    {
+      "timeout_ms": 10,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 12029, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 946},
+        {"after_call_us": null, "before_call_us": null, "finish_us": 11844, "main_us": null, "result": {"status": "timed_out"}, "spawn_us": 775}
+      ]
+    },
+    {
+      "timeout_ms": 1000,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 1003230, "main_us": 939566, "result": {"status": "timed_out"}, "spawn_us": 926},
+        {"after_call_us": 841214, "before_call_us": 841082, "finish_us": 842600, "main_us": 13079, "result": {"code": 0, "status": "exited"}, "spawn_us": 1382}
+      ]
+    },
+    {
+      "timeout_ms": 1000,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 1003217, "main_us": 665222, "result": {"status": "timed_out"}, "spawn_us": 950},
+        {"after_call_us": 518045, "before_call_us": 517925, "finish_us": 519132, "main_us": 12054, "result": {"code": 0, "status": "exited"}, "spawn_us": 1057}
+      ]
+    },
+    {
+      "timeout_ms": 1000,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 1002861, "main_us": 633646, "result": {"status": "timed_out"}, "spawn_us": 902},
+        {"after_call_us": 517114, "before_call_us": 517012, "finish_us": 518159, "main_us": 12851, "result": {"code": 0, "status": "exited"}, "spawn_us": 933}
+      ]
+    },
+    {
+      "timeout_ms": 1000,
+      "passed": false,
+      "diagnostic_code": "incomplete_library_observation",
+      "executions": [
+        {"after_call_us": null, "before_call_us": null, "finish_us": 1002849, "main_us": 598725, "result": {"status": "timed_out"}, "spawn_us": 847},
+        {"after_call_us": 486679, "before_call_us": 486572, "finish_us": 487731, "main_us": 12609, "result": {"code": 0, "status": "exited"}, "spawn_us": 1188}
+      ]
+    }
+  ]
+}
