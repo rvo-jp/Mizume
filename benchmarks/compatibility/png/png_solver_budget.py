@@ -13,9 +13,11 @@ from benchmarks.compatibility.png.png_paeth_holes import seed
 from benchmarks.compatibility.png.png_paeth_recovery_controls import full_domain
 from benchmarks.compatibility.png.png_paeth_selection import c_export
 from benchmarks.compatibility.png.png_plan_selection import fixture
+from benchmarks.compatibility.qoi.qoi_record_proof import checked
 from benchmarks.file_folds.solver_budget import write_solver_shim
 from benchmarks.migration.retained_preflight import approved, digest
-from benchmarks.support import call
+from benchmarks.native.native_ci_pressure import pressure
+from benchmarks.support import call, commit
 
 
 def trial(binary, folder, solver, grade, action, pause):
@@ -86,15 +88,49 @@ def measure(binaries, solver, repetitions):
                 binary_sha256=[digest(binary) for binary in binaries], trials=runs)
 
 
+def measure_build_pressure(binaries, solver, zstandard, jobs, repetitions):
+    with TemporaryDirectory(prefix="mizume-paeth-ci-pressure-") as temporary:
+        root = Path(temporary).resolve()
+        graph, _, proposal, holes, requirement = fixture(root / "seed", binaries[0])
+        change = dict(op="replace", id=holes[1], node=dict(kind="i32", value=0))
+        result = checked(binaries[0], graph, "apply", dict(revision=proposal["revision"], edits=[change]))
+        plan = commit(graph.parent, "Approve the native-equivalent Paeth tie choice")
+        proposal["revision"] = result["revision"]
+        grade = {"fixture": (graph, plan, proposal, holes, requirement), "exhaustive": full_domain(root)}
+        runs = []
+        for index in range(repetitions):
+            for offset in range(len(binaries)):
+                arm = (index + offset) % len(binaries)
+                profiles = (0, jobs) if (index + offset) % 2 else (jobs, 0)
+                for workers in profiles:
+                    folder = root / f"{index}-{arm}-{workers}"
+                    with pressure(workers, zstandard, root) as completed:
+                        row = trial(binaries[arm], folder, solver, grade, "release", 0)
+                    runs.append(dict(arm=arm, repetition=index, workers=workers, compilations=sum(completed), **row))
+    return dict(host=f"{system()} {machine()}", z3=check_output([solver, "-version"], text=True).strip(),
+                binary_sha256=[digest(binary) for binary in binaries], trials=runs)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("binaries", type=Path, nargs=2, help="baseline then candidate")
+    parser.add_argument("binaries", type=Path, nargs="+", help="baseline then one or more candidates")
     parser.add_argument("--z3", type=Path, required=True)
     parser.add_argument("--repetitions", type=int, default=3)
+    parser.add_argument("--zstd-source", type=Path, help="use actual compiles of this extracted Zstandard source")
+    parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
-    result = measure([binary.resolve() for binary in args.binaries], args.z3.resolve(), args.repetitions)
+    binaries = [binary.resolve() for binary in args.binaries]
+    solver = args.z3.resolve()
+    if args.zstd_source:
+        if len(binaries) < 2 or args.jobs < 1:
+            parser.error("build pressure requires at least two binaries and a positive worker count")
+        result = measure_build_pressure(binaries, solver, args.zstd_source.resolve(), args.jobs, args.repetitions)
+    else:
+        if len(binaries) != 2:
+            parser.error("the solver pause comparison requires exactly two binaries")
+        result = measure(binaries, solver, args.repetitions)
     print(json.dumps(result, indent=2))
 
 

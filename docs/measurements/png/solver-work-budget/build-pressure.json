@@ -1,0 +1,35 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "binaries_sha256": [
+    "5f698bd47c359f70a47a5c110dff6c01fb4330135e7e25442f3c4af6d1856061",
+    "cf01772402690c17a57b21feac19d96071d58cdfccd7ec90ce8b3f206eb2adf2",
+    "020cebee24830fd03659d85288eedcc168a9a3d8bbfea0f791f0e275239328ae"
+  ],
+  "source_commits": [
+    "a15e74c",
+    "932ce39",
+    "b38efec"
+  ],
+  "z3": "4.15.4",
+  "zstandard_commit": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+  "trials": [
+    {"arm":0,"repetition":0,"workers":8,"compilations":34,"status":"postcondition_unresolved","reason":"solver_unknown","seconds":2.947984958998859,"checks":[{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unknown"}]},
+    {"arm":0,"repetition":0,"workers":0,"compilations":0,"status":"published","seconds":2.989940333063714,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":1,"repetition":0,"workers":0,"compilations":0,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.1292617499129847,"checks":[]},
+    {"arm":1,"repetition":0,"workers":8,"compilations":31,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.3012660840759054,"checks":[]},
+    {"arm":2,"repetition":0,"workers":8,"compilations":31,"status":"published","seconds":2.4028945409227163,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":2,"repetition":0,"workers":0,"compilations":0,"status":"published","seconds":2.060605666018091,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":1,"repetition":1,"workers":0,"compilations":0,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.1097094169817865,"checks":[]},
+    {"arm":1,"repetition":1,"workers":8,"compilations":29,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.36138941696845,"checks":[]},
+    {"arm":2,"repetition":1,"workers":8,"compilations":33,"status":"published","seconds":2.6137338330736384,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":2,"repetition":1,"workers":0,"compilations":0,"status":"published","seconds":1.504190457984805,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":0,"repetition":1,"workers":0,"compilations":0,"status":"published","seconds":2.686957084108144,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":0,"repetition":1,"workers":8,"compilations":31,"status":"postcondition_unresolved","reason":"solver_unknown","seconds":2.7529151249909773,"checks":[{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unknown"}]},
+    {"arm":2,"repetition":2,"workers":8,"compilations":32,"status":"published","seconds":2.8100693749729544,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":2,"repetition":2,"workers":0,"compilations":0,"status":"published","seconds":1.6021853750571609,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":0,"repetition":2,"workers":0,"compilations":0,"status":"published","seconds":2.673584416974336,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216},
+    {"arm":0,"repetition":2,"workers":8,"compilations":32,"status":"postcondition_unresolved","reason":"solver_unknown","seconds":2.8689788749907166,"checks":[{"limit":"-t:1000","suspended":false,"answer":"unknown"},{"limit":"-t:1000","suspended":false,"answer":"unknown"}]},
+    {"arm":1,"repetition":2,"workers":8,"compilations":29,"status":"postcondition_unresolved","reason":"solver_timeout","seconds":2.334455084055662,"checks":[]},
+    {"arm":1,"repetition":2,"workers":0,"compilations":0,"status":"published","seconds":3.2976869579870254,"artifact_sha256":"ebe6edb3c2ac5fd2df93dbffb488137e3601f52211753af1ab6f9d1d824cb506","checks":[{"limit":"rlimit=10000000","suspended":false,"answer":"unknown"},{"limit":"rlimit=10000000","suspended":false,"answer":"unsat"}],"independent_inputs":16777216}
+  ]
+}

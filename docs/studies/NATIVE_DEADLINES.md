@@ -62,3 +62,22 @@ macOS arm64 と Z3 4.15.4 で、承認済みの Paeth の出力条件を使う�
 python3 -m benchmarks.compatibility.png.png_solver_budget \
   /path/to/previous/mizume /path/to/current/mizume --z3 /path/to/z3 --repetitions 3
 ```
+
+
+### コンパイル中に別の同値な実装を発行する
+
+Paeth の同点規則には、同じ結果を返す二つの実装がある。人工停止の校正とは別の規則を承認し、Zstandard の翻訳単位を Clang でコンパイルする8個のワーカーを走らせた。各発行の負荷中に29～34個のオブジェクトが生成された。各条件は同じ macOS arm64 と Z3 4.15.4 で3回。 [試行と処理系の SHA-256](../measurements/png/solver-work-budget/build-pressure.json)
+
+| 処理系 | 並行ビルドなしで発行 | 並行ビルド中に発行 |
+| --- | ---: | ---: |
+| Z3 の1秒制限 | 3/3 | 0/3 |
+| 探索量の制限 | 1/3 | 0/3 |
+| 探索量の制限と入力縮約 | 3/3 | 3/3 |
+
+探索量の上限だけを変えた版は、一部の証明が最初の戦術で2秒の実時間上限に達し、別の戦術を試さずに保留した。入力縮約を加えた版は、並行中の中央値2.61秒で発行できた。発行した成果物は、三方式で同じ SHA-256 を持ち、独立した C 判定器で全16,777,216入力を照合した。保留時には保存済みの SPG と出力先を保護した。入力を縮約できない式の探索配分も、負荷ありとなしで校正する。 [入力縮約の設計](INTEGER_HOLE_SYNTHESIS.md#証明で探索する入力を絞る)
+
+```sh
+python3 -m benchmarks.compatibility.png.png_solver_budget \
+  /path/to/previous/mizume /path/to/work-limit/mizume /path/to/current/mizume \
+  --z3 /path/to/z3 --zstd-source /path/to/zstd --jobs 8 --repetitions 3
+```
