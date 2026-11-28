@@ -1,0 +1,58 @@
+{
+  "host": "Darwin-arm64",
+  "binary_sha256": "401db9191ff8e014448099f4b4f9164221bcc5cf8b33836a19321b04cc4ca272",
+  "historical_binary_sha256": "c58be0216963d6dadc3e9e056195135d4f1c2c27f104fb50ec36811f9809dde7",
+  "builder_available_at_publish": false,
+  "prior_archive_available_at_publish": false,
+  "original_archive_sha256": "001a6506c8fb21632b9db7baccf98626c4eba501455f0165691d2197d47518fb",
+  "rebuilt_archive_sha256": "b60665d4c0be764b4b64fa3a941973e8a31a331665f5ec54f564bff66f6b09d8",
+  "candidate_archive_sha256": "88850b00b75f03fde1ba43b8e4ecfca0c842393f3e2fc2cf43dcd8350361bcd7",
+  "approved_statement": "07246ebb46fd9d10350f89fa1334c498a7b5dac1",
+  "proof": {
+    "all_equivalent": true,
+    "archive": 1,
+    "baseline_archive_sha256": "001a6506c8fb21632b9db7baccf98626c4eba501455f0165691d2197d47518fb",
+    "baseline_attestation": {
+      "logical_snapshot_sha256": "84a02ec00ef19ef4f48afa669735ad0716fa88d781f8941538016c09d1558c48",
+      "processor_sha256": "c58be0216963d6dadc3e9e056195135d4f1c2c27f104fb50ec36811f9809dde7",
+      "source_bytes_sha256": "426dad6f2bb06f0014a6d9f51915f150fdd4fb23f5dad4607a5322af9b76170e",
+      "statement_sha256": "474ed88e523a352ddc88762eb40940a2410bf745df6833242ffb476ffa5561c5"
+    },
+    "baseline_sha256": "c4184aa49fd46cee9b2209bb80d29c9d670d024311926f9801bf77bbf2aa1fb7",
+    "bindings_checked": 2,
+    "boundaries_checked": 200,
+    "candidate_archive_sha256": "88850b00b75f03fde1ba43b8e4ecfca0c842393f3e2fc2cf43dcd8350361bcd7",
+    "candidate_sha256": "01b1527e8cc8efaacdc7b2ee140773099311efa65645ee57e385fb46bf5dc5ef",
+    "equivalent": 200,
+    "rebindings": [
+      {
+        "export": 14,
+        "function": 6,
+        "import": 2,
+        "new_symbol": "source_adjust_next",
+        "old_symbol": "source_adjust"
+      },
+      {
+        "export": 15,
+        "function": 12,
+        "import": 3,
+        "new_symbol": "source_balance_next",
+        "old_symbol": "source_balance"
+      }
+    ],
+    "revision": 1,
+    "scope": "linked_scalar_returns",
+    "snapshot_sha256": "b4dff4ee0c3553aa20807671bfe9d820fb3d77ac7599bc13502c70bc17672457",
+    "unresolved": []
+  },
+  "reformatted_source_sha256": "c4184aa49fd46cee9b2209bb80d29c9d670d024311926f9801bf77bbf2aa1fb7",
+  "independent_native_pairs": 1400,
+  "rejected": {
+    "unreproducible_baseline": true,
+    "absent_host_approval": true,
+    "changed_statement_bytes": true,
+    "approved_statement_for_different_snapshot": true,
+    "semantic_source_change": true,
+    "candidate_substitution": true
+  }
+}
