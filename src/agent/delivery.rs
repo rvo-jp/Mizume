@@ -69,6 +69,9 @@ pub(super) struct Deliver {
     #[schemars(range(min = 1, max = native::fold_parallel::MAX_LANES))]
     fold_parallel_lanes: Option<u8>,
     #[serde(default)]
+    #[schemars(
+        description = "Export evidence for a library. Set artifact to dylib or static_archive if the host policy has not fixed it."
+    )]
     export_library_evidence: bool,
     #[serde(default)]
     #[schemars(

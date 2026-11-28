@@ -317,7 +317,7 @@ fn single_operation() -> Value {
     json!({"if":contains_edit(SINGLE_OPERATION),"then":{"properties":{"edits":{"maxItems":1}}}})
 }
 
-fn enabled(field: &str) -> Value {
+pub(super) fn enabled(field: &str) -> Value {
     json!({"required":[field],"properties":{(field):{"const":true}}})
 }
 
@@ -392,7 +392,7 @@ pub(super) fn delivery_constraints(schema: &mut Value) {
         },
         {
             "if":enabled("export_library_evidence"),
-            "then":{"required":["artifact"],"properties":{"artifact":{"not":{"const":"executable"}}}}
+            "then":{"properties":{"artifact":{"not":{"const":"executable"}}}}
         },
         {
             "if":{"required":["revise_requirements"],"properties":{"revise_requirements":{"minItems":1}}},

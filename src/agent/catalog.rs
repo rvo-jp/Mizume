@@ -50,6 +50,15 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "then":{"required":["base_commit","target","base_predicate"],"properties":{"base_commit":git_commit,"target":id,"base_predicate":id},
                 "not":{"required":["after"]}},
         "else":{"not":{"required":["base_predicate"]}}
+    },{
+        "if":request_shape::enabled("reuse"),
+        "then":{"required":["base_commit"]}
+    },{
+        "if":request_shape::enabled("allow_toolchain_change"),
+        "then":{"required":["baseline_evidence"],"properties":{"baseline_evidence":{"type":"string"}}}
+    },{
+        "if":{"required":["baseline_evidence"],"properties":{"baseline_evidence":{"type":"string"}}},
+        "then":{"required":["base_commit"],"properties":{"base_commit":git_commit}}
     }]);
     let mut tools = json!([
         typed_tool::<Overview>(

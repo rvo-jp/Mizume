@@ -220,6 +220,31 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             deliver["dependentRequired"]["preflight_allocation_nonce"],
             json!(["expected_preflight_sha256"])
         );
+        let when_enabled = |schema: &Value, flag: &str| {
+            schema["allOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find_map(|rule| {
+                    (rule["if"]["properties"][flag]["const"] == true).then(|| rule["then"].clone())
+                })
+                .unwrap()
+        };
+        let evidence = when_enabled(deliver, "export_library_evidence");
+        assert!(evidence.get("required").is_none());
+        assert_eq!(
+            evidence["properties"]["artifact"]["not"]["const"],
+            "executable"
+        );
+        let review = schema("review");
+        assert_eq!(
+            when_enabled(review, "reuse")["required"],
+            json!(["base_commit"])
+        );
+        assert_eq!(
+            when_enabled(review, "allow_toolchain_change")["required"],
+            json!(["baseline_evidence"])
+        );
         assert!(
             !deliver["properties"]["edits"]["items"]
                 .to_string()
@@ -302,6 +327,17 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             "deliver",
             json!({"revision":0,"output":"release","edits":[], "artifact":"dylib",
                 "fold_lookup_budget_bytes":0}),
+            "invalid_arguments",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[], "artifact":"executable",
+                "export_library_evidence":true}),
+            "invalid_arguments",
+        ),
+        (
+            "review",
+            json!({"base":"base.spg.json","reuse":true}),
             "invalid_arguments",
         ),
         (
