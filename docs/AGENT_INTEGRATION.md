@@ -2,27 +2,6 @@
 
 Codex CLI と Claude Code は、Mizume をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
 
-完全な編集定義とノード一覧は、Kernel が逆シリアライズする Rust の型から生成する。`overview`、`nodes`、`describe`、`build`、`verify`、`review`、`inspect_c_header`、`alias_c_export` の引数も受理型から生成する。スキーマ内の共通型は `$defs` で参照する。送信前の検証で、真偽値への整数の指定、整数幅の超過、`verify` で通常の検証と `api_case` を混ぜた要求を検出できる。対象 ID の存在や保持条件など、プログラムに依存する判定は Kernel が行う。
-
-同じ11ツールを持つ変更前後では、MCP の `tools/list` が全スキーマ141,297→123,149バイト、既定94,274→81,027バイト、簡潔版42,106→33,760バイトになった。独立した Draft 2020-12 検証器で既存の編集例795件と境界28件を照合した。各方式で不合格の変更は発行せず、合格した候補は実行できた。 [結果](measurements/agent-wire-schema/results.json)
-
-Codex CLI 0.171.0-alpha.13.2 と `gpt-6.2-sol` で、既定スキーマを使って指定された真偽値を確定する試行を新旧1回ずつ行った。両方とも1回の MCP `apply` で指定のノードだけを変更し、生成した実行ファイルの終了コードが期待値と一致した。累積入力は59,386と59,374トークンで、キャッシュ済み入力は両方52,608、出力は両方88。クライアント接続と一括編集の確認であり、費用の差や複雑な編集への効果を判定する試行数ではない。 [応答とツールの観測](measurements/agent-wire-schema/results.json)
-
-照会など8操作を受理型から生成する変更は、全3形式を Draft 2020-12 の独立した検証器で読み、66ケースの有効・無効と既存の編集例795件を確認した。MCP の既定の `tools/list` 応答は82,806→82,214バイト。Codex CLI と同じモデルで新旧を各1回呼び、`overview` の名前照会と `verify` の `api_case` が各1回で完了することを確認した。トークン数とキャッシュの内訳は互換試験の記録に含む。 [スキーマと接続の観測](measurements/agent-wire-schema/query-tools.json)
-
-`describe` で一件だけ取得する方式では、整数補完操作の照会本文が完全な `apply` の51,870バイトに対して941バイトになった。37種類の編集と47種類のノードの応答を独立した検証器で読み、完全版と同じ型を返すことを確認した。
-
-Codex CLI と同じモデルの Paeth 課題では、完全な照会と一件の照会を各3回実行した。全試行が、照会と補完の2回で同じ確定版とネイティブ成果物に到達した。さらに、同一バイナリ・同一の指示で中継が照会先だけを切り替える対照を各3回行い、こちらも6回すべて同じ成果物だった。後者の累積入力中央値は93,931→91,698、キャッシュを除く入力の中央値は12,011→12,596。前者では累積入力中央値が増えたため、照会本文の削減から総入力や課金の削減は判定できない。全成果物を libpng の4,096入力と独立の全16,777,216入力で照合した。 [局所スキーマと二種類の対照](measurements/agent-wire-schema/targeted-describe.json)
-
-再計測では変更前と現行の実行ファイルを用意する。スキーマ検査には Python の `jsonschema` を使う。認証済みの Codex で編集を確認する場合は、最後のコマンドに `--codex /path/to/codex` を付ける。
-
-```sh
-python3 -m benchmarks.agents.mcp_catalog --binary /path/to/mizume
-python3 -m benchmarks.agents.mcp_wire_schema /path/to/baseline/mizume /path/to/mizume
-```
-
-Codex CLI 0.171.0-alpha.13 では構造編集からコンパイル・採点まで実測した。Claude Code 2.1.330 は一時設定で `mcp list` の接続を確認した。エージェントの編集比較は Codex CLI の試行に基づく。[比較評価](EVALUATION.md)。
-
 リポジトリのルートで `cargo build --locked` を実行し、次のように登録する。例ではプロジェクトを `demo.spg.json` としている。対象ディレクトリは事前に用意する。
 
 ```sh
@@ -306,11 +285,20 @@ stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版�
 
 通常の `mizume mcp PROJECT` は `apply` に編集引数の完全なスキーマを掲載する。完全な定義では各 `op` と `kind` のフィールド集合と必須項目も検査できる。`deliver` では、同じ編集の型情報を必要なときに `describe` で取得する。維持管理で大きな構造編集が不要な場合は `mizume mcp --compact PROJECT` を使うと、両方の編集名を残し、詳細を必要時に照会できる。`describe` の `edit` は `edits` 配列の要素一件、`kind` は `node` の値一件の `inputSchema` と、そこから参照する `$defs` を返す。接続時に全スキーマが必要なクライアントには `mizume mcp --full PROJECT` がある。どの起動形式でも Kernel が引数と実行条件を検証し、`apply` と `deliver` は別のツールとして許可できる。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
-`8cb908f` で MCP の `tools/list` 応答を比較すると、全スキーマ 34,224 バイト、既定 24,145 バイト、簡潔な方式 11,026 バイトだった。修復と互換方針の引数を加えた `e64bd14` では、順に 36,459、26,048、12,471 バイトだった。どの方式でも必要時に受け取る完全なスキーマは同じで、不合格の編集は発行せず、合格した編集は同じ SPG と実行ファイルの挙動に到達した。この比較は MCP の通信量。 [初回の検証記録](measurements/mcp-catalog-protocol.json)・[再現](../benchmarks/agents/mcp_catalog.py)
+### 型定義の生成と計測
 
-Codex CLI 0.171.0-alpha.13 と `gpt-6.2-sol` で、ツールを呼ばず `OK` と答える試行を全スキーマと簡潔な方式でそれぞれ 3 回行った。入力は各方式の全試行でそれぞれ 18,677 と 18,685 トークンで、うちキャッシュ済みの入力はいずれも 13,952 トークンだった。次に `overview` を一度呼んでリビジョンを答える試行を三方式で 1 回ずつ行い、すべて成功した。累積入力は全スキーマ 58,128、既定 37,523、簡潔な方式 58,152 トークンだった。後者の試行数では方式による差を判定できない。 [Codex の計測記録](measurements/mcp-catalog-codex.json)
+編集・ノードと8ツールの引数は、Kernel が逆シリアライズする型から生成する。共通型は `$defs` で参照する。真偽値への整数の指定、整数幅の超過、`verify` で通常の検証と `api_case` を混ぜた要求は送信前に検査できる。対象 ID の存在や保持条件は Kernel が検査する。独立した Draft 2020-12 検証器で、既存の編集例795件と照会・型の境界を検査した。 [編集型と実エージェントの検査](measurements/agent-wire-schema/results.json)・[照会・検証の検査](measurements/agent-wire-schema/query-tools.json)
 
-現時点では、接続時の定義を省くことで Codex の初回入力を削減できると見込む根拠はない。Codex はツール検索が利用できる場合に MCP のツール情報を必要時まで遅延する設計であり、初回入力の観測はその説明と整合する。この試験では個々のモデルリクエストの内容を調べていない。次の費用比較は、確定までの判断やツール往復そのものを省ける作業を対象にする。 [Codex の機能定義](https://github.com/openai/codex/blob/main/codex-rs/features/src/lib.rs)・[OpenAI のツール検索仕様](https://developers.openai.com/api/docs/guides/tools-tool-search)
+整数補完の `describe` 応答は、完全な `apply` の51,870バイトに対して941バイトだった。37種類の編集と47種類のノードを照合し、個別照会と完全版の型は一致した。Paeth を補完する Codex CLI の試行では、個別と完全の両方で、照会と補完の2回で同じ確定版とネイティブ成果物を得た。同一バイナリ・同一指示で応答だけを切り替えた各3回では、累積入力中央値は93,931→91,698、キャッシュを除く入力の中央値は12,011→12,596。バイナリと指示の異なる対照では累積入力中央値が増えた。12成果物を libpng の4,096入力と独立の全16,777,216入力で照合した。 [局所スキーマと二種類の対照](measurements/agent-wire-schema/targeted-describe.json)
+
+接続時に渡す定義は `--compact` で小さくなる。Codex CLI がツールを呼ばず答える試行では、全スキーマと簡潔な方式の初回入力は18,677と18,685トークンだった。Codex はツール検索が利用できる場合にツール情報の読込みを遅延する。観測はその設計と整合し、個々のモデルリクエストの内容は未観測。定義や応答の通信量に加え、同じ成果物を確定するまでのエージェントの判断と往復も比較する。 [初回の通信量](measurements/mcp-catalog-protocol.json)・[Codex の接続試験](measurements/mcp-catalog-codex.json)・[Codex の機能定義](https://github.com/openai/codex/blob/main/codex-rs/features/src/lib.rs)
+
+スキーマ検査は Python の `jsonschema` を使う。既定スキーマで認証済み Codex の一括編集も確認する場合は、最後のコマンドに `--codex /path/to/codex` を付ける。Claude Code 2.1.330 では接続を確認し、上記の編集試行は Codex CLI 0.171.0-alpha.13 系で行った。 [比較評価](EVALUATION.md)
+
+```sh
+python3 -m benchmarks.agents.mcp_catalog --binary /path/to/mizume
+python3 -m benchmarks.agents.mcp_wire_schema /path/to/baseline/mizume /path/to/mizume
+```
 
 ## 計測時の確定後の読み取り
 

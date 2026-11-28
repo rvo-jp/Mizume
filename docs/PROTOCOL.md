@@ -459,7 +459,7 @@ Kernel は候補の演算と分岐を保ちながら、承認版と結果が異�
 
 対象関数と、そこへ到達する純粋なスカラー関数の保存例も探索に使う。呼び出し元で行う引数・結果の計算を含め、観測した入口から評価する。`i32` と `u32` が直接対応する C 公開例も扱う。対象に近い入口から最大32件を集め、同じ関数・入力・戻り値の組はまとめる。依存の置換や、記号的に扱えないループを含む例は通常のネイティブ検証で評価する。選んだ割当は全保存例と残りの証明でも検査する。合格時は条件関数とコミットを保持した `postcondition` を保存する。`completed_integer_holes.predicate` はその条件関数の ID。 [Paeth 予測関数での実証](studies/INTEGER_HOLE_SYNTHESIS.md#出力条件から新規関数の同点規則を決める)
 
-戻り値が許容範囲内で一意に定まることを要求する場合は `require_unique_result:true` を指定する。別の割当で結果が変わる入力が存在しないと全域で証明できれば、`completed_integer_holes.unique_result:true` を返す。異なる結果の二候補が承認した条件、既存の保存例と証明に通った場合は、確定せず `integer_holes_ambiguous` を返す。`result_equivalence.inputs` は二候補を区別する入力で、`baseline_result` と `candidate_result` はネイティブで確認した両候補の値。必要な値を選び、その入力の直接の保持例を同じ `apply` の先頭に置くと、例の追加と補完を一括で確定できる。保存例に失敗した候補はその診断を返し、曖昧と判定しない。 [不完全な仕様から判断に必要な一件を取り出す試験](studies/INTEGER_HOLE_SYNTHESIS.md#未決定の戻り値だけを質問する)
+戻り値が許容範囲内で一意に定まることを要求する場合は `require_unique_result:true` を指定する。別の割当で結果が変わる入力が存在しないと全域で証明できれば、`completed_integer_holes.unique_result:true` を返す。一意性の判定は、その作業版の実装の骨格と許容範囲に対して行う。後続の確定で検査する条件は、保存した `postcondition` と既存の保持要求。異なる結果の二候補が承認した条件、既存の保存例と証明に通った場合は、確定せず `integer_holes_ambiguous` を返す。`result_equivalence.inputs` は二候補を区別する入力で、`baseline_result` と `candidate_result` はネイティブで確認した両候補の値。必要な値を選び、その入力の直接の保持例を同じ `apply` の先頭に置くと、例の追加と補完を一括で確定できる。保存例に失敗した候補はその診断を返し、曖昧と判定しない。 [不完全な仕様から判断に必要な一件を取り出す試験](studies/INTEGER_HOLE_SYNTHESIS.md#未決定の戻り値だけを質問する)
 
 指定の構造で扱えない場合は `integer_holes_unsupported`、許容値のどの組み合わせも反例を満たせない場合は `integer_holes_incompatible`、探索や全域検証を完了できなければ `integer_holes_unresolved` で確定を拒否する。探索回数とソルバーの実行時間には上限がある。 [試作と対照](studies/INTEGER_HOLE_SYNTHESIS.md)
 
