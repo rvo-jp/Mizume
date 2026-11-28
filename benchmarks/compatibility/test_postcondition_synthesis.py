@@ -59,6 +59,52 @@ class PostconditionSynthesisTests(unittest.TestCase):
             self.assertIn(requirement, result["verified_requirements"])
             self.assertEqual(result["verified_postconditions"], [result["completed_integer_holes"]["requirement"]])
 
+    def test_integer_holes_use_existing_c_return_examples(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "c-example.spg.json"
+            rule = GraphEdits()
+            ignored, output = rule.parameters(["argument", "output"])
+            predicate = rule.node("function", name="below_nine", params=[ignored, output], returns="bool",
+                                  body=rule.node("block", statements=[]),
+                                  result=rule.binary("less_than", rule.read(output), rule.integer(9)))
+            rule.node("module", name="rules", functions=[predicate], exports=[predicate])
+            rule.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            approved = checkpoint(graph, "Approve the allowed C result range")
+
+            edit = GraphEdits(revision=1, next_id=rule.next_id)
+            parameter, = edit.parameters(["argument"])
+            hole = edit.node("hole", ty="i32")
+            function = edit.function("constant", [parameter], hole)
+            edit.node("module", name="public", functions=[function], exports=[function])
+            legacy = edit.node("c_export", symbol="legacy_constant", function=function, arity=1)
+            typed = edit.node("c_export", symbol="typed_constant", function=function,
+                              signature=dict(params=["u32"], returns="u32"))
+            legacy_example = dict(kind="requirement", statement="Return seven through the legacy C entry",
+                                  targets=[legacy], retained=True, inputs=[0], expected_result=7)
+            legacy_case = edit.node(**legacy_example)
+            typed_case = edit.node("requirement", statement="Return seven through the unsigned C entry",
+                                   targets=[typed], retained=True, inputs=[-1], expected_result=7)
+            edit.commit(self.binary, graph)
+            initial = graph.read_bytes()
+            completion = dict(op="complete_integer_holes", function=function, holes=[hole], min=0, max=9,
+                              reference_commit=approved, predicate=predicate)
+            result = checked(self.binary, graph, "apply", dict(revision=2, edits=[completion]))
+            self.assertEqual(result["completed_integer_holes"]["assignments"], [dict(hole=hole, value=7)])
+            self.assertEqual(set(result["verified_requirements"]), {legacy_case, typed_case})
+
+            graph.write_bytes(initial)
+            checked(self.binary, graph, "apply", dict(revision=2, edits=[
+                dict(op="set_requirement_retained", id=legacy_case, retained=False),
+                dict(op="replace", id=legacy_case, node=dict(legacy_example, retained=False, expected_result=9)),
+            ]))
+            incompatible = graph.read_bytes()
+            failed, error = call(self.binary, graph, "apply", dict(revision=3, edits=[completion]))
+            self.assertTrue(failed["isError"], error)
+            self.assertEqual(error["diagnostics"][0]["code"], "integer_holes_incompatible")
+            self.assertEqual(graph.read_bytes(), incompatible)
+
     def test_selects_without_examples_and_preserves_ambiguous_or_unresolved_choices(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

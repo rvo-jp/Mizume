@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     kernel::{Outcome, failure},
+    library::c_export,
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
 };
 use serde::Serialize;
@@ -219,24 +220,47 @@ fn counterexample(
 }
 
 fn direct_examples(graph: &Graph, function: Id) -> Vec<IntegerExample> {
-    graph
-        .nodes
-        .values()
-        .filter_map(|node| match node {
-            Node::Requirement {
-                targets,
-                inputs,
-                substitute: None,
-                expected_result: Some(ReturnValue::Scalar(Literal::Integer(value))),
-                ..
-            } if targets.as_slice() == [function] => Some(IntegerExample {
+    let direct_target = |target: &Id| {
+        *target == function
+            || graph
+                .nodes
+                .get(target)
+                .and_then(c_export)
+                .is_some_and(|(_, exported, abi)| {
+                    exported == function
+                        && abi.result().is_none()
+                        && abi.public_layout().is_none()
+                        && abi.returns().graph_type() == Type::I32
+                        && abi
+                            .params()
+                            .all(|parameter| parameter.graph_type() == Type::I32)
+                })
+    };
+    let candidates = graph.nodes.values().filter_map(|node| match node {
+        Node::Requirement {
+            targets,
+            inputs,
+            substitute: None,
+            expected_result: Some(ReturnValue::Scalar(Literal::Integer(value))),
+            ..
+        } if matches!(targets.as_slice(), [target] if direct_target(target)) => {
+            Some(IntegerExample {
                 inputs: scalar_inputs(inputs)?,
                 expected: Some(*value),
-            }),
-            _ => None,
-        })
-        .take(MAX_ROUNDS)
-        .collect()
+            })
+        }
+        _ => None,
+    });
+    let mut examples = Vec::new();
+    for example in candidates {
+        if !examples.contains(&example) {
+            examples.push(example);
+            if examples.len() == MAX_ROUNDS {
+                break;
+            }
+        }
+    }
+    examples
 }
 
 fn scalar_inputs(inputs: &[Input]) -> Option<Vec<i32>> {
