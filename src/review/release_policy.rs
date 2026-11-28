@@ -240,7 +240,7 @@ impl Policy {
             self.artifact == DeliveryArtifact::Dylib,
         ) {
             return Err(invalid(
-                "pin distinct archives with approved header files and valid, unique result sources for shared-library exports",
+                "pin distinct archive and digest pairs with approved headers and one archive owner for each result source",
             ));
         }
         if self.retain_native_preflight && self.native_headers.is_empty() {

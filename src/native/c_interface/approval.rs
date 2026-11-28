@@ -45,11 +45,12 @@ pub(crate) struct Receipt {
 
 pub(crate) fn valid(approvals: &[Approval], shared_library: bool) -> bool {
     let mut archives = BTreeSet::new();
-    let mut exports = BTreeSet::new();
+    let mut export_owners = BTreeMap::new();
     approvals.len() <= 16
         && approvals.iter().all(|approval| {
+            let mut exports = BTreeSet::new();
             approval.archive != Id(0)
-                && archives.insert(approval.archive)
+                && archives.insert((approval.archive, approval.sha256.as_str()))
                 && approval.sha256.len() == 64
                 && approval
                     .sha256
@@ -65,6 +66,10 @@ pub(crate) fn valid(approvals: &[Approval], shared_library: bool) -> bool {
                     library::valid_symbol(&rule.export)
                         && library::valid_symbol(&rule.import)
                         && exports.insert(&rule.export)
+                        && *export_owners
+                            .entry(&rule.export)
+                            .or_insert(approval.archive)
+                            == approval.archive
                 })
                 && {
                     let mut files = BTreeSet::new();
@@ -98,23 +103,27 @@ pub(crate) fn confirm(
             ));
         }
     }
-    confirm_export_results(graph, approvals)?;
-    approvals
+    let active: Vec<_> = approvals
         .iter()
-        .map(|approval| {
-            if graph
+        .filter(|approval| {
+            graph
                 .archive_dependency(approval.archive)
                 .and_then(|source| source.digest(host))
-                != Some(&approval.sha256)
-            {
-                return Err(failure(
-                    "unapproved_native_archive",
-                    approval.archive,
-                    "the target's pinned archive must match the release host's approved digest",
-                ));
-            }
-            approval.check(directory, graph)
+                == Some(&approval.sha256)
         })
+        .collect();
+    let active_ids: BTreeSet<_> = active.iter().map(|approval| approval.archive).collect();
+    if let Some(&unapproved) = approved.difference(&active_ids).next() {
+        return Err(failure(
+            "unapproved_native_archive",
+            unapproved,
+            "the target's pinned archive must match one of the release host's approved digests",
+        ));
+    }
+    confirm_export_results(graph, &active)?;
+    active
+        .into_iter()
+        .map(|approval| approval.check(directory, graph))
         .collect()
 }
 
@@ -158,7 +167,7 @@ impl Approval {
     }
 }
 
-fn confirm_export_results(graph: &Graph, approvals: &[Approval]) -> Outcome<()> {
+fn confirm_export_results(graph: &Graph, approvals: &[&Approval]) -> Outcome<()> {
     if approvals
         .iter()
         .all(|approval| approval.return_from.is_empty())

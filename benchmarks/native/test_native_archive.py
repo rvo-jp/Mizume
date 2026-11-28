@@ -52,8 +52,9 @@ class NativeArchiveTests(unittest.TestCase):
             edit.commit(self.binary, graph)
             original = graph.read_bytes()
             (root / "provider.h").write_text("int approved_step(int value);\n")
+            (root / "wide.h").write_text("long approved_step(long value);\n")
             git(root, "init", "--quiet")
-            git(root, "add", graph.name, "provider.h")
+            git(root, "add", graph.name, "provider.h", "wide.h")
             git(root, "commit", "--quiet", "-m", "Approve the old archive and prototype")
             commit = git(root, "rev-parse", "HEAD").stdout.strip()
             policy = root / "policy.json"
@@ -71,7 +72,15 @@ class NativeArchiveTests(unittest.TestCase):
                 policy.write_text(json.dumps(dict(approvals, retain_native_preflight=True, native_headers=[])))
                 call_tool(check, code="invalid_release_policy")
 
-                policy.write_text(json.dumps(dict(approvals, retain_native_preflight=True)))
+                chosen, = approvals["native_headers"]
+                older = dict(chosen, sha256=before, header="wide.h", files=["wide.h"])
+                repeated = dict(approvals, retain_native_preflight=True, native_headers=[chosen, chosen])
+                policy.write_text(json.dumps(repeated))
+                call_tool(check, code="invalid_release_policy")
+
+                policy.write_text(json.dumps(dict(approvals, retain_native_preflight=True,
+                                                  native_headers=[older, chosen])))
+                call_tool(dict(check, edits=[]), code="c_header_binding_mismatch")
                 approved_bytes = policy.read_bytes()
                 preview, _ = call_tool(check)
                 self.assertTrue(preview["retained_preflight"])
