@@ -129,6 +129,7 @@ pub(crate) fn propose(
     path: &Path,
     instruction: Instruction<'_>,
     current: &Verification<'_>,
+    check_candidate: Option<&mut snapshot_repair::CheckCandidate<'_>>,
 ) -> Outcome<RecoveryPlan> {
     let failed: Vec<_> = current
         .function_checks
@@ -177,8 +178,15 @@ pub(crate) fn propose(
             if prior.passed_requirements().is_ok() {
                 // A selected passing reference is authoritative for this search.
                 // Keep ambiguity and unsupported cases visible to the caller.
-                let checked = against_reference(graph, &reference, current, &commit, instruction)
-                    .map_err(|diagnostics| note_reference(diagnostics, graph, &commit))?;
+                let checked = against_reference(
+                    graph,
+                    &reference,
+                    current,
+                    &commit,
+                    instruction,
+                    check_candidate,
+                )
+                .map_err(|diagnostics| note_reference(diagnostics, graph, &commit))?;
                 let repair = checked.repair;
                 let restored_c_binding = match repair.nodes() {
                     [id] => match (&graph.nodes[id], &reference.nodes[id]) {
@@ -238,6 +246,7 @@ fn against_reference(
     current: &Verification<'_>,
     commit: &str,
     instruction: Instruction<'_>,
+    check_candidate: Option<&mut snapshot_repair::CheckCandidate<'_>>,
 ) -> Outcome<CheckedRepair> {
     let mut staged = Cow::Borrowed(graph);
     let mut ids = Vec::new();
@@ -265,10 +274,10 @@ fn against_reference(
         || FunctionEvidence::new(Arc::new(graph.clone()), current.function_observations());
     let mut previous = if ids.is_empty() { None } else { evidence() };
     let proposed = if ids.is_empty() {
-        snapshot_repair::propose_against_passing(graph, reference, current)
+        snapshot_repair::propose_against_passing(graph, reference, current, check_candidate)
     } else {
         let augmented = verify_with_evidence(&staged, previous.as_ref())?;
-        snapshot_repair::propose_against_passing(&staged, reference, &augmented)
+        snapshot_repair::propose_against_passing(&staged, reference, &augmented, None)
     };
 
     let (mut repair, passed) = match proposed {
@@ -288,7 +297,7 @@ fn against_reference(
             }
             previous = previous.or_else(evidence);
             let augmented = verify_with_evidence(&staged, previous.as_ref())?;
-            snapshot_repair::propose_against_passing(&staged, reference, &augmented)?
+            snapshot_repair::propose_against_passing(&staged, reference, &augmented, None)?
         }
     };
     repair.record_examples(&ids);

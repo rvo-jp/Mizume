@@ -29,8 +29,9 @@ class HistoryRecoveryTests(unittest.TestCase):
             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args,
         ], cwd=self.repo, text=True).strip()
 
-    def checkpoint(self):
-        self.git("add", "--", self.relative)
+    def checkpoint(self, project=None):
+        relative = self.relative if project is None else project.relative_to(self.repo).as_posix()
+        self.git("add", "--", relative)
         self.git("commit", "--quiet", "-m", "Snapshot for recovery")
         return self.git("rev-parse", "HEAD")
 
@@ -776,9 +777,10 @@ class HistoryRecoveryTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_approved_proof_resolves_ambiguous_native_edit_repairs(self):
-        for shift in (False, True):
-            with self.subTest(additional_regression=shift):
-                project = self.graph.with_name(f"repair-{shift}.spg.json")
+        for scenario in ("single", "pair", "history"):
+            with self.subTest(scenario=scenario):
+                shift = scenario == "pair"
+                project = self.graph.with_name(f"repair-{scenario}.spg.json")
                 edits = GraphEdits()
                 scale = edits.integer(0)
                 offset = edits.integer(0)
@@ -797,9 +799,7 @@ class HistoryRecoveryTests(unittest.TestCase):
                 example = edits.node("requirement", retained=True, statement="Keep the result at zero",
                                      targets=[entry], inputs=[0], expected_result=0)
                 edits.commit(self.binary, project)
-                self.git("add", "--", project.relative_to(self.repo).as_posix())
-                self.git("commit", "--quiet", "-m", "Approve every result")
-                approved = self.git("rev-parse", "HEAD")
+                approved = self.checkpoint(project)
                 proof = dict(kind="requirement", retained=True, targets=[entry],
                              statement="Keep the result on every input", preserve_result_from=approved)
                 response, body = call(self.binary, project, "apply", dict(
@@ -807,22 +807,32 @@ class HistoryRecoveryTests(unittest.TestCase):
                 self.assertFalse(response["isError"], body)
                 [requirement] = body["verified_result_equivalence"]
 
+                if scenario == "history":
+                    self.checkpoint(project)
+                    response, body = call(self.binary, project, "apply", dict(revision=2, edits=changes))
+                    self.assertFalse(response["isError"], body)
+                    self.checkpoint(project)
+                    tool, request, expected_revision = "recover", {"revision": 3}, 4
+                else:
+                    tool = "apply"
+                    request = dict(revision=2, verify=True, repair_from_base=True, edits=changes)
+                    expected_revision = 3
+
                 saved = project.read_bytes()
-                request = dict(revision=2, verify=True, repair_from_base=True, edits=changes)
                 with patch.dict(os.environ, MIZUME_Z3=str((self.repo / "missing-z3").resolve())):
-                    response, body = call(self.binary, project, "apply", request)
+                    response, body = call(self.binary, project, tool, request)
                 self.assertTrue(response["isError"], body)
                 self.assertIn("result_equivalence_unresolved", [d["code"] for d in body["diagnostics"]])
                 self.assertEqual(project.read_bytes(), saved)
 
-                response, body = call(self.binary, project, "apply", request)
+                response, body = call(self.binary, project, tool, request)
                 self.assertFalse(response["isError"], body)
                 for key, value in expected_restoration.items():
                     self.assertEqual(body["snapshot_repair"][key], value)
                 self.assertEqual(body["verified_requirements"], [example])
                 self.assertEqual(body["verified_result_equivalence"], [requirement])
                 state = json.loads(project.read_bytes())
-                self.assertEqual(state["revision"], 3)
+                self.assertEqual(state["revision"], expected_revision)
                 self.assertEqual(state["nodes"][str(scale)]["value"], 0)
                 self.assertEqual(state["nodes"][str(offset)]["value"], 1)
                 if shift:

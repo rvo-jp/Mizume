@@ -294,15 +294,8 @@ impl Kernel {
         if let Err(diagnostics) = &mut passed
             && checks.repair_from_base
         {
-            let mut check = |candidate: &Graph| match self
-                .verify_edit_proofs(candidate, checks.reuse)
-            {
-                Ok(_) => Ok(true),
-                Err(diagnostics) if diagnostics.iter().all(Diagnostic::failed_candidate_check) => {
-                    Ok(false)
-                }
-                Err(diagnostics) => Err(diagnostics),
-            };
+            let mut check =
+                |candidate: &Graph| self.verify_repair_candidate(candidate, checks.reuse);
             let check_candidate =
                 has_proofs.then_some(&mut check as &mut dyn FnMut(&Graph) -> Outcome<bool>);
             let (repair, _) = snapshot_repair::propose_from_base(
@@ -362,6 +355,16 @@ impl Kernel {
 
     fn proof_evidence(&self, reuse: bool) -> Option<&proofs::Evidence> {
         self.proof_evidence.as_ref().filter(|_| reuse)
+    }
+
+    fn verify_repair_candidate(&self, candidate: &Graph, reuse: bool) -> Outcome<bool> {
+        match self.verify_edit_proofs(candidate, reuse) {
+            Ok(_) => Ok(true),
+            Err(diagnostics) if diagnostics.iter().all(Diagnostic::failed_candidate_check) => {
+                Ok(false)
+            }
+            Err(diagnostics) => Err(diagnostics),
+        }
     }
 
     pub(crate) fn verify_draft_proofs(&self, reuse: bool) -> Outcome<proofs::Verified> {
@@ -1098,11 +1101,15 @@ impl Kernel {
                     true,
                 );
             }
+            let mut check = |candidate: &Graph| self.verify_repair_candidate(candidate, false);
+            let check_candidate = (default && proofs::has_checks(&self.committed))
+                .then_some(&mut check as &mut dyn FnMut(&Graph) -> Outcome<bool>);
             let plan = match native::history_repair::propose(
                 &self.committed,
                 self.store.path(),
                 instruction,
                 &current,
+                check_candidate,
             ) {
                 Ok(plan) => plan,
                 Err(errors)

@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 const MAX_TRIALS: usize = 8;
 
-type CheckCandidate<'a> = dyn FnMut(&Graph) -> Outcome<bool> + 'a;
+pub(super) type CheckCandidate<'a> = dyn FnMut(&Graph) -> Outcome<bool> + 'a;
 
 #[derive(Serialize)]
 pub(crate) struct Repair {
@@ -579,9 +579,10 @@ pub(super) fn propose_against_passing(
     graph: &Graph,
     reference: &Graph,
     current: &Verification<'_>,
+    check_candidate: Option<&mut CheckCandidate<'_>>,
 ) -> Outcome<(Repair, Vec<Id>)> {
     let roots = affected_roots(graph, reference, current)?;
-    select_restoration(graph, reference, current, roots, None)
+    select_restoration(graph, reference, current, roots, check_candidate)
 }
 
 type AffectedRoots = BTreeMap<(Id, Option<Substitution>), bool>;
