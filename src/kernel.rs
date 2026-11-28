@@ -294,8 +294,10 @@ impl Kernel {
         if let Err(diagnostics) = &mut passed
             && checks.repair_from_base
         {
-            let mut check =
-                |candidate: &Graph| self.verify_repair_candidate(candidate, checks.reuse);
+            let mut proof_batch = proofs::ProofBatch::new(self.store.path());
+            let mut check = |candidate: &Graph| {
+                self.verify_repair_candidate(candidate, checks.reuse, &mut proof_batch)
+            };
             let check_candidate =
                 has_proofs.then_some(&mut check as &mut dyn FnMut(&Graph) -> Outcome<bool>);
             let (repair, _) = snapshot_repair::propose_from_base(
@@ -357,8 +359,17 @@ impl Kernel {
         self.proof_evidence.as_ref().filter(|_| reuse)
     }
 
-    fn verify_repair_candidate(&self, candidate: &Graph, reuse: bool) -> Outcome<bool> {
-        match self.verify_edit_proofs(candidate, reuse) {
+    fn verify_repair_candidate(
+        &self,
+        draft: &Graph,
+        reuse: bool,
+        batch: &mut proofs::ProofBatch<'_>,
+    ) -> Outcome<bool> {
+        let candidate = self.prepare_proof_candidate(draft)?;
+        match batch
+            .context(&candidate, self.proof_evidence(reuse))
+            .verify()
+        {
             Ok(_) => Ok(true),
             Err(diagnostics) if diagnostics.iter().all(Diagnostic::failed_candidate_check) => {
                 Ok(false)
@@ -375,10 +386,15 @@ impl Kernel {
         if !proofs::has_checks(draft) {
             return Ok(proofs::Verified::default());
         }
+        let candidate = self.prepare_proof_candidate(draft)?;
+        proofs::verify(self.store.path(), &candidate, self.proof_evidence(reuse))
+    }
+
+    fn prepare_proof_candidate(&self, draft: &Graph) -> Outcome<Graph> {
         validate(draft)?;
         let mut candidate = draft.clone();
         candidate.tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
-        proofs::verify(self.store.path(), &candidate, self.proof_evidence(reuse))
+        Ok(candidate)
     }
 
     pub(crate) fn git_snapshot(&self, reference: &str) -> Outcome<(String, Graph)> {
@@ -1109,7 +1125,10 @@ impl Kernel {
                     true,
                 );
             }
-            let mut check = |candidate: &Graph| self.verify_repair_candidate(candidate, false);
+            let mut proof_batch = proofs::ProofBatch::new(self.store.path());
+            let mut check = |candidate: &Graph| {
+                self.verify_repair_candidate(candidate, false, &mut proof_batch)
+            };
             let check_candidate = proofs::has_checks(&self.committed)
                 .then_some(&mut check as &mut dyn FnMut(&Graph) -> Outcome<bool>);
             let plan = match native::history_repair::propose(

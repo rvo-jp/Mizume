@@ -199,8 +199,12 @@ impl<'a> ProofBatch<'a> {
         }
     }
 
-    pub(crate) fn context<'b>(&'b mut self, candidate: &'b Graph) -> CheckContext<'b> {
-        let mut context = CheckContext::new(self.path, candidate, None);
+    pub(crate) fn context<'b>(
+        &'b mut self,
+        candidate: &'b Graph,
+        evidence: Option<&'b Evidence>,
+    ) -> CheckContext<'b> {
+        let mut context = CheckContext::new(self.path, candidate, evidence);
         context.first_baseline = Some(&mut self.first_baseline);
         context
     }
@@ -246,6 +250,20 @@ impl<'a> CheckContext<'a> {
     pub(super) fn reuse(&self) -> Option<Reuse<'a>> {
         self.evidence.map(|prior| prior.reuse_for(self.candidate))
     }
+
+    pub(crate) fn verify(&mut self) -> Outcome<Verified> {
+        let equality =
+            result_equivalence::check(self, result_equivalence::Selection::StopOnModuleFailure);
+        let verified_result_equivalence = result_equivalence::require(&equality)?;
+        let postconditions = check_postconditions(self, Selection::StopOnFailure);
+        let verified_postconditions = require_postconditions(&postconditions)?;
+        Ok(Verified {
+            verified_result_equivalence,
+            verified_postconditions,
+            reused_result_equivalence: equality.iter().filter(|check| check.reused).count(),
+            reused_postconditions: postconditions.iter().filter(|check| check.reused).count(),
+        })
+    }
 }
 
 pub(crate) fn verify(
@@ -253,20 +271,7 @@ pub(crate) fn verify(
     candidate: &Graph,
     evidence: Option<&Evidence>,
 ) -> Outcome<Verified> {
-    let mut context = CheckContext::new(path, candidate, evidence);
-    let equality = result_equivalence::check(
-        &mut context,
-        result_equivalence::Selection::StopOnModuleFailure,
-    );
-    let verified_result_equivalence = result_equivalence::require(&equality)?;
-    let postconditions = check_postconditions(&mut context, Selection::StopOnFailure);
-    let verified_postconditions = require_postconditions(&postconditions)?;
-    Ok(Verified {
-        verified_result_equivalence,
-        verified_postconditions,
-        reused_result_equivalence: equality.iter().filter(|check| check.reused).count(),
-        reused_postconditions: postconditions.iter().filter(|check| check.reused).count(),
-    })
+    CheckContext::new(path, candidate, evidence).verify()
 }
 
 pub(crate) fn require_postconditions(checks: &[Check]) -> Outcome<Vec<Id>> {

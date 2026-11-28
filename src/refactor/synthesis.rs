@@ -241,7 +241,7 @@ pub(crate) fn complete(
         }
         let mut unresolved_equality_check = None;
         let mut unresolved_postcondition_check = None;
-        let mut proof_context = proof_batch.context(&trial);
+        let mut proof_context = proof_batch.context(&trial, None);
         if equivalence {
             equivalence_trials += 1;
             let checks = result_equivalence::check(
