@@ -1282,7 +1282,7 @@ class NativeArchiveTests(unittest.TestCase):
     def test_declared_resource_invalidation_survives_header_refresh_and_reaches_callers(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            digest = self.make_archive(root, root, "pool", """
+            provider = """
                 struct pool { int active; };
                 static struct pool state;
                 static int ticks;
@@ -1290,15 +1290,29 @@ class NativeArchiveTests(unittest.TestCase):
                 void close_pool(struct pool *pool) { pool->active = 0; }
                 int poll_pool(void) { ticks = state.active ? -1 : ticks + 1; return 0; }
                 int pool_ticks(void) { return ticks; }
-            """)
+                int peek_pool(void) { return ticks; }
+            """
+            digest = self.make_archive(root, root, "pool", provider)
+            newer = self.make_archive(root, root, "next_pool", provider.replace(
+                "ticks = state.active ? -1 : ticks + 1", "++ticks",
+            ))
             header = root / "pool.h"
-            header.write_text("int poll_pool(void);\n")
+            header.write_text("""
+                struct pool;
+                struct pool *open_pool(void);
+                void close_pool(struct pool *);
+                int poll_pool(void);
+                int pool_ticks(void);
+                int peek_pool(void);
+            """)
             graph = root / "program.spg.json"
             e = GraphEdits()
-            pool = e.node("c_resource", c_tag="pool", acquire="open_pool", release="close_pool", archive=digest)
-            poll = e.node("c_import", symbol="poll_pool", archive=digest, invalidates=[pool],
+            dependency = e.node("native_archive", name="pool", sha256=digest)
+            archive = {"dependency": dependency}
+            pool = e.node("c_resource", c_tag="pool", acquire="open_pool", release="close_pool", archive=archive)
+            poll = e.node("c_import", symbol="poll_pool", archive=archive, invalidates=[pool],
                           signature=dict(params=[], returns="i32"))
-            stats = e.node("c_import", symbol="pool_ticks", archive=digest,
+            stats = e.node("c_import", symbol="pool_ticks", archive=archive,
                            signature=dict(params=[], returns="i32"))
             operation = e.node("unsafe_c_call", args=[], **{"import": poll})
             worker = e.function("worker", [], operation)
@@ -1318,7 +1332,7 @@ class NativeArchiveTests(unittest.TestCase):
             e.commit(self.binary, graph)
 
             rebound = dict(op="import_c_header", header=header.name, imports=[
-                dict(id=poll, symbol="poll_pool", archive=digest, arguments=[]),
+                dict(id=poll, symbol="poll_pool", archive=archive, arguments=[]),
             ])
             reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[rebound]))
             self.assertFalse(reply["isError"], applied)
@@ -1332,6 +1346,13 @@ class NativeArchiveTests(unittest.TestCase):
                 [issue] = rejected["diagnostics"]
                 self.assertEqual((issue["code"], issue["node"]), ("invalid_c_resource_invalidation", poll))
                 self.assertEqual(graph.read_bytes(), original)
+
+            different_symbol = dict(rebound, imports=[dict(rebound["imports"][0], symbol="peek_pool")])
+            reply, rejected = call(self.binary, graph, "apply", dict(revision=2, edits=[different_symbol]))
+            self.assertTrue(reply["isError"], rejected)
+            [issue] = rejected["diagnostics"]
+            self.assertEqual((issue["code"], issue["node"]), ("c_import_invalidation_unconfirmed", poll))
+            self.assertEqual(graph.read_bytes(), original)
 
             enter_scope = [
                 dict(op="replace", id=outer, node=dict(kind="block", statements=[scope])),
@@ -1355,6 +1376,40 @@ class NativeArchiveTests(unittest.TestCase):
             self.assertEqual(delivered["verified_requirements"], [example])
             code, output, error, _ = run([root / "app"], cwd=root, timeout=5)
             self.assertEqual(code, 1, (output, error))
+
+            upgrade = dict(op="update_native_archive", id=dependency, sha256=newer, header=header.name)
+            same_effect = {"import": poll, "invalidates": [pool]}
+            for edit, code, at in (
+                (upgrade, "c_import_invalidation_unconfirmed", poll),
+                (dict(upgrade, import_invalidations=[{"import": pool, "invalidates": [pool]}]),
+                 "invalid_native_archive_invalidation", pool),
+                (dict(upgrade, import_invalidations=[same_effect, same_effect]),
+                 "invalid_native_archive_invalidation", poll),
+            ):
+                reply, rejected = call(self.binary, graph, "apply", dict(revision=2, edits=[edit]))
+                self.assertTrue(reply["isError"], rejected)
+                [issue] = rejected["diagnostics"]
+                self.assertEqual((issue["code"], issue["node"]), (code, at))
+                self.assertEqual(graph.read_bytes(), original)
+
+            reply, updated = call(self.binary, graph, "apply", dict(
+                revision=2, edits=[dict(upgrade, import_invalidations=[same_effect])]))
+            self.assertFalse(reply["isError"], updated)
+            self.assertEqual(json.loads(graph.read_bytes())["nodes"][str(poll)]["invalidates"], [pool])
+
+            clear_effect = dict(upgrade, import_invalidations=[{"import": poll, "invalidates": []}])
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(root)}):
+                reply, delivered = call(self.binary, graph, "deliver", dict(
+                    revision=3, edits=[clear_effect, *enter_scope], output="upgraded"))
+                self.assertFalse(reply["isError"], delivered)
+                self.assertEqual(delivered["verified_requirements"], [example])
+            saved = graph.read_bytes()
+            self.assertNotIn("invalidates", json.loads(saved)["nodes"][str(poll)])
+            restore = dict(upgrade, sha256=digest, import_invalidations=[same_effect])
+            reply, rejected = call(self.binary, graph, "apply", dict(revision=4, edits=[restore]))
+            self.assertTrue(reply["isError"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], "active_c_resource_invalidated")
+            self.assertEqual(graph.read_bytes(), saved)
 
     def test_scoped_c_resources_release_in_order_and_never_lend_a_null_handle(self):
         with TemporaryDirectory() as tmp:

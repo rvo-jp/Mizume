@@ -242,6 +242,57 @@ pub(crate) fn confirm(
     confirm_declarations(directory, header, &declaration, &exports, false)
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ImportInvalidation {
+    import: Id,
+    #[schemars(extend("uniqueItems" = true))]
+    invalidates: Vec<Id>,
+}
+
+pub(crate) fn refresh_invalidations(
+    graph: &mut Graph,
+    archive: Id,
+    changed_version: bool,
+    updates: Vec<ImportInvalidation>,
+) -> Outcome<()> {
+    let pin = ArchivePin::Shared {
+        dependency: archive,
+    };
+    let mut explicit = BTreeSet::new();
+    for update in updates {
+        let invalid = || {
+            failure(
+                "invalid_native_archive_invalidation",
+                update.import,
+                "select a distinct C import of this archive",
+            )
+        };
+        if !explicit.insert(update.import) || graph.native_archive_pin(update.import) != Some(&pin)
+        {
+            return Err(invalid());
+        }
+        let Some(Node::CImport { invalidates, .. }) = graph.nodes.get_mut(&update.import) else {
+            return Err(invalid());
+        };
+        *invalidates = update.invalidates;
+    }
+    if changed_version
+        && let Some((&import, _)) = graph.nodes.iter().find(|(id, node)| {
+            matches!(node, Node::CImport { invalidates, .. } if !invalidates.is_empty())
+                && !explicit.contains(*id)
+                && graph.native_archive_pin(**id) == Some(&pin)
+        })
+    {
+        return Err(failure(
+            "c_import_invalidation_unconfirmed",
+            import,
+            "include this import in import_invalidations to confirm its resource effects for the new archive",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn confirm_archive_imports(
     directory: &Path,
     header: &str,
@@ -599,6 +650,30 @@ pub(crate) fn bind(graph: &Graph, prototype: &Prototype, spec: ImportSpec) -> Ou
         .into_iter()
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| invalid("each declared C argument needs a binding"))?;
+    let invalidates = match (spec.invalidates, spec.id) {
+        (Some(resources), _) => resources,
+        (None, Some(id)) => match graph.nodes.get(&id) {
+            Some(Node::CImport {
+                symbol,
+                invalidates,
+                ..
+            }) if !invalidates.is_empty() => {
+                let archive = spec.archive.as_ref().or_else(|| {
+                    borrow.and_then(|binding| graph.native_archive_pin(binding.resource))
+                });
+                if symbol != &spec.symbol || graph.native_archive_pin(id) != archive {
+                    return Err(failure(
+                        "c_import_invalidation_unconfirmed",
+                        id,
+                        "declare invalidates for the new C symbol or dependency, or use [] to clear it",
+                    ));
+                }
+                invalidates.clone()
+            }
+            _ => Vec::new(),
+        },
+        (None, None) => Vec::new(),
+    };
     Ok(Node::CImport {
         symbol: spec.symbol,
         signature: CSignature { params, returns },
@@ -606,12 +681,7 @@ pub(crate) fn bind(graph: &Graph, prototype: &Prototype, spec: ImportSpec) -> Ou
         result: spec.result,
         non_null_empty: spec.non_null_empty,
         borrow,
-        invalidates: spec.invalidates.unwrap_or_else(|| {
-            match spec.id.and_then(|id| graph.nodes.get(&id)) {
-                Some(Node::CImport { invalidates, .. }) => invalidates.clone(),
-                _ => Vec::new(),
-            }
-        }),
+        invalidates,
         layout: Some(CArgumentLayout {
             arguments,
             on_overflow: spec.on_overflow,

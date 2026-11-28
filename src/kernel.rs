@@ -569,9 +569,10 @@ impl Kernel {
         header: &str,
         sha256: Option<String>,
         targets: Option<ArchiveTargets>,
+        import_invalidations: Vec<native::c_interface::ImportInvalidation>,
     ) -> Outcome<usize> {
         let mut trial = self.draft()?.clone();
-        let Some(Node::NativeArchive { name, .. }) = trial.nodes.get(&id) else {
+        let Some(prior @ Node::NativeArchive { name, .. }) = trial.nodes.get(&id) else {
             return Err(failure(
                 "invalid_native_archive_reference",
                 id,
@@ -583,7 +584,14 @@ impl Kernel {
             sha256,
             targets,
         };
+        let changed_version = prior != &archive;
         trial.nodes.insert(id, archive);
+        native::c_interface::refresh_invalidations(
+            &mut trial,
+            id,
+            changed_version,
+            import_invalidations,
+        )?;
         validate(&trial)?;
         let checked = native::c_interface::confirm_archive_imports(
             self.directory(),

@@ -118,6 +118,8 @@ pub(crate) enum Request {
         sha256: Option<String>,
         #[serde(default, deserialize_with = "archive_targets")]
         targets: Option<ArchiveTargets>,
+        #[serde(default)]
+        import_invalidations: Vec<native::c_interface::ImportInvalidation>,
     },
     ExportCHeader {
         header: String,
@@ -313,8 +315,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             header,
             sha256,
             targets,
+            import_invalidations,
         } => {
-            let checked = kernel.update_native_archive(id, &header, sha256, targets)?;
+            let checked =
+                kernel.update_native_archive(id, &header, sha256, targets, import_invalidations)?;
             Reply::Refactoring(json!({"native_archive":id,"checked_import_symbols":checked}))
         }
         Request::ExportCHeader { header, exports } => {
