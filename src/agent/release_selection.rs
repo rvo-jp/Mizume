@@ -1,5 +1,7 @@
 //! Select and publish an already-verified artifact in one release request.
-use super::{Apply, MAX_EDITS, Publication, ResponseDetail, StagedRelease, stage_release};
+use super::{
+    Apply, MAX_EDITS, Publication, ResponseDetail, RetainedPreflight, StagedRelease, stage_release,
+};
 use crate::{
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
     kernel::{EditChecks, Kernel, Outcome, failure},
@@ -40,6 +42,7 @@ pub(super) fn select_release(
     args: Apply,
     publication: Publication<'_>,
     selection: ReleaseSelection,
+    retained: Option<(&mut Option<RetainedPreflight>, &str)>,
 ) -> Outcome<Value> {
     use crate::native::release_probe::valid_metric_name;
 
@@ -49,7 +52,7 @@ pub(super) fn select_release(
         Some(name) => valid_metric_name(name) && probe.records_metrics(),
         None => selection.direction.is_none() && probe.checks_observations(),
     });
-    if publication.dry_run
+    if publication.dry_run != retained.is_some()
         || publication.expected_preflight_sha256.is_some()
         || !approved
         || !(2..=MAX_RELEASE_CANDIDATES).contains(&selection.candidates.len())
@@ -57,7 +60,7 @@ pub(super) fn select_release(
         return Err(failure(
             "invalid_release_selection",
             None,
-            "select 2 to 8 candidates with a host-approved observation or metrics probe and no preflight arguments",
+            "select 2 to 8 candidates with a host-approved observation or metrics probe. Publish immediately or retain a dry run",
         ));
     }
     let direct = |edit: &Request| {
@@ -228,18 +231,36 @@ pub(super) fn select_release(
             "the selected artifact changed after verification",
         ));
     }
-    let (commit, probe) = kernel.finish_detached_release(draft, release)?;
     comparison["selected"] = json!(name);
     if let Some(score) = score {
         comparison["value"] = json!(score);
     }
-    let mut response = json!(commit);
+    let mut response = json!(release.receipt());
     match args.receipt {
         ResponseDetail::Full => response["verified_requirements"] = json!(verified_requirements),
         ResponseDetail::Summary => {
             response["verified_requirements_count"] = json!(verified_requirements.len())
         }
     }
+    if let Some((slot, arguments)) = retained {
+        let policy = publication
+            .policy_sha256
+            .expect("retention requires a policy");
+        let preflight = kernel
+            .fingerprint_release(&draft, &release, policy, publication.path, expected)?
+            .with_selection(arguments, &comparison);
+        response["release_selection"] = comparison;
+        return Ok(RetainedPreflight::record(
+            slot,
+            &publication,
+            draft,
+            release,
+            artifact,
+            preflight,
+            response,
+        ));
+    }
+    let (_, probe) = kernel.finish_detached_release(draft, release)?;
     response["release_selection"] = comparison;
     artifact.report(&publication, probe.as_ref(), Some(&expected), &mut response);
     Ok(response)

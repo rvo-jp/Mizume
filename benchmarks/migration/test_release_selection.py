@@ -12,6 +12,7 @@ from unittest.mock import patch
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.retained_preflight import confirmation, project
 from benchmarks.migration.test_release_probe import compile_probe
 from benchmarks.native.native_format import library_name
 from benchmarks.recovery.literal_repair_replay import call
@@ -72,7 +73,7 @@ int main(int argc, char **argv) {{
 """)
         self.policy.write_text(json.dumps(dict(format=1, artifact="dylib", native_probe=dict(probe, metrics=True))))
 
-    def deliver(self, factors, output="winner", *, metric="cost", direction=None, edits=(), **args):
+    def proposal(self, factors, output="winner", *, metric="cost", direction=None, edits=(), **args):
         candidates = [
             dict(name=f"candidate_{index}", edits=[dict(op="replace", id=self.factor,
                                                        node=dict(kind="i32", value=factor))])
@@ -83,9 +84,12 @@ int main(int argc, char **argv) {{
             selection["metric"] = metric
         if direction is not None:
             selection["direction"] = direction
+        return dict(revision=1, output=library_name(output), edits=list(edits), selection=selection, **args)
+
+    def deliver(self, factors, *args, **kwargs):
+        proposal = self.proposal(factors, *args, **kwargs)
         with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(self.policy)}):
-            return call(self.binary, self.graph, "deliver", dict(
-                revision=1, output=library_name(output), edits=list(edits), selection=selection, **args))
+            return call(self.binary, self.graph, "deliver", proposal)
 
     def test_unique_winner_reuses_the_artifact_and_does_not_probe_again(self):
         response, selected = self.deliver((3, 1, 4), receipt="summary")
@@ -105,6 +109,46 @@ int main(int argc, char **argv) {{
         image.value.restype = ctypes.c_int32
         self.assertEqual(image.value(5), 5)
         self.assertEqual(json.loads(self.graph.read_text())["nodes"][str(self.factor)]["value"], 1)
+
+    def test_retained_winner_binds_the_whole_comparison_and_skips_a_second_probe(self):
+        proposal = self.proposal((3, 1, 4), dry_run=True, retain_preflight=True, receipt="summary")
+        destination = self.root / proposal["output"]
+        with project(self.binary, self.graph, self.policy) as exchange:
+            exchange(proposal, code="preflight_retention_unavailable")
+            self.assertFalse(self.log.exists())
+            policy = json.loads(self.policy.read_text())
+            policy["native_probe"]["retain_preflight"] = True
+            self.policy.write_text(json.dumps(policy))
+            first, _ = exchange(proposal)
+            self.assertTrue(first["retained_preflight"])
+            self.assertEqual(first["candidate_revision"], 2)
+            self.assertEqual(first["revision"], 1)
+            self.assertEqual(first["release_selection"]["selected"], "candidate_1")
+
+            # The extra edit in the other candidate changes the input plan.
+            # The selected artifact, metrics and candidate names are the same.
+            proposal["selection"]["candidates"][0]["edits"].append(dict(
+                op="replace", id=self.gain, node=dict(kind="i32", value=0)))
+            second, _ = exchange(proposal)
+            self.assertEqual(second["release_selection"], first["release_selection"])
+            self.assertEqual(second["artifact"], first["artifact"])
+            self.assertNotEqual(second["preflight_sha256"], first["preflight_sha256"])
+            exchange(confirmation(first), code="preflight_not_retained")
+            self.assertEqual(self.graph.read_bytes(), self.original)
+            self.assertFalse(destination.exists())
+            Path(policy["native_probe"]["executable"]).unlink()
+            accepted, _ = exchange(confirmation(second))
+
+        self.assertEqual(self.log.read_text().splitlines(), ["15", "5", "20"] * 2)
+        self.assertEqual(accepted["revision"], 2)
+        self.assertEqual(accepted["verified_requirements_count"], 1)
+        self.assertEqual(accepted["release_selection"], second["release_selection"])
+        self.assertEqual(accepted["artifact"]["status"], "published")
+        self.assertEqual(accepted["artifact"]["sha256"], sha256(destination.read_bytes()).hexdigest())
+        published = ctypes.CDLL(str(destination))
+        published.value.argtypes = (ctypes.c_int32,)
+        published.value.restype = ctypes.c_int32
+        self.assertEqual(published.value(5), 5)
 
     def test_refusals_keep_the_saved_graph_and_do_not_publish(self):
         cases = (

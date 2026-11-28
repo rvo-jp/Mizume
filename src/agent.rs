@@ -491,6 +491,12 @@ pub fn call(
     use crate::native::equivalence::proof_receipt;
     let _proofs = proof_receipt::request_scope();
     let previous_hits = proof_receipt::hits();
+    let selection_request = (name == "deliver"
+        && args
+            .get("selection")
+            .is_some_and(|selection| !selection.is_null())
+        && args.get("retain_preflight").and_then(Value::as_bool) == Some(true))
+    .then(|| crate::review::release_policy::request_digest(&args));
     let mut result = match name {
         "overview" => with_args(args, |args: Overview| {
             let include_snapshot_sha256 = args.include_snapshot_sha256;
@@ -647,7 +653,7 @@ pub fn call(
                 },
                 export_library_evidence: args.export_library_evidence,
             };
-            if args.retain_preflight {
+            let keep = if args.retain_preflight {
                 let slot = retained.ok_or_else(preflight_requires_session)?;
                 let retain_native = release_policy
                     .as_ref()
@@ -660,16 +666,31 @@ pub fn call(
                     || (!publication.native_headers.is_empty() && !retain_native)
                     || !publication.history_independent.is_empty()
                     || publication.baseline_evidence.is_some()
-                    || args.selection.is_some()
                 {
                     return Err(retention_unavailable());
                 }
-                return apply_checked(edits, kernel, Some(publication), Some(slot), |_, _| Ok(()));
-            }
+                Some(slot)
+            } else {
+                None
+            };
             if let Some(selection) = args.selection {
-                return select_release(kernel, edits, publication, selection);
+                let retained_selection = keep
+                    .map(|slot| {
+                        selection_request
+                            .as_deref()
+                            .map(|hash| (slot, hash))
+                            .ok_or_else(|| {
+                                failure(
+                                    "invalid_arguments",
+                                    None,
+                                    "send the retained selection as named arguments",
+                                )
+                            })
+                    })
+                    .transpose()?;
+                return select_release(kernel, edits, publication, selection, retained_selection);
             }
-            apply(edits, kernel, Some(publication))
+            apply_checked(edits, kernel, Some(publication), keep, |_, _| Ok(()))
         }),
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| match args {
@@ -1647,15 +1668,6 @@ fn apply_checked(
             response["refactorings"] = json!(refactorings);
         }
         let (commit, staged) = if let Some(publication) = &publication {
-            if retained.is_some() {
-                let candidate = kernel.draft()?;
-                if (candidate.has_native_imports() && publication.native_headers.is_empty())
-                    || (native::equivalence::proof_receipt::approval().is_some()
-                        && proofs::has_checks(candidate))
-                {
-                    return Err(retention_unavailable());
-                }
-            }
             let StagedRelease {
                 release,
                 artifact,
@@ -1675,7 +1687,13 @@ fn apply_checked(
                         || artifact.binary.sha256(),
                         |probe| Ok(probe.artifact_sha256.clone()),
                     )?;
-                    kernel.fingerprint_release(&release, policy, publication.path, digest)
+                    kernel.fingerprint_release(
+                        kernel.draft()?,
+                        &release,
+                        policy,
+                        publication.path,
+                        digest,
+                    )
                 })
                 .transpose()?;
             if let Some(expected) = publication.expected_preflight_sha256
@@ -1693,33 +1711,18 @@ fn apply_checked(
             publication.require_current_policy()?;
             if let Some(slot) = retained {
                 let preflight = preflight.expect("retention requires an approved preflight");
-                let commit = release.receipt();
-                merge_commit_receipt(&mut response, commit);
-                response["revision"] = json!(args.revision);
-                response["candidate_revision"] = json!(commit.revision);
-                artifact.report(
-                    publication,
-                    release.probe.as_ref(),
-                    Some(&preflight.artifact_sha256),
-                    &mut response,
-                );
-                add_preflight_receipt(&mut response, &preflight);
+                merge_commit_receipt(&mut response, release.receipt());
                 summarize_edit_receipt(args.receipt, &mut response);
-                response["retained_preflight"] = json!(true);
                 let draft = kernel.detach_release_draft()?;
-                *slot = Some(RetainedPreflight {
+                return Ok(RetainedPreflight::record(
+                    slot,
+                    publication,
                     draft,
                     release,
                     artifact,
                     preflight,
-                    policy: publication
-                        .policy_sha256
-                        .expect("retention requires a policy")
-                        .to_owned(),
-                    output: publication.path.to_owned(),
-                    preview: response.clone(),
-                });
-                return Ok(response);
+                    response,
+                ));
             }
             let (commit, probe) = kernel.finish_release(release, publication.dry_run)?;
             (commit, Some((publication, artifact, probe, preflight)))
@@ -1912,6 +1915,15 @@ fn stage_release(
     publication: &Publication<'_>,
     advance: bool,
 ) -> Outcome<StagedRelease> {
+    if publication.retain_preflight {
+        let candidate = kernel.draft()?;
+        if (candidate.has_native_imports() && publication.native_headers.is_empty())
+            || (native::equivalence::proof_receipt::approval().is_some()
+                && proofs::has_checks(candidate))
+        {
+            return Err(retention_unavailable());
+        }
+    }
     let (prepared, checked) = kernel.prepare_release(
         checks.policy.as_ref(),
         checks.migration.as_ref(),

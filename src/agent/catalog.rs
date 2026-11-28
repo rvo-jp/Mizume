@@ -125,7 +125,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "fold_lookup_budget_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX},
                 "fold_parallel_lanes":{"type":"integer","minimum":1,"maximum":native::fold_parallel::MAX_LANES},
                 "expected_preflight_sha256":{"type":"string","pattern":sha256_pattern},
-                "retain_preflight":{"type":"boolean","description":"With dry_run, keep one supported native artifact and candidate in this MCP connection."},
+                "retain_preflight":{"type":"boolean","description":"With dry_run, keep one verified candidate and artifact in this MCP connection, including the winner of a host-approved selection."},
                 "publish_preflight_sha256":{"type":"string","pattern":sha256_pattern,"description":"Send this field alone to publish the retained preflight from this connection."},
                 "preflight_allocation_nonce":{"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
                 "selection":release_selection_schema,

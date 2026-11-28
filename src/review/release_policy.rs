@@ -57,6 +57,23 @@ impl Preflight {
             preflight_allocation_nonce,
         })
     }
+    pub(crate) fn with_selection(
+        mut self,
+        arguments: &str,
+        comparison: &serde_json::Value,
+    ) -> Self {
+        let mut digest = Sha256::new();
+        digest.update(b"mizume-selected-release-preflight-v1\n");
+        digest.update(&self.sha256);
+        digest.update(arguments);
+        digest.update(comparison.to_string());
+        self.sha256 = format!("{:x}", digest.finalize());
+        self
+    }
+}
+
+pub(crate) fn request_digest(args: &serde_json::Value) -> String {
+    format!("{:x}", Sha256::digest(args.to_string()))
 }
 
 #[derive(Deserialize)]

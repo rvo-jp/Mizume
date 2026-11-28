@@ -935,7 +935,7 @@ Kernel は保持したリビジョン、保存済み SPG、発行方針、出力
 
 承認した静的アーカイブを使う場合は、発行方針に `retain_native_preflight:true` と `native_headers` を設定する。候補の外部 C 宣言を承認済みヘッダーと照合し、候補と基準版をそれぞれの確定したアーカイブで検証する。承認後はこの成果物と事前検証時の観測を使うため、アーカイブの配布元が利用できなくなっても発行できる。ホストがこの設定を選ぶ場合は、検証から発行までに変わり得る実行環境の条件を発行工程で扱う。承認済み観測ファイル、`history_independent`、外部から読み込んだ承認済み証明記録を使う発行は通常の経路で検証する。 [静的アーカイブの発行試験](../benchmarks/native/test_native_archive.py)
 
-ホストが `native_probe.retain_preflight:true` を指定すると、事前検証の外部プローブの結果も保持する。承認ではプローブを再実行せず、検査時と同じバイナリを発行する。この設定は、検査時点の観測を承認する場合に使う。発行直前の環境や外部システムを確かめる試験では通常の再検証を使う。事前検証の応答には確認結果を返し、次版で承認に使う `native_probe.event_contract` は発行成功時に返す。候補の自動選択と事前検証の保持は一つの要求に指定できない。 [外部プローブの発行試験](../benchmarks/migration/test_release_probe_events.py)
+ホストが `native_probe.retain_preflight:true` を指定すると、事前検証の外部プローブの結果も保持する。承認ではプローブを再実行せず、検査時と同じバイナリを発行する。この設定は、検査時点の観測を承認する場合に使う。発行直前の環境や外部システムを確かめる試験では通常の再検証を使う。事前検証の応答には確認結果を返し、次版で承認に使う `native_probe.event_contract` は発行成功時に返す。[外部プローブの発行試験](../benchmarks/migration/test_release_probe_events.py)
 
 macOS arm64 で、独立関数1万件のうち200件を編集し、前後各5回を計測した。承認の要求本文は12,382→95バイト、承認後の応答までの中央値は267.0→21.7 msだった。発行した実行ファイル、保存済み SPG と発行応答は一致した。保存版を同じリビジョンの別内容に置き換えた場合、方針と一時成果物を変えた場合、既存の出力先がある場合はそれぞれ拒否した。コンパイラを使えない状態では再ビルド経路が失敗し、保持した候補は検証済みバイナリで発行できた。 [測定](measurements/retained-preflight/results.json)・[再現コード](../benchmarks/migration/retained_preflight.py)
 
@@ -976,7 +976,9 @@ Paeth の計測は、基準版 `937573c` と変更版をビルドし、libpng �
 
 各候補に通常の発行条件を適用する。検査用実行ファイルが正常終了し、必要な観測がそろい、Kernel が契約違反を確認した場合は、その候補を比較から除く。数値で比較するときは、検査用実行ファイルが失敗の終了コードと指定した計測値を返した候補も比較から除く。観測の欠落や形式不良、選んだ計測値の欠落、構造や型の検証エラー、異常終了、期限切れでは確定せずに選択を中止する。結果列や区間の契約に不一致がある候補の `diagnostics` には、不一致の位置と観測を返す。
 
-合格候補がなければ `release_selection_rejected` となる。承認済みの観測で複数が合格した場合と、数値による比較で首位が同点の場合は `release_selection_tied` となる。応答の `release_selection` には各候補の判定、選択した名前、計測値で選んだ場合の項目と値が入る。承認ファイルと確定版、候補のハッシュを発行直前に照合し、検証した候補のバイナリを使う。`dry_run` と `expected_preflight_sha256` はこの操作と併用できない。 [選択と発行の試験](../benchmarks/migration/test_release_selection.py)・[cJSON の三版の比較](studies/CJSON_SORT_POLICY.md#承認から発行版を一回の要求で選ぶ)
+合格候補がなければ `release_selection_rejected` となる。承認済みの観測で複数が合格した場合と、数値による比較で首位が同点の場合は `release_selection_tied` となる。応答の `release_selection` には各候補の判定、選択した名前、計測値で選んだ場合の項目と値が入る。承認ファイルと確定版、候補のハッシュを発行直前に照合し、検証した候補のバイナリを使う。`expected_preflight_sha256` は候補選択には使えない。 [選択と発行の試験](../benchmarks/migration/test_release_selection.py)・[cJSON の三版の比較](studies/CJSON_SORT_POLICY.md#承認から発行版を一回の要求で選ぶ)
+
+ホストがプローブで `retain_preflight:true` を許可した場合は、`selection` と `dry_run:true`、`retain_preflight:true` を一緒に送ると、比較した結果と選択された候補を同じ接続で保持する。ハッシュは確定前の候補と成果物に加え、選択に渡した引数と比較結果にも結び付く。発行担当は `release_selection` を確認し、`publish_preflight_sha256` だけを送って発行する。検査と比較は繰り返さない。
 
 ### 承認した戻り値の互換性を発行条件にする
 

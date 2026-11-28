@@ -1410,6 +1410,7 @@ impl Kernel {
 
     pub(crate) fn fingerprint_release(
         &self,
+        draft: &Graph,
         release: &VerifiedRelease,
         approval_sha256: &str,
         output: &Path,
@@ -1425,7 +1426,7 @@ impl Kernel {
         if !self.store.is_current(&self.committed) {
             return Err(changed());
         }
-        let candidate = self.prepared_graph(&release.commit, self.draft()?);
+        let candidate = self.prepared_graph(&release.commit, draft);
         Preflight::new(
             &self.committed,
             &candidate,
