@@ -14,12 +14,12 @@ from unittest.mock import patch
 from benchmarks.native.native_format import library_name
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.review.grouped_module_proofs import candidate
-from benchmarks.support import GraphEdits, ROOT, call
+from benchmarks.support import GraphEdits, call, regression_binary
 
 
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class RetainedEquivalenceTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_reuses_only_approved_identical_solver_obligations_in_a_new_process(self):
         with TemporaryDirectory() as directory:

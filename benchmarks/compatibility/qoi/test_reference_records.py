@@ -5,12 +5,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call
+from benchmarks.support import GraphEdits, call, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 
 
 class ReferenceRecordTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_observation_preserves_old_output_and_checks_candidate_independently(self):
         with TemporaryDirectory() as directory:

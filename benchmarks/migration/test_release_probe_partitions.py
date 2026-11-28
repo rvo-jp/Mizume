@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
-from benchmarks.support import ROOT, call, compile_probe, git, initialized_executable
+from benchmarks.support import call, compile_probe, git, initialized_executable, regression_binary
 
 
 def span(start, ticks, micros):
@@ -31,7 +31,7 @@ def raw_report(*rows):
 
 
 class NativeReleasePartitionTests(TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_publishes_different_valid_partitions_using_the_approved_units(self):
         with TemporaryDirectory() as tmp:

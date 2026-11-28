@@ -6,7 +6,7 @@ from shutil import which
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, exchange
+from benchmarks.support import GraphEdits, exchange, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.compatibility.qoi.qoi_module_proofs import checkpoint
 from benchmarks.compatibility.qoi.qoi_record_proof import checked
@@ -18,7 +18,7 @@ def replacement(identifier, kind, **fields):
 
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class ProofReuseTests(unittest.TestCase):
-    binary = ROOT/"target/release/mizume"
+    binary = regression_binary()
 
     def test_reuses_independent_proofs_and_rechecks_transitive_edits_and_approved_rule(self):
         with TemporaryDirectory() as directory:

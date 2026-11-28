@@ -3,12 +3,12 @@ import unittest
 from pathlib import Path
 
 from benchmarks.migration.api_migration import ARTIFACTS, grade, write_project
-from benchmarks.support import ROOT, inspect_solution, submit
+from benchmarks.support import inspect_solution, regression_binary, submit
 
 
 class MigrationOracleTests(unittest.TestCase):
     def test_bypassing_fee_passes_results_and_fails_substitution(self):
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         for arm in ARTIFACTS:
             with self.subTest(arm=arm), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -36,7 +36,7 @@ class MigrationOracleTests(unittest.TestCase):
                 self.assertEqual(source.read_bytes(), before)
 
     def test_hidden_route_is_rejected_at_the_client_boundary(self):
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         for arm in ARTIFACTS:
             with self.subTest(arm=arm), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)

@@ -12,13 +12,13 @@ import unittest
 
 from benchmarks.compatibility.lz4.lz4_public_abi import request
 from benchmarks.compatibility.lz4.lz4_ring_selection import MAXIMUM, OFFSET, SYMBOL, prepare, scalar
-from benchmarks.support import ROOT
+from benchmarks.support import regression_binary
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 
 
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class NativeOracleSelectionTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_approved_oracle_observations_are_retained_only_with_the_candidate(self):
         with TemporaryDirectory() as directory:

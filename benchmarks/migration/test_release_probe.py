@@ -9,7 +9,7 @@ import unittest
 from time import sleep
 from unittest.mock import patch
 
-from benchmarks.support import GraphEdits, ROOT, call, compile_probe, git, initialized_executable
+from benchmarks.support import GraphEdits, call, compile_probe, git, initialized_executable, regression_binary
 from benchmarks.native.native_format import library_name
 
 
@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
 
 
 class NativeReleaseProbeTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_a_new_executable_can_have_a_native_probe_as_its_release_policy(self):
         with TemporaryDirectory() as directory:

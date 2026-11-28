@@ -5,11 +5,11 @@ import subprocess
 import tempfile
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, exchange
+from benchmarks.support import GraphEdits, exchange, regression_binary
 
 
 class DraftRecoveryTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

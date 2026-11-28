@@ -187,7 +187,7 @@ fn main() {{
     std::process::exit(if billing::migration_audit(n, d) == 1 {{ {MATCH_EXIT} }} else {{ 1 }});
 }}
 """)
-        command = ["cargo", "build", "--offline", "--release", "--bin", "migration-check"]
+        command = ["cargo", "build", "--offline", "--target-dir", "target", "--release", "--bin", "migration-check"]
         executable = root / "target/release/migration-check"
     else:
         declarations = "\n".join(f"std::int32_t {name}(std::int32_t);" for name in public)

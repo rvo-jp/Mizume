@@ -5,11 +5,11 @@ import tempfile
 import unittest
 
 from benchmarks.migration.api_migration import ARTIFACTS
-from benchmarks.support import GraphEdits, ROOT, call, run
+from benchmarks.support import GraphEdits, call, regression_binary, run
 
 
 class CallArgumentTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

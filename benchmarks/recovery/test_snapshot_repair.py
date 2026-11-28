@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, run
+from benchmarks.support import GraphEdits, call, regression_binary, run
 
 
 class SnapshotRepairTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class SnapshotRepairTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.graph = Path(temp.name) / "current.spg.json"
         self.reference = self.graph.with_name("passing.spg.json")
-        self.binary = ROOT / "target/release/mizume"
+        self.binary = regression_binary()
         self.e = GraphEdits()
 
     def save(self, functions, target, expected, substitute=None, inputs=()):

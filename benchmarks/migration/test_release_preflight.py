@@ -13,13 +13,13 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.support import GraphEdits, ROOT, call, git, initialized_executable, rpc_requests
+from benchmarks.support import GraphEdits, call, git, initialized_executable, regression_binary, rpc_requests
 from benchmarks.migration.release_analysis import seed
 from benchmarks.migration.retained_preflight import approved, confirmation, pinned_proposal, project
 
 
 class ReleasePreflightTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_preflight_checks_alternatives_before_the_intended_change_is_committed(self):
         with TemporaryDirectory() as directory:

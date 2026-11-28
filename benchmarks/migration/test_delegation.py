@@ -6,11 +6,11 @@ import tempfile
 import unittest
 
 from benchmarks.migration.api_migration import ARTIFACTS
-from benchmarks.support import BuildError, GraphEdits, ROOT, inspect_solution, run, submit
+from benchmarks.support import BuildError, GraphEdits, inspect_solution, regression_binary, run, submit
 
 
 class DelegationTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_forwarding_and_explicit_contract_revision(self):
         with tempfile.TemporaryDirectory() as temp:

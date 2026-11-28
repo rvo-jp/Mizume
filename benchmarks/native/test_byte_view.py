@@ -5,12 +5,12 @@ import tempfile
 import unittest
 
 from benchmarks.migration.api_migration import ARTIFACTS
-from benchmarks.support import GraphEdits, ROOT, call, run, submit
+from benchmarks.support import GraphEdits, call, regression_binary, run, submit
 from benchmarks.native.native_format import DYNAMIC_RPATH, MMAP_OPTIONS, library_name
 
 
 class ByteViewTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_size_shift_right_is_unsigned_and_masks_the_full_width(self):
         with tempfile.TemporaryDirectory() as directory:

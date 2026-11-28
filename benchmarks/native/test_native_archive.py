@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.support import GraphEdits, ROOT, git, run
+from benchmarks.support import GraphEdits, git, regression_binary, run
 from benchmarks.migration.retained_preflight import confirmation, project as release_session
 from benchmarks.native.native_format import (
     DYNAMIC_RPATH, LINUX, MMAP_OPTIONS, exported_symbols, installed_names, library_name, loader_name,
@@ -19,7 +19,7 @@ from benchmarks.support import call, exchange
 
 
 class NativeArchiveTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_retains_an_artifact_with_host_approved_static_archives(self):
         with TemporaryDirectory() as directory:

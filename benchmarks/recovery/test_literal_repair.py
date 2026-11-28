@@ -5,11 +5,11 @@ import tempfile
 import unittest
 
 from benchmarks.migration.api_migration import ARTIFACTS
-from benchmarks.support import GraphEdits, ROOT, run, submit
+from benchmarks.support import GraphEdits, regression_binary, run, submit
 
 
 class LiteralRepairTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

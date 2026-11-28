@@ -8,13 +8,13 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.support import GraphEdits, ROOT, call
+from benchmarks.support import GraphEdits, call, regression_binary
 from benchmarks.compatibility.qoi.qoi_record_proof import checked
 
 
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class CallDecisionTests(unittest.TestCase):
-    binary = ROOT/"target/release/mizume"
+    binary = regression_binary()
 
     def test_finds_the_single_distinguishing_input_and_applies_the_answer_atomically(self):
         with TemporaryDirectory() as directory:

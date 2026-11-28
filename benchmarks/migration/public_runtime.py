@@ -97,7 +97,7 @@ def text_client(root, arm, callers):
             '[package]\nname="runtime-client"\nversion="0.1.0"\nedition="2024"\n'
             '[dependencies]\nbilling={path="../project"}\n[[bin]]\nname="runtime-client"\npath="main.rs"\n'
             '[profile.release]\nopt-level=2\nlto="fat"\ncodegen-units=1\n')
-        command = ["cargo", "build", "--offline", "--release"]
+        command = ["cargo", "build", "--offline", "--target-dir", "target", "--release"]
         exe = directory / "target/release/runtime-client"
     else:
         source = directory / "main.cpp"

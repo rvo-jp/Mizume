@@ -9,7 +9,7 @@ import unittest
 from benchmarks.files import file_cli
 from benchmarks.files import file_report
 from benchmarks.files import rle_decode
-from benchmarks.support import ROOT, submit
+from benchmarks.support import ROOT, regression_binary, submit
 
 
 class OutputWriteTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class OutputWriteTests(unittest.TestCase):
             graph = root / "solution.spg.json"
             executable = root / "program"
             ops = map(json.loads, (ROOT / "examples/rle.jsonl").read_text().splitlines())
-            submit(ROOT / "target/release/mizume", graph, [
+            submit(regression_binary(), graph, [
                 *(op for op in ops if op["op"] not in {"verify", "compile"}),
                 {"op": "compile", "output": str(executable)},
             ])

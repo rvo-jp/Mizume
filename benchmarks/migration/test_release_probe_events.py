@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from benchmarks.support import ROOT, call, compile_probe, git, initialized_executable
+from benchmarks.support import call, compile_probe, git, initialized_executable, regression_binary
 from benchmarks.migration.retained_preflight import confirmation, project
 
 
@@ -35,7 +35,7 @@ OBSERVED = {
 
 
 class ReleaseProbeEventsTests(TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_views_and_metrics_can_share_a_probe(self):
         with TemporaryDirectory() as temporary:

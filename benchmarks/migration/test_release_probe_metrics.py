@@ -8,11 +8,11 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.support import ROOT, call, compile_probe, initialized_executable
+from benchmarks.support import call, compile_probe, initialized_executable, regression_binary
 
 
 class ReleaseProbeMetricsTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_reports_limits_and_rejects_an_invalid_success_record(self):
         with TemporaryDirectory() as directory:

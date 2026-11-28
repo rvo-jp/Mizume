@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from benchmarks.migration.api_migration import ARTIFACTS
-from benchmarks.support import GraphEdits, ROOT, git, inspect_solution, run, submit
+from benchmarks.support import GraphEdits, git, inspect_solution, regression_binary, run, submit
 from benchmarks.migration.public_migration import make_public
 from benchmarks.native.native_format import (
     DYNAMIC_RPATH, LINUX, SHARED_COMPILER_OPTIONS, exported_symbols, library_dependencies, library_name, loader_name,
@@ -17,7 +17,7 @@ from benchmarks.native.native_format import (
 
 
 class NativeLibraryTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def call(self, graph, tool, **args):
         code, output, error, _ = run(
@@ -883,7 +883,7 @@ class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp)
-            binary = ROOT / "target/release/mizume"
+            binary = regression_binary()
             graph = project / ARTIFACTS["mizume"]
             edits = GraphEdits()
             values = [-2147483648, -1, 0, 0x13579bdf]

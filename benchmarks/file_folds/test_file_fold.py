@@ -34,11 +34,11 @@ from benchmarks.file_folds.derive_variable_join import (
 )
 from benchmarks.file_folds.file_fold_bundle import seed as seed_bundle
 from benchmarks.file_folds.file_fold_schedule import POLYNOMIAL, file_checksum
-from benchmarks.support import GraphEdits, ROOT, call, git
+from benchmarks.support import GraphEdits, call, git, regression_binary
 
 
 class FileFoldTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         temporary = TemporaryDirectory()

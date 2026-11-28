@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.support import GraphEdits, ROOT, call
+from benchmarks.support import GraphEdits, call, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.compatibility.qoi.qoi_module_proofs import checkpoint
 from benchmarks.compatibility.qoi.qoi_record_proof import checked
@@ -16,7 +16,7 @@ from benchmarks.compatibility.qoi.qoi_record_proof import checked
 
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
 class PostconditionSynthesisTests(unittest.TestCase):
-    binary = ROOT/"target/release/mizume"
+    binary = regression_binary()
 
     def test_integer_holes_ask_for_one_native_confirmed_result_when_ambiguous(self):
         with TemporaryDirectory() as directory:

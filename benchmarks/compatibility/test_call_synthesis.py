@@ -8,11 +8,11 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.compatibility.crc32c.crc32c_table_proof import blank_traversal
-from benchmarks.support import GraphEdits, ROOT, call, exchange, git
+from benchmarks.support import GraphEdits, call, exchange, git, regression_binary
 
 
 class CallSynthesisTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

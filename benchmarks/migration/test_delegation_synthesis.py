@@ -5,11 +5,11 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, submit
+from benchmarks.support import GraphEdits, call, regression_binary, submit
 
 
 class DelegationSynthesisTests(unittest.TestCase):
-    binary = ROOT/"target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

@@ -8,12 +8,12 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.compatibility.crc32c.crc32c_table_proof import low_byte
-from benchmarks.support import GraphEdits, ROOT, call
+from benchmarks.support import GraphEdits, call, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 
 
 class ScalarEquivalenceTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def commit(self, graph, e):
         e.commit(self.binary, graph)

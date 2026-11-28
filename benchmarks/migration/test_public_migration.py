@@ -5,12 +5,13 @@ import unittest
 from pathlib import Path
 
 from benchmarks.migration.migration_replay import check_receipts
-from benchmarks.migration.public_migration import (ARTIFACTS, ROOT, GraphEdits, InjectionUnavailable, all_pass, check, function,
+from benchmarks.migration.public_migration import (ARTIFACTS, GraphEdits, InjectionUnavailable, all_pass, check, function,
                               inject_in_copy, inspect_solution, make_public, replace, run, verify_fault)
+from benchmarks.support import regression_binary
 
 
 class PublicContractTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_one_kernel_edit_preserves_the_public_contract_at_scale(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -153,7 +154,7 @@ class PublicContractTests(unittest.TestCase):
                         result = "std::int32_t" if fault == "visibility" else "std::int64_t"
                         legacy.write_text(f'#include "rates.hpp"\nnamespace rates {{ {result} fee(std::int32_t n) {{ {body} }} }}')
                     if arm != "mizume":
-                        compile_provider = (["cargo", "build", "--offline", "--lib"] if arm == "rust" else
+                        compile_provider = (["cargo", "build", "--offline", "--target-dir", "target", "--lib"] if arm == "rust" else
                                             ["clang++", "-std=c++20", "-fsyntax-only", "legacy.cpp", "adjustable.cpp", "solution.cpp"])
                         code, _, stderr, _ = run(compile_provider, root, 30)
                         self.assertEqual(code, 0, stderr)

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import zipfile
 
-from benchmarks.support import ROOT
+from benchmarks.support import ROOT, regression_binary
 from benchmarks.migration.api_migration import write_project
 from benchmarks.migration.migration_replay import archive, check_receipts, restore, source_directory
 from benchmarks.migration.migration_trials import sources
@@ -59,7 +59,7 @@ class SourceArchiveTests(unittest.TestCase):
                 sources(project, "rust")
 
     def test_regrades_archived_submissions_of_all_three_arms(self):
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             report = root / "report.jsonl"
@@ -74,7 +74,7 @@ class SourceArchiveTests(unittest.TestCase):
                               "output_sha256": archive(directory, sources(project, arm))})
             report.write_text("".join(json.dumps(line) + "\n" for line in lines))
             output = subprocess.check_output(
-                [sys.executable, "-m", "benchmarks.migration.migration_replay", report], cwd=ROOT, text=True)
+                [sys.executable, "-m", "benchmarks.migration.migration_replay", "--binary", binary, report], cwd=ROOT, text=True)
             rows = list(map(json.loads, output.splitlines()))
             self.assertEqual([row["status"] for row in rows[1:]], ["passed"] * 3)
             for row in rows[1:]:
@@ -86,7 +86,7 @@ class SourceArchiveTests(unittest.TestCase):
         from benchmarks.migration.migration_trials import trial
         from benchmarks.migration.public_migration import make_public
 
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             report = root / "public.jsonl"
@@ -115,7 +115,7 @@ class SourceArchiveTests(unittest.TestCase):
             self.assertEqual(repaired["fault_checks"]["legacy"], [False] * 5)
             config = {"scenario":"public", "callers":2, "unrelated":0}
             report.write_text("\n".join(map(json.dumps, [{"config":config}, *rows])) + "\n")
-            cmd = [sys.executable, "-m", "benchmarks.migration.migration_replay", report]
+            cmd = [sys.executable, "-m", "benchmarks.migration.migration_replay", "--binary", binary, report]
             verified = list(map(json.loads, subprocess.check_output(cmd, cwd=ROOT, text=True).splitlines()))
             self.assertEqual([r.get("status") for r in verified[1:]], ["passed", "passed"])
             self.assertEqual(verified[-1]["fault_checks"], repaired["fault_checks"])
@@ -134,7 +134,7 @@ class SourceArchiveTests(unittest.TestCase):
         from benchmarks.migration.public_migration import make_public
         from benchmarks.recovery.recovery_examples import replay_example_start, starting_examples
 
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         cases = starting_examples(2, 200)
         wanted = [item[-1] for item in cases]
 

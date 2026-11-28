@@ -4,12 +4,12 @@ import tempfile
 import unittest
 
 from benchmarks.migration.api_migration import ARTIFACTS
-from benchmarks.support import GraphEdits, ROOT, inspect_solution, rpc_requests, run, submit
+from benchmarks.support import GraphEdits, inspect_solution, regression_binary, rpc_requests, run, submit
 from benchmarks.migration.public_migration import make_public
 
 
 class FunctionExampleTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()

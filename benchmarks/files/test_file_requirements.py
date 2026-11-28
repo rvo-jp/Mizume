@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from benchmarks.files import file_cli
-from benchmarks.support import ROOT, submit
+from benchmarks.support import ROOT, regression_binary, submit
 
 
 class FileRequirementTests(unittest.TestCase):
@@ -62,7 +62,7 @@ class FileRequirementTests(unittest.TestCase):
         self.assertNotIn("private contents", json.dumps(result))
 
     def test_byte_array_oracle_matches_persisted_utf8(self):
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         handoff = ROOT / "benchmarks/fixtures/hex-handoff-504aeb6d.spg.json"
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

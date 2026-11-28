@@ -5,11 +5,11 @@ from subprocess import run
 import tempfile
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, exchange
+from benchmarks.support import GraphEdits, call, exchange, regression_binary
 
 
 class FileReadLimitTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

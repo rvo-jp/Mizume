@@ -25,11 +25,14 @@
 リポジトリのルートから、たとえば `python3 -m benchmarks.migration.migration_report --help` で実行方法を確認できます。個別の研究ではリンク先の手順に従ってください。比較を開始せずに回帰テストを実行するには、[必要なツール](../README.md#再現) と Python 3 を用意します。
 
 ```sh
-cargo build --release --locked
-python3 -m unittest discover -s benchmarks -t . -p 'test_*.py'
+python3 -m benchmarks.regression
+python3 -m benchmarks.regression --list -k release_preflight
+python3 -m benchmarks.regression -k release_preflight
 ```
 
-全入力の同値性を扱うテストには Z3 を使います。実行ファイルを `PATH` に置くか、`MIZUME_Z3` に絶対パスを指定します。
+回帰試験の起動時に、現在のソースを `cargo build --release --locked` でビルドし、Cargo が報告した実行ファイルを全試験に渡します。`CARGO_TARGET_DIR` も利用できます。`--list` はビルドせずに対象の試験名を表示します。個別の実測やエージェント比較は上の回帰試験に含みません。
+
+全入力の同値性を扱う試験には Z3 が必要です。実行ファイルを `PATH` に置くか、`MIZUME_Z3` に絶対パスを指定します。Z3 が使えない環境で実行できる試験だけを確認するときは、`--allow-missing-z3` を使います。試験の結果には省略も表示されます。別の処理系を意図して使う場合は、`MIZUME_TEST_BINARY` にその実行ファイルを指定し、`python3 -m unittest` で対象モジュールを直接実行できます。
 
 ## 作業ディレクトリ
 

@@ -11,12 +11,12 @@ from unittest.mock import patch
 
 from benchmarks.compatibility.zlib.zlib_count_workflow import checkpoint
 from benchmarks.migration.retained_preflight import confirmation, project
-from benchmarks.support import GraphEdits, ROOT, call, compile_probe, git
+from benchmarks.support import GraphEdits, call, compile_probe, git, regression_binary
 from benchmarks.native.native_format import library_name
 
 
 class ReleaseSelectionTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         temporary = TemporaryDirectory()

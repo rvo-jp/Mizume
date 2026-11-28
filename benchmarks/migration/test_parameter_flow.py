@@ -6,13 +6,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, git, run
+from benchmarks.support import GraphEdits, git, regression_binary, run
 from benchmarks.migration.parameter_flow import DEFAULT, calibrated, grade, graph, step
 from benchmarks.native.native_format import library_name
 
 
 class ParameterFlowTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_selected_roots_and_legacy_callers_keep_their_context_through_recursion(self):
         with TemporaryDirectory() as work:

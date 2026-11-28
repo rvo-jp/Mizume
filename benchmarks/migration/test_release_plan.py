@@ -8,11 +8,11 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.support import GraphEdits, ROOT, call, git, run
+from benchmarks.support import GraphEdits, call, git, regression_binary, run
 
 
 class ReleasePlanTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         temp = TemporaryDirectory()

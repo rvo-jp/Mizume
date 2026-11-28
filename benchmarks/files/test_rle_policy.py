@@ -6,14 +6,14 @@ import tempfile
 import unittest
 
 from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, MISMATCH_EXIT
-from benchmarks.support import ROOT, run, submit
+from benchmarks.support import ROOT, regression_binary, run, submit
 from benchmarks.files import file_cli
 from benchmarks.files import rle_decode
 from benchmarks.files.tsv_compare import build, policy_return, repair_policy_probe, write_policy
 
 
 class RepairPolicyTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_text_policy_compares_all_32_bits(self):
         for arm in ("rust", "cpp"):

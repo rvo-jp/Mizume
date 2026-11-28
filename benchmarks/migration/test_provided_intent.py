@@ -9,7 +9,7 @@ from benchmarks.files import file_report
 from benchmarks.files import histogram
 from benchmarks.files import rle_decode
 from benchmarks.agents.compare import ARTIFACTS
-from benchmarks.support import BuildError, ROOT, submit
+from benchmarks.support import BuildError, regression_binary, submit
 from benchmarks.files.tsv_compare import artifact_paths, artifact_sha256, build, provide_initial_intent, write_policy
 
 
@@ -25,7 +25,7 @@ class ProvidedIntentTests(unittest.TestCase):
                 file_report.check_provided_starter(histogram.TASK, "mizume", {**row, **changed}, hashes)
 
     def test_three_arms_receive_the_same_cases_without_a_working_implementation(self):
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         for contract in (histogram, rle_decode):
             expected = list(map(file_cli.manifest_case, contract.required_checks("initial")))
             for arm in ARTIFACTS:

@@ -5,12 +5,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, exchange
+from benchmarks.support import GraphEdits, call, exchange, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 
 
 class CallScopeTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_repair_uses_committed_forwarding_and_keeps_approved_exceptions(self):
         with TemporaryDirectory() as directory:

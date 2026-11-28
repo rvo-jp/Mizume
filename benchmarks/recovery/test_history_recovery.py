@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, exchange
+from benchmarks.support import GraphEdits, call, exchange, regression_binary
 
 
 class HistoryRecoveryTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class HistoryRecoveryTests(unittest.TestCase):
         directory.mkdir()
         self.graph = directory / "current.spg.json"
         self.relative = self.graph.relative_to(self.repo).as_posix()
-        self.binary = ROOT / "target/release/mizume"
+        self.binary = regression_binary()
         self.git("init", "--quiet")
 
     def git(self, *args):

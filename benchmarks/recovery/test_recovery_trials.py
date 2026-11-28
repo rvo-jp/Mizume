@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import ARTIFACTS
-from benchmarks.support import ROOT
+from benchmarks.support import regression_binary
 from benchmarks.agents.compare import record_mizume_result
 from benchmarks.migration.migration_replay import digest, restore, sources
 from benchmarks.recovery.recovery_examples import ORIGIN, SOURCE_DIR, handoffs, install
@@ -17,7 +17,7 @@ from benchmarks.recovery.recovery_trials import (AUDIT_SHA256, CASES, COMPARISON
 
 class RecoveryTrialTests(unittest.TestCase):
     def test_native_grader_and_measurement_for_both_conditions(self):
-        binary = ROOT / "target/release/mizume"
+        binary = regression_binary()
         audit_binary, inputs = audited_inputs()
         origin = handoffs(ORIGIN)
         args = SimpleNamespace(binary=binary, rust_analyzer="rust-analyzer", clangd="clangd")

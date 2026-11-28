@@ -5,7 +5,7 @@ import shutil
 import tempfile
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, run
+from benchmarks.support import GraphEdits, call, regression_binary, run
 
 
 class MergeLiteralTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class MergeLiteralTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.binary = ROOT / "target/release/mizume"
+        self.binary = regression_binary()
         self.base, self.local, self.remote = [self.root / (n + ".spg.json") for n in ("base", "local", "remote")]
         graph = GraphEdits()
         self.flag = graph.node("bool", value=False)

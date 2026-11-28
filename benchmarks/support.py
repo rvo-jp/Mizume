@@ -12,6 +12,13 @@ from benchmarks.native.native_format import LINUX
 
 ROOT = Path(__file__).resolve().parents[1]
 
+TEST_BINARY_ENV = "MIZUME_TEST_BINARY"
+
+
+def regression_binary():
+    default = ROOT / "target/release/mizume"
+    return Path(os.environ.get(TEST_BINARY_ENV, default)).resolve()
+
 
 def run(command, cwd, timeout, input_text=None):
     started = time.perf_counter()

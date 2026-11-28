@@ -7,12 +7,12 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT
+from benchmarks.support import regression_binary
 from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 
 
 class HeaderLinkTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_link_probes_an_existing_library_without_executing_it(self):
         with TemporaryDirectory() as directory:

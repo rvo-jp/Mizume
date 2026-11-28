@@ -9,13 +9,13 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.support import GraphEdits, ROOT, call, exchange
+from benchmarks.support import GraphEdits, call, exchange, regression_binary
 from benchmarks.native.native_format import library_name
 from benchmarks.recovery.history_recovery_trials import git
 
 
 class ReviewEvidenceTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def test_attested_baseline_reuses_only_eligible_approved_rows(self):
         with TemporaryDirectory() as directory:

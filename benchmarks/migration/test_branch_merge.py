@@ -8,12 +8,12 @@ import subprocess
 import tempfile
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call
+from benchmarks.support import GraphEdits, call, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 
 
 class BranchMergeTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

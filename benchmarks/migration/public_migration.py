@@ -265,7 +265,7 @@ def text_client(arm, root, selected, variant):
                 "let [n,d,old_want,new_want,route_want]=std::array::from_fn(|_|args.next().unwrap());"
                 "let mut ok:bool; let mut status=16;\n")
         client.write_text(main + "\n".join(lines) + "\nstd::process::exit(status);}\n")
-        command = ["cargo", "build", "--offline", "--release", "--bin", "public-client"]
+        command = ["cargo", "build", "--offline", "--target-dir", "target", "--release", "--bin", "public-client"]
         output = client_dir / "target/release/public-client"
     else:
         client = client_dir / "public-client.cpp"

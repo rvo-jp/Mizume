@@ -4,11 +4,11 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call
+from benchmarks.support import GraphEdits, call, regression_binary
 
 
 class FileEffectTests(unittest.TestCase):
-    binary = ROOT / "target/release/mizume"
+    binary = regression_binary()
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()
