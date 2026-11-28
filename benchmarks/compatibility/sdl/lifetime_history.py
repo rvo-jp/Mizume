@@ -94,9 +94,13 @@ def observe_imgui(repo):
                    cwd=repo).decode().splitlines()
         scope = {}
         for label, sign in (("added", "+"), ("removed", "-")):
-            lines = [line[1:] for line in diff if line.startswith(sign) and not line.startswith(sign * 3)]
-            scope[label] = {name: sum(name + "(" in line for line in lines)
-                            for name in (*FOCUS, "SDL_strdup", "SDL_free")}
+            lines = [line[1:] for line in diff
+                     if line.startswith(sign) and not line.startswith(sign * 3)
+                     and not line[1:].lstrip().startswith("//")]
+            scope[label] = {
+                name: sum(bool(re.search(rf"\b{name}\s*\(", line)) for line in lines)
+                for name in (*FOCUS, "SDL_strdup", "SDL_free")
+            }
         result[stage] = scope
     return result
 

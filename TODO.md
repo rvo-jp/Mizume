@@ -33,6 +33,7 @@
 - [ ] TurboJPEG の上流・利用側の履歴から、実装候補や検査自体の更新が必要な製品要求を特定する。既存候補の一括選択は三方式で自動化できたため、契約や構造情報で候補の作成・維持を省ける場合に反復比較する。ホストが固定した発行計画から、検査を別途実装せずに候補を選択できる。通常の CI で保存済みの条件を再利用する場合も含め、候補の用意、承認、検証と発行を通した費用を比べる。C アダプターと自動発行の準備費用を含める。 [TurboJPEG の実測](docs/studies/TURBOJPEG_MODE_STATE.md)
 
 - [ ] 外部の状態付き API で、単発の保持例から再利用時の操作順と作用の検査を生成できる範囲を調べる。
+  - SDL3 の開発中の変更で、同じ型の戻り値の有効期間が変わった。提供元の有効期間の規則と、利用側で値を保つ必要がある範囲から、取得・コピー・解放を導けるかを調べる。同じ注釈を使う Rust・C++ のラッパーと比較する。 [SDL と Dear ImGui の実測](docs/studies/SDL_RESULT_LIFETIMES.md)
   - 既存のテストとコードから操作順、観測対象、保持条件を得る費用を測る。単発試験で見えない故障を比較対象に含める。 libarchive では Clang も共有状態と関数表から後続操作を選べた。形式が未対応の場合と読み取り元が失敗した場合の扱いを分け、既存の観測から保持条件を適用する費用を測る。 [TurboJPEG の状態と試験順](docs/studies/TURBOJPEG_MODE_STATE.md)・[SQLite の保存行](docs/studies/C_HEADER_BINDINGS.md#同じデータ欠落を-microsoftdatasqlite-の配布版で追う)・[libarchive のシーク不具合](docs/studies/LIBARCHIVE_SEEK_STATE.md)
   - 公開入口と検査を別に管理する複数の実製品で、仕様・実装・検査の同期に残る判断、初回の承認準備、後続改訂の費用、検査漏れを測る。公開入口と観測を共通登録表から生成し、条件を自動保存できる CI も対照に含める。 [SQLx の結果ストリーム](docs/studies/SQLX_STREAM_TERMINATION.md)・[Parquet の発行条件](docs/studies/PARQUET_ORDER.md)
 

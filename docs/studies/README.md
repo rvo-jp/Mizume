@@ -37,6 +37,7 @@
 - [LZ4 の部分展開](LZ4_COMPATIBILITY.md)
 - [uriparser の正規化変更と libkml の互換性](URI_NORMALIZATION.md)
 - [libxml2 更新と利用側の検査の引き継ぎ](LIBXML2_CONTRACTS.md)
+- [SDL の受け取り値の有効期間を引き継ぐ](SDL_RESULT_LIFETIMES.md)
 - [libarchive のシークと読み取り状態](LIBARCHIVE_SEEK_STATE.md)
 - [simdutf の詳細 API](SIMDUTF_OBSERVATIONS.md)
 - [zlib の入出力長](ZLIB_COUNTS.md)
