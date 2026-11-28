@@ -1,4 +1,4 @@
-//! Hold one verified executable and its draft for approval in the same MCP connection.
+//! Hold one verified native artifact and its draft for approval in the same MCP connection.
 use super::{ReleaseArtifact, require_output_available, valid_sha256};
 use crate::{
     kernel::{Failure, Kernel, Outcome, VerifiedRelease, failure},

@@ -1,0 +1,89 @@
+{
+  "host": "Darwin arm64",
+  "functions": 10000,
+  "edits": 200,
+  "binaries_sha256": [
+    "c77b2122bb7cd3ffac98fe5d7bf0cea8b49c2573f5e636c5ddc83fef957e0152",
+    "63fe8a12e1c5fcdc8b7186f62f83ea363bc0b9dad794ed19c15115ffce595b01"
+  ],
+  "trials": [
+    [
+      {
+        "preview_ms": 1430.866167,
+        "approval_ms": 1461.616084,
+        "approval_bytes": 12771
+      },
+      {
+        "preview_ms": 1370.975042,
+        "approval_ms": 19.832333,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 1382.079042,
+        "approval_ms": 1469.396834,
+        "approval_bytes": 12771
+      },
+      {
+        "preview_ms": 1406.8965,
+        "approval_ms": 23.442833,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 1445.378208,
+        "approval_ms": 1466.661458,
+        "approval_bytes": 12771
+      },
+      {
+        "preview_ms": 1420.471291,
+        "approval_ms": 24.086666,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 1434.289167,
+        "approval_ms": 1481.120041,
+        "approval_bytes": 12771
+      },
+      {
+        "preview_ms": 1420.132916,
+        "approval_ms": 23.833708,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 1430.057,
+        "approval_ms": 1476.472417,
+        "approval_bytes": 12771
+      },
+      {
+        "preview_ms": 1419.490083,
+        "approval_ms": 29.86525,
+        "approval_bytes": 95
+      }
+    ]
+  ],
+  "controls": {
+    "wrong_digest_refused": true,
+    "policy_change_refused": true,
+    "occupied_path_preserved": true,
+    "altered_artifact_refused": true,
+    "held_draft_preserved": true,
+    "rebuild_failed_with_compiler_disabled": true,
+    "retained_publication_passed": true,
+    "exact_tracked_allocation_retained": true,
+    "consumed_only_once": true,
+    "reconnect_discards_preflight": true,
+    "same_revision_change_refused": true
+  },
+  "pinned_approvals": {
+    "preserve_from": "15c2ce384ae540c03db52c4449868db7c44d51fc",
+    "plan_from": "64089b9b427e73739345f17d2ab90ed9634be00e"
+  },
+  "artifact": "dylib"
+}

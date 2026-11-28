@@ -1,5 +1,6 @@
 """Compare proposals against the same native release policy and committed revision."""
 
+from ctypes import CDLL
 from hashlib import sha256
 import json
 import os
@@ -298,6 +299,32 @@ int main(int argc, char **argv) {
             self.assertEqual(released["planned_requirements"], preview["planned_requirements"])
             self.assertEqual(sha256(executable.read_bytes()).hexdigest(), preview["artifact"]["sha256"])
             self.assertEqual(run([executable], timeout=5).returncode, 7)
+
+    def test_retained_shared_library_keeps_the_verified_artifact_and_observation(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve() / "project"
+            cases, filename = seed(self.binary, root, "dylib", 1)
+            graph = root / filename
+            original = graph.read_bytes()
+            baseline = cases["approved"][0]["preserve_from"]
+            approvals, edits = pinned_proposal(self.binary, graph, baseline)
+            policy = approved(root, artifact="dylib", **approvals)
+            destination = root / cases["approved"][0]["output"]
+            request = dict(revision=1, edits=edits, output=destination.name, dry_run=True,
+                           retain_preflight=True, export_library_evidence=True)
+            with project(self.binary, graph, policy) as exchange:
+                preview, _ = exchange(request)
+                self.assertTrue(preview["retained_preflight"])
+                self.assertEqual(preview["planned_requirements"]["satisfied"], 2)
+                self.assertEqual(preview["preservation"]["checks"]["baseline_comparison"]["passes_in_both"], 1)
+                self.assertEqual(graph.read_bytes(), original)
+                self.assertFalse(destination.exists())
+                published, _ = exchange(confirmation(preview))
+            self.assertEqual(published["baseline_evidence"], preview["baseline_evidence"])
+            self.assertEqual(published["artifact"]["sha256"], preview["artifact"]["sha256"])
+            self.assertEqual(sha256(destination.read_bytes()).hexdigest(), published["artifact"]["sha256"])
+            self.assertEqual(CDLL(str(destination)).result(), 7)
+            self.assertEqual(json.loads(graph.read_bytes())["revision"], 2)
 
     def test_preflight_does_not_overwrite_a_git_checkout_in_an_open_session(self):
         with TemporaryDirectory() as directory:

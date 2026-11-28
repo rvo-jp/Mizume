@@ -1,6 +1,7 @@
 """Measure approval of an already verified executable in one MCP connection."""
 from argparse import ArgumentParser, Namespace
 from contextlib import contextmanager
+from ctypes import CDLL
 from hashlib import sha256
 import json
 import os
@@ -74,26 +75,39 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def approved(root, **approvals):
+def approved(root, *, artifact="executable", **approvals):
     policy = root / "policy.json"
-    policy.write_text(json.dumps(dict(format=1, artifact="executable",
-                                    max_fold_buffer_bytes=65536, **approvals)))
+    fields = dict(format=1, artifact=artifact)
+    if artifact == "executable":
+        fields["max_fold_buffer_bytes"] = 65536
+    fields.update(approvals)
+    policy.write_text(json.dumps(fields))
     return policy
 
 
-def normalize(receipt):
+def normalize(receipt, mizume_sha256):
     receipt["artifact"]["output"] = Path(receipt["artifact"]["output"]).name
+    if "baseline_evidence" in receipt:
+        compiler = receipt["baseline_evidence"]["compiler"]
+        assert compiler.pop("mizume_sha256") == mizume_sha256
     return receipt
 
 
 def pinned_proposal(binary, graph, baseline):
     original = graph.read_bytes()
     initial = json.loads(original)
-    entry = initial["entry"]
-    result = initial["nodes"][str(entry)]["result"]
+    function = initial["entry"]
+    if function is None:
+        (target, function), = [(int(key), node["function"]) for key, node in initial["nodes"].items()
+                               if node["kind"] == "c_export"]
+        case = dict(targets=[target], expected_result=7)
+    else:
+        case = dict(targets=[function], exit_code=7)
+    result = initial["nodes"][str(function)]["result"]
     additions = GraphEdits(initial["revision"], initial["next_id"])
-    additions.node("requirement", statement="Keep the approved exit result after updating the computation",
-                   targets=[entry], exit_code=7, retained=True)
+    statement = ("Keep the approved exit result after updating the computation"
+                 if "exit_code" in case else "Keep the approved C return value after updating the computation")
+    additions.node("requirement", statement=statement, retained=True, **case)
     additions.commit(binary, graph)
     git(graph.parent, "add", graph.name)
     git(graph.parent, "commit", "-qm", "Approve the second executable condition")
@@ -105,9 +119,10 @@ def pinned_proposal(binary, graph, baseline):
     return dict(preserve_from=baseline, plan_from=plan), additions.requests[1:]
 
 
-def timings(root, binaries, functions, edits, repeats, *, pinned):
+def timings(root, binaries, functions, edits, repeats, *, pinned, artifact):
+    compiler_hashes = list(map(digest, binaries))
     fixture = root / "seed"
-    conditions, filename = seed(binaries[0], fixture, "executable", functions)
+    conditions, filename = seed(binaries[0], fixture, artifact, functions)
     original = (fixture / filename).read_bytes()
     nodes = json.loads(original)["nodes"]
     targets = [int(node["result"]) for node in nodes.values()
@@ -120,6 +135,8 @@ def timings(root, binaries, functions, edits, repeats, *, pinned):
         baseline = conditions["approved"][0]["preserve_from"]
         approvals, additions = pinned_proposal(binaries[0], fixture / filename, baseline)
         proposal["edits"].extend(additions)
+    if artifact == "dylib":
+        proposal["export_library_evidence"] = True
     metrics = []
     for index in range(repeats):
         checks, arms = [None, None], [None, None]
@@ -131,7 +148,7 @@ def timings(root, binaries, functions, edits, repeats, *, pinned):
                 destination.mkdir()
             graph = destination / filename
             graph.write_bytes(original)
-            policy = approved(destination, **approvals)
+            policy = approved(destination, artifact=artifact, **approvals)
             with project(binaries[arm], graph, policy) as call:
                 preview_request = dict(proposal, dry_run=True)
                 if arm:
@@ -150,8 +167,13 @@ def timings(root, binaries, functions, edits, repeats, *, pinned):
             binary = destination / proposal["output"]
             assert report["artifact"]["status"] == "published" and report["revision"] == 2
             assert report["artifact"]["sha256"] == preview["artifact"]["sha256"] == digest(binary)
-            assert run([binary], timeout=5, capture_output=True).returncode == 7
-            checks[arm] = (normalize(preview), normalize(report), graph.read_bytes(), digest(binary))
+            if artifact == "dylib":
+                assert CDLL(str(binary)).result() == 7
+                assert report["baseline_evidence"] == preview["baseline_evidence"]
+            else:
+                assert run([binary], timeout=5, capture_output=True).returncode == 7
+            checks[arm] = (normalize(preview, compiler_hashes[arm]), normalize(report, compiler_hashes[arm]),
+                           graph.read_bytes(), digest(binary))
             arms[arm] = dict(preview_ms=preview_ms, approval_ms=publish_ms,
                              approval_bytes=len(compact(request).encode()))
             shutil.rmtree(destination)
@@ -287,21 +309,26 @@ def main():
     parser.add_argument("--repetitions", type=int, default=5)
     parser.add_argument("--pinned", action="store_true",
                         help="Replay one affected baseline example and retain two checks from another Git commit.")
+    parser.add_argument("--artifact", choices=("executable", "dylib"), default="executable")
     parser.add_argument("--codex", help="Also exercise retained publication through this Codex CLI.")
     args = parser.parse_args()
     edit_limit = 252 if args.pinned else 256
     if not 1 <= args.edits <= min(edit_limit, args.functions) or args.repetitions < 1:
         parser.error(f"provide 1 to {edit_limit} edits, sufficient functions, and positive repetitions")
+    if args.artifact == "dylib" and not args.pinned:
+        parser.error("a shared library needs the pinned baseline and plan")
     with TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         binaries = [args.baseline.resolve(), args.candidate.resolve()]
         trials, approvals = timings(root, binaries, args.functions, args.edits, args.repetitions,
-                                    pinned=args.pinned)
+                                    pinned=args.pinned, artifact=args.artifact)
         controls = refusal_controls(root / "controls", binaries[1])
     result = dict(host=f"{system()} {machine()}", functions=args.functions, edits=args.edits,
                   binaries_sha256=list(map(digest, binaries)), trials=trials, controls=controls)
     if approvals:
         result["pinned_approvals"] = approvals
+    if args.artifact == "dylib":
+        result["artifact"] = args.artifact
     if args.codex:
         result["agent"] = agent_smoke(binaries[1], args.codex)
     print(json.dumps(result, indent=2))

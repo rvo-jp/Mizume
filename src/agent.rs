@@ -620,9 +620,9 @@ pub fn call(
                 let slot = retained.ok_or_else(preflight_requires_session)?;
                 if !publication.dry_run
                     || publication.policy_sha256.is_none()
-                    || !matches!(publication.artifact, native::DeliveryArtifact::Executable)
                     || publication.native_probe.is_some()
                     || !publication.native_headers.is_empty()
+                    || !publication.history_independent.is_empty()
                     || publication.baseline_evidence.is_some()
                     || args.selection.is_some()
                 {
