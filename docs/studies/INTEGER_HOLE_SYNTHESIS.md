@@ -68,7 +68,9 @@ macOS arm64 と Z3 4.15.4 で、全幅を使う版、検証だけを絞る試作
 
 Debian 13 aarch64 では、Rust 1.89.0 でビルドした処理系と Z3 4.13.3 を使い、二課題を一度ずつ合成・発行した。いずれも macOS と同じ確定 SPG が得られた。Debian の成果物を、独立した C 判定器の Paeth 全16,777,216通りと QOI 上流の境界値10,000件で照合した。各課題の合成で Z3 を4回起動した。 [別環境の照合結果](../measurements/integer-hole-synthesis/byte-projection/results.json)
 
-検証だけの対照を組み立てるには、現行の `fit_integer_holes` 内で量化する探索を無効にし、発行と事後条件の入力縮約を使う。採用版と変更前の2版でも再測定できる。
+承認版の確定後に、関連のない関数を20,000個追加し、約60,000ノード、4.1 MBの SPG でも各方式を3回ずつ測った。合成の中央値は Paeth が7.54→2.72秒、QOI が5.23→1.41秒だった。全12試行で合成に成功した。Paeth の旧版は発行時に一件の証明が期限に達し、更新版は3件すべて発行した。発行できた確定 SPG とライブラリは課題ごとに一致した。大きさを変えるための関数は独立しているので、関連する関数や制約そのものが増える実プロジェクトは別に評価する。 [大きな SPG での各試行](../measurements/integer-hole-synthesis/byte-projection/large-graph.json)
+
+検証だけの対照を組み立てるには、現行の `fit_integer_holes` 内で量化する探索を無効にし、発行と事後条件の入力縮約を使う。採用版と変更前の2版でも再測定できる。大きな SPG で実行するには `--unrelated 20000` を加える。
 
 ```sh
 python3 -m benchmarks.recovery.projected_synthesis \

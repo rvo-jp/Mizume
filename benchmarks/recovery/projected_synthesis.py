@@ -69,11 +69,19 @@ def paeth_fixture(binary, graph, _upstream):
     return request
 
 
-def trial(binary, root, fixture, symbol, grader, upstream, solver, tracker):
+def trial(binary, root, fixture, symbol, grader, upstream, solver, tracker, unrelated=0):
     root.mkdir()
     graph = root / "program.spg.json"
     request = fixture(binary, graph, upstream)
+    if unrelated:
+        state = json.loads(graph.read_bytes())
+        edits = GraphEdits(state["revision"], state["next_id"])
+        for index in range(unrelated):
+            edits.function(f"unrelated_{index}", [], edits.integer(index))
+        edits.commit(binary, graph)
+        request["revision"] = state["revision"] + 1
     saved = graph.read_bytes()
+    node_count = len(json.loads(saved)["nodes"])
     output = root / library_name(symbol)
     log = root / "solver.log"
     with patch.dict(os.environ, MIZUME_Z3=str(tracker), MIZUME_SOLVER_BINARY=str(solver),
@@ -82,7 +90,8 @@ def trial(binary, root, fixture, symbol, grader, upstream, solver, tracker):
         response, report = call(binary, graph, "apply", request)
         seconds = monotonic() - started
         launches = len(log.read_text().splitlines()) if log.exists() else 0
-        measurement = dict(apply_seconds=seconds, apply_solver_launches=launches)
+        measurement = dict(apply_seconds=seconds, apply_solver_launches=launches,
+                           graph_bytes=len(saved), node_count=node_count)
         if response["isError"]:
             diagnostics = report["diagnostics"]
             assert [d["code"] for d in diagnostics] == ["integer_holes_unresolved"], report
@@ -93,7 +102,7 @@ def trial(binary, root, fixture, symbol, grader, upstream, solver, tracker):
         assert report["verified_postconditions"] == [receipt["requirement"]], report
         started = monotonic()
         response, release = call(binary, graph, "deliver",
-                                 dict(revision=3, edits=[], artifact="dylib", output=output.name))
+                                 dict(revision=report["revision"], edits=[], artifact="dylib", output=output.name))
         measurement["delivery_seconds"] = monotonic() - started
         measurement["delivery_solver_launches"] = len(log.read_text().splitlines()) - launches
         if response["isError"]:
@@ -105,7 +114,7 @@ def trial(binary, root, fixture, symbol, grader, upstream, solver, tracker):
                 native_sha256=digest(output), graph_sha256=digest(graph), independent_checks=grader(output), **measurement)
 
 
-def measure(binaries, upstream, solver, repeats):
+def measure(binaries, upstream, solver, repeats, unrelated):
     with TemporaryDirectory(prefix="mizume-projected-synthesis-") as directory:
         root = Path(directory).resolve()
         tracker = solver_tracker(root)
@@ -139,7 +148,7 @@ def measure(binaries, upstream, solver, repeats):
                         ("paeth", paeth_fixture, grade_paeth), ("color_index", qoi_fixture, grade_qoi),
                     ):
                         result = trial(binaries[arm], root / f"{index}-{arm}-{name}", fixture, name,
-                                       grader, qoi, solver, tracker)
+                                       grader, qoi, solver, tracker, unrelated)
                         trials.append(dict(repetition=index, arm=arm, case=name, **result))
     return dict(solver=check_output([solver, "-version"], text=True).strip(), libpng=libpng_version,
                 qoi=QOI_COMMIT, header_sha256=header_sha256, binary_sha256=[digest(binary) for binary in binaries],
@@ -152,11 +161,14 @@ def main():
     parser.add_argument("--qoi", type=Path, required=True)
     parser.add_argument("--z3", type=Path, required=True)
     parser.add_argument("--repetitions", type=int, default=3)
+    parser.add_argument("--unrelated", type=int, default=0)
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
+    if args.unrelated < 0:
+        parser.error("--unrelated must be nonnegative")
     print(json.dumps(measure([p.resolve() for p in args.binaries], args.qoi.resolve(),
-                             args.z3.resolve(), args.repetitions), indent=2))
+                             args.z3.resolve(), args.repetitions, args.unrelated), indent=2))
 
 
 if __name__ == "__main__":
