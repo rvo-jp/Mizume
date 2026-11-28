@@ -1,0 +1,301 @@
+{
+  "host": "Darwin-arm64",
+  "repetitions": 3,
+  "binary_sha256": "4b64ba875b9f5b33686f5afcca8f7cb762e3fd18114b8d97c369f9ffbef35689",
+  "results": {
+    "disjoint": {
+      "plan": {
+        "cartesian_alternatives": 81,
+        "components": [
+          {
+            "changed": [
+              4
+            ],
+            "groups": [
+              0
+            ],
+            "requirements": [
+              8,
+              9,
+              10
+            ]
+          },
+          {
+            "changed": [
+              14
+            ],
+            "groups": [
+              1
+            ],
+            "requirements": [
+              18,
+              19,
+              20
+            ]
+          },
+          {
+            "changed": [
+              24
+            ],
+            "groups": [
+              2
+            ],
+            "requirements": [
+              28,
+              29,
+              30
+            ]
+          },
+          {
+            "changed": [
+              34
+            ],
+            "groups": [
+              3
+            ],
+            "requirements": [
+              38,
+              39,
+              40
+            ]
+          }
+        ],
+        "graph_sha256": "c6fc7bcbc6692d9c2042c17b17670f0d847e519185ad9ca51583e6e26dbc1aa0",
+        "joint_validation_required": true,
+        "local_alternatives": 12,
+        "revision": 1
+      },
+      "expected": {
+        "0": 1,
+        "1": 1,
+        "2": 1,
+        "3": 1
+      },
+      "stage_checks": {
+        "full": 81,
+        "factored": 12
+      },
+      "native_audit_count": 32,
+      "artifact_sha256": "df94dcad09fb51e0f3f4f46fb8f7a6e80a8d6d95295b6eef526f17dd80e5bc8a",
+      "results": {
+        "full": {
+          "samples_ms": [
+            49275.73929098435,
+            49238.062166958116,
+            65458.557249978185
+          ],
+          "median_ms": 49275.73929098435
+        },
+        "factored": {
+          "samples_ms": [
+            7241.8262920109555,
+            7174.7022500494495,
+            7305.123707978055
+          ],
+          "median_ms": 7241.8262920109555
+        }
+      },
+      "incompatible_axis_rejected": false,
+      "overlap_and_unsupported_checked": true,
+      "source_controls": {
+        "cpp": {
+          "selected": {
+            "0": 1,
+            "1": 1,
+            "2": 1,
+            "3": 1
+          },
+          "components": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ]
+          ],
+          "local_checks": 12,
+          "actual_native_builds": 2,
+          "dependency_ir_builds": 1,
+          "wall_ms": 950.917875,
+          "audited_outputs": 32
+        },
+        "rust": {
+          "selected": {
+            "0": 1,
+            "1": 1,
+            "2": 1,
+            "3": 1
+          },
+          "components": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ]
+          ],
+          "local_checks": 12,
+          "actual_native_builds": 2,
+          "dependency_ir_builds": 1,
+          "wall_ms": 1438.669708,
+          "audited_outputs": 32
+        }
+      }
+    },
+    "coupled": {
+      "plan": {
+        "cartesian_alternatives": 81,
+        "components": [
+          {
+            "changed": [
+              2,
+              12
+            ],
+            "groups": [
+              0,
+              1
+            ],
+            "requirements": [
+              10,
+              20,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57
+            ]
+          },
+          {
+            "changed": [
+              24
+            ],
+            "groups": [
+              2
+            ],
+            "requirements": [
+              28,
+              29,
+              30
+            ]
+          },
+          {
+            "changed": [
+              34
+            ],
+            "groups": [
+              3
+            ],
+            "requirements": [
+              38,
+              39,
+              40
+            ]
+          }
+        ],
+        "graph_sha256": "b2d0ae52d5b41905030cff1189f8d32e11a7d51bb247802ddad7303240bb6bb2",
+        "joint_validation_required": true,
+        "local_alternatives": 15,
+        "revision": 1
+      },
+      "expected": {
+        "0": 2,
+        "1": 0,
+        "2": 1,
+        "3": 1
+      },
+      "stage_checks": {
+        "full": 81,
+        "factored": 15
+      },
+      "native_audit_count": 40,
+      "artifact_sha256": "ab97b709fa3511695df838e602aa706e21bd53c77d8149f59c2131c0f2568a0d",
+      "results": {
+        "full": {
+          "samples_ms": [
+            65903.78304198384,
+            49716.33029205259,
+            50197.955167037435
+          ],
+          "median_ms": 50197.955167037435
+        },
+        "factored": {
+          "samples_ms": [
+            10106.87458398752,
+            9378.247749991715,
+            9575.358791043982
+          ],
+          "median_ms": 9575.358791043982
+        }
+      },
+      "incompatible_axis_rejected": true,
+      "overlap_and_unsupported_checked": true,
+      "source_controls": {
+        "cpp": {
+          "selected": {
+            "0": 2,
+            "1": 0,
+            "2": 1,
+            "3": 1
+          },
+          "components": [
+            [
+              0,
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ]
+          ],
+          "local_checks": 15,
+          "actual_native_builds": 2,
+          "dependency_ir_builds": 1,
+          "wall_ms": 938.678167,
+          "audited_outputs": 40
+        },
+        "rust": {
+          "selected": {
+            "0": 2,
+            "1": 0,
+            "2": 1,
+            "3": 1
+          },
+          "components": [
+            [
+              0,
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ]
+          ],
+          "local_checks": 15,
+          "actual_native_builds": 2,
+          "dependency_ir_builds": 1,
+          "wall_ms": 1459.283875,
+          "audited_outputs": 40
+        }
+      }
+    }
+  }
+}

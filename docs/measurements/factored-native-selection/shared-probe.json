@@ -1,0 +1,169 @@
+{
+  "host": "Darwin-arm64",
+  "sha256": "70b9e8d958dd5edeb58058b59d520ab591a648b1e75dd079e25bd337b2f2e99e",
+  "repetitions": 5,
+  "findings": {
+    "disjoint": {
+      "preview": {
+        "evaluated_examples": 48,
+        "graph_sha256": "c6fc7bcbc6692d9c2042c17b17670f0d847e519185ad9ca51583e6e26dbc1aa0",
+        "joint_validation_required": true,
+        "preview_nodes": 161,
+        "results": [
+          {
+            "alternatives": 3,
+            "groups": [
+              0
+            ],
+            "passing": 1,
+            "requirements": [
+              8,
+              9,
+              10
+            ]
+          },
+          {
+            "alternatives": 3,
+            "groups": [
+              1
+            ],
+            "passing": 1,
+            "requirements": [
+              18,
+              19,
+              20
+            ]
+          },
+          {
+            "alternatives": 3,
+            "groups": [
+              2
+            ],
+            "passing": 1,
+            "requirements": [
+              28,
+              29,
+              30
+            ]
+          },
+          {
+            "alternatives": 3,
+            "groups": [
+              3
+            ],
+            "passing": 1,
+            "requirements": [
+              38,
+              39,
+              40
+            ]
+          }
+        ],
+        "revision": 1,
+        "winner": {
+          "0": 1,
+          "1": 1,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "trials_ms": [
+        877.311833,
+        622.735833,
+        619.399708,
+        628.082208,
+        629.348541
+      ],
+      "median_ms": 628.082208,
+      "final_publication_ms": 820.198959,
+      "final_native_outputs": 32,
+      "final_sha256": "df94dcad09fb51e0f3f4f46fb8f7a6e80a8d6d95295b6eef526f17dd80e5bc8a",
+      "final_verified_requirements": 12,
+      "faults": {
+        "joint_gate_rejects_wrong_selection": true,
+        "ambiguity_has_no_winner": true,
+        "no_acceptable_candidate_has_no_winner": true,
+        "failing_baseline_rejected": true
+      }
+    },
+    "coupled": {
+      "preview": {
+        "evaluated_examples": 124,
+        "graph_sha256": "b2d0ae52d5b41905030cff1189f8d32e11a7d51bb247802ddad7303240bb6bb2",
+        "joint_validation_required": true,
+        "preview_nodes": 451,
+        "results": [
+          {
+            "alternatives": 9,
+            "groups": [
+              0,
+              1
+            ],
+            "passing": 1,
+            "requirements": [
+              10,
+              20,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57
+            ]
+          },
+          {
+            "alternatives": 3,
+            "groups": [
+              2
+            ],
+            "passing": 1,
+            "requirements": [
+              28,
+              29,
+              30
+            ]
+          },
+          {
+            "alternatives": 3,
+            "groups": [
+              3
+            ],
+            "passing": 1,
+            "requirements": [
+              38,
+              39,
+              40
+            ]
+          }
+        ],
+        "revision": 1,
+        "winner": {
+          "0": 2,
+          "1": 0,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "trials_ms": [
+        789.132166,
+        623.454875,
+        612.341042,
+        598.99875,
+        621.690333
+      ],
+      "median_ms": 621.690333,
+      "final_publication_ms": 839.069083,
+      "final_native_outputs": 40,
+      "final_sha256": "ab97b709fa3511695df838e602aa706e21bd53c77d8149f59c2131c0f2568a0d",
+      "final_verified_requirements": 16,
+      "faults": {
+        "joint_gate_rejects_wrong_selection": true,
+        "ambiguity_has_no_winner": true,
+        "no_acceptable_candidate_has_no_winner": true,
+        "failing_baseline_rejected": true
+      }
+    }
+  }
+}

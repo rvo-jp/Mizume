@@ -7,6 +7,7 @@
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
 - [状態を持つファイル変換の合成](STREAM_TRANSFORMATION.md)
 - [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
+- [依存する候補をまとめた検査](FACTORED_RELEASE.md)
 - [保存例からのアフィン式の構築](AFFINE_SYNTHESIS.md)
 - [承認済みの振る舞いから複数の整数を決める](INTEGER_HOLE_SYNTHESIS.md)
 - [クロック API の移行で動作を保持する](CLOCK_DISPATCH.md)
