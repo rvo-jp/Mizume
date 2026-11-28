@@ -666,24 +666,14 @@ impl Kernel {
         let expected_result = spec
             .expected_result
             .unwrap_or_else(|| original_result.clone());
-        self.insert(Node::Requirement {
-            retained: spec.retained,
-            delegation: None,
-            allowed_file_effects: None,
-            file_read_limits: None,
-            forbid_calls: None,
-            parameter_flow: None,
-            preserve_reference: false,
-            preserve_result_from: None,
-            postcondition: None,
-            statement: spec.statement,
-            targets: vec![spec.function],
-            expected_result: Some(expected_result),
-            substitute: spec.substitute,
-            exit_code: None,
+        self.insert(Node::return_example(
+            spec.statement,
+            vec![spec.function],
             inputs,
-            files: None,
-        })
+            expected_result,
+            spec.substitute,
+            spec.retained,
+        ))
     }
 
     pub(crate) fn derive_compatibility_predicate(

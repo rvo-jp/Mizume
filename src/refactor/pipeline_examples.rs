@@ -1,5 +1,5 @@
 //! Derive retained checks from the pinned C entry and an explicit view order.
-use super::{retained_examples, retained_return_example, validate};
+use super::{retained_examples, validate};
 use crate::{
     kernel::{Outcome, failure, insert_node},
     model::{Graph, Id, Input, Literal, Node, ReturnValue},
@@ -137,7 +137,7 @@ impl Source {
                 if seen.insert(inputs.clone()) {
                     inserted.push(insert_node(
                         graph,
-                        retained_return_example(
+                        Node::retained_return_example(
                             pipeline.boundary,
                             format!(
                                 "Keep the ordered C result from {commit}, entry {}, example {}",

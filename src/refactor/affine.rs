@@ -1,8 +1,5 @@
 //! Construct a wrapping i32 affine expression from retained examples.
-use super::{
-    clear_function_body, retain_result_contract, retained_examples, retained_return_example,
-    validate,
-};
+use super::{clear_function_body, retain_result_contract, retained_examples, validate};
 use crate::{
     diagnostic::{AffineSynthesisEvidence, AffineWitness},
     effects::EffectIndex,
@@ -123,7 +120,7 @@ pub(crate) fn from_reference(
         {
             insert_node(
                 &mut trial,
-                retained_return_example(
+                Node::retained_return_example(
                     function,
                     format!("Keep an affine basis observation from {commit}"),
                     input,

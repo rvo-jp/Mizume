@@ -1056,25 +1056,7 @@ fn bounded_root(graph: &Graph, root: Id, byte_limit: usize) -> Option<(Map<Strin
 }
 
 fn node_view(node: &Node, file_sizes_only: bool) -> Value {
-    let Node::Requirement {
-        retained,
-        preserve_reference,
-        preserve_result_from,
-        postcondition,
-        statement,
-        targets,
-        inputs,
-        exit_code,
-        files,
-        delegation,
-        allowed_file_effects,
-        file_read_limits,
-        forbid_calls,
-        parameter_flow,
-        expected_result,
-        substitute,
-    } = node
-    else {
+    let Node::Requirement { inputs, files, .. } = node else {
         return json!(node);
     };
     if !file_sizes_only
@@ -1082,8 +1064,20 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     {
         return json!(node);
     }
-    let mut view =
-        json!({"kind":"requirement","statement":statement,"targets":targets,"exit_code":exit_code});
+    // Keep requirement metadata on the ordinary serialization path, with
+    // fixture contents removed before serialization. Payloads are shared.
+    let mut metadata = node.clone();
+    let Node::Requirement {
+        files: omitted_files,
+        inputs: omitted_inputs,
+        ..
+    } = &mut metadata
+    else {
+        unreachable!("cloned requirement");
+    };
+    *omitted_files = None;
+    omitted_inputs.clear();
+    let mut view = json!(metadata);
     if let Some(files) = files {
         let setup: BTreeMap<_, _> = files
             .setup
@@ -1096,39 +1090,6 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
             .map(|(name, value)| (name, value.as_ref().map(|bytes| bytes.len())))
             .collect();
         view["file_sizes"] = json!({"setup":setup,"expect":expect});
-    }
-    if let Some(spec) = delegation {
-        view["delegation"] = json!(spec);
-    }
-    if let Some(scope) = forbid_calls {
-        view["forbid_calls"] = json!(scope);
-    }
-    if let Some(flow) = parameter_flow {
-        view["parameter_flow"] = json!(flow);
-    }
-    if let Some(allowed) = allowed_file_effects {
-        view["allowed_file_effects"] = json!(allowed);
-    }
-    if let Some(limits) = file_read_limits {
-        view["file_read_limits"] = json!(limits);
-    }
-    if let Some(expected) = expected_result {
-        view["expected_result"] = json!(expected);
-    }
-    if let Some(spec) = substitute {
-        view["substitute"] = json!(spec);
-    }
-    if *retained {
-        view["retained"] = json!(true);
-    }
-    if *preserve_reference {
-        view["preserve_reference"] = json!(true);
-    }
-    if let Some(commit) = preserve_result_from {
-        view["preserve_result_from"] = json!(commit);
-    }
-    if let Some(condition) = postcondition {
-        view["postcondition"] = json!(condition);
     }
     if !inputs.is_empty() {
         view["inputs"] = json!(

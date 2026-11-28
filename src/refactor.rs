@@ -484,7 +484,7 @@ fn copy_retained_examples(
             seen.push(expected.clone());
             insert_node(
                 candidate,
-                retained_return_example(
+                Node::retained_return_example(
                     target,
                     statement.clone(),
                     inputs.clone(),
@@ -543,32 +543,6 @@ fn retain_result_contract(
             files: None,
         },
     )
-}
-
-pub(crate) fn retained_return_example(
-    target: Id,
-    statement: String,
-    inputs: Vec<Input>,
-    expected: ReturnValue,
-) -> Node {
-    Node::Requirement {
-        retained: true,
-        preserve_reference: false,
-        preserve_result_from: None,
-        postcondition: None,
-        delegation: None,
-        allowed_file_effects: None,
-        file_read_limits: None,
-        forbid_calls: None,
-        parameter_flow: None,
-        statement,
-        targets: vec![target],
-        expected_result: Some(expected),
-        substitute: None,
-        exit_code: None,
-        inputs,
-        files: None,
-    }
 }
 
 /// Lift one pure constant into a parameter, preserving every existing call.

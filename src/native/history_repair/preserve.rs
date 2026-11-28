@@ -133,12 +133,13 @@ fn decide(
             "neither candidate preserves the observed result of the reference",
         ));
     }
-    Ok(snapshot_repair::retained_return_example(
+    Ok(Node::return_example(
         statement.into(),
         vec![function],
         inputs,
         observed,
         first.substitute,
+        true,
     ))
 }
 
@@ -150,12 +151,13 @@ fn observe(
 ) -> Outcome<ReturnValue> {
     let function = example.function;
     let targets = [function];
-    let validation = snapshot_repair::retained_return_example(
+    let validation = Node::return_example(
         statement.into(),
         targets.to_vec(),
         inputs.to_vec(),
         example.observed.clone(),
         example.substitute,
+        true,
     );
     let mut proof = reference.clone();
     if insert_node(&mut proof, validation)

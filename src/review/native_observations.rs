@@ -6,7 +6,6 @@ use crate::{
     library,
     model::{CSignatureRef, Graph, Id, Input, Literal, Node, ReturnValue, Type},
     native,
-    refactor::retained_return_example,
     store::{fingerprint, load_snapshot},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -348,7 +347,7 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
             .map(|case| {
                 insert_node(
                     &mut trial,
-                    retained_return_example(
+                    Node::retained_return_example(
                         entry.export,
                         case.statement,
                         case.inputs,

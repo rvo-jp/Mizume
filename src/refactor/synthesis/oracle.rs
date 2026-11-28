@@ -3,9 +3,8 @@ use super::{computed_example, diagnose};
 use crate::{
     kernel::{Outcome, failure, insert_node},
     library,
-    model::{Graph, Id, Literal, Type},
+    model::{Graph, Id, Literal, Node, Type},
     native,
-    refactor::retained_return_example,
     store::parent,
 };
 use serde::{Deserialize, Serialize};
@@ -159,7 +158,12 @@ impl Oracle {
             *passing = remaining;
             let requirement = insert_node(
                 trial,
-                retained_return_example(self.export, statement.clone(), witness.inputs, actual),
+                Node::retained_return_example(
+                    self.export,
+                    statement.clone(),
+                    witness.inputs,
+                    actual,
+                ),
             )?;
             observations.push(Observation {
                 requirement,

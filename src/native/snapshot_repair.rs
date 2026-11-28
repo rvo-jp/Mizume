@@ -402,33 +402,6 @@ pub(super) fn replace_example_arguments(
     Some(())
 }
 
-pub(super) fn retained_return_example(
-    statement: String,
-    targets: Vec<Id>,
-    inputs: Vec<Input>,
-    expected_result: ReturnValue,
-    substitute: Option<Substitution>,
-) -> Node {
-    Node::Requirement {
-        retained: true,
-        statement,
-        targets,
-        inputs,
-        expected_result: Some(expected_result),
-        substitute,
-        exit_code: None,
-        files: None,
-        delegation: None,
-        allowed_file_effects: None,
-        file_read_limits: None,
-        forbid_calls: None,
-        parameter_flow: None,
-        preserve_reference: false,
-        preserve_result_from: None,
-        postcondition: None,
-    }
-}
-
 pub(crate) fn chosen_example(
     graph: &Graph,
     reference: &Graph,
@@ -494,12 +467,13 @@ pub(crate) fn chosen_example(
             "provide the new requirement statement for modified inputs or a modified historical result",
         ));
     }
-    Ok(retained_return_example(
+    Ok(Node::return_example(
         choice.statement.as_ref().unwrap_or(statement).clone(),
         targets.clone(),
         inputs,
         required.clone(),
         *substitute,
+        true,
     ))
 }
 

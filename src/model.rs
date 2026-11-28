@@ -1255,7 +1255,7 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         inputs: Vec<Input>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        files: Option<Box<FileCheck>>,
+        files: Option<Arc<FileCheck>>,
     },
 }
 
@@ -1749,6 +1749,43 @@ macro_rules! node_edges {
 }
 
 impl Node {
+    pub(crate) fn return_example(
+        statement: String,
+        targets: Vec<Id>,
+        inputs: Vec<Input>,
+        expected: ReturnValue,
+        substitute: Option<Substitution>,
+        retained: bool,
+    ) -> Self {
+        Self::Requirement {
+            retained,
+            preserve_reference: false,
+            preserve_result_from: None,
+            postcondition: None,
+            delegation: None,
+            allowed_file_effects: None,
+            file_read_limits: None,
+            forbid_calls: None,
+            parameter_flow: None,
+            statement,
+            targets,
+            expected_result: Some(expected),
+            substitute,
+            exit_code: None,
+            inputs,
+            files: None,
+        }
+    }
+
+    pub(crate) fn retained_return_example(
+        target: Id,
+        statement: String,
+        inputs: Vec<Input>,
+        expected: ReturnValue,
+    ) -> Self {
+        Self::return_example(statement, vec![target], inputs, expected, None, true)
+    }
+
     pub(crate) fn native_symbols(&self) -> impl Iterator<Item = &str> {
         match self {
             Self::CResource {
