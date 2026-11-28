@@ -1,6 +1,6 @@
 use super::{
-    AffectedRoots, MAX_TRIALS, Repair, Selection, Verification, ambiguous, coverage, example_root,
-    reachable, returns, scalar_restoration, verify,
+    AffectedRoots, CheckCandidate, MAX_TRIALS, Repair, Selection, Verification, ambiguous,
+    coverage, example_root, no_proven_repair, reachable, returns, scalar_restoration, verify,
 };
 use crate::{
     check::validate,
@@ -19,6 +19,7 @@ pub(super) fn select(
     current: &Verification<'_>,
     roots: &AffectedRoots,
     eligible: &BTreeSet<Id>,
+    check_candidate: Option<&mut CheckCandidate<'_>>,
 ) -> Outcome<Option<(Repair, Vec<Id>)>> {
     if roots.len() < 2 || !current.exited_normally() {
         return Ok(None);
@@ -115,8 +116,7 @@ pub(super) fn select(
     }
 
     let mut work = graph.clone();
-    let mut selected = Vec::new();
-    let mut unresolved = Vec::new();
+    let mut group_solutions = Vec::new();
     let mut native_trials = 0;
     for (component, examples) in &jobs {
         let mut solutions = Vec::new();
@@ -141,28 +141,40 @@ pub(super) fn select(
             }
             work.nodes.insert(id, graph.nodes[&id].clone());
         }
-        match solutions.as_slice() {
-            [id] => selected.push(*id),
-            [] => return Ok(None),
-            _ => {
-                let mut diagnostics = ambiguous(
-                    &mut work,
-                    reference,
-                    examples,
-                    &solutions,
-                    "restoring this expression passes the connected function examples",
-                );
-                for item in &mut diagnostics {
-                    item.repair_group = component.first().copied();
-                }
-                unresolved.extend(diagnostics);
-            }
+        if solutions.is_empty() {
+            return Ok(None);
         }
+        group_solutions.push(solutions);
+    }
+
+    if group_solutions.iter().any(|solutions| solutions.len() > 1)
+        && let Some(check) = check_candidate
+    {
+        group_solutions = proven_choices(graph, reference, &group_solutions, check)?;
+    }
+
+    let mut selected = Vec::new();
+    let mut unresolved = Vec::new();
+    for ((component, examples), solutions) in jobs.iter().zip(&group_solutions) {
+        if let [id] = solutions.as_slice() {
+            selected.push(*id);
+            continue;
+        }
+        let mut diagnostics = ambiguous(
+            &mut work,
+            reference,
+            examples,
+            solutions,
+            "restoring this expression passes the connected function examples",
+        );
+        for item in &mut diagnostics {
+            item.repair_group = component.first().copied();
+        }
+        unresolved.extend(diagnostics);
     }
     if !unresolved.is_empty() {
         return Err(unresolved);
     }
-
     selected.sort_unstable();
     for &id in &selected {
         work.nodes.insert(id, reference.nodes[&id].clone());
@@ -182,6 +194,51 @@ pub(super) fn select(
         },
         passed,
     )))
+}
+
+fn proven_choices(
+    graph: &Graph,
+    reference: &Graph,
+    groups: &[Vec<Id>],
+    check: &mut CheckCandidate<'_>,
+) -> Outcome<Vec<Vec<Id>>> {
+    // The sum of group sizes cannot exceed eight native trials. At most 18
+    // combinations remain, even when every native trial passes.
+    let mut combinations = vec![Vec::new()];
+    for group in groups {
+        combinations = combinations
+            .into_iter()
+            .flat_map(|prefix| {
+                group.iter().map(move |&id| {
+                    let mut nodes = prefix.clone();
+                    nodes.push(id);
+                    nodes
+                })
+            })
+            .collect();
+    }
+
+    let mut choices = vec![BTreeSet::new(); groups.len()];
+    for nodes in combinations {
+        // A retained proof may span two groups that are independent in the
+        // native examples. Check the whole combination with the current rules.
+        let mut trial = graph.clone();
+        for &id in &nodes {
+            trial.nodes.insert(id, reference.nodes[&id].clone());
+        }
+        if check(&trial)? {
+            for (options, node) in choices.iter_mut().zip(nodes) {
+                options.insert(node);
+            }
+        }
+    }
+    if choices.iter().any(BTreeSet::is_empty) {
+        return Err(no_proven_repair());
+    }
+    Ok(choices
+        .into_iter()
+        .map(|options| options.into_iter().collect())
+        .collect())
 }
 
 fn search_limit(count: usize) -> crate::kernel::Failure {

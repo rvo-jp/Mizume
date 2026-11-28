@@ -838,6 +838,82 @@ class HistoryRecoveryTests(unittest.TestCase):
                 if shift:
                     self.assertEqual(state["nodes"][str(summand)]["value"], 0)
 
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_approved_proofs_resolve_independent_repairs(self):
+        for stage, scope in (("apply", "module"), ("recover", "joint"), ("recover", "partial")):
+            with self.subTest(stage=stage, scope=scope):
+                project = self.graph.with_name(f"independent-{scope}.spg.json")
+                edits = GraphEdits()
+                functions, scales, offsets, examples = [], [], [], []
+                for name in ("read", "write"):
+                    arg, = edits.parameters(["value"])
+                    scale, offset = edits.integer(0), edits.integer(0)
+                    shifted = edits.binary("add", offset, edits.read(arg))
+                    result = edits.binary("multiply", scale, shifted)
+                    function = edits.function(name, [arg], result)
+                    functions.append(function)
+                    scales.append(scale)
+                    offsets.append(offset)
+                    examples.append(edits.node("requirement", retained=True,
+                                               statement=f"Keep {name} at zero on this input",
+                                               targets=[function], inputs=[0], expected_result=0))
+                target = functions[0]
+                if scope == "joint":
+                    value, = edits.parameters(["value"])
+                    a, b = [edits.node("call", function=fn, args=[edits.read(value)]) for fn in functions]
+                    weighted = edits.binary("multiply", edits.integer(2), a)
+                    target = edits.function("weighted_total", [value], edits.binary("add", weighted, b))
+                    functions.append(target)
+                module = edits.node("module", name="api", functions=functions, exports=functions)
+                edits.commit(self.binary, project)
+                approved = self.checkpoint(project)
+                proof = dict(kind="requirement", retained=True, targets=[module if scope == "module" else target],
+                             statement="Keep the approved results on every input", preserve_result_from=approved)
+                response, body = call(self.binary, project, "apply", dict(
+                    revision=1, verify=True, edits=[dict(op="insert", node=proof)]))
+                self.assertFalse(response["isError"], body)
+                [requirement] = body["verified_result_equivalence"]
+
+                changes = [self.replace(node, "i32", value=1) for node in (*scales, *offsets)]
+                if stage == "recover":
+                    self.checkpoint(project)
+                    response, body = call(self.binary, project, "apply", dict(revision=2, edits=changes))
+                    self.assertFalse(response["isError"], body)
+                    self.checkpoint(project)
+                    request = {"revision": 3}
+                else:
+                    request = dict(revision=2, verify=True, repair_from_base=True, edits=changes)
+
+                saved = project.read_bytes()
+                response, body = call(self.binary, project, stage, request)
+                if scope == "partial":
+                    self.assertTrue(response["isError"], body)
+                    questions = [d for d in body["diagnostics"] if d["code"] == "ambiguous_snapshot_repair"]
+                    self.assertEqual([q["node"] for q in questions], [scales[1], offsets[1]])
+                    self.assertEqual(project.read_bytes(), saved)
+                    choice = questions[1]
+                    self.assertEqual(choice["distinguishing_example"]["observed"], 1)
+                    response, body = call(self.binary, project, "recover", dict(
+                        revision=3, retain_example=dict(
+                            reference_commit=choice["recovery_reference"],
+                            example=dict(from_requirement=examples[1], expected_result=1,
+                                         with_argument=choice["distinguishing_example"]["with_argument"],
+                                         statement="Allow the second public result to change here"),
+                        )))
+                    self.assertFalse(response["isError"], body)
+                    restored = [scales[0], offsets[1]]
+                    examples.append(body["snapshot_repair"]["retained_example"])
+                else:
+                    self.assertFalse(response["isError"], body)
+                    restored = scales
+                self.assertEqual(body["snapshot_repair"]["nodes"], restored)
+                self.assertEqual(body["verified_requirements"], examples)
+                self.assertEqual(body["verified_result_equivalence"], [requirement])
+                state = json.loads(project.read_bytes())
+                for scale, offset in zip(scales, offsets):
+                    self.assertEqual(state["nodes"][str(scale)]["value"], int(scale not in restored))
+                    self.assertEqual(state["nodes"][str(offset)]["value"], int(offset not in restored))
+
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
         value = e.integer(5)

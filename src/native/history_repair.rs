@@ -246,7 +246,7 @@ fn against_reference(
     current: &Verification<'_>,
     commit: &str,
     instruction: Instruction<'_>,
-    check_candidate: Option<&mut snapshot_repair::CheckCandidate<'_>>,
+    mut check_candidate: Option<&mut snapshot_repair::CheckCandidate<'_>>,
 ) -> Outcome<CheckedRepair> {
     let mut staged = Cow::Borrowed(graph);
     let mut ids = Vec::new();
@@ -273,11 +273,18 @@ fn against_reference(
     let evidence =
         || FunctionEvidence::new(Arc::new(graph.clone()), current.function_observations());
     let mut previous = if ids.is_empty() { None } else { evidence() };
+    let has_proofs = check_candidate.is_some();
+    let mut prove = |trial: &Graph| {
+        check_candidate
+            .as_mut()
+            .map_or(Ok(true), |check| check(trial))
+    };
+    let filter = has_proofs.then_some(&mut prove as &mut snapshot_repair::CheckCandidate<'_>);
     let proposed = if ids.is_empty() {
-        snapshot_repair::propose_against_passing(graph, reference, current, check_candidate)
+        snapshot_repair::propose_against_passing(graph, reference, current, filter)
     } else {
         let augmented = verify_with_evidence(&staged, previous.as_ref())?;
-        snapshot_repair::propose_against_passing(&staged, reference, &augmented, None)
+        snapshot_repair::propose_against_passing(&staged, reference, &augmented, filter)
     };
 
     let (mut repair, passed) = match proposed {
@@ -297,7 +304,9 @@ fn against_reference(
             }
             previous = previous.or_else(evidence);
             let augmented = verify_with_evidence(&staged, previous.as_ref())?;
-            snapshot_repair::propose_against_passing(&staged, reference, &augmented, None)?
+            let filter =
+                has_proofs.then_some(&mut prove as &mut snapshot_repair::CheckCandidate<'_>);
+            snapshot_repair::propose_against_passing(&staged, reference, &augmented, filter)?
         }
     };
     repair.record_examples(&ids);

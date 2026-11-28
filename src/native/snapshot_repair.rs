@@ -647,7 +647,14 @@ fn select_restoration(
         });
     }
     if candidates.is_empty()
-        && let Some(result) = independent::select(graph, reference, current, &roots, &eligible)?
+        && let Some(result) = independent::select(
+            graph,
+            reference,
+            current,
+            &roots,
+            &eligible,
+            check_candidate.take(),
+        )?
     {
         return Ok(result);
     }
@@ -755,13 +762,17 @@ fn keep_proven_solutions<const N: usize>(
         }
     }
     if solutions.is_empty() {
-        return Err(failure(
-            "no_proven_snapshot_repair",
-            None,
-            "all restorations that pass saved examples violate a required proof",
-        ));
+        return Err(no_proven_repair());
     }
     Ok(())
+}
+
+fn no_proven_repair() -> crate::kernel::Failure {
+    failure(
+        "no_proven_snapshot_repair",
+        None,
+        "all restorations that pass saved examples violate a required proof",
+    )
 }
 
 fn eligible_restoration(old: &Node, current: &Node) -> bool {

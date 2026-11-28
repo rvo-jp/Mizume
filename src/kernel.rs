@@ -1102,7 +1102,7 @@ impl Kernel {
                 );
             }
             let mut check = |candidate: &Graph| self.verify_repair_candidate(candidate, false);
-            let check_candidate = (default && proofs::has_checks(&self.committed))
+            let check_candidate = proofs::has_checks(&self.committed)
                 .then_some(&mut check as &mut dyn FnMut(&Graph) -> Outcome<bool>);
             let plan = match native::history_repair::propose(
                 &self.committed,
