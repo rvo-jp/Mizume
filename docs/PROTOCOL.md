@@ -907,7 +907,7 @@ Kernel は旧・新版で観測される変更済みの状態に限って、改�
 
 `deliver` に `dry_run:true` を指定すると、一時領域で候補をビルドし、通常の発行と同じ承認・互換条件・ネイティブ試験を実行する。合格の `artifact.status` は `verified`。応答の `revision` は確定版、`candidate_revision` は候補に割り当てた版を示す。候補の比較は同じ基準版から行え、発行時は選んだ編集を通常の `deliver` に送る。 [同じ発行条件で候補を比較する試験](../benchmarks/migration/test_release_preflight.py)
 
-発行環境で `MIZUME_RELEASE_POLICY` を設定している場合、合格した試行は `preflight_sha256` と `artifact.sha256` を返す。正式発行で `expected_preflight_sha256` に前者を指定すると、基準と候補の SPG、発行方針ファイル、ビルドした成果物の内容が試行時と一致することを要求する。いずれかが変わった場合は確定前に `release_preflight_changed` を返す。`expected_preflight_sha256` は `dry_run:true` と併用できない。承認は発行担当が管理し、ハッシュは試行した候補と正式発行の一致を確かめるために使う。正式発行では通常の検証を実行し、発行直前に成果物のハッシュも再照合する。 [一致と不一致を確かめる試験](../benchmarks/migration/test_release_preflight.py)
+発行環境で `MIZUME_RELEASE_POLICY` を設定している場合、合格した試行は `preflight_sha256` と `artifact.sha256` を返す。正式発行で `expected_preflight_sha256` に前者を指定すると、基準と候補の SPG、発行方針ファイル、プロジェクト内の出力名、ビルドした成果物の内容が試行時と一致することを要求する。いずれかが変わった場合は確定前に `release_preflight_changed` を返す。`expected_preflight_sha256` は `dry_run:true` と併用できない。承認は発行担当が管理し、ハッシュは試行した候補と正式発行の一致を確かめるために使う。正式発行では通常の検証を実行し、発行直前に成果物のハッシュも再照合する。出力名を含める前に取得したハッシュを使う場合は、現行の処理系で事前検証を行う。 [一致と不一致を確かめる試験](../benchmarks/migration/test_release_preflight.py)
 
 識別子追跡のある候補に新しいノードが残る場合、事前検証は `preflight_allocation_nonce` も返す。正式発行では `expected_preflight_sha256` とともに同名の引数として渡す。Kernel は乱数、基準版と候補を使って割当元を再現し、確定する SPG のハッシュを事前検証に照合する。独立に行った事前検証は別の乱数を使う。値の省略は `release_preflight_allocation_required`、別の値や別の候補では `release_preflight_changed` を返し、確定と発行を止める。 [別プロセスから確定する回帰試験](../benchmarks/migration/test_release_preflight.py)
 
@@ -923,11 +923,13 @@ Kernel は旧・新版で観測される変更済みの状態に限って、改�
 {"publish_preflight_sha256":"<事前検証の preflight_sha256>"}
 ```
 
-Kernel は保持したリビジョン、保存済み SPG、発行方針、出力先、成果物の SHA-256 を照合し、事前検証で指定した名前で発行する。検証済み候補を使うため、編集、割当の再指定、再ビルド、保存例の再実行を省ける。保持を指定した別の候補が合格すると差し替わる。接続を閉じると候補を破棄する。現在対象となるのは、外部ネイティブコード、外部プローブ・ヘッダー検証、履歴との比較、保持した同値証明・事後条件を含まない実行ファイル。ほかの候補は編集を再送する事前検証と正式発行の経路を使う。
+Kernel は保持したリビジョン、保存済み SPG、発行方針、出力先、成果物の SHA-256 を照合し、事前検証で指定した名前で発行する。検証済み候補を使うため、編集、割当の再指定、再ビルド、保存例の再実行を省ける。保持を指定した別の候補が合格すると差し替わる。同じバイナリでも出力名が変われば承認ハッシュが変わり、取り替え前のハッシュは `preflight_not_retained` を返す。接続を閉じると候補を破棄する。現在対象となるのは、外部ネイティブコード、外部プローブ・ヘッダー検証、履歴との比較、保持した同値証明・事後条件を含まない実行ファイル。ほかの候補は編集を再送する事前検証と正式発行の経路を使う。
 
 macOS arm64 で、独立関数1万件のうち200件を編集し、前後各5回を計測した。承認の要求本文は12,382→95バイト、承認後の応答までの中央値は267.0→21.7 msだった。発行した実行ファイル、保存済み SPG と発行応答は一致した。保存版を同じリビジョンの別内容に置き換えた場合、方針と一時成果物を変えた場合、既存の出力先がある場合はそれぞれ拒否した。コンパイラを使えない状態では再ビルド経路が失敗し、保持した候補は検証済みバイナリで発行できた。 [測定](measurements/retained-preflight/results.json)・[再現コード](../benchmarks/migration/retained_preflight.py)
 
 Codex CLI 0.171.0-alpha.13.2 と `gpt-6.2-sol` の互換試験では、モデルが事前検証とハッシュによる発行を各1回呼び、確定版と実行結果を独立に照合できた。1件の疎通試験であり、モデル費用の比較は別の課題で行う。 [Codex の記録](measurements/retained-preflight/codex.json)
+
+計測時の事前検証ハッシュを再現する組は、基準版 `374011c` と変更版 `e67fcdb`。現行の処理系で測り直す場合は、最初の引数にも同じ現行バイナリを渡し、編集を再送する経路と保持した候補を使う経路を比較する。
 
 ```sh
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.retained_preflight \

@@ -13,6 +13,7 @@ from unittest.mock import patch
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.migration_transport import rpc_requests
+from benchmarks.migration.retained_preflight import approved, confirmation, project
 from benchmarks.migration.test_release_probe import initialized_executable
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -148,6 +149,8 @@ int main(int argc, char **argv) {
                 cases = [
                     ("release_preflight_allocation_required", expected),
                     ("release_preflight_changed", dict(expected,
+                        preflight_allocation_nonce=nonce, output="unreviewed-name")),
+                    ("release_preflight_changed", dict(expected,
                         preflight_allocation_nonce=independent["preflight_allocation_nonce"])),
                     ("release_preflight_changed", dict(expected,
                         preflight_allocation_nonce=nonce, edits=[changed])),
@@ -160,6 +163,7 @@ int main(int argc, char **argv) {
                         self.assertEqual(report["diagnostics"][0]["code"], code)
                         self.assertEqual(graph.read_bytes(), original)
                         self.assertFalse(destination.exists())
+                        self.assertFalse((root / "unreviewed-name").exists())
 
                 response, released = deliver(**expected, preflight_allocation_nonce=nonce)
                 self.assertFalse(response["isError"], released)
@@ -171,6 +175,32 @@ int main(int argc, char **argv) {
             self.assertEqual(saved["nodes"][inserted], requirement)
             self.assertEqual(set(saved["tracked_ids"]["origins"]), {inserted})
             self.assertEqual(run([destination], timeout=5).returncode, 17)
+
+    def test_a_new_output_cannot_reuse_a_retained_approval(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = initialized_executable(self.binary, root)
+            original = graph.read_bytes()
+            entry = json.loads(original)["entry"]
+            args = dict(revision=1, dry_run=True, retain_preflight=True, edits=[
+                dict(op="insert", node=dict(kind="requirement",
+                    statement="Review the candidate by output name", targets=[entry]))])
+            with project(self.binary, graph, approved(root)) as call:
+                first, _ = call(dict(args, output="first-product"))
+                second, _ = call(dict(args, output="second-product"))
+                self.assertEqual(first["artifact"]["sha256"], second["artifact"]["sha256"])
+                self.assertNotEqual(first["preflight_sha256"], second["preflight_sha256"])
+                call(confirmation(first), code="preflight_not_retained")
+                self.assertEqual(graph.read_bytes(), original)
+                self.assertFalse((root / "first-product").exists())
+                self.assertFalse((root / "second-product").exists())
+                release, _ = call(confirmation(second))
+            output = root / "second-product"
+            self.assertEqual(release["revision"], 2)
+            self.assertEqual(release["artifact"]["output"], str(output))
+            self.assertEqual(sha256(output.read_bytes()).hexdigest(), second["artifact"]["sha256"])
+            self.assertEqual(run([output], timeout=5).returncode, 17)
+            self.assertFalse((root / "first-product").exists())
 
     def test_preflight_can_bind_an_existing_revision_using_only_a_pinned_baseline(self):
         with TemporaryDirectory() as directory:

@@ -1411,6 +1411,7 @@ impl Kernel {
         &self,
         release: &VerifiedRelease,
         approval_sha256: &str,
+        output: &Path,
         artifact_sha256: String,
     ) -> Outcome<Preflight> {
         let changed = || {
@@ -1428,6 +1429,9 @@ impl Kernel {
             &self.committed,
             &candidate,
             approval_sha256,
+            output
+                .file_name()
+                .expect("validated release output filename"),
             artifact_sha256,
             release.commit.preflight_allocation_nonce,
         )

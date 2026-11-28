@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     env,
+    ffi::OsStr,
     fs::{self, File},
     io::Read,
 };
@@ -34,6 +35,7 @@ impl Preflight {
         base: &Graph,
         candidate: &Graph,
         approval_sha256: &str,
+        output_name: &OsStr,
         artifact_sha256: String,
         preflight_allocation_nonce: Option<Tag>,
     ) -> Outcome<Self> {
@@ -42,12 +44,13 @@ impl Preflight {
                 .map_err(|error| failure("release_fingerprint_failed", None, error.to_string()))
         };
         let mut digest = Sha256::new();
-        digest.update(b"mizume-release-preflight-v1\n");
+        digest.update(b"mizume-release-preflight-v2\n");
         for part in [graph_sha256(base)?, graph_sha256(candidate)?] {
             digest.update(part);
         }
         digest.update(approval_sha256);
         digest.update(&artifact_sha256);
+        digest.update(output_name.as_encoded_bytes());
         Ok(Self {
             sha256: format!("{:x}", digest.finalize()),
             artifact_sha256,

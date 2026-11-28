@@ -1659,7 +1659,7 @@ fn apply_checked(
                         || artifact.binary.sha256(),
                         |probe| Ok(probe.artifact_sha256.clone()),
                     )?;
-                    kernel.fingerprint_release(&release, policy, digest)
+                    kernel.fingerprint_release(&release, policy, publication.path, digest)
                 })
                 .transpose()?;
             if let Some(expected) = publication.expected_preflight_sha256
@@ -1670,7 +1670,7 @@ fn apply_checked(
                 return Err(failure(
                     "release_preflight_changed",
                     None,
-                    "the program, release policy, or artifact changed; preflight the current candidate again",
+                    "the program, release policy, output name, or artifact changed; preflight the current candidate again",
                 ));
             }
             check(kernel, &mut response)?;
