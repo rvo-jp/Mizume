@@ -77,6 +77,10 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.release_analysis \
 
 表の基準版は `07c1df5`。表全体を共有する方式を導入した時点の比較も保存されている。 [全体共有を導入した時点の発行](measurements/shared-node-table/releases.json)・[編集](measurements/shared-node-table/edits.json)
 
+公開関数の本体を別関数へ移す操作は、元の本体と戻り式にある仮引数の参照だけを付け替える。無関係なノードを可変で走査する経路をなくした。無関係な関数2万件と更新対象の呼び出し200件で、変更がまとまっている場合の最大常駐メモリは44.9→26.5 MiB、呼び出しが表全体に分散する場合は両方約44.9 MiBだった。応答と確定済み SPG を照合し、旧 API、新 API、先頭・末尾の呼び出し元をネイティブで確認した。計時の短縮は再測定で一定しなかった。 [まとまった変更](measurements/shared-node-pages/migration-clustered.json)・[分散した変更](measurements/shared-node-pages/migration-spread.json)
+
+基準版 `24dec2f` と変更版を、`python3 -m benchmarks.migration.migration_pages /path/to/baseline/mizume /path/to/mizume` に渡す。分散した変更には `--spread` を加える。
+
 ### 作業版の差分計算
 
 確定版と作業版で同じ不変のノード区間を参照している場合、その区間の比較を省ける。追加・削除・変更は共有していない区間から従来のID順で求める。別々に読み込んだ版は全区間を比較する。

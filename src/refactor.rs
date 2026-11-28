@@ -793,19 +793,29 @@ fn selected_value(literal: &Node) -> Literal {
     Literal::from_node(literal).expect("resolved scalar literal")
 }
 
-fn rebind_parameters(graph: &mut Graph, params: &[Id]) -> Outcome<BTreeMap<Id, Id>> {
+fn rebind_parameters(
+    graph: &mut Graph,
+    params: &[Id],
+    roots: [Id; 2],
+) -> Outcome<BTreeMap<Id, Id>> {
     let mut bindings = BTreeMap::new();
     for &param in params {
         let node = graph.nodes[&param].clone();
         bindings.insert(param, insert_node(graph, node)?);
     }
-    // Parameter reads belong to the original body and result. Requirements
-    // and callers continue to refer to the stable public parameter IDs.
-    for node in graph.nodes.values_mut() {
+    if bindings.is_empty() {
+        return Ok(bindings);
+    }
+    // Only the moved body and result use these bindings.
+    let mut pending = roots.to_vec();
+    while let Some(id) = pending.pop() {
+        let node = &graph.nodes[&id];
         if let Node::Read { binding } = node
-            && let Some(fresh) = bindings.get(binding)
+            && let Some(&fresh) = bindings.get(binding)
         {
-            *binding = *fresh;
+            graph.nodes.insert(id, Node::Read { binding: fresh });
+        } else {
+            node.children(|child, _| pending.push(child));
         }
     }
     Ok(bindings)
@@ -856,7 +866,7 @@ pub fn introduce_variant(
     let sites = graph.call_sites(function);
     // Work privately, including ID allocation, so refusal also preserves a partially edited session draft.
     let mut candidate = graph.clone();
-    let bindings = rebind_parameters(&mut candidate, params)?;
+    let bindings = rebind_parameters(&mut candidate, params, [*body, *result])?;
     let new_params = params.iter().map(|param| bindings[param]).collect();
     let api = insert_node(
         &mut candidate,

@@ -141,13 +141,6 @@ impl NodeTable {
         self.iter().map(|(_, node)| node)
     }
 
-    pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut Node> {
-        self.storage_mut()
-            .pages
-            .values_mut()
-            .flat_map(|page| Arc::make_mut(page).iter_mut().map(|(_, node)| node))
-    }
-
     pub(crate) fn range_from(&self, bound: Bound<Id>) -> impl Iterator<Item = (&Id, &Node)> {
         let page = match bound {
             Bound::Included(id) | Bound::Excluded(id) => Self::page_number(id),

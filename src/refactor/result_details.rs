@@ -146,7 +146,7 @@ impl ExposeResultDetails {
         }
 
         let mut candidate = graph.clone();
-        let rebound = rebind_parameters(&mut candidate, params)?;
+        let rebound = rebind_parameters(&mut candidate, params, [*body, *result])?;
         // Evaluate the original result exactly once, before reading additional observations.
         let mut values = vec![FieldValue {
             field: legacy_field,
