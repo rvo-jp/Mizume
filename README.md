@@ -78,3 +78,7 @@ SPG の `format` は保存形式の識別子です。旧版の読み込みや移
 - [Codex CLI と Claude Code から使う](docs/AGENT_INTEGRATION.md)
 - [比較ベンチマーク](docs/benchmarks/README.md)・[研究事例](docs/studies/README.md)
 - [未完了の作業](TODO.md)
+
+## ライセンス
+
+Mizume 本体は [Apache-2.0](LICENSE) です。第三者由来のコードと資料には各出典の利用条件が適用されます。
