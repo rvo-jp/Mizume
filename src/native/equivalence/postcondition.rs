@@ -10,6 +10,7 @@ use crate::{
     model::{Graph, Id, Input, Literal, ReturnValue, Type},
 };
 use serde::Serialize;
+use std::fmt::Write;
 
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
@@ -71,21 +72,29 @@ pub(crate) fn verify_postcondition(
         Err((side, issue)) => return Ok(unsupported(side, issue)),
     };
     let outputs = [(AFTER, &signature.returns)];
-    let outcome = match solver::solve(
-        query.clone(),
-        &signature,
-        &outputs,
-        solver::Strategy::Postcondition,
-        solver::Purpose::Verification,
-    ) {
-        Err("solver_unknown") => solver::solve(
+    let solve = |query, strategy| {
+        solver::solve(
             query,
             &signature,
             &outputs,
-            solver::Strategy::BitBlast,
+            strategy,
             solver::Purpose::Verification,
-        ),
-        outcome => outcome,
+        )
+    };
+    let projected = proves_byte_projection((candidate, target), (approved, predicate), &signature)
+        .then(|| {
+            let mut projected = query.clone();
+            for argument in smt::arguments(&signature) {
+                writeln!(projected, "(assert (bvule {argument} (_ bv255 32)))").unwrap();
+            }
+            solve(projected, solver::Strategy::BitBlast)
+        });
+    let outcome = match projected {
+        Some(Ok(result)) => Ok(result),
+        _ => match solve(query.clone(), solver::Strategy::Postcondition) {
+            Err("solver_unknown") => solve(query, solver::Strategy::BitBlast),
+            outcome => outcome,
+        },
     };
     match outcome {
         Ok(None) => Ok(Postcondition::Satisfied),
@@ -114,6 +123,39 @@ pub(crate) fn verify_postcondition(
         }
         Err(reason) => Ok(Postcondition::Inconclusive { reason }),
     }
+}
+
+pub(super) fn proves_byte_projection(
+    implementation: (&Graph, Id),
+    predicate: (&Graph, Id),
+    signature: &Boundary,
+) -> bool {
+    if !(2..=4).contains(&signature.params.len())
+        || signature
+            .params
+            .iter()
+            .any(|value| *value != ValueShape::Scalar(Type::I32))
+    {
+        return false;
+    }
+    let Some(query) = smt::byte_projection_query(implementation, predicate, signature.params.len())
+    else {
+        return false;
+    };
+    let empty = Boundary {
+        params: Vec::new(),
+        returns: ValueShape::Scalar(Type::I32),
+    };
+    matches!(
+        solver::solve(
+            query,
+            &empty,
+            &[],
+            solver::Strategy::BitBlast,
+            solver::Purpose::Verification
+        ),
+        Ok(None)
+    )
 }
 
 fn unsupported(side: &'static str, issue: Unsupported) -> Postcondition {

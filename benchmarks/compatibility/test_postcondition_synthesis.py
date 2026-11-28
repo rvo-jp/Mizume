@@ -86,6 +86,50 @@ class PostconditionSynthesisTests(unittest.TestCase):
             self.assertEqual(accepted["completed_integer_holes"]["assignments"], [dict(hole=hole, value=1)])
             self.assertIn(accepted["inserted"][0]["id"], accepted["verified_requirements"])
 
+    def test_projected_search_preserves_ambiguity_until_a_real_result_is_selected(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "byte-choice.spg.json"
+            e = GraphEdits()
+            raw, = e.parameters(["raw"])
+            high = e.binary("logical_shift_right", e.read(raw), e.integer(8))
+            restored = e.binary("rotate_left", high, e.integer(8))
+            normalize = e.function("normalize", [raw], e.binary("subtract", e.read(raw), restored))
+            params = e.parameters(["left", "right", "output"])
+            predicate = e.node("function", name="allow_bytes", params=params, returns="bool",
+                               result=e.node("bool", value=True), body=e.node("block", statements=[]))
+            e.node("module", name="base", functions=[predicate, normalize], exports=[predicate, normalize])
+            e.commit(self.binary, graph)
+            git(graph.parent, "init", "--quiet")
+            approved = checkpoint(graph, "Approve the range of permitted results")
+
+            edit = GraphEdits(revision=1, next_id=e.next_id)
+            params = edit.parameters(["left", "right"])
+            holes = [edit.node("hole", ty="i32") for _ in params]
+            terms = [edit.binary("multiply", edit.node("call", function=normalize, args=[edit.read(param)]), hole)
+                     for param, hole in zip(params, holes, strict=True)]
+            function = edit.function("select_sum", params, edit.binary("add", *terms))
+            edit.node("module", name="api", functions=[function], exports=[function])
+            edit.commit(self.binary, graph)
+            before = graph.read_bytes()
+            finish = dict(op="complete_integer_holes", function=function, holes=holes, min=0, max=1,
+                          reference_commit=approved, predicate=predicate, require_unique_result=True)
+            response, report = call(self.binary, graph, "apply", dict(revision=2, edits=[finish]))
+            self.assertTrue(response["isError"], report)
+            diagnostic, = report["diagnostics"]
+            self.assertEqual(diagnostic["code"], "integer_holes_ambiguous")
+            proof = diagnostic["result_equivalence"]
+            self.assertEqual(proof["status"], "different")
+            self.assertNotEqual(proof["baseline_result"], proof["candidate_result"])
+            self.assertEqual(graph.read_bytes(), before)
+
+            answer = dict(kind="requirement", statement="Keep the chosen result", targets=[function],
+                          retained=True, inputs=[259, -251], expected_result=3)
+            completed = checked(self.binary, graph, "apply", dict(revision=2, edits=[
+                dict(op="insert", node=answer), finish,
+            ]))["completed_integer_holes"]
+            self.assertTrue(completed["unique_result"])
+            self.assertEqual([item["value"] for item in completed["assignments"]], [1, 0])
+
     def test_integer_holes_learn_from_a_transitive_c_caller(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "caller.spg.json"

@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, regression_binary
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.compatibility.qoi.qoi_module_proofs import checkpoint
@@ -16,6 +17,58 @@ from benchmarks.compatibility.qoi.qoi_record_proof import checked
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class PostconditionTests(unittest.TestCase):
     binary = regression_binary()
+
+    def test_byte_projection_requires_all_high_bits_to_be_unobservable(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "projection.spg.json"
+            e = GraphEdits()
+            raw, = e.parameters(["raw"])
+            shift_count, rotate_count = e.integer(8), e.integer(8)
+            high = e.binary("logical_shift_right", e.read(raw), shift_count)
+            restored = e.binary("rotate_left", high, rotate_count)
+            normalize = e.function("byte_value", [raw], e.binary("subtract", e.read(raw), restored))
+
+            def normal_call(parameter):
+                source = e.read(parameter)
+                return source, e.node("call", function=normalize, args=[source])
+
+            left, right, answer = e.parameters(["left", "right", "result"])
+            expected = e.binary("add", normal_call(left)[1], normal_call(right)[1])
+            predicate = e.node("function", name="match_byte_sum", params=[left, right, answer], returns="bool",
+                               body=e.node("block", statements=[]),
+                               result=e.binary("equal", expected, e.read(answer)))
+            left, right = e.parameters(["left", "right"])
+            left_read, left_call = normal_call(left)
+            target = e.function("byte_sum", [left, right], e.binary("add", left_call, normal_call(right)[1]))
+            e.node("module", name="api", functions=[normalize, predicate, target], exports=[predicate, target])
+            e.node("c_export", symbol="byte_sum", function=target, arity=2)
+            e.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            baseline = checkpoint(graph, "Approve the byte-normalized sum")
+            checked(self.binary, graph, "apply", dict(revision=1, verify=True, edits=[
+                dict(op="insert", node=dict(kind="requirement", statement="Keep the approved byte sum",
+                    targets=[target], retained=True, postcondition=dict(commit=baseline, predicate=predicate))),
+            ]))
+            previous = graph.read_bytes()
+            output = library_name("byte_sum")
+            wider = [dict(op="replace", id=node, node=dict(kind="i32", value=9))
+                     for node in (shift_count, rotate_count)]
+            bypassed = [dict(op="replace", id=left_call, node=dict(kind="read", binding=left)),
+                        dict(op="remove", id=left_read)]
+            for edits in (wider, bypassed):
+                reply, rejection = call(self.binary, graph, "deliver", dict(
+                    revision=2, edits=edits, output=output, artifact="dylib"))
+                self.assertTrue(reply["isError"], rejection)
+                diagnostic, = rejection["diagnostics"]
+                self.assertEqual(diagnostic["code"], "postcondition_failed")
+                witness = diagnostic["postcondition"]
+                self.assertEqual(witness["status"], "violated")
+                inputs = witness["inputs"]
+                self.assertTrue(any(value != value & 255 for value in inputs), witness)
+                self.assertNotEqual(witness["result"], sum(value & 255 for value in inputs))
+                self.assertEqual(graph.read_bytes(), previous)
+                self.assertFalse((root / output).exists())
 
     def test_derived_exception_preserves_each_named_result_field(self):
         with TemporaryDirectory() as directory:

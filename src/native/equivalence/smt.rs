@@ -1,10 +1,10 @@
-//! Translate the total, effect-free fragment to quantifier-free bit vectors.
+//! Translate total, effect-free computations into bit-vector proof obligations.
 use super::{
     affine_table_columns,
     shape::{Boundary, ValueShape, field_symbol},
     solver::Strategy,
 };
-use crate::model::{Graph, Id, Literal, Node, Operator, Type};
+use crate::model::{EdgeKind, Graph, Id, Literal, Node, Operator, Type};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
@@ -936,7 +936,13 @@ pub(super) fn postcondition_query(
 }
 
 fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> String {
-    let mut query = "(set-logic QF_BV)\n(set-option :produce-models true)\n(set-option :pp.bv-literals false)\n".to_owned();
+    declare(signature, args, definitions, "QF_BV")
+}
+
+fn declare(signature: &Boundary, args: &[String], definitions: &[&str], logic: &str) -> String {
+    let mut query = format!(
+        "(set-logic {logic})\n(set-option :produce-models true)\n(set-option :pp.bv-literals false)\n"
+    );
     for definition in definitions {
         query.push_str(definition);
     }
@@ -946,6 +952,65 @@ fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> Stri
         }
     }
     query
+}
+
+// A parameter can be restricted to one byte if all its reads are direct
+// arguments to unary functions that cannot observe the removed bits.
+pub(super) fn byte_projection_query(
+    draft: (&Graph, Id),
+    predicate: (&Graph, Id),
+    parameter_count: usize,
+) -> Option<String> {
+    let mut query =
+        "(set-logic QF_BV)\n(set-option :rlimit 100000)\n(declare-const x (_ BitVec 32))\n"
+            .to_owned();
+    let mut changes = Vec::new();
+    for ((graph, target), namespace) in [(draft, "left"), (predicate, "right")] {
+        let Node::Function { params, .. } = graph.nodes.get(&target)? else {
+            return None;
+        };
+        let incoming = graph.incoming();
+        let mut functions = BTreeSet::new();
+        for param in params.iter().take(parameter_count) {
+            for edge in incoming
+                .to(*param)
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::Binding)
+            {
+                let read = edge.source;
+                let enclosing = incoming.parent(read)?;
+                let Node::Call { function, args } = graph.nodes.get(&enclosing)? else {
+                    return None;
+                };
+                if args.as_slice() != [read] {
+                    return None;
+                }
+                if !matches!(graph.nodes.get(&read), Some(Node::Read { binding }) if binding == param)
+                {
+                    return None;
+                }
+                functions.insert(*function);
+            }
+        }
+        let mut lower = Lower::new(graph, namespace);
+        for function in functions {
+            let signature = Signature::read(graph, function).ok()?;
+            if signature.params != [Type::I32] || signature.returns != Type::I32 {
+                return None;
+            }
+            lower.function(function, 0).ok()?;
+            let name = lower.symbol(function);
+            changes.push(format!(
+                "(distinct ({name} x) ({name} ((_ zero_extend 24) ((_ extract 7 0) x))))"
+            ));
+        }
+        query.push_str(&lower.definitions);
+    }
+    if changes.is_empty() {
+        return None;
+    }
+    writeln!(query, "(assert (or {}))", changes.join(" ")).unwrap();
+    Some(query)
 }
 
 pub(super) struct IntegerTemplate {
@@ -1014,6 +1079,7 @@ impl IntegerTemplate {
         candidate: &Graph,
         target: Id,
         parameters: usize,
+        project_bytes: bool,
     ) -> Lowered<String> {
         let mut known = Lower::new(candidate, "known");
         known.function(target, 0)?;
@@ -1022,9 +1088,18 @@ impl IntegerTemplate {
         let inputs: Vec<_> = (0..parameters)
             .map(|index| format!("probe_{index}"))
             .collect();
+        let width = if project_bytes { 8 } else { 32 };
         for input in &inputs {
-            writeln!(condition, "(declare-const {input} (_ BitVec 32))").unwrap();
+            writeln!(condition, "(declare-const {input} (_ BitVec {width}))").unwrap();
         }
+        let inputs = if project_bytes {
+            inputs
+                .into_iter()
+                .map(|name| format!("((_ zero_extend 24) {name})"))
+                .collect()
+        } else {
+            inputs
+        };
         let before = invoke(&symbol, &inputs);
         let after = invoke(&self.functions[&target], &inputs);
         writeln!(condition, "(assert (distinct {before} {after}))").unwrap();
@@ -1038,9 +1113,15 @@ impl IntegerTemplate {
         max: i32,
         examples: &[IntegerExample],
         differing_results: Option<&str>,
+        projection: Option<(Id, usize)>,
     ) -> String {
         let slots = arguments(values);
-        let mut query = preamble(values, &slots, &[]);
+        let mut query = declare(
+            values,
+            &slots,
+            &[],
+            if projection.is_some() { "BV" } else { "QF_BV" },
+        );
         query.push_str(&self.definition);
         let lower = literal(Literal::Integer(min));
         let upper = literal(Literal::Integer(max));
@@ -1069,6 +1150,23 @@ impl IntegerTemplate {
                 )
             };
             writeln!(query, "(assert {condition})").unwrap();
+        }
+        if let Some((function, count)) = projection {
+            let vars: Vec<_> = (0..count).map(|n| format!("octet{n}")).collect();
+            let bound: Vec<_> = vars
+                .iter()
+                .map(|name| format!("({name} (_ BitVec 8))"))
+                .collect();
+            let mut inputs: Vec<_> = vars
+                .iter()
+                .map(|name| format!("((_ zero_extend 24) {name})"))
+                .collect();
+            inputs.push(invoke(&self.functions[&function], &inputs));
+            let rule = invoke(
+                self.predicate.as_deref().expect("selected predicate"),
+                &inputs,
+            );
+            writeln!(query, "(assert (forall ({}) {rule}))", bound.join(" ")).unwrap();
         }
         if let Some(condition) = differing_results {
             query.push_str(condition);

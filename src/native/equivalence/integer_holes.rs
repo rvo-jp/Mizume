@@ -1,6 +1,7 @@
 //! Fit bounded integers in a pure function using counterexamples to its approved contract.
 use super::{
     Equivalence, Postcondition, compare_results, compare_scalar, is_public_function,
+    postcondition::proves_byte_projection,
     shape::{Boundary, ValueShape},
     smt::{Domain, IntegerExample, IntegerTemplate},
     solver::{self, Purpose, Strategy},
@@ -120,26 +121,49 @@ pub(crate) fn fit_integer_holes(
     let mut selected = None;
     let mut differing_results = None;
     let start = Instant::now();
+    let mut project_bytes = holes.len() > 1
+        && predicate.is_some_and(|predicate| {
+            proves_byte_projection((draft, function), (approved, predicate), &signature)
+        });
     for _ in 0..MAX_ROUNDS {
         if start.elapsed() >= search_time {
             break;
         }
-        let query = template.query(
-            &values,
-            *bounds.start(),
-            *bounds.end(),
-            &examples,
-            differing_results.as_deref(),
-        );
-        let Some(model) = solver::solve(
-            query,
-            &values,
-            &[],
-            Strategy::BitBlast,
-            Purpose::Verification,
-        )
-        .map_err(unresolved)?
-        else {
+        let query = |project_bytes: bool| {
+            template.query(
+                &values,
+                *bounds.start(),
+                *bounds.end(),
+                &examples,
+                differing_results.as_deref(),
+                project_bytes.then_some((function, signature.params.len())),
+            )
+        };
+        let solve_reference = || {
+            solver::solve(
+                query(false),
+                &values,
+                &[],
+                Strategy::BitBlast,
+                Purpose::Verification,
+            )
+        };
+        let model = if project_bytes {
+            solver::solve(
+                query(true),
+                &values,
+                &[],
+                Strategy::Quantified,
+                Purpose::Verification,
+            )
+            .or_else(|_| {
+                project_bytes = false;
+                solve_reference()
+            })
+        } else {
+            solve_reference()
+        };
+        let Some(model) = model.map_err(unresolved)? else {
             if let Some((graph, assignments)) = selected {
                 return Ok((graph, assignments, examples.len() - initial_examples));
             }
@@ -208,7 +232,7 @@ pub(crate) fn fit_integer_holes(
         }
         differing_results = Some(
             template
-                .differing_results(&candidate, function, signature.params.len())
+                .differing_results(&candidate, function, signature.params.len(), project_bytes)
                 .map_err(|issue| unresolved(issue.reason))?,
         );
         selected = Some((candidate, assignments));

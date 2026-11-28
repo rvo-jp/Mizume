@@ -27,6 +27,7 @@ pub(super) enum Strategy {
     Equality,
     BitBlast,
     Postcondition,
+    Quantified,
 }
 
 #[derive(Clone, Copy)]
@@ -51,6 +52,7 @@ pub(super) fn solve(
     };
     // Equivalent expressions benefit from arithmetic normalization.
     query.push_str(match strategy {
+        Strategy::Quantified => "(check-sat)\n",
         Strategy::Equality => {
             "(check-sat-using (then (using-params simplify :bv_sort_ac true) smt))\n"
         }
