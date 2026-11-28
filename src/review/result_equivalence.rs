@@ -20,6 +20,7 @@ use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
+    sync::Arc,
 };
 
 #[derive(Serialize)]
@@ -98,9 +99,20 @@ pub(super) fn baseline(
     commit: &str,
     candidate: &Graph,
 ) -> Result<AlignedBase, &'static str> {
+    align_baseline(load_baseline(path, commit)?, candidate)
+}
+
+pub(super) fn load_baseline(path: &Path, commit: &str) -> Result<Arc<Graph>, &'static str> {
     let (_, graph) =
         history::snapshot_at(path, commit).map_err(|_| "approved_snapshot_unavailable")?;
     validate(&graph).map_err(|_| "invalid_approved_snapshot")?;
+    Ok(Arc::new(graph))
+}
+
+pub(super) fn align_baseline(
+    graph: Arc<Graph>,
+    candidate: &Graph,
+) -> Result<AlignedBase, &'static str> {
     AlignedBase::prepare(graph, candidate).map_err(|_| "unrelated_approved_snapshot")
 }
 

@@ -44,6 +44,16 @@ Mizume の実装形態を決める前に、継続保守で必要な四つの責�
 
 macOS arm64 で約6万ノードの SPG を開いて `verify` を実行した。同じコミットを使う条件では Git オブジェクトの読み込みが2→1回、各8回の実時間中央値は280.9→177.7 msだった。別コミットを使う対照では2回のまま、277.2→277.4 ms。最大常駐量の中央値は約44 MiBで、検証応答と SPG は一致した。基準版 `6684daf` と変更版 `20fb978` の Release ビルドを `python3 -m benchmarks.review.shared_proof_baselines BASELINE CANDIDATE --functions 20000 --repetitions 8` に渡して再計測できる。 [各試行](measurements/shared-proof-baselines/results.json)
 
+呼び出しを合成するときは、候補を比較する一回の要求内で、最初に読み込んだ承認版を再利用する。候補ごとにその版と割当 ID を照合し、証明と反例のネイティブ検査を実行する。
+
+macOS arm64 で約6万ノードを使った各8試行の中央値。候補8件では承認済み Git オブジェクトの読み込みが9→2回、所要時間は7,555→6,590 msだった。候補1件では読み込みは2回、342→347 ms。いずれも最大常駐量は約45 MiB。完了応答と確定版の SHA-256 は一致し、選んだ実装を C 公開入口から実行して結果を確認した。 [各試行](measurements/shared-proof-baselines/synthesis.json)
+
+基準版と変更版の Release ビルドを指定して再計測できる。
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.review.synthesis_proof_baselines BASELINE CANDIDATE
+```
+
 #### 本体を変更した関数だけ型検査する試作
 
 宣言・署名・モジュール所属を維持した編集では、全体を構造検査する際に、変更を含む関数を集めた。その関数と、更新関数の内部まで調べるファイル畳み込みの型検査を実行する。基準に Hole がある場合や宣言を変更した場合は全体を型検査する。作用や保持された関係の検査も従来どおり実行する。

@@ -6,17 +6,18 @@ use crate::{
     native::equivalence::{self, Equivalence},
 };
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) struct AlignedBase {
-    pub(super) graph: Graph,
-    historical: Option<Graph>,
+    pub(super) graph: Arc<Graph>,
+    historical: Option<Arc<Graph>>,
     source_ids: BTreeMap<Id, Id>,
     pub(super) relocated_nodes: usize,
 }
 
 impl AlignedBase {
-    pub(super) fn prepare(base: Graph, candidate: &Graph) -> Outcome<Self> {
+    pub(super) fn prepare(base: impl Into<Arc<Graph>>, candidate: &Graph) -> Outcome<Self> {
+        let base = base.into();
         let mut translation = BTreeMap::new();
         let mut relocated_nodes = 0;
         if let (Some(old), Some(new)) = (&base.tracked_ids, &candidate.tracked_ids) {
@@ -91,7 +92,7 @@ impl AlignedBase {
             tracked_ids: None,
         };
         Ok(Self {
-            graph,
+            graph: Arc::new(graph),
             historical: Some(base),
             source_ids: translation.into_iter().map(|(id, key)| (key, id)).collect(),
             relocated_nodes,

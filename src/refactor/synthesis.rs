@@ -213,6 +213,7 @@ pub(crate) fn complete(
     let mut unresolved_postcondition = None;
     let mut passing = Vec::new();
     let mut verified = Vec::new();
+    let mut proof_batch = proofs::ProofBatch::new(snapshot);
     for callee in candidates {
         trial.nodes.insert(
             call,
@@ -226,7 +227,7 @@ pub(crate) fn complete(
         }
         let mut unresolved_equality_check = None;
         let mut unresolved_postcondition_check = None;
-        let mut proof_context = proofs::CheckContext::new(snapshot, &trial, None);
+        let mut proof_context = proof_batch.context(&trial);
         if equivalence {
             equivalence_trials += 1;
             let checks = result_equivalence::check(

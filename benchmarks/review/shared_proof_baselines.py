@@ -1,5 +1,6 @@
 """Compare catalog verify when two independent proofs share an approved Git snapshot."""
 from argparse import ArgumentParser
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import os
@@ -82,29 +83,36 @@ def run(condition, binaries, repetitions, count, root, log):
                 max_rss_median_bytes=[median(m["max_rss_bytes"] for m in arm) for arm in readings])
 
 
-def measure(binaries, count, repetitions):
+@contextmanager
+def git_blob_log(root):
     git_path = which("git")
     if git_path is None:
         raise ValueError("Git is required")
+    log = root / "blob-reads.log"
+    wrapper = root / "git"
+    wrapper.write_text('#!/bin/sh\n'
+                       'if [ "${3-}" = cat-file ] && [ "${4-}" = blob ]; then\n'
+                       '    printf "%s\\n" "$5" >> "$MIZUME_PROOF_GRAPH_LOG"\n'
+                       'fi\n'
+                       f'exec {quote(git_path)} "$@"\n')
+    wrapper.chmod(0o700)
+    with patch.dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
+                    MIZUME_PROOF_GRAPH_LOG=str(log)):
+        yield log
+
+
+def measure(binaries, count, repetitions):
+    rows = []
     with TemporaryDirectory(prefix="mizume-two-proofs-") as directory:
         root = Path(directory).resolve()
-        log = root / "blob-reads.log"
-        wrapper = root / "git"
-        wrapper.write_text('#!/bin/sh\n'
-                           'if [ "${3-}" = cat-file ] && [ "${4-}" = blob ]; then\n'
-                           '    printf "%s\\n" "$5" >> "$MIZUME_PROOF_GRAPH_LOG"\n'
-                           'fi\n'
-                           f'exec {quote(git_path)} "$@"\n')
-        wrapper.chmod(0o700)
-        with patch.dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
-                        MIZUME_PROOF_GRAPH_LOG=str(log)):
-            rows = []
+        with git_blob_log(root) as log:
             for condition in ("same", "different"):
                 folder = root / condition
                 folder.mkdir()
                 rows.append(run(condition, binaries, repetitions, count, folder, log))
     return dict(host=f"{system()} {machine()}", repetitions=repetitions,
                 binaries=[sha256(b.read_bytes()).hexdigest() for b in binaries], cases=rows)
+
 
 
 if __name__ == "__main__":

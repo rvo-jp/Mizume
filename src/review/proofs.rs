@@ -184,10 +184,33 @@ pub(crate) fn require_preserved(
     Ok(())
 }
 
+/// Keep one parsed approval across alternatives. Alignment and proof results
+/// remain specific to each candidate.
+pub(crate) struct ProofBatch<'a> {
+    path: &'a Path,
+    first_baseline: Option<(String, Arc<Graph>)>,
+}
+
+impl<'a> ProofBatch<'a> {
+    pub(crate) fn new(path: &'a Path) -> Self {
+        Self {
+            path,
+            first_baseline: None,
+        }
+    }
+
+    pub(crate) fn context<'b>(&'b mut self, candidate: &'b Graph) -> CheckContext<'b> {
+        let mut context = CheckContext::new(self.path, candidate, None);
+        context.first_baseline = Some(&mut self.first_baseline);
+        context
+    }
+}
+
 pub(crate) struct CheckContext<'a> {
     path: &'a Path,
     pub(super) candidate: &'a Graph,
     evidence: Option<&'a Evidence>,
+    first_baseline: Option<&'a mut Option<(String, Arc<Graph>)>>,
     baselines: BTreeMap<String, Result<AlignedBase, &'static str>>,
 }
 
@@ -201,14 +224,23 @@ impl<'a> CheckContext<'a> {
             path,
             candidate,
             evidence,
+            first_baseline: None,
             baselines: BTreeMap::new(),
         }
     }
 
     pub(super) fn baseline(&mut self, commit: &str) -> &Result<AlignedBase, &'static str> {
-        self.baselines
-            .entry(commit.to_owned())
-            .or_insert_with(|| result_equivalence::baseline(self.path, commit, self.candidate))
+        self.baselines.entry(commit.to_owned()).or_insert_with(|| {
+            let Some(first) = self.first_baseline.as_deref_mut() else {
+                return result_equivalence::baseline(self.path, commit, self.candidate);
+            };
+            let raw = match first {
+                Some((saved, graph)) if saved == commit => Arc::clone(graph),
+                _ => result_equivalence::load_baseline(self.path, commit)?,
+            };
+            first.get_or_insert_with(|| (commit.to_owned(), Arc::clone(&raw)));
+            result_equivalence::align_baseline(raw, self.candidate)
+        })
     }
 
     pub(super) fn reuse(&self) -> Option<Reuse<'a>> {
