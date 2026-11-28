@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
+from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.support import GraphEdits, ROOT, call, submit
 from benchmarks.recovery.history_recovery_trials import git
 
@@ -246,8 +247,8 @@ def prepare_upstream_index(qoi, work):
     (work / "qoi.h").write_bytes(header)
     client = work / "reference.c"
     client.write_text(QOI_CLIENT)
-    library = work / "reference.dylib"
-    run(["clang", "-std=c17", "-O2", "-dynamiclib", client, "-o", library],
+    library = work / library_name("reference")
+    run(["clang", "-std=c17", "-O2", *SHARED_COMPILER_OPTIONS, client, "-o", library],
         check=True, capture_output=True)
     upstream = native_function(ctypes.CDLL(str(library)), "upstream_index")
     return upstream, sha256(header).hexdigest()
