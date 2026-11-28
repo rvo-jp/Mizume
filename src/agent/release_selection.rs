@@ -2,6 +2,7 @@
 use super::{
     Apply, MAX_EDITS, ResponseDetail, RetainedPreflight,
     delivery::{Publication, StagedRelease, stage_release},
+    request_shape::is_direct_edit,
 };
 use crate::{
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
@@ -67,24 +68,14 @@ pub(super) fn select_release(
             "select 2 to 8 candidates with a host-approved observation or metrics probe. Publish immediately or retain a dry run",
         ));
     }
-    let direct = |edit: &Request| {
-        matches!(
-            edit,
-            Request::Insert { .. }
-                | Request::Replace { .. }
-                | Request::Remove { .. }
-                | Request::SetEntry { .. }
-                | Request::SetRequirementRetained { .. }
-        )
-    };
     let shared_count = args.edits.len();
     let mut names = BTreeSet::new();
-    if !args.edits.iter().all(direct)
+    if !args.edits.iter().all(is_direct_edit)
         || selection.candidates.iter().any(|candidate| {
             !valid_metric_name(&candidate.name)
                 || !names.insert(candidate.name.as_str())
                 || shared_count + candidate.edits.len() > MAX_EDITS
-                || !candidate.edits.iter().all(direct)
+                || !candidate.edits.iter().all(is_direct_edit)
         })
     {
         return Err(failure(

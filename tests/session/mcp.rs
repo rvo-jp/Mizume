@@ -92,7 +92,17 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             false
         );
         assert_eq!(apply["allOf"][3]["then"]["required"], json!(["verify"]));
+        let single_edit = |tool: &Value| {
+            tool["allOf"].as_array().unwrap().iter().any(|rule| {
+                rule["if"]["properties"]["edits"]["contains"]["properties"]["op"]["enum"]
+                    .as_array()
+                    .is_some_and(|ops| ops.contains(&json!("repair_literal")))
+                    && rule["then"]["properties"]["edits"]["maxItems"] == 1
+            })
+        };
+        assert!(single_edit(apply));
         let deliver = schema("deliver");
+        assert!(single_edit(deliver));
         assert_eq!(
             deliver["properties"]["preflight_allocation_nonce"]["maxLength"],
             22
@@ -172,6 +182,18 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             json!({"revision":0,"output":"release","edits":[],
                 "revise_requirements":[1],"revise_requirements_for":2}),
             "invalid_arguments",
+        ),
+        (
+            "apply",
+            json!({"revision":0,"draft":"keep","edits":[{"op":"repair_literal"}]}),
+            "invalid_arguments",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[
+                {"op":"repair_literal"},{"op":"set_entry","entry":null}
+            ]}),
+            "invalid_edit",
         ),
         (
             "build",

@@ -1,6 +1,11 @@
 //! Rules that can be checked without a project or a host release policy.
 
 use super::{Apply, DraftMode, MAX_EDITS};
+use crate::{
+    kernel::{Outcome, failure},
+    model::{Id, Node},
+    protocol::Request,
+};
 use schemars::{Schema, json_schema};
 use serde_json::{Value, json};
 use std::{fmt::Write, ops::RangeInclusive};
@@ -10,6 +15,22 @@ const PIPELINE_PLAN: &str = "plan_c_byte_pipeline";
 pub(super) const PIPELINE_PLAN_EDITS: usize = 1;
 const PREFLIGHT_DIGEST: &str = "expected_preflight_sha256";
 const PREFLIGHT_NONCE: &str = "preflight_allocation_nonce";
+
+const SINGLE_OPERATION: &[&str] = &[
+    "complete_dispatch",
+    "merge_literals",
+    "repair_literal",
+    "repair_from_snapshot",
+    "restore_result_fields",
+];
+const COMPLETION: &[&str] = &["complete_affine", "complete_call", "complete_integer_holes"];
+pub(super) const DIRECT_EDITS: &[&str] = &[
+    "insert",
+    "replace",
+    "remove",
+    "set_entry",
+    "set_requirement_retained",
+];
 
 pub(super) fn valid_output_name(name: &str) -> bool {
     let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);
@@ -45,7 +66,99 @@ pub(super) enum EditBatch {
 }
 
 impl EditBatch {
-    pub(super) fn edit_count(self) -> RangeInclusive<usize> {
+    pub(super) fn validate(self, args: &Apply) -> Outcome<BatchVerification> {
+        if self.has_changed_held_checks(args) {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "a held draft uses the checks provided with its initial edit",
+            ));
+        }
+        let count = self.edit_count();
+        if !count.contains(&args.edits.len()) {
+            let message = if args.draft == DraftMode::Discard {
+                "discard requires an empty edit list".to_owned()
+            } else {
+                format!("send {} to {} edits", count.start(), count.end())
+            };
+            return Err(failure("invalid_edit_count", None, message));
+        }
+        if args
+            .edits
+            .iter()
+            .any(|edit| matches!(edit, Request::PlanCBytePipeline(_)))
+            && !self.can_plan_pipeline(args.verify, args.edits.len())
+        {
+            return Err(failure(
+                "invalid_pipeline_plan",
+                None,
+                "prepare a byte pipeline plan as a sole apply edit, then approve it before delivery",
+            ));
+        }
+        let completes_with_examples = args.edits.split_last().is_some_and(|(last, preceding)| {
+            let function = match last {
+                Request::CompleteCall { function, .. }
+                | Request::CompleteAffine { function, .. } => *function,
+                Request::CompleteIntegerHoles(spec) => spec.function,
+                _ => return false,
+            };
+            preceding
+                .iter()
+                .all(|edit| is_direct_acceptance_example(edit, function))
+        });
+        let restores_fields =
+            matches!(args.edits.as_slice(), [Request::RestoreResultFields { .. }]);
+        let verification = if restores_fields {
+            BatchVerification::RecheckExamples
+        } else if completes_with_examples
+            || matches!(
+                args.edits.as_slice(),
+                [Request::RepairLiteral {}
+                    | Request::RepairFromSnapshot { .. }
+                    | Request::MergeLiterals { .. }
+                    | Request::CompleteDispatch { .. }]
+            )
+        {
+            BatchVerification::VerifiedEdit
+        } else {
+            BatchVerification::Ordinary
+        };
+        if verification.is_specialized() && args.draft != DraftMode::Atomic {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "a verified repair or merge runs as a standalone atomic edit",
+            ));
+        }
+        if args.reuse && (!args.verify || verification.is_specialized()) {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "reuse requires verify:true on ordinary structural edits",
+            ));
+        }
+        if args.repair_from_base && (!args.verify || verification.is_specialized()) {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "repair_from_base requires verify:true on ordinary structural edits",
+            ));
+        }
+        if !verification.is_specialized()
+            && let Some(index) = args.edits.iter().position(|edit| !is_ordinary_edit(edit))
+        {
+            let mut diagnostics = failure(
+                "invalid_edit",
+                None,
+                "expected a supported structural edit or a sole verified synthesis, repair, or merge edit; see describe for the complete schema",
+            );
+            diagnostics[0].edit = Some(index);
+            return Err(diagnostics);
+        }
+        Ok(verification)
+    }
+
+    fn edit_count(self) -> RangeInclusive<usize> {
         match self {
             Self::Apply(DraftMode::Discard) => 0..=0,
             Self::Deliver | Self::Apply(DraftMode::Resume) => 0..=MAX_EDITS,
@@ -53,7 +166,7 @@ impl EditBatch {
         }
     }
 
-    pub(super) fn has_changed_held_checks(self, args: &Apply) -> bool {
+    fn has_changed_held_checks(self, args: &Apply) -> bool {
         matches!(self, Self::Apply(DraftMode::Resume | DraftMode::Discard))
             && (args.verify
                 || args.reuse
@@ -62,9 +175,99 @@ impl EditBatch {
                 || args.public_migration.is_some())
     }
 
-    pub(super) fn can_plan_pipeline(self, verify: bool, edits: usize) -> bool {
+    fn can_plan_pipeline(self, verify: bool, edits: usize) -> bool {
         matches!(self, Self::Apply(DraftMode::Atomic)) && !verify && edits == PIPELINE_PLAN_EDITS
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum BatchVerification {
+    Ordinary,
+    VerifiedEdit,
+    RecheckExamples,
+}
+
+impl BatchVerification {
+    pub(super) fn is_specialized(self) -> bool {
+        !matches!(self, Self::Ordinary)
+    }
+
+    pub(super) fn runs_saved_examples(self, requested: bool) -> bool {
+        match self {
+            Self::Ordinary => requested,
+            Self::VerifiedEdit => false,
+            Self::RecheckExamples => true,
+        }
+    }
+}
+
+fn is_direct_acceptance_example(edit: &Request, target: Id) -> bool {
+    match edit {
+        Request::DeriveExample(spec) => spec.retained_direct_for(target),
+        Request::Insert {
+            node:
+                Node::Requirement {
+                    targets,
+                    retained: true,
+                    expected_result: Some(_),
+                    substitute: None,
+                    ..
+                },
+        } => targets.as_slice() == [target],
+        _ => false,
+    }
+}
+
+pub(super) fn is_direct_edit(edit: &Request) -> bool {
+    matches!(
+        edit,
+        Request::Insert { .. }
+            | Request::Replace { .. }
+            | Request::Remove { .. }
+            | Request::SetEntry { .. }
+            | Request::SetRequirementRetained { .. }
+    )
+}
+
+fn is_ordinary_edit(edit: &Request) -> bool {
+    is_direct_edit(edit)
+        || matches!(
+            edit,
+            Request::ExportFunction { .. }
+                | Request::DeriveExample(_)
+                | Request::DeriveCompatibilityPredicate(_)
+                | Request::InheritReferenceExamples(_)
+                | Request::EnforceFilePolicy { .. }
+                | Request::EnforceCallScope { .. }
+                | Request::EnforceParameterFlow { .. }
+                | Request::ImplementDelegation { .. }
+                | Request::ImplementFileReductions(_)
+                | Request::ExtractParameter { .. }
+                | Request::PropagateParameter(_)
+                | Request::ChangeCallArgument(_)
+                | Request::IntroduceVariant(_)
+                | Request::PackParameters(_)
+                | Request::ExposeReturnDetails(_)
+                | Request::BindCArgument(_)
+                | Request::InheritCExamples { .. }
+                | Request::ImportCHeader { .. }
+                | Request::UpdateNativeArchive { .. }
+                | Request::ExportCHeader { .. }
+                | Request::DeclareCContracts { .. }
+                | Request::RetainCObservations { .. }
+                | Request::ExportCBytePipelines(_)
+                | Request::PlanCBytePipeline(_)
+        )
+}
+
+fn contains_edit(operations: &[&str]) -> Value {
+    json!({"required":["edits"],"properties":{"edits":{"contains":{
+        "required":["op"],"properties":{"op":{"enum":operations}}
+    }}}})
+}
+
+fn single_operation() -> Value {
+    json!({"if":contains_edit(SINGLE_OPERATION),"then":{"properties":{"edits":{"maxItems":1}}}})
 }
 
 fn enabled(field: &str) -> Value {
@@ -99,11 +302,16 @@ pub(super) fn apply_constraints(schema: &mut Value) {
         {"if":held,"then":retained_checks},
         {"if":{"anyOf":[enabled("reuse"), enabled("repair_from_base")]}, "then":enabled("verify")},
         {
-            "if":{"required":["edits"],"properties":{"edits":{"contains":{
-                "required":["op"],"properties":{"op":{"const":PIPELINE_PLAN}}
-            }}}},
+            "if":contains_edit(&[PIPELINE_PLAN]),
             "then":{"not":{"required":["draft"]},"properties":{
                 "verify":{"const":false},"edits":{"minItems":PIPELINE_PLAN_EDITS,"maxItems":PIPELINE_PLAN_EDITS}
+            }}
+        },
+        single_operation(),
+        {
+            "if":{"anyOf":[contains_edit(SINGLE_OPERATION),contains_edit(COMPLETION)]},
+            "then":{"not":{"required":["draft"]},"properties":{
+                "reuse":{"const":false},"repair_from_base":{"const":false}
             }}
         }
     ]);
@@ -128,7 +336,8 @@ pub(super) fn delivery_constraints(schema: &mut Value) {
         {
             "if":{"required":["selection"]},
             "then":{"allOf":[without_fields(&[PREFLIGHT_DIGEST]),
-                {"if":enabled("dry_run"),"then":enabled("retain_preflight")} ]}
+                {"if":enabled("dry_run"),"then":enabled("retain_preflight")},
+                {"properties":{"edits":{"items":{"properties":{"op":{"enum":DIRECT_EDITS}}}}}} ]}
         },
         {
             "if":{"required":["artifact"],"properties":{"artifact":{"not":{"const":"executable"}}}},
@@ -141,7 +350,8 @@ pub(super) fn delivery_constraints(schema: &mut Value) {
         {
             "if":{"required":["revise_requirements"],"properties":{"revise_requirements":{"minItems":1}}},
             "then":without_fields(&["revise_requirements_for"])
-        }
+        },
+        single_operation()
     ]);
 }
 

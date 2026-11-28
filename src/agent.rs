@@ -1138,128 +1138,13 @@ fn apply_checked(
     let batch = publication
         .as_ref()
         .map_or(EditBatch::Apply(mode), |_| EditBatch::Deliver);
-    if batch.has_changed_held_checks(&args) {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "a held draft uses the checks provided with its initial edit",
-        ));
-    }
-    let count = batch.edit_count();
-    if !count.contains(&args.edits.len()) {
-        let message = if mode == DraftMode::Discard {
-            "discard requires an empty edit list".to_owned()
-        } else {
-            format!("send {} to {} edits", count.start(), count.end())
-        };
-        return Err(failure("invalid_edit_count", None, message));
-    }
+    let verification = batch.validate(&args)?;
     if mode == DraftMode::Discard {
         kernel.resume_checks(args.revision)?;
         kernel.rollback()?;
         return Ok(json!({"revision":args.revision,"discarded":true}));
     }
     let edits_empty = args.edits.is_empty();
-    if args
-        .edits
-        .iter()
-        .any(|edit| matches!(edit, Request::PlanCBytePipeline(_)))
-        && !batch.can_plan_pipeline(args.verify, args.edits.len())
-    {
-        return Err(failure(
-            "invalid_pipeline_plan",
-            None,
-            "prepare a byte pipeline plan as a sole apply edit, then approve it before delivery",
-        ));
-    }
-    let completes_with_examples = args.edits.split_last().is_some_and(|(last, preceding)| {
-        let function = match last {
-            Request::CompleteCall { function, .. } | Request::CompleteAffine { function, .. } => {
-                *function
-            }
-            Request::CompleteIntegerHoles(spec) => spec.function,
-            _ => return false,
-        };
-        preceding
-            .iter()
-            .all(|edit| is_direct_acceptance_example(edit, function))
-    });
-    let restores_fields = matches!(args.edits.as_slice(), [Request::RestoreResultFields { .. }]);
-    let verified_edit = restores_fields
-        || completes_with_examples
-        || matches!(
-            args.edits.as_slice(),
-            [Request::RepairLiteral {}
-                | Request::RepairFromSnapshot { .. }
-                | Request::MergeLiterals { .. }
-                | Request::CompleteDispatch { .. }
-                | Request::CompleteIntegerHoles(_)]
-        );
-    if verified_edit && mode != DraftMode::Atomic {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "a verified repair or merge runs as a standalone atomic edit",
-        ));
-    }
-    if args.reuse && (!args.verify || verified_edit) {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "reuse requires verify:true on ordinary structural edits",
-        ));
-    }
-    if args.repair_from_base && (!args.verify || verified_edit) {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "repair_from_base requires verify:true on ordinary structural edits",
-        ));
-    }
-    for (index, edit) in args.edits.iter().enumerate() {
-        if !verified_edit
-            && !matches!(
-                edit,
-                Request::Insert { .. }
-                    | Request::Replace { .. }
-                    | Request::Remove { .. }
-                    | Request::SetEntry { .. }
-                    | Request::SetRequirementRetained { .. }
-                    | Request::ExportFunction { .. }
-                    | Request::DeriveExample(_)
-                    | Request::DeriveCompatibilityPredicate(_)
-                    | Request::InheritReferenceExamples(_)
-                    | Request::EnforceFilePolicy { .. }
-                    | Request::EnforceCallScope { .. }
-                    | Request::EnforceParameterFlow { .. }
-                    | Request::ImplementDelegation { .. }
-                    | Request::ImplementFileReductions(_)
-                    | Request::ExtractParameter { .. }
-                    | Request::PropagateParameter(_)
-                    | Request::ChangeCallArgument(_)
-                    | Request::IntroduceVariant(_)
-                    | Request::PackParameters(_)
-                    | Request::ExposeReturnDetails(_)
-                    | Request::BindCArgument(_)
-                    | Request::InheritCExamples { .. }
-                    | Request::ImportCHeader { .. }
-                    | Request::UpdateNativeArchive { .. }
-                    | Request::ExportCHeader { .. }
-                    | Request::DeclareCContracts { .. }
-                    | Request::RetainCObservations { .. }
-                    | Request::ExportCBytePipelines(_)
-                    | Request::PlanCBytePipeline(_)
-            )
-        {
-            let mut diagnostics = failure(
-                "invalid_edit",
-                None,
-                "expected a supported structural edit or a sole verified synthesis, repair, or merge edit; see describe for the complete schema",
-            );
-            diagnostics[0].edit = Some(index);
-            return Err(diagnostics);
-        }
-    }
     let checks = if mode == DraftMode::Resume {
         kernel.resume_checks(args.revision)?
     } else {
@@ -1338,7 +1223,7 @@ fn apply_checked(
                 response,
             );
         }
-        let observations = if restores_fields || (checks.verify && !verified_edit) {
+        let observations = if verification.runs_saved_examples(checks.verify) {
             Some(verify_edits(
                 kernel,
                 &checks,
@@ -1348,8 +1233,8 @@ fn apply_checked(
         } else {
             None
         };
-        let verified_proofs = if checks.verify || verified_edit {
-            kernel.verify_draft_proofs(checks.reuse && !verified_edit)?
+        let verified_proofs = if checks.verify || verification.is_specialized() {
+            kernel.verify_draft_proofs(checks.reuse && !verification.is_specialized())?
         } else {
             proofs::Verified::default()
         };
@@ -1426,23 +1311,6 @@ fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {
         ));
     }
     Ok(kernel.directory().join(output))
-}
-
-fn is_direct_acceptance_example(edit: &Request, target: Id) -> bool {
-    match edit {
-        Request::DeriveExample(spec) => spec.retained_direct_for(target),
-        Request::Insert {
-            node:
-                Node::Requirement {
-                    targets,
-                    retained: true,
-                    expected_result: Some(_),
-                    substitute: None,
-                    ..
-                },
-        } => targets.as_slice() == [target],
-        _ => false,
-    }
 }
 
 fn verify_edits(

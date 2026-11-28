@@ -38,7 +38,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                             "items":{"type":"object","additionalProperties":false,"required":["name","edits"],
                                 "properties":{"name":{"type":"string","pattern":"^[A-Za-z0-9_]{1,48}$"},
                                     "edits":{"type":"array","maxItems":MAX_EDITS,"items":{"type":"object","required":["op"],
-                                        "properties":{"op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained"]}}}}}}}}});
+                                        "properties":{"op":{"enum":request_shape::DIRECT_EDITS}}}}}}}}});
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let mut snapshot_sha256 = wire::sha256();
