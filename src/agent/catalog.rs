@@ -2,8 +2,8 @@ mod wire;
 pub(super) use wire::{item_schema, node_guide};
 
 use super::{
-    Build, Describe, InspectCHeader, MAX_EDITS, Nodes, OUTPUT_NAME_PATTERN, Overview, Review,
-    VerificationRequest, case_alias::Alias, release_selection::MAX_RELEASE_CANDIDATES,
+    Build, Describe, InspectCHeader, MAX_EDITS, Nodes, Overview, Review, VerificationRequest,
+    case_alias::Alias, release_selection::MAX_RELEASE_CANDIDATES, request_shape,
 };
 use crate::{
     call_policy::MAX_EXCEPTIONS, model::BYTE_LIMIT, native, review::plan::MAX_REQUIREMENT_REVISIONS,
@@ -48,7 +48,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     publish_preflight["description"] =
         json!("Send this field alone to publish the retained preflight from this connection.");
     let literal = wire::reference("Literal");
-    let output = json!({"type":"string","pattern":OUTPUT_NAME_PATTERN});
+    let output = request_shape::output_name_schema();
     let diagnostics = json!({"enum":["full","summary"],"description":"Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."});
     let receipt = json!({"enum":["full","summary"],"description":"Use summary to count verified requirements and changes in a successful receipt."});
     let git_commit = commit_schema();
@@ -163,9 +163,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     for tool in tools.as_array_mut().expect("the catalog is an array") {
         let name = tool["name"].as_str().expect("every tool has a name");
         let is_delivery = name == "deliver";
-        if (is_delivery && catalog != Catalog::Full)
-            || (name == "apply" && catalog == Catalog::Compact)
-        {
+        let is_apply = name == "apply";
+        if (is_delivery && catalog != Catalog::Full) || (is_apply && catalog == Catalog::Compact) {
             let description = if is_delivery {
                 "Commit and publish the tested executable or dylib using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
             } else {
@@ -177,10 +176,14 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             tool["description"] = json!(description);
         }
         if is_delivery {
+            request_shape::delivery_constraints(&mut tool["inputSchema"]);
             tool["inputSchema"]["oneOf"] = json!([
                 {"required":["revision","edits","output"],"not":{"required":["publish_preflight_sha256"]}},
                 {"required":["publish_preflight_sha256"],"maxProperties":1}
             ]);
+        }
+        if is_apply {
+            request_shape::apply_constraints(&mut tool["inputSchema"]);
         }
         if tool["inputSchema"].get("$defs").is_none() {
             wire::attach_definitions(&mut tool["inputSchema"]);

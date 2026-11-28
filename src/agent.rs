@@ -3,6 +3,7 @@ mod case_alias;
 mod catalog;
 mod preflight;
 mod release_selection;
+mod request_shape;
 
 pub(crate) use catalog::{Catalog, tools};
 pub(crate) use preflight::RetainedPreflight;
@@ -29,6 +30,7 @@ use crate::{
 };
 use preflight::{preflight_requires_session, require_policy};
 use release_selection::{ReleaseSelection, select_release};
+use request_shape::EditBatch;
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{
@@ -47,7 +49,6 @@ const MAX_SUBTREE_PAGE: usize = 128;
 const OVERVIEW_PARAMETER_BYTES: usize = 2 * 1024;
 const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
 const MAX_EDITS: usize = 256;
-const OUTPUT_NAME_PATTERN: &str = "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$";
 const PAGE_CURSOR_DESCRIPTION: &str = "Omit for the first page. Use a positive next_after to continue. A null next_after ends pagination.";
 
 #[derive(Deserialize, PartialEq, Eq, schemars::JsonSchema)]
@@ -208,7 +209,7 @@ enum DraftMode {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Build {
-    #[schemars(regex(pattern = OUTPUT_NAME_PATTERN))]
+    #[schemars(schema_with = "request_shape::schema_for_output_name")]
     output: String,
     #[serde(default)]
     artifact: native::Artifact,
@@ -413,7 +414,7 @@ struct InspectCHeader {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PipelineRelease {
-    #[schemars(regex(pattern = OUTPUT_NAME_PATTERN))]
+    #[schemars(schema_with = "request_shape::schema_for_output_name")]
     output: String,
     #[schemars(extend("anyOf" = json!([{"pattern":crate::history::COMMIT_ID_PATTERN},{"const":"HEAD"}])))]
     preserve_from: String,
@@ -535,13 +536,11 @@ pub fn call(
                     "use a lowercase SHA-256 from a release preflight to publish under a host release policy",
                 ));
             }
-            if args.preflight_allocation_nonce.is_some() && args.expected_preflight_sha256.is_none()
-            {
-                return Err(failure(
-                    "invalid_arguments",
-                    None,
-                    "preflight_allocation_nonce requires expected_preflight_sha256",
-                ));
+            if let Some(message) = request_shape::unbound_preflight_nonce(
+                args.preflight_allocation_nonce.is_some(),
+                args.expected_preflight_sha256.is_some(),
+            ) {
+                return Err(failure("invalid_arguments", None, message));
             }
             let artifact = args.artifact.unwrap_or_default();
             if !artifact.valid_fold_buffer_cap(args.max_fold_buffer_bytes) {
@@ -1471,36 +1470,29 @@ fn apply_checked(
             "a held draft uses the checks provided with its initial edit",
         ));
     }
+    let batch = publication
+        .as_ref()
+        .map_or(EditBatch::Apply(mode), |_| EditBatch::Deliver);
+    let count = batch.edit_count();
+    if !count.contains(&args.edits.len()) {
+        let message = if mode == DraftMode::Discard {
+            "discard requires an empty edit list".to_owned()
+        } else {
+            format!("send {} to {} edits", count.start(), count.end())
+        };
+        return Err(failure("invalid_edit_count", None, message));
+    }
     if mode == DraftMode::Discard {
-        if !args.edits.is_empty() {
-            return Err(failure(
-                "invalid_edit_count",
-                None,
-                "discard requires an empty edit list",
-            ));
-        }
         kernel.resume_checks(args.revision)?;
         kernel.rollback()?;
         return Ok(json!({"revision":args.revision,"discarded":true}));
     }
     let edits_empty = args.edits.is_empty();
-    if (edits_empty && publication.is_none() && mode != DraftMode::Resume)
-        || args.edits.len() > MAX_EDITS
-    {
-        return Err(failure(
-            "invalid_edit_count",
-            None,
-            format!("send 1 to {MAX_EDITS} edits"),
-        ));
-    }
     if args
         .edits
         .iter()
         .any(|edit| matches!(edit, Request::PlanCBytePipeline(_)))
-        && (args.edits.len() != 1
-            || publication.is_some()
-            || mode != DraftMode::Atomic
-            || args.verify)
+        && !batch.can_plan_pipeline(args.verify, args.edits.len())
     {
         return Err(failure(
             "invalid_pipeline_plan",
@@ -1979,12 +1971,7 @@ fn require_output_available(path: &Path) -> Outcome<()> {
 }
 
 fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {
-    let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);
-    let mut bytes = output.bytes();
-    if !bytes.next().is_some_and(safe)
-        || !bytes.all(|byte| safe(byte) || byte == b'.')
-        || output.to_ascii_lowercase().ends_with(".spg.json")
-    {
+    if !request_shape::valid_output_name(output) {
         return Err(failure(
             "invalid_output",
             None,

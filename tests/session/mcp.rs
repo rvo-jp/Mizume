@@ -67,6 +67,88 @@ fn schema_variant<'a>(schema: &'a Value, tag: &str, name: &str) -> &'a Value {
 }
 
 #[test]
+fn mcp_catalogs_reflect_edit_and_output_rules() {
+    for extra in [None, Some("--compact"), Some("--full")] {
+        let catalog = Command::new(env!("CARGO_BIN_EXE_mizume"))
+            .arg("tools")
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(catalog.status.success());
+        let catalog: Vec<Value> = serde_json::from_slice(&catalog.stdout).unwrap();
+        let schema =
+            |name: &str| &catalog.iter().find(|tool| tool["name"] == name).unwrap()["inputSchema"];
+        let apply = schema("apply");
+        assert_eq!(
+            apply["allOf"][0]["then"]["properties"]["edits"]["minItems"],
+            1
+        );
+        assert_eq!(
+            apply["allOf"][1]["then"]["properties"]["edits"]["maxItems"],
+            0
+        );
+        let deliver = schema("deliver");
+        assert_eq!(
+            deliver["dependentRequired"]["preflight_allocation_nonce"],
+            json!(["expected_preflight_sha256"])
+        );
+        assert!(
+            !deliver["properties"]["edits"]["items"]
+                .to_string()
+                .contains("plan_c_byte_pipeline")
+        );
+        let output = &schema("build")["properties"]["output"];
+        assert_eq!(
+            output["not"]["anyOf"][1]["pattern"],
+            r"\.[Ss][Pp][Gg]\.[Jj][Ss][Oo][Nn]$"
+        );
+        assert_eq!(&deliver["properties"]["output"], output);
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("program.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let plan = json!({
+        "op":"plan_c_byte_pipeline","symbol":"checksum","views":[1],
+        "statement":"Retain output", "example_source":{"commit":"0".repeat(40),"entry":1}
+    });
+    for (tool_name, arguments, expected) in [
+        (
+            "apply",
+            json!({"revision":0,"edits":[]}),
+            "invalid_edit_count",
+        ),
+        (
+            "apply",
+            json!({"revision":0,"verify":true,"edits":[plan.clone()]}),
+            "invalid_pipeline_plan",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[plan]}),
+            "invalid_pipeline_plan",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[],
+                           "preflight_allocation_nonce":"A".repeat(22)}),
+            "invalid_arguments",
+        ),
+        (
+            "build",
+            json!({"output":"another.SpG.JsOn"}),
+            "invalid_output",
+        ),
+    ] {
+        let (failed, outcome) = tool(&mut session, tool_name, arguments);
+        assert!(failed && diagnostic(&outcome, expected), "{outcome}");
+        assert!(!path.exists());
+    }
+    session.close();
+}
+
+#[test]
 fn mcp_describes_accepted_node_and_edit_fields() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));
