@@ -17,6 +17,10 @@
 - [ネイティブ試験の期限とホストの遅延](NATIVE_DEADLINES.md)
 - [出力バイト検証器の自己適用](FIXTURE_DIFFERENCE.md)
 
+## 処理系と保存
+
+- [SPG の保存と発行の試作](SPG_STORAGE.md)
+
 ## 変更の伝播と統合
 
 - [引数の位置と利用者の指定](ARGUMENT_ORIGIN.md)
