@@ -37,6 +37,7 @@
 - [TurboJPEG の圧縮モードと画像ヘッダー](TURBOJPEG_MODE_STATE.md)
 - [C ヘッダーからの宣言生成](C_HEADER_BINDINGS.md)
 - [SQLite の共有準備処理とフラグ](SQLITE_PREPARE_SCOPE.md)
+- [SQLite が返す借用とコピーの推論](BORROWED_VALUES.md)
 - [SQLx の結果ストリーム](SQLX_STREAM_TERMINATION.md)
 - [ffprobe の公開出力と時間長](FFPROBE_DURATION.md)
 - [Parquet の列順と検索](PARQUET_ORDER.md)
