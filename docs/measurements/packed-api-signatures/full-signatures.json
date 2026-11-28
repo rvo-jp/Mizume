@@ -1,0 +1,371 @@
+{
+  "host": "Darwin-arm64",
+  "functions": 38000,
+  "repetitions": 7,
+  "sha256": "ad2e4426c0848ccaeea513fb981865c3573ad97cab947c3f269b4f5efb556cc3",
+  "nodes": 152102,
+  "initial_ms": {
+    "compact": 227.0199580816552,
+    "pack": 274.33808299247175,
+    "signature_index": 326.20208302978426
+  },
+  "initial_bytes": {
+    "compact": 10022951,
+    "pack": 10049490,
+    "signature_index": 15176625
+  },
+  "cold": {
+    "unique": {
+      "entries": 1,
+      "expected_revision": 2,
+      "ms": {
+        "compact": [
+          157.691834,
+          156.001792,
+          156.312667,
+          156.258041,
+          154.58275,
+          155.462084,
+          157.739875
+        ],
+        "pack": [
+          194.965417,
+          193.736416,
+          195.004292,
+          192.981375,
+          192.995708,
+          194.500042,
+          195.383041
+        ],
+        "signature_index": [
+          5.213417,
+          4.082667,
+          4.18725,
+          4.265333,
+          4.080042,
+          4.188833,
+          4.114792
+        ]
+      },
+      "median": {
+        "compact": 156.258041,
+        "pack": 194.500042,
+        "signature_index": 4.18725
+      }
+    },
+    "same_name_in_module": {
+      "entries": 1,
+      "expected_revision": 2,
+      "ms": {
+        "compact": [
+          157.537291,
+          156.179625,
+          163.412084,
+          156.631917,
+          158.667917,
+          163.056958,
+          163.277542
+        ],
+        "pack": [
+          203.092916,
+          194.485208,
+          201.42625,
+          195.047458,
+          195.664291,
+          197.896417,
+          194.144709
+        ],
+        "signature_index": [
+          4.644333,
+          4.200541,
+          4.219584,
+          4.022,
+          4.193833,
+          4.18025,
+          4.16325
+        ]
+      },
+      "median": {
+        "compact": 158.667917,
+        "pack": 195.664291,
+        "signature_index": 4.193833
+      }
+    },
+    "first_page": {
+      "entries": 20,
+      "expected_revision": 2,
+      "ms": {
+        "compact": [
+          154.665542,
+          163.74025,
+          154.793584,
+          160.329084,
+          169.404666,
+          163.912542,
+          163.143583
+        ],
+        "pack": [
+          201.693208,
+          195.881458,
+          220.6755,
+          197.932916,
+          193.547709,
+          201.913125,
+          196.201833
+        ],
+        "signature_index": [
+          4.264625,
+          4.094666,
+          4.182083,
+          4.280833,
+          4.308458,
+          4.269,
+          4.269958
+        ]
+      },
+      "median": {
+        "compact": 163.143583,
+        "pack": 197.932916,
+        "signature_index": 4.269
+      }
+    },
+    "remaining": {
+      "entries": 6,
+      "expected_revision": 2,
+      "ms": {
+        "compact": [
+          158.357792,
+          157.369917,
+          152.544625,
+          152.1955,
+          153.877834,
+          155.181416,
+          151.013959
+        ],
+        "pack": [
+          192.5535,
+          192.031833,
+          189.741625,
+          192.876541,
+          190.441792,
+          189.800083,
+          191.164167
+        ],
+        "signature_index": [
+          4.2885,
+          4.162584,
+          4.1985,
+          4.115334,
+          4.302292,
+          4.259167,
+          5.052167
+        ]
+      },
+      "median": {
+        "compact": 153.877834,
+        "pack": 191.164167,
+        "signature_index": 4.259167
+      }
+    },
+    "bounded_parameters": {
+      "entries": 1,
+      "expected_revision": 2,
+      "ms": {
+        "compact": [
+          162.795083,
+          183.472833,
+          223.112625,
+          165.354959,
+          180.579917,
+          179.787125,
+          226.866792
+        ],
+        "pack": [
+          232.571541,
+          459.498791,
+          200.103917,
+          199.354042,
+          195.556042,
+          259.971,
+          386.846625
+        ],
+        "signature_index": [
+          5.619333,
+          4.623625,
+          4.468333,
+          3.972958,
+          3.981583,
+          4.672,
+          5.986792
+        ]
+      },
+      "median": {
+        "compact": 180.579917,
+        "pack": 232.571541,
+        "signature_index": 4.623625
+      }
+    }
+  },
+  "session_edits": {
+    "body": {
+      "pack": [
+        {
+          "ms": 650.4724589176476,
+          "appended": 448128,
+          "manifest_bytes": 17667
+        },
+        {
+          "ms": 831.0834580333903,
+          "appended": 448128,
+          "manifest_bytes": 17667
+        },
+        {
+          "ms": 680.5898749735206,
+          "appended": 448128,
+          "manifest_bytes": 17667
+        },
+        {
+          "ms": 683.7836670456454,
+          "appended": 448128,
+          "manifest_bytes": 17667
+        },
+        {
+          "ms": 907.8586250543594,
+          "appended": 448128,
+          "manifest_bytes": 17667
+        },
+        {
+          "ms": 903.9556669304147,
+          "appended": 448128,
+          "manifest_bytes": 17667
+        },
+        {
+          "ms": 853.9306249003857,
+          "appended": 448128,
+          "manifest_bytes": 17667
+        }
+      ],
+      "signature_index": [
+        {
+          "ms": 650.8997500641271,
+          "appended": 448128,
+          "manifest_bytes": 47521
+        },
+        {
+          "ms": 656.4548750175163,
+          "appended": 448128,
+          "manifest_bytes": 47521
+        },
+        {
+          "ms": 993.8350829761475,
+          "appended": 448128,
+          "manifest_bytes": 47521
+        },
+        {
+          "ms": 675.6821250310168,
+          "appended": 448128,
+          "manifest_bytes": 47521
+        },
+        {
+          "ms": 837.5806249678135,
+          "appended": 448128,
+          "manifest_bytes": 47521
+        },
+        {
+          "ms": 1016.962124966085,
+          "appended": 448128,
+          "manifest_bytes": 47521
+        },
+        {
+          "ms": 749.2388340178877,
+          "appended": 448128,
+          "manifest_bytes": 47521
+        }
+      ]
+    },
+    "declaration": {
+      "pack": [
+        {
+          "ms": 655.7673750212416,
+          "appended": 632392,
+          "manifest_bytes": 17668
+        },
+        {
+          "ms": 657.3897500056773,
+          "appended": 632392,
+          "manifest_bytes": 17668
+        },
+        {
+          "ms": 652.9211250599474,
+          "appended": 632392,
+          "manifest_bytes": 17668
+        },
+        {
+          "ms": 649.5456660632044,
+          "appended": 632392,
+          "manifest_bytes": 17668
+        },
+        {
+          "ms": 807.6490421080962,
+          "appended": 632392,
+          "manifest_bytes": 17668
+        },
+        {
+          "ms": 646.8020419124514,
+          "appended": 632392,
+          "manifest_bytes": 17668
+        },
+        {
+          "ms": 640.1044590165839,
+          "appended": 632392,
+          "manifest_bytes": 17668
+        }
+      ],
+      "signature_index": [
+        {
+          "ms": 1051.5828330535442,
+          "appended": 945369,
+          "manifest_bytes": 47522
+        },
+        {
+          "ms": 1031.0645829886198,
+          "appended": 945369,
+          "manifest_bytes": 47522
+        },
+        {
+          "ms": 1049.2370419669896,
+          "appended": 945369,
+          "manifest_bytes": 47522
+        },
+        {
+          "ms": 1033.3002499537542,
+          "appended": 945369,
+          "manifest_bytes": 47522
+        },
+        {
+          "ms": 1211.3703340291977,
+          "appended": 945369,
+          "manifest_bytes": 47522
+        },
+        {
+          "ms": 1021.4602500200272,
+          "appended": 945369,
+          "manifest_bytes": 47522
+        },
+        {
+          "ms": 1029.9164169700816,
+          "appended": 945369,
+          "manifest_bytes": 47522
+        }
+      ]
+    }
+  },
+  "checks": {
+    "stale_authority_rejected": true,
+    "body_edit_kept_signature_records": true,
+    "rename_and_parameter_update": true,
+    "corrupt_selected_bucket_rejected": true,
+    "unrelated_bucket_stays_outside_scope": true,
+    "changed_manifest_rejected": true
+  }
+}
