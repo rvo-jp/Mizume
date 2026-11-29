@@ -1,0 +1,128 @@
+{
+  "compiler_source_commit": "a27fd5c6",
+  "transport": "MCP, UTF-8 JSON Lines",
+  "includes_initialization_response": true,
+  "same_output_path_between_variants": true,
+  "verified_identical": [
+    "SPG bytes",
+    "native artifact SHA-256",
+    "native requirement count",
+    "added node count"
+  ],
+  "messages": {
+    "bracket-check": {
+      "full_bytes": 2358,
+      "summary_bytes": 1143,
+      "verified": 9,
+      "nodes": 320
+    },
+    "csv-redact": {
+      "full_bytes": 5814,
+      "summary_bytes": 1140,
+      "verified": 24,
+      "nodes": 1131
+    },
+    "delimited-check": {
+      "full_bytes": 4069,
+      "summary_bytes": 1147,
+      "verified": 10,
+      "nodes": 746
+    },
+    "jsonl-check": {
+      "full_bytes": 6571,
+      "summary_bytes": 1142,
+      "verified": 13,
+      "nodes": 1293
+    },
+    "jsonl-envelope": {
+      "full_bytes": 6376,
+      "summary_bytes": 1146,
+      "verified": 9,
+      "nodes": 1257
+    },
+    "jsonl-get": {
+      "full_bytes": 6326,
+      "summary_bytes": 1137,
+      "verified": 15,
+      "nodes": 1243
+    },
+    "jsonl-redact": {
+      "full_bytes": 6818,
+      "summary_bytes": 1144,
+      "verified": 19,
+      "nodes": 1336
+    },
+    "jsonl-salvage": {
+      "full_bytes": 6259,
+      "summary_bytes": 1145,
+      "verified": 11,
+      "nodes": 1232
+    },
+    "jsonl-sum": {
+      "full_bytes": 7777,
+      "summary_bytes": 1138,
+      "verified": 19,
+      "nodes": 1529
+    },
+    "lf-copy": {
+      "full_bytes": 1993,
+      "summary_bytes": 1131,
+      "verified": 16,
+      "nodes": 225
+    },
+    "line-compare": {
+      "full_bytes": 1924,
+      "summary_bytes": 1142,
+      "verified": 16,
+      "nodes": 205
+    },
+    "line-mask": {
+      "full_bytes": 1950,
+      "summary_bytes": 1136,
+      "verified": 18,
+      "nodes": 211
+    },
+    "line-number": {
+      "full_bytes": 1371,
+      "summary_bytes": 1136,
+      "verified": 9,
+      "nodes": 70
+    },
+    "line-select": {
+      "full_bytes": 1517,
+      "summary_bytes": 1138,
+      "verified": 12,
+      "nodes": 111
+    },
+    "line-slice": {
+      "full_bytes": 1963,
+      "summary_bytes": 1137,
+      "verified": 12,
+      "nodes": 220
+    },
+    "line-trim": {
+      "full_bytes": 1451,
+      "summary_bytes": 1133,
+      "verified": 10,
+      "nodes": 97
+    },
+    "line-uniq": {
+      "full_bytes": 1549,
+      "summary_bytes": 1134,
+      "verified": 14,
+      "nodes": 117
+    },
+    "merge-lines": {
+      "full_bytes": 2174,
+      "summary_bytes": 1140,
+      "verified": 17,
+      "nodes": 267
+    },
+    "utf8-check": {
+      "full_bytes": 2051,
+      "summary_bytes": 1137,
+      "verified": 13,
+      "nodes": 241
+    }
+  }
+}

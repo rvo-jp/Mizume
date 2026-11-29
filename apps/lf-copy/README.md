@@ -44,7 +44,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/apps/lf-copy/copy.component.json" "$work/
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call copy.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"copy.component.json"}],"output":"lf-copy"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"copy.component.json"}],"output":"lf-copy","receipt":"summary"}'
   printf 'first\r\nsecond\r\n' > before.txt
   ./lf-copy before.txt after.txt
 )

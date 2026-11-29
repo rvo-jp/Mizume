@@ -34,7 +34,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/jsonl-get
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call get.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"get.component.json"}],"output":"jsonl-get"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"get.component.json"}],"output":"jsonl-get","receipt":"summary"}'
   printf '{"reading":1.00e+03}\n{"other":4}\n{"reading":[1, 2]}\n' > events.jsonl
   ./jsonl-get events.jsonl readings.jsonl reading
   cat readings.jsonl

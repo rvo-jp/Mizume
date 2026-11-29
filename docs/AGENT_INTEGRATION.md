@@ -182,6 +182,8 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 `apply` と `deliver` に `"receipt":"summary"` を指定すると、確定後の応答には `verified_requirements_count` で合格した実行条件の件数を返す。`deliver` の構造差分は `change_counts` に追加・削除・更新の件数と入口の変更の有無を返す。発行結果、リビジョン、挿入 ID、操作の結果、旧契約と計画条件の判定は合わせて確認できる。条件や差分の ID が必要な操作では `"receipt":"full"` を使うか、この指定を省略する。失敗例の要約は `"diagnostics":"summary"` で指定する。 [診断の内容](PROTOCOL.md#確定直前に現在の合格版から回帰を修復する)
 
+アプリのビルド例では `receipt:"summary"` を指定する。現行19アプリをそれぞれ空のSPGから組み立て、接続の初期応答を含むMCP応答を計った。全件の合計は70,311バイトから21,646バイトになった。`jsonl-sum` は7,777から1,138バイトになった。両方式で発行物のSHA-256、SPG、発行条件数を照合した。 [アプリごとの応答量](measurements/file-reports/delivery-receipt-bytes.json)
+
 ### 発行環境で承認条件を固定する
 
 CI や発行担当が管理するプロセスに `MIZUME_RELEASE_POLICY` を設定すると、`deliver` が指定ファイルの承認条件を自動で使う。エージェントは提出リビジョン、編集、出力名を送ればよい。承認と矛盾する追加引数はコンパイル前に拒否する。発行設定から補える引数は省略できるため、カタログには値を明示したときの矛盾を記載する。`max_fold_buffer_bytes` を固定すると、その実行ファイルで使う畳み込みの入力バッファを配布先の上限までに抑える。発行担当はエージェントから独立してこの設定ファイルと環境を管理し、`deliver` が受理した成果物を配布対象にする。 [設定形式と適用条件](PROTOCOL.md#発行に使う承認を環境で固定する)

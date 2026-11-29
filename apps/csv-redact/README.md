@@ -36,7 +36,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/csv-redac
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call redact.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"redact.component.json"}],"output":"csv-redact"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"redact.component.json"}],"output":"csv-redact","receipt":"summary"}'
   printf 'id,email,notes\r\n1,reader@example.test,"two\r\nlines"\r\n' > contacts.csv
   ./csv-redact contacts.csv redacted.csv email
   cat redacted.csv

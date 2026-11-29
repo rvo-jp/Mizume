@@ -32,7 +32,7 @@ cp "$repo/stdlib/io.spg.json" "$repo/apps/line-select/select.component.json" "$w
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call select.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"select.component.json"}],"output":"line-select"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"select.component.json"}],"output":"line-select","receipt":"summary"}'
   printf 'info ready\nerror disk full\n' > incoming.log
   ./line-select incoming.log filtered.log 'error '
   cat filtered.log

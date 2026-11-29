@@ -27,7 +27,7 @@ cp "$repo"/stdlib/{text,io}.spg.json "$repo/apps/bracket-check/checker.component
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call brackets.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"bracket-check"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"bracket-check","receipt":"summary"}'
   printf 'a(b[c])\n\n' | ./bracket-check -
 )
 ```

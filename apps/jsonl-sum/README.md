@@ -43,7 +43,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call sum.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"sum.component.json"}],"output":"jsonl-sum"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"sum.component.json"}],"output":"jsonl-sum","receipt":"summary"}'
   printf '{"bytes":12}\n{"trace":"start"}\n{"bytes":30}\n' > measurements.jsonl
   ./jsonl-sum measurements.jsonl bytes
 )

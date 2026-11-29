@@ -40,7 +40,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/jsonl-sal
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call salvage.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"salvage.component.json"}],"output":"jsonl-salvage"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"salvage.component.json"}],"output":"jsonl-salvage","receipt":"summary"}'
   printf '{"city":"東京"}\ninvalid\nnull' > incoming.jsonl
   ./jsonl-salvage incoming.jsonl recovered.jsonl
   cat recovered.jsonl

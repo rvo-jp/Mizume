@@ -23,7 +23,7 @@ cp "$repo/stdlib/io.spg.json" "$repo/apps/line-number/number.component.json" "$w
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call number.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"number.component.json"}],"output":"line-number"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"number.component.json"}],"output":"line-number","receipt":"summary"}'
   printf 'first\n\nlast' | ./line-number - -
 )
 ```

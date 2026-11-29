@@ -36,7 +36,7 @@ cp "$repo/stdlib/io.spg.json" "$repo/apps/line-mask/mask.component.json" "$work/
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call mask.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"mask.component.json"}],"output":"line-mask"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"mask.component.json"}],"output":"line-mask","receipt":"summary"}'
   printf 'one\ntwo\nthree\n' > input
   printf '1\n0\n1\n' > mask
   ./line-mask input mask selected

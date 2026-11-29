@@ -36,7 +36,7 @@ cp "$repo/stdlib/io.spg.json" "$repo/apps/merge-lines/merge.component.json" "$wo
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call merge.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"merge.component.json"}],"output":"merge-lines"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"merge.component.json"}],"output":"merge-lines","receipt":"summary"}'
   printf 'apple\npear\n' > left
   printf 'banana\npear\n' > right
   ./merge-lines left right merged

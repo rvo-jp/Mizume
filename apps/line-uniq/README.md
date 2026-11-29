@@ -25,7 +25,7 @@ cp "$repo/stdlib/io.spg.json" "$repo/stdlib/text.spg.json" \
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call uniq.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"uniq.component.json"}],"output":"line-uniq"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"uniq.component.json"}],"output":"line-uniq","receipt":"summary"}'
   printf 'red\nred\ngreen\nred\n' | ./line-uniq - -
 )
 ```

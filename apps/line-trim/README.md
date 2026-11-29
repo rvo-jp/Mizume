@@ -21,7 +21,7 @@ cp "$repo"/stdlib/{text,io}.spg.json "$repo/apps/line-trim/trim.component.json" 
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call trim.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"trim.component.json"}],"output":"line-trim"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"trim.component.json"}],"output":"line-trim","receipt":"summary"}'
   printf '  first \t\n\tsecond\n' | ./line-trim - -
 )
 ```

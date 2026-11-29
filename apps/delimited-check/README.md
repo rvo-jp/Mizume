@@ -39,7 +39,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/delimited
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call checker.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"delimited-check"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"delimited-check","receipt":"summary"}'
   printf 'city,country\r\n"Tokyo",Japan\r\n' > input.csv
   ./delimited-check --format csv input.csv
 )

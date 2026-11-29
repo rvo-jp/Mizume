@@ -21,7 +21,7 @@ cp "$repo"/stdlib/{numeric,io}.spg.json "$repo/apps/line-slice/slice.component.j
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call slice.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"slice.component.json"}],"output":"line-slice"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"slice.component.json"}],"output":"line-slice","receipt":"summary"}'
   printf 'one\ntwo\nthree' | ./line-slice - - 1 2
 )
 ```

@@ -44,7 +44,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/jsonl-red
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call redact.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"redact.component.json"}],"output":"jsonl-redact"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"redact.component.json"}],"output":"jsonl-redact","receipt":"summary"}'
   printf '{"type":"signup","email":"reader@example.test"}\n{"type":"upgrade"}\n' > events.jsonl
   ./jsonl-redact events.jsonl redacted.jsonl email
   cat redacted.jsonl

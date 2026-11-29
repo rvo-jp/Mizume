@@ -27,7 +27,7 @@ cp "$repo/stdlib/io.spg.json" "$repo/apps/line-compare/compare.component.json" "
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call compare.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"compare.component.json"}],"output":"line-compare"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"compare.component.json"}],"output":"line-compare","receipt":"summary"}'
   printf 'ready\nacquired\n' > events
   ./line-compare events events
 )

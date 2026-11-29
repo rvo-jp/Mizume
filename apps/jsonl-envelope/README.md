@@ -21,7 +21,7 @@ cp "$repo"/stdlib/{text,io}.spg.json "$repo/apps/jsonl-envelope/envelope.compone
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call envelope.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"envelope.component.json"}],"output":"jsonl-envelope"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"envelope.component.json"}],"output":"jsonl-envelope","receipt":"summary"}'
   printf '[1, 2]\n"東京"\n' | ./jsonl-envelope - -
 )
 ```

@@ -41,7 +41,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/jsonl-che
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call checker.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"jsonl-check"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"jsonl-check","receipt":"summary"}'
   printf '{"city":"東京"}\nfalse\n' > input.jsonl
   ./jsonl-check input.jsonl
 )

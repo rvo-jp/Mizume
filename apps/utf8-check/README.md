@@ -36,7 +36,7 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/utf8-chec
   set -eu
   cd "$work"
   "$repo/target/release/mizume" call checker.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"utf8-check"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"utf8-check","receipt":"summary"}'
   printf '東京' > input.txt
   ./utf8-check input.txt
 )
