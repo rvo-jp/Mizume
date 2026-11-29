@@ -3,7 +3,8 @@ use super::{
     api_usage::{
         EXAMPLE_QUERY_DESCRIPTION, ExampleQuery, MatchingExamples, compare_cases, select_case,
     },
-    apply_checked, resolve_module,
+    edits::apply_checked,
+    resolve_module,
 };
 use crate::{
     kernel::{Kernel, Outcome, failure},
@@ -136,16 +137,14 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
             verify: true,
             diagnostics: args.diagnostics.unwrap_or(ResponseDetail::Summary),
             receipt: ResponseDetail::Summary,
-            retargeted: Some(RetargetedCExamples {
-                export: id,
-                sources: example.ids().to_vec(),
-            }),
             edits,
             ..Apply::default()
         },
         kernel,
-        None,
-        None,
+        Some(&RetargetedCExamples {
+            export: id,
+            sources: example.ids().to_vec(),
+        }),
         |kernel, response| {
             response["verified_change"] = checked_change(kernel, id, &node, args.inherit_examples)?;
             Ok(())
@@ -263,7 +262,6 @@ mod tests {
                 ..Apply::default()
             },
             &mut kernel,
-            None,
             None,
             |kernel, _| checked_change(kernel, Id(6), &node, false).map(|_| ()),
         );

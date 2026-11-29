@@ -1,9 +1,9 @@
 //! Rules that can be checked without a project or a host release policy.
 
-use super::{Apply, DraftMode, MAX_EDITS};
+use super::{DraftMode, MAX_EDITS};
 use crate::{
     digest::{HEX_LEN, SHA256_PATTERN},
-    kernel::{BatchVerification, Outcome, failure},
+    kernel::{BatchVerification, EditChecks, Outcome, failure},
     model::{Id, MAX_EXACT_JSON_INTEGER, Node},
     native::Artifact,
     protocol::Request,
@@ -127,8 +127,22 @@ pub(super) enum EditBatch {
 }
 
 impl EditBatch {
-    pub(super) fn validate(self, args: &Apply) -> Outcome<BatchVerification> {
-        if self.has_changed_held_checks(args) {
+    pub(super) fn validate(
+        self,
+        edits: &[Request],
+        checks: &EditChecks,
+    ) -> Outcome<BatchVerification> {
+        let mode = match self {
+            Self::Apply(mode) => mode,
+            Self::Deliver => DraftMode::Atomic,
+        };
+        if matches!(mode, DraftMode::Resume | DraftMode::Discard)
+            && (checks.verify
+                || checks.reuse
+                || checks.repair_from_base
+                || checks.policy.is_some()
+                || checks.migration.is_some())
+        {
             return Err(failure(
                 "invalid_arguments",
                 None,
@@ -136,19 +150,18 @@ impl EditBatch {
             ));
         }
         let count = self.edit_count();
-        if !count.contains(&args.edits.len()) {
-            let message = if args.draft == DraftMode::Discard {
+        if !count.contains(&edits.len()) {
+            let message = if mode == DraftMode::Discard {
                 "discard requires an empty edit list".to_owned()
             } else {
                 format!("send {} to {} edits", count.start(), count.end())
             };
             return Err(failure("invalid_edit_count", None, message));
         }
-        if args
-            .edits
+        if edits
             .iter()
             .any(|edit| matches!(edit, Request::PlanCBytePipeline(_)))
-            && !self.can_plan_pipeline(args.verify, args.edits.len())
+            && !self.can_plan_pipeline(checks.verify, edits.len())
         {
             return Err(failure(
                 "invalid_pipeline_plan",
@@ -156,7 +169,7 @@ impl EditBatch {
                 "prepare a byte pipeline plan as a sole apply edit, then approve it before delivery",
             ));
         }
-        let completion = args.edits.iter().enumerate().find_map(|(index, edit)| {
+        let completion = edits.iter().enumerate().find_map(|(index, edit)| {
             let target = match edit {
                 Request::CompleteCall { function, .. }
                 | Request::CompleteAffine { function, .. } => *function,
@@ -166,14 +179,14 @@ impl EditBatch {
             Some((index, target))
         });
         if let Some((index, target)) = completion {
-            let call = matches!(args.edits[index], Request::CompleteCall { .. });
-            let invalid = if index + 1 != args.edits.len() {
+            let call = matches!(edits[index], Request::CompleteCall { .. });
+            let invalid = if index + 1 != edits.len() {
                 Some((
                     index,
                     "place the completion after all of its saved examples",
                 ))
             } else {
-                args.edits[..index]
+                edits[..index]
                     .iter()
                     .position(|edit| {
                         !(is_direct_acceptance_example(edit, target)
@@ -191,13 +204,12 @@ impl EditBatch {
                 return Err(diagnostics);
             }
         }
-        let restores_fields =
-            matches!(args.edits.as_slice(), [Request::RestoreResultFields { .. }]);
+        let restores_fields = matches!(edits, [Request::RestoreResultFields { .. }]);
         let verification = if restores_fields {
             BatchVerification::RecheckExamples
         } else if completion.is_some()
             || matches!(
-                args.edits.as_slice(),
+                edits,
                 [Request::RepairLiteral {}
                     | Request::RepairFromSnapshot { .. }
                     | Request::MergeLiterals { .. }
@@ -208,21 +220,21 @@ impl EditBatch {
         } else {
             BatchVerification::Ordinary
         };
-        if verification.is_specialized() && args.draft != DraftMode::Atomic {
+        if verification.is_specialized() && mode != DraftMode::Atomic {
             return Err(failure(
                 "invalid_arguments",
                 None,
                 "a verified repair or merge runs as a standalone atomic edit",
             ));
         }
-        if args.reuse && (!args.verify || verification.is_specialized()) {
+        if checks.reuse && (!checks.verify || verification.is_specialized()) {
             return Err(failure(
                 "invalid_arguments",
                 None,
                 "reuse requires verify:true on ordinary structural edits",
             ));
         }
-        if args.repair_from_base && (!args.verify || verification.is_specialized()) {
+        if checks.repair_from_base && (!checks.verify || verification.is_specialized()) {
             return Err(failure(
                 "invalid_arguments",
                 None,
@@ -230,7 +242,7 @@ impl EditBatch {
             ));
         }
         if !verification.is_specialized()
-            && let Some(index) = args.edits.iter().position(|edit| !is_ordinary_edit(edit))
+            && let Some(index) = edits.iter().position(|edit| !is_ordinary_edit(edit))
         {
             let mut diagnostics = failure(
                 "invalid_edit",
@@ -249,15 +261,6 @@ impl EditBatch {
             Self::Deliver | Self::Apply(DraftMode::Resume) => 0..=MAX_EDITS,
             Self::Apply(DraftMode::Atomic | DraftMode::Keep) => 1..=MAX_EDITS,
         }
-    }
-
-    fn has_changed_held_checks(self, args: &Apply) -> bool {
-        matches!(self, Self::Apply(DraftMode::Resume | DraftMode::Discard))
-            && (args.verify
-                || args.reuse
-                || args.repair_from_base
-                || args.call_policy.is_some()
-                || args.public_migration.is_some())
     }
 
     fn can_plan_pipeline(self, verify: bool, edits: usize) -> bool {

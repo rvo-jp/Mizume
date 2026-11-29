@@ -2,6 +2,7 @@ mod api_usage;
 mod case_alias;
 mod catalog;
 mod delivery;
+mod edits;
 mod preflight;
 mod release_selection;
 mod request_shape;
@@ -12,24 +13,22 @@ pub(crate) use preflight::RetainedPreflight;
 use crate::{
     call_policy::CallPolicy,
     check::MAX_DEPTH,
-    diagnostic::{DraftReceipt, summarize_native_failures},
     digest::is_sha256,
     effects::EffectIndex,
-    kernel::{EditChecks, Kernel, Outcome, failure},
+    kernel::{Kernel, Outcome, failure},
     model::{
         DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal, MAX_EXACT_JSON_INTEGER,
         Node,
     },
     native,
-    protocol::{Reply, Request, execute},
+    protocol::Request,
     refactor::{IdOrName, PublicMigration, resolve_module},
     review::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
-        verification::{Verify, add_proof_reuse_counts, verify},
+        verification::{Verify, verify},
     },
 };
-use delivery::Publication;
-use request_shape::EditBatch;
+use edits::apply;
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{
@@ -196,8 +195,6 @@ struct Apply {
         description = "Use summary to count verified requirements and changes in a successful receipt."
     )]
     receipt: ResponseDetail,
-    #[serde(skip)]
-    retargeted: Option<native::RetargetedCExamples>,
     #[schemars(with = "Vec<Value>", length(max = MAX_EDITS))]
     edits: Vec<Request>,
 }
@@ -1275,173 +1272,6 @@ fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
         return items.last().map(|(id, _)| *id);
     }
     None
-}
-
-fn apply(args: Apply, kernel: &mut Kernel) -> Outcome<Value> {
-    apply_checked(args, kernel, None, None, |_, _| Ok(()))
-}
-
-fn apply_checked(
-    args: Apply,
-    kernel: &mut Kernel,
-    publication: Option<Publication<'_>>,
-    retained: Option<&mut Option<RetainedPreflight>>,
-    check: impl FnOnce(&Kernel, &mut Value) -> Outcome<()>,
-) -> Outcome<Value> {
-    let mode = args.draft;
-    let batch = publication
-        .as_ref()
-        .map_or(EditBatch::Apply(mode), |_| EditBatch::Deliver);
-    let verification = batch.validate(&args)?;
-    if mode == DraftMode::Discard {
-        kernel.discard_held(args.revision)?;
-        return Ok(json!({"revision":args.revision,"discarded":true}));
-    }
-    let edits_empty = args.edits.is_empty();
-    let checks = if mode == DraftMode::Resume {
-        kernel.resume_checks(args.revision)?
-    } else {
-        let checks = EditChecks {
-            verify: args.verify,
-            reuse: args.reuse,
-            repair_from_base: args.repair_from_base,
-            policy: args.call_policy,
-            migration: args
-                .public_migration
-                .or_else(|| match args.edits.as_slice() {
-                    [Request::IntroduceVariant(spec)] => Some(spec.clone()),
-                    _ => None,
-                }),
-        };
-        if mode == DraftMode::Keep {
-            kernel.begin_held(args.revision, checks.clone())?;
-        } else {
-            kernel.begin(args.revision)?;
-        }
-        checks
-    };
-    let mut applied = 0;
-    let mut result = (|| {
-        let mut response = json!({});
-        let mut inserted = Vec::new();
-        let mut refactorings = Vec::new();
-        for (index, edit) in args.edits.into_iter().enumerate() {
-            match execute(edit, kernel) {
-                Ok(result) => {
-                    applied += 1;
-                    let summary = match result {
-                        Reply::Inserted { id } => {
-                            inserted.push(json!({"edit":index,"id":id}));
-                            None
-                        }
-                        Reply::BoundArgument(report) => {
-                            inserted.push(json!({"edit":index,"id":report.id}));
-                            (report.inherited_examples.is_some()
-                                || report.delegation_requirement.is_some())
-                            .then(|| json!(report))
-                        }
-                        Reply::Refactoring(report) => Some(report),
-                        Reply::VerifiedEdit(report) => {
-                            response = report;
-                            None
-                        }
-                        Reply::Empty {} => None,
-                        Reply::Query(_) => unreachable!("edit batch only executes edits"),
-                    };
-                    if let Some(mut summary) = summary {
-                        summary["edit"] = json!(index);
-                        refactorings.push(summary);
-                    }
-                }
-                Err(mut diagnostics) => {
-                    for diagnostic in &mut diagnostics {
-                        diagnostic.edit = Some(index);
-                    }
-                    return Err(diagnostics);
-                }
-            }
-        }
-        response["inserted"] = json!(inserted);
-        if !refactorings.is_empty() {
-            response["refactorings"] = json!(refactorings);
-        }
-        if let Some(publication) = &publication {
-            return delivery::finish(
-                kernel,
-                &checks,
-                publication,
-                retained,
-                args.receipt,
-                !edits_empty,
-                response,
-            );
-        }
-        let (commit, verified_examples) =
-            kernel.finish_edit(&checks, verification, args.retargeted.as_ref(), |kernel| {
-                check(kernel, &mut response)
-            })?;
-        if let Some(verified_examples) = verified_examples {
-            merge_receipt(&mut response, &verified_examples);
-        }
-        merge_receipt(&mut response, &commit);
-        if checks.reuse {
-            add_proof_reuse_counts(
-                &mut response,
-                commit.proofs.reused_result_equivalence,
-                commit.proofs.reused_postconditions,
-            );
-        }
-        summarize_edit_receipt(args.receipt, &mut response);
-        Ok(response)
-    })();
-    if let Err(diagnostics) = &mut result {
-        if mode == DraftMode::Atomic {
-            kernel.rollback().expect("failed apply retains its draft");
-        } else if let Some(first) = diagnostics.first_mut() {
-            let draft = kernel.draft().expect("failed apply retains its draft");
-            first.draft = Some(DraftReceipt {
-                revision: args.revision,
-                next_id: draft.next_id,
-                applied_edits: applied,
-            });
-        }
-        if matches!(args.diagnostics, ResponseDetail::Summary) {
-            summarize_native_failures(diagnostics);
-        }
-    }
-    result
-}
-
-fn merge_receipt(response: &mut Value, receipt: &impl serde::Serialize) {
-    let Value::Object(fields) = json!(receipt) else {
-        unreachable!("receipt serializes as an object");
-    };
-    response
-        .as_object_mut()
-        .expect("response is an object")
-        .extend(fields);
-}
-
-fn summarize_edit_receipt(detail: ResponseDetail, response: &mut Value) {
-    if matches!(detail, ResponseDetail::Summary) {
-        for (requirements, count) in [
-            ("verified_requirements", "verified_requirements_count"),
-            (
-                "verified_result_equivalence",
-                "verified_result_equivalence_count",
-            ),
-            ("verified_postconditions", "verified_postconditions_count"),
-        ] {
-            if let Some(confirmed) = response.as_object_mut().unwrap().remove(requirements) {
-                response[count] = json!(
-                    confirmed
-                        .as_array()
-                        .expect("verified requirements are IDs")
-                        .len()
-                );
-            }
-        }
-    }
 }
 
 fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {

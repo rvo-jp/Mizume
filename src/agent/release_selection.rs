@@ -1,16 +1,16 @@
 //! Select and publish an already-verified artifact in one release request.
 use super::{
-    Apply, MAX_EDITS, ResponseDetail, RetainedPreflight,
-    delivery::{Publication, StagedRelease, stage_release},
+    MAX_EDITS, ResponseDetail, RetainedPreflight,
+    delivery::{Publication, ReleaseEdits, StagedRelease, stage_release},
+    edits::{execute_indexed, summarize_edit_receipt},
     request_shape::is_direct_edit,
-    summarize_edit_receipt,
 };
 use crate::{
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
-    kernel::{EditChecks, Kernel, Outcome, failure},
+    kernel::{Kernel, Outcome, failure},
     model::Graph,
     native::release_probe::{METRIC_NAME_LIMIT, valid_metric_name},
-    protocol::{Request, execute},
+    protocol::Request,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -58,7 +58,7 @@ fn selection_name_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema 
 
 pub(super) fn select_release(
     kernel: &mut Kernel,
-    args: Apply,
+    args: ReleaseEdits,
     publication: Publication<'_>,
     selection: ReleaseSelection,
     retained: Option<(&mut Option<RetainedPreflight>, &str)>,
@@ -112,13 +112,6 @@ pub(super) fn select_release(
         applied?;
         Some(draft)
     };
-    let checks = EditChecks {
-        verify: true,
-        reuse: false,
-        repair_from_base: false,
-        policy: args.call_policy,
-        migration: args.public_migration,
-    };
     let format_error = |diagnostics: &mut Vec<crate::diagnostic::Diagnostic>| {
         if matches!(args.diagnostics, ResponseDetail::Summary) {
             summarize_native_failures(diagnostics);
@@ -131,7 +124,7 @@ pub(super) fn select_release(
         kernel.begin_from(args.revision, shared.as_ref())?;
         let advance = shared_count > 0 || !edits.is_empty();
         let staged = apply_edits(kernel, edits, shared_count)
-            .and_then(|()| stage_release(kernel, &checks, &publication, advance));
+            .and_then(|()| stage_release(kernel, &args.checks, &publication, advance));
         let draft = kernel.detach_release_draft()?;
         let staged = match staged {
             Ok(staged) => staged,
@@ -269,12 +262,7 @@ pub(super) fn select_release(
 
 fn apply_edits(kernel: &mut Kernel, edits: Vec<Request>, offset: usize) -> Outcome<()> {
     for (index, edit) in edits.into_iter().enumerate() {
-        execute(edit, kernel).map_err(|mut diagnostics| {
-            for diagnostic in &mut diagnostics {
-                diagnostic.edit = Some(offset + index);
-            }
-            diagnostics
-        })?;
+        execute_indexed(kernel, edit, offset + index)?;
     }
     Ok(())
 }

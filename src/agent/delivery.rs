@@ -1,10 +1,12 @@
 //! Prepare release requests and publish their verified results.
 use super::{
-    Apply, DraftMode, MAX_EDITS, ResponseDetail, RetainedPreflight, apply_checked, guard_snapshot,
-    merge_receipt, output_path,
+    DraftMode, MAX_EDITS, ResponseDetail, RetainedPreflight,
+    edits::{merge_receipt, public_migration, run_edit_batch, summarize_edit_receipt},
+    guard_snapshot, output_path,
     preflight::preflight_requires_session,
     release_selection::{ReleaseSelection, select_release},
-    request_shape, summarize_edit_receipt, with_args,
+    request_shape::{self, EditBatch},
+    with_args,
 };
 use crate::{
     call_policy::CallPolicy,
@@ -176,6 +178,14 @@ impl Publication<'_> {
     }
 }
 
+pub(super) struct ReleaseEdits {
+    pub(super) revision: u32,
+    pub(super) edits: Vec<Request>,
+    pub(super) checks: EditChecks,
+    pub(super) diagnostics: ResponseDetail,
+    pub(super) receipt: ResponseDetail,
+}
+
 pub(super) fn deliver(
     args: Value,
     kernel: &mut Kernel,
@@ -245,18 +255,17 @@ pub(super) fn deliver(
         .map_err(|message| failure("invalid_arguments", None, message))?;
         let path = output_path(kernel, &args.output)?;
         require_output_available(&path)?;
-        let edits = Apply {
+        let edits = ReleaseEdits {
             revision: args.revision,
-            snapshot_sha256: None,
-            call_policy: args.call_policy,
-            public_migration: args.public_migration,
-            verify: true,
-            reuse: false,
-            repair_from_base: false,
-            draft: DraftMode::Atomic,
+            checks: EditChecks {
+                verify: true,
+                reuse: false,
+                repair_from_base: false,
+                policy: args.call_policy,
+                migration: public_migration(args.public_migration, &args.edits),
+            },
             diagnostics: args.diagnostics,
             receipt: args.receipt,
-            retargeted: None,
             edits: args.edits,
         };
         let policy = release_policy.as_ref().map(|policy| &policy.file);
@@ -335,11 +344,30 @@ pub(super) fn deliver(
                 .transpose()?;
             return select_release(kernel, edits, publication, selection, retained_selection);
         }
-        apply_checked(edits, kernel, Some(publication), keep, |_, _| Ok(()))
+        EditBatch::Deliver.validate(&edits.edits, &edits.checks)?;
+        kernel.begin(edits.revision)?;
+        let advance = !edits.edits.is_empty();
+        run_edit_batch(
+            kernel,
+            edits.edits,
+            DraftMode::Atomic,
+            edits.diagnostics,
+            |kernel, response| {
+                finish(
+                    kernel,
+                    &edits.checks,
+                    &publication,
+                    keep,
+                    edits.receipt,
+                    advance,
+                    response,
+                )
+            },
+        )
     })
 }
 
-pub(super) fn finish(
+fn finish(
     kernel: &mut Kernel,
     checks: &EditChecks,
     publication: &Publication<'_>,
