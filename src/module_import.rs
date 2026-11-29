@@ -1,5 +1,6 @@
 use crate::{
     check::{signature_matches, validate},
+    digest::{Sha256Writer, encode_sha256},
     kernel::{Outcome, failure},
     model::{DeclarationKind, Graph, Id, Node, Type},
 };
@@ -12,6 +13,29 @@ pub(crate) struct ModuleSnapshot {
     pub(crate) snapshot: String,
     #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
     pub(crate) sha256: String,
+    #[serde(default)]
+    pub(crate) scope: PinScope,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PinScope {
+    #[default]
+    Snapshot,
+    Module,
+}
+
+pub(crate) fn fingerprint(graph: &Graph, name: &str) -> Outcome<String> {
+    let module = Module::from_snapshot(graph, name)?;
+    let nodes: Vec<_> = module
+        .nodes
+        .iter()
+        .map(|id| (id, &graph.nodes[id]))
+        .collect();
+    let mut digest = Sha256Writer::default();
+    serde_json::to_writer(&mut digest, &("mizume.module.v1", module.id, nodes))
+        .map_err(|error| failure("module_fingerprint_failed", module.id, error.to_string()))?;
+    Ok(encode_sha256(digest.finish()))
 }
 
 #[derive(Serialize)]

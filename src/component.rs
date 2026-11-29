@@ -80,7 +80,7 @@ impl Component {
     pub(crate) fn install(
         self,
         draft: &mut Graph,
-        load: impl Fn(&ModuleSnapshot) -> Outcome<Graph>,
+        load: impl Fn(&ModuleSnapshot, &str) -> Outcome<Graph>,
     ) -> Outcome<Assembly> {
         if self.format != 1 {
             return Err(failure(
@@ -92,7 +92,7 @@ impl Component {
         let mut ids = BTreeMap::new();
         let dependencies = self.dependencies.len();
         for dependency in self.dependencies {
-            let source = load(&dependency.source)?;
+            let source = load(&dependency.source, &dependency.module)?;
             let module = module_import::link(&source, &dependency.module, draft)?;
             for (symbol, binding) in dependency.bindings {
                 let target = binding.resolve(draft, &module).ok_or_else(|| {

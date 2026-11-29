@@ -5,7 +5,8 @@
       "module": "utf8",
       "source": {
         "snapshot": "text.spg.json",
-        "sha256": "68f06e25bdbbedcab6f1a1c1e53d21aa5cc9ea3173d76eceff027499c3414e06"
+        "sha256": "83c129e0a9f25a47f3f96c28a066b04fc87879c62571bf002027c6db824c325a",
+        "scope": "module"
       },
       "bindings": {
         "1000": {

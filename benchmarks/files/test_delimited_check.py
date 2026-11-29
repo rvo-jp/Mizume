@@ -260,6 +260,61 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertEqual(rejection["diagnostics"][0]["code"], "module_already_present")
             self.assertEqual(graph.read_bytes(), saved)
 
+    def test_module_pin_ignores_unrelated_code_and_checks_transitive_dependencies(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            library = root / LIBRARY.name
+            prior = root / "previous.spg.json"
+            project = root / "check.spg.json"
+            copyfile(LIBRARY, library)
+            copyfile(LIBRARY, prior)
+            copyfile(APP, root / APP.name)
+            copyfile(FILE_STATUS, root / FILE_STATUS.name)
+
+            def pin(path, module):
+                reply, observed = call(self.compiler, path, "overview", dict(view="module_pin", module=module))
+                self.assertFalse(reply["isError"], observed)
+                self.assertEqual(observed["scope"], "module")
+                return dict(snapshot=path.name, scope="module", sha256=observed["sha256"])
+
+            def rename_variant(name, replacement):
+                snapshot = json.loads(library.read_bytes())
+                id, node = next((int(id), node) for id,node in snapshot["nodes"].items()
+                                if node["kind"] == "choice_variant" and node["name"] == name)
+                reply, checked = call(self.compiler, library, "apply", dict(
+                    revision=snapshot["revision"], edits=[dict(op="replace", id=id, node=node | {"name": replacement})]))
+                self.assertFalse(reply["isError"], checked)
+
+            same = pin(library, "delimited")
+            changed = pin(library, "json_members")
+            rename_variant("duplicate", "ambiguous")
+            self.assertEqual(pin(library, "delimited"), same)
+            self.assertNotEqual(pin(library, "json_members"), changed)
+            with library.open("ab") as content:
+                content.write(b"\n")
+            self.assertEqual(pin(library, "delimited"), same)
+
+            reply, delivered = call(self.compiler, project, "deliver", dict(
+                revision=0, edits=[dict(op="assemble_component",component=APP.name)],output="check"))
+            self.assertFalse(reply["isError"], delivered)
+            self.assertEqual(len(delivered["verified_requirements"]), 8)
+            update = dict(op="update_module", module="delimited",
+                          **{"from": pin(prior, "delimited"), "to": same})
+            reply, delivered = call(self.compiler, project, "deliver", dict(
+                revision=1,edits=[update],output="checked-update"))
+            self.assertFalse(reply["isError"], delivered)
+            self.assertEqual(delivered["changes"], dict(added=[], removed=[], updated=[]))
+            self.assertEqual(len(delivered["verified_requirements"]), 8)
+
+            rename_variant("complete", "character_boundary")
+            self.assertNotEqual(pin(library, "delimited"), same)
+            rejected_project = root / "rejected.spg.json"
+            request = dict(op="import_module",module="delimited",**same)
+            reply, refusal = call(self.compiler, rejected_project, "apply", dict(revision=0,edits=[request]))
+            self.assertTrue(reply["isError"], refusal)
+            self.assertEqual(refusal["diagnostics"][0]["code"], "module_snapshot_changed")
+            self.assertFalse(rejected_project.exists())
+
     def test_component_builds_with_different_internal_node_counts(self):
         candidate = self.relayout("larger-text.spg.json")
         saved = json.loads(candidate.read_bytes())

@@ -107,13 +107,15 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 ## 別の SPG からモジュールを取り込む
 
-`import_module` は同じプロジェクトディレクトリにある別の `.spg.json` から、一つのモジュールと、その関数・型が参照する依存モジュールを構造編集として取り込む。 `begin` と `commit` の間か、`apply` の `edits` に含める。`sha256` に読み込むファイル全体の SHA-256 を小文字の16進数で指定する。[CLI のコンポーネント](../apps/delimited-check/checker.component.json)は同じ形式で依存先を固定する。
+`import_module` は同じプロジェクトディレクトリにある別の `.spg.json` から、一つのモジュールと、その関数・型が参照する依存モジュールを構造編集として取り込む。 `begin` と `commit` の間か、`apply` の `edits` に含める。`sha256` は小文字の16進数。既定の `scope:"snapshot"` はファイル全体を照合する。`scope:"module"` は、選択したモジュールを取り込む際に使うノードの内容と ID を照合する。ここには参照する型と依存モジュールも含まれる。別のモジュールの編集、スナップショットの整形やリビジョン番号はモジュールのハッシュに影響しない。 [コンポーネントの指定例](../apps/delimited-check/checker.component.json)
+
+`mizume call text.spg.json overview '{"view":"module_pin","module":"delimited"}'` で保存版を照会できる。返る `scope` と `sha256` を依存先の指定に使う。指定した依存範囲が変わると `module_snapshot_changed` を返す。
 
 別モジュールからは公開関数を参照できる。参照先のモジュールが同じスナップショットにあれば一緒に取り込む。すでに同名の依存があれば、固定した構造と一致する場合にその ID を使う。所属先のない関数、外部Cの境界、未完成の式を参照すると拒否する。取り込むノードには利用先の新しい ID を割り当て、参照も対応する ID に付け直す。応答の `imported_module.exports` に公開名と関数 ID を返す。既存の確定版と同名のモジュールがある場合は編集を拒否する。元の SPG に保存された実行入口や試験条件は元のプロジェクトで管理する。
 
 ### 取り込んだモジュールを更新する
 
-`update_module` は `module` に名前を指定し、`from` と `to` にそれぞれ `snapshot` のファイル名と `sha256` を渡す。ローカルのモジュールを旧版の構造と照合し、参照の対応をたどって利用先の ID を復元する。一致しない場合は `module_base_mismatch` で拒否する。Git で管理した過去の版から旧スナップショットを取り出せる。
+`update_module` は `module` に名前を指定し、`from` と `to` にそれぞれ `snapshot`、`sha256`、必要な場合は `scope` を渡す。ローカルのモジュールを旧版の構造と照合し、参照の対応をたどって利用先の ID を復元する。一致しない場合は `module_base_mismatch` で拒否する。Git で管理した過去の版から旧スナップショットを取り出せる。
 
 同じ元 ID と役割を保つノードは利用先の ID を維持する。モジュールと既存の公開関数は元 ID・名前・署名を保つ。公開署名に現れるレコードは、両版で同じモジュールが表現を所有する場合に内部レイアウトを変更できる。従来の型を初めて非公開にする版では、レイアウトを維持したまま所有を指定し、現在の利用先がフィールドにアクセスしていないことを確定時の型検査で確認する。
 
@@ -125,7 +127,7 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 `{"op":"assemble_component","component":"checker.component.json"}` を編集に指定する。コンポーネントのファイルを対象 SPG と同じディレクトリに置く。形式は `format:1`、依存を並べた任意の `dependencies`、ノード ID と構造化ノードの対応表 `nodes`、任意の `entry`。指定した入口を実行入口にする。入口を省略した場合は、組み立て前の入口を引き継ぐ。
 
-各依存には `module`、`source`（`snapshot` と `sha256`）、外部参照の `bindings` を置く。同名のモジュールが組み立て先にある場合は、固定したスナップショットと構造が一致することを確認して再利用する。外部の公開関数、戻り値のレコード型、公開レコードのフィールドをそれぞれ `function`、`return_record`、`return_field` で指定する。フィールドはその宣言名を使う。関数が列挙型を返す場合は `return_choice` で型、`return_variant` で種類の名前を束縛できる。表現が非公開の型は型として束縛できる。内部フィールドを選ぶ束縛は拒否する。
+各依存には `module`、`source`（`snapshot`、`sha256`、任意の `scope`）、外部参照の `bindings` を置く。同名のモジュールが組み立て先にある場合は、固定したスナップショットと構造が一致することを確認して再利用する。外部の公開関数、戻り値のレコード型、公開レコードのフィールドをそれぞれ `function`、`return_record`、`return_field` で指定する。フィールドはその宣言名を使う。関数が列挙型を返す場合は `return_choice` で型、`return_variant` で種類の名前を束縛できる。表現が非公開の型は型として束縛できる。内部フィールドを選ぶ束縛は拒否する。
 
 コンポーネントの ID はファイル内で一意。ローカルのノードと宣言した外部参照だけを指す。取り込み先の割り当てと無関係なので、同じ公開名・型を持つ新版を使う場合は依存の指定を更新すればよい。未解決の参照や束縛があれば、編集途中の SPG も変更せずに診断を返す。通常の確定・発行時に全体の型と保持条件も検証する。 [実用例の全ノードと束縛](../apps/delimited-check/checker.component.json)
 

@@ -55,6 +55,7 @@ const PAGE_CURSOR_DESCRIPTION: &str = "Omit for the first page. Use a positive n
 enum OverviewView {
     PublicApi,
     PublicCApi,
+    ModulePin,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -576,6 +577,26 @@ fn with_args<T: serde::de::DeserializeOwned>(
 }
 
 fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
+    if args.view == Some(OverviewView::ModulePin) {
+        let selector = args.module.as_ref().ok_or_else(|| {
+            failure(
+                "invalid_arguments",
+                None,
+                "module_pin needs a module name or ID",
+            )
+        })?;
+        let graph = kernel.committed();
+        let module = resolve_module(graph, selector)?;
+        let Node::Module { name, .. } = &graph.nodes[&module] else {
+            unreachable!("module resolution selects a module");
+        };
+        return Ok(json!({
+            "revision": graph.revision,
+            "module": name,
+            "scope": "module",
+            "sha256": crate::module_import::fingerprint(graph, name)?,
+        }));
+    }
     if args.names.len() > MAX_NAMES {
         return Err(failure(
             "too_many_names",

@@ -1362,12 +1362,11 @@ impl Kernel {
 
     pub(crate) fn import_module(
         &mut self,
-        snapshot: &str,
-        sha256: &str,
+        pin: &crate::module_import::ModuleSnapshot,
         name: &str,
     ) -> Outcome<crate::module_import::ImportedModule> {
         self.draft()?;
-        let source = self.module_snapshot(snapshot, sha256)?;
+        let source = self.module_snapshot(pin, name)?;
         crate::module_import::copy(&source, name, self.draft_mut()?)
     }
 
@@ -1380,8 +1379,8 @@ impl Kernel {
                 serde_json::from_reader::<_, crate::component::Component>(file)
                     .map_err(|error| failure("invalid_component_file", None, error.to_string()))
             })?;
-        let assembled = component.install(&mut trial, |source| {
-            self.module_snapshot(&source.snapshot, &source.sha256)
+        let assembled = component.install(&mut trial, |source, name| {
+            self.module_snapshot(source, name)
         })?;
         *self.draft_mut()? = trial;
         Ok(assembled)
@@ -1394,29 +1393,47 @@ impl Kernel {
         to: &crate::module_import::ModuleSnapshot,
     ) -> Outcome<crate::module_import::UpdatedModule> {
         self.draft()?;
-        let from = self.module_snapshot(&from.snapshot, &from.sha256)?;
-        let to = self.module_snapshot(&to.snapshot, &to.sha256)?;
+        let from = self.module_snapshot(from, name)?;
+        let to = self.module_snapshot(to, name)?;
         crate::module_import::update(&from, &to, name, self.draft_mut()?)
     }
 
-    fn module_snapshot(&self, snapshot: &str, sha256: &str) -> Outcome<Graph> {
-        let path = self.neighbor_snapshot_path(snapshot, "invalid_module_snapshot")?;
-        if !crate::digest::is_sha256(sha256) || self.store.path() == path {
+    fn module_snapshot(
+        &self,
+        pin: &crate::module_import::ModuleSnapshot,
+        name: &str,
+    ) -> Outcome<Graph> {
+        use crate::module_import::{PinScope, fingerprint};
+
+        let path = self.neighbor_snapshot_path(&pin.snapshot, "invalid_module_snapshot")?;
+        if !crate::digest::is_sha256(&pin.sha256) || self.store.path() == path {
             return Err(failure(
                 "invalid_module_snapshot",
                 None,
-                "use a separate snapshot and its lowercase SHA-256",
+                "use a separate snapshot and a lowercase SHA-256",
             ));
         }
-        crate::store::load_pinned_snapshot(&path, sha256)
-            .map_err(|error| failure("load_failed", None, error.to_string()))?
-            .ok_or_else(|| {
-                failure(
-                    "module_snapshot_changed",
-                    None,
-                    "the snapshot does not match the specified SHA-256",
-                )
-            })
+        let mismatch = || {
+            failure(
+                "module_snapshot_changed",
+                None,
+                "the selected content does not match the specified SHA-256",
+            )
+        };
+        match pin.scope {
+            PinScope::Snapshot => crate::store::load_pinned_snapshot(&path, &pin.sha256)
+                .map_err(|error| failure("load_failed", None, error.to_string()))?
+                .ok_or_else(mismatch),
+            PinScope::Module => {
+                let graph = load_snapshot(&path)
+                    .map_err(|error| failure("load_failed", None, error.to_string()))?;
+                if fingerprint(&graph, name)? == pin.sha256 {
+                    Ok(graph)
+                } else {
+                    Err(mismatch())
+                }
+            }
+        }
     }
 
     fn neighbor_snapshot(&self, name: &str, invalid_code: &'static str) -> Outcome<Graph> {

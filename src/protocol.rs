@@ -53,6 +53,8 @@ pub(crate) enum Request {
         module: String,
         #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
         sha256: String,
+        #[serde(default)]
+        scope: crate::module_import::PinScope,
     },
     AssembleComponent {
         component: String,
@@ -423,11 +425,19 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             snapshot,
             module,
             sha256,
+            scope,
         } => {
-            let imported = kernel.import_module(&snapshot, &sha256, &module)?;
-            Reply::Refactoring(
-                json!({"imported_module": imported, "snapshot": snapshot, "sha256": sha256}),
-            )
+            let pin = crate::module_import::ModuleSnapshot {
+                snapshot,
+                sha256,
+                scope,
+            };
+            let imported = kernel.import_module(&pin, &module)?;
+            let mut receipt = json!({"imported_module": imported, "snapshot": pin.snapshot, "sha256": pin.sha256});
+            if scope == crate::module_import::PinScope::Module {
+                receipt["scope"] = json!(scope);
+            }
+            Reply::Refactoring(receipt)
         }
         Request::AssembleComponent { component } => {
             let assembled = kernel.assemble_component(&component)?;

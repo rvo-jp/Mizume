@@ -5,7 +5,8 @@
       "module": "json_members",
       "source": {
         "snapshot": "text.spg.json",
-        "sha256": "68f06e25bdbbedcab6f1a1c1e53d21aa5cc9ea3173d76eceff027499c3414e06"
+        "sha256": "6cbe8366d10cd3d7ae1dc37343effbc3b6d9651a80eba7ee2fbb2be485af1a81",
+        "scope": "module"
       },
       "bindings": {
         "1000": {
