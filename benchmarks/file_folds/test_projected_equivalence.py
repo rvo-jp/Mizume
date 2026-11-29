@@ -593,3 +593,40 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         self.assertEqual(refused["diagnostics"][0]["code"], "delegation_mismatch", refused)
         self.assertEqual(graph.read_bytes(), committed)
         self.assertFalse((root / "wrong").exists())
+
+        # A pure initializer can move without making the agent reconstruct the
+        # file traversal or re-associate any of the output fields.
+        snapshot = json.loads(committed)
+        changes = GraphEdits(snapshot["revision"], snapshot["next_id"])
+        replacement = function(changes, "shared_initial", [], record_value(
+            changes, record, [total, accept], (changes.integer(0), changes.node("bool", value=False))), ty)
+        module_id, module = next((int(id), node) for id, node in nodes.items() if node["kind"] == "module")
+        changes.requests.extend([
+            dict(op="replace", id=module_id, node=module | dict(functions=[*module["functions"], replacement])),
+            dict(op="replace", id=seed, node=dict(kind="call", function=replacement, args=[])),
+        ])
+        upstream = changes.requests[1:]
+        regenerate = dict(op="implement_delegation", requirement=requirement)
+        for name, rejected in (("stale", upstream), ("tampered", [*upstream, *edits, regenerate])):
+            reply, refusal = call(self.binary, graph, "deliver", dict(revision=2, output=name, edits=rejected))
+            self.assertTrue(reply["isError"], refusal)
+            self.assertEqual(refusal["diagnostics"][0]["code"], "delegation_mismatch", refusal)
+            self.assertEqual(graph.read_bytes(), committed)
+            self.assertFalse((root / name).exists())
+
+        reply, refreshed = call(self.binary, graph, "deliver", dict(
+            revision=2, output="refresh", edits=[*upstream, regenerate]))
+        self.assertFalse(reply["isError"], refreshed)
+        self.assertEqual(refreshed["refactorings"][0]["implemented_wrappers"], 1)
+        repaired = json.loads(graph.read_bytes())["nodes"]
+        self.assertEqual(repaired[str(entry)], nodes[str(entry)])
+        folded = next(node for node in repaired.values() if node["kind"] == "fold_file")
+        self.assertEqual(repaired[str(folded["initial"])]["function"], replacement)
+        data.write_bytes(b"a\n")
+        execution = run([refreshed["artifact"]["output"], data, report], capture_output=True, timeout=10)
+        self.assertEqual(execution.returncode, 0, execution)
+        self.assertEqual(report.read_bytes(), b"107\n")
+
+        reply, current = call(self.binary, graph, "apply", dict(revision=3, edits=[regenerate]))
+        self.assertFalse(reply["isError"], current)
+        self.assertEqual(current["refactorings"][0]["implemented_wrappers"], 0)

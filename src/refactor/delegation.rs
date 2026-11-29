@@ -1,9 +1,10 @@
 use crate::{
-    check::{CheckedGraph, validate},
+    check::{CheckedGraph, delegation_wrapper, forwarding, validate},
     kernel::{Outcome, failure, insert_node},
     model::{Delegation, Graph, Id, Node, ReturnValue},
 };
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 #[derive(Serialize)]
 pub(crate) struct SynthesizedDelegations {
@@ -15,6 +16,7 @@ pub(crate) struct SynthesizedDelegations {
 
 pub(crate) fn implement(
     graph: &mut Graph,
+    committed: &Graph,
     requirement: Id,
     inherit_examples: bool,
 ) -> Outcome<SynthesizedDelegations> {
@@ -30,7 +32,9 @@ pub(crate) fn implement(
             "select a requirement with a forwarding contract",
         ));
     };
-    let checked = CheckedGraph::new(graph)?;
+    let refreshed = reopen_stale_file_projections(committed, graph, requirement, targets, spec);
+    let source = refreshed.as_ref().unwrap_or(graph);
+    let checked = CheckedGraph::new(source)?;
     let stubs: Vec<_> = checked
         .analysis()
         .pending_delegations
@@ -40,7 +44,7 @@ pub(crate) fn implement(
     let mut inherited_examples = None;
     let implemented_wrappers = stubs.len();
     if implemented_wrappers != 0 || inherit_examples {
-        let mut trial = graph.clone();
+        let mut trial = source.clone();
         for stub in &stubs {
             if let Delegation::Dispatch {
                 flag,
@@ -66,7 +70,7 @@ pub(crate) fn implement(
                 )?;
                 continue;
             }
-            let Node::Function { params, .. } = &graph.nodes[&stub.wrapper] else {
+            let Node::Function { params, .. } = &source.nodes[&stub.wrapper] else {
                 unreachable!("only a validated function may have a pending wrapper");
             };
             let projection = forwarding_result(&mut trial, params, spec)?;
@@ -81,7 +85,7 @@ pub(crate) fn implement(
                 ));
             };
             inherited_examples = Some(inherit_field_examples(
-                graph, &mut trial, function, field, targets,
+                source, &mut trial, function, field, targets,
             )?);
         }
         validate(&trial)?;
@@ -92,6 +96,69 @@ pub(crate) fn implement(
         implemented_wrappers,
         inherited_examples,
     })
+}
+
+// Regenerate only a committed wrapper that the caller has left untouched.
+fn reopen_stale_file_projections(
+    committed: &Graph,
+    draft: &Graph,
+    requirement: Id,
+    targets: &[Id],
+    spec: &Delegation,
+) -> Option<Graph> {
+    if !matches!(spec, Delegation::FileProjection { .. })
+        || !matches!(
+            draft.nodes.get(&requirement),
+            Some(Node::Requirement { retained: true, .. })
+        )
+    {
+        return None;
+    }
+    let Some(Node::Requirement {
+        targets: prior_targets,
+        delegation: Some(prior),
+        retained: true,
+        ..
+    }) = committed.nodes.get(&requirement)
+    else {
+        return None;
+    };
+    if prior != spec || prior_targets != targets {
+        return None;
+    }
+    let wrappers: BTreeSet<_> = targets
+        .iter()
+        .filter_map(|&target| {
+            let wrapper = delegation_wrapper(committed, target);
+            (delegation_wrapper(draft, target) == wrapper).then_some(wrapper)
+        })
+        .filter(|&wrapper| {
+            forwarding::satisfies(committed, wrapper, prior)
+                && !forwarding::satisfies(draft, wrapper, spec)
+                && unchanged_owned_nodes(committed, draft, wrapper)
+        })
+        .collect();
+    if wrappers.is_empty() {
+        return None;
+    }
+    let mut trial = draft.clone();
+    for wrapper in wrappers {
+        super::clear_function_body(&mut trial, wrapper);
+    }
+    Some(trial)
+}
+
+fn unchanged_owned_nodes(committed: &Graph, draft: &Graph, root: Id) -> bool {
+    let mut owned = vec![root];
+    // Following only validated containment deliberately ignores changed shared definitions.
+    while let Some(id) = owned.pop() {
+        let node = &committed.nodes[&id];
+        if draft.nodes.get(&id) != Some(node) {
+            return false;
+        }
+        node.children(|child, _| owned.push(child));
+    }
+    true
 }
 
 fn inherit_field_examples(

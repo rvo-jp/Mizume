@@ -507,7 +507,13 @@ impl Kernel {
         requirement: Id,
         inherit_examples: bool,
     ) -> Outcome<crate::refactor::delegation::SynthesizedDelegations> {
-        crate::refactor::delegation::implement(self.draft_mut()?, requirement, inherit_examples)
+        let committed = Arc::clone(&self.committed);
+        crate::refactor::delegation::implement(
+            self.draft_mut()?,
+            &committed,
+            requirement,
+            inherit_examples,
+        )
     }
 
     pub(crate) fn implement_byte_fold(
