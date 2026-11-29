@@ -40,6 +40,8 @@ qsv の公式 macOS arm64 配布版で、見出しとデータ二行に空行を
 
 続いて、通常の `fold_file` が使う SPG を読み、各状態とバイトで未知の整数を残したまま更新式を評価した。明示した状態欄がなくても、二つ目の配置候補で8状態と各2,048遷移を抽出した。各状態で行数が0か1だけ増えることと、保存した128 MiBの読取り上限を用い、先頭行を除く条件も再現した。二つの版を合わせた252入力で、通常ビルドの実行結果と一致した。更新の抽出は版ごとに約0.15〜0.18秒、公開結果の比較は約0.026秒だった。公開する範囲の選択と報告の組み立ては試験用コードで行う。 [通常ビルドとの照合](../measurements/qsv/record-contract/affine-positions.json)
 
+抽出した更新式から、現在位置、開いている行の位置、完了した行の開始と終了、二つの件数の対応を、フィールド名を使わずに求めた。すべての行が開始してから完了することを検査し、並列のネイティブ走査を同じ式から生成した。二版の通常ビルドと260入力で一致し、4 MiBを超える引用フィールド、未閉鎖の引用、裸の CR で終わる入力も確認できた。カーソルを2ずつ進める変更、開始を記録せず行を完了する変更は生成の前に拒否した。この生成は試作の実行経路にあり、現行の通常ビルドでは既存の走査を使う。 [生成の検査結果](../measurements/qsv/record-contract/affine-positions.json)
+
 ## 実行時間と入力保持量
 
 macOS arm64 の Apple M1 で、読み込みから結果の出力までを各12回計測した中央値（ms）。Rust と DuckDB は末尾レコードの値まで、生成版は生バイト範囲まで返す。測定前に範囲から読み直した行の値も照合した。Rust は `csv` 1.4.0 と `csveee` 0.2.1、DuckDB は1.4.3。二つの実データは `csv` の固定配布に含まれる例を反復した。 [各回の時間・メモリと入力の識別子](../measurements/qsv/record-contract/results.json)・[Rust csv](https://docs.rs/csv/1.4.0/csv/)・[並列の Rust 対照](https://docs.rs/csveee/0.2.1/csveee/)
@@ -61,7 +63,7 @@ macOS arm64 の Apple M1 で、読み込みから結果の出力までを各12�
 
 同じ受理、件数、引用内 LF、末尾の生バイト範囲を返す C++ の対照を、独立した re2c 3.1 の規則から生成した。空行の採否は一つの条件にまとまる。8,388,629バイトの長いフィールドを含むファイルでも、re2c と生成した C の両方が4 MiBの入力バッファで完了した。re2c の規則は、NUL、引用符、CRLF、改行の分割を含む9,457入力を二つの空行方針と七つの区切りで照合し、132,398件で有限モデルと一致した。 [re2c の C/C++ 対応](https://re2c.org/manual/manual_c.html)・[全試行](../measurements/qsv/record-contract/re2c.json)
 
-同じ六つのデータを五回ずつ順番を変えて測ると、逐次の re2c は逐次の生成版より全件で速かった。4スレッドと4バイト表を使う生成版は re2c より1.7〜3.4倍速い。4スレッドの Rust 対照より速かったのは六つのうち三つだった。固定長での読み取りや空行の切り替えは既存の生成器でも扱える。後続の比較では、受理や位置を意味として照合し、独立した改訂を受け入れられるところまでに必要な実装と検証の費用を測る。
+通常の SPG から抽出した走査で同じ六つのデータを五回ずつ順番を変えて測ると、逐次の re2c は逐次の生成版より全件で速かった。4スレッドと4バイト表を使う生成版は re2c より1.7〜3.5倍速かった。4スレッドの Rust 対照より速かったのは六つのうち三つだった。固定長での読み取りや空行の切り替えは既存の生成器でも扱える。後続の比較では、受理や位置を意味として照合し、独立した改訂を受け入れられるところまでに必要な実装と検証の費用を測る。
 
 ## 比較課題としての判定
 
@@ -95,18 +97,18 @@ python3 -m benchmarks.files.csv_records.merge target/release/mizume
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.csv_records.protected_counts /path/to/mizume
 ```
 
-同じ作業ツリーのローカルコミット `47d6099` にある re2c 対照は、上記の Rust 対照と CSV の試料ディレクトリを使って実行する。
+同じ作業ツリーのローカルコミット `0ab821d` にある re2c 対照は、上記の Rust 対照と CSV の試料ディレクトリを使って実行する。
 
 ```sh
 python3 -B -m benchmarks.files.csv_records.compare_re2c /path/to/csv-1.4.0/examples/data/bench \
-  --parallel /path/to/rust-control/target/release/parallel
+  --parallel /path/to/rust-control/target/release/parallel --mizume /path/to/mizume
 ```
 
-位置と件数の照合は、同じ作業ツリーのローカルコミット `c2b77db` から実行する。入力となる SPG を構造操作で作り、通常ビルドの実行結果とも比較する。
+位置と件数の照合は、同じ作業ツリーのローカルコミット `0ab821d` から実行する。入力となる SPG を構造操作で作り、通常ビルドの実行結果とも比較する。
 
 ```sh
 python3 -B -m benchmarks.files.csv_records.check_registers
-python3 -B -m benchmarks.files.csv_records.extract_native /path/to/mizume
+python3 -B -m benchmarks.files.csv_records.extract_native /path/to/mizume --generate
 ```
 
 通常の発行で終端の受理と件数を確認するには、同じコミットと現在の Mizume のバイナリを使う。

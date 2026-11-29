@@ -95,5 +95,64 @@
       "mode_pairs": 48,
       "generators": 262
     }
+  },
+  "schedule_generation": {
+    "initial": {
+      "native_oracle_checks": 130,
+      "layout_attempts": 2,
+      "enum_values": 8,
+      "mode_octet_cells": 2048,
+      "extracted_update_seconds": 0.16304270806722343,
+      "derived_schedule": {
+        "roles": {
+          "cursor": 394,
+          "opened": 397,
+          "last_start": 398,
+          "last_end": 399,
+          "count": 395,
+          "auxiliary": 396
+        },
+        "unique_updates": 5,
+        "derived_cells": 2048
+      },
+      "rejected_recursions": [
+        "cursor_advance",
+        "missing_open"
+      ]
+    },
+    "skip": {
+      "native_oracle_checks": 130,
+      "layout_attempts": 2,
+      "enum_values": 8,
+      "mode_octet_cells": 2048,
+      "extracted_update_seconds": 0.17553220805712044,
+      "derived_schedule": {
+        "roles": {
+          "cursor": 394,
+          "opened": 397,
+          "last_start": 398,
+          "last_end": 399,
+          "count": 395,
+          "auxiliary": 396
+        },
+        "unique_updates": 4,
+        "derived_cells": 2048
+      },
+      "rejected_recursions": [
+        "cursor_advance"
+      ]
+    },
+    "output_comparison": {
+      "witnesses": {
+        "accepted": null,
+        "rows": "0a61",
+        "quoted_lf": null,
+        "last_span": "0a61"
+      },
+      "elapsed_seconds": 0.0254012499935925,
+      "byte_classes": 5,
+      "mode_pairs": 48,
+      "generators": 262
+    }
   }
 }
