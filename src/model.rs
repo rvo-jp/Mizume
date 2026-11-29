@@ -1108,6 +1108,8 @@ pub(crate) enum Node {
     Executable {
         name: String,
         function: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        publish_on_success: Option<Id>,
     },
     Module {
         name: String,
@@ -1669,8 +1671,15 @@ macro_rules! node_edges {
             Node::ByteLen { buffer } | Node::BufferView { buffer, .. } => {
                 $reference!(buffer, Binding);
             }
-            Node::Executable { function, .. } => {
+            Node::Executable {
+                function,
+                publish_on_success,
+                ..
+            } => {
                 $reference!(function);
+                if let Some(path) = publish_on_success {
+                    $reference!(path);
+                }
             }
             Node::CExport {
                 function, result, ..

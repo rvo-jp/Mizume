@@ -25,6 +25,12 @@ SPG の名前付き実行入口は公開名と関数 ID を指す。終了値と
 
 旧変換が同じ動作のまま別名になる候補は、現行の例だけで通過した。承認版を追加で指定すると、元の変換名に対する3例を新しい成果物へ対応付けられず、配布を保留した。両条件を独立して確認できることが、複数の公開入口を一つの変更で運用する際の検証範囲になる。Rust と C++ でも、公開名を記録した配布検査と、旧版との独立した照合を使える。導入・維持の費用、配布や事前検証の共通化、異なる入力形式への一般性は未比較。
 
+## 失敗時の出力を維持する
+
+厳格な変換が失敗を決めた後で保存を要求する故障を加えた。同じ出力への書き込みなのでパスの許可条件には合い、保存例の出力比較が発行を拒否した。成功時に出力する条件を一件追加すると、故障のある変換本体を変えずに、保存例と、上流との345件の比較に合格した。名前付き入口と既存の単一実行入口を使う試作の両方で確認した。
+
+条件の適用範囲は、一度の実行中で一箇所の出力と、由来を確認できるファイル操作。処理系は書き込む内容を保持し、入口から戻った終了コードが0のときに最後の内容を置換する。途中の書き込み要求の後にエラーを返す例、不正なバイト値、読み取りエラー、出力先がディレクトリだった場合を比較した。承認版を使うと、成功例が通過したまま条件だけを外す候補も拒否できた。 [名前付き入口での実測](../measurements/dos2unix/output-transaction.json)・[単一実行入口での実測](../measurements/dos2unix/default-entry-output.json)・[再現コード](../../benchmarks/files/dos2unix/output_transaction.py)
+
 ## 再現
 
 公式 Git のタグを固定して `dos2unix` サブディレクトリを展開する。成果物は `BUILDS/<version>/dos2unix/dos2unix` に置く。
@@ -45,3 +51,10 @@ python3 -m benchmarks.files.dos2unix.bundle_study target/release/mizume BUILDS
 ```
 
 [公式のソースリポジトリ](https://git.code.sf.net/p/dos2unix/dos2unix)・[試作の回帰試験](../../benchmarks/files/test_executable_bundle.py)
+
+出力を成功時まで保留する試作は次のように再現する。
+
+```sh
+python3 -m benchmarks.files.dos2unix.output_transaction target/release/mizume BUILDS
+python3 -m benchmarks.files.dos2unix.output_transaction /path/to/single-entry/mizume BUILDS --default-entry
+```

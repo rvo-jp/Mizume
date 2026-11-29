@@ -476,6 +476,8 @@ impl StagedBinary {
             "mizume_bytes_repeat",
             "mizume_bytes_append_i32",
             "mizume_bytes_save",
+            "mizume_output_begin",
+            "mizume_output_finish",
         ];
         if code.file_runtime == FileRuntime::Parallel {
             reserved.extend([

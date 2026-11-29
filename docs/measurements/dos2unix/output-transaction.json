@@ -1,0 +1,80 @@
+{
+  "fault": {
+    "diagnostics": [
+      {
+        "acceptance": {
+          "actual": {
+            "code": 1,
+            "status": "exited"
+          },
+          "expected_exit_code": 1,
+          "failed_files": [
+            "output"
+          ]
+        },
+        "code": "acceptance_failed",
+        "message": "the native run did not satisfy this requirement",
+        "node": 320
+      }
+    ]
+  },
+  "followup_edits": 1,
+  "release": {
+    "artifacts": [
+      {
+        "function": 248,
+        "name": "line-info",
+        "path": "bin/line-info",
+        "profile": 249,
+        "sha256": "b6afc677a09fba7ab5e15e74c2d4ad4eb67786828a5c8895033f28391ff23dec"
+      },
+      {
+        "function": 262,
+        "name": "line-rewrite",
+        "path": "bin/line-rewrite",
+        "profile": 263,
+        "sha256": "afba1757e8b176534b114711f51014e40798c9a9092e741514f947318a3afb5d"
+      },
+      {
+        "function": 315,
+        "name": "line-rewrite-strict",
+        "path": "bin/line-rewrite-strict",
+        "profile": 316,
+        "publish_on_success": 308,
+        "sha256": "d5adfc464e5d3135bbb68b712549232362ada2e123d3d0458268617a134f8fb5"
+      }
+    ],
+    "revision": 4,
+    "snapshot_sha256": "561b24dba3443fce05ec6887befa6b4bd053e4abdb77d6ed2a6461590cd1cc82",
+    "verified_requirements": [
+      250,
+      251,
+      252,
+      253,
+      264,
+      265,
+      266,
+      267,
+      268,
+      317,
+      318,
+      319,
+      320,
+      321
+    ]
+  },
+  "independent": {
+    "line-info": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite-strict": {
+      "compared": 345,
+      "limit_preserved_output": true
+    }
+  }
+}

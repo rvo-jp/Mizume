@@ -25,6 +25,8 @@ pub(crate) struct Artifact {
     path: String,
     profile: Id,
     function: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    publish_on_success: Option<Id>,
     sha256: String,
 }
 
@@ -57,7 +59,7 @@ impl Package {
             .nodes
             .iter()
             .filter_map(|(&id, node)| match node {
-                Node::Executable { name, function } => Some((id, name, *function)),
+                Node::Executable { name, function, .. } => Some((id, name, *function)),
                 _ => None,
             })
             .collect();
@@ -118,11 +120,18 @@ impl Package {
                 .expect("every named output has a retained example");
             require_artifact_digest(&binary.binary, &sha256)?;
             binary.publish(&bin.join(name))?;
+            let Node::Executable {
+                publish_on_success, ..
+            } = graph.nodes[&profile]
+            else {
+                unreachable!("profile was selected from the committed graph");
+            };
             artifacts.push(Artifact {
                 name: name.clone(),
                 path: format!("bin/{name}"),
                 profile,
                 function,
+                publish_on_success,
                 sha256,
             });
         }

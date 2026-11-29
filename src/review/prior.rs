@@ -483,9 +483,7 @@ pub(super) fn run(
             let types = executable_types.entry(profile).or_insert_with(|| {
                 let current = candidate.executable_entry(profile)?;
                 let same_boundary = if let Some(profile) = profile {
-                    matches!((&baseline.nodes[&profile], &candidate.nodes[&profile]),
-                        (Node::Executable { name: old, .. }, Node::Executable { name: new, .. })
-                            if old == new)
+                    same_named_output(baseline, candidate, profile)
                 } else {
                     current == old_entry
                 };
@@ -651,6 +649,37 @@ pub(super) fn run(
     }
     rows.sort_by_key(|row| row.id);
     rows
+}
+
+fn same_named_output(baseline: &Graph, candidate: &Graph, profile: Id) -> bool {
+    let (
+        Node::Executable {
+            name: before,
+            function: old,
+            publish_on_success: old_output,
+        },
+        Node::Executable {
+            name: after,
+            function: new,
+            publish_on_success: new_output,
+        },
+    ) = (&baseline.nodes[&profile], &candidate.nodes[&profile])
+    else {
+        return false;
+    };
+    let position = |graph: &Graph, function, parameter| {
+        let Node::Function { params, .. } = &graph.nodes[&function] else {
+            return None;
+        };
+        params.iter().position(|id| *id == parameter)
+    };
+    before == after
+        && old_output.is_none_or(|parameter| {
+            position(baseline, *old, parameter).is_some_and(|old_position| {
+                new_output.and_then(|output| position(candidate, *new, output))
+                    == Some(old_position)
+            })
+        })
 }
 
 fn append_rows(

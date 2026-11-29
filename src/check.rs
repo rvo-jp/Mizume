@@ -10,12 +10,14 @@ use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::digest::is_sha256;
 use crate::effects::{
-    self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
+    self, EffectIndex, FilePolicyResult, PendingFileEffects,
+    check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
-    CSignature, CSignatureRef, Delegation, FORMAT, FileEffectPolicy, FileReadLimit, Graph, Id,
-    Input, Literal, Membership, Node, ReturnValue, Role, Type, USAGE_EXIT,
+    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
+    FileReadLimit, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Role, Type,
+    USAGE_EXIT,
 };
 use serde::Serialize;
 use std::{
@@ -717,9 +719,50 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
+            check_transactional_outputs(graph, &mut analysis.diagnostics);
         }
     }
     analysis
+}
+
+fn check_transactional_outputs(graph: &Graph, diagnostics: &mut Vec<Diagnostic>) {
+    for (&id, node) in &graph.nodes {
+        let Node::Executable {
+            function,
+            publish_on_success: Some(parameter),
+            ..
+        } = node
+        else {
+            continue;
+        };
+        let allowed = BTreeSet::from([
+            FilePermission::Any(FileEffect::Read),
+            FilePermission::Parameter {
+                effect: FileEffect::Write,
+                parameter: *parameter,
+            },
+        ]);
+        let index = EffectIndex::of(graph, true);
+        match effects::assess_file_policy(index, *function, &allowed) {
+            FilePolicyResult::Satisfied | FilePolicyResult::Unknown { reason: "hole", .. } => {}
+            FilePolicyResult::Violated(evidence) => {
+                let mut diagnostic = Diagnostic::new(
+                    "output_transaction_invalid_path",
+                    id,
+                    "every local write must use the declared output parameter",
+                );
+                diagnostic.file_effect = Some(evidence);
+                diagnostics.push(diagnostic);
+            }
+            FilePolicyResult::Unknown { witness, .. } => {
+                diagnostics.push(Diagnostic::new(
+                    "output_transaction_unknown_effect",
+                    witness.operation,
+                    "a deferred output requires known local file effects",
+                ));
+            }
+        }
+    }
 }
 
 pub(crate) fn analyze_retired_rule(
@@ -910,6 +953,16 @@ impl<'a> Buildable<'a> {
 
     pub(crate) fn profile(&self) -> Option<Id> {
         self.profile
+    }
+
+    pub(crate) fn transactional_output(&self) -> Option<Id> {
+        let profile = self.profile?;
+        match self.graph.nodes[&profile] {
+            Node::Executable {
+                publish_on_success, ..
+            } => publish_on_success,
+            _ => unreachable!("a buildable profile is a named executable"),
+        }
     }
 
     pub fn entry(&self) -> Id {
@@ -1295,7 +1348,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);
             }
-            Node::Executable { name, function } => {
+            Node::Executable {
+                name,
+                function,
+                publish_on_success,
+            } => {
                 seen.insert(id);
                 if !fixture_name(name) || !executable_names.insert(name.to_ascii_lowercase()) {
                     analysis.error(
@@ -1309,6 +1366,18 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_entry",
                         id,
                         "entry needs scalar parameters and an i32 result",
+                    );
+                }
+                if let Some(output) = publish_on_success
+                    && !(matches!(
+                        graph.nodes.get(output),
+                        Some(Node::Parameter { ty: Type::Path, .. })
+                    ) && matches!(graph.nodes.get(function), Some(Node::Function { params, .. }) if params.contains(output)))
+                {
+                    analysis.error(
+                        "invalid_output_transaction",
+                        id,
+                        "select an entry path parameter",
                     );
                 }
             }
