@@ -174,3 +174,37 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertTrue(reply["isError"], rejection)
             self.assertEqual(rejection["diagnostics"][0]["code"], "module_dependency_unavailable")
             self.assertFalse(graph.exists())
+
+    def test_the_same_module_drives_a_separate_c_library_over_borrowed_bytes(self):
+        graph = self.root / "borrowed.spg.json"
+        edit = dict(op="import_module", snapshot=self.library.name, module="delimited",
+                    sha256=sha256(self.library.read_bytes()).hexdigest())
+        envelope, imported = call(self.compiler, graph, "apply", dict(revision=0, edits=[edit]))
+        self.assertFalse(envelope["isError"], imported)
+        exports = imported["refactorings"][0]["imported_module"]["exports"]
+        snapshot = json.loads(graph.read_bytes())
+        nodes = snapshot["nodes"]
+        state_type = nodes[str(exports["initial"])]["returns"]
+        report_type = nodes[str(exports["finish"])]["returns"]
+        report_fields = nodes[str(report_type["record"])]["fields"]
+        records = next(field for field in report_fields if nodes[str(field)]["name"] == "records")
+
+        e = GraphEdits(snapshot["revision"], snapshot["next_id"])
+        walk, *_ = e.byte_fold("walk_csv", exports["step_csv"], state_type)
+        view = e.node("parameter", name="data", ty="byte_view")
+        initial = e.node("call", function=exports["initial"], args=[])
+        walked = e.node("call", function=walk, args=[initial, e.read(view)])
+        report = e.node("call", function=exports["finish"], args=[walked])
+        value = e.node("record_get", value=report, field=records)
+        count = e.node("function", name="count_completed_csv_records", params=[view],
+                       body=e.node("block", statements=[]), result=value, returns="size")
+        e.node("module", name="borrowed_csv", functions=[walk, count], exports=[count])
+        entry = e.node("c_export", symbol="count_completed_csv_records", function=count,
+                       signature=dict(params=["const_bytes"], returns="size"))
+        for data, expected in ((b"", 0), (b'col,other\r\n"a\nb",2', 2), (b"a,b\n1", 1)):
+            e.node("requirement", statement="Return the number of completed CSV records",
+                   targets=[entry], retained=True, inputs=[list(data)], expected_result={"size": expected})
+        e.commit(self.compiler, graph)
+        reply, evidence = call(self.compiler, graph, "verify", dict(strict=True, summary=True))
+        self.assertFalse(reply["isError"], evidence)
+        self.assertEqual(evidence["native_checks"], 3)
