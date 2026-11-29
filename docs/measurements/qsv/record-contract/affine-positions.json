@@ -154,5 +154,46 @@
       "mode_pairs": 48,
       "generators": 262
     }
+  },
+  "cpp_symbolic_control": {
+    "policies": {
+      "skip": {
+        "extraction_seconds": 0.018376957974396646,
+        "comparison_seconds": 0.07786962494719774,
+        "outputs": 4,
+        "roles": {
+          "cursor": 0,
+          "opened": 1,
+          "last_start": 2,
+          "last_end": 3,
+          "count": 4,
+          "auxiliary": 5
+        },
+        "unique_updates": 4,
+        "derived_cells": 2048,
+        "byte_classes": 5,
+        "mode_pairs": 24,
+        "generators": 138
+      },
+      "keep": {
+        "extraction_seconds": 0.006951750023290515,
+        "comparison_seconds": 0.05303145805373788,
+        "outputs": 4,
+        "roles": {
+          "cursor": 0,
+          "opened": 1,
+          "last_start": 2,
+          "last_end": 3,
+          "count": 4,
+          "auxiliary": 5
+        },
+        "unique_updates": 5,
+        "derived_cells": 2048,
+        "byte_classes": 5,
+        "mode_pairs": 24,
+        "generators": 96
+      }
+    },
+    "quoted_regression_hex": "220a22"
   }
 }
