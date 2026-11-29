@@ -621,10 +621,16 @@ int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *st
     return status;
 }
 
+struct line_range {
+    uint64_t start;
+    uint64_t end;
+};
+
 struct line_selection_plan {
-    fold_update apply;
+    int32_t (*apply)(void *, const unsigned char *, size_t, struct line_range *);
     int32_t (*finish)(const void *);
     uint64_t max_output;
+    int32_t has_range;
 };
 
 struct line_counts {
@@ -667,7 +673,8 @@ static int write_selection(struct line_selection *selection, const unsigned char
 
 static int32_t select_line(void *context, const unsigned char *data, size_t length, int terminated) {
     struct line_selection *selection = context;
-    int32_t action = selection->plan->apply(selection->state, data, length);
+    struct line_range range;
+    int32_t action = selection->plan->apply(selection->state, data, length, &range);
     if (action == 0) {
         if (selection->counts != NULL) {
             ++selection->counts->skipped;
@@ -676,6 +683,13 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     }
     if (action != 1) {
         return action;
+    }
+    if (selection->plan->has_range != 0) {
+        if (range.start > range.end || range.end > length) {
+            return bad_data;
+        }
+        data += (size_t)range.start;
+        length = (size_t)(range.end - range.start);
     }
     const size_t count = length + (size_t)terminated;
     if (count > selection->remaining) {

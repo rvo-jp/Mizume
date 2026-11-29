@@ -86,6 +86,7 @@ pub(super) fn emit(
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
     let value = code.expression(*update);
     module.push_str(&code.constants);
+    let output_arg = if output.is_some() { ", ptr %range" } else { "" };
     let result = if let Some(output) = output {
         emit_selection(
             Function::new(graph, fields, None, FileFoldCode::default()),
@@ -97,7 +98,7 @@ pub(super) fn emit(
             module,
         );
         format!(
-            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, ptr %state_address)\n  ret i32 %selected"
+            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, ptr %state_address, ptr %range)\n  ret i32 %selected"
         )
     } else if let Some(until) = until {
         let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
@@ -116,7 +117,7 @@ pub(super) fn emit(
     writeln!(
         module,
         r#"
-define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
+define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length{output_arg}) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
   %line = insertvalue {view} poison, ptr %data, 0
@@ -150,10 +151,35 @@ fn emit_selection(
         .unwrap();
     }
     let keep = code.expression(output.keep_line.expect("checked line condition"));
+    if let Some(range) = &output.line_range {
+        writeln!(
+            code.body,
+            "  br i1 {keep}, label %measure_range, label %skip_line\nmeasure_range:"
+        )
+        .unwrap();
+        let start = code.expression(range.start);
+        let end = code.expression(range.end);
+        writeln!(
+            code.body,
+            r#"  %start = insertvalue {{ i64, i64 }} poison, i64 {start}, 0
+  %extent = insertvalue {{ i64, i64 }} %start, i64 {end}, 1
+  store {{ i64, i64 }} %extent, ptr %range
+  ret i32 1
+skip_line:
+  ret i32 0"#
+        )
+        .unwrap();
+    } else {
+        writeln!(
+            code.body,
+            "  %selected = zext i1 {keep} to i32\n  ret i32 %selected"
+        )
+        .unwrap();
+    }
     module.push_str(&code.constants);
     writeln!(
         module,
-        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, ptr %state_address) {{\nentry:\n{captures}{}  %selected = zext i1 {keep} to i32\n  ret i32 %selected\n}}",
+        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, ptr %state_address, ptr %range) {{\nentry:\n{captures}{}\n}}",
         code.body,
     )
     .unwrap();
@@ -168,8 +194,9 @@ fn emit_selection(
     };
     writeln!(
         module,
-        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {} }}",
+        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, i32 {} }}",
         output.max_bytes,
+        u8::from(output.line_range.is_some()),
     )
     .unwrap();
 }

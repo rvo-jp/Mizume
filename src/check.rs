@@ -2672,13 +2672,13 @@ impl Checker<'_> {
         }
     }
 
-    fn check_output_condition(&mut self, predicate: Id, scope: &Scope) {
-        self.expect(predicate, Type::Bool, scope);
-        if let Some(witness) = fold::unsupported(self.graph, predicate) {
+    fn check_output_value(&mut self, expression: Id, ty: Type, scope: &Scope) {
+        self.expect(expression, ty, scope);
+        if let Some(witness) = fold::unsupported(self.graph, expression) {
             self.analysis.error(
                 "invalid_output_condition",
                 witness,
-                "file output conditions require a total expression without external effects",
+                "file output values require a total expression without external effects",
             );
         }
     }
@@ -2988,8 +2988,18 @@ impl Checker<'_> {
                                 && output.on_end.is_empty()
                                 && output.validation.is_none() =>
                         {
-                            self.check_output_condition(keep, &update_scope);
+                            self.check_output_value(keep, Type::Bool, &update_scope);
+                            if let Some(range) = &output.line_range {
+                                for end in [range.start,range.end] {
+                                    self.check_output_value(end, Type::Size, &update_scope);
+                                }
+                            }
                         }
+                        (false, None) if output.line_range.is_some() => self.analysis.error(
+                            "invalid_line_range",
+                            id,
+                            "a line range needs a line selection",
+                        ),
                         (true, _) | (false, Some(_)) => self.analysis.error(
                             "invalid_line_output",
                             id,
@@ -3023,7 +3033,7 @@ impl Checker<'_> {
                     update_scope.bindings.remove(&input);
                     self.check_emissions(id, &output.on_end, &update_scope);
                     for predicate in [output.reject_when, output.accept].into_iter().flatten() {
-                        self.check_output_condition(predicate, &update_scope);
+                        self.check_output_value(predicate, Type::Bool, &update_scope);
                     }
                 }
                 if let Some(until) = until {

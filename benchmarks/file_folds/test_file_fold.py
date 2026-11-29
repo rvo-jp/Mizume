@@ -273,6 +273,40 @@ class FileFoldTests(unittest.TestCase):
         self.refuse("acceptance_failed", revision=1, verify=True, edits=[
             dict(op="replace", id=reject_count, node=dict(kind="i32", value=3))])
 
+    def test_line_range_writes_borrowed_bytes_and_checks_its_bounds_before_replacement(self):
+        e = GraphEdits()
+        source = e.node("parameter", name="source", ty="path")
+        destination = e.node("parameter", name="destination", ty="path")
+        state, = e.parameters(["state"])
+        line = e.node("parameter", name="line", ty="byte_view")
+        first = e.node("view_byte", view=e.read(line), index=e.node("size",value=0))
+        keep = e.binary("less_than", first, e.integer(ord("s")))
+        start = e.node("size", value=2)
+        end = e.node("view_len", view=e.read(line))
+        fold = e.node("fold_file", path=e.read(source), initial=e.integer(0), state=state,
+                      line=dict(binding=line,max_bytes=10), update=e.read(state),
+                      max_buffer_bytes=4, output=dict(path=e.read(destination),
+                          max_bytes=20, keep_line=keep, line_range=dict(start=start,end=end)))
+        scan = e.node("discard", value=fold)
+        entry = e.node("function", name="extract", params=[source,destination], returns="i32",
+                       body=e.node("block", statements=[scan]), result=e.integer(0))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        for original, code, selected in (
+            (b"a1K\r\ns\nb300", 0, b"K\r\n00"),
+            (b"a2\nb4\n", 0, b"\n\n"),
+            (b"s\nx\n", 0, b""),
+            (b"a1value\nb\n", 65, b"old"),
+        ):
+            e.node("requirement", statement="Use the selected range and original LF",
+                   targets=[entry], retained=True, inputs=["input","output"], exit_code=code,
+                   files=dict(setup=dict(input=list(original),output="old"),
+                              expect=dict(input=list(original),output=list(selected))))
+        e.commit(self.binary,self.project)
+        verified = self.success("verify", strict=True)
+        self.assertEqual(len(verified["checks"]), 4, verified)
+        self.refuse("type_mismatch", revision=1, edits=[
+            dict(op="replace", id=start, node=dict(kind="bool", value=False))])
+
     def test_inline_array_reads_and_writes_are_total_inside_a_file_update(self):
         e = GraphEdits()
         state, octet = e.parameters(["state", "byte"])

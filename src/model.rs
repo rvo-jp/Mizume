@@ -616,6 +616,8 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_line: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_range: Option<LineRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_counts: Option<LineCounts>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_end: Vec<FileEmission>,
@@ -625,6 +627,13 @@ pub struct FileTransform {
     pub accept: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub validation: Option<FileValidation>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineRange {
+    pub start: Id,
+    pub end: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2002,6 +2011,7 @@ macro_rules! node_edges {
                     path,
                     on_byte,
                     keep_line,
+                    line_range,
                     line_counts,
                     on_end,
                     reject_when,
@@ -2021,6 +2031,10 @@ macro_rules! node_edges {
                     }
                     if let Some(keep) = keep_line {
                         $child!(keep, Expression);
+                    }
+                    if let Some(LineRange { start, end }) = line_range {
+                        $child!(start, Expression);
+                        $child!(end, Expression);
                     }
                     if let Some(LineCounts { kept, skipped }) = line_counts {
                         $reference!(kept, Binding);
