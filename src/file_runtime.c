@@ -199,6 +199,7 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
 }
 
 typedef void (*fold_chunk)(void *, const unsigned char *, size_t);
+typedef int32_t (*fold_update)(void *, const unsigned char *, size_t);
 typedef void (*fold_merge)(void *, const uint32_t *, size_t, const void *);
 
 struct fold_schedule {
@@ -390,7 +391,7 @@ static void fold_join_parts(void *state, const unsigned char *chunk, size_t leng
 }
 #endif
 
-static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk, size_t length,
+static _Bool fold_apply(void *state, fold_update apply, const unsigned char *chunk, size_t length,
                        const struct fold_schedule *schedule, const struct fold_workspace *workspace) {
 #ifdef MIZUME_FILE_PARALLEL
     if (schedule != NULL) {
@@ -400,23 +401,23 @@ static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk
         }
         if (lanes > 1) {
             fold_join_parts(state, chunk, length, lanes, schedule, workspace);
-            return;
+            return 0;
         }
         if (lanes == 1 && schedule->lanes == 1) {
             schedule->summarize(workspace->summaries, chunk, length);
             schedule->merge(state, workspace->summaries, length, workspace->powers);
-            return;
+            return 0;
         }
     }
 #else
     (void)schedule;
     (void)workspace;
 #endif
-    apply(state, chunk, length);
+    return apply(state, chunk, length) != 0;
 }
 
 int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, void *state,
-                                fold_chunk apply, uint32_t capacity,
+                                fold_update apply, uint32_t capacity,
                                 const struct fold_schedule *schedule) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
@@ -450,8 +451,10 @@ int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, vo
         }
         used += count;
         if (used == window) {
-            fold_apply(state, apply, chunk, used, schedule, &workspace);
             used = 0;
+            if (fold_apply(state, apply, chunk, window, schedule, &workspace)) {
+                break;
+            }
         }
     }
     if (close(fd) != 0 && status == 0) {
@@ -468,7 +471,7 @@ int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, vo
 }
 
 void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
-                      fold_chunk apply, uint32_t capacity, const struct fold_schedule *schedule) {
+                      fold_update apply, uint32_t capacity, const struct fold_schedule *schedule) {
     const int status = mizume_file_fold_status(path, budget, state, apply, capacity, schedule);
     if (status != 0) {
         _Exit(status);

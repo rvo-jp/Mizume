@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "revision": 2,
-  "next_id": 558,
+  "revision": 3,
+  "next_id": 565,
   "entry": null,
   "nodes": {
     "1": {"kind":"record_field","name":"mode","ty":"i32"},
@@ -360,7 +360,7 @@
     "354": {"kind":"if","condition":351,"then_block":352,"else_block":353},
     "355": {"kind":"block","statements":[275,354]},
     "356": {"kind":"function","name":"finish","params":[273],"body":355,"returns":{"record":338},"result":347},
-    "357": {"kind":"module","name":"delimited","functions":[20,83,256,264,272,356,395,529],"exports":[20,264,272,356]},
+    "357": {"kind":"module","name":"delimited","functions":[20,83,256,264,272,356,395,529,564],"exports":[20,264,272,356,564]},
     "358": {"kind":"record_field","name":"utf8","ty":"i32"},
     "359": {"kind":"record_field","name":"bom_prefix","ty":"bool"},
     "360": {"kind":"i32","value":0},
@@ -560,6 +560,13 @@
     "554": {"kind":"binary","op":"equal","left":552,"right":553},
     "555": {"kind":"block","statements":[333]},
     "556": {"kind":"block","statements":[550]},
-    "557": {"kind":"if","condition":554,"then_block":555,"else_block":556}
+    "557": {"kind":"if","condition":554,"then_block":555,"else_block":556},
+    "558": {"kind":"parameter","name":"state","ty":{"record":9}},
+    "559": {"kind":"read","binding":558},
+    "560": {"kind":"record_get","value":559,"field":7},
+    "561": {"kind":"i32","value":0},
+    "562": {"kind":"binary","op":"less_than","left":561,"right":560},
+    "563": {"kind":"block","statements":[]},
+    "564": {"kind":"function","name":"has_error","params":[558],"body":563,"returns":"bool","result":562}
   }
 }

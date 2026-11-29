@@ -19,6 +19,7 @@ pub(super) fn emit_file_fold(
         state,
         byte,
         update,
+        until,
         ..
     } = *node
     else {
@@ -29,10 +30,35 @@ pub(super) fn emit_file_fold(
     update_code.fold_lookup_calls = lookups.map(|plan| &plan.calls);
     let next_state = update_code.expression(update);
     module.push_str(&update_code.constants);
+    let mut after_update = String::new();
+    let mut stopped = String::new();
+    if let Some(until) = until {
+        let mut stop_code = Function::new(graph, fields, None, FileFoldCode::default());
+        let stop = stop_code.expression(until);
+        module.push_str(&stop_code.constants);
+        writeln!(
+            module,
+            "define internal i1 @mizume.fold.until.{id}({ty} %param_{state}) {{\nentry:\n{}  ret i1 {stop}\n}}",
+            stop_code.body
+        )
+        .unwrap();
+        write!(
+            after_update,
+            "  %stop = call i1 @mizume.fold.until.{id}({ty} {next_state})\n  br i1 %stop, label %stopped, label %advance"
+        )
+        .unwrap();
+        write!(
+            stopped,
+            "stopped:\n  store {ty} {next_state}, ptr %state_address\n  ret i32 1\n"
+        )
+        .unwrap();
+    } else {
+        after_update.push_str("  br label %advance");
+    }
     writeln!(
         module,
         r#"
-define internal void @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
+define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
 entry:
   %seed = load {ty}, ptr %state_address
   br label %test
@@ -45,14 +71,14 @@ byte:
   %address = getelementptr i8, ptr %data, i64 %offset
   %raw = load i8, ptr %address
   %param_{byte} = zext i8 %raw to i32
-{update_body}  br label %advance
+{update_body}{after_update}
 advance:
   %next = add i64 %offset, 1
   br label %test
 done:
   store {ty} %param_{state}, ptr %state_address
-  ret void
-}}
+  ret i32 0
+{stopped}}}
 "#,
         update_body = update_code.body
     )

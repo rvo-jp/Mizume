@@ -2356,6 +2356,7 @@ impl Checker<'_> {
                 update,
                 max_buffer_bytes,
                 status,
+                until,
             } => {
                 self.expect(*path, Type::Path, scope);
                 if let Some(binding) = status
@@ -2425,6 +2426,17 @@ impl Checker<'_> {
                             "file fold {id} requires a total value update without external effects"
                         ),
                     );
+                }
+                if let Some(until) = until {
+                    update_scope.bindings.remove(byte);
+                    self.expect(*until, Type::Bool, &update_scope);
+                    if let Some(witness) = fold::unsupported(self.graph, *until) {
+                        self.analysis.error(
+                            "invalid_fold_stop",
+                            witness,
+                            format!("file fold {id} requires a total stop condition without external effects"),
+                        );
+                    }
                 }
                 Some(state_ty)
             }

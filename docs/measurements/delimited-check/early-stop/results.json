@@ -1,0 +1,65 @@
+{
+  "host": "macOS 26.6.2 arm64",
+  "baseline": "b83d8aa",
+  "protocol": "Build both application snapshots with the same compiler and a 128 KiB input buffer. Alternate order for eight pairs, dropping the first pair per file. Measure from subprocess creation to completed stream collection. Require byte-identical stdout and stderr and equal exit codes.",
+  "inputs": {
+    "error.csv": "Write the eight ASCII bytes a,b\\n\"x\"z and extend the regular file with zero bytes to 256 MiB.",
+    "valid.csv": "Write the ASCII record city,country,\"with, delimiter\"\\r\\n 1048576 times."
+  },
+  "results": {
+    "error.csv": {
+      "size": 268435456,
+      "medians_ms": {
+        "eof": 1080.557,
+        "until": 2.529
+      },
+      "trials_ms": {
+        "eof": [
+          1071.968,
+          1089.751,
+          1081.325,
+          1080.557,
+          1079.148,
+          1082.199,
+          1071.967
+        ],
+        "until": [
+          2.476,
+          2.9,
+          2.23,
+          2.87,
+          2.366,
+          2.931,
+          2.529
+        ]
+      }
+    },
+    "valid.csv": {
+      "size": 33554432,
+      "medians_ms": {
+        "eof": 243.296,
+        "until": 243.325
+      },
+      "trials_ms": {
+        "eof": [
+          249.988,
+          248.295,
+          242.913,
+          243.296,
+          243.163,
+          242.621,
+          244.071
+        ],
+        "until": [
+          243.815,
+          245.14,
+          248.329,
+          242.758,
+          243.103,
+          243.325,
+          242.462
+        ]
+      }
+    }
+  }
+}

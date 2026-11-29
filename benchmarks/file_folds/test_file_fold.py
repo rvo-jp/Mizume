@@ -136,6 +136,51 @@ class FileFoldTests(unittest.TestCase):
         result = run([self.folder / "small", data], timeout=5)
         self.assertEqual(result.returncode, 7)
 
+    def test_early_fold_stops_on_updated_state_and_charges_read_ahead(self):
+        e = GraphEdits()
+        first = e.node("parameter", name="first", ty="path")
+        second = e.node("parameter", name="second", ty="path")
+        state, byte = e.parameters(["state", "byte"])
+        counted = e.binary("add", e.read(state), e.read(byte))
+        after_byte = e.read(state)
+        threshold = e.integer(6)
+        until = e.binary("equal", after_byte, threshold)
+        prefix = e.node("fold_file", path=e.read(first), initial=e.integer(5),
+                        state=state, byte=byte, update=counted, until=until, max_buffer_bytes=2)
+        state2, byte2 = e.parameters(["state", "byte"])
+        sum_tail = e.binary("add", e.read(state2), e.read(byte2))
+        tail = e.node("fold_file", path=e.read(second), initial=prefix,
+                      state=state2, byte=byte2, update=sum_tail, max_buffer_bytes=2)
+        entry = e.function("fold_prefix_and_tail", [first, second], tail)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", statement="Share a read budget across the two paths",
+               retained=True, targets=[entry],
+               file_read_limits=[dict(max_bytes=4, scope="per_invocation")])
+        for first_bytes, second_bytes, exit_code in (
+            ([1, 2, 3, 4], [2, 3], 11),
+            ([1, 2, 3, 4], [2, 3, 4], 65),
+            ([], [2, 3], 10),
+        ):
+            e.node("requirement", statement="Observe the state and physical reading bound",
+                   retained=True, targets=[entry], inputs=["first", "second"], exit_code=exit_code,
+                   files=dict(setup=dict(first=first_bytes, second=second_bytes)))
+        e.commit(self.binary, self.project)
+        self.refuse("binding_out_of_scope", revision=1, edits=[dict(
+            op="replace", id=after_byte, node=dict(kind="read", binding=byte))])
+        invalid = GraphEdits(1, e.next_id)
+        buffer = invalid.node("byte_buffer", name="buffer")
+        write = invalid.node("write_stream", buffer=buffer, stream="stdout")
+        predicate = invalid.node("function", name="accidental_effect", params=[],
+                                 body=invalid.node("block", statements=[buffer, write]),
+                                 returns="bool", result=invalid.node("bool", value=True))
+        self.refuse("invalid_fold_stop", revision=1, edits=[*invalid.requests[1:], dict(
+            op="replace", id=until, node=dict(kind="call", function=predicate, args=[])),
+            dict(op="remove", id=after_byte), dict(op="remove", id=threshold)])
+        result = self.success("deliver", revision=1, output="bounded-prefix",
+                              edits=[], fold_parallel_lanes=2)
+        self.assertEqual(len(result["verified_requirements"]), 3)
+        self.assertEqual(result["fold_parallel"]["skipped"]["early_stop_requires_order"], 1)
+
     def test_fold_charges_the_existing_budget_before_later_output(self):
         self.seed(twice=True)
         def example(statement, content, status, expected):

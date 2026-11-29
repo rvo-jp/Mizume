@@ -1360,6 +1360,8 @@ pub(crate) enum Node {
         max_buffer_bytes: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         status: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<Id>,
     },
     Binary {
         op: Operator,
@@ -1671,6 +1673,7 @@ macro_rules! node_edges {
                 byte,
                 update,
                 status,
+                until,
                 ..
             } => {
                 if let Some(status) = status {
@@ -1681,6 +1684,9 @@ macro_rules! node_edges {
                 $child!(state, Parameter);
                 $child!(byte, Parameter);
                 $child!(update, Expression);
+                if let Some(until) = until {
+                    $child!(until, Expression);
+                }
             }
             Node::If {
                 condition,

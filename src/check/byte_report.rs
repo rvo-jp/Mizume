@@ -227,6 +227,7 @@ impl Report {
             update,
             max_buffer_bytes,
             status: None,
+            until: None,
         }) = graph.nodes.get(&folded)
         else {
             return false;

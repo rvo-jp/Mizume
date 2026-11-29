@@ -210,7 +210,7 @@ class DelimitedCheckTests(unittest.TestCase):
             reply, applied = call(self.compiler, graph, "apply", dict(revision=1, edits=[op]))
             self.assertFalse(reply["isError"], applied)
             exported = applied["refactorings"][0]["imported_module"]["exports"]
-            self.assertEqual(set(exported), {"initial", "step_csv", "step_tsv", "finish"})
+            self.assertEqual(set(exported), {"initial", "step_csv", "step_tsv", "has_error", "finish"})
             snapshot = json.loads(graph.read_bytes())
             self.assertEqual(snapshot["nodes"][str(local)]["name"], "local")
             before_decl = json.loads(LIBRARY.read_bytes())
