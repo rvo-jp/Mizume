@@ -1309,7 +1309,7 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         preserve_result_from: Option<Box<ApprovedResult>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        postcondition: Option<ApprovedPostcondition>,
+        postcondition: Option<Box<ApprovedPostcondition>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         delegation: Option<Delegation>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

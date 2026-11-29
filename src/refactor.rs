@@ -501,9 +501,11 @@ fn retain_result_contract(
     commit: &str,
     predicate: Option<Id>,
 ) -> Outcome<Id> {
-    let approved = predicate.map(|predicate| ApprovedPostcondition {
-        commit: commit.to_owned(),
-        predicate,
+    let approved = predicate.map(|predicate| {
+        Box::new(ApprovedPostcondition {
+            commit: commit.to_owned(),
+            predicate,
+        })
     });
     if let Some((&id, _)) = graph.nodes.iter().find(|(_, node)| {
         matches!(node, Node::Requirement {
