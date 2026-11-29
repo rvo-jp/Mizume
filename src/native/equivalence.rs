@@ -128,7 +128,7 @@ pub(super) fn prove_modular_byte_update(
     function: Id,
     derive_multiplier: bool,
 ) -> Result<bool, &'static str> {
-    prove_byte_condition(graph, function, Purpose::FoldPlanning, |signature| {
+    prove_condition(graph, function, Purpose::FoldPlanning, |signature| {
         smt::modular_byte_query(graph, function, signature, derive_multiplier)
     })
 }
@@ -139,7 +139,7 @@ pub(super) fn prove_record_byte_update(
     record: Id,
     mode: &[Id],
 ) -> Result<bool, &'static str> {
-    prove_byte_condition(graph, function, Purpose::FoldPlanning, |signature| {
+    prove_condition(graph, function, Purpose::FoldPlanning, |signature| {
         smt::record_byte_query(graph, function, record, signature, mode, None)
     })
 }
@@ -152,7 +152,7 @@ pub(super) fn proves_mode_reset(
     reset: Id,
 ) -> bool {
     matches!(
-        prove_byte_condition(graph, function, Purpose::FoldPlanning, |signature| {
+        prove_condition(graph, function, Purpose::FoldPlanning, |signature| {
             smt::record_byte_query(graph, function, record, signature, mode, Some(reset))
         }),
         Ok(true)
@@ -184,7 +184,7 @@ pub(super) fn affine_table_columns(table: &[i32]) -> Option<Vec<u32>> {
         .then_some(columns)
 }
 
-fn prove_byte_condition(
+fn prove_condition(
     graph: &Graph,
     function: Id,
     purpose: Purpose,

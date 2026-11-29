@@ -718,6 +718,61 @@ pub(super) fn record_byte_query(
     Ok((query, strategy))
 }
 
+fn mode_index(state: &str, mode: &[Id], width: u64, base: String) -> String {
+    mode.iter().enumerate().fold(base, |index, (bit, &field)| {
+        let flag = field_symbol(state, field);
+        let offset = bit_vector(width << bit, 32);
+        format!("(bvadd {index} (ite {flag} {offset} (_ bv0 32)))")
+    })
+}
+
+pub(super) fn record_finalizer_query(
+    graph: &Graph,
+    function: Id,
+    signature: &Boundary,
+    mode: &[Id],
+    counter: Option<Id>,
+    results: &[Literal],
+) -> Lowered<(String, Strategy)> {
+    let mut lower = Lower::new(graph, "finalizer");
+    lower.function(function, 0)?;
+    let args = arguments(signature);
+    let [state] = args.as_slice() else {
+        unreachable!("a record finalizer takes only the state");
+    };
+    let mut before = String::new();
+    output_terms(&mut before, BEFORE, &mut lower, function, signature, &args)?;
+    let mut query = preamble(signature, &args, &[&lower.definitions]);
+    query.push_str(&before);
+    let index = mode_index(state, mode, 1, "(_ bv0 32)".to_owned());
+    writeln!(query, "(define-fun mode_index () (_ BitVec 32) {index})").unwrap();
+    let values: Vec<_> = results
+        .iter()
+        .map(|value| match *value {
+            Literal::Integer(number) => number,
+            Literal::Boolean(flag) => i32::from(flag),
+            _ => unreachable!("the finalizer returns an i32 or bool"),
+        })
+        .collect();
+    let table = table_value("mode_index", &values, 0);
+    let expected = match (results[0], counter) {
+        (Literal::Boolean(_), _) => format!("(= {table} (_ bv1 32))"),
+        (Literal::Integer(_), Some(counter)) => {
+            let value = field_symbol(state, counter);
+            format!("(bvadd {value} {table})")
+        }
+        _ => table,
+    };
+    let result_sort = sort(results[0].ty()).expect("a public result has a scalar sort");
+    writeln!(
+        query,
+        "(define-fun {AFTER} () {result_sort} {expected})
+(assert (distinct {BEFORE} {AFTER}))"
+    )
+    .unwrap();
+    Ok((query, Strategy::BitBlast))
+}
+
 pub(super) fn record_projection_query(
     graph: &Graph,
     function: Id,
@@ -742,14 +797,7 @@ pub(super) fn record_projection_query(
     writeln!(query, "(assert (bvult {byte} (_ bv256 32)))").unwrap();
     query.push_str(&before);
 
-    let index = mode
-        .iter()
-        .enumerate()
-        .fold(byte.clone(), |index, (bit, &field)| {
-            let flag = field_symbol(state, field);
-            let offset = bit_vector(256 << bit, 32);
-            format!("(bvadd {index} (ite {flag} {offset} (_ bv0 32)))")
-        });
+    let index = mode_index(state, mode, 256, byte.clone());
     writeln!(query, "(define-fun mode_byte () (_ BitVec 32) {index})").unwrap();
     let next: Vec<_> = table.iter().map(|row| row.mode as i32).collect();
     let next = table_value("mode_byte", &next, 0);

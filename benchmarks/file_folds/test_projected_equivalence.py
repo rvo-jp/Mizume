@@ -13,7 +13,8 @@ from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, commit, git, regression_binary
 
 
-def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=0, shared=False):
+def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=0, shared=False,
+         deferred=False):
     edit = GraphEdits()
     view = edit.node("parameter", name="data", ty="byte_view")
     root = edit.node("function", name="count", params=[view], returns="i32", body=1, result=1)
@@ -68,8 +69,12 @@ def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=
     }
     tail_value = None
     if renamed:
-        tail_value = edit.integer(88)
-        output["tail"] = edit.binary("equal", edit.read(byte), tail_value)
+        if deferred:
+            output["tail"] = count_this_byte
+            count_this_byte = get(edit, state, fields["tail"])
+        else:
+            tail_value = edit.integer(88)
+            output["tail"] = edit.binary("equal", edit.read(byte), tail_value)
     update_result = record_value(edit, shape, [fields[x] for x in order], [output[x] for x in order])
     step = function(edit, "byte", [state, byte], update_result, ty,
                     statements=[counter, *prefix, condition(edit, count_this_byte, [change])])
@@ -90,6 +95,18 @@ def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=
     else:
         reduced = edit.node("call", function=fold, args=[initial, edit.read(view)])
         result = edit.node("record_get", value=reduced, field=fields["count"])
+    if deferred:
+        report = edit.node("parameter", name="report", ty=ty)
+        saved = edit.node("let", name="count", ty="i32", value=get(edit, report, fields["count"]))
+        tail_value = edit.integer(1)
+        moved = edit.node("set", binding=saved,
+                          value=edit.binary("add", edit.read(saved), tail_value))
+        finish = function(edit, "finish", [report], edit.read(saved), "i32",
+                          statements=[saved, condition(edit, get(edit, report, fields["tail"]), [moved])])
+        functions.append(finish)
+        delegation = dict(function=source, project=finish)
+    elif shared:
+        delegation = dict(function=source, field=fields["count"])
     edit.requests.append(dict(op="replace", id=root, node=dict(kind="function", name="count",
                               params=[view], returns="i32",
                               body=edit.node("block", statements=[]), result=result)))
@@ -97,7 +114,7 @@ def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=
     if shared:
         requirement = edit.node("requirement", statement="Expose the numeric summary field",
                                 targets=[root], retained=True,
-                                delegation=dict(function=source, field=fields["count"]))
+                                delegation=delegation)
     boundary = edit.node("c_export", symbol="count", function=root,
                          signature={"params": ["const_u8_bytes"], "returns": "i32"})
     edit.node("requirement", statement="Retain the empty input result", targets=[boundary],
@@ -135,10 +152,17 @@ def flag_program(binary, file, renamed=False):
     summary_data = edit.node("parameter", name="data", ty="byte_view")
     final = edit.node("call", function=fold, args=[initial, edit.read(summary_data)])
     summary = function(edit, "summary", [summary_data], final, ty)
-    edit.node("module", name="flags", functions=[root, update, fold, summary], exports=[root, summary])
+    functions = [root, update, fold, summary]
+    if renamed:
+        report = edit.node("parameter", name="report", ty=ty)
+        select = function(edit, "finish", [report], get(edit, report, fields["reported_flag"]), "bool")
+        functions.append(select)
+        projection = dict(function=summary, project=select)
+    else:
+        projection = dict(function=summary, field=fields["reported_flag"])
+    edit.node("module", name="flags", functions=functions, exports=[root, summary])
     contract = edit.node("requirement", statement="Expose the last byte classification",
-                         targets=[root], retained=True,
-                         delegation=dict(function=summary, field=fields["reported_flag"]))
+                         targets=[root], retained=True, delegation=projection)
     edit.requests.extend((dict(op="implement_byte_fold", function=fold, update=update),
                           dict(op="implement_delegation", requirement=contract)))
     edit.commit(binary, file)
@@ -261,3 +285,22 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         self.assertEqual((proof["inputs"], proof["baseline_result"], proof["candidate_result"]),
                          ([[13]], True, False))
         self.assertEqual(self.graph.read_bytes(), before)
+
+
+    def test_finalization_can_emit_a_previously_counted_event(self):
+        self.setup_branch(offset=2**31 - 1)
+        _, finish = self.variant(renamed=True, deferred=True, offset=2**31 - 1, shared=True)
+        self.assertEqual(self.review(), {"status": "equivalent"})
+        result, first = self.deliver(1, "deferred", [self.approval])
+        self.assertFalse(result["isError"], first)
+        self.assertEqual(first["artifact"]["status"], "published")
+        baseline = self.graph.read_bytes()
+        wrong_finish = dict(op="replace", id=finish, node=dict(kind="i32", value=0))
+        result, refused = self.deliver(2, "bad-finish", [wrong_finish])
+        self.assertTrue(result["isError"], refused)
+        issue, = refused["diagnostics"]
+        self.assertEqual(issue["code"], "result_equivalence_failed")
+        self.assertEqual(issue["result_equivalence"]["inputs"], [[13, 10]])
+        self.assertEqual(issue["result_equivalence"]["baseline_result"], -(2**31))
+        self.assertEqual(issue["result_equivalence"]["candidate_result"], 2**31 - 1)
+        self.assertEqual(self.graph.read_bytes(), baseline)
