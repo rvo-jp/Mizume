@@ -1,0 +1,65 @@
+{
+  "toolchain": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "initial": {
+    "line-info": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite": {
+      "compared": 345,
+      "limit_preserved_output": true
+    }
+  },
+  "final": {
+    "line-info": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-info-last": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite-strict": {
+      "compared": 345,
+      "limit_preserved_output": true
+    }
+  },
+  "proof": {
+    "status": "equal",
+    "states": 2,
+    "compared": 513
+  },
+  "witnessed_fault": {
+    "status": "different",
+    "input_hex": "71",
+    "difference": [
+      0,
+      0,
+      1
+    ],
+    "compared": 115,
+    "native_counts": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ]
+    ]
+  },
+  "missing_published_names": [
+    "line-rewrite"
+  ],
+  "build_seconds": [
+    0.19443437492009252,
+    0.1987423748942092
+  ]
+}
