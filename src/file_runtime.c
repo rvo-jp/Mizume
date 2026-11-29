@@ -128,6 +128,8 @@ static int read_checked(int fd, void *buffer, size_t capacity, size_t remaining,
         return io_error;
     }
     if ((size_t)count > remaining) {
+        // Consume the remaining allowance before reporting the overflow probe.
+        *size = remaining;
         return bad_data;
     }
     *size = (size_t)count;
@@ -413,13 +415,14 @@ static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk
     apply(state, chunk, length);
 }
 
-void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
-                      fold_chunk apply, uint32_t capacity, const struct fold_schedule *schedule) {
+int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, void *state,
+                                fold_chunk apply, uint32_t capacity,
+                                const struct fold_schedule *schedule) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_regular(path, limit, &fd);
     if (status != 0) {
-        _Exit(status);
+        return status;
     }
     size_t window = capacity;
     if (window > limit) {
@@ -428,7 +431,7 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     unsigned char *chunk = malloc(window);
     if (chunk == NULL) {
         close(fd);
-        _Exit(no_memory);
+        return no_memory;
     }
     struct fold_workspace workspace = {0};
 #ifdef MIZUME_FILE_PARALLEL
@@ -439,12 +442,12 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     size_t consumed = 0;
     size_t used = 0;
     while (status == 0) {
-        size_t count;
+        size_t count = 0;
         status = read_checked(fd, chunk + used, window - used, limit - consumed, &count);
+        consumed += count;
         if (status != 0 || count == 0) {
             break;
         }
-        consumed += count;
         used += count;
         if (used == window) {
             fold_apply(state, apply, chunk, used, schedule, &workspace);
@@ -460,10 +463,16 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     free(workspace.powers);
     free(workspace.summaries);
     free(chunk);
+    charge_budget(budget, consumed);
+    return status;
+}
+
+void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
+                      fold_chunk apply, uint32_t capacity, const struct fold_schedule *schedule) {
+    const int status = mizume_file_fold_status(path, budget, state, apply, capacity, schedule);
     if (status != 0) {
         _Exit(status);
     }
-    charge_budget(budget, consumed);
 }
 
 int32_t mizume_bytes_len(const struct bytes *buffer) {
@@ -543,12 +552,57 @@ void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {
     mizume_bytes_append_text(buffer, decimal, (size_t)length);
 }
 
-void mizume_bytes_write_stream(const struct bytes *buffer, int32_t use_stderr) {
+static void write_stream(const void *data, size_t length, int32_t use_stderr) {
     FILE *stream = use_stderr ? stderr : stdout;
-    if ((buffer->len != 0 && fwrite(buffer->data, 1, buffer->len, stream) != buffer->len)
-        || fflush(stream) != 0) {
+    if ((length != 0 && fwrite(data, 1, length, stream) != length) || fflush(stream) != 0) {
         _Exit(io_error);
     }
+}
+
+void mizume_bytes_write_stream(const struct bytes *buffer, int32_t use_stderr) {
+    write_stream(buffer->data, buffer->len, use_stderr);
+}
+
+void mizume_cli_usage(const char *help, int32_t use_stderr) {
+    write_stream(help, strlen(help), use_stderr);
+}
+
+int32_t mizume_cli_parse(int32_t argc, char **argv, int32_t expected_positionals,
+                       const char *option, const char *when_false, const char *when_true,
+                       const char *help) {
+    if (argc == 2 && strcmp(argv[1], "--help") == 0) {
+        mizume_cli_usage(help, 0);
+        _Exit(0);
+    }
+    int32_t positionals = 0;
+    int32_t selected = -1;
+    _Bool options = 1;
+    for (int32_t index = 1; index < argc; ++index) {
+        char *arg = argv[index];
+        if (options && strcmp(arg, "--") == 0) {
+            options = 0;
+        } else if (options && arg[0] == '-' && arg[1] != '\0') {
+            if (strcmp(arg, option) != 0 || selected != -1 || index + 1 == argc) {
+                goto invalid;
+            }
+            const char *value = argv[++index];
+            if (strcmp(value, when_false) == 0) {
+                selected = 0;
+            } else if (strcmp(value, when_true) == 0) {
+                selected = 1;
+            } else {
+                goto invalid;
+            }
+        } else {
+            argv[++positionals] = arg;
+        }
+    }
+    if (positionals == expected_positionals && selected != -1) {
+        return selected;
+    }
+invalid:
+    mizume_cli_usage(help, 1);
+    _Exit(64);
 }
 
 static void replace_file(const struct bytes *buffer, const char *path) {

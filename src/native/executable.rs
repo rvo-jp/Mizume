@@ -40,6 +40,7 @@ impl Code {
         let file_runtime = if folds.is_some_and(FoldPlan::uses_parallel) {
             FileRuntime::Parallel
         } else if program.transactional_output().is_some()
+            || program.graph().command_line().is_some()
             || program
                 .nodes()
                 .any(|(_, node)| matches!(node, Node::ByteBuffer { .. } | Node::FoldFile { .. }))
@@ -61,6 +62,7 @@ impl Code {
 pub(crate) struct Criterion<'a> {
     pub(crate) id: Id,
     pub(crate) inputs: &'a [Input],
+    pub(crate) argv: Option<&'a [String]>,
     pub(crate) expected: u8,
     files: Option<&'a FileCheck>,
     streams: Option<&'a StreamCheck>,
@@ -73,6 +75,7 @@ impl<'a> Criterion<'a> {
             exit_code: Some(expected),
             files,
             streams,
+            argv,
             ..
         } = node
         else {
@@ -81,6 +84,7 @@ impl<'a> Criterion<'a> {
         Some(Self {
             id,
             inputs,
+            argv: argv.as_deref(),
             expected: *expected,
             files: files.as_deref(),
             streams: streams.as_deref(),
@@ -143,21 +147,29 @@ pub(super) fn verify<'a>(
         _ => (None, None),
     };
     let legacy = program.entry_types().is_empty()
-        && criteria
-            .iter()
-            .all(|criterion| criterion.files.is_none() && criterion.streams.is_none());
+        && criteria.iter().all(|criterion| {
+            criterion.files.is_none() && criterion.streams.is_none() && criterion.argv.is_none()
+        });
     let mut by_fixture = BTreeMap::new();
     let mut groups = Vec::<Vec<Criterion<'_>>>::new();
-    for criterion @ Criterion { inputs, files, .. } in criteria {
+    for criterion @ Criterion {
+        inputs,
+        argv,
+        files,
+        ..
+    } in criteria
+    {
         let initial: Vec<_> = files
             .into_iter()
             .flat_map(|files| &files.setup)
             .map(|(name, value)| (name, value.key()))
             .collect();
-        let index = *by_fixture.entry((inputs, initial)).or_insert_with(|| {
-            groups.push(Vec::new());
-            groups.len() - 1
-        });
+        let index = *by_fixture
+            .entry((inputs, argv, initial))
+            .or_insert_with(|| {
+                groups.push(Vec::new());
+                groups.len() - 1
+            });
         groups[index].push(criterion);
     }
     let mut runs = Vec::new();
@@ -170,6 +182,7 @@ pub(super) fn verify<'a>(
         let Criterion {
             id: first,
             inputs,
+            argv,
             files: first_files,
             ..
         } = group[0];
@@ -229,7 +242,7 @@ pub(super) fn verify<'a>(
                     .max()
             });
             let (execution, captured) =
-                run(&staged.binary, inputs, work.path(), limits).map_err(failed)?;
+                run(&staged.binary, inputs, argv, work.path(), limits).map_err(failed)?;
             if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
                 return Err(failure(
                     super::INCONCLUSIVE_CANDIDATE,
@@ -239,7 +252,11 @@ pub(super) fn verify<'a>(
             }
             (execution, Some((work, captured)))
         };
-        runs.push(Run { inputs, execution });
+        runs.push(Run {
+            inputs,
+            argv,
+            execution,
+        });
         for Criterion {
             id: requirement,
             expected,

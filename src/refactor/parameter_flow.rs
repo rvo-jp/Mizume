@@ -141,6 +141,7 @@ impl Propagation {
                         inputs: Vec::new(),
                         files: None,
                         streams: None,
+                        argv: None,
                     },
                 )
             })

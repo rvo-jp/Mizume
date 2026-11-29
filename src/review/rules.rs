@@ -62,6 +62,7 @@ enum Status {
 struct EntryArguments<'a> {
     entry: Id,
     params: &'a [Id],
+    named: Option<Id>,
     graph: &'a Graph,
 }
 
@@ -74,28 +75,39 @@ impl<'a> EntryArguments<'a> {
         Some(Self {
             entry,
             params,
+            named: graph.command_line().map(|(choice, _)| choice.parameter),
             graph,
         })
     }
 
-    fn slot(self, path: Id) -> Option<usize> {
+    fn positionals(self) -> impl Iterator<Item = Id> + 'a {
         self.params
             .iter()
-            .enumerate()
-            .position(|(position, _)| self.path_at(position) == Some(path))
+            .copied()
+            .filter(move |id| Some(*id) != self.named)
+    }
+
+    fn is_path(self, id: Id) -> bool {
+        matches!(
+            self.graph.nodes.get(&id),
+            Some(Node::Parameter { ty: Type::Path, .. })
+        )
+    }
+
+    fn slot(self, path: Id) -> Option<usize> {
+        self.positionals()
+            .position(|id| id == path)
+            .filter(|_| self.is_path(path))
     }
 
     fn path_at(self, position: usize) -> Option<Id> {
-        self.params.get(position).copied().filter(|id| {
-            matches!(
-                self.graph.nodes.get(id),
-                Some(Node::Parameter { ty: Type::Path, .. })
-            )
-        })
+        self.positionals()
+            .nth(position)
+            .filter(|id| self.is_path(*id))
     }
 
     fn paths(self) -> impl Iterator<Item = Id> + 'a {
-        (0..self.params.len()).filter_map(move |position| self.path_at(position))
+        self.positionals().filter(move |id| self.is_path(*id))
     }
 }
 

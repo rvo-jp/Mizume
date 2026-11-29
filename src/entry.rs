@@ -1,7 +1,7 @@
 use crate::{
     check::Buildable,
     effects::EffectIndex,
-    lower::llvm_type,
+    lower::{byte_constant, llvm_type},
     model::{BYTE_LIMIT, FileReadLimit, Graph, Id, Node, ReadLimitScope, Type, USAGE_EXIT},
 };
 use std::{collections::BTreeMap, fmt::Write};
@@ -25,6 +25,17 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
 
     let argc = types.len() + 1;
+    let command_line = program.graph().command_line();
+    if let Some((choice, help)) = command_line {
+        for (name, text) in [
+            ("option", choice.option.as_str()),
+            ("false", choice.when_false.as_str()),
+            ("true", choice.when_true.as_str()),
+            ("help", help),
+        ] {
+            byte_constant(ir, format_args!("mizume.cli.{name}"), text, true);
+        }
+    }
     let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
         unreachable!("validated executable entry");
     };
@@ -40,25 +51,38 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     } else {
         "null"
     };
-    writeln!(
-        ir,
-        "  %argc_ok = icmp eq i32 %argc, {argc}\n  br i1 %argc_ok, label %read_0, label %invalid"
-    )
-    .unwrap();
-    let mut operands = Vec::new();
-    for (index, &ty) in types.iter().enumerate() {
-        let argv_index = index + 1;
-        let llvm_ty = llvm_type(ty);
-        let next = if argv_index == types.len() {
-            String::from("invoke")
-        } else {
-            format!("read_{argv_index}")
-        };
+    if command_line.is_some() {
         writeln!(
             ir,
-            "read_{index}:\n  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}"
-        )
-        .unwrap();
+            "  %mode = call i32 @mizume_cli_parse(i32 %argc, ptr %argv, i32 {}, ptr @mizume.cli.option, ptr @mizume.cli.false, ptr @mizume.cli.true, ptr @mizume.cli.help)\n  %selection = icmp ne i32 %mode, 0\n  br label %read_0",
+            types.len() - 1,
+        ).unwrap();
+    } else {
+        writeln!(
+            ir,
+            "  %argc_ok = icmp eq i32 %argc, {argc}\n  br i1 %argc_ok, label %read_0, label %invalid"
+        ).unwrap();
+    }
+    let mut operands = Vec::new();
+    let mut argv_index = 0;
+    for (index, &ty) in types.iter().enumerate() {
+        let llvm_ty = llvm_type(ty);
+        let next = if index + 1 == types.len() {
+            String::from("invoke")
+        } else {
+            format!("read_{}", index + 1)
+        };
+        writeln!(ir, "read_{index}:").unwrap();
+        if command_line.is_some_and(|(choice, _)| choice.parameter == params[index]) {
+            operands.push("i1 %selection".into());
+            writeln!(ir, "  br label %{next}").unwrap();
+            continue;
+        }
+        argv_index += 1;
+        writeln!(
+            ir,
+            "  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}"
+        ).unwrap();
         let parser = match ty {
             Type::I32 => "mizume_arg_i32",
             Type::Bool => "mizume_arg_bool",
@@ -106,7 +130,14 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     if deferred.is_some() {
         ir.push_str("  call void @mizume_output_finish(i32 %exit)\n");
     }
-    writeln!(ir, "  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}").unwrap();
+    ir.push_str("  ret i32 %exit\ninvalid:\n");
+    if command_line.is_some() {
+        ir.push_str("  call void @mizume_cli_usage(ptr @mizume.cli.help, i32 1)\n");
+    }
+    writeln!(ir, "  ret i32 {USAGE_EXIT}\n}}").unwrap();
+    if command_line.is_some() {
+        ir.push_str("declare i32 @mizume_cli_parse(i32, ptr, i32, ptr, ptr, ptr, ptr)\ndeclare void @mizume_cli_usage(ptr, i32)\n");
+    }
     if deferred.is_some() {
         ir.push_str(
             "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32)\n",

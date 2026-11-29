@@ -28,18 +28,22 @@ class DelimitedCheckTests(unittest.TestCase):
         copyfile(LIBRARY, cls.library)
         cls.graph = cls.root / "checker.spg.json"
         steps = [json.loads(line) for line in APP.read_text().splitlines()]
-        submit(cls.compiler, cls.graph, [*steps, {"op": "verify"},
-                                      {"op": "compile", "output": "delimited-check"}])
+        submit(cls.compiler, cls.graph, steps)
+        reply, evidence = call(cls.compiler, cls.graph, "deliver",
+                               dict(revision=2, edits=[], output="delimited-check"))
+        if reply["isError"]:
+            raise ValueError(evidence)
         cls.executable = cls.root / "delimited-check"
 
     def check_report(self, data, tab_mode, expected):
         input_path = self.root / "input"
         input_path.write_bytes(data)
-        result = run([self.executable, input_path, str(tab_mode).lower()],
+        result = run([self.executable, "--format", "tsv" if tab_mode else "csv", input_path],
                      capture_output=True, timeout=12)
-        self.assertEqual(result.returncode, 65 if expected["error"] else 0, result)
-        self.assertEqual(json.loads(result.stdout), expected)
-        self.assertEqual(result.stderr, b"")
+        failed = expected["error"] is not None
+        self.assertEqual(result.returncode, 65 if failed else 0, result)
+        self.assertEqual(json.loads(result.stderr if failed else result.stdout), expected)
+        self.assertEqual(result.stdout if failed else result.stderr, b"")
         self.assertEqual(input_path.read_bytes(), data)
 
     def test_csv_and_quoted_tsv_agree_with_an_independent_reader(self):
@@ -86,17 +90,81 @@ class DelimitedCheckTests(unittest.TestCase):
         data = prefix + b'"' + b"x" * (9 * 1024 * 1024) + b'\r\nlong",y\r\n'
         self.check_report(data, False, accepted)
 
-    def test_usage_and_file_failure_leave_stdout_empty(self):
-        missing = self.root / "missing"
-        for arg, exit_code in (("neither", 64), ("false", 74)):
-            result = run([self.executable, missing, arg], capture_output=True, timeout=8)
-            self.assertEqual((result.returncode, result.stdout), (exit_code, b""))
+    def test_utf8_validation_and_initial_bom(self):
+        accepted = dict(records=1, columns=2, error=None, byte=None)
+        self.check_report(b'\xef\xbb\xbf"a,b",c', False, accepted)
+        self.check_report(b"\xef\xbb\xbf", False, dict(accepted, records=0, columns=0))
+        self.check_report("\ufefea,b".encode(), False, accepted)
+        self.check_report("x\ufeff,b".encode(), False, accepted)
+        boundary = 128 * 1024
+        self.check_report(b"x" * (boundary - 1) + "𐀀,b".encode(), False, accepted)
+        for text, offset in (
+            (b"\x80", 0), (b"\xc0\x80", 0), (b"\xe0\x9f\x80", 1),
+            (b"\xed\xa0\x80", 1), (b"\xf0\x8f\x80\x80", 1),
+            (b"\xf4\x90\x80\x80", 1), (b"\xef\xbb", 2),
+            (b"x" * (boundary - 1) + b"\xf0\x8f", boundary),
+        ):
+            with self.subTest(offset=offset, tail=text[-4:]):
+                self.check_report(text, False,
+                    dict(records=0, columns=0, error="invalid_utf8", byte=offset))
+        self.check_report(b"a\r\xff", False,
+                          dict(records=0, columns=0, error="bare_carriage_return", byte=1))
+
+    def test_help_named_arguments_and_file_failures(self):
+        help_result = run([self.executable, "--help"], capture_output=True, timeout=8)
+        self.assertEqual((help_result.returncode, help_result.stderr), (0, b""))
+        self.assertIn(b"--format csv|tsv INPUT", help_result.stdout)
+        for args in ([], ["--format"], ["--format", "json", "file"],
+                     ["--format", "csv", "--format", "tsv", "file"], ["file", "--unknown"]):
+            with self.subTest(args=args):
+                result = run([self.executable, *args], capture_output=True, timeout=8)
+                self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                 (64, b"", help_result.stdout))
         with TemporaryDirectory() as directory:
-            file = Path(directory) / "large.csv"
-            with file.open("wb") as output:
+            root = Path(directory)
+            name = "--data.csv"
+            (root / name).write_bytes(b"x,y")
+            result = run([self.executable, "--format", "csv", "--", name], cwd=root,
+                         capture_output=True, timeout=8)
+            self.assertEqual((result.returncode, result.stderr), (0, b""))
+            self.assertEqual(json.loads(result.stdout),
+                             dict(records=1, columns=2, error=None, byte=None))
+
+            large = root / "large.csv"
+            with large.open("wb") as output:
                 output.truncate(1024**3 + 1)
-            result = run([self.executable, file, "false"], capture_output=True, timeout=8)
-            self.assertEqual((result.returncode, result.stdout), (65, b""))
+            for file, code, error in ((root / "missing", 74, "read_failed"),
+                                      (root, 74, "read_failed"), (large, 65, "read_limit")):
+                with self.subTest(file=file):
+                    result = run([self.executable, file, "--format", "csv"],
+                                 capture_output=True, timeout=8)
+                    self.assertEqual((result.returncode, result.stdout), (code, b""))
+                    self.assertEqual(json.loads(result.stderr),
+                                     dict(records=0, columns=0, error=error, byte=None))
+
+    def test_rejects_inconsistent_cli_and_read_failure_declarations(self):
+        graph = self.root / "invalid-declarations.spg.json"
+        copyfile(self.graph, graph)
+        before = graph.read_bytes()
+        snapshot = json.loads(before)
+        nodes = [(int(id), node) for id, node in snapshot["nodes"].items()]
+        cli_id, cli = next(pair for pair in nodes if pair[1]["kind"] == "command_line")
+        fold_id, fold = next(pair for pair in nodes if pair[1]["kind"] == "fold_file")
+        example_id, example = next(pair for pair in nodes if "argv" in pair[1])
+        for id, changed, code in (
+            (cli_id, dict(cli, choice=dict(cli["choice"], option="--help")), "invalid_command_line"),
+            (fold_id, dict(fold, status=cli["choice"]["parameter"]), "invalid_fold_status"),
+            (example_id, dict(example, argv=["--format", "csv", "../data"]), "invalid_executable_argv"),
+        ):
+            with self.subTest(code=code):
+                edits = [dict(op="replace", id=id, node=changed)]
+                if id == example_id:
+                    edits.insert(0, dict(op="set_requirement_retained", id=id, retained=False))
+                reply, refusal = call(self.compiler, graph, "apply",
+                                      dict(revision=snapshot["revision"], edits=edits))
+                self.assertTrue(reply["isError"], refusal)
+                self.assertIn(code, [item["code"] for item in refusal["diagnostics"]])
+                self.assertEqual(graph.read_bytes(), before)
 
     def test_writes_text_and_full_width_integers_to_the_selected_stream(self):
         with TemporaryDirectory() as directory:
@@ -222,11 +290,15 @@ class DelimitedCheckTests(unittest.TestCase):
             edits=[dict(op="replace", id=id, node=dict(value, text='{"rows":'))],
         ))
         self.assertTrue(reply["isError"], refusal)
+        channels = set()
         for diagnostic in refusal["diagnostics"]:
             self.assertEqual(diagnostic["code"], "acceptance_failed")
-            self.assertEqual(diagnostic["acceptance"]["failed_streams"], ["stdout"])
-            self.assertEqual(diagnostic["acceptance"]["actual"]["code"],
-                             diagnostic["acceptance"]["expected_exit_code"])
+            evidence = diagnostic["acceptance"]
+            self.assertEqual(evidence["actual"]["code"], evidence["expected_exit_code"])
+            channel = "stdout" if evidence["actual"]["code"] == 0 else "stderr"
+            self.assertEqual(evidence["failed_streams"], [channel])
+            channels.add(channel)
+        self.assertEqual(channels, {"stdout", "stderr"})
         self.assertEqual(graph.read_bytes(), before)
         self.assertFalse((self.root / "incorrect-report").exists())
 

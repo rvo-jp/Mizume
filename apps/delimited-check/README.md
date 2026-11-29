@@ -1,18 +1,31 @@
 # delimited-check
 
-データの取り込み前に、CSV または TSV の引用符と列数を確認する。すべての論理レコードの列数が先頭レコードと一致すると受理する。行全体をメモリに保持せず、引用内の改行や大きなフィールドを扱う。 [CSV の形式](https://www.rfc-editor.org/rfc/rfc4180.html)・[同じ用途の qsv validate](https://github.com/dathere/qsv/blob/master/docs/help/validate.md)
+データを取り込む前に、CSV または TSV の列数、引用符、文字コードを検査する。すべての論理レコードの列数が先頭レコードと一致することを確認する。入力バッファは128 KiB、通常ファイルの読み取り上限は1 GiB。行全体を保持せず、引用内の改行や大きなフィールドを扱う。 [CSV の形式](https://www.rfc-editor.org/rfc/rfc4180.html)
 
-## 入力と結果
+## 使い方
 
-現行のコマンドはファイルパスと形式を指定する真偽値を受け取る。`false` は CSV、`true` はタブ区切りで同じ引用規則を適用する TSV。引用内の区切り文字・改行と二重に記した引用符を受け入れる。レコード末尾は LF または CRLF、最終レコードの改行は省略できる。空ファイルは0件、空行は空の1列を持つレコード。見出しがある場合も通常のレコードとして数える。ペイロードはバイト列として扱い、NUL を拒否する。
+```sh
+delimited-check --format csv input.csv
+delimited-check --format tsv input.tsv
+delimited-check --help
+```
 
-標準出力に JSON を一行出す。`records` は確定したレコード数、`columns` は先頭の確定レコードの列数。入力に不整合がある場合は `error` に理由、`byte` に先頭から0始まりのバイト位置を出し、終了値65を返す。列数の不一致はレコードを閉じる LF または EOF の位置、閉じていない引用は EOF の位置を示す。正常終了の値は0。保存条件には終了値、標準出力の JSON と標準エラーの内容を記録する。
+レコード末尾は LF または CRLF。最終レコードの改行は省略できる。TSV も CSV と同じ引用規則を使い、引用内の区切り文字と改行、二重に記した引用符を受け入れる。見出しも1レコードとして数える。空ファイルは0件、空行は空の1列を持つレコード。UTF-8 を検証し、先頭の BOM をレコードから除外する。NUL は拒否する。名前が `-` で始まるファイルを渡す場合は、形式を指定した後に `--` を置く。
 
-読み込みの作業バッファは128 KiB、入力上限は1 GiB。引数の形式違反、ファイル操作の失敗、上限超過では処理系の終了値を返し、標準出力は空になる。ファイル走査は終端まで行う。途中で形式の誤りを見つけた後は、その診断位置を保持する。
+| 結果 | 終了値 | 出力 |
+| --- | ---: | --- |
+| 正常 | 0 | 標準出力に JSON 一行 |
+| ヘルプ | 0 | 標準出力に使い方 |
+| 引数の誤り | 64 | 標準エラーに使い方 |
+| 内容の不正または読み取り上限超過 | 65 | 標準エラーに JSON 一行 |
+| 読み取り用バッファを確保できない | 66 | 標準エラーに JSON 一行 |
+| 開けないパス、通常ファイル以外、読み取りの失敗 | 74 | 標準エラーに JSON 一行 |
 
-## ビルドと実行
+`records` は確定したレコード数、`columns` は先頭の確定レコードの列数。内容に不整合があれば `error` に理由、`byte` に入力の先頭から0始まりのバイト位置を返す。途中で終わった UTF-8 や閉じていない引用では EOF の位置を示す。列数の不一致ではレコードを閉じる LF または EOF の位置を示す。読み取り自体に失敗すると件数と列数は0、位置は `null` になり、理由は `read_limit`、`resource_exhausted`、`read_failed` のいずれか。走査はファイルの終端まで行い、内容の最初のエラー位置を保持する。
 
-[開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで実行する。構造操作の最初に、固定したハッシュで `delimited` モジュールを取り込む。
+## ビルドと検証
+
+[開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで実行する。標準モジュールのハッシュを照合して取り込み、発行候補の終了値と標準出力・標準エラーを保存済みの条件と照合する。
 
 ```sh
 repo="$PWD"
@@ -26,7 +39,7 @@ cp "$repo/stdlib/delimited.spg.json" "$work/"
   "$repo/target/release/mizume" call checker.spg.json deliver \
     '{"revision":2,"edits":[],"output":"delimited-check"}'
   printf 'city,country\r\n"Tokyo",Japan\r\n' > input.csv
-  ./delimited-check input.csv false
+  ./delimited-check --format csv input.csv
 )
 ```
 
@@ -34,4 +47,4 @@ cp "$repo/stdlib/delimited.spg.json" "$work/"
 {"records":2,"columns":2,"error":null,"byte":null}
 ```
 
-公開する `delimited_report` の意味はアプリの実行形態から分離する。区切り形式の状態更新は[標準ライブラリ](../../stdlib/README.md)に、ファイル走査・JSONの表記と終了値は [CLI の構造操作](program.jsonl) に置く。 [独立した実行検査](../../benchmarks/files/test_delimited_check.py)
+区切り形式と文字コードの検査は[標準ライブラリ](../../stdlib/README.md)が担当する。ファイル走査、JSON の表記と終了値、発行条件は [CLI の構造操作](program.jsonl)に記録する。 [発行と実行の試験](../../benchmarks/files/test_delimited_check.py)

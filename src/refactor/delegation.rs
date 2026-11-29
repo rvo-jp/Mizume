@@ -313,6 +313,7 @@ pub(super) fn retain(
             inputs: Vec::new(),
             files: None,
             streams: None,
+            argv: None,
         },
     )
 }

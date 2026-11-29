@@ -480,6 +480,20 @@ impl StagedBinary {
             "mizume_output_begin",
             "mizume_output_finish",
         ];
+        if code.file_runtime != FileRuntime::None {
+            reserved.extend([
+                "fwrite",
+                "fflush",
+                "strlen",
+                "strcmp",
+                "mizume_file_fold_status",
+                "mizume_cli_parse",
+                "mizume_cli_usage",
+                "mizume_bytes_append_text",
+                "mizume_bytes_append_size",
+                "mizume_bytes_write_stream",
+            ]);
+        }
         if code.file_runtime == FileRuntime::Parallel {
             reserved.extend([
                 "pthread_create",
@@ -1344,16 +1358,21 @@ fn run_backend(command: &mut Command) -> Outcome<()> {
 fn run(
     binary: &Path,
     inputs: &[Input],
+    argv: Option<&[String]>,
     directory: &Path,
     limits: [Option<usize>; 2],
 ) -> io::Result<(Execution, [Vec<u8>; 2])> {
-    let args = inputs
-        .iter()
-        .map(Input::cli_argument)
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "expected command-line inputs")
-        })?;
+    let args = if let Some(argv) = argv {
+        argv.to_vec()
+    } else {
+        inputs
+            .iter()
+            .map(Input::cli_argument)
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "expected command-line inputs")
+            })?
+    };
     execute_captured(binary, args, directory, limits)
 }
 
@@ -1581,6 +1600,8 @@ impl Verification<'_> {
 #[derive(Serialize)]
 struct Run<'a> {
     inputs: &'a [Input],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    argv: Option<&'a [String]>,
     execution: Execution,
 }
 

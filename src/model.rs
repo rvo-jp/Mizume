@@ -1086,6 +1086,15 @@ pub struct ViewComparisonRange {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CliChoice {
+    pub(crate) parameter: Id,
+    pub(crate) option: String,
+    pub(crate) when_false: String,
+    pub(crate) when_true: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Node {
     NativeArchive {
@@ -1153,6 +1162,11 @@ pub(crate) enum Node {
         result: Option<CBufferResult>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layout: Option<CExportLayout>,
+    },
+    CommandLine {
+        entry: Id,
+        choice: CliChoice,
+        help: String,
     },
     Module {
         name: String,
@@ -1344,6 +1358,8 @@ pub(crate) enum Node {
         update: Id,
         #[schemars(range(min = 1, max = BYTE_LIMIT))]
         max_buffer_bytes: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<Id>,
     },
     Binary {
         op: Operator,
@@ -1399,6 +1415,8 @@ pub(crate) enum Node {
         files: Option<Arc<FileCheck>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         streams: Option<Arc<StreamCheck>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        argv: Option<Arc<[String]>>,
     },
 }
 
@@ -1444,6 +1462,7 @@ pub enum Role {
     CImport,
     CExport,
     Module,
+    CommandLine,
     RecordType,
     RecordField,
     Function,
@@ -1512,6 +1531,14 @@ macro_rules! archive_reference {
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal_fields:ident, $borrow:ident) => {
         match $node {
+            Node::CommandLine {
+                entry,
+                choice: CliChoice { parameter, .. },
+                ..
+            } => {
+                $reference!(entry);
+                $reference!(parameter);
+            }
             Node::Module {
                 functions, exports, ..
             } => {
@@ -1643,8 +1670,12 @@ macro_rules! node_edges {
                 state,
                 byte,
                 update,
+                status,
                 ..
             } => {
+                if let Some(status) = status {
+                    $reference!(status, Binding);
+                }
                 $child!(path, Expression);
                 $child!(initial, Expression);
                 $child!(state, Parameter);
@@ -1988,6 +2019,7 @@ impl Node {
             inputs: _,
             files: _,
             streams: _,
+            argv: _,
         } = self
         else {
             return None;
@@ -2034,6 +2066,7 @@ impl Node {
             inputs,
             files: None,
             streams: None,
+            argv: None,
         }
     }
 
@@ -2084,6 +2117,7 @@ impl Node {
             Self::CImport { .. } => Role::CImport,
             Self::CExport { .. } => Role::CExport,
             Self::Module { .. } => Role::Module,
+            Self::CommandLine { .. } => Role::CommandLine,
             Self::RecordType { .. } => Role::RecordType,
             Self::RecordField { .. } => Role::RecordField,
             Self::Function { .. } => Role::Function,
@@ -2258,6 +2292,13 @@ struct StructuralInputs {
 }
 
 impl Graph {
+    pub(crate) fn command_line(&self) -> Option<(&CliChoice, &str)> {
+        self.nodes.values().find_map(|node| match node {
+            Node::CommandLine { choice, help, .. } => Some((choice, help.as_str())),
+            _ => None,
+        })
+    }
+
     pub(crate) fn incoming(&self) -> &incoming::Incoming {
         self.nodes.incoming()
     }

@@ -102,6 +102,24 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
     module
 }
 
+pub(crate) fn byte_constant(
+    module: &mut String,
+    symbol: impl std::fmt::Display,
+    text: &str,
+    terminated: bool,
+) {
+    let length = text.len() + usize::from(terminated);
+    write!(
+        module,
+        "@{symbol} = private unnamed_addr constant [{length} x i8] c\""
+    )
+    .unwrap();
+    for byte in text.bytes().chain(terminated.then_some(0)) {
+        write!(module, "\\{byte:02X}").unwrap();
+    }
+    module.push_str("\"\n");
+}
+
 pub(crate) fn functions<'a>(
     graph: &'a Graph,
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
@@ -119,16 +137,7 @@ pub(crate) fn functions<'a>(
     let mut uses_folds = false;
     for (id, node) in nodes {
         if let Node::AppendText { text, .. } = node {
-            write!(
-                module,
-                "@mizume.text.{id} = private unnamed_addr constant [{} x i8] c\"",
-                text.len(),
-            )
-            .unwrap();
-            for byte in text.bytes() {
-                write!(module, "\\{byte:02X}").unwrap();
-            }
-            module.push_str("\"\n");
+            byte_constant(module, format_args!("mizume.text.{id}"), text, false);
         }
         if matches!(node, Node::FoldFile { .. }) {
             emit_file_fold(graph, &fields, *id, node, lookups, module);
@@ -151,7 +160,7 @@ pub(crate) fn functions<'a>(
         compares_views |= function.compares_views;
     }
     if uses_folds {
-        module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32, ptr)\n");
+        module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32, ptr)\ndeclare i32 @mizume_file_fold_status(ptr, ptr, ptr, ptr, i32, ptr)\n");
     }
     if let Some(plan) = fold_code.parallel {
         emit_fold_schedules(&fields, lookups, plan, module);
@@ -1246,6 +1255,7 @@ c_done_{id}:
                 initial,
                 state,
                 max_buffer_bytes,
+                status,
                 ..
             } => {
                 let path = self.expression(*path);
@@ -1266,8 +1276,16 @@ c_done_{id}:
                 let state_ty = llvm_type(fold_state_type(self.graph, *state));
                 writeln!(self.allocas, "  %fold_state_{id} = alloca {state_ty}").unwrap();
                 writeln!(self.body,
-                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}\n  call void @mizume_file_fold(ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule})\n  %v_{id} = load {state_ty}, ptr %fold_state_{id}"
+                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}"
                 ).unwrap();
+                let args = format!(
+                    "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
+                );
+                if let Some(binding) = status {
+                    writeln!(self.body, "  %file_status_{id} = call i32 @mizume_file_fold_status({args})\n  store i32 %file_status_{id}, ptr %slot_{binding}\n  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {state_ty}, ptr %fold_state_{id}\n  %v_{id} = select i1 %file_ok_{id}, {state_ty} %fold_result_{id}, {state_ty} {initial}").unwrap();
+                } else {
+                    writeln!(self.body, "  call void @mizume_file_fold({args})\n  %v_{id} = load {state_ty}, ptr %fold_state_{id}").unwrap();
+                }
             }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left);

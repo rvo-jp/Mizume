@@ -303,6 +303,7 @@ mod tests {
             inputs,
             files: None,
             streams: None,
+            argv: None,
         }
     }
 

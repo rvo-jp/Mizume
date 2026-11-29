@@ -545,6 +545,7 @@ fn retain_result_contract(
             inputs: Vec::new(),
             files: None,
             streams: None,
+            argv: None,
         },
     )
 }

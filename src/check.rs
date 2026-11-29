@@ -1080,6 +1080,8 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
     let mut reference_policies = BTreeMap::new();
+    let mut command_line_seen = false;
+    let command_line = graph.command_line().is_some();
     for (&id, node) in &graph.nodes {
         if let Some(Type::Record(record)) = node.declared_type()
             && graph.record_fields(record).is_none()
@@ -1117,6 +1119,45 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "provide one sha256 or nonempty targets for a shared native archive",
                     ),
                 }
+            }
+            Node::CommandLine {
+                entry,
+                choice,
+                help,
+            } => {
+                seen.insert(id);
+                let valid_entry = graph.entry == Some(*entry)
+                    && matches!(graph.nodes.get(entry), Some(Node::Function { params, .. })
+                        if params.contains(&choice.parameter))
+                    && matches!(
+                        graph.nodes.get(&choice.parameter),
+                        Some(Node::Parameter { ty: Type::Bool, .. })
+                    );
+                let option = choice.option.strip_prefix("--");
+                let valid_label = |text: &str| {
+                    !text.is_empty()
+                        && text
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                };
+                if command_line_seen
+                    || !valid_entry
+                    || !option.is_some_and(valid_label)
+                    || matches!(choice.option.as_str(), "--help" | "--")
+                    || !valid_label(&choice.when_false)
+                    || !valid_label(&choice.when_true)
+                    || choice.when_false == choice.when_true
+                    || help.is_empty()
+                    || help.contains('\0')
+                    || help.len() > BYTE_LIMIT
+                {
+                    analysis.error(
+                        "invalid_command_line",
+                        id,
+                        "declare one command line for the entry with a Boolean selector, distinct labels and help text",
+                    );
+                }
+                command_line_seen = true;
             }
             Node::RecordType { name, fields } => {
                 pending.push((id, 1));
@@ -1377,6 +1418,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 inputs,
                 files,
                 streams,
+                argv,
                 ..
             } => {
                 seen.insert(id);
@@ -1650,7 +1692,26 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "requirement needs text and targets",
                     );
                 }
-                if exit_code.is_none() && expected_result.is_none() && !inputs.is_empty() {
+                if let Some(argv) = argv {
+                    if exit_code.is_none()
+                        || !inputs.is_empty()
+                        || argv.iter().any(|arg| {
+                            arg.contains(['/', '\\', '\0']) || matches!(arg.as_str(), "." | "..")
+                        })
+                    {
+                        analysis.error(
+                            "invalid_executable_argv",
+                            id,
+                            "use argv without typed inputs and keep fixture path arguments in the working directory",
+                        );
+                    }
+                } else if command_line && exit_code.is_some() {
+                    analysis.error(
+                        "executable_argv_required",
+                        id,
+                        "describe invocations of the declared command line with argv",
+                    );
+                } else if exit_code.is_none() && expected_result.is_none() && !inputs.is_empty() {
                     analysis.error(
                         "unused_requirement_inputs",
                         id,
@@ -2294,8 +2355,24 @@ impl Checker<'_> {
                 byte,
                 update,
                 max_buffer_bytes,
+                status,
             } => {
                 self.expect(*path, Type::Path, scope);
+                if let Some(binding) = status
+                    && !matches!(
+                        scope.bindings.get(binding),
+                        Some(Binding::Scalar {
+                            ty: Type::I32,
+                            mutable: true
+                        })
+                    )
+                {
+                    self.analysis.error(
+                        "invalid_fold_status",
+                        id,
+                        "a file fold status needs an in-scope mutable i32 binding",
+                    );
+                }
                 let Node::Parameter { ty: state_ty, .. } = self.graph.nodes[state] else {
                     unreachable!("fold bindings have a validated containment role");
                 };
