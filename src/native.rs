@@ -479,6 +479,7 @@ impl StagedBinary {
             "mizume_bytes_save",
             "mizume_output_begin",
             "mizume_output_finish",
+            "mizume_abort",
         ];
         if code.file_runtime != FileRuntime::None {
             reserved.extend([

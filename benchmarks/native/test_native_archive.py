@@ -21,6 +21,32 @@ from benchmarks.support import call, exchange
 class NativeArchiveTests(unittest.TestCase):
     binary = regression_binary()
 
+    def test_reserves_the_runtime_output_abort_symbol(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            archives = root / "archives"
+            archives.mkdir()
+            digest = self.make_archive(root, archives, "provider", """
+                int approved_value(void) { return 0; }
+                void mizume_abort(int status) { (void)status; }
+            """)
+            graph = root / "program.spg.json"
+            edits = GraphEdits()
+            pinned = edits.node("native_archive", name="provider", sha256=digest)
+            native = edits.node("c_import", symbol="approved_value", archive={"dependency": pinned},
+                                signature=dict(params=[], returns="i32"))
+            entered = edits.function("program", [], edits.node("unsafe_c_call", args=[], **{"import": native}))
+            edits.requests.append(dict(op="set_entry", entry=entered))
+            edits.commit(self.binary, graph)
+            before = graph.read_bytes()
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
+                reply, refusal = call(self.binary, graph, "build", dict(output="artifact"))
+            self.assertTrue(reply["isError"], refusal)
+            self.assertEqual(refusal["diagnostics"][0]["code"], "native_runtime_symbol_conflict")
+            self.assertIn("mizume_abort", refusal["diagnostics"][0]["message"])
+            self.assertEqual(graph.read_bytes(), before)
+            self.assertFalse((root / "artifact").exists())
+
     def test_retains_an_artifact_with_host_approved_static_archives(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
