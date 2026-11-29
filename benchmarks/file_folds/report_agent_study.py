@@ -76,7 +76,7 @@ tests your program. The fixture "A,B\n1,2\n" has one header and one data record.
 """
 
 
-def constructed(binary, root, arguments):
+def constructed(binary, root, arguments, *, receipt=None):
     publication = root / "published"
     if publication.exists():
         raise ValueError("the report has already been verified and published")
@@ -103,12 +103,23 @@ def constructed(binary, root, arguments):
             raise ValueError(str(content)[:1200])
         info = dict(artifact="published/report", function=result, fields=columns, expanded_edits=edits,
                     declared_bytes=wire_size(arguments), artifact_sha256=sha256((path / "report").read_bytes()).hexdigest())
+        response = dict(artifact=info["artifact"], verified_examples=1)
+        if receipt is not None:
+            with TemporaryDirectory(prefix="checked-file-", dir=root) as temporary:
+                observed = evaluate(path / "report", Path(temporary), 24)
+            if observed["status"] != "pass":
+                raise ValueError("the independent public file checks rejected the candidate")
+            info["public_verification"] = observed
+            if receipt == "evidence":
+                response["verified_file_cases"] = observed["passed"]
+                response["verified_conditions"] = ["input limit", "I/O failure", "invalid arguments"]
+                response["artifact_sha256"] = info["artifact_sha256"]
         (path / "submitted.json").write_text(json.dumps({"request": arguments, **info}) + "\n")
         path.rename(publication)
-    return dict(artifact=info["artifact"], verified_examples=1)
+    return response
 
 
-def serve(binary, root):
+def serve(binary, root, receipt):
     for line in sys.stdin:
         request = json.loads(line)
         if "id" not in request:
@@ -126,7 +137,7 @@ def serve(binary, root):
             response["result"] = {"tools": [TOOL]}
         elif method == "tools/call" and params["name"] == TOOL["name"]:
             try:
-                value, failed = constructed(binary, root, params["arguments"]), False
+                value, failed = constructed(binary, root, params["arguments"], receipt=receipt), False
             except (AssertionError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
                 value, failed = {"error": str(error)[:1440]}, True
             response["result"] = {"content": [{"type": "text", "text": json.dumps(value)}],
@@ -188,7 +199,7 @@ private:
             f"  static constexpr std::int16_t ENDINGS[8] = {{{finish}}};\n}};\n")
 
 
-def launch(args, arm, workspace):
+def launch(args, arm, workspace, receipt=None):
     command = [args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
                "--sandbox", "workspace-write", "--ephemeral", "-C", workspace, "--model", args.model]
     if arm == "mizume":
@@ -199,6 +210,8 @@ def launch(args, arm, workspace):
         )
         server_args = ["-I", "-c", bootstrap, str(ROOT), __spec__.name, "--serve",
                        str(args.mizume), str(workspace)]
+        if receipt:
+            server_args.extend(("--receipt", receipt))
         command += ["-c", f"{server}.command=" + json.dumps(sys.executable),
                     "-c", f"{server}.args=" + json.dumps(server_args),
                     "-c", f"{server}.required=true",
@@ -263,6 +276,10 @@ def grade(work, arm, count):
         if not submission.is_file() or json.loads(submission.read_text()).get("artifact_sha256") != sha256(
             executable.read_bytes()).hexdigest():
             return dict(status="artifact_changed_after_verification")
+    return evaluate(executable, work, count)
+
+
+def evaluate(executable, work, count):
     src, dst = work / "input", work / "output"
     fixtures = [b"", b"a\n1\n", b"a\r\n\r\n\n", b'a,"b\nc"\n1,"hello\r\nworld"\r\n2,x',
                 b'a\n"', b'a\n2\ra', b',"a"x\n', b'a,"\x00"\r\n1,\x00\r\n']
@@ -308,25 +325,29 @@ def main():
     parser.add_argument("--arm", action="append", choices=("mizume", "rust", "cpp"))
     parser.add_argument("--repetitions", default=1, type=int)
     parser.add_argument("--case-limit", type=int)
+    parser.add_argument("--receipt", choices=("basic", "evidence"))
+    parser.add_argument("--compare-receipts", action="store_true")
     args = parser.parse_args()
     args.mizume = args.mizume.resolve()
     if args.serve:
-        serve(args.mizume, args.work.resolve())
+        serve(args.mizume, args.work.resolve(), args.receipt)
         return
     order = Random(12419)
     for repetition in range(args.repetitions):
-        selected = args.arm or ["mizume", "rust", "cpp"]
+        selected = [("mizume", "basic"), ("mizume", "evidence")] if args.compare_receipts else [
+            (arm, args.receipt) for arm in (args.arm or ["mizume", "rust", "cpp"])]
         selected = list(selected)
         order.shuffle(selected)
-        for arm in selected:
+        for arm, receipt in selected:
             with TemporaryDirectory(prefix=f"mzu-csv-agent-{arm}-") as path:
                 work = Path(path).resolve()
-                measurements = launch(args, arm, work)
+                measurements = launch(args, arm, work, receipt)
                 grade_result = grade(work, arm, args.case_limit)
                 accepted = (grade_result["status"] == "pass" and not measurements["failure"]
                             and measurements["within_token_budget"])
                 print(json.dumps(dict(host=platform.platform(), model=args.model, arm=arm, repetition=repetition,
-                                      metrics=measurements, grade=grade_result, accepted=bool(accepted))), flush=True)
+                                      metrics=measurements, grade=grade_result, accepted=bool(accepted),
+                                      receipt=receipt)), flush=True)
 
 
 if __name__ == "__main__":
