@@ -33,16 +33,35 @@ static struct {
     int has_saved_bytes;
 } deferred_output;
 
-static void discard_deferred_file(void) {
-    if (deferred_output.staged_file != NULL) {
-        unlink(deferred_output.staged_file);
-        free(deferred_output.staged_file);
-        deferred_output.staged_file = NULL;
+/* A null destination discards a named temporary file. */
+static int finish_named_output(char *temporary, const char *destination) {
+    if (temporary == NULL) {
+        return 0;
     }
+    const int status = destination != NULL && rename(temporary, destination) != 0 ? io_error : 0;
+    if (destination == NULL || status != 0) {
+        unlink(temporary);
+    }
+    free(temporary);
+    return status;
+}
+
+static int finish_deferred_file(const char *destination) {
+    char *temporary = deferred_output.staged_file;
+    deferred_output.staged_file = NULL;
+    return finish_named_output(temporary, destination);
+}
+
+static void discard_saved_bytes(void) {
+    free(deferred_output.owned.data);
+    deferred_output.owned = (struct bytes){0};
+    deferred_output.held = NULL;
+    deferred_output.saved_length = 0;
+    deferred_output.has_saved_bytes = 0;
 }
 
 _Noreturn void mizume_abort(int32_t status) {
-    discard_deferred_file();
+    finish_deferred_file(NULL);
     _Exit(status);
 }
 
@@ -148,22 +167,13 @@ static int finish_output(struct output_transaction *output, int status) {
     }
     if (status == 0 && deferred_output.path != NULL) {
         /* Keep the latest successful write until the entry returns. */
-        discard_deferred_file();
-        deferred_output.held = NULL;
-        free(deferred_output.owned.data);
-        deferred_output.owned = (struct bytes){0};
-        deferred_output.has_saved_bytes = 0;
+        finish_deferred_file(NULL);
+        discard_saved_bytes();
         deferred_output.staged_file = output->temporary;
         return 0;
     }
-    if (status == 0 && rename(output->temporary, output->destination) != 0) {
-        status = io_error;
-    }
-    if (status != 0) {
-        unlink(output->temporary);
-    }
-    free(output->temporary);
-    return status;
+    const int published = finish_named_output(output->temporary, status == 0 ? output->destination : NULL);
+    return status == 0 ? published : status;
 }
 
 struct read_budget {
@@ -1519,26 +1529,22 @@ void mizume_output_begin(const char *path, int32_t can_hold) {
 }
 
 void mizume_output_finish(int32_t status) {
-    if ((uint8_t)status == 0) {
-        const char *path = deferred_output.path;
-        deferred_output.path = NULL;
-        if (deferred_output.staged_file != NULL) {
-            if (rename(deferred_output.staged_file, path) != 0) {
-                mizume_abort(io_error);
-            }
-            free(deferred_output.staged_file);
-            deferred_output.staged_file = NULL;
-        } else if (deferred_output.has_saved_bytes) {
-            struct bytes result = deferred_output.owned;
-            if (deferred_output.held != NULL) {
-                result = *deferred_output.held;
-                result.len = deferred_output.saved_length;
-            }
-            replace_file(&result, path);
+    const char *destination = (uint8_t)status == 0 ? deferred_output.path : NULL;
+    deferred_output.path = NULL;
+    if (deferred_output.staged_file != NULL) {
+        const int published = finish_deferred_file(destination);
+        if (published != 0) {
+            mizume_abort(published);
         }
+    } else if (destination != NULL && deferred_output.has_saved_bytes) {
+        struct bytes result = deferred_output.owned;
+        if (deferred_output.held != NULL) {
+            result = *deferred_output.held;
+            result.len = deferred_output.saved_length;
+        }
+        replace_file(&result, destination);
     }
-    discard_deferred_file();
-    free(deferred_output.owned.data);
+    discard_saved_bytes();
 }
 
 void mizume_bytes_save(const struct bytes *buffer, const char *path) {
@@ -1549,10 +1555,9 @@ void mizume_bytes_save(const struct bytes *buffer, const char *path) {
     if (deferred_output.path != path) {
         mizume_abort(bad_data);
     }
-    discard_deferred_file();
+    finish_deferred_file(NULL);
     if (deferred_output.can_hold) {
-        free(deferred_output.owned.data);
-        deferred_output.owned = (struct bytes){0};
+        discard_saved_bytes();
         deferred_output.held = buffer;
         deferred_output.saved_length = buffer->len;
     } else {
