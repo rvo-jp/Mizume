@@ -1754,6 +1754,11 @@ pub(crate) enum Node {
         #[schemars(length(min = 1, max = MAX_BYTE_RANGES))]
         ranges: Vec<[u8; 2]>,
     },
+    ViewTrimWhere {
+        view: Id,
+        byte: Id,
+        predicate: Id,
+    },
     ViewFindWhere {
         view: Id,
         start: Id,
@@ -2673,6 +2678,15 @@ macro_rules! node_edges {
                 $child!(view, Expression);
                 $child!(start, Expression);
             }
+            Node::ViewTrimWhere {
+                view,
+                byte,
+                predicate,
+            } => {
+                $child!(view, Expression);
+                $child!(byte, Parameter);
+                $child!(predicate, Expression);
+            }
             Node::ViewFindWhere {
                 view,
                 start,
@@ -3149,6 +3163,7 @@ impl Node {
             | Self::ViewU32Le { .. }
             | Self::ViewFind { .. }
             | Self::ViewFindWhere { .. }
+            | Self::ViewTrimWhere { .. }
             | Self::ViewEqual { .. }
             | Self::ViewCompare { .. }
             | Self::ViewWriteByte { .. }

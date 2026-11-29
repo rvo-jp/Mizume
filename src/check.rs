@@ -1982,6 +1982,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         | Node::ViewU32Le { view, .. }
         | Node::ViewFind { view, .. }
         | Node::ViewFindWhere { view, .. }
+        | Node::ViewTrimWhere { view, .. }
         | Node::FoldView { view, .. }
         | Node::ViewWriteByte { view, .. } => view == child,
         Node::ViewEqual { left, right, .. } | Node::ViewCompare { left, right } => {
@@ -2158,7 +2159,9 @@ impl Checker<'_> {
     fn view_origin(&self, mut view: Id) -> Option<Id> {
         loop {
             match self.graph.nodes.get(&view)? {
-                Node::ViewSlice { view: source, .. } => view = *source,
+                Node::ViewSlice { view: source, .. } | Node::ViewTrimWhere { view: source, .. } => {
+                    view = *source;
+                }
                 Node::Call { function, args } => {
                     view = *args.get(self.graph.result_borrow_parameter(*function)?)?;
                 }
@@ -2821,6 +2824,19 @@ impl Checker<'_> {
         }
     }
 
+    fn check_byte_predicate(&mut self, byte: Id, predicate: Id, module: Option<Id>) {
+        let mut local = Scope::new(module);
+        self.check_read_parameter(byte, Type::I32, "invalid_byte_binding", &mut local);
+        self.expect(predicate, Type::Bool, &local);
+        if let Some(witness) = fold::unsupported(self.graph, predicate) {
+            self.analysis.error(
+                "invalid_byte_predicate",
+                witness,
+                "a byte predicate must be total and without external effects",
+            );
+        }
+    }
+
     fn check_line_captures(
         &mut self,
         captures: &[crate::model::LineCapture],
@@ -3109,6 +3125,15 @@ impl Checker<'_> {
                 }
                 Some(Type::Size)
             }
+            Node::ViewTrimWhere {
+                view,
+                byte,
+                predicate,
+            } => {
+                self.expect(*view, Type::ByteView, scope);
+                self.check_byte_predicate(*byte, *predicate, scope.module);
+                Some(Type::ByteView)
+            }
             Node::ViewFindWhere {
                 view,
                 start,
@@ -3117,16 +3142,7 @@ impl Checker<'_> {
             } => {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*start, Type::Size, scope);
-                let mut local = Scope::new(scope.module);
-                self.check_read_parameter(*byte, Type::I32, "invalid_byte_binding", &mut local);
-                self.expect(*predicate, Type::Bool, &local);
-                if let Some(witness) = fold::unsupported(self.graph, *predicate) {
-                    self.analysis.error(
-                        "invalid_byte_predicate",
-                        witness,
-                        "a byte predicate must be total and without external effects",
-                    );
-                }
+                self.check_byte_predicate(*byte, *predicate, scope.module);
                 Some(Type::Size)
             }
             Node::ViewCompare { left, right } => {

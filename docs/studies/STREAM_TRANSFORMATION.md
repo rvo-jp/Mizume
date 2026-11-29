@@ -130,3 +130,29 @@ python3 -m benchmarks.files.line_pair_runtime mask "$work/mask.json" \
 Mac arm64で順序を入れ替えた7回の中央値。三方式の出力SHA-256と、Mizume二方式の9件の発行条件を照合した。短い行で約30%、空行で約46%短縮した。どちらも同時測定のRustより約19%多くCPU時間を使った。 [入力と各試行](../measurements/file-transform/ordinal-output/results.json)
 
 再現用の短い行は `alpha 12345 omega\n`、長い行は `ab01` を15,000回とLF、空行はLFのみ。指定の入力容量を超えない最大の繰り返し回数を使う。一般経路は同じ番号の束縛と出力片を保ち、行選択を真の定数に限る最適化の判定を外して発行できる。例えば [両経路の照合試験](../../benchmarks/files/test_line_number.py) と同じ方法で、実行時に真となる論理和に置き換える。
+
+
+## 同じ規則で両端を比較する
+
+`line-uniq --key trimmed` は現在行と直前の行を同時に借り、前後の空白とタブを除いたキーで比較する。出力には区間の最初の行をそのまま使う。Rustの対照も読み取り窓と出力上限をそろえた。対照は同じ行が続く間は既存バッファを使い、キーが変わるたびに次の比較用にキーをコピーする。Mizumeは行の借用期間をランタイムで管理する。両方式で14件の保存条件と、各試行の出力SHA-256を照合した。 [アプリと発行](../../apps/line-uniq/README.md)・[Rust対照](../../benchmarks/files/projection_rust/src/bin/line-uniq-rust.rs)
+
+標準の空白除去を `view_trim_where` へ変え、判定を一つの述語に保ったまま前後の探索を生成した。公開関数の署名・ID・借用元を保ち、標準ライブラリから36ノードを削除した。両端を一バイトずつ調べる試作は、長い前置空白のある行の処理で旧版の31.23 msに対し98.38 msかかった。先頭の長い区間に既存のベクトル探索を再利用する版を採用した。
+
+| 約64 MiBの入力 | Mizume前版 CPU ms | Mizume改訂 CPU ms | Rust CPU ms |
+| --- | ---: | ---: | ---: |
+| 短い行、完全一致 | 172.41 | 168.78 | 93.96 |
+| 短い行、前後の空白を除いて比較 | 452.77 | 372.38 | 161.64 |
+| 約60 KiBの長い行、前後の空白を除いて比較 | 36.69 | 37.89 | 34.43 |
+| 約36 KiBの前置空白を持つ行 | 45.81 | 43.59 | 82.96 |
+
+Mac arm64で、同じ三つの実行ファイルの順番を入れ替えた7回の中央値。短い行の空白除去は前版より約18%短くなり、Rustの約2.3倍。入力の長さと空白分布で結果は変わる。 [入力と試行](../measurements/file-transform/trimmed-keys/results.json)
+
+```sh
+work="$(mktemp -d)"
+cargo build --release --locked --manifest-path benchmarks/files/projection_rust/Cargo.toml \
+  --target-dir "$work"
+python3 -m benchmarks.files.line_uniq_runtime "$work/trimmed-keys.json" \
+  "$MIZUME_LINE_UNIQ" "$work/release/line-uniq-rust" --variant previous "$PREVIOUS_LINE_UNIQ"
+```
+
+`MIZUME_LINE_UNIQ` は [アプリの発行手順](../../apps/line-uniq/README.md#ビルド)で得た実行ファイル。比較前版はコミット `eee9bbe1` で同じ手順を使う。

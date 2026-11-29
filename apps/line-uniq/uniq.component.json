@@ -20,7 +20,7 @@
       "source": {
         "snapshot": "text.spg.json",
         "scope": "module",
-        "sha256": "d5ff7f61f2628a7667b7df79521a57e73ba99c5dc0bac50cf6461663534a01f1"
+        "sha256": "ba958c4fd03896b7d475134eb1899acfcc97bfa24a38d2f625060859eed9ef69"
       },
       "bindings": {
         "1001": {

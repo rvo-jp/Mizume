@@ -466,7 +466,10 @@ class ByteViewTests(unittest.TestCase):
                 return e.node("view_slice", view=value, start=e.node("size", value=0),
                               end=e.node("size", value=0))
 
-            derived = e.node("call", function=helper, args=[slice_of(slice_of(view))])
+            trim_byte = e.node("parameter", name="byte", ty="i32")
+            trimmed = e.node("view_trim_where", view=slice_of(slice_of(view)), byte=trim_byte,
+                             predicate=e.node("bool", value=True))
+            derived = e.node("call", function=helper, args=[trimmed])
             length = e.node("view_len", view=derived)
             saved = e.node("let", name="external", ty="byte_view", value=e.read(borrowed))
             result = e.node("let", name="length", ty="size", value=length)

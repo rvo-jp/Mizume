@@ -48,6 +48,28 @@ class LineTrimTests(unittest.TestCase):
         self.assertEqual((received.returncode, received.stdout, received.stderr),
                          (0, expected, b""))
 
+    def test_predicate_with_many_disjoint_ranges_preserves_internal_bytes(self):
+        graph = self.root / "odd-boundaries.spg.json"
+        copyfile(self.graph, graph)
+        snapshot = json.loads(graph.read_bytes())
+        model, = [node for node in snapshot["nodes"].values() if node["kind"] == "view_trim_where"]
+        e = GraphEdits(snapshot["revision"],snapshot["next_id"])
+        byte = model["byte"]
+        toggled = e.binary("bit_xor",e.read(byte),e.integer(1))
+        old = model["predicate"]
+        argument, = snapshot["nodes"][str(old)]["args"]
+        # Every odd byte forms a separate range, so the runtime evaluates this predicate.
+        edits = [*e.requests[1:],dict(op="remove",id=argument),
+                 dict(op="replace",id=old,node=dict(kind="binary",op="less_than",left=toggled,right=e.next_id)),
+                 dict(op="insert",node=dict(kind="read",binding=byte))]
+        reply, staged = call(self.compiler,graph,"apply",dict(revision=snapshot["revision"],edits=edits))
+        self.assertFalse(reply["isError"],staged)
+        reply, built = call(self.compiler,graph,"build",dict(output="odd-boundaries"))
+        self.assertFalse(reply["isError"],built)
+        data = b"\x02A\x00C\x02\nBB\n\x00A\x02"
+        result = run([self.root / "odd-boundaries","-","-"],input=data,capture_output=True,timeout=12)
+        self.assertEqual((result.returncode,result.stdout,result.stderr),(0,b"A\x00C\n\nA",b""))
+
     def test_pipe_with_late_oversize_row_publishes_nothing(self):
         data = b"x\n" * 180_000 + b"\t" * ((1 << 20) + 1)
         received = run([self.executable, "-", "-"], cwd=self.root, input=data,

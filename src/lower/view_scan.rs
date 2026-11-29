@@ -175,3 +175,107 @@ fn match_bytes(ir: &mut String, value: &str, ranges: &[[u8; 2]], vector: bool) -
     }
     predicate
 }
+
+pub(super) fn emit_trim(
+    graph: &Graph,
+    fields: &BTreeMap<Id, FieldLayout>,
+    id: Id,
+    byte: Id,
+    predicate: Id,
+    module: &mut String,
+) -> bool {
+    let ranges =
+        predicate_ranges(graph, byte, predicate).filter(|ranges| ranges.len() <= MAX_BYTE_RANGES);
+    let vector = ranges
+        .as_deref()
+        .is_some_and(|ranges| !matches!(ranges, [] | [[0, 255]]));
+    if let Some(ranges) = &ranges {
+        if vector {
+            emit(id, ranges, module);
+        }
+        writeln!(
+            module,
+            "define internal i1 @mizume.trim.keep.{id}(i8 %byte) {{\nentry:"
+        )
+        .unwrap();
+        let keep = match ranges.as_slice() {
+            [] => "false".to_owned(),
+            [[0, 255]] => "true".to_owned(),
+            _ => match_bytes(module, "byte", ranges, false),
+        };
+        writeln!(module, "  ret i1 {keep}\n}}").unwrap();
+    } else {
+        let mut code = Function::new(graph, fields, None, FileFoldCode::default());
+        let keep = code.expression(predicate);
+        module.push_str(&code.constants);
+        writeln!(
+            module,
+            "define internal i1 @mizume.trim.keep.{id}(i8 %byte) {{\nentry:\n  %param_{byte} = zext i8 %byte to i32\n{}  ret i1 {keep}\n}}",
+            code.body,
+        )
+        .unwrap();
+    }
+
+    let (dispatch, wide_start) = if vector {
+        (
+            format!(
+                r#"  %wide_view = icmp uge i64 %length, 16
+  br i1 %wide_view, label %large, label %head
+large:
+  %leading = call i64 @mizume.view_find.{id}({{ ptr, i64 }} %view, i64 0)
+  %present = icmp ult i64 %leading, %length
+  br i1 %present, label %found_head, label %empty
+"#
+            ),
+            ", [ %leading, %large ]",
+        )
+    } else {
+        ("  br label %head\n".to_owned(), "")
+    };
+
+    writeln!(
+        module,
+        r#"define internal {{ ptr, i64 }} @mizume.view_trim.{id}({{ ptr, i64 }} %view) {{
+entry:
+  %data = extractvalue {{ ptr, i64 }} %view, 0
+  %length = extractvalue {{ ptr, i64 }} %view, 1
+{dispatch}head:
+  %probe = phi i64 [ 0, %entry ], [ %next, %drop_head ]
+  %inside = icmp ult i64 %probe, %length
+  br i1 %inside, label %test_head, label %empty
+test_head:
+  %head_address = getelementptr inbounds i8, ptr %data, i64 %probe
+  %head_byte = load i8, ptr %head_address, align 1
+  %head_kept = call i1 @mizume.trim.keep.{id}(i8 %head_byte)
+  br i1 %head_kept, label %found_head, label %drop_head
+drop_head:
+  %next = add nuw i64 %probe, 1
+  br label %head
+found_head:
+  %start = phi i64 [ %probe, %test_head ]{wide_start}
+  %first = getelementptr inbounds i8, ptr %data, i64 %start
+  br label %tail
+tail:
+  %end = phi i64 [ %length, %found_head ], [ %last, %test_tail ]
+  %count = sub nuw i64 %end, %start
+  %multiple = icmp ugt i64 %count, 1
+  br i1 %multiple, label %test_tail, label %done
+test_tail:
+  %last = sub nuw i64 %end, 1
+  %last_address = getelementptr inbounds i8, ptr %data, i64 %last
+  %tail_byte = load i8, ptr %last_address, align 1
+  %tail_kept = call i1 @mizume.trim.keep.{id}(i8 %tail_byte)
+  br i1 %tail_kept, label %done, label %tail
+done:
+  %first_part = insertvalue {{ ptr, i64 }} poison, ptr %first, 0
+  %result = insertvalue {{ ptr, i64 }} %first_part, i64 %count, 1
+  ret {{ ptr, i64 }} %result
+empty:
+  %empty_address = getelementptr i8, ptr %data, i64 %length
+  %empty_view = insertvalue {{ ptr, i64 }} zeroinitializer, ptr %empty_address, 0
+  ret {{ ptr, i64 }} %empty_view
+}}"#
+    )
+    .unwrap();
+    vector
+}
