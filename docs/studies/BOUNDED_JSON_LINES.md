@@ -117,3 +117,9 @@ cargo build --release --locked --manifest-path benchmarks/files/projection_rust/
 python3 -m benchmarks.files.projection_runtime "$work/results.json" \
   "$MIZUME_JSONL_REDACT" "$work/release/jsonl-redact-rust" --operation redact
 ```
+
+## 数値を持つ成功と診断を分ける
+
+[標準モジュール](../../stdlib/README.md#decimal) の数値変換は、成功時だけ値を持つ直和型を返す。`jsonl-sum` は網羅分岐で数値を加えるか、数字の誤りと範囲超過を報告するかを決める。旧APIは同じ変換から以前のレコードを組み立てる。旧・新APIで各16件、アプリでは引き継いだ17件を照合した。アプリの構造は214から218ノードになった。
+
+同じMizumeコンパイラで変更前後をビルドし、ファイル約64 MiBを各7回処理した。実行順は入力ごとに入れ替え、すべての出力を事前に計算した期待値と照合した。CPU時間の中央値は短い数値行で446.16→445.12 ms、キー欠落とエスケープを混ぜた入力で533.44→530.01 ms、長い非対象値を含む入力で18.71→18.83 msだった。 [試行ごとの値](../measurements/json-lines/decimal-outcomes.json)
