@@ -6,6 +6,7 @@ from pathlib import Path
 from shutil import which
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from benchmarks.file_folds.derive_coupled_join import function, get, record_value
 from benchmarks.file_folds.derive_finite_join import condition
@@ -14,7 +15,7 @@ from benchmarks.support import GraphEdits, call, commit, git, regression_binary
 
 
 def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=0, shared=False,
-         deferred=False):
+         deferred=False, solver_case=False):
     edit = GraphEdits()
     view = edit.node("parameter", name="data", ty="byte_view")
     root = edit.node("function", name="count", params=[view], returns="i32", body=1, result=1)
@@ -49,6 +50,13 @@ def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=
             ])))
             is_cr = edit.read(present)
         count_this_byte = edit.binary("and", is_cr, is_byte(10))
+    if solver_case:
+        # This guard is true for all values but its nonlinear intermediate
+        # is outside the exact affine interpreter's supported equations.
+        same = edit.binary("bit_xor", get(edit, state, fields["other"]),
+                           get(edit, state, fields["other"]))
+        known = edit.binary("equal", same, edit.integer(0))
+        count_this_byte = edit.binary("and", count_this_byte, known)
     if dependent:
         can_count = edit.binary("equal", get(edit, state, fields["other"]), edit.integer(0))
         count_this_byte = edit.binary("and", count_this_byte, can_count)
@@ -168,16 +176,66 @@ def flag_program(binary, file, renamed=False):
     edit.commit(binary, file)
     return root, marker
 
-@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+
+def position_program(binary, source, relative=False):
+    edit = GraphEdits()
+    payload = edit.node("parameter", name="data", ty="byte_view")
+    length_field = edit.node("record_field", name="length", ty="i32")
+    end_field = edit.node("record_field", name="last_lf", ty="i32")
+    fields_out = [length_field, end_field]
+    record_out = edit.node("record_type", name="Report", fields=fields_out)
+    public_ty = {"record": record_out}
+    root = function(edit, "position", [payload], edit.node("hole", ty=public_ty), public_ty)
+    cursor = edit.node("record_field", name="cursor", ty="i32")
+    stored = edit.node("record_field", name="distance" if relative else "position", ty="i32")
+    fields = [cursor, stored] if relative else [stored, cursor]
+    record = edit.node("record_type", name="Progress", fields=fields)
+    ty = {"record": record}
+    prior = edit.node("parameter", name="prior", ty=ty)
+    byte, = edit.parameters(("byte",))
+    marker = edit.integer(10)
+    match_lf = edit.binary("equal", edit.read(byte), marker)
+
+    def increment(field):
+        return edit.binary("add", get(edit, prior, field), edit.integer(1))
+
+    retained = increment(stored) if relative else get(edit, prior, stored)
+    position = edit.node("let", name="position", ty="i32", value=retained)
+    captured = edit.integer(0) if relative else increment(cursor)
+    update_value = edit.node("set", binding=position, value=captured)
+    updated = {cursor: increment(cursor), stored: edit.read(position)}
+    step = function(edit, "step", [prior, byte],
+                    record_value(edit, record, fields, [updated[id] for id in fields]), ty,
+                    statements=[position, condition(edit, match_lf, [update_value])])
+    fold, *_ = edit.byte_fold("fold", step, ty)
+    seed = record_value(edit, record, fields, [edit.integer(0), edit.integer(0)])
+    data = edit.node("parameter", name="data", ty="byte_view")
+    walked = edit.node("call", function=fold, args=[seed, edit.read(data)])
+    summary = function(edit, "summary", [data], walked, ty)
+    report = edit.node("parameter", name="report", ty=ty)
+    stored_result = get(edit, report, stored)
+    if relative:
+        end = edit.binary("subtract", get(edit, report, cursor), stored_result)
+    else:
+        end = stored_result
+    viewed = record_value(edit, record_out, fields_out, [get(edit, report, cursor), end])
+    finish = function(edit, "report", [report], viewed, public_ty)
+    edit.node("module", name="positions", functions=[root, step, fold, summary, finish], exports=[root, summary])
+    rule = edit.node("requirement", statement="Return length and last recorded position", targets=[root],
+                     retained=True, delegation=dict(function=summary, project=finish))
+    edit.requests.append(dict(op="implement_delegation", requirement=rule))
+    edit.commit(binary, source)
+    return root, marker, record_out, fields_out
+
 class ProjectedEquivalenceTests(unittest.TestCase):
     binary = regression_binary()
 
-    def setup_branch(self, offset=0):
+    def setup_branch(self, offset=0, solver_case=False):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name).resolve()
         self.graph = self.directory / "program.spg.json"
-        self.root, _, _ = seed(self.binary, self.graph, offset=offset)
+        self.root, _, _ = seed(self.binary, self.graph, offset=offset, solver_case=solver_case)
         git(self.directory, "init", "--quiet")
         self.base = commit(self.directory, "Approve the initial CRLF counter")
         self.approval = dict(op="insert", node=dict(kind="requirement", statement="Keep the public count",
@@ -202,9 +260,10 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         return call(self.binary, self.graph, "deliver", dict(revision=revision, artifact="dylib",
                                                             output=library_name(output), edits=edits))
 
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "checks a mixed proof")
     def test_restructured_private_state_keeps_the_proof_on_a_later_release(self):
         maximum = 2**31 - 1
-        self.setup_branch(offset=maximum)
+        self.setup_branch(offset=maximum, solver_case=True)
         increment, tail = self.variant(renamed=True, offset=maximum, shared=True)
         self.assertEqual(self.review(), {"status": "equivalent"})
         result, first = self.deliver(1, "first", [self.approval])
@@ -233,6 +292,7 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         self.assertEqual(self.graph.read_bytes(), before)
         self.assertFalse((self.directory / library_name("regressed")).exists())
 
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "checks the solver fallback")
     def test_detects_changes_and_refuses_an_unproved_projection(self):
         self.setup_branch()
         cases = (
@@ -304,3 +364,36 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         self.assertEqual(issue["result_equivalence"]["baseline_result"], -(2**31))
         self.assertEqual(issue["result_equivalence"]["candidate_result"], 2**31 - 1)
         self.assertEqual(self.graph.read_bytes(), baseline)
+
+
+    def test_absolute_position_survives_a_switch_to_distance_without_z3(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name).resolve()
+        self.graph = self.directory / "program.spg.json"
+        self.root, _, record, fields = position_program(self.binary, self.graph)
+        git(self.directory, "init", "--quiet")
+        self.base = commit(self.directory, "Approve the absolute position")
+        candidate = self.directory / "relative.spg.json"
+        target, marker, rec, exposed = position_program(self.binary, candidate, relative=True)
+        self.assertEqual((target, rec, exposed), (self.root, record, fields))
+        self.graph.write_bytes(candidate.read_bytes())
+        approval = dict(op="insert", node=dict(kind="requirement", statement="Keep reporting the position",
+                                               retained=True, targets=[self.root],
+                                               preserve_result_from=self.base))
+        with patch.dict(os.environ, {"MIZUME_Z3": str(self.directory / "unavailable-z3")}):
+            self.assertEqual(self.review(), {"status": "equivalent"})
+            reply, receipt = call(self.binary, self.graph, "apply", dict(revision=1, verify=True, edits=[approval]))
+            self.assertFalse(reply["isError"], receipt)
+            self.assertEqual(len(receipt["verified_result_equivalence"]), 1)
+            before = self.graph.read_bytes()
+            fault = dict(op="replace", id=marker, node=dict(kind="i32", value=90))
+            reply, failure = call(self.binary, self.graph, "apply", dict(revision=2, verify=True, edits=[fault]))
+        self.assertTrue(reply["isError"], failure)
+        issue, = failure["diagnostics"]
+        self.assertEqual(issue["code"], "result_equivalence_failed")
+        mismatch = issue["result_equivalence"]
+        self.assertEqual(mismatch["inputs"], [[10]])
+        for key, end in (("baseline_result", 1), ("candidate_result", 0)):
+            self.assertEqual(mismatch[key], {"record": record, "fields": {str(fields[0]): 1, str(fields[1]): end}})
+        self.assertEqual(self.graph.read_bytes(), before)

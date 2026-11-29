@@ -1287,14 +1287,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         let public_byte_function = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
                             && (byte_walk_state(graph, *target).is_some()
-                                || [Type::I32, Type::Bool].into_iter().any(|ty|
-                                    signature_matches(graph, *target, ty, [Type::ByteView].into_iter()))));
+                                || matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
+                                    if matches!(returns, Type::I32 | Type::Bool | Type::Record(_))
+                                        && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter()))));
                         if !*retained
                             || !crate::history::valid_oid(commit)
                             || !(module || public_function || public_byte_function)
                         {
                             analysis.error("invalid_result_equivalence", id,
-                                "retain an exact approved Git commit and one module or supported public function: scalar or record values, an ordered byte walk, or an i32 or bool result from one read-only byte view");
+                                "retain an exact approved Git commit and one module or supported public function: scalar or record values, an ordered byte walk, or a scalar or record projection from one read-only byte view");
                         }
                     }
                     if let Some(condition) = postcondition

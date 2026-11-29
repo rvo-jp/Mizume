@@ -1,4 +1,6 @@
-//! Compare one public scalar across changes to the private fold state.
+//! Compare public results across changes to the private fold state.
+mod affine_model;
+mod interpret;
 use super::{
     Equivalence, byte_fold, prove_condition, smt,
     solver::{Counterexample, Purpose},
@@ -8,7 +10,7 @@ use crate::{
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
     native::returns,
 };
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeMap;
 
 const OCTETS: usize = 256;
 // Bound each compiled observation batch to 2,048 calls.
@@ -44,7 +46,7 @@ pub(super) struct Transition {
 impl Projection {
     pub(super) fn recognize(graph: &Graph, target: Id) -> Option<Self> {
         let (input, result, returns) = forwarding_result(graph, target)?;
-        if !matches!(returns, Type::I32 | Type::Bool) {
+        if !matches!(returns, Type::I32 | Type::Bool | Type::Record(_)) {
             return None;
         }
         let (value, readout) = match graph.nodes.get(&result)? {
@@ -193,24 +195,35 @@ impl Projection {
         })
     }
 
-    fn derive(&self, graph: &Graph) -> Result<Machine, &'static str> {
+    fn model(&self, graph: &Graph) -> Result<affine_model::Machine, &'static str> {
+        if let Some(derived) = affine_model::Machine::derive(graph, self) {
+            return Ok(derived);
+        }
+        if matches!(self.returns, Type::Record(_)) {
+            return Err("unproved_fold_report");
+        }
+        self.derive_with_solver(graph)
+    }
+
+    fn derive_with_solver(&self, graph: &Graph) -> Result<affine_model::Machine, &'static str> {
         if !smt::can_lower_function(graph, self.step) {
             return Err("unsupported_fold_step");
         }
         let observed = self.observe(graph)?;
         if self.mode.is_empty() && observed.count.is_none() {
-            return Ok(Machine {
-                table: vec![
-                    Transition {
-                        mode: 0,
-                        increment: 0
-                    };
-                    OCTETS
-                ],
-                mode: 0,
-                count: 0,
-                finish: observed.finish,
-            });
+            let table = vec![
+                Transition {
+                    mode: 0,
+                    increment: 0
+                };
+                OCTETS
+            ];
+            return Ok(affine_model::Machine::from_scalar_table(
+                table,
+                0,
+                None,
+                observed.finish,
+            ));
         }
         let mut inputs = Vec::new();
         for index in 0..1 << self.mode.len() {
@@ -279,12 +292,12 @@ impl Projection {
         if !valid {
             return Err("unproved_fold_projection");
         }
-        Ok(Machine {
+        Ok(affine_model::Machine::from_scalar_table(
             table,
-            mode: self.initial_mode,
-            count: observed.count.map_or(0, |field| self.numbers[&field]),
-            finish: observed.finish,
-        })
+            self.initial_mode,
+            observed.count.map(|field| self.numbers[&field]),
+            observed.finish,
+        ))
     }
 }
 
@@ -338,85 +351,17 @@ fn seeded_walk(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id)> {
     Some((byte_fold::byte_update(graph, fold)?.step, seed))
 }
 
-struct Machine {
-    table: Vec<Transition>,
-    mode: usize,
-    count: i32,
-    finish: Vec<Literal>,
-}
-
-impl Machine {
-    fn transition(&self, mode: usize, byte: u8) -> Transition {
-        self.table[mode * OCTETS + usize::from(byte)]
-    }
-
-    fn result(&self, data: &[u8]) -> Literal {
-        let (mut mode, mut count) = (self.mode, self.count);
-        for &byte in data {
-            let next = self.transition(mode, byte);
-            mode = next.mode;
-            count = count.wrapping_add(next.increment);
-        }
-        match self.finish[mode] {
-            Literal::Integer(delta) => Literal::Integer(count.wrapping_add(delta)),
-            flag => flag,
-        }
-    }
-
-    fn observed_step(&self, from: usize, step: Transition) -> Literal {
-        match (self.finish[from], self.finish[step.mode]) {
-            (Literal::Integer(before), Literal::Integer(after)) => {
-                Literal::Integer(step.increment.wrapping_add(after).wrapping_sub(before))
-            }
-            (_, flag) => flag,
-        }
-    }
-
-    /// Every prefix returns a value. From equal outputs, the next byte must
-    /// either preserve equal flag results or change both integer outputs by
-    /// the same amount, including the change in their final adjustments.
-    fn distinguish(&self, other: &Self) -> Option<Vec<u8>> {
-        if self.result(&[]) != other.result(&[]) {
-            return Some(vec![]);
-        }
-        let initial = (self.mode, other.mode);
-        let mut seen = BTreeSet::from([initial]);
-        let mut queue = VecDeque::from([(initial, Vec::new())]);
-        while let Some(((left, right), prefix)) = queue.pop_front() {
-            for byte in 0..=u8::MAX {
-                let a = self.transition(left, byte);
-                let b = other.transition(right, byte);
-                if self.observed_step(left, a) != other.observed_step(right, b) {
-                    let mut witness = prefix;
-                    witness.push(byte);
-                    return Some(witness);
-                }
-                let pair = (a.mode, b.mode);
-                if seen.insert(pair) {
-                    let mut path = prefix.clone();
-                    path.push(byte);
-                    queue.push_back((pair, path));
-                }
-            }
-        }
-        None
-    }
-}
-
 pub(super) fn compare(
     (prior, before): (&Graph, Projection),
     (candidate, after): (&Graph, Projection),
 ) -> Result<Option<Counterexample>, Equivalence> {
     let unproved = |reason| Equivalence::Inconclusive { reason };
-    if before.returns != after.returns {
+    use super::shape::ValueShape;
+    if ValueShape::for_type(prior, before.returns) != ValueShape::for_type(candidate, after.returns)
+    {
         return Err(unproved("public_result_type_changed"));
     }
-    let before = before.derive(prior).map_err(unproved)?;
-    let after = after.derive(candidate).map_err(unproved)?;
-    Ok(before.distinguish(&after).map(|input| Counterexample {
-        outputs: [&before, &after]
-            .map(|machine| machine.result(&input).into())
-            .into(),
-        inputs: vec![Input::Bytes(input.into())],
-    }))
+    let before = before.model(prior).map_err(unproved)?;
+    let after = after.model(candidate).map_err(unproved)?;
+    affine_model::compare(before, after).ok_or(unproved("fold_comparison_limit"))
 }
