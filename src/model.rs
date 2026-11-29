@@ -968,19 +968,53 @@ pub(crate) enum ApprovedResult {
         commit: String,
         field: Id,
     },
+    Domain {
+        #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
+        commit: String,
+        domain: DomainCompatibility,
+    },
+}
+
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DomainDirection {
+    Extend,
+    Restrict,
+}
+
+#[derive(
+    Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DomainCompatibility {
+    pub(crate) accept: Id,
+    pub(crate) direction: DomainDirection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) fields: Option<Vec<Id>>,
 }
 
 impl ApprovedResult {
     pub(crate) fn commit(&self) -> &str {
         match self {
-            Self::Whole(commit) | Self::Field { commit, .. } => commit,
+            Self::Whole(commit) | Self::Field { commit, .. } | Self::Domain { commit, .. } => {
+                commit
+            }
         }
     }
 
     pub(crate) fn field(&self) -> Option<Id> {
         match *self {
-            Self::Whole(_) => None,
+            Self::Whole(_) | Self::Domain { .. } => None,
             Self::Field { field, .. } => Some(field),
+        }
+    }
+
+    pub(crate) fn domain(&self) -> Option<&DomainCompatibility> {
+        match self {
+            Self::Domain { domain, .. } => Some(domain),
+            _ => None,
         }
     }
 }
@@ -1652,8 +1686,20 @@ macro_rules! node_edges {
                 for target in targets {
                     $reference!(target);
                 }
-                if let Some(ApprovedResult::Field { field, .. }) = preserve_result_from.$borrow() {
-                    $reference!(field);
+                match preserve_result_from.$borrow() {
+                    Some(ApprovedResult::Field { field, .. }) => {
+                        $reference!(field);
+                    }
+                    Some(ApprovedResult::Domain { domain, .. }) => {
+                        let DomainCompatibility { accept, fields, .. } = domain;
+                        $reference!(accept);
+                        if let Some(fields) = fields {
+                            for field in fields {
+                                $reference!(field);
+                            }
+                        }
+                    }
+                    _ => {}
                 }
                 if let Some(spec) = delegation {
                     match spec {

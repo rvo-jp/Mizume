@@ -15,9 +15,10 @@ mod smt;
 mod solver;
 
 use crate::{
+    check::field_projection,
     diagnostic::Execution,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, ReturnValue, Type},
+    model::{DomainCompatibility, DomainDirection, Graph, Id, Input, ReturnValue, Type},
     native::run_function_examples,
 };
 use serde::Serialize;
@@ -89,6 +90,56 @@ pub(crate) fn proves_field_group(
     is_public_function(prior, target)
         && is_public_function(candidate, target)
         && projected_fold::prove_fields(prior, candidate, target, fields).is_some()
+}
+
+pub(crate) fn compare_domain(
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+    spec: &DomainCompatibility,
+) -> Outcome<Equivalence> {
+    check_public(prior, candidate, target)?;
+    let accept = spec.accept;
+    let prior_shape = match field_projection(prior, target, accept) {
+        Some((Type::Record(record), Type::Bool)) => prior.record_fields(record).unwrap_or_default(),
+        _ => {
+            return Err(failure(
+                "invalid_domain_field",
+                accept,
+                "select an approved Boolean acceptance field",
+            ));
+        }
+    };
+    let mut fields: BTreeSet<_> = spec
+        .fields
+        .as_deref()
+        .unwrap_or(prior_shape)
+        .iter()
+        .copied()
+        .collect();
+    fields.insert(accept);
+    for &field in &fields {
+        let prior_type = field_projection(prior, target, field).map(|(_, ty)| ty);
+        let current_type = field_projection(candidate, target, field).map(|(_, ty)| ty);
+        if prior_type.is_none()
+            || prior_type != current_type
+            || (field == accept && prior_type != Some(Type::Bool))
+        {
+            return Err(failure(
+                "invalid_domain_field",
+                field,
+                "select stable, same-typed result fields and a Boolean acceptance field",
+            ));
+        }
+    }
+    let relation = match spec.direction {
+        DomainDirection::Extend => super::affine_fold::Relation::Extend(accept),
+        DomainDirection::Restrict => super::affine_fold::Relation::Restrict(accept),
+    };
+    let proof = projected_fold::compare_domain(prior, candidate, target, &fields, relation);
+    Ok(confirm_difference(proof, |input, before, after| {
+        replay(prior, target, input, before) && replay(candidate, target, input, after)
+    }))
 }
 
 /// Compare returns after the caller has established the function's scope.

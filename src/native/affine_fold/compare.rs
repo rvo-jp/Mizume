@@ -1,6 +1,9 @@
 //! Decide equality of two machines by propagating modular spans of reachable states.
 use super::{Machine, byte_classes};
-use crate::{model::ReturnValue, native::invert_odd_u32};
+use crate::{
+    model::{Id, Literal, ReturnValue},
+    native::invert_odd_u32,
+};
 use std::collections::{BTreeMap, VecDeque};
 
 const GENERATOR_LIMIT: usize = 4096;
@@ -81,7 +84,43 @@ impl Candidate {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::native) enum Relation {
+    Equal,
+    Extend(Id),
+    Restrict(Id),
+}
+
+impl Relation {
+    fn holds(self, before: &ReturnValue, after: &ReturnValue) -> Option<bool> {
+        let (accept, protected, other) = match self {
+            Self::Equal => return Some(before == after),
+            Self::Extend(accept) => (accept, before, after),
+            Self::Restrict(accept) => (accept, after, before),
+        };
+        let (ReturnValue::Record { fields: old, .. }, ReturnValue::Record { fields: new, .. }) =
+            (protected, other)
+        else {
+            return None;
+        };
+        let (Literal::Boolean(kept), Literal::Boolean(revised)) =
+            (*old.get(&accept)?, *new.get(&accept)?)
+        else {
+            return None;
+        };
+        Some(!kept || (revised && old == new))
+    }
+}
+
 pub(in crate::native) fn compare(left: Machine, right: Machine) -> Option<Option<Witness>> {
+    compare_with(left, right, Relation::Equal)
+}
+
+pub(in crate::native) fn compare_with(
+    left: Machine,
+    right: Machine,
+    relation: Relation,
+) -> Option<Option<Witness>> {
     let (_, alphabet) = byte_classes(left.modes.iter().chain(&right.modes), 256)?;
     let width = left.initial.len() + right.initial.len() + 1;
     let mut reached = BTreeMap::new();
@@ -115,7 +154,9 @@ pub(in crate::native) fn compare(left: Machine, right: Machine) -> Option<Option
         let b = &right.modes[state.pair.1];
         let before = a.finish.evaluate(&state.left);
         let after = b.finish.evaluate(&state.right);
-        if before != after {
+        // Acceptance flags are fixed in each finite mode. The remaining
+        // equalities, when required for this mode pair, are affine in its span.
+        if !relation.holds(&before, &after)? {
             return Some(Some(Witness {
                 bytes: state.path,
                 before,

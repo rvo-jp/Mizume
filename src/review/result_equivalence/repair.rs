@@ -410,7 +410,7 @@ pub(crate) fn restore_fields(
     validate(graph)?;
     let Some(contract) = graph.nodes.get(&requirement).filter(|node| {
         matches!(node, Node::Requirement { retained: true, preserve_result_from: Some(approval), .. }
-                 if approval.field().is_none())
+                 if matches!(approval.as_ref(), crate::model::ApprovedResult::Whole(_)))
     }) else {
         return Err(failure(
             "expected_result_equivalence",

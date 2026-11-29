@@ -2,7 +2,7 @@
 mod compare;
 mod interpret;
 pub(crate) mod schedule;
-pub(super) use compare::compare;
+pub(super) use compare::{Relation, compare, compare_with};
 
 use crate::{
     check::signature_matches,

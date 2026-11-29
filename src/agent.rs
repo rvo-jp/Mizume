@@ -251,6 +251,7 @@ struct Review {
     after: Option<Id>,
     target: Option<Id>,
     base_predicate: Option<Id>,
+    domain: Option<crate::model::DomainCompatibility>,
     #[serde(default)]
     compare_baseline: bool,
     #[serde(default)]
@@ -468,6 +469,7 @@ pub fn call(
                     after: args.after,
                     target: args.target,
                     base_predicate: args.base_predicate,
+                    domain: args.domain,
                     compare_baseline: args.compare_baseline,
                     reuse: args.reuse,
                     example_scope: args.example_scope,

@@ -301,6 +301,26 @@ pub(super) fn prove_fields(
     affine_fold::compare(before, after)?.is_none().then_some(())
 }
 
+pub(super) fn compare_domain(
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+    fields: &BTreeSet<Id>,
+    relation: affine_fold::Relation,
+) -> Result<Option<Counterexample>, Equivalence> {
+    let unproved = |reason| Equivalence::Inconclusive { reason };
+    let exact = |graph| {
+        let source =
+            Projection::recognize(graph, target, None).ok_or("unsupported_domain_report")?;
+        source
+            .exact(graph, Some(fields))
+            .ok_or("unproved_domain_report")
+    };
+    let before = exact(prior).map_err(unproved)?;
+    let after = exact(candidate).map_err(unproved)?;
+    compare_models(before, after, relation)
+}
+
 pub(super) fn compare(
     (prior, before): (&Graph, Projection),
     (candidate, after): (&Graph, Projection),
@@ -313,12 +333,22 @@ pub(super) fn compare(
     }
     let before = before.model(prior).map_err(unproved)?;
     let after = after.model(candidate).map_err(unproved)?;
-    affine_fold::compare(before, after)
+    compare_models(before, after, affine_fold::Relation::Equal)
+}
+
+fn compare_models(
+    before: Machine,
+    after: Machine,
+    relation: affine_fold::Relation,
+) -> Result<Option<Counterexample>, Equivalence> {
+    affine_fold::compare_with(before, after, relation)
         .map(|mismatch| {
             mismatch.map(|mismatch| Counterexample {
                 inputs: vec![Input::Bytes(mismatch.bytes.into())],
                 outputs: vec![mismatch.before, mismatch.after],
             })
         })
-        .ok_or(unproved("fold_comparison_limit"))
+        .ok_or(Equivalence::Inconclusive {
+            reason: "fold_comparison_limit",
+        })
 }

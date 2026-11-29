@@ -1,0 +1,92 @@
+{
+  "widened": {
+    "status": "equivalent"
+  },
+  "reversed": {
+    "baseline_result": {
+      "fields": {
+        "10": -1,
+        "8": false,
+        "9": -1
+      },
+      "record": 13
+    },
+    "candidate_result": {
+      "fields": {
+        "10": 1,
+        "8": true,
+        "9": 1
+      },
+      "record": 13
+    },
+    "inputs": [
+      [
+        194,
+        128
+      ]
+    ],
+    "status": "different"
+  },
+  "rejects_lost_language": {
+    "baseline_result": {
+      "fields": {
+        "10": 1,
+        "8": true,
+        "9": 1
+      },
+      "record": 13
+    },
+    "candidate_result": {
+      "fields": {
+        "10": -1,
+        "8": false,
+        "9": -1
+      },
+      "record": 13
+    },
+    "inputs": [
+      [
+        77
+      ]
+    ],
+    "status": "different"
+  },
+  "rejects_changed_count": {
+    "baseline_result": {
+      "fields": {
+        "10": 1,
+        "8": true,
+        "9": 1
+      },
+      "record": 13
+    },
+    "candidate_result": {
+      "fields": {
+        "10": 2,
+        "8": true,
+        "9": 1
+      },
+      "record": 13
+    },
+    "inputs": [
+      [
+        77
+      ]
+    ],
+    "status": "different"
+  },
+  "retained_release": {
+    "requirement": 380,
+    "protected": {
+      "direction": "extend",
+      "accept": 8
+    },
+    "artifact_sha256": "09061f178fbe54c5aa7caaa53f16e30de6ad75f166ae1d730ec0a8bb84102406",
+    "refused": [
+      "whole",
+      "fault",
+      "overbroad",
+      "weakened"
+    ]
+  }
+}

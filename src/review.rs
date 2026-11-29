@@ -72,6 +72,7 @@ pub(crate) struct Projection {
     pub after: Option<Id>,
     pub target: Option<Id>,
     pub base_predicate: Option<Id>,
+    pub domain: Option<crate::model::DomainCompatibility>,
     pub compare_baseline: bool,
     pub reuse: bool,
     pub example_scope: ExampleScope,
@@ -561,6 +562,7 @@ impl Comparison {
             after,
             target,
             base_predicate,
+            domain,
             compare_baseline,
             reuse,
             example_scope,
@@ -613,6 +615,13 @@ impl Comparison {
                 "invalid_arguments",
                 None,
                 "base_predicate is required for postcondition review",
+            ));
+        }
+        if domain.is_some() && !matches!(section, Section::Equivalence) {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "domain applies to equivalence review",
             ));
         }
         let Self {
@@ -749,6 +758,15 @@ impl Comparison {
             Section::Equivalence => {
                 let target = target.expect("equivalence has a target");
                 let prior = baseline.historical();
+                if let Some(spec) = domain {
+                    let result =
+                        crate::native::equivalence::compare_domain(base, candidate, target, &spec)?;
+                    return Ok(
+                        json!({"section":section,"target":target,"revision":candidate.revision,
+                        "base_revision":prior.revision,"base_target":baseline.source_id(target),
+                        "domain_compatibility":result}),
+                    );
+                }
                 let (prior_target, result) = baseline.equivalence(candidate, target)?;
                 return Ok(
                     json!({"section":section,"target":target,"revision":candidate.revision,

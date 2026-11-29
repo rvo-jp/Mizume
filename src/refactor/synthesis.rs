@@ -123,7 +123,7 @@ pub(crate) fn complete(
     });
     let equivalence = graph.nodes.values().any(|node| {
         matches!(node, Node::Requirement { targets, preserve_result_from: Some(approval), .. }
-            if targets.as_slice() == [target] && approval.field().is_none())
+            if targets.as_slice() == [target] && matches!(approval.as_ref(), crate::model::ApprovedResult::Whole(_)))
     });
     if fold && !equivalence {
         return Err(failure(

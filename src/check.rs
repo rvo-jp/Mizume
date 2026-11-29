@@ -1308,13 +1308,24 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     if let Some(reference) = preserve_result_from {
                         let module = matches!(targets.as_slice(), [target]
                             if matches!(graph.nodes.get(target), Some(Node::Module { .. })));
-                        let public_byte_function = matches!(targets.as_slice(), [target]
+                        let byte_view_report = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
-                            && (byte_walk_state(graph, *target).is_some()
-                                || matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
-                                    if matches!(returns, Type::I32 | Type::Bool | Type::Record(_))
-                                        && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter()))));
-                        let supported = if let Some(field) = reference.field() {
+                            && matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
+                                if matches!(returns, Type::I32 | Type::Bool | Type::Record(_))
+                                    && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter())));
+                        let seeded_byte_walk = matches!(targets.as_slice(), [target]
+                            if memberships.get(target).is_some_and(|member| member.exported)
+                                && byte_walk_state(graph, *target).is_some());
+                        let public_byte_function = byte_view_report || seeded_byte_walk;
+                        let supported = if let Some(domain) = reference.domain() {
+                            byte_view_report
+                                && matches!(targets.as_slice(), [target]
+                                    if field_projection(graph, *target, domain.accept)
+                                        .is_some_and(|(_, ty)| ty == Type::Bool)
+                                    && domain.fields.iter().flatten().all(|&field|
+                                        field_projection(graph, *target, field)
+                                            .is_some_and(|(_, ty)| matches!(ty, Type::Bool | Type::I32))))
+                        } else if let Some(field) = reference.field() {
                             matches!(targets.as_slice(), [target]
                                 if field_projection(graph, *target, field).is_some_and(|(_, ty)|
                                     (public_function && ty.is_native_scalar())

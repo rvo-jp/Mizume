@@ -236,6 +236,43 @@ def position_program(binary, source, relative=False):
     edit.commit(binary, source)
     return root, marker, record_out, fields_out
 
+def domain_report(binary, graph):
+    edit = GraphEdits()
+    valid = edit.node("record_field", name="accepted", ty="bool")
+    count = edit.node("record_field", name="length", ty="i32")
+    record = edit.node("record_type", name="Report", fields=[valid, count])
+    shape = dict(record=record)
+    state = edit.node("parameter", name="state", ty=shape)
+    byte, = edit.parameters(("octet",))
+    threshold = edit.integer(128)
+    increment = edit.integer(1)
+    accepted = edit.binary("and", get(edit, state, valid),
+                           edit.binary("less_than", edit.read(byte), threshold))
+    tally = edit.binary("add", get(edit, state, count), increment)
+    step = function(edit, "step", [state, byte],
+                    record_value(edit, record, [valid, count], (accepted, tally)), shape)
+    initial = function(edit, "initial", [], record_value(edit, record, [valid, count], (
+        edit.node("bool", value=True), edit.integer(0))), shape)
+    walk, *_ = edit.byte_fold("walk", step, shape)
+    view = edit.node("parameter", name="view", ty="byte_view")
+    seed = edit.node("call", function=initial, args=[])
+    called = edit.node("call", function=walk, args=[seed, edit.read(view)])
+    report = function(edit, "report", [view], called, shape)
+    input_, output = [edit.node("parameter", name=name, ty="path") for name in ("data", "output")]
+    entry = function(edit, "inspect", [input_, output], edit.node("hole", ty="i32"), "i32")
+    edit.node("module", name="scan", functions=[step, initial, walk, report, entry], exports=[report, entry])
+    edit.requests.append(dict(op="set_entry", entry=entry))
+    delegation = edit.node("requirement", statement="Render the report for valid bytes", retained=True,
+        targets=[entry], delegation=dict(function=report, max_buffer_bytes=256,
+            output=dict(accept=valid, fields=[count])))
+    edit.node("requirement", statement="Report the length of the known valid example", retained=True,
+        targets=[entry], inputs=["data", "output"], exit_code=0,
+        files=dict(setup=dict(data="A"), expect=dict(output="1\n")))
+    edit.requests.append(dict(op="implement_delegation", requirement=delegation))
+    edit.commit(binary, graph)
+    return report, valid, count, threshold, increment
+
+
 class ProjectedEquivalenceTests(unittest.TestCase):
     binary = regression_binary()
 
@@ -485,6 +522,83 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         for name, offset in (("baseline_result", 1), ("candidate_result", 2)):
             self.assertEqual(proof[name], (x + offset + 2**31) % 2**32 - 2**31)
         self.assertEqual(self.graph.read_bytes(), before)
+
+    def test_domain_extension_uses_old_acceptance_and_an_independent_format_check(self):
+        with TemporaryDirectory() as path:
+            root = Path(path).resolve()
+            graph = root / "program.spg.json"
+            function, accepted, count, threshold, increment = domain_report(self.binary, graph)
+            git(root, "init", "--quiet")
+            assumed = graph.read_bytes()
+            baseline = commit(root, "Approve the initial byte language")
+            change = dict(op="replace", id=threshold, node=dict(kind="i32", value=248))
+            reply, receipt = call(self.binary, graph, "apply", dict(revision=1, edits=[change]))
+            self.assertFalse(reply["isError"], receipt)
+            allowed = graph.read_bytes()
+            format_commit = commit(root, "Approve the expanded byte language")
+            direction = dict(accept=accepted, direction="extend")
+            compare = dict(base_commit=baseline, section="equivalence", target=function, domain=direction)
+
+            def approve(estimate):
+                return dict(kind="requirement", statement="Keep the approved observation", retained=True,
+                            targets=[function], preserve_result_from=estimate)
+
+            compare_as = dict(commit=baseline, domain=direction)
+            spec = approve(compare_as)
+            checks = [dict(op="insert", node=spec),
+                      dict(op="insert", node=approve(dict(commit=format_commit, field=accepted)))]
+
+            with patch.dict(os.environ, {"MIZUME_Z3": str(root / "missing-z3")}):
+                graph.write_bytes(assumed)
+                reply, review = call(self.binary, graph, "review", compare | dict(
+                    base_commit=format_commit, domain=dict(accept=accepted, direction="restrict")))
+                self.assertFalse(reply["isError"], review)
+                self.assertEqual(review["domain_compatibility"]["status"], "equivalent", review)
+                graph.write_bytes(allowed)
+
+                reply, published = call(self.binary, graph, "deliver", dict(
+                    revision=2, edits=checks, output="published"))
+                self.assertFalse(reply["isError"], published)
+                kept, grammar_check = published["verified_result_equivalence"]
+                before = graph.read_bytes()
+
+                bypass = dict(op="insert", node=approve(baseline))
+                reply, refusal = call(self.binary, graph, "deliver", dict(
+                    revision=3, edits=[bypass], output="exact"))
+                self.assertTrue(reply["isError"], refusal)
+                issue, = refusal["diagnostics"]
+                self.assertNotIn(issue["result_equivalence"]["requirement"], [kept, grammar_check])
+                self.assertEqual(graph.read_bytes(), before)
+
+                out_of_scope = dict(op="replace", id=threshold, node=dict(kind="i32", value=256))
+                reply, refusal = call(self.binary, graph, "deliver", dict(
+                    revision=3, edits=[out_of_scope], output="regression"))
+                self.assertTrue(reply["isError"], refusal)
+                issue, = refusal["diagnostics"]
+                mismatch = issue["result_equivalence"]
+                self.assertEqual(mismatch["requirement"], grammar_check, issue)
+                self.assertEqual(mismatch["inputs"], [[248]], issue)
+                self.assertEqual(graph.read_bytes(), before)
+                self.assertFalse((root / "regression").exists())
+
+                narrowed = dict(op="replace", id=threshold, node=dict(kind="i32", value=96))
+                reply, refusal = call(self.binary, graph, "deliver", dict(
+                    revision=3, edits=[narrowed], output="narrow"))
+                self.assertTrue(reply["isError"], refusal)
+                failure = next(item["result_equivalence"] for item in refusal["diagnostics"]
+                               if item.get("result_equivalence", {}).get("requirement") == kept)
+                self.assertEqual(failure["inputs"], [[96]], refusal)
+                self.assertEqual(graph.read_bytes(), before)
+
+                wrong_count = dict(op="replace", id=increment, node=dict(kind="i32", value=2))
+                reply, draft = call(self.binary, graph, "apply", dict(revision=3, edits=[wrong_count]))
+                self.assertFalse(reply["isError"], draft)
+                reply, review = call(self.binary, graph, "review", compare)
+                self.assertFalse(reply["isError"], review)
+                mismatch = review["domain_compatibility"]
+                self.assertEqual(mismatch["inputs"], [[0]], review)
+                self.assertEqual((mismatch["baseline_result"]["fields"][str(count)],
+                                  mismatch["candidate_result"]["fields"][str(count)]), (1, 2))
 
     def test_file_projection_reuses_the_view_report_and_rejects_a_different_seed(self):
         directory = TemporaryDirectory()

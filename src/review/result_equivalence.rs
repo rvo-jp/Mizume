@@ -12,7 +12,7 @@ use crate::{
     diagnostic::Diagnostic,
     history,
     kernel::Outcome,
-    model::{Graph, Id, Node},
+    model::{DomainCompatibility, Graph, Id, Node},
     native::equivalence::{self, Equivalence},
 };
 use serde::Serialize;
@@ -23,7 +23,7 @@ use std::{
     sync::Arc,
 };
 
-pub(super) type EvidenceKey = (String, Id, Id, Option<Id>);
+pub(super) type EvidenceKey = (String, Id, Id, Option<Id>, Option<DomainCompatibility>);
 
 #[derive(Serialize)]
 pub(crate) struct Check {
@@ -37,6 +37,8 @@ pub(crate) struct Check {
     base_function: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     field: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    domain: Option<DomainCompatibility>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) reused: bool,
     #[serde(flatten)]
@@ -60,6 +62,7 @@ impl Check {
             self.base_function?,
             self.function?,
             self.field,
+            self.domain.clone(),
         ))
     }
 
@@ -67,6 +70,7 @@ impl Check {
         let function = self.function?;
         (self.module.is_none()
             && self.field.is_none()
+            && self.domain.is_none()
             && self.base_function == Some(function)
             && matches!(self.result, Equivalence::Different { .. }))
         .then_some((self.requirement, function, &self.base_commit))
@@ -136,6 +140,7 @@ pub(crate) fn require_preserved(
             && !matches!(candidate.nodes.get(&id), Some(Node::Requirement {
                 retained: true, preserve_result_from: Some(current), targets: current_targets, ..
             }) if targets == current_targets && ((prior.field() == current.field()
+                && prior.domain() == current.domain()
                 && prior.commit().eq_ignore_ascii_case(current.commit())) || revisions.contains(&id)))
         {
             return Err(crate::kernel::failure(
@@ -218,6 +223,7 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
             );
         let commit = approval.commit().to_ascii_lowercase();
         let field = approval.field();
+        let domain = approval.domain();
         let baseline = context.baseline(&commit);
         let row = |function, base_function, reused, result| Check {
             requirement,
@@ -226,6 +232,7 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
             base_commit: commit.clone(),
             base_function,
             field,
+            domain: domain.cloned(),
             reused,
             result,
         };
@@ -288,7 +295,7 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
                 && reuse.is_none()
                 && targets.len() > 1
                 && targets.iter().all(|id| {
-                    current_exports.contains(id) && !observed.contains_key(&(*id, field))
+                    current_exports.contains(id) && !observed.contains_key(&(*id, field, domain))
                 })
                 && equivalence::proves_scalar_group(&reference.graph, candidate, targets);
             for &function in targets {
@@ -306,21 +313,42 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
                     }
                     continue;
                 }
-                let (prior, reused, result) =
-                    observed.entry((function, field)).or_insert_with(|| {
+                let (prior, reused, result) = observed
+                    .entry((function, field, domain))
+                    .or_insert_with(|| {
                         let prior = reference.source_id(function);
                         if proved || proved_fields {
                             return (Some(prior), false, Equivalence::Equivalent);
                         }
                         if reference.graph.nodes.contains_key(&function)
                             && reuse.as_mut().is_some_and(|previous| {
-                                previous.equality(&(commit.clone(), prior, function, field))
+                                previous.equality(&(
+                                    commit.clone(),
+                                    prior,
+                                    function,
+                                    field,
+                                    domain.cloned(),
+                                ))
                             })
                         {
                             return (Some(prior), true, Equivalence::Equivalent);
                         }
                         if module.is_some() {
                             let result = reference.compare_module_export(candidate, function);
+                            return (Some(prior), false, result);
+                        }
+                        if let Some(domain) = domain {
+                            let result = match equivalence::compare_domain(
+                                &reference.graph,
+                                candidate,
+                                function,
+                                domain,
+                            ) {
+                                Ok(result) => result,
+                                Err(_) => Equivalence::Inconclusive {
+                                    reason: "unavailable_domain_report",
+                                },
+                            };
                             return (Some(prior), false, result);
                         }
                         match reference.equivalence_for(candidate, function, field) {
