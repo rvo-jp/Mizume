@@ -64,9 +64,12 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         } else {
             ("null", "null", "null")
         };
+        let default = choice
+            .and_then(|choice| choice.default)
+            .map_or(-1, i32::from);
         writeln!(
             ir,
-            "  %mode = call i32 @mizume_cli_parse(i32 %argc, ptr %argv, i32 {}, ptr {option}, ptr {when_false}, ptr {when_true}, ptr @mizume.cli.help)",
+            "  %mode = call i32 @mizume_cli_parse(i32 %argc, ptr %argv, i32 {}, ptr {option}, ptr {when_false}, ptr {when_true}, ptr @mizume.cli.help, i32 {default})",
             types.len() - usize::from(choice.is_some()),
         ).unwrap();
         if choice.is_some() {
@@ -153,7 +156,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
     writeln!(ir, "  ret i32 {USAGE_EXIT}\n}}").unwrap();
     if command_line.is_some() {
-        ir.push_str("declare i32 @mizume_cli_parse(i32, ptr, i32, ptr, ptr, ptr, ptr)\ndeclare void @mizume_cli_usage(ptr, i32)\n");
+        ir.push_str("declare i32 @mizume_cli_parse(i32, ptr, i32, ptr, ptr, ptr, ptr, i32)\ndeclare void @mizume_cli_usage(ptr, i32)\n");
     }
     if deferred.is_some() {
         ir.push_str(

@@ -47,9 +47,17 @@ pub(super) fn emit_file_fold(
         output_entry = "  %count = alloca i64\n  store i64 0, ptr %count\n";
         output_args = ", ptr %output, ptr %written";
         output_done = "  %total = load i64, ptr %count\n  store i64 %total, ptr %written\n";
-        output_failed = "invalid_byte:\n  ret i32 65\n";
-        if !output.on_end.is_empty() {
+        output_failed = "invalid_output:\n  ret i32 65\n";
+        if !output.on_end.is_empty() || output.accept.is_some() {
             let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
+            if let Some(accept) = output.accept {
+                let accept = emit.expression(accept);
+                writeln!(
+                    emit.body,
+                    "  br i1 {accept}, label %accepted, label %invalid_output\naccepted:"
+                )
+                .unwrap();
+            }
             emit_bytes(&mut emit, &output.on_end);
             module.push_str(&emit.constants);
             writeln!(
@@ -82,11 +90,21 @@ pub(super) fn emit_file_fold(
             "stopped:\n  store {ty} {next_state}, ptr %state_address\n  ret i32 1\n"
         )
         .unwrap();
+    } else if let Some(reject) = output.as_ref().and_then(|output| output.reject_when) {
+        let mut check = Function::new(graph, fields, None, FileFoldCode::default());
+        let reject = check.expression(reject);
+        module.push_str(&check.constants);
+        writeln!(module,
+            "define internal i1 @mizume.fold.reject.{id}({ty} %param_{state}) {{\nentry:\n{}  ret i1 {reject}\n}}",
+            check.body).unwrap();
+        writeln!(after_update,
+            "  %rejected = call i1 @mizume.fold.reject.{id}({ty} {next_state})\n  br i1 %rejected, label %invalid_output, label %advance").unwrap();
     } else {
         after_update.push_str("  br label %advance");
     }
     let identity = output
         .as_ref()
+        .filter(|output| output.reject_when.is_none())
         .and_then(|output| affine_fold::identity_run(graph, state, byte, update, &output.on_byte));
     let callback = if let Some(identity) = identity {
         emit_copy_windows(module, id, identity);
@@ -233,7 +251,7 @@ fn emit_bytes(function: &mut Function<'_>, emissions: &[FileEmission]) {
         writeln!(
             function.body,
             r#"  %valid_{index} = icmp ult i32 {value}, 256
-  br i1 %valid_{index}, label %write_{index}, label %invalid_byte
+  br i1 %valid_{index}, label %write_{index}, label %invalid_output
 write_{index}:
   %count_{index} = load i64, ptr %count
   %target_{index} = getelementptr i8, ptr %output, i64 %count_{index}

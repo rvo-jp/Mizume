@@ -615,6 +615,10 @@ pub struct FileTransform {
     pub on_byte: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_end: Vec<FileEmission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reject_when: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<Id>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1158,6 +1162,8 @@ pub(crate) struct CliChoice {
     pub(crate) option: String,
     pub(crate) when_false: String,
     pub(crate) when_true: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) default: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1880,6 +1886,8 @@ macro_rules! node_edges {
                     path,
                     on_byte,
                     on_end,
+                    reject_when,
+                    accept,
                     ..
                 }) = output
                 {
@@ -1891,6 +1899,12 @@ macro_rules! node_edges {
                             }
                             $child!(value, Expression);
                         }
+                    }
+                    if let Some(rejected) = reject_when {
+                        $child!(rejected, Expression);
+                    }
+                    if let Some(accepted) = accept {
+                        $child!(accepted, Expression);
                     }
                 }
             }

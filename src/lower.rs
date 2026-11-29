@@ -1504,7 +1504,7 @@ c_done_{id}:
                         "  %file_destination_{id} = extractvalue {path_ty} {destination}, 0"
                     )
                     .unwrap();
-                    let finish = if output.on_end.is_empty() {
+                    let finish = if output.on_end.is_empty() && output.accept.is_none() {
                         "null".to_owned()
                     } else {
                         format!("@mizume.fold.finish.{id}")

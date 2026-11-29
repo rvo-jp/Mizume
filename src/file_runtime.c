@@ -726,13 +726,13 @@ void mizume_cli_usage(const char *help, int32_t use_stderr) {
 
 int32_t mizume_cli_parse(int32_t argc, char **argv, int32_t expected_positionals,
                        const char *option, const char *when_false, const char *when_true,
-                       const char *help) {
+                       const char *help, int32_t default_mode) {
     if (argc == 2 && strcmp(argv[1], "--help") == 0) {
         mizume_cli_usage(help, 0);
         _Exit(0);
     }
     int32_t positionals = 0;
-    int32_t selected = option == NULL ? 0 : -1;
+    int32_t selected = -1;
     _Bool options = 1;
     for (int32_t index = 1; index < argc; ++index) {
         char *arg = argv[index];
@@ -754,8 +754,10 @@ int32_t mizume_cli_parse(int32_t argc, char **argv, int32_t expected_positionals
             argv[++positionals] = arg;
         }
     }
-    if (positionals == expected_positionals && selected != -1) {
-        return selected;
+    if (positionals == expected_positionals) {
+        if (selected != -1) return selected;
+        if (option == NULL) return 0;
+        if (default_mode != -1) return default_mode;
     }
 invalid:
     mizume_cli_usage(help, 1);

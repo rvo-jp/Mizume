@@ -2732,6 +2732,16 @@ impl Checker<'_> {
                     self.check_emissions(id, &output.on_byte, &update_scope);
                     update_scope.bindings.remove(byte);
                     self.check_emissions(id, &output.on_end, &update_scope);
+                    for predicate in [output.reject_when, output.accept].into_iter().flatten() {
+                        self.expect(predicate, Type::Bool, &update_scope);
+                        if let Some(witness) = fold::unsupported(self.graph, predicate) {
+                            self.analysis.error(
+                                "invalid_output_condition",
+                                witness,
+                                "file output conditions require a total expression without external effects",
+                            );
+                        }
+                    }
                 }
                 if let Some(until) = until {
                     update_scope.bindings.remove(byte);

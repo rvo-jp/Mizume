@@ -4,8 +4,11 @@
 
 ```sh
 lf-copy input.txt output.txt
+lf-copy --encoding utf8 input.txt output.txt
 lf-copy --help
 ```
+
+既定の `--encoding bytes` は任意のバイト列を処理する。`--encoding utf8` は変更前の入力を検査し、不正なバイトや途中で終わった文字を検出したときは既存の出力を保持する。 [共通のUTF-8判定](../../stdlib/README.md#utf8)
 
 最後まで読み取りと書き出しが成功したら、出力先を同じディレクトリ内の一時ファイルから置換する。入力と出力に同じパスを指定した場合も、読み取った元の内容から結果を作ってから置換する。読み取り、出力上限、書き込み、置換が失敗すれば既存の出力を保持する。
 
@@ -13,7 +16,7 @@ lf-copy --help
 | --- | --- |
 | 0 | 変換を完了したか、ヘルプを表示した |
 | 64 | 引数の形式が不正 |
-| 65 | 読み取りまたは書き出しの上限を超えた |
+| 65 | 読み取りまたは書き出しの上限を超えたか、UTF-8 モードで不正な入力を検出した |
 | 66 | バッファを確保できなかった |
 | 74 | ファイルの読み取り、書き出しまたは置換に失敗した |
 
@@ -23,6 +26,8 @@ lf-copy --help
 
 入力をそのまま出す区間の一括コピーでは、約64 MiBの長い行でCPU時間の中央値が70 msから30 msになった。短い行では72 msから73 ms、改行が密な入力では両版とも約90 msだった。Mizume の逐次生成版と同じコンポーネントを使い、すべての出力ハッシュを照合した。 [入力別のCPU時間と経過時間](../../docs/measurements/file-transform/identity-copy.json)
 
+旧版の公開入口と入出力引数のIDを保ったままUTF-8モードを追加した。使用法を知らせる2件を改訂し、既存と追加を合わせて11件の保存条件を照合した。 [変更を検証する試験](../../benchmarks/files/test_lf_copy.py)
+
 ## ビルド
 
 [開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで実行する。発行前に終了値、出力ファイル、標準出力、標準エラーの保存条件を照合する。
@@ -30,7 +35,7 @@ lf-copy --help
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/apps/lf-copy/copy.component.json" "$work/"
+cp "$repo/stdlib/text.spg.json" "$repo/apps/lf-copy/copy.component.json" "$work/"
 (
   set -eu
   cd "$work"

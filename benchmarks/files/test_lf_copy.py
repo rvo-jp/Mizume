@@ -10,6 +10,7 @@ import unittest
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/lf-copy/copy.component.json"
+TEXT_LIBRARY = ROOT / "stdlib/text.spg.json"
 
 
 class LfCopyTests(unittest.TestCase):
@@ -21,6 +22,7 @@ class LfCopyTests(unittest.TestCase):
         cls.root = Path(temporary.name).resolve()
         cls.graph = cls.root / "copy.spg.json"
         copyfile(COMPONENT, cls.root / COMPONENT.name)
+        copyfile(TEXT_LIBRARY, cls.root / TEXT_LIBRARY.name)
         reply, evidence = call(cls.compiler, cls.graph, "deliver", dict(
             revision=0, output="lf-copy",
             edits=[dict(op="assemble_component", component=COMPONENT.name)]))
@@ -29,11 +31,11 @@ class LfCopyTests(unittest.TestCase):
         cls.saved_cases = evidence["verified_requirements"]
         cls.executable = cls.root / "lf-copy"
 
-    def invoke(self, executable, source, destination):
-        return run([executable, source, destination], cwd=self.root, capture_output=True, timeout=12)
+    def invoke(self, executable, source, destination, *arguments):
+        return run([executable, *arguments, source, destination], cwd=self.root, capture_output=True, timeout=12)
 
     def test_preserves_octets_and_resolves_crlf_across_buffer_windows(self):
-        self.assertEqual(len(self.saved_cases), 7)
+        self.assertEqual(len(self.saved_cases), 11)
         random = Random(76)
         source = self.root / "source"
         output = self.root / "target"
@@ -56,7 +58,7 @@ class LfCopyTests(unittest.TestCase):
         destination.write_bytes(b"old")
         snapshot = json.loads(self.graph.read_bytes())
         (fold_id, fold), = [(int(id), node) for id, node in snapshot["nodes"].items()
-                            if node["kind"] == "fold_file"]
+                            if node["kind"] == "fold_file" and "accept" not in node["output"]]
         end = fold["output"]["on_end"][0]["value"]
         variants = (
             ("quota", dict(op="replace", id=fold_id, node=dict(
@@ -105,7 +107,7 @@ class LfCopyTests(unittest.TestCase):
         input = edits.node("parameter", name="input", ty="path")
         output = edits.node("parameter", name="output", ty="path")
         flag = edits.node("parameter", name="observe", ty="bool")
-        invoke = edits.node("call", function=before["entry"], args=[edits.read(input), edits.read(output)])
+        invoke = edits.node("call", function=before["entry"], args=[edits.read(input), edits.read(output), edits.node("bool", value=False)])
         checking = edits.function("check_conditional", [input, output, flag], invoke)
         edits.node("requirement", statement="Read-only mode also applies through a call",
                    targets=[checking], retained=True, allowed_file_effects=dict(
@@ -114,3 +116,49 @@ class LfCopyTests(unittest.TestCase):
         self.assertTrue(reply["isError"], rejected)
         self.assertEqual(rejected["diagnostics"][0]["file_effect"]["effect"], "write")
         self.assertEqual(graph.read_bytes(), baseline)
+
+    def test_rejecting_each_updated_state_also_cancels_an_identity_window(self):
+        graph = self.root / "reject-window.spg.json"
+        copyfile(self.graph, graph)
+        snapshot = json.loads(graph.read_bytes())
+        (fold_id, fold), = [(int(id), node) for id, node in snapshot["nodes"].items()
+                           if node["kind"] == "fold_file" and "accept" not in node["output"]]
+        rejection = snapshot["next_id"]
+        candidate = dict(fold, output=dict(fold["output"], reject_when=rejection))
+        reply, applied = call(self.compiler, graph, "apply", dict(revision=1, edits=[
+            dict(op="insert", node=dict(kind="bool", value=True)),
+            dict(op="replace", id=fold_id, node=candidate)]))
+        self.assertFalse(reply["isError"], applied)
+        reply, built = call(self.compiler, graph, "build", dict(output="reject-window", revision=2))
+        self.assertFalse(reply["isError"], built)
+        source = self.root / "identity-source"
+        source.write_bytes(b"x" * 290000)
+        destination = self.root / "identity-destination"
+        destination.write_bytes(b"previous")
+        result = self.invoke(self.root / "reject-window", source, destination)
+        self.assertEqual(result.returncode, 65, result)
+        self.assertEqual(destination.read_bytes(), b"previous")
+        self.assertFalse(list(self.root.glob(".mizume-output.*")))
+
+    def test_validates_before_committing_even_after_writing_several_windows(self):
+        source = self.root / "encoding-input"
+        output = self.root / "encoding-output"
+        prefix = b"x" * (3 * 131072 - 1)
+        for invalid in (b"\xed\xa0\x80", b"\xe2\x82", b"\xf4\x90\x80\x80"):
+            data = prefix + invalid
+            source.write_bytes(data)
+            output.write_bytes(b"existing")
+            result = self.invoke(self.executable, source, output, "--encoding", "utf8")
+            self.assertEqual(result.returncode, 65, result)
+            self.assertEqual(output.read_bytes(), b"existing")
+            self.assertEqual(source.read_bytes(), data)
+            self.assertFalse(list(self.root.glob(".mizume-output.*")))
+        valid = prefix + "𝄞\r\n東京\r".encode()
+        source.write_bytes(valid)
+        result = self.invoke(self.executable, source, output, "--encoding", "utf8")
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(output.read_bytes(), valid.replace(b"\r\n", b"\n"))
+        for arguments in (["--encoding", "latin1"], ["--encoding", "utf8", "--encoding", "bytes"]):
+            result = self.invoke(self.executable, source, output, *arguments)
+            self.assertEqual(result.returncode, 64, result)
+            self.assertTrue(result.stderr.startswith(b"Usage: lf-copy"))
