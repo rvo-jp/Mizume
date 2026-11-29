@@ -59,4 +59,6 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## decimal
 
-[`numeric.spg.json`](numeric.spg.json) の `parse_unsigned(bytes: byte_view) -> unsigned_decimal` は、1桁以上のASCII十進数字を符号なし64ビット値へ変換する。先頭の0を許す。変換できた場合は `diagnostic:ok` と `value` を返す。空、数字以外のバイト、または途中で64ビットの範囲を超えた場合は、最初に検出した `invalid_decimal` または `size_overflow` を返し、`value` は0。借りた入力はそのまま保持する。 [指定したJSONの数値を集計する](../apps/jsonl-sum/README.md)
+[`numeric.spg.json`](numeric.spg.json) の `parse_unsigned_checked(bytes: byte_view) -> decimal_result` は、1桁以上のASCII十進数字を符号なし64ビット値へ変換する。先頭の0を許す。成功時の `parsed` だけが `size` の値を持つ。空、数字以外のバイト、または途中で64ビットの範囲を超える場合は、最初に検出した `invalid_decimal` または `size_overflow` を返す。入力は読み取り専用に借りる。
+
+従来の `parse_unsigned` は同じ変換を呼び出し、従来の `unsigned_decimal` レコードへ投影する。成功時の `diagnostic` は `ok`。失敗時は理由と値0を返す。どちらの入口も同じ16件の入力を保存している。 [指定したJSONの数値を集計する](../apps/jsonl-sum/README.md)・[直和型の規則](../docs/DESIGN.md#直和型と全分岐の検査)

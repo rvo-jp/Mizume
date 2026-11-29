@@ -34,9 +34,11 @@ class JsonlSumTests(unittest.TestCase):
     def test_retained_integer_cases_and_native_unsigned_totals(self):
         self.assertEqual(self.native_cases, 17)
         report, results = call(self.compiler, self.root / "numeric.spg.json", "verify",
-                               dict(strict=True, summary=True))
+                               dict(strict=True))
         self.assertFalse(report["isError"], results)
-        self.assertEqual(results["native_checks"], 16)
+        observations = [row["actual"] for row in results["function_checks"]]
+        for shape in ("record", "sum"):
+            self.assertEqual(sum(shape in value for value in observations), 16)
         path = self.root / "values"
         prefix = b'{"count":14,"ignored":{"count":9}}\r\n{"other":25}\r\n{"c\\u006funt":6}\r\n'
         last = 2**64 - 1 - 40_000 * 20
