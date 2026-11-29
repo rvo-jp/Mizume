@@ -33,6 +33,14 @@ SPG の名前付き実行入口は公開名と関数 ID を指す。終了値と
 
 Rust 側では比較器が利用する遷移と件数の加算を、初回に型と出力で定義した。Mizume は確定済みの関数とフィールドから比較を組み立てた。この課題の仕組みは両方式で再現できる。規則を初回に準備する費用と、実装の形が変わった後の検査器の維持、エージェントの時間や入力は未測定。コンパイルの計時は記録にあるが、他の回帰試験が並行したため比較判定には使わない。 [Rust の実装](../../benchmarks/files/dos2unix/rust_control.rs)・[独立採点と証明の記録](../measurements/dos2unix/rust.json)
 
+## 利用側の処理は終了値にも依存する
+
+上流の報告では、バイナリを検出したとき処理を止めたい利用側と、混在するファイルをスキップして進みたい MinGW のパッケージがあった。別の公開された erofs-utils の変更には、入力ツリーから Git の内部を除外し、静かな変換が成功したら次のビルド手順へ進む処理がある。このファイル探索と判定を、小さなテキスト・非テキストのツリーで再生した。 [上流の経緯](https://sourceforge.net/p/dos2unix/bugs/21/)・[erofs-utils の変更](https://mail-archive.com/linux-erofs%40lists.ozlabs.org/msg17271.html)
+
+通常の実行では 7.5.3 だけ次の手順に進まなかった。静かな実行では調べた五版すべてで進んだ。全条件でテキストは変換し、非テキストのファイルと除外したファイルは維持した。erofs-utils の全ビルドと、報告された Fedora パッケージ一式は計測範囲外。
+
+7.5.5 を対照に、128個の ASCII バイトをそれぞれ短い文へ入れた。通常、厳格、静か、静かかつ厳格を別々の名前で表す試作では、512件の出力と終了値が一致した。調べた順の `-q --error-binary` では、厳格モード単独と異なり、スキップ成功として終了した。検査の契約を保存するときは、処理するファイルや書き込み先に加え、組み合わせるモードと終了値を定める必要がある。 [利用側の記録](../measurements/dos2unix/consumers.json)・[再現コード](../../benchmarks/files/dos2unix/consumer_study.py)
+
 ## 再現
 
 公式 Git のタグを固定して `dos2unix` サブディレクトリを展開する。成果物は `BUILDS/<version>/dos2unix/dos2unix` に置く。
@@ -58,4 +66,10 @@ Rust 対照は同じ Rust ツールチェーンでビルドした、ロック済
 
 ```sh
 python3 -m benchmarks.files.dos2unix.rust_study BUILDS /path/to/libtempfile-HASH.rlib
+```
+
+利用側の判定の再現は次のとおり。
+
+```sh
+python3 -m benchmarks.files.dos2unix.consumer_study target/release/mizume BUILDS
 ```

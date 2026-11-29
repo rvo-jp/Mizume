@@ -55,15 +55,25 @@ class Construction:
     def replace(self, id, **node):
         self.e.requests.append(dict(op="replace", id=id, node=node))
 
-    def base(self):
+    def base(self, *, ascii_controls=False):
         # The byte classification is shared by both the report and the writer.
         incoming = self.param("incoming", "i32")
         kind = self.bind("kind", "i32", self.integer(0))
         classes = [
             self.branch(self.op("equal", self.read(incoming), self.integer(byte)),
                         [self.set(kind, self.integer(tag))])
-            for byte, tag in ((13, 1), (10, 2), (0, 3))
+            for byte, tag in ((13, 1), (10, 2))
         ]
+        if ascii_controls:
+            at_least_14 = self.op("less_than", self.integer(13), self.read(incoming))
+            binary = self.op("or",
+                self.op("or", self.op("less_than", self.read(incoming), self.integer(9)),
+                    self.op("equal", self.read(incoming), self.integer(11))),
+                self.op("and", at_least_14,
+                    self.op("less_than", self.read(incoming), self.integer(32))))
+        else:
+            binary = self.op("equal", self.read(incoming), self.integer(0))
+        classes.append(self.branch(binary, [self.set(kind, self.integer(3))]))
         category = self.function("octet_category", [incoming], self.read(kind), "i32", [kind, *classes])
 
         state, fields = self.record("LineScan", [
