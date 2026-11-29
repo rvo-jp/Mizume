@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 csv-core = "=0.1.13"
+itoa = "=1.0.19"
 memchr = "=2.8.3"
 serde = "=1.0.229"
 serde_json = { version = "=1.0.154", features = ["raw_value"] }

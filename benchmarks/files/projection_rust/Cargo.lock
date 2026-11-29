@@ -44,6 +44,7 @@ name = "file-projection-rust"
 version = "0.1.0"
 dependencies = [
  "csv-core",
+ "itoa",
  "memchr",
  "serde",
  "serde_json",

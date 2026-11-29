@@ -1,4 +1,4 @@
-//! Bounded borrowed rows shared by the independent two-input Rust controls.
+//! Bounded borrowed rows shared by the independent Rust file controls.
 use crate::{FILE_LIMIT, FileError, LINE_LIMIT, open_input};
 use memchr::memchr;
 use std::{

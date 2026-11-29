@@ -97,3 +97,17 @@ python3 -m benchmarks.files.line_pair_runtime mask "$work/mask.json" \
 ```
 
 `MIZUME_LINE_COMPARE` と `MIZUME_LINE_MASK` は各コンポーネントから発行した実行ファイル。設定比較では、`file_runtime.c` を使う Clang 呼び出しの末尾に `-O3` または `-flto` を加えて発行し、同じマスク計測に `--variant LABEL EXECUTABLE` で加える。
+
+## 借りた行と数値を組み合わせる
+
+[行番号付け](../../apps/line-number/README.md) と [JSON Lines の包み直し](../../apps/jsonl-envelope/README.md) は、現在の行、十進の整数、固定バイトを宣言順に書き出す。同じ行出力を使い、入力と出力の上限、LFの保持、失敗時に既存の出力を保つ条件をそれぞれ検査した。後者は標準ライブラリで検査したJSONの値を借りたまま書く。
+
+通常ファイルを使う行番号付けで、同じ32 KiBの読取窓、16 KiBの出力窓、宛先の置換を持つ[Rust対照](../../benchmarks/files/projection_rust/src/bin/line-number-rust.rs)を用意した。Rustでは `memchr` と `itoa` を使った。全出力のSHA-256を照合し、各方式の順番を入れ替えて入力ごとに7回測った。下表は換算したCPU時間の中央値（ms）。
+
+| 入力 | 現行 | 全片をまとめる試作 | 二桁ずつの数値変換 | 完全LTO | Rust |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 約64 MiBの短い行 | 510.10 | 517.09 | 487.11 | 484.14 | 307.88 |
+| 約64 MiBの長い行 | 67.18 | 70.22 | 67.83 | 66.37 | 64.28 |
+| 8 MiBの空行 | 528.16 | 557.66 | 534.26 | 535.46 | 255.50 |
+
+短い行の差は、出力片を一度に渡す変更では縮まらなかった。数字の変換とLTOで短い行は約5%改善したが、空行が密集する入力では同じ改善が起きなかった。全体で効果が確認できた現行の範囲を保持する。 [入力条件と各試行](../measurements/file-transform/line-number.json)
