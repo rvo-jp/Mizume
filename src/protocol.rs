@@ -60,6 +60,10 @@ pub(crate) enum Request {
         #[serde(default)]
         inherit_examples: bool,
     },
+    ImplementByteFold {
+        function: Id,
+        update: Id,
+    },
     ImplementFileReductions(crate::refactor::file_reductions::FileReductions),
     CompleteCall {
         function: Id,
@@ -351,6 +355,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             requirement,
             inherit_examples,
         } => Reply::refactoring(kernel.implement_delegation(requirement, inherit_examples)?),
+        Request::ImplementByteFold { function, update } => Reply::Refactoring(
+            json!({"implemented_byte_fold":kernel.implement_byte_fold(function, update)?}),
+        ),
         Request::ImplementFileReductions(spec) => Reply::Refactoring(
             json!({"implemented_file_reductions":kernel.implement_file_reductions(spec)?}),
         ),

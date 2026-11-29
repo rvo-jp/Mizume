@@ -2,7 +2,7 @@
 mod oracle;
 pub(crate) use oracle::Oracle;
 
-use super::delegation::forwarding_reads;
+use super::{byte_fold, delegation::forwarding_reads};
 use crate::{
     check::{byte_fold_state, signature_matches, validate},
     diagnostic::{
@@ -10,8 +10,8 @@ use crate::{
         SynthesisReturn,
     },
     effects::EffectIndex,
-    kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Input, Node, Operator, ReturnValue, Type},
+    kernel::{Outcome, failure},
+    model::{Graph, Id, Input, Node, ReturnValue, Type},
     native::{
         self, FunctionEvidence,
         equivalence::{self, CandidateDistinction, Equivalence, Postcondition},
@@ -202,7 +202,7 @@ pub(crate) fn complete(
                 .as_slice()
                 .try_into()
                 .expect("the traversal signature has two parameters");
-            prepare_byte_fold(&mut trial, *body, *result, parameters, *returns)?
+            byte_fold::prepare(&mut trial, *body, *result, parameters, *returns)?
         }
         None => (*result, forwarding_reads(&mut trial, params)?),
     };
@@ -429,101 +429,6 @@ pub(crate) fn complete(
         },
         verified,
     ))
-}
-
-fn prepare_byte_fold(
-    graph: &mut Graph,
-    body: Id,
-    result: Id,
-    [seed, input]: [Id; 2],
-    ty: Type,
-) -> Outcome<(Id, Vec<Id>)> {
-    let seed = insert_node(graph, Node::Read { binding: seed })?;
-    let state = insert_node(
-        graph,
-        Node::Let {
-            name: "accumulator".into(),
-            ty,
-            value: seed,
-        },
-    )?;
-    let zero = insert_node(graph, Node::Size { value: 0 })?;
-    let index = insert_node(
-        graph,
-        Node::Let {
-            name: "offset".into(),
-            ty: Type::Size,
-            value: zero,
-        },
-    )?;
-    let view = insert_node(graph, Node::Read { binding: input })?;
-    let length = insert_node(graph, Node::ViewLen { view })?;
-    let offset = insert_node(graph, Node::Read { binding: index })?;
-    let condition = insert_node(
-        graph,
-        Node::Binary {
-            op: Operator::SizeLessThan,
-            left: offset,
-            right: length,
-        },
-    )?;
-
-    let view = insert_node(graph, Node::Read { binding: input })?;
-    let offset = insert_node(graph, Node::Read { binding: index })?;
-    let byte = insert_node(
-        graph,
-        Node::ViewByte {
-            view,
-            index: offset,
-        },
-    )?;
-    let previous = insert_node(graph, Node::Read { binding: state })?;
-    let call = insert_node(graph, Node::Hole { ty })?;
-    let update = insert_node(
-        graph,
-        Node::Set {
-            binding: state,
-            value: call,
-        },
-    )?;
-    let offset = insert_node(graph, Node::Read { binding: index })?;
-    let one = insert_node(graph, Node::Size { value: 1 })?;
-    let advanced = insert_node(
-        graph,
-        Node::Binary {
-            op: Operator::SizeAdd,
-            left: offset,
-            right: one,
-        },
-    )?;
-    let increment = insert_node(
-        graph,
-        Node::Set {
-            binding: index,
-            value: advanced,
-        },
-    )?;
-    let loop_body = insert_node(
-        graph,
-        Node::Block {
-            statements: vec![update, increment],
-        },
-    )?;
-    let walk = insert_node(
-        graph,
-        Node::While {
-            condition,
-            body: loop_body,
-        },
-    )?;
-    graph.nodes.insert(
-        body,
-        Node::Block {
-            statements: vec![state, index, walk],
-        },
-    );
-    graph.nodes.insert(result, Node::Read { binding: state });
-    Ok((call, vec![previous, byte]))
 }
 
 fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample> {

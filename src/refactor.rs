@@ -1,6 +1,7 @@
 pub(crate) mod affine;
 mod audit;
 pub(crate) mod branch_merge;
+pub(crate) mod byte_fold;
 mod byte_pipeline;
 mod call_argument;
 mod compatibility;

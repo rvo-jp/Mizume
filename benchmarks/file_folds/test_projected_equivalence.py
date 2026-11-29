@@ -127,7 +127,9 @@ def flag_program(binary, file, renamed=False):
     values = {"private_count": edit.binary("add", tally, edit.read(byte)), "reported_flag": matches}
     transition = record_value(edit, record, fields.values(), (values[name] for name in fields))
     update = function(edit, "next_byte", [state, byte], transition, ty)
-    fold, *_ = edit.byte_fold("walk", update, ty)
+    fold_seed = edit.node("parameter", name="initial", ty=ty)
+    fold_bytes = edit.node("parameter", name="bytes", ty="byte_view")
+    fold = function(edit, "walk", [fold_seed, fold_bytes], edit.node("hole", ty=ty), ty)
     seed = {"private_count": edit.integer(42), "reported_flag": edit.node("bool", value=False)}
     initial = record_value(edit, record, fields.values(), (seed[name] for name in fields))
     summary_data = edit.node("parameter", name="data", ty="byte_view")
@@ -137,7 +139,8 @@ def flag_program(binary, file, renamed=False):
     contract = edit.node("requirement", statement="Expose the last byte classification",
                          targets=[root], retained=True,
                          delegation=dict(function=summary, field=fields["reported_flag"]))
-    edit.requests.append(dict(op="implement_delegation", requirement=contract))
+    edit.requests.extend((dict(op="implement_byte_fold", function=fold, update=update),
+                          dict(op="implement_delegation", requirement=contract)))
     edit.commit(binary, file)
     return root, marker
 

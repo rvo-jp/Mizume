@@ -510,6 +510,14 @@ impl Kernel {
         crate::refactor::delegation::implement(self.draft_mut()?, requirement, inherit_examples)
     }
 
+    pub(crate) fn implement_byte_fold(
+        &mut self,
+        function: Id,
+        update: Id,
+    ) -> Outcome<crate::refactor::byte_fold::Implemented> {
+        crate::refactor::byte_fold::implement(self.draft_mut()?, function, update)
+    }
+
     pub(crate) fn implement_file_reductions(
         &mut self,
         reductions: crate::refactor::file_reductions::FileReductions,

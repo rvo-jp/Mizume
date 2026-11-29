@@ -508,6 +508,8 @@ Kernel は候補の演算と分岐を保ちながら、承認版と結果が異�
 
 既に実装済みのバイト走査に直接の `preserve_result_from` がある場合は、`complete_call {function,library}` で1バイト更新だけを置き換えられる。 `function` は走査全体の公開関数。 `library` は同じ更新署名の純粋な候補を公開するモジュールで、最大8関数が対象になる。Kernel が現在の走査から呼び出し位置と引数を取得する。全入力に対する承認済みの結果と、そのほかの検証を満たす候補が一つの場合に確定する。結果の `completed_call.call` は同じ ID で更新したノード。複数候補や確認できない候補があると確定を保留する。 [CRC32C の候補選択](studies/SCALAR_COMPATIBILITY.md#複数の更新候補から互換なものだけを選ぶ)
 
+新規構築で1バイト更新をすでに選んだ場合は、`implement_byte_fold {function,update}` を使う。対象は `(State, byte_view) -> State` の空の本体と戻り値の Hole。更新は `(State, i32) -> State` の完成済みで作用を持たない関数を指定する。Kernel がバイト順の走査を作り、`implemented_byte_fold.call` に更新の呼び出し ID を返す。既存の版がなくても使え、保存済みの結果例は `verify:true` または発行時に照合する。
+
 同じ署名と直接の保持条件を持つ空関数では、戻り値を Hole にして `complete_call {function,library,byte_fold:true}` を送る。Kernel が初期状態、添字、ループ、バイトの読み取り、選択した更新への呼び出しを組み立てる。呼び出し ID に加え、埋めた戻り値の ID を `completed_call.hole` に返す。候補が一意に決まらない場合は空関数を維持する。 [CRC32C の生成](studies/SCALAR_COMPATIBILITY.md#空の関数に走査を組み立てる)
 
 ### 保存例から条件分岐を組み立てる
