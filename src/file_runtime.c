@@ -611,9 +611,7 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     }
 }
 
-typedef int32_t (*line_visitor)(void *, const unsigned char *, size_t, int);
 typedef size_t (*line_finder)(void *, const unsigned char *, size_t);
-typedef int32_t (*line_update)(void *, const unsigned char *, size_t, int32_t);
 
 struct line_boundary {
     line_finder find;
@@ -677,6 +675,112 @@ static struct line_view last_line(struct line_assembly *assembly) {
     return line;
 }
 
+struct line_cursor {
+    struct line_assembly assembly;
+    struct read_budget *budget;
+    unsigned char *window;
+    unsigned char *spare_window;
+    struct bytes spare_pending;
+    const unsigned char *unread;
+    size_t count;
+    size_t capacity;
+    size_t remaining;
+    int fd;
+    int eof;
+};
+
+static int init_line_cursor(struct line_cursor *cursor, int fd, struct read_budget *budget,
+                            size_t limit, uint32_t capacity, uint32_t maximum) {
+    cursor->fd = fd;
+    cursor->assembly.maximum = maximum;
+    cursor->budget = budget;
+    cursor->remaining = limit;
+    cursor->capacity = fold_window(capacity, limit);
+    cursor->window = malloc(cursor->capacity);
+    return cursor->window == NULL ? no_memory : 0;
+}
+
+static int advance_line_cursor(struct line_cursor *cursor, struct line_boundary boundary,
+                               struct line_view *line, int32_t loaned) {
+    *line = (struct line_view){0};
+    if ((loaned & line_assembled) != 0) {
+        struct bytes prior = cursor->assembly.pending;
+        cursor->assembly.pending = cursor->spare_pending;
+        cursor->spare_pending = prior;
+    }
+    while (!cursor->eof) {
+        if (cursor->count != 0) {
+            int status = assemble_line(&cursor->assembly, boundary,
+                                       &cursor->unread, &cursor->count, line);
+            if (status != 0 || line->flags != 0) {
+                return status;
+            }
+        }
+        size_t allowed = available_budget(cursor->budget, UINT32_MAX);
+        if (allowed > cursor->remaining) {
+            allowed = cursor->remaining;
+        }
+        if ((loaned & (line_present | line_assembled)) == line_present) {
+            // An earlier row in the old window is still borrowed by the next step.
+            if (cursor->spare_window == NULL) {
+                cursor->spare_window = malloc(cursor->capacity);
+                if (cursor->spare_window == NULL) {
+                    return no_memory;
+                }
+            }
+            unsigned char *prior = cursor->window;
+            cursor->window = cursor->spare_window;
+            cursor->spare_window = prior;
+            loaned = 0;
+        }
+        int status = read_checked(cursor->fd, cursor->window, cursor->capacity, allowed, &cursor->count);
+        cursor->remaining -= cursor->count;
+        charge_budget(cursor->budget, cursor->count);
+        if (status != 0) {
+            return status;
+        }
+        cursor->unread = cursor->window;
+        if (cursor->count == 0) {
+            cursor->eof = 1;
+            *line = last_line(&cursor->assembly);
+        }
+    }
+    return 0;
+}
+
+static int close_line_cursor(struct line_cursor *cursor, int status) {
+    if (cursor->fd >= 0 && close(cursor->fd) != 0 && status == 0) {
+        status = io_error;
+    }
+    free(cursor->assembly.pending.data);
+    free(cursor->spare_pending.data);
+    free(cursor->window);
+    free(cursor->spare_window);
+    return status;
+}
+
+typedef int32_t (*line_visitor)(void *, const unsigned char *, size_t, int32_t, const struct line_view *);
+
+static int read_lines_with_previous(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
+                                    uint32_t maximum, void *context, line_visitor visit,
+                                    struct line_boundary boundary) {
+    struct line_cursor cursor = {0};
+    int status = init_line_cursor(&cursor, fd, budget, limit, capacity, maximum);
+    struct line_view row = {0};
+    int32_t decision = 0;
+    while (status == 0 && decision == 0) {
+        const struct line_view previous = row;
+        status = advance_line_cursor(&cursor, boundary, &row, previous.flags);
+        if (status != 0 || row.flags == 0) {
+            break;
+        }
+        decision = visit(context, row.data, row.length,
+                         (row.flags & line_terminated) != 0, &previous);
+    }
+    status = close_line_cursor(&cursor, status);
+    return status == 0 && decision != 1 ? decision : status;
+}
+
 struct line_scan {
     void *context;
     line_visitor visit;
@@ -691,7 +795,7 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
         struct line_view line = {0};
         scan->result = assemble_line(&scan->assembly, scan->boundary, &data, &length, &line);
         if (scan->result == 0 && line.flags != 0) {
-            scan->result = scan->visit(scan->context, line.data, line.length, 1);
+            scan->result = scan->visit(scan->context, line.data, line.length, 1, NULL);
         }
         if (scan->result != 0) {
             return 1;
@@ -702,13 +806,16 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
 
 static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
                       uint32_t maximum, void *context, line_visitor visit,
-                      struct line_boundary boundary) {
+                      struct line_boundary boundary, int32_t history) {
+    if (history != 0) {
+        return read_lines_with_previous(fd, budget, limit, capacity, maximum, context, visit, boundary);
+    }
     struct line_scan scan = {context, visit, boundary, {{0}, maximum}, 0};
     int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
     if (status == 0 && scan.result == 0) {
         struct line_view line = last_line(&scan.assembly);
         if (line.flags != 0) {
-            scan.result = visit(context, line.data, line.length, 0);
+            scan.result = visit(context, line.data, line.length, 0, NULL);
         }
     }
     free(scan.assembly.pending.data);
@@ -718,26 +825,15 @@ static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t
     return status;
 }
 
-struct line_fold {
-    void *state;
-    line_update apply;
-};
-
-static int32_t fold_line(void *context, const unsigned char *data, size_t length, int terminated) {
-    struct line_fold *fold = context;
-    return fold->apply(fold->state, data, length, terminated);
-}
-
 int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *state,
-                          line_update apply, uint32_t capacity, uint32_t maximum,
-                          line_finder boundary, int32_t exit_on_failure) {
+                          line_visitor apply, uint32_t capacity, uint32_t maximum,
+                          line_finder boundary, int32_t exit_on_failure, int32_t history) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_fold_input(path, limit, &fd);
     if (status == 0) {
-        struct line_fold fold = {state, apply};
-        status = read_lines(fd, budget, limit, capacity, maximum, &fold, fold_line,
-                            (struct line_boundary){boundary, state});
+        status = read_lines(fd, budget, limit, capacity, maximum, state, apply,
+                            (struct line_boundary){boundary, state}, history);
     }
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
@@ -754,7 +850,7 @@ struct output_window;
 
 struct line_selection_plan {
     int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *,
-                     struct output_window *);
+                     struct output_window *, const struct line_view *);
     int32_t (*finish)(const void *);
     uint64_t max_output;
     const unsigned char *replacement;
@@ -841,11 +937,12 @@ struct line_selection {
     struct output_window output;
 };
 
-static int32_t select_line(void *context, const unsigned char *data, size_t length, int terminated) {
+static int32_t select_line(void *context, const unsigned char *data, size_t length, int32_t terminated,
+                           const struct line_view *previous) {
     struct line_selection *selection = context;
     const struct line_selection_plan *plan = selection->plan;
     struct line_range range;
-    int32_t action = plan->apply(selection->state, data, length, terminated, &range, &selection->output);
+    int32_t action = plan->apply(selection->state, data, length, terminated, &range, &selection->output, previous);
     if (action == skip_line) {
         if (selection->counts != NULL) {
             ++selection->counts->skipped;
@@ -898,7 +995,7 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
 static int select_lines(const char *path, struct read_budget *budget, void *state,
                         uint32_t capacity, uint32_t maximum, const char *destination,
                         const struct line_selection_plan *plan, struct line_counts *counts,
-                        line_finder boundary) {
+                        line_finder boundary, int32_t history) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_fold_input(path, limit, &fd);
@@ -920,7 +1017,7 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     selection.counts = counts == NULL ? NULL : &observations;
     selection.output.used = 0;
     status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line,
-                        (struct line_boundary){boundary, state});
+                        (struct line_boundary){boundary, state}, history);
     if (status == 0 && plan->finish != NULL) {
         status = plan->finish(state);
     }
@@ -937,97 +1034,11 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
 int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, void *state,
                                  uint32_t capacity, uint32_t maximum, const char *destination,
                                  const struct line_selection_plan *plan, struct line_counts *counts,
-                                 line_finder boundary, int32_t exit_on_failure) {
-    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary);
+                                 line_finder boundary, int32_t exit_on_failure, int32_t history) {
+    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary, history);
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
     }
-    return status;
-}
-
-struct line_cursor {
-    struct line_assembly assembly;
-    struct read_budget *budget;
-    unsigned char *window;
-    unsigned char *spare_window;
-    struct bytes spare_pending;
-    const unsigned char *unread;
-    size_t count;
-    size_t capacity;
-    size_t remaining;
-    int fd;
-    int eof;
-};
-
-static int open_line_cursor(struct line_cursor *cursor, const char *path, struct read_budget *budget,
-                            uint32_t capacity, uint32_t maximum) {
-    cursor->assembly.maximum = maximum;
-    cursor->budget = budget;
-    cursor->remaining = available_budget(budget, UINT32_MAX);
-    int status = open_fold_input(path, cursor->remaining, &cursor->fd);
-    if (status != 0) {
-        return status;
-    }
-    cursor->capacity = fold_window(capacity, cursor->remaining);
-    cursor->window = malloc(cursor->capacity);
-    return cursor->window == NULL ? no_memory : 0;
-}
-
-static int advance_line_cursor(struct line_cursor *cursor, struct line_view *line, int32_t loaned) {
-    *line = (struct line_view){0};
-    if ((loaned & line_assembled) != 0) {
-        struct bytes prior = cursor->assembly.pending;
-        cursor->assembly.pending = cursor->spare_pending;
-        cursor->spare_pending = prior;
-    }
-    while (!cursor->eof) {
-        if (cursor->count != 0) {
-            int status = assemble_line(&cursor->assembly, (struct line_boundary){0},
-                                       &cursor->unread, &cursor->count, line);
-            if (status != 0 || line->flags != 0) {
-                return status;
-            }
-        }
-        size_t allowed = available_budget(cursor->budget, UINT32_MAX);
-        if (allowed > cursor->remaining) {
-            allowed = cursor->remaining;
-        }
-        if ((loaned & (line_present | line_assembled)) == line_present) {
-            // An earlier row in the old window is still borrowed by the next step.
-            if (cursor->spare_window == NULL) {
-                cursor->spare_window = malloc(cursor->capacity);
-                if (cursor->spare_window == NULL) {
-                    return no_memory;
-                }
-            }
-            unsigned char *prior = cursor->window;
-            cursor->window = cursor->spare_window;
-            cursor->spare_window = prior;
-            loaned = 0;
-        }
-        int status = read_checked(cursor->fd, cursor->window, cursor->capacity, allowed, &cursor->count);
-        cursor->remaining -= cursor->count;
-        charge_budget(cursor->budget, cursor->count);
-        if (status != 0) {
-            return status;
-        }
-        cursor->unread = cursor->window;
-        if (cursor->count == 0) {
-            cursor->eof = 1;
-            *line = last_line(&cursor->assembly);
-        }
-    }
-    return 0;
-}
-
-static int close_line_cursor(struct line_cursor *cursor, int status) {
-    if (cursor->fd >= 0 && close(cursor->fd) != 0 && status == 0) {
-        status = io_error;
-    }
-    free(cursor->assembly.pending.data);
-    free(cursor->spare_pending.data);
-    free(cursor->window);
-    free(cursor->spare_window);
     return status;
 }
 
@@ -1065,7 +1076,7 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
                 loaned = previous[index].flags;
             }
             if (advancing) {
-                int status = advance_line_cursor(&cursors[index], &rows[index], loaned);
+                int status = advance_line_cursor(&cursors[index], (struct line_boundary){0}, &rows[index], loaned);
                 if (status != 0) {
                     return status;
                 }
@@ -1095,6 +1106,14 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
             }
         }
     }
+}
+
+static int open_line_cursor(struct line_cursor *cursor, const char *path, struct read_budget *budget,
+                            uint32_t capacity, uint32_t maximum) {
+    size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_fold_input(path, limit, &fd);
+    return status != 0 ? status : init_line_cursor(cursor, fd, budget, limit, capacity, maximum);
 }
 
 int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,

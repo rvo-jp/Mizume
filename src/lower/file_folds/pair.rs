@@ -50,16 +50,9 @@ pub(in crate::lower) fn emit(
         if let Some(previous) = &input.previous {
             let binding = previous.binding;
             let present = previous.present;
-            writeln!(bind_rows,
-                r#"  %{label}_prior_row = getelementptr {{ ptr, i64, i32 }}, ptr %history, i64 {index}
-  %{label}_prior = load {{ ptr, i64, i32 }}, ptr %{label}_prior_row
-  %{label}_prior_data = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 0
-  %{label}_prior_size = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 1
-  %{label}_prior_flags = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 2
-  %{label}_prior_view = insertvalue {view_type} poison, ptr %{label}_prior_data, 0
-  %param_{binding} = insertvalue {view_type} %{label}_prior_view, i64 %{label}_prior_size, 1
-  %{label}_had_line = and i32 %{label}_prior_flags, 1
-  %param_{present} = icmp ne i32 %{label}_had_line, 0"#).unwrap();
+            bind_rows.push_str(&super::lines::load_previous(
+                label, index, previous, &view_type,
+            ));
             write!(
                 signature,
                 ", {view_type} %param_{binding}, i1 %param_{present}"

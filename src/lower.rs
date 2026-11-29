@@ -277,7 +277,9 @@ pub(crate) fn functions<'a>(
         module.push_str("declare i32 @mizume_path_is_dash(ptr)\n");
     }
     if uses_lines {
-        module.push_str("declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32)\n");
+        module.push_str(
+            "declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32, i32)\n",
+        );
     }
     if pairs_lines {
         module.push_str(
@@ -286,7 +288,7 @@ pub(crate) fn functions<'a>(
     }
     if selects_lines {
         module.push_str(concat!(
-            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32)\n",
+            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32)\n",
             "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
             "declare i32 @mizume_line_append_size(ptr, i64)\n",
         ));
@@ -1893,8 +1895,9 @@ load_done_{id}:
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let arguments = format!(
-                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr {sink}, ptr @mizume.select.plan.{id}, ptr {counts_address}, ptr {boundary}, i32 {exit_on_failure}",
+                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr {sink}, ptr @mizume.select.plan.{id}, ptr {counts_address}, ptr {boundary}, i32 {exit_on_failure}, i32 {}",
                             line.max_bytes,
+                            u8::from(line.previous.is_some()),
                         );
                         ("mizume_file_select_lines", arguments)
                     } else {
@@ -1912,9 +1915,10 @@ load_done_{id}:
                     (
                         "mizume_file_lines",
                         format!(
-                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}",
+                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}, i32 {}",
                             line.max_bytes,
                             u8::from(status.is_none()),
+                            u8::from(line.previous.is_some()),
                         ),
                     )
                 } else {

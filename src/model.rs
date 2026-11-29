@@ -716,6 +716,8 @@ pub struct LineInput {
     pub terminated: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boundary: Option<LineBoundary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<LinePrevious>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -731,12 +733,12 @@ pub struct PairedLineInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advance: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous: Option<PairedLinePrevious>,
+    pub previous: Option<LinePrevious>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct PairedLinePrevious {
+pub struct LinePrevious {
     pub binding: Id,
     pub present: Id,
 }
@@ -2414,12 +2416,17 @@ macro_rules! node_edges {
                     captures,
                     terminated,
                     boundary,
+                    previous,
                     ..
                 }) = line
                 {
                     $child!(binding, Parameter);
                     if let Some(terminated) = terminated {
                         $child!(terminated, Parameter);
+                    }
+                    if let Some(LinePrevious { binding, present }) = previous {
+                        $child!(binding, Parameter);
+                        $child!(present, Parameter);
                     }
                     for LineCapture { binding, from } in captures {
                         $child!(binding, Parameter);
@@ -2571,7 +2578,7 @@ macro_rules! node_edges {
                     if let Some(advance) = advance {
                         $child!(advance, Expression);
                     }
-                    if let Some(PairedLinePrevious { binding, present }) = previous {
+                    if let Some(LinePrevious { binding, present }) = previous {
                         $child!(binding, Parameter);
                         $child!(present, Parameter);
                     }

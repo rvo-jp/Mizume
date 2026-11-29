@@ -136,6 +136,9 @@ pub(super) fn emit(
     let captures = context.load();
     let observed = context.observe(line);
     let termination = line_termination(line);
+    let previous = line.previous.as_ref().map_or_else(String::new, |previous| {
+        load_previous("line", 0, previous, &view)
+    });
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
     let value = code.expression(*update);
     module.push_str(&code.constants);
@@ -155,7 +158,7 @@ pub(super) fn emit(
             module,
         );
         format!(
-            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output)\n  ret i32 %selected"
+            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %history)\n  ret i32 %selected"
         )
     } else if let Some(until) = until {
         let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
@@ -174,18 +177,41 @@ pub(super) fn emit(
     writeln!(
         module,
         r#"
-define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %terminated{output_arg}) {{
+define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %terminated{output_arg}, ptr %history) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
   %line = insertvalue {view} poison, ptr %data, 0
   %param_{binding} = insertvalue {view} %line, i64 %length, 1
-{termination}{captures}{observed}{body}  store {ty} {value}, ptr %state_address
+{termination}{captures}{observed}{previous}{body}  store {ty} {value}, ptr %state_address
 {result}
 }}
 "#,
         body = code.body
     )
     .unwrap();
+}
+
+pub(super) fn load_previous(
+    label: &str,
+    index: usize,
+    previous: &crate::model::LinePrevious,
+    view_type: &str,
+) -> String {
+    let binding = previous.binding;
+    let present = previous.present;
+    format!(
+        r#"
+  %{label}_prior_row = getelementptr {{ ptr, i64, i32 }}, ptr %history, i64 {index}
+  %{label}_prior = load {{ ptr, i64, i32 }}, ptr %{label}_prior_row
+  %{label}_prior_data = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 0
+  %{label}_prior_size = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 1
+  %{label}_prior_flags = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 2
+  %{label}_prior_view = insertvalue {view_type} poison, ptr %{label}_prior_data, 0
+  %param_{binding} = insertvalue {view_type} %{label}_prior_view, i64 %{label}_prior_size, 1
+  %{label}_had_line = and i32 %{label}_prior_flags, 1
+  %param_{present} = icmp ne i32 %{label}_had_line, 0
+"#
+    )
 }
 
 fn line_termination(line: &LineInput) -> String {
@@ -248,6 +274,9 @@ fn emit_selection(
     let termination = line_termination(line);
     let captures = context.load();
     let observed = context.observe(line);
+    let previous = line.previous.as_ref().map_or_else(String::new, |previous| {
+        load_previous("line", 0, previous, &view)
+    });
     let rejection_code = if output.rejected_state.is_some() {
         LINE_REJECTED
     } else {
@@ -307,7 +336,7 @@ skip_line:
     module.push_str(&code.constants);
     writeln!(
         module,
-        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output) {{\nentry:\n{termination}{captures}{observed}{}\n}}",
+        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %history) {{\nentry:\n{termination}{captures}{observed}{previous}{}\n}}",
         code.body,
     )
     .unwrap();

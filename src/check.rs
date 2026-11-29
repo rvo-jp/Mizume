@@ -2871,6 +2871,16 @@ impl Checker<'_> {
         );
     }
 
+    fn check_line_history(&mut self, previous: &crate::model::LinePrevious, scope: &mut Scope) {
+        self.check_read_parameter(
+            previous.binding,
+            Type::ByteView,
+            "invalid_line_binding",
+            scope,
+        );
+        self.check_read_parameter(previous.present, Type::Bool, "invalid_line_binding", scope);
+    }
+
     fn check_line_boundary(
         &mut self,
         fold: Id,
@@ -3280,6 +3290,9 @@ impl Checker<'_> {
                             &mut update_scope,
                         );
                     }
+                    if let Some(previous) = &line.previous {
+                        self.check_line_history(previous, &mut update_scope);
+                    }
                     if let Some(boundary) = &line.boundary {
                         self.check_line_boundary(id, boundary, state_ty, scope, &mut update_scope);
                     }
@@ -3289,6 +3302,10 @@ impl Checker<'_> {
                     line.as_ref().and_then(|line| line.terminated),
                     line.as_ref()
                         .and_then(|line| line.boundary.as_ref()?.observed),
+                    line.as_ref()
+                        .and_then(|line| Some(line.previous.as_ref()?.binding)),
+                    line.as_ref()
+                        .and_then(|line| Some(line.previous.as_ref()?.present)),
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
@@ -3470,18 +3487,7 @@ impl Checker<'_> {
                     .into_iter()
                     .flatten()
                 {
-                    self.check_read_parameter(
-                        previous.binding,
-                        Type::ByteView,
-                        "invalid_line_binding",
-                        &mut row,
-                    );
-                    self.check_read_parameter(
-                        previous.present,
-                        Type::Bool,
-                        "invalid_line_binding",
-                        &mut row,
-                    );
+                    self.check_line_history(previous, &mut row);
                 }
                 self.check_fold_update(id, *update, state_ty, &row);
                 for choice in [left.advance, right.advance].into_iter().flatten() {
