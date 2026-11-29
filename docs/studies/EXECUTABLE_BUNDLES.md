@@ -43,6 +43,11 @@ SPG の名前付き実行入口は公開名と関数 ID を指す。終了値と
 同じ200の書き込みを、専用の引数型と共有の出力操作を持つ Rust でも用意した。保留を有効にするだけで、前後の各400実行が一致した。201番目の関数へ別の役割の引数を渡す変更は、Rust の型検査も拒否した。外側で標準ライブラリを直接呼び出す別出力は、この Rust の型の境界を通らずコンパイルされた。Mizume は文書化したファイル作用全体の条件を発行時に検査できる。初回に Rust の型と共有出力操作を整える費用、同等の静的検査を統合する費用、既存コードの改訂でエージェントが負担する費用は未測定。 [Rust の実行記録](../measurements/output-publication/rust-control.json)・[再現コード](../../benchmarks/files/output_transaction_rust_control.py)
 
 
+## 出力を最後に一回だけ書く費用
+
+2 MiBの入力へ1バイトを加えて保存する操作を、1回と24回で比較した。同じ出力を独立に照合した後、各条件を9回、実行順を変えて測った。24回の保存では、毎回ファイルを置換する版のCPU時間中央値が21.34 ms、成功時に最後の内容を書く版が5.30 ms、バッファの再利用も有効にした版が3.51 msだった。最初からループ後の一回だけ保存するよう書いた対照は3.90 ms。保留版のピーク常駐量は7.44 MiBから5.39 MiBになり、対照は5.41 MiBだった。1回の保存でも再利用版は対照とほぼ同じだった。この試験は既存の保存操作を実行時に集約する費用を測っており、言語間の優位性や開発費用は対象外。 [測定記録](../measurements/output-publication/cost.json)・[再現コード](../../benchmarks/files/output_transaction_cost.py)
+
+
 ## 再現
 
 公式 Git のタグを固定して `dos2unix` サブディレクトリを展開する。成果物は `BUILDS/<version>/dos2unix/dos2unix` に置く。
@@ -83,3 +88,10 @@ python3 -m benchmarks.files.output_transaction_rust_control /path/to/libtempfile
 ```
 
 Rust の対照では、使用する Rust と同じツールチェーンでビルドしたロック済みの `tempfile` を指定する。
+
+メモリとCPU時間の比較は、初期保留版と再利用を含む版をそれぞれ指定する。
+
+```sh
+python3 -m benchmarks.files.output_transaction_cost /path/to/initial-build \
+  --optimized /path/to/reused-output-build --rounds 9
+```

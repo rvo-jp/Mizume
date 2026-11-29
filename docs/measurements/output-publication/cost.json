@@ -1,0 +1,438 @@
+{
+  "toolchain": {
+    "host": "macOS arm64",
+    "clang": "Apple clang 21.0.0 (clang-2100.1.1.101)",
+    "before": {
+      "commit": "5a7bd85",
+      "sha256": "af614259bcb66ddfb719ffad9509ebfe225eea4774a54e21cd5fe0af1905443f"
+    },
+    "after": {
+      "behavior_commit": "0b1257d",
+      "sha256": "6c76f44ebb125eacc5799b19e03d9e229c361ef010abdeeb5a9d6547597baa2f"
+    }
+  },
+  "input_bytes": 2097152,
+  "repetitions": 9,
+  "comparisons": {
+    "1": {
+      "immediate": {
+        "median_milliseconds": 6.289582932367921,
+        "median_cpu_milliseconds": 4.167,
+        "median_peak_resident_bytes": 5668864,
+        "trials": [
+          {
+            "milliseconds": 6.272958009503782,
+            "cpu_milliseconds": 3.858,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.375124910846353,
+            "cpu_milliseconds": 4.167,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 7.672708015888929,
+            "cpu_milliseconds": 5.059,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 7.351375068537891,
+            "cpu_milliseconds": 5.217,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 5.594833055511117,
+            "cpu_milliseconds": 3.5820000000000003,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 5.304542020894587,
+            "cpu_milliseconds": 3.6629999999999994,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 6.2194999773055315,
+            "cpu_milliseconds": 3.7660000000000005,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.289582932367921,
+            "cpu_milliseconds": 4.295,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 7.243415922857821,
+            "cpu_milliseconds": 4.569999999999999,
+            "peak_resident_bytes": 5652480
+          }
+        ]
+      },
+      "deferred": {
+        "median_milliseconds": 6.613582954742014,
+        "median_cpu_milliseconds": 4.2059999999999995,
+        "median_peak_resident_bytes": 7798784,
+        "trials": [
+          {
+            "milliseconds": 6.976042059250176,
+            "cpu_milliseconds": 4.827,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.029041949659586,
+            "cpu_milliseconds": 4.2059999999999995,
+            "peak_resident_bytes": 7782400
+          },
+          {
+            "milliseconds": 6.048084003850818,
+            "cpu_milliseconds": 3.9610000000000003,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.684666965156794,
+            "cpu_milliseconds": 3.907,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 7.479624939151108,
+            "cpu_milliseconds": 4.405,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.613582954742014,
+            "cpu_milliseconds": 4.2620000000000005,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.456499919295311,
+            "cpu_milliseconds": 4.106,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 5.792584037408233,
+            "cpu_milliseconds": 3.8859999999999997,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.796667003072798,
+            "cpu_milliseconds": 4.751999999999999,
+            "peak_resident_bytes": 7798784
+          }
+        ]
+      },
+      "explicit_final": {
+        "median_milliseconds": 6.410208996385336,
+        "median_cpu_milliseconds": 4.025,
+        "median_peak_resident_bytes": 5668864,
+        "trials": [
+          {
+            "milliseconds": 7.139750057831407,
+            "cpu_milliseconds": 3.811,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.502167088910937,
+            "cpu_milliseconds": 4.025,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 5.978624918498099,
+            "cpu_milliseconds": 4.161,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 8.804957964457572,
+            "cpu_milliseconds": 4.242,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 5.472290911711752,
+            "cpu_milliseconds": 3.4509999999999996,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 5.865124985575676,
+            "cpu_milliseconds": 3.903,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.359792081639171,
+            "cpu_milliseconds": 3.5700000000000003,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.410208996385336,
+            "cpu_milliseconds": 4.284,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 8.032249985262752,
+            "cpu_milliseconds": 4.702999999999999,
+            "peak_resident_bytes": 5685248
+          }
+        ]
+      },
+      "deferred_reuse": {
+        "median_milliseconds": 6.434791954234242,
+        "median_cpu_milliseconds": 4.039,
+        "median_peak_resident_bytes": 5668864,
+        "trials": [
+          {
+            "milliseconds": 5.939291906543076,
+            "cpu_milliseconds": 3.5359999999999996,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 5.965249962173402,
+            "cpu_milliseconds": 4.061,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.64629100356251,
+            "cpu_milliseconds": 3.758,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 7.009207969531417,
+            "cpu_milliseconds": 4.951,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.434791954234242,
+            "cpu_milliseconds": 4.039,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 7.281667087227106,
+            "cpu_milliseconds": 4.542,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 5.446417024359107,
+            "cpu_milliseconds": 3.6749999999999994,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 6.441666977480054,
+            "cpu_milliseconds": 4.339,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 6.097082979977131,
+            "cpu_milliseconds": 3.9569999999999994,
+            "peak_resident_bytes": 5668864
+          }
+        ]
+      }
+    },
+    "24": {
+      "immediate": {
+        "median_milliseconds": 43.48749993368983,
+        "median_cpu_milliseconds": 21.339999999999996,
+        "median_peak_resident_bytes": 5701632,
+        "trials": [
+          {
+            "milliseconds": 69.69566689804196,
+            "cpu_milliseconds": 27.316,
+            "peak_resident_bytes": 5685248
+          },
+          {
+            "milliseconds": 126.41112494748086,
+            "cpu_milliseconds": 41.285999999999994,
+            "peak_resident_bytes": 5734400
+          },
+          {
+            "milliseconds": 24.029166088439524,
+            "cpu_milliseconds": 21.0,
+            "peak_resident_bytes": 5685248
+          },
+          {
+            "milliseconds": 22.94925006572157,
+            "cpu_milliseconds": 19.370999999999995,
+            "peak_resident_bytes": 5701632
+          },
+          {
+            "milliseconds": 25.093166972510517,
+            "cpu_milliseconds": 22.051,
+            "peak_resident_bytes": 5701632
+          },
+          {
+            "milliseconds": 26.99333301279694,
+            "cpu_milliseconds": 21.339999999999996,
+            "peak_resident_bytes": 5701632
+          },
+          {
+            "milliseconds": 61.17329199332744,
+            "cpu_milliseconds": 30.782999999999998,
+            "peak_resident_bytes": 5718016
+          },
+          {
+            "milliseconds": 48.157791956327856,
+            "cpu_milliseconds": 20.638,
+            "peak_resident_bytes": 5685248
+          },
+          {
+            "milliseconds": 43.48749993368983,
+            "cpu_milliseconds": 21.119999999999997,
+            "peak_resident_bytes": 5701632
+          }
+        ]
+      },
+      "deferred": {
+        "median_milliseconds": 6.810749997384846,
+        "median_cpu_milliseconds": 5.303,
+        "median_peak_resident_bytes": 7798784,
+        "trials": [
+          {
+            "milliseconds": 11.917707975953817,
+            "cpu_milliseconds": 6.8260000000000005,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.278083077631891,
+            "cpu_milliseconds": 5.025,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.810749997384846,
+            "cpu_milliseconds": 5.303,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 16.51462505105883,
+            "cpu_milliseconds": 9.856,
+            "peak_resident_bytes": 7815168
+          },
+          {
+            "milliseconds": 5.695334053598344,
+            "cpu_milliseconds": 4.4879999999999995,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 6.48858305066824,
+            "cpu_milliseconds": 5.299999999999999,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 9.13383299484849,
+            "cpu_milliseconds": 7.396999999999999,
+            "peak_resident_bytes": 7798784
+          },
+          {
+            "milliseconds": 9.564958047121763,
+            "cpu_milliseconds": 7.202999999999999,
+            "peak_resident_bytes": 7815168
+          },
+          {
+            "milliseconds": 6.155333947390318,
+            "cpu_milliseconds": 4.581,
+            "peak_resident_bytes": 7798784
+          }
+        ]
+      },
+      "explicit_final": {
+        "median_milliseconds": 5.910958047024906,
+        "median_cpu_milliseconds": 3.8989999999999996,
+        "median_peak_resident_bytes": 5668864,
+        "trials": [
+          {
+            "milliseconds": 12.811042019166052,
+            "cpu_milliseconds": 7.129999999999999,
+            "peak_resident_bytes": 5685248
+          },
+          {
+            "milliseconds": 5.044832942076027,
+            "cpu_milliseconds": 3.8989999999999996,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 6.378584075719118,
+            "cpu_milliseconds": 4.415,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 5.10116689838469,
+            "cpu_milliseconds": 3.6949999999999994,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 8.660458028316498,
+            "cpu_milliseconds": 5.712,
+            "peak_resident_bytes": 5685248
+          },
+          {
+            "milliseconds": 5.184125038795173,
+            "cpu_milliseconds": 3.86,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 7.049374980852008,
+            "cpu_milliseconds": 4.351,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 5.539541016332805,
+            "cpu_milliseconds": 3.483,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 5.910958047024906,
+            "cpu_milliseconds": 3.5460000000000003,
+            "peak_resident_bytes": 5668864
+          }
+        ]
+      },
+      "deferred_reuse": {
+        "median_milliseconds": 4.969791974872351,
+        "median_cpu_milliseconds": 3.5069999999999997,
+        "median_peak_resident_bytes": 5652480,
+        "trials": [
+          {
+            "milliseconds": 6.06608297675848,
+            "cpu_milliseconds": 3.973,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 8.493416011333466,
+            "cpu_milliseconds": 3.771,
+            "peak_resident_bytes": 5668864
+          },
+          {
+            "milliseconds": 4.949082969687879,
+            "cpu_milliseconds": 3.5069999999999997,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 5.700750043615699,
+            "cpu_milliseconds": 4.343,
+            "peak_resident_bytes": 5636096
+          },
+          {
+            "milliseconds": 4.387208027765155,
+            "cpu_milliseconds": 3.1999999999999997,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 4.307250026613474,
+            "cpu_milliseconds": 3.0739999999999994,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 4.819875000976026,
+            "cpu_milliseconds": 3.4459999999999997,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 5.716625018976629,
+            "cpu_milliseconds": 3.987,
+            "peak_resident_bytes": 5652480
+          },
+          {
+            "milliseconds": 4.969791974872351,
+            "cpu_milliseconds": 3.0999999999999996,
+            "peak_resident_bytes": 5652480
+          }
+        ]
+      }
+    }
+  }
+}
