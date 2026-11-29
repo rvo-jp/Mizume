@@ -644,6 +644,15 @@ pub struct LineInput {
     pub binding: Id,
     #[schemars(range(max = BYTE_LIMIT))]
     pub max_bytes: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub captures: Vec<LineCapture>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineCapture {
+    pub binding: Id,
+    pub from: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1960,8 +1969,15 @@ macro_rules! node_edges {
                 if let Some(byte) = byte {
                     $child!(byte, Parameter);
                 }
-                if let Some(LineInput { binding, .. }) = line {
+                if let Some(LineInput {
+                    binding, captures, ..
+                }) = line
+                {
                     $child!(binding, Parameter);
+                    for LineCapture { binding, from } in captures {
+                        $child!(binding, Parameter);
+                        $reference!(from, Binding);
+                    }
                 }
                 $child!(update, Expression);
                 if let Some(until) = until {

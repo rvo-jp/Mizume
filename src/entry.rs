@@ -24,6 +24,9 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     if types.contains(&Type::Bool) {
         ir.push_str(PARSE_BOOL);
     }
+    if types.contains(&Type::ByteView) {
+        ir.push_str("declare i64 @strlen(ptr)\n");
+    }
 
     let argc = types.len() + 1;
     if let Some((_, help)) = command_line {
@@ -106,8 +109,15 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         let parser = match ty {
             Type::I32 => "mizume_arg_i32",
             Type::Bool => "mizume_arg_bool",
-            Type::Size | Type::ByteView | Type::ByteOutput | Type::Record(_) | Type::Choice(_) => {
+            Type::Size | Type::ByteOutput | Type::Record(_) | Type::Choice(_) => {
                 unreachable!("entry parameter types were checked")
+            }
+            Type::ByteView => {
+                writeln!(ir,
+                    "  %length_{index} = call i64 @strlen(ptr %text_{index})\n  %view_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %view_{index}, i64 %length_{index}, 1\n  br label %{next}"
+                ).unwrap();
+                operands.push(format!("{llvm_ty} %argument_{index}"));
+                continue;
             }
             Type::Path => {
                 let budget = emit_budget(ir, index, params[index], &read_limits, shared_remaining);

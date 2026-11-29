@@ -1082,11 +1082,13 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
         return None;
     };
     i32::try_from(params.len()).ok()?.checked_add(1)?;
+    let command_line = graph.command_line().is_some();
     params
         .iter()
         .map(|id| match graph.nodes.get(id) {
             Some(Node::Parameter { ty, .. })
-                if matches!(ty, Type::I32 | Type::Bool | Type::Path) =>
+                if matches!(ty, Type::I32 | Type::Bool | Type::Path)
+                    || command_line && *ty == Type::ByteView =>
             {
                 Some(*ty)
             }
@@ -1128,7 +1130,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         analysis.error(
             "invalid_entry",
             entry,
-            "entry needs scalar parameters and an i32 result",
+            "entry takes i32, bool, path, or command-line byte_view parameters and returns i32",
         );
     }
 
@@ -2624,6 +2626,38 @@ impl Checker<'_> {
         update_scope
     }
 
+    fn check_line_captures(
+        &mut self,
+        captures: &[crate::model::LineCapture],
+        scope: &Scope,
+        update_scope: &mut Scope,
+    ) {
+        for capture in captures {
+            let Node::Parameter { name, ty } = &self.graph.nodes[&capture.binding] else {
+                unreachable!("a capture has the parameter role");
+            };
+            self.name(capture.binding, name);
+            let allowed = ty.is_native_scalar() || matches!(ty, Type::Record(_) | Type::ByteView);
+            if allowed
+                && matches!(scope.bindings.get(&capture.from), Some(Binding::Scalar { ty: actual, .. }) if actual == ty)
+            {
+                update_scope.bindings.insert(
+                    capture.binding,
+                    Binding::Scalar {
+                        ty: *ty,
+                        mutable: false,
+                    },
+                );
+            } else {
+                self.analysis.error(
+                    "invalid_line_capture",
+                    capture.binding,
+                    "capture an in-scope scalar, record, or read-only byte view of the same type",
+                );
+            }
+        }
+    }
+
     fn check_fold_update(&mut self, fold: Id, update: Id, state_ty: Type, scope: &Scope) {
         self.expect(update, state_ty, scope);
         if let Some(witness) = fold::unsupported(self.graph, update) {
@@ -2932,6 +2966,9 @@ impl Checker<'_> {
                     );
                 }
                 let mut update_scope = self.fold_scope(*state, state_ty, input, input_ty, scope);
+                if let Some(line) = line {
+                    self.check_line_captures(&line.captures, scope, &mut update_scope);
+                }
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
                     self.expect(output.path, Type::Path, scope);

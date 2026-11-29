@@ -1,9 +1,63 @@
-use super::{emit_until, fold_state_type};
+use super::fold_state_type;
 use crate::{
     lower::{FieldLayout, FileFoldCode, Function, llvm_type},
-    model::{FileTransform, Graph, Id, Node, Type},
+    model::{FileTransform, Graph, Id, LineInput, Node, Type},
 };
-use std::{collections::BTreeMap, fmt::Write};
+use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
+
+pub(in crate::lower) struct LineContext {
+    pub(in crate::lower) storage: String,
+    captures: Vec<(Id, Id, Cow<'static, str>)>,
+}
+
+impl LineContext {
+    pub(in crate::lower) fn new(graph: &Graph, state: &str, line: &LineInput) -> Self {
+        let captures: Vec<_> = line
+            .captures
+            .iter()
+            .map(|capture| {
+                let Node::Parameter { ty, .. } = graph.nodes[&capture.binding] else {
+                    unreachable!("line captures were checked");
+                };
+                (capture.binding, capture.from, llvm_type(ty))
+            })
+            .collect();
+        let storage = if captures.is_empty() {
+            state.to_owned()
+        } else {
+            let fields = captures
+                .iter()
+                .map(|(_, _, ty)| ty.as_ref())
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{{ {state}, {fields} }}")
+        };
+        Self { storage, captures }
+    }
+
+    pub(in crate::lower) fn store(&self, code: &mut Function<'_>, fold: Id) {
+        for (index, &(binding, source, ref ty)) in self.captures.iter().enumerate() {
+            let value = code.bound_value(source, format_args!("captured_{binding}"));
+            let field = index + 1;
+            writeln!(code.body,
+                "  %capture_address_{binding} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {field}\n  store {ty} {value}, ptr %capture_address_{binding}",
+                self.storage
+            ).unwrap();
+        }
+    }
+
+    fn load(&self) -> String {
+        let mut code = String::new();
+        for (index, &(binding, _, ref ty)) in self.captures.iter().enumerate() {
+            let field = index + 1;
+            writeln!(code,
+                "  %capture_address_{binding} = getelementptr inbounds {}, ptr %state_address, i32 0, i32 {field}\n  %param_{binding} = load {ty}, ptr %capture_address_{binding}",
+                self.storage
+            ).unwrap();
+        }
+        code
+    }
+}
 
 pub(super) fn emit(
     graph: &Graph,
@@ -27,6 +81,8 @@ pub(super) fn emit(
     let binding = line.binding;
     let ty = llvm_type(fold_state_type(graph, state));
     let view = llvm_type(Type::ByteView);
+    let context = LineContext::new(graph, &ty, line);
+    let captures = context.load();
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
     let value = code.expression(*update);
     module.push_str(&code.constants);
@@ -36,17 +92,23 @@ pub(super) fn emit(
             id,
             state,
             binding,
-            &ty,
             output,
+            &captures,
             module,
         );
         format!(
-            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding})\n  ret i32 %selected"
+            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, ptr %state_address)\n  ret i32 %selected"
         )
     } else if let Some(until) = until {
-        emit_until(graph, fields, id, state, *until, &ty, module);
+        let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
+        let finished = stop.expression(*until);
+        module.push_str(&stop.constants);
+        writeln!(module,
+            "define internal i1 @mizume.fold.until.{id}({ty} %param_{state}, ptr %state_address) {{\nentry:\n{captures}{}  ret i1 {finished}\n}}",
+            stop.body,
+        ).unwrap();
         format!(
-            "  %stop = call i1 @mizume.fold.until.{id}({ty} {value})\n  %status = zext i1 %stop to i32\n  ret i32 %status"
+            "  %stop = call i1 @mizume.fold.until.{id}({ty} {value}, ptr %state_address)\n  %status = zext i1 %stop to i32\n  ret i32 %status"
         )
     } else {
         "  ret i32 0".to_owned()
@@ -59,7 +121,7 @@ entry:
   %param_{state} = load {ty}, ptr %state_address
   %line = insertvalue {view} poison, ptr %data, 0
   %param_{binding} = insertvalue {view} %line, i64 %length, 1
-{body}  store {ty} {value}, ptr %state_address
+{captures}{body}  store {ty} {value}, ptr %state_address
 {result}
 }}
 "#,
@@ -73,10 +135,11 @@ fn emit_selection(
     id: Id,
     state: Id,
     binding: Id,
-    ty: &str,
     output: &FileTransform,
+    captures: &str,
     module: &mut String,
 ) {
+    let ty = llvm_type(fold_state_type(code.graph, state));
     let view = llvm_type(Type::ByteView);
     if let Some(reject) = output.reject_when {
         let reject = code.expression(reject);
@@ -90,7 +153,7 @@ fn emit_selection(
     module.push_str(&code.constants);
     writeln!(
         module,
-        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}) {{\nentry:\n{}  %selected = zext i1 {keep} to i32\n  ret i32 %selected\n}}",
+        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, ptr %state_address) {{\nentry:\n{captures}{}  %selected = zext i1 {keep} to i32\n  ret i32 %selected\n}}",
         code.body,
     )
     .unwrap();
@@ -98,7 +161,7 @@ fn emit_selection(
         let mut accept_code = Function::new(code.graph, code.fields, None, FileFoldCode::default());
         let accept = accept_code.expression(accept);
         module.push_str(&accept_code.constants);
-        writeln!(module, "define internal i32 @mizume.select.finish.{id}(ptr %state_address) {{\nentry:\n  %param_{state} = load {ty}, ptr %state_address\n{}  %status = select i1 {accept}, i32 0, i32 65\n  ret i32 %status\n}}", accept_code.body).unwrap();
+        writeln!(module, "define internal i32 @mizume.select.finish.{id}(ptr %state_address) {{\nentry:\n  %param_{state} = load {ty}, ptr %state_address\n{captures}{}  %status = select i1 {accept}, i32 0, i32 65\n  ret i32 %status\n}}", accept_code.body).unwrap();
         format!("@mizume.select.finish.{id}")
     } else {
         "null".to_owned()

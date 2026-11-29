@@ -177,6 +177,51 @@ class FileFoldTests(unittest.TestCase):
             dict(op="insert", node=dict(kind="parameter", name="byte", ty="i32")),
             dict(op="replace", id=scan, node=dict(fold, byte=e.next_id))])
 
+    def test_line_capture_uses_a_borrowed_argument_and_a_snapshot_of_a_local(self):
+        e = GraphEdits()
+        path = e.node("parameter", name="input", ty="path")
+        pattern = e.node("parameter", name="pattern", ty="byte_view")
+        limit = e.node("let", name="limit", ty="i32", value=e.integer(2))
+        view = e.node("parameter", name="line", ty="byte_view")
+        captured_view = e.node("parameter", name="prefix", ty="byte_view")
+        captured_limit = e.node("parameter", name="maximum", ty="i32")
+        state, = e.parameters(["count"])
+
+        count, line = e.node("parameter", name="count", ty="i32"), e.node("parameter", name="line", ty="byte_view")
+        prefix = e.node("parameter", name="prefix", ty="byte_view")
+        result = e.node("let", name="count", ty="i32", value=e.read(count))
+        match = e.node("view_equal", left=e.read(line), right=e.read(prefix))
+        step = e.node("set", binding=result, value=e.binary("add", e.read(count), e.integer(1)))
+        decision = e.node("if", condition=match, then_block=e.node("block", statements=[step]),
+                          else_block=e.node("block", statements=[]))
+        tally = e.node("function", name="add_match", params=[count,line,prefix], returns="i32",
+                       body=e.node("block", statements=[result,decision]), result=e.read(result))
+        pattern_use = e.read(captured_view)
+        update = e.node("call", function=tally, args=[e.read(state),e.read(view),pattern_use])
+        stops = e.binary("equal", e.read(state), e.read(captured_limit))
+        slotted = [{"binding": captured_view, "from": pattern},
+                   {"binding": captured_limit, "from": limit}]
+        fold = dict(kind="fold_file", path=e.read(path), initial=e.integer(0), state=state,
+                    line=dict(binding=view,max_bytes=12,captures=slotted),
+                    update=update,until=stops,max_buffer_bytes=4)
+        scan = e.node(**fold)
+        entry = e.node("function", name="search", params=[path, pattern], returns="i32",
+                       body=e.node("block", statements=[limit]), result=scan)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("command_line", entry=entry, help="search INPUT PATTERN\n")
+        for needle, wanted in (("東京",2),("other",1),("",1)):
+            e.node("requirement", targets=[entry], retained=True, statement="Count up to two exact matches",
+                   argv=["input",needle], exit_code=wanted,
+                   files=dict(setup=dict(input="東京\nother\n東京\n\n東京\n")))
+        e.commit(self.binary, self.project)
+        verified = self.success("verify", strict=True)
+        self.assertEqual(len(verified["checks"]), 3, verified)
+        self.refuse("binding_out_of_scope", revision=1, edits=[
+            dict(op="replace", id=pattern_use, node=dict(kind="read", binding=pattern))])
+        invalid = fold["line"] | {"captures": [slotted[0] | {"from": path}, slotted[1]]}
+        self.refuse("invalid_line_capture", revision=1, edits=[
+            dict(op="replace", id=scan, node=fold | {"line": invalid})])
+
     def test_line_selection_preserves_delimiters_and_discards_an_incomplete_write(self):
         e = GraphEdits()
         source = e.node("parameter", name="source", ty="path")

@@ -9,6 +9,7 @@ use crate::{
         fold_lookup, fold_parallel,
     },
 };
+pub(super) use lines::LineContext;
 use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) fn emit_file_fold(

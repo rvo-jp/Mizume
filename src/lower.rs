@@ -1,7 +1,9 @@
 mod file_folds;
 mod view_fold;
 mod view_scan;
-use file_folds::{emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout};
+use file_folds::{
+    LineContext, emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout,
+};
 
 use crate::{
     check::Buildable,
@@ -1409,6 +1411,18 @@ c_done_{id}:
         }
     }
 
+    fn bound_value(&mut self, binding: Id, name: Arguments<'_>) -> String {
+        match self.graph.nodes[&binding] {
+            Node::Parameter { .. } => format!("%param_{binding}"),
+            Node::Let { ty, .. } => {
+                let ty = llvm_type(ty);
+                writeln!(self.body, "  %{name} = load {ty}, ptr %slot_{binding}").unwrap();
+                format!("%{name}")
+            }
+            _ => unreachable!("validated scalar binding"),
+        }
+    }
+
     fn expression(&mut self, id: Id) -> String {
         if let Some(bit) = self.probes.and_then(|probes| probes.get(&id)) {
             writeln!(self.body,
@@ -1558,18 +1572,9 @@ c_done_{id}:
             Node::ChoiceCode { value } => return self.expression(*value),
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
-            Node::Read { binding } => match self.graph.nodes[binding] {
-                Node::Parameter { .. } => return format!("%param_{binding}"),
-                Node::Let { ty, .. } => {
-                    writeln!(
-                        self.body,
-                        "  %v_{id} = load {}, ptr %slot_{binding}",
-                        llvm_type(ty)
-                    )
-                    .unwrap();
-                }
-                _ => unreachable!("bindings were validated"),
-            },
+            Node::Read { binding } => {
+                return self.bound_value(*binding, format_args!("v_{id}"));
+            }
             Node::LoadElement {
                 array,
                 index,
@@ -1666,14 +1671,24 @@ load_done_{id}:
                 let validation = output
                     .as_ref()
                     .and_then(|output| output.validation.as_ref());
+                let context = line
+                    .as_ref()
+                    .map(|line| LineContext::new(self.graph, &state_ty, line));
                 let storage = validation.map_or_else(
-                    || state_ty.to_string(),
+                    || {
+                        context
+                            .as_ref()
+                            .map_or_else(|| state_ty.to_string(), |context| context.storage.clone())
+                    },
                     |stage| validation_layout(self.graph, *state, stage.state),
                 );
                 writeln!(self.allocas, "  %fold_state_{id} = alloca {storage}").unwrap();
                 writeln!(self.body,
                     "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}"
                 ).unwrap();
+                if let Some(context) = &context {
+                    context.store(self, id);
+                }
                 let args = format!(
                     "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
                 );
