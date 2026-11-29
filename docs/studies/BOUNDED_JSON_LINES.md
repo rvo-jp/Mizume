@@ -34,6 +34,22 @@ macOS arm64、約64 MiBずつ、CPU時間の中央値（ms）。Rust は128 KiB�
 
 同じ行の読み取りを、選んだ行を書き出す `jsonl-salvage` にも再利用した。既存の `jsonl-check` を組み直して同じ入力で測ると、CPU時間の中央値は短い ASCII で117.85→120.87 ms、多言語の行で216.70→219.20 ms、長い文字列で13.48→13.51 msだった。読み取り経路を共通化した際の小幅な増加も記録する。 [同じ発行条件での比較](../measurements/jsonl-check/shared-line-reader/results.json)・[選別 CLI](../../apps/jsonl-salvage/README.md)
 
+### 文字コード検査の途中にあるASCII区間も探す
+
+借りたバイト列を開始時の状態で読み、64バイト進むたびに同じ状態へ戻ったかを調べる方式を試した。同じ状態にいる場合だけ、初期状態を変えないバイトを飛ばす。途中でUTF-8の継続バイトを待っている場合と、不正が確定している場合は、元の遷移で進む。走査できるバイトは既存の型付き遷移から導くため、文字コードの規則と走査の判定を別の表として保守する必要はない。
+
+| 約32 MiBの入力と処理 | 先頭だけ探索 | 64バイトごとに再開 |
+| --- | ---: | ---: |
+| 短いASCII行の検査 | 135.83 | 134.13 |
+| 多言語文字に長いASCII区間が続く行の検査 | 113.52 | 16.26 |
+| 多言語文字が密な行の検査 | 113.59 | 116.52 |
+| 公開入力の検査 | 157.68 | 88.57 |
+| 同じ公開入力の伏字と集計 | 193.56 | 121.69 |
+
+macOS arm64で実行順を入れ替えた各7試行のCPU時間の中央値（ms）。公開入力は100レコードをJSON Linesとして直列化し、72回繰り返した。公開入力の検査は約44%、伏字と集計は約37%短くなった。多言語文字が密な生成入力では約2.6%長くなった。別枠の比較では、32バイトと64バイトは公開入力で同程度、128バイトと256バイトは劣った。多言語文字が密な入力での費用は試行間の変動も大きく、同じ区間長を既定値にする根拠は十分に揃っていない。公開入力の伏字と集計をRustと組で測った別試行では試作が229.77 ms、Rustは143.77 msだった。非ASCIIバイトを同じ位置でASCIIに置換した対照でも177.16 ms対123.88 msの差があった。 [公開入力](https://github.com/simdjson/simdjson-data/blob/4197c425e857f0ec38e89822fdd0bd9ea21f4daf/jsonexamples/twitter.json)・[全比較](../measurements/jsonl-check/resumed-quiet-ranges/results.json)
+
+UTF-8の途中で区間が切れる場合や不正バイトを含む633例を先頭探索版と照合した。ファイル関連の41試験と、19アプリの266件の発行条件も確認し、コンポーネントとSPGのハッシュが一致した。試作処理系はローカルの `research/resumable-view-fold`、比較手順は `research/shared-json-observer-state` にある。後者で `python3 -m benchmarks.files.view_fold_resume_trial "$CONTROL_MIZUME" "$TRIAL_MIZUME" "$TWITTER_JSON"` を実行する。区間長の比較には `--widths benchmarks/files/view_fold_trial_clang` を追加する。Rustとの対比較には同ブランチの `benchmarks.files.json_public_encoding_trial` を使う。
+
 ## 再現
 
 逐次遷移の比較先はコミット `17cb3f2`、区間走査は `cf50c4a`。それぞれの版で [アプリのビルド手順](../../apps/jsonl-check/README.md#ビルド) を実行し、実行ファイルのパスを指定する。ASCII の接頭部のみの列は、逐次版の `valid_utf8` の走査開始を `view_find` の結果へ変更した途中の試作。

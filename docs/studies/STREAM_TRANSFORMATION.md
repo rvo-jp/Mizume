@@ -207,6 +207,6 @@ macOS arm64で、約32 MiBの生成データ二種を各方式で七回ずつ処
 
 短い行のCPU時間は同じ試行で220.60→115.45 ms、Rustは126.33 msだった。長い行では20.52→14.52 ms、Rustは22.60 ms。生成入力二種はそれぞれ約32 MiB。Rustは `serde_json` の借りた値を一度の走査で扱う。 [測定と再現手順](../measurements/file-transform/fused-jsonl-publication.json)
 
-公開ベンチマークの100件を一行ずつコンパクトに直し、72回繰り返した約32 MiBでは、同じ観測と書式の保持を確認した。文字列をUTF-8のまま渡すと、型付き観測版は363.18→198.55 msまで短縮したが、Rustは77.43 msだった。行全体の大きさと数値を保ったまま非ASCIIバイトだけをASCIIへ置換して交互に測ると、同じ型付き観測版は195.46→98.04 msだった。参照外のフィールドを同じ長さの文字列へまとめた対照では、UTF-8を含む場合158.34 ms、ASCIIのみでは39.49 msだった。JSONの文法と文字コードの両方を維持したまま、妥当なASCII区間を繰り返し読み飛ばせるかを次に検証する。 [固定した公開入力](https://github.com/simdjson/simdjson-data/blob/4197c425e857f0ec38e89822fdd0bd9ea21f4daf/jsonexamples/twitter.json)・[比較の数値](../measurements/file-transform/fused-jsonl-publication.json)
+公開ベンチマークの100件を一行ずつコンパクトに直し、72回繰り返した約32 MiBでは、同じ観測と書式の保持を確認した。文字列をUTF-8のまま渡すと、型付き観測版は363.18→198.55 msまで短縮したが、Rustは77.43 msだった。行全体の大きさと数値を保ったまま非ASCIIバイトだけをASCIIへ置換して交互に測ると、同じ型付き観測版は195.46→98.04 msだった。参照外のフィールドを同じ長さの文字列へまとめた対照では、UTF-8を含む場合158.34 ms、ASCIIのみでは39.49 msだった。文字コード検査中にASCII区間を繰り返し読み飛ばす試作で、この公開入力の追加の短縮と、Rustとの差が残ることを確認した。 [固定した公開入力](https://github.com/simdjson/simdjson-data/blob/4197c425e857f0ec38e89822fdd0bd9ea21f4daf/jsonexamples/twitter.json)・[比較の数値](../measurements/file-transform/fused-jsonl-publication.json)・[文字コード検査の途中から再開する試作](BOUNDED_JSON_LINES.md#文字コード検査の途中にあるascii区間も探す)
 
 `publish_output_on_success` を適用した試験では、数値側の途中拒否を外しても終了値65で以前のファイルを維持した。最初の不正行が変わった一件は、保持した診断と一致せず発行時に拒否した。試作と各対照の再現手順は `research/shared-json-observer-state`。 [実行入口の出力条件](../PROTOCOL.md#成功時に出力ファイルを置換する)
