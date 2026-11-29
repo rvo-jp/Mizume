@@ -112,6 +112,15 @@ impl AlignedBase {
     }
 
     pub(super) fn equivalence(&self, candidate: &Graph, target: Id) -> Outcome<(Id, Equivalence)> {
+        self.equivalence_for(candidate, target, None)
+    }
+
+    pub(super) fn equivalence_for(
+        &self,
+        candidate: &Graph,
+        target: Id,
+        field: Option<Id>,
+    ) -> Outcome<(Id, Equivalence)> {
         if !self.graph.nodes.contains_key(&target) {
             return Err(failure(
                 "invalid_equivalence_target",
@@ -119,7 +128,10 @@ impl AlignedBase {
                 "select a public function with the same allocation in both snapshots",
             ));
         }
-        let result = equivalence::compare(&self.graph, candidate, target)?;
+        let result = match field {
+            Some(field) => equivalence::compare_field(&self.graph, candidate, target, field)?,
+            None => equivalence::compare(&self.graph, candidate, target)?,
+        };
         Ok((self.source_id(target), self.remap_equivalence(result)))
     }
 

@@ -510,7 +510,7 @@ fn retain_result_contract(
             targets, retained: true, preserve_result_from, postcondition, ..
         } if targets.as_slice() == [function] && match &approved {
             Some(approved) => postcondition.as_ref() == Some(approved),
-            None => preserve_result_from.as_deref() == Some(commit),
+            None => matches!(preserve_result_from.as_deref(), Some(crate::model::ApprovedResult::Whole(prior)) if prior == commit),
         })
     }) {
         return Ok(id);
@@ -520,7 +520,9 @@ fn retain_result_contract(
         Node::Requirement {
             retained: true,
             preserve_reference: false,
-            preserve_result_from: predicate.is_none().then(|| commit.to_owned()),
+            preserve_result_from: predicate
+                .is_none()
+                .then(|| Box::new(crate::model::ApprovedResult::Whole(commit.to_owned()))),
             postcondition: approved,
             delegation: None,
             allowed_file_effects: None,

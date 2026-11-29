@@ -243,7 +243,7 @@ mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_obse
 
 `review` の `section:"postcondition"` は、`target` の入力と戻り値に対し、完全な `base_commit` の公開関数 `base_predicate` がすべての入力で真になるかを調べる。条件関数には対象と同じ引数に続けて結果を渡す。スカラーとレコードを使う純粋な計算を対象にする。`postcondition.status` が `violated` の場合は、対象と条件をネイティブで再実行した反例 `inputs` と `result` を返す。同じ条件を発行や統合で検査するには、保持要求に `postcondition` を保存する。 [永続化と確定時の検証](PROTOCOL.md#承認した出力条件を確定に使う)・[出力条件の実証](studies/RESULT_POSTCONDITIONS.md)
 
-繰り返し検査する比較は、承認したコミットを `preserve_result_from` として保持要求に保存できる。対象にモジュールを指定すると、承認した版の公開関数すべてを一つの要求で照合できる。後続の `deliver` では、エージェントが別途比較を依頼しなくても条件を検査する。レコード引数の対応を過去の承認版に戻す場合は、`restore_result_fields` に要求とその版を指定する。 [発行条件の保存と改訂](PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[フィールド対応の復旧](PROTOCOL.md#承認済みのフィールド対応を復旧する)
+繰り返し検査する比較は、承認したコミットを `preserve_result_from` として保持要求に保存できる。対象にモジュールを指定すると、承認した版の公開関数すべてを一つの要求で照合できる。公開するレコードの一項目だけ維持する場合は、対象を関数にし、`preserve_result_from` に `commit` と `field` を指定する。後続の `deliver` では、エージェントが別途比較を依頼しなくても条件を検査する。レコード引数の対応を過去の承認版に戻す場合は、`restore_result_fields` に要求とその版を指定する。 [発行条件の保存と改訂](PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[フィールド対応の復旧](PROTOCOL.md#承認済みのフィールド対応を復旧する)
 
 保存例を通った変更でも、保持した戻り値の同値条件に反例がある場合は `recover {}` を使える。承認版から公開関数一つを直し、依存する公開入口の条件も確かめられた場合は、確定リビジョンと修復した `restored_expression` または `restored_affine_body` を返す。発行する場合は、そのリビジョンと空の `edits` を `deliver` に渡して検証済みの成果物を生成する。 [確定条件と診断](PROTOCOL.md#git-履歴から参照版を選んで回帰を直す)
 

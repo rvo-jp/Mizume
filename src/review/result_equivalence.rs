@@ -23,6 +23,8 @@ use std::{
     sync::Arc,
 };
 
+pub(super) type EvidenceKey = (String, Id, Id, Option<Id>);
+
 #[derive(Serialize)]
 pub(crate) struct Check {
     requirement: Id,
@@ -33,6 +35,8 @@ pub(crate) struct Check {
     base_commit: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     base_function: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field: Option<Id>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) reused: bool,
     #[serde(flatten)]
@@ -47,7 +51,7 @@ pub(crate) struct ModuleRegression {
 }
 
 impl Check {
-    pub(super) fn evidence_key(&self) -> Option<(String, Id, Id)> {
+    pub(super) fn evidence_key(&self) -> Option<EvidenceKey> {
         if !matches!(self.result, Equivalence::Equivalent) {
             return None;
         }
@@ -55,12 +59,14 @@ impl Check {
             self.base_commit.clone(),
             self.base_function?,
             self.function?,
+            self.field,
         ))
     }
 
     pub(crate) fn direct_regression(&self) -> Option<(Id, Id, &str)> {
         let function = self.function?;
         (self.module.is_none()
+            && self.field.is_none()
             && self.base_function == Some(function)
             && matches!(self.result, Equivalence::Different { .. }))
         .then_some((self.requirement, function, &self.base_commit))
@@ -129,7 +135,8 @@ pub(crate) fn require_preserved(
         } = node
             && !matches!(candidate.nodes.get(&id), Some(Node::Requirement {
                 retained: true, preserve_result_from: Some(current), targets: current_targets, ..
-            }) if targets == current_targets && (prior.eq_ignore_ascii_case(current) || revisions.contains(&id)))
+            }) if targets == current_targets && ((prior.field() == current.field()
+                && prior.commit().eq_ignore_ascii_case(current.commit())) || revisions.contains(&id)))
         {
             return Err(crate::kernel::failure(
                 "result_equivalence_requirement_changed",
@@ -163,7 +170,7 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
             continue;
         }
         let Node::Requirement {
-            preserve_result_from: Some(commit),
+            preserve_result_from: Some(approval),
             targets,
             ..
         } = node
@@ -185,7 +192,8 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
                 selection,
                 Selection::StopOnModuleFailure | Selection::ModulesUntilFailure
             );
-        let commit = commit.to_ascii_lowercase();
+        let commit = approval.commit().to_ascii_lowercase();
+        let field = approval.field();
         let baseline = context.baseline(&commit);
         let row = |function, base_function, reused, result| Check {
             requirement,
@@ -193,6 +201,7 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
             module,
             base_commit: commit.clone(),
             base_function,
+            field,
             reused,
             result,
         };
@@ -245,9 +254,9 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
             let proved = module.is_some()
                 && reuse.is_none()
                 && targets.len() > 1
-                && targets
-                    .iter()
-                    .all(|id| current_exports.contains(id) && !observed.contains_key(id))
+                && targets.iter().all(|id| {
+                    current_exports.contains(id) && !observed.contains_key(&(*id, field))
+                })
                 && equivalence::proves_scalar_group(&reference.graph, candidate, targets);
             for &function in targets {
                 if module.is_some() && !current_exports.contains(&function) {
@@ -264,33 +273,34 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
                     }
                     continue;
                 }
-                let (prior, reused, result) = observed.entry(function).or_insert_with(|| {
-                    let prior = reference.source_id(function);
-                    if proved {
-                        return (Some(prior), false, Equivalence::Equivalent);
-                    }
-                    if reference.graph.nodes.contains_key(&function)
-                        && reuse.as_mut().is_some_and(|previous| {
-                            previous.equality(&(commit.clone(), prior, function))
-                        })
-                    {
-                        return (Some(prior), true, Equivalence::Equivalent);
-                    }
-                    if module.is_some() {
-                        let result = reference.compare_module_export(candidate, function);
-                        return (Some(prior), false, result);
-                    }
-                    match reference.equivalence(candidate, function) {
-                        Ok((prior, result)) => (Some(prior), false, result),
-                        Err(_) => (
-                            None,
-                            false,
-                            Equivalence::Inconclusive {
-                                reason: "required_function_unavailable",
-                            },
-                        ),
-                    }
-                });
+                let (prior, reused, result) =
+                    observed.entry((function, field)).or_insert_with(|| {
+                        let prior = reference.source_id(function);
+                        if proved {
+                            return (Some(prior), false, Equivalence::Equivalent);
+                        }
+                        if reference.graph.nodes.contains_key(&function)
+                            && reuse.as_mut().is_some_and(|previous| {
+                                previous.equality(&(commit.clone(), prior, function, field))
+                            })
+                        {
+                            return (Some(prior), true, Equivalence::Equivalent);
+                        }
+                        if module.is_some() {
+                            let result = reference.compare_module_export(candidate, function);
+                            return (Some(prior), false, result);
+                        }
+                        match reference.equivalence_for(candidate, function, field) {
+                            Ok((prior, result)) => (Some(prior), false, result),
+                            Err(_) => (
+                                None,
+                                false,
+                                Equivalence::Inconclusive {
+                                    reason: "required_function_unavailable",
+                                },
+                            ),
+                        }
+                    });
                 checks.push(row(Some(function), *prior, *reused, result.clone()));
                 if stop && !matches!(result, Equivalence::Equivalent) {
                     break 'requirements;

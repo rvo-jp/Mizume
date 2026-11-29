@@ -4,7 +4,7 @@ use super::{
     solver::{Counterexample, Purpose},
 };
 use crate::{
-    check::signature_matches,
+    check::{field_projection, signature_matches},
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
     native::{
         affine_fold::{self, Machine, Readout, Seeded},
@@ -32,26 +32,36 @@ pub(super) struct Transition {
 }
 
 impl Projection {
-    pub(super) fn recognize(graph: &Graph, target: Id) -> Option<Self> {
-        let (input, result, returns) = forwarding_result(graph, target)?;
+    pub(super) fn recognize(graph: &Graph, target: Id, selected: Option<Id>) -> Option<Self> {
+        let (input, result, full_return) = forwarding_result(graph, target)?;
+        let returns = match selected {
+            Some(field) => field_projection(graph, target, field)?.1,
+            None => full_return,
+        };
         if !matches!(returns, Type::I32 | Type::Bool | Type::Record(_)) {
             return None;
         }
         let (value, readout) = match graph.nodes.get(&result)? {
-            Node::RecordGet { value, field } => (*value, Readout::Field(*field)),
-            Node::Call { function, args } => {
-                let &[value] = args.as_slice() else {
-                    return None;
-                };
-                (value, Readout::Finalizer(*function))
+            Node::RecordGet { value, field } if selected.is_none() => {
+                (*value, Readout::Field(*field))
+            }
+            Node::Call { function, args } if args.len() == 1 => (
+                args[0],
+                Readout::Finalizer {
+                    function: *function,
+                    field: selected,
+                },
+            ),
+            _ if matches!(full_return, Type::Record(_)) => {
+                (result, selected.map_or(Readout::State, Readout::Field))
             }
             _ => return None,
         };
         let (step, seed) = seeded_walk(graph, value, input)?;
         let seeded = Seeded::at(graph, step, seed)?;
         let state = Type::Record(seeded.record);
-        if let Readout::Finalizer(function) = readout
-            && !signature_matches(graph, function, returns, [state].into_iter())
+        if let Readout::Finalizer { function, .. } = readout
+            && !signature_matches(graph, function, full_return, [state].into_iter())
         {
             return None;
         }
@@ -105,8 +115,11 @@ impl Projection {
                     })
                 };
             }
-            Readout::Finalizer(function) => function,
-            Readout::State => return Err("unproved_fold_report"),
+            Readout::Finalizer {
+                function,
+                field: None,
+            } => function,
+            _ => return Err("unproved_fold_report"),
         };
         if !smt::can_lower_function(graph, function) {
             return Err("unsupported_fold_finalizer");

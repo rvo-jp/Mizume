@@ -301,7 +301,7 @@ fn authorize_module_restoration(
         }
         let Node::Requirement {
             retained: true,
-            preserve_result_from: Some(commit),
+            preserve_result_from: Some(approval),
             targets,
             ..
         } = node
@@ -316,7 +316,7 @@ fn authorize_module_restoration(
         {
             continue;
         }
-        let commit = commit.to_ascii_lowercase();
+        let commit = approval.commit().to_ascii_lowercase();
         let approved = if commit == regression.commit {
             Some(reference)
         } else {
@@ -408,18 +408,14 @@ pub(crate) fn restore_fields(
     reference_commit: &str,
 ) -> Outcome<Repair> {
     validate(graph)?;
-    let Some(
-        contract @ Node::Requirement {
-            preserve_result_from: Some(_),
-            retained: true,
-            ..
-        },
-    ) = graph.nodes.get(&requirement)
-    else {
+    let Some(contract) = graph.nodes.get(&requirement).filter(|node| {
+        matches!(node, Node::Requirement { retained: true, preserve_result_from: Some(approval), .. }
+                 if approval.field().is_none())
+    }) else {
         return Err(failure(
             "expected_result_equivalence",
             requirement,
-            "select a retained result equivalence requirement",
+            "select a retained equivalence requirement for the whole result",
         ));
     };
     let reference = baseline(path, reference_commit, graph).map_err(|reason| {

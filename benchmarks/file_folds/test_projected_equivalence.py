@@ -397,3 +397,75 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         for key, end in (("baseline_result", 1), ("candidate_result", 0)):
             self.assertEqual(mismatch[key], {"record": record, "fields": {str(fields[0]): 1, str(fields[1]): end}})
         self.assertEqual(self.graph.read_bytes(), before)
+
+    def test_approves_one_field_without_a_second_public_function(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name).resolve()
+        self.graph = self.directory / "program.spg.json"
+        target, marker, _, (length, end) = position_program(self.binary, self.graph)
+        git(self.directory, "init", "--quiet")
+        baseline = commit(self.directory, "Approve the report")
+
+        def approval(field):
+            return dict(kind="requirement", statement="Keep this public observation",
+                        retained=True, targets=[target], preserve_result_from=dict(commit=baseline, field=field))
+
+        change = dict(op="replace", id=marker, node=dict(kind="i32", value=90))
+        with patch.dict(os.environ, {"MIZUME_Z3": str(self.directory / "unavailable-z3")}):
+            reply, allowed = call(self.binary, self.graph, "apply", dict(
+                revision=1, verify=True, edits=[change, dict(op="insert", node=approval(length))]))
+            self.assertFalse(reply["isError"], allowed)
+            kept, = allowed["verified_result_equivalence"]
+            before = self.graph.read_bytes()
+            reply, rejected = call(self.binary, self.graph, "apply", dict(
+                revision=2, verify=True, edits=[dict(op="insert", node=approval(end))]))
+            self.assertTrue(reply["isError"], rejected)
+            issue, = rejected["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_failed")
+            proof = issue["result_equivalence"]
+            self.assertEqual((proof["field"], proof["inputs"], proof["baseline_result"], proof["candidate_result"]),
+                             (end, [[10]], 1, 0))
+            reply, changed = call(self.binary, self.graph, "apply", dict(
+                revision=2, verify=True, edits=[dict(op="replace", id=kept, node=approval(end))]))
+            self.assertTrue(reply["isError"], changed)
+            self.assertEqual(changed["diagnostics"][0]["code"], "retained_requirement")
+            self.assertEqual(self.graph.read_bytes(), before)
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_scalar_record_proof_selects_a_field(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name).resolve()
+        self.graph = self.directory / "program.spg.json"
+        edit = GraphEdits()
+        value, = edit.parameters(("value",))
+        fields = [edit.node("record_field", name=name, ty="i32") for name in ("first", "second")]
+        record = edit.node("record_type", name="Report", fields=fields)
+        plus = edit.integer(1)
+        a = edit.binary("add", edit.read(value), plus)
+        b = edit.binary("subtract", edit.read(value), edit.integer(1))
+        report = function(edit, "report", [value], record_value(edit, record, fields, (a, b)), {"record": record})
+        edit.node("module", name="reports", functions=[report], exports=[report])
+        edit.commit(self.binary, self.graph)
+        git(self.directory, "init", "--quiet")
+        approved = commit(self.directory, "Approve the scalar report")
+
+        def protection(field):
+            return dict(op="insert", node=dict(kind="requirement", statement="Keep the selected scalar",
+                       targets=[report], retained=True, preserve_result_from=dict(commit=approved, field=field)))
+
+        change = dict(op="replace", id=plus, node=dict(kind="i32", value=2))
+        reply, receipt = call(self.binary, self.graph, "apply", dict(
+            revision=1, verify=True, edits=[change, protection(fields[1])]))
+        self.assertFalse(reply["isError"], receipt)
+        before = self.graph.read_bytes()
+        reply, refusal = call(self.binary, self.graph, "apply", dict(
+            revision=2, verify=True, edits=[protection(fields[0])]))
+        self.assertTrue(reply["isError"], refusal)
+        proof = refusal["diagnostics"][0]["result_equivalence"]
+        self.assertEqual(proof["field"], fields[0])
+        x, = proof["inputs"]
+        for name, offset in (("baseline_result", 1), ("candidate_result", 2)):
+            self.assertEqual(proof[name], (x + offset + 2**31) % 2**32 - 2**31)
+        self.assertEqual(self.graph.read_bytes(), before)

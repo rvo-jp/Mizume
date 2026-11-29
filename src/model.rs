@@ -945,6 +945,32 @@ impl Operator {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum ApprovedResult {
+    Whole(#[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))] String),
+    Field {
+        #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
+        commit: String,
+        field: Id,
+    },
+}
+
+impl ApprovedResult {
+    pub(crate) fn commit(&self) -> &str {
+        match self {
+            Self::Whole(commit) | Self::Field { commit, .. } => commit,
+        }
+    }
+
+    pub(crate) fn field(&self) -> Option<Id> {
+        match *self {
+            Self::Whole(_) => None,
+            Self::Field { field, .. } => Some(field),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovedPostcondition {
     #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
@@ -1232,8 +1258,7 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         preserve_reference: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
-        preserve_result_from: Option<String>,
+        preserve_result_from: Option<Box<ApprovedResult>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         postcondition: Option<ApprovedPostcondition>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1598,6 +1623,7 @@ macro_rules! node_edges {
             }
             Node::Requirement {
                 targets,
+                preserve_result_from,
                 delegation,
                 allowed_file_effects,
                 file_read_limits,
@@ -1610,6 +1636,9 @@ macro_rules! node_edges {
             } => {
                 for target in targets {
                     $reference!(target);
+                }
+                if let Some(ApprovedResult::Field { field, .. }) = preserve_result_from.$borrow() {
+                    $reference!(field);
                 }
                 if let Some(spec) = delegation {
                     match spec {

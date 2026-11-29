@@ -1,6 +1,8 @@
 //! Compare exact return values of an explicitly selected pure public function.
 mod byte_fold;
+mod field;
 pub(crate) use byte_fold::byte_update;
+pub(crate) use field::compare_field;
 mod integer_holes;
 mod postcondition;
 mod projected_fold;
@@ -42,6 +44,11 @@ pub(crate) enum Equivalence {
 }
 
 pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<Equivalence> {
+    check_public(prior, candidate, target)?;
+    Ok(compare_results(prior, candidate, target))
+}
+
+fn check_public(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<()> {
     if !is_public_function(prior, target) || !is_public_function(candidate, target) {
         return Err(failure(
             "invalid_equivalence_target",
@@ -49,7 +56,7 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
             "select the same public SPG function in both snapshots",
         ));
     }
-    Ok(compare_results(prior, candidate, target))
+    Ok(())
 }
 
 pub(crate) const SCALAR_GROUP_SIZE: usize = 64;
@@ -73,15 +80,24 @@ pub(crate) fn proves_scalar_group(prior: &Graph, candidate: &Graph, targets: &[I
 
 /// Compare returns after the caller has established the function's scope.
 pub(crate) fn compare_results(prior: &Graph, candidate: &Graph, target: Id) -> Equivalence {
-    match comparison(prior, candidate, target) {
+    confirm_difference(
+        comparison(prior, candidate, target),
+        |inputs, before, after| {
+            replay(prior, target, inputs, before) && replay(candidate, target, inputs, after)
+        },
+    )
+}
+
+fn confirm_difference(
+    result: Result<Option<solver::Counterexample>, Equivalence>,
+    confirmed: impl Fn(&[Input], &ReturnValue, &ReturnValue) -> bool,
+) -> Equivalence {
+    match result {
         Ok(None) => Equivalence::Equivalent,
         Ok(Some(model)) => {
             let [before, after]: [ReturnValue; 2] =
                 model.outputs.try_into().expect("two requested outputs");
-            if before != after
-                && replay(prior, target, &model.inputs, &before)
-                && replay(candidate, target, &model.inputs, &after)
-            {
+            if before != after && confirmed(&model.inputs, &before, &after) {
                 Equivalence::Different {
                     inputs: model.inputs,
                     baseline_result: before,
@@ -211,8 +227,8 @@ fn comparison(
     target: Id,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
     if let (Some(before), Some(after)) = (
-        projected_fold::Projection::recognize(prior, target),
-        projected_fold::Projection::recognize(candidate, target),
+        projected_fold::Projection::recognize(prior, target, None),
+        projected_fold::Projection::recognize(candidate, target, None),
     ) {
         return projected_fold::compare((prior, before), (candidate, after));
     }
@@ -274,19 +290,7 @@ fn compare_byte_walks(
             smt::Domain::BytesAfterSeed,
             Purpose::Verification,
         )
-        .map_err(|mut issue| {
-            if let Equivalence::Unsupported { side, node, .. } = &mut issue {
-                let original = if *side == "baseline" {
-                    prior
-                } else {
-                    candidate
-                };
-                if !original.nodes.contains_key(node) {
-                    *node = target;
-                }
-            }
-            issue
-        })?;
+        .map_err(|issue| remap_scratch_issue(issue, prior, candidate, target))?;
         return match sample {
             Some(model) => byte_witness(model, before.parameters, &positions).map(Some),
             None => Err(Equivalence::Unsupported {
@@ -480,6 +484,25 @@ fn is_public_function(graph: &Graph, id: Id) -> bool {
         .function_memberships()
         .get(&id)
         .is_some_and(|entry| entry.exported)
+}
+
+fn remap_scratch_issue(
+    mut issue: Equivalence,
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+) -> Equivalence {
+    if let Equivalence::Unsupported { side, node, .. } = &mut issue {
+        let original = if *side == "baseline" {
+            prior
+        } else {
+            candidate
+        };
+        if !original.nodes.contains_key(node) {
+            *node = target;
+        }
+    }
+    issue
 }
 
 fn unsupported(side: &'static str, issue: smt::Unsupported) -> Equivalence {

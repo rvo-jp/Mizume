@@ -27,7 +27,7 @@ pub(super) struct Seeded {
 #[derive(Clone, Copy)]
 pub(super) enum Readout {
     Field(Id),
-    Finalizer(Id),
+    Finalizer { function: Id, field: Option<Id> },
     State,
 }
 
@@ -308,8 +308,16 @@ impl Machine {
             let result = match readout {
                 Readout::Field(field) => state.get(&field)?.clone(),
                 Readout::State => Value::Record(state.clone()),
-                Readout::Finalizer(function) => {
-                    evaluator.call(function, vec![Value::Record(state.clone())])?
+                Readout::Finalizer { function, field } => {
+                    let result = evaluator.call(function, vec![Value::Record(state.clone())])?;
+                    if let Some(field) = field {
+                        let Value::Record(mut values) = result else {
+                            return None;
+                        };
+                        values.remove(&field)?
+                    } else {
+                        result
+                    }
                 }
             };
             finish.push(ResultForm::from(result, returns, graph)?);

@@ -224,7 +224,7 @@ fn delegation_stub(
     compatible.then_some(*result)
 }
 
-fn field_projection(graph: &Graph, function: Id, field: Id) -> Option<(Type, Type)> {
+pub(crate) fn field_projection(graph: &Graph, function: Id, field: Id) -> Option<(Type, Type)> {
     let Node::Function {
         returns: result @ Type::Record(record),
         ..
@@ -1281,7 +1281,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         && matches!(graph.nodes.get(target), Some(Node::Function { returns, params, .. })
                             if result_type(*returns) && params.iter().all(|param| matches!(
                                 graph.nodes.get(param), Some(Node::Parameter { ty, .. }) if result_type(*ty)))));
-                    if let Some(commit) = preserve_result_from {
+                    if let Some(reference) = preserve_result_from {
                         let module = matches!(targets.as_slice(), [target]
                             if matches!(graph.nodes.get(target), Some(Node::Module { .. })));
                         let public_byte_function = matches!(targets.as_slice(), [target]
@@ -1290,12 +1290,20 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 || matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
                                     if matches!(returns, Type::I32 | Type::Bool | Type::Record(_))
                                         && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter()))));
+                        let supported = if let Some(field) = reference.field() {
+                            matches!(targets.as_slice(), [target]
+                                if field_projection(graph, *target, field).is_some_and(|(_, ty)|
+                                    (public_function && ty.is_native_scalar())
+                                    || (public_byte_function && matches!(ty, Type::I32 | Type::Bool))))
+                        } else {
+                            module || public_function || public_byte_function
+                        };
                         if !*retained
-                            || !crate::history::valid_oid(commit)
-                            || !(module || public_function || public_byte_function)
+                            || !crate::history::valid_oid(reference.commit())
+                            || !supported
                         {
                             analysis.error("invalid_result_equivalence", id,
-                                "retain an exact approved Git commit and one module or supported public function: scalar or record values, an ordered byte walk, or a scalar or record projection from one read-only byte view");
+                                "retain an exact approved Git commit and one module or supported public function: scalar or record values, an ordered byte walk, or a scalar or record projection from one read-only byte view. For a field, select a member of one public function’s return record");
                         }
                     }
                     if let Some(condition) = postcondition

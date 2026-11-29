@@ -44,7 +44,7 @@ pub(crate) struct Check {
 
 pub(crate) struct Evidence {
     graph: Arc<Graph>,
-    equality: BTreeSet<(String, Id, Id)>,
+    equality: BTreeSet<result_equivalence::EvidenceKey>,
     postconditions: BTreeSet<(String, Id, Id)>,
 }
 
@@ -97,7 +97,7 @@ pub(super) struct Reuse<'a> {
 }
 
 impl Reuse<'_> {
-    pub(super) fn equality(&mut self, key: &(String, Id, Id)) -> bool {
+    pub(super) fn equality(&mut self, key: &result_equivalence::EvidenceKey) -> bool {
         self.evidence.equality.contains(key) && self.unchanged(key.2)
     }
 
