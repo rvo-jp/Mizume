@@ -73,7 +73,7 @@ class JsonlGetTests(unittest.TestCase):
                            edits=[dict(op="assemble_component", component=COMPONENT.name)])
             response, checked = call(regression_binary(), root / "get.spg.json", "deliver", request)
             self.assertFalse(response["isError"], checked)
-            self.assertEqual(len(checked["verified_requirements"]), 13)
+            self.assertEqual(len(checked["verified_requirements"]), 15)
 
             random = Random(614)
             mixed = ["a", "東京", "🌍", 'x"y', "\\", "/", "\n", "", "é", "e\u0301", "🚀/α"]

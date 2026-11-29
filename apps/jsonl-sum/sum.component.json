@@ -198,7 +198,7 @@
     "127": {"kind":"call","function":79,"args":[124,125,126]},
     "128": {"kind":"read","binding":113},
     "129": {"kind":"call","function":104,"args":[128]},
-    "130": {"kind":"fold_file","path":116,"initial":123,"state":113,"line":{"binding":114,"max_bytes":1048576,"captures":[{"binding":115,"from":109}]},"update":127,"until":129,"status":111,"max_buffer_bytes":131072},
+    "130": {"kind":"fold_file","path":116,"initial":123,"state":113,"line":{"binding":114,"max_bytes":1048576,"captures":[{"binding":115,"from":109}]},"update":127,"until":129,"status":111,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824},
     "131": {"kind":"let","name":"totals","ty":{"record":7},"value":130},
     "132": {"kind":"read","binding":131},
     "133": {"kind":"record_get","value":132,"field":3},
@@ -354,7 +354,9 @@
     "283": {"kind":"block","statements":[]},
     "284": {"kind":"if","condition":280,"then_block":282,"else_block":283},
     "285": {"kind":"block","statements":[218,221,229,284]},
-    "286": {"kind":"read","binding":229}
+    "286": {"kind":"read","binding":229},
+    "287": {"kind":"requirement","statement":"Sum numbers after receiving a structured stream","retained":true,"argv":["-","value"],"exit_code":0,"streams":{"stdin":"{\"value\":40}\n{\"ignored\":2}\n{\"value\":2}","stdout":"{\"sum\":42,\"numbers\":2,\"rows\":3}\n","stderr":""},"targets":[195]},
+    "288": {"kind":"requirement","statement":"A late overflow cannot publish a partial aggregate sent by a pipe","retained":true,"argv":["-","value"],"exit_code":65,"streams":{"stdin":"{\"value\":18446744073709551615}\n{\"value\":1}\n","stdout":"","stderr":"{\"error\":\"sum_overflow\",\"line\":2}\n"},"targets":[195]}
   },
   "entry": 195
 }

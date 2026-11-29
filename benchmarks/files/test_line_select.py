@@ -22,7 +22,7 @@ class LineSelectTests(unittest.TestCase):
                 revision=0, output="line-select",
                 edits=[dict(op="assemble_component", component=COMPONENT.name)]))
             self.assertFalse(reply["isError"], evidence)
-            self.assertEqual(len(evidence["verified_requirements"]), 10)
+            self.assertEqual(len(evidence["verified_requirements"]), 12)
 
             source = root / "incoming"
             output = root / "filtered"

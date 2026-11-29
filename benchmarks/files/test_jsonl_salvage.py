@@ -34,7 +34,7 @@ class JsonlSalvageTests(unittest.TestCase):
         return result
 
     def test_keep_large_and_small_records_with_their_original_delimiters(self):
-        self.assertEqual(len(self.native_cases), 9)
+        self.assertEqual(len(self.native_cases), 11)
         source, destination = self.root / "input", self.root / "output"
         prefix = b"true\r\n" * 24_000
         last = b'"' + b"a" * 160_000 + b'"'

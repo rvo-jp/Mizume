@@ -6,7 +6,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-sum/sum.component.json"
 LIBRARIES = tuple(ROOT / "stdlib" / name for name in (
@@ -32,7 +32,7 @@ class JsonlSumTests(unittest.TestCase):
         cls.program = cls.root / "jsonl-sum"
 
     def test_retained_integer_cases_and_native_unsigned_totals(self):
-        self.assertEqual(self.native_cases, 17)
+        self.assertEqual(self.native_cases, 19)
         report, results = call(self.compiler, self.root / "numeric.spg.json", "verify",
                                dict(strict=True))
         self.assertFalse(report["isError"], results)
@@ -63,3 +63,10 @@ class JsonlSumTests(unittest.TestCase):
         result = run([self.program, path, b"\xff"], capture_output=True, timeout=10)
         self.assertEqual((result.returncode, result.stdout, result.stderr),
                          (64, b"", b'{"error":"invalid_key_utf8","line":null}\n'))
+
+    def test_a_piped_overflow_stops_before_eof_without_a_partial_total(self):
+        observed = observe_stop_before_eof(
+            [self.program, "-", "value"], b'{"value":18446744073709551615}\n{"value":1}\n',
+        )
+        self.assertEqual((observed.returncode, observed.stdout, observed.stderr),
+                         (65, b"", b'{"error":"sum_overflow","line":2}\n'))

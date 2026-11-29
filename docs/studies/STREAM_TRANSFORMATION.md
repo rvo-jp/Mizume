@@ -172,3 +172,16 @@ python3 -m benchmarks.files.line_uniq_runtime "$work/trimmed-keys.json" \
 | 約36 KiBの前置空白を持つ行 | 30.34 | 30.97 | 28.18 | 27.58 | 53.22 |
 
 macOS arm64で各7回、実行順を交替したCPU時間の中央値をミリ秒で示す。両方を使う方式は短い空白付きの行で約34%短く、同じ入力のRustの約1.41倍。別の負荷のある試行でも、同じ入力で407→260 ms、Rustは190 msだった。リンク時最適化は他のターゲットでの生成や発行費用の比較が残る。キー保持はこのアプリのIRを直接変えた試作で、言語に追加する価値を判断するには、別の処理で繰り返し高価なキーを導く実例が必要。 [CPU時間と出力の照合](../measurements/file-transform/trimmed-keys/adjacent-key-trials.json)
+
+## 標準入出力で処理をつなぐ
+
+既存の正常行の選別、項目伏字、集計を、発行後の実行ファイルで `jsonl-salvage - - | jsonl-redact - - secret | jsonl-sum - value` とつないだ。次の入力をパイプに渡すと、最初の値40と最後の値2を合計し、文法に反する行を除いた三行を数えた。 [正常行の選別](../../apps/jsonl-salvage/README.md)・[伏字](../../apps/jsonl-redact/README.md)・[集計](../../apps/jsonl-sum/README.md)
+
+```sh
+printf '%s\n' '{"secret":"hidden","value":40}' 'malformed' '{"other":1}' '{"secret":[1],"value":2}' \
+  | jsonl-salvage - - | jsonl-redact - - secret | jsonl-sum - value
+```
+
+標準出力は `{"sum":42,"numbers":2,"rows":3}`。最初の行を `{"value":40}`、二行目を `{"secret":"repeated","secret":2,"value":2}` とした試験では、伏字が終了値65と行2の `duplicate` を返し、データは送らなかった。下流の集計は空入力を正常と判定して `{"sum":0,"numbers":0,"rows":0}` を表示した。Bash の `pipefail` でパイプライン全体の終了値を65にできた。対照では標準出力をいったん変数に格納し、パイプライン全体が成功したときだけ表示して失敗時の表示を防いだ。`result=$(…そのパイプライン…) && printf '%s\n' "$result"` と `pipefail` を同じシェルで使う。
+
+各CLIの保持条件は、そのCLIが読み終えた時点での出力と診断を検査する。パイプライン全体で結果を確定するには、すべての処理の成否と最終出力の対応も必要になる。合成した走査で同じ条件を表す方式には、一時保持の回数、作用の範囲、失敗時に診断に使える状態を比較する余地がある。
