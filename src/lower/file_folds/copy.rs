@@ -108,7 +108,6 @@ pub(super) fn emit(id: Id, state: Type, layout: &CopySchedule, module: &mut Stri
 }
 
 const RUN_WIDTH: usize = 16;
-const BLOCK_WIDTH: u32 = 4;
 
 #[derive(Clone, Default)]
 struct Actions {
@@ -145,17 +144,8 @@ fn emit_scan(name: &str, layout: &CopySchedule, module: &mut String) {
         .collect::<Vec<_>>();
     emit_keys(name, "single", &cells, module);
 
-    let mut counts = vec![0; layout.class_count];
-    for &class in &layout.classes {
-        counts[usize::from(class)] += 1;
-    }
-    let (common, &count) = counts
-        .iter()
-        .enumerate()
-        .max_by_key(|&(_, count)| count)
-        .unwrap();
-    let repeat = 256 - count <= 6;
-    if repeat {
+    let repeated = repeated_class(layout);
+    if let Some((common, _)) = &repeated {
         let uniform = (0..layout.modes)
             .map(|start| {
                 let at = |mode| &transitions[mode * layout.class_count + common];
@@ -169,8 +159,10 @@ fn emit_scan(name: &str, layout: &CopySchedule, module: &mut String) {
         emit_keys(name, "uniform", &uniform, module);
     }
 
-    let block = block_keys(layout, transitions, &mut actions);
-    if let Some(keys) = &block {
+    let block = (2..=4).rev().find_map(|width| {
+        block_keys(layout, transitions, &mut actions, width).map(|keys| (width, keys))
+    });
+    if let Some((_, keys)) = &block {
         let classes = layout
             .classes
             .iter()
@@ -205,37 +197,36 @@ fn emit_scan(name: &str, layout: &CopySchedule, module: &mut String) {
         .unwrap();
     }
     module.push_str("  %more = icmp ult i64 %index, %size\n  br i1 %more, label %check, label %exit\ncheck:\n  %input = getelementptr i8, ptr %data, i64 %index\n");
-    let groups = block.is_some();
-    let next = if groups { "check_group" } else { "one" };
-    if repeat || groups {
+    let groups = block.as_ref().map(|(width, _)| *width);
+    let next = if groups.is_some() {
+        "check_group"
+    } else {
+        "one"
+    };
+    if repeated.is_some() || groups.is_some() {
         module.push_str("  %remaining = sub i64 %size, %index\n");
     }
-    if repeat {
+    if let Some((_, guards)) = &repeated {
         writeln!(module, "  %enough = icmp uge i64 %remaining, {RUN_WIDTH}\n  br i1 %enough, label %run, label %{next}\nrun:").unwrap();
-        let special = layout
-            .classes
-            .iter()
-            .enumerate()
-            .filter_map(|(byte, &class)| (usize::from(class) != common).then_some(byte as u8));
-        emit_run_test(special, next, module);
+        emit_run_test(guards, next, module);
         writeln!(module, "large:\n  %long_at = getelementptr i16, ptr {name}.uniform, i32 %current0\n  %long_key = load i16, ptr %long_at\n  br label %select").unwrap();
     } else {
         writeln!(module, "  br label %{next}").unwrap();
     }
-    if groups {
-        emit_block_test(name, layout.class_count, module);
+    if let Some(width) = groups {
+        emit_block_test(name, layout.class_count, width, module);
     }
     writeln!(module, "one:\n  %octet = load i8, ptr %input\n  %octet32 = zext i8 %octet to i32\n  %row = shl i32 %current0, 8\n  %offset = or i32 %row, %octet32\n  %single_at = getelementptr i16, ptr {name}.single, i32 %offset\n  %single_key = load i16, ptr %single_at\n  br label %select\nselect:").unwrap();
-    let (key, consumed) = if repeat || groups {
+    let (key, consumed) = if repeated.is_some() || groups.is_some() {
         let mut keys = "[ %single_key, %one ]".to_owned();
         let mut sizes = "[ 1, %one ]".to_owned();
-        if repeat {
+        if repeated.is_some() {
             keys.push_str(", [ %long_key, %large ]");
             write!(sizes, ", [ {RUN_WIDTH}, %large ]").unwrap();
         }
-        if groups {
+        if let Some(width) = groups {
             keys.push_str(", [ %group_key, %group ]");
-            write!(sizes, ", [ {BLOCK_WIDTH}, %group ]").unwrap();
+            write!(sizes, ", [ {width}, %group ]").unwrap();
         }
         writeln!(
             module,
@@ -286,20 +277,21 @@ fn block_keys(
     layout: &CopySchedule,
     transitions: &[CopyAction],
     actions: &mut Actions,
+    width: u32,
 ) -> Option<Vec<usize>> {
     let classes = layout.class_count;
-    let blocks = classes.pow(BLOCK_WIDTH);
+    let blocks = classes.pow(width);
     if classes < 2 || layout.modes * blocks > 8192 {
         return None;
     }
     let mut trial = actions.clone();
     let mut keys = Vec::new();
-    let place = classes.pow(BLOCK_WIDTH - 1);
+    let place = classes.pow(width - 1);
     for start in 0..layout.modes {
         for block in 0..blocks {
             let mut action = transitions[start * classes + block / place].clone();
             let mut divisor = place;
-            for _ in 1..BLOCK_WIDTH {
+            for _ in 1..width {
                 divisor /= classes;
                 let next = &transitions[action.mode * classes + (block / divisor) % classes];
                 action = action.then(next);
@@ -314,10 +306,10 @@ fn block_keys(
     Some(keys)
 }
 
-fn emit_block_test(name: &str, classes: usize, module: &mut String) {
-    writeln!(module, "check_group:\n  %four = icmp uge i64 %remaining, {BLOCK_WIDTH}\n  br i1 %four, label %group, label %one\ngroup:").unwrap();
+fn emit_block_test(name: &str, classes: usize, width: u32, module: &mut String) {
+    writeln!(module, "check_group:\n  %enough_for_group = icmp uge i64 %remaining, {width}\n  br i1 %enough_for_group, label %group, label %one\ngroup:").unwrap();
     let mut index = "%current0".to_owned();
-    for byte in 0..BLOCK_WIDTH {
+    for byte in 0..width {
         writeln!(module,
             "  %group_byte_at{byte} = getelementptr i8, ptr %input, i64 {byte}\n  %group_byte{byte} = load i8, ptr %group_byte_at{byte}\n  %group_octet{byte} = zext i8 %group_byte{byte} to i32\n  %group_class_at{byte} = getelementptr i8, ptr {name}.class, i32 %group_octet{byte}\n  %group_class{byte} = load i8, ptr %group_class_at{byte}\n  %group_digit{byte} = zext i8 %group_class{byte} to i32\n  %group_base{byte} = mul i32 {index}, {classes}\n  %group_index{byte} = add i32 %group_base{byte}, %group_digit{byte}"
         ).unwrap();
@@ -326,9 +318,61 @@ fn emit_block_test(name: &str, classes: usize, module: &mut String) {
     writeln!(module, "  %group_key_at = getelementptr i16, ptr {name}.block, i32 {index}\n  %group_key = load i16, ptr %group_key_at\n  br label %select").unwrap();
 }
 
-fn emit_run_test(special: impl Iterator<Item = u8>, next: &str, module: &mut String) {
+/// A word group can share an action only if every byte belongs to the same class.
+/// Match a few excluded bytes or both ends of a contiguous range exactly.
+fn repeated_class(layout: &CopySchedule) -> Option<(usize, Vec<(&'static str, u8)>)> {
+    let mut counts = vec![0; layout.class_count];
+    for &class in &layout.classes {
+        counts[usize::from(class)] += 1;
+    }
+    let (common, &count) = counts.iter().enumerate().max_by_key(|&(_, count)| count)?;
+    let member = |class: u8| usize::from(class) == common;
+    let guards = if 256 - count <= 6 {
+        layout
+            .classes
+            .iter()
+            .enumerate()
+            .filter_map(|(byte, &class)| (!member(class)).then_some(("eq", byte as u8)))
+            .collect()
+    } else {
+        let min = layout.classes.iter().position(|&class| member(class))?;
+        let max = layout.classes.iter().rposition(|&class| member(class))?;
+        if max - min + 1 != count || count < RUN_WIDTH {
+            return None;
+        }
+        [
+            (min > 0).then_some(("ult", min as u8)),
+            (max < 255).then_some(("ugt", max as u8)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    };
+    Some((common, guards))
+}
+
+fn emit_run_test(guards: &[(&str, u8)], next: &str, module: &mut String) {
+    // On dense input a range may rarely cover a full vector. Skip the
+    // vector load when even its first byte is outside the class.
+    if guards.iter().any(|&(comparison, _)| comparison != "eq") {
+        module.push_str("  %first_byte = load i8, ptr %input\n");
+        let mut bad = "false".to_owned();
+        for (index, &(comparison, byte)) in guards.iter().enumerate() {
+            let current = format!("%first_bad{index}");
+            writeln!(module,
+                "  %first_cmp{index} = icmp {comparison} i8 %first_byte, {}\n  {current} = or i1 {bad}, %first_cmp{index}",
+                byte as i8
+            ).unwrap();
+            bad = current;
+        }
+        writeln!(
+            module,
+            "  br i1 {bad}, label %{next}, label %range_vector\nrange_vector:"
+        )
+        .unwrap();
+    }
     let mut combined = None::<String>;
-    for (index, byte) in special.enumerate() {
+    for (index, &(comparison, byte)) in guards.iter().enumerate() {
         if index == 0 {
             writeln!(
                 module,
@@ -339,7 +383,7 @@ fn emit_run_test(special: impl Iterator<Item = u8>, next: &str, module: &mut Str
         let constant = vec![format!("i8 {}", byte as i8); RUN_WIDTH].join(", ");
         writeln!(
             module,
-            "  %mark{index} = icmp eq <{RUN_WIDTH} x i8> %bytes, <{constant}>"
+            "  %mark{index} = icmp {comparison} <{RUN_WIDTH} x i8> %bytes, <{constant}>"
         )
         .unwrap();
         let mask = if let Some(previous) = combined {

@@ -17,7 +17,7 @@ WINDOW = 1024 * 1024
 OFFSET = 2**31 - 4
 
 
-def seed(binary, graph):
+def seed(binary, graph, *, reset_outside=None):
     edit = GraphEdits()
     fields = [edit.node("record_field", name=name, ty="i32")
               for name in ("tag", "offset", "position")]
@@ -36,12 +36,18 @@ def seed(binary, graph):
     index = get(edit, state, offset)
     copy = edit.node("set", binding=seen, value=index)
     next_offset = edit.binary("add", get(edit, state, offset), edit.integer(1))
-    bang = edit.binary("equal", edit.read(byte), edit.integer(33))
+    if reset_outside is None:
+        clear = edit.binary("equal", edit.read(byte), edit.integer(33))
+    else:
+        first, last = reset_outside
+        below = edit.binary("less_than", edit.read(byte), edit.integer(first))
+        above = edit.binary("less_than", edit.integer(last), edit.read(byte))
+        clear = edit.binary("or", below, above)
     reset = edit.node("set", binding=seen, value=edit.integer(-1))
     update = function(edit, "record_byte", [state, byte], record_value(
         edit, record, fields, (edit.read(mode), next_offset, edit.read(seen))), ty,
         statements=[seen, mode, condition(edit, cr, [set_mode]),
-                    condition(edit, mark, [copy]), condition(edit, bang, [reset])])
+                    condition(edit, clear, [reset]), condition(edit, mark, [copy])])
 
     data = edit.node("parameter", name="input", ty="path")
     destination = edit.node("parameter", name="output", ty="path")
@@ -133,3 +139,23 @@ class CopyScheduleTests(unittest.TestCase):
             execution = run([root / "fallback", input_file, output], capture_output=True, timeout=10)
             self.assertEqual(execution.returncode, 0, execution)
             self.assertEqual(output.read_text(), str(OFFSET))
+
+
+    def test_exact_range_matches_near_read_and_parallel_boundaries(self):
+        with TemporaryDirectory() as path:
+            root = Path(path).resolve()
+            graph = root / "program.spg.json"
+            seed(self.binary, graph, reset_outside=(32, 223))
+            reply, compiled = call(self.binary, graph, "deliver", dict(
+                revision=1, edits=[], output="range", fold_parallel_lanes=4))
+            self.assertFalse(reply["isError"], compiled)
+            self.assertEqual(compiled["fold_parallel"]["copy_folds"], 1)
+            data, output = root / "input", root / "result"
+            for boundary in (WINDOW // 4 - 1, WINDOW // 4, WINDOW - 1, WINDOW):
+                for byte in (31, 32, 223, 224):
+                    data.write_bytes(b"\r\n" + b" " * (boundary - 2)
+                                     + bytes([byte]) + b"x" * WINDOW)
+                    result = run([compiled["artifact"]["output"], data, output], capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result)
+                    expected = OFFSET + 1 if byte in (32, 223) else -1
+                    self.assertEqual(output.read_text(), str(expected), (boundary, byte))
