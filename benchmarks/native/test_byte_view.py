@@ -1,4 +1,5 @@
 """Round-trip borrowed bytes across the real C ABI, including full-width indices."""
+from hashlib import sha256
 import json
 from pathlib import Path
 import tempfile
@@ -176,6 +177,120 @@ class ByteViewTests(unittest.TestCase):
             self.assertFalse(reply["isError"], result)
             self.assertEqual(result["native_checks"], len(windows) + len(products))
 
+    def test_view_return_checks_its_exported_borrow_origin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            graph = root / "views.spg.json"
+            e = GraphEdits()
+            left, right = [e.node("parameter", name=name, ty="byte_view")
+                           for name in ("left", "right")]
+            origin = e.read(left)
+            # Both arguments have the same type. Their identities carry the lifetime contract.
+            tail = e.node("view_slice", view=origin, start=e.node("size", value=1),
+                          end=e.node("view_len", view=e.read(left)))
+            contract = dict(kind="function", name="tail", params=[left, right], returns="byte_view",
+                            borrows_from=left, body=e.node("block", statements=[]), result=tail)
+            function = e.node(**contract)
+            view, other = [e.node("parameter", name=name, ty="byte_view")
+                           for name in ("view", "other")]
+            forwarded = e.node("call", function=function, args=[e.read(view), e.read(other)])
+            relay = e.node("function", name="relay", params=[view, other], returns="byte_view",
+                           borrows_from=view, body=e.node("block", statements=[]), result=forwarded)
+            a, b, expected = [e.node("parameter", name=name, ty="byte_view")
+                              for name in ("a", "b", "expected")]
+            result = e.node("call", function=relay, args=[e.read(a), e.read(b)])
+            bound = e.node("let", name="result", ty="byte_view", value=result)
+            matches = e.node("view_equal", left=e.read(bound), right=e.read(expected))
+            check = e.node("function", name="matches_tail", params=[a, b, expected], returns="bool",
+                           body=e.node("block", statements=[bound]), result=matches)
+            e.node("module", name="borrowed", functions=[function, relay, check],
+                   exports=[function, relay, check])
+            cases = [(b"", b""), (b"x", b""), (b"X\0\xff", b"\0\xff"),
+                     (b"x" * 40, b"x" * 39)]
+            for data, wanted in cases:
+                e.node("requirement", statement="Composing two borrowed returns preserves the input range",
+                       targets=[check], retained=True, expected_result=True,
+                       inputs=[list(data), [19, 23, 27], list(wanted)])
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            reply, evidence = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], evidence)
+            self.assertEqual(evidence["native_checks"], len(cases))
+            reply, api = call(self.binary, graph, "overview", dict(view="public_api", names=["tail"]))
+            self.assertFalse(reply["isError"], api)
+            summary, = api["functions"]
+            self.assertEqual(summary["result_borrows_argument"], 0)
+            self.assertNotIn("result", summary)
+
+            replacements = [
+                ("escaping_byte_view", function, {key: val for key, val in contract.items()
+                                                  if key != "borrows_from"}),
+                ("borrowed_return_origin", origin, dict(kind="read", binding=right)),
+                ("invalid_borrowed_return", function, contract | {"borrows_from": a}),
+            ]
+            for code, node, value in replacements:
+                with self.subTest(code=code):
+                    reply, rejected = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                        dict(op="replace", id=node, node=value)]))
+                    self.assertTrue(reply["isError"], rejected)
+                    self.assertIn(code, {diag["code"] for diag in rejected["diagnostics"]})
+                    self.assertEqual(graph.read_bytes(), before)
+
+            def pin(file):
+                return dict(snapshot=file.name, sha256=sha256(file.read_bytes()).hexdigest())
+
+            candidate = root / "updated.spg.json"
+            # Keep node IDs and argument types while changing the lifetime contract.
+            # A separately valid module cannot replace the imported interface in place.
+            alt = json.loads(before)
+            alt["nodes"][str(function)]["borrows_from"] = right
+            for node in alt["nodes"].values():
+                if node["kind"] == "read" and node["binding"] == left:
+                    node["binding"] = right
+            alt["nodes"][str(relay)]["borrows_from"] = other
+            alt["nodes"] = {key: node for key, node in alt["nodes"].items()
+                            if node["kind"] != "requirement"}
+            candidate.write_text(json.dumps(alt))
+            client = root / "client.spg.json"
+            reply, imported = call(self.binary, client, "apply", dict(revision=0, edits=[
+                dict(op="import_module", module="borrowed", **pin(graph))]))
+            self.assertFalse(reply["isError"], imported)
+            before = client.read_bytes()
+            reply, rejected = call(self.binary, client, "apply", dict(revision=1, edits=[
+                dict(op="update_module", module="borrowed", **{"from": pin(graph), "to": pin(candidate)})]))
+            self.assertTrue(reply["isError"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], "module_api_changed")
+            self.assertEqual(client.read_bytes(), before)
+
+    def test_packing_earlier_parameters_keeps_the_returned_view_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "pack.spg.json"
+            e = GraphEdits()
+            left, right = [e.node("record_field", name=name, ty="i32") for name in ("left", "right")]
+            record = e.node("record_type", name="Options", fields=[left, right])
+            a, b = e.parameters(("left", "right"))
+            data = e.node("parameter", name="data", ty="byte_view")
+            function = e.node("function", name="identity", params=[a, b, data], returns="byte_view",
+                              borrows_from=data, body=e.node("block", statements=[]), result=e.read(data))
+            e.node("module", name="views", functions=[function], exports=[function])
+            view = e.node("parameter", name="data", ty="byte_view")
+            result = e.node("call", function=function, args=[e.integer(1), e.integer(2), e.read(view)])
+            length = e.node("view_len", view=result)
+            check = e.function("length", [view], e.node("size_low_i32", value=length))
+            client = e.node("module", name="client", functions=[check], exports=[check])
+            e.node("requirement", statement="Keep the borrowed view after rewriting the call",
+                   targets=[check], retained=True, inputs=[[1, 2, 3]], expected_result=3)
+            e.commit(self.binary, graph)
+            reply, packed = call(self.binary, graph, "apply", dict(revision=1, verify=True, edits=[dict(
+                op="pack_parameters", function=function, variant="packed_identity", name="options",
+                pack=dict(start=0, record=record), caller_modules=[client])]))
+            self.assertFalse(reply["isError"], packed)
+            self.assertEqual(packed["refactorings"][0]["updated_calls"], 1)
+            reply, api = call(self.binary, graph, "overview", dict(view="public_api", module="views"))
+            self.assertFalse(reply["isError"], api)
+            self.assertEqual({row["name"]: row["result_borrows_argument"] for row in api["functions"]},
+                             {"identity": 2, "packed_identity": 1})
+
     def test_byte_predicates_and_ranges_return_the_same_first_position(self):
         with tempfile.TemporaryDirectory() as directory:
             graph = Path(directory) / ARTIFACTS["mizume"]
@@ -340,6 +455,10 @@ class ByteViewTests(unittest.TestCase):
             graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
             borrowed = e.node("parameter", name="input", ty="byte_view")
+            argument = e.node("parameter", name="arg", ty="byte_view")
+            helper = e.node("function", name="pass_view", params=[argument], returns="byte_view",
+                            borrows_from=argument, body=e.node("block", statements=[]),
+                            result=e.read(argument))
             data = e.node("byte_buffer", name="data")
             view = e.node("buffer_view", buffer=data)
 
@@ -347,7 +466,7 @@ class ByteViewTests(unittest.TestCase):
                 return e.node("view_slice", view=value, start=e.node("size", value=0),
                               end=e.node("size", value=0))
 
-            derived = slice_of(slice_of(view))
+            derived = e.node("call", function=helper, args=[slice_of(slice_of(view))])
             length = e.node("view_len", view=derived)
             saved = e.node("let", name="external", ty="byte_view", value=e.read(borrowed))
             result = e.node("let", name="length", ty="size", value=length)

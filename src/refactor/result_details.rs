@@ -71,6 +71,7 @@ impl ExposeResultDetails {
             body,
             returns,
             result,
+            ..
         }) = graph.nodes.get(&legacy)
         else {
             return Err(failure(
@@ -171,6 +172,7 @@ impl ExposeResultDetails {
                 params: params.iter().map(|id| rebound[id]).collect(),
                 body: *body,
                 returns: Type::Record(record),
+                borrows_from: None,
                 result: returned,
             },
         )?;
@@ -188,6 +190,7 @@ impl ExposeResultDetails {
                 params: params.clone(),
                 body: wrapper_body,
                 returns: *returns,
+                borrows_from: None,
                 result: wrapper_result,
             },
         );

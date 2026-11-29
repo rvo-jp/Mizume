@@ -399,6 +399,7 @@ impl<'a> Module<'a> {
             if !to.exports.contains(&id)
                 || !matches!(to.graph.nodes.get(&id), Some(Node::Function { name: next, .. }) if next == name)
                 || !signature_matches(to.graph, id, *returns, types.clone())
+                || self.graph.result_borrow_parameter(id) != to.graph.result_borrow_parameter(id)
             {
                 return Err(incompatible(id));
             }

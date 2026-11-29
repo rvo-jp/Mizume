@@ -84,6 +84,7 @@ pub(crate) fn forward_import(graph: &mut Graph, import: Id, wrapper: ImportWrapp
             params,
             body,
             returns,
+            borrows_from: None,
             result,
         },
     )?;
@@ -244,6 +245,7 @@ pub(crate) fn declare(
             params: parameters.clone(),
             body,
             returns,
+            borrows_from: None,
             result: result_hole,
         },
     )?;

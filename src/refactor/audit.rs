@@ -153,6 +153,7 @@ impl PublicMigration {
             returns,
             body,
             result,
+            borrows_from,
         } = &base.nodes[&legacy]
         else {
             unreachable!()
@@ -172,6 +173,7 @@ impl PublicMigration {
         };
         if (implementation, expression, new_returns) != (body, result, returns)
             || prefix.len() != params.len()
+            || base.result_borrow_parameter(legacy) != final_graph.result_borrow_parameter(variant)
         {
             return Err(mismatch(
                 variant,
@@ -202,11 +204,12 @@ impl PublicMigration {
             returns: ret,
             body: wrapper,
             result: delegate,
+            borrows_from: kept_borrow,
         }) = final_graph.nodes.get(&legacy)
         else {
             return Err(mismatch(legacy, "legacy function missing"));
         };
-        if (name, kept, ret) != (legacy_name, params, returns) {
+        if (name, kept, ret, kept_borrow) != (legacy_name, params, returns, borrows_from) {
             return Err(mismatch(legacy, "legacy interface changed"));
         }
         check.delegate(*wrapper, *delegate, variant, params, default)?;

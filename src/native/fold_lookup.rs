@@ -213,6 +213,7 @@ fn build(graph: &mut Graph, values: Vec<i32>) -> Outcome<GeneratedStep> {
         name: "fold_lookup".into(),
         params: vec![state, byte],
         returns: Type::I32,
+        borrows_from: None,
         body,
         result,
     })?;

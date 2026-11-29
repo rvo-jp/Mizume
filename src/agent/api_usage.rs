@@ -155,6 +155,9 @@ impl CallContext {
         if self.returns.is_none() {
             entry["returns"] = json!(returns);
         }
+        if let Some(index) = graph.result_borrow_parameter(id) {
+            entry["result_borrows_argument"] = json!(index);
+        }
         if self.parameters.is_none() {
             if let Some((parameters, bytes)) = overview_parameters(graph, params, *parameter_budget)
             {

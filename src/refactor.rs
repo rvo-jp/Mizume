@@ -236,6 +236,7 @@ impl BindCArgument {
                 params: wrapper_params,
                 body,
                 returns,
+                borrows_from: None,
                 result,
             },
         )?;
@@ -821,6 +822,7 @@ pub fn introduce_variant(
         body,
         returns,
         result,
+        borrows_from,
     }) = graph.nodes.get(&function)
     else {
         return Err(failure(
@@ -855,6 +857,7 @@ pub fn introduce_variant(
             body: *body,
             result: *result,
             returns: *returns,
+            borrows_from: borrows_from.map(|source| bindings[&source]),
         },
     )?;
     let forwarded = delegation::forwarding_reads(&mut candidate, params)?;
@@ -874,6 +877,7 @@ pub fn introduce_variant(
             body: wrapper_body,
             result: wrapper_result,
             returns: *returns,
+            borrows_from: *borrows_from,
         },
     );
     let Node::Module {

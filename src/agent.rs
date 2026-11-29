@@ -695,6 +695,9 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 let mut value = json!({
                     "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
                 });
+                if let Some(index) = graph.result_borrow_parameter(id) {
+                    value["result_borrows_argument"] = json!(index);
+                }
                 add_effects(id, &mut value);
                 if let Some(member) = memberships.get(&id) {
                     value["module"] = json!(member.module);

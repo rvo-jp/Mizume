@@ -1461,6 +1461,8 @@ pub(crate) enum Node {
         body: Id,
         returns: Type,
         result: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        borrows_from: Option<Id>,
     },
     Parameter {
         name: String,
@@ -1982,8 +1984,12 @@ macro_rules! node_edges {
                 body,
                 result,
                 returns,
+                borrows_from,
                 ..
             } => {
+                if let Some(source) = borrows_from {
+                    $reference!(source, Binding);
+                }
                 for param in params {
                     $child!(param, Parameter);
                 }
@@ -3173,6 +3179,19 @@ impl Graph {
 
     pub(crate) fn opaque_record_owner(&self, record: Id) -> Option<Id> {
         self.nodes.opaque_record_owner(record)
+    }
+
+    pub(crate) fn result_borrow_parameter(&self, function: Id) -> Option<usize> {
+        let Node::Function {
+            params,
+            returns: Type::ByteView,
+            borrows_from: Some(source),
+            ..
+        } = self.nodes.get(&function)?
+        else {
+            return None;
+        };
+        params.iter().position(|id| id == source)
     }
 
     pub fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {

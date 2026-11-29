@@ -242,6 +242,7 @@ pub(super) fn declare(
             params,
             body,
             returns: state,
+            borrows_from: None,
             result,
         },
     )?;

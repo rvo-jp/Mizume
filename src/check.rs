@@ -2072,16 +2072,11 @@ impl Checker<'_> {
                 body,
                 returns,
                 result,
+                borrows_from,
             } = node
             {
                 self.name(id, name);
-                if returns.is_borrowed_bytes() {
-                    self.analysis.error(
-                        "escaping_byte_view",
-                        id,
-                        "a borrowed byte view cannot be returned",
-                    );
-                }
+                self.check_result_borrow(id, params, *returns, *result, *borrows_from);
                 let mut scope = Scope::new(self.memberships.get(&id).map(|member| member.module));
                 for &param in params {
                     let Node::Parameter { name, ty } = &self.graph.nodes[&param] else {
@@ -2109,16 +2104,57 @@ impl Checker<'_> {
         }
     }
 
+    fn check_result_borrow(
+        &mut self,
+        function: Id,
+        params: &[Id],
+        ty: Type,
+        result: Id,
+        source: Option<Id>,
+    ) {
+        match (ty, source) {
+            (Type::ByteView, Some(source)) if params.contains(&source)
+                && matches!(self.graph.nodes.get(&source), Some(Node::Parameter { ty: Type::ByteView, .. })) =>
+            {
+                if !self.view_origin(result).is_some_and(|origin| matches!(
+                    self.graph.nodes[&origin], Node::Read { binding } if binding == source)
+                    || matches!(self.graph.nodes[&origin], Node::Hole { .. }))
+                {
+                    self.analysis.error("borrowed_return_origin", result,
+                        "return a read-only view derived from the declared input parameter");
+                }
+            }
+            (Type::ByteView | Type::ByteOutput, None) => self.analysis.error("escaping_byte_view", function,
+                "return a read-only view only with a declared input lifetime"),
+            (_, Some(_)) => self.analysis.error("invalid_borrowed_return", function,
+                "borrows_from needs a read-only byte return and a read-only byte parameter of this function"),
+            _ => {}
+        }
+    }
+
+    fn view_origin(&self, mut view: Id) -> Option<Id> {
+        loop {
+            match self.graph.nodes.get(&view)? {
+                Node::ViewSlice { view: source, .. } => view = *source,
+                Node::Call { function, args } => {
+                    view = *args.get(self.graph.result_borrow_parameter(*function)?)?;
+                }
+                Node::Read { .. } | Node::BufferView { .. } | Node::Hole { .. } => {
+                    return Some(view);
+                }
+                _ => return None,
+            }
+        }
+    }
+
     fn stored_value(&mut self, id: Id, ty: Type, scope: &Scope) {
         self.expect(id, ty, scope);
         if !ty.is_borrowed_bytes() {
             return;
         }
-        let mut origin = id;
-        while let Node::ViewSlice { view, .. } = self.graph.nodes[&origin] {
-            origin = view;
-        }
-        if matches!(self.graph.nodes[&origin], Node::BufferView { .. }) {
+        if let Some(origin) = self.view_origin(id)
+            && matches!(self.graph.nodes[&origin], Node::BufferView { .. })
+        {
             self.analysis.error(
                 "escaping_buffer_view",
                 origin,

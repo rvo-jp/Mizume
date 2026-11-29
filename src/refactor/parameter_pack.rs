@@ -113,6 +113,7 @@ impl PackParameters {
             returns,
             body,
             result,
+            borrows_from,
         }) = graph.nodes.get(&legacy)
         else {
             return Err(failure(
@@ -142,12 +143,21 @@ impl PackParameters {
             },
         )?;
         let new_params = project_parameters(&mut candidate, graph, params, parameter, &pack)?;
+        let relocated_borrow = graph.result_borrow_parameter(legacy).map(|index| {
+            let new_index = if index >= range.end {
+                index + 1 - range.len()
+            } else {
+                index
+            };
+            new_params[new_index]
+        });
         let packed = insert_node(
             &mut candidate,
             Node::Function {
                 name: variant,
                 params: new_params,
                 returns: *returns,
+                borrows_from: relocated_borrow,
                 body: *body,
                 result: *result,
             },
@@ -170,6 +180,7 @@ impl PackParameters {
                 name: legacy_name.clone(),
                 params: params.clone(),
                 returns: *returns,
+                borrows_from: *borrows_from,
                 body: forward_body,
                 result: forward_result,
             },

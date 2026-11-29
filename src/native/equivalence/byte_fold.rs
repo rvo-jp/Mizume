@@ -115,6 +115,7 @@ pub(super) fn single_byte_sample(
             params,
             body,
             returns: composition.state,
+            borrows_from: None,
             result,
         },
     )?;

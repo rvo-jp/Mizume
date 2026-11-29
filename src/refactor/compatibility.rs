@@ -134,6 +134,7 @@ impl CompatibilityPredicate {
                 body,
                 result,
                 returns: Type::Bool,
+                borrows_from: None,
             },
         )?;
         let Node::Module {
