@@ -46,7 +46,7 @@ pub(crate) enum Update {
         mode: Vec<usize>,
         reset_bit: Option<usize>,
     },
-    Copy(CopySchedule),
+    Copy(Box<CopySchedule>),
 }
 
 #[derive(Clone, Copy)]
@@ -77,6 +77,8 @@ pub(crate) struct Receipt {
     reset_mode_folds: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     copy_folds: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_scans: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     skipped: BTreeMap<&'static str, usize>,
 }
@@ -100,12 +102,10 @@ impl Plan {
                 finite_folds: None,
                 reset_mode_folds: None,
                 copy_folds: None,
+                local_scans: None,
                 skipped: BTreeMap::new(),
             },
         };
-        if max_lanes < 2 {
-            return plan;
-        }
         let mut examined = BTreeMap::new();
         let mut record_proofs = BTreeMap::new();
         for (&fold, node) in program.nodes() {
@@ -123,8 +123,13 @@ impl Plan {
             let cap = program
                 .fold_buffer_cap()
                 .map_or(max_buffer_bytes, |host| host.min(max_buffer_bytes));
-            let candidate = if cap < MIN_LANE_BYTES * 2 {
+            let required_lanes = u32::from(max_lanes.min(2));
+            let candidate = if cap < MIN_LANE_BYTES * required_lanes {
                 Err("input_buffer_too_small")
+            } else if max_lanes == 1 {
+                copy_fold(source, initial, state, byte, update)
+                    .filter(|fold| matches!(&fold.update, Update::Copy(layout) if layout.local.is_some()))
+                    .ok_or("no_local_scan")
             } else {
                 fold_steps(
                     source,
@@ -162,7 +167,12 @@ impl Plan {
             match candidate {
                 Ok(schedule) => {
                     match &schedule.update {
-                        Update::Copy(_) => *plan.receipt.copy_folds.get_or_insert(0) += 1,
+                        Update::Copy(layout) => {
+                            *plan.receipt.copy_folds.get_or_insert(0) += 1;
+                            if layout.local.is_some() {
+                                *plan.receipt.local_scans.get_or_insert(0) += 1;
+                            }
+                        }
                         Update::Coupled { .. } => *plan.receipt.coupled_folds.get_or_insert(0) += 1,
                         Update::Finite { reset_bit, .. } => {
                             *plan.receipt.finite_folds.get_or_insert(0) += 1;
@@ -200,7 +210,7 @@ fn copy_fold(graph: &Graph, initial: Id, state: Id, byte: Id, update: Id) -> Opt
     let layout = schedule::plan(graph, function, initial, record)?;
     Some(Fold {
         ty,
-        update: Update::Copy(layout),
+        update: Update::Copy(Box::new(layout)),
     })
 }
 

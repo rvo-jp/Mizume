@@ -118,6 +118,8 @@ pub(super) fn emit_fold_schedules(
     if uses_copy_join {
         module.push_str("declare void @mizume_fold_copy_summary(ptr, ptr, i64, ptr)\n");
         module.push_str("declare i1 @llvm.vector.reduce.or.v16i1(<16 x i1>)\n");
+        module.push_str("declare i1 @llvm.vector.reduce.and.v16i1(<16 x i1>)\n");
+        module.push_str("declare i8 @llvm.vector.reduce.add.v16i8(<16 x i8>)\n");
     }
     if uses_linear_join {
         module.push_str("declare i32 @mizume_fold_linear(ptr, i32, i32, i64)\n");

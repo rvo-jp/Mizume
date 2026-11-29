@@ -78,6 +78,78 @@ def seed(binary, graph, *, reset_outside=None):
 class CopyScheduleTests(unittest.TestCase):
     binary = regression_binary()
 
+    def test_local_scan_distinguishes_ordinary_octets_from_pending_continuations(self):
+        with TemporaryDirectory() as path:
+            root = Path(path).resolve()
+            graph = root / "local.spg.json"
+            e = GraphEdits()
+            fields = [e.node("record_field", name=name, ty="i32")
+                      for name in ("mode", "offset", "start", "count")]
+            record = e.node("record_type", name="Tokens", fields=fields)
+            ty = dict(record=record)
+            mode, offset, start, count = fields
+            state = e.node("parameter", name="state", ty=ty)
+            byte, = e.parameters(("byte",))
+            column = e.binary("add", e.binary("multiply", get(e, state, mode), e.integer(256)), e.read(byte))
+            rows = (
+                [int(n == ord("%")) for n in range(256)],
+                [2 if n == ord("A") else 3 for n in range(256)],
+                [0 if n == ord("A") else 3 for n in range(256)],
+                [3] * 256,
+            )
+            next_mode = e.node("let", name="next_mode", ty="i32",
+                               value=e.node("i32_table", index=column, values=sum(rows, []), default=3))
+            last_start = e.node("let", name="last_start", ty="i32", value=get(e, state, start))
+            capture = e.node("set", binding=last_start, value=get(e, state, offset))
+            previous = e.node("let", name="tokens", ty="i32", value=get(e, state, count))
+            add = e.node("set", binding=previous, value=e.binary("add", e.read(previous), e.integer(1)))
+            update = function(e, "step", [state, byte], record_value(e, record, fields, [
+                e.read(next_mode), e.binary("add", get(e, state, offset), e.integer(1)),
+                e.read(last_start), e.read(previous),
+            ]), ty, statements=[
+                next_mode, last_start, previous,
+                condition(e, e.binary("equal", get(e, state, mode), e.integer(0)), [capture]),
+                condition(e, e.binary("equal", e.read(next_mode), e.integer(0)), [add]),
+            ])
+
+            incoming, outgoing = (e.node("parameter", name=name, ty="path") for name in ("input", "output"))
+            initial = record_value(e, record, fields, map(e.integer, (0, 0, -1, 0)))
+            accumulator = e.node("parameter", name="state", ty=ty)
+            byte, = e.parameters(("byte",))
+            fold = e.node("fold_file", path=e.read(incoming), initial=initial, state=accumulator, byte=byte,
+                          update=e.node("call", function=update, args=[e.read(accumulator), e.read(byte)]),
+                          max_buffer_bytes=WINDOW)
+            result = e.node("let", name="result", ty=ty, value=fold)
+            text = e.node("byte_buffer", name="text")
+            entry = function(e, "scan", [incoming, outgoing], e.integer(0), "i32", statements=[
+                result, text, e.node("append_i32", buffer=text, value=get(e, result, count)),
+                e.node("append_byte", buffer=text, value=e.integer(10)),
+                e.node("append_i32", buffer=text, value=get(e, result, start)),
+                e.node("save_bytes", buffer=text, path=e.read(outgoing)),
+            ])
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("requirement", statement="Observe one escape between ordinary digits", retained=True,
+                   targets=[entry], inputs=["input", "output"], exit_code=0,
+                   files=dict(setup=dict(input="A%AAA"), expect=dict(output="3\n4")))
+            e.commit(self.binary, graph)
+
+            for workers in (1, 4):
+                reply, compiled = call(self.binary, graph, "deliver", dict(
+                    revision=1, edits=[], output=f"scan-{workers}", fold_parallel_lanes=workers))
+                self.assertFalse(reply["isError"], compiled)
+                self.assertEqual(compiled["fold_parallel"]["local_scans"], 1)
+                data, output = root / "input", root / "output"
+                for boundary in (WINDOW // 4, WINDOW):
+                    prefix = b"A" * (boundary - 1)
+                    data.write_bytes(prefix + b"%AA" + b"A" * WINDOW)
+                    execution = run([compiled["artifact"]["output"], data, output], timeout=10)
+                    self.assertEqual(execution.returncode, 0, execution)
+                    self.assertEqual(output.read_text(), f"{boundary + WINDOW}\n{boundary + WINDOW + 1}")
+                    data.write_bytes(prefix + b"%AA%Ax" + b"A" * WINDOW)
+                    execution = run([compiled["artifact"]["output"], data, output], timeout=10)
+                    self.assertEqual(execution.returncode, 0, execution)
+                    self.assertEqual(output.read_text(), f"{boundary}\n{boundary + 2}")
+
     def test_infers_modes_and_carries_a_copied_position_without_z3(self):
         with TemporaryDirectory() as path:
             root = Path(path).resolve()

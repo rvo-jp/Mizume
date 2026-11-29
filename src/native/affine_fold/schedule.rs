@@ -1,6 +1,8 @@
 //! Restrict a finite affine update to compositions suitable for native summaries.
 use super::{Machine, Readout, ResultForm, Scalar, Seeded, byte_classes};
 use crate::model::{Graph, Id, Type};
+mod local;
+pub(crate) use local::{LocalScan, Mask};
 
 pub(in crate::native) fn plan(
     graph: &Graph,
@@ -51,6 +53,7 @@ pub(crate) struct CopySchedule {
     /// Columns of exact control values in model-mode order.
     pub(crate) controls: Vec<(usize, Type, Vec<u32>)>,
     pub(crate) modes: usize,
+    pub(crate) local: Option<LocalScan>,
 }
 
 impl CopySchedule {
@@ -121,13 +124,16 @@ impl CopySchedule {
                 });
             }
         }
-        Some(Self {
+        let mut schedule = Self {
             classes,
             class_count,
             transitions,
             words,
             controls,
             modes,
-        })
+            local: None,
+        };
+        schedule.local = LocalScan::derive(&schedule);
+        Some(schedule)
     }
 }

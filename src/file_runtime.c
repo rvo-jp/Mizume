@@ -215,6 +215,7 @@ struct fold_copy_layout {
     uint32_t modes;
     uint32_t words;
     fold_chunk scan;
+    fold_chunk tail;
 };
 
 // A summary maps each word to one incoming word plus a wrapping offset.
@@ -264,7 +265,9 @@ void mizume_fold_copy_summary(uint32_t *destination, const uint8_t *data, size_t
             uint32_t *tail = endings[mode];
             if (!cached[mode]) {
                 copy_identity(tail, mode, layout->words);
-                layout->scan(tail, data + prefix, length - prefix);
+                // A generated tail can use the preceding bytes in the same prefix.
+                fold_chunk scan = layout->tail == NULL ? layout->scan : layout->tail;
+                scan(tail, data + prefix, length - prefix);
                 cached[mode] = 1;
             }
             copy_compose(summary, tail, layout->words);
@@ -287,8 +290,9 @@ static void *fold_summarize(void *data) {
 
 static int fold_prepare(const struct fold_schedule *schedule, struct fold_workspace *workspace,
                         size_t window) {
-    if (schedule->lanes < 2 || schedule->lanes > fold_max_lanes || schedule->grain == 0
-        || window / schedule->grain < 2 || schedule->summary_words == 0) {
+    const uint32_t minimum = schedule->lanes == 1 ? 1 : 2;
+    if (schedule->lanes == 0 || schedule->lanes > fold_max_lanes || schedule->grain == 0
+        || window / schedule->grain < minimum || schedule->summary_words == 0) {
         return 0;
     }
     const size_t matrix_bytes = sizeof(fold_matrix) * fold_size_bits;
@@ -357,6 +361,11 @@ static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk
         }
         if (lanes > 1) {
             fold_join_parts(state, chunk, length, lanes, schedule, workspace);
+            return;
+        }
+        if (lanes == 1 && schedule->lanes == 1) {
+            schedule->summarize(workspace->summaries, chunk, length);
+            schedule->merge(state, workspace->summaries, length, workspace->powers);
             return;
         }
     }

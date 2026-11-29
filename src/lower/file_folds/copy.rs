@@ -1,4 +1,5 @@
 //! Emit a specialized ordered scan and the operation that applies its summary.
+mod local;
 use super::{CopySchedule, Id, Type, llvm_type};
 use crate::native::affine_fold::schedule::CopyAction;
 use std::{collections::BTreeMap, fmt::Write};
@@ -9,8 +10,14 @@ pub(super) fn emit(id: Id, state: Type, layout: &CopySchedule, module: &mut Stri
     let words = layout.words.len();
     let width = 1 + words * 2;
     emit_scan(&prefix, layout, module);
+    let tail = if let Some(scan) = &layout.local {
+        local::emit(&prefix, layout, scan, module);
+        format!("{prefix}.tail")
+    } else {
+        "null".to_owned()
+    };
     writeln!(module,
-        "{prefix}.layout = private constant {{ i32, i32, ptr }} {{ i32 {modes}, i32 {words}, ptr {prefix}.scan }}"
+        "{prefix}.layout = private constant {{ i32, i32, ptr, ptr }} {{ i32 {modes}, i32 {words}, ptr {prefix}.scan, ptr {tail} }}"
     ).unwrap();
     for (field, _, values) in &layout.controls {
         let values = values
