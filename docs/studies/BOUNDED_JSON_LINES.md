@@ -46,9 +46,19 @@ macOS arm64、約64 MiBずつ、CPU時間の中央値（ms）。Rust は128 KiB�
 | 公開入力の検査 | 157.68 | 88.57 |
 | 同じ公開入力の伏字と集計 | 193.56 | 121.69 |
 
-macOS arm64で実行順を入れ替えた各7試行のCPU時間の中央値（ms）。公開入力は100レコードをJSON Linesとして直列化し、72回繰り返した。公開入力の検査は約44%、伏字と集計は約37%短くなった。多言語文字が密な生成入力では約2.6%長くなった。別枠の比較では、32バイトと64バイトは公開入力で同程度、128バイトと256バイトは劣った。多言語文字が密な入力での費用は試行間の変動も大きく、同じ区間長を既定値にする根拠は十分に揃っていない。公開入力の伏字と集計をRustと組で測った別試行では試作が229.77 ms、Rustは143.77 msだった。非ASCIIバイトを同じ位置でASCIIに置換した対照でも177.16 ms対123.88 msの差があった。 [公開入力](https://github.com/simdjson/simdjson-data/blob/4197c425e857f0ec38e89822fdd0bd9ea21f4daf/jsonexamples/twitter.json)・[全比較](../measurements/jsonl-check/resumed-quiet-ranges/results.json)
+macOS arm64で実行順を入れ替えた各7試行のCPU時間の中央値（ms）。公開入力は100レコードをJSON Linesとして直列化し、72回繰り返した。公開入力の検査は約44%、伏字と集計は約37%短くなった。多言語文字が密な生成入力では約2.6%長くなった。別枠の比較では、32バイトと64バイトは公開入力で同程度、128バイトと256バイトは劣った。多言語文字が密な入力での費用は試行間の変動も大きく、同じ区間長を既定値にする根拠は十分に揃っていない。公開入力の伏字と集計をRustと組で再測定すると、試作が126.48 ms、Rustが75.33 msだった。非ASCIIバイトを同じ位置でASCIIに置換した対照でも95.69 ms対66.23 msの差があった。 [公開入力](https://github.com/simdjson/simdjson-data/blob/4197c425e857f0ec38e89822fdd0bd9ea21f4daf/jsonexamples/twitter.json)・[全比較](../measurements/jsonl-check/resumed-quiet-ranges/results.json)
 
-UTF-8の途中で区間が切れる場合や不正バイトを含む633例を先頭探索版と照合した。ファイル関連の41試験と、19アプリの266件の発行条件も確認し、コンポーネントとSPGのハッシュが一致した。試作処理系はローカルの `research/resumable-view-fold`、比較手順は `research/shared-json-observer-state` にある。後者で `python3 -m benchmarks.files.view_fold_resume_trial "$CONTROL_MIZUME" "$TRIAL_MIZUME" "$TWITTER_JSON"` を実行する。区間長の比較には `--widths benchmarks/files/view_fold_trial_clang` を追加する。Rustとの対比較には同ブランチの `benchmarks.files.json_public_encoding_trial` を使う。
+UTF-8の途中で区間が切れる場合や不正バイトを含む633例を先頭探索版と照合した。ファイル関連の41試験と、19アプリの266件の発行条件も確認し、コンポーネントとSPGのハッシュが一致した。Rosettaで実行したmacOS x86_64でも633例の判定が一致し、公開入力の検査は203.61→132.22 ms、伏字と集計は248.75→177.60 msだった。試作処理系の比較版はローカルの `research/resumable-view-fold` の `b3f2a030`、比較手順は `research/shared-json-observer-state` にある。後者で `python3 -m benchmarks.files.view_fold_resume_trial "$CONTROL_MIZUME" "$TRIAL_MIZUME" "$TWITTER_JSON"` を実行する。区間長の比較には `--widths benchmarks/files/view_fold_trial_clang` を追加する。Rustとの対比較には同ブランチの `benchmarks.files.json_public_encoding_trial` を使う。
+
+#### 結果が決まった状態から残りの文字コード検査を省く
+
+すべてのバイトで遷移先が自分になる状態を、同じ参照表から求めた。試作の走査がその状態に入った場合は、現在の行を読み終えたときの状態を返せる。UTF-8では、一度不正が確定すると、その行の残りのバイトで妥当に戻ることはない。行区切りの読み取り、行長の上限、次の行からの再開は従来どおり行う。
+
+`jsonl-salvage` で約1 MiBの長い行32件と短い正常行32件を交互に処理した。行頭近くでUTF-8の不正が確定する入力では、出力バイトと件数を保ったままCPU時間の中央値が110.54 msから8.15 msになった。同じ対比較で、末尾に不正がある入力は9.36→9.61 ms、UTF-8が密な正常入力は103.90→104.45 msだった。Rust対照は同じ読み取り窓と長さ上限で、標準のUTF-8検査と `serde_json` を用いる。Rustと交互に実行した別試行では、行頭で不正な場合7.63 ms対7.35 ms、多言語文字が密な正常入力103.71 ms対47.27 msだった。 [各セットの試行](../measurements/jsonl-check/resumed-quiet-ranges/results.json)
+
+同じ公開データの7,200行から、固定した順序で行頭付近のバイトを置換した。試作の効果は破損が1%で約2%、20%で約19%、100%で約92%のCPU短縮だった。正常入力では試作114.14 ms、Rust80.18 ms。破損が20%でも92.89 ms対65.49 msだった。行頭で壊れた長い行を多く廃棄する場合と、正常な行が多い場合で採用価値は異なる。 [割合を変えた試行](../measurements/jsonl-check/resumed-quiet-ranges/results.json)
+
+`research/resumable-view-fold` の `ea2a0e21` が状態の固定を用いる版。 `research/shared-json-observer-state` で `python3 -m benchmarks.files.view_fold_absorption_trial "$RESUMING_MIZUME" "$ABSORBING_MIZUME" --rust "$RUST_JSONL_SALVAGE"` を実行する。公開データの割合比較には `--public-fixture "$TWITTER_JSON"` を追加する。Rustの対照は `benchmarks/files/projection_rust` の `jsonl-salvage-rust`。両Mizume版で11件の発行条件を通し、試作版で関連する独立試験7件ずつをmacOS arm64とx86_64で確認した。x86_64の試作版でも19アプリの266件を照合し、SPGとコンポーネントのハッシュは一致した。
 
 ## 再現
 

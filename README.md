@@ -75,6 +75,7 @@ mizume_demo_dir="$(mktemp -d)"
 - macOS と GNU/Linux の arm64・x86_64 で、実行ファイル、動的ライブラリ、オブジェクト、静的アーカイブを生成できます。C の公開ヘッダーを SPG の署名から生成し、承認した旧ライブラリの観測を保持条件へ引き継げます。 [ネイティブ生成](docs/ARCHITECTURE.md)・[既存ライブラリとの連携](docs/AGENT_INTEGRATION.md#既存の共有ライブラリを承認済み契約で検査する)
 - 変更レビューでは、Git 基準版から影響する公開境界と要求を辿ります。発行では互換条件と承認した改訂を照合し、事前検証で確認した成果物を発行できます。 [変更レビュー](docs/AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)・[発行時の検証](docs/AGENT_INTEGRATION.md#検証した成果物を発行する)
 - ファイルを一回読んで複数の結果を求める処理を構築し、同じ SPG を配布条件に合わせて発行できます。適用条件を証明できた処理は参照表や並列処理を使えます。 [発行設定と実測](docs/studies/FILE_FOLD_SCHEDULE.md)
+- ファイル処理 CLI を標準入出力で接続できます。出力ファイルの置換を実行入口の成功に結び付け、同じ入口で後続処理が失敗した場合は既存のファイルを保持できます。 [パイプの実例](docs/studies/STREAM_TRANSFORMATION.md#標準入出力で処理をつなぐ)・[出力の確定条件](docs/PROTOCOL.md#成功時に出力ファイルを置換する)
 - Codex CLI で MCP を通じた構築、別セッションでの仕様変更、回帰修正を実証しました。Claude Code では MCP 接続を確認しました。 [接続手順](docs/AGENT_INTEGRATION.md)・[三方式の比較](docs/benchmarks/RLE_BENCHMARK.md#公開ポリシー契約での再計測)
 
 Efficiency（総開発コスト）、Correctness（不正な変更の防止）、Reliability（継続保守での要求漏れ・回帰の防止）を個別に評価しています。公開 API では契約条件を自動で引き継ぎ、後続変更の回帰や承認済み試験の消失を発行前に検出できました。Rust・C++ も、同じ旧例と検査手順を使った比較で同じ回帰を検出できました。既存の開発環境を含む総費用や、実プロジェクトでの欠陥流出率での優位性は未実証です。 [評価基準](docs/EVALUATION.md#中長期の採用基準)・[LZ4 の三方式比較](docs/studies/LZ4_COMPATIBILITY.md#公開ラッパーで契約を引き継ぐ)・[開発コストの比較](docs/benchmarks/API_MIGRATION.md#6-規模を通じた公開-api-移行の判定)

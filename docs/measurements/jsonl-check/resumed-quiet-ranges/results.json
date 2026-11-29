@@ -433,5 +433,53 @@
         "medians": [191.616, 119.136, 121.474, 124.763, 131.25]
       }
     ]
+  },
+  "rust_public_controls_repeat": {
+    "note": "Repeat the matched native programs after the long regression finished.",
+    "workloads": [
+      {"shape": "original_fields", "encoding": "utf8", "bytes": 33592608, "rows": 7200, "source_sha256": "24fa9bb2329bec84267dfa1e2c1b452c2b19357d73589c1773512bf4199993a8", "output_sha256": "e47e4a04c07259feeca99231508fb4abe222c3e86308c3ca7a6d68e3db00fbc0", "samples": {"shared_mizume": [126.475, 126.041, 123.224, 129.641, 128.069, 125.433, 126.864], "rust": [76.414, 74.014, 75.157, 75.725, 75.506, 74.644, 75.334]}, "median": {"shared_mizume": 126.475, "rust": 75.334}},
+      {"shape": "original_fields", "encoding": "ascii_at_same_byte_positions", "bytes": 33592608, "rows": 7200, "source_sha256": "4dd2b030a3016bf1168d8944bec9410819e6159d305103138864c479bf829b9f", "output_sha256": "421bde7902ed449f2f8fc0218b2a2a5001ef63b86f42ce3afe963f5e01697b69", "samples": {"shared_mizume": [95.834, 95.05, 97.249, 97.104, 95.571, 94.648, 95.686], "rust": [65.298, 66.226, 73.934, 66.59, 66.815, 64.639, 64.808]}, "median": {"shared_mizume": 95.686, "rust": 66.226}},
+      {"shape": "two_fields_with_padding", "encoding": "utf8", "bytes": 33592608, "rows": 7200, "source_sha256": "98d45a774d9301a2eff3c4579bb1db2c23c6ebffd411fd433be0d788fab9654f", "output_sha256": "12561562c8d9e8be38e24b2ef96352caf058fbe0f70f9b318b6ac7043a4704e8", "samples": {"shared_mizume": [43.11, 42.681, 44.583, 51.34, 47.34, 43.412, 43.093], "rust": [37.097, 33.316, 31.947, 33.183, 33.343, 32.225, 31.569]}, "median": {"shared_mizume": 43.412, "rust": 33.183}},
+      {"shape": "two_fields_with_padding", "encoding": "ascii_at_same_byte_positions", "bytes": 33592608, "rows": 7200, "source_sha256": "f80abecfe4f7bc08d7558c964c58c4b47bc17c218b57dab4f6c9d173a0175a69", "output_sha256": "12561562c8d9e8be38e24b2ef96352caf058fbe0f70f9b318b6ac7043a4704e8", "samples": {"shared_mizume": [35.76, 36.375, 37.349, 36.183, 36.917, 35.501, 35.907], "rust": [31.011, 29.983, 30.647, 30.653, 31.512, 29.276, 30.162]}, "median": {"shared_mizume": 36.183, "rust": 30.647}}
+    ]
+  },
+  "translated_x86_64": {
+    "environment": "macOS x86_64 under Rosetta on Apple Silicon",
+    "native_conditions_per_version": 13,
+    "input_boundaries": 633,
+    "workloads": [
+      {"scenario": "short_ascii", "application": "jsonl_check", "bytes": 33554439, "variants": ["control", "64"], "samples": [[210.676, 209.227, 210.663, 210.664, 210.65, 210.951, 210.177], [211.51, 210.093, 211.441, 210.516, 210.647, 209.839, 210.021]], "medians": [210.663, 210.516]},
+      {"scenario": "late_ascii", "application": "jsonl_check", "bytes": 33554450, "variants": ["control", "64"], "samples": [[131.244, 132.078, 131.189, 131.265, 131.216, 132.641, 131.544], [33.225, 33.197, 32.91, 33.214, 32.881, 33.383, 32.939]], "medians": [131.265, 33.197]},
+      {"scenario": "dense_utf8", "application": "jsonl_check", "bytes": 33554458, "variants": ["control", "64"], "samples": [[135.495, 135.515, 135.758, 135.539, 135.467, 135.574, 135.818], [135.707, 134.236, 135.281, 135.744, 136.153, 135.589, 134.912]], "medians": [135.539, 135.589]},
+      {"scenario": "public", "application": "jsonl_check", "bytes": 33592608, "variants": ["control", "64"], "samples": [[204.204, 203.735, 203.56, 203.61, 203.219, 203.467, 204.609], [132.116, 132.41, 132.09, 132.35, 131.883, 132.217, 133.129]], "medians": [203.61, 132.217]},
+      {"scenario": "public", "application": "redact_and_sum", "bytes": 33592608, "variants": ["control", "64"], "samples": [[248.472, 249.558, 243.763, 249.138, 248.749, 245.377, 249.571], [178.553, 177.194, 180.255, 181.46, 177.595, 176.198, 176.962]], "medians": [248.749, 177.595]}
+    ]
+  },
+  "absorbing_state": {
+    "compiler_source_commit": "ea2a0e21",
+    "runner_source_commit": "1fc68bc4",
+    "repetitions_per_row": 9,
+    "focused_native_tests_macos_arm64": 7,
+    "macos_x86_64_rosetta": {"focused_tests": 7, "applications": 19, "published_conditions": 266, "same_component_and_graph_hashes": true, "binary_sha256": "b5030847bc57ac87256db26b511b33513002ca53196eea477d73e36323c45e15"},
+    "two_compilers": [
+      {"workload": "first_invalid", "input_bytes": 33280448, "held_cases": 11, "samples": {"resuming": [110.959, 110.628, 110.754, 110.729, 110.338, 110.51, 110.542, 110.443, 110.367], "absorbing": [7.993, 8.351, 8.271, 8.145, 8.158, 7.997, 8.374, 7.882, 7.603]}, "median": {"resuming": 110.542, "absorbing": 8.145}},
+      {"workload": "last_invalid", "input_bytes": 33280448, "held_cases": 11, "samples": {"resuming": [9.746, 9.278, 9.749, 9.532, 9.165, 9.356, 9.931, 9.195, 9.193], "absorbing": [9.81, 9.513, 9.403, 9.733, 9.877, 9.763, 9.268, 9.33, 9.607]}, "median": {"resuming": 9.356, "absorbing": 9.607}},
+      {"workload": "invalid_after_sequence", "input_bytes": 33280704, "held_cases": 11, "samples": {"resuming": [110.502, 110.541, 110.337, 110.346, 110.587, 110.824, 110.78, 110.493, 110.577], "absorbing": [8.19, 8.123, 7.857, 7.845, 8.16, 8.205, 8.199, 8.009, 8.103]}, "median": {"resuming": 110.541, "absorbing": 8.123}},
+      {"workload": "dense_valid", "input_bytes": 28160416, "held_cases": 11, "samples": {"resuming": [104.282, 104.528, 103.903, 103.722, 103.742, 104.297, 103.604, 103.826, 104.233], "absorbing": [104.237, 108.82, 104.408, 103.834, 104.448, 104.979, 104.152, 106.029, 111.431]}, "median": {"resuming": 103.903, "absorbing": 104.448}},
+      {"workload": "ascii_valid", "input_bytes": 33280416, "held_cases": 11, "samples": {"resuming": [18.786, 19.352, 18.392, 18.177, 18.503, 20.193, 20.972, 18.614, 18.557], "absorbing": [26.745, 18.419, 18.378, 18.602, 19.348, 19.628, 18.716, 18.446, 18.324]}, "median": {"resuming": 18.614, "absorbing": 18.602}}
+    ],
+    "rust_control": [
+      {"workload": "first_invalid", "input_bytes": 33280448, "held_cases": 11, "kept": 32, "discarded": 32, "samples": {"resuming": [110.33, 109.924, 109.942, 109.938, 110.001, 110.024, 110.13, 109.96, 109.899], "absorbing": [7.636, 7.628, 7.731, 7.524, 7.541, 7.648, 7.572, 7.79, 7.537], "rust": [7.484, 7.354, 7.386, 7.35, 7.242, 7.464, 7.349, 7.477, 7.25]}, "median": {"resuming": 109.96, "absorbing": 7.628, "rust": 7.354}},
+      {"workload": "last_invalid", "input_bytes": 33280448, "held_cases": 11, "kept": 32, "discarded": 32, "samples": {"resuming": [9.062, 9.051, 9.082, 9.187, 9.164, 9.076, 9.019, 9.053, 9.266], "absorbing": [9.134, 9.107, 9.137, 9.218, 9.288, 9.2, 9.143, 9.06, 9.061], "rust": [9.458, 9.267, 9.429, 9.174, 9.261, 9.175, 9.521, 9.044, 9.069]}, "median": {"resuming": 9.076, "absorbing": 9.137, "rust": 9.261}},
+      {"workload": "invalid_after_sequence", "input_bytes": 33280704, "held_cases": 11, "kept": 32, "discarded": 32, "samples": {"resuming": [109.981, 109.916, 110.327, 110.008, 109.951, 110.05, 109.972, 109.833, 109.878], "absorbing": [7.574, 7.618, 7.979, 7.566, 7.559, 7.962, 7.552, 7.543, 7.684], "rust": [7.39, 7.355, 7.324, 7.679, 7.37, 7.4, 7.307, 7.355, 7.458]}, "median": {"resuming": 109.972, "absorbing": 7.574, "rust": 7.37}},
+      {"workload": "dense_valid", "input_bytes": 28160416, "held_cases": 11, "kept": 64, "discarded": 0, "samples": {"resuming": [103.512, 103.578, 107.754, 103.391, 103.535, 103.114, 103.206, 113.237, 103.915], "absorbing": [103.711, 103.753, 103.782, 104.042, 103.354, 103.231, 103.41, 103.814, 103.688], "rust": [47.968, 47.714, 47.267, 47.172, 47.397, 46.911, 46.882, 47.962, 47.034]}, "median": {"resuming": 103.535, "absorbing": 103.711, "rust": 47.267}},
+      {"workload": "ascii_valid", "input_bytes": 33280416, "held_cases": 11, "kept": 64, "discarded": 0, "samples": {"resuming": [18.391, 18.082, 18.479, 17.762, 17.956, 18.212, 18.0, 18.028, 17.76], "absorbing": [18.625, 18.122, 22.781, 18.056, 17.967, 18.843, 18.96, 18.264, 17.847], "rust": [21.655, 21.334, 23.497, 21.307, 28.536, 21.862, 21.538, 21.212, 21.635]}, "median": {"resuming": 18.028, "absorbing": 18.264, "rust": 21.635}}
+    ],
+    "public_corruption_rates_with_rust": [
+      {"workload": "public_0_percent_invalid", "input_bytes": 33592608, "held_cases": 11, "kept": 7200, "discarded": 0, "samples": {"resuming": [115.378, 115.206, 115.74, 111.694, 114.363, 114.124, 112.748, 113.855, 115.31], "absorbing": [113.042, 114.415, 114.859, 112.797, 113.263, 114.889, 114.599, 112.654, 114.142], "rust": [79.912, 89.251, 79.742, 79.575, 87.404, 82.053, 79.948, 80.892, 80.184]}, "median": {"resuming": 114.363, "absorbing": 114.142, "rust": 80.184}},
+      {"workload": "public_1_percent_invalid", "input_bytes": 33592608, "held_cases": 11, "kept": 7128, "discarded": 72, "samples": {"resuming": [115.734, 123.023, 118.584, 121.496, 115.7, 113.673, 112.929, 114.294, 115.138], "absorbing": [125.963, 116.593, 141.717, 114.273, 112.559, 111.095, 113.961, 111.981, 113.14], "rust": [87.604, 79.561, 94.031, 79.873, 79.432, 78.759, 78.49, 79.369, 79.556]}, "median": {"resuming": 115.7, "absorbing": 113.961, "rust": 79.556}},
+      {"workload": "public_20_percent_invalid", "input_bytes": 33592608, "held_cases": 11, "kept": 5760, "discarded": 1440, "samples": {"resuming": [114.215, 114.766, 115.126, 113.393, 112.847, 113.708, 113.849, 114.552, 115.101], "absorbing": [92.893, 94.012, 92.615, 92.005, 92.844, 93.007, 92.142, 93.101, 94.91], "rust": [65.874, 65.839, 66.78, 65.325, 64.912, 64.805, 65.113, 65.494, 65.956]}, "median": {"resuming": 114.215, "absorbing": 92.893, "rust": 65.494}},
+      {"workload": "public_100_percent_invalid", "input_bytes": 33592608, "held_cases": 11, "kept": 0, "discarded": 7200, "samples": {"resuming": [110.382, 110.587, 110.364, 110.348, 110.345, 110.552, 110.349, 110.735, 110.519], "absorbing": [8.69, 8.768, 8.883, 8.597, 8.638, 8.537, 8.535, 8.838, 8.481], "rust": [6.919, 6.978, 7.04, 6.95, 6.937, 7.052, 7.009, 7.437, 6.932]}, "median": {"resuming": 110.382, "absorbing": 8.638, "rust": 6.978}}
+    ]
   }
 }
