@@ -1213,7 +1213,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              void *state, line_pair_step step, uint32_t capacity,
                              uint32_t maximum, int32_t exit_on_failure,
                              const char *destination, uint64_t output_limit, uint32_t history,
-                             int32_t ensure_lf) {
+                             int32_t ensure_lf, int32_t write_result) {
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
     int status = left == NULL && right == NULL
         ? io_error
@@ -1224,7 +1224,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     struct output_window window;
     struct output_transaction output;
     int writing = 0;
-    if (status == 0 && destination != NULL) {
+    if (status == 0 && write_result != 0) {
         status = prepare_output(&output, destination);
         if (status == 0) {
             window.fd = output.fd;

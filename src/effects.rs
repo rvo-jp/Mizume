@@ -541,6 +541,10 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             output: Some(output),
             ..
         } if output.stdout_on_dash => Some((Signal::StreamWrite, None)),
+        Node::FoldLinePair {
+            output: Some(output),
+            ..
+        } if output.stdout_on_dash => Some((Signal::StreamWrite, None)),
         _ => None,
     };
     [

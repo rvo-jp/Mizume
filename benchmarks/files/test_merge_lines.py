@@ -7,7 +7,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/merge-lines/merge.component.json"
 IO = ROOT / "stdlib/io.spg.json"
@@ -36,7 +36,7 @@ class MergeLinesTests(unittest.TestCase):
         return result
 
     def test_matches_binary_sort_with_duplicates_and_a_held_long_row(self):
-        self.assertEqual(self.checked, 13)
+        self.assertEqual(self.checked, 17)
         rng = Random(763)
         pool = [bytes(rng.choice(b"abcd\0\r\x80\xff") for _ in range(rng.randrange(1, 80)))
                 for _ in range(10_000)]
@@ -74,3 +74,11 @@ class MergeLinesTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (65, b""))
         self.assertEqual(json.loads(result.stderr), dict(error="left_unsorted", line=len(prefix)+1))
         self.assertEqual(output.read_bytes(), b"before")
+
+    def test_open_pipe_is_rejected_without_releasing_spooled_rows(self):
+        right = self.root / "pipe-right"
+        right.write_bytes(b"b\n")
+        result = observe_stop_before_eof([self.executable, "-", right, "-"], b"a\nz\nc\n")
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (65, b"", b'{"error":"left_unsorted","line":3}\n'))
+        self.assertFalse(list(self.root.glob(".mizume-output.*")))

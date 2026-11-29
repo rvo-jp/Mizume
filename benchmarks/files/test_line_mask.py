@@ -36,7 +36,7 @@ class LineMaskTests(unittest.TestCase):
         return result
 
     def test_keeps_exact_selected_lines_and_rejects_late_invalid_masks(self):
-        self.assertEqual(self.saved_checks, 14)
+        self.assertEqual(self.saved_checks, 18)
         source, flags, destination = (self.root / name for name in ("source", "flags", "destination"))
         rng = Random(28)
         data = [bytes(rng.choice(b"ab\x00\xff\r") for _ in range(rng.randrange(5, 70))) + b"\n"
@@ -68,6 +68,24 @@ class LineMaskTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stderr), dict(error=error, line=len(data)))
             self.assertEqual(destination.read_bytes(), expect)
             self.assertEqual(source.read_bytes(), original)
+
+    def test_pair_publication_shares_the_stream_effect_and_binding_checks(self):
+        graph = self.root / "mask.spg.json"
+        saved = graph.read_bytes()
+        state = json.loads(saved)
+        fold_id, fold = next((int(node_id), node) for node_id, node in state["nodes"].items()
+                             if node["kind"] == "fold_line_pair")
+        reply, overview = call(self.compiler, graph, "overview", dict(names=["line_mask"],
+                                                                     include_file_effects=True))
+        self.assertFalse(reply["isError"], overview)
+        effects = overview["roots"][0]["file_effects"]
+        self.assertEqual(effects["stream_read"]["operation"], fold_id)
+        self.assertEqual(effects["stream_write"]["operation"], fold_id)
+        edits = [dict(op="replace", id=fold_id, node=dict(fold, output=dict(fold["output"], stdout_on_dash=False)))]
+        reply, rejected = call(self.compiler, graph, "apply", dict(revision=state["revision"], edits=edits))
+        self.assertTrue(reply["isError"], rejected)
+        self.assertIn("invalid_stdout_used", {issue["code"] for issue in rejected["diagnostics"]})
+        self.assertEqual(graph.read_bytes(), saved)
 
     def test_cannot_escape_the_output_policy_or_publish_at_the_end_of_the_entry(self):
         for mode, expected in (("write", "file_path_not_allowed"),

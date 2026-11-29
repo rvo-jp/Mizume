@@ -11,7 +11,7 @@ use crate::{
     entry,
     model::{
         CArgument, CLengthEncoding, CSignatureRef, FieldValue, FileValidation, Graph, Id,
-        JsonField, Literal, Node, Operator, Type,
+        JsonField, LineCounts, Literal, Node, Operator, Type,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -289,7 +289,7 @@ pub(crate) fn functions<'a>(
     }
     if pairs_lines {
         module.push_str(
-            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32)\n",
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32)\n",
         );
     }
     if selects_lines {
@@ -1512,6 +1512,65 @@ c_done_{id}:
         (format!("%{label}_source"), format!("%{label}_limit"))
     }
 
+    fn output_path(&mut self, id: Id, path: Id, stdout_on_dash: bool) -> String {
+        let path_ty = llvm_type(Type::Path);
+        let destination = self.expression(path);
+        writeln!(
+            self.body,
+            "  %file_destination_{id} = extractvalue {path_ty} {destination}, 0"
+        )
+        .unwrap();
+        if stdout_on_dash {
+            writeln!(self.body, r#"  %destination_dash_{id} = call i32 @mizume_path_is_dash(ptr %file_destination_{id})
+  %use_stdout_{id} = icmp ne i32 %destination_dash_{id}, 0
+  %fold_destination_{id} = select i1 %use_stdout_{id}, ptr null, ptr %file_destination_{id}"#).unwrap();
+            format!("%fold_destination_{id}")
+        } else {
+            format!("%file_destination_{id}")
+        }
+    }
+
+    fn save_published_output(
+        &mut self,
+        id: Id,
+        status: Option<Id>,
+        stdout_used: Option<Id>,
+        counts: Option<(&LineCounts, &str)>,
+    ) {
+        if stdout_used.is_none() && counts.is_none() {
+            return;
+        }
+        if status.is_some() {
+            writeln!(
+                self.body,
+                "  br i1 %file_ok_{id}, label %save_output_{id}, label %output_done_{id}\nsave_output_{id}:"
+            )
+            .unwrap();
+        }
+        if let Some(binding) = stdout_used {
+            writeln!(
+                self.body,
+                "  store i1 %use_stdout_{id}, ptr %slot_{binding}"
+            )
+            .unwrap();
+        }
+        if let Some((counts, address)) = counts {
+            writeln!(
+                self.body,
+                "  %row_counts_{id} = load {{ i64, i64 }}, ptr {address}"
+            )
+            .unwrap();
+            for (index, binding) in [counts.kept, counts.skipped].into_iter().enumerate() {
+                writeln!(self.body,
+                    "  %line_count_{id}_{index} = extractvalue {{ i64, i64 }} %row_counts_{id}, {index}\n  store i64 %line_count_{id}_{index}, ptr %slot_{binding}"
+                ).unwrap();
+            }
+        }
+        if status.is_some() {
+            writeln!(self.body, "  br label %output_done_{id}\noutput_done_{id}:").unwrap();
+        }
+    }
+
     fn read_fold_result(
         &mut self,
         id: Id,
@@ -1847,7 +1906,6 @@ load_done_{id}:
                         || "null".to_owned(),
                         |_| format!("@mizume.fold.schedule.{id}"),
                     );
-                let path_ty = llvm_type(Type::Path);
                 let state_ty = llvm_type(fold_state_type(self.graph, *state));
                 let validation = output
                     .as_ref()
@@ -1892,20 +1950,7 @@ load_done_{id}:
                     "null".to_owned()
                 };
                 let (operation, operands) = if let Some(output) = output {
-                    let destination = self.expression(output.path);
-                    writeln!(
-                        self.body,
-                        "  %file_destination_{id} = extractvalue {path_ty} {destination}, 0"
-                    )
-                    .unwrap();
-                    let sink = if output.stdout_on_dash {
-                        writeln!(self.body, r#"  %destination_dash_{id} = call i32 @mizume_path_is_dash(ptr %file_destination_{id})
-  %use_stdout_{id} = icmp ne i32 %destination_dash_{id}, 0
-  %fold_destination_{id} = select i1 %use_stdout_{id}, ptr null, ptr %file_destination_{id}"#).unwrap();
-                        format!("%fold_destination_{id}")
-                    } else {
-                        format!("%file_destination_{id}")
-                    };
+                    let sink = self.output_path(id, output.path, output.stdout_on_dash);
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let arguments = format!(
@@ -1956,40 +2001,12 @@ load_done_{id}:
                     *status,
                     output.as_ref().and_then(|output| output.rejected_state),
                 );
-                let stdout_used = output.as_ref().and_then(|output| output.stdout_used);
-                if counts.is_some() || stdout_used.is_some() {
-                    if status.is_some() {
-                        writeln!(
-                            self.body,
-                            "  br i1 %file_ok_{id}, label %save_output_{id}, label %output_done_{id}\nsave_output_{id}:"
-                        ).unwrap();
-                    }
-                    if let Some(binding) = stdout_used {
-                        writeln!(
-                            self.body,
-                            "  store i1 %use_stdout_{id}, ptr %slot_{binding}"
-                        )
-                        .unwrap();
-                    }
-                    if let Some(counts) = counts {
-                        writeln!(
-                            self.body,
-                            "  %row_counts_{id} = load {{ i64, i64 }}, ptr {counts_address}"
-                        )
-                        .unwrap();
-                        for (index, binding) in
-                            [counts.kept, counts.skipped].into_iter().enumerate()
-                        {
-                            writeln!(self.body,
-                                "  %line_count_{id}_{index} = extractvalue {{ i64, i64 }} %row_counts_{id}, {index}\n  store i64 %line_count_{id}_{index}, ptr %slot_{binding}"
-                            ).unwrap();
-                        }
-                    }
-                    if status.is_some() {
-                        writeln!(self.body, "  br label %output_done_{id}\noutput_done_{id}:")
-                            .unwrap();
-                    }
-                }
+                self.save_published_output(
+                    id,
+                    *status,
+                    output.as_ref().and_then(|output| output.stdout_used),
+                    counts.map(|counts| (counts, counts_address.as_str())),
+                );
             }
             Node::FoldLinePair {
                 left,
@@ -2009,12 +2026,12 @@ load_done_{id}:
                 let right_path = self.expression(right.path);
                 let initial = self.expression(*initial);
                 let state_type = llvm_type(fold_state_type(self.graph, *state));
-                let path_type = llvm_type(Type::Path);
                 let capacity = self
                     .file_fold
                     .buffer_cap
                     .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
                 let exits = u8::from(status.is_none());
+                let writing = u8::from(output.is_some());
                 writeln!(self.allocas, "  %fold_state_{id} = alloca {state_type}").unwrap();
                 let (left_source, left_budget) =
                     self.input_path(&format!("left_file_{id}"), &left_path, left.stdin_max_bytes);
@@ -2024,18 +2041,15 @@ load_done_{id}:
                     right.stdin_max_bytes,
                 );
                 let (destination, output_limit) = if let Some(output) = output {
-                    let path = self.expression(output.path);
-                    writeln!(
-                        self.body,
-                        "  %pair_output_{id} = extractvalue {path_type} {path}, 0"
+                    (
+                        self.output_path(id, output.path, output.stdout_on_dash),
+                        output.max_bytes,
                     )
-                    .unwrap();
-                    (format!("%pair_output_{id}"), output.max_bytes)
                 } else {
                     ("null".to_owned(), 0)
                 };
                 writeln!(self.body,
-                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf})"
+                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
                 ).unwrap();
                 self.read_fold_result(
                     id,
@@ -2043,6 +2057,12 @@ load_done_{id}:
                     &initial,
                     *status,
                     output.as_ref().and_then(|output| output.rejected_state),
+                );
+                self.save_published_output(
+                    id,
+                    *status,
+                    output.as_ref().and_then(|output| output.stdout_used),
+                    None,
                 );
             }
             Node::IfValue {

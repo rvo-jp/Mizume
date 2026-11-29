@@ -2824,6 +2824,33 @@ impl Checker<'_> {
         }
     }
 
+    fn check_stdout_used(
+        &mut self,
+        id: Id,
+        stdout_on_dash: bool,
+        stdout_used: Option<Id>,
+        rejected_state: Option<Id>,
+        scope: &Scope,
+    ) {
+        if let Some(binding) = stdout_used
+            && (!stdout_on_dash
+                || rejected_state == Some(binding)
+                || !matches!(
+                    scope.bindings.get(&binding),
+                    Some(Binding::Scalar {
+                        ty: Type::Bool,
+                        mutable: true
+                    })
+                ))
+        {
+            self.analysis.error(
+                "invalid_stdout_used",
+                id,
+                "use a separate mutable bool binding when stdout_on_dash is enabled",
+            );
+        }
+    }
+
     fn check_byte_predicate(&mut self, byte: Id, predicate: Id, module: Option<Id>) {
         let mut local = Scope::new(module);
         self.check_read_parameter(byte, Type::I32, "invalid_byte_binding", &mut local);
@@ -3406,23 +3433,13 @@ impl Checker<'_> {
                         ),
                         (false, None) => {}
                     }
-                    if let Some(binding) = output.stdout_used
-                        && (!output.stdout_on_dash
-                            || output.rejected_state == Some(binding)
-                            || !matches!(
-                                scope.bindings.get(&binding),
-                                Some(Binding::Scalar {
-                                    ty: Type::Bool,
-                                    mutable: true
-                                })
-                            ))
-                    {
-                        self.analysis.error(
-                            "invalid_stdout_used",
-                            id,
-                            "use a separate mutable bool binding when stdout_on_dash is enabled",
-                        );
-                    }
+                    self.check_stdout_used(
+                        id,
+                        output.stdout_on_dash,
+                        output.stdout_used,
+                        output.rejected_state,
+                        scope,
+                    );
                     if let Some(counts) = &output.line_counts
                         && (line.is_none()
                             || counts.kept == counts.skipped
@@ -3537,6 +3554,13 @@ impl Checker<'_> {
                 }
                 if let Some(output) = output {
                     self.expect(output.path, Type::Path, scope);
+                    self.check_stdout_used(
+                        id,
+                        output.stdout_on_dash,
+                        output.stdout_used,
+                        output.rejected_state,
+                        scope,
+                    );
                     if output.keep_left.is_none() && output.keep_right.is_none() {
                         self.analysis
                             .error("invalid_line_output", id, "select which rows to emit");

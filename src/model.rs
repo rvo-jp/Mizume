@@ -751,6 +751,10 @@ pub struct LinePrevious {
 #[serde(deny_unknown_fields)]
 pub struct PairedLineOutput {
     pub path: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stdout_on_dash: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stdout_used: Option<Id>,
     #[serde(with = "size_value")]
     #[schemars(with = "size_value::Wire")]
     pub max_bytes: u64,
@@ -2611,6 +2615,7 @@ macro_rules! node_edges {
                 $child!(update, Expression);
                 if let Some(PairedLineOutput {
                     path,
+                    stdout_used,
                     keep_left,
                     keep_right,
                     reject_when,
@@ -2619,6 +2624,9 @@ macro_rules! node_edges {
                 }) = output
                 {
                     $child!(path, Expression);
+                    if let Some(binding) = stdout_used {
+                        $reference!(binding, Binding);
+                    }
                     for condition in [keep_left, keep_right, reject_when].into_iter().flatten() {
                         $child!(condition, Expression);
                     }
