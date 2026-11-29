@@ -850,20 +850,7 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
     let target = graph
         .entry
         .expect("a validated output condition has an entry");
-    if executable_nodes(graph, target)
-        .iter()
-        .any(|id| match &graph.nodes[id] {
-            Node::FoldFile {
-                output: Some(output),
-                ..
-            } => output.stdout_on_dash,
-            Node::FoldLinePair {
-                output: Some(output),
-                ..
-            } => output.stdout_on_dash,
-            _ => false,
-        })
-    {
+    if EffectIndex::of(graph, false).can_route_fold_to_stdout(target) {
         analysis.error(
             "incompatible_output_commit",
             requirement,

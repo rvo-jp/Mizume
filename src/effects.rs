@@ -20,6 +20,7 @@ enum Signal {
     OutputWrite,
     StreamRead,
     StreamWrite,
+    FoldStdout,
     ExternalCall,
     ResourceInvalidation(Id),
     Hole,
@@ -211,6 +212,10 @@ impl EffectIndex {
                 .get(&(function, Signal::ExternalCall))
                 .copied(),
         }
+    }
+
+    pub(crate) fn can_route_fold_to_stdout(&self, function: Id) -> bool {
+        self.witnesses.contains_key(&(function, Signal::FoldStdout))
     }
 
     pub(crate) fn writes_output(&self, function: Id) -> bool {
@@ -495,65 +500,73 @@ pub(crate) fn check_requirement(
 }
 
 fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
-    let primary = match node {
-        Node::ByteBuffer {
-            source: Some(path), ..
-        }
-        | Node::FoldFile { path, .. } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
-        Node::FoldLinePair { left, .. } => {
-            Some((Signal::Effect(FileEffect::Read), Some(left.path)))
-        }
-        Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
-        Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
-        Node::WriteStream { .. } => Some((Signal::StreamWrite, None)),
-        Node::UnsafeCCall { .. } | Node::WithCResource { .. } => Some((Signal::ExternalCall, None)),
-        Node::Hole { .. } => Some((Signal::Hole, None)),
-        _ => None,
-    };
-    let secondary = match node {
-        Node::FoldLinePair { right, .. } => {
-            Some((Signal::Effect(FileEffect::Read), Some(right.path)))
-        }
-        _ => None,
-    };
-    let output = match node {
+    match node {
         Node::FoldFile {
-            output: Some(output),
+            path,
+            stdin_max_bytes,
+            output,
             ..
-        } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
+        } => fold_signals(
+            *path,
+            None,
+            stdin_max_bytes.is_some(),
+            output
+                .as_ref()
+                .map(|output| (output.path, output.stdout_on_dash)),
+        ),
         Node::FoldLinePair {
-            output: Some(output),
+            left,
+            right,
+            output,
             ..
-        } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
-        _ => None,
-    };
-    let stream_input = match node {
-        Node::FoldFile {
-            stdin_max_bytes, ..
-        } => stdin_max_bytes.is_some(),
-        Node::FoldLinePair { left, right, .. } => {
-            left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some()
-        }
-        _ => false,
-    };
-    let stream_output = match node {
-        Node::FoldFile {
-            output: Some(output),
-            ..
-        } if output.stdout_on_dash => Some((Signal::StreamWrite, None)),
-        Node::FoldLinePair {
-            output: Some(output),
-            ..
-        } if output.stdout_on_dash => Some((Signal::StreamWrite, None)),
-        _ => None,
-    };
-    [
-        primary,
-        secondary,
-        output,
-        stream_input.then_some((Signal::StreamRead, None)),
-        stream_output,
-    ]
+        } => fold_signals(
+            left.path,
+            Some(right.path),
+            left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some(),
+            output
+                .as_ref()
+                .map(|output| (output.path, output.stdout_on_dash)),
+        ),
+        node => [
+            match node {
+                Node::ByteBuffer {
+                    source: Some(path), ..
+                } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
+                Node::SaveBytes { path, .. } => {
+                    Some((Signal::Effect(FileEffect::Write), Some(*path)))
+                }
+                Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
+                Node::WriteStream { .. } => Some((Signal::StreamWrite, None)),
+                Node::UnsafeCCall { .. } | Node::WithCResource { .. } => {
+                    Some((Signal::ExternalCall, None))
+                }
+                Node::Hole { .. } => Some((Signal::Hole, None)),
+                _ => None,
+            },
+            None,
+            None,
+            None,
+            None,
+            None,
+        ],
+    }
     .into_iter()
     .flatten()
+}
+
+fn fold_signals(
+    source: Id,
+    second_source: Option<Id>,
+    stdin: bool,
+    output: Option<(Id, bool)>,
+) -> [Option<(Signal, Option<Id>)>; 6] {
+    let stdout = output.is_some_and(|(_, stdout_on_dash)| stdout_on_dash);
+    [
+        Some((Signal::Effect(FileEffect::Read), Some(source))),
+        second_source.map(|path| (Signal::Effect(FileEffect::Read), Some(path))),
+        output.map(|(path, _)| (Signal::Effect(FileEffect::Write), Some(path))),
+        stdin.then_some((Signal::StreamRead, None)),
+        stdout.then_some((Signal::StreamWrite, None)),
+        stdout.then_some((Signal::FoldStdout, None)),
+    ]
 }

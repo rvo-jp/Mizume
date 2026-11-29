@@ -238,6 +238,61 @@ class OutputWriteTests(unittest.TestCase):
                 self.assertTrue(path.is_dir())
                 self.assertEqual(list(root.glob(".mizume-output.*")), [])
 
+    def test_entry_output_guard_distinguishes_fold_routes_from_notices(self):
+        binary = regression_binary()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            source, destination = [
+                e.node("parameter", name=name, ty="path") for name in ("source", "destination")
+            ]
+            state, byte = e.parameters(("state", "byte"))
+            fold = e.node("fold_file", path=e.read(source), initial=e.integer(0), state=state,
+                          byte=byte, update=e.read(state), max_buffer_bytes=8, output=dict(
+                              path=e.read(destination), stdout_on_dash=True, max_bytes=64,
+                              on_byte=[dict(value=e.read(byte))]))
+            route = e.function("route", [source, destination], fold)
+
+            incoming, result = [
+                e.node("parameter", name=name, ty="path") for name in ("incoming", "result")
+            ]
+            buffer = e.node("byte_buffer", name="contents")
+            selected = e.integer(0)
+            body = e.node("block", statements=[
+                buffer,
+                e.node("append_text", buffer=buffer, text="saved"),
+                e.node("save_bytes", buffer=buffer, path=e.read(result)),
+                e.node("write_stream", buffer=buffer, stream="stdout"),
+            ])
+            entry = e.node("function", name="program", params=[incoming, result],
+                           body=body, result=selected, returns="i32")
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("requirement", retained=True, targets=[entry],
+                   statement="Publish only after the entry succeeds",
+                   publish_output_on_success=result)
+            e.commit(binary, graph)
+
+            built, receipt = call(binary, graph, "build", dict(output="program"))
+            self.assertFalse(built["isError"], receipt)
+            observed = subprocess.run([root / "program", "input", "output"], cwd=root,
+                                      capture_output=True, timeout=5)
+            self.assertEqual((observed.returncode, observed.stdout, observed.stderr),
+                             (0, b"saved", b""))
+            self.assertEqual((root / "output").read_bytes(), b"saved")
+
+            before = graph.read_bytes()
+            snapshot = json.loads(before)
+            edit = GraphEdits(snapshot["revision"], snapshot["next_id"])
+            args = [edit.read(incoming), edit.read(result)]
+            edit.requests.append(dict(op="replace", id=selected,
+                                      node=dict(kind="call", function=route, args=args)))
+            reply, rejection = call(binary, graph, "apply", dict(
+                revision=snapshot["revision"], edits=edit.requests[1:]))
+            self.assertTrue(reply["isError"], rejection)
+            self.assertEqual(rejection["diagnostics"][0]["code"], "incompatible_output_commit")
+            self.assertEqual(graph.read_bytes(), before)
+
     def test_staged_output_retains_bytes_across_buffer_mutation_and_cleanup(self):
         binary = regression_binary()
         cases = (("append", b"A" * 16384), ("truncate", b"AB"),
