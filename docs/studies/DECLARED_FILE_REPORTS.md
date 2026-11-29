@@ -73,3 +73,25 @@ Mizume の全試行で、1回の構造操作に加えて4回のローカルコ�
 ```sh
 python3 -m benchmarks.file_folds.report_maintenance_study target/release/mizume --repetitions 3
 ```
+
+## Rustにも同じ観測宣言を与える
+
+Rustの対照に、観測・前提・出力順を受け、既存のファイル走査と二つの実行ファイルを組み立てるMCP操作を用意した。Mizumeの試作と同じ要求、観測の入力スキーマ、字句規則、採点器を使った。Rustは型付きの走査器、既存の観測規則、旧イベント列の全到達状態での一致を使って旧結果を保つ。走査器のソースを信頼し、その更新は別の承認として扱う。Mizumeは、生成したSPGの公開結果と受理範囲を条件にする。走査器や生成器全体の設計費、変更できる範囲の差はこのエージェント計時に含まない。 [Rustの走査器](../../benchmarks/file_folds/prepared_report.rs)・[Rustの発行と評価](../../benchmarks/file_folds/declared_rust_study.py)
+
+同じCodexで各方式3組を比較した。通常の設定と、同じ設定から `shell_tool` を無効にした設定を別々に計測した。すべての初版・改訂版が、先の比較と同じ独立採点に合格した。シェルを無効にした反復では、各段階で指定したMCP操作を1回だけ使い、両方式の全組が18万トークン・140秒の予算内で完了した。下表は各3組の中央値。 [通常の六組](../measurements/csv/prepared-lexer/declared-rust-default.jsonl)・[シェルなしの六組](../measurements/csv/prepared-lexer/declared-rust-no-shell.jsonl)
+
+| 構築器 | 設定 | 初版の累積入力 | 初版の秒 | 改訂の累積入力 | 改訂の秒 | 改訂の呼び出し数 | 両段階を予算内で完了 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mizume | 通常 | 118,146 | 33.89 | 247,035 | 44.78 | 7 | 0/3 |
+| Rust | 通常 | 76,932 | 16.08 | 239,547 | 44.59 | 8 | 0/3 |
+| Mizume | シェルなし | 73,967 | 16.43 | 74,152 | 15.34 | 1 | 3/3 |
+| Rust | シェルなし | 74,088 | 17.52 | 82,314 | 16.69 | 1 | 3/3 |
+
+シェルなしの予備試行は別に各1組。Mizumeの改訂では指定した構造操作のほかに2件のMCP呼び出しがあり、累積入力が123,465だった。反復では呼び出したMCPの操作を記録し、各段階で選んだ構築・改訂操作だけだった。 [予備試行](../measurements/csv/prepared-lexer/declared-rust-no-shell-pilot.jsonl)
+
+この比較では、宣言型の操作と段階内の探索を減らす設定により、両方式とも改訂費用が大きく下がった。Mizumeの仕組み単体の採用優位は出ていない。任意の実装変更を許す場合に保証を維持するための準備・検証と、同じツールで異なる製品やライブラリへ展開する費用に、次の比較範囲を広げる。現在の一つの課題と、各3組の試行から、広い製品領域の費用差は推定しない。
+
+```sh
+python3 -m benchmarks.file_folds.declared_rust_study target/release/mizume --repetitions 3
+python3 -m benchmarks.file_folds.declared_rust_study target/release/mizume --repetitions 3 --disable-shell-tool
+```
