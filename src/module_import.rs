@@ -68,20 +68,40 @@ pub(crate) fn update(
     let current = from.pinned_copy(draft, local)?;
     from.require_compatible(&to, &current)?;
 
-    let surviving: BTreeMap<_, _> = current
-        .iter()
-        .filter(|(source, _)| {
-            to.nodes.contains(source)
-                && from.graph.nodes[source].role() == to.graph.nodes[source].role()
-        })
-        .map(|(&source, &target)| (source, target))
+    let mut retained = Copies::default();
+    for (&source, &target) in &current {
+        if to.nodes.contains(&source)
+            && from.graph.nodes[&source].role() == to.graph.nodes[&source].role()
+        {
+            retained.insert(source, target)?;
+        }
+    }
+    to.reuse_dependencies(draft, &mut retained)?;
+    let reused_nodes = retained.ids.len();
+    let (ids, next) = to.assign(draft.next_id, retained.ids)?;
+    let shared: BTreeSet<_> = from
+        .modules()
+        .map(|(id, _)| Module::from_root(from.graph, id))
+        .collect::<Outcome<Vec<_>>>()?
+        .into_iter()
+        .flat_map(|module| module.nodes)
+        .map(|source| current[&source])
         .collect();
-    let reused_nodes = surviving.len();
+    for (&source, &target) in &ids {
+        if shared.contains(&target) && to.materialize(source, &ids) != draft.nodes[&target] {
+            return Err(failure(
+                "module_dependency_conflict",
+                target,
+                "updating this module would change a shared dependency",
+            ));
+        }
+    }
+    let used: BTreeSet<_> = ids.values().copied().collect();
     let removed: Vec<_> = current
-        .iter()
-        .filter_map(|(source, &target)| (!surviving.contains_key(source)).then_some(target))
+        .values()
+        .copied()
+        .filter(|id| !used.contains(id) && !shared.contains(id))
         .collect();
-    let (ids, next) = to.assign(draft.next_id, surviving)?;
     for id in &removed {
         draft.nodes.remove(id);
     }
@@ -113,6 +133,47 @@ fn lookup(graph: &Graph, name: &str) -> Outcome<Id> {
     }
 }
 
+#[derive(Default)]
+struct Copies {
+    ids: BTreeMap<Id, Id>,
+    assigned: BTreeSet<Id>,
+}
+
+impl Copies {
+    fn insert(&mut self, source: Id, target: Id) -> Outcome<()> {
+        match self.ids.get(&source) {
+            Some(previous) if *previous == target => return Ok(()),
+            None if self.assigned.insert(target) => {
+                self.ids.insert(source, target);
+                return Ok(());
+            }
+            _ => {}
+        }
+        Err(failure(
+            "module_dependency_conflict",
+            target,
+            "the module dependencies disagree on an existing node identity",
+        ))
+    }
+}
+
+// Copying closes over module ownership. Compilation has narrower reachability
+// and uses the ordinary node dependencies.
+fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
+    node.dependencies(&mut visit);
+    let owner = match node {
+        Node::Function { .. } => graph
+            .function_memberships()
+            .get(&id)
+            .map(|owner| owner.module),
+        Node::RecordType { .. } => graph.opaque_record_owner(id),
+        _ => None,
+    };
+    if let Some(owner) = owner {
+        visit(owner);
+    }
+}
+
 struct Module<'a> {
     graph: &'a Graph,
     id: Id,
@@ -123,14 +184,13 @@ struct Module<'a> {
 impl<'a> Module<'a> {
     fn from_snapshot(graph: &'a Graph, name: &str) -> Outcome<Self> {
         validate(graph)?;
-        let id = lookup(graph, name)?;
-        let Node::Module {
-            functions, exports, ..
-        } = &graph.nodes[&id]
-        else {
+        Self::from_root(graph, lookup(graph, name)?)
+    }
+
+    fn from_root(graph: &'a Graph, id: Id) -> Outcome<Self> {
+        let Node::Module { exports, .. } = &graph.nodes[&id] else {
             unreachable!("selected a module");
         };
-        let owned: BTreeSet<_> = functions.iter().copied().collect();
         let mut nodes = BTreeSet::new();
         let mut pending = vec![id];
         while let Some(target) = pending.pop() {
@@ -139,8 +199,7 @@ impl<'a> Module<'a> {
             }
             let node = &graph.nodes[&target];
             let supported = match node {
-                Node::Module { .. } => target == id,
-                Node::Function { .. } => owned.contains(&target),
+                Node::Function { .. } => graph.function_memberships().contains_key(&target),
                 Node::NativeArchive { .. }
                 | Node::CImport { .. }
                 | Node::CExport { .. }
@@ -152,10 +211,10 @@ impl<'a> Module<'a> {
                 return Err(failure(
                     "module_dependency_unavailable",
                     target,
-                    "use a complete module whose functions and foreign dependencies are self-contained",
+                    "use complete modules with owned functions and without foreign dependencies",
                 ));
             }
-            node.dependencies(|dependent| pending.push(dependent));
+            dependencies(graph, target, node, |dependent| pending.push(dependent));
         }
         Ok(Self {
             graph,
@@ -166,9 +225,35 @@ impl<'a> Module<'a> {
     }
 
     fn import_into(&self, draft: &mut Graph) -> Outcome<ImportedModule> {
-        let (ids, next) = self.assign(draft.next_id, BTreeMap::new())?;
+        let mut copies = Copies::default();
+        self.reuse_dependencies(draft, &mut copies)?;
+        let (ids, next) = self.assign(draft.next_id, copies.ids)?;
         self.install(draft, &ids, next);
         Ok(self.receipt(&ids))
+    }
+
+    fn modules(&self) -> impl Iterator<Item = (Id, &str)> {
+        self.nodes
+            .iter()
+            .copied()
+            .filter_map(|id| match &self.graph.nodes[&id] {
+                Node::Module { name, .. } if id != self.id => Some((id, name.as_str())),
+                _ => None,
+            })
+    }
+
+    fn reuse_dependencies(&self, draft: &Graph, copies: &mut Copies) -> Outcome<()> {
+        for (id, name) in self.modules() {
+            if named(draft, name).is_empty() {
+                continue;
+            }
+            let local = lookup(draft, name)?;
+            let dependency = Self::from_root(self.graph, id)?;
+            for (source, target) in dependency.pinned_copy(draft, local)? {
+                copies.insert(source, target)?;
+            }
+        }
+        Ok(())
     }
 
     fn pinned_copy(&self, draft: &Graph, local: Id) -> Outcome<BTreeMap<Id, Id>> {
@@ -246,13 +331,10 @@ impl<'a> Module<'a> {
             }
             ids.insert(source, target);
 
-            let dependencies = |node: &Node| {
-                let mut ids = Vec::new();
-                node.dependencies(|id| ids.push(id));
-                ids
-            };
-            let source_edges = dependencies(original);
-            let target_edges = dependencies(local);
+            let mut source_edges = Vec::new();
+            let mut target_edges = Vec::new();
+            dependencies(self.graph, source, original, |id| source_edges.push(id));
+            dependencies(draft, target, local, |id| target_edges.push(id));
             if source_edges.len() != target_edges.len() {
                 return None;
             }

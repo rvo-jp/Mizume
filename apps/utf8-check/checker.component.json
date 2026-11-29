@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "utf8",
+      "source": {
+        "snapshot": "text.spg.json",
+        "sha256": "17b5da08e4e85db81f5f81779391639e0fd7ac40f8f877beadfd3c9298838673"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "initial"
+        },
+        "1001": {
+          "kind": "return_record",
+          "function": "initial"
+        },
+        "1002": {
+          "kind": "function",
+          "name": "step"
+        },
+        "1003": {
+          "kind": "function",
+          "name": "has_error"
+        },
+        "1004": {
+          "kind": "function",
+          "name": "finish"
+        },
+        "1005": {
+          "kind": "return_record",
+          "function": "finish"
+        },
+        "1006": {
+          "kind": "return_field",
+          "function": "finish",
+          "name": "scalars"
+        },
+        "1007": {
+          "kind": "return_field",
+          "function": "finish",
+          "name": "byte"
+        },
+        "1008": {
+          "kind": "function",
+          "name": "error_kind"
+        },
+        "1009": {
+          "kind": "return_choice",
+          "function": "error_kind"
+        },
+        "1010": {
+          "kind": "return_variant",
+          "function": "error_kind",
+          "name": "ok"
+        }
+      }
+    }
+  ],
+  "nodes": {
+    "1": {"kind":"parameter","name":"source","ty":"path"},
+    "2": {"kind":"i32","value":0},
+    "3": {"kind":"let","name":"status","ty":"i32","value":2},
+    "4": {"kind":"parameter","name":"state","ty":{"record":1001}},
+    "5": {"kind":"parameter","name":"byte","ty":"i32"},
+    "6": {"kind":"read","binding":1},
+    "7": {"kind":"call","function":1000,"args":[]},
+    "8": {"kind":"read","binding":4},
+    "9": {"kind":"read","binding":5},
+    "10": {"kind":"call","function":1002,"args":[8,9]},
+    "11": {"kind":"read","binding":4},
+    "12": {"kind":"call","function":1003,"args":[11]},
+    "13": {"kind":"fold_file","path":6,"initial":7,"state":4,"byte":5,"update":10,"max_buffer_bytes":131072,"status":3,"until":12},
+    "14": {"kind":"let","name":"scanned","ty":{"record":1001},"value":13},
+    "15": {"kind":"read","binding":14},
+    "16": {"kind":"call","function":1004,"args":[15]},
+    "17": {"kind":"let","name":"report","ty":{"record":1005},"value":16},
+    "18": {"kind":"read","binding":17},
+    "19": {"kind":"call","function":1008,"args":[18]},
+    "20": {"kind":"let","name":"diagnostic","ty":{"choice":1009},"value":19},
+    "21": {"kind":"byte_buffer","name":"report_json"},
+    "22": {"kind":"append_text","buffer":21,"text":"{\"scalars\":"},
+    "23": {"kind":"read","binding":17},
+    "24": {"kind":"record_get","value":23,"field":1006},
+    "25": {"kind":"append_size","buffer":21,"value":24},
+    "26": {"kind":"append_text","buffer":21,"text":",\"error\":"},
+    "27": {"kind":"read","binding":20},
+    "28": {"kind":"choice_is","value":27,"choice":1009,"variant":1010},
+    "29": {"kind":"read","binding":20},
+    "30": {"kind":"append_choice_json","buffer":21,"value":29,"choice":1009},
+    "31": {"kind":"i32","value":65},
+    "32": {"kind":"set","binding":3,"value":31},
+    "33": {"kind":"append_text","buffer":21,"text":"null,\"byte\":null"},
+    "34": {"kind":"append_text","buffer":21,"text":",\"byte\":"},
+    "35": {"kind":"read","binding":17},
+    "36": {"kind":"record_get","value":35,"field":1007},
+    "37": {"kind":"append_size","buffer":21,"value":36},
+    "38": {"kind":"block","statements":[33]},
+    "39": {"kind":"block","statements":[30,34,37,32]},
+    "40": {"kind":"if","condition":28,"then_block":38,"else_block":39},
+    "41": {"kind":"read","binding":3},
+    "42": {"kind":"i32","value":65},
+    "43": {"kind":"binary","op":"equal","left":41,"right":42},
+    "44": {"kind":"append_text","buffer":21,"text":"\"read_limit\""},
+    "45": {"kind":"read","binding":3},
+    "46": {"kind":"i32","value":66},
+    "47": {"kind":"binary","op":"equal","left":45,"right":46},
+    "48": {"kind":"append_text","buffer":21,"text":"\"resource_exhausted\""},
+    "49": {"kind":"append_text","buffer":21,"text":"\"read_failed\""},
+    "50": {"kind":"block","statements":[48]},
+    "51": {"kind":"block","statements":[49]},
+    "52": {"kind":"if","condition":47,"then_block":50,"else_block":51},
+    "53": {"kind":"block","statements":[44]},
+    "54": {"kind":"block","statements":[52]},
+    "55": {"kind":"if","condition":43,"then_block":53,"else_block":54},
+    "56": {"kind":"read","binding":3},
+    "57": {"kind":"i32","value":0},
+    "58": {"kind":"binary","op":"equal","left":56,"right":57},
+    "59": {"kind":"append_text","buffer":21,"text":"0,\"error\":"},
+    "60": {"kind":"append_text","buffer":21,"text":",\"byte\":null"},
+    "61": {"kind":"block","statements":[17,20,25,26,40]},
+    "62": {"kind":"block","statements":[59,55,60]},
+    "63": {"kind":"if","condition":58,"then_block":61,"else_block":62},
+    "64": {"kind":"append_text","buffer":21,"text":"}\n"},
+    "65": {"kind":"read","binding":3},
+    "66": {"kind":"i32","value":0},
+    "67": {"kind":"binary","op":"equal","left":65,"right":66},
+    "68": {"kind":"write_stream","buffer":21,"stream":"stdout"},
+    "69": {"kind":"write_stream","buffer":21,"stream":"stderr"},
+    "70": {"kind":"block","statements":[68]},
+    "71": {"kind":"block","statements":[69]},
+    "72": {"kind":"if","condition":67,"then_block":70,"else_block":71},
+    "73": {"kind":"read","binding":3},
+    "74": {"kind":"block","statements":[3,14,21,22,63,64,72]},
+    "75": {"kind":"function","name":"utf8_check","params":[1],"returns":"i32","result":73,"body":74},
+    "76": {"kind":"command_line","entry":75,"help":"Usage: utf8-check INPUT\n       utf8-check --help\n"},
+    "77": {"kind":"requirement","statement":"Read only the input path","retained":true,"targets":[75],"allowed_file_effects":[{"effect":"read","parameter":1}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
+    "78": {"kind":"requirement","retained":true,"targets":[75],"statement":"Count Unicode scalar values including NUL and the byte-order mark","exit_code":0,"argv":["data"],"streams":{"stdout":"{\"scalars\":5,\"error\":null,\"byte\":null}\n","stderr":""},"files":{"setup":{"data":"﻿A\u0000é𝄞"}}},
+    "79": {"kind":"requirement","retained":true,"targets":[75],"statement":"A zero-byte input has zero scalars","exit_code":0,"argv":["data"],"streams":{"stdout":"{\"scalars\":0,\"error\":null,\"byte\":null}\n","stderr":""},"files":{"setup":{"data":""}}},
+    "80": {"kind":"requirement","retained":true,"targets":[75],"statement":"Report the actual invalid continuation byte","exit_code":65,"argv":["data"],"streams":{"stdout":"","stderr":"{\"scalars\":1,\"error\":\"invalid_utf8\",\"byte\":3}\n"},"files":{"setup":{"data":[65,240,159,48,90]}}},
+    "81": {"kind":"requirement","retained":true,"targets":[75],"statement":"Count only complete scalars and report the EOF for a truncated sequence","exit_code":65,"argv":["data"],"streams":{"stdout":"","stderr":"{\"scalars\":1,\"error\":\"truncated_utf8\",\"byte\":3}\n"},"files":{"setup":{"data":[65,240,159]}}},
+    "82": {"kind":"requirement","retained":true,"targets":[75],"statement":"Reject UTF-8 encodings of UTF-16 surrogates","exit_code":65,"argv":["data"],"streams":{"stdout":"","stderr":"{\"scalars\":0,\"error\":\"invalid_utf8\",\"byte\":1}\n"},"files":{"setup":{"data":[237,160,128]}}},
+    "83": {"kind":"requirement","retained":true,"targets":[75],"statement":"Accept the option terminator before a positional file path","exit_code":0,"argv":["--","data"],"streams":{"stdout":"{\"scalars\":1,\"error\":null,\"byte\":null}\n","stderr":""},"files":{"setup":{"data":"a"}}},
+    "84": {"kind":"requirement","retained":true,"targets":[75],"statement":"Report a missing input file on standard error","exit_code":74,"argv":["missing"],"streams":{"stdout":"","stderr":"{\"scalars\":0,\"error\":\"read_failed\",\"byte\":null}\n"}},
+    "85": {"kind":"requirement","retained":true,"targets":[75],"statement":"Print help without reading a file","exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: utf8-check INPUT\n       utf8-check --help\n","stderr":""}},
+    "86": {"kind":"requirement","retained":true,"targets":[75],"statement":"Reject unknown command line options","exit_code":64,"argv":["--input","data"],"streams":{"stdout":"","stderr":"Usage: utf8-check INPUT\n       utf8-check --help\n"}},
+    "87": {"kind":"requirement","retained":true,"targets":[75],"statement":"Print usage on standard error after a missing positional argument","exit_code":64,"argv":[],"streams":{"stdout":"","stderr":"Usage: utf8-check INPUT\n       utf8-check --help\n"}}
+  },
+  "entry": 75
+}

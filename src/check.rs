@@ -1172,27 +1172,28 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 help,
             } => {
                 seen.insert(id);
-                let valid_entry = graph.entry == Some(*entry)
-                    && matches!(graph.nodes.get(entry), Some(Node::Function { params, .. })
+                let valid_choice = choice.as_ref().is_none_or(|choice| {
+                    let valid_label = |text: &str| {
+                        !text.is_empty()
+                            && text
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                    };
+                    matches!(graph.nodes.get(entry), Some(Node::Function { params, .. })
                         if params.contains(&choice.parameter))
-                    && matches!(
-                        graph.nodes.get(&choice.parameter),
-                        Some(Node::Parameter { ty: Type::Bool, .. })
-                    );
-                let option = choice.option.strip_prefix("--");
-                let valid_label = |text: &str| {
-                    !text.is_empty()
-                        && text
-                            .bytes()
-                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-                };
+                        && matches!(
+                            graph.nodes.get(&choice.parameter),
+                            Some(Node::Parameter { ty: Type::Bool, .. })
+                        )
+                        && choice.option.strip_prefix("--").is_some_and(valid_label)
+                        && !matches!(choice.option.as_str(), "--help" | "--")
+                        && valid_label(&choice.when_false)
+                        && valid_label(&choice.when_true)
+                        && choice.when_false != choice.when_true
+                });
                 if command_line_seen
-                    || !valid_entry
-                    || !option.is_some_and(valid_label)
-                    || matches!(choice.option.as_str(), "--help" | "--")
-                    || !valid_label(&choice.when_false)
-                    || !valid_label(&choice.when_true)
-                    || choice.when_false == choice.when_true
+                    || graph.entry != Some(*entry)
+                    || !valid_choice
                     || help.is_empty()
                     || help.contains('\0')
                     || help.len() > BYTE_LIMIT
@@ -1200,7 +1201,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "invalid_command_line",
                         id,
-                        "declare one command line for the entry with a Boolean selector, distinct labels and help text",
+                        "declare one command line for the entry with help text and distinct labels for any Boolean selector",
                     );
                 }
                 command_line_seen = true;

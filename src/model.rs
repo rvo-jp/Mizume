@@ -1200,7 +1200,8 @@ pub(crate) enum Node {
     },
     CommandLine {
         entry: Id,
-        choice: CliChoice,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        choice: Option<CliChoice>,
         help: String,
     },
     Module {
@@ -1617,13 +1618,11 @@ macro_rules! archive_reference {
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal_fields:ident, $borrow:ident) => {
         match $node {
-            Node::CommandLine {
-                entry,
-                choice: CliChoice { parameter, .. },
-                ..
-            } => {
+            Node::CommandLine { entry, choice, .. } => {
                 $reference!(entry);
-                $reference!(parameter);
+                if let Some(CliChoice { parameter, .. }) = choice {
+                    $reference!(parameter);
+                }
             }
             Node::Module {
                 functions,
@@ -2477,9 +2476,9 @@ struct StructuralInputs {
 }
 
 impl Graph {
-    pub(crate) fn command_line(&self) -> Option<(&CliChoice, &str)> {
+    pub(crate) fn command_line(&self) -> Option<(Option<&CliChoice>, &str)> {
         self.nodes.values().find_map(|node| match node {
-            Node::CommandLine { choice, help, .. } => Some((choice, help.as_str())),
+            Node::CommandLine { choice, help, .. } => Some((choice.as_ref(), help.as_str())),
             _ => None,
         })
     }

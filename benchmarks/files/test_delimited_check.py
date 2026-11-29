@@ -13,7 +13,7 @@ import unittest
 
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
-LIBRARY = ROOT / "stdlib/delimited.spg.json"
+LIBRARY = ROOT / "stdlib/text.spg.json"
 APP = ROOT / "apps/delimited-check/checker.component.json"
 
 
@@ -259,7 +259,7 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertEqual(graph.read_bytes(), saved)
 
     def test_component_builds_with_different_internal_node_counts(self):
-        candidate = self.relayout("larger-delimited.spg.json")
+        candidate = self.relayout("larger-text.spg.json")
         saved = json.loads(candidate.read_bytes())
         nodes = saved["nodes"]
         initial = next(node for node in nodes.values()
@@ -483,14 +483,13 @@ class DelimitedCheckTests(unittest.TestCase):
         self.assertIn("opaque_record_access", [row["code"] for row in hidden["diagnostics"]])
         self.assertEqual(graph.read_bytes(), before)
 
-    def test_requires_the_imported_module_to_own_its_function_dependencies(self):
+    def test_rejects_an_unowned_function_dependency(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "library.spg.json"
             graph = root / "client.spg.json"
             e = GraphEdits()
             dependency = e.function("dependency", [], e.integer(1))
-            e.node("module", name="first", functions=[dependency], exports=[dependency])
             adapter = e.function("adapter", [], e.node("call", function=dependency, args=[]))
             e.node("module", name="second", functions=[adapter], exports=[adapter])
             e.commit(self.compiler, source)
@@ -500,6 +499,78 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertTrue(reply["isError"], rejection)
             self.assertEqual(rejection["diagnostics"][0]["code"], "module_dependency_unavailable")
             self.assertFalse(graph.exists())
+
+    def test_reuses_shared_dependencies_and_keeps_them_after_an_update(self):
+        graph = self.root / "package-client.spg.json"
+        source = self.root / "package.spg.json"
+        e = GraphEdits()
+        old_value = e.integer(1)
+        step = e.function("step", [], old_value)
+        e.node("module", name="first", functions=[step], exports=[step])
+        call_step = e.node("call", function=step, args=[])
+        adapter = e.function("adapter", [], call_step)
+        e.node("module", name="second", functions=[adapter], exports=[adapter])
+        observer = e.function("observe", [], e.node("call", function=step, args=[]))
+        e.node("module", name="third", functions=[observer], exports=[observer])
+        e.commit(self.compiler, source)
+
+        def import_module(name):
+            return dict(op="import_module", module=name, **self.pinned(source))
+
+        reply, receipt = call(self.compiler, graph, "apply", dict(
+            revision=0, edits=[import_module(name) for name in ("first", "second", "third")]))
+        self.assertFalse(reply["isError"], receipt)
+        baseline = graph.read_bytes()
+        installed = json.loads(baseline)["nodes"]
+        refs = [edit["imported_module"] for edit in receipt["refactorings"]]
+        self.assertEqual([node["name"] for node in installed.values() if node["kind"] == "module"],
+                         ["first", "second", "third"])
+        for reference, name in zip(refs[1:], ("adapter", "observe")):
+            result = installed[str(reference["exports"][name])]["result"]
+            self.assertEqual(installed[str(result)]["function"], refs[0]["exports"]["step"])
+
+        def candidate(name, node, replacement):
+            result = self.root / name
+            copyfile(source, result)
+            reply, outcome = call(self.compiler, result, "apply", dict(
+                revision=1, edits=[dict(op="replace", id=node, node=replacement)]))
+            self.assertFalse(reply["isError"], outcome)
+            return result
+
+        def update(target, candidate, revision=1):
+            return call(self.compiler, graph, "apply", dict(revision=revision, edits=[
+                dict(op="update_module", module=target,
+                     **{"from": self.pinned(source), "to": self.pinned(candidate)})]))
+
+        changed_dependency = candidate("pending-dependency.spg.json", old_value,
+                                       dict(kind="i32", value=2))
+        reply, refusal = update("second", changed_dependency)
+        self.assertTrue(reply["isError"], refusal)
+        self.assertEqual(refusal["diagnostics"][0]["code"], "module_base_mismatch")
+        self.assertEqual(graph.read_bytes(), baseline)
+
+        local_update = candidate("removed-dependency.spg.json", call_step, dict(kind="i32", value=3))
+        reply, updated = update("second", local_update)
+        self.assertFalse(reply["isError"], updated)
+        second = updated["refactorings"][0]["updated_module"]
+        self.assertEqual(second["exports"], refs[1]["exports"])
+        after = json.loads(graph.read_bytes())["nodes"]
+        original_step_id = str(refs[0]["exports"]["step"])
+        self.assertEqual(after[original_step_id], installed[original_step_id])
+        self.assertEqual(after[str(refs[0]["module"])], installed[str(refs[0]["module"])])
+        for entry, expected in ((refs[0]["exports"]["step"], 1), (second["exports"]["adapter"], 3),
+                                (refs[2]["exports"]["observe"], 1)):
+            expression = after[str(after[str(entry)]["result"])]
+            if expression["kind"] == "call":
+                expression = after[str(after[str(expression["function"])]["result"])]
+            self.assertEqual(expression, dict(kind="i32", value=expected))
+
+        reply, updated = update("first", changed_dependency, revision=2)
+        self.assertFalse(reply["isError"], updated)
+        updated_nodes = json.loads(graph.read_bytes())["nodes"]
+        step_result = str(updated_nodes[original_step_id]["result"])
+        self.assertEqual(updated_nodes[step_result]["value"], 2)
+        self.assertEqual(updated_nodes[str(refs[2]["module"])], after[str(refs[2]["module"])])
 
     def test_the_same_module_drives_a_separate_c_library_over_borrowed_bytes(self):
         graph = self.root / "borrowed.spg.json"

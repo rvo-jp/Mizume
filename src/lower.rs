@@ -1287,17 +1287,32 @@ c_done_{id}:
                 choice,
                 fallback,
             } => {
-                let value = self.expression(*value);
-                let mut matched = "false".to_owned();
-                for &variant in self
+                let codes: BTreeMap<_, _> = self
                     .graph
                     .choice_variants(*choice)
                     .expect("checked choice type")
-                {
-                    let (_, _, code) = self
-                        .graph
-                        .choice_variant(variant)
-                        .expect("checked choice variant");
+                    .iter()
+                    .map(|&variant| {
+                        let (_, _, code) =
+                            self.graph.choice_variant(variant).expect("checked variant");
+                        (code, variant)
+                    })
+                    .collect();
+                let already_valid = match &self.graph.nodes[value] {
+                    Node::I32Table {
+                        values, default, ..
+                    } => {
+                        codes.contains_key(default)
+                            && values.iter().all(|value| codes.contains_key(value))
+                    }
+                    _ => false,
+                };
+                let value = self.expression(*value);
+                if already_valid {
+                    return value;
+                }
+                let mut matched = "false".to_owned();
+                for (code, variant) in codes {
                     let next = format!("%choice_match_{id}_{variant}");
                     writeln!(self.body, "  %choice_case_{id}_{variant} = icmp eq i32 {value}, {code}\n  {next} = or i1 {matched}, %choice_case_{id}_{variant}").unwrap();
                     matched = next;

@@ -1,0 +1,78 @@
+"""Exercise the shipped scanner through its native executable and public module."""
+import json
+from pathlib import Path
+from random import Random
+from shutil import copyfile
+from subprocess import run
+from tempfile import TemporaryDirectory
+import unittest
+
+from benchmarks.support import ROOT, call, regression_binary
+
+COMPONENT = ROOT / "apps/utf8-check/checker.component.json"
+LIBRARY = ROOT / "stdlib/text.spg.json"
+
+
+class Utf8CheckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        compiler = regression_binary()
+        directory = TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.root = Path(directory.name).resolve()
+        for source in (COMPONENT, LIBRARY):
+            copyfile(source, cls.root / source.name)
+        cls.graph = cls.root / "validator.spg.json"
+        envelope, evidence = call(compiler, cls.graph, "deliver", dict(
+            revision=0, edits=[dict(op="assemble_component", component=COMPONENT.name)],
+            output="utf8-check"))
+        if envelope["isError"]:
+            raise ValueError(evidence)
+        cls.executable = cls.root / "utf8-check"
+        cls.verified = evidence["verified_requirements"]
+
+    def test_only_imports_the_selected_library_and_publishes_with_saved_output(self):
+        nodes = json.loads(self.graph.read_bytes())["nodes"].values()
+        self.assertEqual([node["name"] for node in nodes if node["kind"] == "module"], ["utf8"])
+        self.assertEqual(len(self.verified), 10)
+
+    def check_report(self, data, name="input", after_terminator=False):
+        try:
+            scalars = len(data.decode("utf-8"))
+            error = byte = None
+        except UnicodeDecodeError as failure:
+            scalars = len(data[:failure.start].decode("utf-8"))
+            reason = failure.reason
+            error = "truncated_utf8" if reason == "unexpected end of data" else "invalid_utf8"
+            byte = failure.start if reason == "invalid start byte" else failure.end
+        path = self.root / name
+        path.write_bytes(data)
+        arguments = ["--", name] if after_terminator else [name]
+        result = run([self.executable, *arguments], cwd=self.root, capture_output=True, timeout=12)
+        self.assertEqual(result.returncode, 65 if error else 0, (data[-32:], result))
+        self.assertEqual(result.stdout if error else result.stderr, b"")
+        self.assertEqual(json.loads(result.stderr if error else result.stdout),
+                         dict(scalars=scalars, error=error, byte=byte))
+        self.assertEqual(path.read_bytes(), data)
+
+    def test_counts_scalars_and_locates_errors_like_an_independent_decoder(self):
+        random = Random(44)
+        for case in (b"", b"\x00", b"\xef\xbb\xbf", b"a\xc0\xaf", b"\xed\xa0\x80",
+                     b"\xf4\x90\x80\x80", b"ab\xe2\x82", b"\xc2\xa2\xf0\xa0a",
+                     "\x00\u0080\u07ff\u0800\ud7ff\ue000\U00010000\U0010ffff".encode()):
+            self.check_report(case)
+        for _ in range(32):
+            valid = "".join(chr(random.choice((random.randrange(0xD800),
+                            random.randrange(0xE000, 0x110000))))
+                            for _ in range(random.randrange(0, 24))).encode()
+            self.check_report(valid)
+            self.check_report(valid + random.randbytes(random.randrange(1, 28)))
+
+    def test_flows_across_file_windows_and_accepts_a_dash_prefixed_path(self):
+        # Put each possible split of a four-byte scalar at the 128 KiB window.
+        for prefix in (131069, 131070, 131071):
+            ascii_prefix = b"x" * prefix
+            self.check_report(ascii_prefix + "𝄞é".encode())
+            self.check_report(ascii_prefix + b"\xf0\x9d\x84x")
+            self.check_report(ascii_prefix + b"\xf0\x9d\x84")
+        self.check_report(b"a", name="-data", after_terminator=True)

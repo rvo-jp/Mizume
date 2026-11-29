@@ -9,7 +9,8 @@ use std::{collections::BTreeMap, fmt::Write};
 pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     let entry = program.entry();
     let types = program.entry_types();
-    if types.is_empty() {
+    let command_line = program.graph().command_line();
+    if types.is_empty() && command_line.is_none() {
         writeln!(
             ir,
             "define i32 @main() {{\nentry:\n  %exit = call i32 @mizume.fn.{entry}()\n  ret i32 %exit\n}}\n"
@@ -25,13 +26,15 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
 
     let argc = types.len() + 1;
-    let command_line = program.graph().command_line();
-    if let Some((choice, help)) = command_line {
+    if let Some((_, help)) = command_line {
+        byte_constant(ir, "mizume.cli.help", help, true);
+    }
+    let choice = command_line.and_then(|(choice, _)| choice);
+    if let Some(choice) = choice {
         for (name, text) in [
             ("option", choice.option.as_str()),
             ("false", choice.when_false.as_str()),
             ("true", choice.when_true.as_str()),
-            ("help", help),
         ] {
             byte_constant(ir, format_args!("mizume.cli.{name}"), text, true);
         }
@@ -52,11 +55,25 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         "null"
     };
     if command_line.is_some() {
+        let (option, when_false, when_true) = if choice.is_some() {
+            (
+                "@mizume.cli.option",
+                "@mizume.cli.false",
+                "@mizume.cli.true",
+            )
+        } else {
+            ("null", "null", "null")
+        };
         writeln!(
             ir,
-            "  %mode = call i32 @mizume_cli_parse(i32 %argc, ptr %argv, i32 {}, ptr @mizume.cli.option, ptr @mizume.cli.false, ptr @mizume.cli.true, ptr @mizume.cli.help)\n  %selection = icmp ne i32 %mode, 0\n  br label %read_0",
-            types.len() - 1,
+            "  %mode = call i32 @mizume_cli_parse(i32 %argc, ptr %argv, i32 {}, ptr {option}, ptr {when_false}, ptr {when_true}, ptr @mizume.cli.help)",
+            types.len() - usize::from(choice.is_some()),
         ).unwrap();
+        if choice.is_some() {
+            ir.push_str("  %selection = icmp ne i32 %mode, 0\n");
+        }
+        let next = if types.is_empty() { "invoke" } else { "read_0" };
+        writeln!(ir, "  br label %{next}").unwrap();
     } else {
         writeln!(
             ir,
@@ -73,7 +90,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             format!("read_{}", index + 1)
         };
         writeln!(ir, "read_{index}:").unwrap();
-        if command_line.is_some_and(|(choice, _)| choice.parameter == params[index]) {
+        if choice.is_some_and(|choice| choice.parameter == params[index]) {
             operands.push("i1 %selection".into());
             writeln!(ir, "  br label %{next}").unwrap();
             continue;

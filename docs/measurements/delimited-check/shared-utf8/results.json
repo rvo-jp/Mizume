@@ -1,0 +1,133 @@
+{
+  "host": "macOS arm64, Apple clang; alternating native processes",
+  "baseline": "delimited-only stdlib in the parent revision",
+  "verification": {
+    "existing_delimited_cases_after_update": 8,
+    "entry_and_requirement_ids_preserved": true,
+    "fresh_utf8_cases": 10,
+    "timed_results": "Exit status and both streams were equal for every pair"
+  },
+  "sampling": {
+    "pairs_per_input": 8,
+    "warmup_pairs": 1,
+    "inputs": {
+      "ASCII": "a,b,c\\r\\n",
+      "mixed": "text,東京,𝄞\\n"
+    },
+    "notes": "A separate old/shared pair was run before and after skipping provably redundant code checks. Compare medians within each pair only."
+  },
+  "paired_milliseconds": {
+    "runtime_checks": {
+      "ASCII": {
+        "bytes": 33554304,
+        "times": {
+          "old": [
+            256.427,
+            261.444,
+            255.88,
+            253.194,
+            292.329,
+            314.135,
+            270.812
+          ],
+          "shared": [
+            335.373,
+            306.625,
+            302.011,
+            342.094,
+            381.902,
+            421.548,
+            310.54
+          ]
+        },
+        "medians": {
+          "old": 261.444,
+          "shared": 335.373
+        }
+      },
+      "mixed": {
+        "bytes": 33553920,
+        "times": {
+          "old": [
+            243.993,
+            262.844,
+            270.584,
+            255.796,
+            267.615,
+            233.325,
+            310.227
+          ],
+          "shared": [
+            314.635,
+            322.036,
+            332.404,
+            357.849,
+            316.261,
+            330.353,
+            396.263
+          ]
+        },
+        "medians": {
+          "old": 262.844,
+          "shared": 330.353
+        }
+      }
+    },
+    "proved_redundant_checks_removed": {
+      "ASCII": {
+        "bytes": 33554304,
+        "times": {
+          "old": [
+            208.053,
+            216.942,
+            217.908,
+            222.833,
+            209.55,
+            229.749,
+            217.113
+          ],
+          "shared": [
+            218.33,
+            240.804,
+            236.06,
+            237.524,
+            232.897,
+            240.264,
+            256.556
+          ]
+        },
+        "medians": {
+          "old": 217.113,
+          "shared": 237.524
+        }
+      },
+      "mixed": {
+        "bytes": 33553920,
+        "times": {
+          "old": [
+            215.253,
+            217.173,
+            247.051,
+            217.521,
+            264.309,
+            262.366,
+            286.602
+          ],
+          "shared": [
+            257.944,
+            219.408,
+            239.589,
+            223.347,
+            240.902,
+            267.077,
+            231.727
+          ]
+        },
+        "medians": {
+          "old": 247.051,
+          "shared": 239.589
+        }
+      }
+    }
+  }
+}

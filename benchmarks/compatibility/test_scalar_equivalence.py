@@ -157,6 +157,33 @@ class ScalarEquivalenceTests(unittest.TestCase):
             self.assertEqual(witness["status"], "different", witness)
             self.assertEqual(witness["inputs"], [dict(choice=kind, variant=failed)])
 
+    def test_choice_table_conversion_keeps_fallback_for_unknown_cells_or_defaults(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "choice-table.spg.json"
+            e = GraphEdits()
+            stopped = e.node("choice_variant", name="stopped", code=-1)
+            ready = e.node("choice_variant", name="ready", code=42)
+            choice = e.node("choice_type", name="state", variants=[stopped, ready])
+            functions = []
+            for label, cell, default in (("all_declared", 42, 42),
+                                         ("unknown_cell", 41, 42),
+                                         ("unknown_default", 42, 41)):
+                index, = e.parameters(["index"])
+                lookup = e.node("i32_table", index=e.read(index), values=[cell], default=default)
+                value = e.node("choice_from_code", value=lookup, choice=choice, fallback=stopped)
+                function = e.node("function", name=label, params=[index], returns=dict(choice=choice),
+                                  body=e.node("block", statements=[]), result=value)
+                functions.append(function)
+                for input_index, code in ((0, cell), (-1, default)):
+                    expected = dict(choice=choice, variant=ready if code == 42 else stopped)
+                    e.node("requirement", statement="Decode the signed table result", targets=[function],
+                           retained=True, inputs=[input_index], expected_result=expected)
+            e.node("module", name="api", functions=functions, exports=functions)
+            self.commit(graph, e)
+            reply, evidence = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], evidence)
+            self.assertEqual(evidence["native_checks"], 6)
+
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_native_witnesses_can_check_opaque_state_without_a_public_literal(self):
         with TemporaryDirectory() as directory:

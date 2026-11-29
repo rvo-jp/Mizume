@@ -578,14 +578,14 @@ int32_t mizume_cli_parse(int32_t argc, char **argv, int32_t expected_positionals
         _Exit(0);
     }
     int32_t positionals = 0;
-    int32_t selected = -1;
+    int32_t selected = option == NULL ? 0 : -1;
     _Bool options = 1;
     for (int32_t index = 1; index < argc; ++index) {
         char *arg = argv[index];
         if (options && strcmp(arg, "--") == 0) {
             options = 0;
         } else if (options && arg[0] == '-' && arg[1] != '\0') {
-            if (strcmp(arg, option) != 0 || selected != -1 || index + 1 == argc) {
+            if (option == NULL || strcmp(arg, option) != 0 || selected != -1 || index + 1 == argc) {
                 goto invalid;
             }
             const char *value = argv[++index];

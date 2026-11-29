@@ -1,6 +1,21 @@
 # Mizume 標準ライブラリ
 
-標準ライブラリの最初のモジュールは [delimited](delimited.spg.json)。Mizume の関数とレコードで、CSV および同じ引用規則を持つタブ区切り形式の列数と引用、UTF-8 を検査する。公開関数はファイルを開かず、実行環境の入出力から独立した状態更新として使う。
+[`text.spg.json`](text.spg.json) にテキストを扱う二つのモジュールを保存する。公開関数はバイトと状態を受け取り、ファイルを開かない。`delimited` は `utf8` が公開する UTF-8 の遷移を使う。利用側は必要なモジュールを名前とハッシュで指定する。
+
+## utf8
+
+| 関数 | 型と役割 |
+| --- | --- |
+| `start_prefix`、`advance_prefix` | UTF-8 の文字境界または途中を表す `utf8_prefix` を返す。更新は現在の値と1バイトを受け取る |
+| `initial`、`step` | 非公開レコード `utf8_scan` の初期値と更新値を返す。誤りが確定した状態で更新しても同じ結果になる |
+| `has_error` | 不正なバイトが確定していれば `true` を返す |
+| `finish`、`error_kind` | 完了したスカラー数、終了位置、診断 `utf8_diagnostic` を調べる |
+
+`utf8_prefix` の `complete` は文字境界、`invalid` は不正な入力を示す。各種の継続状態は RFC 3629 の許容範囲に従う。指定されたバイトが0〜255の範囲外なら `invalid` になる。途中で EOF に達することは、状態更新中のエラーと区別する。 [UTF-8 のバイト文法](https://www.rfc-editor.org/rfc/rfc3629#section-4)・[CLI の結果](../apps/utf8-check/README.md)
+
+## delimited
+
+CSV と、CSV の引用規則を使う TSV の列数、引用と UTF-8 を検査する。
 
 | 関数 | 型と役割 |
 | --- | --- |
@@ -17,3 +32,5 @@
 同じモジュールをファイルの逐次走査と、C から借りたバイト列を走査する別のプログラムで使う。状態のフィールド配置を変更する改訂でも公開型と関数の ID を引き継ぎ、両方の観測例を照合した。解析状態の更新には、変わる項目だけを指定する [部分更新](../docs/studies/DELIMITED_RECORD_UPDATE.md) を使う。後者はファイルや実行入口を持たず、C 互換の公開関数が完了したレコード数を返す。 [二つの利用形態の検査](../benchmarks/files/test_delimited_check.py)
 
 CLIの形式診断を列挙型に移すと、アプリは162ノードから108ノード、標準モジュールは426ノードから447ノードになった。既存の数値レポートを読むアプリは編集せず、版更新だけで八つの発行条件を通過した。正常な32 MiB入力の中央値は約207 msで同程度だった。 [比較データ](../docs/measurements/delimited-check/named-diagnostics/results.json)
+
+`delimited` を単独で取り込んだ旧 CLI に、依存を共有する版を適用した。CLI の入口と保存条件の ID を保ち、8件の発行条件を通過した。新規の UTF-8 CLI は `utf8` だけを取り込み、保存した10件を照合した。型付きの遷移表で起きた実行時の再検査は、既定値を含むすべての出力が宣言済みとコンパイラが判定できる場合に省く。約32 MiBの入力を比較した試行では、変更後は ASCII で約9%長く、混在入力で約3%短かった。 [各試行と方法](../docs/measurements/delimited-check/shared-utf8/results.json)

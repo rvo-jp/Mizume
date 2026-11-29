@@ -4,8 +4,8 @@
     {
       "module": "delimited",
       "source": {
-        "snapshot": "delimited.spg.json",
-        "sha256": "07632a2cfaad1794833dad7bd61ddd873153ed0b3276426ab96d9f54775817c2"
+        "snapshot": "text.spg.json",
+        "sha256": "17b5da08e4e85db81f5f81779391639e0fd7ac40f8f877beadfd3c9298838673"
       },
       "bindings": {
         "1000": {
