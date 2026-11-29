@@ -236,14 +236,20 @@ def codex_trial(args, workspace, prompt, tool=None, server_args=(), module=None,
     outcome = run(command + [prompt], workspace, args.seconds)
     measurements = codex_metrics(outcome, args.token_budget, observe_commands=True)
     activity = Counter()
+    mcp_activity = Counter()
     for line in outcome[1].splitlines():
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
         if event.get("type") == "item.completed" and isinstance(event.get("item"), dict):
-            activity[event["item"].get("type", "unknown")] += 1
+            item = event["item"]
+            kind = item.get("type", "unknown")
+            activity[kind] += 1
+            if kind == "mcp_tool_call":
+                mcp_activity[f"{item.get('server')}/{item.get('tool')}"] += 1
     measurements["activity"] = dict(activity)
+    measurements["mcp_activity"] = dict(mcp_activity)
     return measurements
 
 
