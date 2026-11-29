@@ -140,6 +140,7 @@ impl Propagation {
                         exit_code: None,
                         inputs: Vec::new(),
                         files: None,
+                        streams: None,
                     },
                 )
             })

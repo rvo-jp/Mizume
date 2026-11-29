@@ -1376,6 +1376,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 exit_code,
                 inputs,
                 files,
+                streams,
                 ..
             } => {
                 seen.insert(id);
@@ -1620,6 +1621,25 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             "fixture_too_large",
                             id,
                             "file contents must fit in the byte buffer limit",
+                        );
+                    }
+                }
+                if let Some(streams) = streams {
+                    if exit_code.is_none() || streams.channels().next().is_none() {
+                        analysis.error(
+                            "invalid_stream_fixture",
+                            id,
+                            "specify stdout or stderr for an executable exit-code expectation",
+                        );
+                    }
+                    if streams
+                        .channels()
+                        .any(|(_, expected)| expected.len() > BYTE_LIMIT)
+                    {
+                        analysis.error(
+                            "fixture_too_large",
+                            id,
+                            "expected stream contents must fit in the byte buffer limit",
                         );
                     }
                 }

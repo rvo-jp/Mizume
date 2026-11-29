@@ -113,7 +113,7 @@
 {"op":"insert","node":{"kind":"function","name":"delimited_check","params":[358,359],"body":465,"returns":"i32","result":464}}
 {"op":"set_entry","entry":466}
 {"op":"insert","node":{"kind":"requirement","statement":"Read only the input path","retained":true,"targets":[466],"allowed_file_effects":[{"effect":"read","parameter":358}],"file_read_limits":[{"parameter":358,"max_bytes":1073741824}]}}
-{"op":"insert","node":{"kind":"requirement","retained":true,"targets":[466],"statement":"Report accepted and rejected input","exit_code":0,"inputs":["data",false],"files":{"setup":{"data":"a,b\r\n\"x,y\",z"}}}}
-{"op":"insert","node":{"kind":"requirement","retained":true,"targets":[466],"statement":"Report accepted and rejected input","exit_code":0,"inputs":["data",true],"files":{"setup":{"data":"a\tb\n1\t2\n"}}}}
-{"op":"insert","node":{"kind":"requirement","retained":true,"targets":[466],"statement":"Report accepted and rejected input","exit_code":65,"inputs":["data",false],"files":{"setup":{"data":"a,b\n1"}}}}
+{"op":"insert","node":{"kind":"requirement","retained":true,"targets":[466],"statement":"Report accepted and rejected input","exit_code":0,"inputs":["data",false],"files":{"setup":{"data":"a,b\r\n\"x,y\",z"}},"streams":{"stdout":"{\"records\":2,\"columns\":2,\"error\":null,\"byte\":null}\n","stderr":""}}}
+{"op":"insert","node":{"kind":"requirement","retained":true,"targets":[466],"statement":"Report accepted and rejected input","exit_code":0,"inputs":["data",true],"files":{"setup":{"data":"a\tb\n1\t2\n"}},"streams":{"stdout":"{\"records\":2,\"columns\":2,\"error\":null,\"byte\":null}\n","stderr":""}}}
+{"op":"insert","node":{"kind":"requirement","retained":true,"targets":[466],"statement":"Report accepted and rejected input","exit_code":65,"inputs":["data",false],"files":{"setup":{"data":"a,b\n1"}},"streams":{"stdout":"{\"records\":1,\"columns\":2,\"error\":\"inconsistent_column_count\",\"byte\":5}\n","stderr":""}}}
 {"op":"commit"}

@@ -467,7 +467,6 @@ pub(super) fn run(
         let Node::Requirement {
             expected_result,
             exit_code,
-            files,
             targets,
             inputs,
             substitute,
@@ -483,7 +482,9 @@ pub(super) fn run(
                     .as_ref()
                     .is_some_and(|types| executable_inputs_match(types, inputs, *expected))
             {
-                executable.push((id, inputs, *expected, files.as_deref()));
+                executable.push(
+                    ExecutableExample::from_requirement(id, node).expect("executable requirement"),
+                );
             } else {
                 rows.push(unavailable(
                     id,
@@ -618,11 +619,11 @@ pub(super) fn run(
         };
         match native::run_executable_examples(candidate, &executable, binary) {
             Ok(results) => rows.extend(results.into_iter().map(executable_observation)),
-            Err(diagnostics) => rows.extend(executable.iter().map(|&(id, _, expected, _)| {
+            Err(diagnostics) => rows.extend(executable.iter().map(|criterion| {
                 unavailable(
-                    id,
+                    criterion.id,
                     old_entry,
-                    Literal::Integer(i32::from(expected)).into(),
+                    Literal::Integer(i32::from(criterion.expected)).into(),
                     diagnostics[0].code,
                 )
             })),

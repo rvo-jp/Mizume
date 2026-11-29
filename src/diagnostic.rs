@@ -496,6 +496,8 @@ pub struct AcceptanceFailure {
     pub actual: Execution,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failed_files: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) failed_streams: Vec<crate::model::StandardStream>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]

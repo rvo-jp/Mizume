@@ -208,3 +208,57 @@ class DelimitedCheckTests(unittest.TestCase):
         reply, evidence = call(self.compiler, graph, "verify", dict(strict=True, summary=True))
         self.assertFalse(reply["isError"], evidence)
         self.assertEqual(evidence["native_checks"], 3)
+
+    def test_deliver_refuses_an_output_change_with_the_same_exit_codes(self):
+        graph = self.root / "changed-output.spg.json"
+        copyfile(self.graph, graph)
+        before = graph.read_bytes()
+        snapshot = json.loads(before)
+        node, = [(int(id), value) for id, value in snapshot["nodes"].items()
+                 if value.get("kind") == "append_text" and value.get("text") == '{"records":']
+        id, value = node
+        reply, refusal = call(self.compiler, graph, "deliver", dict(
+            revision=snapshot["revision"], output="incorrect-report",
+            edits=[dict(op="replace", id=id, node=dict(value, text='{"rows":'))],
+        ))
+        self.assertTrue(reply["isError"], refusal)
+        for diagnostic in refusal["diagnostics"]:
+            self.assertEqual(diagnostic["code"], "acceptance_failed")
+            self.assertEqual(diagnostic["acceptance"]["failed_streams"], ["stdout"])
+            self.assertEqual(diagnostic["acceptance"]["actual"]["code"],
+                             diagnostic["acceptance"]["expected_exit_code"])
+        self.assertEqual(graph.read_bytes(), before)
+        self.assertFalse((self.root / "incorrect-report").exists())
+
+    def test_stream_capture_drains_large_outputs_and_distinguishes_a_prefix(self):
+        graph = self.root / "capture.spg.json"
+        e = GraphEdits()
+        buffer = e.node("byte_buffer", name="data")
+        grow = e.node("append_repeated_byte", buffer=buffer,
+                      value=e.integer(97), count=e.integer(256 * 1024))
+        out = e.node("write_stream", buffer=buffer, stream="stdout")
+        err = e.node("write_stream", buffer=buffer, stream="stderr")
+        entry = e.node("function", name="entry", params=[], returns="i32", result=e.integer(0),
+                       body=e.node("block", statements=[buffer, grow, out, err]))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        repeated = dict(byte=97, count=256 * 1024)
+        files = dict(kind="requirement", retained=True, targets=[entry],
+                     statement="Compare the full stream", exit_code=0)
+        stdout = e.node(**dict(files, streams={"stdout": repeated}))
+        e.node(**dict(files, streams={"stderr": repeated}))
+        e.commit(self.compiler, graph)
+        before = graph.read_bytes()
+        reply, evidence = call(self.compiler, graph, "verify", dict(strict=True))
+        self.assertFalse(reply["isError"], evidence)
+        self.assertEqual(len(evidence["runs"]), 1)
+        changes = [
+            dict(op="set_requirement_retained", id=stdout, retained=False),
+            dict(op="replace", id=stdout, node=dict(files, streams={"stdout": "a"})),
+        ]
+        reply, refusal = call(self.compiler, graph, "deliver",
+                              dict(revision=1, edits=changes, output="unverified"))
+        self.assertTrue(reply["isError"], refusal)
+        diagnostic, = refusal["diagnostics"]
+        self.assertEqual(diagnostic["acceptance"]["failed_streams"], ["stdout"])
+        self.assertEqual(diagnostic["acceptance"]["actual"]["code"], 0)
+        self.assertEqual(graph.read_bytes(), before)

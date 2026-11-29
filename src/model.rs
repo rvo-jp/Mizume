@@ -45,6 +45,24 @@ pub(crate) enum StandardStream {
     Stderr,
 }
 
+impl StandardStream {
+    pub(crate) const ALL: [Self; 2] = [Self::Stdout, Self::Stderr];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Stdout => "stdout",
+            Self::Stderr => "stderr",
+        }
+    }
+
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Self::Stdout => 0,
+            Self::Stderr => 1,
+        }
+    }
+}
+
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
 )]
@@ -922,6 +940,30 @@ pub struct FileCheck {
     pub expect: BTreeMap<String, Option<FileContents>>,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StreamCheck {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stdout: Option<FileContents>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stderr: Option<FileContents>,
+}
+
+impl StreamCheck {
+    pub(crate) fn expected(&self, stream: StandardStream) -> Option<&FileContents> {
+        match stream {
+            StandardStream::Stdout => self.stdout.as_ref(),
+            StandardStream::Stderr => self.stderr.as_ref(),
+        }
+    }
+
+    pub(crate) fn channels(&self) -> impl Iterator<Item = (StandardStream, &FileContents)> {
+        StandardStream::ALL
+            .into_iter()
+            .filter_map(|stream| self.expected(stream).map(|expected| (stream, expected)))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Operator {
@@ -1355,6 +1397,8 @@ pub(crate) enum Node {
         inputs: Vec<Input>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         files: Option<Arc<FileCheck>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        streams: Option<Arc<StreamCheck>>,
     },
 }
 
@@ -1943,6 +1987,7 @@ impl Node {
             substitute: _,
             inputs: _,
             files: _,
+            streams: _,
         } = self
         else {
             return None;
@@ -1988,6 +2033,7 @@ impl Node {
             exit_code: None,
             inputs,
             files: None,
+            streams: None,
         }
     }
 

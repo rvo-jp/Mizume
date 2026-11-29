@@ -73,6 +73,16 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 ノードの型とフィールドは [SPG ノード](NODES.md) を参照。
 
+## 標準出力と標準エラーを照合する
+
+実行条件の `streams` に `stdout`、`stderr` の一方または両方を指定する。値は UTF-8 テキスト、バイトの配列、または `{"byte":65,"count":3}`。空文字は出力が0バイトである条件を表す。各出力は改行を含めてバイト単位で比較する。終了値、ファイル条件、指定した出力をすべて満たす候補を発行できる。
+
+```json
+{"kind":"requirement","statement":"成功時は一行の結果を返す","targets":[52],"retained":true,"exit_code":0,"streams":{"stdout":"ok\n","stderr":""}}
+```
+
+同じ入力と初期ファイルを使う条件は一つの実行を共有する。照合で保持する出力は各ストリームの最長の期待値に超過判定用の1バイトを加えた範囲。違反したストリーム名を `failed_streams` に返す。承認版を基準にした発行では旧版の保存条件も照合する。
+
 ## 別の SPG からモジュールを取り込む
 
 `import_module` は同じプロジェクトディレクトリにある別の `.spg.json` から、一つのモジュールと参照先のレコード型を構造編集として取り込む。 `begin` と `commit` の間か、`apply` の `edits` に含める。`sha256` に読み込むファイル全体の SHA-256 を小文字の16進数で指定する。[CLI の構造操作](../apps/delimited-check/program.jsonl)に実際の指定がある。

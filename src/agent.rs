@@ -893,11 +893,19 @@ fn bounded_root(graph: &Graph, root: Id, byte_limit: usize) -> Option<(Map<Strin
 }
 
 fn node_view(node: &Node, file_sizes_only: bool) -> Value {
-    let Node::Requirement { inputs, files, .. } = node else {
+    let Node::Requirement {
+        inputs,
+        files,
+        streams,
+        ..
+    } = node
+    else {
         return json!(node);
     };
     if !file_sizes_only
-        || (files.is_none() && !inputs.iter().any(|input| input.ty().is_borrowed_bytes()))
+        || (files.is_none()
+            && streams.is_none()
+            && !inputs.iter().any(|input| input.ty().is_borrowed_bytes()))
     {
         return json!(node);
     }
@@ -906,6 +914,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     let mut metadata = node.clone();
     let Node::Requirement {
         files: omitted_files,
+        streams: omitted_streams,
         inputs: omitted_inputs,
         ..
     } = &mut metadata
@@ -913,6 +922,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         unreachable!("cloned requirement");
     };
     *omitted_files = None;
+    *omitted_streams = None;
     omitted_inputs.clear();
     let mut view = json!(metadata);
     if let Some(files) = files {
@@ -927,6 +937,13 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
             .map(|(name, value)| (name, value.as_ref().map(|bytes| bytes.len())))
             .collect();
         view["file_sizes"] = json!({"setup":setup,"expect":expect});
+    }
+    if let Some(streams) = streams {
+        let sizes: BTreeMap<_, _> = streams
+            .channels()
+            .map(|(stream, contents)| (stream.name(), contents.len()))
+            .collect();
+        view["stream_sizes"] = json!(sizes);
     }
     if !inputs.is_empty() {
         view["inputs"] = json!(

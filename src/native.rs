@@ -22,7 +22,9 @@ pub(crate) use returns::{
     history::Receipt as HistoryReceipt, run_group as run_function_examples, verified_output_checks,
 };
 
-use self::{host::Host, process::execute_native};
+use self::host::Host;
+use self::process::execute_captured;
+use self::process::execute_native;
 use crate::{
     check::{Buildable, CheckedGraph, PendingDelegation},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution, PendingCondition},
@@ -38,7 +40,7 @@ use std::{
     ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     sync::Arc,
 };
 
@@ -525,6 +527,8 @@ pub(crate) struct ExecutableObservation {
     expected_exit_code: u8,
     failed_file_count: usize,
     failed_files: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    failed_streams: Vec<crate::model::StandardStream>,
 }
 
 pub(crate) fn run_executable_examples<'a>(
@@ -564,6 +568,7 @@ pub(crate) fn run_executable_examples<'a>(
                 expected_exit_code: check.expected,
                 failed_file_count,
                 failed_files,
+                failed_streams: check.failed_streams(),
             }
         })
         .collect())
@@ -1157,13 +1162,11 @@ fn verify_native<'a>(
         {
             structural.push(id);
         }
+        if let Some(criterion) = ExecutableExample::from_requirement(id, node) {
+            criteria.push(criterion);
+            continue;
+        }
         match node {
-            Node::Requirement {
-                exit_code: Some(code),
-                inputs,
-                files,
-                ..
-            } => criteria.push((id, inputs.as_slice(), *code, files.as_deref())),
             Node::Requirement {
                 expected_result: Some(expected),
                 substitute,
@@ -1338,7 +1341,12 @@ fn run_backend(command: &mut Command) -> Outcome<()> {
     }
 }
 
-fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Execution> {
+fn run(
+    binary: &Path,
+    inputs: &[Input],
+    directory: &Path,
+    limits: [Option<usize>; 2],
+) -> io::Result<(Execution, [Vec<u8>; 2])> {
     let args = inputs
         .iter()
         .map(Input::cli_argument)
@@ -1346,7 +1354,7 @@ fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Executio
         .ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "expected command-line inputs")
         })?;
-    execute_native(binary, args, directory, Stdio::null())
+    execute_captured(binary, args, directory, limits)
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -1544,6 +1552,7 @@ impl Verification<'_> {
                         .filter(|file| !file.passed)
                         .map(|file| file.name.to_owned())
                         .collect(),
+                    failed_streams: check.failed_streams(),
                 });
                 diagnostic
             })
@@ -1584,6 +1593,24 @@ struct Acceptance<'a> {
     run: Option<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     files: Vec<VerifiedFile<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    streams: Vec<VerifiedStream>,
+}
+
+impl Acceptance<'_> {
+    fn failed_streams(&self) -> Vec<crate::model::StandardStream> {
+        self.streams
+            .iter()
+            .filter(|check| !check.passed)
+            .map(|check| check.stream)
+            .collect()
+    }
+}
+
+#[derive(Serialize)]
+struct VerifiedStream {
+    stream: crate::model::StandardStream,
+    passed: bool,
 }
 
 #[derive(Serialize)]

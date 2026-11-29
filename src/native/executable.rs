@@ -1,14 +1,14 @@
 //! Native executable checks and reusable observations within one Kernel session.
 use super::{
     Acceptance, CheckRun, FileRuntime, FoldOptions, FoldPlan, Run, StagedBinary,
-    VerifiedExecutable, VerifiedFile, file_matches, host::Host, run,
+    VerifiedExecutable, VerifiedFile, VerifiedStream, file_matches, host::Host, run,
 };
 use crate::{
     check::Buildable,
     diagnostic::Execution,
     kernel::{Outcome, failure},
     lower,
-    model::{FileCheck, Graph, Id, Input, Node},
+    model::{FileCheck, Graph, Id, Input, Node, StandardStream, StreamCheck},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -57,7 +57,36 @@ impl Code {
     }
 }
 
-pub(crate) type Criterion<'a> = (Id, &'a [Input], u8, Option<&'a FileCheck>);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Criterion<'a> {
+    pub(crate) id: Id,
+    pub(crate) inputs: &'a [Input],
+    pub(crate) expected: u8,
+    files: Option<&'a FileCheck>,
+    streams: Option<&'a StreamCheck>,
+}
+
+impl<'a> Criterion<'a> {
+    pub(crate) fn from_requirement(id: Id, node: &'a Node) -> Option<Self> {
+        let Node::Requirement {
+            inputs,
+            exit_code: Some(expected),
+            files,
+            streams,
+            ..
+        } = node
+        else {
+            return None;
+        };
+        Some(Self {
+            id,
+            inputs,
+            expected: *expected,
+            files: files.as_deref(),
+            streams: streams.as_deref(),
+        })
+    }
+}
 
 pub(super) struct Evidence {
     code: Code,
@@ -113,11 +142,13 @@ pub(super) fn verify<'a>(
         }
         _ => (None, None),
     };
-    let legacy =
-        program.entry_types().is_empty() && criteria.iter().all(|(_, _, _, files)| files.is_none());
+    let legacy = program.entry_types().is_empty()
+        && criteria
+            .iter()
+            .all(|criterion| criterion.files.is_none() && criterion.streams.is_none());
     let mut by_fixture = BTreeMap::new();
     let mut groups = Vec::<Vec<Criterion<'_>>>::new();
-    for criterion @ (_, inputs, _, files) in criteria {
+    for criterion @ Criterion { inputs, files, .. } in criteria {
         let initial: Vec<_> = files
             .into_iter()
             .flat_map(|files| &files.setup)
@@ -136,17 +167,25 @@ pub(super) fn verify<'a>(
     let mut release_sha256 = None;
     let mut reused = 0;
     for (index, group) in groups.into_iter().enumerate() {
-        let (first, inputs, _, first_files) = group[0];
+        let Criterion {
+            id: first,
+            inputs,
+            files: first_files,
+            ..
+        } = group[0];
         let cached = if let Some(verified) = publication {
-            let matches_current = |&(id, inputs, expected, files): &Criterion<'_>| {
-                matches!(program.graph().nodes.get(&id), Some(Node::Requirement {
-                    inputs: current_inputs, exit_code: Some(code), files: current_files, ..
-                }) if current_inputs == inputs && *code == expected && current_files.as_deref() == files)
+            let matches_current = |criterion: &Criterion<'_>| {
+                program
+                    .graph()
+                    .nodes
+                    .get(&criterion.id)
+                    .and_then(|node| Criterion::from_requirement(criterion.id, node))
+                    == Some(*criterion)
             };
             let passed = &verified.evidence.passed;
             passed.get(&first).copied().filter(|execution| {
                 group.iter().all(|criterion| {
-                    matches_current(criterion) && passed.get(&criterion.0) == Some(execution)
+                    matches_current(criterion) && passed.get(&criterion.id) == Some(execution)
                 })
             })
         } else {
@@ -154,18 +193,16 @@ pub(super) fn verify<'a>(
                 let execution = *evidence.passed.get(&first)?;
                 group
                     .iter()
-                    .all(|(requirement, _, _, _)| {
-                        graph.nodes.get(requirement) == program.graph().nodes.get(requirement)
-                            && evidence.passed.get(requirement) == Some(&execution)
+                    .all(|criterion| {
+                        graph.nodes.get(&criterion.id) == program.graph().nodes.get(&criterion.id)
+                            && evidence.passed.get(&criterion.id) == Some(&execution)
                     })
                     .then_some(execution)
             })
         };
-        let workspace;
-        let execution = if let Some(cached) = cached {
-            workspace = None;
+        let (execution, observation) = if let Some(cached) = cached {
             reused += group.len();
-            cached
+            (cached, None)
         } else {
             let staged = if let Some(verified) = publication {
                 &verified.binary
@@ -184,7 +221,15 @@ pub(super) fn verify<'a>(
             for (name, contents) in first_files.into_iter().flat_map(|files| &files.setup) {
                 fs::write(work.path().join(name), contents.bytes()).map_err(failed)?;
             }
-            let execution = run(&staged.binary, inputs, work.path()).map_err(failed)?;
+            let limits = StandardStream::ALL.map(|stream| {
+                group
+                    .iter()
+                    .filter_map(|criterion| criterion.streams?.expected(stream))
+                    .map(|expected| expected.len())
+                    .max()
+            });
+            let (execution, captured) =
+                run(&staged.binary, inputs, work.path(), limits).map_err(failed)?;
             if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
                 return Err(failure(
                     super::INCONCLUSIVE_CANDIDATE,
@@ -192,15 +237,21 @@ pub(super) fn verify<'a>(
                     "candidate did not finish a native run",
                 ));
             }
-            workspace = Some(work);
-            execution
+            (execution, Some((work, captured)))
         };
         runs.push(Run { inputs, execution });
-        for (requirement, _, expected, files) in group {
+        for Criterion {
+            id: requirement,
+            expected,
+            files,
+            streams,
+            ..
+        } in group
+        {
             let mut results = Vec::new();
             for (name, contents) in files.into_iter().flat_map(|files| &files.expect) {
-                let matched = match &workspace {
-                    Some(work) => file_matches(&work.path().join(name), contents.as_ref())
+                let matched = match &observation {
+                    Some((work, _)) => file_matches(&work.path().join(name), contents.as_ref())
                         .map_err(|error| failure("run_failed", requirement, error.to_string()))?,
                     None => true,
                 };
@@ -209,8 +260,19 @@ pub(super) fn verify<'a>(
                     passed: matched,
                 });
             }
+            let streams: Vec<_> = streams
+                .into_iter()
+                .flat_map(StreamCheck::channels)
+                .map(|(stream, expected)| VerifiedStream {
+                    stream,
+                    passed: observation
+                        .as_ref()
+                        .is_none_or(|(_, captured)| expected.matches(&captured[stream.index()])),
+                })
+                .collect();
             let passed = matches!(execution, Execution::Exited { code } if code == i32::from(expected))
-                && results.iter().all(|file| file.passed);
+                && results.iter().all(|file| file.passed)
+                && streams.iter().all(|stream| stream.passed);
             if passed {
                 passed_evidence.insert(requirement, execution);
             }
@@ -220,6 +282,7 @@ pub(super) fn verify<'a>(
                 passed,
                 run: (!legacy).then_some(index),
                 files: results,
+                streams,
             });
         }
     }

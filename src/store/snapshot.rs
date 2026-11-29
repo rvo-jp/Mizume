@@ -302,6 +302,7 @@ mod tests {
             exit_code: None,
             inputs,
             files: None,
+            streams: None,
         }
     }
 

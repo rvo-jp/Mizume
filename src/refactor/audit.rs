@@ -279,6 +279,7 @@ impl PublicMigration {
                         exit_code: None,
                         inputs,
                         files: None,
+                        streams: None,
                     },
                 )) if statement == expected
                     && targets.as_slice() == [legacy]

@@ -60,16 +60,130 @@ fn execute_with_limit(
     stdout: Stdio,
     limit: Duration,
 ) -> io::Result<Execution> {
+    let mut command = native_command(binary, args, directory);
+    command.stdout(stdout).stderr(Stdio::null());
+    let mut child = spawn_native(&mut command)?;
+    collect(&mut child, limit)
+}
+
+fn native_command(
+    binary: &Path,
+    args: impl IntoIterator<Item = String>,
+    directory: &Path,
+) -> Command {
     let mut command = Command::new(binary);
     command
         .current_dir(directory)
         .env_remove(NATIVE_TIMEOUT_ENV)
         .args(args)
-        .stdin(Stdio::null())
-        .stdout(stdout)
-        .stderr(Stdio::null());
-    let mut child = spawn_native(&mut command)?;
-    collect(&mut child, limit)
+        .stdin(Stdio::null());
+    command
+}
+
+pub(super) fn execute_captured(
+    binary: &Path,
+    args: Vec<String>,
+    directory: &Path,
+    limits: [Option<usize>; 2],
+) -> io::Result<(Execution, [Vec<u8>; 2])> {
+    if limits == [None, None] {
+        return execute_native(binary, args, directory, Stdio::null())
+            .map(|execution| (execution, [Vec::new(), Vec::new()]));
+    }
+    #[cfg(unix)]
+    {
+        let deadline = Instant::now() + native_limit(env::var_os(NATIVE_TIMEOUT_ENV).as_deref())?;
+        let (out, stdout) = Capture::connect(limits[0])?;
+        let (err, stderr) = Capture::connect(limits[1])?;
+        let mut captures = [out, err];
+        let mut command = native_command(binary, args, directory);
+        command.stdout(stdout).stderr(stderr);
+        let mut child = spawn_native(&mut command)?;
+        drop(command);
+        let result = collect_captured(&mut child, deadline, &mut captures);
+        if result.is_err() && matches!(child.try_wait(), Ok(None)) {
+            let _ = terminate(&mut child);
+        }
+        let execution = result?;
+        let bytes = captures.map(|capture| capture.map_or_else(Vec::new, |capture| capture.bytes));
+        Ok((execution, bytes))
+    }
+    #[cfg(not(unix))]
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "native stream capture requires Unix",
+    ))
+}
+
+#[cfg(unix)]
+struct Capture {
+    reader: std::os::unix::net::UnixStream,
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+#[cfg(unix)]
+impl Capture {
+    fn connect(limit: Option<usize>) -> io::Result<(Option<Self>, Stdio)> {
+        use std::{os::fd::OwnedFd, os::unix::net::UnixStream};
+        let Some(limit) = limit else {
+            return Ok((None, Stdio::null()));
+        };
+        let (reader, writer) = UnixStream::pair()?;
+        reader.set_nonblocking(true)?;
+        Ok((
+            Some(Self {
+                reader,
+                bytes: Vec::new(),
+                limit: limit + 1,
+            }),
+            Stdio::from(OwnedFd::from(writer)),
+        ))
+    }
+
+    fn drain(&mut self) -> io::Result<bool> {
+        use std::io::Read;
+        let mut chunk = [0; 16 * 1024];
+        let count = loop {
+            match self.reader.read(&mut chunk) {
+                Ok(count) => break count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+                Err(error) => return Err(error),
+            }
+        };
+        // Keep a single byte beyond the longest expectation to distinguish extra output.
+        let keep = count.min(self.limit - self.bytes.len());
+        self.bytes.extend_from_slice(&chunk[..keep]);
+        Ok(count != 0)
+    }
+}
+
+#[cfg(unix)]
+fn collect_captured(
+    child: &mut Child,
+    deadline: Instant,
+    captures: &mut [Option<Capture>; 2],
+) -> io::Result<Execution> {
+    loop {
+        let mut progress = false;
+        for stream in captures.iter_mut().flatten() {
+            progress |= stream.drain()?;
+        }
+        if let Some(status) = child.try_wait()? {
+            for stream in captures.iter_mut().flatten() {
+                while stream.bytes.len() < stream.limit && stream.drain()? {}
+            }
+            return Ok(observed(status));
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return terminate(child);
+        }
+        if !progress {
+            thread::sleep(remaining.min(Duration::from_millis(1)));
+        }
+    }
 }
 
 fn spawn_native(command: &mut Command) -> io::Result<Child> {
@@ -80,11 +194,19 @@ fn spawn_native(command: &mut Command) -> io::Result<Child> {
 
 fn collect(child: &mut Child, limit: Duration) -> io::Result<Execution> {
     if let Some(status) = wait_for_exit(child, Instant::now() + limit)? {
-        return Ok(match status.code() {
-            Some(code) => Execution::Exited { code },
-            None => Execution::Terminated,
-        });
+        return Ok(observed(status));
     }
+    terminate(child)
+}
+
+fn observed(status: ExitStatus) -> Execution {
+    match status.code() {
+        Some(code) => Execution::Exited { code },
+        None => Execution::Terminated,
+    }
+}
+
+fn terminate(child: &mut Child) -> io::Result<Execution> {
     stop_timed_out(child)?;
     child.wait()?;
     Ok(Execution::TimedOut)
