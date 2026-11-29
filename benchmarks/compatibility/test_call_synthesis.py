@@ -85,6 +85,60 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertEqual(state[str(operand)],dict(kind="read",binding=param))
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_a_retained_caller_selects_the_helper_without_reusing_caller_inputs(self):
+        e = self.edits
+
+        def shifted(name, delta):
+            arg, = e.parameters(("value",))
+            expr = e.binary("add", e.read(arg), e.integer(delta))
+            return e.function(name, [arg], expr), expr
+
+        former, _ = shifted("original_worker", 1)
+        arg, = e.parameters(("value",))
+        read = e.read(arg)
+        body = e.node("call", function=former, args=[read])
+        target = e.function("worker", [arg], body)
+        options = [shifted(f"candidate_{delta}", delta)[0] for delta in (2, 3, 1, 4)]
+        library = e.node("module", name="library", functions=options, exports=options)
+        param, = e.parameters(("client_input",))
+        rerouted = e.binary("add", e.read(param), e.integer(10))
+        invoked = e.node("call", function=target, args=[rerouted])
+        consumer = e.function("client", [param], e.binary("add", invoked, e.integer(100)))
+        module = e.node("module", name="api", functions=[former, target, consumer], exports=[target, consumer])
+        e.commit(self.binary, self.graph)
+        git(self.graph.parent, "init", "--quiet")
+        git(self.graph.parent, "add", self.graph.name)
+        git(self.graph.parent, "commit", "--quiet", "-m", "Approve worker and downstream client")
+        approved = git(self.graph.parent, "rev-parse", "HEAD").stdout.strip()
+        before = self.graph.read_bytes()
+
+        def preserve(function):
+            return dict(op="insert", node=dict(kind="requirement", retained=True,
+                        statement="Keep the approved behavior", targets=[function],
+                        preserve_result_from=approved))
+
+        hole = dict(op="replace", id=body, node=dict(kind="hole", ty="i32"))
+        choose = dict(op="complete_call", function=target, library=library)
+        cases = (
+            ([], consumer, []),
+            ([], consumer, [preserve(target)]),
+            ([hole, dict(op="remove", id=read)], module, []),
+        )
+        for change, approved_scope, extra in cases:
+            reply, report = self.apply(1, *change, preserve(approved_scope), *extra)
+            self.assertFalse(reply["isError"], report)
+            reply, report = self.apply(2, choose)
+            self.assertFalse(reply["isError"], report)
+            selected = report["completed_call"]
+            self.assertEqual(selected["callee"], options[2])
+            self.assertEqual(selected["eliminated_by_equivalence"], 3)
+            self.assertNotIn("eliminated_by_shared_counterexample", selected)
+            self.assertEqual(selected["hole" if change else "call"], body)
+            reply, verified = call(self.binary, self.graph, "verify", dict(strict=True))
+            self.assertFalse(reply["isError"], verified)
+            self.graph.write_bytes(before)
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_replacing_a_byte_update_requires_approval_and_a_unique_match(self):
         e = self.edits
         functions = []

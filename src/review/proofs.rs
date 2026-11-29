@@ -297,15 +297,15 @@ pub(crate) fn require_postconditions(checks: &[Check]) -> Outcome<Vec<Id>> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Selection {
+pub(crate) enum Selection<'a> {
     All,
     StopOnFailure,
-    Function(Id),
+    Requirements(&'a BTreeSet<Id>),
 }
 
 pub(crate) fn check_postconditions(
     context: &mut CheckContext<'_>,
-    selection: Selection,
+    selection: Selection<'_>,
 ) -> Vec<Check> {
     let candidate = context.candidate;
     let mut checks = Vec::new();
@@ -324,7 +324,7 @@ pub(crate) fn check_postconditions(
             let [function] = targets.as_slice() else {
                 unreachable!("validated postcondition has one target");
             };
-            if matches!(selection, Selection::Function(wanted) if *function != wanted) {
+            if matches!(selection, Selection::Requirements(wanted) if !wanted.contains(&requirement)) {
                 return None;
             }
             Some((requirement, function, condition))

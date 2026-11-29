@@ -384,10 +384,11 @@ class PostconditionSynthesisTests(unittest.TestCase):
             target=edit.node("function",name="target",params=[],returns=ty,
                              body=edit.node("block",statements=[]),result=hole)
             edit.node("module",name="api",functions=[target],exports=[target])
-            obligation=edit.node("requirement",statement="Keep the record value below ten",retained=True,
-                                 targets=[target],postcondition=dict(commit=approved,predicate=predicate))
+            obligation=edit.next_id
             edit.commit(self.binary,graph)
             result=checked(self.binary,graph,"apply",dict(revision=2,edits=[
+                dict(op="insert",node=dict(kind="requirement",statement="Keep the record value below ten",
+                     retained=True,targets=[target],postcondition=dict(commit=approved,predicate=predicate))),
                 dict(op="complete_call",function=target,library=library)
             ]))
             self.assertEqual(result["completed_call"]["callee"],variants[0])

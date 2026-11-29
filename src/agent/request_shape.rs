@@ -166,6 +166,7 @@ impl EditBatch {
             Some((index, target))
         });
         if let Some((index, target)) = completion {
+            let call = matches!(args.edits[index], Request::CompleteCall { .. });
             let invalid = if index + 1 != args.edits.len() {
                 Some((
                     index,
@@ -174,8 +175,15 @@ impl EditBatch {
             } else {
                 args.edits[..index]
                     .iter()
-                    .position(|edit| !is_direct_acceptance_example(edit, target))
-                    .map(|example| (example, "use a retained result example for this function without a native substitution"))
+                    .position(|edit| {
+                        !(is_direct_acceptance_example(edit, target)
+                            || call && is_direct_result_proof(edit, target))
+                    })
+                    .map(|example| (example, if call {
+                        "use a retained direct result example or an approved result proof for this function"
+                    } else {
+                        "use a retained result example for this function without a native substitution"
+                    }))
             };
             if let Some((index, message)) = invalid {
                 let mut diagnostics = failure("invalid_edit", Some(target), message);
@@ -272,6 +280,12 @@ fn is_direct_acceptance_example(edit: &Request, target: Id) -> bool {
         } => targets.as_slice() == [target],
         _ => false,
     }
+}
+
+fn is_direct_result_proof(edit: &Request, target: Id) -> bool {
+    matches!(edit, Request::Insert { node: Node::Requirement {
+        targets, retained: true, preserve_result_from, postcondition, ..
+    }} if targets.as_slice() == [target] && (preserve_result_from.is_some() || postcondition.is_some()))
 }
 
 pub(super) fn direct_edits_schema(_: &mut schemars::SchemaGenerator) -> Schema {

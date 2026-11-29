@@ -902,7 +902,7 @@ fn pending_requirements(analysis: &Analysis) -> BTreeSet<Id> {
         .collect()
 }
 
-fn affected(graph: &Graph, seeds: &BTreeSet<Id>) -> BTreeSet<Id> {
+pub(crate) fn affected(graph: &Graph, seeds: &BTreeSet<Id>) -> BTreeSet<Id> {
     let incoming = graph.incoming();
     let mut affected: BTreeSet<_> = seeds
         .iter()

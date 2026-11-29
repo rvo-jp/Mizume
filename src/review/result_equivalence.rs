@@ -18,6 +18,7 @@ use crate::{
 use serde::Serialize;
 use serde_json::json;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     path::Path,
     sync::Arc,
@@ -155,16 +156,16 @@ pub(crate) fn require_preserved(
 
 /// Ordinary review reports all checks. A verified edit can stop at the first refusal in a module.
 #[derive(Clone, Copy)]
-pub(crate) enum Selection {
+pub(crate) enum Selection<'a> {
     All,
     StopOnModuleFailure,
     ModulesUntilFailure,
     DirectFunctions,
-    DirectFunction(Id),
+    Requirements(&'a BTreeSet<Id>),
     Requirement(Id),
 }
 
-pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec<Check> {
+pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection<'_>) -> Vec<Check> {
     let candidate = context.candidate;
     let mut observations = BTreeMap::new();
     let mut checks = Vec::new();
@@ -174,7 +175,9 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
         .nodes
         .iter()
         .filter_map(|(&id, node)| {
-            if matches!(selection, Selection::Requirement(wanted) if wanted != id) {
+            if matches!(selection, Selection::Requirement(wanted) if wanted != id)
+                || matches!(selection, Selection::Requirements(wanted) if !wanted.contains(&id))
+            {
                 return None;
             }
             match node {
@@ -212,7 +215,6 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
         let module = matches!(candidate.nodes[&scope], Node::Module { .. }).then_some(scope);
         if (module.is_some() && matches!(selection, Selection::DirectFunctions))
             || (module.is_none() && matches!(selection, Selection::ModulesUntilFailure))
-            || matches!(selection, Selection::DirectFunction(wanted) if module.is_some() || scope != wanted)
         {
             continue;
         }
@@ -252,13 +254,15 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
             }
         };
         let mut current_exports = BTreeSet::new();
-        let functions = if let Some(module) = module {
+        let mut functions = if let Some(module) = module {
             let Node::Module { exports, .. } = &candidate.nodes[&module] else {
                 unreachable!("validated result equivalence module");
             };
             current_exports.extend(exports.iter().copied());
             match reference.graph.nodes.get(&module) {
-                Some(Node::Module { exports, .. }) if !exports.is_empty() => exports.as_slice(),
+                Some(Node::Module { exports, .. }) if !exports.is_empty() => {
+                    Cow::Borrowed(exports.as_slice())
+                }
                 _ => {
                     checks.push(row(
                         None,
@@ -275,8 +279,19 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
                 }
             }
         } else {
-            std::slice::from_ref(&scope)
+            Cow::Borrowed(std::slice::from_ref(&scope))
         };
+        if module.is_some()
+            && let Selection::Requirements(impacted) = selection
+        {
+            functions = Cow::Owned(
+                functions
+                    .iter()
+                    .copied()
+                    .filter(|id| impacted.contains(id))
+                    .collect(),
+            );
+        }
 
         let proved_fields = field.is_some() && {
             let key = (commit.clone(), scope);

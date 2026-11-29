@@ -4,7 +4,7 @@ pub(crate) use oracle::Oracle;
 
 use super::{byte_fold, delegation::forwarding_reads};
 use crate::{
-    check::{byte_fold_state, signature_matches, validate},
+    check::{byte_fold_state, forwarding::transparent_target, signature_matches, validate},
     diagnostic::{
         CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, Execution, SeparatingExample,
         SynthesisReturn,
@@ -16,7 +16,7 @@ use crate::{
         self, FunctionEvidence,
         equivalence::{self, CandidateDistinction, Equivalence, Postcondition},
     },
-    review::{proofs, result_equivalence},
+    review::{affected, proofs, result_equivalence},
 };
 use serde::Serialize;
 use serde_json::json;
@@ -90,11 +90,17 @@ pub(crate) fn complete(
         && matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
         && matches!(&graph.nodes[result], Node::Hole { .. });
     let update = equivalence::byte_update(graph, target);
-    if !stub && update.is_none() {
+    let retarget = !byte_fold
+        && !stub
+        && update.is_none()
+        && (returns.is_native_scalar() || matches!(returns, Type::Record(_)))
+        && transparent_target(graph, target).is_some()
+        && EffectIndex::of(graph, false).is_pure(target);
+    if !stub && update.is_none() && !retarget {
         return Err(expected_stub(target));
     }
     let fold = byte_fold || update.is_some();
-    if fold && oracle.is_some() {
+    if (fold || retarget) && oracle.is_some() {
         return Err(failure(
             "invalid_native_oracle",
             target,
@@ -121,21 +127,44 @@ pub(crate) fn complete(
             retained: true, targets, expected_result: Some(_), substitute: None, ..
         } if targets.as_slice() == [target])
     });
-    let equivalence = graph.nodes.values().any(|node| {
+    let impacted = affected(graph, &BTreeSet::from([target]));
+    let whole_result = impacted.iter().any(|id| {
+        let node = &graph.nodes[id];
         matches!(node, Node::Requirement { targets, preserve_result_from: Some(approval), .. }
             if targets.as_slice() == [target] && matches!(approval.as_ref(), crate::model::ApprovedResult::Whole(_)))
     });
-    if fold && !equivalence {
+    if fold && !whole_result {
         return Err(failure(
             "missing_synthesis_equivalence",
             target,
             "retain the approved result of the public byte traversal before selecting its update",
         ));
     }
-    let postconditions = graph.nodes.values().any(|node| {
-        matches!(node, Node::Requirement { targets, postcondition: Some(_), .. }
-            if targets.as_slice() == [target])
+    let equivalence = impacted.iter().any(|id| {
+        matches!(
+            &graph.nodes[id],
+            Node::Requirement {
+                preserve_result_from: Some(_),
+                ..
+            }
+        )
     });
+    let postconditions = impacted.iter().any(|id| {
+        matches!(
+            &graph.nodes[id],
+            Node::Requirement {
+                postcondition: Some(_),
+                ..
+            }
+        )
+    });
+    if retarget && !equivalence && !postconditions {
+        return Err(failure(
+            "missing_synthesis_equivalence",
+            target,
+            "retain a result proof or postcondition for the forwarding function or an affected caller",
+        ));
+    }
     if !examples && !equivalence && !postconditions {
         return Err(failure(
             "missing_synthesis_examples",
@@ -169,7 +198,8 @@ pub(crate) fn complete(
             })
             .collect()
     };
-    let candidates = pure_exports(graph, exports, *returns, &types);
+    let mut candidates = pure_exports(graph, exports, *returns, &types);
+    candidates.retain(|&callee| callee != target);
     let candidate_count = candidates.len();
     if candidate_count == 0 || candidate_count > MAX_TRIALS {
         let (code, message) = if candidate_count == 0 {
@@ -204,6 +234,12 @@ pub(crate) fn complete(
                 .expect("the traversal signature has two parameters");
             byte_fold::prepare(&mut trial, *body, *result, parameters, *returns)?
         }
+        None if retarget => {
+            let Node::Call { args, .. } = &graph.nodes[result] else {
+                unreachable!("a transparent function returns a direct call");
+            };
+            (*result, args.clone())
+        }
         None => (*result, forwarding_reads(&mut trial, params)?),
     };
     let mut previous = None;
@@ -220,7 +256,8 @@ pub(crate) fn complete(
     let mut passing = Vec::new();
     let mut verified = Vec::new();
     let mut proof_batch = proofs::ProofBatch::new(snapshot);
-    let mut can_share_witness = !fold
+    let mut can_share_witness = whole_result
+        && !fold
         && candidate_count >= 4
         && returns.is_native_scalar()
         && types.iter().all(|ty| ty.is_native_scalar());
@@ -241,13 +278,15 @@ pub(crate) fn complete(
         }
         let mut unresolved_equality_check = None;
         let mut unresolved_postcondition_check = None;
+        let mut covered_results = false;
         let mut proof_context = proof_batch.context(&trial, None);
         if equivalence {
             equivalence_trials += 1;
             let checks = result_equivalence::check(
                 &mut proof_context,
-                result_equivalence::Selection::DirectFunction(target),
+                result_equivalence::Selection::Requirements(&impacted),
             );
+            covered_results = !checks.is_empty();
             if let Some(conflict) = checks
                 .iter()
                 .find(|proof| matches!(proof.result, Equivalence::Different { .. }))
@@ -257,6 +296,9 @@ pub(crate) fn complete(
                 let remaining = &candidates[position + 1..];
                 if can_share_witness
                     && remaining.len() >= 2
+                    && conflict
+                        .direct_regression()
+                        .is_some_and(|(_, function, _)| function == target)
                     && let Equivalence::Different {
                         inputs,
                         baseline_result,
@@ -279,7 +321,7 @@ pub(crate) fn complete(
             postcondition_trials += 1;
             let checks = proofs::check_postconditions(
                 &mut proof_context,
-                proofs::Selection::Function(target),
+                proofs::Selection::Requirements(&impacted),
             );
             if let Some(conflict) = checks
                 .iter()
@@ -296,6 +338,13 @@ pub(crate) fn complete(
             {
                 unresolved_postcondition_check = Some(json!({"candidate":callee,"check":issue}));
             }
+        }
+        if !covered_results && !postconditions && (retarget || !examples) {
+            return Err(failure(
+                "missing_synthesis_examples",
+                target,
+                "save a retained example or proof that actually covers this call",
+            ));
         }
         let native_verified = if native_checks {
             native_trials += 1;
@@ -367,7 +416,7 @@ pub(crate) fn complete(
         let need_witness = witness
             .as_ref()
             .is_none_or(|example| example.returns.len() < passing.len());
-        let (computed, equivalent_results) = if !fold && need_witness && !equivalence {
+        let (computed, equivalent_results) = if !fold && need_witness && !whole_result {
             computed_example(&mut trial, target, call, &args, &passing)
         } else {
             (None, false)
@@ -417,7 +466,7 @@ pub(crate) fn complete(
         Completion {
             function: target,
             hole,
-            call: fold.then_some(call),
+            call: (fold || retarget).then_some(call),
             callee,
             native_trials,
             equivalence_trials: equivalence.then_some(equivalence_trials),
@@ -597,6 +646,6 @@ fn expected_stub(id: Id) -> crate::kernel::Failure {
     failure(
         "expected_synthesis_stub",
         id,
-        "select an empty function with a scalar or record result Hole, or a supported public byte traversal",
+        "select an empty scalar or record result, a pure forwarding function, or a supported public byte traversal",
     )
 }
