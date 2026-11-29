@@ -2,6 +2,7 @@
 mod compare;
 mod interpret;
 pub(crate) mod schedule;
+pub(crate) mod view;
 pub(super) use compare::{Relation, compare, compare_with};
 
 use crate::{

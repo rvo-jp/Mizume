@@ -1510,6 +1510,13 @@ pub(crate) enum Node {
     ByteLen {
         buffer: Id,
     },
+    FoldView {
+        view: Id,
+        initial: Id,
+        state: Id,
+        byte: Id,
+        update: Id,
+    },
     FoldFile {
         path: Id,
         initial: Id,
@@ -1918,6 +1925,19 @@ macro_rules! node_edges {
             Node::ByteAt { buffer, index } => {
                 $reference!(buffer, Binding);
                 $child!(index, Expression);
+            }
+            Node::FoldView {
+                view,
+                initial,
+                state,
+                byte,
+                update,
+            } => {
+                $child!(view, Expression);
+                $child!(initial, Expression);
+                $child!(state, Parameter);
+                $child!(byte, Parameter);
+                $child!(update, Expression);
             }
             Node::FoldFile {
                 path,
@@ -2529,6 +2549,7 @@ impl Node {
             | Self::ArrayLen { .. }
             | Self::ByteAt { .. }
             | Self::ByteLen { .. }
+            | Self::FoldView { .. }
             | Self::FoldFile { .. }
             | Self::Binary { .. }
             | Self::Call { .. }

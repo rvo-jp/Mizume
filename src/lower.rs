@@ -1,4 +1,5 @@
 mod file_folds;
+mod view_fold;
 mod view_scan;
 use file_folds::{emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout};
 
@@ -187,6 +188,9 @@ pub(crate) fn functions<'a>(
             uses_transform |= line.is_none() && output.is_some();
             uses_lines |= line.is_some() && output.is_none();
             selects_lines |= line.is_some() && output.is_some();
+        }
+        if let Node::FoldView { .. } = node {
+            searches_views |= view_fold::emit(graph, &fields, *id, node, module);
         }
         compares_views |= matches!(node, Node::ViewEqual { .. });
         if let Node::ViewFind { ranges, .. } = node {
@@ -1615,6 +1619,21 @@ load_done_{id}:
                 writeln!(
                     self.body,
                     "  %v_{id} = call i32 @mizume_bytes_at(ptr %bytes_{id}, i32 {index})"
+                )
+                .unwrap();
+            }
+            Node::FoldView {
+                view,
+                initial,
+                state,
+                ..
+            } => {
+                let view = self.expression(*view);
+                let initial = self.expression(*initial);
+                let ty = llvm_type(fold_state_type(self.graph, *state));
+                writeln!(
+                    self.body,
+                    "  %v_{id} = call {ty} @mizume.view.fold.{id}({{ ptr, i64 }} {view}, {ty} {initial})"
                 )
                 .unwrap();
             }

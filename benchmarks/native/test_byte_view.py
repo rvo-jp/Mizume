@@ -109,6 +109,61 @@ class ByteViewTests(unittest.TestCase):
                 self.assertIn("invalid_byte_ranges", {diag["code"] for diag in rejected["diagnostics"]})
                 self.assertEqual(graph.read_bytes(), before)
 
+    def test_view_fold_derives_a_nominal_table_and_keeps_the_dynamic_initial_case(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            codes = (-3, 617, 74)
+            variants = [e.node("choice_variant", name=f"stage_{index}", code=code)
+                        for index, code in enumerate(codes)]
+            choice = e.node("choice_type", name="counter", variants=variants)
+            mode = {"choice": choice}
+            prior = e.node("parameter", name="state", ty=mode)
+            octet = e.node("parameter", name="octet", ty="i32")
+            value = e.node("let", name="next", ty=mode, value=e.read(prior))
+            advances = []
+            for index, variant in enumerate(variants):
+                matches = e.node("choice_is", value=e.read(prior), choice=choice, variant=variant)
+                next_mode = e.node("choose", choice=choice, variant=variants[(index+1)%len(variants)])
+                assign = e.node("set", binding=value, value=next_mode)
+                advances.append(e.node("if", condition=matches,
+                    then_block=e.node("block", statements=[assign]), else_block=e.node("block", statements=[])))
+            step_body = e.node("if", condition=e.binary("equal", e.read(octet), e.integer(0)),
+                               then_block=e.node("block", statements=advances),
+                               else_block=e.node("block", statements=[]))
+            step = e.node("function", name="advance", params=[prior,octet], returns=mode,
+                          body=e.node("block", statements=[value,step_body]), result=e.read(value))
+
+            def scan(name, dynamic):
+                view = e.node("parameter", name="input", ty="byte_view")
+                params = [view]
+                if dynamic:
+                    seed_code = e.node("parameter", name="seed_code", ty="i32")
+                    params.append(seed_code)
+                    seed = e.node("choice_from_code", value=e.read(seed_code), choice=choice, fallback=variants[0])
+                else:
+                    seed = e.node("choose", choice=choice, variant=variants[0])
+                state = e.node("parameter", name="state", ty=mode)
+                byte = e.node("parameter", name="octet", ty="i32")
+                update = e.node("call", function=step, args=[e.read(state),e.read(byte)])
+                fold = e.node("fold_view", view=e.read(view), initial=seed, state=state, byte=byte, update=update)
+                result = e.node("choice_code", value=fold)
+                return e.function(name, params, result)
+
+            finite = scan("finite", False)
+            dynamic = scan("dynamic", True)
+            e.node("module", name="view", functions=[step,finite,dynamic], exports=[finite,dynamic])
+            inputs = (b"", b"1", b"1"*16, b"1"*15+b"\0", b"1"*16+b"\0", b"\0\0", b"1\0"*6, b"\xff\0\xff")
+            for data in inputs:
+                for target, start, args in ((finite,0,[]), (dynamic,1,[617]), (dynamic,2,[74]), (dynamic,0,[0])):
+                    wanted = codes[(start + data.count(0)) % len(codes)]
+                    e.node("requirement", statement="Run the same total transition over each byte",
+                           targets=[target], retained=True, inputs=[list(data),*args], expected_result=wanted)
+            e.commit(self.binary,graph)
+            reply, verified = call(self.binary,graph,"verify",dict(strict=True,summary=True))
+            self.assertFalse(reply["isError"],verified)
+            self.assertEqual(verified["native_checks"],len(inputs)*4)
+
     def test_owned_buffer_views_cannot_escape_and_checked_truncation_precedes_save(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

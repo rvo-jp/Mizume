@@ -1899,6 +1899,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         | Node::ViewByte { view, .. }
         | Node::ViewU32Le { view, .. }
         | Node::ViewFind { view, .. }
+        | Node::FoldView { view, .. }
         | Node::ViewWriteByte { view, .. } => view == child,
         Node::ViewEqual { left, right, .. } => left == child || right == child,
         _ => false,
@@ -2580,6 +2581,60 @@ impl Checker<'_> {
         }
     }
 
+    fn fold_scope(
+        &mut self,
+        state: Id,
+        state_ty: Type,
+        input: Id,
+        input_ty: Type,
+        scope: &Scope,
+    ) -> Scope {
+        let mut update_scope = Scope::new(scope.module);
+        for (binding, valid, description) in [
+            (
+                state,
+                state_ty.is_native_scalar() || matches!(state_ty, Type::Record(_)),
+                "the state of a fold is a scalar or a record of scalars",
+            ),
+            (
+                input,
+                matches!(
+                    self.graph.nodes[&input],
+                    Node::Parameter { ty, .. } if ty == input_ty
+                ),
+                "a fold binds a byte as i32 or a line as a read-only byte view",
+            ),
+        ] {
+            let Node::Parameter { name, ty } = &self.graph.nodes[&binding] else {
+                unreachable!("fold bindings have a validated containment role");
+            };
+            self.name(binding, name);
+            if !valid {
+                self.analysis
+                    .error("invalid_fold_binding", binding, description);
+            }
+            update_scope.bindings.insert(
+                binding,
+                Binding::Scalar {
+                    ty: *ty,
+                    mutable: false,
+                },
+            );
+        }
+        update_scope
+    }
+
+    fn check_fold_update(&mut self, fold: Id, update: Id, state_ty: Type, scope: &Scope) {
+        self.expect(update, state_ty, scope);
+        if let Some(witness) = fold::unsupported(self.graph, update) {
+            self.analysis.error(
+                "invalid_fold_update",
+                witness,
+                format!("fold {fold} requires a total value update without external effects"),
+            );
+        }
+    }
+
     fn check_output_condition(&mut self, predicate: Id, scope: &Scope) {
         self.expect(predicate, Type::Bool, scope);
         if let Some(witness) = fold::unsupported(self.graph, predicate) {
@@ -2803,6 +2858,22 @@ impl Checker<'_> {
                 self.expect_buffer(id, *buffer, scope)
             }
             Node::ByteLen { buffer } => self.expect_buffer(id, *buffer, scope),
+            Node::FoldView {
+                view,
+                initial,
+                state,
+                byte,
+                update,
+            } => {
+                self.expect(*view, Type::ByteView, scope);
+                let Node::Parameter { ty: state_ty, .. } = self.graph.nodes[state] else {
+                    unreachable!("fold bindings have a validated containment role");
+                };
+                self.expect(*initial, state_ty, scope);
+                let update_scope = self.fold_scope(*state, state_ty, *byte, Type::I32, scope);
+                self.check_fold_update(id, *update, state_ty, &update_scope);
+                Some(state_ty)
+            }
             Node::FoldFile {
                 path,
                 initial,
@@ -2860,48 +2931,8 @@ impl Checker<'_> {
                         format!("give an input buffer capacity from 1 to {BYTE_LIMIT} bytes"),
                     );
                 }
-                let mut update_scope = Scope::new(scope.module);
-                for (binding, valid, description) in [
-                    (
-                        state,
-                        state_ty.is_native_scalar() || matches!(state_ty, Type::Record(_)),
-                        "the state of a file fold is a scalar or a record of scalars",
-                    ),
-                    (
-                        &input,
-                        matches!(
-                            self.graph.nodes[&input],
-                            Node::Parameter { ty, .. } if ty == input_ty
-                        ),
-                        "a file fold binds a byte as i32 or a line as a read-only byte view",
-                    ),
-                ] {
-                    let Node::Parameter { name, ty } = &self.graph.nodes[binding] else {
-                        unreachable!("fold bindings have a validated containment role");
-                    };
-                    self.name(*binding, name);
-                    if !valid {
-                        self.analysis
-                            .error("invalid_fold_binding", *binding, description);
-                    }
-                    update_scope.bindings.insert(
-                        *binding,
-                        Binding::Scalar {
-                            ty: *ty,
-                            mutable: false,
-                        },
-                    );
-                }
-                self.expect(*update, state_ty, &update_scope);
-                if let Some(witness) = fold::unsupported(self.graph, *update) {
-                    self.analysis.error(
-                        "invalid_fold_update",
-                        witness,
-                        format!(
-                            "file fold {id} requires a total value update without external effects"
-                        ),
-                    );
-                }
+                let mut update_scope = self.fold_scope(*state, state_ty, input, input_ty, scope);
+                self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
                     self.expect(output.path, Type::Path, scope);
                     if until.is_some() {
