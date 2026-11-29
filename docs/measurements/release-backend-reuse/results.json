@@ -1,0 +1,357 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "apps": {
+    "delimited-check": {
+      "component_sha256": "118817604744ccb49427d2d4e4bf5cffbebf333326a03898ff032c2a56c381ba",
+      "verified_requirements": [
+        719,
+        720,
+        721,
+        722,
+        723,
+        724,
+        725,
+        730
+      ],
+      "identical_executable_sha256": "4d8fa392bcdfca38582a5ef7261addf6c8f0c4790af3c063c7d67ee563b144b9",
+      "rejected_new_condition": [
+        748
+      ],
+      "rejected_changed_help": [
+        723,
+        724
+      ],
+      "medians_ms": {
+        "cold": {
+          "deliver": 649.89,
+          "backend": 201.4
+        },
+        "cached": {
+          "deliver": 409.85,
+          "backend": 0.39
+        }
+      },
+      "backend_input_digests": {
+        "initial_and_unrelated_edits": "6c3db14c533351b0d78ec3ae2d76e7e6f46c5f65b9bb993d4e93e3d20d5ab50b",
+        "changed_observable_help": "379d9cfba89385d81abebc13c2cf833b72fd49de54fcac0531c2c7bef1c267fd"
+      },
+      "cold": {
+        "deliver_ms": [
+          511.689,
+          523.808,
+          571.884,
+          739.238,
+          666.776,
+          637.616,
+          516.014,
+          424.591,
+          662.154,
+          725.202,
+          476.196,
+          542.446
+        ],
+        "backend_ms": [
+          243.285,
+          192.537,
+          213.248,
+          202.895,
+          194.282,
+          194.399,
+          205.159,
+          190.961,
+          199.902,
+          208.308,
+          206.134,
+          198.61
+        ],
+        "backend_cache_hits": []
+      },
+      "cached": {
+        "deliver_ms": [
+          645.276,
+          362.973,
+          325.974,
+          454.519,
+          385.102,
+          422.981,
+          408.869,
+          410.838,
+          491.978,
+          332.791,
+          259.555,
+          508.265
+        ],
+        "backend_ms": [
+          198.449,
+          0.416,
+          0.502,
+          0.383,
+          0.379,
+          0.376,
+          0.389,
+          0.416,
+          0.402,
+          0.361,
+          0.452,
+          192.469
+        ],
+        "backend_cache_hits": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      }
+    },
+    "jsonl-redact": {
+      "component_sha256": "a61f190ab3d798f03a117cf3bb1215095e4591a8c85df1157b7a91f332bd892b",
+      "verified_requirements": [
+        1306,
+        1307,
+        1308,
+        1309,
+        1310,
+        1311,
+        1312,
+        1313,
+        1314,
+        1315,
+        1316,
+        1317,
+        1318,
+        1319,
+        1320,
+        1327,
+        1328
+      ],
+      "identical_executable_sha256": "b37200211aa6d7e3430d61e0d1e0797b5bfed7a87baa3f7d747a6a1309329684",
+      "rejected_new_condition": [
+        1332
+      ],
+      "rejected_changed_help": [
+        1319,
+        1320
+      ],
+      "medians_ms": {
+        "cold": {
+          "deliver": 555.62,
+          "backend": 257.26
+        },
+        "cached": {
+          "deliver": 413.43,
+          "backend": 0.4
+        }
+      },
+      "backend_input_digests": {
+        "initial_and_unrelated_edits": "2d40a4413aa32c83edabeba97c179eaa36023c3b30ec476d879b03e4944b204d",
+        "changed_observable_help": "03cca1978ba2f535be5dfd18dc1bd3c6a0e24b3d48df0fd702050f053075d360"
+      },
+      "cold": {
+        "deliver_ms": [
+          630.122,
+          505.955,
+          550.625,
+          505.658,
+          560.616,
+          503.928,
+          541.935,
+          639.227,
+          872.437,
+          817.674,
+          539.212,
+          878.898
+        ],
+        "backend_ms": [
+          244.746,
+          261.597,
+          251.176,
+          256.915,
+          255.182,
+          257.608,
+          259.624,
+          253.67,
+          356.532,
+          327.745,
+          294.633,
+          249.195
+        ],
+        "backend_cache_hits": []
+      },
+      "cached": {
+        "deliver_ms": [
+          745.557,
+          420.873,
+          334.724,
+          406.83,
+          420.028,
+          239.848,
+          491.878,
+          524.262,
+          391.17,
+          758.394,
+          831.193,
+          564.987
+        ],
+        "backend_ms": [
+          257.644,
+          0.404,
+          0.396,
+          0.399,
+          0.414,
+          0.397,
+          0.396,
+          0.415,
+          0.395,
+          0.406,
+          0.409,
+          269.466
+        ],
+        "backend_cache_hits": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      }
+    },
+    "line-number": {
+      "component_sha256": "6cf14d3124709f8737111688ac361d774ef0fa912d6dfa0519b869796de25394",
+      "verified_requirements": [
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "identical_executable_sha256": "5c69aa5a8dc0496e65fb55fa7b362ea19e369e72c508f4292753ce8f10c8fb82",
+      "rejected_new_condition": [
+        74
+      ],
+      "rejected_changed_help": [
+        61,
+        62
+      ],
+      "medians_ms": {
+        "cold": {
+          "deliver": 711.4,
+          "backend": 183.99
+        },
+        "cached": {
+          "deliver": 617.84,
+          "backend": 0.41
+        }
+      },
+      "backend_input_digests": {
+        "initial_and_unrelated_edits": "55a98a5704e0d223512bd2345e6987d6a565ad4fc7c88dfa4431cc72bd53e19d",
+        "changed_observable_help": "a4b0067356630daeffbfc46820cfb57465b5aba7db466180ccbd7ed73a8cd35b"
+      },
+      "cold": {
+        "deliver_ms": [
+          783.81,
+          756.276,
+          697.476,
+          506.407,
+          785.574,
+          729.141,
+          1032.884,
+          644.923,
+          725.327,
+          420.29,
+          609.155,
+          529.649
+        ],
+        "backend_ms": [
+          181.017,
+          177.642,
+          176.034,
+          225.868,
+          185.543,
+          185.077,
+          182.907,
+          177.178,
+          177.355,
+          196.204,
+          178.671,
+          200.091
+        ],
+        "backend_cache_hits": []
+      },
+      "cached": {
+        "deliver_ms": [
+          760.313,
+          400.06,
+          637.24,
+          411.981,
+          274.828,
+          227.109,
+          598.44,
+          783.773,
+          722.248,
+          665.686,
+          263.995,
+          789.503
+        ],
+        "backend_ms": [
+          181.587,
+          0.443,
+          0.403,
+          0.404,
+          0.483,
+          0.422,
+          0.414,
+          0.393,
+          0.41,
+          0.406,
+          0.444,
+          183.213
+        ],
+        "backend_cache_hits": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      }
+    }
+  },
+  "compiler_source_commit": "f5ca1a78f9d2193648055b961bacd25999c66f05",
+  "component_source_commit": "b5546a7b3bb25e24bfc2e25fb8240a3e3d123bd6",
+  "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "comparison": "same host and Clang invocation, alternating order after each SPG revision",
+  "stages": [
+    "seed",
+    "add-helper",
+    "edit-helper-1",
+    "edit-helper-2",
+    "edit-helper-3",
+    "edit-helper-4",
+    "edit-helper-5",
+    "edit-helper-6",
+    "edit-helper-7",
+    "edit-helper-8",
+    "new-unsatisfied-contract",
+    "changed-observable-help"
+  ]
+}
