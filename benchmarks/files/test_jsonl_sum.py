@@ -1,17 +1,14 @@
 """Verify unsigned decimal boundaries and exact report lines in native JSONL totals."""
 
 from pathlib import Path
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-sum/sum.component.json"
-LIBRARIES = tuple(ROOT / "stdlib" / name for name in (
-    "text.spg.json", "io.spg.json", "numeric.spg.json",
-))
 
 
 class JsonlSumTests(unittest.TestCase):
@@ -20,14 +17,8 @@ class JsonlSumTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         cls.root = Path(temporary.name).resolve()
-        for source in [COMPONENT, *LIBRARIES]:
-            copyfile(source, cls.root / source.name)
         cls.compiler = regression_binary()
-        reply, result = call(cls.compiler, cls.root / "sum.spg.json", "deliver", dict(
-            revision=0, output="jsonl-sum",
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(result)
+        result = publish_component(cls.compiler, cls.root / "sum.spg.json", COMPONENT)
         cls.native_cases = len(result["verified_requirements"])
         cls.program = cls.root / "jsonl-sum"
 

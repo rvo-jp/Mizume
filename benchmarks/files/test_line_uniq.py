@@ -7,10 +7,10 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/line-uniq/uniq.component.json"
-DEPENDENCIES = [ROOT / "stdlib" / name for name in ("io.spg.json", "text.spg.json")]
 
 
 def unique_rows(data, key=lambda row: row):
@@ -35,14 +35,8 @@ class LineUniqTests(unittest.TestCase):
         cls.addClassCleanup(directory.cleanup)
         cls.root = Path(directory.name).resolve()
         cls.compiler = regression_binary()
-        for source in (COMPONENT, *DEPENDENCIES):
-            copyfile(source, cls.root / source.name)
         cls.executable = cls.root / "line-uniq"
-        reply, result = call(cls.compiler, cls.root / "uniq.spg.json", "deliver", dict(
-            revision=0, output=cls.executable.name,
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(result)
+        result = publish_component(cls.compiler, cls.root / "uniq.spg.json", COMPONENT)
         cls.saved = len(result["verified_requirements"])
 
     def test_previous_row_remains_borrowed_at_window_edges_and_at_eof(self):

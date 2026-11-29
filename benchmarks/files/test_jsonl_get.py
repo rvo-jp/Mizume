@@ -2,15 +2,14 @@
 import json
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-get/get.component.json"
-LIBRARIES = (ROOT / "stdlib/text.spg.json", ROOT / "stdlib/io.spg.json")
 
 
 def reject_constant(value):
@@ -67,12 +66,7 @@ class JsonlGetTests(unittest.TestCase):
     def test_extracts_raw_values_for_decoded_keys_and_preserves_the_source(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            for path in [COMPONENT, *LIBRARIES]:
-                copyfile(path, root / path.name)
-            request = dict(revision=0, output="jsonl-get",
-                           edits=[dict(op="assemble_component", component=COMPONENT.name)])
-            response, checked = call(regression_binary(), root / "get.spg.json", "deliver", request)
-            self.assertFalse(response["isError"], checked)
+            checked = publish_component(regression_binary(), root / "get.spg.json", COMPONENT)
             self.assertEqual(len(checked["verified_requirements"]), 15)
 
             random = Random(614)

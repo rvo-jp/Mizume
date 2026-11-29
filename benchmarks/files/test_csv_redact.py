@@ -4,15 +4,14 @@ import csv
 from io import StringIO
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, regression_binary
 
 COMPONENT = ROOT / "apps/csv-redact/redact.component.json"
-LIBRARIES = (ROOT / "stdlib/text.spg.json", ROOT / "stdlib/io.spg.json")
 
 
 def encoded(rows):
@@ -28,13 +27,7 @@ class CsvRedactTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         cls.root = Path(temporary.name).resolve()
-        for source in [COMPONENT, *LIBRARIES]:
-            copyfile(source, cls.root / source.name)
-        response, evidence = call(regression_binary(), cls.root / "redact.spg.json", "deliver", dict(
-            revision=0, output="csv-redact",
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if response["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(regression_binary(), cls.root / "redact.spg.json", COMPONENT)
         cls.conditions = len(evidence["verified_requirements"])
         cls.program = cls.root / "csv-redact"
 

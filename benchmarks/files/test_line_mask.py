@@ -2,15 +2,14 @@
 import json
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/line-mask/mask.component.json"
-IO = ROOT / "stdlib/io.spg.json"
 
 
 class LineMaskTests(unittest.TestCase):
@@ -20,14 +19,8 @@ class LineMaskTests(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.root = Path(temporary.name).resolve()
         cls.compiler = regression_binary()
-        for source in (COMPONENT, IO):
-            copyfile(source, cls.root / source.name)
         cls.program = cls.root / "line-mask"
-        reply, evidence = call(cls.compiler, cls.root / "mask.spg.json", "deliver", dict(
-            revision=0, output=cls.program.name,
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(cls.compiler, cls.root / "mask.spg.json", COMPONENT)
         cls.saved_checks = len(evidence["verified_requirements"])
 
     def invoke(self, source, flags, destination):

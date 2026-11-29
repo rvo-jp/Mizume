@@ -4,14 +4,14 @@ from argparse import ArgumentParser
 from hashlib import sha256
 import json
 from pathlib import Path
-from shutil import copyfile
 from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
 
 from benchmarks.files import frame_filter, hex_decode, histogram, rle_decode
+from benchmarks.files.components import publish_component
 from benchmarks.files.file_cli import STAGES, grade
-from benchmarks.support import ROOT, call
+from benchmarks.support import ROOT
 from benchmarks.native.portable_artifacts import artifact_architecture
 
 
@@ -45,25 +45,16 @@ def replay(binary, directory, example, grader):
 
 def deliver_component(binary, directory, component, architecture):
     directory.mkdir()
+    graph = directory / "app.spg.json"
+    program = directory / component.parent.name
+    result = publish_component(binary, graph, component)
     local = directory / component.name
-    copyfile(component, local)
     spec = json.loads(local.read_bytes())
-    dependencies = sorted({item["source"]["snapshot"] for item in spec.get("dependencies", [])})
-    for dependency in dependencies:
-        copyfile(ROOT / "stdlib" / dependency, directory / dependency)
     expected = sum(
         node["kind"] == "requirement" and node.get("retained", False)
         and (node.get("exit_code") is not None or node.get("expected_result") is not None)
         for node in spec["nodes"].values()
     )
-    graph = directory / "app.spg.json"
-    program = directory / component.parent.name
-    reply, result = call(binary, graph, "deliver", dict(
-        revision=0, output=program.name,
-        edits=[dict(op="assemble_component", component=local.name)],
-    ))
-    if reply["isError"]:
-        raise ValueError(result)
     verified = len(result.get("verified_requirements", []))
     if not expected or expected != verified:
         raise ValueError(f"expected {expected} retained native requirements and verified {verified}")

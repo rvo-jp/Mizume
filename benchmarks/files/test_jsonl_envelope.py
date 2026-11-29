@@ -1,27 +1,20 @@
 """Check lossless application of a JSONL envelope with bounded atomic I/O."""
 import json
 from pathlib import Path
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, regression_binary
 
 
 class JsonlEnvelopeTests(unittest.TestCase):
     def test_publishes_only_complete_valid_wrappers_and_keeps_each_raw_value(self):
         with TemporaryDirectory() as temporary:
             work = Path(temporary).resolve()
-            items = ("apps/jsonl-envelope/envelope.component.json",
-                     "stdlib/text.spg.json", "stdlib/io.spg.json")
-            for name in items:
-                source = ROOT / name
-                copyfile(source, work / source.name)
-            reply, evidence = call(regression_binary(), work / "env.spg.json", "deliver", dict(
-                revision=0, output="jsonl-envelope",
-                edits=[dict(op="assemble_component", component="envelope.component.json")]))
-            self.assertFalse(reply["isError"], evidence)
+            evidence = publish_component(regression_binary(), work / "env.spg.json",
+                                         ROOT / "apps/jsonl-envelope/envelope.component.json")
             self.assertEqual(len(evidence["verified_requirements"]), 9)
             program = work / "jsonl-envelope"
             rows = [b'{"size":1e+0000,"key":"\\u306d"}\r', b'"' + b"A" * 190_001 + b'"',

@@ -2,11 +2,11 @@
 import json
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import ROOT, call, regression_binary
 
 CLOSING = {40: 41, 91: 93, 123: 125}
@@ -36,15 +36,9 @@ class BracketCheckTests(unittest.TestCase):
     def test_checks_nominal_frame_positions_and_stops_after_the_first_error(self):
         with TemporaryDirectory() as temporary:
             work = Path(temporary).resolve()
-            assets = (ROOT/"apps/bracket-check/checker.component.json",
-                      ROOT/"stdlib/text.spg.json", ROOT/"stdlib/io.spg.json")
-            for asset in assets:
-                copyfile(asset, work/asset.name)
             compiler = regression_binary()
-            reply, checked = call(compiler, work/"brackets.spg.json", "deliver",
-                                  dict(revision=0, output="bracket-check", edits=[
-                                      dict(op="assemble_component", component="checker.component.json")]))
-            self.assertFalse(reply["isError"], checked)
+            checked = publish_component(compiler, work / "brackets.spg.json",
+                                        ROOT / "apps/bracket-check/checker.component.json")
             self.assertEqual(len(checked["verified_requirements"]), 9)
             reply, library = call(compiler, work/"text.spg.json", "verify", dict(strict=True))
             self.assertFalse(reply["isError"], library)

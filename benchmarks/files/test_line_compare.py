@@ -8,6 +8,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/line-compare/compare.component.json"
@@ -38,14 +39,8 @@ class LineCompareTests(unittest.TestCase):
         cls.addClassCleanup(directory.cleanup)
         cls.root = Path(directory.name).resolve()
         cls.compiler = regression_binary()
-        for source in (COMPONENT, IO):
-            copyfile(source, cls.root / source.name)
         cls.executable = cls.root / "line-compare"
-        reply, evidence = call(cls.compiler, cls.root / "compare.spg.json", "deliver", dict(
-            revision=0, output=cls.executable.name,
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(cls.compiler, cls.root / "compare.spg.json", COMPONENT)
         cls.saved_checks = len(evidence["verified_requirements"])
 
     def test_observes_both_files_across_disagreeing_windows(self):

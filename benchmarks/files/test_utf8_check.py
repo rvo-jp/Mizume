@@ -2,16 +2,14 @@
 import json
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/utf8-check/checker.component.json"
-LIBRARY = ROOT / "stdlib/text.spg.json"
-FILE_STATUS = ROOT / "stdlib/io.spg.json"
 
 
 class Utf8CheckTests(unittest.TestCase):
@@ -21,14 +19,8 @@ class Utf8CheckTests(unittest.TestCase):
         directory = TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
         cls.root = Path(directory.name).resolve()
-        for source in (COMPONENT, LIBRARY, FILE_STATUS):
-            copyfile(source, cls.root / source.name)
         cls.graph = cls.root / "validator.spg.json"
-        envelope, evidence = call(cls.compiler, cls.graph, "deliver", dict(
-            revision=0, edits=[dict(op="assemble_component", component=COMPONENT.name)],
-            output="utf8-check"))
-        if envelope["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(cls.compiler, cls.graph, COMPONENT)
         cls.executable = cls.root / "utf8-check"
         cls.verified = evidence["verified_requirements"]
 

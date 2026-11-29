@@ -7,10 +7,10 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/line-trim/trim.component.json"
-LIBRARIES = [ROOT / "stdlib" / name for name in ("text.spg.json", "io.spg.json")]
 
 
 class LineTrimTests(unittest.TestCase):
@@ -21,13 +21,7 @@ class LineTrimTests(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.root = Path(temporary.name).resolve()
         cls.graph = cls.root / "trim.spg.json"
-        for source in (COMPONENT, *LIBRARIES):
-            copyfile(source, cls.root / source.name)
-        reply, evidence = call(cls.compiler, cls.graph, "deliver", dict(
-            revision=0, output="line-trim",
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(cls.compiler, cls.graph, COMPONENT)
         cls.saved_cases = evidence["verified_requirements"]
         cls.executable = cls.root / "line-trim"
 

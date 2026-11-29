@@ -11,6 +11,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, observe_stop_before_eof, regression_binary
 
 LIBRARY = ROOT / "stdlib/text.spg.json"
@@ -26,15 +27,8 @@ class DelimitedCheckTests(unittest.TestCase):
         cls.addClassCleanup(directory.cleanup)
         cls.root = Path(directory.name).resolve()
         cls.library = cls.root / LIBRARY.name
-        copyfile(LIBRARY, cls.library)
-        copyfile(FILE_STATUS, cls.root / FILE_STATUS.name)
         cls.graph = cls.root / "checker.spg.json"
-        copyfile(APP, cls.root / APP.name)
-        reply, evidence = call(cls.compiler, cls.graph, "deliver", dict(
-            revision=0, edits=[dict(op="assemble_component", component=APP.name)],
-            output="delimited-check"))
-        if reply["isError"]:
-            raise ValueError(evidence)
+        publish_component(cls.compiler, cls.graph, APP)
         cls.executable = cls.root / "delimited-check"
 
     @staticmethod

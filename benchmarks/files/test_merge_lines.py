@@ -2,15 +2,14 @@
 import json
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/merge-lines/merge.component.json"
-IO = ROOT / "stdlib/io.spg.json"
 
 
 class MergeLinesTests(unittest.TestCase):
@@ -19,15 +18,8 @@ class MergeLinesTests(unittest.TestCase):
         work = TemporaryDirectory()
         cls.addClassCleanup(work.cleanup)
         cls.root = Path(work.name).resolve()
-        cls.compiler = regression_binary()
-        for path in (COMPONENT, IO):
-            copyfile(path, cls.root / path.name)
         cls.executable = cls.root / "merge-lines"
-        reply, evidence = call(cls.compiler, cls.root / "merge.spg.json", "deliver", dict(
-            revision=0, output=cls.executable.name,
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(regression_binary(), cls.root / "merge.spg.json", COMPONENT)
         cls.checked = len(evidence["verified_requirements"])
 
     def merge(self, left, right, destination):

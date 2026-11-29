@@ -1,25 +1,20 @@
 """Check native positional parsing, file selection, and failure ordering."""
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, regression_binary
 
 
 class LineSliceTests(unittest.TestCase):
     def test_native_slice_preserves_windows_and_rejects_late_input_errors(self):
         with TemporaryDirectory() as temporary:
             work = Path(temporary).resolve()
-            for name in ("apps/line-slice/slice.component.json",
-                         "stdlib/numeric.spg.json", "stdlib/io.spg.json"):
-                source = ROOT/name
-                copyfile(source, work/source.name)
-            reply, evidence = call(regression_binary(),work/"slice.spg.json","deliver",dict(
-                revision=0,output="line-slice",edits=[dict(op="assemble_component",component="slice.component.json")]))
-            self.assertFalse(reply["isError"],evidence)
+            evidence = publish_component(regression_binary(), work / "slice.spg.json",
+                                         ROOT / "apps/line-slice/slice.component.json")
             self.assertEqual(len(evidence["verified_requirements"]),12)
 
             random = Random(20261130)

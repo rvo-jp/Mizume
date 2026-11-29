@@ -1,27 +1,21 @@
 """Check command-line byte arguments that a JSON fixture cannot supply."""
 import json
 from pathlib import Path
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/line-select/select.component.json"
-IO = ROOT / "stdlib/io.spg.json"
 
 
 class LineSelectTests(unittest.TestCase):
     def test_capture_raw_argument_bytes_and_match_only_within_one_line(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            for path in (COMPONENT, IO):
-                copyfile(path, root / path.name)
-            reply, evidence = call(regression_binary(), root / "filter.spg.json", "deliver", dict(
-                revision=0, output="line-select",
-                edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-            self.assertFalse(reply["isError"], evidence)
+            evidence = publish_component(regression_binary(), root / "filter.spg.json", COMPONENT)
             self.assertEqual(len(evidence["verified_requirements"]), 12)
 
             source = root / "incoming"

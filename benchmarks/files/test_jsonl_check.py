@@ -2,15 +2,14 @@
 import json
 from pathlib import Path
 from random import Random
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-check/checker.component.json"
-LIBRARIES = [ROOT / "stdlib/text.spg.json", ROOT / "stdlib/io.spg.json"]
 
 
 def reject_constant(name):
@@ -40,13 +39,7 @@ class JsonlCheckTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         cls.root = Path(temporary.name).resolve()
-        for source in [COMPONENT, *LIBRARIES]:
-            copyfile(source, cls.root / source.name)
-        reply, evidence = call(compiler, cls.root / "jsonl.spg.json", "deliver", dict(
-            revision=0, output="jsonl-check",
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(compiler, cls.root / "jsonl.spg.json", COMPONENT)
         cls.native_cases = evidence["verified_requirements"]
         cls.executable = cls.root / "jsonl-check"
 

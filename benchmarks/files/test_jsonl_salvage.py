@@ -1,15 +1,14 @@
 """Exercise native line selection and its output transaction."""
 import json
 from pathlib import Path
-from shutil import copyfile
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-salvage/salvage.component.json"
-LIBRARIES = (ROOT / "stdlib/text.spg.json", ROOT / "stdlib/io.spg.json")
 
 
 class JsonlSalvageTests(unittest.TestCase):
@@ -18,13 +17,7 @@ class JsonlSalvageTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         cls.root = Path(temporary.name).resolve()
-        for source in [COMPONENT, *LIBRARIES]:
-            copyfile(source, cls.root / source.name)
-        result, evidence = call(regression_binary(), cls.root / "salvage.spg.json", "deliver", dict(
-            revision=0, output="jsonl-salvage",
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if result["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(regression_binary(), cls.root / "salvage.spg.json", COMPONENT)
         cls.native_cases = evidence["verified_requirements"]
         cls.program = cls.root / "jsonl-salvage"
 

@@ -7,10 +7,10 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/lf-copy/copy.component.json"
-TEXT_LIBRARY = ROOT / "stdlib/text.spg.json"
 
 
 class LfCopyTests(unittest.TestCase):
@@ -21,13 +21,7 @@ class LfCopyTests(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.root = Path(temporary.name).resolve()
         cls.graph = cls.root / "copy.spg.json"
-        copyfile(COMPONENT, cls.root / COMPONENT.name)
-        copyfile(TEXT_LIBRARY, cls.root / TEXT_LIBRARY.name)
-        reply, evidence = call(cls.compiler, cls.graph, "deliver", dict(
-            revision=0, output="lf-copy",
-            edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-        if reply["isError"]:
-            raise ValueError(evidence)
+        evidence = publish_component(cls.compiler, cls.graph, COMPONENT)
         cls.saved_cases = evidence["verified_requirements"]
         cls.executable = cls.root / "lf-copy"
 
