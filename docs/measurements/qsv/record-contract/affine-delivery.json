@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "source": "protected_counts",
+  "runs": {
+    "prior": {
+      "sha256": "5679388a7b3ab11adb843a72bae600730161aa8d180a4ee77f382dd9baccc42b",
+      "seconds": [
+        5.5570749579928815,
+        5.404054707963951,
+        5.705421749968082,
+        5.515326958964579,
+        5.5251718340441585
+      ],
+      "median_seconds": 5.5251718340441585
+    },
+    "candidate": {
+      "sha256": "07f99913ff7051118aee9b8aeca33ce577743b1b098d342c2f1c083e353a7f50",
+      "seconds": [
+        0.8032717499881983,
+        0.7481939159333706,
+        0.8799563749926165,
+        0.7525965829845518,
+        0.7451214171014726
+      ],
+      "median_seconds": 0.7525965829845518
+    }
+  },
+  "without_configured_solver": {
+    "delivered_in_seconds": 1.0051144590834156,
+    "verified": 2,
+    "changed_rows": {
+      "baseline_result": 1,
+      "candidate_result": 0,
+      "inputs": [
+        [
+          10
+        ]
+      ],
+      "status": "different"
+    },
+    "unapproved": {
+      "base_commit": "3f5e8080bcd1e686872d127e8827176c91b7b43d",
+      "base_function": 637,
+      "baseline_result": 1,
+      "candidate_result": 0,
+      "function": 637,
+      "inputs": [
+        [
+          34,
+          10
+        ]
+      ],
+      "requirement": 689,
+      "status": "different"
+    },
+    "widened_language": {
+      "base_commit": "3f5e8080bcd1e686872d127e8827176c91b7b43d",
+      "base_function": 644,
+      "baseline_result": false,
+      "candidate_result": true,
+      "function": 644,
+      "inputs": [
+        [
+          13
+        ]
+      ],
+      "requirement": 690,
+      "status": "different"
+    }
+  },
+  "reproduction_commit": "3d3015e"
+}

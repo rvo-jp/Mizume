@@ -32,6 +32,8 @@ qsv の公式 macOS arm64 配布版で、見出しとデータ二行に空行を
 
 共有する一つの走査から、終端で確定する受理、入力末尾の行も含めた件数、引用内 LF を返す三つの公開関数を Kernel で組み立てた。空行を除く改訂の発行で、受理と引用内 LF の二つを検証した。引用内 LF を数え落とす候補には `22 0a`、裸の CR で終わる入力を受理する候補には `0d` を返した。どちらも保存した版と成果物を更新しなかった。二つの条件を検証した発行にデバッグビルドで約6.24秒を要した。 [発行の記録](../measurements/qsv/record-contract/protected-finalized.json)
 
+SPG の更新式から有限の状態を導く処理を通常発行にも組み込んだ。同じ改訂を macOS arm64 の最適化ビルドで順番を変えて5回ずつ発行した。受理と引用内 LF の二つを保持する発行の中央値は5.53秒から0.75秒になった。両版で正当な改訂の発行と、二種類の誤りの拒否を確認した。新しい処理系では、Z3 のあるパスを指定できない環境でも同じ検査を通せた。計測範囲は一つの発行で、初回の仕様作成や後続変更のエージェント作業は含まない。 [発行時間と反例](../measurements/qsv/record-contract/affine-delivery.json)
+
 ### 位置と件数をまとめて検証する試作
 
 各状態での位置と件数の更新を、固定幅整数のアフィン変換として扱う。二つの版を同時に実行し、到達した状態の組ごとに、公開結果の差を保つために必要な登録値の基底だけを保持する。その基底に含まれない到達値について次のバイトの検査を繰り返す。公開する値の差は固定幅整数の線形式なので、すべての基底値でゼロなら入力全体でゼロになる。到達経路から作った値だけを後続検査に進めるため、違いは実際の入力で示せる。除算できない係数も扱える基底を使い、小幅の整数で明示的な列挙と比較した7,200件の基底更新と270組の機械で結果が一致した。 [固定幅整数のアフィン関係の解析](https://www.uni-muenster.de/imperia/md/content/informatik/agmueller-olm/publications/toplas-preprint-modulo.pdf)・[加算型のレジスタを持つ有限機械](https://arxiv.org/abs/1304.7029)・[試験結果](../measurements/qsv/record-contract/affine-positions.json)
@@ -123,4 +125,11 @@ C++ の記号型を使う照合は、同じ作業ツリーのローカルコミ�
 
 ```sh
 python3 -B -m benchmarks.files.csv_records.symbolic_control
+```
+
+同じ SPG の発行時間を比較するには、ローカルコミット `3d3015e` の再現コードに最適化ビルド二つを渡す。ソルバー版は `a14cde1` の処理系。比較先はアフィン解析を備えた処理系を指定する。
+
+```sh
+python3 -B -m benchmarks.files.csv_records.protected_counts /path/to/new-mizume \
+  --compare-to /path/to/previous-mizume
 ```
