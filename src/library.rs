@@ -544,6 +544,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
             | Node::ViewFind { .. }
+            | Node::ViewFindWhere { .. }
             | Node::FoldView { .. }
             | Node::ViewEqual { .. }
             | Node::ViewWriteByte { .. }

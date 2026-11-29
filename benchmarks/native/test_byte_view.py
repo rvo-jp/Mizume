@@ -156,6 +156,56 @@ class ByteViewTests(unittest.TestCase):
             self.assertFalse(reply["isError"], result)
             self.assertEqual(result["native_checks"], len(windows) + len(products))
 
+    def test_byte_predicates_and_ranges_return_the_same_first_position(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            functions = []
+
+            def find(name, predicate):
+                view = e.node("parameter", name="view", ty="byte_view")
+                start = e.node("parameter", name="start", ty="size")
+                byte = e.node("parameter", name="byte", ty="i32")
+                window = e.node("view_find_where", view=e.read(view), start=e.read(start),
+                                byte=byte, predicate=predicate(byte))
+                function = e.node("function", name=name, params=[view, start], returns="size",
+                                  body=e.node("block", statements=[]), result=window)
+                functions.append(function)
+                return function
+
+            def octet_is(byte, value):
+                return e.binary("equal", e.read(byte), e.integer(value))
+
+            line_break = find("break_in_text", lambda byte:
+                e.binary("or", octet_is(byte, 10), octet_is(byte, 13)))
+            fallback = find("by_widened_word", lambda byte:
+                e.binary("size_equal", e.node("size_from_u32", value=e.read(byte)),
+                         e.node("size", value=127)))
+            always = find("always", lambda _: e.node("bool", value=True))
+            never = find("never", lambda _: e.node("bool", value=False))
+            e.node("module", name="searches", functions=functions, exports=functions)
+            cases = [
+                (b"", 0), (b"\r\n", 0), (b"\r\n", 1), (b"\r\n", 2),
+                (b"x" * 33 + b"\x7f\r", 5), (b"x" * 15 + b"\n\x7f", 0),
+                (b"x" * 16 + b"\r\x7f", 0), (b"abcdefghijk", 2**64 - 1),
+                (bytes(range(256)), 1), (bytes(range(255, -1, -1)), 17),
+            ]
+            for data, start in cases:
+                end = len(data)
+                expected = (
+                    (line_break, next((at for at in range(start, end) if data[at] in (10, 13)), end)),
+                    (fallback, next((at for at in range(start, end) if data[at] == 127), end)),
+                    (always, min(start, end)), (never, end),
+                )
+                for function, index in expected:
+                    e.node("requirement", statement="Return the first matching byte or the bound",
+                           targets=[function], retained=True, inputs=[list(data), {"size": str(start)}],
+                           expected_result={"size": str(index)})
+            e.commit(self.binary, graph)
+            reply, result = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], result)
+            self.assertEqual(result["native_checks"], len(cases) * len(functions))
+
     def test_view_fold_derives_a_nominal_table_and_keeps_the_dynamic_initial_case(self):
         with tempfile.TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / ARTIFACTS["mizume"]

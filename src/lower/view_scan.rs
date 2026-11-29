@@ -1,7 +1,77 @@
-use crate::model::Id;
-use std::fmt::Write;
+use super::{FieldLayout, FileFoldCode, Function};
+use crate::{
+    model::{Graph, Id, MAX_BYTE_RANGES, Node},
+    native::affine_fold::view::predicate_ranges,
+};
+use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) const INTRINSIC: &str = "declare i8 @llvm.vector.reduce.umin.v16i8(<16 x i8>)\n";
+
+pub(super) fn emit_where(
+    graph: &Graph,
+    fields: &BTreeMap<Id, FieldLayout>,
+    id: Id,
+    node: &Node,
+    module: &mut String,
+) -> bool {
+    let Node::ViewFindWhere {
+        byte, predicate, ..
+    } = *node
+    else {
+        unreachable!("only byte predicates are emitted here");
+    };
+    if let Some(ranges) = predicate_ranges(graph, byte, predicate)
+        && ranges.len() <= MAX_BYTE_RANGES
+    {
+        let body = match ranges.as_slice() {
+            [] => "  ret i64 %len",
+            [[0, 255]] => {
+                "  %inside = icmp ult i64 %start, %len\n  %first = select i1 %inside, i64 %start, i64 %len\n  ret i64 %first"
+            }
+            _ => {
+                emit(id, &ranges, module);
+                return true;
+            }
+        };
+        writeln!(
+            module,
+            "define internal i64 @mizume.view_find.{id}({{ ptr, i64 }} %view, i64 %start) {{\n  %len = extractvalue {{ ptr, i64 }} %view, 1\n{body}\n}}"
+        )
+        .unwrap();
+        return false;
+    }
+    let mut code = Function::new(graph, fields, None, FileFoldCode::default());
+    let matches = code.expression(predicate);
+    module.push_str(&code.constants);
+    writeln!(
+        module,
+        r#"define internal i64 @mizume.view_find.{id}({{ ptr, i64 }} %view, i64 %start) {{
+entry:
+  %len = extractvalue {{ ptr, i64 }} %view, 1
+  %data = extractvalue {{ ptr, i64 }} %view, 0
+  br label %test
+test:
+  %position = phi i64 [ %start, %entry ], [ %next, %continue ]
+  %inside = icmp ult i64 %position, %len
+  br i1 %inside, label %step, label %absent
+step:
+  %address = getelementptr inbounds i8, ptr %data, i64 %position
+  %octet = load i8, ptr %address, align 1
+  %param_{byte} = zext i8 %octet to i32
+{body}  br i1 {matches}, label %present, label %continue
+present:
+  ret i64 %position
+continue:
+  %next = add nuw i64 %position, 1
+  br label %test
+absent:
+  ret i64 %len
+}}"#,
+        body = code.body,
+    )
+    .unwrap();
+    false
+}
 
 pub(super) fn emit(id: Id, ranges: &[[u8; 2]], module: &mut String) {
     writeln!(

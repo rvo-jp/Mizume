@@ -1902,6 +1902,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         | Node::ViewByte { view, .. }
         | Node::ViewU32Le { view, .. }
         | Node::ViewFind { view, .. }
+        | Node::ViewFindWhere { view, .. }
         | Node::FoldView { view, .. }
         | Node::ViewWriteByte { view, .. } => view == child,
         Node::ViewEqual { left, right, .. } => left == child || right == child,
@@ -2662,17 +2663,14 @@ impl Checker<'_> {
         }
     }
 
-    fn check_line_parameter(&mut self, id: Id, ty: Type, scope: &mut Scope) {
+    fn check_read_parameter(&mut self, id: Id, ty: Type, code: &'static str, scope: &mut Scope) {
         let Node::Parameter { name, ty: actual } = &self.graph.nodes[&id] else {
-            unreachable!("a line binding has the parameter role");
+            unreachable!("a read binding has the parameter role");
         };
         self.name(id, name);
         if *actual != ty {
-            self.analysis.error(
-                "invalid_line_binding",
-                id,
-                format!("this line binding needs type {ty:?}"),
-            );
+            self.analysis
+                .error(code, id, format!("this binding needs type {ty:?}"));
         }
         scope.bindings.insert(
             id,
@@ -2717,11 +2715,11 @@ impl Checker<'_> {
         let mut local =
             self.fold_scope(boundary.state, state, boundary.chunk, Type::ByteView, outer);
         if let Some(binding) = boundary.fold_state {
-            self.check_line_parameter(binding, fold_state, &mut local);
+            self.check_read_parameter(binding, fold_state, "invalid_line_binding", &mut local);
         }
         self.check_fold_update(fold, boundary.update, state, &local);
         if let Some(binding) = boundary.observed {
-            self.check_line_parameter(binding, state, row);
+            self.check_read_parameter(binding, state, "invalid_line_binding", row);
         }
     }
 
@@ -2866,13 +2864,33 @@ impl Checker<'_> {
             } => {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*start, Type::Size, scope);
-                if !(1..=16).contains(&ranges.len())
+                if !(1..=crate::model::MAX_BYTE_RANGES).contains(&ranges.len())
                     || ranges.iter().any(|[first, last]| first > last)
                 {
                     self.analysis.error(
                         "invalid_byte_ranges",
                         id,
                         "use one to sixteen inclusive byte ranges with ascending endpoints",
+                    );
+                }
+                Some(Type::Size)
+            }
+            Node::ViewFindWhere {
+                view,
+                start,
+                byte,
+                predicate,
+            } => {
+                self.expect(*view, Type::ByteView, scope);
+                self.expect(*start, Type::Size, scope);
+                let mut local = Scope::new(scope.module);
+                self.check_read_parameter(*byte, Type::I32, "invalid_byte_binding", &mut local);
+                self.expect(*predicate, Type::Bool, &local);
+                if let Some(witness) = fold::unsupported(self.graph, *predicate) {
+                    self.analysis.error(
+                        "invalid_byte_predicate",
+                        witness,
+                        "a byte predicate must be total and without external effects",
                     );
                 }
                 Some(Type::Size)
@@ -3046,7 +3064,12 @@ impl Checker<'_> {
                 if let Some(line) = line {
                     self.check_line_captures(&line.captures, scope, &mut update_scope);
                     if let Some(binding) = line.terminated {
-                        self.check_line_parameter(binding, Type::Bool, &mut update_scope);
+                        self.check_read_parameter(
+                            binding,
+                            Type::Bool,
+                            "invalid_line_binding",
+                            &mut update_scope,
+                        );
                     }
                     if let Some(boundary) = &line.boundary {
                         self.check_line_boundary(id, boundary, state_ty, scope, &mut update_scope);

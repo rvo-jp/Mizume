@@ -202,6 +202,9 @@ pub(crate) fn functions<'a>(
             view_scan::emit(*id, ranges, module);
             searches_views = true;
         }
+        if matches!(node, Node::ViewFindWhere { .. }) {
+            searches_views |= view_scan::emit_where(graph, &fields, *id, node, module);
+        }
         if !matches!(node, Node::Function { .. }) {
             continue;
         }
@@ -1502,7 +1505,7 @@ c_done_{id}:
                 index,
                 on_short,
             } => self.read_view(id, *view, *index, Some(*on_short)),
-            Node::ViewFind { view, start, .. } => {
+            Node::ViewFind { view, start, .. } | Node::ViewFindWhere { view, start, .. } => {
                 let view = self.expression(*view);
                 let start = self.expression(*start);
                 writeln!(

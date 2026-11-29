@@ -1261,6 +1261,8 @@ pub struct ViewComparisonRange {
     pub length: Id,
 }
 
+pub(crate) const MAX_BYTE_RANGES: usize = 16;
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CliChoice {
@@ -1527,8 +1529,14 @@ pub(crate) enum Node {
     ViewFind {
         view: Id,
         start: Id,
-        #[schemars(length(min = 1, max = 16))]
+        #[schemars(length(min = 1, max = MAX_BYTE_RANGES))]
         ranges: Vec<[u8; 2]>,
+    },
+    ViewFindWhere {
+        view: Id,
+        start: Id,
+        byte: Id,
+        predicate: Id,
     },
     ViewEqual {
         left: Id,
@@ -2234,6 +2242,17 @@ macro_rules! node_edges {
                 $child!(view, Expression);
                 $child!(start, Expression);
             }
+            Node::ViewFindWhere {
+                view,
+                start,
+                byte,
+                predicate,
+            } => {
+                $child!(view, Expression);
+                $child!(start, Expression);
+                $child!(byte, Parameter);
+                $child!(predicate, Expression);
+            }
             Node::ViewEqual { left, right, range } => {
                 $child!(left, Expression);
                 $child!(right, Expression);
@@ -2691,6 +2710,7 @@ impl Node {
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
             | Self::ViewFind { .. }
+            | Self::ViewFindWhere { .. }
             | Self::ViewEqual { .. }
             | Self::ViewWriteByte { .. }
             | Self::RecordValue { .. }

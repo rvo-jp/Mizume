@@ -46,6 +46,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
             | Node::ViewFind { .. }
+            | Node::ViewFindWhere { .. }
             | Node::FoldView { .. }
             | Node::ViewEqual { .. }
             | Node::I32Table { .. }

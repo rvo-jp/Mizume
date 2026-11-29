@@ -11,22 +11,42 @@ pub(crate) struct Table {
 
 impl Table {
     pub(crate) fn prefix_breaks(&self) -> Vec<[u8; 2]> {
-        let mut ranges: Vec<[u8; 2]> = Vec::new();
         let row = &self.transitions[self.initial * 256..][..256];
-        for (byte, &next) in (0..=u8::MAX).zip(row) {
-            if usize::from(next) == self.initial {
-                continue;
-            }
-            if let Some(last) = ranges.last_mut()
-                && last[1].checked_add(1) == Some(byte)
-            {
-                last[1] = byte;
-            } else {
-                ranges.push([byte, byte]);
-            }
-        }
-        ranges
+        byte_ranges(
+            (0..=u8::MAX)
+                .zip(row)
+                .filter_map(|(byte, &next)| (usize::from(next) != self.initial).then_some(byte)),
+        )
     }
+}
+
+fn byte_ranges(bytes: impl IntoIterator<Item = u8>) -> Vec<[u8; 2]> {
+    let mut ranges: Vec<[u8; 2]> = Vec::new();
+    for byte in bytes {
+        if let Some(last) = ranges.last_mut()
+            && last[1].checked_add(1) == Some(byte)
+        {
+            last[1] = byte;
+        } else {
+            ranges.push([byte, byte]);
+        }
+    }
+    ranges
+}
+
+pub(crate) fn predicate_ranges(graph: &Graph, byte: Id, predicate: Id) -> Option<Vec<[u8; 2]>> {
+    let mut remaining = EVALUATION_LIMIT;
+    let mut interpreter = Interpreter::new(graph, 0, &mut remaining);
+    let mut matched = Vec::new();
+    for octet in 0..=u8::MAX {
+        let bindings = Bindings::from([(byte, Value::Word(Affine::constant(0, u32::from(octet))))]);
+        match interpreter.expression(predicate, &bindings)? {
+            Value::Flag(true) => matched.push(octet),
+            Value::Flag(false) => {}
+            _ => return None,
+        }
+    }
+    Some(byte_ranges(matched))
 }
 
 pub(crate) fn table(graph: &Graph, state: Id, initial: Id, byte: Id, update: Id) -> Option<Table> {

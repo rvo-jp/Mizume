@@ -66,7 +66,7 @@ Rust の対照は自前の JSON 文法を持たず、`serde_json` のマップ�
 work="$(mktemp -d)"
 cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo.toml \
   --target-dir "$work"
-python3 -m benchmarks.files.jsonl_projection_runtime "$work/results.json" \
+python3 -m benchmarks.files.projection_runtime "$work/results.json" \
   "$MIZUME_JSONL_GET" "$work/release/jsonl-get-rust"
 ```
 
@@ -108,6 +108,6 @@ python3 -m benchmarks.files.jsonl_projection_runtime "$work/results.json" \
 work="$(mktemp -d)"
 cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo.toml \
   --target-dir "$work"
-python3 -m benchmarks.files.jsonl_projection_runtime "$work/results.json" \
+python3 -m benchmarks.files.projection_runtime "$work/results.json" \
   "$MIZUME_JSONL_REDACT" "$work/release/jsonl-redact-rust" --operation redact
 ```
