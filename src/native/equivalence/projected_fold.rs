@@ -31,40 +31,16 @@ pub(super) struct Transition {
 
 impl Projection {
     pub(super) fn recognize(graph: &Graph, target: Id) -> Option<Self> {
-        let Node::Function {
-            params,
-            body,
-            result,
-            returns: Type::I32,
-            ..
-        } = graph.nodes.get(&target)?
-        else {
+        let (input, result, Type::I32) = forwarding_result(graph, target)? else {
             return None;
         };
-        let &[input] = params.as_slice() else {
+        let Node::RecordGet { value, field } = *graph.nodes.get(&result)? else {
             return None;
         };
-        if !signature_matches(graph, target, Type::I32, [Type::ByteView].into_iter())
-            || !matches!(graph.nodes.get(body)?, Node::Block { statements } if statements.is_empty())
-        {
-            return None;
-        }
-        let Node::RecordGet { value, field } = *graph.nodes.get(result)? else {
-            return None;
-        };
-        let Node::Call { function, args } = graph.nodes.get(&value)? else {
-            return None;
-        };
-        let &[seed, bytes] = args.as_slice() else {
-            return None;
-        };
-        if !matches!(graph.nodes.get(&bytes)?, Node::Read { binding } if *binding == input) {
-            return None;
-        }
+        let (step, seed) = seeded_walk(graph, value, input)?;
         let Node::RecordValue { record, fields } = graph.nodes.get(&seed)? else {
             return None;
         };
-        let step = byte_fold::byte_update(graph, *function)?.step;
         let state_type = Type::Record(*record);
         if !signature_matches(graph, step, state_type, [state_type, Type::I32].into_iter()) {
             return None;
@@ -181,6 +157,56 @@ impl Projection {
             count: self.initial_count,
         })
     }
+}
+
+// An empty-body wrapper passes its sole input through without side effects.
+fn forwarding_result(graph: &Graph, function: Id) -> Option<(Id, Id, Type)> {
+    let Node::Function {
+        params,
+        body,
+        result,
+        returns,
+        ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    let &[input] = params.as_slice() else {
+        return None;
+    };
+    if !signature_matches(graph, function, *returns, [Type::ByteView].into_iter())
+        || !matches!(graph.nodes.get(body)?, Node::Block { statements } if statements.is_empty())
+    {
+        return None;
+    }
+    Some((input, *result, *returns))
+}
+
+fn seeded_walk(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id)> {
+    let reads = |expression, input| matches!(graph.nodes.get(&expression), Some(Node::Read { binding }) if *binding == input);
+    let Node::Call { function, args } = graph.nodes.get(&expression)? else {
+        return None;
+    };
+    // The literal seed can live in a shared forwarding function.
+    let (fold, args, input) = match args.as_slice() {
+        [argument] if reads(*argument, input) => {
+            let (forwarded, result, Type::Record(_)) = forwarding_result(graph, *function)? else {
+                return None;
+            };
+            let Node::Call { function, args } = graph.nodes.get(&result)? else {
+                return None;
+            };
+            (*function, args, forwarded)
+        }
+        _ => (*function, args, input),
+    };
+    let &[seed, bytes] = args.as_slice() else {
+        return None;
+    };
+    if !reads(bytes, input) {
+        return None;
+    }
+    Some((byte_fold::byte_update(graph, fold)?.step, seed))
 }
 
 struct Machine {

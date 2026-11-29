@@ -13,7 +13,7 @@ from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, commit, git, regression_binary
 
 
-def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=0):
+def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=0, shared=False):
     edit = GraphEdits()
     view = edit.node("parameter", name="data", ty="byte_view")
     root = edit.node("function", name="count", params=[view], returns="i32", body=1, result=1)
@@ -78,16 +78,32 @@ def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=
     if renamed:
         initials["tail"] = boolean(False)
     initial = record_value(edit, shape, [fields[x] for x in order], [initials[x] for x in order])
-    result = edit.node("record_get", value=edit.node("call", function=fold,
-                       args=[initial, edit.read(view)]), field=fields["count"])
+    functions = [root, fold, step]
+    exports = [root]
+    if shared:
+        source_view = edit.node("parameter", name="data", ty="byte_view")
+        reduced = edit.node("call", function=fold, args=[initial, edit.read(source_view)])
+        source = function(edit, "summary", [source_view], reduced, ty)
+        functions.append(source)
+        exports.append(source)
+        result = edit.node("hole", ty="i32")
+    else:
+        reduced = edit.node("call", function=fold, args=[initial, edit.read(view)])
+        result = edit.node("record_get", value=reduced, field=fields["count"])
     edit.requests.append(dict(op="replace", id=root, node=dict(kind="function", name="count",
                               params=[view], returns="i32",
                               body=edit.node("block", statements=[]), result=result)))
-    edit.node("module", name="lines", functions=[root, fold, step], exports=[root])
+    edit.node("module", name="lines", functions=functions, exports=exports)
+    if shared:
+        requirement = edit.node("requirement", statement="Expose the numeric summary field",
+                                targets=[root], retained=True,
+                                delegation=dict(function=source, field=fields["count"]))
     boundary = edit.node("c_export", symbol="count", function=root,
                          signature={"params": ["const_u8_bytes"], "returns": "i32"})
     edit.node("requirement", statement="Retain the empty input result", targets=[boundary],
               retained=True, inputs=[[]], expected_result=offset)
+    if shared:
+        edit.requests.append(dict(op="implement_delegation", requirement=requirement))
     edit.commit(binary, file)
     return root, increment, tail_value
 
@@ -128,7 +144,7 @@ class ProjectedEquivalenceTests(unittest.TestCase):
     def test_restructured_private_state_keeps_the_proof_on_a_later_release(self):
         maximum = 2**31 - 1
         self.setup_branch(offset=maximum)
-        increment, tail = self.variant(renamed=True, offset=maximum)
+        increment, tail = self.variant(renamed=True, offset=maximum, shared=True)
         self.assertEqual(self.review(), {"status": "equivalent"})
         result, first = self.deliver(1, "first", [self.approval])
         self.assertFalse(result["isError"], first)
