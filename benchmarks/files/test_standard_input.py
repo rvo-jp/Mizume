@@ -69,3 +69,30 @@ class StandardInputTests(unittest.TestCase):
             self.assertTrue(reply["isError"], refused)
             self.assertEqual(refused["diagnostics"][0]["acceptance"]["actual"]["code"], 2)
             self.assertEqual(graph.read_bytes(), baseline)
+
+    def test_line_limits_preserve_a_completed_stop_and_reject_an_unfinished_row(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "rows.spg.json"
+            e = GraphEdits()
+            path = e.node("parameter", name="source", ty="path")
+            state, = e.parameters(["state"])
+            line = e.node("parameter", name="line", ty="byte_view")
+            update = e.binary("add", e.read(state), e.integer(1))
+            stop = e.binary("equal", e.read(state), e.integer(2))
+            fold = e.node("fold_file", path=e.read(path), initial=e.integer(0), state=state,
+                          line=dict(binding=line, max_bytes=8), update=update, until=stop,
+                          max_buffer_bytes=3, stdin_max_bytes=5)
+            entry = e.function("first_two_lines", [path], fold)
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("command_line", entry=entry, help="Usage: first-two-lines SOURCE\n")
+            e.commit(self.binary, graph)
+            reply, artifact = call(self.binary, graph, "build", dict(output="first-two-lines"))
+            self.assertFalse(reply["isError"], artifact)
+
+            for data, code in ((b"x\nab\nmore", 2), (b"x\nabc", 2), (b"x\nabc\n", 65), (b"x\n", 1), (b"", 0)):
+                with self.subTest(data=data):
+                    observed = run([root / "first-two-lines", "-"], input=data, cwd=root,
+                                   capture_output=True, timeout=5)
+                    self.assertEqual((observed.returncode, observed.stdout, observed.stderr),
+                                     (code, b"", b""))
