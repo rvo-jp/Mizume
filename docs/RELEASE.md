@@ -77,7 +77,9 @@ Rosetta の一括試験では、共有ライブラリの初回観測で、一つ
 
 `--components` は `apps` のコンポーネントを各アプリの専用作業先へ組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。発行前に確認した条件数を構造側と照合し、配置された実行ファイルのハッシュが検証済みの成果物と一致することを調べる。実行ファイルのアーキテクチャも確認する。macOS arm64 と macOS x86_64（Rosetta）では、製品コミット `b5546a7b` の各19アプリ・241条件が通過した。両環境のコンポーネントと発行したSPGのSHA-256は一致した。この版の現行アプリのGNU/Linuxでの確認は残っている。 [arm64の結果](measurements/native-portability/file-components/macos-arm64.json)・[x86_64の結果](measurements/native-portability/file-components/macos-x86_64.json)
 
-同じソースの処理系は、macOS arm64から `x86_64-unknown-linux-musl` 用にクロスビルドできた。生成物はx86-64の静的ELF。GNU/Linux上の実行と、処理系によるアプリのネイティブ生成は引き続き確認する。 [処理系のハッシュとビルド対象](measurements/native-portability/release-build/linux-x86_64-musl-cross.json)
+処理系の Rust 実装は、macOS arm64から `x86_64-unknown-linux-musl` 用の静的ELFにクロスビルドできた。Mizumeのネイティブ生成が対象とするLinuxは、glibcを使う aarch64 と x86_64。今回のmuslビルドで確認できた範囲は処理系のクロスリンクまでで、現行アプリのGNU/Linux上での発行と実行は引き続き確認する。 [処理系のハッシュとビルド対象](measurements/native-portability/release-build/linux-x86_64-musl-cross.json)
+
+すでに発行していた `jsonl-redact` と `csv-redact` のSPGにも、読み取り操作の変更一つと新しい条件二つを適用した。保存した Git 版を `preserve_from` に指定すると、旧版の入力・出力をそれぞれ15件・20件再確認したうえで、標準入力の条件二件を加えて発行できた。両アプリで元の入口と要求のID、先に発行したバイナリを保持した。
 
 ## 配布物の確認
 
