@@ -30,7 +30,7 @@ lf-copy --help
 
 変換と検査の構造を組み合わせると、UTF-8モード付きのコンポーネントは108ノードから78ノードになった。入力を一度読みながら同じループで処理し、約64 MiBの正常入力と終端付近で失敗する入力で、既存の方式と同じファイル結果を得た。 [構造数と実行時間](../../docs/measurements/file-transform/validation-composition.json)
 
-`INPUT` に `-` を指定すると標準入力から変換できる。`printf 'a\r\nb\r\n' | lf-copy - output.txt` でLFのファイルを作る。途中でUTF-8の不正が見つかった場合は、既存の出力を保持する。
+`INPUT` に `-` を指定すると標準入力から変換できる。`OUTPUT` に `-` を指定する場合は、入力の読み取りと検査が完了してから結果を標準出力へ送る。`lf-copy --encoding utf8 - -` は、UTF-8の不正を拒否し、正常な結果だけを次のプロセスへ渡す。`printf 'a\r\nb\r\n' | lf-copy - output.txt` でLFのファイルを作る。途中でUTF-8の不正が見つかった場合は、既存の出力を保持する。
 
 ## ビルド
 

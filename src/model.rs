@@ -608,6 +608,8 @@ pub struct FileEmission {
 #[serde(deny_unknown_fields)]
 pub struct FileTransform {
     pub path: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stdout_on_dash: bool,
     #[serde(with = "size_value")]
     #[schemars(with = "size_value::Wire")]
     pub max_bytes: u64,

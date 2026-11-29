@@ -48,7 +48,7 @@
     "30": {"kind":"read","binding":5},
     "31": {"kind":"read","binding":1},
     "32": {"kind":"bool","value":false},
-    "33": {"kind":"fold_file","path":31,"initial":32,"state":5,"byte":6,"update":77,"max_buffer_bytes":131072,"status":4,"output":{"path":26,"max_bytes":1073741824,"on_byte":[{"value":27,"when":80},{"value":28,"when":82}],"on_end":[{"value":29,"when":30}],"validation":{"enabled":120,"initial":129,"state":128,"update":132,"reject_when":134,"accept":136}},"stdin_max_bytes":1073741824},
+    "33": {"kind":"fold_file","path":31,"initial":32,"state":5,"byte":6,"update":77,"max_buffer_bytes":131072,"status":4,"output":{"path":26,"max_bytes":1073741824,"on_byte":[{"value":27,"when":80},{"value":28,"when":82}],"on_end":[{"value":29,"when":30}],"validation":{"enabled":120,"initial":129,"state":128,"update":132,"reject_when":134,"accept":136},"stdout_on_dash":true},"stdin_max_bytes":1073741824},
     "34": {"kind":"let","name":"trailing_cr","ty":"bool","value":33},
     "35": {"kind":"read","binding":4},
     "36": {"kind":"block","statements":[4,34]},
@@ -114,7 +114,10 @@
     "135": {"kind":"read","binding":128},
     "136": {"kind":"choice_is","value":135,"choice":1002,"variant":1003},
     "137": {"kind":"requirement","targets":[37],"retained":true,"statement":"Convert standard input while preserving other bytes","argv":["-","output"],"exit_code":0,"streams":{"stdin":"a\r\nb\nc\r\u0000","stdout":"","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"a\nb\nc\r\u0000"}}},
-    "138": {"kind":"requirement","targets":[37],"retained":true,"statement":"Preserve the destination on invalid UTF-8 from standard input","argv":["--encoding","utf8","-","output"],"exit_code":65,"streams":{"stdin":[97,13,10,195],"stdout":"","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}}
+    "138": {"kind":"requirement","targets":[37],"retained":true,"statement":"Preserve the destination on invalid UTF-8 from standard input","argv":["--encoding","utf8","-","output"],"exit_code":65,"streams":{"stdin":[97,13,10,195],"stdout":"","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}},
+    "139": {"kind":"requirement","targets":[37],"retained":true,"statement":"Verify and convert a pipe to standard output","argv":["--encoding","utf8","-","-"],"exit_code":0,"streams":{"stdin":"a\r\nb\r\n","stdout":"a\nb\n","stderr":""}},
+    "140": {"kind":"requirement","targets":[37],"retained":true,"statement":"Reject an incomplete UTF-8 tail before writing to stdout","argv":["--encoding","utf8","-","-"],"exit_code":65,"streams":{"stdin":[97,13,10,226,130],"stdout":"","stderr":""}},
+    "141": {"kind":"requirement","targets":[37],"retained":true,"statement":"Convert a file to stdout without changing it","argv":["input","-"],"exit_code":0,"streams":{"stdout":"row\n","stderr":""},"files":{"setup":{"input":"row\r\n"},"expect":{"input":"row\r\n"}}}
   },
   "entry": 37
 }

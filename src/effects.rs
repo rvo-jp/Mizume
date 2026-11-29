@@ -531,5 +531,14 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
         _ => None,
     };
-    primary.into_iter().chain(secondary).chain(output)
+    let stream_output = match node {
+        Node::FoldFile {
+            output: Some(output),
+            ..
+        } if output.stdout_on_dash => Some((Signal::StreamWrite, None)),
+        _ => None,
+    };
+    [primary, secondary, output, stream_output]
+        .into_iter()
+        .flatten()
 }

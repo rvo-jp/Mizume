@@ -35,7 +35,7 @@ class LfCopyTests(unittest.TestCase):
         return run([executable, *arguments, source, destination], cwd=self.root, capture_output=True, timeout=12)
 
     def test_preserves_octets_and_resolves_crlf_across_buffer_windows(self):
-        self.assertEqual(len(self.saved_cases), 13)
+        self.assertEqual(len(self.saved_cases), 16)
         random = Random(76)
         source = self.root / "source"
         output = self.root / "target"
@@ -63,6 +63,34 @@ class LfCopyTests(unittest.TestCase):
         self.assertEqual((bad.returncode, bad.stdout, bad.stderr), (65, b"", b""))
         self.assertEqual(output.read_bytes(), b"old")
         self.assertFalse(list(self.root.glob(".mizume-output.*")))
+
+    def test_validates_all_input_before_publishing_to_stdout(self):
+        args = [self.executable, "--encoding", "utf8", "-", "-"]
+        payload = b"a\r\n" * 100_001 + b"last\r"
+        hyphen = self.root / "-"
+        hyphen.write_bytes(b"a path named dash")
+        success = run(args, input=payload, cwd=self.root, capture_output=True, timeout=12)
+        self.assertEqual((success.returncode, success.stdout, success.stderr),
+                         (0, payload.replace(b"\r\n", b"\n"), b""))
+        refused = run(args, input=payload+b"\xe2\x82", cwd=self.root, capture_output=True, timeout=12)
+        self.assertEqual((refused.returncode, refused.stdout, refused.stderr), (65, b"", b""))
+        with hyphen.open("rb") as read_only:
+            result = run(args, input=b"a\r\n", cwd=self.root, stdout=read_only, timeout=12)
+        self.assertEqual(result.returncode, 74)
+        self.assertEqual(hyphen.read_bytes(), b"a path named dash")
+
+        variant = self.root / "stdout-limit.spg.json"
+        copyfile(self.graph, variant)
+        nodes = json.loads(variant.read_bytes())["nodes"]
+        (fold, original), = [(int(id), node) for id, node in nodes.items() if node["kind"] == "fold_file"]
+        capped = dict(original, output=dict(original["output"], max_bytes=12))
+        reply, built = call(self.compiler, variant, "apply", dict(revision=1, edits=[
+                            dict(op="replace", id=fold, node=capped)]))
+        self.assertFalse(reply["isError"], built)
+        reply, built = call(self.compiler, variant, "build", dict(output="stdout-capped"))
+        self.assertFalse(reply["isError"], built)
+        result = run([self.root / "stdout-capped", "-", "-"], input=payload, capture_output=True, timeout=12)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (65, b"", b""))
 
     def test_discards_partial_output_on_quota_invalid_final_byte_or_rename_failure(self):
         source = self.root / "partial-input"

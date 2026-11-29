@@ -36,9 +36,30 @@ struct output_transaction {
     const char *destination;
     char *temporary;
     int fd;
+    FILE *spool;
 };
 
 static int prepare_output(struct output_transaction *output, const char *path) {
+    if (path == NULL) {
+        int flags;
+        do {
+            flags = fcntl(STDOUT_FILENO, F_GETFL);
+        } while (flags < 0 && errno == EINTR);
+        if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY) {
+            return io_error;
+        }
+        FILE *spool = tmpfile();
+        if (spool == NULL) {
+            return io_error;
+        }
+        int fd = fileno(spool);
+        if (fd < 0) {
+            fclose(spool);
+            return io_error;
+        }
+        *output = (struct output_transaction){.fd = fd, .spool = spool};
+        return 0;
+    }
     static const char suffix[] = ".mizume-output.XXXXXX";
     const char *separator = strrchr(path, '/');
     size_t parent = separator == NULL ? 0 : (size_t)(separator - path) + 1;
@@ -56,7 +77,7 @@ static int prepare_output(struct output_transaction *output, const char *path) {
         free(temporary);
         return io_error;
     }
-    *output = (struct output_transaction){path, temporary, fd};
+    *output = (struct output_transaction){.destination = path, .temporary = temporary, .fd = fd};
     return 0;
 }
 
@@ -75,7 +96,36 @@ static int write_output(int fd, const unsigned char *data, size_t count) {
     return 0;
 }
 
+static int publish_stdout(int fd) {
+    if (lseek(fd, 0, SEEK_SET) < 0) {
+        return io_error;
+    }
+    unsigned char buffer[initial_capacity];
+    for (;;) {
+        ssize_t count = read(fd, buffer, sizeof(buffer));
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count <= 0) {
+            return count == 0 ? 0 : io_error;
+        }
+        int status = write_output(STDOUT_FILENO, buffer, (size_t)count);
+        if (status != 0) {
+            return status;
+        }
+    }
+}
+
 static int finish_output(struct output_transaction *output, int status) {
+    if (output->spool != NULL) {
+        if (status == 0) {
+            status = publish_stdout(output->fd);
+        }
+        if (fclose(output->spool) != 0 && status == 0) {
+            status = io_error;
+        }
+        return status;
+    }
     if (close(output->fd) != 0 && status == 0) {
         status = io_error;
     }
