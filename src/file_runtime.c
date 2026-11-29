@@ -759,7 +759,13 @@ static int close_line_cursor(struct line_cursor *cursor, int status) {
     return status;
 }
 
-typedef int32_t (*line_visitor)(void *, const unsigned char *, size_t, int32_t, const struct line_view *);
+struct line_observation {
+    const struct line_view *previous;
+    uint64_t ordinal;
+};
+
+typedef int32_t (*line_visitor)(void *, const unsigned char *, size_t, int32_t,
+                                const struct line_observation *);
 
 static int read_lines_with_previous(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
                                     uint32_t maximum, void *context, line_visitor visit,
@@ -768,14 +774,17 @@ static int read_lines_with_previous(int fd, struct read_budget *budget, size_t l
     int status = init_line_cursor(&cursor, fd, budget, limit, capacity, maximum);
     struct line_view row = {0};
     int32_t decision = 0;
+    struct line_observation observation = {0};
     while (status == 0 && decision == 0) {
         const struct line_view previous = row;
         status = advance_line_cursor(&cursor, boundary, &row, previous.flags);
         if (status != 0 || row.flags == 0) {
             break;
         }
+        observation.previous = &previous;
+        ++observation.ordinal;
         decision = visit(context, row.data, row.length,
-                         (row.flags & line_terminated) != 0, &previous);
+                         (row.flags & line_terminated) != 0, &observation);
     }
     status = close_line_cursor(&cursor, status);
     return status == 0 && decision != 1 ? decision : status;
@@ -786,6 +795,7 @@ struct line_scan {
     line_visitor visit;
     struct line_boundary boundary;
     struct line_assembly assembly;
+    struct line_observation observation;
     int32_t result;
 };
 
@@ -795,7 +805,8 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
         struct line_view line = {0};
         scan->result = assemble_line(&scan->assembly, scan->boundary, &data, &length, &line);
         if (scan->result == 0 && line.flags != 0) {
-            scan->result = scan->visit(scan->context, line.data, line.length, 1, NULL);
+            ++scan->observation.ordinal;
+            scan->result = scan->visit(scan->context, line.data, line.length, 1, &scan->observation);
         }
         if (scan->result != 0) {
             return 1;
@@ -810,12 +821,13 @@ static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t
     if (history != 0) {
         return read_lines_with_previous(fd, budget, limit, capacity, maximum, context, visit, boundary);
     }
-    struct line_scan scan = {context, visit, boundary, {{0}, maximum}, 0};
+    struct line_scan scan = {context, visit, boundary, {{0}, maximum}, {0}, 0};
     int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
     if (status == 0 && scan.result == 0) {
         struct line_view line = last_line(&scan.assembly);
         if (line.flags != 0) {
-            scan.result = visit(context, line.data, line.length, 0, NULL);
+            ++scan.observation.ordinal;
+            scan.result = visit(context, line.data, line.length, 0, &scan.observation);
         }
     }
     free(scan.assembly.pending.data);
@@ -848,14 +860,20 @@ struct line_range {
 
 struct output_window;
 
+struct line_fragment {
+    const unsigned char *data;
+    size_t length;
+};
+
 struct line_selection_plan {
     int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *,
-                     struct output_window *, const struct line_view *);
+                     struct output_window *, const struct line_observation *);
     int32_t (*finish)(const void *);
     uint64_t max_output;
     const unsigned char *replacement;
     size_t replacement_length;
     int32_t has_range;
+    const struct line_fragment *ordinal;
 };
 
 enum line_action { skip_line, select_range, keep_whole_line, parts_written };
@@ -934,15 +952,17 @@ struct line_selection {
     void *state;
     const struct line_selection_plan *plan;
     struct line_counts *counts;
+    unsigned char digits[max_size_digits];
+    size_t digit_length;
     struct output_window output;
 };
 
 static int32_t select_line(void *context, const unsigned char *data, size_t length, int32_t terminated,
-                           const struct line_view *previous) {
+                           const struct line_observation *observation) {
     struct line_selection *selection = context;
     const struct line_selection_plan *plan = selection->plan;
     struct line_range range;
-    int32_t action = plan->apply(selection->state, data, length, terminated, &range, &selection->output, previous);
+    int32_t action = plan->apply(selection->state, data, length, terminated, &range, &selection->output, observation);
     if (action == skip_line) {
         if (selection->counts != NULL) {
             ++selection->counts->skipped;
@@ -992,6 +1012,70 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     return status;
 }
 
+static int32_t select_ordinal_line(void *context, const unsigned char *data, size_t length,
+                                   int32_t terminated, const struct line_observation *observation) {
+    (void)observation;
+    struct line_selection *selection = context;
+    unsigned char *digits = selection->digits;
+    size_t at = max_size_digits - 1;
+    if (selection->digit_length == 0) {
+        selection->digit_length = 1;
+        digits[at] = '0';
+    }
+    const size_t start = max_size_digits - selection->digit_length;
+    while (digits[at] == '9') {
+        digits[at] = '0';
+        if (at == start) {
+            // The input budget bounds the number of rows well below 10^20.
+            if (at == 0) {
+                return bad_data;
+            }
+            digits[--at] = '0';
+            ++selection->digit_length;
+            break;
+        }
+        --at;
+    }
+    ++digits[at];
+
+    const struct line_fragment *literals = selection->plan->ordinal;
+    static const unsigned char lf = '\n';
+    const size_t digit_length = selection->digit_length;
+    const struct line_fragment fragments[] = {
+        literals[0],
+        {digits + max_size_digits - digit_length, digit_length},
+        literals[1],
+        {data, length},
+        literals[2],
+        {&lf, (size_t)terminated},
+    };
+    const size_t total = literals[0].length + digit_length + literals[1].length + length
+        + literals[2].length + (size_t)terminated;
+    struct output_window *output = &selection->output;
+    int status = reserve_output_window(output, total);
+    if (status != 0) {
+        return status;
+    }
+
+    if (total <= sizeof(output->buffer) - output->used) {
+        unsigned char *destination = output->buffer + output->used;
+        for (size_t i = 0; i < sizeof fragments / sizeof fragments[0]; ++i) {
+            if (fragments[i].length == 1) {
+                *destination++ = *fragments[i].data;
+            } else if (fragments[i].length != 0) {
+                memcpy(destination, fragments[i].data, fragments[i].length);
+                destination += fragments[i].length;
+            }
+        }
+        output->used += total;
+    } else {
+        for (size_t i = 0; status == 0 && i < sizeof fragments / sizeof fragments[0]; ++i) {
+            status = append_output_window(output, fragments[i].data, fragments[i].length);
+        }
+    }
+    return status;
+}
+
 static int select_lines(const char *path, struct read_budget *budget, void *state,
                         uint32_t capacity, uint32_t maximum, const char *destination,
                         const struct line_selection_plan *plan, struct line_counts *counts,
@@ -1016,7 +1100,9 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     selection.output.remaining = plan->max_output;
     selection.counts = counts == NULL ? NULL : &observations;
     selection.output.used = 0;
-    status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line,
+    selection.digit_length = 0;
+    line_visitor visit = plan->ordinal == NULL ? select_line : select_ordinal_line;
+    status = read_lines(fd, budget, limit, capacity, maximum, &selection, visit,
                         (struct line_boundary){boundary, state}, history);
     if (status == 0 && plan->finish != NULL) {
         status = plan->finish(state);

@@ -3290,6 +3290,14 @@ impl Checker<'_> {
                             &mut update_scope,
                         );
                     }
+                    if let Some(ordinal) = line.ordinal {
+                        self.check_read_parameter(
+                            ordinal,
+                            Type::Size,
+                            "invalid_line_binding",
+                            &mut update_scope,
+                        );
+                    }
                     if let Some(previous) = &line.previous {
                         self.check_line_history(previous, &mut update_scope);
                     }
@@ -3300,6 +3308,7 @@ impl Checker<'_> {
                 let row_bindings = [
                     Some(input),
                     line.as_ref().and_then(|line| line.terminated),
+                    line.as_ref().and_then(|line| line.ordinal),
                     line.as_ref()
                         .and_then(|line| line.boundary.as_ref()?.observed),
                     line.as_ref()

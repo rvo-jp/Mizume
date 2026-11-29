@@ -66,6 +66,27 @@ class LineUniqTests(unittest.TestCase):
         self.assertEqual((refused.returncode, refused.stdout, refused.stderr),
                          (65, b"", b'{"error":"limit_reached"}\n'))
 
+    def test_ordinal_advances_for_rows_the_selection_drops(self):
+        graph = self.root / "numbered.spg.json"
+        copyfile(self.root / "uniq.spg.json", graph)
+        saved = json.loads(graph.read_bytes())
+        (fold, model), = [(int(node), value) for node,value in saved["nodes"].items()
+                         if value["kind"] == "fold_file"]
+        e = GraphEdits(saved["revision"], saved["next_id"])
+        ordinal = e.node("parameter", name="number", ty="size")
+        selected = [dict(kind="decimal", value=e.read(ordinal)), dict(kind="literal", bytes=[58]),
+                    dict(kind="view", value=e.read(model["line"]["binding"]))]
+        replacement = model | {"line":model["line"] | {"ordinal":ordinal},
+                               "output":model["output"] | {"line_parts":selected}}
+        reply, applied = call(self.compiler, graph, "apply", dict(revision=saved["revision"], edits=[
+            *e.requests[1:],dict(op="replace",id=fold,node=replacement)]))
+        self.assertFalse(reply["isError"], applied)
+        reply, built = call(self.compiler, graph, "build", dict(output="numbered"))
+        self.assertFalse(reply["isError"], built)
+        data = b"\n\nx\nx\nlast"
+        result = run([self.root / "numbered","-","-"], input=data, capture_output=True, timeout=12)
+        self.assertEqual((result.returncode,result.stdout,result.stderr),(0,b"1:\n3:x\n5:last",b""))
+
     def test_previous_bindings_cannot_escape_the_row_scope(self):
         graph = self.root / "out-of-scope.spg.json"
         e = GraphEdits()

@@ -717,6 +717,8 @@ pub struct LineInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boundary: Option<LineBoundary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ordinal: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<LinePrevious>,
 }
 
@@ -2416,6 +2418,7 @@ macro_rules! node_edges {
                     captures,
                     terminated,
                     boundary,
+                    ordinal,
                     previous,
                     ..
                 }) = line
@@ -2423,6 +2426,9 @@ macro_rules! node_edges {
                     $child!(binding, Parameter);
                     if let Some(terminated) = terminated {
                         $child!(terminated, Parameter);
+                    }
+                    if let Some(ordinal) = ordinal {
+                        $child!(ordinal, Parameter);
                     }
                     if let Some(LinePrevious { binding, present }) = previous {
                         $child!(binding, Parameter);

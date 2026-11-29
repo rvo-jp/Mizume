@@ -108,6 +108,7 @@ pub(super) fn emit(
     module: &mut String,
 ) {
     let Node::FoldFile {
+        initial,
         state,
         line: Some(line),
         update,
@@ -118,6 +119,12 @@ pub(super) fn emit(
     else {
         unreachable!("a line fold has a line binding");
     };
+    if let Some(output) = output
+        && let Some(literals) = ordinal_output(graph, line, output, *state, *initial, *update)
+    {
+        emit_ordinal_output(module, id, output, literals);
+        return;
+    }
     let state = *state;
     let binding = line.binding;
     let ty = llvm_type(fold_state_type(graph, state));
@@ -136,9 +143,7 @@ pub(super) fn emit(
     let captures = context.load();
     let observed = context.observe(line);
     let termination = line_termination(line);
-    let previous = line.previous.as_ref().map_or_else(String::new, |previous| {
-        load_previous("line", 0, previous, &view)
-    });
+    let observations = line_observations(line, &view);
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
     let value = code.expression(*update);
     module.push_str(&code.constants);
@@ -158,7 +163,7 @@ pub(super) fn emit(
             module,
         );
         format!(
-            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %history)\n  ret i32 %selected"
+            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %observation)\n  ret i32 %selected"
         )
     } else if let Some(until) = until {
         let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
@@ -177,18 +182,111 @@ pub(super) fn emit(
     writeln!(
         module,
         r#"
-define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %terminated{output_arg}, ptr %history) {{
+define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %terminated{output_arg}, ptr %observation) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
   %line = insertvalue {view} poison, ptr %data, 0
   %param_{binding} = insertvalue {view} %line, i64 %length, 1
-{termination}{captures}{observed}{previous}{body}  store {ty} {value}, ptr %state_address
+{termination}{captures}{observed}{observations}{body}  store {ty} {value}, ptr %state_address
 {result}
 }}
 "#,
         body = code.body
     )
     .unwrap();
+}
+
+// A fixed sequence can render directly from the borrowed row and its ordinal.
+fn ordinal_output(
+    graph: &Graph,
+    line: &LineInput,
+    output: &FileTransform,
+    state: Id,
+    initial: Id,
+    update: Id,
+) -> Option<[Vec<u8>; 3]> {
+    let ordinal = line.ordinal?;
+    if line.boundary.is_some()
+        || line.previous.is_some()
+        || output.reject_when.is_some()
+        || output.accept.is_some()
+        || output.line_counts.is_some()
+        || graph.nodes[&output.keep_line?] != (Node::Bool { value: true })
+    {
+        return None;
+    }
+    let unchanged = match &graph.nodes[&update] {
+        Node::Read { binding } => *binding == state,
+        Node::Bool { .. } => graph.nodes[&update] == graph.nodes[&initial],
+        _ => false,
+    };
+    if !unchanged {
+        return None;
+    }
+
+    let mut literals = [Vec::new(), Vec::new(), Vec::new()];
+    let mut group = 0;
+    for part in &output.line_parts {
+        match part {
+            LinePart::Literal { bytes } => literals[group].extend_from_slice(bytes),
+            LinePart::Decimal { value }
+                if group == 0 && graph.nodes[value] == (Node::Read { binding: ordinal }) =>
+            {
+                group = 1;
+            }
+            LinePart::View { value }
+                if group == 1
+                    && graph.nodes[value]
+                        == (Node::Read {
+                            binding: line.binding,
+                        }) =>
+            {
+                group = 2;
+            }
+            _ => return None,
+        }
+    }
+    (group == 2).then_some(literals)
+}
+
+fn emit_ordinal_output(
+    module: &mut String,
+    id: Id,
+    output: &FileTransform,
+    literals: [Vec<u8>; 3],
+) {
+    let mut fragments = Vec::with_capacity(literals.len());
+    for (index, bytes) in literals.iter().enumerate() {
+        let pointer = if bytes.is_empty() {
+            "null".to_owned()
+        } else {
+            let name = format!("mizume.ordinal.bytes.{id}.{index}");
+            byte_constant(module, &name, bytes, false);
+            format!("@{name}")
+        };
+        fragments.push(format!(
+            "{{ ptr, i64 }} {{ ptr {pointer}, i64 {} }}",
+            bytes.len()
+        ));
+    }
+    writeln!(module,
+        "@mizume.ordinal.plan.{id} = private constant [3 x {{ ptr, i64 }}] [{}]\n@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr }} {{ ptr null, ptr null, i64 {}, ptr null, i64 0, i32 0, ptr @mizume.ordinal.plan.{id} }}",
+        fragments.join(", "), output.max_bytes,
+    ).unwrap();
+}
+
+fn line_observations(line: &LineInput, view: &str) -> String {
+    let mut code = String::new();
+    if let Some(ordinal) = line.ordinal {
+        writeln!(code,
+            "  %ordinal_address = getelementptr {{ ptr, i64 }}, ptr %observation, i32 0, i32 1\n  %param_{ordinal} = load i64, ptr %ordinal_address"
+        ).unwrap();
+    }
+    if let Some(previous) = &line.previous {
+        code.push_str("  %history = load ptr, ptr %observation\n");
+        code.push_str(&load_previous("line", 0, previous, view));
+    }
+    code
 }
 
 pub(super) fn load_previous(
@@ -274,9 +372,7 @@ fn emit_selection(
     let termination = line_termination(line);
     let captures = context.load();
     let observed = context.observe(line);
-    let previous = line.previous.as_ref().map_or_else(String::new, |previous| {
-        load_previous("line", 0, previous, &view)
-    });
+    let observations = line_observations(line, &view);
     let rejection_code = if output.rejected_state.is_some() {
         LINE_REJECTED
     } else {
@@ -336,7 +432,7 @@ skip_line:
     module.push_str(&code.constants);
     writeln!(
         module,
-        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %history) {{\nentry:\n{termination}{captures}{observed}{previous}{}\n}}",
+        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %observation) {{\nentry:\n{termination}{captures}{observed}{observations}{}\n}}",
         code.body,
     )
     .unwrap();
@@ -359,7 +455,7 @@ skip_line:
     };
     writeln!(
         module,
-        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {} }}",
+        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {}, ptr null }}",
         output.max_bytes,
         u8::from(range.is_some()),
     )
