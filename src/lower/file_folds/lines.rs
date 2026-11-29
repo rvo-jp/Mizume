@@ -1,6 +1,6 @@
 use super::fold_state_type;
 use crate::{
-    lower::{FieldLayout, FileFoldCode, Function, llvm_type},
+    lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
     model::{FileTransform, Graph, Id, LineInput, Node, Type},
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
@@ -142,11 +142,16 @@ fn emit_selection(
 ) {
     let ty = llvm_type(fold_state_type(code.graph, state));
     let view = llvm_type(Type::ByteView);
+    let rejection_code = if output.rejected_state.is_some() {
+        LINE_REJECTED
+    } else {
+        65
+    };
     if let Some(reject) = output.reject_when {
         let reject = code.expression(reject);
         writeln!(
             code.body,
-            "  br i1 {reject}, label %invalid, label %choose\ninvalid:\n  ret i32 65\nchoose:"
+            "  br i1 {reject}, label %invalid, label %choose\ninvalid:\n  ret i32 {rejection_code}\nchoose:"
         )
         .unwrap();
     }
@@ -195,7 +200,7 @@ skip_line:
         let mut accept_code = Function::new(code.graph, code.fields, None, FileFoldCode::default());
         let accept = accept_code.expression(accept);
         module.push_str(&accept_code.constants);
-        writeln!(module, "define internal i32 @mizume.select.finish.{id}(ptr %state_address) {{\nentry:\n  %param_{state} = load {ty}, ptr %state_address\n{captures}{}  %status = select i1 {accept}, i32 0, i32 65\n  ret i32 %status\n}}", accept_code.body).unwrap();
+        writeln!(module, "define internal i32 @mizume.select.finish.{id}(ptr %state_address) {{\nentry:\n  %param_{state} = load {ty}, ptr %state_address\n{captures}{}  %status = select i1 {accept}, i32 0, i32 {rejection_code}\n  ret i32 %status\n}}", accept_code.body).unwrap();
         format!("@mizume.select.finish.{id}")
     } else {
         "null".to_owned()

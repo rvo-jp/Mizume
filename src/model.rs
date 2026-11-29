@@ -626,6 +626,8 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reject_when: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected_state: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub validation: Option<FileValidation>,
@@ -2038,6 +2040,7 @@ macro_rules! node_edges {
                     line_counts,
                     on_end,
                     reject_when,
+                    rejected_state,
                     accept,
                     validation,
                     ..
@@ -2073,6 +2076,9 @@ macro_rules! node_edges {
                     }
                     if let Some(rejected) = reject_when {
                         $child!(rejected, Expression);
+                    }
+                    if let Some(observed) = rejected_state {
+                        $reference!(observed, Binding);
                     }
                     if let Some(accepted) = accept {
                         $child!(accepted, Expression);

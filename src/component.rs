@@ -30,11 +30,25 @@ struct Dependency {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Binding {
-    Function { name: String },
-    ReturnRecord { function: String },
-    ReturnChoice { function: String },
-    ReturnVariant { function: String, name: String },
-    ReturnField { function: String, name: String },
+    Function {
+        name: String,
+    },
+    ReturnRecord {
+        function: String,
+    },
+    ReturnChoice {
+        function: String,
+        field: Option<String>,
+    },
+    ReturnVariant {
+        function: String,
+        name: String,
+        field: Option<String>,
+    },
+    ReturnField {
+        function: String,
+        name: String,
+    },
 }
 
 impl Binding {
@@ -43,29 +57,55 @@ impl Binding {
             Self::Function { name } => return module.export(name),
             Self::ReturnRecord { function }
             | Self::ReturnField { function, .. }
-            | Self::ReturnChoice { function }
+            | Self::ReturnChoice { function, .. }
             | Self::ReturnVariant { function, .. } => module.export(function)?,
         };
         let Node::Function { returns, .. } = graph.nodes.get(&function)? else {
             return None;
         };
-        match (self, returns) {
-            (Self::ReturnRecord { .. }, Type::Record(record)) => Some(*record),
-            (Self::ReturnField { name, .. }, Type::Record(record))
-                if graph.opaque_record_owner(*record).is_none() =>
-            {
-                graph.record_fields(*record)?.iter().copied().find(|id| {
-                    matches!(graph.nodes.get(id), Some(Node::RecordField { name: actual, .. }) if actual == name)
-                })
-            }
-            (Self::ReturnChoice { .. }, Type::Choice(choice)) => Some(*choice),
-            (Self::ReturnVariant { name, .. }, Type::Choice(choice)) => {
-                graph.choice_variants(*choice)?.iter().copied().find(|id| {
+        match self {
+            Self::ReturnRecord { .. } => match returns {
+                Type::Record(record) => Some(*record),
+                _ => None,
+            },
+            Self::ReturnField { name, .. } => return_field(graph, *returns, name),
+            Self::ReturnChoice { field, .. } => return_choice(graph, *returns, field.as_deref()),
+            Self::ReturnVariant { field, name, .. } => {
+                let choice = return_choice(graph, *returns, field.as_deref())?;
+                graph.choice_variants(choice)?.iter().copied().find(|id| {
                     matches!(graph.nodes.get(id), Some(Node::ChoiceVariant { name: actual, .. }) if actual == name)
                 })
             }
-            _ => None,
+            Self::Function { .. } => unreachable!("function bindings resolve before type lookup"),
         }
+    }
+}
+
+fn return_field(graph: &Graph, returns: Type, name: &str) -> Option<Id> {
+    let Type::Record(record) = returns else {
+        return None;
+    };
+    if graph.opaque_record_owner(record).is_some() {
+        return None;
+    }
+    graph.record_fields(record)?.iter().copied().find(|id| {
+        matches!(graph.nodes.get(id), Some(Node::RecordField { name: actual, .. }) if actual == name)
+    })
+}
+
+fn return_choice(graph: &Graph, returns: Type, field: Option<&str>) -> Option<Id> {
+    let selected = if let Some(field) = field {
+        let field = return_field(graph, returns, field)?;
+        let Node::RecordField { ty, .. } = graph.nodes.get(&field)? else {
+            return None;
+        };
+        *ty
+    } else {
+        returns
+    };
+    match selected {
+        Type::Choice(choice) => Some(choice),
+        _ => None,
     }
 }
 

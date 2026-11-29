@@ -385,6 +385,50 @@ class FileFoldTests(unittest.TestCase):
         self.refuse("invalid_fold_update", revision=1, edits=[
             dict(op="replace", id=write, node=invalid_store)])
 
+    def test_line_rejection_exposes_state_without_committing_the_result(self):
+        e = GraphEdits()
+        source = e.node("parameter", name="source", ty="path")
+        destination = e.node("parameter", name="destination", ty="path")
+        line = e.node("parameter", name="line", ty="byte_view")
+        state, = e.parameters(["state"])
+        status = e.node("let", name="status", ty="i32", value=e.integer(0))
+        rejected = e.node("let", name="rejected", ty="i32", value=e.integer(-1))
+        update = e.binary("add", e.read(state), e.integer(1))
+        output = dict(path=e.read(destination), max_bytes=8, keep_line=e.node("bool", value=True),
+                      reject_when=e.binary("equal", e.read(state), e.integer(2)),
+                      accept=e.binary("less_than", e.integer(0), e.read(state)),
+                      rejected_state=rejected)
+        operation = dict(kind="fold_file", path=e.read(source), initial=e.integer(0), state=state,
+                         line=dict(binding=line, max_bytes=4), update=update, status=status,
+                         max_buffer_bytes=4, output=output)
+        fold = e.node(**operation)
+        result = e.node("let", name="result", ty="i32", value=fold)
+        report = e.node("byte_buffer", name="report")
+        append = e.node("append_json_line", buffer=report, fields=[
+            dict(name="result", value=e.read(result)), dict(name="rejected", value=e.read(rejected)),
+        ])
+        write = e.node("write_stream", buffer=report, stream="stdout")
+        entry = e.node("function", name="diagnose", params=[source, destination], returns="i32",
+                       body=e.node("block", statements=[status, rejected, result, report, append, write]),
+                       result=e.read(status))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        for data, code, count, failure in (
+            ("a\n", 0, 1, -1),
+            ("a\nb\n", 65, 0, 2),
+            ("", 65, 0, 0),
+            ("a\nbcdef", 65, 0, -1),
+        ):
+            expected = data if code == 0 else "old"
+            e.node("requirement", statement="Observe only a rejected policy state", targets=[entry],
+                   retained=True, inputs=["input", "output"], exit_code=code,
+                   streams=dict(stdout=f'{{"result":{count},"rejected":{failure}}}\n', stderr=""),
+                   files=dict(setup=dict(input=data, output="old"),
+                              expect=dict(input=data, output=expected)))
+        e.commit(self.binary, self.project)
+        self.assertEqual(len(self.success("verify", strict=True)["checks"]), 4)
+        self.refuse("invalid_rejected_line_state", revision=1, edits=[dict(
+            op="replace", id=fold, node=dict(operation, output=dict(output, rejected_state=status)))])
+
     def test_two_buffer_bounds_produce_the_same_order_sensitive_result(self):
         self.seed()
         baseline = self.snapshot()

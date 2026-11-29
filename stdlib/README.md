@@ -9,6 +9,7 @@
 | `start_prefix`、`advance_prefix` | UTF-8 の文字境界または途中を表す `utf8_prefix` を返す。更新は現在の値と1バイトを受け取る |
 | `initial`、`step` | 非公開レコード `utf8_scan` の初期値と更新値を返す。誤りが確定した状態で更新しても同じ結果になる |
 | `has_error` | 不正なバイトが確定していれば `true` を返す |
+| `valid_utf8` | 借りたバイト列が妥当な UTF-8 で、末尾も文字境界なら `true` を返す |
 | `finish`、`error_kind` | 完了したスカラー数、終了位置、診断 `utf8_diagnostic` を調べる |
 
 `utf8_prefix` の `complete` は文字境界、`invalid` は不正な入力を示す。各種の継続状態は RFC 3629 の許容範囲に従う。指定されたバイトが0〜255の範囲外なら `invalid` になる。途中で EOF に達することは、状態更新中のエラーと区別する。 [UTF-8 のバイト文法](https://www.rfc-editor.org/rfc/rfc3629#section-4)・[CLI の結果](../apps/utf8-check/README.md)

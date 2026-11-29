@@ -3044,6 +3044,25 @@ impl Checker<'_> {
                             "line counts need two distinct mutable size bindings outside the fold",
                         );
                     }
+                    if let Some(observed) = output.rejected_state
+                        && (line.is_none()
+                            || status.is_none()
+                            || *status == Some(observed)
+                            || (output.reject_when.is_none() && output.accept.is_none())
+                            || output.line_counts.as_ref().is_some_and(|counts| {
+                                observed == counts.kept || observed == counts.skipped
+                            })
+                            || !matches!(
+                                scope.bindings.get(&observed),
+                                Some(Binding::Scalar { ty, mutable: true }) if *ty == state_ty
+                            ))
+                    {
+                        self.analysis.error(
+                            "invalid_rejected_line_state",
+                            id,
+                            "use a distinct mutable state binding with a status and a line rejection condition",
+                        );
+                    }
                     if let Some(validation) = &output.validation {
                         self.file_validation(input, validation, scope);
                     }

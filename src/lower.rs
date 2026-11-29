@@ -20,6 +20,9 @@ use std::{
     fmt::{Arguments, Write},
 };
 
+// This callback code crosses the private line runner ABI and is normalized to 65.
+const LINE_REJECTED: i32 = -1;
+
 const VIEW_EQUAL: &str = r#"
 declare i32 @memcmp(ptr, ptr, i64)
 define internal i1 @mizume.view_equal({ ptr, i64 } %left, { ptr, i64 } %right) {
@@ -1742,7 +1745,18 @@ load_done_{id}:
                     ("mizume_file_fold_status", args)
                 };
                 if let Some(binding) = status {
-                    writeln!(self.body, "  %file_status_{id} = call i32 @{operation}({operands})\n  store i32 %file_status_{id}, ptr %slot_{binding}\n  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {state_ty}, ptr %fold_state_{id}\n  %v_{id} = select i1 %file_ok_{id}, {state_ty} %fold_result_{id}, {state_ty} {initial}").unwrap();
+                    writeln!(self.body, "  %file_status_{id} = call i32 @{operation}({operands})\n  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {state_ty}, ptr %fold_state_{id}").unwrap();
+                    let status = if let Some(observed) =
+                        output.as_ref().and_then(|output| output.rejected_state)
+                    {
+                        writeln!(self.body,
+                            "  %rejected_{id} = icmp eq i32 %file_status_{id}, {LINE_REJECTED}\n  %public_status_{id} = select i1 %rejected_{id}, i32 65, i32 %file_status_{id}\n  br i1 %rejected_{id}, label %save_rejection_{id}, label %rejection_done_{id}\nsave_rejection_{id}:\n  store {state_ty} %fold_result_{id}, ptr %slot_{observed}\n  br label %rejection_done_{id}\nrejection_done_{id}:"
+                        ).unwrap();
+                        format!("%public_status_{id}")
+                    } else {
+                        format!("%file_status_{id}")
+                    };
+                    writeln!(self.body, "  store i32 {status}, ptr %slot_{binding}\n  %v_{id} = select i1 %file_ok_{id}, {state_ty} %fold_result_{id}, {state_ty} {initial}").unwrap();
                 } else {
                     if output.is_some() || line.is_some() {
                         writeln!(self.body, "  call i32 @{operation}({operands})").unwrap();

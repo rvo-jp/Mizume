@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "revision": 13,
+  "revision": 14,
   "next_id": 2045,
   "entry": null,
   "nodes": {
@@ -568,7 +568,7 @@
     "716": {"kind":"record_get","value":715,"field":685},
     "717": {"kind":"block","statements":[]},
     "718": {"kind":"function","name":"error_kind","params":[714],"body":717,"returns":{"choice":682},"result":716},
-    "719": {"kind":"module","name":"utf8","functions":[614,395,626,672,678,713,718],"exports":[614,395,626,672,678,713,718],"opaque_records":[620]},
+    "719": {"kind":"module","name":"utf8","functions":[614,395,626,672,678,713,718,738],"exports":[614,395,626,672,678,713,718,738],"opaque_records":[620]},
     "720": {"kind":"parameter","name":"input","ty":"byte_view"},
     "736": {"kind":"choice_is","value":937,"choice":611,"variant":601},
     "737": {"kind":"block","statements":[]},
@@ -737,7 +737,7 @@
     "900": {"kind":"choice_from_code","value":899,"choice":743,"fallback":740},
     "901": {"kind":"block","statements":[747,749,751,753,755,757,907,1763,1765,1767,1769,1771,1773,1775,1777,898]},
     "902": {"kind":"function","name":"check_json","params":[744],"body":1986,"returns":{"choice":743},"result":1985},
-    "903": {"kind":"module","name":"json","functions":[738,902,1145,1262,1515,1605,1980,1744,1751],"exports":[902,1744,1751]},
+    "903": {"kind":"module","name":"json","functions":[902,1145,1262,1515,1605,1980,1744,1751],"exports":[902,1744,1751]},
     "906": {"kind":"size","value":0},
     "907": {"kind":"let","name":"next_offset","ty":"size","value":906},
     "908": {"kind":"read","binding":745},
