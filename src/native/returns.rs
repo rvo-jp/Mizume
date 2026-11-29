@@ -125,8 +125,15 @@ fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
 }
 
 fn print_record(graph: &Graph, ir: &mut String, record: Id, index: usize, instrumented: bool) {
+    ir.push_str("  call i32 @fputc(i32 114, ptr %report)\n");
+    print_record_fields(graph, ir, record, &format!("%r{index}"));
+    if instrumented {
+        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 %coverage{index})").unwrap();
+    }
+}
+
+fn print_record_fields(graph: &Graph, ir: &mut String, record: Id, value: &str) {
     let record_type = llvm_type(Type::Record(record));
-    ir.push_str("  call i32 @fputc(i32 114, ptr %report)\n"); // Mark the beginning of the record, even if it is empty.
     for (position, field) in graph
         .record_fields(record)
         .expect("record type was validated")
@@ -136,32 +143,29 @@ fn print_record(graph: &Graph, ir: &mut String, record: Id, index: usize, instru
         let Node::RecordField { ty, .. } = graph.nodes[field] else {
             unreachable!("record field was validated")
         };
-        let name = format!("%field{index}_{position}");
+        let field_value = format!("{value}_{position}");
         writeln!(
             ir,
-            "  {name} = extractvalue {record_type} %r{index}, {position}"
+            "  {field_value} = extractvalue {record_type} {value}, {position}"
         )
         .unwrap();
-        let value = if ty == Type::Bool {
-            let cast = format!("{name}_i32");
-            writeln!(ir, "  {cast} = zext i1 {name} to i32").unwrap();
-            cast
+        if let Type::Record(nested) = ty {
+            print_record_fields(graph, ir, nested, &field_value);
+            continue;
+        }
+        let argument = if ty == Type::Bool {
+            let widened = format!("{field_value}_i32");
+            writeln!(ir, "  {widened} = zext i1 {field_value} to i32").unwrap();
+            widened
         } else {
-            name
+            field_value
         };
         let (format, argument_type) = if ty == Type::Size {
             ("@fmt.output", "i64")
         } else {
             ("@fmt.field", "i32")
         };
-        writeln!(
-            ir,
-            "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {value})"
-        )
-        .unwrap();
-    }
-    if instrumented {
-        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 %coverage{index})").unwrap();
+        writeln!(ir, "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {argument})").unwrap();
     }
 }
 
@@ -822,7 +826,15 @@ fn compare_observation(
     let Some(observed) = observed else {
         return (None, Vec::new());
     };
-    let actual = match (&observed.value, expected) {
+    let actual = project_record(&observed.value, expected);
+    let outputs = output::expected(inputs)
+        .map(|item| observed.outputs[&item].clone())
+        .collect();
+    (Some(actual), outputs)
+}
+
+fn project_record(actual: &ReturnValue, expected: &ReturnValue) -> ReturnValue {
+    match (actual, expected) {
         (
             ReturnValue::Record {
                 record,
@@ -832,19 +844,15 @@ fn compare_observation(
         ) => ReturnValue::Record {
             record: *record,
             fields: fields
-                .keys()
-                .map(|&field| (field, actual[&field]))
+                .iter()
+                .map(|(&field, value)| (field, project_record(&actual[&field], value)))
                 .collect(),
         },
-        _ => observed.value.clone(),
-    };
-    let outputs = output::expected(inputs)
-        .map(|item| observed.outputs[&item].clone())
-        .collect();
-    (Some(actual), outputs)
+        _ => actual.clone(),
+    }
 }
 
-fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, Literal>) -> String {
+fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, ReturnValue>) -> String {
     let ty = llvm_type(Type::Record(record));
     if fields.is_empty() {
         return format!("{ty} zeroinitializer");
@@ -853,16 +861,38 @@ fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, Literal>) -> 
         .record_fields(record)
         .expect("record input type was validated")
         .iter()
-        .map(|field| {
-            let value = fields[field];
-            format!(
+        .map(|field| match &fields[field] {
+            ReturnValue::Scalar(value) => format!(
                 "{} {}",
                 llvm_type(value.ty()),
-                crate::lower::scalar_literal(graph, value)
-            )
+                crate::lower::scalar_literal(graph, *value),
+            ),
+            ReturnValue::Record { record, fields } => record_operand(graph, *record, fields),
         })
         .collect();
     format!("{ty} {{ {} }}", members.join(", "))
+}
+
+fn parse_record<'a>(
+    graph: &Graph,
+    record: Id,
+    fields: &mut impl Iterator<Item = &'a str>,
+) -> Option<ReturnValue> {
+    let mut values = BTreeMap::new();
+    for &field in graph.record_fields(record)? {
+        let Node::RecordField { ty, .. } = graph.nodes[&field] else {
+            return None;
+        };
+        let value = match ty {
+            Type::Record(inner) => parse_record(graph, inner, fields)?,
+            _ => parse_scalar(graph, ty, fields.next()?)?.into(),
+        };
+        values.insert(field, value);
+    }
+    Some(ReturnValue::Record {
+        record,
+        fields: values,
+    })
 }
 
 fn parse_result<'a>(
@@ -885,21 +915,7 @@ fn parse_result<'a>(
         if first != "r" {
             return Err(bad());
         }
-        let mut values = BTreeMap::new();
-        for &field in graph.record_fields(record).ok_or_else(bad)? {
-            let Some(Node::RecordField { ty, .. }) = graph.nodes.get(&field) else {
-                return Err(bad());
-            };
-            let literal = fields
-                .next()
-                .and_then(|field| parse_scalar(graph, *ty, field))
-                .ok_or_else(bad)?;
-            values.insert(field, literal);
-        }
-        ReturnValue::Record {
-            record,
-            fields: values,
-        }
+        parse_record(graph, record, &mut fields).ok_or_else(bad)?
     } else {
         parse_scalar(graph, case.ty, first).ok_or_else(bad)?.into()
     };

@@ -5,6 +5,7 @@ pub(crate) mod file_report;
 mod fold;
 pub(crate) mod forwarding;
 pub(crate) mod parameter_flow;
+mod record_layout;
 
 use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
@@ -451,6 +452,29 @@ fn exposes_value_layout(graph: &Graph, ty: Type) -> bool {
     !matches!(ty, Type::Record(record) if graph.opaque_record_owner(record).is_some())
 }
 
+pub(crate) fn exposes_entire_value_layout(graph: &Graph, ty: Type) -> bool {
+    let mut pending = vec![ty];
+    let mut seen = BTreeSet::new();
+    while let Some(Type::Record(record)) = pending.pop() {
+        if !seen.insert(record) {
+            continue;
+        }
+        if graph.opaque_record_owner(record).is_some() {
+            return false;
+        }
+        for field in graph.record_fields(record).into_iter().flatten() {
+            if let Some(Node::RecordField {
+                ty: ty @ Type::Record(_),
+                ..
+            }) = graph.nodes.get(field)
+            {
+                pending.push(*ty);
+            }
+        }
+    }
+    true
+}
+
 pub(crate) fn example_target_matches(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -498,17 +522,34 @@ pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: I
 }
 
 pub(crate) fn return_value_compatible(graph: &Graph, expected: &ReturnValue) -> bool {
-    match expected {
+    example_value_matches(graph, expected, false, false)
+}
+
+pub(crate) fn value_seed_compatible(graph: &Graph, initial: &ReturnValue) -> bool {
+    example_value_matches(graph, initial, true, true)
+}
+
+fn example_value_matches(
+    graph: &Graph,
+    value: &ReturnValue,
+    complete: bool,
+    private: bool,
+) -> bool {
+    match value {
         ReturnValue::Scalar(literal) => literal_compatible(graph, *literal),
         ReturnValue::Record { record, fields } => {
-            record_value_matches(graph, *record, fields, false)
+            (private || exposes_value_layout(graph, Type::Record(*record)))
+                && record_value_matches(graph, *record, fields, complete, private)
         }
     }
 }
 
 pub(crate) fn input_values_compatible(graph: &Graph, inputs: &[Input]) -> bool {
     inputs.iter().all(|input| match input {
-        Input::Record { record, fields } => record_value_matches(graph, *record, fields, true),
+        Input::Record { record, fields } => {
+            exposes_value_layout(graph, input.ty())
+                && record_value_matches(graph, *record, fields, true, false)
+        }
         Input::Choice(literal) => graph.code_for_choice(*literal).is_some(),
         _ => true,
     })
@@ -524,8 +565,9 @@ fn literal_compatible(graph: &Graph, value: Literal) -> bool {
 fn record_value_matches(
     graph: &Graph,
     record: Id,
-    fields: &BTreeMap<Id, Literal>,
+    fields: &BTreeMap<Id, ReturnValue>,
     complete: bool,
+    private: bool,
 ) -> bool {
     graph.record_fields(record).is_some_and(|declared| {
         if complete && declared.len() != fields.len() {
@@ -535,7 +577,7 @@ fn record_value_matches(
         for field in declared {
             if let Some(value) = fields.get(field) {
                 if !matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. }) if *ty == value.ty())
-                    || !literal_compatible(graph, *value)
+                    || !example_value_matches(graph, value, complete, private)
                 {
                     return false;
                 }
@@ -736,6 +778,9 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
     let mut analysis = Analysis::default();
     let memberships = graph.function_memberships();
     structure(graph, &memberships, &mut analysis);
+    if analysis.diagnostics.is_empty() {
+        record_layout::check_nested_records(graph, &mut analysis);
+    }
     if analysis.diagnostics.is_empty() {
         let functions = match mode {
             CheckMode::Validate => None,
@@ -1266,12 +1311,14 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 let mut names = BTreeSet::new();
                 for &field in fields {
                     if let Some(Node::RecordField { name, ty }) = graph.nodes.get(&field)
-                        && (name.trim().is_empty() || !names.insert(name) || !ty.is_native_scalar())
+                        && (name.trim().is_empty()
+                            || !names.insert(name)
+                            || !(ty.is_native_scalar() || matches!(ty, Type::Record(_))))
                     {
                         analysis.error(
                             "invalid_record_field",
                             field,
-                            "a record field needs a distinct name and a scalar value type",
+                            "a record field needs a distinct name and a scalar or record value type",
                         );
                     }
                 }
@@ -1531,7 +1578,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if preserve_result_from.is_some() || postcondition.is_some() {
                     let result_type = |ty: Type| {
                         (ty.is_native_scalar() || matches!(ty, Type::Record(_)))
-                            && exposes_value_layout(graph, ty)
+                            && exposes_entire_value_layout(graph, ty)
                     };
                     let public_function = matches!(targets.as_slice(), [target]
                         if memberships.get(target).is_some_and(|member| member.exported)
@@ -1545,7 +1592,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             if memberships.get(target).is_some_and(|member| member.exported)
                             && matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
                                 if (matches!(returns, Type::I32 | Type::Bool) || matches!(returns,
-                                    Type::Record(record) if graph.opaque_record_owner(*record).is_none()))
+                                    Type::Record(_) if exposes_entire_value_layout(graph, *returns)))
                                     && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter())));
                         let seeded_byte_walk = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)

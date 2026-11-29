@@ -94,6 +94,8 @@ python3 -m benchmarks.files.projection_runtime "$work/results.json" \
 
 `jsonl-redact` は同じ項目探索を使い、入力行をまたぐ状態に行番号と件数を保つ。選んだ値の両端を渡すと、ランタイムが接頭部、置換列、接尾部を順に一時ファイルへ書く。規則が行を拒否した場合の状態を観測できるようにした。容量超過や入出力の失敗では、行を拒否したという診断を作らない。 [CLI の条件と発行](../../apps/jsonl-redact/README.md)
 
+行の状態に項目探索の公開レコードを一つのフィールドとして保持できるようにした。値の両端と診断をアプリ側で個別に宣言・初期化する必要がなくなり、コンポーネントは157から152ノードに減った。両版で15件の発行条件を通した。入れ子にした型の公開配置が変われば依存更新は拒否する。公開フィールドをIDで選ぶ保存例と値の全入力比較では、宣言順が変わっても同じ結果を照合できる。 [レコードの設計](../DESIGN.md#レコード型とフィールドの同一性)・[版の更新を含む試験](../../benchmarks/migration/test_records.py)
+
 同じ約64 MiBの入力で、書式まで保持する Rust の対照と比較した。Rust は `serde_json` の `RawValue` で選んだ値を借り、残りのバイトを同じ行から書く。両者は一時ファイルから宛先を置換し、各試行の件数、終了値、標準エラー、宛先のSHA-256を照合した。対象は両実装が同じ規則で扱える有効な入力。深さや不正なUnicodeに関するすべての境界は、Rust対照のこの計測の範囲外。 [Rustの対照](../../benchmarks/files/projection_rust/src/bin/jsonl-redact-rust.rs)・[全試行](../measurements/jsonl-redact/borrowed-splice/results.json)
 
 | 入力 | Rust | Mizume |

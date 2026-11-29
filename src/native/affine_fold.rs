@@ -208,7 +208,7 @@ enum ResultForm {
     Scalar(Scalar),
     Record {
         record: Id,
-        fields: BTreeMap<Id, Scalar>,
+        fields: BTreeMap<Id, ResultForm>,
     },
 }
 
@@ -229,7 +229,7 @@ impl ResultForm {
                         let Node::RecordField { ty, .. } = graph.nodes.get(&field)? else {
                             return None;
                         };
-                        Some((field, Scalar::from(values.remove(&field)?, *ty)?))
+                        Some((field, Self::from(values.remove(&field)?, *ty, graph, None)?))
                     })
                     .collect::<Option<BTreeMap<_, _>>>()?;
                 if selected.is_some_and(|wanted| wanted.len() != fields.len()) {
@@ -256,26 +256,18 @@ impl ResultForm {
     }
 
     fn include(&self, keep: &mut [bool]) {
-        let mut add = |result: &Scalar| {
-            if let Scalar::Word(word) = result {
-                include(keep, word);
-            }
-        };
         match self {
-            Self::Scalar(one) => add(one),
-            Self::Record { fields, .. } => fields.values().for_each(add),
+            Self::Scalar(Scalar::Word(word)) => include(keep, word),
+            Self::Scalar(_) => {}
+            Self::Record { fields, .. } => fields.values().for_each(|field| field.include(keep)),
         }
     }
 
     fn reduce(&mut self, keep: &[bool]) {
-        let remove = |result: &mut Scalar| {
-            if let Scalar::Word(word) = result {
-                word.reduce(keep);
-            }
-        };
         match self {
-            Self::Scalar(one) => remove(one),
-            Self::Record { fields, .. } => fields.values_mut().for_each(remove),
+            Self::Scalar(Scalar::Word(word)) => word.reduce(keep),
+            Self::Scalar(_) => {}
+            Self::Record { fields, .. } => fields.values_mut().for_each(|field| field.reduce(keep)),
         }
     }
 }

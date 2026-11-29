@@ -258,7 +258,7 @@ fn observe_and_retain(
             let value = example.expected.scalar()?;
             let seed = ReturnValue::Record {
                 record,
-                fields: BTreeMap::from([(legacy_field, value)]),
+                fields: BTreeMap::from([(legacy_field, value.into())]),
             };
             Some((example, seed))
         })

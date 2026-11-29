@@ -65,7 +65,7 @@ impl CopySchedule {
             return None;
         };
         for (field, id) in fields.iter().enumerate() {
-            if let Scalar::Word(row) = first.get(id)?
+            if let ResultForm::Scalar(Scalar::Word(row)) = first.get(id)?
                 && row.literal().is_none()
             {
                 let column = row
@@ -83,15 +83,17 @@ impl CopySchedule {
                         return None;
                     };
                     let constant = match fields.get(id)? {
-                        Scalar::Flag(flag) => u32::from(*flag),
-                        Scalar::Word(row) => row.literal()?,
+                        ResultForm::Scalar(Scalar::Flag(flag)) => u32::from(*flag),
+                        ResultForm::Scalar(Scalar::Word(row)) => row.literal()?,
+                        ResultForm::Record { .. } => return None,
                     };
                     Some(constant)
                 })
                 .collect::<Option<_>>()?;
             let ty = match first.get(id)? {
-                Scalar::Flag(_) => Type::Bool,
-                Scalar::Word(_) => Type::I32,
+                ResultForm::Scalar(Scalar::Flag(_)) => Type::Bool,
+                ResultForm::Scalar(Scalar::Word(_)) => Type::I32,
+                ResultForm::Record { .. } => return None,
             };
             controls.push((field, ty, values));
         }

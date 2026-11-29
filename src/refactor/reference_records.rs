@@ -90,7 +90,7 @@ impl ReferenceRecordExamples {
             };
             let expected = ReturnValue::Record {
                 record: source_record,
-                fields: BTreeMap::from([(self.legacy_field, value)]),
+                fields: BTreeMap::from([(self.legacy_field, value.into())]),
             };
             if !example_target_matches(
                 reference,
@@ -150,7 +150,7 @@ impl ReferenceRecordExamples {
                     record: result_record,
                     fields: fields
                         .iter()
-                        .map(|(&field, source)| (field, observed[source]))
+                        .map(|(&field, source)| (field, observed[source].clone()))
                         .collect(),
                 },
             );

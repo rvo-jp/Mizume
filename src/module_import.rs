@@ -418,9 +418,12 @@ impl<'a> Module<'a> {
     }
 
     fn same_layout(&self, to: &Self, record: Id) -> bool {
-        if self.graph.opaque_record_owner(record) == Some(self.id)
-            && to.graph.opaque_record_owner(record) == Some(to.id)
-        {
+        let owner = self.graph.opaque_record_owner(record);
+        let next_owner = to.graph.opaque_record_owner(record);
+        if owner != next_owner {
+            return false;
+        }
+        if owner == Some(self.id) && next_owner == Some(to.id) {
             return matches!((&self.graph.nodes[&record], to.graph.nodes.get(&record)),
                 (Node::RecordType { name, .. }, Some(Node::RecordType { name: next, .. })) if name == next);
         }
@@ -433,6 +436,10 @@ impl<'a> Module<'a> {
                                 ty: Type::Choice(choice),
                                 ..
                             }) => self.same_choice(to, *choice),
+                            Some(Node::RecordField {
+                                ty: Type::Record(nested),
+                                ..
+                            }) => self.same_layout(to, *nested),
                             _ => true,
                         }
                 })

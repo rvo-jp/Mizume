@@ -5,7 +5,9 @@ use super::{
 use crate::{
     check::validate,
     kernel::{Outcome, failure, insert_node},
-    model::{ArgumentPack, Delegation, FieldValue, Graph, Id, Input, Literal, Node, Type},
+    model::{
+        ArgumentPack, Delegation, FieldValue, Graph, Id, Input, Literal, Node, ReturnValue, Type,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -309,12 +311,16 @@ fn pack_inputs(pack: &ArgumentPack, inputs: &[Input]) -> Vec<Input> {
         .iter()
         .zip(&inputs[range.clone()])
         .map(|(&field, input)| {
-            let value = match *input {
-                Input::I32(value) => Literal::Integer(value),
-                Input::Bool(value) => Literal::Boolean(value),
-                Input::Choice(value) => Literal::Choice(value),
-                Input::Size { size } => Literal::Size { size },
-                _ => unreachable!("record field input is a native scalar"),
+            let value = match input {
+                Input::I32(value) => Literal::Integer(*value).into(),
+                Input::Bool(value) => Literal::Boolean(*value).into(),
+                Input::Choice(value) => Literal::Choice(*value).into(),
+                Input::Size { size } => Literal::Size { size: *size }.into(),
+                Input::Record { record, fields } => ReturnValue::Record {
+                    record: *record,
+                    fields: fields.clone(),
+                },
+                _ => unreachable!("record field inputs have value types"),
             };
             (field, value)
         })

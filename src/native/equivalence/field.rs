@@ -60,7 +60,7 @@ pub(crate) fn compare_field(
                 inputs,
                 &ReturnValue::Record {
                     record,
-                    fields: [(field, value)].into(),
+                    fields: [(field, value.into())].into(),
                 },
             )
         };

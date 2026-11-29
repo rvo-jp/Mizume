@@ -265,10 +265,10 @@ fn value(
         ValueShape::Record { id, fields } => {
             let fields = fields
                 .iter()
-                .map(|(&field, &ty)| {
+                .map(|(&field, shape)| {
                     Some((
                         field,
-                        entry(tokens, &field_symbol(name, field), ty, signature)?,
+                        value(tokens, &field_symbol(name, field), shape, signature)?,
                     ))
                 })
                 .collect::<Option<_>>()?;

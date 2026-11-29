@@ -104,7 +104,7 @@ impl Relation {
             return None;
         };
         let (Literal::Boolean(kept), Literal::Boolean(revised)) =
-            (*old.get(&accept)?, *new.get(&accept)?)
+            (old.get(&accept)?.scalar()?, new.get(&accept)?.scalar()?)
         else {
             return None;
         };

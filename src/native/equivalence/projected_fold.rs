@@ -66,14 +66,18 @@ impl Projection {
             .seeded
             .numbers
             .keys()
-            .map(|&field| (field, Literal::Integer(i32::from(one == Some(field)))))
-            .chain(
-                self.seeded
-                    .mode
-                    .iter()
-                    .enumerate()
-                    .map(|(bit, &field)| (field, Literal::Boolean(mode & (1 << bit) != 0))),
-            )
+            .map(|&field| {
+                (
+                    field,
+                    ReturnValue::from(Literal::Integer(i32::from(one == Some(field)))),
+                )
+            })
+            .chain(self.seeded.mode.iter().enumerate().map(|(bit, &field)| {
+                (
+                    field,
+                    ReturnValue::from(Literal::Boolean(mode & (1 << bit) != 0)),
+                )
+            }))
             .collect();
         Input::Record {
             record: self.seeded.record,
@@ -208,13 +212,13 @@ impl Projection {
             record: self.seeded.record,
             fields: observed
                 .count
-                .map(|field| (field, Literal::Integer(0)))
+                .map(|field| (field, ReturnValue::from(Literal::Integer(0))))
                 .into_iter()
                 .chain(
                     self.seeded
                         .mode
                         .iter()
-                        .map(|&field| (field, Literal::Boolean(false))),
+                        .map(|&field| (field, ReturnValue::from(Literal::Boolean(false)))),
                 )
                 .collect(),
         };
@@ -239,7 +243,7 @@ impl Projection {
                 };
                 let increment = match observed.count {
                     Some(field) => {
-                        let Literal::Integer(value) = *fields.get(&field)? else {
+                        let Literal::Integer(value) = fields.get(&field)?.scalar()? else {
                             return None;
                         };
                         value
@@ -248,7 +252,9 @@ impl Projection {
                 };
                 let mut mode = 0;
                 for (bit, id) in self.seeded.mode.iter().enumerate() {
-                    let Some(&Literal::Boolean(value)) = fields.get(id) else {
+                    let Some(Literal::Boolean(value)) =
+                        fields.get(id).and_then(ReturnValue::scalar)
+                    else {
                         return None;
                     };
                     mode |= usize::from(value) << bit;

@@ -175,11 +175,11 @@ fn inherit_field_examples(
         let ReturnValue::Record { fields, .. } = example.expected else {
             return None;
         };
-        let expected = *fields.get(&field)?;
+        let expected = fields.get(&field)?.clone();
         Some((
             format!("Check field {field} from retained example {}", example.id),
             example.inputs.to_vec(),
-            expected.into(),
+            expected,
         ))
     })
 }

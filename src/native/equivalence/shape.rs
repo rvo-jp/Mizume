@@ -12,7 +12,10 @@ pub(super) struct Boundary {
 #[derive(Eq, PartialEq)]
 pub(super) enum ValueShape {
     Scalar(Type),
-    Record { id: Id, fields: BTreeMap<Id, Type> },
+    Record {
+        id: Id,
+        fields: BTreeMap<Id, ValueShape>,
+    },
 }
 
 impl ValueShape {
@@ -28,10 +31,17 @@ impl ValueShape {
                 let Node::RecordField { ty, .. } = graph.nodes[&field] else {
                     unreachable!("public record field was validated");
                 };
-                (field, ty)
+                (field, Self::for_type(graph, ty))
             })
             .collect();
         Self::Record { id, fields }
+    }
+
+    pub(super) fn ty(&self) -> Type {
+        match self {
+            Self::Scalar(ty) => *ty,
+            Self::Record { id, .. } => Type::Record(*id),
+        }
     }
 
     pub(super) fn scalars(&self, name: &str) -> Vec<(String, Type)> {
@@ -39,7 +49,7 @@ impl ValueShape {
             Self::Scalar(ty) => vec![(name.to_owned(), *ty)],
             Self::Record { fields, .. } => fields
                 .iter()
-                .map(|(field, &ty)| (field_symbol(name, *field), ty))
+                .flat_map(|(&field, shape)| shape.scalars(&field_symbol(name, field)))
                 .collect(),
         }
     }

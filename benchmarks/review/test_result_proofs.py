@@ -21,6 +21,58 @@ from benchmarks.support import GraphEdits, call, regression_binary
 class RetainedEquivalenceTests(unittest.TestCase):
     binary = regression_binary()
 
+    def test_nested_record_equivalence_replays_the_same_field_path(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "nested.spg.json"
+            e = GraphEdits()
+            flag = e.node("record_field", name="flag", ty="bool")
+            count = e.node("record_field", name="count", ty="i32")
+            inner = e.node("record_type", name="Inner", fields=[flag, count])
+            first = e.node("record_field", name="first", ty={"record": inner})
+            second = e.node("record_field", name="second", ty={"record": inner})
+            outer = e.node("record_type", name="Outer", fields=[second, first])
+            parameter = e.node("parameter", name="input", ty={"record": outer})
+            old = e.node("record_get", value=e.read(parameter), field=first)
+            keep = e.node("let", name="first", ty={"record": inner}, value=old)
+            number = e.node("record_get", value=e.read(keep), field=count)
+            unit = e.integer(1)
+            adjust = e.binary("add", number, unit)
+            updated = e.node("record_update", record=inner, base=e.read(keep),
+                             fields=[dict(field=count, value=adjust)])
+            result = e.node("record_update", record=outer, base=e.read(parameter),
+                            fields=[dict(field=first, value=updated)])
+            function = e.node("function", name="next", params=[parameter], returns={"record": outer},
+                              body=e.node("block", statements=[keep]), result=result)
+            e.node("module", name="computation", functions=[function], exports=[function])
+            e.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve nested computation")
+            reference = git(root, "rev-parse", "HEAD").decode().strip()
+            preserve = dict(op="insert", node=dict(kind="requirement", statement="Preserve both nested records",
+                            targets=[function], retained=True, preserve_result_from=reference))
+            relayout = dict(op="replace", id=inner, node=dict(kind="record_type", name="Inner", fields=[count, flag]))
+            reply, accepted = call(self.binary, graph, "apply", dict(revision=1, verify=True,
+                                   edits=[relayout, preserve]))
+            self.assertFalse(reply["isError"], accepted)
+            self.assertEqual(accepted["verified_result_equivalence"], [e.next_id])
+
+            baseline = graph.read_bytes()
+            changed = dict(op="replace", id=adjust, node=dict(kind="binary", op="subtract",
+                           left=number, right=unit))
+            reply, refused = call(self.binary, graph, "apply", dict(revision=2, verify=True, edits=[changed]))
+            self.assertTrue(reply["isError"], refused)
+            issue, = refused["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_failed")
+            counterexample = issue["result_equivalence"]
+            old_value = counterexample["baseline_result"]["fields"]
+            new_value = counterexample["candidate_result"]["fields"]
+            self.assertEqual(old_value[str(second)], new_value[str(second)])
+            self.assertEqual(old_value[str(first)]["fields"][str(flag)], new_value[str(first)]["fields"][str(flag)])
+            self.assertNotEqual(old_value[str(first)]["fields"][str(count)], new_value[str(first)]["fields"][str(count)])
+            self.assertEqual(graph.read_bytes(), baseline)
+
     def test_reuses_only_approved_identical_solver_obligations_in_a_new_process(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

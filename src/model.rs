@@ -876,21 +876,23 @@ impl Literal {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ReturnValue {
     Scalar(Literal),
     Record {
         record: Id,
         #[serde(deserialize_with = "deserialize_record_fields")]
-        fields: BTreeMap<Id, Literal>,
+        fields: BTreeMap<Id, ReturnValue>,
     },
 }
 
 fn deserialize_record_fields<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<BTreeMap<Id, Literal>, D::Error> {
-    let fields: BTreeMap<String, Literal> = deserialize_unique_keys(deserializer)?;
+) -> Result<BTreeMap<Id, ReturnValue>, D::Error> {
+    let fields: BTreeMap<String, ReturnValue> = deserialize_unique_keys(deserializer)?;
     fields
         .into_iter()
         .map(|(key, value)| {
@@ -919,6 +921,43 @@ impl ReturnValue {
             Self::Scalar(value) => Some(*value),
             Self::Record { .. } => None,
         }
+    }
+
+    fn field_references(fields: &BTreeMap<Id, Self>, visit: &mut impl FnMut(Id, Option<EdgeKind>)) {
+        for (&field, value) in fields {
+            visit(field, None);
+            match value {
+                Self::Scalar(Literal::Choice(literal)) => {
+                    visit(literal.choice, Some(EdgeKind::Type));
+                    visit(literal.variant, None);
+                }
+                Self::Scalar(_) => {}
+                Self::Record { record, fields } => {
+                    visit(*record, None);
+                    Self::field_references(fields, visit);
+                }
+            }
+        }
+    }
+
+    fn map_fields(fields: &mut BTreeMap<Id, Self>, map: &mut impl FnMut(Id) -> Id) {
+        *fields = std::mem::take(fields)
+            .into_iter()
+            .map(|(id, mut value)| {
+                match &mut value {
+                    Self::Scalar(Literal::Choice(literal)) => {
+                        literal.choice = map(literal.choice);
+                        literal.variant = map(literal.variant);
+                    }
+                    Self::Scalar(_) => {}
+                    Self::Record { record, fields } => {
+                        *record = map(*record);
+                        Self::map_fields(fields, map);
+                    }
+                }
+                (map(id), value)
+            })
+            .collect();
     }
 }
 
@@ -949,7 +988,7 @@ pub enum Input {
     Record {
         record: Id,
         #[serde(deserialize_with = "deserialize_record_fields")]
-        fields: BTreeMap<Id, Literal>,
+        fields: BTreeMap<Id, ReturnValue>,
     },
 }
 
@@ -2789,10 +2828,9 @@ impl Node {
         }
         macro_rules! literal_fields {
             ($fields:expr) => {
-                for (field, value) in $fields {
-                    reference!(field);
-                    choice_references!(value, reference);
-                }
+                ReturnValue::field_references($fields, &mut |id, kind| {
+                    visit(id, kind.unwrap_or(ordinary))
+                });
             };
         }
         node_edges!(
@@ -2831,13 +2869,7 @@ impl Node {
         }
         macro_rules! literal_fields {
             ($fields:expr) => {
-                *$fields = std::mem::take($fields)
-                    .into_iter()
-                    .map(|(field, mut value)| {
-                        choice_references!(&mut value, reference);
-                        (map(field), value)
-                    })
-                    .collect();
+                ReturnValue::map_fields($fields, &mut map);
             };
         }
         node_edges!(

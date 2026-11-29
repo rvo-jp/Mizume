@@ -95,15 +95,15 @@ fn rebind_c_result<'a>(
     // A C client observes the scalar return and physical length slots. Rebind
     // the old expectations by slot even if the candidate reassigns field IDs.
     let mut translated = BTreeMap::new();
-    if let Some(&value) = fields.get(&before.returned) {
-        translated.insert(after.returned, value);
+    if let Some(value) = fields.get(&before.returned) {
+        translated.insert(after.returned, value.clone());
     }
     for length in &before.lengths {
-        if let Some(&value) = fields.get(&length.field) {
+        if let Some(value) = fields.get(&length.field) {
             let field = after
                 .length_field(length.parameter)
                 .expect("compatible C declarations have the same counted parameters");
-            translated.insert(field, value);
+            translated.insert(field, value.clone());
         }
     }
     Cow::Owned(ReturnValue::Record {

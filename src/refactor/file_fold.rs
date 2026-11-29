@@ -3,7 +3,7 @@ use crate::{
     check::{
         byte_report::{Readout, Report},
         file_report::REJECTED,
-        input_values_compatible, signature_matches, validate,
+        signature_matches, validate, value_seed_compatible,
     },
     effects::EffectIndex,
     kernel::{Outcome, failure, insert_node},
@@ -32,9 +32,7 @@ enum Initial {
 impl Initial {
     fn matches(&self, graph: &Graph, state: Type, effects: &EffectIndex) -> bool {
         match self {
-            Self::Value(initial) => {
-                initial.ty() == state && input_values_compatible(graph, &[initial.clone().into()])
-            }
+            Self::Value(initial) => initial.ty() == state && value_seed_compatible(graph, initial),
             Self::Function { function } => {
                 signature_matches(graph, *function, state, std::iter::empty())
                     && effects.is_pure(*function)
@@ -44,25 +42,30 @@ impl Initial {
 
     fn expression(self, graph: &mut Graph) -> Outcome<Node> {
         Ok(match self {
-            Self::Value(ReturnValue::Scalar(literal)) => literal.node(),
-            Self::Value(ReturnValue::Record { record, fields }) => {
-                let fields = fields
-                    .into_iter()
-                    .map(|(field, literal)| {
-                        Ok(FieldValue {
-                            field,
-                            value: insert_node(graph, literal.node())?,
-                        })
-                    })
-                    .collect::<Outcome<_>>()?;
-                Node::RecordValue { record, fields }
-            }
+            Self::Value(value) => value_expression(graph, value)?,
             Self::Function { function } => Node::Call {
                 function,
                 args: vec![],
             },
         })
     }
+}
+
+fn value_expression(graph: &mut Graph, value: ReturnValue) -> Outcome<Node> {
+    Ok(match value {
+        ReturnValue::Scalar(literal) => literal.node(),
+        ReturnValue::Record { record, fields } => {
+            let fields = fields
+                .into_iter()
+                .map(|(field, value)| {
+                    let node = value_expression(graph, value)?;
+                    let value = insert_node(graph, node)?;
+                    Ok(FieldValue { field, value })
+                })
+                .collect::<Outcome<_>>()?;
+            Node::RecordValue { record, fields }
+        }
+    })
 }
 
 #[derive(Clone, Copy)]

@@ -231,10 +231,8 @@ impl<'a> Lower<'a> {
         if let Some(&width) = self.record_widths.get(&record) {
             return Ok(width);
         }
-        let fields = self
-            .graph
-            .record_fields(record)
-            .expect("record was validated");
+        let graph = self.graph;
+        let fields = graph.record_fields(record).expect("record was validated");
         let mut offset = 0;
         // The last declared component occupies the least significant bits.
         for &field in fields.iter().rev() {
@@ -245,7 +243,8 @@ impl<'a> Lower<'a> {
                 Type::I32 | Type::Choice(_) => 32,
                 Type::Bool => 1,
                 Type::Size => 64,
-                _ => unreachable!("record fields are validated scalars"),
+                Type::Record(inner) => self.record_width(inner)?,
+                _ => unreachable!("record fields have validated value types"),
             };
             if offset + width > MAX_RECORD_BITS {
                 return Unsupported::at(record, "record_width_limit");
@@ -645,7 +644,13 @@ fn input_term(lower: &Lower<'_>, name: &str, shape: &ValueShape) -> String {
                 .expect("record was validated");
             let terms = order
                 .iter()
-                .map(|field| bit_term(fields[field], field_symbol(name, *field)))
+                .map(|field| {
+                    let shape = &fields[field];
+                    bit_term(
+                        shape.ty(),
+                        input_term(lower, &field_symbol(name, *field), shape),
+                    )
+                })
                 .collect();
             pack(terms)
         }
@@ -667,29 +672,37 @@ fn output_terms(
         .map(|(arg, shape)| input_term(lower, arg, shape))
         .collect();
     let call = invoke(&lower.symbol(function), &inputs);
-    match &signature.returns {
-        ValueShape::Scalar(ty) => {
-            let output = if let Some(field) = field {
-                let layout = lower.packed_fields.get(&field).ok_or(Unsupported {
-                    node: field,
-                    reason: "result_field_unavailable",
-                })?;
-                layout.extract(&call)
-            } else {
-                call
-            };
-            let output_sort = sort(*ty).expect("signature has a supported scalar output");
+    let output = if let Some(field) = field {
+        let layout = lower.packed_fields.get(&field).ok_or(Unsupported {
+            node: field,
+            reason: "result_field_unavailable",
+        })?;
+        layout.extract(&call)
+    } else {
+        call
+    };
+    define_output(query, name, lower, &signature.returns, &output)
+}
+
+fn define_output(
+    query: &mut String,
+    name: &str,
+    lower: &mut Lower<'_>,
+    shape: &ValueShape,
+    output: &str,
+) -> Lowered<()> {
+    let output_sort = lower.type_sort(shape.ty())?;
+    match shape {
+        ValueShape::Scalar(_) => {
             writeln!(query, "(define-fun {name} () {output_sort} {output})").unwrap();
         }
-        ValueShape::Record { id, fields } => {
+        ValueShape::Record { fields, .. } => {
             let raw = format!("{name}_record");
-            let output_sort = lower.type_sort(Type::Record(*id))?;
-            writeln!(query, "(define-fun {raw} () {output_sort} {call})").unwrap();
-            for (&field, &ty) in fields {
-                let field_sort = sort(ty).expect("record fields are scalars");
+            writeln!(query, "(define-fun {raw} () {output_sort} {output})").unwrap();
+            for (&field, shape) in fields {
                 let symbol = field_symbol(name, field);
                 let value = lower.packed_fields[&field].extract(&raw);
-                writeln!(query, "(define-fun {symbol} () {field_sort} {value})").unwrap();
+                define_output(query, &symbol, lower, shape, &value)?;
             }
         }
     }

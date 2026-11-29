@@ -574,11 +574,11 @@ fn compare_returns(expected: &ReturnValue, recorded: &ReturnValue) -> Option<boo
                 record: other,
                 fields: observed,
             },
-        ) if record == other => compare_observations(
-            fields
-                .iter()
-                .map(|(id, value)| observed.get(id).map(|found| found == value)),
-        ),
+        ) if record == other => compare_observations(fields.iter().map(|(id, value)| {
+            observed
+                .get(id)
+                .and_then(|found| compare_returns(value, found))
+        })),
         _ => Some(expected == recorded),
     }
 }
@@ -1149,7 +1149,7 @@ mod tests {
             record: Id(1),
             fields: fields
                 .iter()
-                .map(|&(id, value)| (Id(id), Literal::Integer(value)))
+                .map(|&(id, value)| (Id(id), Literal::Integer(value).into()))
                 .collect(),
         };
         let partial = result(&[(2, 6)]);

@@ -1,4 +1,5 @@
 """Exercise nominal record values through the Kernel and native code generator."""
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +10,155 @@ from benchmarks.support import GraphEdits, call, regression_binary
 
 class RecordTests(unittest.TestCase):
     binary = regression_binary()
+
+    def test_nested_record_examples_relocate_and_observe_only_selected_fields(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            e = GraphEdits()
+            variant = e.node("choice_variant", name="found", code=7)
+            choice = e.node("choice_type", name="Status", variants=[variant])
+            wide = e.node("record_field", name="wide", ty="size")
+            status = e.node("record_field", name="status", ty={"choice": choice})
+            inner = e.node("record_type", name="Inner", fields=[status, wide])
+            left = e.node("record_field", name="left", ty={"record": inner})
+            right = e.node("record_field", name="right", ty={"record": inner})
+            empty = e.node("record_type", name="Empty", fields=[])
+            tag = e.node("record_field", name="tag", ty={"record": empty})
+            outer = e.node("record_type", name="Outer", fields=[tag, right, left])
+            parameter = e.node("parameter", name="input", ty={"record": outer})
+            select = e.node("record_get", value=e.read(parameter), field=right)
+            result = e.node("record_update", record=outer, base=e.read(parameter),
+                            fields=[dict(field=left, value=select)])
+            function = e.node("function", name="replace_left", params=[parameter], returns={"record": outer},
+                              body=e.node("block", statements=[]), result=result)
+            e.node("module", name="values", functions=[function], exports=[function])
+
+            def value(amount):
+                return dict(record=inner, fields={str(wide): {"size": str(amount)},
+                                                  str(status): {"choice": choice, "variant": variant}})
+
+            report = value(2**64 - 1)
+            inputs = [dict(record=outer, fields={str(left): value(5), str(right): report,
+                                                 str(tag): dict(record=empty, fields={})})]
+            expected = dict(record=outer, fields={str(left): report})
+            example = dict(kind="requirement", statement="The selected result keeps its nominal fields",
+                           targets=[function], retained=True, inputs=inputs, expected_result=expected)
+            graph = root / "examples.spg.json"
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            missing = dict(record=inner, fields={str(wide): {"size": 4}})
+            wrong = dict(record=inner, fields={str(wide): False, str(status): report["fields"][str(status)]})
+            for invalid in (missing, wrong):
+                partial = [dict(record=outer, fields=dict(inputs[0]["fields"], **{str(right): invalid}))]
+                issue, result = call(self.binary, graph, "apply", dict(revision=1, verify=True,
+                                     edits=[dict(op="insert", node=dict(example, inputs=partial))]))
+                self.assertTrue(issue["isError"], result)
+                self.assertEqual(result["diagnostics"][0]["code"], "invalid_function_example")
+                self.assertEqual(graph.read_bytes(), before)
+
+            reply, accepted = call(self.binary, graph, "apply", dict(revision=1, verify=True,
+                                   edits=[dict(op="insert", node=example)]))
+            self.assertFalse(reply["isError"], accepted)
+            self.assertEqual(accepted["verified_requirements"], [e.next_id])
+            reply, evidence = call(self.binary, graph, "verify", {})
+            self.assertFalse(reply["isError"], evidence)
+            observation, = evidence["function_checks"]
+            self.assertEqual(observation["actual"], expected)
+
+            # A component's entry must be an executable, separate from the public value API.
+            cli = GraphEdits(revision=2, next_id=e.next_id + 1)
+            entry = cli.function("run", [], cli.integer(0))
+            cli.requests.append(dict(op="set_entry", entry=entry))
+            cli.commit(self.binary, graph)
+            component = root / "values.component.json"
+            source = json.loads(graph.read_bytes())
+            component.write_text(json.dumps(dict(format=1, dependencies=[], nodes=source["nodes"],
+                                                 entry=source["entry"])))
+            assembled = root / "assembled.spg.json"
+            shift = GraphEdits()
+            shift.node("record_type", name="Unrelated", fields=[])
+            shift.commit(self.binary, assembled)
+            reply, accepted = call(self.binary, assembled, "apply", dict(revision=1, verify=True,
+                                  edits=[dict(op="assemble_component", component=component.name)]))
+            self.assertFalse(reply["isError"], accepted)
+            self.assertEqual(len(accepted["verified_requirements"]), 1)
+
+    def test_module_update_protects_nested_public_layouts_and_opaque_values(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original = root / "original.spg.json"
+            e = GraphEdits()
+            number = e.node("record_field", name="number", ty="i32")
+            flag = e.node("record_field", name="flag", ty="bool")
+            inner = e.node("record_type", name="Inner", fields=[number, flag])
+            payload = e.node("record_field", name="payload", ty={"record": inner})
+            outer = e.node("record_type", name="Outer", fields=[payload])
+            inner_value = e.node("record_value", record=inner, fields=[dict(field=number, value=e.integer(9)),
+                                    dict(field=flag, value=e.node("bool", value=True))])
+            result = e.node("record_value", record=outer, fields=[dict(field=payload, value=inner_value)])
+            function = e.node("function", name="report", params=[], returns={"record": outer},
+                              body=e.node("block", statements=[]), result=result)
+            module = e.node("module", name="reports", functions=[function], exports=[function])
+            e.commit(self.binary, original)
+
+            def pin(file):
+                return dict(snapshot=file.name, sha256=sha256(file.read_bytes()).hexdigest())
+
+            relayout = dict(op="replace", id=inner,
+                            node=dict(kind="record_type", name="Inner", fields=[flag, number]))
+            seal = dict(op="replace", id=module, node=dict(kind="module", name="reports", functions=[function],
+                          exports=[function], opaque_records=[inner]))
+            foreign = root / "client.spg.json"
+            reply, result = call(self.binary, foreign, "apply", dict(revision=0, edits=[
+                                 dict(op="import_module", module="reports", **pin(original))]))
+            self.assertFalse(reply["isError"], result)
+            before = foreign.read_bytes()
+            for change in (relayout, seal):
+                candidate = root / "candidate.spg.json"
+                candidate.write_bytes(original.read_bytes())
+                reply, result = call(self.binary, candidate, "apply", dict(revision=1, edits=[change]))
+                self.assertFalse(reply["isError"], result)
+                update = dict(op="update_module", module="reports", **{"from": pin(original), "to": pin(candidate)})
+                reply, result = call(self.binary, foreign, "apply", dict(revision=1, edits=[update]))
+                self.assertTrue(reply["isError"], result)
+                self.assertEqual(result["diagnostics"][0]["code"], "module_api_changed")
+                self.assertEqual(foreign.read_bytes(), before)
+
+            # The last candidate has a public wrapper around an opaque record.
+            expectation = dict(record=outer, fields={str(payload): dict(record=inner, fields={str(number):9})})
+            example = dict(op="insert", node=dict(kind="requirement", statement="Observe private state",
+                           targets=[function], expected_result=expectation, retained=True))
+            before = candidate.read_bytes()
+            reply, result = call(self.binary, candidate, "apply", dict(revision=2, edits=[example]))
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], "invalid_function_example")
+            self.assertEqual(candidate.read_bytes(), before)
+            example["node"].update(statement="Observe the public wrapper", expected_result=dict(record=outer, fields={}))
+            reply, result = call(self.binary, candidate, "apply", dict(revision=2, verify=True, edits=[example]))
+            self.assertFalse(reply["isError"], result)
+            self.assertEqual(len(result["verified_requirements"]), 1)
+
+    def test_record_layout_rejects_value_cycles_and_oversized_expansion(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "layout.spg.json"
+            def reject(edits, code):
+                reply, result = call(self.binary, graph, "apply", dict(revision=0, edits=edits.requests[1:]))
+                self.assertTrue(reply["isError"], result)
+                self.assertEqual(result["diagnostics"][0]["code"], code)
+                self.assertFalse(graph.exists())
+
+            e = GraphEdits()
+            slot = e.node("record_field", name="child", ty={"record": 2})
+            e.node("record_type", name="Cycle", fields=[slot])
+            reject(e, "cyclic_record_type")
+            for width, depth in ((2, 13), (1, 17)):
+                e = GraphEdits()
+                record = e.node("record_type", name="Leaf", fields=[])
+                for level in range(1, depth):
+                    fields = [e.node("record_field", name=f"slot{index}", ty={"record": record})
+                              for index in range(width)]
+                    record = e.node("record_type", name=f"Level{level}", fields=fields)
+                reject(e, "record_layout_limit")
 
     def test_pack_parameters_preserves_left_to_right_argument_evaluation(self):
         with TemporaryDirectory() as tmp:
@@ -341,7 +491,7 @@ class RecordTests(unittest.TestCase):
                 (read_field, {**nodes[str(read_field)],"field":unrelated}, "invalid_record_access"),
                 (build_record, {**nodes[str(build_record)],"fields":[*fields[:2], {"field":complete,"value":fields[2]["value"]}]},
                  "invalid_record_value"),
-                (status, {**nodes[str(status)],"ty":{"record":record}}, "invalid_record_field"),
+                (status, {**nodes[str(status)],"ty":{"record":record}}, "cyclic_record_type"),
                 (explain, {**nodes[str(explain)],"ty":{"record":status}}, "invalid_record_type"),
             ):
                 reply, refused = call(self.binary, graph, "apply", {"revision":2,"edits":[
