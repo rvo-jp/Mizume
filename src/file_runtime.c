@@ -542,6 +542,73 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     }
 }
 
+struct line_scan {
+    void *state;
+    fold_update apply;
+    struct bytes pending;
+    size_t maximum;
+    int status;
+    int32_t stopped;
+};
+
+static int32_t scan_lines(void *context, const unsigned char *data, size_t length) {
+    struct line_scan *scan = context;
+    while (length != 0) {
+        const unsigned char *lf = memchr(data, '\n', length);
+        size_t count = lf == NULL ? length : (size_t)(lf - data);
+        if (count > scan->maximum - scan->pending.len) {
+            scan->status = bad_data;
+            return 1;
+        }
+        if (lf == NULL || scan->pending.len != 0) {
+            scan->status = extend(&scan->pending, data, count);
+            if (scan->status != 0 || lf == NULL) {
+                return scan->status != 0;
+            }
+            scan->stopped = scan->apply(scan->state, scan->pending.data, scan->pending.len);
+            scan->pending.len = 0;
+        } else {
+            scan->stopped = scan->apply(scan->state, data, count);
+        }
+        if (scan->stopped != 0) {
+            return 1;
+        }
+        data += count + 1;
+        length -= count + 1;
+    }
+    return 0;
+}
+
+static int fold_lines(const char *path, struct read_budget *budget, void *state,
+                      fold_update apply, uint32_t capacity, uint32_t maximum) {
+    size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_regular(path, limit, &fd);
+    if (status != 0) {
+        return status;
+    }
+    struct line_scan scan = {state, apply, {0}, maximum, 0, 0};
+    status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
+    if (status == 0) {
+        status = scan.status;
+    }
+    if (status == 0 && scan.stopped == 0 && scan.pending.len != 0) {
+        apply(state, scan.pending.data, scan.pending.len);
+    }
+    free(scan.pending.data);
+    return status;
+}
+
+int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *state,
+                          fold_update apply, uint32_t capacity, uint32_t maximum,
+                          int32_t exit_on_failure) {
+    int status = fold_lines(path, budget, state, apply, capacity, maximum);
+    if (status != 0 && exit_on_failure != 0) {
+        _Exit(status);
+    }
+    return status;
+}
+
 typedef int32_t (*transform_chunk)(void *, const unsigned char *, size_t, unsigned char *, size_t *);
 typedef int32_t (*transform_end)(void *, unsigned char *, size_t *);
 

@@ -125,6 +125,36 @@ class FileFoldTests(unittest.TestCase):
         self.refuse("binding_out_of_scope", revision=1, edits=[
             dict(op="replace", id=final_result, node=dict(kind="read", binding=index))])
 
+    def test_fold_borrows_bounded_lines_across_read_windows(self):
+        e = GraphEdits()
+        path = e.node("parameter", name="source", ty="path")
+        state, = e.parameters(["state"])
+        line = e.node("parameter", name="text", ty="byte_view")
+        size = e.node("view_len", view=e.read(line))
+        count = e.binary("add", e.read(state), e.integer(1))
+        update = e.binary("add", count, e.node("size_low_i32", value=size))
+        path_value = e.read(path)
+        seed = e.integer(0)
+        fold = dict(kind="fold_file", path=path_value, initial=seed, state=state,
+                    line=dict(binding=line, max_bytes=10), update=update, max_buffer_bytes=3)
+        scan = e.node(**fold)
+        entry = e.function("line_size", [path], scan)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        for content, expected in ((b"", 0), (b"\n", 1), (b"\n\n", 2),
+                                  (b"x\nYZ\r\np", 8), (b"0123456789\n", 11),
+                                  (b"x" * 11 + b"\n", 65), (b"x" * 11, 65)):
+            e.node("requirement", targets=[entry], retained=True,
+                   statement="Process LF-separated line bytes with a size bound",
+                   inputs=["input"], exit_code=expected, files=dict(setup=dict(input=list(content))))
+        e.commit(self.binary, self.project)
+        result = self.success("verify", strict=True)
+        self.assertEqual(len(result["checks"]), 7, result)
+        self.refuse("invalid_line_fold", revision=1, edits=[
+            dict(op="replace", id=scan, node=dict(fold, line=dict(binding=line, max_bytes=8388609)))])
+        self.refuse("invalid_fold_input", revision=1, edits=[
+            dict(op="insert", node=dict(kind="parameter", name="byte", ty="i32")),
+            dict(op="replace", id=scan, node=dict(fold, byte=e.next_id))])
+
     def test_two_buffer_bounds_produce_the_same_order_sensitive_result(self):
         self.seed()
         baseline = self.snapshot()

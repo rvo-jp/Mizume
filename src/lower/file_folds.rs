@@ -21,6 +21,7 @@ pub(super) fn emit_file_fold(
     let Node::FoldFile {
         state,
         byte,
+        ref line,
         update,
         until,
         ref output,
@@ -29,6 +30,39 @@ pub(super) fn emit_file_fold(
     else {
         unreachable!("only file fold callbacks are emitted here");
     };
+    if let Some(line) = line {
+        let mut code = Function::new(graph, fields, None, FileFoldCode::default());
+        let ty = llvm_type(fold_state_type(graph, state));
+        let view = llvm_type(Type::ByteView);
+        let binding = line.binding;
+        let value = code.expression(update);
+        module.push_str(&code.constants);
+        let result = if let Some(until) = until {
+            emit_until(graph, fields, id, state, until, &ty, module);
+            format!(
+                "  %stop = call i1 @mizume.fold.until.{id}({ty} {value})\n  %status = zext i1 %stop to i32\n  ret i32 %status"
+            )
+        } else {
+            "  ret i32 0".to_owned()
+        };
+        writeln!(
+            module,
+            r#"
+define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
+entry:
+  %param_{state} = load {ty}, ptr %state_address
+  %line = insertvalue {view} poison, ptr %data, 0
+  %param_{binding} = insertvalue {view} %line, i64 %length, 1
+{body}  store {ty} {value}, ptr %state_address
+{result}
+}}
+"#,
+            body = code.body
+        )
+        .unwrap();
+        return;
+    }
+    let byte = byte.expect("checked byte input");
     let ty = llvm_type(fold_state_type(graph, state));
     let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());
     update_code.fold_lookup_calls = lookups.map(|plan| &plan.calls);
@@ -93,15 +127,7 @@ pub(super) fn emit_file_fold(
     let mut after_update = String::new();
     let mut stopped = String::new();
     if let Some(until) = until {
-        let mut stop_code = Function::new(graph, fields, None, FileFoldCode::default());
-        let stop = stop_code.expression(until);
-        module.push_str(&stop_code.constants);
-        writeln!(
-            module,
-            "define internal i1 @mizume.fold.until.{id}({ty} %param_{state}) {{\nentry:\n{}  ret i1 {stop}\n}}",
-            stop_code.body
-        )
-        .unwrap();
+        emit_until(graph, fields, id, state, until, &ty, module);
         write!(
             after_update,
             "  %stop = call i1 @mizume.fold.until.{id}({ty} {next_state})\n  br i1 %stop, label %stopped, label %advance"
@@ -172,6 +198,25 @@ done:
         )
         .unwrap();
     }
+}
+
+fn emit_until(
+    graph: &Graph,
+    fields: &BTreeMap<Id, FieldLayout>,
+    id: Id,
+    state: Id,
+    until: Id,
+    ty: &str,
+    module: &mut String,
+) {
+    let mut code = Function::new(graph, fields, None, FileFoldCode::default());
+    let stop = code.expression(until);
+    module.push_str(&code.constants);
+    writeln!(
+        module,
+        "define internal i1 @mizume.fold.until.{id}({ty} %param_{state}) {{\nentry:\n{}  ret i1 {stop}\n}}",
+        code.body
+    ).unwrap();
 }
 
 pub(super) fn validation_layout(graph: &Graph, state: Id, validation: Id) -> String {

@@ -151,7 +151,8 @@ impl Bindings {
         Node::FoldFile {
             path: self.path,
             state: self.state,
-            byte: self.byte,
+            byte: Some(self.byte),
+            line: None,
             initial,
             update,
             max_buffer_bytes,

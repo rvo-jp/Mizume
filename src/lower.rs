@@ -153,6 +153,7 @@ pub(crate) fn functions<'a>(
     let mut compares_views = false;
     let mut uses_folds = false;
     let mut uses_transform = false;
+    let mut uses_lines = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
         if let Node::AppendText { text, .. } = node {
@@ -173,11 +174,13 @@ pub(crate) fn functions<'a>(
             }
             _ => {}
         }
-        if let Node::FoldFile { output, .. } = node {
+        if let Node::FoldFile { output, line, .. } = node {
             emit_file_fold(graph, &fields, *id, node, lookups, module);
-            uses_folds = true;
+            uses_folds |= line.is_none();
             uses_transform |= output.is_some();
+            uses_lines |= line.is_some();
         }
+        compares_views |= matches!(node, Node::ViewEqual { .. });
         if !matches!(node, Node::Function { .. }) {
             continue;
         }
@@ -202,6 +205,9 @@ pub(crate) fn functions<'a>(
     }
     if uses_transform {
         module.push_str("declare i32 @mizume_file_transform(ptr, ptr, ptr, i32, ptr, ptr, i32)\n");
+    }
+    if uses_lines {
+        module.push_str("declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, i32)\n");
     }
     if let Some(plan) = fold_code.parallel {
         emit_fold_schedules(&fields, lookups, plan, module);
@@ -1522,6 +1528,7 @@ c_done_{id}:
                 max_buffer_bytes,
                 status,
                 output,
+                line,
                 ..
             } => {
                 let path = self.expression(*path);
@@ -1571,13 +1578,22 @@ c_done_{id}:
                         u8::from(status.is_none()),
                     );
                     ("mizume_file_transform", arguments)
+                } else if let Some(line) = line {
+                    (
+                        "mizume_file_lines",
+                        format!(
+                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, i32 {}",
+                            line.max_bytes,
+                            u8::from(status.is_none()),
+                        ),
+                    )
                 } else {
                     ("mizume_file_fold_status", args)
                 };
                 if let Some(binding) = status {
                     writeln!(self.body, "  %file_status_{id} = call i32 @{operation}({operands})\n  store i32 %file_status_{id}, ptr %slot_{binding}\n  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {state_ty}, ptr %fold_state_{id}\n  %v_{id} = select i1 %file_ok_{id}, {state_ty} %fold_result_{id}, {state_ty} {initial}").unwrap();
                 } else {
-                    if output.is_some() {
+                    if output.is_some() || line.is_some() {
                         writeln!(self.body, "  call i32 @{operation}({operands})").unwrap();
                     } else {
                         writeln!(self.body, "  call void @mizume_file_fold({operands})").unwrap();

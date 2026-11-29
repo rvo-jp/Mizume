@@ -122,6 +122,14 @@ impl Plan {
             else {
                 continue;
             };
+            let Some(byte) = byte else {
+                *plan
+                    .receipt
+                    .skipped
+                    .entry("line_requires_order")
+                    .or_insert(0) += 1;
+                continue;
+            };
             let cap = program
                 .fold_buffer_cap()
                 .map_or(max_buffer_bytes, |host| host.min(max_buffer_bytes));

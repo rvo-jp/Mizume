@@ -222,7 +222,8 @@ impl Report {
         let Some(Node::FoldFile {
             path,
             state,
-            byte,
+            byte: Some(byte),
+            line: None,
             initial,
             update,
             max_buffer_bytes,

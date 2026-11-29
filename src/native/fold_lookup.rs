@@ -65,7 +65,12 @@ impl Plan {
         }
         let mut examined = BTreeMap::new();
         for (_, node) in program.nodes() {
-            let Node::FoldFile { byte, update, .. } = *node else {
+            let Node::FoldFile {
+                byte: Some(byte),
+                update,
+                ..
+            } = *node
+            else {
                 continue;
             };
             let mut pending = vec![update];

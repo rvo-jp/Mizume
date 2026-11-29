@@ -2731,6 +2731,7 @@ impl Checker<'_> {
                 initial,
                 state,
                 byte,
+                line,
                 update,
                 max_buffer_bytes,
                 status,
@@ -2738,6 +2739,27 @@ impl Checker<'_> {
                 output,
             } => {
                 self.expect(*path, Type::Path, scope);
+                let (input, input_ty) = match (byte, line) {
+                    (Some(byte), None) => (*byte, Type::I32),
+                    (None, Some(line)) => {
+                        if line.max_bytes as usize > BYTE_LIMIT || output.is_some() {
+                            self.analysis.error(
+                                "invalid_line_fold",
+                                id,
+                                "use a bounded line view in a read-only fold",
+                            );
+                        }
+                        (line.binding, Type::ByteView)
+                    }
+                    _ => {
+                        self.analysis.error(
+                            "invalid_fold_input",
+                            id,
+                            "select a byte or a bounded line as the fold input",
+                        );
+                        return None;
+                    }
+                };
                 if let Some(binding) = status
                     && !matches!(
                         scope.bindings.get(binding),
@@ -2772,12 +2794,12 @@ impl Checker<'_> {
                         "the state of a file fold is a scalar or a record of scalars",
                     ),
                     (
-                        byte,
+                        &input,
                         matches!(
-                            self.graph.nodes[byte],
-                            Node::Parameter { ty: Type::I32, .. }
+                            self.graph.nodes[&input],
+                            Node::Parameter { ty, .. } if ty == input_ty
                         ),
-                        "the byte of a file fold is i32",
+                        "a file fold binds a byte as i32 or a line as a read-only byte view",
                     ),
                 ] {
                     let Node::Parameter { name, ty } = &self.graph.nodes[binding] else {
@@ -2816,10 +2838,10 @@ impl Checker<'_> {
                         );
                     }
                     if let Some(validation) = &output.validation {
-                        self.file_validation(*byte, validation, scope);
+                        self.file_validation(input, validation, scope);
                     }
                     self.check_emissions(id, &output.on_byte, &update_scope);
-                    update_scope.bindings.remove(byte);
+                    update_scope.bindings.remove(&input);
                     self.check_emissions(id, &output.on_end, &update_scope);
                     for predicate in [output.reject_when, output.accept].into_iter().flatten() {
                         self.expect(predicate, Type::Bool, &update_scope);
@@ -2833,7 +2855,7 @@ impl Checker<'_> {
                     }
                 }
                 if let Some(until) = until {
-                    update_scope.bindings.remove(byte);
+                    update_scope.bindings.remove(&input);
                     self.expect(*until, Type::Bool, &update_scope);
                     if let Some(witness) = fold::unsupported(self.graph, *until) {
                         self.analysis.error(
