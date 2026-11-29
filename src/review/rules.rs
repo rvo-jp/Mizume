@@ -1,4 +1,5 @@
 //! Check superseded structural contracts and effective runtime read budgets.
+use super::output_commit;
 use crate::{
     call_policy::ScopeIndex,
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
@@ -155,6 +156,7 @@ fn check_limits(
 }
 
 pub(super) fn run(
+    baseline: &Graph,
     candidate: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     requirements: Vec<(Id, &Node)>,
@@ -198,7 +200,20 @@ pub(super) fn run(
             )
         })
         .then(|| CallIndex::new(candidate));
+    let runtime_output = requirements
+        .iter()
+        .find_map(|(_, node)| output_commit(Some(node)))
+        .map(|parameter| {
+            let before = output_slot(baseline, parameter);
+            let after = candidate
+                .nodes
+                .values()
+                .find_map(|node| output_commit(Some(node)))
+                .and_then(|parameter| output_slot(candidate, parameter));
+            (before, after)
+        });
     let indexes = RuleIndexes {
+        runtime_output,
         effects,
         calls: calls.as_ref(),
         entry: entry.as_ref(),
@@ -214,6 +229,7 @@ struct RuleIndexes<'a> {
     effects: Option<&'a EffectIndex>,
     calls: Option<&'a ScopeIndex>,
     entry: Option<&'a EntryPolicy>,
+    runtime_output: Option<(Option<usize>, Option<usize>)>,
     flows: Option<&'a CallIndex>,
 }
 
@@ -228,6 +244,7 @@ fn check_one(
         delegation,
         allowed_file_effects,
         file_read_limits,
+        publish_output_on_success,
         forbid_calls,
         parameter_flow,
         targets,
@@ -288,7 +305,39 @@ fn check_one(
         }
         row.read_limits = Some(observed);
     }
+    if publish_output_on_success.is_some() {
+        let (before, after) = indexes
+            .runtime_output
+            .expect("found a retained output condition");
+        let same_entry = candidate
+            .entry
+            .is_some_and(|entry| targets.as_slice() == [entry]);
+        let violation = if !same_entry || after.is_none() {
+            Some((
+                "output_commit_removed",
+                "retain successful publication for this output parameter",
+            ))
+        } else if before != after {
+            Some((
+                "output_commit_moved",
+                "keep the protected output at the same executable argument position",
+            ))
+        } else {
+            None
+        };
+        if let Some((code, message)) = violation {
+            row.status = Status::Failed;
+            row.diagnostics.push(Diagnostic::new(code, id, message));
+        }
+    }
     row
+}
+
+fn output_slot(graph: &Graph, parameter: Id) -> Option<usize> {
+    let Node::Function { params, .. } = graph.nodes.get(&graph.entry?)? else {
+        return None;
+    };
+    params.iter().position(|&id| id == parameter)
 }
 
 fn record_structural(mut analysis: Analysis, row: &mut Row) {

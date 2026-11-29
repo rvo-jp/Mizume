@@ -304,6 +304,7 @@ pub(super) fn retain(
             delegation: Some(spec),
             allowed_file_effects: None,
             file_read_limits: None,
+            publish_output_on_success: None,
             forbid_calls: None,
             parameter_flow: None,
             expected_result: None,

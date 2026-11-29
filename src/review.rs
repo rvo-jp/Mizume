@@ -105,6 +105,8 @@ struct Requirement {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     runtime_read_limit: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    runtime_output_commit: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     preserve_reference: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     result_equivalence: bool,
@@ -134,6 +136,7 @@ impl Requirement {
                 StaticCondition::Checked
             }),
             runtime_read_limit: checks.read_limit,
+            runtime_output_commit: checks.publish_output,
             preserve_reference: checks.reference_policy,
             result_equivalence: checks.result_equivalence,
             postcondition: checks.postcondition,
@@ -261,12 +264,15 @@ impl Comparison {
         let shared_examples = c_abi::shared_library_examples(base, &candidate, &affected_ids);
         let shared_library_examples = shared_examples.len();
         ids.extend(shared_examples);
-        let changed_read_limits = seeds
-            .iter()
-            .any(|id| read_limits(base.nodes.get(id)) != read_limits(candidate.nodes.get(id)));
+        let changed_runtime_policy = seeds.iter().any(|id| {
+            let before = base.nodes.get(id);
+            let after = candidate.nodes.get(id);
+            read_limits(before) != read_limits(after)
+                || output_commit(before) != output_commit(after)
+        });
         // Native exit-code examples run the selected executable even if their
         // declaration links to a different program node.
-        if changed_read_limits
+        if changed_runtime_policy
             || base.entry != candidate.entry
             || base.entry.is_some_and(|id| before_affected.contains(&id))
             || candidate
@@ -724,10 +730,10 @@ impl Comparison {
                 (rows.iter().map(|row| row.report(candidate)).collect(), next)
             }
             Section::PriorRules => {
-                let (requirements, next) = page(requirements, after, superseded_rule, |id, _| {
+                let (requirements, next) = page(requirements, after, prior_rule, |id, _| {
                     (id, &base.nodes[&id])
                 });
-                let rows = rules::run(candidate, &self.current_members, requirements);
+                let rows = rules::run(base, candidate, &self.current_members, requirements);
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
             Section::PriorCAbi => {
@@ -862,11 +868,13 @@ fn retained_example(row: &Item<Requirement>, scope: ExampleScope) -> bool {
             .is_some_and(|before| before.retained && before.native_example)
 }
 
-fn superseded_rule(row: &Item<Requirement>) -> bool {
-    row.change != Change::Affected
-        && row.before.is_some_and(|before| {
-            before.retained && (before.static_condition.is_some() || before.runtime_read_limit)
-        })
+fn prior_rule(row: &Item<Requirement>) -> bool {
+    row.before.is_some_and(|before| {
+        before.retained
+            && (before.runtime_output_commit
+                || row.change != Change::Affected
+                    && (before.static_condition.is_some() || before.runtime_read_limit))
+    })
 }
 
 fn declaration_row(
@@ -946,6 +954,16 @@ fn read_limits(node: Option<&Node>) -> Option<&[crate::model::FileReadLimit]> {
         Some(Node::Requirement {
             file_read_limits, ..
         }) => file_read_limits.as_deref(),
+        _ => None,
+    }
+}
+
+fn output_commit(node: Option<&Node>) -> Option<Id> {
+    match node {
+        Some(Node::Requirement {
+            publish_output_on_success,
+            ..
+        }) => *publish_output_on_success,
         _ => None,
     }
 }

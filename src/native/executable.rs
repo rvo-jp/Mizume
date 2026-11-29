@@ -39,9 +39,10 @@ impl Code {
             .collect();
         let file_runtime = if folds.is_some_and(FoldPlan::uses_parallel) {
             FileRuntime::Parallel
-        } else if program
-            .nodes()
-            .any(|(_, node)| matches!(node, Node::ByteBuffer { .. } | Node::FoldFile { .. }))
+        } else if program.transactional_output().is_some()
+            || program
+                .nodes()
+                .any(|(_, node)| matches!(node, Node::ByteBuffer { .. } | Node::FoldFile { .. }))
         {
             FileRuntime::Serial
         } else {

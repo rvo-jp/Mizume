@@ -1,7 +1,7 @@
 //! A bounded review summary of the contracts inherited from the baseline.
 use super::{
-    Change, Comparison, ExampleScope, c_abi, declaration_row, prior, replay_cache::ReusedExamples,
-    retained_example, rules, superseded_rule,
+    Change, Comparison, ExampleScope, c_abi, declaration_row, prior, prior_rule,
+    replay_cache::ReusedExamples, retained_example, rules,
 };
 use crate::{model::Id, native::VerifiedArtifact};
 use serde::Serialize;
@@ -66,10 +66,11 @@ pub(super) fn summarize(
     let paired = paired.expect("preservation compares both native observations");
     let superseded = requirements
         .values()
-        .filter(|row| !revisions.contains(&row.id) && superseded_rule(row))
+        .filter(|row| !revisions.contains(&row.id) && prior_rule(row))
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
     let (structural, rules) = rules::summarize(rules::run(
+        base,
         candidate,
         &comparison.current_members,
         superseded,

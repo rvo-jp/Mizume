@@ -10,12 +10,14 @@ use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::digest::is_sha256;
 use crate::effects::{
-    self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
+    self, EffectIndex, FilePolicyResult, PendingFileEffects,
+    check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
-    CSignature, CSignatureRef, Delegation, FORMAT, FileEffectPolicy, FileReadLimit, Graph, Id,
-    Input, Literal, Membership, Node, ReturnValue, Role, Type, USAGE_EXIT,
+    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
+    FileReadLimit, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Role, Type,
+    USAGE_EXIT,
 };
 use serde::Serialize;
 use std::{
@@ -556,6 +558,8 @@ pub struct Analysis {
     pub(crate) pending_file_effects: Vec<PendingFileEffects>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_delegations: Vec<PendingDelegation>,
+    #[serde(skip)]
+    output_commit: Option<(Id, Id)>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -708,9 +712,73 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
+            if let Some((requirement, parameter)) = analysis.output_commit {
+                check_output_commit(graph, requirement, parameter, &mut analysis);
+            }
         }
     }
     analysis
+}
+
+fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: &mut Analysis) {
+    let target = graph
+        .entry
+        .expect("a validated output condition has an entry");
+    let allowed = BTreeSet::from([
+        FilePermission::Any(FileEffect::Read),
+        FilePermission::Parameter {
+            effect: FileEffect::Write,
+            parameter,
+        },
+    ]);
+    let index = EffectIndex::of(graph, true);
+    match effects::assess_file_policy(index, target, &allowed) {
+        FilePolicyResult::Satisfied => {}
+        FilePolicyResult::Violated(evidence) => {
+            let mut diagnostic = Diagnostic::new(
+                "output_commit_invalid_path",
+                requirement,
+                "each write must use the output passed by the selected entry parameter",
+            );
+            diagnostic.file_effect = Some(evidence);
+            analysis.diagnostics.push(diagnostic);
+        }
+        FilePolicyResult::Unknown {
+            witness,
+            effect,
+            reason: "hole",
+        } => {
+            if let Err(index) = analysis
+                .pending_file_effects
+                .binary_search_by_key(&requirement, |row| row.requirement)
+            {
+                analysis.pending_file_effects.insert(
+                    index,
+                    PendingFileEffects {
+                        requirement,
+                        target,
+                        witness,
+                        effect,
+                    },
+                );
+            }
+        }
+        FilePolicyResult::Unknown {
+            witness, effect, ..
+        } => {
+            let mut diagnostic = Diagnostic::new(
+                "output_commit_unknown_effect",
+                requirement,
+                "a deferred output requires known local file effects",
+            );
+            diagnostic.pending_condition = Some(crate::diagnostic::PendingCondition::FileEffect {
+                target,
+                witness,
+                effect,
+            });
+            analysis.diagnostics.push(diagnostic);
+        }
+    }
 }
 
 pub(crate) fn analyze_retired_rule(
@@ -810,24 +878,32 @@ pub struct Buildable<'a> {
     reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
     max_fold_buffer_bytes: Option<u32>,
+    transactional_output: Option<Id>,
 }
 
 impl<'a> Buildable<'a> {
     pub fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
         match validate_structure(graph) {
-            Ok(analysis) => Self::build(graph, &analysis.holes, Vec::new()),
-            Err(analysis) => Self::build(graph, &analysis.holes, analysis.diagnostics),
+            Ok(analysis) => Self::build(graph, &analysis.holes, Vec::new(), analysis.output_commit),
+            Err(analysis) => Self::build(graph, &analysis.holes, analysis.diagnostics, None),
         }
     }
 
     pub(crate) fn from_checked(checked: &CheckedGraph<'a>) -> Result<Self, Vec<Diagnostic>> {
-        Self::build(checked.graph(), &checked.analysis().holes, Vec::new())
+        let analysis = checked.analysis();
+        Self::build(
+            checked.graph(),
+            &analysis.holes,
+            Vec::new(),
+            analysis.output_commit,
+        )
     }
 
     fn build(
         graph: &'a Graph,
         holes: &[Hole],
         mut diagnostics: Vec<Diagnostic>,
+        output_commit: Option<(Id, Id)>,
     ) -> Result<Self, Vec<Diagnostic>> {
         let reachable = graph
             .entry
@@ -881,6 +957,7 @@ impl<'a> Buildable<'a> {
             reachable,
             imports,
             max_fold_buffer_bytes: None,
+            transactional_output: output_commit.map(|(_, parameter)| parameter),
         })
     }
 
@@ -890,6 +967,10 @@ impl<'a> Buildable<'a> {
 
     pub fn entry(&self) -> Id {
         self.entry
+    }
+
+    pub(crate) fn transactional_output(&self) -> Option<Id> {
+        self.transactional_output
     }
 
     pub fn entry_types(&self) -> &[Type] {
@@ -1289,6 +1370,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 delegation,
                 allowed_file_effects,
                 file_read_limits,
+                publish_output_on_success,
                 substitute,
                 expected_result,
                 exit_code,
@@ -1386,6 +1468,26 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         id,
                         "give one valid size per scope for the executable entry or one of its path parameters",
                     );
+                }
+                if let Some(parameter) = publish_output_on_success {
+                    let valid = graph.entry.is_some_and(|entry| {
+                        targets.as_slice() == [entry]
+                            && matches!(graph.nodes.get(&entry), Some(Node::Function { params, .. }) if params.contains(parameter))
+                            && matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
+                    });
+                    if !valid {
+                        analysis.error(
+                            "invalid_output_commit",
+                            id,
+                            "select a path parameter of the executable entry",
+                        );
+                    } else if analysis.output_commit.replace((id, *parameter)).is_some() {
+                        analysis.error(
+                            "duplicate_output_commit",
+                            id,
+                            "only one output may be published on success",
+                        );
+                    }
                 }
                 if let Some(spec) = delegation {
                     check_delegation_requirement(

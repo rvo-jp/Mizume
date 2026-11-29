@@ -489,7 +489,7 @@ void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
     }
 }
 
-void mizume_bytes_save(const struct bytes *buffer, const char *path) {
+static void replace_file(const struct bytes *buffer, const char *path) {
     static const char suffix[] = ".mizume-output.XXXXXX";
     const char *separator = strrchr(path, '/');
     size_t parent = separator == NULL ? 0 : (size_t)(separator - path) + 1;
@@ -523,4 +523,39 @@ void mizume_bytes_save(const struct bytes *buffer, const char *path) {
         _Exit(io_error);
     }
     free(temporary);
+}
+
+
+/* One executable invocation can defer writes to a single known output path. */
+static struct {
+    const char *path;
+    struct bytes buffer;
+    int has_output;
+} deferred_output;
+
+void mizume_output_begin(const char *path) {
+    deferred_output.path = path;
+}
+
+void mizume_output_finish(int32_t status) {
+    if ((uint8_t)status == 0 && deferred_output.has_output) {
+        replace_file(&deferred_output.buffer, deferred_output.path);
+    }
+    free(deferred_output.buffer.data);
+}
+
+void mizume_bytes_save(const struct bytes *buffer, const char *path) {
+    if (deferred_output.path == NULL) {
+        replace_file(buffer, path);
+        return;
+    }
+    if (deferred_output.path != path) {
+        _Exit(bad_data);
+    }
+    deferred_output.buffer.len = 0;
+    const int status = extend(&deferred_output.buffer, buffer->data, buffer->len);
+    if (status != 0) {
+        _Exit(status);
+    }
+    deferred_output.has_output = 1;
 }

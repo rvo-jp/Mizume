@@ -1,5 +1,5 @@
 //! Short dependency paths to change sites in one snapshot at a time.
-use super::{alignment::AlignedBase, read_limits};
+use super::{alignment::AlignedBase, output_commit, read_limits};
 use crate::model::{Graph, Id, Node};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
@@ -21,6 +21,7 @@ enum Relation {
     RequirementLink,
     ExecutableEntry,
     ExecutableReadPolicy,
+    ExecutableOutputPolicy,
 }
 
 #[derive(Serialize)]
@@ -65,17 +66,21 @@ pub(super) fn route<'a>(
     {
         path.insert(0, target);
         (Relation::ExecutableEntry, path)
-    } else if let Some(source) = seeds.iter().find(|id| {
-        matches!(
-            graph.nodes.get(id),
-            Some(Node::Requirement {
-                file_read_limits: Some(_),
-                ..
-            })
-        ) && read_limits(baseline.graph.nodes.get(id)) != read_limits(candidate.nodes.get(id))
-            && (graph.entry == Some(target) || executable_example)
-    }) {
-        (Relation::ExecutableReadPolicy, vec![target, *source])
+    } else if (graph.entry == Some(target) || executable_example)
+        && let Some((source, relation)) = seeds.iter().find_map(|id| {
+            let here = graph.nodes.get(id);
+            let old = baseline.graph.nodes.get(id);
+            let new = candidate.nodes.get(id);
+            if read_limits(here).is_some() && read_limits(old) != read_limits(new) {
+                Some((*id, Relation::ExecutableReadPolicy))
+            } else if output_commit(here).is_some() && output_commit(old) != output_commit(new) {
+                Some((*id, Relation::ExecutableOutputPolicy))
+            } else {
+                None
+            }
+        })
+    {
+        (relation, vec![target, source])
     } else {
         let function = match *node {
             Node::Function { .. } => target,

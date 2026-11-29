@@ -1316,6 +1316,8 @@ pub(crate) enum Node {
         allowed_file_effects: Option<FileEffectPolicy>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_read_limits: Option<Vec<FileReadLimit>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        publish_output_on_success: Option<Id>,
         // Sparse requirements keep their larger fields out of line. The
         // largest inline variant determines the allocation size of every Node.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1676,6 +1678,7 @@ macro_rules! node_edges {
                 delegation,
                 allowed_file_effects,
                 file_read_limits,
+                publish_output_on_success,
                 forbid_calls,
                 parameter_flow,
                 substitute,
@@ -1778,6 +1781,9 @@ macro_rules! node_edges {
                         $literal_fields!(fields);
                     }
                 }
+                if let Some(parameter) = publish_output_on_success {
+                    $reference!(parameter);
+                }
                 if let Some(limits) = file_read_limits {
                     for limit in limits {
                         if let FileReadLimit {
@@ -1862,6 +1868,7 @@ pub(crate) struct RequirementChecks {
     delegation: bool,
     file_effects: bool,
     pub(crate) read_limit: bool,
+    pub(crate) publish_output: bool,
     call_scope: bool,
     parameter_flow: bool,
     pub(crate) reference_policy: bool,
@@ -1875,7 +1882,11 @@ impl RequirementChecks {
     }
 
     pub(crate) fn static_rules(self) -> bool {
-        self.delegation || self.file_effects || self.call_scope || self.parameter_flow
+        self.delegation
+            || self.file_effects
+            || self.call_scope
+            || self.parameter_flow
+            || self.publish_output
     }
 
     pub(crate) fn structural(self) -> bool {
@@ -1895,6 +1906,7 @@ impl Node {
             delegation,
             allowed_file_effects,
             file_read_limits,
+            publish_output_on_success,
             forbid_calls,
             parameter_flow,
             preserve_reference,
@@ -1916,6 +1928,7 @@ impl Node {
             delegation: delegation.is_some(),
             file_effects: allowed_file_effects.is_some(),
             read_limit: file_read_limits.is_some(),
+            publish_output: publish_output_on_success.is_some(),
             call_scope: forbid_calls.is_some(),
             parameter_flow: parameter_flow.is_some(),
             reference_policy: *preserve_reference,
@@ -1940,6 +1953,7 @@ impl Node {
             delegation: None,
             allowed_file_effects: None,
             file_read_limits: None,
+            publish_output_on_success: None,
             forbid_calls: None,
             parameter_flow: None,
             statement,

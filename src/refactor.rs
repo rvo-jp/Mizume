@@ -527,6 +527,7 @@ fn retain_result_contract(
             delegation: None,
             allowed_file_effects: None,
             file_read_limits: None,
+            publish_output_on_success: None,
             forbid_calls: None,
             parameter_flow: None,
             statement: if predicate.is_some() {

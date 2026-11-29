@@ -80,12 +80,28 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         .unwrap();
         operands.push(format!("{llvm_ty} %argument_{index}"));
     }
+    let deferred = program
+        .transactional_output()
+        .and_then(|id| params.iter().position(|param| *param == id));
+    ir.push_str("invoke:\n");
+    if let Some(index) = deferred {
+        writeln!(ir, "  call void @mizume_output_begin(ptr %text_{index})").unwrap();
+    }
     writeln!(
         ir,
-        "invoke:\n  %exit = call i32 @mizume.fn.{entry}({})\n  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}\n",
+        "  %exit = call i32 @mizume.fn.{entry}({})",
         operands.join(", ")
     )
     .unwrap();
+    if deferred.is_some() {
+        ir.push_str("  call void @mizume_output_finish(i32 %exit)\n");
+    }
+    writeln!(ir, "  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}").unwrap();
+    if deferred.is_some() {
+        ir.push_str(
+            "declare void @mizume_output_begin(ptr)\ndeclare void @mizume_output_finish(i32)\n",
+        );
+    }
 }
 
 #[derive(Clone, Copy, Default)]

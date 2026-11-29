@@ -21,6 +21,7 @@ pub(super) fn changed(before: &Node, after: &Node) -> Vec<&'static str> {
         delegation => new_delegation,
         allowed_file_effects => new_effects,
         file_read_limits => new_limits,
+        publish_output_on_success => new_output_commit,
         forbid_calls => new_call_scope,
         parameter_flow => new_parameter_flow,
         statement => new_statement,

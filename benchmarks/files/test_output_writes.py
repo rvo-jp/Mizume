@@ -9,7 +9,7 @@ import unittest
 from benchmarks.files import file_cli
 from benchmarks.files import file_report
 from benchmarks.files import rle_decode
-from benchmarks.support import ROOT, regression_binary, submit
+from benchmarks.support import ROOT, GraphEdits, call, commit, git, regression_binary, submit
 
 
 class OutputWriteTests(unittest.TestCase):
@@ -34,6 +34,107 @@ class OutputWriteTests(unittest.TestCase):
             probe["cases"][3]["observed_output_bytes"] = 4
             with self.assertRaises(ValueError):
                 file_report.checked_output_write_probe(probe, workload)
+
+    def test_compiler_publishes_the_single_output_only_on_success(self):
+        binary = regression_binary()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / "solution.spg.json"
+            e = GraphEdits()
+            source, output = [e.node("parameter", name=name, ty="path") for name in ("source", "output")]
+            status, = e.parameters(("status",))
+            buffer = e.node("byte_buffer", name="content")
+            def append(value):
+                return e.node("append_byte", buffer=buffer, value=value)
+            def save():
+                return e.node("save_bytes", buffer=buffer, path=e.read(output))
+            def when(code, statements):
+                return e.node("if", condition=e.binary("equal", e.read(status), e.integer(code)),
+                    then_block=e.node("block", statements=statements),
+                    else_block=e.node("block", statements=[]))
+            body = e.node("block", statements=[
+                buffer, append(e.integer(65)), save(),
+                when(2, [append(e.binary("add", e.read(status), e.integer(254)))]),
+                when(3, [e.node("byte_buffer", name="later_read", source=e.read(source))]),
+                when(0, [append(e.integer(66)), save()]),
+            ])
+            entry = e.node("function", name="attempt", params=[source, output, status],
+                           body=body, result=e.read(status), returns="i32")
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("requirement", statement="The final output on success is AB", retained=True,
+                targets=[entry], inputs=["destination", "destination", 0], exit_code=0,
+                files=dict(setup={"destination": "initial"}, expect={"destination": "AB"}))
+            e.commit(binary, graph)
+            condition = e.next_id
+            policy = dict(kind="requirement", statement="Preserve the destination on failure",
+                          retained=True, targets=[entry], publish_output_on_success=output)
+
+            def request(tool, **arguments):
+                reply, result = call(binary, graph, tool, arguments)
+                return reply["isError"], result
+
+            fail, result = request("deliver", revision=1, edits=[], output="immediate")
+            self.assertFalse(fail, result)
+            original = graph.read_bytes()
+            fail, result = request("apply", revision=1, edits=[
+                dict(op="insert", node=dict(policy, publish_output_on_success=source))])
+            self.assertTrue(fail, result)
+            self.assertEqual(result["diagnostics"][0]["code"], "output_commit_invalid_path")
+            self.assertEqual(result["diagnostics"][0]["file_effect"]["parameter"], output)
+            self.assertEqual(graph.read_bytes(), original)
+
+            fail, result = request("deliver", revision=1, edits=[
+                dict(op="insert", node=policy)], output="deferred")
+            self.assertFalse(fail, result)
+            fail, checked = request("verify")
+            self.assertFalse(fail, checked)
+            self.assertIn(condition, checked["structural"])
+
+            destination = root / "destination"
+            for name in ("immediate", "deferred"):
+                for value, code in ((0, 0), (1, 1), (2, 65), (3, 74), (256, 0)):
+                    destination.write_bytes(b"keep")
+                    process = subprocess.run([root / name, "source", "destination", str(value)],
+                                             cwd=root, capture_output=True, timeout=5)
+                    self.assertEqual(process.returncode, code)
+                    expected = b"AB" if value == 0 else (
+                        b"keep" if code != 0 and name == "deferred" else b"A")
+                    self.assertEqual(destination.read_bytes(), expected, (name, value))
+            destination.unlink()
+            failed = subprocess.run([root / "deferred", "source", "destination", "1"],
+                                    cwd=root, capture_output=True, timeout=5)
+            self.assertEqual(failed.returncode, 1)
+            self.assertFalse(destination.exists())
+            destination.mkdir()
+            failed = subprocess.run([root / "deferred", "source", "destination", "0"],
+                                    cwd=root, capture_output=True, timeout=5)
+            self.assertEqual(failed.returncode, 74)
+            self.assertTrue(destination.is_dir())
+            self.assertEqual(list(root.glob(".mizume-output.*")), [])
+
+            git(root, "init", "-b", "main", "--quiet")
+            baseline = commit(root, "Keep the output on failure")
+            initial = graph.read_bytes()
+            fail, refusal = request("deliver", revision=2, edits=[
+                dict(op="set_requirement_retained", id=condition, retained=False),
+                dict(op="remove", id=condition),
+            ], preserve_from=baseline, output="loosened")
+            self.assertTrue(fail, refusal)
+            self.assertEqual(refusal["diagnostics"][0]["code"], "release_preservation_failed")
+            self.assertIn("output_commit_removed", json.dumps(refusal))
+            self.assertEqual(graph.read_bytes(), initial)
+            self.assertFalse((root / "loosened").exists())
+
+            original_entry = json.loads(initial)["nodes"][str(entry)]
+            switched = dict(original_entry, params=[output, source, status])
+            fail, refusal = request("deliver", revision=2, edits=[
+                dict(op="replace", id=entry, node=switched),
+            ], preserve_from=baseline, output="moved")
+            self.assertTrue(fail, refusal)
+            self.assertEqual(refusal["diagnostics"][0]["code"], "release_preservation_failed")
+            self.assertIn("output_commit_moved", json.dumps(refusal))
+            self.assertEqual(graph.read_bytes(), initial)
+            self.assertFalse((root / "moved").exists())
 
     def test_returning_io_error_with_a_partial_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
