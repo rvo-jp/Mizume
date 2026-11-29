@@ -26,6 +26,7 @@ use std::{
 };
 
 pub(crate) const MAX_DEPTH: usize = 128;
+const MAX_INLINE_ARRAY_ELEMENTS: usize = 1024;
 
 fn c_byte_parameter(signature: &CSignature, index: usize) -> bool {
     signature
@@ -1938,6 +1939,7 @@ struct Scope {
     bindings: BTreeMap<Id, Binding>,
     locals: Vec<Id>,
     resources: BTreeMap<Id, Id>,
+    inline_array_elements: usize,
 }
 
 impl Scope {
@@ -1947,6 +1949,7 @@ impl Scope {
             bindings: BTreeMap::new(),
             locals: Vec::new(),
             resources: BTreeMap::new(),
+            inline_array_elements: 0,
         }
     }
 }
@@ -2072,6 +2075,7 @@ impl Checker<'_> {
                     ty,
                     elements,
                     repeat,
+                    inline,
                 } => {
                     self.name(statement, name);
                     if !matches!(ty, Type::I32 | Type::Bool) {
@@ -2088,13 +2092,24 @@ impl Checker<'_> {
                             "a repeated array needs exactly one initializer expression",
                         );
                     }
-                    if i32::try_from(repeat.map_or(elements.len(), |count| count as usize)).is_err()
-                    {
+                    let length = repeat.map_or(elements.len(), |count| count as usize);
+                    if i32::try_from(length).is_err() {
                         self.analysis.error(
                             "array_too_long",
                             statement,
                             "array length must fit in i32",
                         );
+                    }
+                    if *inline {
+                        scope.inline_array_elements =
+                            scope.inline_array_elements.saturating_add(length.max(1));
+                        if scope.inline_array_elements > MAX_INLINE_ARRAY_ELEMENTS {
+                            self.analysis.error(
+                                "inline_array_limit",
+                                statement,
+                                "keep the total inline array capacity within 1024 elements per function",
+                            );
+                        }
                     }
                     for &element in elements {
                         self.expect(element, *ty, scope);
@@ -2106,7 +2121,23 @@ impl Checker<'_> {
                     array,
                     index,
                     value,
+                    status,
                 } => {
+                    if let Some(binding) = status
+                        && !matches!(
+                            scope.bindings.get(binding),
+                            Some(Binding::Scalar {
+                                ty: Type::Bool,
+                                mutable: true
+                            })
+                        )
+                    {
+                        self.analysis.error(
+                            "invalid_element_status",
+                            statement,
+                            "an array write status needs a mutable bool binding",
+                        );
+                    }
                     self.expect(*index, Type::I32, scope);
                     if let Some(ty) = self.array_element_type(statement, *array, scope) {
                         self.expect(*value, ty, scope);
@@ -2714,9 +2745,21 @@ impl Checker<'_> {
                     None
                 }
             },
-            Node::LoadElement { array, index } => {
+            Node::LoadElement {
+                array,
+                index,
+                otherwise,
+            } => {
                 self.expect(*index, Type::I32, scope);
-                self.array_element_type(id, *array, scope)
+                let ty = self.array_element_type(id, *array, scope);
+                if let Some(fallback) = otherwise {
+                    if let Some(ty) = ty {
+                        self.expect(*fallback, ty, scope);
+                    } else {
+                        self.expression(*fallback, scope);
+                    }
+                }
+                ty
             }
             Node::ArrayLen { array } => self
                 .array_element_type(id, *array, scope)

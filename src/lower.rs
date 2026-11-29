@@ -149,6 +149,7 @@ pub(crate) fn functions<'a>(
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
     let fields = emit_record_types(graph, record_nodes, module);
     let mut uses_arrays = false;
+    let mut checks_array_bounds = false;
     let mut uses_buffers = false;
     let mut compares_views = false;
     let mut uses_folds = false;
@@ -194,6 +195,7 @@ pub(crate) fn functions<'a>(
             module,
         );
         uses_arrays |= !function.arrays.is_empty();
+        checks_array_bounds |= function.checks_bounds;
         uses_buffers |= !function.buffers.is_empty();
         compares_views |= function.compares_views;
     }
@@ -213,9 +215,10 @@ pub(crate) fn functions<'a>(
         emit_fold_schedules(&fields, lookups, plan, module);
     }
     if uses_arrays {
-        module.push_str(
-            "declare ptr @malloc(i64)\ndeclare void @free(ptr)\ndeclare void @_Exit(i32) noreturn\n",
-        );
+        module.push_str("declare ptr @malloc(i64)\ndeclare void @free(ptr)\n");
+    }
+    if uses_arrays || checks_array_bounds {
+        module.push_str("declare void @_Exit(i32) noreturn\n");
     }
     if uses_buffers {
         module.push_str(concat!(
@@ -529,16 +532,33 @@ impl<'a> Function<'a> {
                 Node::Array {
                     ref elements,
                     repeat,
+                    inline,
                     ..
-                } => self.declare_array(id, elements, repeat),
+                } => {
+                    self.declare_array(id, elements, repeat, inline);
+                }
                 Node::StoreElement {
                     array,
                     index,
                     value,
+                    status,
                 } => {
-                    let ty = self.checked_element(id, array, index);
+                    let absent = status.map(|_| format!("store_absent_{id}"));
+                    let ty = self.checked_element(id, array, index, absent.as_deref());
                     let value = self.expression(value);
                     writeln!(self.body, "  store {ty} {value}, ptr %element_{id}").unwrap();
+                    if let Some(binding) = status {
+                        writeln!(
+                            self.body,
+                            r#"  store i1 true, ptr %slot_{binding}
+  br label %store_done_{id}
+store_absent_{id}:
+  store i1 false, ptr %slot_{binding}
+  br label %store_done_{id}
+store_done_{id}:"#
+                        )
+                        .unwrap();
+                    }
                 }
                 Node::ByteBuffer { source, .. } => self.declare_buffer(id, source),
                 Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
@@ -814,20 +834,23 @@ range_done_{id}:"#
         )
     }
 
-    fn declare_array(&mut self, id: Id, elements: &[Id], repeat: Option<u32>) {
+    fn declare_array(&mut self, id: Id, elements: &[Id], repeat: Option<u32>, inline: bool) {
         let (ty, length) = self.array_layout(id);
         let allocation = length.max(1);
-        self.arrays.push(id);
-        // The slot belongs to this function activation. A declaration reached
-        // again in a loop resets its values and reuses the same allocation.
-        writeln!(
-            self.allocas,
-            "  %array_{id} = alloca ptr\n  store ptr null, ptr %array_{id}"
-        )
-        .unwrap();
-        writeln!(
-            self.body,
-            r#"  %old_array_{id} = load ptr, ptr %array_{id}
+        if inline {
+            writeln!(self.allocas, "  %data_{id} = alloca [{allocation} x {ty}]").unwrap();
+        } else {
+            self.arrays.push(id);
+            // The slot belongs to this function activation. A declaration reached
+            // again in a loop resets its values and reuses the same allocation.
+            writeln!(
+                self.allocas,
+                "  %array_{id} = alloca ptr\n  store ptr null, ptr %array_{id}"
+            )
+            .unwrap();
+            writeln!(
+                self.body,
+                r#"  %old_array_{id} = load ptr, ptr %array_{id}
   %need_array_{id} = icmp eq ptr %old_array_{id}, null
   br i1 %need_array_{id}, label %allocate_{id}, label %initialize_{id}
 allocate_{id}:
@@ -841,8 +864,9 @@ remember_{id}:
   br label %initialize_{id}
 initialize_{id}:
   %data_{id} = load ptr, ptr %array_{id}"#
-        )
-        .unwrap();
+            )
+            .unwrap();
+        }
         if repeat.is_some() {
             let value = self.expression(elements[0]);
             if length > 0 {
@@ -874,20 +898,32 @@ fill_done_{id}:"#
         }
     }
 
-    fn checked_element(&mut self, id: Id, array: Id, index: Id) -> Cow<'static, str> {
+    fn checked_element(
+        &mut self,
+        id: Id,
+        array: Id,
+        index: Id,
+        absent: Option<&str>,
+    ) -> Cow<'static, str> {
         let (ty, length) = self.array_layout(array);
         let index = self.expression(index);
-        self.checks_bounds = true;
+        self.checks_bounds |= absent.is_none();
+        let absent = absent.unwrap_or("bounds_failure");
         writeln!(
             self.body,
             r#"  %in_bounds_{id} = icmp ult i32 {index}, {length}
-  br i1 %in_bounds_{id}, label %index_{id}, label %bounds_failure
-index_{id}:
-  %base_{id} = load ptr, ptr %array_{array}
-  %offset_{id} = zext i32 {index} to i64
-  %element_{id} = getelementptr inbounds [{length} x {ty}], ptr %base_{id}, i64 0, i64 %offset_{id}"#
+  br i1 %in_bounds_{id}, label %index_{id}, label %{absent}
+index_{id}:"#
         )
         .unwrap();
+        let base = if matches!(self.graph.nodes[&array], Node::Array { inline: true, .. }) {
+            format!("%data_{array}")
+        } else {
+            writeln!(self.body, "  %base_{id} = load ptr, ptr %array_{array}").unwrap();
+            format!("%base_{id}")
+        };
+        writeln!(self.body,
+            "  %offset_{id} = zext i32 {index} to i64\n  %element_{id} = getelementptr inbounds [{length} x {ty}], ptr {base}, i64 0, i64 %offset_{id}").unwrap();
         ty
     }
 
@@ -1495,9 +1531,35 @@ c_done_{id}:
                 }
                 _ => unreachable!("bindings were validated"),
             },
-            Node::LoadElement { array, index } => {
-                let ty = self.checked_element(id, *array, *index);
-                writeln!(self.body, "  %v_{id} = load {ty}, ptr %element_{id}").unwrap();
+            Node::LoadElement {
+                array,
+                index,
+                otherwise,
+            } => {
+                let absent = otherwise.map(|_| format!("load_absent_{id}"));
+                let ty = self.checked_element(id, *array, *index, absent.as_deref());
+                if let Some(fallback) = otherwise {
+                    writeln!(self.allocas, "  %array_value_{id} = alloca {ty}").unwrap();
+                    writeln!(
+                        self.body,
+                        r#"  %found_{id} = load {ty}, ptr %element_{id}
+  store {ty} %found_{id}, ptr %array_value_{id}
+  br label %load_done_{id}
+load_absent_{id}:"#
+                    )
+                    .unwrap();
+                    let value = self.expression(*fallback);
+                    writeln!(
+                        self.body,
+                        r#"  store {ty} {value}, ptr %array_value_{id}
+  br label %load_done_{id}
+load_done_{id}:
+  %v_{id} = load {ty}, ptr %array_value_{id}"#
+                    )
+                    .unwrap();
+                } else {
+                    writeln!(self.body, "  %v_{id} = load {ty}, ptr %element_{id}").unwrap();
+                }
             }
             Node::ArrayLen { array } => return self.array_layout(*array).1.to_string(),
             Node::ByteLen { buffer } => {

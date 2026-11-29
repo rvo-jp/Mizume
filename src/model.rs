@@ -1317,11 +1317,15 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[schemars(range(max = i32::MAX))]
         repeat: Option<u32>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        inline: bool,
     },
     StoreElement {
         array: Id,
         index: Id,
         value: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<Id>,
     },
     ByteBuffer {
         name: String,
@@ -1483,6 +1487,8 @@ pub(crate) enum Node {
     LoadElement {
         array: Id,
         index: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        otherwise: Option<Id>,
     },
     ArrayLen {
         array: Id,
@@ -1876,17 +1882,28 @@ macro_rules! node_edges {
                 array,
                 index,
                 value,
+                status,
             } => {
                 $reference!(array, Binding);
                 $child!(index, Expression);
                 $child!(value, Expression);
+                if let Some(status) = status {
+                    $reference!(status, Binding);
+                }
             }
             Node::I32Table { index, .. } => {
                 $child!(index, Expression);
             }
-            Node::LoadElement { array, index } => {
+            Node::LoadElement {
+                array,
+                index,
+                otherwise,
+            } => {
                 $reference!(array, Binding);
                 $child!(index, Expression);
+                if let Some(fallback) = otherwise {
+                    $child!(fallback, Expression);
+                }
             }
             Node::ByteAt { buffer, index } => {
                 $reference!(buffer, Binding);

@@ -523,6 +523,14 @@ pub(crate) fn emit_library_functions(
             | Node::Set { .. }
             | Node::If { .. }
             | Node::While { .. }
+            | Node::Array { inline: true, .. }
+            | Node::StoreElement {
+                status: Some(_), ..
+            }
+            | Node::LoadElement {
+                otherwise: Some(_), ..
+            }
+            | Node::ArrayLen { .. }
             | Node::ForRange { .. }
             | Node::I32 { .. }
             | Node::I32Table { .. }

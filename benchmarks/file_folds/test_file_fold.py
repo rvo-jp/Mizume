@@ -155,6 +155,41 @@ class FileFoldTests(unittest.TestCase):
             dict(op="insert", node=dict(kind="parameter", name="byte", ty="i32")),
             dict(op="replace", id=scan, node=dict(fold, byte=e.next_id))])
 
+    def test_inline_array_reads_and_writes_are_total_inside_a_file_update(self):
+        e = GraphEdits()
+        state, octet = e.parameters(["state", "byte"])
+        init = e.integer(0)
+        scratch = e.node("array", name="scratch", inline=True, ty="i32", repeat=2, elements=[init])
+        status = e.node("let", name="stored", ty="bool", value=e.node("bool", value=False))
+        write = e.node("store_element", array=scratch, index=e.read(octet), value=e.integer(5), status=status)
+        value = e.node("load_element", array=scratch, index=e.read(octet), otherwise=e.integer(7))
+        total = e.node("let", name="total", ty="i32", value=e.binary("add", e.read(state), value))
+        penalty = e.node("set", binding=total, value=e.binary("add", e.read(total), e.integer(1)))
+        check = e.node("if", condition=e.read(status), then_block=e.node("block", statements=[]),
+                       else_block=e.node("block", statements=[penalty]))
+        step = e.node("function", name="add_at", params=[state, octet], returns="i32",
+                      body=e.node("block", statements=[scratch, status, write, total, check]),
+                      result=e.read(total))
+        path = e.node("parameter", name="path", ty="path")
+        current, byte = e.parameters(["current", "byte"])
+        update = e.node("call", function=step, args=[e.read(current), e.read(byte)])
+        scan = e.node("fold_file", path=e.read(path), initial=e.integer(0), state=current,
+                      byte=byte, update=update, max_buffer_bytes=4)
+        entry = e.function("entry", [path], scan)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", targets=[entry], retained=True, inputs=["input"], exit_code=26,
+               statement="Use the fallback and write status for out-of-range indices",
+               files=dict(setup=dict(input=[0,1,2,255])))
+        e.commit(self.binary, self.project)
+        self.assertEqual(len(self.success("verify", strict=True)["checks"]), 1)
+        nodes = self.snapshot()
+        self.refuse("inline_array_limit", revision=1, edits=[
+            dict(op="replace", id=scratch, node=dict(nodes[str(scratch)], repeat=1025))])
+        invalid_store = dict(nodes[str(write)])
+        del invalid_store["status"]
+        self.refuse("invalid_fold_update", revision=1, edits=[
+            dict(op="replace", id=write, node=invalid_store)])
+
     def test_two_buffer_bounds_produce_the_same_order_sensitive_result(self):
         self.seed()
         baseline = self.snapshot()

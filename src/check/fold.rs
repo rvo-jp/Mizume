@@ -28,6 +28,10 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::Let { .. }
             | Node::Set { .. }
             | Node::If { .. }
+            | Node::Array { inline: true, .. }
+            | Node::StoreElement { status: Some(_), .. }
+            | Node::LoadElement { otherwise: Some(_), .. }
+            | Node::ArrayLen { .. }
             | Node::ForRange { .. }
             | Node::Read { .. }
             | Node::Binary { .. }
