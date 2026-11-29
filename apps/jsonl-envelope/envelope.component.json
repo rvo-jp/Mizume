@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "json",
+      "source": {
+        "snapshot": "text.spg.json",
+        "sha256": "4482f299c57ab225ea5fedb213ba342a20791342ad1610cd5f7a23ae18da5ab7",
+        "scope": "module"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "check_json"
+        },
+        "1001": {
+          "kind": "return_choice",
+          "function": "check_json"
+        },
+        "1002": {
+          "kind": "return_variant",
+          "function": "check_json",
+          "name": "ok"
+        }
+      }
+    },
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "sha256": "c9978428c360b9618c1d5dfae9b6173960cc0d827f13392b27601da1340bf8cd"
+      },
+      "bindings": {
+        "2000": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    }
+  ],
+  "nodes": {
+    "1": {"kind":"record_field","name":"line","ty":"size"},
+    "2": {"kind":"record_field","name":"diagnostic","ty":{"choice":1001}},
+    "3": {"kind":"record_type","name":"report","fields":[1,2]},
+    "4": {"kind":"size","value":0},
+    "5": {"kind":"choose","choice":1001,"variant":1002},
+    "6": {"kind":"record_value","record":3,"fields":[{"field":1,"value":4},{"field":2,"value":5}]},
+    "7": {"kind":"block","statements":[]},
+    "8": {"kind":"function","name":"initial","params":[],"returns":{"record":3},"body":7,"result":6},
+    "9": {"kind":"parameter","name":"report","ty":{"record":3}},
+    "10": {"kind":"bool","value":true},
+    "11": {"kind":"let","name":"invalid","ty":"bool","value":10},
+    "12": {"kind":"read","binding":9},
+    "13": {"kind":"record_get","value":12,"field":2},
+    "14": {"kind":"choice_is","value":13,"choice":1001,"variant":1002},
+    "15": {"kind":"bool","value":false},
+    "16": {"kind":"set","binding":11,"value":15},
+    "17": {"kind":"block","statements":[16]},
+    "18": {"kind":"block","statements":[]},
+    "19": {"kind":"if","condition":14,"then_block":17,"else_block":18},
+    "20": {"kind":"read","binding":11},
+    "21": {"kind":"block","statements":[11,19]},
+    "22": {"kind":"function","name":"failed","params":[9],"returns":"bool","body":21,"result":20},
+    "23": {"kind":"parameter","name":"input","ty":"path"},
+    "24": {"kind":"parameter","name":"output","ty":"path"},
+    "25": {"kind":"i32","value":0},
+    "26": {"kind":"let","name":"status","ty":"i32","value":25},
+    "27": {"kind":"call","function":8,"args":[]},
+    "28": {"kind":"let","name":"rejected","ty":{"record":3},"value":27},
+    "29": {"kind":"parameter","name":"report","ty":{"record":3}},
+    "30": {"kind":"parameter","name":"row","ty":"byte_view"},
+    "31": {"kind":"read","binding":23},
+    "32": {"kind":"call","function":8,"args":[]},
+    "33": {"kind":"read","binding":29},
+    "34": {"kind":"record_get","value":33,"field":1},
+    "35": {"kind":"size","value":1},
+    "36": {"kind":"binary","op":"size_add","left":34,"right":35},
+    "37": {"kind":"read","binding":30},
+    "38": {"kind":"call","function":1000,"args":[37]},
+    "39": {"kind":"record_value","record":3,"fields":[{"field":1,"value":36},{"field":2,"value":38}]},
+    "40": {"kind":"read","binding":24},
+    "41": {"kind":"bool","value":true},
+    "42": {"kind":"read","binding":29},
+    "43": {"kind":"call","function":22,"args":[42]},
+    "44": {"kind":"read","binding":29},
+    "45": {"kind":"record_get","value":44,"field":1},
+    "46": {"kind":"read","binding":30},
+    "47": {"kind":"fold_file","path":31,"initial":32,"state":29,"line":{"binding":30,"max_bytes":1048576},"status":26,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824,"update":39,"output":{"path":40,"max_bytes":4294967296,"stdout_on_dash":true,"keep_line":41,"reject_when":43,"rejected_state":28,"line_parts":[{"kind":"literal","bytes":[123,34,108,105,110,101,34,58]},{"kind":"decimal","value":45},{"kind":"literal","bytes":[44,34,118,97,108,117,101,34,58]},{"kind":"view","value":46},{"kind":"literal","bytes":[125]}]}},
+    "48": {"kind":"byte_buffer","name":"diagnostic"},
+    "49": {"kind":"read","binding":28},
+    "50": {"kind":"record_get","value":49,"field":2},
+    "51": {"kind":"read","binding":28},
+    "52": {"kind":"record_get","value":51,"field":1},
+    "53": {"kind":"append_json_line","buffer":48,"fields":[{"name":"error","value":50},{"name":"line","value":52}]},
+    "54": {"kind":"read","binding":26},
+    "55": {"kind":"call","function":2000,"args":[54]},
+    "56": {"kind":"append_json_line","buffer":48,"fields":[{"name":"error","value":55},{"name":"line"}]},
+    "57": {"kind":"write_stream","buffer":48,"stream":"stderr"},
+    "58": {"kind":"i32","value":0},
+    "59": {"kind":"read","binding":26},
+    "60": {"kind":"binary","op":"less_than","left":58,"right":59},
+    "61": {"kind":"read","binding":28},
+    "62": {"kind":"call","function":22,"args":[61]},
+    "63": {"kind":"block","statements":[53]},
+    "64": {"kind":"block","statements":[56]},
+    "65": {"kind":"if","condition":62,"then_block":63,"else_block":64},
+    "66": {"kind":"block","statements":[65,57]},
+    "67": {"kind":"block","statements":[]},
+    "68": {"kind":"if","condition":60,"then_block":66,"else_block":67},
+    "69": {"kind":"discard","value":47},
+    "70": {"kind":"read","binding":26},
+    "71": {"kind":"block","statements":[26,28,69,48,68]},
+    "72": {"kind":"function","name":"jsonl_envelope","params":[23,24],"returns":"i32","body":71,"result":70},
+    "73": {"kind":"command_line","entry":72,"help":"Usage: jsonl-envelope INPUT OUTPUT\n       jsonl-envelope --help\n"},
+    "74": {"kind":"requirement","statement":"Apply the input budget and publish only to the requested output destination","retained":true,"targets":[72],"allowed_file_effects":[{"effect":"read","parameter":23},{"effect":"write","parameter":24}],"file_read_limits":[{"parameter":23,"max_bytes":1073741824}]},
+    "75": {"kind":"requirement","statement":"Wrap exact JSON bytes and retain the presence of each LF","retained":true,"targets":[72],"argv":["-","-"],"exit_code":0,"streams":{"stdin":[123,34,120,34,58,49,125,10,32,91,116,114,117,101,44,32,110,117,108,108,93,13,10,34,92,117,54,55,55,49,92,117,52,101,97,99,34],"stdout":[123,34,108,105,110,101,34,58,49,44,34,118,97,108,117,101,34,58,123,34,120,34,58,49,125,125,10,123,34,108,105,110,101,34,58,50,44,34,118,97,108,117,101,34,58,32,91,116,114,117,101,44,32,110,117,108,108,93,13,125,10,123,34,108,105,110,101,34,58,51,44,34,118,97,108,117,101,34,58,34,92,117,54,55,55,49,92,117,52,101,97,99,34,125],"stderr":""}},
+    "76": {"kind":"requirement","statement":"Wrap exact JSON bytes and retain the presence of each LF","retained":true,"targets":[72],"argv":["-","-"],"exit_code":0,"streams":{"stdin":[32,48,32,10,102,97,108,115,101,10],"stdout":[123,34,108,105,110,101,34,58,49,44,34,118,97,108,117,101,34,58,32,48,32,125,10,123,34,108,105,110,101,34,58,50,44,34,118,97,108,117,101,34,58,102,97,108,115,101,125,10],"stderr":""}},
+    "77": {"kind":"requirement","statement":"Wrap exact JSON bytes and retain the presence of each LF","retained":true,"targets":[72],"argv":["-","-"],"exit_code":0,"streams":{"stdin":[],"stdout":[],"stderr":""}},
+    "78": {"kind":"requirement","statement":"Replace the input in place only after processing it","retained":true,"targets":[72],"argv":["in","in"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"in":"true\n"},"expect":{"in":"{\"line\":1,\"value\":true}\n"}}},
+    "79": {"kind":"requirement","statement":"Preserve the file and report an invalid later JSON value","retained":true,"targets":[72],"argv":["in","out"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"invalid_json\",\"line\":2}\n"},"files":{"setup":{"in":"null\n{bad}\n","out":"old"},"expect":{"out":"old"}}},
+    "80": {"kind":"requirement","statement":"Keep stdout empty if the next row is invalid UTF-8","retained":true,"targets":[72],"argv":["-","-"],"exit_code":65,"streams":{"stdin":[49,10,34,255,34,10],"stdout":"","stderr":"{\"error\":\"invalid_utf8\",\"line\":2}\n"}},
+    "81": {"kind":"requirement","statement":"Report a missing input and keep the destination","retained":true,"targets":[72],"argv":["missing","out"],"exit_code":74,"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\",\"line\":null}\n"},"files":{"setup":{"out":"old"},"expect":{"out":"old"}}},
+    "82": {"kind":"requirement","statement":"Print usage on request","retained":true,"targets":[72],"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: jsonl-envelope INPUT OUTPUT\n       jsonl-envelope --help\n","stderr":""}},
+    "83": {"kind":"requirement","statement":"Validate the argument count","retained":true,"targets":[72],"argv":["in"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: jsonl-envelope INPUT OUTPUT\n       jsonl-envelope --help\n"}}
+  },
+  "entry": 72
+}
