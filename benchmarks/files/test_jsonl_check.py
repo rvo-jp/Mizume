@@ -100,3 +100,10 @@ class JsonlCheckTests(unittest.TestCase):
         self.check_report(record+b" \n", dict(records=0,error="read_limit",line=None))
         # Force an object, a multibyte scalar and a final LF across different windows.
         self.check_report((b"null\n"*26213) + b' {"name":"'+ "東京".encode()+b'"}\r\ntrue')
+
+    def test_special_string_bytes_at_native_block_boundaries(self):
+        for position in (14, 15, 16, 17, 31, 32, 63, 65535, 131071):
+            prefix = b'"' + b"x" * position
+            self.check_report(prefix + b'\\"continued"')
+            self.check_report(prefix + b'\x00continued"')
+            self.check_report(prefix + b'\x80continued"')
