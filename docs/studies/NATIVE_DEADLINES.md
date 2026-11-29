@@ -42,7 +42,7 @@ python3 -m benchmarks.native.native_ci_pressure /path/to/zstd --jobs 8 --repetit
 
 ## Rosetta で共有ライブラリを読み込む場合
 
-macOS 26.6.2 の Rosetta 上で、リリース予行と同じ `c15759b` のバンドル観測例を計測した。観測ごとに共有ライブラリと検証用実行ファイルを新しく作り、3入力をそれぞれ別プロセスで2回ずつ実行する。ビルド負荷は加えなかった。 [回帰試験](../../benchmarks/native/test_native_library.py)・[リリース予行](../RELEASE.md#修正版の四環境での検査)
+macOS 26.6.2 の Rosetta 上で、リリース予行と同じ `c15759b` のバンドル観測例を計測した。観測ごとに共有ライブラリと検証用実行ファイルを新しく作り、3入力をそれぞれ別プロセスで2回ずつ実行する。ビルド負荷は加えなかった。 [回帰試験](../../benchmarks/native/test_native_library.py)・[リリース予行](../measurements/native-portability/release-build/c15759b.json)
 
 計測用の処理系で、親は子プロセスの起動と終了を単調時計で記録した。子は `main` の入口、`dlopen` と `dlsym` を終えて C 関数を呼ぶ直前、その関数から戻った直後にファイルを作った。子側の区間はファイルの更新時刻で求めた。親子の時刻をまたぐ値は概算で、マーカーの書き込みも計測に含む。 [試行ごとの時刻と処理系の SHA-256](../measurements/native-portability/rosetta-observation/results.json)
 

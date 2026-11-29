@@ -11,7 +11,7 @@
 - [実行ファイル・共有ライブラリ・オブジェクトの四環境検証](native-portability/artifacts/results.json)
 - 静的アーカイブの再ビルドと利用側の照合。 [macOS](native-portability/static-archives/macos.json)・[GNU/Linux](native-portability/static-archives/linux.json)
 - [ファイル処理 CLI の四環境検証](native-portability/file-clis/results.json)
-- [ソースからの再ビルド、CLI と MCP、既存 SPG のリリース予行](native-portability/release-build/results.json)
+- [公開した技術プレビューと現行アプリの発行検証](../RELEASE.md)
 
 ## 新規実験の配置
 
