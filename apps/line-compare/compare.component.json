@@ -148,7 +148,7 @@
     "130": {"kind":"read","binding":121},
     "131": {"kind":"read","binding":122},
     "132": {"kind":"call","function":104,"args":[125,126,127,128,129,130,131]},
-    "133": {"kind":"fold_line_pair","left":{"path":123,"binding":117,"present":119,"terminated":121},"right":{"path":124,"binding":118,"present":120,"terminated":122},"initial":115,"state":116,"update":132,"max_buffer_bytes":32768,"max_line_bytes":1048576,"status":108},
+    "133": {"kind":"fold_line_pair","left":{"path":123,"stdin_max_bytes":1073741824,"binding":117,"present":119,"terminated":121},"right":{"path":124,"stdin_max_bytes":1073741824,"binding":118,"present":120,"terminated":122},"initial":115,"state":116,"update":132,"max_buffer_bytes":32768,"max_line_bytes":1048576,"status":108},
     "134": {"kind":"let","name":"summary","ty":{"record":7},"value":133},
     "135": {"kind":"byte_buffer","name":"summary_output"},
     "136": {"kind":"size","value":0},
@@ -188,8 +188,8 @@
     "170": {"kind":"read","binding":108},
     "171": {"kind":"block","statements":[108,134,135,169]},
     "172": {"kind":"function","name":"line_compare","params":[105,106],"returns":"i32","body":171,"result":170},
-    "173": {"kind":"command_line","entry":172,"help":"Usage: line-compare LEFT RIGHT\n       line-compare --help\n"},
-    "174": {"kind":"requirement","statement":"Read only the two input paths","targets":[172],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":105},{"effect":"read","parameter":106}],"file_read_limits":[{"parameter":105,"max_bytes":1073741824},{"parameter":106,"max_bytes":1073741824}]},
+    "173": {"kind":"command_line","entry":172,"help":"Usage: line-compare LEFT RIGHT\n       line-compare --help\nUse - for one standard input.\n"},
+    "174": {"kind":"requirement","statement":"Restrict file reads to the two input paths","targets":[172],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":105},{"effect":"read","parameter":106}],"file_read_limits":[{"parameter":105,"max_bytes":1073741824},{"parameter":106,"max_bytes":1073741824}]},
     "175": {"kind":"requirement","statement":"Both empty files have zero rows","targets":[172],"retained":true,"argv":["left","right"],"exit_code":0,"files":{"setup":{"left":"","right":""},"expect":{"left":"","right":""}},"streams":{"stdout":"{\"matched\":0,\"changed\":0,\"left_only\":0,\"right_only\":0,\"first_difference\":null}\n","stderr":""}},
     "176": {"kind":"requirement","statement":"Changed rows are paired by position","targets":[172],"retained":true,"argv":["left","right"],"exit_code":1,"files":{"setup":{"left":"a\nb\nc\n","right":"a\nx\nc\n"},"expect":{"left":"a\nb\nc\n","right":"a\nx\nc\n"}},"streams":{"stdout":"{\"matched\":2,\"changed\":1,\"left_only\":0,\"right_only\":0,\"first_difference\":2}\n","stderr":""}},
     "177": {"kind":"requirement","statement":"Count rows found only on the left","targets":[172],"retained":true,"argv":["left","right"],"exit_code":1,"files":{"setup":{"left":"a\n\nc\n","right":"a\n"},"expect":{"left":"a\n\nc\n","right":"a\n"}},"streams":{"stdout":"{\"matched\":1,\"changed\":0,\"left_only\":2,\"right_only\":0,\"first_difference\":2}\n","stderr":""}},
@@ -201,8 +201,11 @@
     "183": {"kind":"requirement","statement":"The line capacity excludes LF","targets":[172],"retained":true,"argv":["left","right"],"exit_code":0,"files":{"setup":{"left":{"byte":120,"count":1048576},"right":{"byte":120,"count":1048576}},"expect":{"left":{"byte":120,"count":1048576},"right":{"byte":120,"count":1048576}}},"streams":{"stdout":"{\"matched\":1,\"changed\":0,\"left_only\":0,\"right_only\":0,\"first_difference\":null}\n","stderr":""}},
     "184": {"kind":"requirement","statement":"Report failed opening of the second input","targets":[172],"retained":true,"argv":["left","right"],"exit_code":74,"files":{"setup":{"left":"a\n"},"expect":{"left":"a\n"}},"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n"}},
     "185": {"kind":"requirement","statement":"Reject a line exceeding the configured capacity","targets":[172],"retained":true,"argv":["left","right"],"exit_code":65,"files":{"setup":{"left":"","right":{"byte":120,"count":1048577}},"expect":{"left":"","right":{"byte":120,"count":1048577}}},"streams":{"stdout":"","stderr":"{\"error\":\"limit_reached\"}\n"}},
-    "186": {"kind":"requirement","statement":"Show help without reading either file","targets":[172],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: line-compare LEFT RIGHT\n       line-compare --help\n","stderr":""}},
-    "187": {"kind":"requirement","statement":"Two input paths are required","targets":[172],"retained":true,"argv":["left"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: line-compare LEFT RIGHT\n       line-compare --help\n"}}
+    "186": {"kind":"requirement","statement":"Show help without reading either file","targets":[172],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: line-compare LEFT RIGHT\n       line-compare --help\nUse - for one standard input.\n","stderr":""}},
+    "187": {"kind":"requirement","statement":"Two input paths are required","targets":[172],"retained":true,"argv":["left"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: line-compare LEFT RIGHT\n       line-compare --help\nUse - for one standard input.\n"}},
+    "188": {"kind":"requirement","statement":"Compare a pipeline on the left","targets":[172],"retained":true,"argv":["-","right"],"exit_code":0,"files":{"setup":{"right":"abc\n"},"expect":{"right":"abc\n"}},"streams":{"stdin":"abc\n","stdout":"{\"matched\":1,\"changed\":0,\"left_only\":0,\"right_only\":0,\"first_difference\":null}\n","stderr":""}},
+    "189": {"kind":"requirement","statement":"Compare a pipeline on the right","targets":[172],"retained":true,"argv":["left","-"],"exit_code":1,"files":{"setup":{"left":"abc\n"},"expect":{"left":"abc\n"}},"streams":{"stdin":"xyz\n","stdout":"{\"matched\":0,\"changed\":1,\"left_only\":0,\"right_only\":0,\"first_difference\":1}\n","stderr":""}},
+    "190": {"kind":"requirement","statement":"Reject two positions sharing one standard input","targets":[172],"retained":true,"argv":["-","-"],"exit_code":74,"streams":{"stdin":"abc\n","stdout":"","stderr":"{\"error\":\"io_failed\"}\n"}}
   },
   "entry": 172
 }

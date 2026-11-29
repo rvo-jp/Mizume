@@ -722,6 +722,8 @@ pub struct LineInput {
 #[serde(deny_unknown_fields)]
 pub struct PairedLineInput {
     pub path: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stdin_max_bytes: Option<u32>,
     pub binding: Id,
     pub present: Id,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2557,6 +2559,7 @@ macro_rules! node_edges {
                     terminated,
                     advance,
                     previous,
+                    ..
                 } in [left, right]
                 {
                     $child!(path, Expression);

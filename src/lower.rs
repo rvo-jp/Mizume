@@ -232,7 +232,8 @@ pub(crate) fn functions<'a>(
             uses_lines |= line.is_some() && output.is_none();
             selects_lines |= line.is_some() && output.is_some();
         }
-        if let Node::FoldLinePair { .. } = node {
+        if let Node::FoldLinePair { left, right, .. } = node {
+            uses_dash_paths |= left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some();
             file_folds::emit_line_pair(graph, &fields, *id, node, module);
             pairs_lines = true;
         }
@@ -1477,6 +1478,32 @@ c_done_{id}:
         }
     }
 
+    fn input_path(
+        &mut self,
+        label: &str,
+        value: &str,
+        stdin_max_bytes: Option<u32>,
+    ) -> (String, String) {
+        let path_type = llvm_type(Type::Path);
+        writeln!(self.body,
+            "  %{label}_path = extractvalue {path_type} {value}, 0\n  %{label}_budget = extractvalue {path_type} {value}, 1"
+        ).unwrap();
+        let Some(maximum) = stdin_max_bytes else {
+            return (format!("%{label}_path"), format!("%{label}_budget"));
+        };
+        writeln!(
+            self.allocas,
+            "  %{label}_stdin_budget = alloca {{ i64, i64, ptr }}"
+        )
+        .unwrap();
+        writeln!(self.body, r#"  store {{ i64, i64, ptr }} {{ i64 {maximum}, i64 -1, ptr null }}, ptr %{label}_stdin_budget
+  %{label}_dash = call i32 @mizume_path_is_dash(ptr %{label}_path)
+  %{label}_stdin = icmp ne i32 %{label}_dash, 0
+  %{label}_source = select i1 %{label}_stdin, ptr null, ptr %{label}_path
+  %{label}_limit = select i1 %{label}_stdin, ptr %{label}_stdin_budget, ptr %{label}_budget"#).unwrap();
+        (format!("%{label}_source"), format!("%{label}_limit"))
+    }
+
     fn read_fold_result(
         &mut self,
         id: Id,
@@ -1821,24 +1848,13 @@ load_done_{id}:
                     |stage| validation_layout(self.graph, *state, stage.state),
                 );
                 writeln!(self.allocas, "  %fold_state_{id} = alloca {storage}").unwrap();
-                writeln!(self.body,
-                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}"
-                ).unwrap();
-                let (source, budget) = if let Some(maximum) = stdin_max_bytes {
-                    writeln!(
-                        self.allocas,
-                        "  %stdin_budget_{id} = alloca {{ i64, i64, ptr }}"
-                    )
-                    .unwrap();
-                    writeln!(self.body, r#"  store {{ i64, i64, ptr }} {{ i64 {maximum}, i64 -1, ptr null }}, ptr %stdin_budget_{id}
-  %is_dash_{id} = call i32 @mizume_path_is_dash(ptr %file_source_{id})
-  %use_stdin_{id} = icmp ne i32 %is_dash_{id}, 0
-  %fold_source_{id} = select i1 %use_stdin_{id}, ptr null, ptr %file_source_{id}
-  %fold_budget_{id} = select i1 %use_stdin_{id}, ptr %stdin_budget_{id}, ptr %file_budget_{id}"#).unwrap();
-                    (format!("%fold_source_{id}"), format!("%fold_budget_{id}"))
-                } else {
-                    (format!("%file_source_{id}"), format!("%file_budget_{id}"))
-                };
+                writeln!(
+                    self.body,
+                    "  store {state_ty} {initial}, ptr %fold_state_{id}"
+                )
+                .unwrap();
+                let (source, budget) =
+                    self.input_path(&format!("file_{id}"), &path, *stdin_max_bytes);
                 if let Some(context) = &context {
                     context.store(self, id);
                 }
@@ -1959,8 +1975,8 @@ load_done_{id}:
                 let history =
                     u8::from(left.previous.is_some()) | (u8::from(right.previous.is_some()) << 1);
                 let ensure_lf = u8::from(output.as_ref().is_some_and(|output| output.ensure_lf));
-                let left = self.expression(left.path);
-                let right = self.expression(right.path);
+                let left_path = self.expression(left.path);
+                let right_path = self.expression(right.path);
                 let initial = self.expression(*initial);
                 let state_type = llvm_type(fold_state_type(self.graph, *state));
                 let path_type = llvm_type(Type::Path);
@@ -1970,11 +1986,13 @@ load_done_{id}:
                     .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
                 let exits = u8::from(status.is_none());
                 writeln!(self.allocas, "  %fold_state_{id} = alloca {state_type}").unwrap();
-                for (label, path) in [("left", left), ("right", right)] {
-                    writeln!(self.body,
-                        "  %{label}_file_{id} = extractvalue {path_type} {path}, 0\n  %{label}_budget_{id} = extractvalue {path_type} {path}, 1"
-                    ).unwrap();
-                }
+                let (left_source, left_budget) =
+                    self.input_path(&format!("left_file_{id}"), &left_path, left.stdin_max_bytes);
+                let (right_source, right_budget) = self.input_path(
+                    &format!("right_file_{id}"),
+                    &right_path,
+                    right.stdin_max_bytes,
+                );
                 let (destination, output_limit) = if let Some(output) = output {
                     let path = self.expression(output.path);
                     writeln!(
@@ -1987,7 +2005,7 @@ load_done_{id}:
                     ("null".to_owned(), 0)
                 };
                 writeln!(self.body,
-                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr %left_file_{id}, ptr %left_budget_{id}, ptr %right_file_{id}, ptr %right_budget_{id}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf})"
+                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf})"
                 ).unwrap();
                 self.read_fold_result(
                     id,

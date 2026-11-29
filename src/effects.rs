@@ -511,10 +511,6 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         _ => None,
     };
     let secondary = match node {
-        Node::FoldFile {
-            stdin_max_bytes: Some(_),
-            ..
-        } => Some((Signal::StreamRead, None)),
         Node::FoldLinePair { right, .. } => {
             Some((Signal::Effect(FileEffect::Read), Some(right.path)))
         }
@@ -531,6 +527,15 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
         _ => None,
     };
+    let stream_input = match node {
+        Node::FoldFile {
+            stdin_max_bytes, ..
+        } => stdin_max_bytes.is_some(),
+        Node::FoldLinePair { left, right, .. } => {
+            left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some()
+        }
+        _ => false,
+    };
     let stream_output = match node {
         Node::FoldFile {
             output: Some(output),
@@ -538,7 +543,13 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         } if output.stdout_on_dash => Some((Signal::StreamWrite, None)),
         _ => None,
     };
-    [primary, secondary, output, stream_output]
-        .into_iter()
-        .flatten()
+    [
+        primary,
+        secondary,
+        output,
+        stream_input.then_some((Signal::StreamRead, None)),
+        stream_output,
+    ]
+    .into_iter()
+    .flatten()
 }

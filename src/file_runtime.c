@@ -964,7 +964,7 @@ static int open_line_cursor(struct line_cursor *cursor, const char *path, struct
     cursor->assembly.maximum = maximum;
     cursor->budget = budget;
     cursor->remaining = available_budget(budget, UINT32_MAX);
-    int status = open_regular(path, cursor->remaining, &cursor->fd);
+    int status = open_fold_input(path, cursor->remaining, &cursor->fd);
     if (status != 0) {
         return status;
     }
@@ -1104,7 +1104,9 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              const char *destination, uint64_t output_limit, uint32_t history,
                              int32_t ensure_lf) {
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
-    int status = open_line_cursor(&cursors[0], left, left_budget, capacity, maximum);
+    int status = left == NULL && right == NULL
+        ? io_error
+        : open_line_cursor(&cursors[0], left, left_budget, capacity, maximum);
     if (status == 0) {
         status = open_line_cursor(&cursors[1], right, right_budget, capacity, maximum);
     }

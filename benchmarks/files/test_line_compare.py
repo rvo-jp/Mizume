@@ -49,7 +49,7 @@ class LineCompareTests(unittest.TestCase):
         cls.saved_checks = len(evidence["verified_requirements"])
 
     def test_observes_both_files_across_disagreeing_windows(self):
-        self.assertEqual(self.saved_checks, 13)
+        self.assertEqual(self.saved_checks, 16)
         rng = Random(96)
         prefix = b"\0" * 32_767 + b"\n"
         suffix = b"last\0row"
@@ -71,6 +71,49 @@ class LineCompareTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout), report)
             self.assertEqual(left.read_bytes(), a)
             self.assertEqual(right.read_bytes(), b)
+
+    def test_standard_input_behaves_like_an_independent_file_on_either_side(self):
+        path = self.root / "stdin-peer"
+        file_bytes = b"header\n" + b"\0" * 80_301 + b"\nfooter"
+        pipeline = file_bytes + b"\nlast\n"
+        path.write_bytes(file_bytes)
+        for args, a, b in ((["-", path], pipeline, file_bytes), ([path, "-"], file_bytes, pipeline)):
+            expected_status, report = observe(a, b)
+            result = run([self.executable, *args], input=pipeline, capture_output=True, timeout=12)
+            self.assertEqual((result.returncode, result.stderr), (expected_status, b""))
+            self.assertEqual(json.loads(result.stdout), report)
+        reply, overview = call(self.compiler, self.root / "compare.spg.json", "overview",
+                               dict(names=["line_compare"], include_file_effects=True))
+        self.assertFalse(reply["isError"], overview)
+        self.assertIn("stream_read", overview["roots"][0]["file_effects"])
+
+    def test_standard_input_cap_is_local_and_double_dash_consumes_no_bytes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            component = json.loads(COMPONENT.read_bytes())
+            fold, = [node for node in component["nodes"].values() if node["kind"] == "fold_line_pair"]
+            for limits in (fold["left"], fold["right"]):
+                limits["stdin_max_bytes"] = 4
+            (root / "small.component.json").write_text(json.dumps(component))
+            copyfile(IO, root / IO.name)
+            executable = root / "small"
+            reply, result = call(self.compiler, root / "small.spg.json", "deliver", dict(
+                revision=0, output=executable.name,
+                edits=[dict(op="assemble_component", component="small.component.json")]))
+            self.assertFalse(reply["isError"], result)
+            peer = root / "-"
+            peer.write_bytes(b"a\nb\nc\n")
+            for args in (["-", "./-"], ["./-", "-"]):
+                good = run([executable, *args], input=b"a\nb\n", cwd=root, capture_output=True, timeout=12)
+                self.assertEqual((good.returncode, good.stderr), (1, b""))
+                bad = run([executable, *args], input=b"a\nb\nc", cwd=root, capture_output=True, timeout=12)
+                self.assertEqual((bad.returncode, bad.stdout, bad.stderr),
+                                 (65, b"", b'{"error":"limit_reached"}\n'))
+            with peer.open("rb") as stdin:
+                refused = run([executable, "-", "-"], stdin=stdin, capture_output=True, timeout=12)
+                self.assertEqual((refused.returncode, refused.stdout), (74, b""))
+                self.assertEqual(stdin.tell(), 0)
+            self.assertEqual(peer.read_bytes(), b"a\nb\nc\n")
 
     def test_declaring_only_the_left_read_does_not_cover_the_right_path(self):
         source = json.loads(COMPONENT.read_bytes())
