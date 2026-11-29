@@ -724,7 +724,7 @@ pub(super) fn record_projection_query(
     record: Id,
     signature: &Boundary,
     mode: &[Id],
-    projected: Id,
+    projected: Option<Id>,
     table: &[Transition],
 ) -> Lowered<(String, Strategy)> {
     let mut lower = Lower::new(graph, "projected_step");
@@ -751,20 +751,25 @@ pub(super) fn record_projection_query(
             format!("(bvadd {index} (ite {flag} {offset} (_ bv0 32)))")
         });
     writeln!(query, "(define-fun mode_byte () (_ BitVec 32) {index})").unwrap();
-    let deltas: Vec<_> = table.iter().map(|row| row.increment).collect();
     let next: Vec<_> = table.iter().map(|row| row.mode as i32).collect();
-    let delta = table_value("mode_byte", &deltas, 0);
     let next = table_value("mode_byte", &next, 0);
-    writeln!(query,
-        "(define-fun projected_delta () (_ BitVec 32) {delta})\n(define-fun projected_mode () (_ BitVec 32) {next})"
-    ).unwrap();
+    writeln!(query, "(define-fun projected_mode () (_ BitVec 32) {next})").unwrap();
+    if projected.is_some() {
+        let deltas: Vec<_> = table.iter().map(|row| row.increment).collect();
+        let delta = table_value("mode_byte", &deltas, 0);
+        writeln!(
+            query,
+            "(define-fun projected_delta () (_ BitVec 32) {delta})"
+        )
+        .unwrap();
+    }
     let mut differences = Vec::new();
     for &field in fields {
         let actual = field_symbol(BEFORE, field);
         let after = field_symbol(AFTER, field);
         let layout = lower.packed_fields[&field];
         let field_sort = sort(layout.ty).expect("projection uses scalar state");
-        let expected = if field == projected {
+        let expected = if Some(field) == projected {
             let value = field_symbol(state, field);
             format!("(bvadd {value} projected_delta)")
         } else if let Some(bit) = mode.iter().position(|&id| id == field) {
@@ -773,7 +778,7 @@ pub(super) fn record_projection_query(
             actual.clone()
         };
         writeln!(query, "(define-fun {after} () {field_sort} {expected})").unwrap();
-        if field == projected || mode.contains(&field) {
+        if Some(field) == projected || mode.contains(&field) {
             differences.push(format!("(distinct {actual} {after})"));
         }
     }

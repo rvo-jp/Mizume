@@ -1,4 +1,4 @@
-//! Compare a public byte counter across changes to the private fold state.
+//! Compare one public scalar across changes to the private fold state.
 use super::{
     Equivalence, byte_fold, prove_byte_condition, smt,
     solver::{Counterexample, Purpose},
@@ -17,10 +17,38 @@ const MAX_MODE_FIELDS: usize = 3;
 pub(super) struct Projection {
     step: Id,
     record: Id,
-    field: Id,
     mode: Vec<Id>,
     initial_mode: usize,
-    initial_count: i32,
+    visible: Visible,
+}
+
+#[derive(Clone, Copy)]
+enum Visible {
+    Counter { field: Id, initial: i32 },
+    Flag(usize),
+}
+
+impl Visible {
+    fn counter(self) -> Option<Id> {
+        match self {
+            Self::Counter { field, .. } => Some(field),
+            Self::Flag(_) => None,
+        }
+    }
+
+    fn initial_count(self) -> i32 {
+        match self {
+            Self::Counter { initial, .. } => initial,
+            Self::Flag(_) => 0,
+        }
+    }
+
+    fn result(self, mode: usize, count: i32) -> Literal {
+        match self {
+            Self::Counter { .. } => Literal::Integer(count),
+            Self::Flag(bit) => Literal::Boolean(mode & (1 << bit) != 0),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -31,9 +59,10 @@ pub(super) struct Transition {
 
 impl Projection {
     pub(super) fn recognize(graph: &Graph, target: Id) -> Option<Self> {
-        let (input, result, Type::I32) = forwarding_result(graph, target)? else {
+        let (input, result, returns) = forwarding_result(graph, target)?;
+        if !matches!(returns, Type::I32 | Type::Bool) {
             return None;
-        };
+        }
         let Node::RecordGet { value, field } = *graph.nodes.get(&result)? else {
             return None;
         };
@@ -45,18 +74,24 @@ impl Projection {
         if !signature_matches(graph, step, state_type, [state_type, Type::I32].into_iter()) {
             return None;
         }
-        let mut initial_count = None;
+        let mut visible = None;
         let mut mode = Vec::new();
         let mut initial_mode = 0;
         for slot in fields {
             match graph.nodes.get(&slot.value)? {
                 Node::Bool { value } if mode.len() < MAX_MODE_FIELDS => {
+                    if slot.field == field {
+                        visible = Some(Visible::Flag(mode.len()));
+                    }
                     initial_mode |= usize::from(*value) << mode.len();
                     mode.push(slot.field);
                 }
                 Node::I32 { value } => {
                     if slot.field == field {
-                        initial_count = Some(*value);
+                        visible = Some(Visible::Counter {
+                            field,
+                            initial: *value,
+                        });
                     }
                 }
                 _ => return None,
@@ -65,10 +100,9 @@ impl Projection {
         Some(Self {
             step,
             record: *record,
-            field,
             mode,
             initial_mode,
-            initial_count: initial_count?,
+            visible: visible?,
         })
     }
 
@@ -100,7 +134,11 @@ impl Projection {
         }
         let expected = ReturnValue::Record {
             record: self.record,
-            fields: std::iter::once((self.field, Literal::Integer(0)))
+            fields: self
+                .visible
+                .counter()
+                .map(|field| (field, Literal::Integer(0)))
+                .into_iter()
                 .chain(
                     self.mode
                         .iter()
@@ -120,8 +158,14 @@ impl Projection {
                 let ReturnValue::Record { fields, .. } = sample.result.actual? else {
                     return None;
                 };
-                let Some(Literal::Integer(increment)) = fields.get(&self.field).copied() else {
-                    return None;
+                let increment = match self.visible.counter() {
+                    Some(field) => {
+                        let Literal::Integer(value) = *fields.get(&field)? else {
+                            return None;
+                        };
+                        value
+                    }
+                    None => 0,
                 };
                 let mut mode = 0;
                 for (bit, id) in self.mode.iter().enumerate() {
@@ -144,7 +188,7 @@ impl Projection {
                 self.record,
                 signature,
                 &self.mode,
-                self.field,
+                self.visible.counter(),
                 &table,
             )
         })?;
@@ -154,7 +198,7 @@ impl Projection {
         Ok(Machine {
             table,
             mode: self.initial_mode,
-            count: self.initial_count,
+            visible: self.visible,
         })
     }
 }
@@ -212,7 +256,7 @@ fn seeded_walk(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id)> {
 struct Machine {
     table: Vec<Transition>,
     mode: usize,
-    count: i32,
+    visible: Visible,
 }
 
 impl Machine {
@@ -220,20 +264,21 @@ impl Machine {
         self.table[mode * OCTETS + usize::from(byte)]
     }
 
-    fn count(&self, data: &[u8]) -> i32 {
-        let (mut mode, mut count) = (self.mode, self.count);
+    fn result(&self, data: &[u8]) -> Literal {
+        let (mut mode, mut count) = (self.mode, self.visible.initial_count());
         for &byte in data {
             let next = self.transition(mode, byte);
             mode = next.mode;
             count = count.wrapping_add(next.increment);
         }
-        count
+        self.visible.result(mode, count)
     }
 
     /// Every prefix returns a value. Once equal counts reach two modes, a
-    /// differing increment is already a witness at the next byte.
+    /// differing increment is already a witness at the next byte. For a
+    /// flag the current modes alone determine the output.
     fn distinguish(&self, other: &Self) -> Option<Vec<u8>> {
-        if self.count != other.count {
+        if self.result(&[]) != other.result(&[]) {
             return Some(vec![]);
         }
         let initial = (self.mode, other.mode);
@@ -243,7 +288,9 @@ impl Machine {
             for byte in 0..=u8::MAX {
                 let a = self.transition(left, byte);
                 let b = other.transition(right, byte);
-                if a.increment != b.increment {
+                if a.increment != b.increment
+                    || self.visible.result(a.mode, 0) != other.visible.result(b.mode, 0)
+                {
                     let mut witness = prefix;
                     witness.push(byte);
                     return Some(witness);
@@ -265,11 +312,14 @@ pub(super) fn compare(
     (candidate, after): (&Graph, Projection),
 ) -> Result<Option<Counterexample>, Equivalence> {
     let unproved = |reason| Equivalence::Inconclusive { reason };
+    if before.visible.counter().is_some() != after.visible.counter().is_some() {
+        return Err(unproved("public_result_type_changed"));
+    }
     let before = before.derive(prior).map_err(unproved)?;
     let after = after.derive(candidate).map_err(unproved)?;
     Ok(before.distinguish(&after).map(|input| Counterexample {
         outputs: [&before, &after]
-            .map(|machine| Literal::Integer(machine.count(&input)).into())
+            .map(|machine| machine.result(&input).into())
             .into(),
         inputs: vec![Input::Bytes(input.into())],
     }))

@@ -107,6 +107,40 @@ def seed(binary, file, *, renamed=False, dropped=False, dependent=False, offset=
     edit.commit(binary, file)
     return root, increment, tail_value
 
+
+def flag_program(binary, file, renamed=False):
+    edit = GraphEdits()
+    data = edit.node("parameter", name="data", ty="byte_view")
+    result = edit.node("hole", ty="bool")
+    root = function(edit, "visible_flag", [data], result, "bool")
+    counters = [("private_count", "i32"), ("reported_flag", "bool")]
+    if renamed:
+        counters.reverse()
+    fields = {name: edit.node("record_field", name=name, ty=ty) for name, ty in counters}
+    record = edit.node("record_type", name="Work", fields=list(fields.values()))
+    ty = {"record": record}
+    state = edit.node("parameter", name="state", ty=ty)
+    byte, = edit.parameters(("byte",))
+    marker = edit.integer(13)
+    matches = edit.binary("equal", edit.read(byte), marker)
+    tally = get(edit, state, fields["private_count"])
+    values = {"private_count": edit.binary("add", tally, edit.read(byte)), "reported_flag": matches}
+    transition = record_value(edit, record, fields.values(), (values[name] for name in fields))
+    update = function(edit, "next_byte", [state, byte], transition, ty)
+    fold, *_ = edit.byte_fold("walk", update, ty)
+    seed = {"private_count": edit.integer(42), "reported_flag": edit.node("bool", value=False)}
+    initial = record_value(edit, record, fields.values(), (seed[name] for name in fields))
+    summary_data = edit.node("parameter", name="data", ty="byte_view")
+    final = edit.node("call", function=fold, args=[initial, edit.read(summary_data)])
+    summary = function(edit, "summary", [summary_data], final, ty)
+    edit.node("module", name="flags", functions=[root, update, fold, summary], exports=[root, summary])
+    contract = edit.node("requirement", statement="Expose the last byte classification",
+                         targets=[root], retained=True,
+                         delegation=dict(function=summary, field=fields["reported_flag"]))
+    edit.requests.append(dict(op="implement_delegation", requirement=contract))
+    edit.commit(binary, file)
+    return root, marker
+
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class ProjectedEquivalenceTests(unittest.TestCase):
     binary = regression_binary()
@@ -194,3 +228,33 @@ class ProjectedEquivalenceTests(unittest.TestCase):
                 self.assertEqual(error["code"], code)
                 self.assertEqual(self.graph.read_bytes(), before)
                 self.assertFalse((self.directory / library_name("rejected")).exists())
+
+
+    def test_retains_boolean_result_and_finds_a_one_byte_difference(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name).resolve()
+        self.graph = self.directory / "program.spg.json"
+        self.root, _ = flag_program(self.binary, self.graph)
+        git(self.directory, "init", "--quiet")
+        self.base = commit(self.directory, "Approve the initial classification")
+        changed = self.directory / "changed.spg.json"
+        target, marker = flag_program(self.binary, changed, renamed=True)
+        self.assertEqual(target, self.root)
+        self.graph.write_bytes(changed.read_bytes())
+        approval = dict(op="insert", node=dict(kind="requirement", statement="Keep classification",
+                                               retained=True, targets=[self.root],
+                                               preserve_result_from=self.base))
+        reply, receipt = call(self.binary, self.graph, "apply", dict(revision=1, verify=True, edits=[approval]))
+        self.assertFalse(reply["isError"], receipt)
+        self.assertEqual(len(receipt["verified_result_equivalence"]), 1)
+        before = self.graph.read_bytes()
+        fault = dict(op="replace", id=marker, node=dict(kind="i32", value=90))
+        reply, failure = call(self.binary, self.graph, "apply", dict(revision=2, verify=True, edits=[fault]))
+        self.assertTrue(reply["isError"], failure)
+        diagnostic, = failure["diagnostics"]
+        self.assertEqual(diagnostic["code"], "result_equivalence_failed")
+        proof = diagnostic["result_equivalence"]
+        self.assertEqual((proof["inputs"], proof["baseline_result"], proof["candidate_result"]),
+                         ([[13]], True, False))
+        self.assertEqual(self.graph.read_bytes(), before)
