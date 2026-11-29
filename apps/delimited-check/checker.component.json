@@ -5,7 +5,7 @@
       "module": "delimited",
       "source": {
         "snapshot": "delimited.spg.json",
-        "sha256": "daef94e6260fc0fc1c4ad12ea6ddc0b6aeacbe85caf0bf87b55335995f064249"
+        "sha256": "07632a2cfaad1794833dad7bd61ddd873153ed0b3276426ab96d9f54775817c2"
       },
       "bindings": {
         "1000": {
@@ -42,11 +42,6 @@
           "function": "finish",
           "name": "columns"
         },
-        "1008": {
-          "kind": "return_field",
-          "function": "finish",
-          "name": "error"
-        },
         "1009": {
           "kind": "return_field",
           "function": "finish",
@@ -55,6 +50,19 @@
         "1010": {
           "kind": "function",
           "name": "has_error"
+        },
+        "1011": {
+          "kind": "function",
+          "name": "error_kind"
+        },
+        "1012": {
+          "kind": "return_choice",
+          "function": "error_kind"
+        },
+        "1013": {
+          "kind": "return_variant",
+          "function": "error_kind",
+          "name": "ok"
         }
       }
     }
@@ -103,63 +111,7 @@
     "41": {"kind":"record_get","value":40,"field":1007},
     "42": {"kind":"append_size","buffer":34,"value":41},
     "43": {"kind":"append_text","buffer":34,"text":",\"error\":"},
-    "44": {"kind":"append_text","buffer":34,"text":"\"invalid_input\""},
-    "45": {"kind":"read","binding":31},
-    "46": {"kind":"record_get","value":45,"field":1008},
-    "47": {"kind":"i32","value":7},
-    "48": {"kind":"binary","op":"equal","left":46,"right":47},
-    "49": {"kind":"append_text","buffer":34,"text":"\"invalid_utf8\""},
-    "50": {"kind":"block","statements":[49]},
-    "51": {"kind":"block","statements":[44]},
-    "52": {"kind":"if","condition":48,"then_block":50,"else_block":51},
-    "53": {"kind":"read","binding":31},
-    "54": {"kind":"record_get","value":53,"field":1008},
-    "55": {"kind":"i32","value":6},
-    "56": {"kind":"binary","op":"equal","left":54,"right":55},
-    "57": {"kind":"append_text","buffer":34,"text":"\"nul_byte\""},
-    "58": {"kind":"block","statements":[57]},
-    "59": {"kind":"block","statements":[52]},
-    "60": {"kind":"if","condition":56,"then_block":58,"else_block":59},
-    "61": {"kind":"read","binding":31},
-    "62": {"kind":"record_get","value":61,"field":1008},
-    "63": {"kind":"i32","value":5},
-    "64": {"kind":"binary","op":"equal","left":62,"right":63},
-    "65": {"kind":"append_text","buffer":34,"text":"\"inconsistent_column_count\""},
-    "66": {"kind":"block","statements":[65]},
-    "67": {"kind":"block","statements":[60]},
-    "68": {"kind":"if","condition":64,"then_block":66,"else_block":67},
-    "69": {"kind":"read","binding":31},
-    "70": {"kind":"record_get","value":69,"field":1008},
-    "71": {"kind":"i32","value":4},
-    "72": {"kind":"binary","op":"equal","left":70,"right":71},
-    "73": {"kind":"append_text","buffer":34,"text":"\"unclosed_quote\""},
-    "74": {"kind":"block","statements":[73]},
-    "75": {"kind":"block","statements":[68]},
-    "76": {"kind":"if","condition":72,"then_block":74,"else_block":75},
-    "77": {"kind":"read","binding":31},
-    "78": {"kind":"record_get","value":77,"field":1008},
-    "79": {"kind":"i32","value":3},
-    "80": {"kind":"binary","op":"equal","left":78,"right":79},
-    "81": {"kind":"append_text","buffer":34,"text":"\"bare_carriage_return\""},
-    "82": {"kind":"block","statements":[81]},
-    "83": {"kind":"block","statements":[76]},
-    "84": {"kind":"if","condition":80,"then_block":82,"else_block":83},
-    "85": {"kind":"read","binding":31},
-    "86": {"kind":"record_get","value":85,"field":1008},
-    "87": {"kind":"i32","value":2},
-    "88": {"kind":"binary","op":"equal","left":86,"right":87},
-    "89": {"kind":"append_text","buffer":34,"text":"\"unexpected_byte_after_quote\""},
-    "90": {"kind":"block","statements":[89]},
-    "91": {"kind":"block","statements":[84]},
-    "92": {"kind":"if","condition":88,"then_block":90,"else_block":91},
-    "93": {"kind":"read","binding":31},
-    "94": {"kind":"record_get","value":93,"field":1008},
-    "95": {"kind":"i32","value":1},
-    "96": {"kind":"binary","op":"equal","left":94,"right":95},
-    "97": {"kind":"append_text","buffer":34,"text":"\"quote_in_unquoted_field\""},
-    "98": {"kind":"block","statements":[97]},
-    "99": {"kind":"block","statements":[92]},
-    "100": {"kind":"if","condition":96,"then_block":98,"else_block":99},
+    "100": {"kind":"append_choice_json","buffer":34,"value":164,"choice":1012},
     "101": {"kind":"append_text","buffer":34,"text":",\"byte\":"},
     "102": {"kind":"read","binding":31},
     "103": {"kind":"record_get","value":102,"field":1009},
@@ -167,9 +119,9 @@
     "105": {"kind":"i32","value":65},
     "106": {"kind":"set","binding":33,"value":105},
     "107": {"kind":"read","binding":31},
-    "108": {"kind":"record_get","value":107,"field":1008},
-    "109": {"kind":"i32","value":0},
-    "110": {"kind":"binary","op":"equal","left":108,"right":109},
+    "108": {"kind":"call","function":1011,"args":[107]},
+    "109": {"kind":"read","binding":163},
+    "110": {"kind":"choice_is","value":109,"choice":1012,"variant":1013},
     "111": {"kind":"append_text","buffer":34,"text":"null,\"byte\":null"},
     "112": {"kind":"block","statements":[111]},
     "113": {"kind":"block","statements":[100,101,104,106]},
@@ -193,7 +145,7 @@
     "131": {"kind":"i32","value":0},
     "132": {"kind":"binary","op":"equal","left":130,"right":131},
     "133": {"kind":"append_text","buffer":34,"text":",\"byte\":null"},
-    "134": {"kind":"block","statements":[114]},
+    "134": {"kind":"block","statements":[163,114]},
     "135": {"kind":"block","statements":[129,133]},
     "136": {"kind":"if","condition":132,"then_block":134,"else_block":135},
     "137": {"kind":"append_text","buffer":34,"text":"}\n"},
@@ -221,7 +173,9 @@
     "159": {"kind":"call","function":1010,"args":[158]},
     "160": {"kind":"read","binding":17},
     "161": {"kind":"call","function":1010,"args":[160]},
-    "162": {"kind":"requirement","retained":true,"targets":[148],"statement":"An early format error preserves the first report and stderr channel","exit_code":65,"argv":["--format","csv","data"],"files":{"setup":{"data":"a,b\n\"x\"z\n1,2\n3,4\n"}},"streams":{"stdout":"","stderr":"{\"records\":1,\"columns\":2,\"error\":\"unexpected_byte_after_quote\",\"byte\":7}\n"}}
+    "162": {"kind":"requirement","retained":true,"targets":[148],"statement":"An early format error preserves the first report and stderr channel","exit_code":65,"argv":["--format","csv","data"],"files":{"setup":{"data":"a,b\n\"x\"z\n1,2\n3,4\n"}},"streams":{"stdout":"","stderr":"{\"records\":1,\"columns\":2,\"error\":\"unexpected_byte_after_quote\",\"byte\":7}\n"}},
+    "163": {"kind":"let","name":"diagnostic","ty":{"choice":1012},"value":108},
+    "164": {"kind":"read","binding":163}
   },
   "entry": 148
 }

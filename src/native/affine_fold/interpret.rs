@@ -194,6 +194,37 @@ impl<'a> Interpreter<'a> {
         let graph = self.graph;
         Some(match graph.nodes.get(&id)? {
             Node::I32 { value } => Value::Word(Affine::constant(self.words, *value as u32)),
+            Node::Choose { variant, .. } => {
+                let (_, _, code) = graph.choice_variant(*variant)?;
+                Value::Word(Affine::constant(self.words, code as u32))
+            }
+            Node::ChoiceCode { value } => self.expression(*value, env)?,
+            Node::ChoiceIs { value, variant, .. } => {
+                let left = self.expression(*value, env)?;
+                let (_, _, code) = graph.choice_variant(*variant)?;
+                self.binary(
+                    Operator::Equal,
+                    left,
+                    Value::Word(Affine::constant(self.words, code as u32)),
+                )?
+            }
+            Node::ChoiceFromCode {
+                value,
+                choice,
+                fallback,
+            } => match self.expression(*value, env)? {
+                Value::Word(word) => word.literal().map_or(Value::Unknown, |code| {
+                    let known = graph.choice_for_code(*choice, code as i32).is_some();
+                    let fallback =
+                        graph.choice_variant(*fallback).expect("checked fallback").2 as u32;
+                    Value::Word(Affine::constant(
+                        self.words,
+                        if known { code } else { fallback },
+                    ))
+                }),
+                Value::Unknown => Value::Unknown,
+                _ => return None,
+            },
             Node::Bool { value } => Value::Flag(*value),
             Node::Read { binding } => env.get(binding)?.clone(),
             Node::RecordValue { fields, .. } => Value::Record(

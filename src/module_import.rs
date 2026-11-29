@@ -297,10 +297,14 @@ impl<'a> Module<'a> {
                 return Err(incompatible(id));
             }
             for ty in types.chain([*returns]) {
-                if let Type::Record(record) = ty
-                    && !self.same_layout(to, record)
-                {
-                    return Err(incompatible(record));
+                match ty {
+                    Type::Record(record) if !self.same_layout(to, record) => {
+                        return Err(incompatible(record));
+                    }
+                    Type::Choice(choice) if !self.same_choice(to, choice) => {
+                        return Err(incompatible(choice));
+                    }
+                    _ => {}
                 }
             }
         }
@@ -316,9 +320,35 @@ impl<'a> Module<'a> {
         }
         self.graph.nodes.get(&record) == to.graph.nodes.get(&record)
             && self.graph.record_fields(record).is_some_and(|fields| {
-                fields
-                    .iter()
-                    .all(|id| self.graph.nodes.get(id) == to.graph.nodes.get(id))
+                fields.iter().all(|id| {
+                    self.graph.nodes.get(id) == to.graph.nodes.get(id)
+                        && match self.graph.nodes.get(id) {
+                            Some(Node::RecordField {
+                                ty: Type::Choice(choice),
+                                ..
+                            }) => self.same_choice(to, *choice),
+                            _ => true,
+                        }
+                })
+            })
+    }
+
+    fn same_choice(&self, to: &Self, choice: Id) -> bool {
+        let (
+            Some(Node::ChoiceType { name, variants }),
+            Some(Node::ChoiceType {
+                name: next,
+                variants: next_variants,
+            }),
+        ) = (self.graph.nodes.get(&choice), to.graph.nodes.get(&choice))
+        else {
+            return false;
+        };
+        let next_variants: BTreeSet<_> = next_variants.iter().copied().collect();
+        name == next
+            && variants.len() == next_variants.len()
+            && variants.iter().all(|id| {
+                next_variants.contains(id) && self.graph.nodes.get(id) == to.graph.nodes.get(id)
             })
     }
 }

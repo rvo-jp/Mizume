@@ -35,6 +35,10 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
             | Node::I32Table { .. }
+            | Node::Choose { .. }
+            | Node::ChoiceIs { .. }
+            | Node::ChoiceCode { .. }
+            | Node::ChoiceFromCode { .. }
             | Node::RecordValue { .. }
             | Node::RecordUpdate { .. }
             | Node::RecordGet { .. }

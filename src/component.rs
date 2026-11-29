@@ -32,6 +32,8 @@ struct Dependency {
 enum Binding {
     Function { name: String },
     ReturnRecord { function: String },
+    ReturnChoice { function: String },
+    ReturnVariant { function: String, name: String },
     ReturnField { function: String, name: String },
 }
 
@@ -39,26 +41,30 @@ impl Binding {
     fn resolve(&self, graph: &Graph, module: &ImportedModule) -> Option<Id> {
         let function = match self {
             Self::Function { name } => return module.export(name),
-            Self::ReturnRecord { function } | Self::ReturnField { function, .. } => {
-                module.export(function)?
-            }
+            Self::ReturnRecord { function }
+            | Self::ReturnField { function, .. }
+            | Self::ReturnChoice { function }
+            | Self::ReturnVariant { function, .. } => module.export(function)?,
         };
-        let Node::Function {
-            returns: Type::Record(record),
-            ..
-        } = graph.nodes.get(&function)?
-        else {
+        let Node::Function { returns, .. } = graph.nodes.get(&function)? else {
             return None;
         };
-        match self {
-            Self::Function { .. } => unreachable!("function bindings resolve directly"),
-            Self::ReturnRecord { .. } => Some(*record),
-            Self::ReturnField { name, .. } if graph.opaque_record_owner(*record).is_none() => {
+        match (self, returns) {
+            (Self::ReturnRecord { .. }, Type::Record(record)) => Some(*record),
+            (Self::ReturnField { name, .. }, Type::Record(record))
+                if graph.opaque_record_owner(*record).is_none() =>
+            {
                 graph.record_fields(*record)?.iter().copied().find(|id| {
                     matches!(graph.nodes.get(id), Some(Node::RecordField { name: actual, .. }) if actual == name)
                 })
             }
-            Self::ReturnField { .. } => None,
+            (Self::ReturnChoice { .. }, Type::Choice(choice)) => Some(*choice),
+            (Self::ReturnVariant { name, .. }, Type::Choice(choice)) => {
+                graph.choice_variants(*choice)?.iter().copied().find(|id| {
+                    matches!(graph.nodes.get(id), Some(Node::ChoiceVariant { name: actual, .. }) if actual == name)
+                })
+            }
+            _ => None,
         }
     }
 }
@@ -93,7 +99,7 @@ impl Component {
                     failure(
                         "unresolved_component_binding",
                         None,
-                        format!("binding {symbol} must select an exported function or an accessible part of its return type"),
+                        format!("binding {symbol} must select an exported function or an accessible declaration in its return type"),
                     )
                 })?;
                 bind(&mut ids, symbol, target)?;

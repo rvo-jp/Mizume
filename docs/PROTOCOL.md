@@ -99,6 +99,8 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 モジュール内の関数だけを呼ぶ完結した実装を対象とする。別モジュールの関数、外部Cの境界、未完成の式を参照すると拒否する。取り込むノードには利用先の新しい ID を割り当て、参照も対応する ID に付け直す。応答の `imported_module.exports` に公開名と関数 ID を返す。既存の確定版と同名のモジュールがある場合は編集を拒否する。元の SPG に保存された実行入口や試験条件は元のプロジェクトで管理する。
 
+`inputs` と `expected_result` に列挙値を指定するときは `{"choice":型ID,"variant":種類ID}` を使う。公開レコードのフィールド値でも同じ形を使える。
+
 ### 取り込んだモジュールを更新する
 
 `update_module` は `module` に名前を指定し、`from` と `to` にそれぞれ `snapshot` のファイル名と `sha256` を渡す。ローカルのモジュールを旧版の構造と照合し、参照の対応をたどって利用先の ID を復元する。一致しない場合は `module_base_mismatch` で拒否する。Git で管理した過去の版から旧スナップショットを取り出せる。
@@ -111,7 +113,7 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 `{"op":"assemble_component","component":"checker.component.json"}` を編集に指定する。コンポーネントのファイルを対象 SPG と同じディレクトリに置く。形式は `format:1`、依存を並べた任意の `dependencies`、ノード ID と構造化ノードの対応表 `nodes`、任意の `entry`。指定した入口を実行入口にする。入口を省略した場合は、組み立て前の入口を引き継ぐ。
 
-各依存には `module`、`source`（`snapshot` と `sha256`）、外部参照の `bindings` を置く。同名のモジュールが組み立て先にある場合は、固定したスナップショットと構造が一致することを確認して再利用する。外部の公開関数、戻り値のレコード型、公開レコードのフィールドをそれぞれ `function`、`return_record`、`return_field` で指定する。フィールドはその宣言名を使う。表現が非公開の型は型として束縛できる。内部フィールドを選ぶ束縛は拒否する。
+各依存には `module`、`source`（`snapshot` と `sha256`）、外部参照の `bindings` を置く。同名のモジュールが組み立て先にある場合は、固定したスナップショットと構造が一致することを確認して再利用する。外部の公開関数、戻り値のレコード型、公開レコードのフィールドをそれぞれ `function`、`return_record`、`return_field` で指定する。フィールドはその宣言名を使う。関数が列挙型を返す場合は `return_choice` で型、`return_variant` で種類の名前を束縛できる。表現が非公開の型は型として束縛できる。内部フィールドを選ぶ束縛は拒否する。
 
 コンポーネントの ID はファイル内で一意。ローカルのノードと宣言した外部参照だけを指す。取り込み先の割り当てと無関係なので、同じ公開名・型を持つ新版を使う場合は依存の指定を更新すればよい。未解決の参照や束縛があれば、編集途中の SPG も変更せずに診断を返す。通常の確定・発行時に全体の型と保持条件も検証する。 [実用例の全ノードと束縛](../apps/delimited-check/checker.component.json)
 

@@ -86,7 +86,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         let parser = match ty {
             Type::I32 => "mizume_arg_i32",
             Type::Bool => "mizume_arg_bool",
-            Type::Size | Type::ByteView | Type::ByteOutput | Type::Record(_) => {
+            Type::Size | Type::ByteView | Type::ByteOutput | Type::Record(_) | Type::Choice(_) => {
                 unreachable!("entry parameter types were checked")
             }
             Type::Path => {

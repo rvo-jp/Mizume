@@ -312,6 +312,7 @@ fn pack_inputs(pack: &ArgumentPack, inputs: &[Input]) -> Vec<Input> {
             let value = match *input {
                 Input::I32(value) => Literal::Integer(value),
                 Input::Bool(value) => Literal::Boolean(value),
+                Input::Choice(value) => Literal::Choice(value),
                 Input::Size { size } => Literal::Size { size },
                 _ => unreachable!("record field input is a native scalar"),
             };

@@ -1,15 +1,16 @@
 use super::{
     proof_receipt,
     shape::{Boundary, ValueShape, field_symbol},
-    smt::arguments,
+    smt::{arguments, bit_vector},
 };
 use crate::{
     diagnostic::Execution,
-    model::{Input, Literal, ReturnValue, Type},
+    model::{ChoiceLiteral, Input, Literal, ReturnValue, Type},
     native::process,
 };
 use std::{
     env,
+    fmt::Write,
     fs::{self, File},
     io::Read,
     path::{Path, PathBuf},
@@ -44,6 +45,23 @@ pub(super) fn solve(
     purpose: Purpose,
 ) -> Result<Option<Counterexample>, &'static str> {
     let executable = solver()?;
+    let args = arguments(signature);
+    for (arg, shape) in args.iter().zip(&signature.params) {
+        for (symbol, ty) in shape.scalars(arg) {
+            if let Type::Choice(choice) = ty {
+                query.push_str("(assert (or");
+                for &code in signature.choices[&choice].keys() {
+                    write!(
+                        query,
+                        " (= {symbol} {})",
+                        bit_vector(u64::from(code as u32), 32)
+                    )
+                    .unwrap();
+                }
+                query.push_str("))\n");
+            }
+        }
+    }
     // Verification can reuse a proven formula across strategies. Optional fold
     // planning must make the same choice without that request-local cache.
     let obligation = match purpose {
@@ -76,7 +94,6 @@ pub(super) fn solve(
     if record.is_none() && obligation.is_some_and(|(_, proved)| proved) {
         return Ok(None);
     }
-    let args = arguments(signature);
     let requested = args
         .iter()
         .map(String::as_str)
@@ -228,11 +245,11 @@ fn decode(
     let inputs = arguments
         .iter()
         .zip(&signature.params)
-        .map(|(name, shape)| value(tokens, name, shape).map(Input::from))
+        .map(|(name, shape)| value(tokens, name, shape, signature).map(Input::from))
         .collect::<Option<_>>()?;
     let outputs = outputs
         .iter()
-        .map(|(name, shape)| value(tokens, name, shape))
+        .map(|(name, shape)| value(tokens, name, shape, signature))
         .collect::<Option<_>>()?;
     Some(Counterexample { inputs, outputs })
 }
@@ -241,13 +258,19 @@ fn value(
     tokens: &mut std::str::SplitAsciiWhitespace<'_>,
     name: &str,
     shape: &ValueShape,
+    signature: &Boundary,
 ) -> Option<ReturnValue> {
     match shape {
-        ValueShape::Scalar(ty) => entry(tokens, name, *ty).map(ReturnValue::from),
+        ValueShape::Scalar(ty) => entry(tokens, name, *ty, signature).map(ReturnValue::from),
         ValueShape::Record { id, fields } => {
             let fields = fields
                 .iter()
-                .map(|(&field, &ty)| Some((field, entry(tokens, &field_symbol(name, field), ty)?)))
+                .map(|(&field, &ty)| {
+                    Some((
+                        field,
+                        entry(tokens, &field_symbol(name, field), ty, signature)?,
+                    ))
+                })
                 .collect::<Option<_>>()?;
             Some(ReturnValue::Record {
                 record: *id,
@@ -257,7 +280,12 @@ fn value(
     }
 }
 
-fn entry(tokens: &mut std::str::SplitAsciiWhitespace<'_>, name: &str, ty: Type) -> Option<Literal> {
+fn entry(
+    tokens: &mut std::str::SplitAsciiWhitespace<'_>,
+    name: &str,
+    ty: Type,
+    signature: &Boundary,
+) -> Option<Literal> {
     if tokens.next()? != "(" || tokens.next()? != name {
         return None;
     }
@@ -267,7 +295,7 @@ fn entry(tokens: &mut std::str::SplitAsciiWhitespace<'_>, name: &str, ty: Type) 
             "false" => Literal::Boolean(false),
             _ => return None,
         },
-        Type::I32 | Type::Size => {
+        Type::I32 | Type::Size | Type::Choice(_) => {
             if tokens.next()? != "(" || tokens.next()? != "_" {
                 return None;
             }
@@ -278,6 +306,13 @@ fn entry(tokens: &mut std::str::SplitAsciiWhitespace<'_>, name: &str, ty: Type) 
             }
             match (ty, width) {
                 (Type::I32, "32") => Literal::Integer(bits.parse::<u32>().ok()? as i32),
+                (Type::Choice(choice), "32") => Literal::Choice(ChoiceLiteral {
+                    choice,
+                    variant: *signature
+                        .choices
+                        .get(&choice)?
+                        .get(&(bits.parse::<u32>().ok()? as i32))?,
+                }),
                 (Type::Size, "64") => Literal::Size {
                     size: bits.parse().ok()?,
                 },
@@ -331,6 +366,7 @@ mod tests {
                 .map(ValueShape::Scalar)
                 .collect(),
             returns: ValueShape::Scalar(Type::Bool),
+            choices: Default::default(),
         };
         let names = arguments(&signature);
         let output = "sat\n((arg0 (_ bv4294967295 32))\n\

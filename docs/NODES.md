@@ -1,6 +1,6 @@
 # SPG ノード
 
-ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`、`size`、`byte_view`、`byte_output`、またはレコードの `{"record":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
+ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、または列挙型の `{"choice":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
 
 リテラルや変数を読む式も含め、各包含ノードを使う位置は一つ。例えば `x + x` は二つの `read` ノードを作り、同じ変数 ID を参照する。関数呼び出しの関数 ID や、要求から実装への参照も共有できる。
 
@@ -12,6 +12,7 @@
 - `binary` の `i32` 加減乗算は折り返す。論理演算の両オペランドは `bool`、`size` の演算は専用の操作名で指定する。 [型と演算](DESIGN.md)
 - `i32_table` は添字を一度だけ評価する。負数、表の末尾以降、空表では指定した既定値を返す。
 - `record_type` では指定順がフィールドのレイアウトになる。`module.opaque_records` に属する型は、外部から型付きの値として渡せる。構築とフィールドの操作は所有モジュールで行う。`record_value` では各フィールドに一つずつ式を対応付け、`record_get` では型に属するフィールドを選ぶ。`record_update` は `base` の一部を `fields` で差し替えた値を返す。 [レコード型とフィールドの同一性](DESIGN.md#レコード型とフィールドの同一性)
+- `choice_type` は名前と数値を持つ `choice_variant` を列挙する。`choose` は一つの種類から値を作り、`choice_is` は型と種類を照合する。`choice_from_code` は既知のコードをその種類に変換し、未知の入力には指定した種類を返す。`choice_code` は明示した数値の投影。 [列挙型の意味](DESIGN.md#列挙型と表示名)
 - `array` で繰り返し初期化を指定すると、初期化式を一度評価して全要素に同じ値を入れる。 [局所配列](DESIGN.md#局所配列とランタイム境界)
 
 ## バイト列とファイル
@@ -21,7 +22,7 @@
 - `append_repeated_byte` は値と回数を順に一度評価する。回数0でも値を検査し、範囲外または追記による上限超過は終了コード65。`truncate_bytes` は現在の長さ以下へ切り詰める。 [バイトバッファとファイル](DESIGN.md#バイトバッファとファイル)
 - `fold_file` はバイトを順に取り込んで状態を更新する。保証できる範囲で、一括保持、区間ごとの処理、並列結合を使い分けられる。`status` を指定すると、読み取りの成否を可変 `i32` の束縛で受け取れる。 [作成と検証](PROTOCOL.md#保持容量を指定してファイルを畳み込む)
 
-- `append_text` は指定した UTF-8 リテラルのバイトを追加し、`append_size` は `size` を符号なし十進数で追加する。`write_stream` はバッファを `stdout` または `stderr` へ書く。作用照会では `stream_write` として現れる。 [入出力の意味論](DESIGN.md#バイトバッファとファイル)
+- `append_text` は指定した UTF-8 リテラルのバイトを追加し、`append_size` は `size` を符号なし十進数で追加する。`append_choice_json` は列挙値の宣言名を JSON 文字列として追加する。`write_stream` はバッファを `stdout` または `stderr` へ書く。作用照会では `stream_write` として現れる。 [入出力の意味論](DESIGN.md#バイトバッファとファイル)
 
 ## 外部の C 宣言と資源
 

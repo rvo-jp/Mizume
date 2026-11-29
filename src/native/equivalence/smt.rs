@@ -66,14 +66,36 @@ impl Signature {
 impl Boundary {
     pub(super) fn for_function(graph: &Graph, id: Id) -> Lowered<Self> {
         let signature = Signature::read(graph, id)?;
-        let params = signature
+        let params: Vec<_> = signature
             .params
             .into_iter()
             .map(|ty| ValueShape::for_type(graph, ty))
             .collect();
+        let returns = ValueShape::for_type(graph, signature.returns);
+        let mut choices = BTreeMap::new();
+        for shape in params.iter().chain([&returns]) {
+            for (_, ty) in shape.scalars("") {
+                if let Type::Choice(choice) = ty {
+                    choices.entry(choice).or_insert_with(|| {
+                        graph
+                            .choice_variants(choice)
+                            .expect("checked choice type")
+                            .iter()
+                            .map(|&variant| {
+                                let Node::ChoiceVariant { code, .. } = graph.nodes[&variant] else {
+                                    unreachable!("checked choice variant");
+                                };
+                                (code, variant)
+                            })
+                            .collect()
+                    });
+                }
+            }
+        }
         Ok(Self {
             params,
-            returns: ValueShape::for_type(graph, signature.returns),
+            returns,
+            choices,
         })
     }
 }
@@ -85,13 +107,13 @@ fn supported_type(ty: Type) -> bool {
 fn sort(ty: Type) -> Option<&'static str> {
     match ty {
         Type::Bool => Some("Bool"),
-        Type::I32 => Some("(_ BitVec 32)"),
+        Type::I32 | Type::Choice(_) => Some("(_ BitVec 32)"),
         Type::Size => Some("(_ BitVec 64)"),
         _ => None,
     }
 }
 
-fn bit_vector(value: u64, width: u32) -> String {
+pub(super) fn bit_vector(value: u64, width: u32) -> String {
     format!("(_ bv{value} {width})")
 }
 
@@ -100,6 +122,7 @@ fn literal(value: Literal) -> String {
         Literal::Integer(i) => bit_vector(u64::from(i as u32), 32),
         Literal::Boolean(b) => b.to_string(),
         Literal::Size { size } => bit_vector(size, 64),
+        Literal::Choice(_) => unreachable!("choice constants use the module declaration"),
     }
 }
 
@@ -219,7 +242,7 @@ impl<'a> Lower<'a> {
                 unreachable!("record field was validated");
             };
             let width = match ty {
-                Type::I32 => 32,
+                Type::I32 | Type::Choice(_) => 32,
                 Type::Bool => 1,
                 Type::Size => 64,
                 _ => unreachable!("record fields are validated scalars"),
@@ -356,6 +379,51 @@ impl<'a> Lower<'a> {
     ) -> Lowered<String> {
         self.visit(id, depth)?;
         let expression = match &self.graph.nodes[&id] {
+            Node::Choose { variant, .. } => {
+                let (_, _, code) = self
+                    .graph
+                    .choice_variant(*variant)
+                    .expect("checked choice variant");
+                return Ok(literal(Literal::Integer(code)));
+            }
+            Node::ChoiceIs { value, variant, .. } => {
+                let value = self.expression(*value, env, values, depth + 1)?;
+                let (_, _, code) = self
+                    .graph
+                    .choice_variant(*variant)
+                    .expect("checked choice variant");
+                format!("(= {value} {})", literal(Literal::Integer(code)))
+            }
+            Node::ChoiceFromCode {
+                value,
+                choice,
+                fallback,
+            } => {
+                let value = self.expression(*value, env, values, depth + 1)?;
+                let cases: Vec<_> = self
+                    .graph
+                    .choice_variants(*choice)
+                    .expect("checked choice type")
+                    .iter()
+                    .map(|&variant| {
+                        let (_, _, code) = self
+                            .graph
+                            .choice_variant(variant)
+                            .expect("checked choice variant");
+                        format!("(= {value} {})", literal(Literal::Integer(code)))
+                    })
+                    .collect();
+                let (_, _, fallback) = self
+                    .graph
+                    .choice_variant(*fallback)
+                    .expect("checked fallback");
+                format!(
+                    "(ite (or {}) {value} {})",
+                    cases.join(" "),
+                    literal(Literal::Integer(fallback))
+                )
+            }
+            Node::ChoiceCode { value } => return self.expression(*value, env, values, depth + 1),
             Node::I32 { value } => return Ok(literal(Literal::Integer(*value))),
             Node::Bool { value } => return Ok(literal(Literal::Boolean(*value))),
             Node::Size { value } => return Ok(literal(Literal::Size { size: *value })),

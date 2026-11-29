@@ -145,6 +145,7 @@ pub(super) fn proves_byte_projection(
     let empty = Boundary {
         params: Vec::new(),
         returns: ValueShape::Scalar(Type::I32),
+        choices: Default::default(),
     };
     matches!(
         solver::solve(

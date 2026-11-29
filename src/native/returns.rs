@@ -532,6 +532,10 @@ entry:
             let operand = match input {
                 Input::I32(n) => format!("i32 {n}"),
                 Input::Bool(b) => format!("i1 {b}"),
+                Input::Choice(value) => format!(
+                    "i32 {}",
+                    graph.code_for_choice(*value).expect("checked choice input")
+                ),
                 Input::Size { size } => format!("i64 {size}"),
                 Input::Record { record, fields } => record_operand(graph, *record, fields),
                 Input::Bytes(bytes) if bytes.is_empty() => {
@@ -849,10 +853,13 @@ fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, Literal>) -> 
         .record_fields(record)
         .expect("record input type was validated")
         .iter()
-        .map(|field| match fields[field] {
-            Literal::Integer(value) => format!("i32 {value}"),
-            Literal::Boolean(value) => format!("i1 {value}"),
-            Literal::Size { size } => format!("i64 {size}"),
+        .map(|field| {
+            let value = fields[field];
+            format!(
+                "{} {}",
+                llvm_type(value.ty()),
+                crate::lower::scalar_literal(graph, value)
+            )
         })
         .collect();
     format!("{ty} {{ {} }}", members.join(", "))
@@ -885,7 +892,7 @@ fn parse_result<'a>(
             };
             let literal = fields
                 .next()
-                .and_then(|field| parse_scalar(*ty, field))
+                .and_then(|field| parse_scalar(graph, *ty, field))
                 .ok_or_else(bad)?;
             values.insert(field, literal);
         }
@@ -894,7 +901,7 @@ fn parse_result<'a>(
             fields: values,
         }
     } else {
-        parse_scalar(case.ty, first).ok_or_else(bad)?.into()
+        parse_scalar(graph, case.ty, first).ok_or_else(bad)?.into()
     };
     let coverage = if instrumented {
         Some(
@@ -954,9 +961,12 @@ fn read_captured_output(
     Ok(text)
 }
 
-fn parse_scalar(ty: Type, word: &str) -> Option<Literal> {
+fn parse_scalar(graph: &Graph, ty: Type, word: &str) -> Option<Literal> {
     match ty {
         Type::I32 => word.parse().ok().map(Literal::Integer),
+        Type::Choice(choice) => graph
+            .choice_for_code(choice, word.parse().ok()?)
+            .map(Literal::Choice),
         Type::Bool => match word {
             "0" => Some(Literal::Boolean(false)),
             "1" => Some(Literal::Boolean(true)),

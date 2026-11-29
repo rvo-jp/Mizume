@@ -180,11 +180,12 @@ pub enum Type {
     ByteView,
     ByteOutput,
     Record(Id),
+    Choice(Id),
 }
 
 impl Type {
     pub(crate) fn is_native_scalar(self) -> bool {
-        matches!(self, Self::I32 | Self::Bool | Self::Size)
+        matches!(self, Self::I32 | Self::Bool | Self::Size | Self::Choice(_))
     }
 
     pub(crate) fn is_borrowed_bytes(self) -> bool {
@@ -557,11 +558,32 @@ pub struct FieldValue {
 pub enum Literal {
     Integer(i32),
     Boolean(bool),
+    Choice(ChoiceLiteral),
     Size {
         #[serde(with = "size_value")]
         #[schemars(with = "size_value::Wire")]
         size: u64,
     },
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChoiceLiteral {
+    pub choice: Id,
+    pub variant: Id,
+}
+
+impl<'de> Deserialize<'de> for ChoiceLiteral {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Keep two-byte fixtures distinct from choice literals in untagged input.
+        let mut fields = deserialize_unique_keys::<_, String, Id>(deserializer)?;
+        match (fields.remove("choice"), fields.remove("variant")) {
+            (Some(choice), Some(variant)) if fields.is_empty() => Ok(Self { choice, variant }),
+            _ => Err(serde::de::Error::custom(
+                "a choice literal needs choice and variant IDs",
+            )),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -691,6 +713,10 @@ impl Literal {
         match node {
             Node::I32 { value } => Some(Self::Integer(*value)),
             Node::Bool { value } => Some(Self::Boolean(*value)),
+            Node::Choose { choice, variant } => Some(Self::Choice(ChoiceLiteral {
+                choice: *choice,
+                variant: *variant,
+            })),
             Node::Size { value } => Some(Self::Size { size: *value }),
             _ => None,
         }
@@ -700,6 +726,7 @@ impl Literal {
         match self {
             Self::Integer(value) => Node::I32 { value },
             Self::Boolean(value) => Node::Bool { value },
+            Self::Choice(ChoiceLiteral { choice, variant }) => Node::Choose { choice, variant },
             Self::Size { size } => Node::Size { value: size },
         }
     }
@@ -708,6 +735,7 @@ impl Literal {
         match self {
             Self::Integer(_) => Type::I32,
             Self::Boolean(_) => Type::Bool,
+            Self::Choice(literal) => Type::Choice(literal.choice),
             Self::Size { .. } => Type::Size,
         }
     }
@@ -778,6 +806,7 @@ impl From<Literal> for ReturnValue {
 pub enum Input {
     I32(i32),
     Bool(bool),
+    Choice(ChoiceLiteral),
     Path(String),
     Bytes(#[schemars(length(max = BYTE_LIMIT))] Arc<[u8]>),
     Output {
@@ -800,6 +829,7 @@ impl From<ReturnValue> for Input {
         match value {
             ReturnValue::Scalar(Literal::Integer(value)) => Self::I32(value),
             ReturnValue::Scalar(Literal::Boolean(value)) => Self::Bool(value),
+            ReturnValue::Scalar(Literal::Choice(value)) => Self::Choice(value),
             ReturnValue::Scalar(Literal::Size { size }) => Self::Size { size },
             ReturnValue::Record { record, fields } => Self::Record { record, fields },
         }
@@ -811,6 +841,7 @@ impl Input {
         match self {
             Self::I32(_) => Type::I32,
             Self::Bool(_) => Type::Bool,
+            Self::Choice(literal) => Type::Choice(literal.choice),
             Self::Path(_) => Type::Path,
             Self::Bytes(_) => Type::ByteView,
             Self::Output { .. } => Type::ByteOutput,
@@ -824,7 +855,11 @@ impl Input {
             Self::I32(n) => Some(n.to_string()),
             Self::Bool(b) => Some(b.to_string()),
             Self::Path(path) => Some(path.clone()),
-            Self::Bytes(_) | Self::Output { .. } | Self::Size { .. } | Self::Record { .. } => None,
+            Self::Bytes(_)
+            | Self::Output { .. }
+            | Self::Size { .. }
+            | Self::Choice(_)
+            | Self::Record { .. } => None,
         }
     }
 }
@@ -1175,6 +1210,14 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         opaque_records: Vec<Id>,
     },
+    ChoiceType {
+        name: String,
+        variants: Vec<Id>,
+    },
+    ChoiceVariant {
+        name: String,
+        code: i32,
+    },
     RecordType {
         name: String,
         fields: Vec<Id>,
@@ -1236,6 +1279,11 @@ pub(crate) enum Node {
     AppendI32 {
         buffer: Id,
         value: Id,
+    },
+    AppendChoiceJson {
+        buffer: Id,
+        value: Id,
+        choice: Id,
     },
     AppendText {
         buffer: Id,
@@ -1332,6 +1380,23 @@ pub(crate) enum Node {
     },
     I32 {
         value: i32,
+    },
+    Choose {
+        choice: Id,
+        variant: Id,
+    },
+    ChoiceIs {
+        value: Id,
+        choice: Id,
+        variant: Id,
+    },
+    ChoiceFromCode {
+        value: Id,
+        choice: Id,
+        fallback: Id,
+    },
+    ChoiceCode {
+        value: Id,
     },
     I32Table {
         index: Id,
@@ -1475,6 +1540,8 @@ pub enum Role {
     CommandLine,
     RecordType,
     RecordField,
+    ChoiceType,
+    ChoiceVariant,
     Function,
     Parameter,
     Block,
@@ -1507,8 +1574,17 @@ pub(crate) enum EdgeKind {
 // Bindings in these patterns can be either shared or mutable references.
 macro_rules! type_reference {
     ($ty:expr, $reference:ident) => {
-        if let Type::Record(record) = $ty {
+        if let Type::Record(record) | Type::Choice(record) = $ty {
             $reference!(record, Type);
+        }
+    };
+}
+
+macro_rules! choice_references {
+    ($value:expr, $reference:ident) => {
+        if let Literal::Choice(ChoiceLiteral { choice, variant }) = $value {
+            $reference!(choice, Type);
+            $reference!(variant);
         }
     };
 }
@@ -1564,6 +1640,36 @@ macro_rules! node_edges {
                 for record in opaque_records {
                     $reference!(record, Type);
                 }
+            }
+            Node::ChoiceType { variants, .. } => {
+                for variant in variants {
+                    $child!(variant, ChoiceVariant);
+                }
+            }
+            Node::Choose { choice, variant } => {
+                $reference!(choice, Type);
+                $reference!(variant);
+            }
+            Node::ChoiceIs {
+                value,
+                choice,
+                variant,
+            } => {
+                $child!(value, Expression);
+                $reference!(choice, Type);
+                $reference!(variant);
+            }
+            Node::ChoiceFromCode {
+                value,
+                choice,
+                fallback,
+            } => {
+                $child!(value, Expression);
+                $reference!(choice, Type);
+                $reference!(fallback);
+            }
+            Node::ChoiceCode { value } => {
+                $child!(value, Expression);
             }
             Node::RecordType { fields, .. } => {
                 for field in fields {
@@ -1650,6 +1756,15 @@ macro_rules! node_edges {
             | Node::AppendI32 { buffer, value }
             | Node::AppendSize { buffer, value } => {
                 $reference!(buffer, Binding);
+                $child!(value, Expression);
+            }
+            Node::AppendChoiceJson {
+                buffer,
+                value,
+                choice,
+            } => {
+                $reference!(buffer, Binding);
+                $reference!(choice, Type);
                 $child!(value, Expression);
             }
             Node::AppendText { buffer, .. } | Node::WriteStream { buffer, .. } => {
@@ -1838,9 +1953,17 @@ macro_rules! node_edges {
                 }
                 if let Some(spec) = delegation {
                     match spec {
-                        Delegation::Default { function, .. }
-                        | Delegation::Bound { function, .. }
-                        | Delegation::BytePipeline { function, .. } => {
+                        Delegation::Default {
+                            function,
+                            default: value,
+                        }
+                        | Delegation::Bound {
+                            function, value, ..
+                        } => {
+                            $reference!(function);
+                            choice_references!(value, $reference);
+                        }
+                        Delegation::BytePipeline { function, .. } => {
                             $reference!(function);
                         }
                         Delegation::FileProjection {
@@ -1903,14 +2026,31 @@ macro_rules! node_edges {
                     }
                     None => {}
                 }
-                if let Some(ReturnValue::Record { record, fields }) = expected_result {
-                    $reference!(record);
-                    $literal_fields!(fields);
-                }
-                for input in inputs {
-                    if let Input::Record { record, fields } = input {
+                match expected_result {
+                    Some(ReturnValue::Record { record, fields }) => {
                         $reference!(record);
                         $literal_fields!(fields);
+                    }
+                    Some(ReturnValue::Scalar(Literal::Choice(ChoiceLiteral {
+                        choice,
+                        variant,
+                    }))) => {
+                        $reference!(choice, Type);
+                        $reference!(variant);
+                    }
+                    Some(ReturnValue::Scalar(_)) | None => {}
+                }
+                for input in inputs {
+                    match input {
+                        Input::Record { record, fields } => {
+                            $reference!(record);
+                            $literal_fields!(fields);
+                        }
+                        Input::Choice(ChoiceLiteral { choice, variant }) => {
+                            $reference!(choice, Type);
+                            $reference!(variant);
+                        }
+                        _ => {}
                     }
                 }
                 if let Some(parameter) = publish_output_on_success {
@@ -1986,6 +2126,7 @@ macro_rules! node_edges {
                 }
             }
             Node::NativeArchive { .. }
+            | Node::ChoiceVariant { .. }
             | Node::Size { .. }
             | Node::I32 { .. }
             | Node::Bool { .. } => {}
@@ -2152,6 +2293,8 @@ impl Node {
             Self::CommandLine { .. } => Role::CommandLine,
             Self::RecordType { .. } => Role::RecordType,
             Self::RecordField { .. } => Role::RecordField,
+            Self::ChoiceType { .. } => Role::ChoiceType,
+            Self::ChoiceVariant { .. } => Role::ChoiceVariant,
             Self::Function { .. } => Role::Function,
             Self::Parameter { .. } => Role::Parameter,
             Self::Block { .. } => Role::Block,
@@ -2165,6 +2308,7 @@ impl Node {
             | Self::AppendI32 { .. }
             | Self::AppendSize { .. }
             | Self::AppendText { .. }
+            | Self::AppendChoiceJson { .. }
             | Self::TruncateBytes { .. }
             | Self::SaveBytes { .. }
             | Self::WriteStream { .. }
@@ -2186,6 +2330,10 @@ impl Node {
             | Self::Bool { .. }
             | Self::Read { .. }
             | Self::I32Table { .. }
+            | Self::Choose { .. }
+            | Self::ChoiceIs { .. }
+            | Self::ChoiceCode { .. }
+            | Self::ChoiceFromCode { .. }
             | Self::LoadElement { .. }
             | Self::ArrayLen { .. }
             | Self::ByteAt { .. }
@@ -2247,8 +2395,9 @@ impl Node {
         }
         macro_rules! literal_fields {
             ($fields:expr) => {
-                for field in $fields.keys() {
+                for (field, value) in $fields {
                     reference!(field);
+                    choice_references!(value, reference);
                 }
             };
         }
@@ -2290,7 +2439,10 @@ impl Node {
             ($fields:expr) => {
                 *$fields = std::mem::take($fields)
                     .into_iter()
-                    .map(|(field, value)| (map(field), value))
+                    .map(|(field, mut value)| {
+                        choice_references!(&mut value, reference);
+                        (map(field), value)
+                    })
                     .collect();
             };
         }
@@ -2438,6 +2590,35 @@ impl Graph {
             }
         }
         sites
+    }
+
+    pub(crate) fn choice_variants(&self, id: Id) -> Option<&[Id]> {
+        match self.nodes.get(&id)? {
+            Node::ChoiceType { variants, .. } => Some(variants),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn choice_variant(&self, id: Id) -> Option<(Id, &str, i32)> {
+        let Node::ChoiceVariant { name, code } = self.nodes.get(&id)? else {
+            return None;
+        };
+        let owner = self.incoming().parent(id)?;
+        self.choice_variants(owner)?;
+        Some((owner, name, *code))
+    }
+
+    pub(crate) fn code_for_choice(&self, value: ChoiceLiteral) -> Option<i32> {
+        let (choice, _, code) = self.choice_variant(value.variant)?;
+        (choice == value.choice).then_some(code)
+    }
+
+    pub(crate) fn choice_for_code(&self, choice: Id, code: i32) -> Option<ChoiceLiteral> {
+        self.choice_variants(choice)?
+            .iter()
+            .copied()
+            .find(|variant| matches!(self.nodes.get(variant), Some(Node::ChoiceVariant { code: actual, .. }) if *actual == code))
+            .map(|variant| ChoiceLiteral { choice, variant })
     }
 
     pub(crate) fn opaque_record_owner(&self, record: Id) -> Option<Id> {

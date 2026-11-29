@@ -12,7 +12,7 @@ use crate::{
 };
 use std::{
     borrow::Cow,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fmt::{Arguments, Write},
 };
 
@@ -120,6 +120,23 @@ pub(crate) fn byte_constant(
     module.push_str("\"\n");
 }
 
+fn emit_choice_writer(graph: &Graph, choice: Id, ir: &mut String) {
+    let variants = graph.choice_variants(choice).expect("checked choice type");
+    let mut cases = String::new();
+    let mut bodies = String::new();
+    for &variant in variants {
+        let (_, name, code) = graph
+            .choice_variant(variant)
+            .expect("checked choice variant");
+        let json = serde_json::to_string(name).expect("a UTF-8 string serializes");
+        let label = format!("mizume.choice.name.{variant}");
+        byte_constant(ir, &label, &json, false);
+        writeln!(cases, "    i32 {code}, label %variant_{variant}").unwrap();
+        writeln!(bodies, "variant_{variant}:\n  call void @mizume_bytes_append_text(ptr %buffer, ptr @{label}, i64 {})\n  ret void", json.len()).unwrap();
+    }
+    writeln!(ir, "define internal void @mizume.append.choice.{choice}(ptr %buffer, i32 %value) {{\nentry:\n  switch i32 %value, label %invalid [\n{cases}  ]\n{bodies}invalid:\n  unreachable\n}}").unwrap();
+}
+
 pub(crate) fn functions<'a>(
     graph: &'a Graph,
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
@@ -135,9 +152,15 @@ pub(crate) fn functions<'a>(
     let mut uses_buffers = false;
     let mut compares_views = false;
     let mut uses_folds = false;
+    let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
         if let Node::AppendText { text, .. } = node {
             byte_constant(module, format_args!("mizume.text.{id}"), text, false);
+        }
+        if let Node::AppendChoiceJson { choice, .. } = node
+            && choice_writers.insert(*choice)
+        {
+            emit_choice_writer(graph, *choice, module);
         }
         if matches!(node, Node::FoldFile { .. }) {
             emit_file_fold(graph, &fields, *id, node, lookups, module);
@@ -231,17 +254,21 @@ pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
     module
 }
 
-pub(crate) fn scalar_literal(literal: Literal) -> String {
+pub(crate) fn scalar_literal(graph: &Graph, literal: Literal) -> String {
     match literal {
         Literal::Integer(value) => value.to_string(),
         Literal::Size { size } => size.to_string(),
         Literal::Boolean(value) => value.to_string(),
+        Literal::Choice(value) => graph
+            .code_for_choice(value)
+            .expect("checked choice literal")
+            .to_string(),
     }
 }
 
 pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
     Cow::Borrowed(match ty {
-        Type::I32 => "i32",
+        Type::I32 | Type::Choice(_) => "i32",
         Type::Bool => "i1",
         Type::Size => "i64",
         Type::Path => "{ ptr, ptr }",
@@ -501,6 +528,19 @@ impl<'a> Function<'a> {
                     writeln!(
                         self.body,
                         "  call void @{operation}(ptr %bytes_{id}, i32 {value})"
+                    )
+                    .unwrap();
+                }
+                Node::AppendChoiceJson {
+                    buffer,
+                    value,
+                    choice,
+                } => {
+                    let value = self.expression(value);
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @mizume.append.choice.{choice}(ptr %bytes_{id}, i32 {value})"
                     )
                     .unwrap();
                 }
@@ -943,7 +983,7 @@ resource_body_{scope}:"#
             release_result,
         );
         if let Some(retry) = release_retry {
-            let retained = scalar_literal(retry.retained_result);
+            let retained = scalar_literal(self.graph, retry.retained_result);
             let fallback = format!("resource_fallback_{scope}");
             let retry_label = format!("resource_retry_{scope}");
             let next = if on_release_retained.is_some() {
@@ -1097,6 +1137,7 @@ resource_body_{scope}:"#
         let operands = operands.join(", ");
         if let Some(overflow) = overflow {
             let fallback = scalar_literal(
+                self.graph,
                 layout
                     .as_ref()
                     .and_then(|layout| layout.on_overflow)
@@ -1225,6 +1266,53 @@ c_done_{id}:
                 values,
                 default,
             } => return self.immutable_lookup(id, *index, values, *default),
+            Node::Choose { variant, .. } => {
+                return self
+                    .graph
+                    .choice_variant(*variant)
+                    .expect("checked variant")
+                    .2
+                    .to_string();
+            }
+            Node::ChoiceIs { value, variant, .. } => {
+                let value = self.expression(*value);
+                let (_, _, code) = self
+                    .graph
+                    .choice_variant(*variant)
+                    .expect("checked variant");
+                writeln!(self.body, "  %v_{id} = icmp eq i32 {value}, {code}").unwrap();
+            }
+            Node::ChoiceFromCode {
+                value,
+                choice,
+                fallback,
+            } => {
+                let value = self.expression(*value);
+                let mut matched = "false".to_owned();
+                for &variant in self
+                    .graph
+                    .choice_variants(*choice)
+                    .expect("checked choice type")
+                {
+                    let (_, _, code) = self
+                        .graph
+                        .choice_variant(variant)
+                        .expect("checked choice variant");
+                    let next = format!("%choice_match_{id}_{variant}");
+                    writeln!(self.body, "  %choice_case_{id}_{variant} = icmp eq i32 {value}, {code}\n  {next} = or i1 {matched}, %choice_case_{id}_{variant}").unwrap();
+                    matched = next;
+                }
+                let (_, _, fallback) = self
+                    .graph
+                    .choice_variant(*fallback)
+                    .expect("checked fallback");
+                writeln!(
+                    self.body,
+                    "  %v_{id} = select i1 {matched}, i32 {value}, i32 {fallback}"
+                )
+                .unwrap();
+            }
+            Node::ChoiceCode { value } => return self.expression(*value),
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
             Node::Read { binding } => match self.graph.nodes[binding] {

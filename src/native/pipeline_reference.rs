@@ -196,7 +196,9 @@ fn write_case(
     let seed_bits = match case.seed {
         Literal::Integer(value) => u64::from(value as u32),
         Literal::Size { size } => size,
-        Literal::Boolean(_) => unreachable!("C accumulators use integer or size state"),
+        Literal::Boolean(_) | Literal::Choice(_) => {
+            unreachable!("C accumulators use integer or size state")
+        }
     };
     writeln!(
         source,

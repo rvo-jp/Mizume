@@ -151,6 +151,8 @@ impl Match {
                 Self::Name { name },
                 Node::Module { name: actual, .. }
                 | Node::RecordType { name: actual, .. }
+                | Node::ChoiceType { name: actual, .. }
+                | Node::ChoiceVariant { name: actual, .. }
                 | Node::RecordField { name: actual, .. }
                 | Node::Function { name: actual, .. }
                 | Node::Parameter { name: actual, .. }
@@ -705,6 +707,9 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             } if roots_only => json!({
                 "id":id,"kind":"module","name":name,"function_count":functions.len(),
                 "export_count":exports.len()
+            }),
+            Node::ChoiceType { name, variants } if roots_only => json!({
+                "id":id,"kind":"choice_type","name":name,"variant_count":variants.len()
             }),
             Node::RecordType { name, fields } if roots_only => {
                 if let Some(owner) = graph.opaque_record_owner(id) {

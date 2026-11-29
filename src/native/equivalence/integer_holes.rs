@@ -110,6 +110,7 @@ pub(crate) fn fit_integer_holes(
             .map(|_| ValueShape::Scalar(Type::I32))
             .collect(),
         returns: ValueShape::Scalar(Type::I32),
+        choices: Default::default(),
     };
     let unresolved = |message| failure("integer_holes_unresolved", function, message);
     let initial_examples = examples.len();

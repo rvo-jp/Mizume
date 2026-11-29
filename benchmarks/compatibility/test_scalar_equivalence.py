@@ -104,6 +104,60 @@ class ScalarEquivalenceTests(unittest.TestCase):
                 self.assertNotEqual(report["equivalence"]["baseline_result"], report["equivalence"]["candidate_result"])
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_choice_proofs_use_only_declared_values_and_replay_a_named_witness(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "choice.spg.json"
+            e = GraphEdits()
+            ok = e.node("choice_variant", name="ok", code=0)
+            failed = e.node("choice_variant", name="failed", code=42)
+            kind = e.node("choice_type", name="message", variants=[ok, failed])
+            arg = e.node("parameter", name="diagnostic", ty=dict(choice=kind))
+            result = e.node("choice_code", value=e.read(arg))
+            exposed = e.function("code", [arg], result)
+            raw, = e.parameters(["raw"])
+            convert = e.node("choice_from_code", value=e.read(raw), choice=kind, fallback=ok)
+            select = e.node("function", name="select", params=[raw], returns=dict(choice=kind),
+                            body=e.node("block", statements=[]), result=convert)
+            e.node("module", name="public", functions=[exposed, select], exports=[exposed, select])
+            e.node("requirement", statement="Only declared values cross the boundary", retained=True,
+                   targets=[select], inputs=[42], expected_result=dict(choice=kind, variant=failed))
+            base = self.commit(graph, e)
+            reply, evidence = call(self.binary, graph, "verify", dict(strict=True))
+            self.assertFalse(reply["isError"], evidence)
+
+            f = GraphEdits(1, e.next_id)
+            zero = f.integer(0)
+            body = f.node("let", name="mapped", ty="i32", value=zero)
+            lowered = f.integer(42)
+            alternate = f.node("set", binding=body, value=lowered)
+            condition = f.node("choice_is", choice=kind, variant=ok, value=f.read(arg))
+            branch = f.node("if", condition=condition,
+                            then_block=f.node("block", statements=[]),
+                            else_block=f.node("block", statements=[alternate]))
+            nodes = {index: op["node"] for index, op in enumerate(e.requests[1:], 1) if op["op"]=="insert"}
+            result_read = nodes[result]["value"]
+            f.requests.extend((
+                dict(op="replace", id=nodes[exposed]["body"], node=dict(kind="block",statements=[body,branch])),
+                dict(op="replace", id=result, node=dict(kind="read",binding=body)),
+                dict(op="remove",id=result_read),
+            ))
+            reply, edited = call(self.binary, graph, "apply", dict(revision=1, edits=f.requests[1:]))
+            self.assertFalse(reply["isError"], edited)
+            review = dict(section="equivalence", target=exposed, base_commit=base)
+            reply, evidence = call(self.binary, graph, "review", review)
+            self.assertFalse(reply["isError"], evidence)
+            self.assertEqual(evidence["equivalence"]["status"], "equivalent", evidence)
+
+            reply, edited = call(self.binary, graph, "apply", dict(revision=2, edits=[
+                dict(op="replace", id=lowered, node=dict(kind="i32",value=43))]))
+            self.assertFalse(reply["isError"], edited)
+            reply, evidence = call(self.binary, graph, "review", review)
+            self.assertFalse(reply["isError"], evidence)
+            witness = evidence["equivalence"]
+            self.assertEqual(witness["status"], "different", witness)
+            self.assertEqual(witness["inputs"], [dict(choice=kind, variant=failed)])
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_native_witnesses_can_check_opaque_state_without_a_public_literal(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "private.spg.json"

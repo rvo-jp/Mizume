@@ -68,6 +68,7 @@ pub(crate) fn proves_scalar_group(prior: &Graph, candidate: &Graph, targets: &[I
     let signature = Boundary {
         params: vec![ValueShape::Scalar(Type::I32)],
         returns: ValueShape::Scalar(Type::I32),
+        choices: Default::default(),
     };
     match smt::scalar_group_query(prior, candidate, targets, &signature) {
         Ok(None) => true,
@@ -173,7 +174,7 @@ fn compare_scalar_domain(
     };
     let before = boundary(prior, "baseline")?;
     let after = boundary(candidate, "candidate")?;
-    if before.params != after.params {
+    if before.params != after.params || before.choices != after.choices {
         return Err(Equivalence::Unsupported {
             side: "candidate",
             reason: "different_signature",
@@ -489,6 +490,7 @@ fn compare_scalar(
         Err(issue) => return Err(unsupported("candidate", issue)),
     };
     if baseline.params != signature.params
+        || baseline.choices != signature.choices
         || (selected.is_none() && baseline.returns != signature.returns)
     {
         return Err(Equivalence::Unsupported {

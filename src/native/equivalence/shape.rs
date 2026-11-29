@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 pub(super) struct Boundary {
     pub(super) params: Vec<ValueShape>,
     pub(super) returns: ValueShape,
+    pub(super) choices: BTreeMap<Id, BTreeMap<i32, Id>>,
 }
 
 #[derive(Eq, PartialEq)]

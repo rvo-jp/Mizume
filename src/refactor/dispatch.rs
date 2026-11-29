@@ -143,6 +143,10 @@ pub(super) fn install(
         Type::I32 => Literal::Integer(0),
         Type::Bool => Literal::Boolean(false),
         Type::Size => Literal::Size { size: 0 },
+        Type::Choice(choice) => Literal::Choice(crate::model::ChoiceLiteral {
+            choice,
+            variant: graph.choice_variants(choice).expect("checked choice type")[0],
+        }),
         _ => unreachable!("dispatch requires a native scalar"),
     };
     let value = insert_node(graph, initial.node())?;

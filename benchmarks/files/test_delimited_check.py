@@ -46,17 +46,20 @@ class DelimitedCheckTests(unittest.TestCase):
         nodes = snapshot["nodes"]
         state_id, layout = next((int(id), node) for id, node in nodes.items()
                                 if node.get("kind") == "record_type" and node["name"] == "delimited_state")
-        predicate = next(node for node in nodes.values()
-                         if node.get("kind") == "function" and node["name"] == "has_error")
-        result_id = predicate["result"]
-        result = nodes[str(result_id)]
-        seed = nodes[str(result["left"])]
+        initial = next(node for node in nodes.values()
+                       if node.get("kind") == "function" and node["name"] == "initial")
+        seed_id = initial["result"]
+        seed = nodes[str(seed_id)]
+        offset = next(slot for slot in seed["fields"] if nodes[str(slot["field"])]["name"] == "offset")
+        initial_offset = nodes[str(offset["value"])]
+        fields = [dict(slot, value=snapshot["next_id"]) if slot == offset else slot
+                  for slot in seed["fields"]]
         reply, checked = call(self.compiler, candidate, "apply", dict(
             revision=snapshot["revision"], edits=[
                 dict(op="replace", id=state_id, node=dict(layout, fields=layout["fields"][::-1])),
-                dict(op="insert", node=seed),
-                dict(op="replace", id=result_id, node=dict(result, left=snapshot["next_id"])),
-                dict(op="remove", id=result["left"]),
+                dict(op="insert", node=initial_offset),
+                dict(op="replace", id=seed_id, node=dict(seed, fields=fields)),
+                dict(op="remove", id=offset["value"]),
             ]))
         self.assertFalse(reply["isError"], checked)
         return candidate
@@ -240,7 +243,7 @@ class DelimitedCheckTests(unittest.TestCase):
             reply, applied = call(self.compiler, graph, "apply", dict(revision=1, edits=[op]))
             self.assertFalse(reply["isError"], applied)
             exported = applied["refactorings"][0]["imported_module"]["exports"]
-            self.assertEqual(set(exported), {"initial", "step_csv", "step_tsv", "has_error", "finish"})
+            self.assertEqual(set(exported), {"initial", "step_csv", "step_tsv", "has_error", "finish", "error_kind"})
             snapshot = json.loads(graph.read_bytes())
             self.assertEqual(snapshot["nodes"][str(local)]["name"], "local")
             before_decl = json.loads(LIBRARY.read_bytes())
@@ -258,13 +261,15 @@ class DelimitedCheckTests(unittest.TestCase):
     def test_component_builds_with_different_internal_node_counts(self):
         candidate = self.relayout("larger-delimited.spg.json")
         saved = json.loads(candidate.read_bytes())
-        predicate = next(node for node in saved["nodes"].values()
-                         if node.get("kind") == "function" and node["name"] == "has_error")
-        condition = saved["nodes"][str(predicate["result"])]
+        nodes = saved["nodes"]
+        initial = next(node for node in nodes.values()
+                       if node.get("kind") == "function" and node["name"] == "initial")
+        seed = nodes[str(initial["result"])]
+        offset = next(slot for slot in seed["fields"] if nodes[str(slot["field"])]["name"] == "offset")
         e = GraphEdits(saved["revision"], saved["next_id"])
-        same_zero = e.binary("add", condition["left"], e.integer(0))
-        e.requests.append(dict(op="replace", id=predicate["result"],
-                               node=dict(condition, left=same_zero)))
+        same_zero = e.binary("size_add", offset["value"], e.node("size", value=0))
+        fields = [dict(slot, value=same_zero) if slot == offset else slot for slot in seed["fields"]]
+        e.requests.append(dict(op="replace", id=initial["result"], node=dict(seed, fields=fields)))
         e.commit(self.compiler, candidate)
 
         component = self.root / "larger.component.json"
@@ -327,6 +332,44 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertEqual(rejected["diagnostics"][0]["code"], code)
             self.assertEqual(draft["result"]["nodes"], {})
             self.assertEqual(draft["result"]["next_id"], 1)
+
+    def test_named_diagnostics_render_their_json_label_from_the_declaration(self):
+        graph = self.root / "named-diagnostic.spg.json"
+        e = GraphEdits()
+        label = 'Quoted "message"\n東京'
+        normal = e.node("choice_variant", name="ok", code=0)
+        problem = e.node("choice_variant", name=label, code=47)
+        category = e.node("choice_type", name="diagnostic", variants=[normal, problem])
+        raw, = e.parameters(["raw"])
+        read_code = e.read(raw)
+        value = e.node("choice_from_code", value=read_code, choice=category, fallback=normal)
+        chosen = e.node("let", name="diagnostic", ty=dict(choice=category), value=value)
+        buffer = e.node("byte_buffer", name="message")
+        append = e.node("append_choice_json", buffer=buffer, choice=category, value=e.read(chosen))
+        write = e.node("write_stream", buffer=buffer, stream="stdout")
+        entry = e.node("function", name="entry", params=[raw], returns="i32", result=e.integer(0),
+                       body=e.node("block", statements=[chosen, buffer, append, write]))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        for code, name in ((47, label), (94, "ok")):
+            e.node("requirement", statement="Render the declared label", targets=[entry],
+                   retained=True, exit_code=0, inputs=[code],
+                   streams=dict(stdout=json.dumps(name, ensure_ascii=False), stderr=""))
+        e.commit(self.compiler, graph)
+        reply, released = call(self.compiler, graph, "deliver", dict(
+            revision=1, edits=[], output="named-diagnostic"))
+        self.assertFalse(reply["isError"], released)
+        self.assertEqual(len(released["verified_requirements"]), 2)
+
+        before = graph.read_bytes()
+        different = GraphEdits(1, e.next_id)
+        foreign = different.node("choice_variant", name="ok", code=0)
+        different.node("choice_type", name="another_type", variants=[foreign])
+        different.requests.append(dict(op="replace", id=value, node=dict(
+            kind="choice_from_code", value=read_code, choice=category, fallback=foreign)))
+        reply, rejected = call(self.compiler, graph, "apply", dict(revision=1, edits=different.requests[1:]))
+        self.assertTrue(reply["isError"], rejected)
+        self.assertIn("invalid_choice_variant", [item["code"] for item in rejected["diagnostics"]])
+        self.assertEqual(graph.read_bytes(), before)
 
     def test_partial_update_keeps_other_fields_and_evaluates_the_base_first(self):
         graph = self.root / "partial-evaluation.spg.json"

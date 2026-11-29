@@ -361,7 +361,7 @@ fn emit_c_export(
             });
         }
         let negative = negative.expect("validated signed lengths for the error result");
-        let fallback = lower::scalar_literal(fallback);
+        let fallback = lower::scalar_literal(graph, fallback);
         writeln!(module, "  br i1 {negative}, label %invalid_length, label %invoke\ninvalid_length:\n  ret {ty} {fallback}\ninvoke:").unwrap();
     }
     let mut args = Vec::new();
@@ -525,6 +525,10 @@ pub(crate) fn emit_library_functions(
             | Node::While { .. }
             | Node::I32 { .. }
             | Node::I32Table { .. }
+            | Node::Choose { .. }
+            | Node::ChoiceIs { .. }
+            | Node::ChoiceCode { .. }
+            | Node::ChoiceFromCode { .. }
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
             | Node::ViewLen { .. }

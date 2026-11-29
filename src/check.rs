@@ -300,6 +300,16 @@ fn check_delegation_requirement<'a>(
         );
         return;
     }
+    if let Delegation::Default { default: value, .. } | Delegation::Bound { value, .. } = *expected
+        && !literal_compatible(graph, value)
+    {
+        analysis.error(
+            "invalid_delegation",
+            requirement,
+            "use a declared value for the fixed argument",
+        );
+        return;
+    }
     if let Delegation::Projection { function, project } = *expected
         && (!matches!(
             graph.nodes.get(&function),
@@ -488,7 +498,7 @@ pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: I
 
 pub(crate) fn return_value_compatible(graph: &Graph, expected: &ReturnValue) -> bool {
     match expected {
-        ReturnValue::Scalar(_) => true,
+        ReturnValue::Scalar(literal) => literal_compatible(graph, *literal),
         ReturnValue::Record { record, fields } => {
             record_value_matches(graph, *record, fields, false)
         }
@@ -498,8 +508,16 @@ pub(crate) fn return_value_compatible(graph: &Graph, expected: &ReturnValue) -> 
 pub(crate) fn input_values_compatible(graph: &Graph, inputs: &[Input]) -> bool {
     inputs.iter().all(|input| match input {
         Input::Record { record, fields } => record_value_matches(graph, *record, fields, true),
+        Input::Choice(literal) => graph.code_for_choice(*literal).is_some(),
         _ => true,
     })
+}
+
+fn literal_compatible(graph: &Graph, value: Literal) -> bool {
+    match value {
+        Literal::Choice(literal) => graph.code_for_choice(literal).is_some(),
+        _ => true,
+    }
 }
 
 fn record_value_matches(
@@ -515,7 +533,9 @@ fn record_value_matches(
         let mut matched = 0;
         for field in declared {
             if let Some(value) = fields.get(field) {
-                if !matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. }) if *ty == value.ty()) {
+                if !matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. }) if *ty == value.ty())
+                    || !literal_compatible(graph, *value)
+                {
                     return false;
                 }
                 matched += 1;
@@ -1091,6 +1111,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
 
     let mut symbols = BTreeSet::<&str>::new();
     let mut record_names = BTreeSet::new();
+    let mut choice_names = BTreeSet::new();
     let mut opaque_record_owners = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
@@ -1106,6 +1127,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 "invalid_record_type",
                 id,
                 "type must reference a record declaration",
+            );
+        }
+        if let Some(Type::Choice(choice)) = node.declared_type()
+            && graph.choice_variants(choice).is_none()
+        {
+            analysis.error(
+                "invalid_choice_type",
+                id,
+                "type must reference a choice declaration",
             );
         }
         match node {
@@ -1175,6 +1205,29 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 }
                 command_line_seen = true;
             }
+            Node::ChoiceType { name, variants } => {
+                pending.push((id, 1));
+                if name.trim().is_empty() || !choice_names.insert(name) || variants.is_empty() {
+                    analysis.error(
+                        "invalid_choice_type",
+                        id,
+                        "name a distinct choice and declare at least one variant",
+                    );
+                }
+                let mut names = BTreeSet::new();
+                let mut codes = BTreeSet::new();
+                for variant in variants {
+                    if let Some(Node::ChoiceVariant { name, code }) = graph.nodes.get(variant)
+                        && (name.trim().is_empty() || !names.insert(name) || !codes.insert(code))
+                    {
+                        analysis.error(
+                            "invalid_choice_variant",
+                            *variant,
+                            "choose a distinct nonempty name and code for each variant",
+                        );
+                    }
+                }
+            }
             Node::RecordType { name, fields } => {
                 pending.push((id, 1));
                 if name.trim().is_empty() || !record_names.insert(name) {
@@ -1192,7 +1245,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         analysis.error(
                             "invalid_record_field",
                             field,
-                            "a record field needs a distinct name and an i32, bool or size type",
+                            "a record field needs a distinct name and a scalar value type",
                         );
                     }
                 }
@@ -2050,6 +2103,21 @@ impl Checker<'_> {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*value, Type::I32, scope);
                 }
+                Node::AppendChoiceJson {
+                    buffer,
+                    value,
+                    choice,
+                } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    if self.graph.choice_variants(*choice).is_none() {
+                        self.analysis.error(
+                            "invalid_choice_type",
+                            statement,
+                            "select a choice declaration",
+                        );
+                    }
+                    self.expect(*value, Type::Choice(*choice), scope);
+                }
                 Node::AppendText { buffer, text } => {
                     self.expect_buffer(statement, *buffer, scope);
                     if text.len() > BYTE_LIMIT {
@@ -2245,6 +2313,23 @@ impl Checker<'_> {
         }
     }
 
+    fn variant_type(&mut self, id: Id, choice: Id, variant: Id) -> Option<Type> {
+        if self
+            .graph
+            .choice_variant(variant)
+            .is_some_and(|(owner, _, _)| owner == choice)
+        {
+            Some(Type::Choice(choice))
+        } else {
+            self.analysis.error(
+                "invalid_choice_variant",
+                id,
+                "select a declared choice variant",
+            );
+            None
+        }
+    }
+
     fn can_access_record(&mut self, id: Id, record: Id, scope: &Scope) -> bool {
         if let Some(owner) = self.graph.opaque_record_owner(record)
             && scope.module != Some(owner)
@@ -2402,6 +2487,37 @@ impl Checker<'_> {
             }
             Node::I32Table { index, .. } => {
                 self.expect(*index, Type::I32, scope);
+                Some(Type::I32)
+            }
+            Node::Choose { choice, variant } => self.variant_type(id, *choice, *variant),
+            Node::ChoiceIs {
+                value,
+                choice,
+                variant,
+            } => {
+                if let Some(ty) = self.variant_type(id, *choice, *variant) {
+                    self.expect(*value, ty, scope);
+                }
+                Some(Type::Bool)
+            }
+            Node::ChoiceFromCode {
+                value,
+                choice,
+                fallback,
+            } => {
+                self.expect(*value, Type::I32, scope);
+                self.variant_type(id, *choice, *fallback)
+            }
+            Node::ChoiceCode { value } => {
+                if let Some(ty) = self.expression(*value, scope)
+                    && !matches!(ty, Type::Choice(_))
+                {
+                    self.analysis.error(
+                        "expected_choice_value",
+                        id,
+                        "project the code of a choice value",
+                    );
+                }
                 Some(Type::I32)
             }
             Node::I32 { .. } => Some(Type::I32),
