@@ -86,6 +86,14 @@ macOS arm64 の Apple M1 で、同じ六入力を各方式7回、順番を変え
 
 同じ要約を汎用の一バイトループで実行した試作は、六入力とも逐次版を下回った。コンパイラが数バイト分の合成と更新する整数を事前に展開する方式では、逐次版比で約3.3〜6.1倍、re2c 比で約1.4〜2.6倍速くなった。Rust の並列版は三入力で速く、最大常駐メモリも約3.0〜3.6 MiBで、Mizume の生成版の約5.4 MiBより少なかった。これらは実行時間とプロセスの常駐メモリの観測で、初回構築や変更のエージェント作業は含まない。 [全試行](../measurements/qsv/record-contract/ordinary-parallel.json)
 
+### 同じ公開レポートから出力まで構築する
+
+一つの公開レコードのうち、受理する入力と引用内 LF 数にだけ `preserve_result_from` を登録した。空行の扱いの変更は発行できた。引用内の LF 数を落とす変更は `22 0a 22`、裸の CR を受理する変更は `0d` で区別され、どちらも確定を拒否した。受理する入力を変えた版では、別の入力で引用内 LF 数も変化したため、もう一件の違反も報告された。 [発行と各反例](../measurements/qsv/record-contract/report-artifact.json)
+
+ファイルへの書き出しで引用内 LF 数だけを0に変えると、公開レコードと保存例を維持したまま誤った実行ファイルを発行できた。公開関数の保持条件は、ファイルに項目を書き出す対応関係までは検査しないためである。そこで、同じ初期化、バイト更新、終端計算を使う入口と、受理した結果のどの項目を何行目に書くかの条件を登録した。`implement_delegation` で入口を組み立てると、同じ誤りは `delegation_mismatch` で拒否され、確定版も成果物も更新されなかった。正当な空行の改訂は、両方式とも初版・改訂版ごとに129件の独立照合を通った。 [構築操作](../PROTOCOL.md#バイト列とファイルで同じ計算を使う)
+
+この校正では、バイトの遷移を用意した後のレポート構築が269編集から233編集、うちファイル入口の部分が44編集から5編集になった。保持条件、モデルの入力、独立した改訂の設計に必要なエージェントの作業も含めた比較は引き続き必要になる。 [構築編集と出力](../measurements/qsv/record-contract/report-artifact.json)
+
 ## 比較課題としての判定
 
 同じ行の定義から実行計画と複数の公開結果を展開し、改訂時の発行条件まで導けた。比較した既存ライブラリも、規則を登録して集計を共有できる。対象領域で問うのは、入力や保存形式の改訂時に、実装と試験の見直しをどれだけ省けるか。開発時間・トークン・欠陥流出の比較には、要求の登録から始める構築操作と、後続の独立した仕様変更が要る。 [評価条件](../EVALUATION.md#開発方式の判定)
@@ -157,4 +165,11 @@ python3 -B -m benchmarks.files.csv_records.protected_counts /path/to/new-mizume 
 python3 -B -m benchmarks.files.csv_records.check_native_schedule /path/to/mizume \
   --fixtures /path/to/csv-1.4.0/examples/data/bench --rust /path/to/parallel \
   --reference /path/to/generic-mizume --rounds 7
+```
+
+公開レポートに対する項目の保持と出力までの構築は、同じ作業ツリーのローカルコミット `b557172` で再現できる。二つ目の実行で、Kernel がファイル入口を生成する。
+
+```sh
+python3 -B -m benchmarks.files.csv_records.shared_report /path/to/mizume
+python3 -B -m benchmarks.files.csv_records.shared_report /path/to/mizume --declared
 ```

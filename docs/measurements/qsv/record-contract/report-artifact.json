@@ -1,0 +1,165 @@
+{
+  "format": 1,
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "compiler_build": "debug",
+  "research_commit": "b557172",
+  "manual": {
+    "construction_edits": {
+      "adapter": 44,
+      "report": 269
+    },
+    "verified": 2,
+    "publication_seconds": 4.073615625035018,
+    "file_checks": {
+      "before": 129,
+      "after": 129
+    },
+    "refusal": {
+      "quoted_lf": {
+        "evidence": {
+          "base_commit": "13c546e5645d0025aef03e2528476d0fa20aadc7",
+          "base_function": 610,
+          "baseline_result": 1,
+          "candidate_result": 0,
+          "field": 404,
+          "function": 610,
+          "inputs": [
+            [
+              34,
+              10,
+              34
+            ]
+          ],
+          "requirement": 695,
+          "status": "different"
+        },
+        "affected": [
+          "quoted_lf"
+        ]
+      },
+      "accepted": {
+        "evidence": {
+          "base_commit": "13c546e5645d0025aef03e2528476d0fa20aadc7",
+          "base_function": 610,
+          "baseline_result": false,
+          "candidate_result": true,
+          "field": 402,
+          "function": 610,
+          "inputs": [
+            [
+              13
+            ]
+          ],
+          "requirement": 694,
+          "status": "different"
+        },
+        "affected": [
+          "accepted",
+          "quoted_lf"
+        ]
+      }
+    },
+    "fold_parallel": {
+      "additive_folds": 0,
+      "copy_folds": 1,
+      "linear_folds": 0,
+      "max_lanes": 4
+    },
+    "renderer_counterexample": {
+      "accepted_by_gate": true,
+      "input": "id,value\n1,\"x\ny\"\n",
+      "approved": {
+        "rows": 1,
+        "quoted_lf": 1,
+        "last": [
+          9,
+          17
+        ]
+      },
+      "observed": {
+        "rows": 1,
+        "quoted_lf": 0,
+        "last": [
+          9,
+          17
+        ]
+      }
+    }
+  },
+  "declared": {
+    "construction_edits": {
+      "adapter": 5,
+      "report": 233
+    },
+    "verified": 2,
+    "publication_seconds": 4.1657436669338495,
+    "file_checks": {
+      "before": 129,
+      "after": 129
+    },
+    "refusal": {
+      "quoted_lf": {
+        "evidence": {
+          "base_commit": "2614ae45b505c4ea969eaecfdb3cbd04db4d6fab",
+          "base_function": 613,
+          "baseline_result": 1,
+          "candidate_result": 0,
+          "field": 404,
+          "function": 613,
+          "inputs": [
+            [
+              34,
+              10,
+              34
+            ]
+          ],
+          "requirement": 686,
+          "status": "different"
+        },
+        "affected": [
+          "quoted_lf"
+        ]
+      },
+      "accepted": {
+        "evidence": {
+          "base_commit": "2614ae45b505c4ea969eaecfdb3cbd04db4d6fab",
+          "base_function": 613,
+          "baseline_result": false,
+          "candidate_result": true,
+          "field": 402,
+          "function": 613,
+          "inputs": [
+            [
+              13
+            ]
+          ],
+          "requirement": 685,
+          "status": "different"
+        },
+        "affected": [
+          "accepted",
+          "quoted_lf"
+        ]
+      }
+    },
+    "fold_parallel": {
+      "additive_folds": 0,
+      "copy_folds": 1,
+      "linear_folds": 0,
+      "max_lanes": 4
+    },
+    "renderer_counterexample": {
+      "accepted_by_gate": false,
+      "diagnostic": "delegation_mismatch",
+      "input": "id,value\n1,\"x\ny\"\n",
+      "approved": {
+        "rows": 1,
+        "quoted_lf": 1,
+        "last": [
+          9,
+          17
+        ]
+      }
+    }
+  }
+}
