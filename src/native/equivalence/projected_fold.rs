@@ -1,11 +1,14 @@
 //! Compare public results across changes to the private fold state.
 use super::{
-    Equivalence, byte_fold, prove_condition, smt,
+    Equivalence, prove_condition, smt,
     solver::{Counterexample, Purpose},
 };
 use crate::{
-    check::{field_projection, signature_matches},
-    model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
+    check::{
+        byte_report::{self, Report},
+        field_projection,
+    },
+    model::{Graph, Id, Input, Literal, ReturnValue, Type},
     native::{
         affine_fold::{self, Machine, Readout, Seeded},
         returns,
@@ -33,38 +36,23 @@ pub(super) struct Transition {
 
 impl Projection {
     pub(super) fn recognize(graph: &Graph, target: Id, selected: Option<Id>) -> Option<Self> {
-        let (input, result, full_return) = forwarding_result(graph, target)?;
+        let source = Report::from_view(graph, target)?;
         let returns = match selected {
             Some(field) => field_projection(graph, target, field)?.1,
-            None => full_return,
+            None => source.result,
         };
         if !matches!(returns, Type::I32 | Type::Bool | Type::Record(_)) {
             return None;
         }
-        let (value, readout) = match graph.nodes.get(&result)? {
-            Node::RecordGet { value, field } if selected.is_none() => {
-                (*value, Readout::Field(*field))
-            }
-            Node::Call { function, args } if args.len() == 1 => (
-                args[0],
-                Readout::Finalizer {
-                    function: *function,
-                    field: selected,
-                },
-            ),
-            _ if matches!(full_return, Type::Record(_)) => {
-                (result, selected.map_or(Readout::State, Readout::Field))
-            }
-            _ => return None,
+        let readout = match source.readout {
+            byte_report::Readout::State => selected.map_or(Readout::State, Readout::Field),
+            byte_report::Readout::Field(field) => Readout::Field(field),
+            byte_report::Readout::Finalizer(function) => Readout::Finalizer {
+                function,
+                field: selected,
+            },
         };
-        let (step, seed) = seeded_walk(graph, value, input)?;
-        let seeded = Seeded::at(graph, step, seed)?;
-        let state = Type::Record(seeded.record);
-        if let Readout::Finalizer { function, .. } = readout
-            && !signature_matches(graph, function, full_return, [state].into_iter())
-        {
-            return None;
-        }
+        let seeded = Seeded::at(graph, source.step, source.initial)?;
         Some(Self {
             seeded,
             readout,
@@ -295,56 +283,6 @@ impl Projection {
             observed.finish,
         ))
     }
-}
-
-// An empty-body wrapper passes its sole input through without side effects.
-fn forwarding_result(graph: &Graph, function: Id) -> Option<(Id, Id, Type)> {
-    let Node::Function {
-        params,
-        body,
-        result,
-        returns,
-        ..
-    } = graph.nodes.get(&function)?
-    else {
-        return None;
-    };
-    let &[input] = params.as_slice() else {
-        return None;
-    };
-    if !signature_matches(graph, function, *returns, [Type::ByteView].into_iter())
-        || !matches!(graph.nodes.get(body)?, Node::Block { statements } if statements.is_empty())
-    {
-        return None;
-    }
-    Some((input, *result, *returns))
-}
-
-fn seeded_walk(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id)> {
-    let reads = |expression, input| matches!(graph.nodes.get(&expression), Some(Node::Read { binding }) if *binding == input);
-    let Node::Call { function, args } = graph.nodes.get(&expression)? else {
-        return None;
-    };
-    // The literal seed can live in a shared forwarding function.
-    let (fold, args, input) = match args.as_slice() {
-        [argument] if reads(*argument, input) => {
-            let (forwarded, result, Type::Record(_)) = forwarding_result(graph, *function)? else {
-                return None;
-            };
-            let Node::Call { function, args } = graph.nodes.get(&result)? else {
-                return None;
-            };
-            (*function, args, forwarded)
-        }
-        _ => (*function, args, input),
-    };
-    let &[seed, bytes] = args.as_slice() else {
-        return None;
-    };
-    if !reads(bytes, input) {
-        return None;
-    }
-    Some((byte_fold::byte_update(graph, fold)?.step, seed))
 }
 
 pub(super) fn compare(

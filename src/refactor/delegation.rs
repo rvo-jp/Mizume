@@ -145,6 +145,19 @@ pub(super) fn forward_arguments(
         Delegation::BytePipeline { .. } => {
             unreachable!("byte pipelines use only selected arguments")
         }
+        Delegation::FileProjection {
+            function,
+            max_buffer_bytes,
+        } => {
+            let [path] = args.as_slice() else {
+                return Err(failure(
+                    "invalid_file_report",
+                    function,
+                    "a file report takes one path",
+                ));
+            };
+            super::file_fold::stream_report(graph, *path, function, max_buffer_bytes)?
+        }
         Delegation::Dispatch { .. } => unreachable!("dispatch installs a complete function body"),
     })
 }

@@ -1,6 +1,9 @@
 //! Construct an ordered file fold around selected per-byte updates.
 use crate::{
-    check::{input_values_compatible, signature_matches, validate},
+    check::{
+        byte_report::{Readout, Report},
+        input_values_compatible, signature_matches, validate,
+    },
     effects::EffectIndex,
     kernel::{Outcome, failure, insert_node},
     model::{FieldValue, Graph, Id, Literal, Node, ReturnValue, Type},
@@ -99,21 +102,7 @@ impl Target {
 
     fn bindings(self, graph: &mut Graph) -> Outcome<Bindings> {
         let path = insert_node(graph, Node::Read { binding: self.path })?;
-        let state = insert_node(
-            graph,
-            Node::Parameter {
-                name: "state".into(),
-                ty: self.state,
-            },
-        )?;
-        let byte = insert_node(
-            graph,
-            Node::Parameter {
-                name: "byte".into(),
-                ty: Type::I32,
-            },
-        )?;
-        Ok(Bindings { path, state, byte })
+        Bindings::new(graph, path, self.state)
     }
 
     fn fields(self, graph: &Graph) -> usize {
@@ -131,6 +120,32 @@ struct Bindings {
 }
 
 impl Bindings {
+    fn new(graph: &mut Graph, path: Id, ty: Type) -> Outcome<Self> {
+        let state = insert_node(
+            graph,
+            Node::Parameter {
+                name: "state".into(),
+                ty,
+            },
+        )?;
+        let byte = insert_node(
+            graph,
+            Node::Parameter {
+                name: "byte".into(),
+                ty: Type::I32,
+            },
+        )?;
+        Ok(Self { path, state, byte })
+    }
+
+    fn invoke(&self, graph: &mut Graph, function: Id) -> Outcome<Id> {
+        let args = [self.state, self.byte]
+            .into_iter()
+            .map(|binding| insert_node(graph, Node::Read { binding }))
+            .collect::<Outcome<_>>()?;
+        insert_node(graph, Node::Call { function, args })
+    }
+
     fn finish(self, initial: Id, update: Id, max_buffer_bytes: u32) -> Node {
         Node::FoldFile {
             path: self.path,
@@ -184,17 +199,7 @@ impl FileFold {
         let initial = initial.expression(&mut trial)?;
         let initial = insert_node(&mut trial, initial)?;
         let bindings = target.bindings(&mut trial)?;
-        let args = [bindings.state, bindings.byte]
-            .into_iter()
-            .map(|binding| insert_node(&mut trial, Node::Read { binding }))
-            .collect::<Outcome<_>>()?;
-        let update = insert_node(
-            &mut trial,
-            Node::Call {
-                function: update,
-                args,
-            },
-        )?;
+        let update = bindings.invoke(&mut trial, update)?;
         publish(
             graph,
             trial,
@@ -203,6 +208,44 @@ impl FileFold {
             bindings.finish(initial, update, max_buffer_bytes),
         )
     }
+}
+
+pub(super) fn stream_report(
+    graph: &mut Graph,
+    path: Id,
+    source: Id,
+    max_buffer_bytes: u32,
+) -> Outcome<Node> {
+    let Some((report, initializer)) = Report::from_view(graph, source)
+        .and_then(|report| report.shared_initializer(graph).map(|init| (report, init)))
+    else {
+        return Err(failure(
+            "invalid_file_report",
+            source,
+            "select an ordered byte report that calls a shared pure initializer",
+        ));
+    };
+    let initial = insert_node(
+        graph,
+        Node::Call {
+            function: initializer,
+            args: vec![],
+        },
+    )?;
+    let bindings = Bindings::new(graph, path, report.state)?;
+    let update = bindings.invoke(graph, report.step)?;
+    let fold = bindings.finish(initial, update, max_buffer_bytes);
+    Ok(match report.readout {
+        Readout::State => fold,
+        Readout::Field(field) => Node::RecordGet {
+            value: insert_node(graph, fold)?,
+            field,
+        },
+        Readout::Finalizer(function) => Node::Call {
+            function,
+            args: vec![insert_node(graph, fold)?],
+        },
+    })
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

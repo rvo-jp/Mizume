@@ -1,7 +1,7 @@
 //! Compare exact return values of an explicitly selected pure public function.
 mod byte_fold;
 mod field;
-pub(crate) use byte_fold::byte_update;
+pub(crate) use crate::check::byte_report::byte_update;
 pub(crate) use field::compare_field;
 mod integer_holes;
 mod postcondition;

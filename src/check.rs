@@ -1,4 +1,5 @@
 pub(crate) mod byte_chain;
+pub(crate) mod byte_report;
 pub(crate) mod dispatch;
 mod fold;
 pub(crate) mod forwarding;
@@ -207,6 +208,25 @@ fn delegation_stub(
             byte_walk_state(graph, wrapper) == Some(*returns)
                 && byte_fold_state(graph, function) == Some(*returns)
                 && byte_chain::valid_views(views, params.len() - 1)
+        }
+        Delegation::FileProjection {
+            function,
+            max_buffer_bytes,
+        } => {
+            let report = byte_report::Report::from_view(graph, function)?;
+            let initializer = report.shared_initializer(graph)?;
+            let caller = memberships.get(&wrapper).map(|member| member.module);
+            let finalizer = match report.readout {
+                byte_report::Readout::Finalizer(finalizer) => Some(finalizer),
+                _ => None,
+            };
+            types == [Type::Path]
+                && report.result == *returns
+                && (1..=BYTE_LIMIT).contains(&(max_buffer_bytes as usize))
+                && [report.step, initializer]
+                    .into_iter()
+                    .chain(finalizer)
+                    .all(|callee| can_call(memberships, caller, callee))
         }
         Delegation::Dispatch {
             flag,

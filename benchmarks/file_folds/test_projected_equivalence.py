@@ -1,9 +1,11 @@
 """Exercise representation-independent proof of one public folded counter."""
 
 import ctypes
+import json
 import os
 from pathlib import Path
 from shutil import which
+from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -476,3 +478,59 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         for name, offset in (("baseline_result", 1), ("candidate_result", 2)):
             self.assertEqual(proof[name], (x + offset + 2**31) % 2**32 - 2**31)
         self.assertEqual(self.graph.read_bytes(), before)
+
+    def test_file_projection_reuses_the_view_report_and_rejects_a_different_seed(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name).resolve()
+        self.graph = self.directory / "program.spg.json"
+        view, _, record, (_, last_lf) = position_program(self.binary, self.graph, relative=True)
+        snapshot = json.loads(self.graph.read_text())
+        nodes = snapshot["nodes"]
+        module_id, module = next((int(id), node) for id, node in nodes.items() if node["kind"] == "module")
+        edit = GraphEdits(1, snapshot["next_id"])
+        path = edit.node("parameter", name="data", ty="path")
+        output = dict(record=record)
+        hole = edit.node("hole", ty=output)
+        file = function(edit, "position_file", [path], hole, output)
+        edit.requests.append(dict(op="replace", id=module_id, node=module | dict(
+            functions=[*module["functions"], file], exports=[*module["exports"], file])))
+        requirement = edit.node("requirement", statement="Use the same definition for the file report",
+                                retained=True, targets=[file],
+                                delegation=dict(function=view, max_buffer_bytes=1))
+        input_ = edit.node("parameter", name="input", ty="path")
+        report = edit.node("call", function=file, args=[edit.read(input_)])
+        entry = function(edit, "read_file", [input_], edit.node("record_get", value=report, field=last_lf), "i32")
+        edit.requests.append(dict(op="set_entry", entry=entry))
+        edit.node("requirement", statement="Report the second octet as the last LF", retained=True,
+                  targets=[entry], inputs=["file"], exit_code=2, files=dict(setup=dict(file=[120, 10])))
+        edit.commit(self.binary, self.graph)
+        reply, accepted = call(self.binary, self.graph, "deliver", dict(revision=2, output="report",
+            edits=[dict(op="implement_delegation", requirement=requirement)]))
+        self.assertFalse(reply["isError"], accepted)
+        self.assertEqual(accepted["refactorings"][0]["implemented_wrappers"], 1)
+        current = self.graph.read_bytes()
+        snapshot = json.loads(current)
+        nodes = snapshot["nodes"]
+        generated = nodes[str(hole)]
+        fold = nodes[str(generated["args"][0])]
+        initial = nodes[str(fold["initial"])]
+        self.assertEqual(nodes[str(initial["function"])]["name"], "initial")
+        data = self.directory / "data"
+        data.write_bytes(b"a\nb\ncd")
+        native = run([accepted["artifact"]["output"], data], capture_output=True, timeout=10)
+        self.assertEqual(native.returncode, 4, native)
+
+        changed = GraphEdits(snapshot["revision"], snapshot["next_id"])
+        original = nodes[str(initial["function"])]
+        seed = nodes[str(original["result"])]
+        fields = [slot["field"] for slot in seed["fields"]]
+        wrong = record_value(changed, seed["record"], fields, (changed.integer(1), changed.integer(0)))
+        other = function(changed, "different_initial", [], wrong, original["returns"])
+        changed.requests.append(dict(op="replace", id=fold["initial"],
+                                     node=dict(kind="call", function=other, args=[])))
+        reply, refused = call(self.binary, self.graph, "apply", dict(revision=snapshot["revision"],
+            edits=changed.requests[1:]))
+        self.assertTrue(reply["isError"], refused)
+        self.assertEqual(refused["diagnostics"][0]["code"], "delegation_mismatch", refused)
+        self.assertEqual(self.graph.read_bytes(), current)

@@ -1,0 +1,282 @@
+//! Recognize ordered view folds and reports shared with file traversal.
+use super::{byte_fold_state, fold, signature_matches};
+use crate::model::{Graph, Id, Node, Operator, Type};
+
+pub(crate) struct ByteUpdate<'a> {
+    pub(crate) call: Id,
+    pub(crate) step: Id,
+    pub(crate) args: &'a [Id],
+}
+
+pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>> {
+    let state_type = byte_fold_state(graph, function)?;
+    let Node::Function {
+        params,
+        body,
+        result,
+        ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    let &[seed, bytes] = params.as_slice() else {
+        return None;
+    };
+    let node = |id| graph.nodes.get(&id);
+    let reads = |expression, binding| matches!(node(expression), Some(Node::Read { binding: id }) if *id == binding);
+    let Node::Block { statements } = node(*body)? else {
+        return None;
+    };
+    let &[state, index, walk] = statements.as_slice() else {
+        return None;
+    };
+    let Node::Let {
+        ty, value: initial, ..
+    } = node(state)?
+    else {
+        return None;
+    };
+    let Node::Let {
+        ty: Type::Size,
+        value: start,
+        ..
+    } = node(index)?
+    else {
+        return None;
+    };
+    if *ty != state_type
+        || !reads(*initial, seed)
+        || !reads(*result, state)
+        || !matches!(node(*start), Some(Node::Size { value: 0 }))
+    {
+        return None;
+    }
+    let Node::While { condition, body } = node(walk)? else {
+        return None;
+    };
+    let Node::Binary {
+        op: Operator::SizeLessThan,
+        left,
+        right,
+    } = node(*condition)?
+    else {
+        return None;
+    };
+    let Node::ViewLen { view } = node(*right)? else {
+        return None;
+    };
+    if !reads(*left, index) || !reads(*view, bytes) {
+        return None;
+    }
+
+    let Node::Block { statements } = node(*body)? else {
+        return None;
+    };
+    let &[update, increment] = statements.as_slice() else {
+        return None;
+    };
+    let Node::Set { binding, value } = node(increment)? else {
+        return None;
+    };
+    let Node::Binary {
+        op: Operator::SizeAdd,
+        left,
+        right,
+    } = node(*value)?
+    else {
+        return None;
+    };
+    if *binding != index
+        || !reads(*left, index)
+        || !matches!(node(*right), Some(Node::Size { value: 1 }))
+    {
+        return None;
+    }
+    let Node::Set { binding, value } = node(update)? else {
+        return None;
+    };
+    let Node::Call {
+        function: step,
+        args,
+    } = node(*value)?
+    else {
+        return None;
+    };
+    let &[previous, byte] = args.as_slice() else {
+        return None;
+    };
+    let Node::ViewByte { view, index: at } = node(byte)? else {
+        return None;
+    };
+    (*binding == state && reads(previous, state) && reads(*view, bytes) && reads(*at, index))
+        .then_some(ByteUpdate {
+            call: *value,
+            step: *step,
+            args,
+        })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Readout {
+    State,
+    Field(Id),
+    Finalizer(Id),
+}
+
+pub(crate) struct Report {
+    pub(crate) step: Id,
+    pub(crate) initial: Id,
+    pub(crate) state: Type,
+    pub(crate) result: Type,
+    pub(crate) readout: Readout,
+}
+
+impl Report {
+    pub(crate) fn from_view(graph: &Graph, function: Id) -> Option<Self> {
+        let (input, expression, result) = expression_result(graph, function, Type::ByteView)?;
+        let (readout, folded) = match graph.nodes.get(&expression)? {
+            Node::RecordGet { value, field } => (Readout::Field(*field), *value),
+            Node::Call { function, args } if args.len() == 1 => {
+                (Readout::Finalizer(*function), args[0])
+            }
+            _ => (Readout::State, expression),
+        };
+        let ((step, initial, state), readout) = match view_fold(graph, folded, input) {
+            Some(walk) => (walk, readout),
+            None if folded != expression => (view_fold(graph, expression, input)?, Readout::State),
+            None => return None,
+        };
+        let valid = match readout {
+            Readout::State => state == result,
+            Readout::Field(field) => {
+                let Type::Record(record) = state else {
+                    return None;
+                };
+                graph.record_fields(record)?.contains(&field)
+                    && matches!(graph.nodes.get(&field),
+                    Some(Node::RecordField { ty, .. }) if *ty == result)
+            }
+            Readout::Finalizer(function) => {
+                signature_matches(graph, function, result, [state].into_iter())
+            }
+        };
+        valid.then_some(Self {
+            step,
+            initial,
+            state,
+            result,
+            readout,
+        })
+    }
+
+    pub(crate) fn shared_initializer(&self, graph: &Graph) -> Option<Id> {
+        let Node::Call { function, args } = graph.nodes.get(&self.initial)? else {
+            return None;
+        };
+        if !args.is_empty()
+            || !signature_matches(graph, *function, self.state, std::iter::empty())
+            || fold::unsupported(graph, *function).is_some()
+            || matches!(self.readout, Readout::Finalizer(result) if fold::unsupported(graph, result).is_some())
+        {
+            return None;
+        }
+        Some(*function)
+    }
+
+    pub(crate) fn matches_file(&self, graph: &Graph, file: Id, capacity: u32) -> bool {
+        let Some((input, expression, result)) = expression_result(graph, file, Type::Path) else {
+            return false;
+        };
+        if result != self.result {
+            return false;
+        }
+        let shared = self.shared_initializer(graph);
+        let folded = match (self.readout, graph.nodes.get(&expression)) {
+            (Readout::State, _) => expression,
+            (
+                Readout::Field(field),
+                Some(Node::RecordGet {
+                    value,
+                    field: observed,
+                }),
+            ) if field == *observed => *value,
+            (
+                Readout::Finalizer(function),
+                Some(Node::Call {
+                    function: observed,
+                    args,
+                }),
+            ) if function == *observed && args.len() == 1 => args[0],
+            _ => return false,
+        };
+        let Some(Node::FoldFile {
+            path,
+            state,
+            byte,
+            initial,
+            update,
+            max_buffer_bytes,
+        }) = graph.nodes.get(&folded)
+        else {
+            return false;
+        };
+        let reads = |id, binding| matches!(graph.nodes.get(&id), Some(Node::Read { binding: target }) if *target == binding);
+        *max_buffer_bytes == capacity
+            && reads(*path, input)
+            && matches!((shared, graph.nodes.get(initial)),
+                (Some(function), Some(Node::Call { function: actual, args })) if function == *actual && args.is_empty())
+            && matches!(graph.nodes.get(update), Some(Node::Call { function, args })
+                if *function == self.step && matches!(args.as_slice(), [value, octet]
+                    if reads(*value, *state) && reads(*octet,*byte)))
+    }
+}
+
+fn expression_result(graph: &Graph, function: Id, input_type: Type) -> Option<(Id, Id, Type)> {
+    let Node::Function {
+        params,
+        body,
+        result,
+        returns,
+        ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    let &[input] = params.as_slice() else {
+        return None;
+    };
+    if !signature_matches(graph, function, *returns, [input_type].into_iter())
+        || !matches!(graph.nodes.get(body)?, Node::Block { statements } if statements.is_empty())
+    {
+        return None;
+    }
+    Some((input, *result, *returns))
+}
+
+fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id, Type)> {
+    let reads = |expression, input| matches!(graph.nodes.get(&expression), Some(Node::Read { binding }) if *binding == input);
+    let Node::Call { function, args } = graph.nodes.get(&expression)? else {
+        return None;
+    };
+    let (fold, args, input) = match args.as_slice() {
+        [argument] if reads(*argument, input) => {
+            let (forwarded, result, _) = expression_result(graph, *function, Type::ByteView)?;
+            let Node::Call { function, args } = graph.nodes.get(&result)? else {
+                return None;
+            };
+            (*function, args, forwarded)
+        }
+        _ => (*function, args, input),
+    };
+    let &[seed, bytes] = args.as_slice() else {
+        return None;
+    };
+    if !reads(bytes, input) {
+        return None;
+    }
+    Some((
+        byte_update(graph, fold)?.step,
+        seed,
+        byte_fold_state(graph, fold)?,
+    ))
+}

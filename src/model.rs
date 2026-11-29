@@ -567,6 +567,11 @@ pub enum Delegation {
         function: Id,
         views: Vec<usize>,
     },
+    FileProjection {
+        function: Id,
+        #[schemars(range(min = 1, max = BYTE_LIMIT))]
+        max_buffer_bytes: u32,
+    },
     Dispatch {
         flag: Id,
         when_false: Id,
@@ -582,7 +587,8 @@ impl Delegation {
             | Self::Projection { function, .. }
             | Self::Field { function, .. }
             | Self::Packed { function, .. }
-            | Self::BytePipeline { function, .. } => (function, None),
+            | Self::BytePipeline { function, .. }
+            | Self::FileProjection { function, .. } => (function, None),
             Self::Dispatch {
                 when_false,
                 when_true,
@@ -1644,7 +1650,8 @@ macro_rules! node_edges {
                     match spec {
                         Delegation::Default { function, .. }
                         | Delegation::Bound { function, .. }
-                        | Delegation::BytePipeline { function, .. } => {
+                        | Delegation::BytePipeline { function, .. }
+                        | Delegation::FileProjection { function, .. } => {
                             $reference!(function);
                         }
                         Delegation::Projection { function, project } => {
