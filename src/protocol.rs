@@ -122,6 +122,11 @@ pub(crate) enum Request {
     PropagateParameter(crate::refactor::parameter_flow::Propagation),
     IntroduceVariant(PublicMigration),
     PackParameters(PackParameters),
+    /// Replace an expression hole with exhaustive branches for an in-scope sum binding.
+    ScaffoldSumMatch {
+        hole: Id,
+        binding: Id,
+    },
     ExposeReturnDetails(ExposeResultDetails),
     BindCArgument(BindCArgument),
     InheritCExamples {
@@ -495,6 +500,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             )
         }
         Request::PackParameters(spec) => Reply::refactoring(kernel.pack_parameters(spec)?),
+        Request::ScaffoldSumMatch { hole, binding } => {
+            Reply::refactoring(kernel.scaffold_sum_match(hole, binding)?)
+        }
         Request::ExposeReturnDetails(spec) => {
             Reply::refactoring(kernel.expose_return_details(spec)?)
         }

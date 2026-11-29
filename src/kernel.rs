@@ -1494,6 +1494,14 @@ impl Kernel {
         crate::refactor::introduce_variant(self.draft_mut()?, spec)
     }
 
+    pub(crate) fn scaffold_sum_match(
+        &mut self,
+        hole: Id,
+        binding: Id,
+    ) -> Outcome<crate::refactor::sum_match::ScaffoldedMatch> {
+        crate::refactor::sum_match::scaffold(self.draft_mut()?, hole, binding)
+    }
+
     pub(crate) fn pack_parameters(&mut self, spec: PackParameters) -> Outcome<PackedParameters> {
         spec.apply(self.draft_mut()?)
     }

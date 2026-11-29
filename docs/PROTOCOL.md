@@ -53,6 +53,7 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 | `insert` | `node` | 新しい `id` を割り当てる。 |
 | `replace` | `id`、`node` | ID を保持して置換する。同じ役割のノードを指定する。 |
 | `remove` | `id` | 指定したノードを削除する。 |
+| `scaffold_sum_match` | `hole`、`binding` | 直和型の束縛から全種類の分岐を作り、各分岐の結果の Hole と内容を読む束縛の ID を返す。 |
 | `set_requirement_retained` | `id`, `retained` | 要求の保持を設定・解除する。 |
 | `set_entry` | `entry` | 関数 ID を指定する。解除は `null`。 |
 | `diff` | 任意の `base` | ID を昇順の `added`、`removed`、`updated` で返す。入口が変われば `entry.before` と `entry.after` を返す。 |
@@ -64,6 +65,8 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含関係をたどれない場合は壊れた辺の診断を返し、到達不能なノードの診断は包含関係が整った時点で行う。
 
 編集には作業版が必要。挿入や置換を組み合わせて親子関係と参照を接続する。`remove` と `replace` は単一ノードを操作し、不要になる子や参照も編集側で更新する。`diff` は既定で確定版から作業版への差分を返す。`base` に同じプロジェクトの過去のスナップショットのパスを指定すると、その版から現在の確定版への差分を返す。
+
+`scaffold_sum_match` は、結果の型が決まった Hole と、その位置から読み取れる直和型の束縛を指定する。`mizume call` やMCP では `apply` の一件に `{"op":"scaffold_sum_match","hole":10,"binding":5}` を渡す。応答の `refactorings[].arms` には種類の ID `variant`、置換する `result`、内容を持つ種類では `binding` が並ぶ。分岐には元の Hole と同じ型を要求する。元の ID を保持し、範囲外の束縛による作成は取り消す。到達する Hole が残る間はネイティブ成果物の発行を拒否する。 [直和型の規則](DESIGN.md#直和型と全分岐の検査)
 
 `verify` は終了コードの条件があれば確定版を一度生成し、`inputs` または `argv` と `files.setup` の組ごとに独立した一時ディレクトリで実行する。ネイティブ試験の実時間の上限は、プロセスごとに標準で 2 秒。環境変数 `MIZUME_NATIVE_TIMEOUT_MS` に 1 以上のミリ秒（32 ビット符号なし整数）を指定すると、`verify`、検証付きの `apply`、`deliver` などに同じ上限が適用される。Z3 の照合には各プロセスに実時間2秒の上限と探索量の上限を適用する。探索量は原則1,000万で、事後条件の優先戦術では300万とし、判定不能の応答 `unknown` を受けた場合は別の戦術を試す。探索量の上限で判定できない場合と実時間に達した場合は、どちらも前提を証明したと扱わない。要求ごとに `requirement`、`expected`、`passed` を返す。入力またはファイル条件があれば、`runs` に `inputs` と `execution` が並び、各チェックの `run` は対応する 0 始まりの位置を示す。`argv` を使う実行では `runs` に `argv` も入る。引数・ファイル・ストリームの条件がなく、`argv` を指定しない場合はトップレベルの `execution` に結果が入る。`execution.status` は `exited`、`terminated`、`timed_out` のいずれか。`function_checks` は公開関数の戻り値を検査した結果。ネイティブ試験の件数は両配列の合計（省略時は 0）。保存した委譲条件の成立は `structural` の要求 ID に示す。 [上限の検証](studies/NATIVE_DEADLINES.md#ソルバーの上限を探索量と実時間で管理する)
 

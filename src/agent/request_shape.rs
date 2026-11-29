@@ -329,6 +329,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::ChangeCallArgument(_)
                 | Request::IntroduceVariant(_)
                 | Request::PackParameters(_)
+                | Request::ScaffoldSumMatch { .. }
                 | Request::ExposeReturnDetails(_)
                 | Request::BindCArgument(_)
                 | Request::InheritCExamples { .. }

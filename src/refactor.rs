@@ -17,6 +17,7 @@ mod pipeline_plan;
 mod reference_records;
 mod result_details;
 pub(crate) mod scope;
+pub(crate) mod sum_match;
 pub(crate) mod synthesis;
 use crate::{
     check::validate,

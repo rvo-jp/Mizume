@@ -91,6 +91,65 @@ class SumValueTests(unittest.TestCase):
             self.assertEqual(evidence["diagnostics"][0]["code"], "invalid_sum_value")
             self.assertEqual(graph.read_bytes(), before)
 
+    def test_agent_scaffolds_the_exhaustive_match_and_fills_each_typed_hole(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "scaffold.spg.json"
+            e = GraphEdits()
+            parsed = e.node("sum_variant",name="parsed",payload="size")
+            empty = e.node("sum_variant",name="empty")
+            overflow = e.node("sum_variant",name="overflow")
+            sum_id = e.node("sum_type",name="Parsed",variants=[parsed,empty,overflow])
+            sum_type = dict(sum=sum_id)
+            value = e.node("parameter",name="parsed",ty=sum_type)
+            foreign = e.node("parameter",name="other",ty=sum_type)
+            outside = e.function("other",[foreign],e.integer(0))
+            hole = e.node("hole",ty="size")
+            fn = e.node("function",name="classify",params=[value],returns="size",
+                        body=e.node("block",statements=[]),result=hole)
+            e.node("module",name="consumer",functions=[outside,fn],exports=[fn])
+            for variant, payload, wanted in ((parsed,127,127),(empty,None,0),(overflow,None,1)):
+                observed = dict(sum=sum_id,variant=variant)
+                if payload is not None:
+                    observed["payload"] = dict(size=payload)
+                e.node("requirement",statement="The selected variant controls its result",
+                       targets=[fn],retained=True,inputs=[observed],expected_result=dict(size=wanted))
+            e.commit(self.binary,graph)
+            baseline=graph.read_bytes()
+
+            edit=dict(op="scaffold_sum_match",hole=hole,binding=value)
+            for changes in (dict(edits=[edit | {"binding":foreign}]),
+                            dict(edits=[edit],verify=True)):
+                reply, failed = call(self.binary,graph,"apply",dict(revision=1,**changes))
+                self.assertTrue(reply["isError"],failed)
+                self.assertEqual(graph.read_bytes(),baseline)
+
+            reply, staged = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+            self.assertFalse(reply["isError"],staged)
+            new = staged["refactorings"][0]
+            read, slot, first, second, third = range(e.next_id,e.next_id+5)
+            arms = [dict(variant=parsed,binding=slot,result=first),
+                    dict(variant=empty,result=second),dict(variant=overflow,result=third)]
+            self.assertEqual(new,dict(edit=0,node=hole,sum=sum_id,arms=arms))
+
+            explicit = [
+                dict(op="insert",node=dict(kind="read",binding=value)),
+                dict(op="insert",node=dict(kind="parameter",name="payload",ty="size")),
+                *[dict(op="insert",node=dict(kind="hole",ty="size")) for _ in range(3)],
+                dict(op="replace",id=hole,node=dict(kind="match_sum",sum=sum_id,value=read,returns="size",arms=arms)),
+            ]
+            control = graph.with_name("manual.spg.json")
+            control.write_bytes(baseline)
+            reply, staged = call(self.binary,control,"apply",dict(revision=1,edits=explicit))
+            self.assertFalse(reply["isError"],staged)
+            self.assertEqual(json.loads(graph.read_bytes())["nodes"],
+                             json.loads(control.read_bytes())["nodes"])
+
+            replacements = [dict(kind="read",binding=slot),dict(kind="size",value=0),dict(kind="size",value=1)]
+            reply, checked = call(self.binary,graph,"apply",dict(revision=2,verify=True,edits=[
+                dict(op="replace",id=arm["result"],node=node) for arm,node in zip(arms,replacements,strict=True)]))
+            self.assertFalse(reply["isError"],checked)
+            self.assertEqual(len(checked["verified_requirements"]),3)
+
     def test_expanded_layout_bound_counts_variant_payloads(self):
         with TemporaryDirectory() as tmp:
             graph = Path(tmp) / "bound.spg.json"
