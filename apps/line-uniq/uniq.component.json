@@ -14,6 +14,20 @@
           "name": "report_io_status"
         }
       }
+    },
+    {
+      "module": "ascii",
+      "source": {
+        "snapshot": "text.spg.json",
+        "scope": "module",
+        "sha256": "d5ff7f61f2628a7667b7df79521a57e73ba99c5dc0bac50cf6461663534a01f1"
+      },
+      "bindings": {
+        "1001": {
+          "kind": "function",
+          "name": "trim"
+        }
+      }
     }
   ],
   "nodes": {
@@ -30,19 +44,19 @@
     "15": {"kind":"read","binding":7},
     "16": {"kind":"view_equal","left":14,"right":15},
     "17": {"kind":"read","binding":8},
-    "18": {"kind":"binary","op":"and","left":17,"right":16},
+    "18": {"kind":"binary","op":"and","left":17,"right":72},
     "19": {"kind":"bool","value":false},
     "30": {"kind":"if_value","condition":18,"when_true":19,"when_false":12,"returns":"bool"},
     "31": {"kind":"read","binding":1},
     "32": {"kind":"bool","value":false},
     "33": {"kind":"bool","value":false},
     "34": {"kind":"read","binding":2},
-    "35": {"kind":"fold_file","path":31,"initial":32,"state":5,"line":{"binding":6,"max_bytes":1048576,"previous":{"binding":7,"present":8}},"update":33,"status":4,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824,"output":{"path":34,"stdout_on_dash":true,"max_bytes":1073741824,"keep_line":30}},
+    "35": {"kind":"fold_file","path":31,"initial":32,"state":5,"line":{"binding":6,"max_bytes":1048576,"previous":{"binding":7,"present":8},"captures":[{"binding":65,"from":64}]},"update":33,"status":4,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824,"output":{"path":34,"stdout_on_dash":true,"max_bytes":1073741824,"keep_line":30}},
     "36": {"kind":"discard","value":35},
     "48": {"kind":"block","statements":[4,36]},
     "49": {"kind":"call","function":1000,"args":[63]},
-    "50": {"kind":"function","name":"line_uniq","params":[1,2],"returns":"i32","body":48,"result":49},
-    "51": {"kind":"command_line","entry":50,"help":"Usage: line-uniq INPUT OUTPUT\n       line-uniq --help\n"},
+    "50": {"kind":"function","name":"line_uniq","params":[1,2,64],"returns":"i32","body":48,"result":49},
+    "51": {"kind":"command_line","entry":50,"help":"Usage: line-uniq [--key exact|trimmed] INPUT OUTPUT\n       line-uniq --help\n","choice":{"parameter":64,"option":"--key","when_false":"exact","when_true":"trimmed","default":false}},
     "52": {"kind":"requirement","statement":"Read the named input and replace only the named output","targets":[50],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
     "53": {"kind":"requirement","statement":"Retain the first row of each adjacent run","targets":[50],"retained":true,"exit_code":0,"argv":["in","out"],"streams":{"stdout":"","stderr":""},"files":{"setup":{"in":"a\na\nb\na\na"},"expect":{"out":"a\nb\na\n"}}},
     "54": {"kind":"requirement","statement":"Do not interpret arbitrary bytes as UTF-8","targets":[50],"retained":true,"exit_code":0,"argv":["-","-"],"streams":{"stdout":[255,10,0,13,10],"stderr":"","stdin":[255,10,255,10,0,13,10,0,13]}},
@@ -52,9 +66,22 @@
     "58": {"kind":"requirement","statement":"Replace in place after completing the input","targets":[50],"retained":true,"exit_code":0,"argv":["file","file"],"streams":{"stdout":"","stderr":""},"files":{"setup":{"file":"a\na\nb"},"expect":{"file":"a\nb"}}},
     "59": {"kind":"requirement","statement":"Suppress stdout if a late row exceeds the maximum","targets":[50],"retained":true,"exit_code":65,"argv":["in","-"],"streams":{"stdout":"","stderr":"{\"error\":\"limit_reached\"}\n"},"files":{"setup":{"in":{"byte":120,"count":1048577}}}},
     "60": {"kind":"requirement","statement":"Keep a named output on failure","targets":[50],"retained":true,"exit_code":74,"argv":["missing","out"],"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n"},"files":{"setup":{"out":"old"},"expect":{"out":"old"}}},
-    "61": {"kind":"requirement","statement":"Help does not read input","targets":[50],"retained":true,"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: line-uniq INPUT OUTPUT\n       line-uniq --help\n","stderr":""}},
-    "62": {"kind":"requirement","statement":"Require both paths","targets":[50],"retained":true,"exit_code":64,"argv":["in"],"streams":{"stdout":"","stderr":"Usage: line-uniq INPUT OUTPUT\n       line-uniq --help\n"}},
-    "63": {"kind":"read","binding":4}
+    "61": {"kind":"requirement","statement":"Help does not read input","targets":[50],"retained":true,"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: line-uniq [--key exact|trimmed] INPUT OUTPUT\n       line-uniq --help\n","stderr":""}},
+    "62": {"kind":"requirement","statement":"Require both paths","targets":[50],"retained":true,"exit_code":64,"argv":["in"],"streams":{"stdout":"","stderr":"Usage: line-uniq [--key exact|trimmed] INPUT OUTPUT\n       line-uniq --help\n"}},
+    "63": {"kind":"read","binding":4},
+    "64": {"kind":"parameter","name":"trimmed","ty":"bool"},
+    "65": {"kind":"parameter","name":"trimmed","ty":"bool"},
+    "66": {"kind":"read","binding":65},
+    "67": {"kind":"read","binding":6},
+    "68": {"kind":"call","function":1001,"args":[67]},
+    "69": {"kind":"read","binding":7},
+    "70": {"kind":"call","function":1001,"args":[69]},
+    "71": {"kind":"view_equal","left":68,"right":70},
+    "72": {"kind":"if_value","condition":66,"when_true":71,"when_false":16,"returns":"bool"},
+    "73": {"kind":"requirement","statement":"Compare trimmed rows and emit the unmodified first row","targets":[50],"retained":true,"argv":["--key","trimmed","-","-"],"exit_code":0,"streams":{"stdout":" \ta\t\n\t b\n a","stderr":"","stdin":" \ta\t\n a\n\t b\nb \n a"}},
+    "74": {"kind":"requirement","statement":"Exact is available as an explicit key mode","targets":[50],"retained":true,"argv":["--key","exact","-","-"],"exit_code":0,"streams":{"stdout":" a\na","stderr":"","stdin":" a\n a\na"}},
+    "75": {"kind":"requirement","statement":"An empty normalized key can include a physically blank row","targets":[50],"retained":true,"argv":["--key","trimmed","-","-"],"exit_code":0,"streams":{"stdout":"\t\nfin","stderr":"","stdin":"\t\n\n \t\nfin"}},
+    "76": {"kind":"requirement","statement":"Reject an unknown key mode before attempting to open input","targets":[50],"retained":true,"argv":["--key","invalid","missing","-"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: line-uniq [--key exact|trimmed] INPUT OUTPUT\n       line-uniq --help\n"}}
   },
   "entry": 50
 }

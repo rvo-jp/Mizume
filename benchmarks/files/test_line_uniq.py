@@ -10,19 +10,20 @@ import unittest
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/line-uniq/uniq.component.json"
-DEPENDENCY = ROOT / "stdlib/io.spg.json"
+DEPENDENCIES = [ROOT / "stdlib" / name for name in ("io.spg.json", "text.spg.json")]
 
 
-def unique_rows(data):
+def unique_rows(data, key=lambda row: row):
     output = bytearray()
     previous = None
     with_lf, separator, final = data.rpartition(b"\n")
     rows = with_lf.split(b"\n") if separator else ()
     for row in rows:
-        if row != previous:
+        current = key(row)
+        if current != previous:
             output.extend(row + b"\n")
-        previous = row
-    if final and final != previous:
+        previous = current
+    if final and key(final) != previous:
         output.extend(final)
     return bytes(output)
 
@@ -34,7 +35,7 @@ class LineUniqTests(unittest.TestCase):
         cls.addClassCleanup(directory.cleanup)
         cls.root = Path(directory.name).resolve()
         cls.compiler = regression_binary()
-        for source in (COMPONENT, DEPENDENCY):
+        for source in (COMPONENT, *DEPENDENCIES):
             copyfile(source, cls.root / source.name)
         cls.executable = cls.root / "line-uniq"
         reply, result = call(cls.compiler, cls.root / "uniq.spg.json", "deliver", dict(
@@ -45,7 +46,7 @@ class LineUniqTests(unittest.TestCase):
         cls.saved = len(result["verified_requirements"])
 
     def test_previous_row_remains_borrowed_at_window_edges_and_at_eof(self):
-        self.assertEqual(self.saved, 10)
+        self.assertEqual(self.saved, 14)
         rng = Random(61)
         rows = []
         for _ in range(120):
@@ -65,6 +66,15 @@ class LineUniqTests(unittest.TestCase):
         refused = run([self.executable, "-", "-"], input=late_error, capture_output=True, timeout=12)
         self.assertEqual((refused.returncode, refused.stdout, refused.stderr),
                          (65, b"", b'{"error":"limit_reached"}\n'))
+
+    def test_trimmed_keys_preserve_original_bytes_across_long_rows(self):
+        long = b"\0z\xff" * 71_011
+        data = b"\n".join([b" \t"+long+b" ", long, b"\t"+long+b"\t", b" a\r", b"a", b"a "])
+        for arguments, key in ((["--key","trimmed"], lambda row: row.strip(b" \t")),
+                               ([], lambda row: row)):
+            result = run([self.executable,*arguments,"-","-"],
+                         input=data,capture_output=True,timeout=12)
+            self.assertEqual((result.returncode,result.stdout,result.stderr),(0,unique_rows(data,key),b""))
 
     def test_ordinal_advances_for_rows_the_selection_drops(self):
         graph = self.root / "numbered.spg.json"

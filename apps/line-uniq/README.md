@@ -5,7 +5,10 @@
 ```sh
 line-uniq input.bin output.bin
 printf 'first\nfirst\nsecond\n' | line-uniq - -
+printf ' first \nfirst\nsecond\n' | line-uniq --key trimmed - -
 ```
+
+`--key exact` が既定値。`--key trimmed` は、先頭と末尾の空白とタブを除いた範囲を、共有の `ascii.trim` で借りて比較する。出力には残した行の空白・タブとバイト列をそのまま使う。
 
 入力と出力の `-` はそれぞれ標準入力と標準出力を指す。`./-` は通常のファイル名。I/Oの上限は入力・出力が各1 GiB、一行がLFを除いて1 MiB。通常ファイルは成功後に置換する。標準出力への送出も入力全体の検査後に始まる。上限や入出力で失敗した場合は、[共通の診断](../../stdlib/README.md#file_status)を標準エラーに出す。
 
@@ -16,7 +19,8 @@ printf 'first\nfirst\nsecond\n' | line-uniq - -
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/apps/line-uniq/uniq.component.json" "$work/"
+cp "$repo/stdlib/io.spg.json" "$repo/stdlib/text.spg.json" \
+   "$repo/apps/line-uniq/uniq.component.json" "$work/"
 (
   set -eu
   cd "$work"
