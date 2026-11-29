@@ -138,16 +138,17 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
 pub(crate) fn byte_constant(
     module: &mut String,
     symbol: impl std::fmt::Display,
-    text: &str,
+    bytes: impl AsRef<[u8]>,
     terminated: bool,
 ) {
-    let length = text.len() + usize::from(terminated);
+    let bytes = bytes.as_ref();
+    let length = bytes.len() + usize::from(terminated);
     write!(
         module,
         "@{symbol} = private unnamed_addr constant [{length} x i8] c\""
     )
     .unwrap();
-    for byte in text.bytes().chain(terminated.then_some(0)) {
+    for byte in bytes.iter().copied().chain(terminated.then_some(0)) {
         write!(module, "\\{byte:02X}").unwrap();
     }
     module.push_str("\"\n");
@@ -282,9 +283,11 @@ pub(crate) fn functions<'a>(
         );
     }
     if selects_lines {
-        module.push_str(
+        module.push_str(concat!(
             "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32)\n",
-        );
+            "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
+            "declare i32 @mizume_line_append_size(ptr, i64)\n",
+        ));
     }
     if let Some(plan) = fold_code.parallel {
         emit_fold_schedules(&fields, lookups, plan, module);

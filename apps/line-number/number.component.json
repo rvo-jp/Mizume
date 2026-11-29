@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    }
+  ],
+  "nodes": {
+    "1": {"kind":"parameter","name":"input","ty":"path"},
+    "2": {"kind":"parameter","name":"output","ty":"path"},
+    "3": {"kind":"parameter","name":"lines","ty":"size"},
+    "4": {"kind":"parameter","name":"row","ty":"byte_view"},
+    "5": {"kind":"i32","value":0},
+    "6": {"kind":"let","name":"status","ty":"i32","value":5},
+    "7": {"kind":"read","binding":1},
+    "8": {"kind":"size","value":0},
+    "9": {"kind":"read","binding":3},
+    "10": {"kind":"size","value":1},
+    "11": {"kind":"binary","op":"size_add","left":9,"right":10},
+    "12": {"kind":"read","binding":2},
+    "13": {"kind":"bool","value":true},
+    "14": {"kind":"read","binding":3},
+    "15": {"kind":"read","binding":4},
+    "16": {"kind":"fold_file","path":7,"max_buffer_bytes":32768,"stdin_max_bytes":1073741824,"status":6,"line":{"binding":4,"max_bytes":1048576},"state":3,"initial":8,"update":11,"output":{"path":12,"stdout_on_dash":true,"max_bytes":4294967296,"keep_line":13,"line_parts":[{"kind":"decimal","value":14},{"kind":"literal","bytes":[9]},{"kind":"view","value":15}]}},
+    "17": {"kind":"discard","value":16},
+    "18": {"kind":"byte_buffer","name":"report"},
+    "19": {"kind":"read","binding":6},
+    "20": {"kind":"call","function":1000,"args":[19]},
+    "21": {"kind":"append_json_line","buffer":18,"fields":[{"name":"error","value":20}]},
+    "22": {"kind":"write_stream","buffer":18,"stream":"stderr"},
+    "23": {"kind":"i32","value":0},
+    "24": {"kind":"read","binding":6},
+    "25": {"kind":"binary","op":"less_than","left":23,"right":24},
+    "26": {"kind":"block","statements":[21,22]},
+    "27": {"kind":"block","statements":[]},
+    "28": {"kind":"if","condition":25,"then_block":26,"else_block":27},
+    "29": {"kind":"block","statements":[6,17,18,28]},
+    "30": {"kind":"read","binding":6},
+    "31": {"kind":"function","name":"line_number","params":[1,2],"returns":"i32","body":29,"result":30},
+    "32": {"kind":"command_line","entry":31,"help":"Usage: line-number INPUT OUTPUT\n       line-number --help\n"},
+    "33": {"kind":"requirement","statement":"Use only the declared input and output with an independent read budget","targets":[31],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
+    "34": {"kind":"requirement","statement":"Print help on request","targets":[31],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: line-number INPUT OUTPUT\n       line-number --help\n","stderr":""}},
+    "35": {"kind":"requirement","statement":"Reject an incomplete command line","targets":[31],"retained":true,"argv":["input"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: line-number INPUT OUTPUT\n       line-number --help\n"}},
+    "36": {"kind":"requirement","statement":"Count empty rows and preserve the missing terminal LF","targets":[31],"retained":true,"argv":["input","out"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"first\n\nlast","out":"previous"},"expect":{"input":"first\n\nlast","out":"1\tfirst\n2\t\n3\tlast"}}},
+    "37": {"kind":"requirement","statement":"Keep CR, NUL and invalid UTF-8 as ordinary byte data","targets":[31],"retained":true,"argv":["input","-"],"exit_code":0,"streams":{"stdout":[49,9,13,0,255,10],"stderr":""},"files":{"setup":{"input":[13,0,255,10]},"expect":{"input":[13,0,255,10]}}},
+    "38": {"kind":"requirement","statement":"Replace the source path only after reading all of it","targets":[31],"retained":true,"argv":["input","input"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"a\nb\n"},"expect":{"input":"1\ta\n2\tb\n"}}},
+    "39": {"kind":"requirement","statement":"An empty file does not produce an extra line","targets":[31],"retained":true,"argv":["input","out"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":""},"expect":{"out":""}}},
+    "40": {"kind":"requirement","statement":"Number every row supplied by a pipe","targets":[31],"retained":true,"argv":["-","-"],"exit_code":0,"streams":{"stdin":"\nlast","stdout":"1\t\n2\tlast","stderr":""}},
+    "41": {"kind":"requirement","statement":"Keep an existing output when the input is missing","targets":[31],"retained":true,"argv":["missing","out"],"exit_code":74,"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n"},"files":{"setup":{"out":"old"},"expect":{"out":"old"}}},
+    "42": {"kind":"requirement","statement":"Reject a larger row than can be retained","targets":[31],"retained":true,"argv":["input","out"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"limit_reached\"}\n"},"files":{"setup":{"input":{"byte":9,"count":1048577},"out":"old"},"expect":{"out":"old"}}}
+  },
+  "entry": 31
+}

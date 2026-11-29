@@ -622,6 +622,9 @@ pub struct FileTransform {
     pub line_range: Option<LineRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_view: Option<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = LINE_PART_LIMIT))]
+    pub line_parts: Vec<LinePart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_splice: Option<LineSplice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -654,6 +657,22 @@ pub struct LineRange {
 }
 
 pub(crate) const LINE_REPLACEMENT_LIMIT: usize = 4096;
+pub(crate) const LINE_PART_LIMIT: usize = 16;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LinePart {
+    View {
+        value: Id,
+    },
+    Decimal {
+        value: Id,
+    },
+    Literal {
+        #[schemars(length(max = LINE_REPLACEMENT_LIMIT))]
+        bytes: Vec<u8>,
+    },
+}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -2392,6 +2411,7 @@ macro_rules! node_edges {
                     keep_line,
                     line_range,
                     line_view,
+                    line_parts,
                     line_splice,
                     line_counts,
                     on_end,
@@ -2420,6 +2440,14 @@ macro_rules! node_edges {
                     }
                     if let Some(view) = line_view {
                         $child!(view, Expression);
+                    }
+                    for part in line_parts {
+                        match part {
+                            LinePart::View { value } | LinePart::Decimal { value } => {
+                                $child!(value, Expression);
+                            }
+                            LinePart::Literal { .. } => {}
+                        }
                     }
                     if let Some(LineSplice { range, when, .. }) = line_splice {
                         if let Some(condition) = when {

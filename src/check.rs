@@ -2943,6 +2943,29 @@ impl Checker<'_> {
         }
     }
 
+    fn check_line_parts(&mut self, fold: Id, output: &crate::model::FileTransform, scope: &Scope) {
+        use crate::model::{LINE_PART_LIMIT, LINE_REPLACEMENT_LIMIT, LinePart};
+
+        let mut literal_bytes = 0usize;
+        for part in &output.line_parts {
+            match *part {
+                LinePart::View { value } => self.check_output_value(value, Type::ByteView, scope),
+                LinePart::Decimal { value } => self.check_output_value(value, Type::Size, scope),
+                LinePart::Literal { ref bytes } => {
+                    literal_bytes = literal_bytes.saturating_add(bytes.len())
+                }
+            }
+        }
+        if output.line_parts.len() > LINE_PART_LIMIT
+            || literal_bytes > LINE_REPLACEMENT_LIMIT
+            || output.line_extent().is_some()
+            || output.line_view.is_some()
+        {
+            self.analysis.error("invalid_line_parts", fold,
+                format!("use up to {LINE_PART_LIMIT} parts and {LINE_REPLACEMENT_LIMIT} literal bytes, without another range or splice"));
+        }
+    }
+
     fn check_emissions(
         &mut self,
         fold: Id,
@@ -3315,6 +3338,9 @@ impl Checker<'_> {
                             );
                         }
                     }
+                    if !output.line_parts.is_empty() {
+                        self.check_line_parts(id, output, &update_scope);
+                    }
                     match (line.is_some(), output.keep_line) {
                         (true, Some(keep))
                             if output.on_byte.is_empty()
@@ -3333,7 +3359,8 @@ impl Checker<'_> {
                                 }
                             }
                         }
-                        (false, None) if output.line_extent().is_some() || output.line_view.is_some() => self.analysis.error(
+                        (false, None) if output.line_extent().is_some() || output.line_view.is_some()
+                            || !output.line_parts.is_empty() => self.analysis.error(
                             "invalid_line_range",
                             id,
                             "a line range needs a line selection",

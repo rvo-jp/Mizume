@@ -498,6 +498,8 @@ impl StagedBinary {
                 "mizume_file_lines",
                 "mizume_file_line_pair",
                 "mizume_file_select_lines",
+                "mizume_line_append_bytes",
+                "mizume_line_append_size",
                 "mizume_file_transform",
                 "mizume_cli_parse",
                 "mizume_cli_usage",

@@ -1,7 +1,7 @@
 use super::fold_state_type;
 use crate::{
-    lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
-    model::{FileTransform, Graph, Id, LineBoundary, LineInput, Node, Type},
+    lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, byte_constant, llvm_type},
+    model::{FileTransform, Graph, Id, LineBoundary, LineInput, LinePart, Node, Type},
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
@@ -139,7 +139,11 @@ pub(super) fn emit(
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
     let value = code.expression(*update);
     module.push_str(&code.constants);
-    let output_arg = if output.is_some() { ", ptr %range" } else { "" };
+    let output_arg = if output.is_some() {
+        ", ptr %range, ptr %output"
+    } else {
+        ""
+    };
     let result = if let Some(output) = output {
         emit_selection(
             Function::new(graph, fields, None, FileFoldCode::default()),
@@ -151,7 +155,7 @@ pub(super) fn emit(
             module,
         );
         format!(
-            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range)\n  ret i32 %selected"
+            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output)\n  ret i32 %selected"
         )
     } else if let Some(until) = until {
         let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
@@ -259,8 +263,15 @@ fn emit_selection(
     }
     let keep = code.expression(output.keep_line.expect("checked line condition"));
     let range = output.line_extent();
-    let has_extent = range.is_some() || output.line_view.is_some();
-    if has_extent {
+    let single_view = output.line_view.map(|value| LinePart::View { value });
+    let parts = if single_view.is_some() {
+        single_view.as_slice()
+    } else {
+        &output.line_parts
+    };
+    if !parts.is_empty() {
+        emit_parts(&mut code, id, &keep, parts);
+    } else if let Some(range) = range {
         writeln!(
             code.body,
             "  br i1 {keep}, label %select_range, label %skip_line\nselect_range:"
@@ -274,27 +285,8 @@ fn emit_selection(
             )
             .unwrap();
         }
-        let (start, end) = if let Some(range) = range {
-            (code.expression(range.start), code.expression(range.end))
-        } else {
-            let selected = code.expression(output.line_view.expect("checked line view"));
-            // The checker proves the loan comes from this line or is empty.
-            // Normalizing the empty view also covers a rejected slice's null pointer.
-            writeln!(
-                code.body,
-                r#"  %line_data = extractvalue {view} %param_{binding}, 0
-  %selected_data = extractvalue {view} {selected}, 0
-  %selected_len = extractvalue {view} {selected}, 1
-  %line_address = ptrtoint ptr %line_data to i64
-  %selected_address = ptrtoint ptr %selected_data to i64
-  %view_offset = sub i64 %selected_address, %line_address
-  %empty_view = icmp eq i64 %selected_len, 0
-  %view_start = select i1 %empty_view, i64 0, i64 %view_offset
-  %view_end = add i64 %view_start, %selected_len"#
-            )
-            .unwrap();
-            ("%view_start".to_owned(), "%view_end".to_owned())
-        };
+        let start = code.expression(range.start);
+        let end = code.expression(range.end);
         writeln!(
             code.body,
             r#"  %start = insertvalue {{ i64, i64 }} poison, i64 {start}, 0
@@ -315,7 +307,7 @@ skip_line:
     module.push_str(&code.constants);
     writeln!(
         module,
-        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range) {{\nentry:\n{termination}{captures}{observed}{}\n}}",
+        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output) {{\nentry:\n{termination}{captures}{observed}{}\n}}",
         code.body,
     )
     .unwrap();
@@ -331,19 +323,7 @@ skip_line:
     let (replacement, replacement_len) = if let Some(splice) = &output.line_splice {
         let global = format!("@mizume.splice.bytes.{id}");
         let bytes = &splice.replacement;
-        write!(
-            module,
-            "{global} = private constant [{} x i8] c\"",
-            bytes.len().max(1)
-        )
-        .unwrap();
-        if bytes.is_empty() {
-            module.push_str("\\00");
-        }
-        for byte in bytes {
-            write!(module, "\\{byte:02X}").unwrap();
-        }
-        module.push_str("\"\n");
+        byte_constant(module, &global[1..], bytes, bytes.is_empty());
         (global, bytes.len())
     } else {
         ("null".to_owned(), 0)
@@ -352,7 +332,46 @@ skip_line:
         module,
         "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {} }}",
         output.max_bytes,
-        u8::from(has_extent),
+        u8::from(range.is_some()),
     )
     .unwrap();
+}
+
+fn emit_parts(code: &mut Function<'_>, fold: Id, keep: &str, parts: &[LinePart]) {
+    writeln!(
+        code.body,
+        "  br i1 {keep}, label %part_0, label %skip_line\nskip_line:\n  ret i32 0"
+    )
+    .unwrap();
+    for (index, part) in parts.iter().enumerate() {
+        writeln!(code.body, "part_{index}:").unwrap();
+        let status = format!("%part_status_{index}");
+        match part {
+            LinePart::View { value } => {
+                let result = code.expression(*value);
+                writeln!(code.body,
+                    "  %part_data_{index} = extractvalue {{ ptr, i64 }} {result}, 0\n  %part_length_{index} = extractvalue {{ ptr, i64 }} {result}, 1\n  {status} = call i32 @mizume_line_append_bytes(ptr %output, ptr %part_data_{index}, i64 %part_length_{index})").unwrap();
+            }
+            LinePart::Decimal { value } => {
+                let result = code.expression(*value);
+                writeln!(
+                    code.body,
+                    "  {status} = call i32 @mizume_line_append_size(ptr %output, i64 {result})"
+                )
+                .unwrap();
+            }
+            LinePart::Literal { bytes } if bytes.is_empty() => {
+                writeln!(code.body, "  br label %part_{}", index + 1).unwrap();
+                continue;
+            }
+            LinePart::Literal { bytes } => {
+                let label = format!("mizume.line.literal.{fold}.{index}");
+                byte_constant(&mut code.constants, &label, bytes, false);
+                writeln!(code.body, "  {status} = call i32 @mizume_line_append_bytes(ptr %output, ptr @{label}, i64 {})", bytes.len()).unwrap();
+            }
+        }
+        writeln!(code.body, "  %part_ok_{index} = icmp eq i32 {status}, 0\n  br i1 %part_ok_{index}, label %part_{}, label %part_failed_{index}\npart_failed_{index}:\n  ret i32 {status}", index+1).unwrap();
+    }
+    // The runtime supplies the original line terminator and finalizes the buffered write.
+    writeln!(code.body, "part_{}:\n  ret i32 3", parts.len()).unwrap();
 }

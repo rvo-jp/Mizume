@@ -750,8 +750,11 @@ struct line_range {
     uint64_t end;
 };
 
+struct output_window;
+
 struct line_selection_plan {
-    int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *);
+    int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *,
+                     struct output_window *);
     int32_t (*finish)(const void *);
     uint64_t max_output;
     const unsigned char *replacement;
@@ -759,7 +762,7 @@ struct line_selection_plan {
     int32_t has_range;
 };
 
-enum line_action { skip_line, select_range, keep_whole_line };
+enum line_action { skip_line, select_range, keep_whole_line, parts_written };
 
 struct line_counts {
     uint64_t kept;
@@ -804,6 +807,28 @@ static int reserve_output_window(struct output_window *output, size_t count) {
     return 0;
 }
 
+int32_t mizume_line_append_bytes(struct output_window *output, const unsigned char *data, size_t count) {
+    int status = reserve_output_window(output, count);
+    return status == 0 ? append_output_window(output, data, count) : status;
+}
+
+enum { max_size_digits = 20 };
+
+static unsigned char *format_size(unsigned char *end, uint64_t value) {
+    do {
+        *--end = (unsigned char)('0' + value % 10);
+        value /= 10;
+    } while (value != 0);
+    return end;
+}
+
+int32_t mizume_line_append_size(struct output_window *output, uint64_t value) {
+    unsigned char digits[max_size_digits];
+    unsigned char *end = digits + sizeof digits;
+    const unsigned char *data = format_size(end, value);
+    return mizume_line_append_bytes(output, data, (size_t)(end - data));
+}
+
 static int append_output_lf(struct output_window *output) {
     static const unsigned char lf = '\n';
     return append_output_window(output, &lf, 1);
@@ -820,14 +845,16 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     struct line_selection *selection = context;
     const struct line_selection_plan *plan = selection->plan;
     struct line_range range;
-    int32_t action = plan->apply(selection->state, data, length, terminated, &range);
+    int32_t action = plan->apply(selection->state, data, length, terminated, &range, &selection->output);
     if (action == skip_line) {
         if (selection->counts != NULL) {
             ++selection->counts->skipped;
         }
         return 0;
     }
-    if (action != select_range && action != keep_whole_line) {
+    if (action == parts_written) {
+        length = 0;
+    } else if (action != select_range && action != keep_whole_line) {
         return action;
     }
     const unsigned char *suffix = NULL;
@@ -1274,12 +1301,10 @@ void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
 }
 
 void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {
-    char decimal[21];
-    int length = snprintf(decimal, sizeof decimal, "%" PRIu64, value);
-    if (length < 0 || (size_t)length >= sizeof decimal) {
-        _Exit(io_error);
-    }
-    mizume_bytes_append_text(buffer, decimal, (size_t)length);
+    unsigned char digits[max_size_digits];
+    unsigned char *end = digits + sizeof digits;
+    const unsigned char *data = format_size(end, value);
+    mizume_bytes_append_text(buffer, (const char *)data, (size_t)(end - data));
 }
 
 static void write_stream(const void *data, size_t length, int32_t use_stderr) {
