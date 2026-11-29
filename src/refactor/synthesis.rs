@@ -4,14 +4,16 @@ pub(crate) use oracle::Oracle;
 
 use super::{byte_fold, delegation::forwarding_reads};
 use crate::{
-    check::{byte_fold_state, forwarding::transparent_target, signature_matches, validate},
+    check::{
+        CheckedGraph, byte_fold_state, forwarding::transparent_target, signature_matches, validate,
+    },
     diagnostic::{
         CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, Execution, SeparatingExample,
         SynthesisReturn,
     },
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Node, ReturnValue, Type},
+    model::{FileEffectPolicy, FilePermission, Graph, Id, Input, Node, ReturnValue, Type},
     native::{
         self, FunctionEvidence,
         equivalence::{self, CandidateDistinction, Equivalence, Postcondition},
@@ -34,12 +36,30 @@ pub(super) fn pure_exports(
     returns: Type,
     types: &[Type],
 ) -> Vec<Id> {
+    matching_exports(graph, exports, returns, types, false)
+}
+
+fn matching_exports(
+    graph: &Graph,
+    exports: &[Id],
+    returns: Type,
+    types: &[Type],
+    allow_files: bool,
+) -> Vec<Id> {
     let effects = EffectIndex::of(graph, false);
     exports
         .iter()
         .copied()
         .filter(|&id| {
-            signature_matches(graph, id, returns, types.iter().copied()) && effects.is_pure(id)
+            signature_matches(graph, id, returns, types.iter().copied())
+                && if allow_files {
+                    let found = effects.report(id);
+                    found.pending.is_none()
+                        && found.external_call.is_none()
+                        && !effects.writes_output(id)
+                } else {
+                    effects.is_pure(id)
+                }
         })
         .collect()
 }
@@ -63,6 +83,8 @@ pub(crate) struct Completion {
     postcondition_trials: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     eliminated_by_postcondition: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    eliminated_by_file_effects: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     native_oracle: Option<oracle::Used>,
 }
@@ -122,12 +144,15 @@ pub(crate) fn complete(
             "select a module of reusable functions",
         ));
     };
-    let examples = graph.nodes.values().any(|node| {
-        matches!(node, Node::Requirement {
+    let impacted = affected(graph, &BTreeSet::from([target]));
+    let file_examples =
+        stub && !fold && oracle.is_none() && executable_file_examples(graph, &impacted);
+    let examples = file_examples
+        || graph.nodes.values().any(|node| {
+            matches!(node, Node::Requirement {
             retained: true, targets, expected_result: Some(_), substitute: None, ..
         } if targets.as_slice() == [target])
-    });
-    let impacted = affected(graph, &BTreeSet::from([target]));
+        });
     let whole_result = impacted.iter().any(|id| {
         let node = &graph.nodes[id];
         matches!(node, Node::Requirement { targets, preserve_result_from: Some(approval), .. }
@@ -198,14 +223,18 @@ pub(crate) fn complete(
             })
             .collect()
     };
-    let mut candidates = pure_exports(graph, exports, *returns, &types);
+    let mut candidates = matching_exports(graph, exports, *returns, &types, file_examples);
     candidates.retain(|&callee| callee != target);
     let candidate_count = candidates.len();
     if candidate_count == 0 || candidate_count > MAX_TRIALS {
         let (code, message) = if candidate_count == 0 {
             (
                 "no_synthesis_candidates",
-                "the module has no complete pure export with this signature",
+                if file_examples {
+                    "the module has no complete local export with this signature and supported file effects"
+                } else {
+                    "the module has no complete pure export with this signature"
+                },
             )
         } else {
             (
@@ -253,6 +282,8 @@ pub(crate) fn complete(
     let mut eliminated_by_postcondition = 0;
     let mut postcondition_conflict = None;
     let mut unresolved_postcondition = None;
+    let mut eliminated_by_file_effects = 0;
+    let mut file_conflict = None;
     let mut passing = Vec::new();
     let mut verified = Vec::new();
     let mut proof_batch = proofs::ProofBatch::new(snapshot);
@@ -273,7 +304,26 @@ pub(crate) fn complete(
                 args: args.clone(),
             },
         );
-        if validate(&trial).is_err() {
+        let checked = match CheckedGraph::new(&trial) {
+            Ok(checked) => checked,
+            Err(issues) => {
+                if file_examples
+                    && let Some(issue) = issues.into_iter().find_map(|issue| issue.file_effect)
+                {
+                    eliminated_by_file_effects += 1;
+                    file_conflict.get_or_insert(issue);
+                }
+                continue;
+            }
+        };
+        if file_examples
+            && checked
+                .analysis()
+                .pending_file_effects
+                .iter()
+                .any(|row| impacted.contains(&row.target))
+        {
+            inconclusive.push(callee);
             continue;
         }
         let mut unresolved_equality_check = None;
@@ -348,7 +398,7 @@ pub(crate) fn complete(
         }
         let native_verified = if native_checks {
             native_trials += 1;
-            if let Some(report) = native::verify_candidate(&trial, previous.as_ref())? {
+            if let Some(report) = native::verify_candidate(checked, previous.as_ref())? {
                 let requirements = report.passed_requirements();
                 previous =
                     FunctionEvidence::new(Arc::new(trial.clone()), report.function_observations());
@@ -416,11 +466,12 @@ pub(crate) fn complete(
         let need_witness = witness
             .as_ref()
             .is_none_or(|example| example.returns.len() < passing.len());
-        let (computed, equivalent_results) = if !fold && need_witness && !whole_result {
-            computed_example(&mut trial, target, call, &args, &passing)
-        } else {
-            (None, false)
-        };
+        let (computed, equivalent_results) =
+            if !fold && !file_examples && need_witness && !whole_result {
+                computed_example(&mut trial, target, call, &args, &passing)
+            } else {
+                (None, false)
+            };
         let witness = if computed.is_some() { None } else { witness };
         let mut diagnostics = diagnose(
             code,
@@ -437,6 +488,7 @@ pub(crate) fn complete(
         if no_match {
             diagnostics[0].result_equivalence = result_conflict.map(Box::new);
             diagnostics[0].postcondition = postcondition_conflict.map(Box::new);
+            diagnostics[0].file_effect = file_conflict;
         }
         return Err(diagnostics);
     }
@@ -449,8 +501,7 @@ pub(crate) fn complete(
         },
     );
     if native_oracle.is_some() {
-        validate(&trial)?;
-        verified = native::verify_candidate(&trial, previous.as_ref())?
+        verified = native::verify_candidate(CheckedGraph::new(&trial)?, previous.as_ref())?
             .ok_or_else(|| {
                 failure(
                     "synthesis_inconclusive",
@@ -474,10 +525,39 @@ pub(crate) fn complete(
             eliminated_by_shared_counterexample: (!refuted.is_empty()).then_some(refuted.len()),
             postcondition_trials: postconditions.then_some(postcondition_trials),
             eliminated_by_postcondition: postconditions.then_some(eliminated_by_postcondition),
+            eliminated_by_file_effects: file_examples.then_some(eliminated_by_file_effects),
             native_oracle,
         },
         verified,
     ))
+}
+
+fn executable_file_examples(graph: &Graph, impacted: &BTreeSet<Id>) -> bool {
+    let Some(entry) = graph.entry.filter(|entry| impacted.contains(entry)) else {
+        return false;
+    };
+    let mut example = false;
+    let mut policy = false;
+    for node in graph.nodes.values() {
+        let Node::Requirement {
+            targets,
+            retained: true,
+            allowed_file_effects,
+            exit_code,
+            files,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if targets.as_slice() == [entry] {
+            example |= exit_code.is_some() && files.is_some();
+            policy |= matches!(allowed_file_effects, Some(FileEffectPolicy::Always(permissions))
+                if !permissions.is_empty()
+                && permissions.iter().all(|permission| matches!(permission, FilePermission::Parameter { .. })));
+        }
+    }
+    example && policy
 }
 
 fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample> {

@@ -24,6 +24,101 @@ class FileEffectTests(unittest.TestCase):
         self.assertFalse(failed, body)
         return body
 
+    def test_chooses_a_local_file_delegate_from_an_effect_policy_and_outputs(self):
+        e = GraphEdits()
+
+        def options():
+            return [e.node("parameter", name=name, ty=ty)
+                    for name, ty in (("source", "path"), ("target", "path"), ("check_only", "bool"))]
+
+        def variant(name, *, copy, rewrite_source=False, always=False):
+            src, dst, checking = options()
+            from_file = dict(source=e.read(src)) if copy else {}
+            data = e.node("byte_buffer", name="result", **from_file)
+            writes = [e.node("save_bytes", buffer=data, path=e.read(dst))]
+            if rewrite_source:
+                writes.insert(0, e.node("save_bytes", buffer=data, path=e.read(src)))
+            steps = [data, *writes]
+            if not always:
+                steps = [e.node("if", condition=e.read(checking),
+                                then_block=e.node("block", statements=[]),
+                                else_block=e.node("block", statements=steps))]
+            return e.node("function", name=name, params=[src, dst, checking], returns="i32",
+                          body=e.node("block", statements=steps), result=e.integer(0))
+
+        extra_write = variant("rewrite_input_and_copy", copy=True, rewrite_source=True)
+        wrong = variant("write_empty", copy=False)
+        wanted = variant("copy_file", copy=True)
+        writes_during_check = variant("copy_even_for_check", copy=True, always=True)
+        candidates = [extra_write, writes_during_check, wrong, wanted]
+        library = e.node("module", name="library", functions=candidates, exports=candidates)
+        target_arguments = options()
+        selected = e.function("write_report", target_arguments, e.node("hole", ty="i32"))
+        src, dst, checking = options()
+        redirect = e.node("call", function=selected, args=[e.read(src), e.read(dst), e.read(checking)])
+        entry = e.function("publish", [src, dst, checking], redirect)
+        e.node("module", name="app", functions=[selected, entry], exports=[entry])
+        e.requests.append(dict(op="set_entry", entry=entry))
+        policy = e.node("requirement", statement="Never write through the source path",
+                        targets=[entry], retained=True, allowed_file_effects=[
+                            dict(effect="read", parameter=src), dict(effect="write", parameter=dst)
+                        ], file_read_limits=[dict(parameter=src, max_bytes=8)])
+        guard = e.node("requirement", statement="Check-only mode performs no file operations",
+                       targets=[entry], retained=True, allowed_file_effects=dict(
+                           when=dict(parameter=checking, equals=True), allow=[]))
+        fixture = e.node("requirement", statement="Conserve the expected data",
+                         targets=[entry], retained=True, exit_code=0, inputs=["input", "output", False],
+                         files=dict(setup={"input": "ABC"}, expect={"input": "ABC", "output": "ABC"}))
+        e.commit(self.binary, self.graph)
+
+        choose = dict(op="complete_call", function=selected, library=library)
+        separate = self.graph.with_name("output-check-only.spg.json")
+        separate.write_bytes(self.graph.read_bytes())
+        reply, unprotected = call(self.binary, separate, "apply", dict(revision=1, edits=[
+            dict(op="set_requirement_retained", id=policy, retained=False),
+            dict(op="remove", id=policy),
+        ]))
+        self.assertFalse(reply["isError"], unprotected)
+        reply, refusal = call(self.binary, separate, "apply", dict(revision=2, edits=[choose]))
+        self.assertTrue(reply["isError"], refusal)
+        self.assertEqual(refusal["diagnostics"][0]["code"], "missing_synthesis_examples")
+        snapshot = json.loads(separate.read_bytes())
+        manual = GraphEdits(2, snapshot["next_id"])
+        hole = snapshot["nodes"][str(selected)]["result"]
+        manual.requests.append(dict(op="replace", id=hole, node=dict(kind="call", function=extra_write,
+                                    args=[manual.read(arg) for arg in target_arguments])))
+        reply, observed = call(self.binary, separate, "apply", dict(
+            revision=2, edits=manual.requests[1:], verify=True))
+        self.assertFalse(reply["isError"], observed)
+        self.assertIn(fixture, observed["verified_requirements"])
+
+        rejected = self.graph.with_name("no-safe-delegate.spg.json")
+        rejected.write_bytes(self.graph.read_bytes())
+        node = json.loads(rejected.read_bytes())["nodes"][str(library)]
+        node["exports"] = [extra_write, writes_during_check]
+        reply, updated = call(self.binary, rejected, "apply", dict(revision=1, edits=[
+            dict(op="replace", id=library, node=node),
+        ]))
+        self.assertFalse(reply["isError"], updated)
+        before = rejected.read_bytes()
+        reply, refusal = call(self.binary, rejected, "deliver", dict(
+            revision=2, edits=[choose], output="rejected"))
+        self.assertTrue(reply["isError"], refusal)
+        issue = refusal["diagnostics"][0]
+        self.assertEqual(issue["code"], "no_satisfying_call")
+        self.assertEqual(issue["file_effect"]["target"], entry)
+        self.assertEqual(issue["file_effect"]["parameter"], src)
+        self.assertEqual(rejected.read_bytes(), before)
+        self.assertFalse(rejected.with_name("rejected").exists())
+
+        result = self.success("deliver", revision=1, edits=[choose], output="copy")
+        receipt = result["completed_call"]
+        self.assertEqual(receipt["callee"], wanted)
+        self.assertEqual(receipt["eliminated_by_file_effects"], 2)
+        self.assertEqual(receipt["native_trials"], 2)
+        self.assertIn(fixture, result["verified_requirements"])
+        self.assertTrue({policy, guard} <= set(self.success("verify")["structural"]))
+
     def test_retained_policy_checks_indirect_file_writes(self):
         e = GraphEdits()
         path = e.node("parameter", name="path", ty="path")

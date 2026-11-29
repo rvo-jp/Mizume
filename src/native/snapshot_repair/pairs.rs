@@ -4,7 +4,7 @@ use super::{
     scalar_restoration, verify_candidate,
 };
 use crate::{
-    check::validate,
+    check::CheckedGraph,
     diagnostic::Diagnostic,
     kernel::Outcome,
     model::{Graph, Id},
@@ -36,9 +36,9 @@ pub(super) fn select(
             for id in pair {
                 trial.nodes.insert(id, reference.nodes[&id].clone());
             }
-            if validate(trial).is_ok() {
+            if let Ok(checked) = CheckedGraph::new(trial) {
                 pair_trials += 1;
-                let Some(report) = verify_candidate(trial, None)? else {
+                let Some(report) = verify_candidate(checked, None)? else {
                     return Err(inconclusive_trial(first));
                 };
                 if let Ok(passed) = report.passed_requirements() {

@@ -686,11 +686,11 @@ pub(crate) fn probe_return_examples(
 }
 
 pub(crate) fn verify_candidate<'a>(
-    graph: &'a Graph,
+    checked: CheckedGraph<'a>,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Option<Verification<'a>>> {
     match verify_native(
-        CheckedGraph::new(graph)?,
+        checked,
         None,
         previous,
         None,
