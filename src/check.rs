@@ -2050,6 +2050,9 @@ impl Checker<'_> {
                     );
                     scope.locals.push(statement);
                 }
+                Node::Discard { value } => {
+                    self.expression(*value, scope);
+                }
                 Node::Set { binding, value } => match scope.bindings.get(binding) {
                     Some(Binding::Scalar { ty, mutable }) => {
                         if !mutable {
@@ -2993,6 +2996,25 @@ impl Checker<'_> {
                             "line output needs keep_line and does not combine with byte emissions or byte validation",
                         ),
                         (false, None) => {}
+                    }
+                    if let Some(counts) = &output.line_counts
+                        && (line.is_none()
+                            || counts.kept == counts.skipped
+                            || [counts.kept, counts.skipped].iter().any(|binding| {
+                                !matches!(
+                                    scope.bindings.get(binding),
+                                    Some(Binding::Scalar {
+                                        ty: Type::Size,
+                                        mutable: true
+                                    })
+                                )
+                            }))
+                    {
+                        self.analysis.error(
+                            "invalid_line_counts",
+                            id,
+                            "line counts need two distinct mutable size bindings outside the fold",
+                        );
                     }
                     if let Some(validation) = &output.validation {
                         self.file_validation(input, validation, scope);

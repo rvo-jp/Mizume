@@ -627,11 +627,17 @@ struct line_selection_plan {
     uint64_t max_output;
 };
 
+struct line_counts {
+    uint64_t kept;
+    uint64_t skipped;
+};
+
 struct line_selection {
     void *state;
     const struct line_selection_plan *plan;
     int fd;
     uint64_t remaining;
+    struct line_counts *counts;
     size_t used;
     unsigned char buffer[initial_capacity];
 };
@@ -662,6 +668,12 @@ static int write_selection(struct line_selection *selection, const unsigned char
 static int32_t select_line(void *context, const unsigned char *data, size_t length, int terminated) {
     struct line_selection *selection = context;
     int32_t action = selection->plan->apply(selection->state, data, length);
+    if (action == 0) {
+        if (selection->counts != NULL) {
+            ++selection->counts->skipped;
+        }
+        return 0;
+    }
     if (action != 1) {
         return action;
     }
@@ -675,12 +687,15 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
         static const unsigned char lf = '\n';
         status = write_selection(selection, &lf, 1);
     }
+    if (status == 0 && selection->counts != NULL) {
+        ++selection->counts->kept;
+    }
     return status;
 }
 
 static int select_lines(const char *path, struct read_budget *budget, void *state,
                         uint32_t capacity, uint32_t maximum, const char *destination,
-                        const struct line_selection_plan *plan) {
+                        const struct line_selection_plan *plan, struct line_counts *counts) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_regular(path, limit, &fd);
@@ -694,10 +709,12 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
         return status;
     }
     struct line_selection selection;
+    struct line_counts observations = {0, 0};
     selection.state = state;
     selection.plan = plan;
     selection.fd = output.fd;
     selection.remaining = plan->max_output;
+    selection.counts = counts == NULL ? NULL : &observations;
     selection.used = 0;
     status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line);
     if (status == 0 && plan->finish != NULL) {
@@ -706,13 +723,18 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     if (status == 0) {
         status = flush_selection(&selection);
     }
-    return finish_output(&output, status);
+    status = finish_output(&output, status);
+    if (status == 0 && counts != NULL) {
+        *counts = observations;
+    }
+    return status;
 }
 
 int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, void *state,
                                  uint32_t capacity, uint32_t maximum, const char *destination,
-                                 const struct line_selection_plan *plan, int32_t exit_on_failure) {
-    int status = select_lines(path, budget, state, capacity, maximum, destination, plan);
+                                 const struct line_selection_plan *plan, struct line_counts *counts,
+                                 int32_t exit_on_failure) {
+    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts);
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
     }

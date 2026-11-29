@@ -518,6 +518,7 @@ pub(crate) fn emit_library_functions(
             | Node::Block { .. }
             | Node::Let { .. }
             | Node::Set { .. }
+            | Node::Discard { .. }
             | Node::If { .. }
             | Node::While { .. }
             | Node::Array { inline: true, .. }

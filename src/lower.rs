@@ -229,7 +229,7 @@ pub(crate) fn functions<'a>(
     }
     if selects_lines {
         module.push_str(
-            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, i32)\n",
+            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, i32)\n",
         );
     }
     if let Some(plan) = fold_code.parallel {
@@ -544,6 +544,9 @@ impl<'a> Function<'a> {
                     // Allocate once per call, even if the declaration is inside a loop.
                     writeln!(self.allocas, "  %slot_{id} = alloca {}", llvm_type(ty)).unwrap();
                     self.store(id, value, ty);
+                }
+                Node::Discard { value } => {
+                    self.expression(value);
                 }
                 Node::Set { binding, value } => {
                     let Node::Let { ty, .. } = self.graph.nodes[&binding] else {
@@ -1692,6 +1695,15 @@ load_done_{id}:
                 let args = format!(
                     "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
                 );
+                let counts = output
+                    .as_ref()
+                    .and_then(|output| output.line_counts.as_ref());
+                let counts_address = if counts.is_some() {
+                    writeln!(self.allocas, "  %line_counts_{id} = alloca {{ i64, i64 }}").unwrap();
+                    format!("%line_counts_{id}")
+                } else {
+                    "null".to_owned()
+                };
                 let (operation, operands) = if let Some(output) = output {
                     let destination = self.expression(output.path);
                     writeln!(
@@ -1702,7 +1714,7 @@ load_done_{id}:
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let arguments = format!(
-                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr %file_destination_{id}, ptr @mizume.select.plan.{id}, i32 {exit_on_failure}",
+                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr %file_destination_{id}, ptr @mizume.select.plan.{id}, ptr {counts_address}, i32 {exit_on_failure}",
                             line.max_bytes,
                         );
                         ("mizume_file_select_lines", arguments)
@@ -1742,6 +1754,28 @@ load_done_{id}:
                         "  %v_{id} = load {state_ty}, ptr %fold_state_{id}"
                     )
                     .unwrap();
+                }
+                if let Some(counts) = counts {
+                    if status.is_some() {
+                        writeln!(
+                            self.body,
+                            "  br i1 %file_ok_{id}, label %save_counts_{id}, label %counts_done_{id}\nsave_counts_{id}:"
+                        ).unwrap();
+                    }
+                    writeln!(
+                        self.body,
+                        "  %row_counts_{id} = load {{ i64, i64 }}, ptr {counts_address}"
+                    )
+                    .unwrap();
+                    for (index, binding) in [counts.kept, counts.skipped].into_iter().enumerate() {
+                        writeln!(self.body,
+                            "  %line_count_{id}_{index} = extractvalue {{ i64, i64 }} %row_counts_{id}, {index}\n  store i64 %line_count_{id}_{index}, ptr %slot_{binding}"
+                        ).unwrap();
+                    }
+                    if status.is_some() {
+                        writeln!(self.body, "  br label %counts_done_{id}\ncounts_done_{id}:")
+                            .unwrap();
+                    }
                 }
             }
             Node::Binary { op, left, right } => {

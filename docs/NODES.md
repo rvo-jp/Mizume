@@ -15,6 +15,8 @@
 - `choice_type` は名前と数値を持つ `choice_variant` を列挙する。`choose` は一つの種類から値を作り、`choice_is` は型と種類を照合する。`choice_from_code` は既知のコードをその種類に変換し、未知の入力には指定した種類を返す。`choice_code` は明示した数値の投影。 [列挙型の意味](DESIGN.md#列挙型と表示名)
 - `array` で繰り返し初期化を指定すると、初期化式を一度評価して全要素に同じ値を入れる。`inline: true` は容量が固定された関数内の配列。`load_element` の `otherwise` と `store_element` の `status` で範囲外を値として受け取れる。 [局所配列](DESIGN.md#局所配列とランタイム境界)
 
+`discard` は `value` に指定した式を一度評価し、値を局所変数へ保存せずに捨てる。
+
 ## 範囲を指定した反復
 
 `for_range` に `start`、`end`、`index`、`body` のノードIDを指定する。添字は `size` の仮引数で、本体と任意の `next` で読み取る。終端は範囲から外す。 [範囲と評価順](DESIGN.md#回数を範囲で指定する反復)

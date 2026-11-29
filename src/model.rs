@@ -615,6 +615,8 @@ pub struct FileTransform {
     pub on_byte: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_line: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_counts: Option<LineCounts>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_end: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -623,6 +625,13 @@ pub struct FileTransform {
     pub accept: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub validation: Option<FileValidation>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineCounts {
+    pub kept: Id,
+    pub skipped: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1317,6 +1326,9 @@ pub(crate) enum Node {
         ty: Type,
         value: Id,
     },
+    Discard {
+        value: Id,
+    },
     Set {
         binding: Id,
         value: Id,
@@ -1843,6 +1855,9 @@ macro_rules! node_edges {
                 $child!(value, Expression);
                 type_reference!(ty, $reference);
             }
+            Node::Discard { value } => {
+                $child!(value, Expression);
+            }
             Node::Set { binding, value } => {
                 $reference!(binding, Binding);
                 $child!(value, Expression);
@@ -1987,6 +2002,7 @@ macro_rules! node_edges {
                     path,
                     on_byte,
                     keep_line,
+                    line_counts,
                     on_end,
                     reject_when,
                     accept,
@@ -2005,6 +2021,10 @@ macro_rules! node_edges {
                     }
                     if let Some(keep) = keep_line {
                         $child!(keep, Expression);
+                    }
+                    if let Some(LineCounts { kept, skipped }) = line_counts {
+                        $reference!(kept, Binding);
+                        $reference!(skipped, Binding);
                     }
                     if let Some(rejected) = reject_when {
                         $child!(rejected, Expression);
@@ -2524,6 +2544,7 @@ impl Node {
             Self::Block { .. } => Role::Block,
             Self::Let { .. }
             | Self::Set { .. }
+            | Self::Discard { .. }
             | Self::Array { .. }
             | Self::StoreElement { .. }
             | Self::ByteBuffer { .. }
