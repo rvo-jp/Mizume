@@ -1,0 +1,27 @@
+{
+  "environment": "macOS arm64, Rust 1.96.1 / Apple Clang 21.0.0",
+  "compiler_source_commit": "d5e23611",
+  "component_source_commit": "94afd9e0",
+  "research_commit": "c2bf663371adcfcc2e08ad31b2de0a093fe52388",
+  "trials_per_arm": 7,
+  "warmups_per_arm": 1,
+  "sample_columns": [
+    "cpu_ms",
+    "wall_ms"
+  ],
+  "retained": {
+    "verified_requirements": 9,
+    "changed_gate_rejected": 4
+  },
+  "incorrect_candidate": {
+    "exit": 65,
+    "diagnostic": "invalid_decimal on line 2",
+    "previous_output_replaced_before_displaying_error": true,
+    "native_publication_refused": true,
+    "prior_spg_and_executable_preserved": true
+  },
+  "scenarios": [
+    {"input":"small_rows","rows":225163,"bytes":33554534,"expected_report":"{\"sum\":963190215,\"numbers\":192996,\"rows\":225163}\n","expected_sha256":"f2687bf468baff0d132445fb3b6be9ed831ae7c94eb979479c4f0eea661fe834","source_sha256":"d3e29102d72a1dec5f26c7a3da401455f99a3738d1b9acdff9d912322de6237e","samples":{"separate_scans_with_staging":[[116.134,134.1403],[117.562,134.8705],[120.704,136.9839],[126.876,141.9828],[131.027,139.9497],[117.779,131.3632],[117.901,123.8592]],"mizume_fused":[[106.559,111.8937],[106.369,121.2962],[111.234,126.4883],[111.259,124.7238],[107.642,119.1354],[116.055,124.247],[114.769,120.2731]],"rust_fused":[[69.675,88.0518],[70.708,85.4839],[74.141,84.384],[77.473,80.6212],[69.969,81.775],[72.976,79.3844],[74.013,82.2192]]},"median":{"separate_scans_with_staging":[117.901,134.87],"mizume_fused":[111.234,121.296],"rust_fused":[72.976,82.219]},"replicated_median":{"separate_scans_with_staging":[313.192,360.054],"mizume_fused":[304.983,397.069],"rust_fused":[209.976,239.259]},"replicated_samples":{"separate_scans_with_staging":[[313.192,353.4611],[312.8,360.0538],[309.37,376.8544],[300.103,323.6915],[367.725,394.7427],[361.425,388.3411],[318.359,334.9222]],"mizume_fused":[[293.652,372.2514],[275.787,291.327],[283.065,299.4235],[360.464,640.95],[341.167,519.2847],[316.576,404.0378],[304.983,397.0692]],"rust_fused":[[201.563,239.2594],[184.607,195.873],[211.785,228.8343],[209.976,247.5395],[233.447,275.7719],[214.784,240.0917],[203.985,222.8746]]}},
+    {"input":"wide_rows","rows":982,"bytes":33569637,"expected_report":"{\"sum\":4122175,\"numbers\":841,\"rows\":982}\n","expected_sha256":"cee91cd8833acdaf5b1b38a5cb550600b651bd24795643b5d132c2b9fdf18b8b","source_sha256":"ddae04a74cf1f97e7ffb9103efa2a808b919c43ee25beb1e78a408156a21909c","samples":{"separate_scans_with_staging":[[18.056,20.8898],[17.172,19.7474],[17.643,20.2751],[16.423,18.9912],[17.349,19.9296],[17.441,20.1101],[20.547,23.2752]],"mizume_fused":[[11.591,12.7205],[11.776,12.9844],[12.598,14.331],[11.316,12.6535],[11.808,13.019],[12.019,13.2966],[11.429,12.601]],"rust_fused":[[12.678,13.8355],[13.318,15.2103],[13.136,15.8935],[12.619,13.7667],[12.355,13.4946],[13.08,14.2631],[12.901,14.0467]]},"median":{"separate_scans_with_staging":[17.441,20.11],"mizume_fused":[11.776,12.984],"rust_fused":[12.901,14.047]},"replicated_median":{"separate_scans_with_staging":[41.719,50.601],"mizume_fused":[28.498,33.173],"rust_fused":[32.015,37.225]},"replicated_samples":{"separate_scans_with_staging":[[40.849,51.2784],[40.311,50.6011],[41.719,48.0517],[41.834,50.583],[42.366,52.6784],[39.55,48.188],[42.277,52.2815]],"mizume_fused":[[30.055,34.0293],[28.498,36.0952],[29.477,32.3727],[27.997,32.4351],[29.32,34.9391],[27.479,33.1728],[27.837,30.6321]],"rust_fused":[[32.015,36.6736],[31.836,35.6788],[32.817,37.2255],[33.583,37.4701],[33.243,37.6523],[29.848,33.2122],[31.212,38.0786]]}}
+  ]
+}
