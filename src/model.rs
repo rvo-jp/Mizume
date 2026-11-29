@@ -1985,9 +1985,18 @@ pub(crate) const MAX_SUM_VARIANTS: usize = 16;
 #[serde(deny_unknown_fields)]
 pub(crate) struct SumArm {
     pub variant: Id,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = MAX_SUM_VARIANTS), extend("uniqueItems" = true))]
+    pub alternatives: Vec<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<Id>,
     pub result: Id,
+}
+
+impl SumArm {
+    pub(crate) fn variants(&self) -> impl Iterator<Item = Id> + '_ {
+        std::iter::once(self.variant).chain(self.alternatives.iter().copied())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2179,11 +2188,15 @@ macro_rules! node_edges {
                 $child!(value, Expression);
                 for SumArm {
                     variant,
+                    alternatives,
                     binding,
                     result,
                 } in arms
                 {
                     $reference!(variant);
+                    for alternative in alternatives {
+                        $reference!(alternative);
+                    }
                     if let Some(binding) = binding {
                         $child!(binding, Parameter);
                     }

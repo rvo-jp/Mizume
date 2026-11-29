@@ -50,27 +50,21 @@ impl Function<'_> {
         let returns = llvm_type(returns);
         writeln!(self.body, "  %variant_{id} = extractvalue {ty} {value}, 0\n  switch i32 %variant_{id}, label %unreachable_{id} [").unwrap();
         for arm in arms {
-            let variant = arm.variant;
-            writeln!(self.body, "    i32 {variant}, label %match_{id}_{variant}").unwrap();
+            for variant in arm.variants() {
+                let destination = if arm.binding.is_some() && !arm.alternatives.is_empty() {
+                    format!("payload_{id}_{variant}")
+                } else {
+                    format!("match_{id}_{}", arm.variant)
+                };
+                writeln!(self.body, "    i32 {variant}, label %{destination}").unwrap();
+            }
         }
         writeln!(self.body, "  ]\nunreachable_{id}:\n  unreachable").unwrap();
         let mut values = Vec::with_capacity(arms.len());
-        for &SumArm {
-            variant,
-            binding,
-            result,
-        } in arms
-        {
-            writeln!(self.body, "match_{id}_{variant}:").unwrap();
-            if let Some(binding) = binding {
-                let (position, _) = payload_position(self.graph, sum, variant);
-                writeln!(
-                    self.body,
-                    "  %param_{binding} = extractvalue {ty} {value}, {position}"
-                )
-                .unwrap();
-            }
-            let result = self.expression(result);
+        for arm in arms {
+            let variant = arm.variant;
+            self.match_payload(id, sum, &value, arm);
+            let result = self.expression(arm.result);
             // Nested branching expressions may have ended in a new basic block.
             writeln!(self.body, "  br label %match_edge_{id}_{variant}\nmatch_edge_{id}_{variant}:\n  br label %matched_{id}").unwrap();
             values.push(format!("[ {result}, %match_edge_{id}_{variant} ]"));
@@ -79,6 +73,39 @@ impl Function<'_> {
             self.body,
             "matched_{id}:\n  %v_{id} = phi {returns} {}",
             values.join(", ")
+        )
+        .unwrap();
+    }
+
+    fn match_payload(&mut self, id: Id, sum: Id, value: &str, arm: &SumArm) {
+        let variant = arm.variant;
+        let branch = format!("match_{id}_{variant}");
+        let Some(binding) = arm.binding else {
+            writeln!(self.body, "{branch}:").unwrap();
+            return;
+        };
+        let ty = llvm_type(Type::Sum(sum));
+        let (position, payload_type) = payload_position(self.graph, sum, variant);
+        if arm.alternatives.is_empty() {
+            writeln!(
+                self.body,
+                "{branch}:\n  %param_{binding} = extractvalue {ty} {value}, {position}"
+            )
+            .unwrap();
+            return;
+        }
+        let mut incoming = Vec::new();
+        for selected in arm.variants() {
+            let label = format!("payload_{id}_{selected}");
+            let (position, _) = payload_position(self.graph, sum, selected);
+            writeln!(self.body, "{label}:\n  %value_{id}_{selected} = extractvalue {ty} {value}, {position}\n  br label %{branch}").unwrap();
+            incoming.push(format!("[ %value_{id}_{selected}, %{label} ]"));
+        }
+        writeln!(
+            self.body,
+            "{branch}:\n  %param_{binding} = phi {} {}",
+            llvm_type(payload_type),
+            incoming.join(", ")
         )
         .unwrap();
     }

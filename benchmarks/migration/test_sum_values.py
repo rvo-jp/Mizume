@@ -150,6 +150,105 @@ class SumValueTests(unittest.TestCase):
             self.assertFalse(reply["isError"],checked)
             self.assertEqual(len(checked["verified_requirements"]),3)
 
+    def test_one_explicit_reuse_extends_two_hundred_matches_without_copying_bodies(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory) / "large.spg.json"
+            control = graph.with_name("manual.spg.json")
+            e = GraphEdits()
+            some = e.node("sum_variant",name="present",payload="size")
+            skipped = e.node("sum_variant",name="skipped",payload="size")
+            kind = e.node("sum_type",name="Outcome",variants=[some,skipped])
+            ty = {"sum":kind}
+            matches = []
+            functions = []
+            for i in range(200):
+                source = e.node("parameter",name="input",ty=ty)
+                value = e.node("parameter",name="payload",ty="size")
+                branches = [dict(variant=some,result=e.node("size",value=i)),
+                            dict(variant=skipped,binding=value,
+                                 result=e.binary("size_add",e.read(value),e.node("size",value=i)))]
+                projection = e.node("match_sum",sum=kind,value=e.read(source),returns="size",arms=branches)
+                function = e.node("function",name=f"f_{i}",params=[source],returns="size",
+                                  body=e.node("block",statements=[]),result=projection)
+                matches.append(projection)
+                functions.append(function)
+                e.node("requirement",statement="Keep the original payload branch",
+                       targets=[function],inputs=[dict(sum=kind,variant=skipped,payload=dict(size=53))],
+                       expected_result=dict(size=i+53),retained=True)
+            e.node("module",name="consumers",functions=functions,exports=functions)
+            e.commit(self.binary,graph)
+            baseline = graph.read_bytes()
+            control.write_bytes(baseline)
+            fresh = e.next_id
+            edit = dict(op="extend_sum",sum=kind,name="deferred",payload="size",reuse=skipped)
+
+            incompatible = edit | {"payload":"i32"}
+            reply, denied = call(self.binary,graph,"apply",dict(revision=1,edits=[incompatible]))
+            self.assertTrue(reply["isError"],denied)
+            self.assertEqual(denied["diagnostics"][0]["code"],"incompatible_sum_variant")
+            self.assertEqual(graph.read_bytes(),baseline)
+
+            reply, updated = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[edit]))
+            self.assertFalse(reply["isError"],updated)
+            self.assertEqual(updated["refactorings"][0],dict(edit=0,sum=kind,variant=fresh,
+                             updated_matches=200,created_holes=0))
+            self.assertEqual(len(updated["verified_requirements"]),200)
+            before_nodes = json.loads(baseline)["nodes"]
+            manual = [
+                dict(op="insert",node=dict(kind="sum_variant",name="deferred",payload="size")),
+                dict(op="replace",id=kind,node=before_nodes[str(kind)] | {"variants":[some,skipped,fresh]}),
+            ]
+            for node in matches:
+                match = before_nodes[str(node)]
+                manual.append(dict(op="replace",id=node,node=match | {"arms":[match["arms"][0],
+                                  match["arms"][1] | {"alternatives":[fresh]}]}))
+            reply, completed = call(self.binary,control,"apply",dict(revision=1,verify=True,edits=manual))
+            self.assertFalse(reply["isError"],completed)
+            self.assertEqual(len(completed["verified_requirements"]),200)
+            self.assertEqual(json.loads(graph.read_bytes())["nodes"], json.loads(control.read_bytes())["nodes"])
+
+            probes = [
+                dict(op="insert",node=dict(kind="requirement",statement="Observe the new grouped payload",
+                     targets=[functions[i]],inputs=[dict(sum=kind,variant=fresh,payload=dict(size=197))],
+                     expected_result=dict(size=197+i),retained=True)) for i in (0,1,99,199)
+            ]
+            reply, verified = call(self.binary,graph,"apply",dict(revision=2,verify=True,edits=probes))
+            self.assertFalse(reply["isError"],verified)
+            self.assertEqual(len(verified["verified_requirements"]),204)
+
+    def test_extending_without_reuse_preserves_the_unresolved_decision(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory) / "unresolved.spg.json"
+            e = GraphEdits()
+            old = e.node("sum_variant",name="known")
+            sum_id = e.node("sum_type",name="Result",variants=[old])
+            value = e.node("parameter",name="input",ty={"sum":sum_id})
+            selected = e.node("match_sum",sum=sum_id,value=e.read(value),returns="i32",
+                              arms=[dict(variant=old,result=e.integer(1))])
+            function = e.node("function",name="unwrap",params=[value],returns="i32",
+                              body=e.node("block",statements=[]),result=selected)
+            e.node("module",name="values",functions=[function],exports=[function])
+            e.node("requirement",statement="Keep the original explicit branch",targets=[function],
+                   inputs=[dict(sum=sum_id,variant=old)],expected_result=1,retained=True)
+            e.commit(self.binary,graph)
+            prior = graph.read_bytes()
+            edit = dict(op="extend_sum",sum=sum_id,name="new",payload="size")
+            reply, rejected = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[edit]))
+            self.assertTrue(reply["isError"],rejected)
+            self.assertEqual(graph.read_bytes(),prior)
+
+            reply, staged = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+            self.assertFalse(reply["isError"],staged)
+            self.assertEqual(staged["refactorings"][0]["created_holes"],1)
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            arm = nodes[str(selected)]["arms"][1]
+            self.assertEqual(nodes[str(arm["binding"])]["ty"],"size")
+            self.assertEqual(nodes[str(arm["result"])],dict(kind="hole",ty="i32"))
+            reply, verified = call(self.binary,graph,"apply",dict(revision=2,verify=True,edits=[
+                dict(op="replace",id=arm["result"],node=dict(kind="i32",value=5))]))
+            self.assertFalse(reply["isError"],verified)
+            self.assertEqual(len(verified["verified_requirements"]),1)
+
     def test_expanded_layout_bound_counts_variant_payloads(self):
         with TemporaryDirectory() as tmp:
             graph = Path(tmp) / "bound.spg.json"

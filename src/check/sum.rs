@@ -84,34 +84,42 @@ impl Checker<'_> {
             return None;
         };
         let mut remaining: BTreeSet<_> = variants.iter().copied().collect();
-        for SumArm {
-            variant,
-            binding,
-            result,
-        } in arms
-        {
-            if !remaining.remove(variant) {
-                self.analysis.error(
-                    "invalid_match_variant",
-                    id,
-                    format!("variant {variant} must belong to this sum and occur once"),
-                );
-                continue;
+        for arm in arms {
+            for variant in arm.variants() {
+                if !remaining.remove(&variant) {
+                    self.analysis.error(
+                        "invalid_match_variant",
+                        id,
+                        format!("variant {variant} must belong to this sum and occur once"),
+                    );
+                }
             }
-            if let Some(binding) = binding {
-                let Some(Some(ty)) = self.graph.sum_payload(sum, *variant) else {
+            if let Some(binding) = arm.binding {
+                let Some(Some(ty)) = self.graph.sum_payload(sum, arm.variant) else {
                     self.analysis.error(
                         "invalid_match_binding",
-                        *binding,
+                        binding,
                         "this variant does not carry a payload",
                     );
                     continue;
                 };
+                if !arm
+                    .alternatives
+                    .iter()
+                    .all(|&variant| self.graph.sum_payload(sum, variant) == Some(Some(ty)))
+                {
+                    self.analysis.error(
+                        "invalid_match_binding",
+                        binding,
+                        "all alternatives sharing a bound payload need the same type",
+                    );
+                    continue;
+                }
                 let mut local = scope.clone();
-                self.check_read_parameter(*binding, ty, "invalid_match_binding", &mut local);
-                self.expect(*result, returns, &local);
+                self.check_read_parameter(binding, ty, "invalid_match_binding", &mut local);
+                self.expect(arm.result, returns, &local);
             } else {
-                self.expect(*result, returns, scope);
+                self.expect(arm.result, returns, scope);
             }
         }
         if !remaining.is_empty() {

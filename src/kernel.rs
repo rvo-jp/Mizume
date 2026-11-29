@@ -1502,6 +1502,13 @@ impl Kernel {
         crate::refactor::sum_match::scaffold(self.draft_mut()?, hole, binding)
     }
 
+    pub(crate) fn extend_sum(
+        &mut self,
+        spec: crate::refactor::sum_match::ExtendSum,
+    ) -> Outcome<crate::refactor::sum_match::ExtendedSum> {
+        spec.apply(self.draft_mut()?)
+    }
+
     pub(crate) fn pack_parameters(&mut self, spec: PackParameters) -> Outcome<PackedParameters> {
         spec.apply(self.draft_mut()?)
     }

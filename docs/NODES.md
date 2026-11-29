@@ -14,7 +14,7 @@
 - `i32_table` は添字を一度だけ評価する。負数、表の末尾以降、空表では指定した既定値を返す。
 - `record_type` では指定順がフィールドのレイアウトになる。他のレコードの値をフィールドに持てる。値型の循環は `cyclic_record_type`、入れ子の深さや展開したフィールド数が上限を超える場合は `record_layout_limit` を返す。`module.opaque_records` に属する型は、外部から型付きの値として渡せる。構築とフィールドの操作は所有モジュールで行う。`record_value` では各フィールドに一つずつ式を対応付け、`record_get` では型に属するフィールドを選ぶ。`record_update` は `base` の一部を `fields` で差し替えた値を返す。 [レコード型とフィールドの同一性](DESIGN.md#レコード型とフィールドの同一性)
 - `choice_type` は名前と数値を持つ `choice_variant` を列挙する。`choose` は一つの種類から値を作り、`choice_is` は型と種類を照合する。`choice_from_code` は既知のコードをその種類に変換し、未知の入力には指定した種類を返す。`choice_code` は明示した数値の投影。 [列挙型の意味](DESIGN.md#列挙型と表示名)
-- `sum_type` の各 `sum_variant` は名前と任意の `payload` 型を持つ。`sum_value` は `sum` と `variant` を指定し、宣言に内容があれば `payload` に同じ型の式を指定する。`match_sum` は型を指定する `sum`、対象の `value`、全分岐で共通の `returns`、分岐の配列 `arms` を取る。各分岐に `variant` と `result` を指定し、内容を読む分岐だけに同じ型の `parameter` ノードを `binding` として置く。 [直和型の規則](DESIGN.md#直和型と全分岐の検査)
+- `sum_type` の各 `sum_variant` は名前と任意の `payload` 型を持つ。`sum_value` は `sum` と `variant` を指定し、宣言に内容があれば `payload` に同じ型の式を指定する。`match_sum` は型を指定する `sum`、対象の `value`、全分岐で共通の `returns`、分岐の配列 `arms` を取る。各分岐に `variant` と `result` を指定し、任意の `alternatives` に同じ分岐を使う追加の種類 ID を列挙する。内容を読む分岐だけに `parameter` ノードを `binding` として置く。その型は分岐を共有するすべての種類の内容型に一致させる。 [直和型の規則](DESIGN.md#直和型と全分岐の検査)
 - `array` で繰り返し初期化を指定すると、初期化式を一度評価して全要素に同じ値を入れる。`inline: true` は容量が固定された関数内の配列で、数値・真偽値・列挙値・レコード・直和型の値を保持できる。`load_element` の `otherwise` と `store_element` の `status` で範囲外を値として受け取れる。 [局所配列](DESIGN.md#局所配列とランタイム境界)
 
 `discard` は `value` に指定した式を一度評価し、値を局所変数へ保存せずに捨てる。

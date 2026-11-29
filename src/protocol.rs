@@ -127,6 +127,8 @@ pub(crate) enum Request {
         hole: Id,
         binding: Id,
     },
+    /// Add a variant and update every exhaustive match over the selected sum atomically.
+    ExtendSum(crate::refactor::sum_match::ExtendSum),
     ExposeReturnDetails(ExposeResultDetails),
     BindCArgument(BindCArgument),
     InheritCExamples {
@@ -503,6 +505,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
         Request::ScaffoldSumMatch { hole, binding } => {
             Reply::refactoring(kernel.scaffold_sum_match(hole, binding)?)
         }
+        Request::ExtendSum(spec) => Reply::refactoring(kernel.extend_sum(spec)?),
         Request::ExposeReturnDetails(spec) => {
             Reply::refactoring(kernel.expose_return_details(spec)?)
         }
