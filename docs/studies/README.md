@@ -8,6 +8,7 @@
 - [CSV 統計の型を表示と後続処理に引き継ぐ](QSV_STATS_CONTRACT.md)
 - [CSV の行数と末尾の位置を同じ規則から導く](CSV_RECORD_CONTRACT.md)
 - [UTF-8 の検査と観測値を一つのレポートから導く](UTF8_REPORT.md)
+- [JSON Lines の行借用と範囲走査](BOUNDED_JSON_LINES.md)
 - [状態を持つファイル変換の合成](STREAM_TRANSFORMATION.md)
 - [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
 - [依存する候補をまとめた検査](FACTORED_RELEASE.md)
