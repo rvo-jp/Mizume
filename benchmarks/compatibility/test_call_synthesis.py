@@ -353,28 +353,28 @@ class CallSynthesisTests(unittest.TestCase):
                     retained=True, targets=[target], preserve_result_from=approved))
         hole = dict(op="replace", id=result, node=dict(kind="hole", ty="i32"))
         enable_wait = dict(op="replace", id=library, node=dict(variants, exports=[*candidates, wait]))
-        reply, staged = self.apply(1, hole, rule, enable_wait)
+        reply, staged = self.apply(1, hole, enable_wait)
         self.assertFalse(reply["isError"], staged)
         solve = dict(op="complete_call", function=target, library=library)
         saved = self.graph.read_bytes()
-        reply, unresolved = self.apply(2, solve)
+        reply, unresolved = self.apply(2, rule, solve)
         self.assertTrue(reply["isError"], unresolved)
         diagnostic, = unresolved["diagnostics"]
         self.assertEqual(diagnostic["code"], "synthesis_inconclusive")
-        self.assertEqual(diagnostic["call_synthesis"]["inconclusive"], [wait])
+        self.assertEqual(diagnostic["call_synthesis"]["inconclusive"], [wait], diagnostic)
         self.assertEqual(diagnostic["call_synthesis"]["passing"], [identity])
         self.assertEqual(self.graph.read_bytes(), saved)
 
         reply, edited = self.apply(2, dict(op="replace", id=library, node=variants))
         self.assertFalse(reply["isError"], edited)
-        reply, finished = self.apply(3, solve)
+        reply, finished = self.apply(3, rule, solve)
         self.assertFalse(reply["isError"], finished)
         info = finished["completed_call"]
         self.assertEqual(info["callee"], identity)
         self.assertEqual(info["eliminated_by_equivalence"], 2)
         self.assertEqual(info["eliminated_by_shared_counterexample"], 1)
         self.assertEqual(info["equivalence_trials"], 3)
-        self.assertEqual(finished["verified_result_equivalence"], [staged["inserted"][0]["id"]])
+        self.assertEqual(finished["verified_result_equivalence"], [finished["inserted"][0]["id"]])
 
     def test_dispatch_leaves_an_ambiguous_branch_open_and_reuses_an_observed_input(self):
         e = self.edits

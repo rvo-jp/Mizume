@@ -219,12 +219,23 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
                 .find(|rule| rule["then"]["properties"]["edits"]["maxContains"] == 1);
             if extra == Some("--full") {
                 let completion = completion.expect("a completion batch allows one completion");
-                let items = &completion["then"]["properties"]["edits"]["items"]["anyOf"];
+                let edits = &completion["then"]["properties"]["edits"];
+                let items = &edits["items"]["anyOf"];
                 assert_eq!(items[1]["properties"]["op"]["const"], "derive_example");
                 assert_eq!(items[1]["properties"]["retained"]["const"], true);
+                let requirement = &items[2]["properties"]["node"];
+                assert_eq!(requirement["properties"]["targets"]["maxItems"], 1);
+                let cases = &requirement["anyOf"];
+                assert_eq!(cases[0]["required"], json!(["expected_result"]));
+                assert_eq!(cases[1]["required"], json!(["preserve_result_from"]));
+                assert_eq!(cases[2]["required"], json!(["postcondition"]));
                 assert_eq!(
-                    items[2]["properties"]["node"]["properties"]["targets"]["maxItems"],
-                    1
+                    edits["if"]["contains"]["properties"]["op"]["enum"],
+                    json!(["complete_call"])
+                );
+                assert_eq!(
+                    edits["else"]["items"]["then"]["properties"]["node"],
+                    cases[0]
                 );
             } else {
                 assert!(completion.is_none());

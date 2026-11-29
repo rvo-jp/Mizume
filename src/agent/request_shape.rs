@@ -25,7 +25,8 @@ const SINGLE_OPERATION: &[&str] = &[
     "repair_from_snapshot",
     "restore_result_fields",
 ];
-const COMPLETION: &[&str] = &["complete_affine", "complete_call", "complete_integer_holes"];
+const CALL_COMPLETION: &str = "complete_call";
+const COMPLETION: &[&str] = &["complete_affine", CALL_COMPLETION, "complete_integer_holes"];
 pub(super) const DIRECT_EDITS: &[&str] = &[
     "insert",
     "replace",
@@ -362,24 +363,35 @@ fn single_operation() -> Value {
 
 pub(super) fn completion_batch() -> Value {
     let completion = edit_kinds(COMPLETION);
+    let direct_example = json!({
+        "required":["expected_result"],
+        "properties":{"expected_result":{"not":{"type":"null"}},"substitute":{"type":"null"}}
+    });
+    let result_proofs = ["preserve_result_from", "postcondition"]
+        .map(|field| json!({"required":[field],"properties":{(field):{"not":{"type":"null"}}}}));
     json!({
         "if":contains_edit(COMPLETION),
         "then":{"properties":{"edits":{
             "contains":completion,"maxContains":1,
-            "description":"Put the completion last. Any preceding edit must retain a direct result example for the same function without a native substitution.",
+            "description":"Put the completion last. Preceding edits must retain direct result examples for the same function without a native substitution. complete_call also accepts retained result proofs for that function.",
             "items":{"anyOf":[completion,{
                 "required":["op","retained"],"properties":{
                     "op":{"const":"derive_example"},"retained":{"const":true},"substitute":{"type":"null"}
                 }
             },{
                 "required":["op","node"],"properties":{"op":{"const":"insert"},"node":{
-                    "type":"object","required":["kind","retained","targets","expected_result"],
+                    "type":"object","required":["kind","retained","targets"],
                     "properties":{"kind":{"const":"requirement"},"retained":{"const":true},
-                        "targets":{"type":"array","minItems":1,"maxItems":1},
-                        "expected_result":{"not":{"type":"null"}},"substitute":{"type":"null"}
-                    }
+                        "targets":{"type":"array","minItems":1,"maxItems":1}
+                    },
+                    "anyOf":[direct_example,result_proofs[0],result_proofs[1]]
                 }}
-            }]}
+            }]},
+            "if":{"contains":edit_kinds(&[CALL_COMPLETION])},
+            "else":{"items":{
+                "if":edit_kinds(&["insert"]),
+                "then":{"properties":{"node":direct_example}}
+            }}
         }}}
     })
 }
