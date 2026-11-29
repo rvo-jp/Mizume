@@ -75,9 +75,13 @@ Rosetta の一括試験では、共有ライブラリの初回観測で、一つ
 
 ### 現行ファイル処理アプリの発行
 
-`--components` は `apps` のコンポーネントを個別に組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。確認した条件数をSPGと照合し、配置された実行ファイルのSHA-256とアーキテクチャを確認する。処理系 `d5e23611`、製品構造 `94afd9e0` の組み合わせで、四環境とも19アプリ・266条件が通過した。コンポーネントと発行したSPGのSHA-256は全環境で一致した。 [macOS arm64](measurements/native-portability/file-components/macos-arm64.json)・[macOS x86_64](measurements/native-portability/file-components/macos-x86_64.json)・[GNU/Linux aarch64](measurements/native-portability/file-components/linux-aarch64.json)・[GNU/Linux x86_64](measurements/native-portability/file-components/linux-x86_64.json)
+`--components` は `apps` のコンポーネントを個別に組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。確認した条件数をSPGと照合し、配置された実行ファイルのSHA-256とアーキテクチャを確認する。製品コミット `a27fd5c6` で、四環境とも19アプリ・266条件が通過した。コンポーネントと発行したSPGのSHA-256は全環境で一致した。 [macOS arm64](measurements/native-portability/file-components/macos-arm64.json)・[macOS x86_64](measurements/native-portability/file-components/macos-x86_64.json)・[GNU/Linux aarch64](measurements/native-portability/file-components/linux-aarch64.json)・[GNU/Linux x86_64](measurements/native-portability/file-components/linux-x86_64.json)
 
-macOSではarm64をホストで、x86_64をRosettaで実行した。GNU/LinuxではDebian 13.8のaarch64仮想環境で、aarch64を直接実行し、x86_64のglibc実行ファイルをGNUクロスツールでリンクしてRosettaのLinuxユーザーモードで実行した。四環境でMCP、構造操作による作成と修復、公開例の実行を含む配布予行が通った。Linuxの両環境では既存の4製品を初回構築・変更・修復する249件のネイティブ実行と12件の出力保持、パイプ関連40件も通った。物理x86_64での性能は別途測定する。
+macOSではarm64をホストで、x86_64をRosettaで実行した。GNU/LinuxではDebian 13.8のaarch64仮想環境で、aarch64を直接実行し、x86_64のglibc実行ファイルをGNUクロスツールでリンクしてRosettaのLinuxユーザーモードで実行した。四環境でMCP、構造操作による作成と修復、公開例の実行を含む配布予行が通った。Linuxの両環境では既存の4製品を初回構築・変更・修復する249件のネイティブ実行と12件の出力保持、ファイル関連の46件も通った。物理x86_64での性能は別途測定する。
+
+macOS arm64とGNU/Linux aarch64では、同じ版でRust試験96件とPythonの全回帰491件ずつが通った。両環境ともネイティブ呼び出しの期限を12秒にした。macOSの共有ライブラリ試験は、負荷のある既定期限の実行で時間切れになり、単独の再実行で通過した。Linuxの最初の仮想環境ではゲストのファイル読み取りに異常が生じたため、確認済みのルートをメモリ上に展開して全件をやり直した。
+
+外部の静的アーカイブとのシンボル衝突を防ぐ修正 `7bbd5017` は、macOS arm64のアーカイブ24試験、出力保持6試験、アプリの発行266条件で確認した。修正前後で19アプリの実行ファイルとSPGのSHA-256は一致した。
 
 発行済みの `jsonl-redact` と `csv-redact` のSPGを標準入力、標準出力の順に改訂し、各改訂で入口と既存条件のIDを引き継いだ。標準出力の追加では、直前の Git 版を `preserve_from` に指定し、旧版の17件・22件と各2件の新しい条件を照合した。先に発行したバイナリのハッシュも同じだった。入力が開いたまま後続レコードの不正が確定した場合は、標準出力を空のまま診断を返した。
 
