@@ -180,6 +180,7 @@ pub enum Type {
     ByteView,
     ByteOutput,
     Record(Id),
+    Sum(Id),
     Choice(Id),
 }
 
@@ -931,6 +932,73 @@ pub enum ReturnValue {
         #[serde(deserialize_with = "deserialize_record_fields")]
         fields: BTreeMap<Id, ReturnValue>,
     },
+    Sum(SumLiteral),
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SumLiteral {
+    pub sum: Id,
+    pub variant: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<Box<ReturnValue>>,
+}
+
+impl<'de> Deserialize<'de> for SumLiteral {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Fields {
+            sum: Id,
+            variant: Id,
+            payload: Option<Box<ReturnValue>>,
+        }
+
+        struct SumObject;
+        impl<'de> serde::de::Visitor<'de> for SumObject {
+            type Value = SumLiteral;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a sum literal object with sum and variant IDs")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                map: M,
+            ) -> Result<SumLiteral, M::Error> {
+                let Fields {
+                    sum,
+                    variant,
+                    payload,
+                } = Fields::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                Ok(SumLiteral {
+                    sum,
+                    variant,
+                    payload,
+                })
+            }
+        }
+        // Untagged enums must keep byte arrays out of the sum's object representation.
+        deserializer.deserialize_map(SumObject)
+    }
+}
+
+impl SumLiteral {
+    fn references(&self, visit: &mut impl FnMut(Id, Option<EdgeKind>)) {
+        visit(self.sum, Some(EdgeKind::Type));
+        visit(self.variant, None);
+        if let Some(payload) = &self.payload {
+            payload.references(visit);
+        }
+    }
+
+    fn map_ids(&mut self, map: &mut impl FnMut(Id) -> Id) {
+        self.sum = map(self.sum);
+        self.variant = map(self.variant);
+        if let Some(payload) = &mut self.payload {
+            payload.map_ids(map);
+        }
+    }
 }
 
 fn deserialize_record_fields<'de, D: serde::Deserializer<'de>>(
@@ -957,30 +1025,51 @@ impl ReturnValue {
         match self {
             Self::Scalar(value) => value.ty(),
             Self::Record { record, .. } => Type::Record(*record),
+            Self::Sum(value) => Type::Sum(value.sum),
         }
     }
 
     pub(crate) fn scalar(&self) -> Option<Literal> {
         match self {
             Self::Scalar(value) => Some(*value),
-            Self::Record { .. } => None,
+            Self::Record { .. } | Self::Sum(_) => None,
+        }
+    }
+
+    fn references(&self, visit: &mut impl FnMut(Id, Option<EdgeKind>)) {
+        match self {
+            Self::Scalar(Literal::Choice(literal)) => {
+                visit(literal.choice, Some(EdgeKind::Type));
+                visit(literal.variant, None);
+            }
+            Self::Scalar(_) => {}
+            Self::Record { record, fields } => {
+                visit(*record, None);
+                Self::field_references(fields, visit);
+            }
+            Self::Sum(value) => value.references(visit),
+        }
+    }
+
+    fn map_ids(&mut self, map: &mut impl FnMut(Id) -> Id) {
+        match self {
+            Self::Scalar(Literal::Choice(literal)) => {
+                literal.choice = map(literal.choice);
+                literal.variant = map(literal.variant);
+            }
+            Self::Scalar(_) => {}
+            Self::Record { record, fields } => {
+                *record = map(*record);
+                Self::map_fields(fields, map);
+            }
+            Self::Sum(value) => value.map_ids(map),
         }
     }
 
     fn field_references(fields: &BTreeMap<Id, Self>, visit: &mut impl FnMut(Id, Option<EdgeKind>)) {
         for (&field, value) in fields {
             visit(field, None);
-            match value {
-                Self::Scalar(Literal::Choice(literal)) => {
-                    visit(literal.choice, Some(EdgeKind::Type));
-                    visit(literal.variant, None);
-                }
-                Self::Scalar(_) => {}
-                Self::Record { record, fields } => {
-                    visit(*record, None);
-                    Self::field_references(fields, visit);
-                }
-            }
+            value.references(visit);
         }
     }
 
@@ -988,17 +1077,7 @@ impl ReturnValue {
         *fields = std::mem::take(fields)
             .into_iter()
             .map(|(id, mut value)| {
-                match &mut value {
-                    Self::Scalar(Literal::Choice(literal)) => {
-                        literal.choice = map(literal.choice);
-                        literal.variant = map(literal.variant);
-                    }
-                    Self::Scalar(_) => {}
-                    Self::Record { record, fields } => {
-                        *record = map(*record);
-                        Self::map_fields(fields, map);
-                    }
-                }
+                value.map_ids(map);
                 (map(id), value)
             })
             .collect();
@@ -1034,6 +1113,7 @@ pub enum Input {
         #[serde(deserialize_with = "deserialize_record_fields")]
         fields: BTreeMap<Id, ReturnValue>,
     },
+    Sum(SumLiteral),
 }
 
 impl From<ReturnValue> for Input {
@@ -1044,6 +1124,7 @@ impl From<ReturnValue> for Input {
             ReturnValue::Scalar(Literal::Choice(value)) => Self::Choice(value),
             ReturnValue::Scalar(Literal::Size { size }) => Self::Size { size },
             ReturnValue::Record { record, fields } => Self::Record { record, fields },
+            ReturnValue::Sum(value) => Self::Sum(value),
         }
     }
 }
@@ -1052,6 +1133,7 @@ impl Input {
     pub fn ty(&self) -> Type {
         match self {
             Self::I32(_) => Type::I32,
+            Self::Sum(value) => Type::Sum(value.sum),
             Self::Bool(_) => Type::Bool,
             Self::Choice(literal) => Type::Choice(literal.choice),
             Self::Path(_) => Type::Path,
@@ -1071,7 +1153,8 @@ impl Input {
             | Self::Output { .. }
             | Self::Size { .. }
             | Self::Choice(_)
-            | Self::Record { .. } => None,
+            | Self::Record { .. }
+            | Self::Sum(_) => None,
         }
     }
 }
@@ -1449,6 +1532,16 @@ pub(crate) enum Node {
         name: String,
         code: i32,
     },
+    SumType {
+        name: String,
+        #[schemars(length(min = 1, max = MAX_SUM_VARIANTS), extend("uniqueItems" = true))]
+        variants: Vec<Id>,
+    },
+    SumVariant {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payload: Option<Type>,
+    },
     RecordType {
         name: String,
         fields: Vec<Id>,
@@ -1639,6 +1732,19 @@ pub(crate) enum Node {
         view: Id,
         index: Id,
         value: Id,
+    },
+    SumValue {
+        sum: Id,
+        variant: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payload: Option<Id>,
+    },
+    MatchSum {
+        sum: Id,
+        value: Id,
+        returns: Type,
+        #[schemars(length(min = 1, max = MAX_SUM_VARIANTS))]
+        arms: Vec<SumArm>,
     },
     RecordValue {
         record: Id,
@@ -1837,6 +1943,17 @@ mod size_value {
     }
 }
 
+pub(crate) const MAX_SUM_VARIANTS: usize = 16;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SumArm {
+    pub variant: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Id>,
+    pub result: Id,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
     NativeArchive,
@@ -1847,6 +1964,8 @@ pub enum Role {
     CommandLine,
     RecordType,
     RecordField,
+    SumType,
+    SumVariant,
     ChoiceType,
     ChoiceVariant,
     Function,
@@ -1881,7 +2000,10 @@ pub(crate) enum EdgeKind {
 // Bindings in these patterns can be either shared or mutable references.
 macro_rules! type_reference {
     ($ty:expr, $reference:ident) => {
-        if let Type::Record(record) | Type::Choice(record) = $ty {
+        type_reference!(Some($ty), $reference, optional);
+    };
+    ($ty:expr, $reference:ident, optional) => {
+        if let Some(Type::Record(record) | Type::Choice(record) | Type::Sum(record)) = $ty {
             $reference!(record, Type);
         }
     };
@@ -1922,7 +2044,7 @@ macro_rules! archive_reference {
 }
 
 macro_rules! node_edges {
-    ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal_fields:ident, $borrow:ident) => {
+    ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal:ident, $borrow:ident) => {
         match $node {
             Node::CommandLine { entry, choice, .. } => {
                 $reference!(entry);
@@ -1975,6 +2097,47 @@ macro_rules! node_edges {
             }
             Node::ChoiceCode { value } => {
                 $child!(value, Expression);
+            }
+            Node::SumType { variants, .. } => {
+                for variant in variants {
+                    $child!(variant, SumVariant);
+                }
+            }
+            Node::SumVariant { payload, .. } => {
+                type_reference!(payload, $reference, optional);
+            }
+            Node::SumValue {
+                sum,
+                variant,
+                payload,
+            } => {
+                $reference!(sum, Type);
+                $reference!(variant);
+                if let Some(value) = payload {
+                    $child!(value, Expression);
+                }
+            }
+            Node::MatchSum {
+                sum,
+                value,
+                returns,
+                arms,
+            } => {
+                $reference!(sum, Type);
+                type_reference!(returns, $reference);
+                $child!(value, Expression);
+                for SumArm {
+                    variant,
+                    binding,
+                    result,
+                } in arms
+                {
+                    $reference!(variant);
+                    if let Some(binding) = binding {
+                        $child!(binding, Parameter);
+                    }
+                    $child!(result, Expression);
+                }
             }
             Node::RecordType { fields, .. } => {
                 for field in fields {
@@ -2585,29 +2748,21 @@ macro_rules! node_edges {
                     }
                     None => {}
                 }
-                match expected_result {
-                    Some(ReturnValue::Record { record, fields }) => {
-                        $reference!(record);
-                        $literal_fields!(fields);
-                    }
-                    Some(ReturnValue::Scalar(Literal::Choice(ChoiceLiteral {
-                        choice,
-                        variant,
-                    }))) => {
-                        $reference!(choice, Type);
-                        $reference!(variant);
-                    }
-                    Some(ReturnValue::Scalar(_)) | None => {}
+                if let Some(value) = expected_result {
+                    $literal!(value, value);
                 }
                 for input in inputs {
                     match input {
                         Input::Record { record, fields } => {
                             $reference!(record);
-                            $literal_fields!(fields);
+                            $literal!(fields, fields);
                         }
                         Input::Choice(ChoiceLiteral { choice, variant }) => {
                             $reference!(choice, Type);
                             $reference!(variant);
+                        }
+                        Input::Sum(value) => {
+                            $literal!(value, sum);
                         }
                         _ => {}
                     }
@@ -2833,6 +2988,8 @@ impl Node {
     pub(crate) fn declared_type(&self) -> Option<Type> {
         match self {
             Self::Function { returns, .. } => Some(*returns),
+            Self::MatchSum { returns, .. } => Some(*returns),
+            Self::SumVariant { payload, .. } => *payload,
             Self::Parameter { ty, .. }
             | Self::RecordField { ty, .. }
             | Self::Let { ty, .. }
@@ -2852,6 +3009,8 @@ impl Node {
             Self::CommandLine { .. } => Role::CommandLine,
             Self::RecordType { .. } => Role::RecordType,
             Self::RecordField { .. } => Role::RecordField,
+            Self::SumType { .. } => Role::SumType,
+            Self::SumVariant { .. } => Role::SumVariant,
             Self::ChoiceType { .. } => Role::ChoiceType,
             Self::ChoiceVariant { .. } => Role::ChoiceVariant,
             Self::Function { .. } => Role::Function,
@@ -2887,6 +3046,8 @@ impl Node {
             | Self::ViewEqual { .. }
             | Self::ViewCompare { .. }
             | Self::ViewWriteByte { .. }
+            | Self::SumValue { .. }
+            | Self::MatchSum { .. }
             | Self::RecordValue { .. }
             | Self::RecordGet { .. }
             | Self::RecordUpdate { .. }
@@ -2962,21 +3123,17 @@ impl Node {
                 }
             };
         }
-        macro_rules! literal_fields {
-            ($fields:expr) => {
+        macro_rules! literal {
+            ($fields:expr, fields) => {
                 ReturnValue::field_references($fields, &mut |id, kind| {
                     visit(id, kind.unwrap_or(ordinary))
                 });
             };
+            ($value:expr, $kind:ident) => {
+                $value.references(&mut |id, kind| visit(id, kind.unwrap_or(ordinary)));
+            };
         }
-        node_edges!(
-            self,
-            child,
-            reference,
-            permissions,
-            literal_fields,
-            as_deref
-        );
+        node_edges!(self, child, reference, permissions, literal, as_deref);
     }
 
     pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
@@ -3003,19 +3160,15 @@ impl Node {
                     .collect();
             };
         }
-        macro_rules! literal_fields {
-            ($fields:expr) => {
+        macro_rules! literal {
+            ($fields:expr, fields) => {
                 ReturnValue::map_fields($fields, &mut map);
             };
+            ($value:expr, $kind:ident) => {
+                $value.map_ids(&mut map);
+            };
         }
-        node_edges!(
-            self,
-            child,
-            reference,
-            permissions,
-            literal_fields,
-            as_deref_mut
-        );
+        node_edges!(self, child, reference, permissions, literal, as_deref_mut);
     }
 }
 
@@ -3152,6 +3305,41 @@ impl Graph {
             }
         }
         sites
+    }
+
+    pub(crate) fn sum_variants(&self, id: Id) -> Option<&[Id]> {
+        match self.nodes.get(&id)? {
+            Node::SumType { variants, .. } => Some(variants),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn sum_payload(&self, sum: Id, variant: Id) -> Option<Option<Type>> {
+        if self.incoming().parent(variant)? != sum
+            || !matches!(self.nodes.get(&sum), Some(Node::SumType { .. }))
+        {
+            return None;
+        }
+        match self.nodes.get(&variant)? {
+            Node::SumVariant { payload, .. } => Some(*payload),
+            _ => None,
+        }
+    }
+
+    /// Iterate over the alternatives that declare a payload.
+    pub(crate) fn sum_payloads(&self, sum: Id) -> impl Iterator<Item = (Id, Type)> + '_ {
+        self.sum_variants(sum)
+            .into_iter()
+            .flatten()
+            .filter_map(|&variant| {
+                let Node::SumVariant {
+                    payload: Some(ty), ..
+                } = self.nodes[&variant]
+                else {
+                    return None;
+                };
+                Some((variant, ty))
+            })
     }
 
     pub(crate) fn choice_variants(&self, id: Id) -> Option<&[Id]> {

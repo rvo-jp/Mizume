@@ -55,6 +55,8 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::ChoiceIs { .. }
             | Node::ChoiceCode { .. }
             | Node::ChoiceFromCode { .. }
+            | Node::SumValue { .. }
+            | Node::MatchSum { .. }
             | Node::RecordValue { .. }
             | Node::RecordUpdate { .. }
             | Node::RecordGet { .. }

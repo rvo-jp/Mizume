@@ -11,7 +11,7 @@ struct Layout {
     fields: usize,
 }
 
-pub(super) fn check_nested_records(graph: &Graph, analysis: &mut Analysis) {
+pub(super) fn check_owned_layouts(graph: &Graph, analysis: &mut Analysis) {
     let mut layouts = BTreeMap::new();
     let mut path = Vec::new();
     for (&record, node) in &graph.nodes {
@@ -20,6 +20,25 @@ pub(super) fn check_nested_records(graph: &Graph, analysis: &mut Analysis) {
         {
             analysis.error(code, record, message);
             return;
+        }
+    }
+    for (&sum, node) in &graph.nodes {
+        if !matches!(node, Node::SumType { .. }) {
+            continue;
+        }
+        let size = graph.sum_payloads(sum).fold(1usize, |total, (_, ty)| {
+            total
+                + match ty {
+                    Type::Record(record) => 1 + layouts[&record].fields,
+                    _ => 1,
+                }
+        });
+        if size > MAX_EXPANDED_FIELDS {
+            analysis.error(
+                "sum_layout_limit",
+                sum,
+                "a sum and its payloads may have at most 4096 expanded fields",
+            );
         }
     }
 }
@@ -50,6 +69,9 @@ fn layout(
     let fields = graph
         .record_fields(record)
         .expect("record types were validated");
+    if fields.len() > MAX_EXPANDED_FIELDS {
+        return Err(limit);
+    }
     let mut result = Layout {
         depth: 1,
         fields: fields.len(),

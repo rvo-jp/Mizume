@@ -374,7 +374,7 @@ impl<'a> Module<'a> {
             failure(
                 "module_api_changed",
                 local[&id],
-                "preserve the module, existing exports, their signatures and public record layouts",
+                "preserve the module, existing exports, their signatures and public value definitions",
             )
         };
         if self.id != to.id {
@@ -407,6 +407,9 @@ impl<'a> Module<'a> {
                 match ty {
                     Type::Record(record) if !self.same_layout(to, record) => {
                         return Err(incompatible(record));
+                    }
+                    Type::Sum(sum) if !self.same_sum(to, sum) => {
+                        return Err(incompatible(sum));
                     }
                     Type::Choice(choice) if !self.same_choice(to, choice) => {
                         return Err(incompatible(choice));
@@ -444,6 +447,20 @@ impl<'a> Module<'a> {
                             _ => true,
                         }
                 })
+            })
+    }
+
+    fn same_sum(&self, to: &Self, sum: Id) -> bool {
+        self.graph.nodes.get(&sum) == to.graph.nodes.get(&sum)
+            && self.graph.sum_variants(sum).is_some_and(|variants| {
+                variants
+                    .iter()
+                    .all(|variant| self.graph.nodes.get(variant) == to.graph.nodes.get(variant))
+            })
+            && self.graph.sum_payloads(sum).all(|(_, ty)| match ty {
+                Type::Choice(choice) => self.same_choice(to, choice),
+                Type::Record(record) => self.same_layout(to, record),
+                _ => true,
             })
     }
 

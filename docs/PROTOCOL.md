@@ -127,7 +127,7 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 `{"op":"assemble_component","component":"checker.component.json"}` を編集に指定する。コンポーネントのファイルを対象 SPG と同じディレクトリに置く。形式は `format:1`、依存を並べた任意の `dependencies`、ノード ID と構造化ノードの対応表 `nodes`、任意の `entry`。指定した入口を実行入口にする。入口を省略した場合は、組み立て前の入口を引き継ぐ。
 
-各依存には `module`、`source`（`snapshot`、`sha256`、任意の `scope`）、外部参照の `bindings` を置く。同名のモジュールが組み立て先にある場合は、固定したスナップショットと構造が一致することを確認して再利用する。外部の公開関数、戻り値のレコード型、公開レコードのフィールドをそれぞれ `function`、`return_record`、`return_field` で指定する。フィールドはその宣言名を使う。関数が列挙型を返す場合は `return_choice` で型、`return_variant` で種類の名前を束縛できる。 公開レコードのフィールドが列挙型の場合は両方に `field` を指定して、フィールドの型から選ぶ。表現が非公開の型は型として束縛できる。内部フィールドを選ぶ束縛は拒否する。
+各依存には `module`、`source`（`snapshot`、`sha256`、任意の `scope`）、外部参照の `bindings` を置く。同名のモジュールが組み立て先にある場合は、固定したスナップショットと構造が一致することを確認して再利用する。外部の公開関数、戻り値のレコード型、公開レコードのフィールドをそれぞれ `function`、`return_record`、`return_field` で指定する。フィールドはその宣言名を使う。関数が列挙型を返す場合は `return_choice` で型、`return_variant` で種類の名前を束縛できる。 公開レコードのフィールドが列挙型の場合は両方に `field` を指定して、フィールドの型から選ぶ。表現が非公開の型は型として束縛できる。内部フィールドを選ぶ束縛は拒否する。 直和型を返す関数には `return_sum` で型の ID、`return_variant` で種類の ID を結び付けられる。後者には公開された種類の `name` を指定する。
 
 コンポーネントの ID はファイル内で一意。ローカルのノードと宣言した外部参照だけを指す。取り込み先の割り当てと無関係なので、同じ公開名・型を持つ新版を使う場合は依存の指定を更新すればよい。未解決の参照や束縛があれば、編集途中の SPG も変更せずに診断を返す。通常の確定・発行時に全体の型と保持条件も検証する。 [実用例の全ノードと束縛](../apps/delimited-check/checker.component.json)
 

@@ -54,6 +54,20 @@ impl Initial {
 fn value_expression(graph: &mut Graph, value: ReturnValue) -> Outcome<Node> {
     Ok(match value {
         ReturnValue::Scalar(literal) => literal.node(),
+        ReturnValue::Sum(value) => {
+            let payload = value
+                .payload
+                .map(|payload| {
+                    let expression = value_expression(graph, *payload)?;
+                    insert_node(graph, expression)
+                })
+                .transpose()?;
+            Node::SumValue {
+                sum: value.sum,
+                variant: value.variant,
+                payload,
+            }
+        }
         ReturnValue::Record { record, fields } => {
             let fields = fields
                 .into_iter()

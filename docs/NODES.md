@@ -1,6 +1,6 @@
 # SPG ノード
 
-ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、または列挙型の `{"choice":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
+ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、列挙型の `{"choice":ID}`、直和型の `{"sum":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
 
 リテラルや変数を読む式も含め、各包含ノードを使う位置は一つ。例えば `x + x` は二つの `read` ノードを作り、同じ変数 ID を参照する。関数呼び出しの関数 ID や、要求から実装への参照も共有できる。
 
@@ -14,6 +14,7 @@
 - `i32_table` は添字を一度だけ評価する。負数、表の末尾以降、空表では指定した既定値を返す。
 - `record_type` では指定順がフィールドのレイアウトになる。他のレコードの値をフィールドに持てる。値型の循環は `cyclic_record_type`、入れ子の深さや展開したフィールド数が上限を超える場合は `record_layout_limit` を返す。`module.opaque_records` に属する型は、外部から型付きの値として渡せる。構築とフィールドの操作は所有モジュールで行う。`record_value` では各フィールドに一つずつ式を対応付け、`record_get` では型に属するフィールドを選ぶ。`record_update` は `base` の一部を `fields` で差し替えた値を返す。 [レコード型とフィールドの同一性](DESIGN.md#レコード型とフィールドの同一性)
 - `choice_type` は名前と数値を持つ `choice_variant` を列挙する。`choose` は一つの種類から値を作り、`choice_is` は型と種類を照合する。`choice_from_code` は既知のコードをその種類に変換し、未知の入力には指定した種類を返す。`choice_code` は明示した数値の投影。 [列挙型の意味](DESIGN.md#列挙型と表示名)
+- `sum_type` の各 `sum_variant` は名前と任意の `payload` 型を持つ。`sum_value` は `sum` と `variant` を指定し、宣言に内容があれば `payload` に同じ型の式を指定する。`match_sum` は型を指定する `sum`、対象の `value`、全分岐で共通の `returns`、分岐の配列 `arms` を取る。各分岐に `variant` と `result` を指定し、内容を読む分岐だけに同じ型の `parameter` ノードを `binding` として置く。 [直和型の規則](DESIGN.md#直和型と全分岐の検査)
 - `array` で繰り返し初期化を指定すると、初期化式を一度評価して全要素に同じ値を入れる。`inline: true` は容量が固定された関数内の配列。`load_element` の `otherwise` と `store_element` の `status` で範囲外を値として受け取れる。 [局所配列](DESIGN.md#局所配列とランタイム境界)
 
 `discard` は `value` に指定した式を一度評価し、値を局所変数へ保存せずに捨てる。
@@ -51,7 +52,7 @@ C のポインタと長さは、一組のバイト引数として扱う。公開
 
 要求の `parameter_flow` は指定した入口の仮引数と対象を結ぶ。保持する要求の `targets` に対象関数を一つ、`parameter_flow` に `sources`、`target_parameter`、`previous` を指定する。中継先の型や引数の配置は現在の呼び出しから検査する。 [保持条件と編集操作](PROTOCOL.md#入口の引数を対象の呼び出しまで渡す)
 
-関数例の `inputs` と `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":値}}` も指定できる。レコード型のフィールドには同じ形を再帰的に使う。入力には各階層の全フィールドの同じ型の値を指定し、戻り値では各階層で検証するフィールドを選べる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果と、指定した長さを照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
+関数例の `inputs` と `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":値}}` も指定できる。レコード型のフィールドには同じ形を再帰的に使う。入力には各階層の全フィールドの同じ型の値を指定し、戻り値では各階層で検証するフィールドを選べる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果と、指定した長さを照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する) 直和型の値には `{"sum":型ID,"variant":種類ID,"payload":値}` を使う。内容のない種類では `payload` を省略する。
 
 `delegation:{"function":ID,"pack":{"start":0,"record":型ID,"fields":[フィールドID,フィールドID]}}` は、旧入口が指定した仮引数をレコードの各フィールドに対応付けて新しい関数を呼ぶことを検証する。 [型付きの引数移行](PROTOCOL.md#連続する引数をレコードにまとめる)
 

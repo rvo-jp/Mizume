@@ -2,6 +2,7 @@
 mod c_abi;
 pub(super) mod history;
 mod output;
+mod sums;
 pub(crate) use history::MAX_HISTORY_EXPORTS;
 
 use super::{
@@ -146,24 +147,32 @@ fn print_record_fields(graph: &Graph, ir: &mut String, record: Id, value: &str) 
             "  {field_value} = extractvalue {record_type} {value}, {position}"
         )
         .unwrap();
-        if let Type::Record(nested) = ty {
-            print_record_fields(graph, ir, nested, &field_value);
-            continue;
-        }
-        let argument = if ty == Type::Bool {
-            let widened = format!("{field_value}_i32");
-            writeln!(ir, "  {widened} = zext i1 {field_value} to i32").unwrap();
-            widened
-        } else {
-            field_value
-        };
-        let (format, argument_type) = if ty == Type::Size {
-            ("@fmt.output", "i64")
-        } else {
-            ("@fmt.field", "i32")
-        };
-        writeln!(ir, "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {argument})").unwrap();
+        print_value_fields(graph, ir, ty, &field_value);
     }
+}
+
+fn print_value_fields(graph: &Graph, ir: &mut String, ty: Type, value: &str) {
+    if let Type::Record(record) = ty {
+        print_record_fields(graph, ir, record, value);
+        return;
+    }
+    let argument = if ty == Type::Bool {
+        let widened = format!("{value}_i32");
+        writeln!(ir, "  {widened} = zext i1 {value} to i32").unwrap();
+        widened
+    } else {
+        value.to_owned()
+    };
+    let (format, argument_type) = if ty == Type::Size {
+        ("@fmt.output", "i64")
+    } else {
+        ("@fmt.field", "i32")
+    };
+    writeln!(
+        ir,
+        "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {argument})"
+    )
+    .unwrap();
 }
 
 pub(super) fn verify(
@@ -454,10 +463,18 @@ fn run_linked_batch(
             buffers.insert(bytes, index);
         }
     }
-    let has_records = cases
+    let sum_types: std::collections::BTreeSet<_> = cases
         .values()
-        .any(|case| matches!(case.ty, Type::Record(_)));
-    let multipart = has_outputs || has_records;
+        .filter_map(|case| match case.ty {
+            Type::Sum(sum) => Some(sum),
+            _ => None,
+        })
+        .collect();
+    let has_aggregates = !sum_types.is_empty()
+        || cases
+            .values()
+            .any(|case| matches!(case.ty, Type::Record(_)));
+    let multipart = has_outputs || has_aggregates;
     let cover = if probes.is_some() {
         ir.push_str("@mizume.coverage = internal global i64 0\n");
         " %llu"
@@ -486,11 +503,14 @@ fn run_linked_batch(
             output::capture_runtime(&mut ir);
         }
     }
-    if has_records {
+    if has_aggregates {
         ir.push_str("@fmt.field = private constant [4 x i8] c\" %d\\00\"\n");
     }
     if multipart {
         ir.push_str("@fmt.output = private constant [6 x i8] c\" %llu\\00\"\n");
+    }
+    for sum in sum_types {
+        sums::emit_writer(graph, &mut ir, sum);
     }
     let capture = path.join("result");
     emit_string(
@@ -540,6 +560,7 @@ entry:
                 ),
                 Input::Size { size } => format!("i64 {size}"),
                 Input::Record { record, fields } => record_operand(graph, *record, fields),
+                Input::Sum(value) => sums::operand(graph, value),
                 Input::Bytes(bytes) if bytes.is_empty() => {
                     "{ ptr, i64 } zeroinitializer".to_owned()
                 }
@@ -566,10 +587,20 @@ entry:
             )
             .unwrap();
         }
-        if let Type::Record(record_type) = case.ty {
-            print_record(graph, &mut ir, record_type, index, probes.is_some());
-        } else {
-            print_scalar(&mut ir, case.ty, index, probes.is_some());
+        match case.ty {
+            Type::Record(record) => print_record(graph, &mut ir, record, index, probes.is_some()),
+            Type::Sum(sum) => {
+                writeln!(
+                    ir,
+                    "  call void @mizume.observe.sum.{sum}(ptr %report, {} %r{index})",
+                    llvm_type(case.ty)
+                )
+                .unwrap();
+                if probes.is_some() {
+                    writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 %coverage{index})").unwrap();
+                }
+            }
+            _ => print_scalar(&mut ir, case.ty, index, probes.is_some()),
         }
         if has_outputs {
             output::observe(
@@ -824,14 +855,14 @@ fn compare_observation(
     let Some(observed) = observed else {
         return (None, Vec::new());
     };
-    let actual = project_record(&observed.value, expected);
+    let actual = project_value(&observed.value, expected);
     let outputs = output::expected(inputs)
         .map(|item| observed.outputs[&item].clone())
         .collect();
     (Some(actual), outputs)
 }
 
-fn project_record(actual: &ReturnValue, expected: &ReturnValue) -> ReturnValue {
+fn project_value(actual: &ReturnValue, expected: &ReturnValue) -> ReturnValue {
     match (actual, expected) {
         (
             ReturnValue::Record {
@@ -843,9 +874,18 @@ fn project_record(actual: &ReturnValue, expected: &ReturnValue) -> ReturnValue {
             record: *record,
             fields: fields
                 .iter()
-                .map(|(&field, value)| (field, project_record(&actual[&field], value)))
+                .map(|(&field, value)| (field, project_value(&actual[&field], value)))
                 .collect(),
         },
+        (ReturnValue::Sum(actual), ReturnValue::Sum(expected))
+            if actual.sum == expected.sum && actual.variant == expected.variant =>
+        {
+            let mut value = actual.clone();
+            if let (Some(payload), Some(wanted)) = (&actual.payload, &expected.payload) {
+                value.payload = Some(Box::new(project_value(payload, wanted)));
+            }
+            ReturnValue::Sum(value)
+        }
         _ => actual.clone(),
     }
 }
@@ -859,16 +899,33 @@ fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, ReturnValue>)
         .record_fields(record)
         .expect("record input type was validated")
         .iter()
-        .map(|field| match &fields[field] {
-            ReturnValue::Scalar(value) => format!(
-                "{} {}",
-                llvm_type(value.ty()),
-                crate::lower::scalar_literal(graph, *value),
-            ),
-            ReturnValue::Record { record, fields } => record_operand(graph, *record, fields),
-        })
+        .map(|field| value_operand(graph, &fields[field]))
         .collect();
     format!("{ty} {{ {} }}", members.join(", "))
+}
+
+fn value_operand(graph: &Graph, value: &ReturnValue) -> String {
+    match value {
+        ReturnValue::Scalar(value) => format!(
+            "{} {}",
+            llvm_type(value.ty()),
+            crate::lower::scalar_literal(graph, *value)
+        ),
+        ReturnValue::Record { record, fields } => record_operand(graph, *record, fields),
+        ReturnValue::Sum(value) => sums::operand(graph, value),
+    }
+}
+
+fn parse_value_fields<'a>(
+    graph: &Graph,
+    ty: Type,
+    fields: &mut impl Iterator<Item = &'a str>,
+) -> Option<ReturnValue> {
+    match ty {
+        Type::Record(record) => parse_record(graph, record, fields),
+        Type::Sum(sum) => sums::parse(graph, sum, fields),
+        _ => Some(parse_scalar(graph, ty, fields.next()?)?.into()),
+    }
 }
 
 fn parse_record<'a>(
@@ -881,10 +938,7 @@ fn parse_record<'a>(
         let Node::RecordField { ty, .. } = graph.nodes[&field] else {
             return None;
         };
-        let value = match ty {
-            Type::Record(inner) => parse_record(graph, inner, fields)?,
-            _ => parse_scalar(graph, ty, fields.next()?)?.into(),
-        };
+        let value = parse_value_fields(graph, ty, fields)?;
         values.insert(field, value);
     }
     Some(ReturnValue::Record {
@@ -909,13 +963,11 @@ fn parse_result<'a>(
     };
     let mut fields = text.split_whitespace();
     let first = fields.next().ok_or_else(bad)?;
-    let value = if let Type::Record(record) = case.ty {
-        if first != "r" {
-            return Err(bad());
+    let value = match (case.ty, first) {
+        (Type::Record(_), "r") | (Type::Sum(_), "s") => {
+            parse_value_fields(graph, case.ty, &mut fields).ok_or_else(bad)?
         }
-        parse_record(graph, record, &mut fields).ok_or_else(bad)?
-    } else {
-        parse_scalar(graph, case.ty, first).ok_or_else(bad)?.into()
+        (ty, first) => parse_scalar(graph, ty, first).ok_or_else(bad)?.into(),
     };
     let coverage = if instrumented {
         Some(
@@ -940,6 +992,30 @@ fn parse_result<'a>(
     })
 }
 
+fn max_observation_words(graph: &Graph, ty: Type) -> usize {
+    match ty {
+        Type::Record(record) => graph
+            .record_fields(record)
+            .expect("checked record")
+            .iter()
+            .map(|field| {
+                let Node::RecordField { ty, .. } = graph.nodes[field] else {
+                    unreachable!("checked field");
+                };
+                max_observation_words(graph, ty)
+            })
+            .sum(),
+        Type::Sum(sum) => {
+            1 + graph
+                .sum_payloads(sum)
+                .map(|(_, ty)| max_observation_words(graph, ty))
+                .max()
+                .unwrap_or(0)
+        }
+        _ => 1,
+    }
+}
+
 fn read_captured_output(
     path: &std::path::Path,
     graph: &Graph,
@@ -947,11 +1023,7 @@ fn read_captured_output(
     function: Id,
 ) -> Outcome<String> {
     // Two hex digits per byte, plus markers and one scalar per return field.
-    let fields = if let Type::Record(record) = case.ty {
-        graph.record_fields(record).expect("validated record").len()
-    } else {
-        1
-    };
+    let fields = max_observation_words(graph, case.ty);
     let scalars = 24 * (fields + 1) + 2 * case.captures.len();
     let expected = scalars
         + case

@@ -36,6 +36,9 @@ enum Binding {
     ReturnRecord {
         function: String,
     },
+    ReturnSum {
+        function: String,
+    },
     ReturnChoice {
         function: String,
         field: Option<String>,
@@ -56,6 +59,7 @@ impl Binding {
         let function = match self {
             Self::Function { name } => return module.export(name),
             Self::ReturnRecord { function }
+            | Self::ReturnSum { function }
             | Self::ReturnField { function, .. }
             | Self::ReturnChoice { function, .. }
             | Self::ReturnVariant { function, .. } => module.export(function)?,
@@ -68,9 +72,18 @@ impl Binding {
                 Type::Record(record) => Some(*record),
                 _ => None,
             },
+            Self::ReturnSum { .. } => match returns {
+                Type::Sum(sum) => Some(*sum),
+                _ => None,
+            },
             Self::ReturnField { name, .. } => return_field(graph, *returns, name),
             Self::ReturnChoice { field, .. } => return_choice(graph, *returns, field.as_deref()),
             Self::ReturnVariant { field, name, .. } => {
+                if let (Type::Sum(sum), None) = (returns, field) {
+                    return graph.sum_variants(*sum)?.iter().copied().find(|id| {
+                        matches!(graph.nodes.get(id), Some(Node::SumVariant { name: actual, .. }) if actual == name)
+                    });
+                }
                 let choice = return_choice(graph, *returns, field.as_deref())?;
                 graph.choice_variants(choice)?.iter().copied().find(|id| {
                     matches!(graph.nodes.get(id), Some(Node::ChoiceVariant { name: actual, .. }) if actual == name)

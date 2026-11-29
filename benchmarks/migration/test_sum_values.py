@@ -1,0 +1,141 @@
+"""Check typed alternatives through editing, native observations and module updates."""
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from benchmarks.support import GraphEdits, call, regression_binary
+
+
+class SumValueTests(unittest.TestCase):
+    binary = regression_binary()
+
+    def test_round_trips_only_the_payload_of_the_selected_variant(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "values.spg.json"
+            e = GraphEdits()
+            reason = e.node("record_field", name="at", ty="size")
+            retry = e.node("record_field", name="can_retry", ty="bool")
+            detail = e.node("record_type", name="Error", fields=[reason, retry])
+            parsed = e.node("sum_variant", name="parsed", payload="size")
+            rejected = e.node("sum_variant", name="rejected", payload={"record": detail})
+            empty = e.node("sum_variant", name="empty")
+            variants = [parsed, rejected, empty]
+            outcome = e.node("sum_type", name="Result", variants=variants)
+            result_type = {"sum": outcome}
+
+            def make(variant, **fields):
+                return e.node("sum_value", sum=outcome, variant=variant, **fields)
+
+            source = e.node("parameter", name="input", ty=result_type)
+            number = e.node("parameter", name="number", ty="size")
+            error = e.node("parameter", name="error", ty={"record": detail})
+
+            inner = e.node("match_sum", sum=outcome, value=make(empty), returns=result_type, arms=[
+                dict(variant=parsed, result=make(empty)),
+                dict(variant=rejected, result=make(empty)),
+                dict(variant=empty, result=make(parsed, payload=e.read(number))),
+            ])
+            arms = [dict(variant=parsed, binding=number, result=inner),
+                    dict(variant=rejected, binding=error, result=make(rejected, payload=e.read(error))),
+                    dict(variant=empty, result=make(empty))]
+            branching = dict(kind="match_sum", sum=outcome, value=e.read(source), returns=result_type,
+                             arms=arms)
+            selected = e.node(**branching)
+            fn = e.node("function", name="copy", params=[source], returns=result_type,
+                        body=e.node("block", statements=[]), result=selected)
+            e.node("module", name="values", functions=[fn], exports=[fn])
+
+            def literal(variant, **fields):
+                return dict(sum=outcome, variant=variant, **fields)
+
+            size = dict(size=str(2**64 - 1))
+            invalid = literal(rejected, payload=dict(record=detail, fields={str(reason): size, str(retry): True}))
+            projection = literal(rejected, payload=dict(record=detail, fields={str(reason): size}))
+            cases = [(literal(parsed, payload=size), literal(parsed, payload=size)),
+                     (invalid, projection), (literal(empty), literal(empty))]
+            for value, expected in cases:
+                e.node("requirement", statement="Observe the selected alternative and its payload",
+                       targets=[fn], retained=True, inputs=[value], expected_result=expected)
+            e.commit(self.binary, graph)
+            reply, evidence = call(self.binary, graph, "verify", dict(strict=True))
+            self.assertFalse(reply["isError"], evidence)
+            self.assertCountEqual([row["actual"] for row in evidence["function_checks"]],
+                                  [expected for _, expected in cases])
+
+            before = graph.read_bytes()
+            malformed = [literal(parsed), literal(empty, payload=size), literal(rejected, payload=size)]
+            for value in malformed:
+                reply, rejected_fixture = call(self.binary, graph, "apply", dict(revision=1, verify=True, edits=[
+                    dict(op="insert", node=dict(kind="requirement", statement="Reject an impossible observation",
+                         targets=[fn], retained=True, inputs=[literal(empty)], expected_result=value))]))
+                self.assertTrue(reply["isError"], rejected_fixture)
+                self.assertEqual(rejected_fixture["diagnostics"][0]["code"], "invalid_function_example")
+                self.assertEqual(graph.read_bytes(), before)
+
+            # Omission must also remove the arm's contained nodes to test coverage itself.
+            removed = arms[2]["result"]
+            incomplete = [dict(op="replace", id=selected, node=branching | {"arms": arms[:2]}),
+                          dict(op="remove", id=removed)]
+            reply, evidence = call(self.binary, graph, "apply", dict(revision=1, edits=incomplete))
+            self.assertTrue(reply["isError"], evidence)
+            self.assertEqual(evidence["diagnostics"][0]["code"], "nonexhaustive_sum_match")
+            self.assertEqual(graph.read_bytes(), before)
+
+            wrong_payload = dict(op="insert", node=dict(kind="size", value=0))
+            change = dict(op="replace", id=removed,
+                          node=dict(kind="sum_value", sum=outcome, variant=empty, payload=e.next_id))
+            reply, evidence = call(self.binary, graph, "apply", dict(revision=1, edits=[wrong_payload, change]))
+            self.assertTrue(reply["isError"], evidence)
+            self.assertEqual(evidence["diagnostics"][0]["code"], "invalid_sum_value")
+            self.assertEqual(graph.read_bytes(), before)
+
+    def test_expanded_layout_bound_counts_variant_payloads(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "bound.spg.json"
+            e = GraphEdits()
+            record = e.node("record_type", name="Leaf", fields=[])
+            for layer in range(10):
+                fields = [e.node("record_field", name=f"branch_{i}", ty={"record":record})
+                          for i in range(2)]
+                record = e.node("record_type", name=f"Layer_{layer}", fields=fields)
+            variants = [e.node("sum_variant", name=f"case_{i}", payload={"record":record}) for i in range(3)]
+            e.node("sum_type", name="TooLarge", variants=variants)
+            reply, rejected = call(self.binary, graph, "apply", dict(revision=0, edits=e.requests[1:]))
+            self.assertTrue(reply["isError"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], "sum_layout_limit")
+            self.assertFalse(graph.exists())
+
+    def test_module_update_protects_an_exhaustive_public_sum(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, new, client = [root / (name + ".spg.json") for name in ("old", "new", "client")]
+            e = GraphEdits()
+            first = e.node("sum_variant", name="before")
+            second = e.node("sum_variant", name="after")
+            result = e.node("sum_type", name="Outcome", variants=[first, second])
+            source = e.node("parameter", name="value", ty={"sum": result})
+            fn = e.node("function", name="pass", params=[source], returns={"sum": result},
+                        body=e.node("block", statements=[]), result=e.read(source))
+            e.node("module", name="contract", functions=[fn], exports=[fn])
+            e.commit(self.binary, old)
+            new.write_bytes(old.read_bytes())
+            edits = [dict(op="insert", node=dict(kind="sum_variant", name="unknown")),
+                     dict(op="replace", id=result, node=dict(kind="sum_type", name="Outcome",
+                                                            variants=[first, second, e.next_id]))]
+            reply, revised = call(self.binary, new, "apply", dict(revision=1, edits=edits))
+            self.assertFalse(reply["isError"], revised)
+
+            def pin(file):
+                return dict(snapshot=file.name, sha256=sha256(file.read_bytes()).hexdigest())
+
+            reply, built = call(self.binary, client, "apply", dict(revision=0, edits=[
+                dict(op="import_module", module="contract", **pin(old))]))
+            self.assertFalse(reply["isError"], built)
+            before = client.read_bytes()
+            reply, refused = call(self.binary, client, "apply", dict(revision=1, edits=[
+                dict(op="update_module", module="contract", **{"from": pin(old), "to": pin(new)})]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "module_api_changed")
+            self.assertEqual(client.read_bytes(), before)

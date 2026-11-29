@@ -5,7 +5,8 @@ pub(crate) mod file_report;
 mod fold;
 pub(crate) mod forwarding;
 pub(crate) mod parameter_flow;
-mod record_layout;
+mod sum;
+mod value_layout;
 
 use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
@@ -517,7 +518,7 @@ pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: I
             _ => None,
         })
         .collect::<Option<Vec<_>>>();
-    (returns.is_native_scalar() || matches!(returns, Type::Record(_)))
+    (returns.is_native_scalar() || matches!(returns, Type::Record(_) | Type::Sum(_)))
         && types.is_some_and(|t| signature_matches(graph, replacement, *returns, t.into_iter()))
 }
 
@@ -537,6 +538,7 @@ fn example_value_matches(
 ) -> bool {
     match value {
         ReturnValue::Scalar(literal) => literal_compatible(graph, *literal),
+        ReturnValue::Sum(value) => sum_fixture_matches(graph, value, complete, private),
         ReturnValue::Record { record, fields } => {
             (private || exposes_value_layout(graph, Type::Record(*record)))
                 && record_value_matches(graph, *record, fields, complete, private)
@@ -564,8 +566,27 @@ fn input_values_match(graph: &Graph, inputs: &[Input], private: bool) -> bool {
                 && record_value_matches(graph, *record, fields, true, private)
         }
         Input::Choice(literal) => graph.code_for_choice(*literal).is_some(),
+        Input::Sum(value) => sum_fixture_matches(graph, value, true, private),
         _ => true,
     })
+}
+
+fn sum_fixture_matches(
+    graph: &Graph,
+    value: &crate::model::SumLiteral,
+    complete: bool,
+    private: bool,
+) -> bool {
+    match (
+        graph.sum_payload(value.sum, value.variant),
+        value.payload.as_deref(),
+    ) {
+        (Some(None), None) => true,
+        (Some(Some(ty)), Some(payload)) => {
+            payload.ty() == ty && example_value_matches(graph, payload, complete, private)
+        }
+        _ => false,
+    }
 }
 
 fn literal_compatible(graph: &Graph, value: Literal) -> bool {
@@ -792,7 +813,7 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
     let memberships = graph.function_memberships();
     structure(graph, &memberships, &mut analysis);
     if analysis.diagnostics.is_empty() {
-        record_layout::check_nested_records(graph, &mut analysis);
+        value_layout::check_owned_layouts(graph, &mut analysis);
     }
     if analysis.diagnostics.is_empty() {
         let functions = match mode {
@@ -1198,6 +1219,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut symbols = BTreeSet::<&str>::new();
     let mut record_names = BTreeSet::new();
     let mut choice_names = BTreeSet::new();
+    let mut sum_names = BTreeSet::new();
     let mut opaque_record_owners = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
@@ -1222,6 +1244,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 "invalid_choice_type",
                 id,
                 "type must reference a choice declaration",
+            );
+        }
+        if let Some(Type::Sum(sum)) = node.declared_type()
+            && graph.sum_variants(sum).is_none()
+        {
+            analysis.error(
+                "invalid_sum_type",
+                id,
+                "type must reference a sum declaration",
             );
         }
         match node {
@@ -1291,6 +1322,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 }
                 command_line_seen = true;
+            }
+            Node::SumType { name, variants } => {
+                pending.push((id, 1));
+                sum::check_definition(graph, id, name, variants, &mut sum_names, analysis);
             }
             Node::ChoiceType { name, variants } => {
                 pending.push((id, 1));
@@ -1758,6 +1793,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             | Input::Output { .. }
                             | Input::Size { .. }
                             | Input::Record { .. }
+                            | Input::Sum(_)
                     ) && expected_result.is_none()
                     {
                         analysis.error(
@@ -2009,6 +2045,7 @@ enum Binding {
     Bytes,
 }
 
+#[derive(Clone)]
 struct Scope {
     module: Option<Id>,
     bindings: BTreeMap<Id, Binding>,
@@ -2940,6 +2977,17 @@ impl Checker<'_> {
 
     fn expression(&mut self, id: Id, scope: &Scope) -> Option<Type> {
         match &self.graph.nodes[&id] {
+            Node::SumValue {
+                sum,
+                variant,
+                payload,
+            } => self.sum_value(id, *sum, *variant, *payload, scope),
+            Node::MatchSum {
+                sum,
+                value,
+                returns,
+                arms,
+            } => self.match_sum(id, *sum, *value, *returns, arms, scope),
             Node::RecordValue { record, fields } => {
                 self.record_value(id, *record, fields, None, scope)
             }

@@ -151,6 +151,17 @@ class RecordTests(unittest.TestCase):
             slot = e.node("record_field", name="child", ty={"record": 2})
             e.node("record_type", name="Cycle", fields=[slot])
             reject(e, "cyclic_record_type")
+            e = GraphEdits()
+            fields = [e.node("record_field", name=f"field{index}", ty="i32") for index in range(4097)]
+            e.node("record_type", name="Flat", fields=fields)
+            component = graph.with_name("flat.component.json")
+            nodes = {str(i): edit["node"] for i, edit in enumerate(e.requests[1:], 1)}
+            component.write_text(json.dumps(dict(format=1, nodes=nodes, entry=None)))
+            reply, refusal = call(self.binary, graph, "apply", dict(revision=0, edits=[
+                dict(op="assemble_component", component=component.name)]))
+            self.assertTrue(reply["isError"], refusal)
+            self.assertEqual(refusal["diagnostics"][0]["code"], "record_layout_limit")
+            self.assertFalse(graph.exists())
             for width, depth in ((2, 13), (1, 17)):
                 e = GraphEdits()
                 record = e.node("record_type", name="Leaf", fields=[])

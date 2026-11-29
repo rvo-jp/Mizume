@@ -582,6 +582,14 @@ fn compare_returns(expected: &ReturnValue, recorded: &ReturnValue) -> Option<boo
                 .get(id)
                 .and_then(|found| compare_returns(value, found))
         })),
+        (ReturnValue::Sum(expected), ReturnValue::Sum(recorded))
+            if expected.sum == recorded.sum && expected.variant == recorded.variant =>
+        {
+            match (expected.payload.as_deref(), recorded.payload.as_deref()) {
+                (Some(expected), Some(recorded)) => compare_returns(expected, recorded),
+                _ => Some(expected.payload == recorded.payload),
+            }
+        }
         _ => Some(expected == recorded),
     }
 }

@@ -1,4 +1,5 @@
 mod file_folds;
+pub(crate) mod sums;
 mod view_fold;
 mod view_scan;
 use file_folds::{
@@ -172,7 +173,7 @@ fn emit_choice_writer(graph: &Graph, choice: Id, ir: &mut String) {
 pub(crate) fn functions<'a>(
     graph: &'a Graph,
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
-    record_nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
+    type_nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
     probes: Option<&'a BTreeMap<Id, u64>>,
     fold_code: FileFoldCode<'_>,
@@ -182,7 +183,7 @@ pub(crate) fn functions<'a>(
         "declare i32 @llvm.fshl.i32(i32, i32, i32)\n",
         "declare i64 @llvm.umax.i64(i64, i64)\n",
     ));
-    let fields = emit_record_types(graph, record_nodes, module);
+    let fields = emit_owned_types(graph, type_nodes, module);
     let mut uses_arrays = false;
     let mut checks_array_bounds = false;
     let mut uses_buffers = false;
@@ -378,6 +379,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::Record(record) => return Cow::Owned(format!("%mizume.record.{record}")),
+        Type::Sum(sum) => return Cow::Owned(format!("%mizume.sum.{sum}")),
     })
 }
 
@@ -476,13 +478,17 @@ struct FieldLayout {
     ty: Type,
 }
 
-fn emit_record_types<'a>(
+fn emit_owned_types<'a>(
     graph: &Graph,
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
 ) -> BTreeMap<Id, FieldLayout> {
     let mut layouts = BTreeMap::new();
     for (&record, node) in nodes {
+        if matches!(node, Node::SumType { .. }) {
+            sums::emit_type(graph, record, module);
+            continue;
+        }
         let Node::RecordType { fields, .. } = node else {
             continue;
         };
@@ -1514,6 +1520,17 @@ c_done_{id}:
             ).unwrap();
         }
         match &self.graph.nodes[&id] {
+            Node::SumValue {
+                sum,
+                variant,
+                payload,
+            } => self.sum_value(id, *sum, *variant, *payload),
+            Node::MatchSum {
+                sum,
+                value,
+                returns,
+                arms,
+            } => self.match_sum(id, *sum, *value, *returns, arms),
             Node::RecordValue { record, fields } => {
                 return self.record_value(id, *record, fields, "zeroinitializer".to_owned());
             }
