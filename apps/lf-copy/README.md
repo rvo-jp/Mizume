@@ -21,6 +21,8 @@ lf-copy --help
 
 約64 MiBの試験では、macOS arm64でMizumeの生成版が約126 ms、同じ容量と置換方法を使うRust対照が約122 msだった。すべての試行で出力のハッシュが一致し、Mizume版の最大常駐メモリの中央値は4 MiBと64 MiBで約1.55 MiBだった。 [試行、対照と制約](../../docs/measurements/file-transform/lf-copy.json)
 
+入力をそのまま出す区間の一括コピーでは、約64 MiBの長い行でCPU時間の中央値が70 msから30 msになった。短い行では72 msから73 ms、改行が密な入力では両版とも約90 msだった。Mizume の逐次生成版と同じコンポーネントを使い、すべての出力ハッシュを照合した。 [入力別のCPU時間と経過時間](../../docs/measurements/file-transform/identity-copy.json)
+
 ## ビルド
 
 [開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで実行する。発行前に終了値、出力ファイル、標準出力、標準エラーの保存条件を照合する。

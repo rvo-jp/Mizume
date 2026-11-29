@@ -1,0 +1,301 @@
+{
+  "architecture": "macOS arm64",
+  "rust": "rustc 1.96.1 -C opt-level=3, scalar with matched read/write buffering",
+  "samples_per_case": 7,
+  "warmup": 1,
+  "checks": "all expected output hashes and exit codes matched",
+  "cases": {
+    "dense": {
+      "bytes": 67108800,
+      "sample_case": "x\r\n",
+      "output_sha256": "12b6ddbc40140de51242957275c8e8e10593f683877816a6cf1950ff03bd491a",
+      "milliseconds": {
+        "scalar": [
+          149.595,
+          123.173,
+          155.255,
+          171.646,
+          94.339,
+          94.365,
+          132.285
+        ],
+        "automatic": [
+          144.983,
+          121.495,
+          127.886,
+          134.648,
+          93.79,
+          94.211,
+          148.059
+        ],
+        "rust": [
+          127.863,
+          107.532,
+          116.514,
+          96.47,
+          151.998,
+          80.397,
+          132.735
+        ]
+      },
+      "median_ms": {
+        "scalar": 132.285,
+        "automatic": 127.886,
+        "rust": 116.514
+      },
+      "cpu_milliseconds": {
+        "scalar": [
+          96.151,
+          88.875,
+          94.457,
+          95.121,
+          88.993,
+          88.62,
+          89.689
+        ],
+        "automatic": [
+          89.302,
+          88.963,
+          89.558,
+          90.521,
+          88.203,
+          88.803,
+          92.416
+        ],
+        "rust": [
+          79.501,
+          74.738,
+          74.817,
+          75.191,
+          78.403,
+          74.369,
+          74.586
+        ]
+      },
+      "median_cpu_ms": {
+        "scalar": 89.689,
+        "automatic": 89.302,
+        "rust": 74.817
+      }
+    },
+    "short_lines": {
+      "bytes": 67108608,
+      "sample_case": "city,country\r\nTokyo,Japan\r\nwith\rbare\r\n",
+      "output_sha256": "51db9094126ccd4b6aaf97b6b658014001ee25746cb64bc472196874b3a315e3",
+      "milliseconds": {
+        "scalar": [
+          122.694,
+          148.703,
+          173.561,
+          233.192,
+          99.649,
+          77.897,
+          244.577
+        ],
+        "automatic": [
+          161.486,
+          142.061,
+          99.756,
+          77.723,
+          89.684,
+          104.577,
+          307.621
+        ],
+        "rust": [
+          130.466,
+          137.295,
+          86.814,
+          74.756,
+          90.887,
+          359.633,
+          203.49
+        ]
+      },
+      "median_ms": {
+        "scalar": 148.703,
+        "automatic": 104.577,
+        "rust": 130.466
+      },
+      "cpu_milliseconds": {
+        "scalar": [
+          71.187,
+          71.773,
+          73.64,
+          74.938,
+          71.266,
+          71.308,
+          75.563
+        ],
+        "automatic": [
+          73.017,
+          76.208,
+          77.602,
+          70.319,
+          75.983,
+          71.829,
+          72.743
+        ],
+        "rust": [
+          68.39,
+          75.147,
+          69.175,
+          67.681,
+          70.542,
+          73.201,
+          69.611
+        ]
+      },
+      "median_cpu_ms": {
+        "scalar": 71.773,
+        "automatic": 73.017,
+        "rust": 69.611
+      }
+    },
+    "long_lines": {
+      "bytes": 67093760,
+      "sample_case": "main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters main input characters \r\n",
+      "output_sha256": "9813e8405dec508b645d5b68f0bb6e8acf8312e319d1a0ef9771e2730f7595c2",
+      "milliseconds": {
+        "scalar": [
+          182.449,
+          78.099,
+          136.024,
+          84.276,
+          236.643,
+          72.546,
+          121.778
+        ],
+        "automatic": [
+          37.036,
+          37.765,
+          67.268,
+          37.454,
+          215.293,
+          38.291,
+          39.145
+        ],
+        "rust": [
+          72.672,
+          84.526,
+          109.775,
+          73.891,
+          80.637,
+          92.035,
+          101.33
+        ]
+      },
+      "median_ms": {
+        "scalar": 121.778,
+        "automatic": 38.291,
+        "rust": 84.526
+      },
+      "cpu_milliseconds": {
+        "scalar": [
+          70.737,
+          65.087,
+          70.466,
+          65.273,
+          85.879,
+          64.089,
+          69.925
+        ],
+        "automatic": [
+          29.129,
+          29.824,
+          30.921,
+          29.258,
+          38.453,
+          29.326,
+          30.421
+        ],
+        "rust": [
+          63.869,
+          76.895,
+          98.731,
+          64.935,
+          66.989,
+          67.355,
+          64.921
+        ]
+      },
+      "median_cpu_ms": {
+        "scalar": 69.925,
+        "automatic": 29.824,
+        "rust": 66.989
+      }
+    },
+    "no_changes": {
+      "bytes": 67108864,
+      "sample_case": "a value without carriage return\n",
+      "output_sha256": "3a4ef291414b6b5760d0708451cd94ee6584df4aef95435aaa646bd91409bd9c",
+      "milliseconds": {
+        "scalar": [
+          130.776,
+          71.818,
+          72.146,
+          108.832,
+          72.144,
+          97.316,
+          75.349
+        ],
+        "automatic": [
+          35.575,
+          34.038,
+          98.567,
+          34.222,
+          31.771,
+          31.111,
+          35.485
+        ],
+        "rust": [
+          72.059,
+          132.067,
+          77.664,
+          101.209,
+          71.394,
+          73.048,
+          121.466
+        ]
+      },
+      "median_ms": {
+        "scalar": 75.349,
+        "automatic": 34.222,
+        "rust": 77.664
+      },
+      "cpu_milliseconds": {
+        "scalar": [
+          67.938,
+          63.738,
+          63.551,
+          64.303,
+          64.323,
+          64.434,
+          63.265
+        ],
+        "automatic": [
+          22.772,
+          23.878,
+          26.057,
+          23.323,
+          23.72,
+          22.605,
+          22.652
+        ],
+        "rust": [
+          62.557,
+          64.213,
+          64.647,
+          63.683,
+          63.816,
+          63.689,
+          66.26
+        ]
+      },
+      "median_cpu_ms": {
+        "scalar": 64.303,
+        "automatic": 23.323,
+        "rust": 63.816
+      }
+    }
+  }
+}

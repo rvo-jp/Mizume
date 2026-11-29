@@ -3,7 +3,10 @@ mod copy;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
     model::{FileEmission, Graph, Id, Node, Type},
-    native::{affine_fold::schedule::CopySchedule, fold_lookup, fold_parallel},
+    native::{
+        affine_fold::{self, IdentityRun, schedule::CopySchedule},
+        fold_lookup, fold_parallel,
+    },
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -82,10 +85,19 @@ pub(super) fn emit_file_fold(
     } else {
         after_update.push_str("  br label %advance");
     }
+    let identity = output
+        .as_ref()
+        .and_then(|output| affine_fold::identity_run(graph, state, byte, update, &output.on_byte));
+    let callback = if let Some(identity) = identity {
+        emit_copy_windows(module, id, identity);
+        format!("mizume.fold.scalar.{id}")
+    } else {
+        format!("mizume.fold.{id}")
+    };
     writeln!(
         module,
         r#"
-define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length{output_args}) {{
+define internal i32 @{callback}(ptr %state_address, ptr %data, i64 %length{output_args}) {{
 entry:
 {output_entry}  %seed = load {ty}, ptr %state_address
   br label %test
@@ -110,6 +122,101 @@ done:
         update_body = update_code.body
     )
     .unwrap();
+}
+
+fn emit_copy_windows(module: &mut String, id: Id, identity: IdentityRun) {
+    let (admission, fast_branch) = if let Some(octet) = identity.exceptional_byte {
+        let vector = vec![format!("i8 {octet}"); 16].join(", ");
+        writeln!(
+            module,
+            r#"
+define internal i1 @mizume.fold.identical.{id}(<16 x i8> %vector) {{
+entry:
+  %exceptional = icmp eq <16 x i8> %vector, <{vector}>
+  %exception_bits = bitcast <16 x i1> %exceptional to i16
+  %no_exceptions = icmp eq i16 %exception_bits, 0
+  ret i1 %no_exceptions
+}}
+"#
+        )
+        .unwrap();
+        (
+            format!(
+                r#"  %sample_available = icmp uge i64 %length, 256
+  br i1 %sample_available, label %sample, label %only_scalar
+sample:
+  %probe_offset = phi i64 [ 0, %entry ], [ %next_probe, %sample_more ]
+  %bad_windows = phi i8 [ 0, %entry ], [ %total_bad, %sample_more ]
+  %address = getelementptr i8, ptr %input, i64 %probe_offset
+  %probe = load <16 x i8>, ptr %address, align 1
+  %copies = call i1 @mizume.fold.identical.{id}(<16 x i8> %probe)
+  %bad = select i1 %copies, i8 0, i8 1
+  %total_bad = add i8 %bad_windows, %bad
+  %too_many = icmp ugt i8 %total_bad, 4
+  br i1 %too_many, label %only_scalar, label %sample_more
+sample_more:
+  %next_probe = add i64 %probe_offset, 16
+  %sample_complete = icmp eq i64 %next_probe, 256
+  br i1 %sample_complete, label %start, label %sample
+only_scalar:
+  %only = call i32 @mizume.fold.scalar.{id}(ptr %state, ptr %input, i64 %length, ptr %output, ptr %written)
+  ret i32 %only
+"#
+            ),
+            format!(
+                "  %same = call i1 @mizume.fold.identical.{id}(<16 x i8> %vector)\n  br i1 %same, label %copy, label %scalar\n"
+            ),
+        )
+    } else {
+        ("  br label %start\n".into(), "  br label %copy\n".into())
+    };
+    writeln!(module, r#"
+define internal i32 @mizume.fold.{id}(ptr %state, ptr %input, i64 %length, ptr %output, ptr %written) {{
+entry:
+  %piece_count = alloca i64
+{admission}start:
+  br label %loop
+loop:
+  %offset = phi i64 [ 0, %start ], [ %next_offset, %advance ]
+  %count = phi i64 [ 0, %start ], [ %next_count, %advance ]
+  %available = sub i64 %length, %offset
+  %complete = icmp eq i64 %available, 0
+  br i1 %complete, label %done, label %window
+window:
+  %source = getelementptr i8, ptr %input, i64 %offset
+  %destination = getelementptr i8, ptr %output, i64 %count
+  %current = load i1, ptr %state
+  %right_state = icmp eq i1 %current, {mode}
+  %at_least_vector = icmp uge i64 %available, 16
+  %eligible = and i1 %right_state, %at_least_vector
+  br i1 %eligible, label %check, label %scalar
+check:
+  %vector = load <16 x i8>, ptr %source, align 1
+{fast_branch}copy:
+  store <16 x i8> %vector, ptr %destination, align 1
+  br label %advance
+scalar:
+  %long = icmp uge i64 %available, 64
+  %take = select i1 %long, i64 64, i64 %available
+  %status = call i32 @mizume.fold.scalar.{id}(ptr %state, ptr %source, i64 %take, ptr %destination, ptr %piece_count)
+  %valid = icmp eq i32 %status, 0
+  br i1 %valid, label %copied_scalar, label %failed
+copied_scalar:
+  %generated = load i64, ptr %piece_count
+  br label %advance
+advance:
+  %consumed = phi i64 [ 16, %copy ], [ %take, %copied_scalar ]
+  %written_now = phi i64 [ 16, %copy ], [ %generated, %copied_scalar ]
+  %next_offset = add i64 %offset, %consumed
+  %next_count = add i64 %count, %written_now
+  br label %loop
+done:
+  store i64 %count, ptr %written
+  ret i32 0
+failed:
+  ret i32 %status
+}}
+"#, mode=identity.state).unwrap();
 }
 
 fn emit_bytes(function: &mut Function<'_>, emissions: &[FileEmission]) {

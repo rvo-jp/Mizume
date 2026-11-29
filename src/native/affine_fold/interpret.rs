@@ -189,7 +189,7 @@ impl<'a> Interpreter<'a> {
         Some(())
     }
 
-    fn expression(&mut self, id: Id, env: &Bindings) -> Option<Value> {
+    pub(super) fn expression(&mut self, id: Id, env: &Bindings) -> Option<Value> {
         self.visit()?;
         let graph = self.graph;
         Some(match graph.nodes.get(&id)? {

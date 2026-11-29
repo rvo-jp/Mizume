@@ -6,7 +6,7 @@ pub(super) use compare::{Relation, compare, compare_with};
 
 use crate::{
     check::signature_matches,
-    model::{Graph, Id, Literal, Node, ReturnValue, Type},
+    model::{FileEmission, Graph, Id, Literal, Node, ReturnValue, Type},
 };
 use interpret::{Affine, Bindings, Interpreter, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -15,6 +15,74 @@ const MODE_LIMIT: usize = 64;
 const FIELD_LIMIT: usize = 16;
 const EVALUATION_LIMIT: usize = 4_000_000;
 const MAX_MODE_FIELDS: usize = 3;
+
+pub(crate) struct IdentityRun {
+    pub(crate) state: bool,
+    pub(crate) exceptional_byte: Option<u8>,
+}
+
+pub(crate) fn identity_run(
+    graph: &Graph,
+    state: Id,
+    byte: Id,
+    update: Id,
+    output: &[FileEmission],
+) -> Option<IdentityRun> {
+    if !matches!(
+        graph.nodes.get(&state),
+        Some(Node::Parameter { ty: Type::Bool, .. })
+    ) {
+        return None;
+    }
+    let mut remaining = EVALUATION_LIMIT;
+    let mut interpreter = Interpreter::new(graph, 0, &mut remaining);
+    [false, true].into_iter().find_map(|mode| {
+        let mut exceptional_byte = None;
+        let unchanged = Value::Flag(mode);
+        for octet in 0..=u8::MAX {
+            let input = u32::from(octet);
+            let bindings = Bindings::from([
+                (state, unchanged.clone()),
+                (byte, Value::Word(Affine::constant(0, input))),
+            ]);
+            let identity = interpreter.expression(update, &bindings)? == unchanged
+                && copies_octet(&mut interpreter, output, &bindings, input)?;
+            if !identity && exceptional_byte.replace(octet).is_some() {
+                return None;
+            }
+        }
+        Some(IdentityRun {
+            state: mode,
+            exceptional_byte,
+        })
+    })
+}
+
+fn copies_octet(
+    interpreter: &mut Interpreter<'_>,
+    output: &[FileEmission],
+    bindings: &Bindings,
+    input: u32,
+) -> Option<bool> {
+    let mut copied = false;
+    for emission in output {
+        if let Some(condition) = emission.when {
+            match interpreter.expression(condition, bindings)? {
+                Value::Flag(false) => continue,
+                Value::Flag(true) => {}
+                _ => return None,
+            }
+        }
+        let Value::Word(value) = interpreter.expression(emission.value, bindings)? else {
+            return None;
+        };
+        if copied || value.literal()? != input {
+            return Some(false);
+        }
+        copied = true;
+    }
+    Some(copied)
+}
 
 pub(super) struct Seeded {
     pub(super) step: Id,
