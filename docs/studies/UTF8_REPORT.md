@@ -38,3 +38,24 @@ ASCII だけを受理した版から、RFC 3629 の UTF-8 を受理する版へ�
 旧版が受理した `M` を拒む候補と、`M` の UTF-16 単位数を変える候補には、同じ1バイトの反例が得られた。受理範囲を狭める検査を逆向きに適用すると、新たに受理する `c2 80` が反例になった。反例は両版のネイティブ実行で照合した。発行に使う条件で指定した方向をその場で変える編集も拒否した。
 
 旧版からの拡張を検査する条件だけでは、新たに許す入力を指定できない。対象とする RFC の受理フィールドとの一致を別に保存した。両方の条件を使うと、旧版の互換性を維持したまま `ff` を追加で受理した候補も発行を拒否した。 [発行時の条件と試験結果](../measurements/utf8/domain/results.json)・[操作仕様](../PROTOCOL.md#受理範囲の改訂で既存の結果を引き継ぐ)
+
+## 研究ブランチでの再現
+
+`benchmarks.file_folds.utf8_report` は構造操作からプログラムを作り、`--fixtures` で境界を含む入力を照合する。`--local` は別の実験ドライバーを組み立てる。C++・Rust との計時では、それぞれ `--cpp`・`--rust` にビルド済みの対照を指定する。 [再現する構築器](../../benchmarks/file_folds/utf8_report.py)
+
+```sh
+cargo build --release --locked
+python3 -m benchmarks.file_folds.utf8_report target/release/mizume --fixtures --local
+python3 -m benchmarks.file_folds.domain_compatibility_cases target/release/mizume
+```
+
+C++ の対照は simdutf v9.5.0 を静的にビルドし、そのヘッダーとライブラリを指定する。Rust の対照は標準ライブラリだけで組み立てる。 [simdutf のコード](https://github.com/simdutf/simdutf/tree/v9.5.0)
+
+```sh
+clang++ -std=c++17 -O3 -Wall -Wextra -Werror -I "$SIMDUTF_SRC/include" \
+  benchmarks/file_folds/utf8_stream.cpp "$SIMDUTF_BUILD/src/libsimdutf.a" -o "$STUDY_TEMP/utf8-cpp"
+rustc --edition=2024 -C opt-level=3 -C target-cpu=native -D warnings \
+  benchmarks/file_folds/utf8_stream.rs -o "$STUDY_TEMP/utf8-rust"
+python3 -m benchmarks.file_folds.utf8_report target/release/mizume --fixtures --local \
+  --cpp "$STUDY_TEMP/utf8-cpp" --rust "$STUDY_TEMP/utf8-rust" --trials 11
+```
