@@ -2224,6 +2224,35 @@ impl Checker<'_> {
                     self.expect(*condition, Type::Bool, scope);
                     self.nested_block(*body, scope);
                 }
+                Node::ForRange {
+                    index,
+                    start,
+                    end,
+                    body,
+                } => {
+                    self.expect(*start, Type::Size, scope);
+                    self.expect(*end, Type::Size, scope);
+                    let Node::Parameter { name, ty } = &self.graph.nodes[index] else {
+                        unreachable!("the range index has the parameter role");
+                    };
+                    self.name(*index, name);
+                    if *ty != Type::Size {
+                        self.analysis.error(
+                            "invalid_range_index",
+                            *index,
+                            "the range index needs type size",
+                        );
+                    }
+                    scope.bindings.insert(
+                        *index,
+                        Binding::Scalar {
+                            ty: Type::Size,
+                            mutable: false,
+                        },
+                    );
+                    self.nested_block(*body, scope);
+                    scope.bindings.remove(index);
+                }
                 Node::WithCResource {
                     resource,
                     acquire_scope,

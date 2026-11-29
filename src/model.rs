@@ -1372,6 +1372,12 @@ pub(crate) enum Node {
         condition: Id,
         body: Id,
     },
+    ForRange {
+        index: Id,
+        start: Id,
+        end: Id,
+        body: Id,
+    },
     WithCResource {
         resource: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1957,6 +1963,17 @@ macro_rules! node_edges {
                 $child!(condition, Expression);
                 $child!(body, Block);
             }
+            Node::ForRange {
+                index,
+                start,
+                end,
+                body,
+            } => {
+                $child!(start, Expression);
+                $child!(end, Expression);
+                $child!(index, Parameter);
+                $child!(body, Block);
+            }
             Node::WithCResource {
                 resource,
                 acquire_scope,
@@ -2430,6 +2447,7 @@ impl Node {
             | Self::WriteStream { .. }
             | Self::If { .. }
             | Self::While { .. }
+            | Self::ForRange { .. }
             | Self::WithCResource { .. } => Role::Statement,
             Self::Size { .. }
             | Self::SizeLowI32 { .. }

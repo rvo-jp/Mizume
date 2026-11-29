@@ -654,6 +654,36 @@ impl<'a> Function<'a> {
                     self.block(body);
                     writeln!(self.body, "  br label %test_{id}\nend_{id}:").unwrap();
                 }
+                Node::ForRange {
+                    index,
+                    start,
+                    end,
+                    body,
+                } => {
+                    let start = self.expression(start);
+                    let end = self.expression(end);
+                    writeln!(self.allocas, "  %range_{id} = alloca i64").unwrap();
+                    writeln!(
+                        self.body,
+                        r#"  store i64 {start}, ptr %range_{id}
+  br label %range_test_{id}
+range_test_{id}:
+  %param_{index} = load i64, ptr %range_{id}
+  %range_more_{id} = icmp ult i64 %param_{index}, {end}
+  br i1 %range_more_{id}, label %range_body_{id}, label %range_done_{id}
+range_body_{id}:"#
+                    )
+                    .unwrap();
+                    self.block(body);
+                    writeln!(
+                        self.body,
+                        r#"  %range_next_{id} = add nuw i64 %param_{index}, 1
+  store i64 %range_next_{id}, ptr %range_{id}
+  br label %range_test_{id}
+range_done_{id}:"#
+                    )
+                    .unwrap();
+                }
                 Node::WithCResource { .. } => self.with_c_resource(id),
                 _ => unreachable!("containment was validated"),
             }

@@ -93,6 +93,38 @@ class FileFoldTests(unittest.TestCase):
             self.assertEqual(int(outgoing.read_text()) & 0xffffffff, expected_crc)
         self.assertEqual(incoming.read_bytes() if incoming.exists() else None, source)
 
+    def test_finite_range_snapshots_its_bounds_and_can_run_inside_a_file_update(self):
+        e = GraphEdits()
+        state, octet = e.parameters(["state", "byte"])
+        result = e.node("let", name="sum", ty="i32", value=e.read(state))
+        last = e.node("let", name="end", ty="size", value=e.node("size", value=str(2**64-1)))
+        index = e.node("parameter", name="index", ty="size")
+        increment = e.node("set", binding=result, value=e.binary("add", e.read(result), e.read(octet)))
+        shrink = e.node("set", binding=last, value=e.node("size", value=0))
+        loop = e.node("for_range", index=index, start=e.node("size", value=str(2**64-3)),
+                      end=e.read(last), body=e.node("block", statements=[increment, shrink]))
+        final_result = e.read(result)
+        step = e.node("function", name="doubled_byte", params=[state, octet], returns="i32",
+                      body=e.node("block", statements=[result, last, loop]), result=final_result)
+
+        path = e.node("parameter", name="source", ty="path")
+        current, byte = e.parameters(["state", "byte"])
+        update = e.node("call", function=step, args=[e.read(current), e.read(byte)])
+        folded = e.node("fold_file", path=e.read(path), initial=e.integer(0),
+                        state=current, byte=byte, update=update, max_buffer_bytes=2)
+        entry = e.function("count", [path], folded)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        for content, expected in ((b"", 0), (b"\x01\x02\x03", 12)):
+            e.node("requirement", targets=[entry], retained=True,
+                   statement="Use the original range upper bound, even after assignment",
+                   inputs=["input"], exit_code=expected,
+                   files=dict(setup=dict(input=list(content))))
+        e.commit(self.binary, self.project)
+        verified = self.success("verify", strict=True)
+        self.assertEqual(len(verified["checks"]), 2, verified)
+        self.refuse("binding_out_of_scope", revision=1, edits=[
+            dict(op="replace", id=final_result, node=dict(kind="read", binding=index))])
+
     def test_two_buffer_bounds_produce_the_same_order_sensitive_result(self):
         self.seed()
         baseline = self.snapshot()

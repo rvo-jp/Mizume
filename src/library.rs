@@ -523,6 +523,7 @@ pub(crate) fn emit_library_functions(
             | Node::Set { .. }
             | Node::If { .. }
             | Node::While { .. }
+            | Node::ForRange { .. }
             | Node::I32 { .. }
             | Node::I32Table { .. }
             | Node::Choose { .. }
