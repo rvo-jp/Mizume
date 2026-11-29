@@ -1,0 +1,25 @@
+{
+  "independent_writers": 200,
+  "structural_edits_to_activate": 1,
+  "verified": {
+    "ordinary": 400,
+    "protected": 400
+  },
+  "ordinary_sha256": "ceb3a65bbcf596d8c7ba15697c58e0ede42ec688de149a703cdc3cc23582652b",
+  "protected_sha256": "a497d64b1c204b44ae2c426435eba8fa29b5fe446a6d4fcdd823729b7427a4e1",
+  "refused_an_added_side_write": {
+    "code": "output_commit_invalid_path",
+    "file_effect": {
+      "effect": "write",
+      "parameter": 2,
+      "target": 3607,
+      "witness": {
+        "first_call": 3624,
+        "function": 3619,
+        "operation": 3616
+      }
+    },
+    "message": "each write must use the output passed by the selected entry parameter",
+    "node": 3610
+  }
+}

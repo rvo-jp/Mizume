@@ -31,6 +31,11 @@ SPG の名前付き実行入口は公開名と関数 ID を指す。終了値と
 
 条件の適用範囲は、一度の実行中で一箇所の出力と、由来を確認できるファイル操作。処理系は書き込む内容を保持し、入口から戻った終了コードが0のときに最後の内容を置換する。途中の書き込み要求の後にエラーを返す例、不正なバイト値、読み取りエラー、出力先がディレクトリだった場合を比較した。承認版を使うと、成功例が通過したまま条件だけを外す候補も拒否できた。 [名前付き入口での実測](../measurements/dos2unix/output-transaction.json)・[単一実行入口での実測](../measurements/dos2unix/default-entry-output.json)・[再現コード](../../benchmarks/files/dos2unix/output_transaction.py)
 
+## 一つの条件で200の書き込み経路を変更する
+
+現行の単一実行入口を使い、200の関数がそれぞれ選べる書き込みを構築した。選ばれた関数は出力へ値を書き、入口は指定された終了値を返す。成功時の発行条件を一件登録してから再生成すると、すべての経路で成功時に所定の値を書き、失敗時に既存ファイルを保った。登録の前後で各400実行を確認した。保護対象と別の引数に書く201番目の呼び出しは、診断にその呼び出しと引数を示して確定を拒否した。拒否時には SPG と既存の実行ファイルを保持した。Mizume 内での作用伝播と実行時の保証の検査で、他の方式で同等の方針を組み込む費用は未測定。 [測定結果](../measurements/output-publication/writers.json)・[再現コード](../../benchmarks/files/output_transaction_scale.py)
+
+
 ## 再現
 
 公式 Git のタグを固定して `dos2unix` サブディレクトリを展開する。成果物は `BUILDS/<version>/dos2unix/dos2unix` に置く。
@@ -57,4 +62,10 @@ python3 -m benchmarks.files.dos2unix.bundle_study target/release/mizume BUILDS
 ```sh
 python3 -m benchmarks.files.dos2unix.output_transaction target/release/mizume BUILDS
 python3 -m benchmarks.files.dos2unix.output_transaction /path/to/single-entry/mizume BUILDS --default-entry
+```
+
+200の経路を確認する場合は、現行の単一実行入口を使う処理系を指定する。記録はコミット `5a7bd85` の macOS arm64 版で得た。
+
+```sh
+python3 -m benchmarks.files.output_transaction_scale /path/to/mizume
 ```
