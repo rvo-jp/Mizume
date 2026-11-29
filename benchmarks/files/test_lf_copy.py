@@ -95,6 +95,54 @@ class LfCopyTests(unittest.TestCase):
         result = run([self.root / "stdout-capped", "-", "-"], input=payload, capture_output=True, timeout=12)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (65, b"", b""))
 
+    def test_stdout_used_reports_only_a_successful_publication(self):
+        graph = self.root / "output-mode.spg.json"
+        e = GraphEdits()
+        source = e.node("parameter", name="source", ty="path")
+        destination = e.node("parameter", name="destination", ty="path")
+        prior = e.node("parameter", name="prior", ty="bool")
+        used = e.node("let", name="used", ty="bool", value=e.read(prior))
+        status = e.node("let", name="result", ty="i32", value=e.integer(0))
+        state, byte = e.parameters(["state", "byte"])
+        output = dict(path=e.read(destination), max_bytes=1, stdout_on_dash=True,
+                      stdout_used=used, on_byte=[dict(value=e.read(byte))])
+        fold = dict(kind="fold_file", path=e.read(source), initial=e.integer(0), state=state, byte=byte,
+                    update=e.read(state), max_buffer_bytes=8, status=status, output=output)
+        transform = e.node(**fold)
+        routed = e.node("if_value", condition=e.read(used), when_true=e.integer(1),
+                        when_false=e.integer(0), returns="i32")
+        entry = e.node("function", name="route", params=[source, destination, prior], returns="i32",
+                       body=e.node("block", statements=[used, status, e.node("discard", value=transform)]),
+                       result=e.binary("add", e.read(status), routed))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("command_line", entry=entry, help="Usage: route SOURCE DESTINATION PRIOR\n")
+        e.commit(self.compiler, graph)
+        saved = graph.read_bytes()
+        for changed in (dict(output, stdout_on_dash=False), dict(output, stdout_used=prior)):
+            edits = [dict(op="replace", id=transform, node=dict(fold, output=changed))]
+            reply, rejected = call(self.compiler, graph, "apply", dict(revision=1, edits=edits))
+            self.assertTrue(reply["isError"], rejected)
+            self.assertIn("invalid_stdout_used", {row["code"] for row in rejected["diagnostics"]})
+            self.assertEqual(graph.read_bytes(), saved)
+        reply, built = call(self.compiler, graph, "build", dict(output="route"))
+        self.assertFalse(reply["isError"], built)
+
+        incoming, outgoing = self.root / "route-in", self.root / "-"
+        cases = (
+            (b"a", "./-", "true", 0, b"", b"a"),
+            (b"a", "-", "false", 1, b"a", b"old"),
+            (b"ab", "./-", "true", 66, b"", b"old"),
+            (b"ab", "-", "false", 65, b"", b"old"),
+        )
+        for data, target, prior_value, code, stdout, file_bytes in cases:
+            with self.subTest(target=target, data=data):
+                incoming.write_bytes(data)
+                outgoing.write_bytes(b"old")
+                observed = run([self.root / "route", incoming, target, prior_value], cwd=self.root,
+                               capture_output=True, timeout=8)
+                self.assertEqual((observed.returncode, observed.stdout, observed.stderr), (code, stdout, b""))
+                self.assertEqual(outgoing.read_bytes(), file_bytes)
+
     def test_discards_partial_output_on_quota_invalid_final_byte_or_rename_failure(self):
         source = self.root / "partial-input"
         source.write_bytes(b"\r\n" * 160000 + b"\r")

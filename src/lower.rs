@@ -1956,25 +1956,37 @@ load_done_{id}:
                     *status,
                     output.as_ref().and_then(|output| output.rejected_state),
                 );
-                if let Some(counts) = counts {
+                let stdout_used = output.as_ref().and_then(|output| output.stdout_used);
+                if counts.is_some() || stdout_used.is_some() {
                     if status.is_some() {
                         writeln!(
                             self.body,
-                            "  br i1 %file_ok_{id}, label %save_counts_{id}, label %counts_done_{id}\nsave_counts_{id}:"
+                            "  br i1 %file_ok_{id}, label %save_output_{id}, label %output_done_{id}\nsave_output_{id}:"
                         ).unwrap();
                     }
-                    writeln!(
-                        self.body,
-                        "  %row_counts_{id} = load {{ i64, i64 }}, ptr {counts_address}"
-                    )
-                    .unwrap();
-                    for (index, binding) in [counts.kept, counts.skipped].into_iter().enumerate() {
-                        writeln!(self.body,
-                            "  %line_count_{id}_{index} = extractvalue {{ i64, i64 }} %row_counts_{id}, {index}\n  store i64 %line_count_{id}_{index}, ptr %slot_{binding}"
-                        ).unwrap();
+                    if let Some(binding) = stdout_used {
+                        writeln!(
+                            self.body,
+                            "  store i1 %use_stdout_{id}, ptr %slot_{binding}"
+                        )
+                        .unwrap();
+                    }
+                    if let Some(counts) = counts {
+                        writeln!(
+                            self.body,
+                            "  %row_counts_{id} = load {{ i64, i64 }}, ptr {counts_address}"
+                        )
+                        .unwrap();
+                        for (index, binding) in
+                            [counts.kept, counts.skipped].into_iter().enumerate()
+                        {
+                            writeln!(self.body,
+                                "  %line_count_{id}_{index} = extractvalue {{ i64, i64 }} %row_counts_{id}, {index}\n  store i64 %line_count_{id}_{index}, ptr %slot_{binding}"
+                            ).unwrap();
+                        }
                     }
                     if status.is_some() {
-                        writeln!(self.body, "  br label %counts_done_{id}\ncounts_done_{id}:")
+                        writeln!(self.body, "  br label %output_done_{id}\noutput_done_{id}:")
                             .unwrap();
                     }
                 }

@@ -35,7 +35,7 @@ class JsonlRedactTests(unittest.TestCase):
         return result
 
     def test_masks_large_borrowed_values_and_keeps_surrounding_bytes(self):
-        self.assertEqual(len(self.native_cases), 17)
+        self.assertEqual(len(self.native_cases), 19)
         source, destination = self.root / "mixed", self.root / "masked"
         prefix = b'{"email":"\\u2600", "outer":{"email":"preserved"}}\r\n'
         prefix_out = b'{"email":null, "outer":{"email":"preserved"}}\r\n'

@@ -44,7 +44,7 @@ class CsvRedactTests(unittest.TestCase):
         return response
 
     def test_matches_an_independent_parser_across_windows_and_preserves_raw_framing(self):
-        self.assertEqual(self.conditions, 22)
+        self.assertEqual(self.conditions, 24)
         random = Random(412)
         fragments = ["", "line\r\nbreak", "LF\nhere", "cr\rhere", '"quoted"', "東京", "a,b", " leading "]
         header = ["a" * 145_000, 'the "name"', "note"]

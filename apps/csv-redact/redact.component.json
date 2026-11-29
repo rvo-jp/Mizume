@@ -273,7 +273,7 @@
     "162": {"kind":"read","binding":122},
     "163": {"kind":"record_get","value":162,"field":7},
     "164": {"kind":"binary","op":"size_less_than","left":161,"right":163},
-    "165": {"kind":"fold_file","path":136,"initial":142,"state":122,"line":{"binding":123,"max_bytes":1048576,"captures":[{"binding":124,"from":112}],"terminated":125,"boundary":{"state":126,"initial":130,"chunk":127,"update":135,"offset":1005,"observed":129,"fold_state":128}},"update":148,"stdin_max_bytes":1073741824,"status":114,"max_buffer_bytes":131072,"output":{"path":149,"max_bytes":1073741824,"keep_line":150,"reject_when":152,"accept":156,"rejected_state":121,"line_splice":{"range":{"start":158,"end":160},"replacement":[34,34],"when":164}}},
+    "165": {"kind":"fold_file","path":136,"initial":142,"state":122,"line":{"binding":123,"max_bytes":1048576,"captures":[{"binding":124,"from":112}],"terminated":125,"boundary":{"state":126,"initial":130,"chunk":127,"update":135,"offset":1005,"observed":129,"fold_state":128}},"update":148,"stdin_max_bytes":1073741824,"status":114,"max_buffer_bytes":131072,"output":{"path":149,"max_bytes":1073741824,"keep_line":150,"reject_when":152,"accept":156,"rejected_state":121,"line_splice":{"range":{"start":158,"end":160},"replacement":[34,34],"when":164},"stdout_on_dash":true,"stdout_used":251}},
     "166": {"kind":"let","name":"published","ty":{"record":12},"value":165},
     "167": {"kind":"byte_buffer","name":"report"},
     "168": {"kind":"read","binding":121},
@@ -318,7 +318,7 @@
     "207": {"kind":"append_json_line","buffer":167,"fields":[{"name":"masked","value":206}]},
     "208": {"kind":"write_stream","buffer":167,"stream":"stdout"},
     "209": {"kind":"write_stream","buffer":167,"stream":"stderr"},
-    "210": {"kind":"block","statements":[207,208]},
+    "210": {"kind":"block","statements":[255]},
     "211": {"kind":"block","statements":[199,209]},
     "212": {"kind":"if","condition":202,"then_block":210,"else_block":211},
     "213": {"kind":"read","binding":112},
@@ -332,7 +332,7 @@
     "221": {"kind":"block","statements":[216,218,219]},
     "222": {"kind":"if","condition":214,"then_block":220,"else_block":221},
     "223": {"kind":"read","binding":114},
-    "224": {"kind":"block","statements":[114,167,222]},
+    "224": {"kind":"block","statements":[251,114,167,222]},
     "225": {"kind":"function","name":"csv_redact","params":[110,111,112],"returns":"i32","body":224,"result":223},
     "226": {"kind":"command_line","entry":225,"help":"Usage: csv-redact INPUT OUTPUT COLUMN\n       csv-redact --help\n"},
     "227": {"kind":"requirement","retained":true,"targets":[225],"statement":"Read and write only the two file arguments","allowed_file_effects":[{"effect":"read","parameter":110},{"effect":"write","parameter":111}],"file_read_limits":[{"parameter":110,"max_bytes":1073741824}]},
@@ -357,7 +357,15 @@
     "246": {"kind":"requirement","retained":true,"targets":[225],"statement":"Help is available without an input file","argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: csv-redact INPUT OUTPUT COLUMN\n       csv-redact --help\n","stderr":""}},
     "247": {"kind":"requirement","retained":true,"targets":[225],"statement":"A column name is required","argv":["input","output"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: csv-redact INPUT OUTPUT COLUMN\n       csv-redact --help\n"}},
     "248": {"kind":"requirement","statement":"Redact logical records on standard input and preserve the other bytes","targets":[225],"retained":true,"argv":["-","output","secret"],"exit_code":0,"streams":{"stdin":"id,secret,notes\r\n1,\"a\r\nb\",\"keep\nstill\"\r\n2,z,last","stdout":"{\"masked\":2}\n","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"id,secret,notes\r\n1,\"\",\"keep\nstill\"\r\n2,\"\",last"}}},
-    "249": {"kind":"requirement","statement":"Keep the destination after a malformed logical record on standard input","targets":[225],"retained":true,"argv":["-","output","secret"],"exit_code":65,"streams":{"stdin":"id,secret\r\n1,\"a\r\nb\"\r\n2,x,extra\r\n","stdout":"","stderr":"{\"error\":\"inconsistent_column_count\",\"record\":3}\n"},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}}
+    "249": {"kind":"requirement","statement":"Keep the destination after a malformed logical record on standard input","targets":[225],"retained":true,"argv":["-","output","secret"],"exit_code":65,"streams":{"stdin":"id,secret\r\n1,\"a\r\nb\"\r\n2,x,extra\r\n","stdout":"","stderr":"{\"error\":\"inconsistent_column_count\",\"record\":3}\n"},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}},
+    "250": {"kind":"bool","value":false},
+    "251": {"kind":"let","name":"sent_to_stdout","ty":"bool","value":250},
+    "252": {"kind":"read","binding":251},
+    "253": {"kind":"block","statements":[]},
+    "254": {"kind":"block","statements":[207,208]},
+    "255": {"kind":"if","condition":252,"then_block":253,"else_block":254},
+    "256": {"kind":"requirement","statement":"Write only the redacted data to a requested standard output","targets":[225],"retained":true,"argv":["-","-","secret"],"exit_code":0,"streams":{"stdin":"id,secret,data\r\n1,\"a\r\nb\",x\r\n2,z,last","stdout":"id,secret,data\r\n1,\"\",x\r\n2,\"\",last","stderr":""}},
+    "257": {"kind":"requirement","statement":"Reject the entire standard output when a later record is invalid","targets":[225],"retained":true,"argv":["-","-","secret"],"exit_code":65,"streams":{"stdin":"id,secret\r\n1,\"a\r\nb\"\r\n2,x,extra\r\n","stdout":"","stderr":"{\"error\":\"inconsistent_column_count\",\"record\":3}\n"}}
   },
   "entry": 225
 }

@@ -3406,6 +3406,23 @@ impl Checker<'_> {
                         ),
                         (false, None) => {}
                     }
+                    if let Some(binding) = output.stdout_used
+                        && (!output.stdout_on_dash
+                            || output.rejected_state == Some(binding)
+                            || !matches!(
+                                scope.bindings.get(&binding),
+                                Some(Binding::Scalar {
+                                    ty: Type::Bool,
+                                    mutable: true
+                                })
+                            ))
+                    {
+                        self.analysis.error(
+                            "invalid_stdout_used",
+                            id,
+                            "use a separate mutable bool binding when stdout_on_dash is enabled",
+                        );
+                    }
                     if let Some(counts) = &output.line_counts
                         && (line.is_none()
                             || counts.kept == counts.skipped

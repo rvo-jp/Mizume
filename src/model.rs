@@ -611,6 +611,8 @@ pub struct FileTransform {
     pub path: Id,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stdout_on_dash: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stdout_used: Option<Id>,
     #[serde(with = "size_value")]
     #[schemars(with = "size_value::Wire")]
     pub max_bytes: u64,
@@ -2478,6 +2480,7 @@ macro_rules! node_edges {
                 }
                 if let Some(FileTransform {
                     path,
+                    stdout_used,
                     on_byte,
                     keep_line,
                     line_range,
@@ -2494,6 +2497,9 @@ macro_rules! node_edges {
                 }) = output
                 {
                     $child!(path, Expression);
+                    if let Some(binding) = stdout_used {
+                        $reference!(binding, Binding);
+                    }
                     for emissions in [on_byte, on_end] {
                         for FileEmission { value, when } in emissions {
                             if let Some(condition) = when {

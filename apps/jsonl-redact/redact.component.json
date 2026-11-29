@@ -173,7 +173,7 @@
     "92": {"kind":"choice_is","choice":1007,"variant":1009,"value":91},
     "93": {"kind":"read","binding":70},
     "94": {"kind":"call","function":57,"args":[93]},
-    "95": {"kind":"fold_file","path":73,"initial":79,"state":70,"line":{"binding":71,"max_bytes":1048576,"captures":[{"binding":72,"from":60}]},"update":83,"stdin_max_bytes":1073741824,"status":62,"max_buffer_bytes":131072,"output":{"path":84,"max_bytes":1073741824,"keep_line":85,"line_splice":{"range":{"start":87,"end":89},"replacement":[110,117,108,108],"when":92},"reject_when":94,"rejected_state":69}},
+    "95": {"kind":"fold_file","path":73,"initial":79,"state":70,"line":{"binding":71,"max_bytes":1048576,"captures":[{"binding":72,"from":60}]},"update":83,"stdin_max_bytes":1073741824,"status":62,"max_buffer_bytes":131072,"output":{"path":84,"max_bytes":1073741824,"keep_line":85,"line_splice":{"range":{"start":87,"end":89},"replacement":[110,117,108,108],"when":92},"reject_when":94,"rejected_state":69,"stdout_on_dash":true,"stdout_used":167}},
     "96": {"kind":"let","name":"summary","ty":{"record":6},"value":95},
     "97": {"kind":"byte_buffer","name":"report"},
     "98": {"kind":"read","binding":96},
@@ -201,7 +201,7 @@
     "120": {"kind":"binary","op":"equal","left":118,"right":119},
     "121": {"kind":"write_stream","buffer":97,"stream":"stdout"},
     "122": {"kind":"write_stream","buffer":97,"stream":"stderr"},
-    "123": {"kind":"block","statements":[102,121]},
+    "123": {"kind":"block","statements":[171]},
     "124": {"kind":"block","statements":[117,122]},
     "125": {"kind":"if","condition":120,"then_block":123,"else_block":124},
     "126": {"kind":"choice_variant","name":"invalid_key_utf8","code":0},
@@ -217,7 +217,7 @@
     "136": {"kind":"block","statements":[133,129,134]},
     "137": {"kind":"if","condition":131,"then_block":135,"else_block":136},
     "138": {"kind":"read","binding":62},
-    "139": {"kind":"block","statements":[62,97,137]},
+    "139": {"kind":"block","statements":[167,62,97,137]},
     "140": {"kind":"function","name":"jsonl_redact","params":[58,59,60],"returns":"i32","body":139,"result":138},
     "141": {"kind":"command_line","entry":140,"help":"Usage: jsonl-redact INPUT OUTPUT KEY\n       jsonl-redact --help\n"},
     "142": {"kind":"requirement","statement":"Read input and replace only the specified destination","targets":[140],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":58},{"effect":"write","parameter":59}],"file_read_limits":[{"parameter":58,"max_bytes":1073741824}]},
@@ -243,7 +243,15 @@
     "162": {"kind":"record_get","value":90,"field":1},
     "163": {"kind":"record_get","value":103,"field":1},
     "164": {"kind":"requirement","statement":"Redact an unterminated pipe record after validating the stream","targets":[140],"retained":true,"argv":["-","output","item"],"exit_code":0,"streams":{"stdin":"{\"item\":3}\r\n{\"item\":[1,2]}","stdout":"{\"masked\":2,\"rows\":2}\n","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"{\"item\":null}\r\n{\"item\":null}"}}},
-    "165": {"kind":"requirement","statement":"Keep the destination after a malformed record on standard input","targets":[140],"retained":true,"argv":["-","output","item"],"exit_code":65,"streams":{"stdin":"{\"item\":3}\n{\"item\":[1,]}\n","stdout":"","stderr":"{\"error\":\"invalid_document\",\"line\":2}\n"},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}}
+    "165": {"kind":"requirement","statement":"Keep the destination after a malformed record on standard input","targets":[140],"retained":true,"argv":["-","output","item"],"exit_code":65,"streams":{"stdin":"{\"item\":3}\n{\"item\":[1,]}\n","stdout":"","stderr":"{\"error\":\"invalid_document\",\"line\":2}\n"},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}},
+    "166": {"kind":"bool","value":false},
+    "167": {"kind":"let","name":"sent_to_stdout","ty":"bool","value":166},
+    "168": {"kind":"read","binding":167},
+    "169": {"kind":"block","statements":[]},
+    "170": {"kind":"block","statements":[102,121]},
+    "171": {"kind":"if","condition":168,"then_block":169,"else_block":170},
+    "172": {"kind":"requirement","statement":"Write only the redacted data to a requested standard output","targets":[140],"retained":true,"argv":["-","-","item"],"exit_code":0,"streams":{"stdin":"{\"item\":3}\r\n{\"other\":4,\"item\":[1,2]}","stdout":"{\"item\":null}\r\n{\"other\":4,\"item\":null}","stderr":""}},
+    "173": {"kind":"requirement","statement":"Reject the entire standard output when a later record is invalid","targets":[140],"retained":true,"argv":["-","-","item"],"exit_code":65,"streams":{"stdin":"{\"item\":3}\n{\"item\":[1,]}\n","stdout":"","stderr":"{\"error\":\"invalid_document\",\"line\":2}\n"}}
   },
   "entry": 140
 }
