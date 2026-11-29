@@ -1,7 +1,10 @@
 //! Check superseded structural contracts and effective runtime read budgets.
 use crate::{
     call_policy::ScopeIndex,
-    check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
+    check::{
+        Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex,
+        read_limit_entry,
+    },
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects},
     entry::ReadBudgets,
@@ -58,14 +61,14 @@ enum Status {
 }
 
 struct EntryPolicy {
-    entry: Id,
     paths: Vec<Id>,
     budgets: ReadBudgets,
 }
 
 impl EntryPolicy {
-    fn from_graph(graph: &Graph) -> Option<Self> {
-        let entry = graph.entry?;
+    fn from_graph(graph: &Graph, scope: Id) -> Option<Self> {
+        let targets = [scope];
+        let entry = read_limit_entry(graph, &targets)?;
         let Node::Function { params, .. } = &graph.nodes[&entry] else {
             unreachable!("validated candidate entry");
         };
@@ -76,9 +79,8 @@ impl EntryPolicy {
             .collect();
         paths.sort_unstable();
         Some(Self {
-            entry,
             paths,
-            budgets: ReadBudgets::from_graph(graph),
+            budgets: ReadBudgets::from_graph(graph, graph.executable_profile(&targets)),
         })
     }
 }
@@ -107,12 +109,7 @@ enum ReadMaximum {
     Unbounded(bool),
 }
 
-fn check_limits(
-    policy: Option<&EntryPolicy>,
-    targets: &[Id],
-    limits: &[FileReadLimit],
-) -> ReadLimitReport {
-    let policy = policy.filter(|policy| targets == [policy.entry]);
+fn check_limits(policy: Option<&EntryPolicy>, limits: &[FileReadLimit]) -> ReadLimitReport {
     let mut items = Vec::with_capacity(limits.len());
     let (mut widened, mut unavailable) = (0, 0);
     for &expected in limits {
@@ -162,19 +159,27 @@ pub(super) fn run(
     if requirements.is_empty() {
         return Vec::new();
     }
-    let entry = requirements
+    let budget_policies: BTreeMap<_, _> = requirements
         .iter()
-        .any(|(_, node)| {
-            matches!(
-                node,
-                Node::Requirement {
-                    file_read_limits: Some(_),
-                    ..
-                }
-            )
+        .filter_map(|(_, node)| match node {
+            Node::Requirement {
+                file_read_limits: Some(_),
+                targets,
+                ..
+            } => {
+                let [target] = targets.as_slice() else {
+                    return None;
+                };
+                Some(*target)
+            }
+            _ => None,
         })
-        .then(|| EntryPolicy::from_graph(candidate))
-        .flatten();
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .filter_map(|target| {
+            EntryPolicy::from_graph(candidate, target).map(|entry| (target, entry))
+        })
+        .collect();
     let effects = EffectIndex::for_policies(
         candidate,
         requirements.iter().filter_map(|(_, node)| match node {
@@ -201,7 +206,7 @@ pub(super) fn run(
     let indexes = RuleIndexes {
         effects,
         calls: calls.as_ref(),
-        entry: entry.as_ref(),
+        budgets: &budget_policies,
         flows: flows.as_ref(),
     };
     requirements
@@ -213,7 +218,7 @@ pub(super) fn run(
 struct RuleIndexes<'a> {
     effects: Option<&'a EffectIndex>,
     calls: Option<&'a ScopeIndex>,
-    entry: Option<&'a EntryPolicy>,
+    budgets: &'a BTreeMap<Id, EntryPolicy>,
     flows: Option<&'a CallIndex>,
 }
 
@@ -280,7 +285,11 @@ fn check_one(
     }
     record_structural(analysis, &mut row);
     if let Some(limits) = file_read_limits {
-        let observed = check_limits(indexes.entry, targets, limits);
+        let policy = match targets.as_slice() {
+            [target] => indexes.budgets.get(target),
+            _ => None,
+        };
+        let observed = check_limits(policy, limits);
         if observed.widened != 0 {
             row.status = Status::Failed;
         } else if observed.unavailable != 0 {

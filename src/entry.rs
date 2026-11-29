@@ -27,7 +27,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
         unreachable!("validated executable entry");
     };
-    let read_limits = ReadBudgets::from_graph(program.graph());
+    let read_limits = ReadBudgets::from_graph(program.graph(), program.profile());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
     let shared_remaining = if let Some(total) = read_limits.limit(None).per_invocation {
         writeln!(
@@ -97,13 +97,15 @@ struct ReadLimits {
 pub(crate) struct ReadBudgets(BTreeMap<Option<Id>, ReadLimits>);
 
 impl ReadBudgets {
-    pub(crate) fn from_graph(graph: &Graph) -> Self {
+    pub(crate) fn from_graph(graph: &Graph, profile: Option<Id>) -> Self {
         let mut limits = BTreeMap::<Option<Id>, ReadLimits>::new();
         for node in graph.nodes.values() {
             if let Node::Requirement {
+                targets,
                 file_read_limits: Some(entries),
                 ..
             } = node
+                && graph.executable_profile(targets) == profile
             {
                 for limit in entries {
                     let for_path = limits.entry(limit.parameter).or_default();

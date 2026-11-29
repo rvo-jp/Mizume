@@ -40,6 +40,7 @@ const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume check-header-link <public.h> <shared-library | --bundle manifest.json> <symbol>...
        mizume observe-library <contract.spg.json> <shared-library | --bundle manifest.json> <public.h> <inputs.json>
        mizume record-proofs <project.spg.json>
+       mizume release-bundle <project.spg.json> <bundle.tar> [--base-commit <commit>]
        mizume track-ids <project.spg.json>
        mizume merge-driver <base> <current> <incoming> [project.spg.json]
        mizume --version";
@@ -146,7 +147,10 @@ fn main() -> ExitCode {
         );
     }
     if let Some(command) = args.first().and_then(|arg| arg.to_str())
-        && matches!(command, "mcp" | "session" | "call" | "merge-driver")
+        && matches!(
+            command,
+            "mcp" | "session" | "call" | "merge-driver" | "release-bundle"
+        )
         && let Err(error) = proof_receipt::load()
     {
         if matches!(command, "mcp" | "session") {
@@ -178,6 +182,24 @@ fn main() -> ExitCode {
             } else {
                 usage_error()
             }
+        }
+        [command, path, output, base @ ..] if command == "release-bundle" => {
+            let base = match base {
+                [] => None,
+                [flag, value] if flag == "--base-commit" => {
+                    let Some(value) = value.to_str() else {
+                        return usage_error();
+                    };
+                    Some(value)
+                }
+                _ => return usage_error(),
+            };
+            write_outcome(
+                Kernel::open(Path::new(path))
+                    .and_then(|kernel| kernel.release_bundle(Path::new(output), base))
+                    .map(|manifest| json!(manifest)),
+                8,
+            )
         }
         [command, path, name, args] if command == "call" => {
             write_outcome(call(Path::new(path), name, args), usize::MAX)

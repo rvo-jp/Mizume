@@ -112,8 +112,9 @@ pub(super) fn verify<'a>(
         }
         _ => (None, None),
     };
-    let legacy =
-        program.entry_types().is_empty() && criteria.iter().all(|(_, _, _, files)| files.is_none());
+    let legacy = program.profile().is_none()
+        && program.entry_types().is_empty()
+        && criteria.iter().all(|(_, _, _, files)| files.is_none());
     let mut by_fixture = BTreeMap::new();
     let mut groups = Vec::<Vec<Criterion<'_>>>::new();
     for criterion @ (_, inputs, _, files) in criteria {
@@ -194,7 +195,11 @@ pub(super) fn verify<'a>(
             workspace = Some(work);
             execution
         };
-        runs.push(Run { inputs, execution });
+        runs.push(Run {
+            profile: program.profile(),
+            inputs,
+            execution,
+        });
         for (requirement, _, expected, files) in group {
             let mut results = Vec::new();
             for (name, contents) in files.into_iter().flat_map(|files| &files.expect) {

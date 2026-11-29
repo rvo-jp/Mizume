@@ -50,7 +50,8 @@ pub(super) fn assess(
     rule: &ConditionalFileEffects,
 ) -> FilePolicyResult {
     // A linked library can have a constructor independent of the runtime branch.
-    let mut unknown = (graph.entry == Some(target))
+    let mut unknown = graph
+        .is_executable_entry(target)
         .then(|| index.report(target).external_call)
         .flatten()
         .map(|witness| FilePolicyResult::Unknown {

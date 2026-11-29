@@ -443,7 +443,7 @@ pub(super) fn run(
 ) -> Vec<Row> {
     let mut groups = BTreeMap::<Option<Substitution>, Vec<HistoricalExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
-    let mut executable = Vec::<ExecutableExample<'_>>::new();
+    let mut executable = BTreeMap::<Option<Id>, Vec<ExecutableExample<'_>>>::new();
     let mut counterpart = counterpart.map(|(graph, rows)| Counterpart {
         graph,
         rows,
@@ -461,8 +461,7 @@ pub(super) fn run(
             .map(|(id, name, _, signature)| (name, (id, signature)))
             .collect::<BTreeMap<_, _>>()
     });
-    let baseline_entry = baseline.entry;
-    let entry_types = candidate.entry.and_then(|id| entry_types(candidate, id));
+    let mut executable_types = BTreeMap::new();
     for &(id, node) in examples {
         let Node::Requirement {
             expected_result,
@@ -477,17 +476,37 @@ pub(super) fn run(
             unreachable!("the review selected retained native examples");
         };
         if let Some(expected) = exit_code {
-            let entry = baseline_entry.expect("a retained executable example has an entry");
-            if candidate.entry == Some(entry)
-                && entry_types
-                    .as_ref()
-                    .is_some_and(|types| executable_inputs_match(types, inputs, *expected))
+            let profile = baseline.executable_profile(targets);
+            let old_entry = baseline
+                .executable_entry(profile)
+                .expect("a retained executable example has an entry");
+            let types = executable_types.entry(profile).or_insert_with(|| {
+                let current = candidate.executable_entry(profile)?;
+                let same_boundary = if let Some(profile) = profile {
+                    matches!((&baseline.nodes[&profile], &candidate.nodes[&profile]),
+                        (Node::Executable { name: old, .. }, Node::Executable { name: new, .. })
+                            if old == new)
+                } else {
+                    current == old_entry
+                };
+                same_boundary
+                    .then(|| entry_types(candidate, current))
+                    .flatten()
+            });
+            if types
+                .as_ref()
+                .is_some_and(|types| executable_inputs_match(types, inputs, *expected))
             {
-                executable.push((id, inputs, *expected, files.as_deref()));
+                executable.entry(profile).or_default().push((
+                    id,
+                    inputs,
+                    *expected,
+                    files.as_deref(),
+                ));
             } else {
                 rows.push(unavailable(
                     id,
-                    entry,
+                    profile.unwrap_or(old_entry),
                     Literal::Integer(i32::from(*expected)).into(),
                     "incompatible_executable_entry",
                 ));
@@ -610,15 +629,17 @@ pub(super) fn run(
             append_rows(&mut rows, &group, result);
         }
     }
-    if !executable.is_empty() {
-        let old_entry = baseline_entry.expect("the historical executable examples share an entry");
+    for (profile, examples) in executable {
+        let old_entry = profile
+            .or(baseline.entry)
+            .expect("the example has an executable target");
         let binary = match verified {
-            Some(VerifiedArtifact::Executable(binary)) => Some(binary),
+            Some(VerifiedArtifact::Executable(binary)) if profile.is_none() => Some(binary),
             _ => None,
         };
-        match native::run_executable_examples(candidate, &executable, binary) {
+        match native::run_executable_examples(candidate, profile, &examples, binary) {
             Ok(results) => rows.extend(results.into_iter().map(executable_observation)),
-            Err(diagnostics) => rows.extend(executable.iter().map(|&(id, _, expected, _)| {
+            Err(diagnostics) => rows.extend(examples.iter().map(|&(id, _, expected, _)| {
                 unavailable(
                     id,
                     old_entry,

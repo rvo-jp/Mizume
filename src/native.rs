@@ -1,5 +1,6 @@
 pub(crate) mod affine_fold;
 mod archives;
+pub(crate) mod bundle;
 pub(crate) mod c_interface;
 pub(crate) mod equivalence;
 mod executable;
@@ -527,10 +528,12 @@ pub(crate) struct ExecutableObservation {
 
 pub(crate) fn run_executable_examples<'a>(
     graph: &'a Graph,
+    profile: Option<Id>,
     criteria: &[ExecutableExample<'a>],
     verified: Option<&VerifiedExecutable>,
 ) -> Outcome<Vec<ExecutableObservation>> {
-    let program = Buildable::new(graph)?
+    let checked = CheckedGraph::new(graph)?;
+    let program = Buildable::for_profile(&checked, profile)?
         .with_fold_buffer_cap(verified.and_then(|artifact| artifact.max_fold_buffer_bytes));
     let report = executable::verify(
         &program,
@@ -637,12 +640,7 @@ pub(crate) fn verify_in_session<'a>(
     retargeted: Option<&RetargetedCExamples>,
 ) -> Outcome<Verification<'a>> {
     let functions = previous.and_then(|evidence| evidence.functions.as_ref());
-    let executable = previous.and_then(|evidence| {
-        evidence
-            .executable
-            .as_ref()
-            .map(|exec| (evidence.graph.as_ref(), exec))
-    });
+    let executable = previous.map(|evidence| (evidence.graph.as_ref(), &evidence.executable));
     Ok(verify_native(
         CheckedGraph::new(graph)?,
         None,
@@ -726,21 +724,23 @@ impl FunctionEvidence {
     }
 }
 
+type ExecutableEvidence = BTreeMap<Option<Id>, executable::Evidence>;
+
 pub(crate) struct Observations {
     functions: Vec<FunctionCheck>,
-    executable: Option<executable::Evidence>,
+    executable: ExecutableEvidence,
 }
 
 pub(crate) struct SessionEvidence {
     graph: Arc<Graph>,
     functions: Option<FunctionEvidence>,
-    executable: Option<executable::Evidence>,
+    executable: ExecutableEvidence,
 }
 
 impl SessionEvidence {
     pub(crate) fn new(graph: Arc<Graph>, observed: Observations) -> Option<Self> {
         let functions = FunctionEvidence::new(Arc::clone(&graph), observed.functions);
-        (functions.is_some() || observed.executable.is_some()).then_some(Self {
+        (functions.is_some() || !observed.executable.is_empty()).then_some(Self {
             graph,
             functions,
             executable: observed.executable,
@@ -1083,12 +1083,13 @@ pub(crate) fn verified_artifact(
             }),
         ));
     }
-    let (mut report, binary) = verify_native(
+    let (mut report, mut binary) = verify_native(
         checked,
         Some(ExecutableTarget {
             directory,
             max_fold_buffer_bytes,
             fold_options,
+            profiles: false,
         }),
         None,
         None,
@@ -1097,7 +1098,7 @@ pub(crate) fn verified_artifact(
         None,
     )?;
     let passed = report.for_delivery(graph)?;
-    let (binary, sha256) = binary.ok_or_else(|| {
+    let (binary, sha256) = binary.remove(&None).ok_or_else(|| {
         failure(
             "no_executable_requirements",
             None,
@@ -1106,6 +1107,7 @@ pub(crate) fn verified_artifact(
     })?;
     let evidence = report
         .executable_observations
+        .remove(&None)
         .expect("a verified executable has observations");
     Ok((
         passed,
@@ -1122,22 +1124,25 @@ struct ExecutableTarget<'a> {
     directory: &'a Path,
     max_fold_buffer_bytes: Option<u32>,
     fold_options: FoldOptions,
+    profiles: bool,
 }
+
+type StagedExecutables = BTreeMap<Option<Id>, (StagedBinary, String)>;
 
 fn verify_native<'a>(
     checked: CheckedGraph<'a>,
     target: Option<ExecutableTarget<'_>>,
     previous: Option<&FunctionEvidence>,
-    previous_executable: Option<(&Graph, &executable::Evidence)>,
+    previous_executable: Option<(&Graph, &ExecutableEvidence)>,
     mode: CheckRun,
     library: Option<&StagedLibrary>,
     retargeted: Option<&RetargetedCExamples>,
-) -> Outcome<(Verification<'a>, Option<(StagedBinary, String)>)> {
+) -> Outcome<(Verification<'a>, StagedExecutables)> {
     let graph = checked.graph();
     let analysis = checked.analysis();
     let pending_file_effects = analysis.pending_file_effects.clone();
     let pending_delegations = analysis.pending_delegations.clone();
-    let mut criteria = Vec::new();
+    let mut criteria = BTreeMap::<_, Vec<_>>::new();
     let mut manual = Vec::new();
     let mut structural = Vec::new();
     let mut examples = BTreeMap::new();
@@ -1160,8 +1165,12 @@ fn verify_native<'a>(
                 exit_code: Some(code),
                 inputs,
                 files,
+                targets,
                 ..
-            } => criteria.push((id, inputs.as_slice(), *code, files.as_deref())),
+            } => criteria
+                .entry(graph.executable_profile(targets))
+                .or_default()
+                .push((id, inputs.as_slice(), *code, files.as_deref())),
             Node::Requirement {
                 expected_result: Some(expected),
                 substitute,
@@ -1220,30 +1229,49 @@ fn verify_native<'a>(
             reused_function_checks,
             reused_executable_checks: 0,
         },
-        executable_observations: None,
+        executable_observations: ExecutableEvidence::new(),
     };
-    if criteria.is_empty() {
-        return Ok((report, None));
-    }
-    let program = Buildable::from_checked(&checked)?.with_fold_buffer_cap(
-        target
+    let mut staged = StagedExecutables::new();
+    for (profile, examples) in criteria {
+        let artifact = target
             .as_ref()
-            .and_then(|target| target.max_fold_buffer_bytes),
-    );
-    let executable = executable::verify(
-        &program,
-        target.as_ref().map(|target| target.directory),
-        criteria,
-        previous_executable.map(|(graph, evidence)| executable::Reuse::Session(graph, evidence)),
-        mode,
-        target.map_or_else(FoldOptions::default, |target| target.fold_options),
-    )?;
-    report.execution = executable.execution;
-    report.runs = executable.runs;
-    report.checks = executable.checks;
-    report.reuse_counts.reused_executable_checks = executable.reused;
-    report.executable_observations = Some(executable.evidence);
-    Ok((report, executable.release))
+            .filter(|target| target.profiles == profile.is_some());
+        let program = Buildable::for_profile(&checked, profile)?
+            .with_fold_buffer_cap(artifact.and_then(|target| target.max_fold_buffer_bytes));
+        let reuse = previous_executable.and_then(|(graph, evidence)| {
+            evidence
+                .get(&profile)
+                .map(|checked| executable::Reuse::Session(graph, checked))
+        });
+        let executable = executable::verify(
+            &program,
+            artifact.map(|target| target.directory),
+            examples,
+            reuse,
+            mode,
+            artifact.map_or_else(FoldOptions::default, |target| target.fold_options),
+        )?;
+        let offset = report.runs.len();
+        report.runs.extend(executable.runs);
+        report
+            .checks
+            .extend(executable.checks.into_iter().map(|mut check| {
+                check.run = check.run.map(|index| offset + index);
+                check
+            }));
+        if profile.is_none() {
+            report.execution = executable.execution;
+        }
+        report.reuse_counts.reused_executable_checks += executable.reused;
+        report
+            .executable_observations
+            .insert(profile, executable.evidence);
+        if let Some(binary) = executable.release {
+            staged.insert(profile, binary);
+        }
+    }
+    report.checks.sort_by_key(|check| check.requirement);
+    Ok((report, staged))
 }
 
 fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool> {
@@ -1374,7 +1402,7 @@ pub struct Verification<'a> {
     #[serde(skip)]
     reuse_counts: ReuseCounts,
     #[serde(skip)]
-    executable_observations: Option<executable::Evidence>,
+    executable_observations: ExecutableEvidence,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     literal_repairs: Vec<literal_repair::Suggestion>,
 }
@@ -1569,6 +1597,8 @@ impl Verification<'_> {
 
 #[derive(Serialize)]
 struct Run<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    profile: Option<Id>,
     inputs: &'a [Input],
     execution: Execution,
 }

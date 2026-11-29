@@ -518,13 +518,13 @@ fn fixture_name(name: &str) -> bool {
 }
 
 fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit]) -> bool {
-    let [entry] = targets else {
+    let Some(entry) = read_limit_entry(graph, targets) else {
         return false;
     };
-    if graph.entry != Some(*entry) || limits.is_empty() {
+    if limits.is_empty() {
         return false;
     }
-    let Some(Node::Function { params, .. }) = graph.nodes.get(entry) else {
+    let Some(Node::Function { params, .. }) = graph.nodes.get(&entry) else {
         return false;
     };
     let mut seen = BTreeSet::new();
@@ -538,6 +538,15 @@ fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit
                     )
             })
     })
+}
+
+pub(crate) fn read_limit_entry(graph: &Graph, targets: &[Id]) -> Option<Id> {
+    let [id] = targets else { return None };
+    if graph.entry == Some(*id) {
+        Some(*id)
+    } else {
+        graph.executable_entry(Some(graph.executable_profile(targets)?))
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -805,6 +814,7 @@ fn check_requirement_targets(graph: &Graph, id: Id, targets: &[Id], analysis: &m
 
 pub struct Buildable<'a> {
     graph: &'a Graph,
+    profile: Option<Id>,
     entry: Id,
     entry_types: Vec<Type>,
     reachable: BTreeSet<Id>,
@@ -815,22 +825,31 @@ pub struct Buildable<'a> {
 impl<'a> Buildable<'a> {
     pub fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
         match validate_structure(graph) {
-            Ok(analysis) => Self::build(graph, &analysis.holes, Vec::new()),
-            Err(analysis) => Self::build(graph, &analysis.holes, analysis.diagnostics),
+            Ok(analysis) => Self::build(graph, None, &analysis.holes, Vec::new()),
+            Err(analysis) => Self::build(graph, None, &analysis.holes, analysis.diagnostics),
         }
     }
 
-    pub(crate) fn from_checked(checked: &CheckedGraph<'a>) -> Result<Self, Vec<Diagnostic>> {
-        Self::build(checked.graph(), &checked.analysis().holes, Vec::new())
+    pub(crate) fn for_profile(
+        checked: &CheckedGraph<'a>,
+        profile: Option<Id>,
+    ) -> Result<Self, Vec<Diagnostic>> {
+        Self::build(
+            checked.graph(),
+            profile,
+            &checked.analysis().holes,
+            Vec::new(),
+        )
     }
 
     fn build(
         graph: &'a Graph,
+        profile: Option<Id>,
         holes: &[Hole],
         mut diagnostics: Vec<Diagnostic>,
     ) -> Result<Self, Vec<Diagnostic>> {
-        let reachable = graph
-            .entry
+        let entry = graph.executable_entry(profile);
+        let reachable = entry
             .filter(|_| diagnostics.is_empty())
             .map(|entry| executable_nodes(graph, entry));
         diagnostics.extend(
@@ -849,7 +868,7 @@ impl<'a> Buildable<'a> {
                     )
                 }),
         );
-        let Some(entry) = graph.entry else {
+        let Some(entry) = entry else {
             diagnostics.push(Diagnostic::new(
                 "missing_entry",
                 None,
@@ -876,6 +895,7 @@ impl<'a> Buildable<'a> {
         let entry_types = entry_types(graph, entry).expect("validated entry");
         Ok(Self {
             graph,
+            profile,
             entry,
             entry_types,
             reachable,
@@ -886,6 +906,10 @@ impl<'a> Buildable<'a> {
 
     pub fn graph(&self) -> &'a Graph {
         self.graph
+    }
+
+    pub(crate) fn profile(&self) -> Option<Id> {
+        self.profile
     }
 
     pub fn entry(&self) -> Id {
@@ -982,9 +1006,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             "node IDs must be positive and below next_id",
         );
     }
-    let entry_types = graph.entry.and_then(|entry| entry_types(graph, entry));
+    let default_entry_types = graph.entry.and_then(|entry| entry_types(graph, entry));
     if let Some(entry) = graph.entry
-        && entry_types.is_none()
+        && default_entry_types.is_none()
     {
         analysis.error(
             "invalid_entry",
@@ -994,6 +1018,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     }
 
     let mut symbols = BTreeSet::<&str>::new();
+    let mut executable_names = BTreeSet::new();
     let mut record_names = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
@@ -1270,6 +1295,23 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);
             }
+            Node::Executable { name, function } => {
+                seen.insert(id);
+                if !fixture_name(name) || !executable_names.insert(name.to_ascii_lowercase()) {
+                    analysis.error(
+                        "invalid_executable_name",
+                        id,
+                        "choose a unique executable file name",
+                    );
+                }
+                if entry_types(graph, *function).is_none() {
+                    analysis.error(
+                        "invalid_entry",
+                        id,
+                        "entry needs scalar parameters and an i32 result",
+                    );
+                }
+            }
             Node::Module {
                 name,
                 functions,
@@ -1424,8 +1466,22 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error("invalid_example_substitution", id,
                             "a return example may substitute one public dependency with a distinct function of the same library signature");
                 }
+                let profile = graph.executable_profile(targets);
+                if exit_code.is_some()
+                    && profile.is_none()
+                    && targets
+                        .iter()
+                        .any(|id| matches!(graph.nodes.get(id), Some(Node::Executable { .. })))
+                {
+                    analysis.error(
+                        "ambiguous_executable_example",
+                        id,
+                        "target this exact executable profile",
+                    );
+                }
                 if *retained
                     && exit_code.is_some()
+                    && profile.is_none()
                     && !graph.entry.is_some_and(|entry| targets.contains(&entry))
                 {
                     analysis.error(
@@ -1535,8 +1591,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "inputs require an expected exit code or function result",
                     );
                 } else if let Some(expected) = exit_code
-                    && let Some(types) = &entry_types
-                    && !executable_inputs_match(types, inputs, *expected)
+                    && let Some(types) = match profile {
+                        Some(profile) => graph
+                            .executable_entry(Some(profile))
+                            .and_then(|entry| entry_types(graph, entry)),
+                        None => default_entry_types.clone(),
+                    }
+                    && !executable_inputs_match(&types, inputs, *expected)
                 {
                     analysis.error(
                         "requirement_input_mismatch",

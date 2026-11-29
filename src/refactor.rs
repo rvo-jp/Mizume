@@ -556,7 +556,7 @@ pub fn extract_parameter(
     let Some(Node::Function { .. }) = graph.nodes.get(&function) else {
         return Err(failure("expected_function", function, "select a function"));
     };
-    if graph.entry == Some(function)
+    if graph.is_executable_entry(function)
         || graph
             .function_memberships()
             .get(&function)

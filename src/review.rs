@@ -506,14 +506,14 @@ impl Comparison {
     pub(crate) fn require_preservation(
         &self,
         commit: String,
-        verified: &VerifiedArtifact,
+        verified: Option<&VerifiedArtifact>,
         revisions: &BTreeSet<Id>,
         revision_target: Option<Id>,
         evidence: Option<(&str, &evidence::Evidence)>,
     ) -> Outcome<Value> {
         let (assessment, mut items, used) = preservation::summarize(
             self,
-            Some(verified),
+            verified,
             false,
             revisions,
             evidence.map(|(_, record)| record),

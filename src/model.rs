@@ -1105,6 +1105,10 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layout: Option<CExportLayout>,
     },
+    Executable {
+        name: String,
+        function: Id,
+    },
     Module {
         name: String,
         functions: Vec<Id>,
@@ -1377,6 +1381,7 @@ pub enum Role {
     CResource,
     CImport,
     CExport,
+    Executable,
     Module,
     RecordType,
     RecordField,
@@ -1663,6 +1668,9 @@ macro_rules! node_edges {
             }
             Node::ByteLen { buffer } | Node::BufferView { buffer, .. } => {
                 $reference!(buffer, Binding);
+            }
+            Node::Executable { function, .. } => {
+                $reference!(function);
             }
             Node::CExport {
                 function, result, ..
@@ -1998,6 +2006,7 @@ impl Node {
             Self::CResource { .. } => Role::CResource,
             Self::CImport { .. } => Role::CImport,
             Self::CExport { .. } => Role::CExport,
+            Self::Executable { .. } => Role::Executable,
             Self::Module { .. } => Role::Module,
             Self::RecordType { .. } => Role::RecordType,
             Self::RecordField { .. } => Role::RecordField,
@@ -2170,6 +2179,37 @@ struct StructuralInputs {
 }
 
 impl Graph {
+    pub(crate) fn executable_entries(&self) -> impl Iterator<Item = Id> + '_ {
+        self.entry
+            .into_iter()
+            .chain(self.nodes.values().filter_map(|node| match node {
+                Node::Executable { function, .. } => Some(*function),
+                _ => None,
+            }))
+    }
+
+    pub(crate) fn is_executable_entry(&self, function: Id) -> bool {
+        self.entry == Some(function)
+            || self.incoming().to(function).iter().any(|edge| {
+                matches!(self.nodes[&edge.source], Node::Executable { function: entry, .. } if entry == function)
+            })
+    }
+
+    pub(crate) fn executable_entry(&self, profile: Option<Id>) -> Option<Id> {
+        match profile {
+            None => self.entry,
+            Some(id) => match self.nodes.get(&id)? {
+                Node::Executable { function, .. } => Some(*function),
+                _ => None,
+            },
+        }
+    }
+
+    pub(crate) fn executable_profile(&self, targets: &[Id]) -> Option<Id> {
+        let [id] = targets else { return None };
+        matches!(self.nodes.get(id), Some(Node::Executable { .. })).then_some(*id)
+    }
+
     pub(crate) fn incoming(&self) -> &incoming::Incoming {
         self.nodes.incoming()
     }

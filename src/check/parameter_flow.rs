@@ -32,7 +32,7 @@ impl CallIndex {
             .iter()
             .filter_map(|(&function, member)| member.exported.then_some(function))
             .collect();
-        public.extend(graph.entry);
+        public.extend(graph.executable_entries());
         Self {
             incoming,
             outgoing,

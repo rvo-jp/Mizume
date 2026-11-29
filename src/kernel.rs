@@ -246,6 +246,32 @@ impl Kernel {
             .map_err(|error| failure("snapshot_fingerprint_failed", None, error.to_string()))
     }
 
+    pub(crate) fn release_bundle(
+        &self,
+        output: &Path,
+        base_commit: Option<&str>,
+    ) -> Outcome<native::bundle::Manifest> {
+        self.require_current_snapshot()?;
+        let preservation = base_commit
+            .map(|reference| {
+                let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
+                proofs::require_preserved(&baseline, &self.committed, &BTreeSet::new())?;
+                let comparison = Comparison::prepare(baseline, Arc::clone(&self.committed))?;
+                comparison.require_preservation(commit, None, &BTreeSet::new(), None, None)
+            })
+            .transpose()?;
+        let proofs = proofs::verify(self.store.path(), &self.committed, None)?;
+        let staged = native::bundle::Package::prepare(
+            &self.committed,
+            self.snapshot_sha256()?,
+            proofs,
+            preservation,
+            output,
+        )?;
+        self.require_current_snapshot()?;
+        staged.publish(output)
+    }
+
     pub(crate) fn record_proofs(&self) -> Outcome<native::equivalence::proof_receipt::Receipt> {
         if !proofs::has_checks(&self.committed) {
             return Err(failure(
@@ -1617,7 +1643,7 @@ impl Kernel {
             prepared.commit.receipt.preservation = Some(
                 comparison.require_preservation(
                     commit,
-                    artifact,
+                    Some(artifact),
                     &prepared.revisions,
                     prepared.revision_target,
                     prepared
