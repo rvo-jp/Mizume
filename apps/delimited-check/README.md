@@ -32,7 +32,7 @@ macOS arm64 では、開始8バイトで形式エラーが確定する256 MiBの
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/apps/delimited-check/checker.component.json" "$work/"
+cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/delimited-check/checker.component.json" "$work/"
 (
   set -eu
   cd "$work"

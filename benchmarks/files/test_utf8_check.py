@@ -11,6 +11,7 @@ from benchmarks.support import ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/utf8-check/checker.component.json"
 LIBRARY = ROOT / "stdlib/text.spg.json"
+FILE_STATUS = ROOT / "stdlib/io.spg.json"
 
 
 class Utf8CheckTests(unittest.TestCase):
@@ -20,7 +21,7 @@ class Utf8CheckTests(unittest.TestCase):
         directory = TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
         cls.root = Path(directory.name).resolve()
-        for source in (COMPONENT, LIBRARY):
+        for source in (COMPONENT, LIBRARY, FILE_STATUS):
             copyfile(source, cls.root / source.name)
         cls.graph = cls.root / "validator.spg.json"
         envelope, evidence = call(compiler, cls.graph, "deliver", dict(
@@ -33,7 +34,8 @@ class Utf8CheckTests(unittest.TestCase):
 
     def test_only_imports_the_selected_library_and_publishes_with_saved_output(self):
         nodes = json.loads(self.graph.read_bytes())["nodes"].values()
-        self.assertEqual([node["name"] for node in nodes if node["kind"] == "module"], ["utf8"])
+        self.assertEqual({node["name"] for node in nodes if node["kind"] == "module"},
+                         {"utf8", "file_status"})
         self.assertEqual(len(self.verified), 10)
 
     def check_report(self, data, name="input", after_terminator=False):

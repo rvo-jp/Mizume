@@ -65,6 +65,23 @@
           "name": "ok"
         }
       }
+    },
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "sha256": "089056812d15707e1da1dbc22e9750a7f6e470c8147b27aab983922b6c4f52dc"
+      },
+      "bindings": {
+        "2000": {
+          "kind": "function",
+          "name": "read_kind"
+        },
+        "2001": {
+          "kind": "return_choice",
+          "function": "read_kind"
+        }
+      }
     }
   ],
   "nodes": {
@@ -126,21 +143,7 @@
     "112": {"kind":"block","statements":[111]},
     "113": {"kind":"block","statements":[100,101,104,106]},
     "114": {"kind":"if","condition":110,"then_block":112,"else_block":113},
-    "115": {"kind":"append_text","buffer":34,"text":"\"read_failed\""},
-    "116": {"kind":"read","binding":4},
-    "117": {"kind":"i32","value":66},
-    "118": {"kind":"binary","op":"equal","left":116,"right":117},
-    "119": {"kind":"append_text","buffer":34,"text":"\"resource_exhausted\""},
-    "120": {"kind":"block","statements":[119]},
-    "121": {"kind":"block","statements":[115]},
-    "122": {"kind":"if","condition":118,"then_block":120,"else_block":121},
-    "123": {"kind":"read","binding":4},
-    "124": {"kind":"i32","value":65},
-    "125": {"kind":"binary","op":"equal","left":123,"right":124},
-    "126": {"kind":"append_text","buffer":34,"text":"\"read_limit\""},
-    "127": {"kind":"block","statements":[126]},
-    "128": {"kind":"block","statements":[122]},
-    "129": {"kind":"if","condition":125,"then_block":127,"else_block":128},
+    "129": {"kind":"append_choice_json","buffer":34,"value":166,"choice":2001},
     "130": {"kind":"read","binding":4},
     "131": {"kind":"i32","value":0},
     "132": {"kind":"binary","op":"equal","left":130,"right":131},
@@ -175,7 +178,9 @@
     "161": {"kind":"call","function":1010,"args":[160]},
     "162": {"kind":"requirement","retained":true,"targets":[148],"statement":"An early format error preserves the first report and stderr channel","exit_code":65,"argv":["--format","csv","data"],"files":{"setup":{"data":"a,b\n\"x\"z\n1,2\n3,4\n"}},"streams":{"stdout":"","stderr":"{\"records\":1,\"columns\":2,\"error\":\"unexpected_byte_after_quote\",\"byte\":7}\n"}},
     "163": {"kind":"let","name":"diagnostic","ty":{"choice":1012},"value":108},
-    "164": {"kind":"read","binding":163}
+    "164": {"kind":"read","binding":163},
+    "165": {"kind":"read","binding":4},
+    "166": {"kind":"call","function":2000,"args":[165]}
   },
   "entry": 148
 }

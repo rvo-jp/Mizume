@@ -29,7 +29,7 @@ utf8-check --help
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/apps/utf8-check/checker.component.json" "$work/"
+cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/utf8-check/checker.component.json" "$work/"
 (
   set -eu
   cd "$work"

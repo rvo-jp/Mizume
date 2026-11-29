@@ -34,3 +34,7 @@ CSV と、CSV の引用規則を使う TSV の列数、引用と UTF-8 を検査
 CLIの形式診断を列挙型に移すと、アプリは162ノードから108ノード、標準モジュールは426ノードから447ノードになった。既存の数値レポートを読むアプリは編集せず、版更新だけで八つの発行条件を通過した。正常な32 MiB入力の中央値は約207 msで同程度だった。 [比較データ](../docs/measurements/delimited-check/named-diagnostics/results.json)
 
 `delimited` を単独で取り込んだ旧 CLI に、依存を共有する版を適用した。CLI の入口と保存条件の ID を保ち、8件の発行条件を通過した。新規の UTF-8 CLI は `utf8` だけを取り込み、保存した10件を照合した。型付きの遷移表で起きた実行時の再検査は、既定値を含むすべての出力が宣言済みとコンパイラが判定できる場合に省く。約32 MiBの入力を比較した試行では、変更後は ASCII で約9%長く、混在入力で約3%短かった。 [各試行と方法](../docs/measurements/delimited-check/shared-utf8/results.json)
+
+## file_status
+
+[`io.spg.json`](io.spg.json) の `read_kind` は、`fold_file` が返す数値の読み取り状況を `file_read_diagnostic` に変換する。成功、上限超過、入力バッファの確保失敗、ファイル操作の失敗を区別する。範囲外の数値は `read_failed` として扱う。ファイルの状態とパーサが返す診断はそれぞれ独立した型で扱う。両方のファイル CLI がこの同じ変換と表示名を使う。 [ファイルの読み取り状況](../docs/DESIGN.md#容量を指定したファイルの畳み込み)

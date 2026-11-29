@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "revision": 1,
+  "next_id": 12,
+  "entry": null,
+  "nodes": {
+    "1": {"kind":"choice_variant","name":"ok","code":0},
+    "2": {"kind":"choice_variant","name":"read_limit","code":65},
+    "3": {"kind":"choice_variant","name":"resource_exhausted","code":66},
+    "4": {"kind":"choice_variant","name":"read_failed","code":74},
+    "5": {"kind":"choice_type","name":"file_read_diagnostic","variants":[1,2,3,4]},
+    "6": {"kind":"parameter","name":"status","ty":"i32"},
+    "7": {"kind":"read","binding":6},
+    "8": {"kind":"choice_from_code","value":7,"choice":5,"fallback":4},
+    "9": {"kind":"block","statements":[]},
+    "10": {"kind":"function","name":"read_kind","params":[6],"body":9,"returns":{"choice":5},"result":8},
+    "11": {"kind":"module","name":"file_status","functions":[10],"exports":[10]}
+  }
+}

@@ -56,6 +56,23 @@
           "name": "ok"
         }
       }
+    },
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "sha256": "089056812d15707e1da1dbc22e9750a7f6e470c8147b27aab983922b6c4f52dc"
+      },
+      "bindings": {
+        "2000": {
+          "kind": "function",
+          "name": "read_kind"
+        },
+        "2001": {
+          "kind": "return_choice",
+          "function": "read_kind"
+        }
+      }
     }
   ],
   "nodes": {
@@ -99,21 +116,7 @@
     "38": {"kind":"block","statements":[33]},
     "39": {"kind":"block","statements":[30,34,37,32]},
     "40": {"kind":"if","condition":28,"then_block":38,"else_block":39},
-    "41": {"kind":"read","binding":3},
-    "42": {"kind":"i32","value":65},
-    "43": {"kind":"binary","op":"equal","left":41,"right":42},
-    "44": {"kind":"append_text","buffer":21,"text":"\"read_limit\""},
-    "45": {"kind":"read","binding":3},
-    "46": {"kind":"i32","value":66},
-    "47": {"kind":"binary","op":"equal","left":45,"right":46},
-    "48": {"kind":"append_text","buffer":21,"text":"\"resource_exhausted\""},
-    "49": {"kind":"append_text","buffer":21,"text":"\"read_failed\""},
-    "50": {"kind":"block","statements":[48]},
-    "51": {"kind":"block","statements":[49]},
-    "52": {"kind":"if","condition":47,"then_block":50,"else_block":51},
-    "53": {"kind":"block","statements":[44]},
-    "54": {"kind":"block","statements":[52]},
-    "55": {"kind":"if","condition":43,"then_block":53,"else_block":54},
+    "55": {"kind":"append_choice_json","buffer":21,"value":89,"choice":2001},
     "56": {"kind":"read","binding":3},
     "57": {"kind":"i32","value":0},
     "58": {"kind":"binary","op":"equal","left":56,"right":57},
@@ -145,7 +148,9 @@
     "84": {"kind":"requirement","retained":true,"targets":[75],"statement":"Report a missing input file on standard error","exit_code":74,"argv":["missing"],"streams":{"stdout":"","stderr":"{\"scalars\":0,\"error\":\"read_failed\",\"byte\":null}\n"}},
     "85": {"kind":"requirement","retained":true,"targets":[75],"statement":"Print help without reading a file","exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: utf8-check INPUT\n       utf8-check --help\n","stderr":""}},
     "86": {"kind":"requirement","retained":true,"targets":[75],"statement":"Reject unknown command line options","exit_code":64,"argv":["--input","data"],"streams":{"stdout":"","stderr":"Usage: utf8-check INPUT\n       utf8-check --help\n"}},
-    "87": {"kind":"requirement","retained":true,"targets":[75],"statement":"Print usage on standard error after a missing positional argument","exit_code":64,"argv":[],"streams":{"stdout":"","stderr":"Usage: utf8-check INPUT\n       utf8-check --help\n"}}
+    "87": {"kind":"requirement","retained":true,"targets":[75],"statement":"Print usage on standard error after a missing positional argument","exit_code":64,"argv":[],"streams":{"stdout":"","stderr":"Usage: utf8-check INPUT\n       utf8-check --help\n"}},
+    "88": {"kind":"read","binding":3},
+    "89": {"kind":"call","function":2000,"args":[88]}
   },
   "entry": 75
 }

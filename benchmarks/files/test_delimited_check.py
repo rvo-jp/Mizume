@@ -14,6 +14,7 @@ import unittest
 from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 LIBRARY = ROOT / "stdlib/text.spg.json"
+FILE_STATUS = ROOT / "stdlib/io.spg.json"
 APP = ROOT / "apps/delimited-check/checker.component.json"
 
 
@@ -26,6 +27,7 @@ class DelimitedCheckTests(unittest.TestCase):
         cls.root = Path(directory.name).resolve()
         cls.library = cls.root / LIBRARY.name
         copyfile(LIBRARY, cls.library)
+        copyfile(FILE_STATUS, cls.root / FILE_STATUS.name)
         cls.graph = cls.root / "checker.spg.json"
         copyfile(APP, cls.root / APP.name)
         reply, evidence = call(cls.compiler, cls.graph, "deliver", dict(
