@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "algebra_calibration": {
+    "basis_insertions": 7200,
+    "small_machine_pairs": 270,
+    "register_width": 64,
+    "input_checks": 252,
+    "cases": {
+      "state_reencoding": {
+        "witnesses": {
+          "accepted": null,
+          "rows": null,
+          "quoted_lf": null,
+          "last_span": null
+        },
+        "elapsed_seconds": 0.015419083065353334,
+        "byte_classes": 5,
+        "mode_pairs": 24,
+        "generators": 130
+      },
+      "approved_filter": {
+        "witnesses": {
+          "accepted": null,
+          "rows": null,
+          "quoted_lf": null,
+          "last_span": null
+        },
+        "elapsed_seconds": 0.015224000089801848,
+        "byte_classes": 5,
+        "mode_pairs": 24,
+        "generators": 130
+      },
+      "undeclared_filter": {
+        "witnesses": {
+          "accepted": null,
+          "rows": "0a61",
+          "quoted_lf": null,
+          "last_span": "0a61"
+        },
+        "elapsed_seconds": 0.029577708919532597,
+        "byte_classes": 5,
+        "mode_pairs": 48,
+        "generators": 262
+      },
+      "quote_regression": {
+        "witnesses": {
+          "accepted": null,
+          "rows": null,
+          "quoted_lf": "220a22",
+          "last_span": null
+        },
+        "elapsed_seconds": 0.014837292023003101,
+        "byte_classes": 5,
+        "mode_pairs": 24,
+        "generators": 130
+      },
+      "position_regression": {
+        "witnesses": {
+          "accepted": null,
+          "rows": null,
+          "quoted_lf": null,
+          "last_span": "610a61"
+        },
+        "elapsed_seconds": 0.015356625081039965,
+        "byte_classes": 5,
+        "mode_pairs": 24,
+        "generators": 130
+      }
+    }
+  },
+  "spg_extraction": {
+    "initial": {
+      "native_oracle_checks": 126,
+      "layout_attempts": 2,
+      "enum_values": 8,
+      "mode_octet_cells": 2048,
+      "extracted_update_seconds": 0.1499247079482302
+    },
+    "skip": {
+      "native_oracle_checks": 126,
+      "layout_attempts": 2,
+      "enum_values": 8,
+      "mode_octet_cells": 2048,
+      "extracted_update_seconds": 0.1803570829797536
+    },
+    "output_comparison": {
+      "witnesses": {
+        "accepted": null,
+        "rows": "0a61",
+        "quoted_lf": null,
+        "last_span": "0a61"
+      },
+      "elapsed_seconds": 0.02569920802488923,
+      "byte_classes": 5,
+      "mode_pairs": 48,
+      "generators": 262
+    }
+  }
+}

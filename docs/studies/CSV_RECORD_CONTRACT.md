@@ -30,6 +30,16 @@ qsv の公式 macOS arm64 配布版で、見出しとデータ二行に空行を
 
 同じ行規則から、終了マークの件数と引用内の LF 数をそれぞれ返す二つの公開関数を構造操作で追加した。引用内の件数にだけ `preserve_result_from` を登録し、空行を除く改訂を `deliver` で発行した。保持した結果の同値性を通常の処理系が確かめた。一方、空行を一行渡した場合の終了マーク数は1から0に変わった。次の発行で引用内の LF を数え落とす編集を加えると、Kernel は引用符と LF の2バイトを返し、確定版と公開成果物を更新しなかった。この照合は `byte_view` が渡せる全バイト列に対する通過時の計数を扱う。受理や末尾範囲を含む発行実験では、上記の外部検査も使う。 [発行と反例](../measurements/qsv/record-contract/protected-counts.json)・[状態を変更できる証明](SCALAR_COMPATIBILITY.md#内部状態を変えて公開する件数を保つ)
 
+共有する一つの走査から、終端で確定する受理、入力末尾の行も含めた件数、引用内 LF を返す三つの公開関数を Kernel で組み立てた。空行を除く改訂の発行で、受理と引用内 LF の二つを検証した。引用内 LF を数え落とす候補には `22 0a`、裸の CR で終わる入力を受理する候補には `0d` を返した。どちらも保存した版と成果物を更新しなかった。二つの条件を検証した発行にデバッグビルドで約6.24秒を要した。 [発行の記録](../measurements/qsv/record-contract/protected-finalized.json)
+
+### 位置と件数をまとめて検証する試作
+
+各状態での位置と件数の更新を、固定幅整数のアフィン変換として扱う。二つの版を同時に実行し、到達した状態の組ごとに、公開結果の差を保つために必要な登録値の基底だけを保持する。その基底に含まれない到達値について次のバイトの検査を繰り返す。公開する値の差は固定幅整数の線形式なので、すべての基底値でゼロなら入力全体でゼロになる。到達経路から作った値だけを後続検査に進めるため、違いは実際の入力で示せる。除算できない係数も扱える基底を使い、小幅の整数で明示的な列挙と比較した7,200件の基底更新と270組の機械で結果が一致した。 [固定幅整数のアフィン関係の解析](https://www.uni-muenster.de/imperia/md/content/informatik/agmueller-olm/publications/toplas-preprint-modulo.pdf)・[加算型のレジスタを持つ有限機械](https://arxiv.org/abs/1304.7029)・[試験結果](../measurements/qsv/record-contract/affine-positions.json)
+
+末尾の開始位置を「現在位置からの距離」に変え、整数フィールドの配置と数も変えた版で、受理・行数・引用内 LF・末尾範囲を同時に保持できた。末尾の終了位置だけを変える故障には `61 0a 61`、引用内の改行を数え落とす故障には `22 0a 22` が反例になった。意図した空行の改訂では、行数と末尾範囲の差を示し、受理と引用内 LF の保持を確認した。 [各結果と反例](../measurements/qsv/record-contract/affine-positions.json)
+
+続いて、通常の `fold_file` が使う SPG を読み、各状態とバイトで未知の整数を残したまま更新式を評価した。明示した状態欄がなくても、二つ目の配置候補で8状態と各2,048遷移を抽出した。各状態で行数が0か1だけ増えることと、保存した128 MiBの読取り上限を用い、先頭行を除く条件も再現した。二つの版を合わせた252入力で、通常ビルドの実行結果と一致した。更新の抽出は版ごとに約0.15〜0.18秒、公開結果の比較は約0.026秒だった。公開する範囲の選択と報告の組み立ては試験用コードで行う。 [通常ビルドとの照合](../measurements/qsv/record-contract/affine-positions.json)
+
 ## 実行時間と入力保持量
 
 macOS arm64 の Apple M1 で、読み込みから結果の出力までを各12回計測した中央値（ms）。Rust と DuckDB は末尾レコードの値まで、生成版は生バイト範囲まで返す。測定前に範囲から読み直した行の値も照合した。Rust は `csv` 1.4.0 と `csveee` 0.2.1、DuckDB は1.4.3。二つの実データは `csv` の固定配布に含まれる例を反復した。 [各回の時間・メモリと入力の識別子](../measurements/qsv/record-contract/results.json)・[Rust csv](https://docs.rs/csv/1.4.0/csv/)・[並列の Rust 対照](https://docs.rs/csveee/0.2.1/csveee/)
@@ -90,4 +100,17 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.csv_records.protected_counts /
 ```sh
 python3 -B -m benchmarks.files.csv_records.compare_re2c /path/to/csv-1.4.0/examples/data/bench \
   --parallel /path/to/rust-control/target/release/parallel
+```
+
+位置と件数の照合は、同じ作業ツリーのローカルコミット `c2b77db` から実行する。入力となる SPG を構造操作で作り、通常ビルドの実行結果とも比較する。
+
+```sh
+python3 -B -m benchmarks.files.csv_records.check_registers
+python3 -B -m benchmarks.files.csv_records.extract_native /path/to/mizume
+```
+
+通常の発行で終端の受理と件数を確認するには、同じコミットと現在の Mizume のバイナリを使う。
+
+```sh
+python3 -B -m benchmarks.files.csv_records.protected_counts /path/to/mizume
 ```

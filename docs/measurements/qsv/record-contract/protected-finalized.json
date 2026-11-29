@@ -1,0 +1,43 @@
+{
+  "delivered_in_seconds": 6.237729624961503,
+  "verified": 2,
+  "changed_rows": {
+    "baseline_result": 1,
+    "candidate_result": 0,
+    "inputs": [
+      [
+        10
+      ]
+    ],
+    "status": "different"
+  },
+  "unapproved": {
+    "base_commit": "3f5e8080bcd1e686872d127e8827176c91b7b43d",
+    "base_function": 637,
+    "baseline_result": 1,
+    "candidate_result": 0,
+    "function": 637,
+    "inputs": [
+      [
+        34,
+        10
+      ]
+    ],
+    "requirement": 689,
+    "status": "different"
+  },
+  "widened_language": {
+    "base_commit": "3f5e8080bcd1e686872d127e8827176c91b7b43d",
+    "base_function": 644,
+    "baseline_result": false,
+    "candidate_result": true,
+    "function": 644,
+    "inputs": [
+      [
+        13
+      ]
+    ],
+    "requirement": 690,
+    "status": "different"
+  }
+}
