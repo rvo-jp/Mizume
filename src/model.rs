@@ -587,6 +587,16 @@ impl<'de> Deserialize<'de> for ChoiceLiteral {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JsonField {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Id>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Delegation {
     Default {
@@ -1286,6 +1296,10 @@ pub(crate) enum Node {
         value: Id,
         choice: Id,
     },
+    AppendJsonLine {
+        buffer: Id,
+        fields: Vec<JsonField>,
+    },
     AppendText {
         buffer: Id,
         #[schemars(length(max = BYTE_LIMIT))]
@@ -1765,6 +1779,17 @@ macro_rules! node_edges {
                 $reference!(buffer, Binding);
                 $reference!(choice, Type);
                 $child!(value, Expression);
+            }
+            Node::AppendJsonLine { buffer, fields } => {
+                $reference!(buffer, Binding);
+                for JsonField { value, when, .. } in fields {
+                    if let Some(condition) = when {
+                        $child!(condition, Expression);
+                    }
+                    if let Some(value) = value {
+                        $child!(value, Expression);
+                    }
+                }
             }
             Node::AppendText { buffer, .. } | Node::WriteStream { buffer, .. } => {
                 $reference!(buffer, Binding);
@@ -2308,6 +2333,7 @@ impl Node {
             | Self::AppendSize { .. }
             | Self::AppendText { .. }
             | Self::AppendChoiceJson { .. }
+            | Self::AppendJsonLine { .. }
             | Self::TruncateBytes { .. }
             | Self::SaveBytes { .. }
             | Self::WriteStream { .. }

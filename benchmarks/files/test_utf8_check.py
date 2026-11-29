@@ -7,7 +7,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/utf8-check/checker.component.json"
 LIBRARY = ROOT / "stdlib/text.spg.json"
@@ -17,14 +17,14 @@ FILE_STATUS = ROOT / "stdlib/io.spg.json"
 class Utf8CheckTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        compiler = regression_binary()
+        cls.compiler = regression_binary()
         directory = TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
         cls.root = Path(directory.name).resolve()
         for source in (COMPONENT, LIBRARY, FILE_STATUS):
             copyfile(source, cls.root / source.name)
         cls.graph = cls.root / "validator.spg.json"
-        envelope, evidence = call(compiler, cls.graph, "deliver", dict(
+        envelope, evidence = call(cls.compiler, cls.graph, "deliver", dict(
             revision=0, edits=[dict(op="assemble_component", component=COMPONENT.name)],
             output="utf8-check"))
         if envelope["isError"]:
@@ -78,3 +78,48 @@ class Utf8CheckTests(unittest.TestCase):
             self.check_report(ascii_prefix + b"\xf0\x9d\x84x")
             self.check_report(ascii_prefix + b"\xf0\x9d\x84")
         self.check_report(b"a", name="-data", after_terminator=True)
+
+    def test_structured_json_checks_single_evaluation_and_escapes_typed_fields(self):
+        graph = self.root / "json-fields.spg.json"
+        e = GraphEdits()
+        alternate = e.node("byte_buffer", name="unexpected")
+        noise = e.node("append_text", buffer=alternate, text="unexpected")
+        print_noise = e.node("write_stream", buffer=alternate, stream="stdout")
+        fallback = e.node("function", name="present_only", params=[], returns="i32",
+                          body=e.node("block", statements=[alternate, noise, print_noise]),
+                          result=e.integer(-7))
+        selected = e.node("choice_variant", name='x"é', code=9)
+        choice = e.node("choice_type", name="variant", variants=[selected])
+        entry_flag = e.node("parameter", name="show", ty="bool")
+        buffer = e.node("byte_buffer", name="json")
+        fields = [
+            dict(name='text"é', value=e.node("choose", choice=choice, variant=selected)),
+            dict(name="large", value=e.node("size", value=str(2**64-1))),
+            dict(name="flag", value=e.read(entry_flag)),
+            dict(name="maybe", when=e.read(entry_flag),
+                 value=e.node("call", function=fallback, args=[])),
+            dict(name="absent"),
+        ]
+        writer = e.node("append_json_line", buffer=buffer, fields=fields)
+        output = e.node("write_stream", buffer=buffer, stream="stdout")
+        entry = e.node("function", name="entry", params=[entry_flag], returns="i32",
+                       body=e.node("block", statements=[buffer, writer, output]),
+                       result=e.integer(0))
+        for mode in (False, True):
+            row = {'text"é': 'x"é', "large": 2**64-1, "flag": mode,
+                   "maybe": -7 if mode else None, "absent": None}
+            expected = ("unexpected" if mode else "") + json.dumps(
+                row, ensure_ascii=False, separators=(",", ":")) + "\n"
+            e.node("requirement", statement="Write ordered JSON values", targets=[entry],
+                   retained=True, inputs=[mode], exit_code=0, streams=dict(stdout=expected, stderr=""))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.commit(self.compiler, graph)
+        reply, report = call(self.compiler, graph, "verify", dict(strict=True))
+        self.assertFalse(reply["isError"], report)
+        baseline = graph.read_bytes()
+        duplicate = [*fields[:-1], dict(name="flag")]
+        reply, refusal = call(self.compiler, graph, "apply", dict(revision=1, edits=[
+            dict(op="replace", id=writer, node=dict(kind="append_json_line", buffer=buffer, fields=duplicate))]))
+        self.assertTrue(reply["isError"], refusal)
+        self.assertEqual(refusal["diagnostics"][0]["code"], "invalid_json_field")
+        self.assertEqual(graph.read_bytes(), baseline)

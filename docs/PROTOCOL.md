@@ -95,6 +95,16 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 同じ入力と初期ファイルを使う条件は一つの実行を共有する。照合で保持する出力は各ストリームの最長の期待値に超過判定用の1バイトを加えた範囲。違反したストリーム名を `failed_streams` に返す。承認版を基準にした発行では旧版の保存条件も照合する。
 
+## 型付きの値を JSON の一行にする
+
+`append_json_line` の `buffer` にバイトバッファの束縛、`fields` に書き出す項目を順に指定する。
+
+```json
+{"kind":"append_json_line","buffer":43,"fields":[{"name":"count","value":12},{"name":"byte","value":14,"when":16},{"name":"detail"}]}
+```
+
+`value` は `i32`、`size`、`bool`、列挙型の式。列挙値と項目名は必要なエスケープを適用した文字列になる。同じ名前は使えない。`when` は真偽値の式で、偽のときは `value` を評価せず `null` を書く。`value` の省略も `null` を書く。末尾に LF を付けてバッファへ追加する。出力先のストリームは `write_stream` で選ぶ。 [二つのファイル CLI の実測](measurements/file-reports/results.json)
+
 ## 別の SPG からモジュールを取り込む
 
 `import_module` は同じプロジェクトディレクトリにある別の `.spg.json` から、一つのモジュールと、その関数・型が参照する依存モジュールを構造編集として取り込む。 `begin` と `commit` の間か、`apply` の `edits` に含める。`sha256` に読み込むファイル全体の SHA-256 を小文字の16進数で指定する。[CLI のコンポーネント](../apps/delimited-check/checker.component.json)は同じ形式で依存先を固定する。

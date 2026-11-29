@@ -619,12 +619,14 @@ class DelimitedCheckTests(unittest.TestCase):
         copyfile(self.graph, graph)
         before = graph.read_bytes()
         snapshot = json.loads(before)
-        node, = [(int(id), value) for id, value in snapshot["nodes"].items()
-                 if value.get("kind") == "append_text" and value.get("text") == '{"records":']
-        id, value = node
+        (id, value), = [(int(id), node) for id, node in snapshot["nodes"].items()
+                       if node["kind"] == "append_json_line"
+                       and any(field.get("when") is not None for field in node["fields"])]
+        fields = [dict(field, name="rows") if field["name"] == "records" else field
+                  for field in value["fields"]]
         reply, refusal = call(self.compiler, graph, "deliver", dict(
             revision=snapshot["revision"], output="incorrect-report",
-            edits=[dict(op="replace", id=id, node=dict(value, text='{"rows":'))],
+            edits=[dict(op="replace", id=id, node=dict(value, fields=fields))],
         ))
         self.assertTrue(reply["isError"], refusal)
         channels = set()

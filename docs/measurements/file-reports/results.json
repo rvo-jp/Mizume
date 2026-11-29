@@ -1,0 +1,74 @@
+{
+  "host": "macOS arm64, Apple clang",
+  "paired_trials": 7,
+  "warmup_pairs": 1,
+  "all_timed_exit_values_and_streams_equal": true,
+  "applications": {
+    "delimited-check": {
+      "component_nodes": {
+        "plain_fragments": 96,
+        "structured_fields": 94
+      },
+      "saved_native_cases_each": 8,
+      "input_bytes": 33554304,
+      "input_pattern": "a,b,c\r\n",
+      "milliseconds": {
+        "plain_fragments": [
+          231.636,
+          217.226,
+          216.877,
+          223.744,
+          209.575,
+          224.049,
+          230.814
+        ],
+        "structured_fields": [
+          221.042,
+          207.988,
+          209.845,
+          245.004,
+          220.667,
+          231.046,
+          220.817
+        ]
+      },
+      "median_ms": {
+        "plain_fragments": 223.744,
+        "structured_fields": 220.817
+      }
+    },
+    "utf8-check": {
+      "component_nodes": {
+        "plain_fragments": 75,
+        "structured_fields": 73
+      },
+      "saved_native_cases_each": 10,
+      "input_bytes": 33554304,
+      "input_pattern": "Aé東京𝄞\n",
+      "milliseconds": {
+        "plain_fragments": [
+          177.354,
+          165.012,
+          162.005,
+          180.19,
+          178.42,
+          180.315,
+          165.393
+        ],
+        "structured_fields": [
+          186.594,
+          162.459,
+          165.957,
+          180.682,
+          181.86,
+          167.128,
+          159.786
+        ]
+      },
+      "median_ms": {
+        "plain_fragments": 177.354,
+        "structured_fields": 167.128
+      }
+    }
+  }
+}

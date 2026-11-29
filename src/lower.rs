@@ -5,8 +5,8 @@ use crate::{
     check::Buildable,
     entry,
     model::{
-        CArgument, CLengthEncoding, CSignatureRef, FieldValue, Graph, Id, Literal, Node, Operator,
-        Type,
+        CArgument, CLengthEncoding, CSignatureRef, FieldValue, Graph, Id, JsonField, Literal, Node,
+        Operator, Type,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -157,10 +157,20 @@ pub(crate) fn functions<'a>(
         if let Node::AppendText { text, .. } = node {
             byte_constant(module, format_args!("mizume.text.{id}"), text, false);
         }
-        if let Node::AppendChoiceJson { choice, .. } = node
-            && choice_writers.insert(*choice)
-        {
-            emit_choice_writer(graph, *choice, module);
+        match node {
+            Node::AppendChoiceJson { choice, .. } => {
+                choice_writers.insert(*choice);
+            }
+            Node::AppendJsonLine { fields, .. } => {
+                let analysis = graph.cached_analysis().expect("JSON fields were checked");
+                choice_writers.extend(fields.iter().filter_map(|field| {
+                    match analysis.json_type(field.value?) {
+                        Type::Choice(choice) => Some(choice),
+                        _ => None,
+                    }
+                }));
+            }
+            _ => {}
         }
         if matches!(node, Node::FoldFile { .. }) {
             emit_file_fold(graph, &fields, *id, node, lookups, module);
@@ -181,6 +191,9 @@ pub(crate) fn functions<'a>(
         uses_arrays |= !function.arrays.is_empty();
         uses_buffers |= !function.buffers.is_empty();
         compares_views |= function.compares_views;
+    }
+    for choice in choice_writers {
+        emit_choice_writer(graph, choice, module);
     }
     if uses_folds {
         module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32, ptr)\ndeclare i32 @mizume_file_fold_status(ptr, ptr, ptr, ptr, i32, ptr)\n");
@@ -544,6 +557,9 @@ impl<'a> Function<'a> {
                     )
                     .unwrap();
                 }
+                Node::AppendJsonLine { buffer, ref fields } => {
+                    self.append_json_line(id, buffer, fields);
+                }
                 Node::AppendText { buffer, ref text } => {
                     self.load_buffer(id, buffer);
                     writeln!(
@@ -637,6 +653,82 @@ impl<'a> Function<'a> {
                 _ => unreachable!("containment was validated"),
             }
         }
+    }
+
+    fn append_json_line(&mut self, id: Id, buffer: Id, fields: &[JsonField]) {
+        let analysis = self
+            .graph
+            .cached_analysis()
+            .expect("JSON fields were checked");
+        self.load_buffer(id, buffer);
+        for (index, field) in fields.iter().enumerate() {
+            let label = format!("mizume.json.{id}.{index}");
+            let name = serde_json::to_string(&field.name).expect("a UTF-8 name serializes");
+            let start = if index == 0 { "{" } else { "," };
+            self.append_json_text(id, &format!("{label}.key"), &format!("{start}{name}:"));
+            let Some(expression) = field.value else {
+                self.append_json_text(id, &format!("{label}.null"), "null");
+                continue;
+            };
+            if let Some(condition) = field.when {
+                let condition = self.expression(condition);
+                writeln!(self.body,
+                    "  br i1 {condition}, label %{label}.present, label %{label}.absent\n{label}.absent:"
+                ).unwrap();
+                self.append_json_text(id, &format!("{label}.null"), "null");
+                writeln!(self.body, "  br label %{label}.done\n{label}.present:").unwrap();
+            }
+            let value = self.expression(expression);
+            match analysis.json_type(expression) {
+                Type::I32 => writeln!(
+                    self.body,
+                    "  call void @mizume_bytes_append_i32(ptr %bytes_{id}, i32 {value})"
+                )
+                .unwrap(),
+                Type::Size => writeln!(
+                    self.body,
+                    "  call void @mizume_bytes_append_size(ptr %bytes_{id}, i64 {value})"
+                )
+                .unwrap(),
+                Type::Choice(choice) => writeln!(
+                    self.body,
+                    "  call void @mizume.append.choice.{choice}(ptr %bytes_{id}, i32 {value})"
+                )
+                .unwrap(),
+                Type::Bool => {
+                    byte_constant(
+                        &mut self.constants,
+                        format_args!("{label}.true"),
+                        "true",
+                        false,
+                    );
+                    byte_constant(
+                        &mut self.constants,
+                        format_args!("{label}.false"),
+                        "false",
+                        false,
+                    );
+                    writeln!(self.body,
+                        "  %{label}.bool = select i1 {value}, ptr @{label}.true, ptr @{label}.false\n  %{label}.length = select i1 {value}, i64 4, i64 5\n  call void @mizume_bytes_append_text(ptr %bytes_{id}, ptr %{label}.bool, i64 %{label}.length)").unwrap();
+                }
+                _ => unreachable!("checked JSON scalar"),
+            }
+            if field.when.is_some() {
+                writeln!(self.body, "  br label %{label}.done\n{label}.done:").unwrap();
+            }
+        }
+        let end = if fields.is_empty() { "{}\n" } else { "}\n" };
+        self.append_json_text(id, &format!("mizume.json.{id}.end"), end);
+    }
+
+    fn append_json_text(&mut self, buffer: Id, symbol: &str, text: &str) {
+        byte_constant(&mut self.constants, symbol, text, false);
+        writeln!(
+            self.body,
+            "  call void @mizume_bytes_append_text(ptr %bytes_{buffer}, ptr @{symbol}, i64 {})",
+            text.len(),
+        )
+        .unwrap();
     }
 
     fn declare_buffer(&mut self, id: Id, source: Option<Id>) {

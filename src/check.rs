@@ -595,6 +595,8 @@ pub struct Analysis {
     pub(crate) pending_delegations: Vec<PendingDelegation>,
     #[serde(skip)]
     output_commit: Option<(Id, Id)>,
+    #[serde(skip)]
+    json_types: BTreeMap<Id, Type>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -613,6 +615,10 @@ pub enum CheckMode {
 }
 
 impl Analysis {
+    pub(crate) fn json_type(&self, value: Id) -> Type {
+        self.json_types[&value]
+    }
+
     fn invalid_fixture(&mut self, node: Id, field: &'static str, index: Option<usize>, name: &str) {
         let mut diagnostic = Diagnostic::new(
             "invalid_fixture_name",
@@ -664,13 +670,13 @@ impl<'a> CheckedGraph<'a> {
     }
 }
 
-fn validate_structure(graph: &Graph) -> Result<Arc<Analysis>, Analysis> {
+fn validate_structure(graph: &Graph) -> Result<Arc<Analysis>, Box<Analysis>> {
     if let Some(analysis) = graph.cached_analysis() {
         return Ok(analysis);
     }
     let analysis = analyze(graph, CheckMode::Validate);
     if !analysis.diagnostics.is_empty() {
-        return Err(analysis);
+        return Err(Box::new(analysis));
     }
     let analysis = Arc::new(analysis);
     graph.cache_analysis(&analysis);
@@ -2118,6 +2124,42 @@ impl Checker<'_> {
                         );
                     }
                     self.expect(*value, Type::Choice(*choice), scope);
+                }
+                Node::AppendJsonLine { buffer, fields } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    let mut names = BTreeSet::new();
+                    for field in fields {
+                        if field.name.len() > BYTE_LIMIT || !names.insert(&field.name) {
+                            self.analysis.error(
+                                "invalid_json_field",
+                                statement,
+                                "use distinct JSON names within the byte limit",
+                            );
+                        }
+                        if let Some(condition) = field.when {
+                            if field.value.is_none() {
+                                self.analysis.error(
+                                    "invalid_json_field",
+                                    statement,
+                                    "specify a value for a conditional JSON field",
+                                );
+                            }
+                            self.expect(condition, Type::Bool, scope);
+                        }
+                        if let Some(value) = field.value
+                            && let Some(ty) = self.expression(value, scope)
+                        {
+                            if ty.is_native_scalar() {
+                                self.analysis.json_types.insert(value, ty);
+                            } else {
+                                self.analysis.error(
+                                    "unsupported_json_value",
+                                    value,
+                                    "serialize an i32, size, boolean or declared choice value",
+                                );
+                            }
+                        }
+                    }
                 }
                 Node::AppendText { buffer, text } => {
                     self.expect_buffer(statement, *buffer, scope);

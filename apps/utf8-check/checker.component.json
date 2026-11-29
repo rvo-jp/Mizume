@@ -67,10 +67,6 @@
         "2000": {
           "kind": "function",
           "name": "read_kind"
-        },
-        "2001": {
-          "kind": "return_choice",
-          "function": "read_kind"
         }
       }
     }
@@ -97,35 +93,24 @@
     "19": {"kind":"call","function":1008,"args":[18]},
     "20": {"kind":"let","name":"diagnostic","ty":{"choice":1009},"value":19},
     "21": {"kind":"byte_buffer","name":"report_json"},
-    "22": {"kind":"append_text","buffer":21,"text":"{\"scalars\":"},
     "23": {"kind":"read","binding":17},
     "24": {"kind":"record_get","value":23,"field":1006},
-    "25": {"kind":"append_size","buffer":21,"value":24},
-    "26": {"kind":"append_text","buffer":21,"text":",\"error\":"},
     "27": {"kind":"read","binding":20},
     "28": {"kind":"choice_is","value":27,"choice":1009,"variant":1010},
     "29": {"kind":"read","binding":20},
-    "30": {"kind":"append_choice_json","buffer":21,"value":29,"choice":1009},
     "31": {"kind":"i32","value":65},
     "32": {"kind":"set","binding":3,"value":31},
-    "33": {"kind":"append_text","buffer":21,"text":"null,\"byte\":null"},
-    "34": {"kind":"append_text","buffer":21,"text":",\"byte\":"},
     "35": {"kind":"read","binding":17},
     "36": {"kind":"record_get","value":35,"field":1007},
-    "37": {"kind":"append_size","buffer":21,"value":36},
-    "38": {"kind":"block","statements":[33]},
-    "39": {"kind":"block","statements":[30,34,37,32]},
+    "38": {"kind":"block","statements":[93]},
+    "39": {"kind":"block","statements":[32]},
     "40": {"kind":"if","condition":28,"then_block":38,"else_block":39},
-    "55": {"kind":"append_choice_json","buffer":21,"value":89,"choice":2001},
     "56": {"kind":"read","binding":3},
     "57": {"kind":"i32","value":0},
     "58": {"kind":"binary","op":"equal","left":56,"right":57},
-    "59": {"kind":"append_text","buffer":21,"text":"0,\"error\":"},
-    "60": {"kind":"append_text","buffer":21,"text":",\"byte\":null"},
-    "61": {"kind":"block","statements":[17,20,25,26,40]},
-    "62": {"kind":"block","statements":[59,55,60]},
+    "61": {"kind":"block","statements":[17,20,91,40,96]},
+    "62": {"kind":"block","statements":[98]},
     "63": {"kind":"if","condition":58,"then_block":61,"else_block":62},
-    "64": {"kind":"append_text","buffer":21,"text":"}\n"},
     "65": {"kind":"read","binding":3},
     "66": {"kind":"i32","value":0},
     "67": {"kind":"binary","op":"equal","left":65,"right":66},
@@ -135,7 +120,7 @@
     "71": {"kind":"block","statements":[69]},
     "72": {"kind":"if","condition":67,"then_block":70,"else_block":71},
     "73": {"kind":"read","binding":3},
-    "74": {"kind":"block","statements":[3,14,21,22,63,64,72]},
+    "74": {"kind":"block","statements":[3,14,21,63,72]},
     "75": {"kind":"function","name":"utf8_check","params":[1],"returns":"i32","result":73,"body":74},
     "76": {"kind":"command_line","entry":75,"help":"Usage: utf8-check INPUT\n       utf8-check --help\n"},
     "77": {"kind":"requirement","statement":"Read only the input path","retained":true,"targets":[75],"allowed_file_effects":[{"effect":"read","parameter":1}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
@@ -150,7 +135,16 @@
     "86": {"kind":"requirement","retained":true,"targets":[75],"statement":"Reject unknown command line options","exit_code":64,"argv":["--input","data"],"streams":{"stdout":"","stderr":"Usage: utf8-check INPUT\n       utf8-check --help\n"}},
     "87": {"kind":"requirement","retained":true,"targets":[75],"statement":"Print usage on standard error after a missing positional argument","exit_code":64,"argv":[],"streams":{"stdout":"","stderr":"Usage: utf8-check INPUT\n       utf8-check --help\n"}},
     "88": {"kind":"read","binding":3},
-    "89": {"kind":"call","function":2000,"args":[88]}
+    "89": {"kind":"call","function":2000,"args":[88]},
+    "90": {"kind":"bool","value":true},
+    "91": {"kind":"let","name":"parse_failed","ty":"bool","value":90},
+    "92": {"kind":"bool","value":false},
+    "93": {"kind":"set","binding":91,"value":92},
+    "94": {"kind":"read","binding":91},
+    "95": {"kind":"read","binding":91},
+    "96": {"kind":"append_json_line","buffer":21,"fields":[{"name":"scalars","value":24},{"name":"error","value":29,"when":94},{"name":"byte","value":36,"when":95}]},
+    "97": {"kind":"size","value":0},
+    "98": {"kind":"append_json_line","buffer":21,"fields":[{"name":"scalars","value":97},{"name":"error","value":89},{"name":"byte"}]}
   },
   "entry": 75
 }

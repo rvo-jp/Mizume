@@ -23,6 +23,7 @@
 - `fold_file` はバイトを順に取り込んで状態を更新する。保証できる範囲で、一括保持、区間ごとの処理、並列結合を使い分けられる。`status` を指定すると、読み取りの成否を可変 `i32` の束縛で受け取れる。 [作成と検証](PROTOCOL.md#保持容量を指定してファイルを畳み込む)
 
 - `append_text` は指定した UTF-8 リテラルのバイトを追加し、`append_size` は `size` を符号なし十進数で追加する。`append_choice_json` は列挙値の宣言名を JSON 文字列として追加する。`write_stream` はバッファを `stdout` または `stderr` へ書く。作用照会では `stream_write` として現れる。 [入出力の意味論](DESIGN.md#バイトバッファとファイル)
+- `append_json_line` は項目名と値からJSONオブジェクトを一行追加する。項目の順序は宣言順で、空の値は `null` になる。 [JSON 出力の指定](PROTOCOL.md#型付きの値を-json-の一行にする)
 
 ## 外部の C 宣言と資源
 
