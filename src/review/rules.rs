@@ -77,7 +77,7 @@ impl<'a> EntryArguments<'a> {
             params,
             named: graph
                 .command_line()
-                .and_then(|(choice, _)| choice.map(|choice| choice.parameter)),
+                .and_then(|command| command.choice.map(|choice| choice.parameter)),
             graph,
         })
     }

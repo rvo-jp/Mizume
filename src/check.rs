@@ -1,5 +1,6 @@
 pub(crate) mod byte_chain;
 pub(crate) mod byte_report;
+mod cli;
 pub(crate) mod dispatch;
 pub(crate) mod file_report;
 mod fold;
@@ -1142,6 +1143,9 @@ impl<'a> Buildable<'a> {
 fn executable_nodes(graph: &Graph, entry: Id) -> BTreeSet<Id> {
     let mut seen = BTreeSet::new();
     let mut pending = vec![entry];
+    if let Some(command) = graph.command_line() {
+        pending.extend(command.parsers.iter().map(|parser| parser.function));
+    }
     while let Some(id) = pending.pop() {
         if seen.insert(id) {
             graph.nodes[&id].dependencies(|dependency| pending.push(dependency));
@@ -1168,13 +1172,16 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
         return None;
     };
     i32::try_from(params.len()).ok()?.checked_add(1)?;
-    let command_line = graph.command_line().is_some();
+    let command_line = graph.command_line();
     params
         .iter()
         .map(|id| match graph.nodes.get(id) {
             Some(Node::Parameter { ty, .. })
                 if matches!(ty, Type::I32 | Type::Bool | Type::Path)
-                    || command_line && *ty == Type::ByteView =>
+                    || command_line.is_some_and(|command| {
+                        *ty == Type::ByteView
+                            || command.parsers.iter().any(|parser| parser.parameter == *id)
+                    }) =>
             {
                 Some(*ty)
             }
@@ -1216,7 +1223,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         analysis.error(
             "invalid_entry",
             entry,
-            "entry takes i32, bool, path, or command-line byte_view parameters and returns i32",
+             "entry returns i32; use a supported built-in argument type or a declared argument parser",
         );
     }
 
@@ -1287,44 +1294,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     ),
                 }
             }
-            Node::CommandLine {
-                entry,
-                choice,
-                help,
-            } => {
+            Node::CommandLine { .. } => {
                 seen.insert(id);
-                let valid_choice = choice.as_ref().is_none_or(|choice| {
-                    let valid_label = |text: &str| {
-                        !text.is_empty()
-                            && text
-                                .bytes()
-                                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-                    };
-                    matches!(graph.nodes.get(entry), Some(Node::Function { params, .. })
-                        if params.contains(&choice.parameter))
-                        && matches!(
-                            graph.nodes.get(&choice.parameter),
-                            Some(Node::Parameter { ty: Type::Bool, .. })
-                        )
-                        && choice.option.strip_prefix("--").is_some_and(valid_label)
-                        && !matches!(choice.option.as_str(), "--help" | "--")
-                        && valid_label(&choice.when_false)
-                        && valid_label(&choice.when_true)
-                        && choice.when_false != choice.when_true
-                });
-                if command_line_seen
-                    || graph.entry != Some(*entry)
-                    || !valid_choice
-                    || help.is_empty()
-                    || help.contains('\0')
-                    || help.len() > BYTE_LIMIT
-                {
-                    analysis.error(
-                        "invalid_command_line",
-                        id,
-                        "declare one command line for the entry with help text and distinct labels for any Boolean selector",
-                    );
-                }
+                cli::check(graph, memberships, id, node, command_line_seen, analysis);
                 command_line_seen = true;
             }
             Node::SumType { name, variants } => {

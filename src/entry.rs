@@ -1,15 +1,19 @@
 use crate::{
     check::Buildable,
     effects::EffectIndex,
-    lower::{byte_constant, llvm_type},
-    model::{BYTE_LIMIT, FileReadLimit, Graph, Id, Node, ReadLimitScope, Type, USAGE_EXIT},
+    lower::{byte_constant, llvm_type, sums::payload_position},
+    model::{
+        BYTE_LIMIT, CliArgumentParser, FileReadLimit, Graph, Id, Node, ReadLimitScope, Type,
+        USAGE_EXIT,
+    },
 };
 use std::{collections::BTreeMap, fmt::Write};
 
 pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     let entry = program.entry();
     let types = program.entry_types();
-    let command_line = program.graph().command_line();
+    let graph = program.graph();
+    let command_line = graph.command_line();
     if types.is_empty() && command_line.is_none() {
         writeln!(
             ir,
@@ -24,15 +28,15 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     if types.contains(&Type::Bool) {
         ir.push_str(PARSE_BOOL);
     }
-    if types.contains(&Type::ByteView) {
+    if types.contains(&Type::ByteView) || command_line.is_some_and(|cli| !cli.parsers.is_empty()) {
         ir.push_str("declare i64 @strlen(ptr)\n");
     }
 
     let argc = types.len() + 1;
-    if let Some((_, help)) = command_line {
-        byte_constant(ir, "mizume.cli.help", help, true);
+    if let Some(cli) = command_line {
+        byte_constant(ir, "mizume.cli.help", cli.help, true);
     }
-    let choice = command_line.and_then(|(choice, _)| choice);
+    let choice = command_line.and_then(|cli| cli.choice);
     if let Some(choice) = choice {
         for (name, text) in [
             ("option", choice.option.as_str()),
@@ -106,6 +110,16 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             ir,
             "  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}"
         ).unwrap();
+        let selected = command_line.and_then(|cli| {
+            cli.parsers
+                .iter()
+                .find(|parser| parser.parameter == params[index])
+        });
+        if let Some(selected) = selected {
+            emit_argument_parser(ir, graph, selected, index, &next);
+            operands.push(format!("{llvm_ty} %argument_{index}"));
+            continue;
+        }
         let parser = match ty {
             Type::I32 => "mizume_arg_i32",
             Type::Bool => "mizume_arg_bool",
@@ -113,10 +127,9 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
                 unreachable!("entry parameter types were checked")
             }
             Type::ByteView => {
-                writeln!(ir,
-                    "  %length_{index} = call i64 @strlen(ptr %text_{index})\n  %view_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %view_{index}, i64 %length_{index}, 1\n  br label %{next}"
-                ).unwrap();
-                operands.push(format!("{llvm_ty} %argument_{index}"));
+                emit_arg_view(ir, index);
+                writeln!(ir, "  br label %{next}").unwrap();
+                operands.push(format!("{llvm_ty} %arg_view_{index}"));
                 continue;
             }
             Type::Path => {
@@ -173,6 +186,43 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32)\n",
         );
     }
+}
+
+fn emit_arg_view(ir: &mut String, index: usize) {
+    let view = llvm_type(Type::ByteView);
+    writeln!(ir,
+        "  %length_{index} = call i64 @strlen(ptr %text_{index})\n  %view_{index} = insertvalue {view} poison, ptr %text_{index}, 0\n  %arg_view_{index} = insertvalue {view} %view_{index}, i64 %length_{index}, 1"
+    ).unwrap();
+}
+
+fn emit_argument_parser(
+    ir: &mut String,
+    graph: &Graph,
+    parser: &CliArgumentParser,
+    index: usize,
+    next: &str,
+) {
+    let Node::Function {
+        returns: Type::Sum(sum),
+        ..
+    } = graph.nodes[&parser.function]
+    else {
+        unreachable!("checked argument parser");
+    };
+    let (position, _) = payload_position(graph, sum, parser.success);
+    let result = llvm_type(Type::Sum(sum));
+    let view = llvm_type(Type::ByteView);
+    emit_arg_view(ir, index);
+    writeln!(
+        ir,
+        r#"  %parsed_{index} = call {result} @mizume.fn.{}({view} %arg_view_{index})
+  %parsed_kind_{index} = extractvalue {result} %parsed_{index}, 0
+  %accepted_{index} = icmp eq i32 %parsed_kind_{index}, {}
+  %argument_{index} = extractvalue {result} %parsed_{index}, {position}
+  br i1 %accepted_{index}, label %{next}, label %invalid"#,
+        parser.function, parser.success
+    )
+    .unwrap();
 }
 
 #[derive(Clone, Copy, Default)]

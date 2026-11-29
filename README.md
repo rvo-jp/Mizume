@@ -60,6 +60,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [各行の前後から空白とタブを除く CLI](apps/line-trim/README.md)を使う
 - [元のバイトを保って行番号を付ける CLI](apps/line-number/README.md)を使う
 - [括弧の対応とバイト位置を検査する CLI](apps/bracket-check/README.md)を使う
+- [数値引数で行の範囲を選ぶ CLI](apps/line-slice/README.md)を使う
 - [JSONの値を検査し、元のバイトを保って行番号付きのオブジェクトに包む CLI](apps/jsonl-envelope/README.md)を使う
 - [二つのファイルを行ごとに照合する CLI](apps/line-compare/README.md)を使う
 - [別ファイルのマスクで行を選び出す CLI](apps/line-mask/README.md)を使う

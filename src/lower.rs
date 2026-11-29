@@ -99,7 +99,6 @@ compare_sizes:
 pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
     let graph = program.graph();
     let mut module = String::new();
-    entry::emit(&mut module, program);
     declare_imports(graph, program.imports().iter().copied(), &mut module);
     let lookups = folds.and_then(|plans| plans.lookup.as_ref());
     let parallel = folds.and_then(|plans| plans.parallel.as_ref());
@@ -115,6 +114,8 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
         },
         lookups,
     );
+    // The native entry may extract payloads from program-defined aggregate types.
+    entry::emit(&mut module, program);
     if let Some(plan) = lookups {
         let fields = BTreeMap::new();
         for (function, node) in &plan.graph.nodes {

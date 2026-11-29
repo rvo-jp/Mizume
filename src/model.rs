@@ -1462,6 +1462,21 @@ pub(crate) struct CliChoice {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CliArgumentParser {
+    pub parameter: Id,
+    pub function: Id,
+    pub success: Id,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CommandLineRef<'a> {
+    pub choice: Option<&'a CliChoice>,
+    pub parsers: &'a [CliArgumentParser],
+    pub help: &'a str,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Node {
     NativeArchive {
@@ -1534,6 +1549,8 @@ pub(crate) enum Node {
         entry: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choice: Option<CliChoice>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parsers: Vec<CliArgumentParser>,
         help: String,
     },
     Module {
@@ -2065,10 +2082,25 @@ macro_rules! archive_reference {
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal:ident, $borrow:ident) => {
         match $node {
-            Node::CommandLine { entry, choice, .. } => {
+            Node::CommandLine {
+                entry,
+                choice,
+                parsers,
+                ..
+            } => {
                 $reference!(entry);
                 if let Some(CliChoice { parameter, .. }) = choice {
                     $reference!(parameter);
+                }
+                for CliArgumentParser {
+                    parameter,
+                    function,
+                    success,
+                } in parsers
+                {
+                    $reference!(parameter, Binding);
+                    $reference!(function, Call);
+                    $reference!(success);
                 }
             }
             Node::Module {
@@ -3220,9 +3252,18 @@ struct StructuralInputs {
 }
 
 impl Graph {
-    pub(crate) fn command_line(&self) -> Option<(Option<&CliChoice>, &str)> {
+    pub(crate) fn command_line(&self) -> Option<CommandLineRef<'_>> {
         self.nodes.values().find_map(|node| match node {
-            Node::CommandLine { choice, help, .. } => Some((choice.as_ref(), help.as_str())),
+            Node::CommandLine {
+                choice,
+                parsers,
+                help,
+                ..
+            } => Some(CommandLineRef {
+                choice: choice.as_ref(),
+                parsers,
+                help,
+            }),
             _ => None,
         })
     }

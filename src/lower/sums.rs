@@ -22,7 +22,7 @@ pub(crate) fn payload_slots(
         .map(|(index, (id, ty))| (index + 1, id, ty))
 }
 
-fn payload_position(graph: &Graph, sum: Id, variant: Id) -> (usize, Type) {
+pub(crate) fn payload_position(graph: &Graph, sum: Id, variant: Id) -> (usize, Type) {
     payload_slots(graph, sum)
         .find_map(|(position, id, ty)| (id == variant).then_some((position, ty)))
         .expect("checked variant payload")
