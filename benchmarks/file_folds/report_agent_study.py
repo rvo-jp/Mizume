@@ -76,10 +76,7 @@ tests your program. The fixture "A,B\n1,2\n" has one header and one data record.
 """
 
 
-def constructed(binary, root, arguments, *, receipt=None):
-    publication = root / "published"
-    if publication.exists():
-        raise ValueError("the report has already been verified and published")
+def read_declaration(arguments):
     metrics = tuple(Observation(**item) for item in arguments["observations"])
     expected = arguments["fixture_report"]
     if (len(metrics) != 4 or len({item.name for item in metrics}) != 4 or len(expected) != 4
@@ -89,8 +86,18 @@ def constructed(binary, root, arguments, *, receipt=None):
     if any(item.event not in ("row_begin", "row_end", "quoted_lf")
            or item.kind == "start" and item.start != "row_begin"
            or item.kind not in ("start", "end", "count")
+           or item.start not in ("", "row_begin")
+           or item.after or item.on_failure != -1
            or type(item.skip_first) is not bool for item in metrics):
         raise ValueError("choose the listed CSV events and a valid observation")
+    return metrics, expected
+
+
+def constructed(binary, root, arguments, *, receipt=None):
+    publication = root / "published"
+    if publication.exists():
+        raise ValueError("the report has already been verified and published")
+    metrics, expected = read_declaration(arguments)
     with TemporaryDirectory(prefix="candidate-", dir=root) as scratch:
         path = Path(scratch) / "publication"
         path.mkdir()
@@ -210,11 +217,11 @@ private:
             f"  static constexpr std::int16_t ENDINGS[8] = {{{finish}}};\n}};\n")
 
 
-def codex_trial(args, workspace, prompt, tool=None, server_args=(), module=None):
+def codex_trial(args, workspace, prompt, tool=None, server_args=(), module=None, *, server_name=MCP_SERVER):
     command = [args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
                "--sandbox", "workspace-write", "--ephemeral", "-C", workspace, "--model", args.model]
     if tool:
-        server = f"mcp_servers.{MCP_SERVER}"
+        server = f"mcp_servers.{server_name}"
         bootstrap = (
             "import runpy,sys; sys.path.insert(0,sys.argv.pop(1));"
             "runpy.run_module(sys.argv.pop(1),run_name='__main__',alter_sys=True)"
