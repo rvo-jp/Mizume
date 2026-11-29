@@ -52,6 +52,8 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 
 過去の予行では、ビルドや回帰の並行実行中に、ネイティブ検証の期限切れ、証明の未確定、共有ライブラリの観測値の欠落が生じた。該当した試験は、同じ処理系で単独の再実行により通過した。履歴修復と証明を含む別の版でも、順次に実行して Rust 94件、Python 341件、ファイル CLI 261件をすべて確認した。 [更新した版の記録](measurements/native-portability/release-build/29f0ecc.json)
 
+コミット `e250845d` から作った Git のソースアーカイブを macOS arm64 に展開し、公開ビルドの手順で処理系を生成した。CLI、MCP の接続、構造操作での作成と修正、旧 SPG 三件、README の TSV 出力を照合した。同じバイナリで現行の19アプリを発行し、237件の条件を確認した。 [アーカイブと処理系のハッシュ](measurements/native-portability/release-build/e250845d.json)
+
 ### 修正版の四環境での検査
 
 外部資源の無効化契約と履歴修復の確定を修正した `c15759b` の同じソースアーカイブを、四環境でビルドした。CLI と MCP の版、旧 SPG 三件、構造操作で作成・変更したネイティブ実行ファイル、README の TSV 出力を全環境で確認した。 [候補と成果物の SHA-256](measurements/native-portability/release-build/c15759b.json)
@@ -73,7 +75,9 @@ Rosetta の一括試験では、共有ライブラリの初回観測で、一つ
 
 ### 現行ファイル処理アプリの発行
 
-`--components` は `apps` のコンポーネントを各アプリの専用作業先へ組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。発行前に照合した条件数を構造側の件数と照合し、実行ファイルのアーキテクチャも確認する。macOS arm64 と macOS x86_64（Rosetta）では、各19アプリ・233条件が通過した。両環境のコンポーネントと発行したSPGのSHA-256は一致した。この版の現行アプリのGNU/Linuxでの確認は残っている。 [arm64の結果](measurements/native-portability/file-components/macos-arm64.json)・[x86_64の結果](measurements/native-portability/file-components/macos-x86_64.json)
+`--components` は `apps` のコンポーネントを各アプリの専用作業先へ組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。発行前に照合した条件数を構造側の件数と照合し、実行ファイルのアーキテクチャも確認する。macOS arm64 と macOS x86_64（Rosetta）では、コミット `302f8452` の各19アプリ・237条件が通過した。両環境のコンポーネントと発行したSPGのSHA-256は一致した。この版の現行アプリのGNU/Linuxでの確認は残っている。 [arm64の結果](measurements/native-portability/file-components/macos-arm64.json)・[x86_64の結果](measurements/native-portability/file-components/macos-x86_64.json)
+
+同じソースの処理系は、macOS arm64から `x86_64-unknown-linux-musl` 用にクロスビルドできた。生成物はx86-64の静的ELF。GNU/Linux上の実行と、処理系によるアプリのネイティブ生成は引き続き確認する。 [処理系のハッシュとビルド対象](measurements/native-portability/release-build/linux-x86_64-musl-cross.json)
 
 ## 配布物の確認
 

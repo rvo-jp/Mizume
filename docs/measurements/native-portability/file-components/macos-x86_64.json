@@ -61,9 +61,9 @@
       "verified": 16
     },
     "line-compare": {
-      "executable_sha256": "acd07072f57d5cfc7a529576e2911b3345d449c28dd0ba6e4ba71972628ecf05",
-      "source_sha256": "c919f11dc6c842108e6427bbd5b3ddb5ee84211978c5874de9c1786ac9363652",
-      "spg_sha256": "e6546e4a94f08189e8962429c2737d730d6901cacf46e00bdea87570f1b403e5",
+      "executable_sha256": "a970951809067e6c507a77adfc80e4c9694a374f3e09870137a6441468840849",
+      "source_sha256": "b67534184a1b51ec4b6ce876f199e85914a00b0a3af6249b2ee161031c2cf70b",
+      "spg_sha256": "1027c8e089b8cff571bde57407df512f967437973a8c749cf18394081e3f1521",
       "verified": 16
     },
     "line-mask": {
@@ -91,16 +91,16 @@
       "verified": 12
     },
     "line-trim": {
-      "executable_sha256": "6606bb193dd3a16e6d21a83484881f571827e6380d4f7ad8330bcf13652e2bba",
-      "source_sha256": "f20070a13de39f7a08cca27b4e9a59f8695f72122dee4ef0b85eeb5b5b9aa7c2",
-      "spg_sha256": "b9438a88d03203c89f38ecd8853f7cacf949ccee107af6ea54dba2385ebc6fa7",
+      "executable_sha256": "12c91d35438c0cad8a354847f8bb4aff2d03b0b6c44e9d9d7e74d1dd6f22a946",
+      "source_sha256": "5bf4b786b940ac3e40e030969170c26b0ad596bf638576011806b58d680aedb3",
+      "spg_sha256": "dc588c22706cbac9ce68b46b18292f369c475ad95572b3fc09d86b517149616c",
       "verified": 10
     },
     "line-uniq": {
-      "executable_sha256": "e9c9d30021473151cbd21a1c88125f4c5c0e4e97c483fb0106b9241385d19d7a",
-      "source_sha256": "02e6861c4568363c845023134f55c8196b6197a7057048376ee160a28d0711b2",
-      "spg_sha256": "0345ea8f1395f9d303eedea1855886fb625fe60b985abf3cbfc2c82efb7f2343",
-      "verified": 10
+      "executable_sha256": "363ad960b5511983dee339d4ee94e8db94bce1b20e641da17d0ebd2bbe8a8e81",
+      "source_sha256": "e95013af4154fe48ad26783934ac31ab0b8cb121eb6f07c022ce1e70216e0c5c",
+      "spg_sha256": "3cd2845c56935dd869e403d140ef6b3bf0738aca200af170170fbd20264a2356",
+      "verified": 14
     },
     "merge-lines": {
       "executable_sha256": "40eddae4aea080b4fb6fded9943ad5f33832fa08705356b2c4b95d3492d24ae9",
@@ -115,6 +115,7 @@
       "verified": 10
     }
   },
-  "binary_sha256": "725878e034e30ebffe1ded5ab06418ecda4e0999a2edaa01916d4528177b49ef",
+  "binary_sha256": "baf315c77c769fcb4d934b6df3bf9f120510416573326ed74dab09c3ee36a08f",
+  "source_commit": "302f8452dcdd05655780c613d5e0fc0f639c29b9",
   "target": "darwin x86_64"
 }
