@@ -188,6 +188,7 @@ def main():
     parser.add_argument("--token-budget", type=int, default=180000)
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--case-limit", type=int)
+    parser.add_argument("--disable-shell-tool", action="store_true")
     args = parser.parse_args()
     if args.serve:
         if args.authority is None:
@@ -206,7 +207,8 @@ def main():
             ) as approval:
                 result = sample(args, arm, Path(workspace).resolve(), Path(approval).resolve())
                 print(json.dumps(dict(host=platform.platform(), model=args.model, arm=arm,
-                                      repetition=repetition, **result)), flush=True)
+                                      repetition=repetition, shell_disabled=args.disable_shell_tool,
+                                      **result)), flush=True)
 
 
 if __name__ == "__main__":

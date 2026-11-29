@@ -220,6 +220,8 @@ private:
 def codex_trial(args, workspace, prompt, tool=None, server_args=(), module=None, *, server_name=MCP_SERVER):
     command = [args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
                "--sandbox", "workspace-write", "--ephemeral", "-C", workspace, "--model", args.model]
+    if getattr(args, "disable_shell_tool", False):
+        command += ["--disable", "shell_tool"]
     if tool:
         server = f"mcp_servers.{server_name}"
         bootstrap = (
