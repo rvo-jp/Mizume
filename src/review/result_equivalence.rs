@@ -165,18 +165,42 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
     let mut checks = Vec::new();
     let mut reuse = context.reuse();
 
-    'requirements: for (&requirement, node) in &candidate.nodes {
-        if matches!(selection, Selection::Requirement(wanted) if wanted != requirement) {
-            continue;
+    let requirements = candidate
+        .nodes
+        .iter()
+        .filter_map(|(&id, node)| {
+            if matches!(selection, Selection::Requirement(wanted) if wanted != id) {
+                return None;
+            }
+            match node {
+                Node::Requirement {
+                    preserve_result_from: Some(approval),
+                    targets,
+                    ..
+                } => Some((id, approval, targets)),
+                _ => None,
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut field_groups = BTreeMap::<_, BTreeSet<_>>::new();
+    if reuse.is_none()
+        && !matches!(
+            selection,
+            Selection::ModulesUntilFailure | Selection::Requirement(_)
+        )
+    {
+        for &(_, approval, targets) in &requirements {
+            if let (Some(field), &[scope]) = (approval.field(), targets.as_slice()) {
+                field_groups
+                    .entry((approval.commit().to_ascii_lowercase(), scope))
+                    .or_default()
+                    .insert(field);
+            }
         }
-        let Node::Requirement {
-            preserve_result_from: Some(approval),
-            targets,
-            ..
-        } = node
-        else {
-            continue;
-        };
+    }
+    let mut group_results = BTreeMap::new();
+
+    'requirements: for (requirement, approval, targets) in requirements {
         let &[scope] = targets.as_slice() else {
             unreachable!("result equivalence refers to one validated scope");
         };
@@ -247,6 +271,15 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
             std::slice::from_ref(&scope)
         };
 
+        let proved_fields = field.is_some() && {
+            let key = (commit.clone(), scope);
+            field_groups.get(&key).is_some_and(|fields| {
+                fields.len() > 1
+                    && *group_results.entry(key).or_insert_with(|| {
+                        equivalence::proves_field_group(&reference.graph, candidate, scope, fields)
+                    })
+            })
+        };
         let observed = observations
             .entry(commit.clone())
             .or_insert_with(BTreeMap::new);
@@ -276,7 +309,7 @@ pub(crate) fn check(context: &mut CheckContext<'_>, selection: Selection) -> Vec
                 let (prior, reused, result) =
                     observed.entry((function, field)).or_insert_with(|| {
                         let prior = reference.source_id(function);
-                        if proved {
+                        if proved || proved_fields {
                             return (Some(prior), false, Equivalence::Equivalent);
                         }
                         if reference.graph.nodes.contains_key(&function)

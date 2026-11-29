@@ -9,7 +9,7 @@ use crate::{
     model::{Graph, Id, Literal, Node, ReturnValue, Type},
 };
 use interpret::{Affine, Bindings, Interpreter, Value};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 const MODE_LIMIT: usize = 64;
 const FIELD_LIMIT: usize = 16;
@@ -144,22 +144,32 @@ enum ResultForm {
 }
 
 impl ResultForm {
-    fn from(value: Value, ty: Type, graph: &Graph) -> Option<Self> {
+    fn from(
+        value: Value,
+        ty: Type,
+        graph: &Graph,
+        selected: Option<&BTreeSet<Id>>,
+    ) -> Option<Self> {
         match (value, ty) {
             (Value::Record(mut values), Type::Record(record)) => {
                 let fields = graph
                     .record_fields(record)?
                     .iter()
+                    .filter(|field| selected.is_none_or(|wanted| wanted.contains(field)))
                     .map(|&field| {
                         let Node::RecordField { ty, .. } = graph.nodes.get(&field)? else {
                             return None;
                         };
                         Some((field, Scalar::from(values.remove(&field)?, *ty)?))
                     })
-                    .collect::<Option<_>>()?;
+                    .collect::<Option<BTreeMap<_, _>>>()?;
+                if selected.is_some_and(|wanted| wanted.len() != fields.len()) {
+                    return None;
+                }
                 Some(Self::Record { record, fields })
             }
-            (value, _) => Scalar::from(value, ty).map(Self::Scalar),
+            (value, _) if selected.is_none() => Scalar::from(value, ty).map(Self::Scalar),
+            _ => None,
         }
     }
 
@@ -270,6 +280,7 @@ impl Machine {
         source: &Seeded,
         readout: Readout,
         returns: Type,
+        selected: Option<&BTreeSet<Id>>,
     ) -> Option<Self> {
         if source.numbers.len() + source.mode.len() > FIELD_LIMIT {
             return None;
@@ -277,9 +288,13 @@ impl Machine {
         let choices = std::iter::once(None).chain(source.numbers.keys().copied().map(Some));
         let mut budget = EVALUATION_LIMIT;
         for finite_word in choices {
-            if let Some(model) =
-                Self::layout(graph, source, finite_word, (readout, returns), &mut budget)
-            {
+            if let Some(model) = Self::layout(
+                graph,
+                source,
+                finite_word,
+                (readout, returns, selected),
+                &mut budget,
+            ) {
                 return Some(model);
             }
         }
@@ -290,7 +305,7 @@ impl Machine {
         graph: &Graph,
         source: &Seeded,
         finite_word: Option<Id>,
-        (readout, returns): (Readout, Type),
+        (readout, returns, selected): (Readout, Type, Option<&BTreeSet<Id>>),
         budget: &mut usize,
     ) -> Option<Self> {
         let words = source
@@ -345,7 +360,7 @@ impl Machine {
                     }
                 }
             };
-            finish.push(ResultForm::from(result, returns, graph)?);
+            finish.push(ResultForm::from(result, returns, graph, selected)?);
             let mut row = Vec::new();
             for byte in 0..=u8::MAX {
                 let octet = Value::Word(Affine::constant(words.len(), u32::from(byte)));

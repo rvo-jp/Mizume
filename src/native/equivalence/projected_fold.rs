@@ -14,6 +14,7 @@ use crate::{
         returns,
     },
 };
+use std::collections::BTreeSet;
 
 const OCTETS: usize = 256;
 
@@ -175,8 +176,12 @@ impl Projection {
         })
     }
 
+    fn exact(&self, graph: &Graph, selected: Option<&BTreeSet<Id>>) -> Option<Machine> {
+        Machine::derive(graph, &self.seeded, self.readout, self.returns, selected)
+    }
+
     fn model(&self, graph: &Graph) -> Result<Machine, &'static str> {
-        if let Some(derived) = Machine::derive(graph, &self.seeded, self.readout, self.returns) {
+        if let Some(derived) = self.exact(graph, None) {
             return Ok(derived);
         }
         if matches!(self.returns, Type::Record(_)) {
@@ -283,6 +288,17 @@ impl Projection {
             observed.finish,
         ))
     }
+}
+
+pub(super) fn prove_fields(
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+    fields: &BTreeSet<Id>,
+) -> Option<()> {
+    let before = Projection::recognize(prior, target, None)?.exact(prior, Some(fields))?;
+    let after = Projection::recognize(candidate, target, None)?.exact(candidate, Some(fields))?;
+    affine_fold::compare(before, after)?.is_none().then_some(())
 }
 
 pub(super) fn compare(

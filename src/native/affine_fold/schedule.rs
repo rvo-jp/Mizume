@@ -13,7 +13,7 @@ pub(in crate::native) fn plan(
         return None;
     }
     let ty = Type::Record(record);
-    let machine = Machine::derive(graph, &source, Readout::State, ty)?;
+    let machine = Machine::derive(graph, &source, Readout::State, ty, None)?;
     CopySchedule::from_machine(machine, graph.record_fields(record)?)
 }
 

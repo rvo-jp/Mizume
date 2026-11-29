@@ -78,6 +78,19 @@ pub(crate) fn proves_scalar_group(prior: &Graph, candidate: &Graph, targets: &[I
     }
 }
 
+/// A passing shared proof establishes every selected record field. A failed
+/// attempt leaves each field to its normal comparison and native witness.
+pub(crate) fn proves_field_group(
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+    fields: &BTreeSet<Id>,
+) -> bool {
+    is_public_function(prior, target)
+        && is_public_function(candidate, target)
+        && projected_fold::prove_fields(prior, candidate, target, fields).is_some()
+}
+
 /// Compare returns after the caller has established the function's scope.
 pub(crate) fn compare_results(prior: &Graph, candidate: &Graph, target: Id) -> Equivalence {
     confirm_difference(

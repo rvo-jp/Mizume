@@ -441,6 +441,13 @@ class ProjectedEquivalenceTests(unittest.TestCase):
             self.assertEqual(changed["diagnostics"][0]["code"], "retained_requirement")
             self.assertEqual(self.graph.read_bytes(), before)
 
+            restored = dict(op="replace", id=marker, node=dict(kind="i32", value=10))
+            reply, both = call(self.binary, self.graph, "apply", dict(
+                revision=2, verify=True, edits=[restored, dict(op="insert", node=approval(end))]))
+            self.assertFalse(reply["isError"], both)
+            self.assertEqual(len(both["verified_result_equivalence"]), 2)
+            self.assertIn(kept, both["verified_result_equivalence"])
+
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_scalar_record_proof_selects_a_field(self):
         directory = TemporaryDirectory()
