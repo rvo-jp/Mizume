@@ -3,6 +3,7 @@ use super::{
     Apply, MAX_EDITS, ResponseDetail, RetainedPreflight,
     delivery::{Publication, StagedRelease, stage_release},
     request_shape::is_direct_edit,
+    summarize_edit_receipt,
 };
 use crate::{
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
@@ -240,12 +241,8 @@ pub(super) fn select_release(
         comparison["value"] = json!(score);
     }
     let mut response = json!(release.receipt());
-    match args.receipt {
-        ResponseDetail::Full => response["verified_requirements"] = json!(verified_requirements),
-        ResponseDetail::Summary => {
-            response["verified_requirements_count"] = json!(verified_requirements.len())
-        }
-    }
+    response["verified_requirements"] = json!(verified_requirements);
+    summarize_edit_receipt(args.receipt, &mut response);
     if let Some((slot, arguments)) = retained {
         let policy = publication
             .policy_sha256()

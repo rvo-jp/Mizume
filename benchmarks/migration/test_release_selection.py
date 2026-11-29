@@ -341,7 +341,7 @@ int main(int argc, char **argv) {{
                     self.assertEqual(self.graph.read_bytes(), original)
                     self.assertFalse(output.exists())
 
-            response, result = call(self.binary, self.graph, "deliver", request)
+            response, result = call(self.binary, self.graph, "deliver", dict(request, receipt="summary"))
         self.assertFalse(response["isError"], result)
         comparison = result["release_selection"]
         accepted, rejected = comparison["candidates"]
@@ -352,6 +352,10 @@ int main(int argc, char **argv) {{
         self.assertEqual(failure["node"], requirement)
         self.assertEqual(failure["code"], "result_equivalence_failed")
         self.assertEqual(result["planned_requirements"]["satisfied"], 2)
+        self.assertEqual(result["verified_requirements_count"], 1)
+        self.assertEqual(result["verified_result_equivalence_count"], 1)
+        self.assertNotIn("verified_requirements", result)
+        self.assertNotIn("verified_result_equivalence", result)
         self.assertEqual(result["artifact"]["sha256"], sha256(output.read_bytes()).hexdigest())
         image = ctypes.CDLL(str(output))
         image.value.argtypes = (ctypes.c_int32,)
