@@ -67,11 +67,17 @@ def deliver_component(binary, directory, component, architecture):
     verified = len(result.get("verified_requirements", []))
     if not expected or expected != verified:
         raise ValueError(f"expected {expected} retained native requirements and verified {verified}")
+    artifact = result.get("artifact", {})
+    if artifact.get("status") != "published":
+        raise ValueError(f"verified artifact was not published: {artifact}")
+    executable_digest = sha256(program.read_bytes()).hexdigest()
+    if artifact.get("sha256") != executable_digest:
+        raise ValueError("published executable differs from the verified artifact")
     artifact_architecture(program, expected=architecture)
     return dict(
         source_sha256=sha256(local.read_bytes()).hexdigest(),
         spg_sha256=sha256(graph.read_bytes()).hexdigest(),
-        executable_sha256=sha256(program.read_bytes()).hexdigest(),
+        executable_sha256=executable_digest,
         verified=verified,
     )
 

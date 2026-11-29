@@ -1,8 +1,8 @@
 {
-  "source_commit": "e250845dc2a95d8bf97a40c56e6944320f96357b",
-  "source_archive_sha256": "d4370beae47ee47a3a1b3c1f4adc5ed17a28fec86e27fc53de31d358c4df85a4",
+  "source_commit": "f5ca1a78f9d2193648055b961bacd25999c66f05",
+  "source_archive_sha256": "d2325991f92c9138bf3f2f384314e36dcce55291ac96207174a722b1d6d99013",
   "target": "darwin arm64",
-  "binary_sha256": "72d955a219a5c86c5cd2b1504c2e450aade9c728672550239ef6b26b985f7cef",
+  "binary_sha256": "00ecf054399e219d832d2b59dd4b512c8192566cdd3c6cd0fb10f5716b9c7792",
   "cli_version": "mizume 0.1.0",
   "mcp_server_info": {
     "name": "mizume",
@@ -51,6 +51,7 @@
     }
   },
   "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
-  "file_components": 19,
-  "file_requirements": 237
+  "legacy_file_checks": 249,
+  "legacy_output_retention_checks": 12,
+  "rust_tests_passed": 96
 }
