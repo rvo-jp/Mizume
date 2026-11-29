@@ -1,0 +1,71 @@
+{
+  "baseline": "10dfa93",
+  "host": "macOS 26.6.2 arm64",
+  "protocol": "Compile each graph with the same toolchain and a 128 KiB input buffer. Alternate each pair and discard the first pair. Require identical exit codes and output bytes. Measure through subprocess completion.",
+  "inputs": "Use the files described in the early-stop measurement.",
+  "counts": {
+    "input_nodes": 564,
+    "output_nodes": 426,
+    "changed_constructions": 10,
+    "eliminated_projections": 74,
+    "base_sha256": "74d04af7308801e38ce83095de88fbd0a935869ae0cc906057ab54a6fa3a9b2f",
+    "candidate_sha256": "daef94e6260fc0fc1c4ad12ea6ddc0b6aeacbe85caf0bf87b55335995f064249",
+    "numeric_recipe_lines_changed": 139
+  },
+  "results": {
+    "error.csv": {
+      "size": 268435456,
+      "medians_ms": {
+        "expanded": 2.582,
+        "partial": 2.644
+      },
+      "trials_ms": {
+        "expanded": [
+          2.435,
+          5.515,
+          2.543,
+          2.662,
+          2.766,
+          2.496,
+          2.582
+        ],
+        "partial": [
+          2.644,
+          2.839,
+          2.676,
+          2.566,
+          2.644,
+          2.53,
+          2.534
+        ]
+      }
+    },
+    "valid.csv": {
+      "size": 33554432,
+      "medians_ms": {
+        "expanded": 207.82,
+        "partial": 207.817
+      },
+      "trials_ms": {
+        "expanded": [
+          208.993,
+          204.694,
+          204.865,
+          210.929,
+          205.648,
+          207.82,
+          211.494
+        ],
+        "partial": [
+          206.659,
+          207.817,
+          208.346,
+          206.143,
+          209.332,
+          204.691,
+          216.281
+        ]
+      }
+    }
+  }
+}

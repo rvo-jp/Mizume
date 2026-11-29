@@ -255,6 +255,53 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertEqual(rejection["diagnostics"][0]["code"], "module_already_present")
             self.assertEqual(graph.read_bytes(), saved)
 
+    def test_partial_update_keeps_other_fields_and_evaluates_the_base_first(self):
+        graph = self.root / "partial-evaluation.spg.json"
+        e = GraphEdits()
+        left = e.node("record_field", name="left", ty="i32")
+        right = e.node("record_field", name="right", ty="i32")
+        record = e.node("record_type", name="pair", fields=[left, right])
+        ty = dict(record=record)
+
+        def emit_then_return(name, ty, result):
+            buffer = e.node("byte_buffer", name="message")
+            append = e.node("append_text", buffer=buffer, text=name + "\n")
+            write = e.node("write_stream", buffer=buffer, stream="stdout")
+            return e.node("function", name=name, params=[], returns=ty, result=result,
+                          body=e.node("block", statements=[buffer, append, write]))
+
+        seed = e.node("record_value", record=record, fields=[
+            dict(field=left, value=e.integer(1)), dict(field=right, value=e.integer(7))])
+        base = emit_then_return("base", ty, seed)
+        replacement = emit_then_return("replacement", "i32", e.integer(2))
+        update = dict(kind="record_update", record=record,
+                      base=e.node("call", function=base, args=[]),
+                      fields=[dict(field=left, value=e.node("call", function=replacement, args=[]))])
+        update_id = e.node(**update)
+        saved = e.node("let", name="state", ty=ty, value=update_id)
+        new_left = e.node("record_get", value=e.read(saved), field=left)
+        old_right = e.node("record_get", value=e.read(saved), field=right)
+        code = e.binary("add", e.binary("multiply", new_left, e.integer(10)), old_right)
+        entry = e.node("function", name="entry", params=[], returns="i32", result=code,
+                       body=e.node("block", statements=[saved]))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", statement="Evaluate the base and replacement once in order",
+               retained=True, targets=[entry], exit_code=27,
+               streams=dict(stdout="base\nreplacement\n", stderr=""))
+        e.commit(self.compiler, graph)
+        reply, released = call(self.compiler, graph, "deliver", dict(
+            revision=1, edits=[], output="partial-evaluation"))
+        self.assertFalse(reply["isError"], released)
+        before = graph.read_bytes()
+        repeated = dict(update, fields=update["fields"] + [dict(field=left, value=e.next_id)])
+        reply, rejected = call(self.compiler, graph, "apply", dict(revision=1, edits=[
+            dict(op="insert", node=dict(kind="i32", value=3)),
+            dict(op="replace", id=update_id, node=repeated),
+        ]))
+        self.assertTrue(reply["isError"], rejected)
+        self.assertIn("invalid_record_update", [row["code"] for row in rejected["diagnostics"]])
+        self.assertEqual(graph.read_bytes(), before)
+
     def test_releases_a_relaid_out_module_without_editing_the_cli(self):
         graph = self.root / "updated-check.spg.json"
         copyfile(self.graph, graph)

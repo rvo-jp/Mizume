@@ -202,6 +202,15 @@ impl<'a> Interpreter<'a> {
                     .map(|slot| Some((slot.field, self.expression(slot.value, env)?)))
                     .collect::<Option<_>>()?,
             ),
+            Node::RecordUpdate { base, fields, .. } => {
+                let Value::Record(mut record) = self.expression(*base, env)? else {
+                    return None;
+                };
+                for field in fields {
+                    record.insert(field.field, self.expression(field.value, env)?);
+                }
+                Value::Record(record)
+            }
             Node::RecordGet { value, field } => match self.expression(*value, env)? {
                 Value::Record(mut fields) => fields.remove(field)?,
                 Value::Unknown => Value::Unknown,

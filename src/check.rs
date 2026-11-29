@@ -2259,38 +2259,71 @@ impl Checker<'_> {
         true
     }
 
+    fn record_value(
+        &mut self,
+        id: Id,
+        record: Id,
+        fields: &[crate::model::FieldValue],
+        base: Option<Id>,
+        scope: &Scope,
+    ) -> Option<Type> {
+        if !self.can_access_record(id, record, scope) {
+            return None;
+        }
+        let Some(declared) = self.graph.record_fields(record) else {
+            self.analysis.error(
+                "invalid_record_type",
+                id,
+                "construct a declared record type",
+            );
+            return None;
+        };
+        let declared: BTreeSet<_> = declared.iter().copied().collect();
+        let provided: BTreeSet<_> = fields.iter().map(|entry| entry.field).collect();
+        let valid = provided.len() == fields.len()
+            && if base.is_some() {
+                !provided.is_empty() && provided.is_subset(&declared)
+            } else {
+                declared == provided
+            };
+        if !valid {
+            let (code, message) = if base.is_some() {
+                (
+                    "invalid_record_update",
+                    "update one or more distinct fields of the declared type",
+                )
+            } else {
+                (
+                    "invalid_record_value",
+                    "initialize every declared field once",
+                )
+            };
+            self.analysis.error(code, id, message);
+            return None;
+        }
+        let ty = Type::Record(record);
+        if let Some(base) = base {
+            self.expect(base, ty, scope);
+        }
+        for entry in fields {
+            let Node::RecordField { ty, .. } = self.graph.nodes[&entry.field] else {
+                unreachable!("record field containment was validated");
+            };
+            self.expect(entry.value, ty, scope);
+        }
+        Some(ty)
+    }
+
     fn expression(&mut self, id: Id, scope: &Scope) -> Option<Type> {
         match &self.graph.nodes[&id] {
             Node::RecordValue { record, fields } => {
-                if !self.can_access_record(id, *record, scope) {
-                    return None;
-                }
-                let Some(declared) = self.graph.record_fields(*record) else {
-                    self.analysis.error(
-                        "invalid_record_type",
-                        id,
-                        "construct a declared record type",
-                    );
-                    return None;
-                };
-                let declared: BTreeSet<_> = declared.iter().copied().collect();
-                let provided: BTreeSet<_> = fields.iter().map(|entry| entry.field).collect();
-                if declared != provided || provided.len() != fields.len() {
-                    self.analysis.error(
-                        "invalid_record_value",
-                        id,
-                        "initialize every declared field once",
-                    );
-                    return None;
-                }
-                for entry in fields {
-                    let Node::RecordField { ty, .. } = self.graph.nodes[&entry.field] else {
-                        unreachable!("record field containment was validated");
-                    };
-                    self.expect(entry.value, ty, scope);
-                }
-                Some(Type::Record(*record))
+                self.record_value(id, *record, fields, None, scope)
             }
+            Node::RecordUpdate {
+                record,
+                base,
+                fields,
+            } => self.record_value(id, *record, fields, Some(*base), scope),
             Node::RecordGet { value, field } => {
                 let ty = self.expression(*value, scope)?;
                 if let Type::Record(record) = ty

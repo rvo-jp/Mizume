@@ -1320,6 +1320,12 @@ pub(crate) enum Node {
         record: Id,
         fields: Vec<FieldValue>,
     },
+    RecordUpdate {
+        record: Id,
+        base: Id,
+        #[schemars(length(min = 1))]
+        fields: Vec<FieldValue>,
+    },
     RecordGet {
         value: Id,
         field: Id,
@@ -1594,6 +1600,18 @@ macro_rules! node_edges {
             }
             Node::RecordValue { record, fields } => {
                 $reference!(record, Type);
+                for FieldValue { field, value } in fields {
+                    $reference!(field, Field);
+                    $child!(value, Expression);
+                }
+            }
+            Node::RecordUpdate {
+                record,
+                base,
+                fields,
+            } => {
+                $reference!(record, Type);
+                $child!(base, Expression);
                 for FieldValue { field, value } in fields {
                     $reference!(field, Field);
                     $child!(value, Expression);
@@ -2161,6 +2179,7 @@ impl Node {
             | Self::ViewWriteByte { .. }
             | Self::RecordValue { .. }
             | Self::RecordGet { .. }
+            | Self::RecordUpdate { .. }
             | Self::ViewLen { .. }
             | Self::BufferView { .. }
             | Self::I32 { .. }

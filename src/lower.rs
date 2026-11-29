@@ -853,9 +853,14 @@ write_done_{id}:"#
         format!("%v_{id}")
     }
 
-    fn record_value(&mut self, id: Id, record: Id, fields: &[FieldValue]) -> String {
+    fn record_value(
+        &mut self,
+        id: Id,
+        record: Id,
+        fields: &[FieldValue],
+        mut aggregate: String,
+    ) -> String {
         let ty = Type::Record(record);
-        let mut aggregate = "zeroinitializer".to_owned();
         for (position, FieldValue { field, value }) in fields.iter().enumerate() {
             let value = self.expression(*value);
             let next = format!("%record_{id}_{position}");
@@ -1150,7 +1155,17 @@ c_done_{id}:
             ).unwrap();
         }
         match &self.graph.nodes[&id] {
-            Node::RecordValue { record, fields } => return self.record_value(id, *record, fields),
+            Node::RecordValue { record, fields } => {
+                return self.record_value(id, *record, fields, "zeroinitializer".to_owned());
+            }
+            Node::RecordUpdate {
+                record,
+                base,
+                fields,
+            } => {
+                let base = self.expression(*base);
+                return self.record_value(id, *record, fields, base);
+            }
             Node::RecordGet { value, field } => {
                 let layout = self.fields[field];
                 let value = self.expression(*value);

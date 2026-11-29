@@ -533,6 +533,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewEqual { .. }
             | Node::ViewWriteByte { .. }
             | Node::RecordValue { .. }
+            | Node::RecordUpdate { .. }
             | Node::RecordGet { .. }
             | Node::Bool { .. }
             | Node::Read { .. }

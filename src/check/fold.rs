@@ -36,6 +36,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::SizeLowI32 { .. }
             | Node::I32Table { .. }
             | Node::RecordValue { .. }
+            | Node::RecordUpdate { .. }
             | Node::RecordGet { .. }
             // A reachable Hole still prevents native generation.
             | Node::Hole { .. } => {}

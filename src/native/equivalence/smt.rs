@@ -419,6 +419,37 @@ impl<'a> Lower<'a> {
                     .collect();
                 pack(terms)
             }
+            Node::RecordUpdate {
+                record,
+                base,
+                fields,
+            } => {
+                self.record_width(*record)?;
+                let base = self.expression(*base, env, values, depth + 1)?;
+                let mut items = BTreeMap::new();
+                for field in fields {
+                    let term = self.expression(field.value, env, values, depth + 1)?;
+                    items.insert(
+                        field.field,
+                        bit_term(self.packed_fields[&field.field].ty, term),
+                    );
+                }
+                let order = self
+                    .graph
+                    .record_fields(*record)
+                    .expect("record was validated");
+                pack(
+                    order
+                        .iter()
+                        .map(|field| {
+                            items.remove(field).unwrap_or_else(|| {
+                                let projection = &self.packed_fields[field];
+                                bit_term(projection.ty, projection.extract(&base))
+                            })
+                        })
+                        .collect(),
+                )
+            }
             Node::RecordGet { value, field } => {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 self.packed_fields[field].extract(&term)
