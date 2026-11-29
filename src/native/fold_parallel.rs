@@ -1,5 +1,8 @@
 //! Derive ordered segment joins from a total update in a file fold.
-use super::{equivalence, fold_lookup};
+use super::{
+    affine_fold::schedule::{self, CopySchedule},
+    equivalence, fold_lookup,
+};
 use crate::{
     check::{Buildable, signature_matches},
     model::{Graph, Id, Node, Type},
@@ -43,6 +46,7 @@ pub(crate) enum Update {
         mode: Vec<usize>,
         reset_bit: Option<usize>,
     },
+    Copy(CopySchedule),
 }
 
 #[derive(Clone, Copy)]
@@ -71,6 +75,8 @@ pub(crate) struct Receipt {
     finite_folds: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reset_mode_folds: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copy_folds: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     skipped: BTreeMap<&'static str, usize>,
 }
@@ -93,6 +99,7 @@ impl Plan {
                 coupled_folds: None,
                 finite_folds: None,
                 reset_mode_folds: None,
+                copy_folds: None,
                 skipped: BTreeMap::new(),
             },
         };
@@ -103,6 +110,7 @@ impl Plan {
         let mut record_proofs = BTreeMap::new();
         for (&fold, node) in program.nodes() {
             let Node::FoldFile {
+                initial,
                 state,
                 byte,
                 update,
@@ -149,10 +157,12 @@ impl Plan {
                         })
                     },
                 )
+                .or_else(|reason| copy_fold(source, initial, state, byte, update).ok_or(reason))
             };
             match candidate {
                 Ok(schedule) => {
                     match &schedule.update {
+                        Update::Copy(_) => *plan.receipt.copy_folds.get_or_insert(0) += 1,
                         Update::Coupled { .. } => *plan.receipt.coupled_folds.get_or_insert(0) += 1,
                         Update::Finite { reset_bit, .. } => {
                             *plan.receipt.finite_folds.get_or_insert(0) += 1;
@@ -176,6 +186,22 @@ impl Plan {
         }
         plan
     }
+}
+
+fn copy_fold(graph: &Graph, initial: Id, state: Id, byte: Id, update: Id) -> Option<Fold> {
+    let Node::Parameter {
+        ty: ty @ Type::Record(record),
+        ..
+    } = graph.nodes[&state]
+    else {
+        return None;
+    };
+    let function = step(graph, update, state, byte, None, ty)?;
+    let layout = schedule::plan(graph, function, initial, record)?;
+    Some(Fold {
+        ty,
+        update: Update::Copy(layout),
+    })
 }
 
 fn fold_steps(

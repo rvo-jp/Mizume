@@ -1,0 +1,439 @@
+//! Lower file-fold callbacks and the summaries used for ordered joining.
+mod copy;
+use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
+use crate::{
+    model::{Graph, Id, Node, Type},
+    native::{affine_fold::schedule::CopySchedule, fold_lookup, fold_parallel},
+};
+use std::{collections::BTreeMap, fmt::Write};
+
+pub(super) fn emit_file_fold(
+    graph: &Graph,
+    fields: &BTreeMap<Id, FieldLayout>,
+    id: Id,
+    node: &Node,
+    lookups: Option<&fold_lookup::Plan>,
+    module: &mut String,
+) {
+    let Node::FoldFile {
+        state,
+        byte,
+        update,
+        ..
+    } = *node
+    else {
+        unreachable!("only file fold callbacks are emitted here");
+    };
+    let ty = llvm_type(fold_state_type(graph, state));
+    let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());
+    update_code.fold_lookup_calls = lookups.map(|plan| &plan.calls);
+    let next_state = update_code.expression(update);
+    module.push_str(&update_code.constants);
+    writeln!(
+        module,
+        r#"
+define internal void @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
+entry:
+  %seed = load {ty}, ptr %state_address
+  br label %test
+test:
+  %offset = phi i64 [ 0, %entry ], [ %next, %advance ]
+  %param_{state} = phi {ty} [ %seed, %entry ], [ {next_state}, %advance ]
+  %remaining = icmp ult i64 %offset, %length
+  br i1 %remaining, label %byte, label %done
+byte:
+  %address = getelementptr i8, ptr %data, i64 %offset
+  %raw = load i8, ptr %address
+  %param_{byte} = zext i8 %raw to i32
+{update_body}  br label %advance
+advance:
+  %next = add i64 %offset, 1
+  br label %test
+done:
+  store {ty} %param_{state}, ptr %state_address
+  ret void
+}}
+"#,
+        update_body = update_code.body
+    )
+    .unwrap();
+}
+
+pub(super) fn emit_fold_schedules(
+    fields: &BTreeMap<Id, FieldLayout>,
+    lookups: Option<&fold_lookup::Plan>,
+    plan: &fold_parallel::Plan,
+    module: &mut String,
+) {
+    let mut uses_linear_join = false;
+    let mut uses_copy_join = false;
+    for (&id, fold) in &plan.folds {
+        let (words, columns) = match &fold.update {
+            fold_parallel::Update::Independent(reducers) => {
+                emit_independent_fold(id, fold.ty, fields, lookups, reducers, module)
+            }
+            fold_parallel::Update::Coupled { function, fields } => (
+                emit_coupled_fold(id, fold.ty, *function, *fields, module),
+                Vec::new(),
+            ),
+            fold_parallel::Update::Copy(layout) => {
+                uses_copy_join = true;
+                (copy::emit(id, fold.ty, layout, module), Vec::new())
+            }
+            fold_parallel::Update::Finite {
+                function,
+                fields,
+                mode,
+                reset_bit,
+            } => (
+                emit_finite_fold(id, fold.ty, *function, *fields, mode, *reset_bit, module),
+                Vec::new(),
+            ),
+        };
+        let column_ptr = if columns.is_empty() {
+            "null".to_owned()
+        } else {
+            uses_linear_join = true;
+            let name = format!("@mizume.fold.columns.{id}");
+            let elements: Vec<_> = columns
+                .iter()
+                .flatten()
+                .map(|&word| format!("i32 {}", word as i32))
+                .collect();
+            writeln!(
+                module,
+                "{name} = private constant [{} x i32] [{}]",
+                elements.len(),
+                elements.join(", ")
+            )
+            .unwrap();
+            name
+        };
+        writeln!(
+            module,
+            "@mizume.fold.schedule.{id} = private constant {{ i32, i32, i32, i32, ptr, ptr, ptr }} {{ i32 {}, i32 {}, i32 {}, i32 {}, ptr {column_ptr}, ptr @mizume.fold.summary.{id}, ptr @mizume.fold.merge.{id} }}",
+            plan.receipt.max_lanes, fold_parallel::MIN_LANE_BYTES, words, columns.len()
+        ).unwrap();
+    }
+    if uses_copy_join {
+        module.push_str("declare void @mizume_fold_copy_summary(ptr, ptr, i64, ptr)\n");
+        module.push_str("declare i1 @llvm.vector.reduce.or.v16i1(<16 x i1>)\n");
+    }
+    if uses_linear_join {
+        module.push_str("declare i32 @mizume_fold_linear(ptr, i32, i32, i64)\n");
+    }
+}
+
+fn emit_independent_fold(
+    id: Id,
+    state: Type,
+    fields: &BTreeMap<Id, FieldLayout>,
+    lookups: Option<&fold_lookup::Plan>,
+    reducers: &[fold_parallel::Reducer],
+    module: &mut String,
+) -> (usize, Vec<[u32; 32]>) {
+    let mut columns = Vec::new();
+    let mut updates = Vec::new();
+    let ty = llvm_type(state);
+    let mut merged_value = "%original".to_owned();
+    writeln!(module,
+        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state"
+    ).unwrap();
+    for (index, reducer) in reducers.iter().enumerate() {
+        let slot = updates.len();
+        let symbol = call_symbol(
+            reducer.call,
+            reducer.function,
+            lookups.map(|plan| &plan.calls),
+        );
+        updates.push((symbol, "0".to_owned()));
+        let field = reducer.field.map(|field| fields[&field].index);
+        let previous = if let Some(field) = field {
+            writeln!(
+                module,
+                "  %old{index} = extractvalue {ty} %original, {field}"
+            )
+            .unwrap();
+            format!("%old{index}")
+        } else {
+            "%original".to_owned()
+        };
+        writeln!(
+            module,
+            "  %offset_ptr{index} = getelementptr i32, ptr %summary, i64 {slot}\n  %offset{index} = load i32, ptr %offset_ptr{index}"
+        ).unwrap();
+        let value = format!("%joined{index}");
+        match reducer.join {
+            fold_parallel::Join::Additive => {
+                writeln!(module, "  {value} = add i32 {previous}, %offset{index}").unwrap();
+            }
+            fold_parallel::Join::ModularAffine => {
+                let second_slot = updates.len();
+                updates.push((symbol, "1".to_owned()));
+                writeln!(module,
+                    "  %second_ptr{index} = getelementptr i32, ptr %summary, i64 {second_slot}\n  %second{index} = load i32, ptr %second_ptr{index}\n  %scale{index} = sub i32 %second{index}, %offset{index}\n  %scaled{index} = mul i32 %scale{index}, {previous}\n  {value} = add i32 %scaled{index}, %offset{index}"
+                ).unwrap();
+            }
+            fold_parallel::Join::LinearXor(matrix) => {
+                let matrix_index = columns.len();
+                columns.push(matrix);
+                writeln!(module,
+                    "  %advanced{index} = call i32 @mizume_fold_linear(ptr %powers, i32 {matrix_index}, i32 {previous}, i64 %length)\n  {value} = xor i32 %advanced{index}, %offset{index}"
+                ).unwrap();
+            }
+        }
+        if let Some(field) = field {
+            let next = format!("%merged{index}");
+            writeln!(
+                module,
+                "  {next} = insertvalue {ty} {merged_value}, i32 {value}, {field}"
+            )
+            .unwrap();
+            merged_value = next;
+        } else {
+            merged_value = value;
+        }
+    }
+    writeln!(
+        module,
+        "  store {ty} {merged_value}, ptr %state\n  ret void\n}}"
+    )
+    .unwrap();
+    emit_fold_summary(id, Type::I32, 1, &[], None, &updates, module);
+    (updates.len(), columns)
+}
+
+fn emit_coupled_fold(
+    id: Id,
+    state: Type,
+    function: Id,
+    fields: usize,
+    module: &mut String,
+) -> usize {
+    let ty = llvm_type(state);
+    writeln!(module,
+        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state"
+    ).unwrap();
+    for field in 0..fields {
+        writeln!(
+            module,
+            "  %old{field} = extractvalue {ty} %original, {field}"
+        )
+        .unwrap();
+    }
+    let mut record = "%original".to_owned();
+    for row in 0..fields {
+        writeln!(module,
+            "  %origin_ptr{row} = getelementptr i32, ptr %summary, i64 {row}\n  %origin{row} = load i32, ptr %origin_ptr{row}"
+        ).unwrap();
+        let mut value = format!("%origin{row}");
+        for column in 0..fields {
+            let slot = (column + 1) * fields + row;
+            let next = format!("%partial{row}_{column}");
+            writeln!(module,
+                "  %basis_ptr{row}_{column} = getelementptr i32, ptr %summary, i64 {slot}\n  %basis{row}_{column} = load i32, ptr %basis_ptr{row}_{column}\n  %scale{row}_{column} = sub i32 %basis{row}_{column}, %origin{row}\n  %product{row}_{column} = mul i32 %scale{row}_{column}, %old{column}\n  {next} = add i32 {value}, %product{row}_{column}"
+            ).unwrap();
+            value = next;
+        }
+        let next = format!("%merged{row}");
+        writeln!(
+            module,
+            "  {next} = insertvalue {ty} {record}, i32 {value}, {row}"
+        )
+        .unwrap();
+        record = next;
+    }
+    writeln!(module, "  store {ty} {record}, ptr %state\n  ret void\n}}").unwrap();
+    let mut updates = vec![(("mizume.fn", function), "zeroinitializer".to_owned())];
+    for active in 0..fields {
+        let initial: Vec<_> = (0..fields)
+            .map(|field| if field == active { "i32 1" } else { "i32 0" })
+            .collect();
+        updates.push((
+            ("mizume.fn", function),
+            format!("{{ {} }}", initial.join(", ")),
+        ));
+    }
+    emit_fold_summary(id, state, fields, &[], None, &updates, module);
+    updates.len() * fields
+}
+
+fn emit_finite_fold(
+    id: Id,
+    state: Type,
+    function: Id,
+    fields: usize,
+    mode: &[usize],
+    reset_bit: Option<usize>,
+    module: &mut String,
+) -> usize {
+    let ty = llvm_type(state);
+    writeln!(module,
+        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state"
+    ).unwrap();
+    let mut mode_index = "0".to_owned();
+    for (bit, &field) in mode.iter().enumerate() {
+        writeln!(module,
+            "  %flag{bit} = extractvalue {ty} %original, {field}\n  %bit{bit} = zext i1 %flag{bit} to i64\n  %shifted{bit} = shl i64 %bit{bit}, {bit}\n  %mode{bit} = or i64 {mode_index}, %shifted{bit}"
+        ).unwrap();
+        mode_index = format!("%mode{bit}");
+    }
+    writeln!(module,
+        "  %start = mul i64 {mode_index}, {fields}\n  %selected = getelementptr i32, ptr %summary, i64 %start"
+    ).unwrap();
+    let mut record = "%original".to_owned();
+    for field in 0..fields {
+        writeln!(module,
+            "  %part_ptr{field} = getelementptr i32, ptr %selected, i64 {field}\n  %part{field} = load i32, ptr %part_ptr{field}"
+        ).unwrap();
+        let field_ty = if mode.contains(&field) {
+            writeln!(module, "  %joined{field} = trunc i32 %part{field} to i1").unwrap();
+            "i1"
+        } else {
+            writeln!(module,
+                "  %old{field} = extractvalue {ty} %original, {field}\n  %joined{field} = add i32 %old{field}, %part{field}"
+            ).unwrap();
+            "i32"
+        };
+        let next = format!("%merged{field}");
+        writeln!(
+            module,
+            "  {next} = insertvalue {ty} {record}, {field_ty} %joined{field}, {field}"
+        )
+        .unwrap();
+        record = next;
+    }
+    writeln!(module, "  store {ty} {record}, ptr %state\n  ret void\n}}").unwrap();
+    let modes = 1usize << mode.len();
+    let updates: Vec<_> = (0..modes)
+        .map(|index| {
+            let initial: Vec<_> = (0..fields)
+                .map(
+                    |field| match mode.iter().position(|&mode_field| mode_field == field) {
+                        Some(bit) if index & (1 << bit) != 0 => "i1 true",
+                        Some(_) => "i1 false",
+                        None => "i32 0",
+                    },
+                )
+                .collect();
+            (
+                ("mizume.fn", function),
+                format!("{{ {} }}", initial.join(", ")),
+            )
+        })
+        .collect();
+    emit_fold_summary(id, state, fields, mode, reset_bit, &updates, module);
+    updates.len() * fields
+}
+
+fn emit_fold_summary(
+    id: Id,
+    state: Type,
+    fields: usize,
+    mode: &[usize],
+    reset_bit: Option<usize>,
+    updates: &[((&str, Id), String)],
+    module: &mut String,
+) {
+    let ty = llvm_type(state);
+    let reset_mask = reset_bit.map_or(0, |bit| 1 << bit);
+    writeln!(module,
+        "define internal void @mizume.fold.summary.{id}(ptr %summary, ptr %data, i64 %length) {{\nentry:"
+    ).unwrap();
+    let start = if reset_bit.is_some() {
+        module.push_str("  %is_empty = icmp eq i64 %length, 0\n  br i1 %is_empty, label %empty, label %start\nempty:\n");
+        for update in 0..updates.len() {
+            for field in 0..fields {
+                let slot = update * fields + field;
+                let word = mode
+                    .iter()
+                    .position(|&bit| bit == field)
+                    .map_or(0, |bit| (update >> bit) & 1);
+                writeln!(module, "  %empty_ptr{slot} = getelementptr i32, ptr %summary, i64 {slot}\n  store i32 {word}, ptr %empty_ptr{slot}").unwrap();
+            }
+        }
+        module.push_str("  ret void\nstart:\n");
+        "start"
+    } else {
+        "entry"
+    };
+    writeln!(
+        module,
+        "  br label %test\ntest:\n  %position = phi i64 [ 0, %{start} ], [ %next, %byte ]"
+    )
+    .unwrap();
+    for (slot, (_, initial)) in updates.iter().enumerate() {
+        if slot & reset_mask != 0 {
+            continue;
+        }
+        writeln!(
+            module,
+            "  %value{slot} = phi {ty} [ {initial}, %{start} ], [ %next{slot}, %byte ]"
+        )
+        .unwrap();
+    }
+    module.push_str(
+        "  %remaining = icmp ult i64 %position, %length\n  br i1 %remaining, label %byte, label %done\nbyte:\n  %address = getelementptr i8, ptr %data, i64 %position\n  %raw = load i8, ptr %address\n  %octet = zext i8 %raw to i32\n"
+    );
+    for (slot, ((prefix, target), _)) in updates.iter().enumerate() {
+        if slot & reset_mask != 0 {
+            continue;
+        }
+        writeln!(
+            module,
+            "  %next{slot} = call {ty} @{prefix}.{target}({ty} %value{slot}, i32 %octet)"
+        )
+        .unwrap();
+    }
+    module.push_str("  %next = add i64 %position, 1\n  br label %test\ndone:\n");
+    if reset_bit.is_some() {
+        module.push_str(
+            "  %first_byte = load i8, ptr %data\n  %first_octet = zext i8 %first_byte to i32\n",
+        );
+        for (slot, ((prefix, target), initial)) in updates.iter().enumerate() {
+            writeln!(
+                module,
+                "  %first{slot} = call {ty} @{prefix}.{target}({ty} {initial}, i32 %first_octet)"
+            )
+            .unwrap();
+        }
+    }
+    for update in 0..updates.len() {
+        // The proven bit only matters to the first byte. Keep its counter
+        // adjustment, then reuse the representative's later state.
+        let representative = update & !reset_mask;
+        for field in 0..fields {
+            let slot = update * fields + field;
+            let mut value = if matches!(state, Type::Record(_)) {
+                writeln!(
+                    module,
+                    "  %result{slot} = extractvalue {ty} %value{representative}, {field}"
+                )
+                .unwrap();
+                format!("%result{slot}")
+            } else {
+                format!("%value{update}")
+            };
+            if mode.contains(&field) {
+                writeln!(module, "  %flag{slot} = zext i1 {value} to i32").unwrap();
+                value = format!("%flag{slot}");
+            } else if update != representative {
+                writeln!(module,
+                    "  %initial_diff{slot} = extractvalue {ty} %first{update}, {field}\n  %initial_rep{slot} = extractvalue {ty} %first{representative}, {field}\n  %delta{slot} = sub i32 %initial_diff{slot}, %initial_rep{slot}\n  %adjusted{slot} = add i32 {value}, %delta{slot}"
+                ).unwrap();
+                value = format!("%adjusted{slot}");
+            }
+            writeln!(module,
+                "  %dest{slot} = getelementptr i32, ptr %summary, i64 {slot}\n  store i32 {value}, ptr %dest{slot}"
+            ).unwrap();
+        }
+    }
+    module.push_str("  ret void\n}\n");
+}
+
+pub(super) fn fold_state_type(graph: &Graph, state: Id) -> Type {
+    let Node::Parameter { ty, .. } = graph.nodes[&state] else {
+        unreachable!("fold bindings are parameters");
+    };
+    ty
+}

@@ -1,0 +1,133 @@
+"""Check native file schedules that carry positions across byte segments."""
+
+import json
+import os
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from benchmarks.file_folds.derive_coupled_join import function, get, record_value
+from benchmarks.file_folds.derive_finite_join import condition
+from benchmarks.support import GraphEdits, call, regression_binary
+
+
+WINDOW = 1024 * 1024
+OFFSET = 2**31 - 4
+
+
+def seed(binary, graph):
+    edit = GraphEdits()
+    fields = [edit.node("record_field", name=name, ty="i32")
+              for name in ("tag", "offset", "position")]
+    record = edit.node("record_type", name="Position", fields=fields)
+    ty = dict(record=record)
+    tag, offset, position = fields
+    state = edit.node("parameter", name="state", ty=ty)
+    byte, = edit.parameters(("octet",))
+    seen = edit.node("let", name="position", ty="i32", value=get(edit, state, position))
+    mode = edit.node("let", name="mode", ty="i32", value=edit.integer(0))
+    cr = edit.binary("equal", edit.read(byte), edit.integer(13))
+    set_mode = edit.node("set", binding=mode, value=edit.integer(7))
+    after_cr = edit.binary("equal", get(edit, state, tag), edit.integer(7))
+    lf = edit.binary("equal", edit.read(byte), edit.integer(10))
+    mark = edit.binary("and", after_cr, lf)
+    index = get(edit, state, offset)
+    copy = edit.node("set", binding=seen, value=index)
+    next_offset = edit.binary("add", get(edit, state, offset), edit.integer(1))
+    bang = edit.binary("equal", edit.read(byte), edit.integer(33))
+    reset = edit.node("set", binding=seen, value=edit.integer(-1))
+    update = function(edit, "record_byte", [state, byte], record_value(
+        edit, record, fields, (edit.read(mode), next_offset, edit.read(seen))), ty,
+        statements=[seen, mode, condition(edit, cr, [set_mode]),
+                    condition(edit, mark, [copy]), condition(edit, bang, [reset])])
+
+    data = edit.node("parameter", name="input", ty="path")
+    destination = edit.node("parameter", name="output", ty="path")
+    initial = record_value(edit, record, fields, (edit.integer(0), edit.integer(OFFSET), edit.integer(-1)))
+    state = edit.node("parameter", name="progress", ty=ty)
+    byte, = edit.parameters(("octet",))
+    invocation = edit.node("call", function=update, args=[edit.read(state), edit.read(byte)])
+    folded = edit.node("fold_file", path=edit.read(data), initial=initial, state=state, byte=byte,
+                       update=invocation, max_buffer_bytes=WINDOW)
+    report = edit.node("let", name="report", ty=ty, value=folded)
+    output = edit.node("byte_buffer", name="output")
+    render = edit.node("append_i32", buffer=output, value=get(edit, report, position))
+    save = edit.node("save_bytes", buffer=output, path=edit.read(destination))
+    entry = function(edit, "locate", [data, destination], edit.integer(0), "i32",
+                     statements=[report, output, render, save])
+    edit.requests.append(dict(op="set_entry", entry=entry))
+    edit.node("requirement", statement="Read no more than three windows", retained=True, targets=[entry],
+              file_read_limits=[dict(parameter=data, max_bytes=3 * WINDOW)])
+    edit.node("requirement", statement="Report an absent delimiter", retained=True, targets=[entry],
+              inputs=["input", "output"], exit_code=0,
+              files=dict(setup=dict(input="abc"), expect=dict(output="-1")))
+    edit.commit(binary, graph)
+    return index, edit.next_id, fields
+
+
+class CopyScheduleTests(unittest.TestCase):
+    binary = regression_binary()
+
+    def test_infers_modes_and_carries_a_copied_position_without_z3(self):
+        with TemporaryDirectory() as path:
+            root = Path(path).resolve()
+            graph = root / "program.spg.json"
+            index, next_id, fields = seed(self.binary, graph)
+            before = graph.read_bytes()
+            with patch.dict(os.environ, {"MIZUME_Z3": str(root / "missing-z3")}):
+                reply, linear = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="serial"))
+                self.assertFalse(reply["isError"], linear)
+                reply, optimized = call(self.binary, graph, "deliver",
+                                        dict(revision=1, edits=[], output="parallel", fold_parallel_lanes=4))
+                self.assertFalse(reply["isError"], optimized)
+            self.assertEqual(optimized["fold_parallel"]["copy_folds"], 1)
+            self.assertEqual(graph.read_bytes(), before)
+
+            input_file, output = root / "input", root / "result"
+            inputs = (
+                b"",
+                b"\r\n",
+                b"x" * (WINDOW // 4 - 1) + b"\r\n" + b"x" * WINDOW,
+                b"x" * (WINDOW - 1) + b"\r\n" + b"x" * WINDOW,
+                b"\r\n" + b"x" * WINDOW + b"!" + b"x" * WINDOW,
+            )
+            for data in inputs:
+                input_file.write_bytes(data)
+                found = data.rfind(b"\r\n")
+                expected = -1
+                if found >= 0 and found > data.rfind(b"!"):
+                    position = found + OFFSET + 1
+                    expected = (position + 2**31) % 2**32 - 2**31
+                for program in ("serial", "parallel"):
+                    execution = run([root / program, input_file, output], capture_output=True, timeout=10)
+                    self.assertEqual(execution.returncode, 0, execution)
+                    self.assertEqual(output.read_text(), str(expected))
+            with input_file.open("wb") as file:
+                file.truncate(3 * WINDOW + 1)
+            for program in ("serial", "parallel"):
+                output.write_text("keep")
+                execution = run([root / program, input_file, output], capture_output=True, timeout=10)
+                self.assertEqual(execution.returncode, 65, execution)
+                self.assertEqual(output.read_text(), "keep")
+
+            # A two-word update remains sequential. It cannot be represented
+            # by copying one incoming word and adding a constant.
+            nodes = json.loads(graph.read_text())["nodes"]
+            original = nodes[str(index)]
+            state = nodes[str(original["value"])]["binding"]
+            changes = GraphEdits(1, next_id)
+            left = changes.node(**original)
+            right = get(changes, state, fields[2])
+            changes.requests.append(dict(op="replace", id=index, node=dict(
+                kind="binary", op="add", left=left, right=right)))
+            with patch.dict(os.environ, {"MIZUME_Z3": str(root / "missing-z3")}):
+                reply, fallback = call(self.binary, graph, "deliver", dict(
+                    revision=1, edits=changes.requests[1:], output="fallback", fold_parallel_lanes=4))
+            self.assertFalse(reply["isError"], fallback)
+            self.assertNotIn("copy_folds", fallback["fold_parallel"])
+            input_file.write_bytes(b"\r\n")
+            execution = run([root / "fallback", input_file, output], capture_output=True, timeout=10)
+            self.assertEqual(execution.returncode, 0, execution)
+            self.assertEqual(output.read_text(), str(OFFSET))

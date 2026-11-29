@@ -211,6 +211,67 @@ uint32_t mizume_fold_linear(const void *workspace, uint32_t matrix, uint32_t sta
     return state;
 }
 
+struct fold_copy_layout {
+    uint32_t modes;
+    uint32_t words;
+    fold_chunk scan;
+};
+
+// A summary maps each word to one incoming word plus a wrapping offset.
+// The extra source index represents a constant, with no incoming word.
+static void copy_compose(uint32_t *summary, const uint32_t *step, uint32_t words) {
+    const size_t width = 1 + (size_t)words * 2;
+    uint32_t next[width];
+    next[0] = step[0];
+    for (size_t field = 0; field < words; ++field) {
+        const size_t slot = 1 + field * 2;
+        const size_t source = step[slot];
+        const uint32_t offset = step[slot + 1];
+        if (source == words) {
+            next[slot] = (uint32_t)source;
+            next[slot + 1] = offset;
+        } else {
+            const size_t previous = 1 + source * 2;
+            next[slot] = summary[previous];
+            next[slot + 1] = summary[previous + 1] + offset;
+        }
+    }
+    memcpy(summary, next, width * sizeof(uint32_t));
+}
+
+static void copy_identity(uint32_t *summary, uint32_t initial, uint32_t words) {
+    summary[0] = initial;
+    for (uint32_t field = 0; field < words; ++field) {
+        summary[1 + field * 2] = field;
+        summary[2 + field * 2] = 0;
+    }
+}
+
+void mizume_fold_copy_summary(uint32_t *destination, const uint8_t *data, size_t length,
+                              const struct fold_copy_layout *layout) {
+    const size_t width = 1 + (size_t)layout->words * 2;
+    const size_t prefix = length <= 32 ? length : 32;
+    // The compiler bounds both dimensions before emitting a schedule.
+    uint32_t endings[layout->modes][width];
+    unsigned char cached[layout->modes];
+    memset(cached, 0, sizeof(cached));
+    for (uint32_t initial = 0; initial < layout->modes; ++initial) {
+        uint32_t *summary = destination + (size_t)initial * width;
+        copy_identity(summary, initial, layout->words);
+        layout->scan(summary, data, prefix);
+        if (prefix != length) {
+            const uint32_t mode = summary[0];
+            uint32_t *tail = endings[mode];
+            if (!cached[mode]) {
+                copy_identity(tail, mode, layout->words);
+                layout->scan(tail, data + prefix, length - prefix);
+                cached[mode] = 1;
+            }
+            copy_compose(summary, tail, layout->words);
+        }
+    }
+}
+
 struct fold_part {
     fold_chunk summarize;
     const unsigned char *bytes;

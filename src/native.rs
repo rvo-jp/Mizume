@@ -1,3 +1,4 @@
+pub(crate) mod affine_fold;
 mod archives;
 pub(crate) mod c_interface;
 pub(crate) mod equivalence;
@@ -476,7 +477,12 @@ impl StagedBinary {
             "mizume_bytes_save",
         ];
         if code.file_runtime == FileRuntime::Parallel {
-            reserved.extend(["pthread_create", "pthread_join", "mizume_fold_linear"]);
+            reserved.extend([
+                "pthread_create",
+                "pthread_join",
+                "mizume_fold_linear",
+                "mizume_fold_copy_summary",
+            ]);
         }
         let libraries = archives::stage(graph, &code.imports, &location, &reserved)?;
         let binary = generate(

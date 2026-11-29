@@ -1,6 +1,4 @@
 //! Compare public results across changes to the private fold state.
-mod affine_model;
-mod interpret;
 use super::{
     Equivalence, byte_fold, prove_condition, smt,
     solver::{Counterexample, Purpose},
@@ -8,28 +6,18 @@ use super::{
 use crate::{
     check::signature_matches,
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
-    native::returns,
+    native::{
+        affine_fold::{self, Machine, Readout, Seeded},
+        returns,
+    },
 };
-use std::collections::BTreeMap;
 
 const OCTETS: usize = 256;
-// Bound each compiled observation batch to 2,048 calls.
-const MAX_MODE_FIELDS: usize = 3;
 
 pub(super) struct Projection {
-    step: Id,
-    record: Id,
-    mode: Vec<Id>,
-    initial_mode: usize,
-    numbers: BTreeMap<Id, i32>,
+    seeded: Seeded,
     readout: Readout,
     returns: Type,
-}
-
-#[derive(Clone, Copy)]
-enum Readout {
-    Field(Id),
-    Finalizer(Id),
 }
 
 struct Observed {
@@ -60,39 +48,15 @@ impl Projection {
             _ => return None,
         };
         let (step, seed) = seeded_walk(graph, value, input)?;
-        let Node::RecordValue { record, fields } = graph.nodes.get(&seed)? else {
-            return None;
-        };
-        let state_type = Type::Record(*record);
-        if !signature_matches(graph, step, state_type, [state_type, Type::I32].into_iter()) {
-            return None;
-        }
+        let seeded = Seeded::at(graph, step, seed)?;
+        let state = Type::Record(seeded.record);
         if let Readout::Finalizer(function) = readout
-            && !signature_matches(graph, function, returns, [state_type].into_iter())
+            && !signature_matches(graph, function, returns, [state].into_iter())
         {
             return None;
         }
-        let mut numbers = BTreeMap::new();
-        let mut mode = Vec::new();
-        let mut initial_mode = 0;
-        for slot in fields {
-            match graph.nodes.get(&slot.value)? {
-                Node::Bool { value } if mode.len() < MAX_MODE_FIELDS => {
-                    initial_mode |= usize::from(*value) << mode.len();
-                    mode.push(slot.field);
-                }
-                Node::I32 { value } => {
-                    numbers.insert(slot.field, *value);
-                }
-                _ => return None,
-            }
-        }
         Some(Self {
-            step,
-            record: *record,
-            mode,
-            initial_mode,
-            numbers,
+            seeded,
             readout,
             returns,
         })
@@ -100,27 +64,29 @@ impl Projection {
 
     fn seed(&self, mode: usize, one: Option<Id>) -> Input {
         let fields = self
+            .seeded
             .numbers
             .keys()
             .map(|&field| (field, Literal::Integer(i32::from(one == Some(field)))))
             .chain(
-                self.mode
+                self.seeded
+                    .mode
                     .iter()
                     .enumerate()
                     .map(|(bit, &field)| (field, Literal::Boolean(mode & (1 << bit) != 0))),
             )
             .collect();
         Input::Record {
-            record: self.record,
+            record: self.seeded.record,
             fields,
         }
     }
 
     fn observe(&self, graph: &Graph) -> Result<Observed, &'static str> {
-        let modes = 1 << self.mode.len();
+        let modes = 1 << self.seeded.mode.len();
         let function = match self.readout {
             Readout::Field(field) => {
-                return if let Some(bit) = self.mode.iter().position(|&id| id == field) {
+                return if let Some(bit) = self.seeded.mode.iter().position(|&id| id == field) {
                     let finish = (0..modes)
                         .map(|mode| Literal::Boolean(mode & (1 << bit) != 0))
                         .collect();
@@ -129,7 +95,7 @@ impl Projection {
                         finish,
                     })
                 } else {
-                    let count = self.numbers.contains_key(&field).then_some(field);
+                    let count = self.seeded.numbers.contains_key(&field).then_some(field);
                     if count.is_none() {
                         return Err("unsupported_fold_field");
                     }
@@ -140,6 +106,7 @@ impl Projection {
                 };
             }
             Readout::Finalizer(function) => function,
+            Readout::State => return Err("unproved_fold_report"),
         };
         if !smt::can_lower_function(graph, function) {
             return Err("unsupported_fold_finalizer");
@@ -147,7 +114,12 @@ impl Projection {
         let mut args: Vec<_> = (0..modes).map(|mode| [self.seed(mode, None)]).collect();
         let wanted = match self.returns {
             Type::I32 => {
-                args.extend(self.numbers.keys().map(|&id| [self.seed(0, Some(id))]));
+                args.extend(
+                    self.seeded
+                        .numbers
+                        .keys()
+                        .map(|&id| [self.seed(0, Some(id))]),
+                );
                 Literal::Integer(0)
             }
             Type::Bool => Literal::Boolean(false),
@@ -172,7 +144,7 @@ impl Projection {
         let (finish, probes) = actual.split_at(modes);
         let mut count = None;
         if let Literal::Integer(base) = finish[0] {
-            for (&field, &result) in self.numbers.keys().zip(probes) {
+            for (&field, &result) in self.seeded.numbers.keys().zip(probes) {
                 if result != Literal::Integer(base) {
                     if result != Literal::Integer(base.wrapping_add(1)) || count.is_some() {
                         return Err("unproved_fold_finalizer");
@@ -184,7 +156,14 @@ impl Projection {
         // One-hot probes propose an optional counter. All integer field values
         // still participate in the symbolic check of the selected result.
         let valid = prove_condition(graph, function, Purpose::Verification, |signature| {
-            smt::record_finalizer_query(graph, function, signature, &self.mode, count, finish)
+            smt::record_finalizer_query(
+                graph,
+                function,
+                signature,
+                &self.seeded.mode,
+                count,
+                finish,
+            )
         })?;
         if !valid {
             return Err("unproved_fold_finalizer");
@@ -195,8 +174,8 @@ impl Projection {
         })
     }
 
-    fn model(&self, graph: &Graph) -> Result<affine_model::Machine, &'static str> {
-        if let Some(derived) = affine_model::Machine::derive(graph, self) {
+    fn model(&self, graph: &Graph) -> Result<Machine, &'static str> {
+        if let Some(derived) = Machine::derive(graph, &self.seeded, self.readout, self.returns) {
             return Ok(derived);
         }
         if matches!(self.returns, Type::Record(_)) {
@@ -205,48 +184,45 @@ impl Projection {
         self.derive_with_solver(graph)
     }
 
-    fn derive_with_solver(&self, graph: &Graph) -> Result<affine_model::Machine, &'static str> {
-        if !smt::can_lower_function(graph, self.step) {
+    fn derive_with_solver(&self, graph: &Graph) -> Result<Machine, &'static str> {
+        if !smt::can_lower_function(graph, self.seeded.step) {
             return Err("unsupported_fold_step");
         }
         let observed = self.observe(graph)?;
-        if self.mode.is_empty() && observed.count.is_none() {
-            let table = vec![
-                Transition {
-                    mode: 0,
-                    increment: 0
-                };
-                OCTETS
-            ];
-            return Ok(affine_model::Machine::from_scalar_table(
-                table,
-                0,
-                None,
-                observed.finish,
-            ));
+        if self.seeded.mode.is_empty() && observed.count.is_none() {
+            let table = std::iter::repeat_n((0, 0), OCTETS);
+            return Ok(Machine::from_scalar_table(table, 0, None, observed.finish));
         }
         let mut inputs = Vec::new();
-        for index in 0..1 << self.mode.len() {
+        for index in 0..1 << self.seeded.mode.len() {
             let seed = self.seed(index, None);
             inputs.extend((0..OCTETS as i32).map(|byte| [seed.clone(), Input::I32(byte)]));
         }
         let expected = ReturnValue::Record {
-            record: self.record,
+            record: self.seeded.record,
             fields: observed
                 .count
                 .map(|field| (field, Literal::Integer(0)))
                 .into_iter()
                 .chain(
-                    self.mode
+                    self.seeded
+                        .mode
                         .iter()
                         .map(|&field| (field, Literal::Boolean(false))),
                 )
                 .collect(),
         };
-        let target = [self.step];
+        let target = [self.seeded.step];
         let examples: Vec<_> = inputs
             .iter()
-            .map(|args| (self.step, target.as_slice(), args.as_slice(), &expected))
+            .map(|args| {
+                (
+                    self.seeded.step,
+                    target.as_slice(),
+                    args.as_slice(),
+                    &expected,
+                )
+            })
             .collect();
         let samples = returns::probe_group(graph, &examples).map_err(|_| "unobserved_fold_step")?;
         let table = samples
@@ -265,7 +241,7 @@ impl Projection {
                     None => 0,
                 };
                 let mut mode = 0;
-                for (bit, id) in self.mode.iter().enumerate() {
+                for (bit, id) in self.seeded.mode.iter().enumerate() {
                     let Some(&Literal::Boolean(value)) = fields.get(id) else {
                         return None;
                     };
@@ -278,24 +254,31 @@ impl Projection {
             .ok_or("unobserved_fold_step")?;
         // The samples propose a table. The proof checks it with arbitrary
         // values for both the projected counter and the other integer fields.
-        let valid = prove_condition(graph, self.step, Purpose::Verification, |signature| {
-            smt::record_projection_query(
-                graph,
-                self.step,
-                self.record,
-                signature,
-                &self.mode,
-                observed.count,
-                &table,
-            )
-        })?;
+        let valid = prove_condition(
+            graph,
+            self.seeded.step,
+            Purpose::Verification,
+            |signature| {
+                smt::record_projection_query(
+                    graph,
+                    self.seeded.step,
+                    self.seeded.record,
+                    signature,
+                    &self.seeded.mode,
+                    observed.count,
+                    &table,
+                )
+            },
+        )?;
         if !valid {
             return Err("unproved_fold_projection");
         }
-        Ok(affine_model::Machine::from_scalar_table(
-            table,
-            self.initial_mode,
-            observed.count.map(|field| self.numbers[&field]),
+        Ok(Machine::from_scalar_table(
+            table
+                .into_iter()
+                .map(|transition| (transition.mode, transition.increment)),
+            self.seeded.initial_mode,
+            observed.count.map(|field| self.seeded.numbers[&field]),
             observed.finish,
         ))
     }
@@ -363,5 +346,12 @@ pub(super) fn compare(
     }
     let before = before.model(prior).map_err(unproved)?;
     let after = after.model(candidate).map_err(unproved)?;
-    affine_model::compare(before, after).ok_or(unproved("fold_comparison_limit"))
+    affine_fold::compare(before, after)
+        .map(|mismatch| {
+            mismatch.map(|mismatch| Counterexample {
+                inputs: vec![Input::Bytes(mismatch.bytes.into())],
+                outputs: vec![mismatch.before, mismatch.after],
+            })
+        })
+        .ok_or(unproved("fold_comparison_limit"))
 }

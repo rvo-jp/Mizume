@@ -1,19 +1,69 @@
-//! Compare finite control with affine updates to the observable state words.
-use super::{
-    Projection, Readout,
-    interpret::{Affine, Bindings, Interpreter, Value},
-};
+//! Derive a finite machine from a typed, total byte update and a literal seed.
+mod compare;
+mod interpret;
+pub(crate) mod schedule;
+pub(super) use compare::compare;
+
 use crate::{
-    model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
-    native::{equivalence::solver::Counterexample, invert_odd_u32},
+    check::signature_matches,
+    model::{Graph, Id, Literal, Node, ReturnValue, Type},
 };
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use interpret::{Affine, Bindings, Interpreter, Value};
+use std::collections::{BTreeMap, VecDeque};
 
 const MODE_LIMIT: usize = 64;
 const FIELD_LIMIT: usize = 16;
 const EVALUATION_LIMIT: usize = 4_000_000;
-const GENERATOR_LIMIT: usize = 4096;
-const EDGE_LIMIT: usize = 250_000;
+const MAX_MODE_FIELDS: usize = 3;
+
+pub(super) struct Seeded {
+    pub(super) step: Id,
+    pub(super) record: Id,
+    pub(super) mode: Vec<Id>,
+    pub(super) initial_mode: usize,
+    pub(super) numbers: BTreeMap<Id, i32>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Readout {
+    Field(Id),
+    Finalizer(Id),
+    State,
+}
+
+impl Seeded {
+    pub(super) fn at(graph: &Graph, step: Id, seed: Id) -> Option<Self> {
+        let Node::RecordValue { record, fields } = graph.nodes.get(&seed)? else {
+            return None;
+        };
+        let state = Type::Record(*record);
+        if !signature_matches(graph, step, state, [state, Type::I32].into_iter()) {
+            return None;
+        }
+        let mut numbers = BTreeMap::new();
+        let mut mode = Vec::new();
+        let mut initial_mode = 0;
+        for slot in fields {
+            match graph.nodes.get(&slot.value)? {
+                Node::Bool { value } if mode.len() < MAX_MODE_FIELDS => {
+                    initial_mode |= usize::from(*value) << mode.len();
+                    mode.push(slot.field);
+                }
+                Node::I32 { value } => {
+                    numbers.insert(slot.field, *value);
+                }
+                _ => return None,
+            }
+        }
+        Some(Self {
+            step,
+            record: *record,
+            mode,
+            initial_mode,
+            numbers,
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Symbol {
@@ -145,7 +195,7 @@ pub(super) struct Machine {
 
 impl Machine {
     pub(super) fn from_scalar_table(
-        table: Vec<super::Transition>,
+        table: impl IntoIterator<Item = (usize, i32)>,
         start: usize,
         initial: Option<i32>,
         finish: Vec<Literal>,
@@ -166,18 +216,15 @@ impl Machine {
                 let transitions = table
                     .by_ref()
                     .take(256)
-                    .map(|transition| {
+                    .map(|(mode, increment)| {
                         let update = initial
                             .iter()
                             .map(|_| Affine {
                                 factors: vec![1],
-                                offset: transition.increment as u32,
+                                offset: increment as u32,
                             })
                             .collect();
-                        Transition {
-                            mode: transition.mode,
-                            update,
-                        }
+                        Transition { mode, update }
                     })
                     .collect();
                 Mode {
@@ -193,14 +240,21 @@ impl Machine {
         }
     }
 
-    pub(super) fn derive(graph: &Graph, source: &Projection) -> Option<Self> {
+    pub(super) fn derive(
+        graph: &Graph,
+        source: &Seeded,
+        readout: Readout,
+        returns: Type,
+    ) -> Option<Self> {
         if source.numbers.len() + source.mode.len() > FIELD_LIMIT {
             return None;
         }
         let choices = std::iter::once(None).chain(source.numbers.keys().copied().map(Some));
         let mut budget = EVALUATION_LIMIT;
         for finite_word in choices {
-            if let Some(model) = Self::layout(graph, source, finite_word, &mut budget) {
+            if let Some(model) =
+                Self::layout(graph, source, finite_word, (readout, returns), &mut budget)
+            {
                 return Some(model);
             }
         }
@@ -209,8 +263,9 @@ impl Machine {
 
     fn layout(
         graph: &Graph,
-        source: &Projection,
+        source: &Seeded,
         finite_word: Option<Id>,
+        (readout, returns): (Readout, Type),
         budget: &mut usize,
     ) -> Option<Self> {
         let words = source
@@ -250,13 +305,14 @@ impl Machine {
                     .copied()
                     .zip(current.into_iter().map(|value| value.value(words.len()))),
             );
-            let result = match source.readout {
+            let result = match readout {
                 Readout::Field(field) => state.get(&field)?.clone(),
+                Readout::State => Value::Record(state.clone()),
                 Readout::Finalizer(function) => {
                     evaluator.call(function, vec![Value::Record(state.clone())])?
                 }
             };
-            finish.push(ResultForm::from(result, source.returns, graph)?);
+            finish.push(ResultForm::from(result, returns, graph)?);
             let mut row = Vec::new();
             for byte in 0..=u8::MAX {
                 let octet = Value::Word(Affine::constant(words.len(), u32::from(byte)));
@@ -351,177 +407,33 @@ impl Machine {
     }
 }
 
+fn byte_classes<'a>(
+    modes: impl Iterator<Item = &'a Mode> + Clone,
+    limit: usize,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut seen = BTreeMap::new();
+    let mut bytes = Vec::new();
+    let mut classes = Vec::new();
+    for byte in 0..=u8::MAX {
+        let key = modes
+            .clone()
+            .map(|mode| &mode.transitions[usize::from(byte)])
+            .collect::<Vec<_>>();
+        let class = *seen.entry(key).or_insert_with(|| {
+            let next = bytes.len() as u8;
+            bytes.push(byte);
+            next
+        });
+        if bytes.len() > limit {
+            return None;
+        }
+        classes.push(class);
+    }
+    Some((classes, bytes))
+}
+
 fn include(kept: &mut [bool], word: &Affine) {
     kept.iter_mut()
         .zip(&word.factors)
         .for_each(|(include, factor)| *include |= *factor != 0);
-}
-
-/// Incremental span over wrapping 32-bit words. A pivot of 2^k can only
-/// eliminate its multiples. Its annihilator can itself add a tail basis row.
-struct Basis(Vec<Option<Vec<u32>>>);
-
-impl Basis {
-    fn insert(&mut self, row: Vec<u32>) -> bool {
-        let mut additions = false;
-        let mut waiting = vec![row];
-        while let Some(mut row) = waiting.pop() {
-            for index in 0..row.len() {
-                let value = row[index];
-                if value == 0 {
-                    continue;
-                }
-                let shift = value.trailing_zeros();
-                if let Some(old) = &self.0[index] {
-                    let prior = old[index].trailing_zeros();
-                    if shift >= prior {
-                        let factor = value >> prior;
-                        for (left, &right) in row[index..].iter_mut().zip(&old[index..]) {
-                            *left = left.wrapping_sub(right.wrapping_mul(factor));
-                        }
-                        continue;
-                    }
-                }
-                let inverse = invert_odd_u32(value >> shift);
-                for word in &mut row[index..] {
-                    *word = word.wrapping_mul(inverse);
-                }
-                if shift != 0 {
-                    let annihilator = 1u32 << (u32::BITS - shift);
-                    waiting.push(
-                        row.iter()
-                            .map(|word| word.wrapping_mul(annihilator))
-                            .collect(),
-                    );
-                }
-                if let Some(old) = self.0[index].replace(row) {
-                    waiting.push(old);
-                }
-                additions = true;
-                break;
-            }
-        }
-        additions
-    }
-}
-
-type Pair = (usize, usize);
-type Path = Vec<u8>;
-
-struct Candidate {
-    pair: Pair,
-    left: Vec<u32>,
-    right: Vec<u32>,
-    path: Path,
-}
-
-impl Candidate {
-    fn values(&self) -> Vec<u32> {
-        self.left
-            .iter()
-            .chain(&self.right)
-            .copied()
-            .chain([1])
-            .collect()
-    }
-}
-
-fn alphabet(left: &Machine, right: &Machine) -> Vec<u8> {
-    let mut keys = BTreeSet::new();
-    let modes = left.modes.iter().chain(&right.modes);
-    (0..=u8::MAX)
-        .filter(|&byte| {
-            keys.insert(
-                modes
-                    .clone()
-                    .map(|mode| &mode.transitions[usize::from(byte)])
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .collect()
-}
-
-pub(super) fn compare(left: Machine, right: Machine) -> Option<Option<Counterexample>> {
-    let alphabet = alphabet(&left, &right);
-    let width = left.initial.len() + right.initial.len() + 1;
-    let mut reached = BTreeMap::new();
-    let initial = Candidate {
-        pair: (left.start, right.start),
-        left: left.initial.clone(),
-        right: right.initial.clone(),
-        path: vec![],
-    };
-    let mut add = |state: &Candidate| {
-        reached
-            .entry(state.pair)
-            .or_insert_with(|| Basis(vec![None; width]))
-            .insert(state.values())
-    };
-    add(&initial);
-    let mut waiting = VecDeque::from([initial]);
-    // Preserve the full small scalar-proof domain even if every byte is a
-    // distinct update. Wider report proofs have a tighter expansion limit.
-    let small = left.modes.len().max(right.modes.len()) <= 8 && width <= 3;
-    let generator_limit = if small { 8192 } else { GENERATOR_LIMIT };
-    let edge_limit = if small {
-        generator_limit * 256
-    } else {
-        EDGE_LIMIT
-    };
-    let mut generators = 1;
-    let mut edges = 0;
-    while let Some(state) = waiting.pop_front() {
-        let a = &left.modes[state.pair.0];
-        let b = &right.modes[state.pair.1];
-        let before = a.finish.evaluate(&state.left);
-        let after = b.finish.evaluate(&state.right);
-        if before != after {
-            return Some(Some(Counterexample {
-                inputs: vec![Input::Bytes(state.path.into())],
-                outputs: vec![before, after],
-            }));
-        }
-        edges += alphabet.len();
-        if edges > edge_limit {
-            return None;
-        }
-        for &byte in &alphabet {
-            let (a, b) = (
-                &a.transitions[usize::from(byte)],
-                &b.transitions[usize::from(byte)],
-            );
-            let mut next = Candidate {
-                pair: (a.mode, b.mode),
-                left: a.update.iter().map(|row| row.value(&state.left)).collect(),
-                right: b.update.iter().map(|row| row.value(&state.right)).collect(),
-                path: vec![],
-            };
-            if add(&next) {
-                generators += 1;
-                if generators > generator_limit {
-                    return None;
-                }
-                next.path.extend_from_slice(&state.path);
-                next.path.push(byte);
-                waiting.push_back(next);
-            }
-        }
-    }
-
-    Some(None)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Basis;
-
-    #[test]
-    fn modular_span_keeps_the_tail_of_an_even_pivot() {
-        let mut span = Basis(vec![None; 2]);
-        assert!(span.insert(vec![2, 1]));
-        assert!(!span.insert(vec![0, 1 << 31]));
-        assert!(span.insert(vec![1, 0]));
-        assert!(!span.insert(vec![0, 1]));
-        assert!(!span.insert(vec![u32::MAX, u32::MAX]));
-    }
 }
