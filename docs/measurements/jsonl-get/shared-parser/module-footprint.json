@@ -1,0 +1,20 @@
+{
+  "method": "Count the pinned import closure and the ordinary Node::dependencies closure from check_json without module ownership edges.",
+  "versions": {
+    "3a655bc": {
+      "snapshot_sha256": "68f06e25bdbbedcab6f1a1c1e53d21aa5cc9ea3173d76eceff027499c3414e06",
+      "module_closure": 331,
+      "check_json_closure": 224
+    },
+    "0b78c226": {
+      "snapshot_sha256": "98dc586c19ce42256c3a1c297fa015ed60e35aeade60d082296b186ede3d3488",
+      "module_closure": 1151,
+      "check_json_closure": 965
+    }
+  },
+  "shared_parser": {
+    "check_json_new_reachable_ids": 741,
+    "check_json_removed_reachable_ids": 0,
+    "all_exported_functions_reachable": 1044
+  }
+}
