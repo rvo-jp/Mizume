@@ -1,6 +1,8 @@
 mod csv;
+mod line_cursor;
 mod member;
 pub use csv::{CsvFailure, csv_cli};
+pub use line_cursor::{LineCursor, paths};
 pub use member::{MemberError, member};
 
 use memchr::memchr;
@@ -38,6 +40,15 @@ pub fn prepare_output(path: &Path) -> io::Result<NamedTempFile> {
 pub enum FileError {
     Limit,
     Io,
+}
+
+impl FileError {
+    pub fn diagnostic(self) -> (&'static str, u8) {
+        match self {
+            Self::Limit => ("limit_reached", 65),
+            Self::Io => ("io_failed", 74),
+        }
+    }
 }
 
 impl From<io::Error> for FileError {

@@ -69,3 +69,31 @@ macOS arm64の同じ処理系で旧構造と新構造をコンパイルした。
 | 窓をまたぐ長い行 | 20.47 | 20.26 |
 
 各値は中央値。今回の入力ではCPU時間とピーク常駐量は同程度だった。 [生の試行と出力の照合値](../measurements/line-selection/derived-counts/results.json)
+
+## 二つの入力を同時に借りる
+
+行の比較と行マスクでは、二つの読み取り窓から現在行を借り、同じ結果から両側を進める。マスク適用は対応する `0`・`1` を検査し、選択した行を元のバイトで書き出す。マスクに過不足や不正な値があれば、途中まで書いた出力を破棄して行番号を返す。この二つの実装は読み取り予算、行の組み立て、出力の置換を共有する。 [行比較](../../apps/line-compare/README.md)・[行マスク](../../apps/line-mask/README.md)
+
+独立したRustの対照も、入力ごとに32 KiBの窓から行を借り、境界をまたぐ行だけ取り置く。マスクの宛先はバッファ付きの一時ファイルで置き換える。行比較13件、マスク14件の保存条件で、両方式の終了値・出力・診断・ファイル状態が一致した。macOS arm64 で、約64 MiBの主入力を各条件で処理した。試行順を入れ替え、最初の一回を除く7回のCPU時間中央値を示す。マスクの結果は全バイトのSHA-256で照合した。 [比較コード](../../benchmarks/files/line_pair_runtime.py)・[行比較の試行](../measurements/line-pair/rust-comparison/compare.json)・[行マスクの試行](../measurements/line-pair/rust-comparison/mask.json)
+
+| 操作と入力 | Mizume CPU ms | Rust CPU ms |
+| --- | ---: | ---: |
+| 同じ行数の短い行を比較 | 92.29 | 91.53 |
+| 約64 KiBの行を比較 | 26.06 | 24.35 |
+| 一方が早く終わる短い行を比較 | 71.09 | 74.08 |
+| 短い行にマスクを適用 | 229.15 | 191.68 |
+| 約64 KiBの行にマスクを適用 | 35.66 | 36.55 |
+
+行比較のCPU時間はRustの約96〜107%。長い行のマスクも同程度。短い行のマスクでは通常ビルドがRustより約20〜28%多くCPU時間を使った。後者は、別の試行でClangを `-O3` にすると128.78→120.64 ms、`-O2 -flto` では114.23 msになった。同じ試行のRustは100.78 ms。両方の設定で全保存条件に合格した。ビルド設定で差の一部が変わるため、短い行の性能差をグラフ表現やバッファ方式だけには帰せない。通常のビルド設定を維持した。 [コンパイラ設定別の試行](../measurements/line-pair/rust-comparison/mask-compiler-flags.json)
+
+```sh
+work="$(mktemp -d)"
+cargo build --release --locked --manifest-path benchmarks/files/projection_rust/Cargo.toml \
+  --target-dir "$work"
+python3 -m benchmarks.files.line_pair_runtime compare "$work/compare.json" \
+  "$MIZUME_LINE_COMPARE" "$work/release/line-compare-rust"
+python3 -m benchmarks.files.line_pair_runtime mask "$work/mask.json" \
+  "$MIZUME_LINE_MASK" "$work/release/line-mask-rust"
+```
+
+`MIZUME_LINE_COMPARE` と `MIZUME_LINE_MASK` は各コンポーネントから発行した実行ファイル。設定比較では、`file_runtime.c` を使う Clang 呼び出しの末尾に `-O3` または `-flto` を加えて発行し、同じマスク計測に `--variant LABEL EXECUTABLE` で加える。
