@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.agents.compare import MCP_SERVER, codex_metrics
 from benchmarks.support import ROOT, call, run
-from benchmarks.files.csv_records.records import BEGIN, END, QUOTED_LF, grammar, scan
+from benchmarks.files.csv_records.records import BEGIN, END, PHYSICAL_BLANK, QUOTED_LF, grammar, scan
 
 from .report_definition import Observation, assemble
 from .report_definition_cases import LIMIT, WINDOW, csv_machine, sample_csv
@@ -119,7 +119,7 @@ def constructed(binary, root, arguments, *, receipt=None):
     return response
 
 
-def serve(binary, root, receipt):
+def serve(tool, invoke):
     for line in sys.stdin:
         request = json.loads(line)
         if "id" not in request:
@@ -134,10 +134,10 @@ def serve(binary, root, receipt):
         elif method == "ping":
             response["result"] = {}
         elif method == "tools/list":
-            response["result"] = {"tools": [TOOL]}
-        elif method == "tools/call" and params["name"] == TOOL["name"]:
+            response["result"] = {"tools": [tool]}
+        elif method == "tools/call" and params["name"] == tool["name"]:
             try:
-                value, failed = constructed(binary, root, params["arguments"], receipt=receipt), False
+                value, failed = invoke(params["arguments"]), False
             except (AssertionError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
                 value, failed = {"error": str(error)[:1440]}, True
             response["result"] = {"content": [{"type": "text", "text": json.dumps(value)}],
@@ -147,10 +147,15 @@ def serve(binary, root, receipt):
         print(json.dumps(response, separators=(",", ":")), flush=True)
 
 
-def prepare_lexer(root, arm):
+def prepare_lexer(root, arm, *, blank_events=False):
+    def event_bits(bits):
+        blank = END | PHYSICAL_BLANK
+        return (bits & 7) | (8 if blank_events and bits & blank == blank else 0)
+
     model = grammar(True)
-    rows = [[int(to) * 8 + (bits & 7) for to, bits in row] for row in model.transitions]
-    endings = [-1 if item is None else item & 7 for item in model.final]
+    radix = 16 if blank_events else 8
+    rows = [[int(to) * radix + event_bits(bits) for to, bits in row] for row in model.transitions]
+    endings = [-1 if item is None else event_bits(item) for item in model.final]
     values = ",\n".join(", ".join(map(str, row)) for row in rows)
     finish = ", ".join(map(str, endings))
     if arm == "rust":
@@ -175,6 +180,9 @@ impl Lexer {
     }
 }
 '''
+        if blank_events:
+            functions = functions.replace("cell >> 3", "cell >> 4").replace("cell & 7", "cell & 15")
+            functions += "\npub const BLANK_END: u16 = 8;\n"
         (root / "lexer.rs").write_text(functions + f"\nconst TABLE: [u16; 2048] = [{values}];\n"
             f"const ENDINGS: [i16; 8] = [{finish}];\n")
     else:
@@ -195,28 +203,50 @@ struct Lexer {
 private:
   unsigned mode = 0;
 '''
+        if blank_events:
+            functions = functions.replace("cell >> 3", "cell >> 4").replace("cell & 7", "cell & 15")
+            functions = functions.replace("QUOTED_LF = 4;", "QUOTED_LF = 4, BLANK_END = 8;")
         (root / "lexer.h").write_text(functions + f"  static constexpr std::uint16_t TABLE[2048] = {{{values}}};\n"
             f"  static constexpr std::int16_t ENDINGS[8] = {{{finish}}};\n}};\n")
 
 
-def launch(args, arm, workspace, receipt=None):
+def codex_trial(args, workspace, prompt, tool=None, server_args=(), module=None):
     command = [args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
                "--sandbox", "workspace-write", "--ephemeral", "-C", workspace, "--model", args.model]
-    if arm == "mizume":
+    if tool:
         server = f"mcp_servers.{MCP_SERVER}"
         bootstrap = (
             "import runpy,sys; sys.path.insert(0,sys.argv.pop(1));"
             "runpy.run_module(sys.argv.pop(1),run_name='__main__',alter_sys=True)"
         )
-        server_args = ["-I", "-c", bootstrap, str(ROOT), __spec__.name, "--serve",
-                       str(args.mizume), str(workspace)]
+        address = [sys.executable, "-I", "-c", bootstrap, str(ROOT), module, *map(str, server_args)]
+        command += ["-c", f"{server}.command=" + json.dumps(address[0]),
+                    "-c", f"{server}.args=" + json.dumps(address[1:]),
+                    "-c", f"{server}.required=true",
+                    "-c", f'{server}.tools.{tool}.approval_mode="approve"']
+    outcome = run(command + [prompt], workspace, args.seconds)
+    measurements = codex_metrics(outcome, args.token_budget, observe_commands=True)
+    activity = Counter()
+    for line in outcome[1].splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") == "item.completed" and isinstance(event.get("item"), dict):
+            activity[event["item"].get("type", "unknown")] += 1
+    measurements["activity"] = dict(activity)
+    return measurements
+
+
+def launch(args, arm, workspace, receipt=None):
+    tool = None
+    server_args = []
+    if arm == "mizume":
+        tool = "construct_report"
+        server_args = ["--serve", args.mizume, workspace]
         if receipt:
             server_args.extend(("--receipt", receipt))
-        command += ["-c", f"{server}.command=" + json.dumps(sys.executable),
-                    "-c", f"{server}.args=" + json.dumps(server_args),
-                    "-c", f"{server}.required=true",
-                    "-c", f'{server}.tools.construct_report.approval_mode="approve"']
-        handoff = ("Use the configured Mizume construct_report MCP tool. Supply observation declarations. "
+        handoff = (f"Use the configured Mizume {tool} MCP tool. Supply observation declarations. "
                    "Complete the native artifact through this tool.")
     else:
         prepare_lexer(workspace, arm)
@@ -228,17 +258,8 @@ def launch(args, arm, workspace, receipt=None):
                     "4=quoted_lf. Its finish() returns a mask of trailing events, or none for invalid input. "
                     "In Rust the constants are in the lexer module. In C++ they are in Lexer. "
                     "The table contents are implementation detail and need not be read.")
-    outcome = run(command + [PROMPT + "\n" + handoff], workspace, args.seconds)
-    measurements = codex_metrics(outcome, args.token_budget, observe_commands=True)
-    activity = Counter()
-    for line in outcome[1].splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") == "item.completed" and isinstance(event.get("item"), dict):
-            activity[event["item"].get("type", "unknown")] += 1
-    measurements["activity"] = dict(activity)
+    measurements = codex_trial(args, workspace, PROMPT + "\n" + handoff,
+                               tool, server_args, __spec__.name)
     submitted = workspace / "published" / "submitted.json"
     if submitted.is_file():
         measurements["construction"] = json.loads(submitted.read_text())
@@ -259,16 +280,24 @@ def reference(data):
     return 0, "".join(f"{value}\n" for value in result).encode()
 
 
+def compile_control(work, arm, executable, flags=()):
+    if arm == "rust":
+        command = ["rustc", "--edition=2024", "-C", "opt-level=3", *flags,
+                   "-o", executable, "solution.rs"]
+    else:
+        command = ["clang++", "-std=c++20", "-O3", *flags, "-o", executable, "solution.cpp"]
+    status, _, stderr, _ = run(command, work, 40)
+    if status != 0:
+        return dict(status="build_failed", diagnostics=stderr[:1000])
+    return None
+
+
 def grade(work, arm, count):
     executable = work / ("published/report" if arm == "mizume" else "report")
     if arm != "mizume":
-        if arm == "rust":
-            command = ["rustc", "--edition=2024", "-C", "opt-level=3", "-o", executable, "solution.rs"]
-        else:
-            command = ["clang++", "-std=c++20", "-O3", "-o", executable, "solution.cpp"]
-        status, _, stderr, _ = run(command, work, 40)
-        if status != 0:
-            return dict(status="build_failed", diagnostics=stderr[:1000])
+        failed = compile_control(work, arm, executable)
+        if failed:
+            return failed
     if not executable.is_file():
         return dict(status="missing_artifact")
     if arm == "mizume":
@@ -279,16 +308,16 @@ def grade(work, arm, count):
     return evaluate(executable, work, count)
 
 
-def evaluate(executable, work, count):
+def evaluate(executable, work, count, *, oracle=reference, extra=()):
     src, dst = work / "input", work / "output"
     fixtures = [b"", b"a\n1\n", b"a\r\n\r\n\n", b'a,"b\nc"\n1,"hello\r\nworld"\r\n2,x',
                 b'a\n"', b'a\n2\ra', b',"a"x\n', b'a,"\x00"\r\n1,\x00\r\n']
     gen = itertools.islice(sample_csv(), count) if count is not None else sample_csv()
     failed, passed, differences = [], 0, 0
-    for data in itertools.chain(fixtures, gen):
+    for data in itertools.chain(fixtures, extra, gen):
         src.write_bytes(data)
         dst.write_bytes(b"keep")
-        expected = reference(data)
+        expected = oracle(data)
         status, _, _, _ = run([executable, src, dst], work, 10)
         with dst.open("rb") as file:
             actual = status, file.read(100)
@@ -330,7 +359,8 @@ def main():
     args = parser.parse_args()
     args.mizume = args.mizume.resolve()
     if args.serve:
-        serve(args.mizume, args.work.resolve(), args.receipt)
+        serve(TOOL, lambda arguments: constructed(args.mizume, args.work.resolve(), arguments,
+                                                 receipt=args.receipt))
         return
     order = Random(12419)
     for repetition in range(args.repetitions):
