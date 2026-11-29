@@ -2081,6 +2081,24 @@ impl Checker<'_> {
         }
     }
 
+    fn stored_value(&mut self, id: Id, ty: Type, scope: &Scope) {
+        self.expect(id, ty, scope);
+        if !ty.is_borrowed_bytes() {
+            return;
+        }
+        let mut origin = id;
+        while let Node::ViewSlice { view, .. } = self.graph.nodes[&origin] {
+            origin = view;
+        }
+        if matches!(self.graph.nodes[&origin], Node::BufferView { .. }) {
+            self.analysis.error(
+                "escaping_buffer_view",
+                origin,
+                "a local buffer view, including its subviews, must be consumed before storing a value",
+            );
+        }
+    }
+
     fn block(&mut self, id: Id, scope: &mut Scope) {
         let Node::Block { statements } = &self.graph.nodes[&id] else {
             unreachable!("containment was validated")
@@ -2089,7 +2107,7 @@ impl Checker<'_> {
             match &self.graph.nodes[&statement] {
                 Node::Let { name, ty, value } => {
                     self.name(statement, name);
-                    self.expect(*value, *ty, scope);
+                    self.stored_value(*value, *ty, scope);
                     scope.bindings.insert(
                         statement,
                         Binding::Scalar {
@@ -2111,7 +2129,7 @@ impl Checker<'_> {
                                 format!("parameter {binding} is read-only"),
                             );
                         }
-                        self.expect(*value, *ty, scope);
+                        self.stored_value(*value, *ty, scope);
                     }
                     Some(_) => {
                         self.analysis.error(

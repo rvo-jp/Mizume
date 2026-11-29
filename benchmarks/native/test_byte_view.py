@@ -117,9 +117,10 @@ class ByteViewTests(unittest.TestCase):
                               for name in ("view", "expected")]
             start, end = [e.node("parameter", name=name, ty="size") for name in ("start", "end")]
             window = e.node("view_slice", view=e.read(view), start=e.read(start), end=e.read(end))
-            equal = e.node("view_equal", left=window, right=e.read(expected))
+            saved = e.node("let", name="window", ty="byte_view", value=window)
+            equal = e.node("view_equal", left=e.read(saved), right=e.read(expected))
             check = e.node("function", name="check_window", params=[view, expected, start, end],
-                           returns="bool", body=e.node("block", statements=[]), result=equal)
+                           returns="bool", body=e.node("block", statements=[saved]), result=equal)
             word = e.node("parameter", name="word", ty="i32")
             factor = e.node("parameter", name="factor", ty="size")
             extended = e.node("size_from_u32", value=e.read(word))
@@ -313,6 +314,54 @@ class ByteViewTests(unittest.TestCase):
             target.write_bytes(b"prior")
             self.assertEqual(run([root/"run", "out.bin"],root,30)[0],65)
             self.assertEqual(target.read_bytes(),b"prior")
+
+    def test_owned_subviews_cannot_be_stored_via_let_or_set(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            borrowed = e.node("parameter", name="input", ty="byte_view")
+            data = e.node("byte_buffer", name="data")
+            view = e.node("buffer_view", buffer=data)
+
+            def slice_of(value):
+                return e.node("view_slice", view=value, start=e.node("size", value=0),
+                              end=e.node("size", value=0))
+
+            derived = slice_of(slice_of(view))
+            length = e.node("view_len", view=derived)
+            saved = e.node("let", name="external", ty="byte_view", value=e.read(borrowed))
+            result = e.node("let", name="length", ty="size", value=length)
+            body = e.node("block", statements=[data, saved, result])
+            measure = e.node("function", name="measure", params=[borrowed], returns="i32", body=body,
+                             result=e.node("size_low_i32", value=e.read(result)))
+            e.requests.append(dict(op="set_entry", entry=measure))
+            e.node("command_line", entry=measure, help="Usage: measure INPUT\n")
+            e.node("requirement", statement="Consume a local subview immediately", targets=[measure],
+                   retained=True, argv=["input"], exit_code=0)
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            reply, verified = call(self.binary, graph, "verify", {})
+            self.assertFalse(reply["isError"], verified)
+            self.assertTrue(verified["checks"][0]["passed"], verified)
+            for label, binding in (
+                ("let", dict(kind="let", name="local", ty="byte_view", value=derived)),
+                ("set", dict(kind="set", binding=saved, value=derived)),
+            ):
+                with self.subTest(binding=label):
+                    new = e.next_id
+                    changes = [
+                        dict(op="remove", id=length),
+                        dict(op="replace", id=result, node=dict(kind="let", name="length", ty="size", value=new)),
+                        dict(op="insert", node=dict(kind="size", value=0)),
+                        dict(op="insert", node=binding),
+                        dict(op="replace", id=body, node=dict(kind="block", statements=[data, saved, result, new+1])),
+                    ]
+                    reply, refused = call(self.binary, graph, "apply", dict(revision=1, edits=changes))
+                    self.assertTrue(reply["isError"], refused)
+                    self.assertIn(("escaping_buffer_view", view),
+                                  [(row["code"], row["node"]) for row in refused["diagnostics"]])
+                    self.assertEqual(graph.read_bytes(), before)
 
     def test_checked_reads_and_persisted_signature(self):
         with tempfile.TemporaryDirectory() as tmp:
