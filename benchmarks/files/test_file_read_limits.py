@@ -5,6 +5,7 @@ from subprocess import run
 import tempfile
 import unittest
 
+from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.support import GraphEdits, call, exchange, regression_binary
 
 
@@ -241,6 +242,52 @@ class FileReadLimitTests(unittest.TestCase):
               dict(op="set_entry",entry=self.other),verify=False)
         unavailable = review()
         self.assertEqual((unavailable["status"],unavailable["read_limits"]["unavailable"]),("not_run",3))
+
+    def test_preservation_keeps_the_read_limit_at_the_public_argument_position(self):
+        original_rule = self.policy(dict(parameter=self.a, max_bytes=1))
+        ordinary_example = self.native("A", True, 1, second="B")
+        reply, receipt = self.apply(original_rule, ordinary_example, verify=True)
+        self.assertFalse(reply["isError"], receipt)
+        root = self.graph.parent
+        git(root, "init", "-b", "main", "--quiet")
+        git(root, "add", self.graph.name)
+        git(root, "commit", "--quiet", "-m", "Bound the first public file argument")
+        approved = git(root, "rev-parse", "HEAD").decode().strip()
+        original = self.graph.read_bytes()
+        nodes = json.loads(original)["nodes"]
+        entry = nodes[str(self.entry)]
+        select_id = nodes[str(self.length)]["args"][0]
+        select = nodes[str(select_id)]
+        first_arg, second_arg, chosen = select["args"]
+        swapped = [
+            dict(op="replace", id=self.entry, node=dict(entry, params=[self.b, self.a, self.pick])),
+            dict(op="replace", id=select_id, node=dict(select, args=[second_arg, first_arg, chosen])),
+        ]
+
+        def deliver(name, edits):
+            return call(self.binary, self.graph, "deliver", dict(
+                revision=2, preserve_from=approved, output=name, edits=edits))
+
+        reply, receipt = deliver("loosened", swapped)
+        self.assertTrue(reply["isError"], receipt)
+        diagnostic, = receipt["diagnostics"]
+        self.assertEqual(diagnostic["code"], "release_preservation_failed")
+        evidence = diagnostic["release_preservation"]
+        self.assertEqual(evidence["checks"]["old_examples"]["passed"], 1)
+        limit, = evidence["items"][0]["read_limits"]["items"]
+        self.assertEqual(limit["parameter"], self.a)
+        self.assertEqual(limit["candidate_parameter"], self.b)
+        self.assertEqual(limit["status"], "failed")
+        self.assertEqual(self.graph.read_bytes(), original)
+        self.assertFalse((root / "loosened").exists())
+
+        same_ceiling = self.policy(dict(parameter=self.b, max_bytes=1))
+        reply, receipt = deliver("restored", [*swapped, dict(op="insert", node=same_ceiling)])
+        self.assertFalse(reply["isError"], receipt)
+        (root / "oversized").write_bytes(b"AB")
+        (root / "small").write_bytes(b"B")
+        process = run([root / "restored", "oversized", "small", "true"], cwd=root, timeout=5)
+        self.assertEqual(process.returncode, 65)
 
     def test_reuses_executable_observations_only_for_the_same_program_and_fixture(self):
         first = self.native("A",True,1)

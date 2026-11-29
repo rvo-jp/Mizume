@@ -872,8 +872,8 @@ fn prior_rule(row: &Item<Requirement>) -> bool {
     row.before.is_some_and(|before| {
         before.retained
             && (before.runtime_output_commit
-                || row.change != Change::Affected
-                    && (before.static_condition.is_some() || before.runtime_read_limit))
+                || before.runtime_read_limit
+                || row.change != Change::Affected && before.static_condition.is_some())
     })
 }
 

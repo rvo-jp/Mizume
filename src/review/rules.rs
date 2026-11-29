@@ -1,4 +1,4 @@
-//! Check superseded structural contracts and effective runtime read budgets.
+//! Check retained structural contracts and effective executable policies.
 use super::output_commit;
 use crate::{
     call_policy::ScopeIndex,
@@ -58,29 +58,60 @@ enum Status {
     Passed,
 }
 
-struct EntryPolicy {
+#[derive(Clone, Copy)]
+struct EntryArguments<'a> {
     entry: Id,
-    paths: Vec<Id>,
+    params: &'a [Id],
+    graph: &'a Graph,
+}
+
+impl<'a> EntryArguments<'a> {
+    fn from_graph(graph: &'a Graph) -> Option<Self> {
+        let entry = graph.entry?;
+        let Node::Function { params, .. } = graph.nodes.get(&entry)? else {
+            return None;
+        };
+        Some(Self {
+            entry,
+            params,
+            graph,
+        })
+    }
+
+    fn slot(self, path: Id) -> Option<usize> {
+        self.params
+            .iter()
+            .enumerate()
+            .position(|(position, _)| self.path_at(position) == Some(path))
+    }
+
+    fn path_at(self, position: usize) -> Option<Id> {
+        self.params.get(position).copied().filter(|id| {
+            matches!(
+                self.graph.nodes.get(id),
+                Some(Node::Parameter { ty: Type::Path, .. })
+            )
+        })
+    }
+
+    fn paths(self) -> impl Iterator<Item = Id> + 'a {
+        (0..self.params.len()).filter_map(move |position| self.path_at(position))
+    }
+}
+
+struct ReadPolicy<'a> {
+    before: EntryArguments<'a>,
+    after: EntryArguments<'a>,
     budgets: ReadBudgets,
 }
 
-impl EntryPolicy {
-    fn from_graph(graph: &Graph) -> Option<Self> {
-        let entry = graph.entry?;
-        let Node::Function { params, .. } = &graph.nodes[&entry] else {
-            unreachable!("validated candidate entry");
-        };
-        let mut paths: Vec<_> = params
-            .iter()
-            .copied()
-            .filter(|id| matches!(graph.nodes[id], Node::Parameter { ty: Type::Path, .. }))
-            .collect();
-        paths.sort_unstable();
-        Some(Self {
-            entry,
-            paths,
-            budgets: ReadBudgets::from_graph(graph),
-        })
+impl ReadPolicy<'_> {
+    fn at_executable_boundary(&self, mut limit: FileReadLimit) -> Option<FileReadLimit> {
+        if let Some(path) = limit.parameter {
+            // argv positions are observable even when a graph keeps the same parameter IDs.
+            limit.parameter = Some(self.after.path_at(self.before.slot(path)?)?);
+        }
+        Some(limit)
     }
 }
 
@@ -96,6 +127,8 @@ struct ReadLimitReport {
 struct ReadLimitCheck {
     #[serde(flatten)]
     expected: FileReadLimit,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    candidate_parameter: Option<Id>,
     status: Status,
     #[serde(skip_serializing_if = "Option::is_none", flatten)]
     candidate: Option<ReadMaximum>,
@@ -109,21 +142,20 @@ enum ReadMaximum {
 }
 
 fn check_limits(
-    policy: Option<&EntryPolicy>,
+    policy: Option<&ReadPolicy<'_>>,
     targets: &[Id],
     limits: &[FileReadLimit],
 ) -> ReadLimitReport {
-    let policy = policy.filter(|policy| targets == [policy.entry]);
+    let policy =
+        policy.filter(|policy| targets == [policy.before.entry] && targets == [policy.after.entry]);
     let mut items = Vec::with_capacity(limits.len());
     let (mut widened, mut unavailable) = (0, 0);
     for &expected in limits {
-        let maximum = policy
-            .filter(|policy| {
-                expected
-                    .parameter
-                    .is_none_or(|path| policy.paths.binary_search(&path).is_ok())
-            })
-            .map(|policy| policy.budgets.maximum(&policy.paths, &expected));
+        let checked = policy.and_then(|policy| {
+            let bound = policy.at_executable_boundary(expected)?;
+            Some((bound, policy.budgets.maximum(policy.after.paths(), &bound)))
+        });
+        let maximum = checked.map(|(_, maximum)| maximum);
         let status = match maximum {
             None => {
                 unavailable += 1;
@@ -141,6 +173,9 @@ fn check_limits(
         });
         items.push(ReadLimitCheck {
             expected,
+            candidate_parameter: checked
+                .and_then(|(checked, _)| checked.parameter)
+                .filter(|&path| expected.parameter != Some(path)),
             status,
             candidate,
         });
@@ -164,19 +199,33 @@ pub(super) fn run(
     if requirements.is_empty() {
         return Vec::new();
     }
-    let entry = requirements
+    let output_condition = requirements
         .iter()
-        .any(|(_, node)| {
-            matches!(
-                node,
-                Node::Requirement {
-                    file_read_limits: Some(_),
-                    ..
-                }
-            )
-        })
-        .then(|| EntryPolicy::from_graph(candidate))
+        .find_map(|(_, node)| output_commit(Some(node)));
+    let has_read_limits = requirements.iter().any(|(_, node)| {
+        matches!(
+            node,
+            Node::Requirement {
+                file_read_limits: Some(_),
+                ..
+            }
+        )
+    });
+    let before = (has_read_limits || output_condition.is_some())
+        .then(|| EntryArguments::from_graph(baseline))
         .flatten();
+    let after = (has_read_limits || output_condition.is_some())
+        .then(|| EntryArguments::from_graph(candidate))
+        .flatten();
+    let read_limits = if has_read_limits {
+        before.zip(after).map(|(before, after)| ReadPolicy {
+            before,
+            after,
+            budgets: ReadBudgets::from_graph(candidate),
+        })
+    } else {
+        None
+    };
     let effects = EffectIndex::for_policies(
         candidate,
         requirements.iter().filter_map(|(_, node)| match node {
@@ -200,23 +249,22 @@ pub(super) fn run(
             )
         })
         .then(|| CallIndex::new(candidate));
-    let runtime_output = requirements
-        .iter()
-        .find_map(|(_, node)| output_commit(Some(node)))
-        .map(|parameter| {
-            let before = output_slot(baseline, parameter);
-            let after = candidate
+    let runtime_output = output_condition.map(|parameter| {
+        let prior = before.and_then(|entry| entry.slot(parameter));
+        let current = after.and_then(|entry| {
+            candidate
                 .nodes
                 .values()
                 .find_map(|node| output_commit(Some(node)))
-                .and_then(|parameter| output_slot(candidate, parameter));
-            (before, after)
+                .and_then(|parameter| entry.slot(parameter))
         });
+        (prior, current)
+    });
     let indexes = RuleIndexes {
         runtime_output,
         effects,
         calls: calls.as_ref(),
-        entry: entry.as_ref(),
+        read_limits: read_limits.as_ref(),
         flows: flows.as_ref(),
     };
     requirements
@@ -228,7 +276,7 @@ pub(super) fn run(
 struct RuleIndexes<'a> {
     effects: Option<&'a EffectIndex>,
     calls: Option<&'a ScopeIndex>,
-    entry: Option<&'a EntryPolicy>,
+    read_limits: Option<&'a ReadPolicy<'a>>,
     runtime_output: Option<(Option<usize>, Option<usize>)>,
     flows: Option<&'a CallIndex>,
 }
@@ -297,7 +345,7 @@ fn check_one(
     }
     record_structural(analysis, &mut row);
     if let Some(limits) = file_read_limits {
-        let observed = check_limits(indexes.entry, targets, limits);
+        let observed = check_limits(indexes.read_limits, targets, limits);
         if observed.widened != 0 {
             row.status = Status::Failed;
         } else if observed.unavailable != 0 {
@@ -331,13 +379,6 @@ fn check_one(
         }
     }
     row
-}
-
-fn output_slot(graph: &Graph, parameter: Id) -> Option<usize> {
-    let Node::Function { params, .. } = graph.nodes.get(&graph.entry?)? else {
-        return None;
-    };
-    params.iter().position(|&id| id == parameter)
 }
 
 fn record_structural(mut analysis: Analysis, row: &mut Row) {

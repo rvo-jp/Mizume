@@ -155,7 +155,11 @@ impl ReadBudgets {
             .map_or(u64::MAX, u64::from)
     }
 
-    pub(crate) fn maximum(&self, paths: &[Id], condition: &FileReadLimit) -> u64 {
+    pub(crate) fn maximum(
+        &self,
+        paths: impl Iterator<Item = Id>,
+        condition: &FileReadLimit,
+    ) -> u64 {
         let shared = self.total(None);
         let single = |path| self.per_read(path).min(self.total(Some(path)));
         // Any positive per-read budget allows repeated one-byte reads. A zero
@@ -169,13 +173,11 @@ impl ReadBudgets {
         };
         let maximum = match (condition.scope, condition.parameter) {
             (ReadLimitScope::PerRead, Some(path)) => single(path),
-            (ReadLimitScope::PerRead, None) => paths.iter().copied().map(single).max().unwrap_or(0),
+            (ReadLimitScope::PerRead, None) => paths.map(single).max().unwrap_or(0),
             (ReadLimitScope::PerInvocation, Some(path)) => cumulative(path),
-            (ReadLimitScope::PerInvocation, None) => paths
-                .iter()
-                .copied()
-                .map(cumulative)
-                .fold(0, u64::saturating_add),
+            (ReadLimitScope::PerInvocation, None) => {
+                paths.map(cumulative).fold(0, u64::saturating_add)
+            }
         };
         maximum.min(shared)
     }
