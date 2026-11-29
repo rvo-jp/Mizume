@@ -1,6 +1,7 @@
 //! Translate total, effect-free computations into bit-vector proof obligations.
 use super::{
     affine_table_columns,
+    projected_fold::Transition,
     shape::{Boundary, ValueShape, field_symbol},
     solver::Strategy,
 };
@@ -715,6 +716,69 @@ pub(super) fn record_byte_query(
         Strategy::Equality
     };
     Ok((query, strategy))
+}
+
+pub(super) fn record_projection_query(
+    graph: &Graph,
+    function: Id,
+    record: Id,
+    signature: &Boundary,
+    mode: &[Id],
+    projected: Id,
+    table: &[Transition],
+) -> Lowered<(String, Strategy)> {
+    let mut lower = Lower::new(graph, "projected_step");
+    lower.function(function, 0)?;
+    let fields = graph
+        .record_fields(record)
+        .expect("validated projection record");
+    let args = arguments(signature);
+    let [state, byte] = args.as_slice() else {
+        unreachable!("a projected record update takes its state and a byte");
+    };
+    let mut before = String::new();
+    output_terms(&mut before, BEFORE, &mut lower, function, signature, &args)?;
+    let mut query = preamble(signature, &args, &[&lower.definitions]);
+    writeln!(query, "(assert (bvult {byte} (_ bv256 32)))").unwrap();
+    query.push_str(&before);
+
+    let index = mode
+        .iter()
+        .enumerate()
+        .fold(byte.clone(), |index, (bit, &field)| {
+            let flag = field_symbol(state, field);
+            let offset = bit_vector(256 << bit, 32);
+            format!("(bvadd {index} (ite {flag} {offset} (_ bv0 32)))")
+        });
+    writeln!(query, "(define-fun mode_byte () (_ BitVec 32) {index})").unwrap();
+    let deltas: Vec<_> = table.iter().map(|row| row.increment).collect();
+    let next: Vec<_> = table.iter().map(|row| row.mode as i32).collect();
+    let delta = table_value("mode_byte", &deltas, 0);
+    let next = table_value("mode_byte", &next, 0);
+    writeln!(query,
+        "(define-fun projected_delta () (_ BitVec 32) {delta})\n(define-fun projected_mode () (_ BitVec 32) {next})"
+    ).unwrap();
+    let mut differences = Vec::new();
+    for &field in fields {
+        let actual = field_symbol(BEFORE, field);
+        let after = field_symbol(AFTER, field);
+        let layout = lower.packed_fields[&field];
+        let field_sort = sort(layout.ty).expect("projection uses scalar state");
+        let expected = if field == projected {
+            let value = field_symbol(state, field);
+            format!("(bvadd {value} projected_delta)")
+        } else if let Some(bit) = mode.iter().position(|&id| id == field) {
+            format!("(= ((_ extract {bit} {bit}) projected_mode) #b1)")
+        } else {
+            actual.clone()
+        };
+        writeln!(query, "(define-fun {after} () {field_sort} {expected})").unwrap();
+        if field == projected || mode.contains(&field) {
+            differences.push(format!("(distinct {actual} {after})"));
+        }
+    }
+    writeln!(query, "(assert (or {}))", differences.join(" ")).unwrap();
+    Ok((query, Strategy::BitBlast))
 }
 
 pub(super) fn query(

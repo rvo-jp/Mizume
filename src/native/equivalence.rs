@@ -3,6 +3,7 @@ mod byte_fold;
 pub(crate) use byte_fold::byte_update;
 mod integer_holes;
 mod postcondition;
+mod projected_fold;
 pub(crate) mod proof_receipt;
 mod shape;
 
@@ -127,7 +128,7 @@ pub(super) fn prove_modular_byte_update(
     function: Id,
     derive_multiplier: bool,
 ) -> Result<bool, &'static str> {
-    prove_byte_condition(graph, function, |signature| {
+    prove_byte_condition(graph, function, Purpose::FoldPlanning, |signature| {
         smt::modular_byte_query(graph, function, signature, derive_multiplier)
     })
 }
@@ -138,7 +139,7 @@ pub(super) fn prove_record_byte_update(
     record: Id,
     mode: &[Id],
 ) -> Result<bool, &'static str> {
-    prove_byte_condition(graph, function, |signature| {
+    prove_byte_condition(graph, function, Purpose::FoldPlanning, |signature| {
         smt::record_byte_query(graph, function, record, signature, mode, None)
     })
 }
@@ -151,7 +152,7 @@ pub(super) fn proves_mode_reset(
     reset: Id,
 ) -> bool {
     matches!(
-        prove_byte_condition(graph, function, |signature| {
+        prove_byte_condition(graph, function, Purpose::FoldPlanning, |signature| {
             smt::record_byte_query(graph, function, record, signature, mode, Some(reset))
         }),
         Ok(true)
@@ -186,6 +187,7 @@ pub(super) fn affine_table_columns(table: &[i32]) -> Option<Vec<u32>> {
 fn prove_byte_condition(
     graph: &Graph,
     function: Id,
+    purpose: Purpose,
     condition: impl FnOnce(&shape::Boundary) -> smt::Lowered<(String, solver::Strategy)>,
 ) -> Result<bool, &'static str> {
     let signature = shape::Boundary::for_function(graph, function).map_err(|issue| issue.reason)?;
@@ -198,7 +200,7 @@ fn prove_byte_condition(
             (smt::AFTER, &signature.returns),
         ],
         strategy,
-        Purpose::FoldPlanning,
+        purpose,
     )?;
     Ok(counterexample.is_none())
 }
@@ -208,6 +210,12 @@ fn comparison(
     candidate: &Graph,
     target: Id,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
+    if let (Some(before), Some(after)) = (
+        projected_fold::Projection::recognize(prior, target),
+        projected_fold::Projection::recognize(candidate, target),
+    ) {
+        return projected_fold::compare((prior, before), (candidate, after));
+    }
     use byte_fold::composition;
     match (composition(prior, target), composition(candidate, target)) {
         (Some(before), Some(after)) => {

@@ -26,6 +26,10 @@ qsv の公式 macOS arm64 配布版で、見出しとデータ二行に空行を
 
 両方が行数を別々に改訂した候補、受理する入力が変わる候補、後続改訂で使う空行の印だけが変わる候補は、いずれも統合を保留した。今回の試作は、指定した公開結果と承認済みの印を比較し、結果の違いを示す入力を返す。持続的な識別子を保った Git 統合や、公開結果をまたぐ追加の要求を含む場合は、その要求と統合の確定手順を使った比較が必要。 [統合の判定と観測](../measurements/qsv/record-contract/merge.json)
 
+### 通常の発行で一つの公開結果を保つ
+
+同じ行規則から、終了マークの件数と引用内の LF 数をそれぞれ返す二つの公開関数を構造操作で追加した。引用内の件数にだけ `preserve_result_from` を登録し、空行を除く改訂を `deliver` で発行した。保持した結果の同値性を通常の処理系が確かめた。一方、空行を一行渡した場合の終了マーク数は1から0に変わった。次の発行で引用内の LF を数え落とす編集を加えると、Kernel は引用符と LF の2バイトを返し、確定版と公開成果物を更新しなかった。この照合は `byte_view` が渡せる全バイト列に対する通過時の計数を扱う。受理や末尾範囲を含む発行実験では、上記の外部検査も使う。 [発行と反例](../measurements/qsv/record-contract/protected-counts.json)・[状態を変更できる証明](SCALAR_COMPATIBILITY.md#内部状態を変えて公開する件数を保つ)
+
 ## 実行時間と入力保持量
 
 macOS arm64 の Apple M1 で、読み込みから結果の出力までを各12回計測した中央値（ms）。Rust と DuckDB は末尾レコードの値まで、生成版は生バイト範囲まで返す。測定前に範囲から読み直した行の値も照合した。Rust は `csv` 1.4.0 と `csveee` 0.2.1、DuckDB は1.4.3。二つの実データは `csv` の固定配布に含まれる例を反復した。 [各回の時間・メモリと入力の識別子](../measurements/qsv/record-contract/results.json)・[Rust csv](https://docs.rs/csv/1.4.0/csv/)・[並列の Rust 対照](https://docs.rs/csveee/0.2.1/csveee/)
@@ -67,4 +71,10 @@ python3 -m benchmarks.files.csv_records.compare_records target/release/mizume \
 ```sh
 cargo build --locked --release
 python3 -m benchmarks.files.csv_records.merge target/release/mizume
+```
+
+公開件数を保護する試験は研究ブランチの `50a1072` を使い、通常発行の同値性に対応する現行バイナリと Z3 を指定する。
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.csv_records.protected_counts /path/to/mizume
 ```

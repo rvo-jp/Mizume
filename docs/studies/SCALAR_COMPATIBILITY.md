@@ -275,6 +275,12 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.adler32_record_proof
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.adler32_record_proof --recover
 ```
 
+## 内部状態を変えて公開する件数を保つ
+
+`byte_view` を受け取る CRLF の計数関数で、内部レコードの順序を変え、真偽値を一つ増やし、直前の CR を表す真偽値の意味も反転した。公開する件数は全入力で同じと判定した。対象フィールドと有限の制御状態を選び、両版それぞれのバイト更新を表にする。表の値はネイティブ実行で得て、元の更新と一致することを、公開値や選ばなかった整数フィールドの全域についてビットベクトルで証明する。確定した表を組み合わせて到達可能な状態を調べるため、内部レコードの配置や状態の符号化が両版で一致する必要はない。
+
+保存した互換条件を後続の発行でも検査し、整数の折り返しを含む結果を外部から照合した。計数の増分を変えた故障では2バイトの CRLF、初期値の変更では空入力を報告した。件数が別の整数フィールドに依存する版は、増分を選んだ状態だけでは確定できず、発行を保留した。 [同値と発行の回帰試験](../../benchmarks/file_folds/test_projected_equivalence.py)・[CSV の公開結果の改訂](CSV_RECORD_CONTRACT.md#通常の発行で一つの公開結果を保つ)
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Mizume の通常ビルドには、検証を別途行う Z3 の導入は不要。
