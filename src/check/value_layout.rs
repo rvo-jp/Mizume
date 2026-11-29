@@ -11,7 +11,25 @@ struct Layout {
     fields: usize,
 }
 
-pub(super) fn check_owned_layouts(graph: &Graph, analysis: &mut Analysis) {
+#[derive(Default)]
+pub(super) struct OwnedLayouts {
+    fields: BTreeMap<Id, Layout>,
+}
+
+impl OwnedLayouts {
+    /// The maximum alignment of owned scalar fields on the native targets is eight bytes.
+    pub(super) fn array_element_bytes(&self, ty: Type) -> Option<usize> {
+        match ty {
+            Type::Bool => Some(1),
+            Type::I32 | Type::Choice(_) => Some(4),
+            Type::Size => Some(8),
+            Type::Record(id) | Type::Sum(id) => Some(self.fields.get(&id)?.fields.max(1) * 8),
+            Type::Path | Type::ByteView | Type::ByteOutput => None,
+        }
+    }
+}
+
+pub(super) fn check_owned_layouts(graph: &Graph, analysis: &mut Analysis) -> OwnedLayouts {
     let mut layouts = BTreeMap::new();
     let mut path = Vec::new();
     for (&record, node) in &graph.nodes {
@@ -19,7 +37,7 @@ pub(super) fn check_owned_layouts(graph: &Graph, analysis: &mut Analysis) {
             && let Err((code, message)) = layout(graph, record, &mut path, &mut layouts)
         {
             analysis.error(code, record, message);
-            return;
+            return OwnedLayouts::default();
         }
     }
     for (&sum, node) in &graph.nodes {
@@ -40,7 +58,15 @@ pub(super) fn check_owned_layouts(graph: &Graph, analysis: &mut Analysis) {
                 "a sum and its payloads may have at most 4096 expanded fields",
             );
         }
+        layouts.insert(
+            sum,
+            Layout {
+                depth: 1,
+                fields: size,
+            },
+        );
     }
+    OwnedLayouts { fields: layouts }
 }
 
 fn layout(

@@ -29,6 +29,7 @@ use std::{
 
 pub(crate) const MAX_DEPTH: usize = 128;
 const MAX_INLINE_ARRAY_ELEMENTS: usize = 1024;
+const MAX_INLINE_ARRAY_BYTES: usize = 64 * 1024;
 
 fn c_byte_parameter(signature: &CSignature, index: usize) -> bool {
     signature
@@ -812,9 +813,11 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
     let mut analysis = Analysis::default();
     let memberships = graph.function_memberships();
     structure(graph, &memberships, &mut analysis);
-    if analysis.diagnostics.is_empty() {
-        value_layout::check_owned_layouts(graph, &mut analysis);
-    }
+    let layouts = if analysis.diagnostics.is_empty() {
+        value_layout::check_owned_layouts(graph, &mut analysis)
+    } else {
+        value_layout::OwnedLayouts::default()
+    };
     if analysis.diagnostics.is_empty() {
         let functions = match mode {
             CheckMode::Validate => None,
@@ -825,6 +828,7 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             analysis,
             functions,
             memberships,
+            layouts,
         };
         checker.program();
         analysis = checker.analysis;
@@ -2052,6 +2056,7 @@ struct Scope {
     locals: Vec<Id>,
     resources: BTreeMap<Id, Id>,
     inline_array_elements: usize,
+    inline_array_bytes: usize,
 }
 
 impl Scope {
@@ -2062,6 +2067,7 @@ impl Scope {
             locals: Vec::new(),
             resources: BTreeMap::new(),
             inline_array_elements: 0,
+            inline_array_bytes: 0,
         }
     }
 }
@@ -2077,6 +2083,7 @@ struct Checker<'a> {
     analysis: Analysis,
     functions: Option<FunctionCandidates>,
     memberships: Arc<BTreeMap<Id, Membership>>,
+    layouts: value_layout::OwnedLayouts,
 }
 
 #[derive(Default)]
@@ -2260,11 +2267,12 @@ impl Checker<'_> {
                     inline,
                 } => {
                     self.name(statement, name);
-                    if !matches!(ty, Type::I32 | Type::Bool) {
+                    let inline_size = self.layouts.array_element_bytes(*ty).filter(|_| *inline);
+                    if !matches!(ty, Type::I32 | Type::Bool) && inline_size.is_none() {
                         self.analysis.error(
                             "invalid_array_type",
                             statement,
-                            "array elements must be i32 or bool",
+                            "use an owned scalar, record or sum for a fixed inline array",
                         );
                     }
                     if repeat.is_some() && elements.len() != 1 {
@@ -2290,6 +2298,18 @@ impl Checker<'_> {
                                 "inline_array_limit",
                                 statement,
                                 "keep the total inline array capacity within 1024 elements per function",
+                            );
+                        }
+                    }
+                    if let Some(bytes) = inline_size {
+                        let capacity = length.max(1).saturating_mul(bytes);
+                        scope.inline_array_bytes =
+                            scope.inline_array_bytes.saturating_add(capacity);
+                        if scope.inline_array_bytes > MAX_INLINE_ARRAY_BYTES {
+                            self.analysis.error(
+                                "inline_array_bytes_limit",
+                                statement,
+                                "keep the total inline array capacity within 64 KiB per function",
                             );
                         }
                     }

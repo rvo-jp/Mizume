@@ -1,0 +1,182 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "brackets",
+      "source": {
+        "snapshot": "text.spg.json",
+        "scope": "module",
+        "sha256": "da75fb671d793dcd007d8c3ced7413dc294f4aa60c940ae70e6cdff9ab5cf621"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "check_brackets"
+        },
+        "1001": {
+          "kind": "function",
+          "name": "initial"
+        },
+        "1002": {
+          "kind": "return_record",
+          "function": "check_brackets"
+        },
+        "1003": {
+          "kind": "return_field",
+          "name": "error",
+          "function": "check_brackets"
+        },
+        "1004": {
+          "kind": "return_field",
+          "name": "byte",
+          "function": "check_brackets"
+        },
+        "1005": {
+          "kind": "return_field",
+          "name": "opening_byte",
+          "function": "check_brackets"
+        },
+        "1006": {
+          "kind": "return_field",
+          "name": "has_opener",
+          "function": "check_brackets"
+        },
+        "1007": {
+          "kind": "return_field",
+          "name": "closer",
+          "function": "check_brackets"
+        },
+        "1008": {
+          "kind": "return_choice",
+          "field": "error",
+          "function": "check_brackets"
+        },
+        "1009": {
+          "kind": "return_variant",
+          "field": "error",
+          "function": "check_brackets",
+          "name": "ok"
+        }
+      }
+    },
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "sha256": "c9978428c360b9618c1d5dfae9b6173960cc0d827f13392b27601da1340bf8cd"
+      },
+      "bindings": {
+        "1010": {
+          "kind": "function",
+          "name": "read_kind"
+        }
+      }
+    }
+  ],
+  "nodes": {
+    "1": {"kind":"record_field","name":"lines","ty":"size"},
+    "2": {"kind":"record_field","name":"report","ty":{"record":1002}},
+    "3": {"kind":"record_type","name":"bracket_file_report","fields":[1,2]},
+    "4": {"kind":"size","value":0},
+    "5": {"kind":"call","function":1001,"args":[]},
+    "6": {"kind":"record_value","record":3,"fields":[{"field":1,"value":4},{"field":2,"value":5}]},
+    "7": {"kind":"block","statements":[]},
+    "8": {"kind":"function","name":"initial","params":[],"returns":{"record":3},"body":7,"result":6},
+    "9": {"kind":"parameter","name":"report","ty":{"record":1002}},
+    "10": {"kind":"bool","value":true},
+    "11": {"kind":"let","name":"failed","ty":"bool","value":10},
+    "12": {"kind":"read","binding":9},
+    "13": {"kind":"record_get","value":12,"field":1003},
+    "14": {"kind":"choice_is","value":13,"choice":1008,"variant":1009},
+    "15": {"kind":"bool","value":false},
+    "16": {"kind":"set","binding":11,"value":15},
+    "17": {"kind":"block","statements":[16]},
+    "18": {"kind":"block","statements":[]},
+    "19": {"kind":"if","condition":14,"then_block":17,"else_block":18},
+    "20": {"kind":"read","binding":11},
+    "21": {"kind":"block","statements":[11,19]},
+    "22": {"kind":"function","name":"failed","params":[9],"returns":"bool","body":21,"result":20},
+    "23": {"kind":"parameter","name":"prior","ty":{"record":3}},
+    "24": {"kind":"parameter","name":"row","ty":"byte_view"},
+    "25": {"kind":"read","binding":23},
+    "26": {"kind":"record_get","value":25,"field":1},
+    "27": {"kind":"size","value":1},
+    "28": {"kind":"binary","op":"size_add","left":26,"right":27},
+    "29": {"kind":"read","binding":24},
+    "30": {"kind":"call","function":1000,"args":[29]},
+    "31": {"kind":"record_value","record":3,"fields":[{"field":1,"value":28},{"field":2,"value":30}]},
+    "32": {"kind":"block","statements":[]},
+    "33": {"kind":"function","name":"step","params":[23,24],"returns":{"record":3},"body":32,"result":31},
+    "34": {"kind":"parameter","name":"input","ty":"path"},
+    "35": {"kind":"parameter","name":"report","ty":{"record":3}},
+    "36": {"kind":"parameter","name":"row","ty":"byte_view"},
+    "37": {"kind":"i32","value":0},
+    "38": {"kind":"let","name":"status","ty":"i32","value":37},
+    "39": {"kind":"read","binding":35},
+    "40": {"kind":"read","binding":36},
+    "41": {"kind":"call","function":33,"args":[39,40]},
+    "42": {"kind":"read","binding":35},
+    "43": {"kind":"record_get","value":42,"field":2},
+    "44": {"kind":"call","function":22,"args":[43]},
+    "45": {"kind":"read","binding":34},
+    "46": {"kind":"call","function":8,"args":[]},
+    "47": {"kind":"fold_file","path":45,"initial":46,"state":35,"line":{"binding":36,"max_bytes":1048576},"status":38,"update":41,"until":44,"stdin_max_bytes":1073741824,"max_buffer_bytes":131072},
+    "48": {"kind":"let","name":"result","ty":{"record":3},"value":47},
+    "49": {"kind":"read","binding":48},
+    "50": {"kind":"record_get","value":49,"field":2},
+    "51": {"kind":"let","name":"diagnostic","ty":{"record":1002},"value":50},
+    "52": {"kind":"byte_buffer","name":"report"},
+    "53": {"kind":"read","binding":51},
+    "54": {"kind":"record_get","value":53,"field":1003},
+    "55": {"kind":"read","binding":48},
+    "56": {"kind":"record_get","value":55,"field":1},
+    "57": {"kind":"read","binding":51},
+    "58": {"kind":"record_get","value":57,"field":1004},
+    "59": {"kind":"read","binding":51},
+    "60": {"kind":"record_get","value":59,"field":1005},
+    "61": {"kind":"read","binding":51},
+    "62": {"kind":"record_get","value":61,"field":1006},
+    "63": {"kind":"read","binding":51},
+    "64": {"kind":"record_get","value":63,"field":1007},
+    "65": {"kind":"read","binding":51},
+    "66": {"kind":"record_get","value":65,"field":1006},
+    "67": {"kind":"append_json_line","buffer":52,"fields":[{"name":"error","value":54},{"name":"line","value":56},{"name":"byte","value":58},{"name":"opening_byte","value":60,"when":62},{"name":"expected","value":64,"when":66}]},
+    "68": {"kind":"read","binding":38},
+    "69": {"kind":"call","function":1010,"args":[68]},
+    "70": {"kind":"append_json_line","buffer":52,"fields":[{"name":"error","value":69},{"name":"line"}]},
+    "71": {"kind":"read","binding":48},
+    "72": {"kind":"record_get","value":71,"field":1},
+    "73": {"kind":"append_json_line","buffer":52,"fields":[{"name":"lines","value":72},{"name":"error"}]},
+    "74": {"kind":"i32","value":0},
+    "75": {"kind":"read","binding":38},
+    "76": {"kind":"binary","op":"less_than","left":74,"right":75},
+    "77": {"kind":"write_stream","stream":"stderr","buffer":52},
+    "78": {"kind":"read","binding":51},
+    "79": {"kind":"call","function":22,"args":[78]},
+    "80": {"kind":"i32","value":65},
+    "81": {"kind":"set","binding":38,"value":80},
+    "82": {"kind":"write_stream","stream":"stderr","buffer":52},
+    "83": {"kind":"write_stream","stream":"stdout","buffer":52},
+    "84": {"kind":"block","statements":[81,67,82]},
+    "85": {"kind":"block","statements":[73,83]},
+    "86": {"kind":"if","condition":79,"then_block":84,"else_block":85},
+    "87": {"kind":"block","statements":[70,77]},
+    "88": {"kind":"block","statements":[86]},
+    "89": {"kind":"if","condition":76,"then_block":87,"else_block":88},
+    "90": {"kind":"read","binding":38},
+    "91": {"kind":"block","statements":[38,48,51,52,89]},
+    "92": {"kind":"function","name":"bracket_check","params":[34],"returns":"i32","body":91,"result":90},
+    "93": {"kind":"command_line","entry":92,"help":"Usage: bracket-check INPUT\n       bracket-check --help\n"},
+    "94": {"kind":"requirement","statement":"Inspect the selected input and obey its read budget","targets":[92],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":34}],"file_read_limits":[{"parameter":34,"max_bytes":1073741824}]},
+    "95": {"kind":"requirement","statement":"Count empty lines and ignore other octets","targets":[92],"retained":true,"argv":["-"],"exit_code":0,"streams":{"stdin":[10,255,123,91,93,125,13,10,40,41],"stdout":"{\"lines\":3,\"error\":null}\n","stderr":""}},
+    "96": {"kind":"requirement","statement":"Accept empty input","targets":[92],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":""}},"streams":{"stdout":"{\"lines\":0,\"error\":null}\n","stderr":""}},
+    "97": {"kind":"requirement","statement":"Report the first unmatched closing token","targets":[92],"retained":true,"argv":["-"],"exit_code":65,"streams":{"stdin":"hello\n  )\n","stdout":"","stderr":"{\"error\":\"unexpected_close\",\"line\":2,\"byte\":2,\"opening_byte\":null,\"expected\":null}\n"}},
+    "98": {"kind":"requirement","statement":"An incompatible closer reports both source positions","targets":[92],"retained":true,"argv":["-"],"exit_code":65,"streams":{"stdin":"hello\n {[ }","stdout":"","stderr":"{\"error\":\"mismatched_close\",\"line\":2,\"byte\":4,\"opening_byte\":2,\"expected\":\"square\"}\n"}},
+    "99": {"kind":"requirement","statement":"End-of-row reports the last still open token","targets":[92],"retained":true,"argv":["-"],"exit_code":65,"streams":{"stdin":"([\n]\n","stdout":"","stderr":"{\"error\":\"unclosed\",\"line\":1,\"byte\":2,\"opening_byte\":1,\"expected\":\"square\"}\n"}},
+    "100": {"kind":"requirement","statement":"Refuse nesting above the bounded frame count","targets":[92],"retained":true,"argv":["-"],"exit_code":65,"streams":{"stdin":"(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((","stdout":"","stderr":"{\"error\":\"nesting_limit\",\"line\":1,\"byte\":64,\"opening_byte\":null,\"expected\":null}\n"}},
+    "101": {"kind":"requirement","statement":"Fail when the source is missing","targets":[92],"retained":true,"argv":["missing"],"exit_code":74,"streams":{"stdout":"","stderr":"{\"error\":\"read_failed\",\"line\":null}\n"}},
+    "102": {"kind":"requirement","statement":"Print usage on request","targets":[92],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: bracket-check INPUT\n       bracket-check --help\n","stderr":""}},
+    "103": {"kind":"requirement","statement":"Reject an omitted input","targets":[92],"retained":true,"argv":[],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: bracket-check INPUT\n       bracket-check --help\n"}}
+  },
+  "entry": 92
+}
