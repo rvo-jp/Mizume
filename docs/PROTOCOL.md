@@ -73,6 +73,12 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 ノードの型とフィールドは [SPG ノード](NODES.md) を参照。
 
+## 別の SPG からモジュールを取り込む
+
+`import_module` は同じプロジェクトディレクトリにある別の `.spg.json` から、一つのモジュールと参照先のレコード型を構造編集として取り込む。 `begin` と `commit` の間か、`apply` の `edits` に含める。`sha256` に読み込むファイル全体の SHA-256 を小文字の16進数で指定する。[CLI の構造操作](../apps/delimited-check/program.jsonl)に実際の指定がある。
+
+モジュール内の関数だけを呼ぶ完結した実装を対象とする。別モジュールの関数、外部Cの境界、未完成の式を参照すると拒否する。取り込むノードには利用先の新しい ID を割り当て、参照も対応する ID に付け直す。応答の `imported_module.exports` に公開名と関数 ID を返す。既存の確定版と同名のモジュールがある場合は編集を拒否する。元の SPG に保存された実行入口や試験条件は元のプロジェクトで管理する。
+
 ## C および C++ 向けヘッダーを生成する
 
 `build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして動的ライブラリや `.o` とリンクできる。`artifact:"dylib"` の出力名は macOS では `.dylib`、GNU/Linux では `.so` または `.so.1` などの数値付き名を使う。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。

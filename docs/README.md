@@ -34,6 +34,8 @@
 | [`src/`](../src/) | 処理系とネイティブランタイム |
 | [`tests/session/`](../tests/session/) | Rust のセッション、MCP、発行などの統合テスト |
 | [`examples/`](../examples/README.md) | 構造操作を再生して試すための入力 |
+| [`apps/`](../apps/delimited-check/README.md) | 実用領域を検証するアプリの仕様と構造操作 |
+| [`stdlib/`](../stdlib/README.md) | 公開して再利用する Mizume の標準モジュール |
 | [`benchmarks/`](../benchmarks/README.md) | 比較、採点、研究ごとの回帰テストの実行コード |
 | [`docs/benchmarks/`](benchmarks/README.md) | 比較課題の仕様・測定・再現手順 |
 | [`docs/studies/`](studies/README.md) | 個別の仮説、観測、設計上の判断 |

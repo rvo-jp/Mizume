@@ -1939,6 +1939,20 @@ impl Checker<'_> {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*value, Type::I32, scope);
                 }
+                Node::AppendText { buffer, text } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    if text.len() > BYTE_LIMIT {
+                        self.analysis.error(
+                            "text_too_long",
+                            statement,
+                            format!("use a text literal of at most {BYTE_LIMIT} UTF-8 bytes"),
+                        );
+                    }
+                }
+                Node::AppendSize { buffer, value } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect(*value, Type::Size, scope);
+                }
                 Node::AppendRepeatedByte {
                     buffer,
                     value,
@@ -1951,6 +1965,9 @@ impl Checker<'_> {
                 Node::TruncateBytes { buffer, length } => {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*length, Type::Size, scope);
+                }
+                Node::WriteStream { buffer, .. } => {
+                    self.expect_buffer(statement, *buffer, scope);
                 }
                 Node::SaveBytes { buffer, path } => {
                     self.expect_buffer(statement, *buffer, scope);

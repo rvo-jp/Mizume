@@ -229,6 +229,7 @@ fn check_observation_source(base: &Graph, draft: &Graph, legacy: Id) -> Outcome<
     }
     let effects = EffectIndex::of(base, false).report(legacy);
     if effects.external_call.is_some()
+        || effects.stream_write.is_some()
         || effects.read.is_some()
         || effects.write.is_some()
         || effects.pending.is_some()

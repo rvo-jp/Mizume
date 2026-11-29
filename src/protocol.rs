@@ -48,6 +48,12 @@ pub(crate) enum Request {
     Remove {
         id: Id,
     },
+    ImportModule {
+        snapshot: String,
+        module: String,
+        #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
+        sha256: String,
+    },
     ExportFunction {
         module: Id,
         function: Id,
@@ -403,6 +409,16 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
                 kernel.complete_dispatch(function, library, flag, retain_delegation)?;
             Reply::VerifiedEdit(
                 json!({"completed_dispatch":completion,"verified_requirements":verified}),
+            )
+        }
+        Request::ImportModule {
+            snapshot,
+            module,
+            sha256,
+        } => {
+            let imported = kernel.import_module(&snapshot, &sha256, &module)?;
+            Reply::Refactoring(
+                json!({"imported_module": imported, "snapshot": snapshot, "sha256": sha256}),
             )
         }
         Request::ExportFunction { module, function } => {

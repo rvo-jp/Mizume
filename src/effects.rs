@@ -18,6 +18,7 @@ use std::{
 enum Signal {
     Effect(FileEffect),
     OutputWrite,
+    StreamWrite,
     ExternalCall,
     ResourceInvalidation(Id),
     Hole,
@@ -41,6 +42,8 @@ pub(crate) struct FunctionEffects {
     pub pending: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_call: Option<EffectWitness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_write: Option<EffectWitness>,
 }
 
 #[derive(Debug)]
@@ -195,6 +198,10 @@ impl EffectIndex {
             read: self.effect(function, FileEffect::Read),
             write: self.effect(function, FileEffect::Write),
             pending: self.witnesses.get(&(function, Signal::Hole)).copied(),
+            stream_write: self
+                .witnesses
+                .get(&(function, Signal::StreamWrite))
+                .copied(),
             external_call: self
                 .witnesses
                 .get(&(function, Signal::ExternalCall))
@@ -213,6 +220,7 @@ impl EffectIndex {
             && report.write.is_none()
             && report.pending.is_none()
             && report.external_call.is_none()
+            && report.stream_write.is_none()
             && !self.writes_output(function)
     }
 }
@@ -489,6 +497,7 @@ fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
         | Node::FoldFile { path, .. } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
         Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
         Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
+        Node::WriteStream { .. } => Some((Signal::StreamWrite, None)),
         Node::UnsafeCCall { .. } | Node::WithCResource { .. } => Some((Signal::ExternalCall, None)),
         Node::Hole { .. } => Some((Signal::Hole, None)),
         _ => None,

@@ -14,6 +14,7 @@ mod library;
 mod lower;
 mod mcp;
 mod model;
+mod module_import;
 mod native;
 mod protocol;
 mod refactor;

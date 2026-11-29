@@ -51,6 +51,7 @@ mizume_demo_dir="$(mktemp -d)"
 
 - [Codex CLI・Claude Code から編集する](docs/AGENT_INTEGRATION.md#接続の設定)
 - [作成・変更・回復やその他の実行例を再生する](examples/README.md)
+- [CSV・TSV 検査 CLI](apps/delimited-check/README.md)と[標準ライブラリ](stdlib/README.md)を開発版で使う
 - [処理系の回帰テストを実行する](benchmarks/README.md#実行)
 
 ## 現在できること

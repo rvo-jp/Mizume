@@ -518,15 +518,36 @@ void mizume_bytes_repeat(struct bytes *buffer, int32_t value, int32_t count) {
     buffer->len += (size_t)count;
 }
 
+void mizume_bytes_append_text(struct bytes *buffer, const char *data, uint64_t length) {
+    int status = extend(buffer, data, length);
+    if (status != 0) {
+        _Exit(status);
+    }
+}
+
 void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
     char decimal[12];
     int length = snprintf(decimal, sizeof decimal, "%" PRId32, value);
     if (length < 0 || (size_t)length >= sizeof decimal) {
         _Exit(io_error);
     }
-    int status = extend(buffer, decimal, (size_t)length);
-    if (status != 0) {
-        _Exit(status);
+    mizume_bytes_append_text(buffer, decimal, (size_t)length);
+}
+
+void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {
+    char decimal[21];
+    int length = snprintf(decimal, sizeof decimal, "%" PRIu64, value);
+    if (length < 0 || (size_t)length >= sizeof decimal) {
+        _Exit(io_error);
+    }
+    mizume_bytes_append_text(buffer, decimal, (size_t)length);
+}
+
+void mizume_bytes_write_stream(const struct bytes *buffer, int32_t use_stderr) {
+    FILE *stream = use_stderr ? stderr : stdout;
+    if ((buffer->len != 0 && fwrite(buffer->data, 1, buffer->len, stream) != buffer->len)
+        || fflush(stream) != 0) {
+        _Exit(io_error);
     }
 }
 

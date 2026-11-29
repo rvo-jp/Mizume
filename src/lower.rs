@@ -118,6 +118,18 @@ pub(crate) fn functions<'a>(
     let mut compares_views = false;
     let mut uses_folds = false;
     for (id, node) in nodes {
+        if let Node::AppendText { text, .. } = node {
+            write!(
+                module,
+                "@mizume.text.{id} = private unnamed_addr constant [{} x i8] c\"",
+                text.len(),
+            )
+            .unwrap();
+            for byte in text.bytes() {
+                write!(module, "\\{byte:02X}").unwrap();
+            }
+            module.push_str("\"\n");
+        }
         if matches!(node, Node::FoldFile { .. }) {
             emit_file_fold(graph, &fields, *id, node, lookups, module);
             uses_folds = true;
@@ -160,7 +172,10 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_bytes_append(ptr, i32)\n",
             "declare void @mizume_bytes_repeat(ptr, i32, i32)\n",
             "declare void @mizume_bytes_append_i32(ptr, i32)\n",
+            "declare void @mizume_bytes_append_size(ptr, i64)\n",
+            "declare void @mizume_bytes_append_text(ptr, ptr, i64)\n",
             "declare void @mizume_bytes_save(ptr, ptr)\n",
+            "declare void @mizume_bytes_write_stream(ptr, i32)\n",
         ));
     }
     if compares_views {
@@ -480,6 +495,24 @@ impl<'a> Function<'a> {
                     )
                     .unwrap();
                 }
+                Node::AppendText { buffer, ref text } => {
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @mizume_bytes_append_text(ptr %bytes_{id}, ptr @mizume.text.{id}, i64 {})",
+                        text.len(),
+                    )
+                    .unwrap();
+                }
+                Node::AppendSize { buffer, value } => {
+                    let value = self.expression(value);
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @mizume_bytes_append_size(ptr %bytes_{id}, i64 {value})"
+                    )
+                    .unwrap();
+                }
                 Node::AppendRepeatedByte {
                     buffer,
                     value,
@@ -499,6 +532,18 @@ impl<'a> Function<'a> {
                     writeln!(
                         self.body,
                         "  call void @mizume_bytes_truncate(ptr %bytes_{id}, i64 {length})"
+                    )
+                    .unwrap();
+                }
+                Node::WriteStream { buffer, stream } => {
+                    let destination = match stream {
+                        crate::model::StandardStream::Stdout => 0,
+                        crate::model::StandardStream::Stderr => 1,
+                    };
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @mizume_bytes_write_stream(ptr %bytes_{id}, i32 {destination})"
                     )
                     .unwrap();
                 }

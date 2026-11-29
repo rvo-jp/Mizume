@@ -38,6 +38,13 @@ pub(crate) enum FileEffect {
     Write,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum StandardStream {
+    Stdout,
+    Stderr,
+}
+
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
 )]
@@ -1172,9 +1179,22 @@ pub(crate) enum Node {
         buffer: Id,
         value: Id,
     },
+    AppendText {
+        buffer: Id,
+        #[schemars(length(max = BYTE_LIMIT))]
+        text: String,
+    },
+    AppendSize {
+        buffer: Id,
+        value: Id,
+    },
     TruncateBytes {
         buffer: Id,
         length: Id,
+    },
+    WriteStream {
+        buffer: Id,
+        stream: StandardStream,
     },
     SaveBytes {
         buffer: Id,
@@ -1527,9 +1547,14 @@ macro_rules! node_edges {
                     $child!(source, Expression);
                 }
             }
-            Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
+            Node::AppendByte { buffer, value }
+            | Node::AppendI32 { buffer, value }
+            | Node::AppendSize { buffer, value } => {
                 $reference!(buffer, Binding);
                 $child!(value, Expression);
+            }
+            Node::AppendText { buffer, .. } | Node::WriteStream { buffer, .. } => {
+                $reference!(buffer, Binding);
             }
             Node::AppendRepeatedByte {
                 buffer,
@@ -2026,8 +2051,11 @@ impl Node {
             | Self::AppendByte { .. }
             | Self::AppendRepeatedByte { .. }
             | Self::AppendI32 { .. }
+            | Self::AppendSize { .. }
+            | Self::AppendText { .. }
             | Self::TruncateBytes { .. }
             | Self::SaveBytes { .. }
+            | Self::WriteStream { .. }
             | Self::If { .. }
             | Self::While { .. }
             | Self::WithCResource { .. } => Role::Statement,

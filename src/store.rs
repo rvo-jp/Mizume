@@ -291,6 +291,18 @@ fn load_versioned_snapshot(path: &Path) -> io::Result<(Graph, SnapshotVersion)> 
     Ok(snapshot.unwrap_or_else(|| (Graph::default(), SnapshotVersion::Missing)))
 }
 
+pub(crate) fn load_pinned_snapshot(path: &Path, expected: &str) -> io::Result<Option<Graph>> {
+    let (graph, version) = load_versioned_snapshot(path)?;
+    #[cfg(unix)]
+    if let SnapshotVersion::Present { sha256, .. } = version {
+        return Ok((encode_sha256(sha256) == expected).then_some(graph));
+    }
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "snapshot is unavailable",
+    ))
+}
+
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {
     regular_file_metadata(path)?;
     read_snapshot(BufReader::new(File::open(path)?))

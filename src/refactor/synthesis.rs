@@ -56,6 +56,7 @@ fn matching_exports(
                     let found = effects.report(id);
                     found.pending.is_none()
                         && found.external_call.is_none()
+                        && found.stream_write.is_none()
                         && !effects.writes_output(id)
                 } else {
                     effects.is_pure(id)

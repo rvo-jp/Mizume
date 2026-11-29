@@ -1,0 +1,176 @@
+"""Build the shipped program and check its CLI, typed imports and output primitives."""
+
+import csv
+from hashlib import sha256
+from io import StringIO
+import json
+from pathlib import Path
+from random import Random
+from shutil import copyfile
+from subprocess import run
+from tempfile import TemporaryDirectory
+import unittest
+
+from benchmarks.support import GraphEdits, ROOT, call, regression_binary, submit
+
+LIBRARY = ROOT / "stdlib/delimited.spg.json"
+APP = ROOT / "apps/delimited-check/program.jsonl"
+
+
+class DelimitedCheckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.compiler = regression_binary()
+        directory = TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.root = Path(directory.name).resolve()
+        cls.library = cls.root / LIBRARY.name
+        copyfile(LIBRARY, cls.library)
+        cls.graph = cls.root / "checker.spg.json"
+        steps = [json.loads(line) for line in APP.read_text().splitlines()]
+        submit(cls.compiler, cls.graph, [*steps, {"op": "verify"},
+                                      {"op": "compile", "output": "delimited-check"}])
+        cls.executable = cls.root / "delimited-check"
+
+    def check_report(self, data, tab_mode, expected):
+        input_path = self.root / "input"
+        input_path.write_bytes(data)
+        result = run([self.executable, input_path, str(tab_mode).lower()],
+                     capture_output=True, timeout=12)
+        self.assertEqual(result.returncode, 65 if expected["error"] else 0, result)
+        self.assertEqual(json.loads(result.stdout), expected)
+        self.assertEqual(result.stderr, b"")
+        self.assertEqual(input_path.read_bytes(), data)
+
+    def test_csv_and_quoted_tsv_agree_with_an_independent_reader(self):
+        random = Random(27)
+        alphabet = ["", "alpha", "東京", 'double"quote', "comma,tab\t", "line\r\nbreak"]
+        for tab_mode in (False, True):
+            delimiter = "\t" if tab_mode else ","
+            for width in (1, 2, 8):
+                for _ in range(5):
+                    stream = StringIO(newline="")
+                    records = [[random.choice(alphabet) for _ in range(width)]
+                               for _ in range(random.randrange(0, 10))]
+                    csv.writer(stream, delimiter=delimiter).writerows(records)
+                    data = stream.getvalue()
+                    self.assertEqual(list(csv.reader(StringIO(data, newline=""), delimiter=delimiter)), records)
+                    self.check_report(data.encode(), tab_mode,
+                                      dict(records=len(records), columns=width if records else 0,
+                                           error=None, byte=None))
+
+    def test_reports_first_error_at_a_byte_offset(self):
+        cases = (
+            (b'a"z,b', 0, 0, "quote_in_unquoted_field", 1),
+            (b'"a"z,b', 0, 0, "unexpected_byte_after_quote", 3),
+            (b"a,b\r", 0, 0, "bare_carriage_return", 3),
+            (b"a,b\rX", 0, 0, "bare_carriage_return", 3),
+            (b'a,b\n"ab', 1, 2, "unclosed_quote", 7),
+            (b"a,b\n1\n", 1, 2, "inconsistent_column_count", 5),
+            (b'a,b\n"\x00"', 1, 2, "nul_byte", 5),
+            (b'a,b\n\n', 1, 2, "inconsistent_column_count", 4),
+        )
+        for text, records, columns, reason, offset in cases:
+            with self.subTest(text=text):
+                self.check_report(text, False, dict(records=records, columns=columns, error=reason, byte=offset))
+        self.check_report(b"\n", False, dict(records=1, columns=1, error=None, byte=None))
+        self.check_report(b"a,b\n1,", False, dict(records=2, columns=2, error=None, byte=None))
+
+    def test_handles_split_crlf_and_a_field_larger_than_a_materialized_buffer(self):
+        prefix = b'a,b\r\n'
+        boundary = 128 * 1024
+        data = prefix + b"x" * (boundary - len(prefix) - 3) + b",y\r\n"
+        self.assertEqual(data[boundary - 1:boundary + 1], b"\r\n")
+        accepted = dict(records=2, columns=2, error=None, byte=None)
+        self.check_report(data, False, accepted)
+        data = prefix + b'"' + b"x" * (9 * 1024 * 1024) + b'\r\nlong",y\r\n'
+        self.check_report(data, False, accepted)
+
+    def test_usage_and_file_failure_leave_stdout_empty(self):
+        missing = self.root / "missing"
+        for arg, exit_code in (("neither", 64), ("false", 74)):
+            result = run([self.executable, missing, arg], capture_output=True, timeout=8)
+            self.assertEqual((result.returncode, result.stdout), (exit_code, b""))
+        with TemporaryDirectory() as directory:
+            file = Path(directory) / "large.csv"
+            with file.open("wb") as output:
+                output.truncate(1024**3 + 1)
+            result = run([self.executable, file, "false"], capture_output=True, timeout=8)
+            self.assertEqual((result.returncode, result.stdout), (65, b""))
+
+    def test_writes_text_and_full_width_integers_to_the_selected_stream(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory) / "stream.spg.json"
+            e = GraphEdits()
+            buffer = e.node("byte_buffer", name="buffer")
+            text = e.node("append_text", buffer=buffer, text='日本語"\\\x00\n')
+            number = e.node("append_size", buffer=buffer, value=e.node("size", value=str(2**64 - 1)))
+            stream = e.node("write_stream", buffer=buffer, stream="stderr")
+            entry = e.node("function", name="entry", params=[], returns="i32", result=e.integer(0),
+                           body=e.node("block", statements=[buffer, text, number, stream]))
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.commit(self.compiler, graph)
+            reply, built = call(self.compiler, graph, "build", dict(output="streams"))
+            self.assertFalse(reply["isError"], built)
+            result = run([graph.parent / "streams"], capture_output=True, timeout=8)
+            self.assertEqual((result.returncode, result.stdout), (0, b""))
+            self.assertEqual(result.stderr, '日本語"\\\x00\n'.encode() + b"18446744073709551615")
+            reply, report = call(self.compiler, graph, "overview", dict(include_file_effects=True, names=["entry"]))
+            self.assertFalse(reply["isError"], report)
+            self.assertEqual(report["roots"][0]["file_effects"],
+                             {"stream_write": {"function": entry, "operation": stream}})
+
+    def test_import_remaps_ids_and_refuses_a_changed_library_atomically(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            graph = root / "client.spg.json"
+            source = root / LIBRARY.name
+            copyfile(LIBRARY, source)
+            e = GraphEdits()
+            local = e.function("local", [], e.integer(42))
+            e.commit(self.compiler, graph)
+            original = graph.read_bytes()
+            op = dict(op="import_module", snapshot=source.name, module="delimited",
+                      sha256=sha256(source.read_bytes()).hexdigest())
+            with source.open("ab") as file:
+                file.write(b"\n")
+            reply, rejection = call(self.compiler, graph, "apply", dict(revision=1, edits=[op]))
+            self.assertTrue(reply["isError"], rejection)
+            self.assertEqual(rejection["diagnostics"][0]["code"], "module_snapshot_changed")
+            self.assertEqual(graph.read_bytes(), original)
+            copyfile(LIBRARY, source)
+            reply, applied = call(self.compiler, graph, "apply", dict(revision=1, edits=[op]))
+            self.assertFalse(reply["isError"], applied)
+            exported = applied["refactorings"][0]["imported_module"]["exports"]
+            self.assertEqual(set(exported), {"initial", "step_csv", "step_tsv", "finish"})
+            snapshot = json.loads(graph.read_bytes())
+            self.assertEqual(snapshot["nodes"][str(local)]["name"], "local")
+            before_decl = json.loads(LIBRARY.read_bytes())
+            original_initial = next(int(id) for id, node in before_decl["nodes"].items()
+                                    if node.get("name") == "initial")
+            self.assertGreater(exported["initial"], original_initial)
+            record_id = snapshot["nodes"][str(exported["initial"])]["returns"]["record"]
+            self.assertEqual(snapshot["nodes"][str(record_id)]["name"], "delimited_state")
+            saved = graph.read_bytes()
+            reply, rejection = call(self.compiler, graph, "apply", dict(revision=2, edits=[op]))
+            self.assertTrue(reply["isError"], rejection)
+            self.assertEqual(rejection["diagnostics"][0]["code"], "module_already_present")
+            self.assertEqual(graph.read_bytes(), saved)
+
+    def test_requires_the_imported_module_to_own_its_function_dependencies(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "library.spg.json"
+            graph = root / "client.spg.json"
+            e = GraphEdits()
+            dependency = e.function("dependency", [], e.integer(1))
+            e.node("module", name="first", functions=[dependency], exports=[dependency])
+            adapter = e.function("adapter", [], e.node("call", function=dependency, args=[]))
+            e.node("module", name="second", functions=[adapter], exports=[adapter])
+            e.commit(self.compiler, source)
+            op = dict(op="import_module", snapshot=source.name, module="second",
+                      sha256=sha256(source.read_bytes()).hexdigest())
+            reply, rejection = call(self.compiler, graph, "apply", dict(revision=0, edits=[op]))
+            self.assertTrue(reply["isError"], rejection)
+            self.assertEqual(rejection["diagnostics"][0]["code"], "module_dependency_unavailable")
+            self.assertFalse(graph.exists())

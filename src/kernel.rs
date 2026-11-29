@@ -1359,7 +1359,43 @@ impl Kernel {
         crate::refactor::merge::merge(self.draft_mut()?, &base, &incoming)
     }
 
+    pub(crate) fn import_module(
+        &mut self,
+        snapshot: &str,
+        sha256: &str,
+        name: &str,
+    ) -> Outcome<crate::module_import::ImportedModule> {
+        self.draft()?;
+        let path = self.neighbor_snapshot_path(snapshot, "invalid_module_snapshot")?;
+        if !crate::digest::is_sha256(sha256) || self.store.path() == path {
+            return Err(failure(
+                "invalid_module_snapshot",
+                None,
+                "use a separate snapshot and its lowercase SHA-256",
+            ));
+        }
+        let source = crate::store::load_pinned_snapshot(&path, sha256)
+            .map_err(|error| failure("load_failed", None, error.to_string()))?
+            .ok_or_else(|| {
+                failure(
+                    "module_snapshot_changed",
+                    None,
+                    "the snapshot does not match the specified SHA-256",
+                )
+            })?;
+        crate::module_import::copy(&source, name, self.draft_mut()?)
+    }
+
     fn neighbor_snapshot(&self, name: &str, invalid_code: &'static str) -> Outcome<Graph> {
+        load_snapshot(&self.neighbor_snapshot_path(name, invalid_code)?)
+            .map_err(|err| failure("load_failed", None, err.to_string()))
+    }
+
+    fn neighbor_snapshot_path(
+        &self,
+        name: &str,
+        invalid_code: &'static str,
+    ) -> Outcome<std::path::PathBuf> {
         if !name.ends_with(".spg.json")
             || Path::new(name).file_name().and_then(|s| s.to_str()) != Some(name)
         {
@@ -1369,8 +1405,7 @@ impl Kernel {
                 "use a .spg.json filename in the project directory",
             ));
         }
-        load_snapshot(&self.directory().join(name))
-            .map_err(|err| failure("load_failed", None, err.to_string()))
+        Ok(self.directory().join(name))
     }
 
     pub fn change_call_argument(
