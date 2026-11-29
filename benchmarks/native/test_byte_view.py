@@ -71,6 +71,25 @@ class ByteViewTests(unittest.TestCase):
             self.assertFalse(reply["isError"], verified)
             self.assertEqual(verified["native_checks"], 11)
 
+    def test_view_compare_is_lexicographic_on_unsigned_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            a, b = [e.node("parameter", name=name, ty="byte_view") for name in ("a", "b")]
+            compare = e.function("compare", [a, b], e.node("view_compare", left=e.read(a), right=e.read(b)))
+            e.node("module", name="order", functions=[compare], exports=[compare])
+            cases = [(b"", b""), (b"", b"x"), (b"x", b""), (b"ab", b"abc"), (b"abc", b"ab"),
+                     (b"\x00\xff", b"\x00\x80"), (b"\xff", b"\x00"), (b"abc", b"abc"),
+                     (b"x" * 130 + b"b", b"x" * 130 + b"a")]
+            for left, right in cases:
+                e.node("requirement", statement="Compare same-length and prefix byte sequences",
+                       targets=[compare], retained=True, inputs=[list(left), list(right)],
+                       expected_result=int(left > right) - int(left < right))
+            e.commit(self.binary, graph)
+            reply, evidence = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], evidence)
+            self.assertEqual(evidence["native_checks"], len(cases))
+
     def test_view_find_matches_the_first_byte_in_any_range(self):
         with tempfile.TemporaryDirectory() as directory:
             graph = Path(directory) / ARTIFACTS["mizume"]

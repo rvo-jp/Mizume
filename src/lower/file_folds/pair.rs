@@ -29,7 +29,7 @@ pub(in crate::lower) fn emit(
     let mut signature = format!("{state_type} %param_{state}");
     let mut arguments = format!("{state_type} %previous");
     let mut bind_rows = String::new();
-    for (label, input) in [("left", left), ("right", right)] {
+    for (index, (label, input)) in [("left", left), ("right", right)].into_iter().enumerate() {
         let binding = input.binding;
         writeln!(
             bind_rows,
@@ -46,6 +46,30 @@ pub(in crate::lower) fn emit(
                 write!(signature, ", i1 %param_{binding}").unwrap();
                 write!(arguments, ", i1 %param_{binding}").unwrap();
             }
+        }
+        if let Some(previous) = &input.previous {
+            let binding = previous.binding;
+            let present = previous.present;
+            writeln!(bind_rows,
+                r#"  %{label}_prior_row = getelementptr {{ ptr, i64, i32 }}, ptr %history, i64 {index}
+  %{label}_prior = load {{ ptr, i64, i32 }}, ptr %{label}_prior_row
+  %{label}_prior_data = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 0
+  %{label}_prior_size = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 1
+  %{label}_prior_flags = extractvalue {{ ptr, i64, i32 }} %{label}_prior, 2
+  %{label}_prior_view = insertvalue {view_type} poison, ptr %{label}_prior_data, 0
+  %param_{binding} = insertvalue {view_type} %{label}_prior_view, i64 %{label}_prior_size, 1
+  %{label}_had_line = and i32 %{label}_prior_flags, 1
+  %param_{present} = icmp ne i32 %{label}_had_line, 0"#).unwrap();
+            write!(
+                signature,
+                ", {view_type} %param_{binding}, i1 %param_{present}"
+            )
+            .unwrap();
+            write!(
+                arguments,
+                ", {view_type} %param_{binding}, i1 %param_{present}"
+            )
+            .unwrap();
         }
     }
 
@@ -90,7 +114,7 @@ pub(in crate::lower) fn emit(
     let [keep_left, keep_right] = keep;
     writeln!(module,
         r#"
-define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags) {{
+define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags, ptr %history) {{
 entry:
   %previous = load {state_type}, ptr %state
 {bind_rows}  %param_{state} = call {state_type} @mizume.line_pair.update.{id}({arguments})

@@ -547,6 +547,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewFindWhere { .. }
             | Node::FoldView { .. }
             | Node::ViewEqual { .. }
+            | Node::ViewCompare { .. }
             | Node::ViewWriteByte { .. }
             | Node::RecordValue { .. }
             | Node::RecordUpdate { .. }

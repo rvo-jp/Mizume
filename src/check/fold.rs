@@ -49,6 +49,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::ViewFindWhere { .. }
             | Node::FoldView { .. }
             | Node::ViewEqual { .. }
+            | Node::ViewCompare { .. }
             | Node::I32Table { .. }
             | Node::Choose { .. }
             | Node::ChoiceIs { .. }

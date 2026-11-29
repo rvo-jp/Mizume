@@ -23,7 +23,7 @@ use std::{
 // This callback code crosses the private line runner ABI and is normalized to 65.
 const LINE_REJECTED: i32 = -1;
 
-const VIEW_EQUAL: &str = r#"
+const VIEW_COMPARISONS: &str = r#"
 declare i32 @memcmp(ptr, ptr, i64)
 define internal i1 @mizume.view_equal({ ptr, i64 } %left, { ptr, i64 } %right) {
 entry:
@@ -67,6 +67,31 @@ equal:
   ret i1 true
 different:
   ret i1 false
+}
+
+define internal i32 @mizume.view_compare({ ptr, i64 } %left, { ptr, i64 } %right) {
+entry:
+  %left_size = extractvalue { ptr, i64 } %left, 1
+  %right_size = extractvalue { ptr, i64 } %right, 1
+  %shorter = icmp ult i64 %left_size, %right_size
+  %length = select i1 %shorter, i64 %left_size, i64 %right_size
+  %nonempty = icmp ne i64 %length, 0
+  br i1 %nonempty, label %compare, label %compare_sizes
+compare:
+  %a = extractvalue { ptr, i64 } %left, 0
+  %b = extractvalue { ptr, i64 } %right, 0
+  %difference = call i32 @memcmp(ptr %a, ptr %b, i64 %length)
+  %same_prefix = icmp eq i32 %difference, 0
+  br i1 %same_prefix, label %compare_sizes, label %by_byte
+by_byte:
+  %before = icmp slt i32 %difference, 0
+  %by_content = select i1 %before, i32 -1, i32 1
+  ret i32 %by_content
+compare_sizes:
+  %same_size = icmp eq i64 %left_size, %right_size
+  %unequal_size = select i1 %shorter, i32 -1, i32 1
+  %by_size = select i1 %same_size, i32 0, i32 %unequal_size
+  ret i32 %by_size
 }
 "#;
 
@@ -202,7 +227,7 @@ pub(crate) fn functions<'a>(
         if let Node::FoldView { .. } = node {
             searches_views |= view_fold::emit(graph, &fields, *id, node, module);
         }
-        compares_views |= matches!(node, Node::ViewEqual { .. });
+        compares_views |= matches!(node, Node::ViewEqual { .. } | Node::ViewCompare { .. });
         if let Node::ViewFind { ranges, .. } = node {
             view_scan::emit(*id, ranges, module);
             searches_views = true;
@@ -240,7 +265,7 @@ pub(crate) fn functions<'a>(
     }
     if pairs_lines {
         module.push_str(
-            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64)\n",
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32)\n",
         );
     }
     if selects_lines {
@@ -296,7 +321,7 @@ fn call_symbol(
 }
 
 pub(crate) fn view_comparison_runtime(module: &mut String) {
-    module.push_str(VIEW_EQUAL);
+    module.push_str(VIEW_COMPARISONS);
 }
 
 pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
@@ -1552,6 +1577,13 @@ c_done_{id}:
                 )
                 .unwrap();
             }
+            Node::ViewCompare { left, right } => {
+                let left = self.expression(*left);
+                let right = self.expression(*right);
+                writeln!(self.body,
+                    "  %v_{id} = call i32 @mizume.view_compare({{ ptr, i64 }} {left}, {{ ptr, i64 }} {right})"
+                ).unwrap();
+            }
             Node::ViewEqual { left, right, range } => {
                 let left = self.expression(*left);
                 let right = self.expression(*right);
@@ -1867,6 +1899,9 @@ load_done_{id}:
                 output,
                 ..
             } => {
+                let history =
+                    u8::from(left.previous.is_some()) | (u8::from(right.previous.is_some()) << 1);
+                let ensure_lf = u8::from(output.as_ref().is_some_and(|output| output.ensure_lf));
                 let left = self.expression(left.path);
                 let right = self.expression(right.path);
                 let initial = self.expression(*initial);
@@ -1895,7 +1930,7 @@ load_done_{id}:
                     ("null".to_owned(), 0)
                 };
                 writeln!(self.body,
-                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr %left_file_{id}, ptr %left_budget_{id}, ptr %right_file_{id}, ptr %right_budget_{id}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit})"
+                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr %left_file_{id}, ptr %left_budget_{id}, ptr %right_file_{id}, ptr %right_budget_{id}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf})"
                 ).unwrap();
                 self.read_fold_result(
                     id,

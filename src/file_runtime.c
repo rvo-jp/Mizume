@@ -551,7 +551,7 @@ struct line_boundary {
     void *state;
 };
 
-enum line_flags { line_present = 1, line_terminated = 2 };
+enum line_flags { line_present = 1, line_terminated = 2, line_assembled = 4 };
 
 struct line_view {
     const unsigned char *data;
@@ -587,7 +587,7 @@ static int assemble_line(struct line_assembly *assembly, struct line_boundary bo
             return status;
         }
         if (terminated) {
-            *line = (struct line_view){pending->data, pending->len, line_present | line_terminated};
+            *line = (struct line_view){pending->data, pending->len, line_present | line_terminated | line_assembled};
             pending->len = 0;
         }
     } else {
@@ -603,7 +603,7 @@ static struct line_view last_line(struct line_assembly *assembly) {
     if (pending->len == 0) {
         return (struct line_view){0};
     }
-    struct line_view line = {pending->data, pending->len, line_present};
+    struct line_view line = {pending->data, pending->len, line_present | line_assembled};
     pending->len = 0;
     return line;
 }
@@ -853,6 +853,8 @@ struct line_cursor {
     struct line_assembly assembly;
     struct read_budget *budget;
     unsigned char *window;
+    unsigned char *spare_window;
+    struct bytes spare_pending;
     const unsigned char *unread;
     size_t count;
     size_t capacity;
@@ -875,8 +877,13 @@ static int open_line_cursor(struct line_cursor *cursor, const char *path, struct
     return cursor->window == NULL ? no_memory : 0;
 }
 
-static int advance_line_cursor(struct line_cursor *cursor, struct line_view *line) {
+static int advance_line_cursor(struct line_cursor *cursor, struct line_view *line, int32_t loaned) {
     *line = (struct line_view){0};
+    if ((loaned & line_assembled) != 0) {
+        struct bytes prior = cursor->assembly.pending;
+        cursor->assembly.pending = cursor->spare_pending;
+        cursor->spare_pending = prior;
+    }
     while (!cursor->eof) {
         if (cursor->count != 0) {
             int status = assemble_line(&cursor->assembly, (struct line_boundary){0},
@@ -888,6 +895,19 @@ static int advance_line_cursor(struct line_cursor *cursor, struct line_view *lin
         size_t allowed = available_budget(cursor->budget, UINT32_MAX);
         if (allowed > cursor->remaining) {
             allowed = cursor->remaining;
+        }
+        if ((loaned & (line_present | line_assembled)) == line_present) {
+            // An earlier row in the old window is still borrowed by the next step.
+            if (cursor->spare_window == NULL) {
+                cursor->spare_window = malloc(cursor->capacity);
+                if (cursor->spare_window == NULL) {
+                    return no_memory;
+                }
+            }
+            unsigned char *prior = cursor->window;
+            cursor->window = cursor->spare_window;
+            cursor->spare_window = prior;
+            loaned = 0;
         }
         int status = read_checked(cursor->fd, cursor->window, cursor->capacity, allowed, &cursor->count);
         cursor->remaining -= cursor->count;
@@ -909,15 +929,22 @@ static int close_line_cursor(struct line_cursor *cursor, int status) {
         status = io_error;
     }
     free(cursor->assembly.pending.data);
+    free(cursor->spare_pending.data);
     free(cursor->window);
+    free(cursor->spare_window);
     return status;
 }
 
 typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t,
-                                 const unsigned char *, size_t, int32_t);
+                                 const unsigned char *, size_t, int32_t, const struct line_view *);
 
-static int write_pair_line(struct output_window *output, const struct line_view *line) {
-    const int terminated = (line->flags & line_terminated) != 0;
+struct line_pair_options {
+    uint32_t history;
+    int ensure_lf;
+};
+
+static int write_pair_line(struct output_window *output, const struct line_view *line, int ensure_lf) {
+    const int terminated = ensure_lf || (line->flags & line_terminated) != 0;
     int status = reserve_output_window(output, line->length + (size_t)terminated);
     if (status == 0) {
         status = append_output_window(output, line->data, line->length);
@@ -929,13 +956,20 @@ static int write_pair_line(struct output_window *output, const struct line_view 
 }
 
 static int process_line_pair(struct line_cursor cursors[2], void *state, line_pair_step step,
-                             struct output_window *output) {
+                             struct output_window *output, struct line_pair_options options) {
     struct line_view rows[2] = {{0}};
+    struct line_view previous[2];
     int32_t advance = 3;
     for (;;) {
         for (unsigned index = 0; index < 2; ++index) {
-            if ((advance & (1 << index)) != 0) {
-                int status = advance_line_cursor(&cursors[index], &rows[index]);
+            const int advancing = (advance & (1 << index)) != 0;
+            int32_t loaned = 0;
+            if ((options.history & (1 << index)) != 0) {
+                previous[index] = advancing ? rows[index] : (struct line_view){0};
+                loaned = previous[index].flags;
+            }
+            if (advancing) {
+                int status = advance_line_cursor(&cursors[index], &rows[index], loaned);
                 if (status != 0) {
                     return status;
                 }
@@ -946,7 +980,8 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
             return 0;
         }
         int32_t decision = step(state, rows[0].data, rows[0].length, rows[0].flags,
-                                rows[1].data, rows[1].length, rows[1].flags);
+                                rows[1].data, rows[1].length, rows[1].flags,
+                                options.history != 0 ? previous : NULL);
         if (decision < 0 || decision == bad_data) {
             return decision;
         }
@@ -957,7 +992,7 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
         }
         for (unsigned index = 0; index < 2 && emit != 0; ++index) {
             if ((emit & (1 << index)) != 0) {
-                int status = write_pair_line(output, &rows[index]);
+                int status = write_pair_line(output, &rows[index], options.ensure_lf);
                 if (status != 0) {
                     return status;
                 }
@@ -970,7 +1005,8 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              const char *right, struct read_budget *right_budget,
                              void *state, line_pair_step step, uint32_t capacity,
                              uint32_t maximum, int32_t exit_on_failure,
-                             const char *destination, uint64_t output_limit) {
+                             const char *destination, uint64_t output_limit, uint32_t history,
+                             int32_t ensure_lf) {
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
     int status = open_line_cursor(&cursors[0], left, left_budget, capacity, maximum);
     if (status == 0) {
@@ -989,7 +1025,8 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
         }
     }
     if (status == 0) {
-        status = process_line_pair(cursors, state, step, writing ? &window : NULL);
+        status = process_line_pair(cursors, state, step, writing ? &window : NULL,
+                                   (struct line_pair_options){history, ensure_lf});
     }
     status = close_line_cursor(&cursors[0], status);
     status = close_line_cursor(&cursors[1], status);

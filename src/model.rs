@@ -704,6 +704,15 @@ pub struct PairedLineInput {
     pub terminated: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advance: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<PairedLinePrevious>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PairedLinePrevious {
+    pub binding: Id,
+    pub present: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -721,6 +730,8 @@ pub struct PairedLineOutput {
     pub reject_when: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejected_state: Option<Id>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ensure_lf: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1612,6 +1623,10 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         range: Option<ViewComparisonRange>,
     },
+    ViewCompare {
+        left: Id,
+        right: Id,
+    },
     ViewWriteByte {
         view: Id,
         index: Id,
@@ -2287,6 +2302,7 @@ macro_rules! node_edges {
                     present,
                     terminated,
                     advance,
+                    previous,
                 } in [left, right]
                 {
                     $child!(path, Expression);
@@ -2297,6 +2313,10 @@ macro_rules! node_edges {
                     }
                     if let Some(advance) = advance {
                         $child!(advance, Expression);
+                    }
+                    if let Some(PairedLinePrevious { binding, present }) = previous {
+                        $child!(binding, Parameter);
+                        $child!(present, Parameter);
                     }
                 }
                 $child!(initial, Expression);
@@ -2402,7 +2422,7 @@ macro_rules! node_edges {
                     $child!(length, Expression);
                 }
             }
-            Node::Binary { left, right, .. } => {
+            Node::Binary { left, right, .. } | Node::ViewCompare { left, right } => {
                 $child!(left, Expression);
                 $child!(right, Expression);
             }
@@ -2847,6 +2867,7 @@ impl Node {
             | Self::ViewFind { .. }
             | Self::ViewFindWhere { .. }
             | Self::ViewEqual { .. }
+            | Self::ViewCompare { .. }
             | Self::ViewWriteByte { .. }
             | Self::RecordValue { .. }
             | Self::RecordGet { .. }

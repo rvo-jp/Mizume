@@ -1908,12 +1908,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         && let Some((&comparison, _)) = graph
             .nodes
             .iter()
-            .find(|(_, node)| matches!(node, Node::ViewEqual { .. }))
+            .find(|(_, node)| matches!(node, Node::ViewEqual { .. } | Node::ViewCompare { .. }))
     {
         analysis.error(
             "native_runtime_symbol_conflict",
             comparison,
-            "view_equal uses the native memcmp symbol",
+            "byte view comparisons use the native memcmp symbol",
         );
     }
     let before_traversal = analysis.diagnostics.len();
@@ -1968,7 +1968,9 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         | Node::ViewFindWhere { view, .. }
         | Node::FoldView { view, .. }
         | Node::ViewWriteByte { view, .. } => view == child,
-        Node::ViewEqual { left, right, .. } => left == child || right == child,
+        Node::ViewEqual { left, right, .. } | Node::ViewCompare { left, right } => {
+            left == child || right == child
+        }
         _ => false,
     }
 }
@@ -3007,6 +3009,11 @@ impl Checker<'_> {
                 }
                 Some(Type::Size)
             }
+            Node::ViewCompare { left, right } => {
+                self.expect(*left, Type::ByteView, scope);
+                self.expect(*right, Type::ByteView, scope);
+                Some(Type::I32)
+            }
             Node::ViewEqual { left, right, range } => {
                 self.expect(*left, Type::ByteView, scope);
                 self.expect(*right, Type::ByteView, scope);
@@ -3326,6 +3333,23 @@ impl Checker<'_> {
                             &mut row,
                         );
                     }
+                }
+                for previous in [left.previous.as_ref(), right.previous.as_ref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    self.check_read_parameter(
+                        previous.binding,
+                        Type::ByteView,
+                        "invalid_line_binding",
+                        &mut row,
+                    );
+                    self.check_read_parameter(
+                        previous.present,
+                        Type::Bool,
+                        "invalid_line_binding",
+                        &mut row,
+                    );
                 }
                 self.check_fold_update(id, *update, state_ty, &row);
                 for choice in [left.advance, right.advance].into_iter().flatten() {

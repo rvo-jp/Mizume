@@ -59,6 +59,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [実行時の条件で一致する行を選ぶ CLI](apps/line-select/README.md)を使う
 - [二つのファイルを行ごとに照合する CLI](apps/line-compare/README.md)を使う
 - [別ファイルのマスクで行を選び出す CLI](apps/line-mask/README.md)を使う
+- [二つの整列済みファイルを検査しながら併合する CLI](apps/merge-lines/README.md)を使う
 - [処理系の回帰テストを実行する](benchmarks/README.md#実行)
 
 ## 現在できること
