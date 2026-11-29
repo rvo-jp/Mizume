@@ -181,19 +181,17 @@ def tool_body(result):
 
 
 def call(binary, source, tool, args):
-    code, out, _, _ = run([binary, "mcp", source], source.parent, 30, rpc_request(tool, args).decode())
-    init, reply = map(json.loads, out.splitlines())
-    if code != 0 or init["id"] != 1 or reply["id"] != 2:
-        raise ValueError("incomplete MCP exchange")
-    result = reply["result"]
-    part, = result["content"]
-    response = json.loads(part["text"])
-    return result, response
+    _, (reply,), (response,) = exchange(binary, source, [(tool, args)], timeout=30)
+    return reply["result"], response
 
 
-def exchange(binary, project, calls):
+def exchange(binary, project, calls, *, timeout=35):
     request = rpc_requests(calls)
-    code, output, error, seconds = run([binary,"mcp",project], project.parent, 35, request.decode())
+    code, output, error, seconds = run(
+        [binary, "mcp", project], project.parent, timeout, request.decode(),
+    )
+    if code is None:
+        raise ValueError(f"MCP exchange timed out after {timeout} seconds")
     events = [json.loads(line) for line in output.splitlines()]
     if code or [row.get("id") for row in events] != list(range(1, len(calls) + 2)):
         raise ValueError((error[-500:], events))
