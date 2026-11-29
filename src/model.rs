@@ -696,6 +696,18 @@ pub struct LineInput {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PairedLineInput {
+    pub path: Id,
+    pub binding: Id,
+    pub present: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminated: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advance: Option<Id>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LineBoundary {
     pub state: Id,
     pub initial: Id,
@@ -1674,6 +1686,19 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<FileTransform>,
     },
+    FoldLinePair {
+        left: PairedLineInput,
+        right: PairedLineInput,
+        initial: Id,
+        state: Id,
+        update: Id,
+        #[schemars(range(min = 1, max = BYTE_LIMIT))]
+        max_buffer_bytes: u32,
+        #[schemars(range(max = BYTE_LIMIT))]
+        max_line_bytes: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<Id>,
+    },
     Binary {
         op: Operator,
         left: Id,
@@ -2224,6 +2249,40 @@ macro_rules! node_edges {
                     }
                 }
             }
+            Node::FoldLinePair {
+                left,
+                right,
+                initial,
+                state,
+                update,
+                status,
+                ..
+            } => {
+                if let Some(status) = status {
+                    $reference!(status, Binding);
+                }
+                for PairedLineInput {
+                    path,
+                    binding,
+                    present,
+                    terminated,
+                    advance,
+                } in [left, right]
+                {
+                    $child!(path, Expression);
+                    $child!(binding, Parameter);
+                    $child!(present, Parameter);
+                    if let Some(terminated) = terminated {
+                        $child!(terminated, Parameter);
+                    }
+                    if let Some(advance) = advance {
+                        $child!(advance, Expression);
+                    }
+                }
+                $child!(initial, Expression);
+                $child!(state, Parameter);
+                $child!(update, Expression);
+            }
             Node::If {
                 condition,
                 then_block,
@@ -2772,6 +2831,7 @@ impl Node {
             | Self::ByteLen { .. }
             | Self::FoldView { .. }
             | Self::FoldFile { .. }
+            | Self::FoldLinePair { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
             | Self::UnsafeCCall { .. }

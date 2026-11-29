@@ -166,6 +166,7 @@ pub(crate) fn functions<'a>(
     let mut uses_folds = false;
     let mut uses_transform = false;
     let mut uses_lines = false;
+    let mut pairs_lines = false;
     let mut selects_lines = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
@@ -193,6 +194,10 @@ pub(crate) fn functions<'a>(
             uses_transform |= line.is_none() && output.is_some();
             uses_lines |= line.is_some() && output.is_none();
             selects_lines |= line.is_some() && output.is_some();
+        }
+        if let Node::FoldLinePair { .. } = node {
+            file_folds::emit_line_pair(graph, &fields, *id, node, module);
+            pairs_lines = true;
         }
         if let Node::FoldView { .. } = node {
             searches_views |= view_fold::emit(graph, &fields, *id, node, module);
@@ -232,6 +237,11 @@ pub(crate) fn functions<'a>(
     }
     if uses_lines {
         module.push_str("declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32)\n");
+    }
+    if pairs_lines {
+        module.push_str(
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
+        );
     }
     if selects_lines {
         module.push_str(
@@ -1823,6 +1833,47 @@ load_done_{id}:
                         writeln!(self.body, "  br label %counts_done_{id}\ncounts_done_{id}:")
                             .unwrap();
                     }
+                }
+            }
+            Node::FoldLinePair {
+                left,
+                right,
+                initial,
+                state,
+                max_buffer_bytes,
+                max_line_bytes,
+                status,
+                ..
+            } => {
+                let left = self.expression(left.path);
+                let right = self.expression(right.path);
+                let initial = self.expression(*initial);
+                let state_type = llvm_type(fold_state_type(self.graph, *state));
+                let path_type = llvm_type(Type::Path);
+                let capacity = self
+                    .file_fold
+                    .buffer_cap
+                    .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
+                let exits = u8::from(status.is_none());
+                writeln!(self.allocas, "  %pair_state_{id} = alloca {state_type}").unwrap();
+                for (label, path) in [("left", left), ("right", right)] {
+                    writeln!(self.body,
+                        "  %{label}_file_{id} = extractvalue {path_type} {path}, 0\n  %{label}_budget_{id} = extractvalue {path_type} {path}, 1"
+                    ).unwrap();
+                }
+                writeln!(self.body,
+                    "  store {state_type} {initial}, ptr %pair_state_{id}\n  %pair_status_{id} = call i32 @mizume_file_line_pair(ptr %left_file_{id}, ptr %left_budget_{id}, ptr %right_file_{id}, ptr %right_budget_{id}, ptr %pair_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits})"
+                ).unwrap();
+                if let Some(binding) = status {
+                    writeln!(self.body,
+                        "  store i32 %pair_status_{id}, ptr %slot_{binding}\n  %pair_result_{id} = load {state_type}, ptr %pair_state_{id}\n  %pair_ok_{id} = icmp eq i32 %pair_status_{id}, 0\n  %v_{id} = select i1 %pair_ok_{id}, {state_type} %pair_result_{id}, {state_type} {initial}"
+                    ).unwrap();
+                } else {
+                    writeln!(
+                        self.body,
+                        "  %v_{id} = load {state_type}, ptr %pair_state_{id}"
+                    )
+                    .unwrap();
                 }
             }
             Node::Binary { op, left, right } => {

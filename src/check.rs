@@ -2613,7 +2613,7 @@ impl Checker<'_> {
             self.analysis.error(
                 "invalid_validation_state",
                 validation.state,
-                "file validation uses a scalar or a record of scalars",
+                "file validation uses a scalar or a record",
             );
         }
         let mut scope = Scope::new(outer.module);
@@ -2666,7 +2666,7 @@ impl Checker<'_> {
             (
                 state,
                 state_ty.is_native_scalar() || matches!(state_ty, Type::Record(_)),
-                "the state of a fold is a scalar or a record of scalars",
+                "the state of a fold is a scalar or a record",
             ),
             (
                 input,
@@ -2694,6 +2694,31 @@ impl Checker<'_> {
             );
         }
         update_scope
+    }
+
+    fn check_fold_limits(&mut self, fold: Id, status: Option<Id>, capacity: u32, scope: &Scope) {
+        if let Some(binding) = status
+            && !matches!(
+                scope.bindings.get(&binding),
+                Some(Binding::Scalar {
+                    ty: Type::I32,
+                    mutable: true
+                })
+            )
+        {
+            self.analysis.error(
+                "invalid_fold_status",
+                fold,
+                "a file fold status needs an in-scope mutable i32 binding",
+            );
+        }
+        if capacity == 0 || capacity as usize > BYTE_LIMIT {
+            self.analysis.error(
+                "invalid_fold_buffer_limit",
+                fold,
+                format!("give an input buffer capacity from 1 to {BYTE_LIMIT} bytes"),
+            );
+        }
     }
 
     fn check_line_captures(
@@ -3099,32 +3124,11 @@ impl Checker<'_> {
                         return None;
                     }
                 };
-                if let Some(binding) = status
-                    && !matches!(
-                        scope.bindings.get(binding),
-                        Some(Binding::Scalar {
-                            ty: Type::I32,
-                            mutable: true
-                        })
-                    )
-                {
-                    self.analysis.error(
-                        "invalid_fold_status",
-                        id,
-                        "a file fold status needs an in-scope mutable i32 binding",
-                    );
-                }
+                self.check_fold_limits(id, *status, *max_buffer_bytes, scope);
                 let Node::Parameter { ty: state_ty, .. } = self.graph.nodes[state] else {
                     unreachable!("fold bindings have a validated containment role");
                 };
                 self.expect(*initial, state_ty, scope);
-                if *max_buffer_bytes == 0 || *max_buffer_bytes as usize > BYTE_LIMIT {
-                    self.analysis.error(
-                        "invalid_fold_buffer_limit",
-                        id,
-                        format!("give an input buffer capacity from 1 to {BYTE_LIMIT} bytes"),
-                    );
-                }
                 let mut update_scope = self.fold_scope(*state, state_ty, input, input_ty, scope);
                 if let Some(line) = line {
                     self.check_line_captures(&line.captures, scope, &mut update_scope);
@@ -3261,6 +3265,53 @@ impl Checker<'_> {
                             format!("file fold {id} requires a total stop condition without external effects"),
                         );
                     }
+                }
+                Some(state_ty)
+            }
+            Node::FoldLinePair {
+                left,
+                right,
+                initial,
+                state,
+                update,
+                max_buffer_bytes,
+                max_line_bytes,
+                status,
+            } => {
+                self.check_fold_limits(id, *status, *max_buffer_bytes, scope);
+                if *max_line_bytes as usize > BYTE_LIMIT {
+                    self.analysis
+                        .error("invalid_line_fold", id, "use bounded line views");
+                }
+                let Node::Parameter { ty: state_ty, .. } = self.graph.nodes[state] else {
+                    unreachable!("fold bindings have a validated containment role");
+                };
+                self.expect(*initial, state_ty, scope);
+                let mut row =
+                    self.fold_scope(*state, state_ty, left.binding, Type::ByteView, scope);
+                self.check_read_parameter(
+                    right.binding,
+                    Type::ByteView,
+                    "invalid_line_binding",
+                    &mut row,
+                );
+                for input in [left, right] {
+                    self.expect(input.path, Type::Path, scope);
+                    for binding in [Some(input.present), input.terminated]
+                        .into_iter()
+                        .flatten()
+                    {
+                        self.check_read_parameter(
+                            binding,
+                            Type::Bool,
+                            "invalid_line_binding",
+                            &mut row,
+                        );
+                    }
+                }
+                self.check_fold_update(id, *update, state_ty, &row);
+                for choice in [left.advance, right.advance].into_iter().flatten() {
+                    self.check_output_value(choice, Type::Bool, &row);
                 }
                 Some(state_ty)
             }

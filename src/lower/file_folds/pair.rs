@@ -1,0 +1,83 @@
+//! Borrow one line from each bounded input and run the pure step on that pair.
+use super::fold_state_type;
+use crate::{
+    lower::{FieldLayout, FileFoldCode, Function, llvm_type},
+    model::{Graph, Id, Node, Type},
+};
+use std::{collections::BTreeMap, fmt::Write};
+
+pub(in crate::lower) fn emit(
+    graph: &Graph,
+    fields: &BTreeMap<Id, FieldLayout>,
+    id: Id,
+    node: &Node,
+    module: &mut String,
+) {
+    let Node::FoldLinePair {
+        state,
+        update,
+        left,
+        right,
+        ..
+    } = node
+    else {
+        unreachable!("only paired line folds have paired callbacks");
+    };
+    let state_type = llvm_type(fold_state_type(graph, *state));
+    let view_type = llvm_type(Type::ByteView);
+    let mut signature = format!("{state_type} %param_{state}");
+    let mut arguments = format!("{state_type} %previous");
+    let mut bind_rows = String::new();
+    for (label, input) in [("left", left), ("right", right)] {
+        let binding = input.binding;
+        writeln!(
+            bind_rows,
+            "  %{label}_view = insertvalue {view_type} poison, ptr %{label}, 0\n  %param_{binding} = insertvalue {view_type} %{label}_view, i64 %{label}_length, 1"
+        ).unwrap();
+        write!(signature, ", {view_type} %param_{binding}").unwrap();
+        write!(arguments, ", {view_type} %param_{binding}").unwrap();
+        for (flag, binding) in [(1, Some(input.present)), (2, input.terminated)] {
+            if let Some(binding) = binding {
+                writeln!(
+                    bind_rows,
+                    "  %flag_{binding} = and i32 %{label}_flags, {flag}\n  %param_{binding} = icmp ne i32 %flag_{binding}, 0"
+                ).unwrap();
+                write!(signature, ", i1 %param_{binding}").unwrap();
+                write!(arguments, ", i1 %param_{binding}").unwrap();
+            }
+        }
+    }
+
+    let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());
+    let updated = update_code.expression(*update);
+    module.push_str(&update_code.constants);
+    writeln!(
+        module,
+        "define internal {state_type} @mizume.line_pair.update.{id}({signature}) {{\nentry:\n{}  ret {state_type} {updated}\n}}",
+        update_code.body,
+    ).unwrap();
+
+    let mut advancing = Function::new(graph, fields, None, FileFoldCode::default());
+    let mut decisions = ["true".to_owned(), "true".to_owned()];
+    for (selected, input) in decisions.iter_mut().zip([left, right]) {
+        if let Some(advance) = input.advance {
+            *selected = advancing.expression(advance);
+        }
+    }
+    module.push_str(&advancing.constants);
+    let [left_advance, right_advance] = decisions;
+    writeln!(module,
+        r#"
+define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags) {{
+entry:
+  %previous = load {state_type}, ptr %state
+{bind_rows}  %param_{state} = call {state_type} @mizume.line_pair.update.{id}({arguments})
+  store {state_type} %param_{state}, ptr %state
+{}  %left_advance = zext i1 {left_advance} to i32
+  %right_advance = select i1 {right_advance}, i32 2, i32 0
+  %advance = or i32 %left_advance, %right_advance
+  ret i32 %advance
+}}"#,
+        advancing.body,
+    ).unwrap();
+}

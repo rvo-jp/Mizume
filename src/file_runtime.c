@@ -551,49 +551,82 @@ struct line_boundary {
     void *state;
 };
 
+enum line_flags { line_present = 1, line_terminated = 2 };
+
+struct line_view {
+    const unsigned char *data;
+    size_t length;
+    int32_t flags;
+};
+
+struct line_assembly {
+    struct bytes pending;
+    size_t maximum;
+};
+
+static int assemble_line(struct line_assembly *assembly, struct line_boundary boundary,
+                         const unsigned char **data, size_t *length, struct line_view *line) {
+    size_t count;
+    if (boundary.find == NULL) {
+        const unsigned char *lf = memchr(*data, '\n', *length);
+        count = lf == NULL ? *length : (size_t)(lf - *data);
+    } else {
+        count = boundary.find(boundary.state, *data, *length);
+        if (count > *length || (count < *length && (*data)[count] != '\n')) {
+            return bad_data;
+        }
+    }
+    const int terminated = count < *length;
+    struct bytes *pending = &assembly->pending;
+    if (count > assembly->maximum - pending->len) {
+        return bad_data;
+    }
+    if (!terminated || pending->len != 0) {
+        int status = extend(pending, *data, count);
+        if (status != 0) {
+            return status;
+        }
+        if (terminated) {
+            *line = (struct line_view){pending->data, pending->len, line_present | line_terminated};
+            pending->len = 0;
+        }
+    } else {
+        *line = (struct line_view){*data, count, line_present | line_terminated};
+    }
+    *data += count + (size_t)terminated;
+    *length -= count + (size_t)terminated;
+    return 0;
+}
+
+static struct line_view last_line(struct line_assembly *assembly) {
+    struct bytes *pending = &assembly->pending;
+    if (pending->len == 0) {
+        return (struct line_view){0};
+    }
+    struct line_view line = {pending->data, pending->len, line_present};
+    pending->len = 0;
+    return line;
+}
+
 struct line_scan {
     void *context;
     line_visitor visit;
     struct line_boundary boundary;
-    struct bytes pending;
-    size_t maximum;
+    struct line_assembly assembly;
     int32_t result;
 };
 
 static int32_t scan_lines(void *context, const unsigned char *data, size_t length) {
     struct line_scan *scan = context;
     while (length != 0) {
-        size_t count;
-        if (scan->boundary.find == NULL) {
-            const unsigned char *lf = memchr(data, '\n', length);
-            count = lf == NULL ? length : (size_t)(lf - data);
-        } else {
-            count = scan->boundary.find(scan->boundary.state, data, length);
-            if (count > length || (count < length && data[count] != '\n')) {
-                scan->result = bad_data;
-                return 1;
-            }
-        }
-        const int terminated = count < length;
-        if (count > scan->maximum - scan->pending.len) {
-            scan->result = bad_data;
-            return 1;
-        }
-        if (!terminated || scan->pending.len != 0) {
-            scan->result = extend(&scan->pending, data, count);
-            if (scan->result != 0 || !terminated) {
-                return scan->result != 0;
-            }
-            scan->result = scan->visit(scan->context, scan->pending.data, scan->pending.len, 1);
-            scan->pending.len = 0;
-        } else {
-            scan->result = scan->visit(scan->context, data, count, 1);
+        struct line_view line = {0};
+        scan->result = assemble_line(&scan->assembly, scan->boundary, &data, &length, &line);
+        if (scan->result == 0 && line.flags != 0) {
+            scan->result = scan->visit(scan->context, line.data, line.length, 1);
         }
         if (scan->result != 0) {
             return 1;
         }
-        data += count + 1;
-        length -= count + 1;
     }
     return 0;
 }
@@ -601,12 +634,15 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
 static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
                       uint32_t maximum, void *context, line_visitor visit,
                       struct line_boundary boundary) {
-    struct line_scan scan = {context, visit, boundary, {0}, maximum, 0};
+    struct line_scan scan = {context, visit, boundary, {{0}, maximum}, 0};
     int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
-    if (status == 0 && scan.result == 0 && scan.pending.len != 0) {
-        scan.result = visit(context, scan.pending.data, scan.pending.len, 0);
+    if (status == 0 && scan.result == 0) {
+        struct line_view line = last_line(&scan.assembly);
+        if (line.flags != 0) {
+            scan.result = visit(context, line.data, line.length, 0);
+        }
     }
-    free(scan.pending.data);
+    free(scan.assembly.pending.data);
     if (status == 0 && scan.result != 1) {
         status = scan.result;
     }
@@ -634,6 +670,117 @@ int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *st
         status = read_lines(fd, budget, limit, capacity, maximum, &fold, fold_line,
                             (struct line_boundary){boundary, state});
     }
+    if (status != 0 && exit_on_failure != 0) {
+        _Exit(status);
+    }
+    return status;
+}
+
+struct line_cursor {
+    struct line_assembly assembly;
+    struct read_budget *budget;
+    unsigned char *window;
+    const unsigned char *unread;
+    size_t count;
+    size_t capacity;
+    size_t remaining;
+    int fd;
+    int eof;
+};
+
+static int open_line_cursor(struct line_cursor *cursor, const char *path, struct read_budget *budget,
+                            uint32_t capacity, uint32_t maximum) {
+    cursor->assembly.maximum = maximum;
+    cursor->budget = budget;
+    cursor->remaining = available_budget(budget, UINT32_MAX);
+    int status = open_regular(path, cursor->remaining, &cursor->fd);
+    if (status != 0) {
+        return status;
+    }
+    cursor->capacity = fold_window(capacity, cursor->remaining);
+    cursor->window = malloc(cursor->capacity);
+    return cursor->window == NULL ? no_memory : 0;
+}
+
+static int advance_line_cursor(struct line_cursor *cursor, struct line_view *line) {
+    *line = (struct line_view){0};
+    while (!cursor->eof) {
+        if (cursor->count != 0) {
+            int status = assemble_line(&cursor->assembly, (struct line_boundary){0},
+                                       &cursor->unread, &cursor->count, line);
+            if (status != 0 || line->flags != 0) {
+                return status;
+            }
+        }
+        size_t allowed = available_budget(cursor->budget, UINT32_MAX);
+        if (allowed > cursor->remaining) {
+            allowed = cursor->remaining;
+        }
+        int status = read_checked(cursor->fd, cursor->window, cursor->capacity, allowed, &cursor->count);
+        cursor->remaining -= cursor->count;
+        charge_budget(cursor->budget, cursor->count);
+        if (status != 0) {
+            return status;
+        }
+        cursor->unread = cursor->window;
+        if (cursor->count == 0) {
+            cursor->eof = 1;
+            *line = last_line(&cursor->assembly);
+        }
+    }
+    return 0;
+}
+
+static int close_line_cursor(struct line_cursor *cursor, int status) {
+    if (cursor->fd >= 0 && close(cursor->fd) != 0 && status == 0) {
+        status = io_error;
+    }
+    free(cursor->assembly.pending.data);
+    free(cursor->window);
+    return status;
+}
+
+typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t,
+                                 const unsigned char *, size_t, int32_t);
+
+static int compare_line_cursors(struct line_cursor cursors[2], void *state, line_pair_step step) {
+    struct line_view rows[2] = {{0}};
+    int32_t advance = 3;
+    for (;;) {
+        for (unsigned index = 0; index < 2; ++index) {
+            if ((advance & (1 << index)) != 0) {
+                int status = advance_line_cursor(&cursors[index], &rows[index]);
+                if (status != 0) {
+                    return status;
+                }
+            }
+        }
+        int32_t present = (rows[0].flags & line_present) | ((rows[1].flags & line_present) << 1);
+        if (present == 0) {
+            return 0;
+        }
+        advance = step(state, rows[0].data, rows[0].length, rows[0].flags,
+                       rows[1].data, rows[1].length, rows[1].flags) & present;
+        if (advance == 0) {
+            return bad_data;
+        }
+    }
+}
+
+int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
+                             const char *right, struct read_budget *right_budget,
+                             void *state, line_pair_step step, uint32_t capacity,
+                             uint32_t maximum, int32_t exit_on_failure) {
+    struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
+    int status = open_line_cursor(&cursors[0], left, left_budget, capacity, maximum);
+    if (status == 0) {
+        status = open_line_cursor(&cursors[1], right, right_budget, capacity, maximum);
+    }
+    if (status == 0) {
+        status = compare_line_cursors(cursors, state, step);
+    }
+    status = close_line_cursor(&cursors[0], status);
+    status = close_line_cursor(&cursors[1], status);
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
     }

@@ -1,6 +1,7 @@
 //! Lower file-fold callbacks and the summaries used for ordered joining.
 mod copy;
 mod lines;
+mod pair;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
     model::{FileEmission, FileValidation, Graph, Id, Node, Type},
@@ -10,6 +11,7 @@ use crate::{
     },
 };
 pub(super) use lines::LineContext;
+pub(super) use pair::emit as emit_line_pair;
 use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) fn emit_file_fold(

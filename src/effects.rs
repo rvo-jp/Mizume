@@ -495,6 +495,9 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             source: Some(path), ..
         }
         | Node::FoldFile { path, .. } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
+        Node::FoldLinePair { left, .. } => {
+            Some((Signal::Effect(FileEffect::Read), Some(left.path)))
+        }
         Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
         Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
         Node::WriteStream { .. } => Some((Signal::StreamWrite, None)),
@@ -507,6 +510,9 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             output: Some(output),
             ..
         } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
+        Node::FoldLinePair { right, .. } => {
+            Some((Signal::Effect(FileEffect::Read), Some(right.path)))
+        }
         _ => None,
     };
     primary.into_iter().chain(output)

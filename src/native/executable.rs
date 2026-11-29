@@ -41,9 +41,12 @@ impl Code {
             FileRuntime::Parallel
         } else if program.transactional_output().is_some()
             || program.graph().command_line().is_some()
-            || program
-                .nodes()
-                .any(|(_, node)| matches!(node, Node::ByteBuffer { .. } | Node::FoldFile { .. }))
+            || program.nodes().any(|(_, node)| {
+                matches!(
+                    node,
+                    Node::ByteBuffer { .. } | Node::FoldFile { .. } | Node::FoldLinePair { .. }
+                )
+            })
         {
             FileRuntime::Serial
         } else {
