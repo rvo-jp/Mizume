@@ -37,6 +37,7 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
   cargo test --locked -- --test-threads=1
   python3 -m benchmarks.native.release_rehearsal "$mizume_binary" "$mizume_version"
   python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
+  python3 -m benchmarks.native.portable_file_clis --components --binary "$mizume_binary"
   python3 -m benchmarks.regression
 )
 ```
@@ -69,6 +70,10 @@ Rosetta の Python は x86_64 版を使い、外部アーカイブ・共有ラ�
 Debian x86_64 では GNU のクロスツールと QEMU のユーザーモードを使用し、今回の変更に関係する三件を別途実行した。測定範囲は動作と互換性。Linux で失敗していた四件は、試験で共有ライブラリ名を macOS の拡張子に固定していたため、共通の命名規則に揃えた。macOS arm64 では、同じ Cargo キャッシュを使い、別のディレクトリにソースを展開して再ビルドした。二つの処理系のバイト列と SHA-256 が一致した。
 
 Rosetta の一括試験では、共有ライブラリの初回観測で、一つの入力に対する二回の実行のうち一回が既定の2秒で期限切れになり、観測を拒否した。追加試験では、発行候補の比較中に、C 関数の保持条件を検証する実行が同じ2秒の上限に達し、発行を止めた。単独再試験は、それぞれ失敗時と同じ処理系を使った。 [Rosetta の区間計測](studies/NATIVE_DEADLINES.md#rosetta-で共有ライブラリを読み込む場合)
+
+### 現行ファイル処理アプリの発行
+
+`--components` は `apps` のコンポーネントを各アプリの専用作業先へ組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。発行前に照合した条件数を構造側の件数と照合し、実行ファイルのアーキテクチャも確認する。macOS arm64 と macOS x86_64（Rosetta）では、各19アプリ・233条件が通過した。両環境のコンポーネントと発行したSPGのSHA-256は一致した。この版の現行アプリのGNU/Linuxでの確認は残っている。 [arm64の結果](measurements/native-portability/file-components/macos-arm64.json)・[x86_64の結果](measurements/native-portability/file-components/macos-x86_64.json)
 
 ## 配布物の確認
 
