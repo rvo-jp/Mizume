@@ -850,22 +850,24 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
     let target = graph
         .entry
         .expect("a validated output condition has an entry");
-    if executable_nodes(graph, target).iter().any(|id| {
-        matches!(
-            graph.nodes[id],
+    if executable_nodes(graph, target)
+        .iter()
+        .any(|id| match &graph.nodes[id] {
             Node::FoldFile {
-                output: Some(_),
+                output: Some(output),
                 ..
-            } | Node::FoldLinePair {
-                output: Some(_),
+            } => output.stdout_on_dash,
+            Node::FoldLinePair {
+                output: Some(output),
                 ..
-            }
-        )
-    }) {
+            } => output.stdout_on_dash,
+            _ => false,
+        })
+    {
         analysis.error(
             "incompatible_output_commit",
             requirement,
-            "a streaming replacement commits at the end of its operation",
+            "an entry output condition needs a file destination without a standard-output route",
         );
         return;
     }

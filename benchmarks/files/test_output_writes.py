@@ -136,6 +136,108 @@ class OutputWriteTests(unittest.TestCase):
             self.assertEqual(graph.read_bytes(), initial)
             self.assertFalse((root / "moved").exists())
 
+    def test_streamed_file_publication_obeys_final_entry_status(self):
+        binary = regression_binary()
+        payload = b"first\nsecond"
+        for shape in ("bytes", "lines", "pair"):
+            with self.subTest(shape=shape), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                graph = root / "program.spg.json"
+                e = GraphEdits()
+                source, destination, absent = [
+                    e.node("parameter", name=name, ty="path")
+                    for name in ("source", "destination", "absent")
+                ]
+                mode, = e.parameters(("mode",))
+                state, = e.parameters(("state",))
+                initial = e.integer(0)
+                output = dict(path=e.read(destination), max_bytes=128)
+                fold = dict(initial=initial, state=state, update=e.read(state), max_buffer_bytes=3,
+                            output=output)
+                if shape == "bytes":
+                    byte, = e.parameters(("byte",))
+                    fold.update(path=e.read(source), byte=byte)
+                    output.update(on_byte=[dict(value=e.read(byte))])
+                elif shape == "lines":
+                    line = e.node("parameter", name="line", ty="byte_view")
+                    fold.update(path=e.read(source), line=dict(binding=line, max_bytes=16))
+                    output.update(keep_line=e.node("bool", value=True))
+                else:
+                    sides = [dict(path=e.read(source),
+                                  binding=e.node("parameter", name="line", ty="byte_view"),
+                                  present=e.node("parameter", name="present", ty="bool"))
+                             for _ in range(2)]
+                    fold.update(left=sides[0], right=sides[1], max_line_bytes=16)
+                    output.update(keep_left=e.read(sides[0]["present"]))
+                folded = e.node("fold_line_pair" if shape == "pair" else "fold_file", **fold)
+                buffer = e.node("byte_buffer", name="rewrite")
+                marker = e.node("append_byte", buffer=buffer, value=e.integer(ord("B")))
+
+                def condition(value):
+                    return e.binary("equal", e.read(mode), e.integer(value))
+
+                def when(value, *statements):
+                    return e.node("if", condition=condition(value),
+                                  then_block=e.node("block", statements=list(statements)),
+                                  else_block=e.node("block", statements=[]))
+
+                def save():
+                    return e.node("save_bytes", buffer=buffer, path=e.read(destination))
+
+                array = e.node("array", name="one", ty="i32", elements=[e.integer(0)])
+                invalid_index = e.node("discard", value=e.node("load_element", array=array, index=e.read(mode)))
+                body = e.node("block", statements=[
+                    buffer, marker, when(5, save()), e.node("discard", value=folded),
+                    when(2, e.node("byte_buffer", name="blocked", source=e.read(absent))),
+                    when(3, array, invalid_index), when(4, save()),
+                ])
+                result = e.node("if_value", returns="i32", condition=condition(1),
+                                when_true=e.integer(1), when_false=e.integer(0))
+                entry = e.node("function", name="write_then_validate", params=[source, destination, absent, mode],
+                               returns="i32", body=body, result=result)
+                e.requests.append(dict(op="set_entry", entry=entry))
+                e.commit(binary, graph)
+                reply, receipt = call(binary, graph, "build", dict(output="immediate"))
+                self.assertFalse(reply["isError"], receipt)
+                policy = dict(kind="requirement", statement="Publish the output only at successful exit",
+                              retained=True, targets=[entry], publish_output_on_success=destination)
+                example = dict(kind="requirement", statement="A later failure leaves the older file",
+                               retained=True, targets=[entry], inputs=["in","out","absent",1], exit_code=1,
+                               files=dict(setup={"in":payload.decode(),"out":"old"}, expect={"out":"old"}))
+                edits = [dict(op="insert", node=rule) for rule in (policy, example)]
+                reply, receipt = call(binary, graph, "deliver", dict(revision=1, output="scoped", edits=edits))
+                self.assertFalse(reply["isError"], receipt)
+                self.assertEqual(len(receipt["verified_requirements"]), 1)
+
+                (root / "in").write_bytes(payload)
+
+                def invoke(name, flag):
+                    return subprocess.run([root / name, "in", "out", "absent", str(flag)], cwd=root,
+                                          capture_output=True, timeout=10)
+
+                path = root / "out"
+                for program, flag, code, contents in (
+                    ("immediate", 1, 1, payload),
+                    ("scoped", 0, 0, payload),
+                    ("scoped", 1, 1, b"old"),
+                    ("scoped", 2, 74, b"old"),
+                    ("scoped", 3, 65, b"old"),
+                    ("scoped", 4, 0, b"B"),
+                    ("scoped", 5, 0, payload),
+                ):
+                    with self.subTest(program=program, flag=flag):
+                        path.write_bytes(b"old")
+                        observed = invoke(program, flag)
+                        self.assertEqual((observed.returncode, observed.stdout, observed.stderr),
+                                         (code, b"", b""))
+                        self.assertEqual(path.read_bytes(), contents)
+                        self.assertEqual(list(root.glob(".mizume-output.*")), [])
+                path.unlink()
+                path.mkdir()
+                self.assertEqual(invoke("scoped", 0).returncode, 74)
+                self.assertTrue(path.is_dir())
+                self.assertEqual(list(root.glob(".mizume-output.*")), [])
+
     def test_staged_output_retains_bytes_across_buffer_mutation_and_cleanup(self):
         binary = regression_binary()
         cases = (("append", b"A" * 16384), ("truncate", b"AB"),

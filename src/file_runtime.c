@@ -25,12 +25,26 @@ struct bytes {
 /* The compiler allows holding a buffer prefix when writable views are absent. */
 static struct {
     const char *path;
+    char *staged_file;
     const struct bytes *held;
     size_t saved_length;
     struct bytes owned;
     int can_hold;
-    int has_output;
+    int has_saved_bytes;
 } deferred_output;
+
+static void discard_deferred_file(void) {
+    if (deferred_output.staged_file != NULL) {
+        unlink(deferred_output.staged_file);
+        free(deferred_output.staged_file);
+        deferred_output.staged_file = NULL;
+    }
+}
+
+_Noreturn void mizume_abort(int32_t status) {
+    discard_deferred_file();
+    _Exit(status);
+}
 
 struct output_transaction {
     const char *destination;
@@ -40,6 +54,9 @@ struct output_transaction {
 };
 
 static int prepare_output(struct output_transaction *output, const char *path) {
+    if (deferred_output.path != NULL && deferred_output.path != path) {
+        return bad_data;
+    }
     if (path == NULL) {
         int flags;
         do {
@@ -129,6 +146,16 @@ static int finish_output(struct output_transaction *output, int status) {
     if (close(output->fd) != 0 && status == 0) {
         status = io_error;
     }
+    if (status == 0 && deferred_output.path != NULL) {
+        /* Keep the latest successful write until the entry returns. */
+        discard_deferred_file();
+        deferred_output.held = NULL;
+        free(deferred_output.owned.data);
+        deferred_output.owned = (struct bytes){0};
+        deferred_output.has_saved_bytes = 0;
+        deferred_output.staged_file = output->temporary;
+        return 0;
+    }
     if (status == 0 && rename(output->temporary, output->destination) != 0) {
         status = io_error;
     }
@@ -202,7 +229,7 @@ static void copy_saved_bytes(const struct bytes *buffer, size_t length) {
     deferred_output.owned.len = 0;
     const int status = extend(&deferred_output.owned, buffer->data, length);
     if (status != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
     deferred_output.held = NULL;
 }
@@ -313,12 +340,12 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     mizume_bytes_drop(old);
     struct bytes *buffer = calloc(1, sizeof *buffer);
     if (buffer == NULL) {
-        _Exit(no_memory);
+        mizume_abort(no_memory);
     }
     int status = path == NULL ? 0 : read_file(buffer, path, available_budget(budget, byte_limit));
     if (status != 0) {
         mizume_bytes_drop(buffer);
-        _Exit(status);
+        mizume_abort(status);
     }
     charge_budget(budget, buffer->len);
     return buffer;
@@ -507,7 +534,7 @@ static void fold_join_parts(void *state, const unsigned char *chunk, size_t leng
     for (size_t lane = 0; lane < lanes; ++lane) {
         if (started[lane]) {
             if (pthread_join(threads[lane], NULL) != 0) {
-                _Exit(io_error);
+                mizume_abort(io_error);
             }
         } else {
             fold_summarize(&parts[lane]);
@@ -610,7 +637,7 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
                       fold_update apply, uint32_t capacity, const struct fold_schedule *schedule) {
     const int status = mizume_file_fold_status(path, budget, state, apply, capacity, schedule);
     if (status != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
 }
 
@@ -854,7 +881,7 @@ int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *st
                             (struct line_boundary){boundary, state}, history, path == NULL);
     }
     if (status != 0 && exit_on_failure != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
     return status;
 }
@@ -1129,7 +1156,7 @@ int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, v
                                  line_finder boundary, int32_t exit_on_failure, int32_t history) {
     int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary, history);
     if (status != 0 && exit_on_failure != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
     return status;
 }
@@ -1246,7 +1273,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
         status = finish_output(&output, status);
     }
     if (status != 0 && exit_on_failure != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
     return status;
 }
@@ -1340,7 +1367,7 @@ int32_t mizume_file_transform(const char *path, struct read_budget *budget, void
                               int32_t exit_on_failure) {
     int status = transform_file(path, budget, state, capacity, destination, plan);
     if (status != 0 && exit_on_failure != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
     return status;
 }
@@ -1355,7 +1382,7 @@ unsigned char *mizume_bytes_data(struct bytes *buffer) {
 
 void mizume_bytes_truncate(struct bytes *buffer, uint64_t length) {
     if (length > buffer->len) {
-        _Exit(bad_data);
+        mizume_abort(bad_data);
     }
     if (buffer == deferred_output.held && length < deferred_output.saved_length) {
         // Appends after a truncation can overwrite the saved prefix.
@@ -1366,32 +1393,32 @@ void mizume_bytes_truncate(struct bytes *buffer, uint64_t length) {
 
 int32_t mizume_bytes_at(const struct bytes *buffer, int32_t index) {
     if (index < 0 || (size_t)index >= buffer->len) {
-        _Exit(bad_data);
+        mizume_abort(bad_data);
     }
     return buffer->data[index];
 }
 
 void mizume_bytes_append(struct bytes *buffer, int32_t value) {
     if (value < 0 || value > UINT8_MAX) {
-        _Exit(bad_data);
+        mizume_abort(bad_data);
     }
     unsigned char byte = (unsigned char)value;
     int status = extend(buffer, &byte, 1);
     if (status != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
 }
 
 void mizume_bytes_repeat(struct bytes *buffer, int32_t value, int32_t count) {
     if (value < 0 || value > UINT8_MAX || count < 0) {
-        _Exit(bad_data);
+        mizume_abort(bad_data);
     }
     if (count == 0) {
         return;
     }
     int status = reserve_extra(buffer, (size_t)count);
     if (status != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
     memset(buffer->data + buffer->len, value, (size_t)count);
     buffer->len += (size_t)count;
@@ -1400,7 +1427,7 @@ void mizume_bytes_repeat(struct bytes *buffer, int32_t value, int32_t count) {
 void mizume_bytes_append_text(struct bytes *buffer, const char *data, uint64_t length) {
     int status = extend(buffer, data, length);
     if (status != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
 }
 
@@ -1408,7 +1435,7 @@ void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
     char decimal[12];
     int length = snprintf(decimal, sizeof decimal, "%" PRId32, value);
     if (length < 0 || (size_t)length >= sizeof decimal) {
-        _Exit(io_error);
+        mizume_abort(io_error);
     }
     mizume_bytes_append_text(buffer, decimal, (size_t)length);
 }
@@ -1423,7 +1450,7 @@ void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {
 static void write_stream(const void *data, size_t length, int32_t use_stderr) {
     FILE *stream = use_stderr ? stderr : stdout;
     if ((length != 0 && fwrite(data, 1, length, stream) != length) || fflush(stream) != 0) {
-        _Exit(io_error);
+        mizume_abort(io_error);
     }
 }
 
@@ -1440,7 +1467,7 @@ int32_t mizume_cli_parse(int32_t argc, char **argv, int32_t expected_positionals
                        const char *help, int32_t default_mode) {
     if (argc == 2 && strcmp(argv[1], "--help") == 0) {
         mizume_cli_usage(help, 0);
-        _Exit(0);
+        mizume_abort(0);
     }
     int32_t positionals = 0;
     int32_t selected = -1;
@@ -1472,7 +1499,7 @@ int32_t mizume_cli_parse(int32_t argc, char **argv, int32_t expected_positionals
     }
 invalid:
     mizume_cli_usage(help, 1);
-    _Exit(64);
+    mizume_abort(64);
 }
 
 static void replace_file(const struct bytes *buffer, const char *path) {
@@ -1482,7 +1509,7 @@ static void replace_file(const struct bytes *buffer, const char *path) {
         status = finish_output(&output, write_output(output.fd, buffer->data, buffer->len));
     }
     if (status != 0) {
-        _Exit(status);
+        mizume_abort(status);
     }
 }
 
@@ -1492,14 +1519,25 @@ void mizume_output_begin(const char *path, int32_t can_hold) {
 }
 
 void mizume_output_finish(int32_t status) {
-    if ((uint8_t)status == 0 && deferred_output.has_output) {
-        struct bytes result = deferred_output.owned;
-        if (deferred_output.held != NULL) {
-            result = *deferred_output.held;
-            result.len = deferred_output.saved_length;
+    if ((uint8_t)status == 0) {
+        const char *path = deferred_output.path;
+        deferred_output.path = NULL;
+        if (deferred_output.staged_file != NULL) {
+            if (rename(deferred_output.staged_file, path) != 0) {
+                mizume_abort(io_error);
+            }
+            free(deferred_output.staged_file);
+            deferred_output.staged_file = NULL;
+        } else if (deferred_output.has_saved_bytes) {
+            struct bytes result = deferred_output.owned;
+            if (deferred_output.held != NULL) {
+                result = *deferred_output.held;
+                result.len = deferred_output.saved_length;
+            }
+            replace_file(&result, path);
         }
-        replace_file(&result, deferred_output.path);
     }
+    discard_deferred_file();
     free(deferred_output.owned.data);
 }
 
@@ -1509,8 +1547,9 @@ void mizume_bytes_save(const struct bytes *buffer, const char *path) {
         return;
     }
     if (deferred_output.path != path) {
-        _Exit(bad_data);
+        mizume_abort(bad_data);
     }
+    discard_deferred_file();
     if (deferred_output.can_hold) {
         free(deferred_output.owned.data);
         deferred_output.owned = (struct bytes){0};
@@ -1519,5 +1558,5 @@ void mizume_bytes_save(const struct bytes *buffer, const char *path) {
     } else {
         copy_saved_bytes(buffer, buffer->len);
     }
-    deferred_output.has_output = 1;
+    deferred_output.has_saved_bytes = 1;
 }

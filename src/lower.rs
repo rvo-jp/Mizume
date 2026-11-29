@@ -111,6 +111,7 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
         FileFoldCode {
             buffer_cap: program.fold_buffer_cap(),
             parallel,
+            deferred_output: program.transactional_output().is_some(),
         },
         lookups,
     );
@@ -306,7 +307,12 @@ pub(crate) fn functions<'a>(
         module.push_str("declare ptr @malloc(i64)\ndeclare void @free(ptr)\n");
     }
     if uses_arrays || checks_array_bounds {
-        module.push_str("declare void @_Exit(i32) noreturn\n");
+        writeln!(
+            module,
+            "declare void @{}(i32) noreturn",
+            fold_code.abort_function()
+        )
+        .unwrap();
     }
     if uses_buffers {
         module.push_str(concat!(
@@ -539,6 +545,17 @@ struct Function<'a> {
 pub(crate) struct FileFoldCode<'a> {
     buffer_cap: Option<u32>,
     parallel: Option<&'a fold_parallel::Plan>,
+    deferred_output: bool,
+}
+
+impl FileFoldCode<'_> {
+    fn abort_function(self) -> &'static str {
+        if self.deferred_output {
+            "mizume_abort"
+        } else {
+            "_Exit"
+        }
+    }
 }
 
 impl<'a> Function<'a> {
@@ -1047,13 +1064,20 @@ index_{id}:"#
             .unwrap();
         }
         writeln!(self.body, "  ret {} {result}", llvm_type(returns)).unwrap();
+        let abort = self.file_fold.abort_function();
         if !self.arrays.is_empty() {
-            self.body
-                .push_str("allocation_failure:\n  call void @_Exit(i32 66)\n  unreachable\n");
+            writeln!(
+                self.body,
+                "allocation_failure:\n  call void @{abort}(i32 66)\n  unreachable"
+            )
+            .unwrap();
         }
         if self.checks_bounds {
-            self.body
-                .push_str("bounds_failure:\n  call void @_Exit(i32 65)\n  unreachable\n");
+            writeln!(
+                self.body,
+                "bounds_failure:\n  call void @{abort}(i32 65)\n  unreachable"
+            )
+            .unwrap();
         }
     }
 
