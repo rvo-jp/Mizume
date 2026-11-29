@@ -278,6 +278,31 @@ def fixture_data(key):
     return bytes([key[0]]) * key[1] if isinstance(key, tuple) else key
 
 
+def check_component_observations(executable, component):
+    requirements = json.loads(component.read_bytes())["nodes"].values()
+    cases = [node for node in requirements if node["kind"] == "requirement" and "argv" in node]
+    for case in cases:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = case.get("files", {})
+            for name, content in files.get("setup", {}).items():
+                (root / name).write_bytes(fixture_data(fixture_key(content)))
+            streams = case["streams"]
+            stdin = fixture_data(fixture_key(streams["stdin"])) if "stdin" in streams else None
+            result = subprocess.run([executable, *case["argv"]], input=stdin, cwd=root, capture_output=True, timeout=20)
+            if (result.returncode, result.stdout, result.stderr) != (
+                case["exit_code"], *(fixture_data(fixture_key(streams[name])) for name in ("stdout", "stderr")),
+            ):
+                raise RuntimeError(f"{executable} disagrees with {case['statement']}: {result}")
+            for name, content in files.get("expect", {}).items():
+                path = root / name
+                if content is None and not path.exists():
+                    continue
+                if content is not None and path.read_bytes() == fixture_data(fixture_key(content)):
+                    continue
+                raise RuntimeError(f"{executable} changed {name} unexpectedly in {case['statement']}")
+    return len(cases)
+
 def fixture_name(value):
     if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", value):
         raise ValueError("invalid fixture filename")

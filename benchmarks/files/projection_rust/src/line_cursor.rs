@@ -49,6 +49,12 @@ impl LineCursor {
         }
     }
 
+    pub fn with_window(mut self, capacity: usize) -> Self {
+        assert!(capacity > 0);
+        self.window.resize(capacity, 0);
+        self
+    }
+
     fn refill(&mut self) -> Result<(), FileError> {
         let requested = self.window.len().min((self.remaining + 1) as usize);
         self.end = loop {

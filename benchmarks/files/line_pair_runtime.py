@@ -6,10 +6,9 @@ import json
 from pathlib import Path
 import platform
 from statistics import median
-from subprocess import run
 from tempfile import TemporaryDirectory
 
-from benchmarks.files.file_cli import fixture_data, fixture_key
+from benchmarks.files.file_cli import check_component_observations
 from benchmarks.native.native_process import measured
 from benchmarks.support import ROOT
 
@@ -23,32 +22,6 @@ COMPONENTS = {
 def digest(path):
     with path.open("rb") as stream:
         return file_digest(stream, "sha256").hexdigest()
-
-
-def verify_saved(executable, component):
-    requirements = json.loads(component.read_bytes())["nodes"].values()
-    cases = [node for node in requirements if node["kind"] == "requirement" and "argv" in node]
-    for case in cases:
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            files = case.get("files", {})
-            for name, content in files.get("setup", {}).items():
-                (root / name).write_bytes(fixture_data(fixture_key(content)))
-            streams = case["streams"]
-            stdin = fixture_data(fixture_key(streams["stdin"])) if "stdin" in streams else None
-            result = run([executable, *case["argv"]], input=stdin, cwd=root, capture_output=True, timeout=20)
-            if (result.returncode, result.stdout, result.stderr) != (
-                case["exit_code"], *(fixture_data(fixture_key(streams[name])) for name in ("stdout", "stderr")),
-            ):
-                raise RuntimeError(f"{executable} disagrees with {case['statement']}: {result}")
-            for name, content in files.get("expect", {}).items():
-                path = root / name
-                if content is None and not path.exists():
-                    continue
-                if content is not None and path.read_bytes() == fixture_data(fixture_key(content)):
-                    continue
-                raise RuntimeError(f"{executable} changed {name} unexpectedly in {case['statement']}")
-    return len(cases)
 
 
 def fixtures(root, mode):
@@ -99,7 +72,7 @@ def observe(root, mode, executable, expected_status, report, output_sha256):
 
 
 def compare(mode, binaries):
-    accepted = {label: verify_saved(executable, COMPONENTS[mode]) for label, executable in binaries.items()}
+    accepted = {label: check_component_observations(executable, COMPONENTS[mode]) for label, executable in binaries.items()}
     records = {}
     labels = list(binaries)
     with TemporaryDirectory() as directory:
