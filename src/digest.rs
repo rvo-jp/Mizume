@@ -25,29 +25,47 @@ pub(crate) fn encode_sha256(bytes: [u8; 32]) -> String {
     hex
 }
 
-#[derive(Default)]
-pub(crate) struct Sha256Writer(Sha256);
+pub(crate) struct Sha256Io<T> {
+    inner: T,
+    digest: Sha256,
+}
 
-impl Sha256Writer {
+impl<T> Sha256Io<T> {
+    pub(crate) fn new(inner: T) -> Self {
+        Self {
+            inner,
+            digest: Sha256::new(),
+        }
+    }
+
     pub(crate) fn finish(self) -> [u8; 32] {
-        self.0.finalize().into()
+        self.digest.finalize().into()
     }
 }
 
-impl Write for Sha256Writer {
+impl<T: Read> Read for Sha256Io<T> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buffer)?;
+        self.digest.update(&buffer[..count]);
+        Ok(count)
+    }
+}
+
+impl<T: Write> Write for Sha256Io<T> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        self.0.update(buffer);
-        Ok(buffer.len())
+        let count = self.inner.write(buffer)?;
+        self.digest.update(&buffer[..count]);
+        Ok(count)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        Ok(())
+        self.inner.flush()
     }
 }
 
-pub(crate) fn read_sha256_bytes(mut contents: impl Read) -> io::Result<[u8; 32]> {
-    let mut digest = Sha256Writer::default();
-    io::copy(&mut contents, &mut digest)?;
+pub(crate) fn read_sha256_bytes(contents: impl Read) -> io::Result<[u8; 32]> {
+    let mut digest = Sha256Io::new(contents);
+    io::copy(&mut digest, &mut io::sink())?;
     Ok(digest.finish())
 }
 

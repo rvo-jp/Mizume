@@ -1,6 +1,6 @@
 use crate::{
     check::{signature_matches, validate},
-    digest::{Sha256Writer, encode_sha256},
+    digest::{Sha256Io, encode_sha256},
     kernel::{Outcome, failure},
     model::{DeclarationKind, Graph, Id, Node, Type},
 };
@@ -32,7 +32,7 @@ pub(crate) fn fingerprint(graph: &Graph, name: &str) -> Outcome<String> {
         .iter()
         .map(|id| (id, &graph.nodes[id]))
         .collect();
-    let mut digest = Sha256Writer::default();
+    let mut digest = Sha256Io::new(std::io::sink());
     serde_json::to_writer(&mut digest, &("mizume.module.v1", module.id, nodes))
         .map_err(|error| failure("module_fingerprint_failed", module.id, error.to_string()))?;
     Ok(encode_sha256(digest.finish()))

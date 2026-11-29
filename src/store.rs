@@ -3,15 +3,14 @@ mod snapshot;
 pub(crate) use snapshot::read as read_snapshot;
 
 use crate::{
-    digest::{Sha256Writer, encode_sha256, read_sha256_bytes},
+    digest::{Sha256Io, encode_sha256, read_sha256_bytes},
     model::Graph,
 };
-use sha2::{Digest, Sha256};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
-    io::{self, BufReader, BufWriter, Read, Write},
+    io::{self, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
 };
 
@@ -201,10 +200,8 @@ impl Store {
                 "saving a project requires its write lock",
             )));
         }
-        let temp = stage_snapshot(&self.path, candidate).map_err(SaveError::Io)?;
+        let (temp, digest) = stage_snapshot(&self.path, candidate).map_err(SaveError::Io)?;
         let staged = temp.as_file().metadata().map_err(SaveError::Io)?;
-        let digest =
-            read_sha256_bytes(temp.reopen().map_err(SaveError::Io)?).map_err(SaveError::Io)?;
         let version = self
             .current_version(committed)
             .map_err(SaveError::Io)?
@@ -240,24 +237,27 @@ impl Store {
 }
 
 pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
-    stage_snapshot(path, graph)?.persist(path)?;
+    let (temp, _) = stage_snapshot(path, graph)?;
+    temp.persist(path)?;
     Ok(())
 }
 
-fn stage_snapshot(path: &Path, graph: &Graph) -> io::Result<tempfile::NamedTempFile> {
+fn stage_snapshot(path: &Path, graph: &Graph) -> io::Result<(tempfile::NamedTempFile, [u8; 32])> {
     let mut temp = tempfile::NamedTempFile::new_in(parent(path))?;
+    let mut digest = Sha256Io::new(temp.as_file_mut());
     {
-        let mut writer = BufWriter::new(temp.as_file_mut());
+        let mut writer = BufWriter::new(&mut digest);
         snapshot::write(&mut writer, graph)?;
         writeln!(writer)?;
         writer.flush()?;
     }
+    let digest = digest.finish();
     temp.as_file().sync_all()?;
-    Ok(temp)
+    Ok((temp, digest))
 }
 
 pub(crate) fn fingerprint(graph: &Graph) -> io::Result<String> {
-    let mut digest = Sha256Writer::default();
+    let mut digest = Sha256Io::new(io::sink());
     {
         let mut buffer = BufWriter::new(&mut digest);
         serde_json::to_writer(&mut buffer, graph).map_err(io::Error::other)?;
@@ -266,27 +266,11 @@ pub(crate) fn fingerprint(graph: &Graph) -> io::Result<String> {
     Ok(encode_sha256(digest.finish()))
 }
 
-struct SnapshotReader<'a> {
-    file: &'a mut File,
-    digest: Sha256,
-}
-
-impl Read for SnapshotReader<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let read = self.file.read(buffer)?;
-        self.digest.update(&buffer[..read]);
-        Ok(read)
-    }
-}
-
 fn load_versioned_snapshot(path: &Path) -> io::Result<(Graph, SnapshotVersion)> {
     let snapshot = SnapshotVersion::read_with(path, |file| {
-        let mut reader = SnapshotReader {
-            file,
-            digest: Sha256::new(),
-        };
+        let mut reader = Sha256Io::new(file);
         let graph = read_snapshot(BufReader::new(&mut reader))?;
-        Ok((graph, reader.digest.finalize().into()))
+        Ok((graph, reader.finish()))
     })?;
     Ok(snapshot.unwrap_or_else(|| (Graph::default(), SnapshotVersion::Missing)))
 }
@@ -336,6 +320,7 @@ fn regular_file_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
 
     #[test]
     fn consistent_snapshot_reads_accept_equivalent_reformatting() {
@@ -363,6 +348,7 @@ mod tests {
         };
         assert!(store.save(&graph, &updated).is_ok());
         assert!(store.load().unwrap() == updated);
+        assert!(store.version == SnapshotVersion::read(&path).unwrap());
     }
 
     #[test]
