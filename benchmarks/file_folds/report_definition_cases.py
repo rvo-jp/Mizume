@@ -7,7 +7,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 from benchmarks.support import call
-from benchmarks.files.csv_records.records import BEGIN, END, QUOTED_LF, grammar, scan
+from benchmarks.files.csv_records.records import BEGIN, END, PHYSICAL_BLANK, QUOTED_LF, grammar, scan
 
 from .report_definition import Edge, Machine, Observation, assemble
 from .report_recipe import decode, encode, wire_size
@@ -40,12 +40,15 @@ def utf8_machine():
     return Machine(tuple(rows), endings)
 
 
-def csv_machine():
+def csv_machine(*, observe_blank=False):
     old = grammar(True)
     names = ((BEGIN, "row_begin"), (END, "row_end"), (QUOTED_LF, "quoted_lf"))
 
     def events(action):
-        return tuple((name, 1) for flag, name in names if action & flag)
+        events = [(name, 1) for flag, name in names if action & flag]
+        if observe_blank and action & PHYSICAL_BLANK and action & END:
+            events.append(("blank_end", 1))
+        return tuple(events)
 
     rows = tuple(tuple(Edge(target, events(action)) for target, action in row)
                  for row in old.transitions)

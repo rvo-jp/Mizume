@@ -1,0 +1,60 @@
+{
+  "old_fields": {
+    "accepted": 10,
+    "rows": 11,
+    "quoted_lf": 12,
+    "last_begin": 13,
+    "last_end": 14
+  },
+  "new_fields": {
+    "empty_data_records": 490,
+    "accepted": 10,
+    "rows": 11,
+    "quoted_lf": 12,
+    "last_begin": 13,
+    "last_end": 14
+  },
+  "old_function": 408,
+  "native_cases": 7,
+  "retained_proofs": 2,
+  "emerged_edits": 942,
+  "witness": {
+    "base_commit": "74d87028598930f9723dfa7bdf43c98166dc393c",
+    "base_function": 408,
+    "baseline_result": {
+      "fields": {
+        "10": true,
+        "11": 0,
+        "12": 0,
+        "13": -1,
+        "14": -1
+      },
+      "record": 15
+    },
+    "candidate_result": {
+      "fields": {
+        "10": true,
+        "11": 0,
+        "12": 1,
+        "13": -1,
+        "14": -1
+      },
+      "record": 15
+    },
+    "domain": {
+      "accept": 10,
+      "direction": "extend"
+    },
+    "function": 408,
+    "inputs": [
+      [
+        10
+      ]
+    ],
+    "requirement": 979,
+    "status": "different"
+  },
+  "rejected_outside_edits": true,
+  "nodes_before": 479,
+  "nodes_after": 540
+}

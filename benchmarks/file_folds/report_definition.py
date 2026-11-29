@@ -27,11 +27,53 @@ class Observation:
     start: str = ""
     skip_first: bool = False
     on_failure: int = -1
+    after: str = ""
+
+    def past(self):
+        return self.event if self.skip_first else self.after
+
+
+@dataclass
+class Prior:
+    snapshot: dict
+    anchors: dict
+    owned: set
+
+
+@dataclass
+class Prepared:
+    edits: GraphEdits
+    function: int
+    fields: dict
+    offset_policy: int | None
+    anchors: dict
 
 
 class Assemble:
-    def __init__(self):
-        self.e = GraphEdits()
+    def __init__(self, prior=None):
+        self.prior = prior
+        self.anchors = {}
+        self.e = GraphEdits() if prior is None else GraphEdits(
+            prior.snapshot["revision"], prior.snapshot["next_id"])
+        if prior is not None:
+            for id in sorted(prior.owned - set(prior.anchors.values())):
+                self.e.requests.append(dict(op="remove", id=id))
+
+    def anchor(self, key, kind, **fields):
+        if self.prior is not None and key in self.prior.anchors:
+            id = self.prior.anchors[key]
+            node = self.prior.snapshot["nodes"][str(id)]
+            if node["kind"] != kind:
+                raise ValueError("the saved declaration does not identify the expected kind")
+            if kind == "requirement":
+                if any(node.get(field) != value for field, value in fields.items()):
+                    raise ValueError("the declared revision changes a retained requirement")
+            else:
+                self.e.requests.append(dict(op="replace", id=id, node=dict(kind=kind, **fields)))
+        else:
+            id = self.e.node(kind, **fields)
+        self.anchors[key] = id
+        return id
 
     def literal(self, value):
         return self.e.node("bool", value=value) if isinstance(value, bool) else self.e.integer(value)
@@ -57,10 +99,20 @@ class Assemble:
     def branch(self, expression, yes, no=()):
         return condition(self.e, expression, yes, no)
 
-    def layout(self, name, fields):
-        members = self.bindings("record_field", fields)
-        record = self.e.node("record_type", name=name, fields=list(members.values()))
+    def layout(self, name, fields, *, public=False):
+        if public:
+            members = {key: self.anchor(f"result/{key}", "record_field", name=key, ty=ty)
+                       for key, ty in fields.items()}
+            record = self.anchor("result", "record_type", name=name, fields=list(members.values()))
+        else:
+            members = self.bindings("record_field", fields)
+            record = self.e.node("record_type", name=name, fields=list(members.values()))
         return {"record": record}, members
+
+    def public_function(self, key, name, parameters, result, ty):
+        body = self.e.node("block", statements=[])
+        return self.anchor(key, "function", name=name, params=parameters, returns=ty,
+                           result=result, body=body)
 
     def value(self, ty, layout, values):
         return record_value(self.e, ty["record"], layout.values(), values)
@@ -73,12 +125,10 @@ def observe_slots(observations):
         if observation.kind == "valid":
             continue
         slots[key] = 0 if observation.kind == "count" else -1
-        if observation.kind in ("end", "start"):
+        if observation.start:
             slots[f"begin_{observation.start}"] = -1
-        if observation.kind == "error":
-            slots[f"begin_{observation.start}"] = -1
-        if observation.skip_first:
-            slots[f"seen_{observation.event}"] = False
+        if observation.past():
+            slots[f"seen_{observation.past()}"] = False
     return slots
 
 
@@ -106,7 +156,7 @@ def bit_slice(a, binding, offset, width):
 
 def event_observers(a, slots, observations, action, bits, *, eof):
     """Use one event definition to generate named measurements at byte or EOF."""
-    events = sorted({name for obs in observations for name in (obs.event, obs.start) if name})
+    events = sorted({name for obs in observations for name in (obs.event, obs.start, obs.past()) if name})
     selected = {name: a.local(name, bit_slice(a, action, bits[name], 2)) for name in events}
     read = a.e.read
     statements = list(selected.values())
@@ -123,14 +173,15 @@ def event_observers(a, slots, observations, action, bits, *, eof):
         if obs.kind == "valid":
             continue
         closes.setdefault(obs.event, []).append(obs)
+    def occurs(event):
+        return a.binary("less_than", a.literal(0), read(selected[event]))
+
     for event, subscribers in closes.items():
-        observed = selected[event]
-        ordinary = []
-        after_first = []
+        assignments = []
         for obs in subscribers:
             slot = slots[f"value_{obs.name}"]
             if obs.kind == "count":
-                value = a.binary("add", read(slot), read(observed))
+                value = a.binary("add", read(slot), read(selected[event]))
             elif obs.kind == "start":
                 value = read(slots[f"begin_{obs.start}"])
             elif obs.kind == "end":
@@ -139,17 +190,21 @@ def event_observers(a, slots, observations, action, bits, *, eof):
                 value = read(offset) if eof else a.binary("subtract", read(offset), a.literal(1))
             else:
                 raise ValueError(f"unsupported observation {obs.kind}")
-            (after_first if obs.skip_first else ordinary).append(a.assign(slot, value))
-        if after_first:
-            flag = slots[f"seen_{event}"]
-            ordinary.append(a.branch(read(flag), after_first, [a.assign(flag, a.literal(True))]))
-        statements.append(a.branch(a.binary("less_than", a.literal(0), read(observed)), ordinary))
+            assign = a.assign(slot, value)
+            past = obs.past()
+            assignments.append(a.branch(read(slots[f"seen_{past}"]), [assign]) if past else assign)
+        statements.append(a.branch(occurs(event), assignments))
+    for event in sorted({obs.past() for obs in observations if obs.past()}):
+        flag = slots[f"seen_{event}"]
+        statements.append(a.branch(occurs(event), [a.assign(flag, a.literal(True))]))
     return statements
 
 
-def assemble(binary, graph, machine, observations, *, consume_invalid, error_at_offender,
-             capacity, limit, example):
-    a = Assemble()
+def prepare(machine, observations, *, consume_invalid, error_at_offender, capacity, limit,
+            example, prior=None, file_fields=None):
+    if any(obs.skip_first and obs.after for obs in observations):
+        raise ValueError("declare one preceding event condition per observation")
+    a = Assemble(prior)
     e = a.e
     defaults = observe_slots(observations)
     kinds = {name: "bool" if isinstance(value, bool) else "i32" for name, value in defaults.items()}
@@ -161,7 +216,7 @@ def assemble(binary, graph, machine, observations, *, consume_invalid, error_at_
     if consume_invalid:
         report_types[always] = "bool"
     state, state_fields = a.layout("ScanState", kinds)
-    report, report_fields = a.layout("FileReport", report_types)
+    report, report_fields = a.layout("FileReport", report_types, public=True)
     state_parameter = e.node("parameter", name="input_state", ty=state)
     byte = e.node("parameter", name="octet", ty="i32")
 
@@ -175,7 +230,7 @@ def assemble(binary, graph, machine, observations, *, consume_invalid, error_at_
     mode_bits = (modes - 1).bit_length() or 1
     events = sorted({name for row in machine.rows for edge in row for name, _ in edge.events} |
                     {name for _, ending in machine.endings for name, _ in ending} |
-                    {name for obs in observations for name in (obs.event, obs.start) if name})
+                    {name for obs in observations for name in (obs.event, obs.start, obs.past()) if name})
     bits = {event: mode_bits + 2 * i for i, event in enumerate(events)}
     if modes < 1 or modes > 64 or len(machine.endings) != modes or any(len(row) != 256 for row in machine.rows):
         raise ValueError("a report needs complete byte and EOF rules over at most 64 modes")
@@ -242,26 +297,37 @@ def assemble(binary, graph, machine, observations, *, consume_invalid, error_at_
     seed = e.node("parameter", name="seed", ty=state)
     view = e.node("parameter", name="view", ty="byte_view")
     walk = function(e, "walk", [seed, view], e.node("hole", ty=state), state)
-    view = e.node("parameter", name="data", ty="byte_view")
-    semantic = function(e, "inspect_bytes", [view], a.invoke(finish, a.invoke(walk, a.invoke(initial), e.read(view))), report)
-    src, dst = [e.node("parameter", name=name, ty="path") for name in ("input", "output")]
-    entry = function(e, "inspect_file", [src, dst], e.node("hole", ty="i32"), "i32")
-    e.node("module", name="byte_report", functions=[initial, step, finish, walk, semantic, entry],
-           exports=[semantic, entry])
+    view = a.anchor("view parameter", "parameter", name="data", ty="byte_view")
+    semantic = a.public_function("byte report", "inspect_bytes", [view],
+                                a.invoke(finish, a.invoke(walk, a.invoke(initial), e.read(view))), report)
+    src, dst = [a.anchor(name, "parameter", name=name, ty="path") for name in ("input", "output")]
+    entry = a.public_function("file report", "inspect_file", [src, dst], e.node("hole", ty="i32"), "i32")
+    a.anchor("module", "module", name="byte_report", functions=[initial, step, finish, walk, semantic, entry],
+             exports=[semantic, entry])
     e.requests.append(dict(op="set_entry", entry=entry))
     guard = report_fields[always if consume_invalid else valid_field]
-    fields = [report_fields[obs.name] for obs in observations if obs.kind != "valid"]
-    delegation = e.node("requirement", statement="Derive executable output from the byte report",
+    names = file_fields if file_fields is not None else [obs.name for obs in observations if obs.kind != "valid"]
+    fields = [report_fields[name] for name in names]
+    delegation = a.anchor("output layout", "requirement", statement="Derive executable output from the byte report",
         retained=True, targets=[entry], delegation=dict(function=semantic, max_buffer_bytes=capacity,
                                                         output=dict(accept=guard, fields=fields)))
-    e.node("requirement", statement="Limit file reads and outputs to the declared paths", retained=True,
+    a.anchor("effects", "requirement", statement="Limit file reads and outputs to the declared paths", retained=True,
         targets=[entry], file_read_limits=[dict(parameter=src, max_bytes=limit)],
         allowed_file_effects=[dict(effect="read", parameter=src), dict(effect="write", parameter=dst)])
     sample, expected = example
-    e.node("requirement", statement="Keep the approved file observation", retained=True,
+    try:
+        spool = sample.decode("utf-8")
+    except UnicodeDecodeError:
+        spool = list(sample)
+    a.anchor("file example", "requirement", statement="Keep the approved file observation", retained=True,
         targets=[entry], inputs=["input", "output"], exit_code=0, files=dict(
-            setup=dict(input=list(sample)), expect=dict(output="".join(f"{value}\n" for value in expected))))
+            setup=dict(input=spool), expect=dict(output="".join(f"{value}\n" for value in expected))))
     e.requests.extend((dict(op="implement_byte_fold", function=walk, update=step),
                        dict(op="implement_delegation", requirement=delegation)))
-    e.commit(binary, graph)
-    return semantic, report_fields, choice, len(e.requests) - 1
+    return Prepared(e, semantic, report_fields, choice, a.anchors)
+
+
+def assemble(binary, graph, machine, observations, **settings):
+    prepared = prepare(machine, observations, **settings)
+    prepared.edits.commit(binary, graph)
+    return prepared.function, prepared.fields, prepared.offset_policy, len(prepared.edits.requests) - 1
