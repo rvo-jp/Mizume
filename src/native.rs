@@ -486,6 +486,8 @@ impl StagedBinary {
                 "fflush",
                 "strlen",
                 "strcmp",
+                "dup",
+                "mizume_path_is_dash",
                 "memchr",
                 "mizume_file_fold_status",
                 "mizume_file_lines",
@@ -1365,6 +1367,7 @@ fn run(
     inputs: &[Input],
     argv: Option<&[String]>,
     directory: &Path,
+    stdin: Option<&FileContents>,
     limits: [Option<usize>; 2],
 ) -> io::Result<(Execution, [Vec<u8>; 2])> {
     let args = if let Some(argv) = argv {
@@ -1378,7 +1381,16 @@ fn run(
                 io::Error::new(io::ErrorKind::InvalidInput, "expected command-line inputs")
             })?
     };
-    execute_captured(binary, args, directory, limits)
+    let input = stdin
+        .map(|contents| {
+            use io::{Seek, Write};
+            let mut fixture = tempfile::tempfile_in(directory)?;
+            fixture.write_all(&contents.bytes())?;
+            fixture.rewind()?;
+            io::Result::Ok(fixture)
+        })
+        .transpose()?;
+    execute_captured(binary, args, directory, input, limits)
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -1607,6 +1619,8 @@ struct Run<'a> {
     inputs: &'a [Input],
     #[serde(skip_serializing_if = "Option::is_none")]
     argv: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stdin_bytes: Option<usize>,
     execution: Execution,
 }
 

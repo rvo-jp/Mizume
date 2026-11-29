@@ -973,6 +973,12 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         let sizes: BTreeMap<_, _> = streams
             .channels()
             .map(|(stream, contents)| (stream.name(), contents.len()))
+            .chain(
+                streams
+                    .stdin
+                    .as_ref()
+                    .map(|contents| ("stdin", contents.len())),
+            )
             .collect();
         view["stream_sizes"] = json!(sizes);
     }

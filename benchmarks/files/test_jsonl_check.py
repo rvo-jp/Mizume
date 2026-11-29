@@ -62,7 +62,7 @@ class JsonlCheckTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), data)
 
     def test_grammar_matches_independent_predictions(self):
-        self.assertEqual(len(self.native_cases), 11)
+        self.assertEqual(len(self.native_cases), 13)
         cases = (
             b"", b"\n", b"\r\n", b"true\nfalse\nnull", b"1e350\r\n-0.244e-17",
             b'{"name":"escape:\\n","items":[{},[],0,1]}', b'{"a":1,"a":2}',
@@ -100,6 +100,16 @@ class JsonlCheckTests(unittest.TestCase):
         self.check_report(record+b" \n", dict(records=0,error="read_limit",line=None))
         # Force an object, a multibyte scalar and a final LF across different windows.
         self.check_report((b"null\n"*26213) + b' {"name":"'+ "東京".encode()+b'"}\r\ntrue')
+
+    def test_piped_records_cross_reading_windows_and_keep_the_file_diagnostic(self):
+        data = b"null\n" * 26214 + b'{"key":"' + "世界🌍".encode() + b'"}'
+        for contents in (data, data + b'\n{"bad":0,}'):
+            report = expected(contents)
+            observed = run([self.executable, "-"], input=contents, capture_output=True, timeout=10)
+            error = report["error"] is not None
+            self.assertEqual(observed.returncode, 65 if error else 0)
+            self.assertEqual(observed.stdout if error else observed.stderr, b"")
+            self.assertEqual(json.loads(observed.stderr if error else observed.stdout), report)
 
     def test_special_string_bytes_at_native_block_boundaries(self):
         for position in (14, 15, 16, 17, 31, 32, 63, 65535, 131071):

@@ -84,9 +84,10 @@ pub(super) fn execute_captured(
     binary: &Path,
     args: Vec<String>,
     directory: &Path,
+    input: Option<std::fs::File>,
     limits: [Option<usize>; 2],
 ) -> io::Result<(Execution, [Vec<u8>; 2])> {
-    if limits == [None, None] {
+    if input.is_none() && limits == [None, None] {
         return execute_native(binary, args, directory, Stdio::null())
             .map(|execution| (execution, [Vec::new(), Vec::new()]));
     }
@@ -97,6 +98,9 @@ pub(super) fn execute_captured(
         let (err, stderr) = Capture::connect(limits[1])?;
         let mut captures = [out, err];
         let mut command = native_command(binary, args, directory);
+        if let Some(input) = input {
+            command.stdin(Stdio::from(input));
+        }
         command.stdout(stdout).stderr(stderr);
         let mut child = spawn_native(&mut command)?;
         drop(command);

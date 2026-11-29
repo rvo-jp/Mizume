@@ -48,13 +48,13 @@
     "30": {"kind":"read","binding":5},
     "31": {"kind":"read","binding":1},
     "32": {"kind":"bool","value":false},
-    "33": {"kind":"fold_file","path":31,"initial":32,"state":5,"byte":6,"update":77,"max_buffer_bytes":131072,"status":4,"output":{"path":26,"max_bytes":1073741824,"on_byte":[{"value":27,"when":80},{"value":28,"when":82}],"on_end":[{"value":29,"when":30}],"validation":{"enabled":120,"initial":129,"state":128,"update":132,"reject_when":134,"accept":136}}},
+    "33": {"kind":"fold_file","path":31,"initial":32,"state":5,"byte":6,"update":77,"max_buffer_bytes":131072,"status":4,"output":{"path":26,"max_bytes":1073741824,"on_byte":[{"value":27,"when":80},{"value":28,"when":82}],"on_end":[{"value":29,"when":30}],"validation":{"enabled":120,"initial":129,"state":128,"update":132,"reject_when":134,"accept":136}},"stdin_max_bytes":1073741824},
     "34": {"kind":"let","name":"trailing_cr","ty":"bool","value":33},
     "35": {"kind":"read","binding":4},
     "36": {"kind":"block","statements":[4,34]},
     "37": {"kind":"function","name":"lf_copy","params":[1,2,119],"returns":"i32","result":35,"body":36},
     "38": {"kind":"command_line","entry":37,"help":"Usage: lf-copy [--encoding bytes|utf8] INPUT OUTPUT\n       lf-copy --help\n","choice":{"parameter":119,"option":"--encoding","when_false":"bytes","when_true":"utf8","default":false}},
-    "39": {"kind":"requirement","statement":"Read the input and replace only the output","retained":true,"targets":[37],"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
+    "39": {"kind":"requirement","statement":"Read the supplied file or standard input and keep the declared file permissions","retained":true,"targets":[37],"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
     "40": {"kind":"requirement","targets":[37],"retained":true,"statement":"Replace CRLF and preserve other bytes","exit_code":0,"argv":["input","output"],"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"a\r\nb\nc\rd\r\r\n\u0000","output":"old"},"expect":{"input":"a\r\nb\nc\rd\r\r\n\u0000","output":"a\nb\nc\rd\r\n\u0000"}}},
     "41": {"kind":"requirement","targets":[37],"retained":true,"statement":"Flush a terminal lone CR","exit_code":0,"argv":["input","output"],"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"end\r"},"expect":{"output":"end\r"}}},
     "42": {"kind":"requirement","targets":[37],"retained":true,"statement":"Create an empty file when the input is empty","exit_code":0,"argv":["input","output"],"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":""},"expect":{"output":""}}},
@@ -112,7 +112,9 @@
     "133": {"kind":"read","binding":128},
     "134": {"kind":"choice_is","value":133,"choice":1002,"variant":1004},
     "135": {"kind":"read","binding":128},
-    "136": {"kind":"choice_is","value":135,"choice":1002,"variant":1003}
+    "136": {"kind":"choice_is","value":135,"choice":1002,"variant":1003},
+    "137": {"kind":"requirement","targets":[37],"retained":true,"statement":"Convert standard input while preserving other bytes","argv":["-","output"],"exit_code":0,"streams":{"stdin":"a\r\nb\nc\r\u0000","stdout":"","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"a\nb\nc\r\u0000"}}},
+    "138": {"kind":"requirement","targets":[37],"retained":true,"statement":"Preserve the destination on invalid UTF-8 from standard input","argv":["--encoding","utf8","-","output"],"exit_code":65,"streams":{"stdin":[97,13,10,195],"stdout":"","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}}
   },
   "entry": 37
 }

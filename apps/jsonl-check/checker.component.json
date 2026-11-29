@@ -99,7 +99,7 @@
     "58": {"kind":"call","function":34,"args":[56,57]},
     "59": {"kind":"read","binding":52},
     "60": {"kind":"call","function":48,"args":[59]},
-    "61": {"kind":"fold_file","path":54,"initial":55,"state":52,"line":{"binding":53,"max_bytes":1048576},"update":58,"until":60,"status":51,"max_buffer_bytes":131072},
+    "61": {"kind":"fold_file","path":54,"initial":55,"state":52,"line":{"binding":53,"max_bytes":1048576},"update":58,"until":60,"status":51,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824},
     "62": {"kind":"let","name":"report","ty":{"record":3},"value":61},
     "63": {"kind":"read","binding":62},
     "64": {"kind":"call","function":48,"args":[63]},
@@ -144,7 +144,7 @@
     "103": {"kind":"block","statements":[51,62,66,93,101]},
     "104": {"kind":"function","name":"jsonl_check","params":[49],"returns":"i32","body":103,"result":102},
     "105": {"kind":"command_line","entry":104,"help":"Usage: jsonl-check INPUT\n       jsonl-check --help\n"},
-    "106": {"kind":"requirement","statement":"Read only the input path","targets":[104],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":49}],"file_read_limits":[{"parameter":49,"max_bytes":1073741824}]},
+    "106": {"kind":"requirement","statement":"Read the supplied file or standard input and keep the declared file permissions","targets":[104],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":49}],"file_read_limits":[{"parameter":49,"max_bytes":1073741824}]},
     "107": {"kind":"requirement","statement":"Read each JSON value, including scalar values and a last line without LF","targets":[104],"retained":true,"argv":["input"],"exit_code":0,"streams":{"stdout":"{\"records\":3,\"error\":null,\"line\":null}\n","stderr":""},"files":{"setup":{"input":"{\"city\":\"東京\",\"values\":[true,null,3e+14]}\r\nfalse\n[\"last\",2]"},"expect":{"input":"{\"city\":\"東京\",\"values\":[true,null,3e+14]}\r\nfalse\n[\"last\",2]"}}},
     "108": {"kind":"requirement","statement":"An empty file contains no JSON values","targets":[104],"retained":true,"argv":["input"],"exit_code":0,"streams":{"stdout":"{\"records\":0,\"error\":null,\"line\":null}\n","stderr":""},"files":{"setup":{"input":""},"expect":{"input":""}}},
     "109": {"kind":"requirement","statement":"Stop on the first blank line","targets":[104],"retained":true,"argv":["input"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"records\":1,\"error\":\"invalid_json\",\"line\":2}\n"},"files":{"setup":{"input":"{}\n\ntrue\n"},"expect":{"input":"{}\n\ntrue\n"}}},
@@ -155,7 +155,9 @@
     "114": {"kind":"requirement","statement":"Enforce the byte limit for a single input line","targets":[104],"retained":true,"argv":["input"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"records\":0,\"error\":\"read_limit\",\"line\":null}\n"},"files":{"setup":{"input":{"byte":32,"count":1048577}},"expect":{"input":{"byte":32,"count":1048577}}}},
     "115": {"kind":"requirement","statement":"An absent input path is reported on standard error","targets":[104],"retained":true,"argv":["input"],"exit_code":74,"streams":{"stdout":"","stderr":"{\"records\":0,\"error\":\"read_failed\",\"line\":null}\n"}},
     "116": {"kind":"requirement","statement":"Help can be read without any input","targets":[104],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: jsonl-check INPUT\n       jsonl-check --help\n","stderr":""}},
-    "117": {"kind":"requirement","statement":"Reject a missing positional input","targets":[104],"retained":true,"argv":[],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: jsonl-check INPUT\n       jsonl-check --help\n"}}
+    "117": {"kind":"requirement","statement":"Reject a missing positional input","targets":[104],"retained":true,"argv":[],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: jsonl-check INPUT\n       jsonl-check --help\n"}},
+    "118": {"kind":"requirement","targets":[104],"retained":true,"statement":"Read three JSON values from standard input","argv":["-"],"exit_code":0,"streams":{"stdin":"true\n{\"source\":\"pipe\"}\r\nnull","stdout":"{\"records\":3,\"error\":null,\"line\":null}\n","stderr":""}},
+    "119": {"kind":"requirement","targets":[104],"retained":true,"statement":"Report invalid UTF-8 from standard input","argv":["-"],"exit_code":65,"streams":{"stdin":[123,125,10,34,192,128,34,10],"stdout":"","stderr":"{\"records\":1,\"error\":\"invalid_utf8\",\"line\":2}\n"}}
   },
   "entry": 104
 }

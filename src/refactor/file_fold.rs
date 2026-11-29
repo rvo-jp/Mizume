@@ -153,6 +153,7 @@ impl Bindings {
     fn finish(self, initial: Id, update: Id, max_buffer_bytes: u32) -> Node {
         Node::FoldFile {
             path: self.path,
+            stdin_max_bytes: None,
             state: self.state,
             byte: Some(self.byte),
             line: None,

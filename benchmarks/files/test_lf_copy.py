@@ -35,7 +35,7 @@ class LfCopyTests(unittest.TestCase):
         return run([executable, *arguments, source, destination], cwd=self.root, capture_output=True, timeout=12)
 
     def test_preserves_octets_and_resolves_crlf_across_buffer_windows(self):
-        self.assertEqual(len(self.saved_cases), 11)
+        self.assertEqual(len(self.saved_cases), 13)
         random = Random(76)
         source = self.root / "source"
         output = self.root / "target"
@@ -50,6 +50,19 @@ class LfCopyTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), data.replace(b"\r\n", b"\n"))
             self.assertEqual(source.read_bytes(), data)
             self.assertFalse(list(self.root.glob(".mizume-output.*")))
+
+    def test_piped_bytes_and_late_utf8_rejection_keep_atomic_output(self):
+        output = self.root / "pipe-output"
+        content = b"a\r\n" * 110_000 + b"last\r"
+        args = [self.executable, "--encoding", "utf8", "-", output]
+        good = run(args, input=content, capture_output=True, timeout=12)
+        self.assertEqual((good.returncode, good.stdout, good.stderr), (0, b"", b""))
+        self.assertEqual(output.read_bytes(), content.replace(b"\r\n", b"\n"))
+        output.write_bytes(b"old")
+        bad = run(args, input=content + b"\xe2\x82", capture_output=True, timeout=12)
+        self.assertEqual((bad.returncode, bad.stdout, bad.stderr), (65, b"", b""))
+        self.assertEqual(output.read_bytes(), b"old")
+        self.assertFalse(list(self.root.glob(".mizume-output.*")))
 
     def test_discards_partial_output_on_quota_invalid_final_byte_or_rename_failure(self):
         source = self.root / "partial-input"

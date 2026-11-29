@@ -221,6 +221,7 @@ impl Report {
         };
         let Some(Node::FoldFile {
             path,
+            stdin_max_bytes: None,
             state,
             byte: Some(byte),
             line: None,

@@ -175,6 +175,25 @@ static int open_regular(const char *path, uint64_t limit, int *opened) {
     return 0;
 }
 
+int32_t mizume_path_is_dash(const char *path) {
+    return path[0] == '-' && path[1] == '\0';
+}
+
+static int open_fold_input(const char *path, uint64_t limit, int *opened) {
+    if (path != NULL) {
+        return open_regular(path, limit, opened);
+    }
+    int fd;
+    do {
+        fd = dup(STDIN_FILENO);
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) {
+        return io_error;
+    }
+    *opened = fd;
+    return 0;
+}
+
 static int read_checked(int fd, void *buffer, size_t capacity, size_t remaining, size_t *size) {
     size_t requested = remaining < capacity ? remaining + 1 : capacity;
     ssize_t count;
@@ -527,7 +546,7 @@ int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, vo
                                 const struct fold_schedule *schedule) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
-    int status = open_regular(path, limit, &fd);
+    int status = open_fold_input(path, limit, &fd);
     if (status != 0) {
         return status;
     }
@@ -664,7 +683,7 @@ int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *st
                           line_finder boundary, int32_t exit_on_failure) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
-    int status = open_regular(path, limit, &fd);
+    int status = open_fold_input(path, limit, &fd);
     if (status == 0) {
         struct line_fold fold = {state, apply};
         status = read_lines(fd, budget, limit, capacity, maximum, &fold, fold_line,
@@ -805,7 +824,7 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
                         line_finder boundary) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
-    int status = open_regular(path, limit, &fd);
+    int status = open_fold_input(path, limit, &fd);
     if (status != 0) {
         return status;
     }
@@ -1087,7 +1106,7 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
                           uint32_t capacity, const char *destination, const struct transform_plan *plan) {
     int fd;
     size_t limit = available_budget(budget, UINT32_MAX);
-    int status = open_regular(path, limit, &fd);
+    int status = open_fold_input(path, limit, &fd);
     if (status != 0) {
         return status;
     }

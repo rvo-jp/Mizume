@@ -18,6 +18,7 @@ use std::{
 enum Signal {
     Effect(FileEffect),
     OutputWrite,
+    StreamRead,
     StreamWrite,
     ExternalCall,
     ResourceInvalidation(Id),
@@ -44,6 +45,8 @@ pub(crate) struct FunctionEffects {
     pub external_call: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream_write: Option<EffectWitness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_read: Option<EffectWitness>,
 }
 
 #[derive(Debug)]
@@ -198,6 +201,7 @@ impl EffectIndex {
             read: self.effect(function, FileEffect::Read),
             write: self.effect(function, FileEffect::Write),
             pending: self.witnesses.get(&(function, Signal::Hole)).copied(),
+            stream_read: self.witnesses.get(&(function, Signal::StreamRead)).copied(),
             stream_write: self
                 .witnesses
                 .get(&(function, Signal::StreamWrite))
@@ -220,6 +224,7 @@ impl EffectIndex {
             && report.write.is_none()
             && report.pending.is_none()
             && report.external_call.is_none()
+            && report.stream_read.is_none()
             && report.stream_write.is_none()
             && !self.writes_output(function)
     }
@@ -506,6 +511,10 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         _ => None,
     };
     let secondary = match node {
+        Node::FoldFile {
+            stdin_max_bytes: Some(_),
+            ..
+        } => Some((Signal::StreamRead, None)),
         Node::FoldLinePair { right, .. } => {
             Some((Signal::Effect(FileEffect::Read), Some(right.path)))
         }

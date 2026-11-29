@@ -1839,21 +1839,25 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     }
                 }
                 if let Some(streams) = streams {
-                    if exit_code.is_none() || streams.channels().next().is_none() {
+                    if exit_code.is_none()
+                        || (streams.stdin.is_none() && streams.channels().next().is_none())
+                    {
                         analysis.error(
                             "invalid_stream_fixture",
                             id,
-                            "specify stdout or stderr for an executable exit-code expectation",
+                            "specify stdin, stdout or stderr for an executable exit-code expectation",
                         );
                     }
                     if streams
                         .channels()
-                        .any(|(_, expected)| expected.len() > BYTE_LIMIT)
+                        .map(|(_, expected)| expected)
+                        .chain(streams.stdin.as_ref())
+                        .any(|contents| contents.len() > BYTE_LIMIT)
                     {
                         analysis.error(
                             "fixture_too_large",
                             id,
-                            "expected stream contents must fit in the byte buffer limit",
+                            "stream fixtures must fit in the byte buffer limit",
                         );
                     }
                 }
@@ -3133,6 +3137,7 @@ impl Checker<'_> {
                 status,
                 until,
                 output,
+                ..
             } => {
                 self.expect(*path, Type::Path, scope);
                 let (input, input_ty) = match (byte, line) {

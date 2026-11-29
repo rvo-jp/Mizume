@@ -191,6 +191,7 @@ pub(crate) fn functions<'a>(
     let mut uses_folds = false;
     let mut uses_transform = false;
     let mut uses_lines = false;
+    let mut uses_stdin = false;
     let mut pairs_lines = false;
     let mut selects_lines = false;
     let mut choice_writers = BTreeSet::new();
@@ -213,7 +214,14 @@ pub(crate) fn functions<'a>(
             }
             _ => {}
         }
-        if let Node::FoldFile { output, line, .. } = node {
+        if let Node::FoldFile {
+            output,
+            line,
+            stdin_max_bytes,
+            ..
+        } = node
+        {
+            uses_stdin |= stdin_max_bytes.is_some();
             emit_file_fold(graph, &fields, *id, node, lookups, module);
             uses_folds |= line.is_none();
             uses_transform |= line.is_none() && output.is_some();
@@ -259,6 +267,9 @@ pub(crate) fn functions<'a>(
     }
     if uses_transform {
         module.push_str("declare i32 @mizume_file_transform(ptr, ptr, ptr, i32, ptr, ptr, i32)\n");
+    }
+    if uses_stdin {
+        module.push_str("declare i32 @mizume_path_is_dash(ptr)\n");
     }
     if uses_lines {
         module.push_str("declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32)\n");
@@ -1748,6 +1759,7 @@ load_done_{id}:
             }
             Node::FoldFile {
                 path,
+                stdin_max_bytes,
                 initial,
                 state,
                 max_buffer_bytes,
@@ -1790,6 +1802,21 @@ load_done_{id}:
                 writeln!(self.body,
                     "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}"
                 ).unwrap();
+                let (source, budget) = if let Some(maximum) = stdin_max_bytes {
+                    writeln!(
+                        self.allocas,
+                        "  %stdin_budget_{id} = alloca {{ i64, i64, ptr }}"
+                    )
+                    .unwrap();
+                    writeln!(self.body, r#"  store {{ i64, i64, ptr }} {{ i64 {maximum}, i64 -1, ptr null }}, ptr %stdin_budget_{id}
+  %is_dash_{id} = call i32 @mizume_path_is_dash(ptr %file_source_{id})
+  %use_stdin_{id} = icmp ne i32 %is_dash_{id}, 0
+  %fold_source_{id} = select i1 %use_stdin_{id}, ptr null, ptr %file_source_{id}
+  %fold_budget_{id} = select i1 %use_stdin_{id}, ptr %stdin_budget_{id}, ptr %file_budget_{id}"#).unwrap();
+                    (format!("%fold_source_{id}"), format!("%fold_budget_{id}"))
+                } else {
+                    (format!("%file_source_{id}"), format!("%file_budget_{id}"))
+                };
                 if let Some(context) = &context {
                     context.store(self, id);
                 }
@@ -1799,7 +1826,7 @@ load_done_{id}:
                     "null".to_owned()
                 };
                 let args = format!(
-                    "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
+                    "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
                 );
                 let counts = output
                     .as_ref()
@@ -1820,7 +1847,7 @@ load_done_{id}:
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let arguments = format!(
-                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr %file_destination_{id}, ptr @mizume.select.plan.{id}, ptr {counts_address}, ptr {boundary}, i32 {exit_on_failure}",
+                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr %file_destination_{id}, ptr @mizume.select.plan.{id}, ptr {counts_address}, ptr {boundary}, i32 {exit_on_failure}",
                             line.max_bytes,
                         );
                         ("mizume_file_select_lines", arguments)
@@ -1831,7 +1858,7 @@ load_done_{id}:
                             format!("@mizume.transform.plan.{id}")
                         };
                         let arguments = format!(
-                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr %file_destination_{id}, ptr {plan}, i32 {exit_on_failure}",
+                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr %file_destination_{id}, ptr {plan}, i32 {exit_on_failure}",
                         );
                         ("mizume_file_transform", arguments)
                     }
@@ -1839,7 +1866,7 @@ load_done_{id}:
                     (
                         "mizume_file_lines",
                         format!(
-                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}",
+                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}",
                             line.max_bytes,
                             u8::from(status.is_none()),
                         ),

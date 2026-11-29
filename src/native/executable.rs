@@ -8,7 +8,7 @@ use crate::{
     diagnostic::Execution,
     kernel::{Outcome, failure},
     lower,
-    model::{FileCheck, Graph, Id, Input, Node, StandardStream, StreamCheck},
+    model::{FileCheck, FileContents, Graph, Id, Input, Node, StandardStream, StreamCheck},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -159,6 +159,7 @@ pub(super) fn verify<'a>(
         inputs,
         argv,
         files,
+        streams,
         ..
     } in criteria
     {
@@ -167,8 +168,11 @@ pub(super) fn verify<'a>(
             .flat_map(|files| &files.setup)
             .map(|(name, value)| (name, value.key()))
             .collect();
+        let stdin = streams
+            .and_then(|streams| streams.stdin.as_ref())
+            .map(FileContents::key);
         let index = *by_fixture
-            .entry((inputs, argv, initial))
+            .entry((inputs, argv, initial, stdin))
             .or_insert_with(|| {
                 groups.push(Vec::new());
                 groups.len() - 1
@@ -187,8 +191,10 @@ pub(super) fn verify<'a>(
             inputs,
             argv,
             files: first_files,
+            streams: first_streams,
             ..
         } = group[0];
+        let stdin = first_streams.and_then(|streams| streams.stdin.as_ref());
         let cached = if let Some(verified) = publication {
             let matches_current = |criterion: &Criterion<'_>| {
                 program
@@ -245,7 +251,7 @@ pub(super) fn verify<'a>(
                     .max()
             });
             let (execution, captured) =
-                run(&staged.binary, inputs, argv, work.path(), limits).map_err(failed)?;
+                run(&staged.binary, inputs, argv, work.path(), stdin, limits).map_err(failed)?;
             if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
                 return Err(failure(
                     super::INCONCLUSIVE_CANDIDATE,
@@ -258,6 +264,7 @@ pub(super) fn verify<'a>(
         runs.push(Run {
             inputs,
             argv,
+            stdin_bytes: stdin.map(FileContents::len),
             execution,
         });
         for Criterion {

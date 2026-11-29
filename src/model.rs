@@ -1187,6 +1187,8 @@ pub struct FileCheck {
 #[serde(deny_unknown_fields)]
 pub(crate) struct StreamCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) stdin: Option<FileContents>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     stdout: Option<FileContents>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stderr: Option<FileContents>,
@@ -1702,6 +1704,8 @@ pub(crate) enum Node {
     },
     FoldFile {
         path: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stdin_max_bytes: Option<u32>,
         initial: Id,
         state: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
