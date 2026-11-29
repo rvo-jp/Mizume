@@ -45,3 +45,27 @@ python3 -m benchmarks.files.jsonl_runtime "$scratch/results.json" \
   --variant scalar "$SCALAR_JSONL_CHECK" \
   --variant span "$SPAN_JSONL_CHECK"
 ```
+
+## 値を借りたまま項目を取り出す
+
+`jsonl-get` は構文を確認した行から値の位置を得て、その範囲を出力に渡す。数値や入れ子の値を構築する必要がない。エスケープを復号したキーを比較し、同じキーが複数ある場合は行を省く。独立したJSONパーサで項目境界を推定し、生成した実行ファイルの出力バイトと照合した。 [アプリの挙動](../../apps/jsonl-get/README.md)・[境界と照合の試験](../../benchmarks/files/test_jsonl_get.py)
+
+Rust の対照は自前の JSON 文法を持たず、`serde_json` のマップを一度走査する処理で、必要なメンバーを借用の `RawValue` として取り出す。どちらも128 KiBの読み取り窓と16 KiB程度の出力バッファを使い、同じディレクトリの一時ファイルから宛先を置換する。比較した約64 MiBの入力は、検査の共通部分を評価するため有効な JSON に絞った。7試行の出力、終了値、件数、宛先のSHA-256を照合した。 [Rust対照のコード](../../benchmarks/files/jsonl_rust/src/bin/jsonl-get-rust.rs)・[入力と各試行](../measurements/jsonl-get/borrowed-members/results.json)
+
+| 入力 | Rust | Mizume | 有効な入力だけを使う構文検査の省略対照 |
+| --- | ---: | ---: | ---: |
+| 短いASCIIの行 | 139.18 | 395.14 | 245.81 |
+| 多言語とエスケープされたキー | 142.54 | 363.69 | 212.05 |
+| 長い値を含む行 | 32.45 | 31.23 | 26.35 |
+
+単位はCPU時間の中央値（ms）。長い値では同程度で、短いASCIIの行では約2.84倍、多言語の行では約2.55倍だった。構文検査の費用を除いた対照でも短い行では差が残るため、検査と抽出の走査を共有する設計は、項目境界を求める費用も同時に検証する。省略対照は保存条件の対象から外した計測用の作業版で、有効だと分かっている共通入力でだけ使った。 [経過時間と常駐量を含む試行](../measurements/jsonl-get/borrowed-members/results.json)
+
+再現にはコミット `3a655bc` で [Mizumeの実行ファイルを発行](../../apps/jsonl-get/README.md#ビルド)し、同じ処理で出力を照合する。省略対照を再現する場合は、発行済みのSPGを一時領域へ複製し、`member_span` の文法検査を行う分岐条件だけを真に替え、その呼び出しと引数を除いて開発ビルドする。
+
+```sh
+work="$(mktemp -d)"
+cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo.toml \
+  --target-dir "$work"
+python3 -m benchmarks.files.jsonl_projection_runtime "$work/results.json" \
+  "$MIZUME_JSONL_GET" "$work/release/jsonl-get-rust"
+```

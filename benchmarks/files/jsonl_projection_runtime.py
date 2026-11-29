@@ -1,0 +1,104 @@
+"""Compare byte-exact JSON Lines projections on complete native runs."""
+
+import argparse
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+import platform
+from statistics import median
+from tempfile import TemporaryDirectory
+
+from benchmarks.native.native_process import measured
+
+WORKLOADS = {
+    "ascii_rows": ("item", '"item"', '"item"', b'{"a":[1,2,{"flag":true}],"source":"west"}'),
+    "multilingual_names": ("観測", '"観測"', '"\\u89b3\\u6e2c"', '{"town":"京都","tag":"télescope🌍"}'.encode()),
+    "long_values": ("item", '"item"', '"item"', b'{"payload":"' + b'a' * 65_536 + b'","source":[3,4]}'),
+}
+
+
+def digest(path):
+    with path.open("rb") as data:
+        return file_digest(data, "sha256").hexdigest()
+
+
+def make_input(path, spellings, value):
+    raw, escaped = [spelling.encode() for spelling in spellings]
+    prefix = b'{"ignored":{"nested":[false,"escaped \\u0060"]},"sum":3.00e4,'
+    rows = [prefix + label + b":" + value + b"}\n" for label in (raw, escaped, b'"else"')]
+    unit = b"".join(rows)
+    copies = (64 << 20) // len(unit)
+    path.write_bytes(unit * copies)
+    expected = json.dumps(
+        dict(extracted=copies * 2, skipped=copies, error=None),
+        separators=(",", ":"),
+    ).encode() + b"\n"
+    selected = sha256((value + b"\n") * (copies * 2)).hexdigest()
+    return expected, selected
+
+
+def sample(directory, executable, key, expected, selected):
+    destination, output, error = (directory / name for name in ("output", "stdout", "stderr"))
+    with output.open("wb") as stdout, error.open("wb") as stderr:
+        status, usage = measured(
+            [executable, directory / "input", destination, key], stdout=stdout, stderr=stderr,
+        )
+    if (status, output.read_bytes(), error.read_bytes()) != (0, expected, b""):
+        raise RuntimeError(f"{executable} returned an unexpected report")
+    if digest(destination) != selected:
+        raise RuntimeError(f"{executable} returned a different sequence of value bytes")
+    return dict(
+        cpu_ms=round((usage["user_seconds"] + usage["system_seconds"]) * 1000, 3),
+        wall_ms=round(usage["wall_ns"] / 1_000_000, 3),
+        rss_bytes=usage["max_rss_bytes"],
+    )
+
+
+def compare(applications):
+    cases = {}
+    labels = list(applications)
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        for case, (key, raw, escaped, value) in WORKLOADS.items():
+            source = directory / "input"
+            expected, selected = make_input(source, (raw, escaped), value)
+            samples = {label: [] for label in labels}
+            for trial in range(8):
+                start = trial % len(labels)
+                for label in labels[start:] + labels[:start]:
+                    usage = sample(directory, applications[label], key, expected, selected)
+                    if trial:
+                        samples[label].append(usage)
+            medians = {
+                name: {item: median(row[item] for row in rows) for item in rows[0]}
+                for name, rows in samples.items()
+            }
+            cases[case] = dict(
+                input_bytes=source.stat().st_size,
+                input_sha256=digest(source),
+                output_sha256=selected,
+                expected_stdout=expected.decode(),
+                samples=samples,
+                medians=medians,
+            )
+            print(case, medians, flush=True)
+    return cases
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("result", type=Path)
+    parser.add_argument("mizume", type=Path)
+    parser.add_argument("rust", type=Path)
+    parser.add_argument("--known-valid-control", type=Path)
+    args = parser.parse_args()
+    applications = {"mizume": args.mizume.resolve(strict=True), "rust": args.rust.resolve(strict=True)}
+    if args.known_valid_control:
+        applications["known_valid_control"] = args.known_valid_control.resolve(strict=True)
+    cases = compare(applications)
+    report = dict(host=platform.platform(), cases=cases)
+    args.result.write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

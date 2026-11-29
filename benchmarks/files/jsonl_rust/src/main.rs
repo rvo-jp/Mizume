@@ -1,17 +1,7 @@
-use memchr::memchr;
+use jsonl_rust::{FileError, lines, open_input};
 use serde::de::IgnoredAny;
-use std::{
-    env,
-    ffi::OsStr,
-    fs::File,
-    io::{self, BufRead, BufReader},
-    path::Path,
-    process::ExitCode,
-};
+use std::{env, ffi::OsStr, path::Path, process::ExitCode};
 
-const FILE_LIMIT: u64 = 1_073_741_824;
-const LINE_LIMIT: usize = 1_048_576;
-const WINDOW: usize = 131_072;
 const HELP: &str = "Usage: jsonl-check INPUT\n       jsonl-check --help\n";
 
 enum Report {
@@ -26,60 +16,27 @@ fn validate(line: &[u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn scan(path: &Path) -> io::Result<Report> {
-    let input = File::open(path)?;
-    let metadata = input.metadata()?;
-    if !metadata.is_file() {
-        return Ok(Report::ReadError(74, "read_failed"));
-    }
-    if metadata.len() > FILE_LIMIT {
-        return Ok(Report::ReadError(65, "read_limit"));
-    }
-    let mut reader = BufReader::with_capacity(WINDOW, input);
-    let mut read_bytes = 0;
-    let mut pending = Vec::new();
+fn scan(path: &Path) -> Report {
     let mut records = 0;
-    loop {
-        let window = reader.fill_buf()?;
-        if window.is_empty() {
-            if !pending.is_empty() {
-                if let Err(error) = validate(&pending) {
-                    return Ok(Report::LineError(records, error));
-                }
+    let mut rejected = None;
+    let result = open_input(path).and_then(|input| {
+        lines(input, |line, _| match validate(line) {
+            Ok(()) => {
                 records += 1;
+                Ok(true)
             }
-            return Ok(Report::Success(records));
-        }
-        read_bytes += window.len() as u64;
-        if read_bytes > FILE_LIMIT {
-            return Ok(Report::ReadError(65, "read_limit"));
-        }
-        let mut tail = window;
-        while let Some(length) = memchr(b'\n', tail) {
-            if pending.len() + length > LINE_LIMIT {
-                return Ok(Report::ReadError(65, "read_limit"));
+            Err(error) => {
+                rejected = Some(error);
+                Ok(false)
             }
-            let line = &tail[..length];
-            let result = if pending.is_empty() {
-                validate(line)
-            } else {
-                pending.extend_from_slice(line);
-                let result = validate(&pending);
-                pending.clear();
-                result
-            };
-            if let Err(error) = result {
-                return Ok(Report::LineError(records, error));
-            }
-            records += 1;
-            tail = &tail[length + 1..];
-        }
-        if pending.len() + tail.len() > LINE_LIMIT {
-            return Ok(Report::ReadError(65, "read_limit"));
-        }
-        pending.extend_from_slice(tail);
-        let consumed = window.len();
-        reader.consume(consumed);
+        })
+    });
+    match result {
+        Err(FileError::Limit) => Report::ReadError(65, "read_limit"),
+        Err(FileError::Io) => Report::ReadError(74, "read_failed"),
+        Ok(()) => rejected.map_or(Report::Success(records), |error| {
+            Report::LineError(records, error)
+        }),
     }
 }
 
@@ -97,7 +54,7 @@ fn main() -> ExitCode {
             return ExitCode::from(64);
         }
     };
-    match scan(Path::new(path)).unwrap_or(Report::ReadError(74, "read_failed")) {
+    match scan(Path::new(path)) {
         Report::Success(records) => {
             println!("{{\"records\":{records},\"error\":null,\"line\":null}}");
             ExitCode::SUCCESS
