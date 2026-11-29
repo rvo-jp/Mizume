@@ -1,7 +1,9 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from benchmarks.migration.api_migration import ARTIFACTS
 from benchmarks.support import GraphEdits, inspect_solution, regression_binary, rpc_requests, run, submit
@@ -237,7 +239,9 @@ class FunctionExampleTests(unittest.TestCase):
             edits.node("requirement", statement="returns seven", targets=[func], inputs=[value], expected_result=7)
         edits.commit(self.binary, self.source)
         request = ("verify", {"reuse":True})
-        first, second = self.mcp([request, request])
+        # The batch and isolated retries must fit inside the transport deadline.
+        with patch.dict(os.environ, {"MIZUME_NATIVE_TIMEOUT_MS": "2000"}):
+            first, second = self.mcp([request, request])
         self.assertEqual(first["reused_function_checks"], 0)
         self.assertEqual(second["reused_function_checks"], 1)
         self.assertEqual(first["function_checks"], second["function_checks"])
