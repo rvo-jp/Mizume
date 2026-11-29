@@ -24,3 +24,15 @@ python3 -m benchmarks.file_folds.report_definition_cases target/release/mizume c
 python3 -m benchmarks.file_folds.report_definition_cases target/release/mizume utf8
 python3 -m benchmarks.file_folds.report_agent_study target/release/mizume --repetitions 3
 ```
+
+## 三回ずつの反復
+
+同じモデル、準備済みの字句解析器、140秒と18万トークンの予算で、試行順を入れ替えて各方式を3回ずつ比較した。全9成果物が各790入力と上限超過、入力欠落、引数エラーの条件に合格した。境界をまたぐ長い引用フィールドも含めた。C++ の2試行は合格する成果物を作り、トークン予算を超えた。表の中央値には全試行を含む。 [九試行の記録](../measurements/csv/prepared-lexer/repeated.jsonl)
+
+| 方式 | 予算内で合格 | 累積入力 | キャッシュ入力 | 出力 | 秒 | ツール呼び出し |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Mizume | 3/3 | 117,821 | 110,080 | 842 | 28.14 | 5 |
+| Rust | 3/3 | 152,821 | 134,528 | 2,561 | 65.22 | 6 |
+| C++ | 1/3 | 212,548 | 190,976 | 2,972 | 75.74 | 7 |
+
+Mizume の全試行で、1回の構造操作に加えて4回のローカルコマンドが観測された。提出は、発行時に保存したハッシュと一致する実行ファイルを採点した。累積入力の中央値は Rust の77%、C++ の55%。開発時間は各対照の43%、37%だった。範囲は共通の字句解析器を用意した一つの新規構築課題。既存の Rust・C++ ライブラリの調達費、モデルが字句規則を作る場合、継続保守、製品全体の採用効果は評価範囲に残る。
