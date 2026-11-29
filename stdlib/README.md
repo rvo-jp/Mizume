@@ -1,6 +1,6 @@
 # Mizume 標準ライブラリ
 
-[`text.spg.json`](text.spg.json) にテキストを扱う三つのモジュールを保存する。公開するテキスト処理は状態とバイト、または借りたバイト列を受け取る。`delimited` と `json` は `utf8` が公開する UTF-8 の遷移を使う。利用側は必要なモジュールを名前とハッシュで指定する。
+[`text.spg.json`](text.spg.json) にテキストを扱う四つのモジュールを保存する。公開するテキスト処理は状態とバイト、または借りたバイト列を受け取る。`delimited` と `json` は `utf8` が公開する UTF-8 の遷移を使う。利用側は必要なモジュールを名前とハッシュで指定する。
 
 ## utf8
 
@@ -38,6 +38,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 ## json
 
 `check_json(line: byte_view) -> json_diagnostic` は借りたバイト列を読み、JSON の値が一つ入っているかを検査する。結果は `ok`、`invalid_json`、`invalid_utf8`、`nesting_limit`。数値や文字列の値の構築は行わず、文法を検査する。入れ子は固定容量の局所配列で64段まで追跡する。 [JSON の文法](https://www.rfc-editor.org/rfc/rfc8259#section-2)・[行と報告の扱い](../apps/jsonl-check/README.md)
+
+## json_members
+
+`member_span(line: byte_view, key: byte_view) -> json_member` は文法を検査し、最上位オブジェクトに一つだけ存在する指定名の値を範囲で返す。`selected` が真なら `start` と `end` が入力のバイト位置。値の文字列や数値を変換せず、入力を借りたまま扱える。`diagnostic` は発見、欠落、最上位の種別、無効な文書、指定名の重複を区別する。`missing_member` は選択前の状態を返す。 [範囲を書き出すアプリ](../apps/jsonl-get/README.md)
 
 ## file_status
 

@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "json_members",
+      "source": {
+        "snapshot": "text.spg.json",
+        "sha256": "68f06e25bdbbedcab6f1a1c1e53d21aa5cc9ea3173d76eceff027499c3414e06"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "member_span"
+        },
+        "1001": {
+          "kind": "function",
+          "name": "missing_member"
+        },
+        "1002": {
+          "kind": "return_record",
+          "function": "member_span"
+        },
+        "1003": {
+          "kind": "return_field",
+          "function": "member_span",
+          "name": "selected"
+        },
+        "1004": {
+          "kind": "return_field",
+          "function": "member_span",
+          "name": "start"
+        },
+        "1005": {
+          "kind": "return_field",
+          "function": "member_span",
+          "name": "end"
+        }
+      }
+    },
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "sha256": "c9978428c360b9618c1d5dfae9b6173960cc0d827f13392b27601da1340bf8cd"
+      },
+      "bindings": {
+        "2000": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    }
+  ],
+  "nodes": {
+    "1": {"kind":"parameter","name":"source","ty":"path"},
+    "2": {"kind":"parameter","name":"destination","ty":"path"},
+    "3": {"kind":"parameter","name":"key","ty":"byte_view"},
+    "4": {"kind":"i32","value":0},
+    "5": {"kind":"let","name":"status","ty":"i32","value":4},
+    "6": {"kind":"size","value":0},
+    "7": {"kind":"let","name":"extracted","ty":"size","value":6},
+    "8": {"kind":"size","value":0},
+    "9": {"kind":"let","name":"skipped","ty":"size","value":8},
+    "10": {"kind":"parameter","name":"member","ty":{"record":1002}},
+    "11": {"kind":"parameter","name":"line","ty":"byte_view"},
+    "12": {"kind":"parameter","name":"name","ty":"byte_view"},
+    "13": {"kind":"read","binding":1},
+    "14": {"kind":"call","function":1001,"args":[]},
+    "15": {"kind":"read","binding":11},
+    "16": {"kind":"read","binding":12},
+    "17": {"kind":"call","function":1000,"args":[15,16]},
+    "18": {"kind":"read","binding":2},
+    "19": {"kind":"read","binding":10},
+    "20": {"kind":"record_get","value":19,"field":1003},
+    "21": {"kind":"read","binding":10},
+    "22": {"kind":"record_get","value":21,"field":1004},
+    "23": {"kind":"read","binding":10},
+    "24": {"kind":"record_get","value":23,"field":1005},
+    "25": {"kind":"fold_file","path":13,"initial":14,"state":10,"line":{"binding":11,"max_bytes":1048576,"captures":[{"binding":12,"from":3}]},"update":17,"status":5,"max_buffer_bytes":131072,"output":{"path":18,"max_bytes":1073741824,"keep_line":20,"line_counts":{"kept":7,"skipped":9},"line_range":{"start":22,"end":24}}},
+    "26": {"kind":"discard","value":25},
+    "27": {"kind":"byte_buffer","name":"result"},
+    "28": {"kind":"read","binding":7},
+    "29": {"kind":"read","binding":9},
+    "30": {"kind":"read","binding":5},
+    "31": {"kind":"call","function":2000,"args":[30]},
+    "32": {"kind":"i32","value":0},
+    "33": {"kind":"read","binding":5},
+    "34": {"kind":"binary","op":"less_than","left":32,"right":33},
+    "35": {"kind":"append_json_line","buffer":27,"fields":[{"name":"extracted","value":28},{"name":"skipped","value":29},{"name":"error","value":31,"when":34}]},
+    "36": {"kind":"read","binding":5},
+    "37": {"kind":"i32","value":0},
+    "38": {"kind":"binary","op":"equal","left":36,"right":37},
+    "39": {"kind":"write_stream","buffer":27,"stream":"stdout"},
+    "40": {"kind":"write_stream","buffer":27,"stream":"stderr"},
+    "41": {"kind":"block","statements":[39]},
+    "42": {"kind":"block","statements":[40]},
+    "43": {"kind":"if","condition":38,"then_block":41,"else_block":42},
+    "44": {"kind":"read","binding":5},
+    "45": {"kind":"block","statements":[5,7,9,26,27,35,43]},
+    "46": {"kind":"function","name":"jsonl_get","params":[1,2,3],"returns":"i32","body":45,"result":44},
+    "47": {"kind":"command_line","entry":46,"help":"Usage: jsonl-get INPUT OUTPUT KEY\n       jsonl-get --help\n"},
+    "48": {"kind":"requirement","statement":"Read input and replace only the destination","targets":[46],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
+    "49": {"kind":"requirement","statement":"Keep the original nested and numeric values and final line framing","targets":[46],"retained":true,"argv":["input","output","item"],"exit_code":0,"streams":{"stdout":"{\"extracted\":2,\"skipped\":0,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"item\": [1, {\"s\":\"hello, {}\"}]}\r\n{\"item\":-0.50E+04}","output":"old"},"expect":{"input":"{\"item\": [1, {\"s\":\"hello, {}\"}]}\r\n{\"item\":-0.50E+04}","output":"[1, {\"s\":\"hello, {}\"}]\n-0.50E+04"}}},
+    "50": {"kind":"requirement","statement":"Only a member of the root object is selected","targets":[46],"retained":true,"argv":["input","output","item"],"exit_code":0,"streams":{"stdout":"{\"extracted\":1,\"skipped\":2,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"outer\":{\"item\":true}}\n[{\"item\":null}]\n{\"item\":false}\n","output":"old"},"expect":{"input":"{\"outer\":{\"item\":true}}\n[{\"item\":null}]\n{\"item\":false}\n","output":"false\n"}}},
+    "51": {"kind":"requirement","statement":"Skip malformed, missing, and non-object rows","targets":[46],"retained":true,"argv":["input","output","item"],"exit_code":0,"streams":{"stdout":"{\"extracted\":1,\"skipped\":3,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"item\":[0,]}\n{\"another\":2}\nnull\n{\"item\":\"same\"}","output":"old"},"expect":{"input":"{\"item\":[0,]}\n{\"another\":2}\nnull\n{\"item\":\"same\"}","output":"\"same\""}}},
+    "52": {"kind":"requirement","statement":"An escaped ASCII key and a raw key are compared after decoding","targets":[46],"retained":true,"argv":["input","output","ab"],"exit_code":0,"streams":{"stdout":"{\"extracted\":2,\"skipped\":0,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"a\\u0062\":true}\n{\"ab\":false}","output":"old"},"expect":{"input":"{\"a\\u0062\":true}\n{\"ab\":false}","output":"true\nfalse"}}},
+    "53": {"kind":"requirement","statement":"Duplicate decoded keys make the row ambiguous","targets":[46],"retained":true,"argv":["input","output","ab"],"exit_code":0,"streams":{"stdout":"{\"extracted\":1,\"skipped\":1,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"ab\":0,\"a\\u0062\":1}\n{\"ab\":2}","output":"old"},"expect":{"input":"{\"ab\":0,\"a\\u0062\":1}\n{\"ab\":2}","output":"2"}}},
+    "54": {"kind":"requirement","statement":"A surrogate pair in a key matches a single Unicode scalar","targets":[46],"retained":true,"argv":["input","output","🌍"],"exit_code":0,"streams":{"stdout":"{\"extracted\":2,\"skipped\":1,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"\\uD83C\\uDF0D\":{\"x\":0}}\n{\"🌍\":true}\n{\"\\uD83C\":\"invalid name\"}","output":"old"},"expect":{"input":"{\"\\uD83C\\uDF0D\":{\"x\":0}}\n{\"🌍\":true}\n{\"\\uD83C\":\"invalid name\"}","output":"{\"x\":0}\ntrue\n"}}},
+    "55": {"kind":"requirement","statement":"Match multibyte escaped and literal keys","targets":[46],"retained":true,"argv":["input","output","東京"],"exit_code":0,"streams":{"stdout":"{\"extracted\":2,\"skipped\":1,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"\\u6771\\u4eac\":3}\n{\"東京\":42}\n{\"京東\":-1}","output":"old"},"expect":{"input":"{\"\\u6771\\u4eac\":3}\n{\"東京\":42}\n{\"京東\":-1}","output":"3\n42\n"}}},
+    "56": {"kind":"requirement","statement":"An empty key is a regular JSON member name","targets":[46],"retained":true,"argv":["input","output",""],"exit_code":0,"streams":{"stdout":"{\"extracted\":1,\"skipped\":2,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"\":null}\n{}\ntrue","output":"old"},"expect":{"input":"{\"\":null}\n{}\ntrue","output":"null\n"}}},
+    "57": {"kind":"requirement","statement":"Do not normalize string escape spelling in an extracted value","targets":[46],"retained":true,"argv":["input","output","key"],"exit_code":0,"streams":{"stdout":"{\"extracted\":1,\"skipped\":0,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"key\":\"\\u3042\"}","output":"old"},"expect":{"input":"{\"key\":\"\\u3042\"}","output":"\"\\u3042\""}}},
+    "58": {"kind":"requirement","statement":"Unselected values may contain nested braces and quoted punctuation","targets":[46],"retained":true,"argv":["input","output","key"],"exit_code":0,"streams":{"stdout":"{\"extracted\":1,\"skipped\":0,\"error\":null}\n","stderr":""},"files":{"setup":{"input":"{\"first\":{\"x\":[\"}\",\"]\",\"\\\"\"]},\"key\":true,\"last\":{\"key\":false}}","output":"old"},"expect":{"input":"{\"first\":{\"x\":[\"}\",\"]\",\"\\\"\"]},\"key\":true,\"last\":{\"key\":false}}","output":"true"}}},
+    "59": {"kind":"requirement","statement":"Help is available without input","targets":[46],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: jsonl-get INPUT OUTPUT KEY\n       jsonl-get --help\n","stderr":""}},
+    "60": {"kind":"requirement","statement":"A key argument is required","targets":[46],"retained":true,"argv":["input","output"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: jsonl-get INPUT OUTPUT KEY\n       jsonl-get --help\n"}},
+    "61": {"kind":"requirement","statement":"An overlong record preserves the destination","targets":[46],"retained":true,"argv":["input","output","key"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"extracted\":0,\"skipped\":0,\"error\":\"limit_reached\"}\n"},"files":{"setup":{"input":{"byte":32,"count":1048577},"output":"old"},"expect":{"input":{"byte":32,"count":1048577},"output":"old"}}}
+  },
+  "entry": 46
+}
