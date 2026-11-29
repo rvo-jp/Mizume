@@ -542,13 +542,14 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     }
 }
 
+typedef int32_t (*line_visitor)(void *, const unsigned char *, size_t, int);
+
 struct line_scan {
-    void *state;
-    fold_update apply;
+    void *context;
+    line_visitor visit;
     struct bytes pending;
     size_t maximum;
-    int status;
-    int32_t stopped;
+    int32_t result;
 };
 
 static int32_t scan_lines(void *context, const unsigned char *data, size_t length) {
@@ -557,20 +558,20 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
         const unsigned char *lf = memchr(data, '\n', length);
         size_t count = lf == NULL ? length : (size_t)(lf - data);
         if (count > scan->maximum - scan->pending.len) {
-            scan->status = bad_data;
+            scan->result = bad_data;
             return 1;
         }
         if (lf == NULL || scan->pending.len != 0) {
-            scan->status = extend(&scan->pending, data, count);
-            if (scan->status != 0 || lf == NULL) {
-                return scan->status != 0;
+            scan->result = extend(&scan->pending, data, count);
+            if (scan->result != 0 || lf == NULL) {
+                return scan->result != 0;
             }
-            scan->stopped = scan->apply(scan->state, scan->pending.data, scan->pending.len);
+            scan->result = scan->visit(scan->context, scan->pending.data, scan->pending.len, 1);
             scan->pending.len = 0;
         } else {
-            scan->stopped = scan->apply(scan->state, data, count);
+            scan->result = scan->visit(scan->context, data, count, 1);
         }
-        if (scan->stopped != 0) {
+        if (scan->result != 0) {
             return 1;
         }
         data += count + 1;
@@ -579,30 +580,139 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
     return 0;
 }
 
-static int fold_lines(const char *path, struct read_budget *budget, void *state,
-                      fold_update apply, uint32_t capacity, uint32_t maximum) {
+static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
+                      uint32_t maximum, void *context, line_visitor visit) {
+    struct line_scan scan = {context, visit, {0}, maximum, 0};
+    int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
+    if (status == 0 && scan.result == 0 && scan.pending.len != 0) {
+        scan.result = visit(context, scan.pending.data, scan.pending.len, 0);
+    }
+    free(scan.pending.data);
+    if (status == 0 && scan.result != 1) {
+        status = scan.result;
+    }
+    return status;
+}
+
+struct line_fold {
+    void *state;
+    fold_update apply;
+};
+
+static int32_t fold_line(void *context, const unsigned char *data, size_t length, int terminated) {
+    struct line_fold *fold = context;
+    (void)terminated;
+    return fold->apply(fold->state, data, length);
+}
+
+int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *state,
+                          fold_update apply, uint32_t capacity, uint32_t maximum,
+                          int32_t exit_on_failure) {
+    size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_regular(path, limit, &fd);
+    if (status == 0) {
+        struct line_fold fold = {state, apply};
+        status = read_lines(fd, budget, limit, capacity, maximum, &fold, fold_line);
+    }
+    if (status != 0 && exit_on_failure != 0) {
+        _Exit(status);
+    }
+    return status;
+}
+
+struct line_selection_plan {
+    fold_update apply;
+    int32_t (*finish)(const void *);
+    uint64_t max_output;
+};
+
+struct line_selection {
+    void *state;
+    const struct line_selection_plan *plan;
+    int fd;
+    uint64_t remaining;
+    size_t used;
+    unsigned char buffer[initial_capacity];
+};
+
+static int flush_selection(struct line_selection *selection) {
+    int status = write_output(selection->fd, selection->buffer, selection->used);
+    selection->used = 0;
+    return status;
+}
+
+static int write_selection(struct line_selection *selection, const unsigned char *data, size_t count) {
+    if (count > sizeof(selection->buffer) - selection->used) {
+        int status = flush_selection(selection);
+        if (status != 0) {
+            return status;
+        }
+    }
+    if (count >= sizeof(selection->buffer)) {
+        return write_output(selection->fd, data, count);
+    }
+    if (count != 0) {
+        memcpy(selection->buffer + selection->used, data, count);
+        selection->used += count;
+    }
+    return 0;
+}
+
+static int32_t select_line(void *context, const unsigned char *data, size_t length, int terminated) {
+    struct line_selection *selection = context;
+    int32_t action = selection->plan->apply(selection->state, data, length);
+    if (action != 1) {
+        return action;
+    }
+    const size_t count = length + (size_t)terminated;
+    if (count > selection->remaining) {
+        return bad_data;
+    }
+    selection->remaining -= count;
+    int status = write_selection(selection, data, length);
+    if (status == 0 && terminated != 0) {
+        static const unsigned char lf = '\n';
+        status = write_selection(selection, &lf, 1);
+    }
+    return status;
+}
+
+static int select_lines(const char *path, struct read_budget *budget, void *state,
+                        uint32_t capacity, uint32_t maximum, const char *destination,
+                        const struct line_selection_plan *plan) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_regular(path, limit, &fd);
     if (status != 0) {
         return status;
     }
-    struct line_scan scan = {state, apply, {0}, maximum, 0, 0};
-    status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
+    struct output_transaction output;
+    status = prepare_output(&output, destination);
+    if (status != 0) {
+        close(fd);
+        return status;
+    }
+    struct line_selection selection;
+    selection.state = state;
+    selection.plan = plan;
+    selection.fd = output.fd;
+    selection.remaining = plan->max_output;
+    selection.used = 0;
+    status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line);
+    if (status == 0 && plan->finish != NULL) {
+        status = plan->finish(state);
+    }
     if (status == 0) {
-        status = scan.status;
+        status = flush_selection(&selection);
     }
-    if (status == 0 && scan.stopped == 0 && scan.pending.len != 0) {
-        apply(state, scan.pending.data, scan.pending.len);
-    }
-    free(scan.pending.data);
-    return status;
+    return finish_output(&output, status);
 }
 
-int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *state,
-                          fold_update apply, uint32_t capacity, uint32_t maximum,
-                          int32_t exit_on_failure) {
-    int status = fold_lines(path, budget, state, apply, capacity, maximum);
+int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, void *state,
+                                 uint32_t capacity, uint32_t maximum, const char *destination,
+                                 const struct line_selection_plan *plan, int32_t exit_on_failure) {
+    int status = select_lines(path, budget, state, capacity, maximum, destination, plan);
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
     }

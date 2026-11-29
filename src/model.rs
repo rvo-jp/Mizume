@@ -613,6 +613,8 @@ pub struct FileTransform {
     pub max_bytes: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_byte: Vec<FileEmission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_line: Option<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_end: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1948,6 +1950,7 @@ macro_rules! node_edges {
                 if let Some(FileTransform {
                     path,
                     on_byte,
+                    keep_line,
                     on_end,
                     reject_when,
                     accept,
@@ -1963,6 +1966,9 @@ macro_rules! node_edges {
                             }
                             $child!(value, Expression);
                         }
+                    }
+                    if let Some(keep) = keep_line {
+                        $child!(keep, Expression);
                     }
                     if let Some(rejected) = reject_when {
                         $child!(rejected, Expression);

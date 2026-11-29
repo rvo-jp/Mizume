@@ -2580,6 +2580,17 @@ impl Checker<'_> {
         }
     }
 
+    fn check_output_condition(&mut self, predicate: Id, scope: &Scope) {
+        self.expect(predicate, Type::Bool, scope);
+        if let Some(witness) = fold::unsupported(self.graph, predicate) {
+            self.analysis.error(
+                "invalid_output_condition",
+                witness,
+                "file output conditions require a total expression without external effects",
+            );
+        }
+    }
+
     fn check_emissions(
         &mut self,
         fold: Id,
@@ -2808,12 +2819,9 @@ impl Checker<'_> {
                 let (input, input_ty) = match (byte, line) {
                     (Some(byte), None) => (*byte, Type::I32),
                     (None, Some(line)) => {
-                        if line.max_bytes as usize > BYTE_LIMIT || output.is_some() {
-                            self.analysis.error(
-                                "invalid_line_fold",
-                                id,
-                                "use a bounded line view in a read-only fold",
-                            );
+                        if line.max_bytes as usize > BYTE_LIMIT {
+                            self.analysis
+                                .error("invalid_line_fold", id, "use a bounded line view");
                         }
                         (line.binding, Type::ByteView)
                     }
@@ -2903,6 +2911,21 @@ impl Checker<'_> {
                             "a streaming replacement reads through the end of the input",
                         );
                     }
+                    match (line.is_some(), output.keep_line) {
+                        (true, Some(keep))
+                            if output.on_byte.is_empty()
+                                && output.on_end.is_empty()
+                                && output.validation.is_none() =>
+                        {
+                            self.check_output_condition(keep, &update_scope);
+                        }
+                        (true, _) | (false, Some(_)) => self.analysis.error(
+                            "invalid_line_output",
+                            id,
+                            "line output needs keep_line and does not combine with byte emissions or byte validation",
+                        ),
+                        (false, None) => {}
+                    }
                     if let Some(validation) = &output.validation {
                         self.file_validation(input, validation, scope);
                     }
@@ -2910,14 +2933,7 @@ impl Checker<'_> {
                     update_scope.bindings.remove(&input);
                     self.check_emissions(id, &output.on_end, &update_scope);
                     for predicate in [output.reject_when, output.accept].into_iter().flatten() {
-                        self.expect(predicate, Type::Bool, &update_scope);
-                        if let Some(witness) = fold::unsupported(self.graph, predicate) {
-                            self.analysis.error(
-                                "invalid_output_condition",
-                                witness,
-                                "file output conditions require a total expression without external effects",
-                            );
-                        }
+                        self.check_output_condition(predicate, &update_scope);
                     }
                 }
                 if let Some(until) = until {

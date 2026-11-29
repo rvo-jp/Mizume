@@ -160,6 +160,7 @@ pub(crate) fn functions<'a>(
     let mut uses_folds = false;
     let mut uses_transform = false;
     let mut uses_lines = false;
+    let mut selects_lines = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
         if let Node::AppendText { text, .. } = node {
@@ -183,8 +184,9 @@ pub(crate) fn functions<'a>(
         if let Node::FoldFile { output, line, .. } = node {
             emit_file_fold(graph, &fields, *id, node, lookups, module);
             uses_folds |= line.is_none();
-            uses_transform |= output.is_some();
-            uses_lines |= line.is_some();
+            uses_transform |= line.is_none() && output.is_some();
+            uses_lines |= line.is_some() && output.is_none();
+            selects_lines |= line.is_some() && output.is_some();
         }
         compares_views |= matches!(node, Node::ViewEqual { .. });
         if let Node::ViewFind { ranges, .. } = node {
@@ -218,6 +220,11 @@ pub(crate) fn functions<'a>(
     }
     if uses_lines {
         module.push_str("declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, i32)\n");
+    }
+    if selects_lines {
+        module.push_str(
+            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, i32)\n",
+        );
     }
     if let Some(plan) = fold_code.parallel {
         emit_fold_schedules(&fields, lookups, plan, module);
@@ -1658,16 +1665,24 @@ load_done_{id}:
                         "  %file_destination_{id} = extractvalue {path_ty} {destination}, 0"
                     )
                     .unwrap();
-                    let plan = if let Some(validation) = validation {
-                        self.validation_plan(id, validation, &storage)
+                    let exit_on_failure = u8::from(status.is_none());
+                    if let Some(line) = line {
+                        let arguments = format!(
+                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr %file_destination_{id}, ptr @mizume.select.plan.{id}, i32 {exit_on_failure}",
+                            line.max_bytes,
+                        );
+                        ("mizume_file_select_lines", arguments)
                     } else {
-                        format!("@mizume.transform.plan.{id}")
-                    };
-                    let arguments = format!(
-                        "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr %file_destination_{id}, ptr {plan}, i32 {}",
-                        u8::from(status.is_none()),
-                    );
-                    ("mizume_file_transform", arguments)
+                        let plan = if let Some(validation) = validation {
+                            self.validation_plan(id, validation, &storage)
+                        } else {
+                            format!("@mizume.transform.plan.{id}")
+                        };
+                        let arguments = format!(
+                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr %file_destination_{id}, ptr {plan}, i32 {exit_on_failure}",
+                        );
+                        ("mizume_file_transform", arguments)
+                    }
                 } else if let Some(line) = line {
                     (
                         "mizume_file_lines",

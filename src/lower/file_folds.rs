@@ -1,5 +1,6 @@
 //! Lower file-fold callbacks and the summaries used for ordered joining.
 mod copy;
+mod lines;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
     model::{FileEmission, FileValidation, Graph, Id, Node, Type},
@@ -30,36 +31,8 @@ pub(super) fn emit_file_fold(
     else {
         unreachable!("only file fold callbacks are emitted here");
     };
-    if let Some(line) = line {
-        let mut code = Function::new(graph, fields, None, FileFoldCode::default());
-        let ty = llvm_type(fold_state_type(graph, state));
-        let view = llvm_type(Type::ByteView);
-        let binding = line.binding;
-        let value = code.expression(update);
-        module.push_str(&code.constants);
-        let result = if let Some(until) = until {
-            emit_until(graph, fields, id, state, until, &ty, module);
-            format!(
-                "  %stop = call i1 @mizume.fold.until.{id}({ty} {value})\n  %status = zext i1 %stop to i32\n  ret i32 %status"
-            )
-        } else {
-            "  ret i32 0".to_owned()
-        };
-        writeln!(
-            module,
-            r#"
-define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
-entry:
-  %param_{state} = load {ty}, ptr %state_address
-  %line = insertvalue {view} poison, ptr %data, 0
-  %param_{binding} = insertvalue {view} %line, i64 %length, 1
-{body}  store {ty} {value}, ptr %state_address
-{result}
-}}
-"#,
-            body = code.body
-        )
-        .unwrap();
+    if line.is_some() {
+        lines::emit(graph, fields, id, node, module);
         return;
     }
     let byte = byte.expect("checked byte input");

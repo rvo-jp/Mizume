@@ -177,6 +177,57 @@ class FileFoldTests(unittest.TestCase):
             dict(op="insert", node=dict(kind="parameter", name="byte", ty="i32")),
             dict(op="replace", id=scan, node=dict(fold, byte=e.next_id))])
 
+    def test_line_selection_preserves_delimiters_and_discards_an_incomplete_write(self):
+        e = GraphEdits()
+        source = e.node("parameter", name="source", ty="path")
+        destination = e.node("parameter", name="destination", ty="path")
+        state, = e.parameters(["count"])
+        line = e.node("parameter", name="line", ty="byte_view")
+        update = e.binary("add", e.read(state), e.integer(1))
+        first = e.node("view_byte", view=e.read(line), index=e.node("size", value=0))
+        keeps_prefix = e.binary("equal", first, e.integer(ord("a")))
+        has_predecessor = e.binary("less_than", e.integer(1), e.read(state))
+        keep = e.binary("and", keeps_prefix, has_predecessor)
+        accepted_count = e.integer(3)
+        accept = e.binary("equal", e.read(state), accepted_count)
+        reject_count = e.integer(12)
+        reject = e.binary("equal", e.read(state), reject_count)
+        fold = dict(kind="fold_file", path=e.read(source), initial=e.integer(0), state=state,
+                    line=dict(binding=line, max_bytes=7), update=update, max_buffer_bytes=4,
+                    output=dict(path=e.read(destination), max_bytes=5, keep_line=keep,
+                                reject_when=reject, accept=accept))
+        scan = e.node(**fold)
+        entry = e.function("filter", [source,destination], scan)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", statement="Allow only the declared read and write paths",
+               targets=[entry], retained=True,
+               allowed_file_effects=[dict(effect="read", parameter=source),
+                                     dict(effect="write", parameter=destination)])
+        cases = (
+            (b"a\na\r\nax", 3, b"a\r\nax"),
+            (b"a\n\nax", 3, b"ax"),
+            (b"b\na\nx", 3, b"a\n"),
+            (b"x\nxx\naaaaaa", 65, b"old"),
+            (b"x\na\n", 65, b"old"),
+            (b"x\na\nx\nabcdefgh", 65, b"old"),
+        )
+        for value, status, output in cases:
+            e.node("requirement", targets=[entry], retained=True, statement="Replace only after a full valid scan",
+                   inputs=["input","output"], exit_code=status,
+                   files=dict(setup=dict(input=list(value),output="old"),
+                              expect=dict(input=list(value),output=list(output))))
+        e.commit(self.binary, self.project)
+        verified = self.success("verify", strict=True)
+        self.assertEqual(len(verified["checks"]), len(cases), verified)
+        self.refuse("invalid_line_output", revision=1, edits=[
+            dict(op="replace", id=scan, node=fold | {
+                "output": fold["output"] | {"on_byte": [dict(value=e.next_id)]}}),
+            dict(op="insert", node=dict(kind="i32", value=0))])
+        self.refuse("file_path_not_allowed", revision=1, edits=[
+            dict(op="replace", id=fold["output"]["path"], node=dict(kind="read", binding=source))])
+        self.refuse("acceptance_failed", revision=1, verify=True, edits=[
+            dict(op="replace", id=reject_count, node=dict(kind="i32", value=3))])
+
     def test_inline_array_reads_and_writes_are_total_inside_a_file_update(self):
         e = GraphEdits()
         state, octet = e.parameters(["state", "byte"])
