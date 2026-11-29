@@ -37,3 +37,30 @@ class LineSelectTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stderr), (0, b""))
                 self.assertEqual(json.loads(result.stdout), dict(matched=count, skipped=4-count, error=None))
                 self.assertEqual(output.read_bytes(), wanted)
+
+            graph = root / "filter.spg.json"
+            before = graph.read_bytes()
+            nodes = json.loads(before)["nodes"]
+            fold_id, fold = next((int(id), node) for id, node in nodes.items()
+                                 if node["kind"] == "fold_file")
+            counts = fold["output"]["line_counts"]
+            duplicate = fold["output"] | {"line_counts": counts | {"skipped": counts["kept"]}}
+            reply, refused = call(regression_binary(), graph, "apply", dict(revision=1, edits=[
+                dict(op="replace", id=fold_id, node=fold | {"output": duplicate})]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertIn("invalid_line_counts", {item["code"] for item in refused["diagnostics"]})
+            self.assertEqual(graph.read_bytes(), before)
+
+            edits = [dict(op="replace", id=nodes[str(binding)]["value"],
+                          node=dict(kind="size", value=value))
+                     for binding, value in ((counts["kept"], 11), (counts["skipped"], 22))]
+            reply, report = call(regression_binary(), graph, "apply", dict(revision=1, edits=edits))
+            self.assertFalse(reply["isError"], report)
+            reply, artifact = call(regression_binary(), graph, "build", dict(output="observe-counts"))
+            self.assertFalse(reply["isError"], artifact)
+            source.write_bytes(b"a\n" * 80_000 + b"a" * 1_048_577)
+            output.write_bytes(b"earlier")
+            failed = run([root / "observe-counts", source, output, "a"], capture_output=True, timeout=10)
+            self.assertEqual((failed.returncode, failed.stdout), (65, b""))
+            self.assertEqual(json.loads(failed.stderr), dict(matched=11, skipped=22, error="limit_reached"))
+            self.assertEqual(output.read_bytes(), b"earlier")

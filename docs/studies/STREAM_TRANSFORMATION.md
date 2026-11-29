@@ -53,3 +53,19 @@ cargo build --release --locked
 python3 -m unittest benchmarks.files.test_regular_domain
 python3 -m benchmarks.files.csv_migration --pinned-controls /path/to/downloads --repetitions 7
 ```
+
+## 選択した行の出力と件数を結び付ける
+
+行を選ぶ二つのアプリは、更新式で件数と直前の選択を持つレコードを組み立て、後から件数を取り出して出力していた。ランタイムが既に判定した選否から件数を求め、宛先を置換した場合だけ両方を返す意味を追加した。アプリ側は一行を選ぶかどうかを示す値と、その件数を表示する項目を指定する。途中まで実際に書いた後で容量超過した試験では、宛先と呼び出し側の二つの件数が元のまま残った。 [件数を受け取る仕様](../PROTOCOL.md#読み取りと同時に行を選ぶ)・[失敗時の試験](../../benchmarks/files/test_line_select.py)
+
+確定済みアプリの構造を編集して発行し直した。入口と保存条件のIDを保ち、`jsonl-salvage` は88→50ノードで9条件、`line-select` は122→80ノードで10条件を通った。どちらも共通の入出力診断を使う。ノード数はコンポーネント本体の値で、エージェントのトークン数や構築時間は別途測る。 [jsonl-salvage](../../apps/jsonl-salvage/salvage.component.json)・[line-select](../../apps/line-select/select.component.json)
+
+macOS arm64の同じ処理系で旧構造と新構造をコンパイルした。約64 MiBの入力に `error ` で始まる行を選ぶ処理を適用し、実行順を交替した7試行で終了値、標準出力、標準エラー、宛先のSHA-256を照合した。短い行には `error ` と92個の `a`、続いて `info ` と93個の `b` を各一行入れ、全行を選ぶ条件では二行目も `error ` と92個の `b` にした。長い行は先頭の形式を変えず、本文を各90,000、70,000バイトにした。各二行を全体が64 MiBの上限に収まる回数だけ繰り返した。
+
+| 入力 | 旧構造のCPU時間（ms） | 件数を受け取る構造（ms） |
+| --- | ---: | ---: |
+| 短い行の半分を選ぶ | 39.64 | 38.20 |
+| 短い行をすべて選ぶ | 53.12 | 50.94 |
+| 窓をまたぐ長い行 | 20.47 | 20.26 |
+
+各値は中央値。今回の入力ではCPU時間とピーク常駐量は同程度だった。 [生の試行と出力の照合値](../measurements/line-selection/derived-counts/results.json)
