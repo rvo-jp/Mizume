@@ -505,15 +505,22 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         Node::Hole { .. } => Some((Signal::Hole, None)),
         _ => None,
     };
-    let output = match node {
-        Node::FoldFile {
-            output: Some(output),
-            ..
-        } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
+    let secondary = match node {
         Node::FoldLinePair { right, .. } => {
             Some((Signal::Effect(FileEffect::Read), Some(right.path)))
         }
         _ => None,
     };
-    primary.into_iter().chain(output)
+    let output = match node {
+        Node::FoldFile {
+            output: Some(output),
+            ..
+        } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
+        Node::FoldLinePair {
+            output: Some(output),
+            ..
+        } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
+        _ => None,
+    };
+    primary.into_iter().chain(secondary).chain(output)
 }

@@ -676,6 +676,179 @@ int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *st
     return status;
 }
 
+struct line_range {
+    uint64_t start;
+    uint64_t end;
+};
+
+struct line_selection_plan {
+    int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *);
+    int32_t (*finish)(const void *);
+    uint64_t max_output;
+    const unsigned char *replacement;
+    size_t replacement_length;
+    int32_t has_range;
+};
+
+enum line_action { skip_line, select_range, keep_whole_line };
+
+struct line_counts {
+    uint64_t kept;
+    uint64_t skipped;
+};
+
+struct output_window {
+    int fd;
+    uint64_t remaining;
+    size_t used;
+    unsigned char buffer[initial_capacity];
+};
+
+static int flush_output_window(struct output_window *output) {
+    int status = write_output(output->fd, output->buffer, output->used);
+    output->used = 0;
+    return status;
+}
+
+static int append_output_window(struct output_window *output, const unsigned char *data, size_t count) {
+    if (count > sizeof(output->buffer) - output->used) {
+        int status = flush_output_window(output);
+        if (status != 0) {
+            return status;
+        }
+    }
+    if (count >= sizeof(output->buffer)) {
+        return write_output(output->fd, data, count);
+    }
+    if (count != 0) {
+        memcpy(output->buffer + output->used, data, count);
+        output->used += count;
+    }
+    return 0;
+}
+
+static int reserve_output_window(struct output_window *output, size_t count) {
+    if (count > output->remaining) {
+        return bad_data;
+    }
+    output->remaining -= count;
+    return 0;
+}
+
+static int append_output_lf(struct output_window *output) {
+    static const unsigned char lf = '\n';
+    return append_output_window(output, &lf, 1);
+}
+
+struct line_selection {
+    void *state;
+    const struct line_selection_plan *plan;
+    struct line_counts *counts;
+    struct output_window output;
+};
+
+static int32_t select_line(void *context, const unsigned char *data, size_t length, int terminated) {
+    struct line_selection *selection = context;
+    const struct line_selection_plan *plan = selection->plan;
+    struct line_range range;
+    int32_t action = plan->apply(selection->state, data, length, terminated, &range);
+    if (action == skip_line) {
+        if (selection->counts != NULL) {
+            ++selection->counts->skipped;
+        }
+        return 0;
+    }
+    if (action != select_range && action != keep_whole_line) {
+        return action;
+    }
+    const unsigned char *suffix = NULL;
+    size_t suffix_length = 0;
+    size_t replacement_length = 0;
+    if (action == select_range && plan->has_range != 0) {
+        if (range.start > range.end || range.end > length) {
+            return bad_data;
+        }
+        if (plan->replacement == NULL) {
+            data += (size_t)range.start;
+            length = (size_t)(range.end - range.start);
+        } else {
+            suffix = data + (size_t)range.end;
+            suffix_length = length - (size_t)range.end;
+            length = (size_t)range.start;
+            replacement_length = plan->replacement_length;
+        }
+    }
+    const size_t count = length + replacement_length + suffix_length + (size_t)terminated;
+    struct output_window *output = &selection->output;
+    int status = reserve_output_window(output, count);
+    if (status == 0) {
+        status = append_output_window(output, data, length);
+    }
+    if (status == 0 && replacement_length != 0) {
+        status = append_output_window(output, plan->replacement, replacement_length);
+    }
+    if (status == 0 && suffix_length != 0) {
+        status = append_output_window(output, suffix, suffix_length);
+    }
+    if (status == 0 && terminated != 0) {
+        status = append_output_lf(output);
+    }
+    if (status == 0 && selection->counts != NULL) {
+        ++selection->counts->kept;
+    }
+    return status;
+}
+
+static int select_lines(const char *path, struct read_budget *budget, void *state,
+                        uint32_t capacity, uint32_t maximum, const char *destination,
+                        const struct line_selection_plan *plan, struct line_counts *counts,
+                        line_finder boundary) {
+    size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_regular(path, limit, &fd);
+    if (status != 0) {
+        return status;
+    }
+    struct output_transaction output;
+    status = prepare_output(&output, destination);
+    if (status != 0) {
+        close(fd);
+        return status;
+    }
+    struct line_selection selection;
+    struct line_counts observations = {0, 0};
+    selection.state = state;
+    selection.plan = plan;
+    selection.output.fd = output.fd;
+    selection.output.remaining = plan->max_output;
+    selection.counts = counts == NULL ? NULL : &observations;
+    selection.output.used = 0;
+    status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line,
+                        (struct line_boundary){boundary, state});
+    if (status == 0 && plan->finish != NULL) {
+        status = plan->finish(state);
+    }
+    if (status == 0) {
+        status = flush_output_window(&selection.output);
+    }
+    status = finish_output(&output, status);
+    if (status == 0 && counts != NULL) {
+        *counts = observations;
+    }
+    return status;
+}
+
+int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, void *state,
+                                 uint32_t capacity, uint32_t maximum, const char *destination,
+                                 const struct line_selection_plan *plan, struct line_counts *counts,
+                                 line_finder boundary, int32_t exit_on_failure) {
+    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary);
+    if (status != 0 && exit_on_failure != 0) {
+        _Exit(status);
+    }
+    return status;
+}
+
 struct line_cursor {
     struct line_assembly assembly;
     struct read_budget *budget;
@@ -743,7 +916,20 @@ static int close_line_cursor(struct line_cursor *cursor, int status) {
 typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t,
                                  const unsigned char *, size_t, int32_t);
 
-static int compare_line_cursors(struct line_cursor cursors[2], void *state, line_pair_step step) {
+static int write_pair_line(struct output_window *output, const struct line_view *line) {
+    const int terminated = (line->flags & line_terminated) != 0;
+    int status = reserve_output_window(output, line->length + (size_t)terminated);
+    if (status == 0) {
+        status = append_output_window(output, line->data, line->length);
+    }
+    if (status == 0 && terminated) {
+        status = append_output_lf(output);
+    }
+    return status;
+}
+
+static int process_line_pair(struct line_cursor cursors[2], void *state, line_pair_step step,
+                             struct output_window *output) {
     struct line_view rows[2] = {{0}};
     int32_t advance = 3;
     for (;;) {
@@ -759,10 +945,23 @@ static int compare_line_cursors(struct line_cursor cursors[2], void *state, line
         if (present == 0) {
             return 0;
         }
-        advance = step(state, rows[0].data, rows[0].length, rows[0].flags,
-                       rows[1].data, rows[1].length, rows[1].flags) & present;
-        if (advance == 0) {
+        int32_t decision = step(state, rows[0].data, rows[0].length, rows[0].flags,
+                                rows[1].data, rows[1].length, rows[1].flags);
+        if (decision < 0 || decision == bad_data) {
+            return decision;
+        }
+        advance = decision & present;
+        int32_t emit = decision >> 2;
+        if (advance == 0 || (emit & ~advance) != 0 || (emit != 0 && output == NULL)) {
             return bad_data;
+        }
+        for (unsigned index = 0; index < 2 && emit != 0; ++index) {
+            if ((emit & (1 << index)) != 0) {
+                int status = write_pair_line(output, &rows[index]);
+                if (status != 0) {
+                    return status;
+                }
+            }
         }
     }
 }
@@ -770,174 +969,36 @@ static int compare_line_cursors(struct line_cursor cursors[2], void *state, line
 int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              const char *right, struct read_budget *right_budget,
                              void *state, line_pair_step step, uint32_t capacity,
-                             uint32_t maximum, int32_t exit_on_failure) {
+                             uint32_t maximum, int32_t exit_on_failure,
+                             const char *destination, uint64_t output_limit) {
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
     int status = open_line_cursor(&cursors[0], left, left_budget, capacity, maximum);
     if (status == 0) {
         status = open_line_cursor(&cursors[1], right, right_budget, capacity, maximum);
     }
+    struct output_window window;
+    struct output_transaction output;
+    int writing = 0;
+    if (status == 0 && destination != NULL) {
+        status = prepare_output(&output, destination);
+        if (status == 0) {
+            window.fd = output.fd;
+            window.remaining = output_limit;
+            window.used = 0;
+            writing = 1;
+        }
+    }
     if (status == 0) {
-        status = compare_line_cursors(cursors, state, step);
+        status = process_line_pair(cursors, state, step, writing ? &window : NULL);
     }
     status = close_line_cursor(&cursors[0], status);
     status = close_line_cursor(&cursors[1], status);
-    if (status != 0 && exit_on_failure != 0) {
-        _Exit(status);
-    }
-    return status;
-}
-
-struct line_range {
-    uint64_t start;
-    uint64_t end;
-};
-
-struct line_selection_plan {
-    int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *);
-    int32_t (*finish)(const void *);
-    uint64_t max_output;
-    const unsigned char *replacement;
-    size_t replacement_length;
-    int32_t has_range;
-};
-
-enum line_action { skip_line, select_range, keep_whole_line };
-
-struct line_counts {
-    uint64_t kept;
-    uint64_t skipped;
-};
-
-struct line_selection {
-    void *state;
-    const struct line_selection_plan *plan;
-    int fd;
-    uint64_t remaining;
-    struct line_counts *counts;
-    size_t used;
-    unsigned char buffer[initial_capacity];
-};
-
-static int flush_selection(struct line_selection *selection) {
-    int status = write_output(selection->fd, selection->buffer, selection->used);
-    selection->used = 0;
-    return status;
-}
-
-static int write_selection(struct line_selection *selection, const unsigned char *data, size_t count) {
-    if (count > sizeof(selection->buffer) - selection->used) {
-        int status = flush_selection(selection);
-        if (status != 0) {
-            return status;
+    if (writing) {
+        if (status == 0) {
+            status = flush_output_window(&window);
         }
+        status = finish_output(&output, status);
     }
-    if (count >= sizeof(selection->buffer)) {
-        return write_output(selection->fd, data, count);
-    }
-    if (count != 0) {
-        memcpy(selection->buffer + selection->used, data, count);
-        selection->used += count;
-    }
-    return 0;
-}
-
-static int32_t select_line(void *context, const unsigned char *data, size_t length, int terminated) {
-    struct line_selection *selection = context;
-    const struct line_selection_plan *plan = selection->plan;
-    struct line_range range;
-    int32_t action = plan->apply(selection->state, data, length, terminated, &range);
-    if (action == skip_line) {
-        if (selection->counts != NULL) {
-            ++selection->counts->skipped;
-        }
-        return 0;
-    }
-    if (action != select_range && action != keep_whole_line) {
-        return action;
-    }
-    const unsigned char *suffix = NULL;
-    size_t suffix_length = 0;
-    size_t replacement_length = 0;
-    if (action == select_range && plan->has_range != 0) {
-        if (range.start > range.end || range.end > length) {
-            return bad_data;
-        }
-        if (plan->replacement == NULL) {
-            data += (size_t)range.start;
-            length = (size_t)(range.end - range.start);
-        } else {
-            suffix = data + (size_t)range.end;
-            suffix_length = length - (size_t)range.end;
-            length = (size_t)range.start;
-            replacement_length = plan->replacement_length;
-        }
-    }
-    const size_t count = length + replacement_length + suffix_length + (size_t)terminated;
-    if (count > selection->remaining) {
-        return bad_data;
-    }
-    selection->remaining -= count;
-    int status = write_selection(selection, data, length);
-    if (status == 0 && replacement_length != 0) {
-        status = write_selection(selection, plan->replacement, replacement_length);
-    }
-    if (status == 0 && suffix_length != 0) {
-        status = write_selection(selection, suffix, suffix_length);
-    }
-    if (status == 0 && terminated != 0) {
-        static const unsigned char lf = '\n';
-        status = write_selection(selection, &lf, 1);
-    }
-    if (status == 0 && selection->counts != NULL) {
-        ++selection->counts->kept;
-    }
-    return status;
-}
-
-static int select_lines(const char *path, struct read_budget *budget, void *state,
-                        uint32_t capacity, uint32_t maximum, const char *destination,
-                        const struct line_selection_plan *plan, struct line_counts *counts,
-                        line_finder boundary) {
-    size_t limit = available_budget(budget, UINT32_MAX);
-    int fd;
-    int status = open_regular(path, limit, &fd);
-    if (status != 0) {
-        return status;
-    }
-    struct output_transaction output;
-    status = prepare_output(&output, destination);
-    if (status != 0) {
-        close(fd);
-        return status;
-    }
-    struct line_selection selection;
-    struct line_counts observations = {0, 0};
-    selection.state = state;
-    selection.plan = plan;
-    selection.fd = output.fd;
-    selection.remaining = plan->max_output;
-    selection.counts = counts == NULL ? NULL : &observations;
-    selection.used = 0;
-    status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line,
-                        (struct line_boundary){boundary, state});
-    if (status == 0 && plan->finish != NULL) {
-        status = plan->finish(state);
-    }
-    if (status == 0) {
-        status = flush_selection(&selection);
-    }
-    status = finish_output(&output, status);
-    if (status == 0 && counts != NULL) {
-        *counts = observations;
-    }
-    return status;
-}
-
-int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, void *state,
-                                 uint32_t capacity, uint32_t maximum, const char *destination,
-                                 const struct line_selection_plan *plan, struct line_counts *counts,
-                                 line_finder boundary, int32_t exit_on_failure) {
-    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary);
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
     }

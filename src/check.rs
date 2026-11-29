@@ -817,6 +817,9 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
             Node::FoldFile {
                 output: Some(_),
                 ..
+            } | Node::FoldLinePair {
+                output: Some(_),
+                ..
             }
         )
     }) {
@@ -2005,6 +2008,12 @@ impl Scope {
             inline_array_elements: 0,
         }
     }
+}
+
+fn valid_rejection_binding(scope: &Scope, status: Option<Id>, observed: Id, state: Type) -> bool {
+    status.is_some()
+        && status != Some(observed)
+        && matches!(scope.bindings.get(&observed), Some(Binding::Scalar { ty, mutable: true }) if *ty == state)
 }
 
 struct Checker<'a> {
@@ -3224,16 +3233,11 @@ impl Checker<'_> {
                     }
                     if let Some(observed) = output.rejected_state
                         && (line.is_none()
-                            || status.is_none()
-                            || *status == Some(observed)
                             || (output.reject_when.is_none() && output.accept.is_none())
+                            || !valid_rejection_binding(scope, *status, observed, state_ty)
                             || output.line_counts.as_ref().is_some_and(|counts| {
                                 observed == counts.kept || observed == counts.skipped
-                            })
-                            || !matches!(
-                                scope.bindings.get(&observed),
-                                Some(Binding::Scalar { ty, mutable: true }) if *ty == state_ty
-                            ))
+                            }))
                     {
                         self.analysis.error(
                             "invalid_rejected_line_state",
@@ -3277,6 +3281,7 @@ impl Checker<'_> {
                 max_buffer_bytes,
                 max_line_bytes,
                 status,
+                output,
             } => {
                 self.check_fold_limits(id, *status, *max_buffer_bytes, scope);
                 if *max_line_bytes as usize > BYTE_LIMIT {
@@ -3312,6 +3317,26 @@ impl Checker<'_> {
                 self.check_fold_update(id, *update, state_ty, &row);
                 for choice in [left.advance, right.advance].into_iter().flatten() {
                     self.check_output_value(choice, Type::Bool, &row);
+                }
+                if let Some(output) = output {
+                    self.expect(output.path, Type::Path, scope);
+                    if output.keep_left.is_none() && output.keep_right.is_none() {
+                        self.analysis
+                            .error("invalid_line_output", id, "select which rows to emit");
+                    }
+                    if let Some(observed) = output.rejected_state
+                        && (output.reject_when.is_none()
+                            || !valid_rejection_binding(scope, *status, observed, state_ty))
+                    {
+                        self.analysis.error("invalid_rejected_line_state", id,
+                            "use a distinct mutable state binding with a status and a line rejection condition");
+                    }
+                    for condition in [output.keep_left, output.keep_right, output.reject_when]
+                        .into_iter()
+                        .flatten()
+                    {
+                        self.check_output_value(condition, Type::Bool, &row);
+                    }
                 }
                 Some(state_ty)
             }

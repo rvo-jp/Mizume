@@ -708,6 +708,23 @@ pub struct PairedLineInput {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PairedLineOutput {
+    pub path: Id,
+    #[serde(with = "size_value")]
+    #[schemars(with = "size_value::Wire")]
+    pub max_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_left: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_right: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reject_when: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected_state: Option<Id>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LineBoundary {
     pub state: Id,
     pub initial: Id,
@@ -1698,6 +1715,8 @@ pub(crate) enum Node {
         max_line_bytes: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         status: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<PairedLineOutput>,
     },
     Binary {
         op: Operator,
@@ -2256,6 +2275,7 @@ macro_rules! node_edges {
                 state,
                 update,
                 status,
+                output,
                 ..
             } => {
                 if let Some(status) = status {
@@ -2282,6 +2302,23 @@ macro_rules! node_edges {
                 $child!(initial, Expression);
                 $child!(state, Parameter);
                 $child!(update, Expression);
+                if let Some(PairedLineOutput {
+                    path,
+                    keep_left,
+                    keep_right,
+                    reject_when,
+                    rejected_state,
+                    ..
+                }) = output
+                {
+                    $child!(path, Expression);
+                    for condition in [keep_left, keep_right, reject_when].into_iter().flatten() {
+                        $child!(condition, Expression);
+                    }
+                    if let Some(rejected) = rejected_state {
+                        $reference!(rejected, Binding);
+                    }
+                }
             }
             Node::If {
                 condition,

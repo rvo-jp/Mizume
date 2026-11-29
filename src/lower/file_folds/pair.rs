@@ -1,7 +1,7 @@
 //! Borrow one line from each bounded input and run the pure step on that pair.
 use super::fold_state_type;
 use crate::{
-    lower::{FieldLayout, FileFoldCode, Function, llvm_type},
+    lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
     model::{Graph, Id, Node, Type},
 };
 use std::{collections::BTreeMap, fmt::Write};
@@ -18,6 +18,7 @@ pub(in crate::lower) fn emit(
         update,
         left,
         right,
+        output,
         ..
     } = node
     else {
@@ -58,14 +59,35 @@ pub(in crate::lower) fn emit(
     ).unwrap();
 
     let mut advancing = Function::new(graph, fields, None, FileFoldCode::default());
+    if let Some(output) = output
+        && let Some(reject) = output.reject_when
+    {
+        let reject = advancing.expression(reject);
+        let rejection = if output.rejected_state.is_some() {
+            LINE_REJECTED
+        } else {
+            65
+        };
+        writeln!(advancing.body,
+            "  br i1 {reject}, label %reject, label %advance_rows\nreject:\n  ret i32 {rejection}\nadvance_rows:").unwrap();
+    }
     let mut decisions = ["true".to_owned(), "true".to_owned()];
     for (selected, input) in decisions.iter_mut().zip([left, right]) {
         if let Some(advance) = input.advance {
             *selected = advancing.expression(advance);
         }
     }
+    let mut keep = ["false".to_owned(), "false".to_owned()];
+    if let Some(output) = output {
+        for (selected, expression) in keep.iter_mut().zip([output.keep_left, output.keep_right]) {
+            if let Some(expression) = expression {
+                *selected = advancing.expression(expression);
+            }
+        }
+    }
     module.push_str(&advancing.constants);
     let [left_advance, right_advance] = decisions;
+    let [keep_left, keep_right] = keep;
     writeln!(module,
         r#"
 define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags) {{
@@ -76,7 +98,11 @@ entry:
 {}  %left_advance = zext i1 {left_advance} to i32
   %right_advance = select i1 {right_advance}, i32 2, i32 0
   %advance = or i32 %left_advance, %right_advance
-  ret i32 %advance
+  %keep_left = select i1 {keep_left}, i32 4, i32 0
+  %keep_right = select i1 {keep_right}, i32 8, i32 0
+  %keep = or i32 %keep_left, %keep_right
+  %decision = or i32 %advance, %keep
+  ret i32 %decision
 }}"#,
         advancing.body,
     ).unwrap();

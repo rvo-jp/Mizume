@@ -489,6 +489,7 @@ impl StagedBinary {
                 "memchr",
                 "mizume_file_fold_status",
                 "mizume_file_lines",
+                "mizume_file_line_pair",
                 "mizume_file_select_lines",
                 "mizume_file_transform",
                 "mizume_cli_parse",

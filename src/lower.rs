@@ -240,7 +240,7 @@ pub(crate) fn functions<'a>(
     }
     if pairs_lines {
         module.push_str(
-            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64)\n",
         );
     }
     if selects_lines {
@@ -1430,6 +1430,34 @@ c_done_{id}:
         }
     }
 
+    fn read_fold_result(
+        &mut self,
+        id: Id,
+        ty: &str,
+        initial: &str,
+        status: Option<Id>,
+        observed: Option<Id>,
+    ) {
+        if let Some(binding) = status {
+            writeln!(self.body,
+                "  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {ty}, ptr %fold_state_{id}"
+            ).unwrap();
+            let public_status = if let Some(observed) = observed {
+                writeln!(self.body,
+                    "  %rejected_{id} = icmp eq i32 %file_status_{id}, {LINE_REJECTED}\n  %public_status_{id} = select i1 %rejected_{id}, i32 65, i32 %file_status_{id}\n  br i1 %rejected_{id}, label %save_rejection_{id}, label %rejection_done_{id}\nsave_rejection_{id}:\n  store {ty} %fold_result_{id}, ptr %slot_{observed}\n  br label %rejection_done_{id}\nrejection_done_{id}:"
+                ).unwrap();
+                format!("%public_status_{id}")
+            } else {
+                format!("%file_status_{id}")
+            };
+            writeln!(self.body,
+                "  store i32 {public_status}, ptr %slot_{binding}\n  %v_{id} = select i1 %file_ok_{id}, {ty} %fold_result_{id}, {ty} {initial}"
+            ).unwrap();
+        } else {
+            writeln!(self.body, "  %v_{id} = load {ty}, ptr %fold_state_{id}").unwrap();
+        }
+    }
+
     fn bound_value(&mut self, binding: Id, name: Arguments<'_>) -> String {
         match self.graph.nodes[&binding] {
             Node::Parameter { .. } => format!("%param_{binding}"),
@@ -1787,31 +1815,24 @@ load_done_{id}:
                 } else {
                     ("mizume_file_fold_status", args)
                 };
-                if let Some(binding) = status {
-                    writeln!(self.body, "  %file_status_{id} = call i32 @{operation}({operands})\n  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {state_ty}, ptr %fold_state_{id}").unwrap();
-                    let status = if let Some(observed) =
-                        output.as_ref().and_then(|output| output.rejected_state)
-                    {
-                        writeln!(self.body,
-                            "  %rejected_{id} = icmp eq i32 %file_status_{id}, {LINE_REJECTED}\n  %public_status_{id} = select i1 %rejected_{id}, i32 65, i32 %file_status_{id}\n  br i1 %rejected_{id}, label %save_rejection_{id}, label %rejection_done_{id}\nsave_rejection_{id}:\n  store {state_ty} %fold_result_{id}, ptr %slot_{observed}\n  br label %rejection_done_{id}\nrejection_done_{id}:"
-                        ).unwrap();
-                        format!("%public_status_{id}")
-                    } else {
-                        format!("%file_status_{id}")
-                    };
-                    writeln!(self.body, "  store i32 {status}, ptr %slot_{binding}\n  %v_{id} = select i1 %file_ok_{id}, {state_ty} %fold_result_{id}, {state_ty} {initial}").unwrap();
-                } else {
-                    if output.is_some() || line.is_some() {
-                        writeln!(self.body, "  call i32 @{operation}({operands})").unwrap();
-                    } else {
-                        writeln!(self.body, "  call void @mizume_file_fold({operands})").unwrap();
-                    }
+                if status.is_some() {
                     writeln!(
                         self.body,
-                        "  %v_{id} = load {state_ty}, ptr %fold_state_{id}"
+                        "  %file_status_{id} = call i32 @{operation}({operands})"
                     )
                     .unwrap();
+                } else if output.is_some() || line.is_some() {
+                    writeln!(self.body, "  call i32 @{operation}({operands})").unwrap();
+                } else {
+                    writeln!(self.body, "  call void @mizume_file_fold({operands})").unwrap();
                 }
+                self.read_fold_result(
+                    id,
+                    &state_ty,
+                    &initial,
+                    *status,
+                    output.as_ref().and_then(|output| output.rejected_state),
+                );
                 if let Some(counts) = counts {
                     if status.is_some() {
                         writeln!(
@@ -1843,6 +1864,7 @@ load_done_{id}:
                 max_buffer_bytes,
                 max_line_bytes,
                 status,
+                output,
                 ..
             } => {
                 let left = self.expression(left.path);
@@ -1855,26 +1877,33 @@ load_done_{id}:
                     .buffer_cap
                     .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
                 let exits = u8::from(status.is_none());
-                writeln!(self.allocas, "  %pair_state_{id} = alloca {state_type}").unwrap();
+                writeln!(self.allocas, "  %fold_state_{id} = alloca {state_type}").unwrap();
                 for (label, path) in [("left", left), ("right", right)] {
                     writeln!(self.body,
                         "  %{label}_file_{id} = extractvalue {path_type} {path}, 0\n  %{label}_budget_{id} = extractvalue {path_type} {path}, 1"
                     ).unwrap();
                 }
-                writeln!(self.body,
-                    "  store {state_type} {initial}, ptr %pair_state_{id}\n  %pair_status_{id} = call i32 @mizume_file_line_pair(ptr %left_file_{id}, ptr %left_budget_{id}, ptr %right_file_{id}, ptr %right_budget_{id}, ptr %pair_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits})"
-                ).unwrap();
-                if let Some(binding) = status {
-                    writeln!(self.body,
-                        "  store i32 %pair_status_{id}, ptr %slot_{binding}\n  %pair_result_{id} = load {state_type}, ptr %pair_state_{id}\n  %pair_ok_{id} = icmp eq i32 %pair_status_{id}, 0\n  %v_{id} = select i1 %pair_ok_{id}, {state_type} %pair_result_{id}, {state_type} {initial}"
-                    ).unwrap();
-                } else {
+                let (destination, output_limit) = if let Some(output) = output {
+                    let path = self.expression(output.path);
                     writeln!(
                         self.body,
-                        "  %v_{id} = load {state_type}, ptr %pair_state_{id}"
+                        "  %pair_output_{id} = extractvalue {path_type} {path}, 0"
                     )
                     .unwrap();
-                }
+                    (format!("%pair_output_{id}"), output.max_bytes)
+                } else {
+                    ("null".to_owned(), 0)
+                };
+                writeln!(self.body,
+                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr %left_file_{id}, ptr %left_budget_{id}, ptr %right_file_{id}, ptr %right_budget_{id}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit})"
+                ).unwrap();
+                self.read_fold_result(
+                    id,
+                    &state_type,
+                    &initial,
+                    *status,
+                    output.as_ref().and_then(|output| output.rejected_state),
+                );
             }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left);
