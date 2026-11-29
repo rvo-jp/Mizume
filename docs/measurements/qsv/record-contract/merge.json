@@ -1,0 +1,24 @@
+{
+  "approved": {
+    "rows_from": "left",
+    "quoted_lf_from": "right",
+    "states_before_reduction": 9,
+    "states": 9
+  },
+  "rejected_language": {
+    "conflict": "acceptance",
+    "branch": "right",
+    "witness": "0d"
+  },
+  "rejected_same_scope": {
+    "conflict": "rows",
+    "witness": "0a"
+  },
+  "rejected_approval_marker": {
+    "conflict": "blank_marker",
+    "branch": "right",
+    "witness": "0a"
+  },
+  "native_file_observations": 508,
+  "native_transitions": 6400
+}

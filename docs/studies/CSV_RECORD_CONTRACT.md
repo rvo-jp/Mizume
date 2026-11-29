@@ -20,6 +20,12 @@ qsv の公式 macOS arm64 配布版で、見出しとデータ二行に空行を
 
 発行時は `deliver` が承認済みの外部検査を起動する。空行の方針と同時に引用中の LF を一件取りこぼす候補、および通常行の完了を出さない候補を試した。どちらも受理する入力と四つの保存例を維持したが、公開結果の違反が見つかり、SPG と成果物を確定する前に拒否された。空行の変更だけを含む候補は発行できた。比較では、引用内の LF の回帰を `"\n"` で区別した。 [観測と検査結果](../measurements/qsv/record-contract/results.json)
 
+### 独立した改訂から公開結果を組み合わせる
+
+一方の版で空行を除き、もう一方で引用内の CRLF の LF を数から除いた。後者は直前の CR を覚えるため内部状態が増える。基準版と各版を比較し、行数と末尾の範囲は前者、引用内の件数は後者から採用することが決まった。両方の状態を持つ統合候補を作り、観測が同じ状態をまとめると、到達可能な状態は9つだった。二版との観測別の同値性を全入力で確かめ、統合候補を構造操作でネイティブ化した。共有ライブラリから6,400個のバイト遷移を照合し、通常の処理系と生成器の三つの設定で計508件が独立した CSV リーダーと一致した。
+
+両方が行数を別々に改訂した候補、受理する入力が変わる候補、後続改訂で使う空行の印だけが変わる候補は、いずれも統合を保留した。今回の試作は、指定した公開結果と承認済みの印を比較し、結果の違いを示す入力を返す。持続的な識別子を保った Git 統合や、公開結果をまたぐ追加の要求を含む場合は、その要求と統合の確定手順を使った比較が必要。 [統合の判定と観測](../measurements/qsv/record-contract/merge.json)
+
 ## 実行時間と入力保持量
 
 macOS arm64 の Apple M1 で、読み込みから結果の出力までを各12回計測した中央値（ms）。Rust と DuckDB は末尾レコードの値まで、生成版は生バイト範囲まで返す。測定前に範囲から読み直した行の値も照合した。Rust は `csv` 1.4.0 と `csveee` 0.2.1、DuckDB は1.4.3。二つの実データは `csv` の固定配布に含まれる例を反復した。 [各回の時間・メモリと入力の識別子](../measurements/qsv/record-contract/results.json)・[Rust csv](https://docs.rs/csv/1.4.0/csv/)・[並列の Rust 対照](https://docs.rs/csveee/0.2.1/csveee/)
@@ -54,4 +60,11 @@ python3 -m benchmarks.files.csv_records.compare_records target/release/mizume \
   /path/to/official-binaries \
   benchmarks/files/csv_records/rust_control/target/release/inspect-csv-rust-control \
   /path/to/csv-1.4.0/examples/data/bench --repetitions 12 --scale 4
+```
+
+独立改訂の試作は同じ研究ブランチの `6a953dd` を使う。
+
+```sh
+cargo build --locked --release
+python3 -m benchmarks.files.csv_records.merge target/release/mizume
 ```
