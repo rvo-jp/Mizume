@@ -618,6 +618,8 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_range: Option<LineRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_splice: Option<LineSplice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_counts: Option<LineCounts>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_end: Vec<FileEmission>,
@@ -629,11 +631,31 @@ pub struct FileTransform {
     pub validation: Option<FileValidation>,
 }
 
+impl FileTransform {
+    pub(crate) fn line_extent(&self) -> Option<&LineRange> {
+        self.line_range
+            .as_ref()
+            .or_else(|| self.line_splice.as_ref().map(|splice| &splice.range))
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LineRange {
     pub start: Id,
     pub end: Id,
+}
+
+pub(crate) const LINE_REPLACEMENT_LIMIT: usize = 4096;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineSplice {
+    pub range: LineRange,
+    #[schemars(length(max = LINE_REPLACEMENT_LIMIT))]
+    pub replacement: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Id>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2012,6 +2034,7 @@ macro_rules! node_edges {
                     on_byte,
                     keep_line,
                     line_range,
+                    line_splice,
                     line_counts,
                     on_end,
                     reject_when,
@@ -2033,6 +2056,14 @@ macro_rules! node_edges {
                         $child!(keep, Expression);
                     }
                     if let Some(LineRange { start, end }) = line_range {
+                        $child!(start, Expression);
+                        $child!(end, Expression);
+                    }
+                    if let Some(LineSplice { range, when, .. }) = line_splice {
+                        if let Some(condition) = when {
+                            $child!(condition, Expression);
+                        }
+                        let LineRange { start, end } = range;
                         $child!(start, Expression);
                         $child!(end, Expression);
                     }

@@ -2982,6 +2982,19 @@ impl Checker<'_> {
                             "a streaming replacement reads through the end of the input",
                         );
                     }
+                    if let Some(splice) = &output.line_splice
+                        && (output.line_range.is_some()
+                            || splice.replacement.len() > crate::model::LINE_REPLACEMENT_LIMIT)
+                    {
+                        self.analysis.error(
+                            "invalid_line_splice",
+                            id,
+                            format!(
+                                "use a single line splice with at most {} replacement bytes",
+                                crate::model::LINE_REPLACEMENT_LIMIT,
+                            ),
+                        );
+                    }
                     match (line.is_some(), output.keep_line) {
                         (true, Some(keep))
                             if output.on_byte.is_empty()
@@ -2989,13 +3002,18 @@ impl Checker<'_> {
                                 && output.validation.is_none() =>
                         {
                             self.check_output_value(keep, Type::Bool, &update_scope);
-                            if let Some(range) = &output.line_range {
-                                for end in [range.start,range.end] {
+                            if let Some(condition) =
+                                output.line_splice.as_ref().and_then(|splice| splice.when)
+                            {
+                                self.check_output_value(condition, Type::Bool, &update_scope);
+                            }
+                            if let Some(range) = output.line_extent() {
+                                for end in [range.start, range.end] {
                                     self.check_output_value(end, Type::Size, &update_scope);
                                 }
                             }
                         }
-                        (false, None) if output.line_range.is_some() => self.analysis.error(
+                        (false, None) if output.line_extent().is_some() => self.analysis.error(
                             "invalid_line_range",
                             id,
                             "a line range needs a line selection",

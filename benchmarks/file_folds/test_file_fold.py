@@ -307,6 +307,49 @@ class FileFoldTests(unittest.TestCase):
         self.refuse("type_mismatch", revision=1, edits=[
             dict(op="replace", id=start, node=dict(kind="bool", value=False))])
 
+    def test_line_splice_preserves_the_other_bytes_and_checks_the_whole_output(self):
+        e = GraphEdits()
+        source = e.node("parameter", name="source", ty="path")
+        destination = e.node("parameter", name="destination", ty="path")
+        state, = e.parameters(["state"])
+        line = e.node("parameter", name="line", ty="byte_view")
+
+        def first_byte():
+            return e.node("view_byte", view=e.read(line), index=e.node("size", value=0))
+
+        keep = e.binary("less_than", first_byte(), e.integer(ord("x")))
+        splice = e.binary("equal", first_byte(), e.integer(ord("a")))
+        start, end = [e.node("size", value=index) for index in (2, 4)]
+        plan = dict(path=e.read(destination), max_bytes=14, keep_line=keep,
+                    line_splice=dict(range=dict(start=start, end=end),
+                                     replacement=[0, 92], when=splice))
+        operation = dict(kind="fold_file", path=e.read(source), initial=e.integer(0), state=state,
+                         line=dict(binding=line, max_bytes=12), update=e.read(state),
+                         max_buffer_bytes=4, output=plan)
+        fold = e.node(**operation)
+        body = e.node("block", statements=[e.node("discard", value=fold)])
+        entry = e.node("function", name="replace_selected", params=[source, destination],
+                       returns="i32", body=body, result=e.integer(0))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        cases = (
+            (b"a1XXZ\r\nb\nx\na2YY", 0, b"a1\0\\Z\r\nb\na2\0\\"),
+            (b"x\nb\n", 0, b"b\n"),
+            (b"a1XXZ\nab\n", 65, b"old"),
+            (b"a1XXZ\na2YYZ\na3ZZ", 65, b"old"),
+        )
+        for original, code, selected in cases:
+            e.node("requirement", statement="Replace exactly the selected range before commit",
+                   targets=[entry], retained=True, inputs=["input", "output"], exit_code=code,
+                   files=dict(setup=dict(input=list(original), output="old"),
+                              expect=dict(input=list(original), output=list(selected))))
+        e.commit(self.binary, self.project)
+        self.assertEqual(len(self.success("verify", strict=True)["checks"]), len(cases))
+        self.refuse("type_mismatch", revision=1, edits=[
+            dict(op="replace", id=splice, node=dict(self.snapshot()[str(splice)], op="add"))])
+        too_long = dict(plan, line_splice=dict(plan["line_splice"], replacement=[0] * 4097))
+        self.refuse("invalid_line_splice", revision=1, edits=[
+            dict(op="replace", id=fold, node=dict(operation, output=too_long))])
+
     def test_inline_array_reads_and_writes_are_total_inside_a_file_update(self):
         e = GraphEdits()
         state, octet = e.parameters(["state", "byte"])

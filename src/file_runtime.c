@@ -630,8 +630,12 @@ struct line_selection_plan {
     int32_t (*apply)(void *, const unsigned char *, size_t, struct line_range *);
     int32_t (*finish)(const void *);
     uint64_t max_output;
+    const unsigned char *replacement;
+    size_t replacement_length;
     int32_t has_range;
 };
+
+enum line_action { skip_line, select_range, keep_whole_line };
 
 struct line_counts {
     uint64_t kept;
@@ -673,30 +677,47 @@ static int write_selection(struct line_selection *selection, const unsigned char
 
 static int32_t select_line(void *context, const unsigned char *data, size_t length, int terminated) {
     struct line_selection *selection = context;
+    const struct line_selection_plan *plan = selection->plan;
     struct line_range range;
-    int32_t action = selection->plan->apply(selection->state, data, length, &range);
-    if (action == 0) {
+    int32_t action = plan->apply(selection->state, data, length, &range);
+    if (action == skip_line) {
         if (selection->counts != NULL) {
             ++selection->counts->skipped;
         }
         return 0;
     }
-    if (action != 1) {
+    if (action != select_range && action != keep_whole_line) {
         return action;
     }
-    if (selection->plan->has_range != 0) {
+    const unsigned char *suffix = NULL;
+    size_t suffix_length = 0;
+    size_t replacement_length = 0;
+    if (action == select_range && plan->has_range != 0) {
         if (range.start > range.end || range.end > length) {
             return bad_data;
         }
-        data += (size_t)range.start;
-        length = (size_t)(range.end - range.start);
+        if (plan->replacement == NULL) {
+            data += (size_t)range.start;
+            length = (size_t)(range.end - range.start);
+        } else {
+            suffix = data + (size_t)range.end;
+            suffix_length = length - (size_t)range.end;
+            length = (size_t)range.start;
+            replacement_length = plan->replacement_length;
+        }
     }
-    const size_t count = length + (size_t)terminated;
+    const size_t count = length + replacement_length + suffix_length + (size_t)terminated;
     if (count > selection->remaining) {
         return bad_data;
     }
     selection->remaining -= count;
     int status = write_selection(selection, data, length);
+    if (status == 0 && replacement_length != 0) {
+        status = write_selection(selection, plan->replacement, replacement_length);
+    }
+    if (status == 0 && suffix_length != 0) {
+        status = write_selection(selection, suffix, suffix_length);
+    }
     if (status == 0 && terminated != 0) {
         static const unsigned char lf = '\n';
         status = write_selection(selection, &lf, 1);

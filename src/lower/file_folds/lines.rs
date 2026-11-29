@@ -151,12 +151,20 @@ fn emit_selection(
         .unwrap();
     }
     let keep = code.expression(output.keep_line.expect("checked line condition"));
-    if let Some(range) = &output.line_range {
+    if let Some(range) = output.line_extent() {
         writeln!(
             code.body,
-            "  br i1 {keep}, label %measure_range, label %skip_line\nmeasure_range:"
+            "  br i1 {keep}, label %select_range, label %skip_line\nselect_range:"
         )
         .unwrap();
+        if let Some(condition) = output.line_splice.as_ref().and_then(|splice| splice.when) {
+            let splice = code.expression(condition);
+            writeln!(
+                code.body,
+                "  br i1 {splice}, label %measure_range, label %whole_line\nwhole_line:\n  ret i32 2\nmeasure_range:"
+            )
+            .unwrap();
+        }
         let start = code.expression(range.start);
         let end = code.expression(range.end);
         writeln!(
@@ -192,11 +200,31 @@ skip_line:
     } else {
         "null".to_owned()
     };
+    let (replacement, replacement_len) = if let Some(splice) = &output.line_splice {
+        let global = format!("@mizume.splice.bytes.{id}");
+        let bytes = &splice.replacement;
+        write!(
+            module,
+            "{global} = private constant [{} x i8] c\"",
+            bytes.len().max(1)
+        )
+        .unwrap();
+        if bytes.is_empty() {
+            module.push_str("\\00");
+        }
+        for byte in bytes {
+            write!(module, "\\{byte:02X}").unwrap();
+        }
+        module.push_str("\"\n");
+        (global, bytes.len())
+    } else {
+        ("null".to_owned(), 0)
+    };
     writeln!(
         module,
-        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, i32 {} }}",
+        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {} }}",
         output.max_bytes,
-        u8::from(output.line_range.is_some()),
+        u8::from(output.line_extent().is_some()),
     )
     .unwrap();
 }
