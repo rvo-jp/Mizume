@@ -78,7 +78,15 @@ class JsonlGetTests(unittest.TestCase):
             random = Random(614)
             mixed = ["a", "東京", "🌍", 'x"y', "\\", "/", "\n", "", "é", "e\u0301", "🚀/α"]
             samples = [b"\xff", b" ", b'{"a":1,"\\u0061":2}', b"[1,2]", b"1e390",
-                       b'{"\\ud800":7}', b'{"\\udc00":8}', b'{"\\ud800\\u0020":9}']
+                       b'{"\\ud800":7}', b'{"\\udc00":8}', b'{"\\ud800\\u0020":9}',
+                       b'{"a":true \t , "ignored":1}',
+                       b'{"a":9.120E-2\r\t}',
+                       b'{"a":[ {"other":"parens ]} ,"}, 0 ]\t}',
+                       b'{"a":"comma, quote \\" and space "  }',
+                       b'{"ignored":[{"a":1}],"other":{"a":2}}',
+                       b'{"a":1,"would_be_invalid":[0,]}',
+                       b'{"a":9} trailing',
+                       b'{"a":null' + b' ' * 132_000 + b'}']
             representation = lambda text: json.dumps(text, ensure_ascii=random.choice((True, False))).encode()
             for _ in range(150):
                 fragments = []

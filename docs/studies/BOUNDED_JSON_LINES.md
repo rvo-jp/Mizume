@@ -48,7 +48,7 @@ python3 -m benchmarks.files.jsonl_runtime "$scratch/results.json" \
 
 ## 値を借りたまま項目を取り出す
 
-`jsonl-get` は構文を確認した行から値の位置を得て、その範囲を出力に渡す。数値や入れ子の値を構築する必要がない。エスケープを復号したキーを比較し、同じキーが複数ある場合は行を省く。独立したJSONパーサで項目境界を推定し、生成した実行ファイルの出力バイトと照合した。 [アプリの挙動](../../apps/jsonl-get/README.md)・[境界と照合の試験](../../benchmarks/files/test_jsonl_get.py)
+`jsonl-get` の最初の版は一行の構文を確認し、別の走査で値の位置を得てその範囲を出力に渡した。数値や入れ子の値を構築する必要がない。エスケープを復号したキーを比較し、同じキーが複数ある場合は行を省く。独立したJSONパーサで項目境界を推定し、生成した実行ファイルの出力バイトと照合した。 [アプリの挙動](../../apps/jsonl-get/README.md)・[境界と照合の試験](../../benchmarks/files/test_jsonl_get.py)
 
 Rust の対照は自前の JSON 文法を持たず、`serde_json` のマップを一度走査する処理で、必要なメンバーを借用の `RawValue` として取り出す。どちらも128 KiBの読み取り窓と16 KiB程度の出力バッファを使い、同じディレクトリの一時ファイルから宛先を置換する。比較した約64 MiBの入力は、検査の共通部分を評価するため有効な JSON に絞った。7試行の出力、終了値、件数、宛先のSHA-256を照合した。 [Rust対照のコード](../../benchmarks/files/jsonl_rust/src/bin/jsonl-get-rust.rs)・[入力と各試行](../measurements/jsonl-get/borrowed-members/results.json)
 
@@ -69,3 +69,21 @@ cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo
 python3 -m benchmarks.files.jsonl_projection_runtime "$work/results.json" \
   "$MIZUME_JSONL_GET" "$work/release/jsonl-get-rust"
 ```
+
+## 一度の構文走査で項目の両端を得る
+
+構文上の状態から、深さが1のオブジェクトでキーが始まる位置、値が始まる位置、値の後の空白や区切りを得る。キーの比較はエスケープがない場合にバイト範囲の比較を使う。エスケープがある場合は復号して比較する。指定名が複数あるときや、後続の値が壊れているときは、候補の範囲が得られていても行を採用しない。同じ構文走査を持つ `json` に `check_json` と `member_span` を置いた。UTF-8 の検査は両者で同じ別の走査を使う。
+
+| 入力 | Rust | 変更前 | 統合後 |
+| --- | ---: | ---: | ---: |
+| 短いASCIIの行 | 136.38 | 391.91 | 229.87 |
+| 多言語とエスケープされたキー | 147.67 | 370.37 | 232.07 |
+| 長い値を含む行 | 32.50 | 30.13 | 27.70 |
+
+単位は約64 MiBの入力でのCPU時間中央値（ms）。短い行は変更前より約37〜41%短く、同じ試行のRustの約1.57〜1.69倍だった。長い値では両方式とも30 ms前後だった。検査専用では、短いASCIIが118.24→118.97 ms、多言語が141.31→140.90 ms、長い値が13.04→12.95 ms。抽出のための分岐の追加による、検査専用実行ファイルでの変化は1%未満だった。 [項目抽出の全試行](../measurements/jsonl-get/shared-parser/projection.json)・[検査専用の出力と時間](../measurements/jsonl-get/shared-parser/validation.json)
+
+終端を後続の区切りから空白を逆にたどって求める試作は、一部の短い入力でわずかに速かった。空白を含む構文の通過中に終端を記録する構造を採用した。空白が長い場合の再走査と私有の位置探索関数が省け、共有の標準グラフは1581から1562ノードになった。空白が読み取り窓をまたぐ行、引用符と括弧が値に含まれる行、抽出候補より後で構文エラーになる行も独立パーサと照合した。 [境界の試験](../../benchmarks/files/test_jsonl_get.py)
+
+旧 `jsonl-check` に `update_module` を適用し、入口と保存条件のIDを保って11件を再検証した。処理系がモジュールの全定義を取り込むため、この変更では検査専用の保存グラフに796ノードが追加され、12ノードが更新された。新しい項目抽出コンポーネントは `json` の公開入口を指定する。モジュールを統合したため、旧 `json_members` を指定したコンポーネントはその依存指定の更新が要る。CSVとUTF-8だけを使うCLIの依存指定は同じままで発行できる。
+
+抽出の比較は上の再現コマンドに `--variant two_pass "$PREVIOUS_JSONL_GET"` を足す。旧版は `3a655bc`。検査専用は `benchmarks.files.jsonl_runtime` に、それぞれの版で発行した `jsonl-check` と `jsonl-rust` を指定する。

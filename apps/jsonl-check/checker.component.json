@@ -5,7 +5,7 @@
       "module": "json",
       "source": {
         "snapshot": "text.spg.json",
-        "sha256": "3c140dd2ed782214208d62ad19f76cc50dd0c3dc0228feb8f7a9f0e0476801a0",
+        "sha256": "fc9564f43acd78beaab62a967b8726ec9dbf3a827910f448d0f49ccaa423453f",
         "scope": "module"
       },
       "bindings": {

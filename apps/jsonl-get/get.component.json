@@ -2,10 +2,10 @@
   "format": 1,
   "dependencies": [
     {
-      "module": "json_members",
+      "module": "json",
       "source": {
         "snapshot": "text.spg.json",
-        "sha256": "6cbe8366d10cd3d7ae1dc37343effbc3b6d9651a80eba7ee2fbb2be485af1a81",
+        "sha256": "fc9564f43acd78beaab62a967b8726ec9dbf3a827910f448d0f49ccaa423453f",
         "scope": "module"
       },
       "bindings": {

@@ -286,10 +286,10 @@ class DelimitedCheckTests(unittest.TestCase):
                 self.assertFalse(reply["isError"], checked)
 
             same = pin(library, "delimited")
-            changed = pin(library, "json_members")
+            changed = pin(library, "json")
             rename_variant("duplicate", "ambiguous")
             self.assertEqual(pin(library, "delimited"), same)
-            self.assertNotEqual(pin(library, "json_members"), changed)
+            self.assertNotEqual(pin(library, "json"), changed)
             with library.open("ab") as content:
                 content.write(b"\n")
             self.assertEqual(pin(library, "delimited"), same)

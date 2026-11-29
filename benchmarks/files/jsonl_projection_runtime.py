@@ -91,10 +91,16 @@ def main():
     parser.add_argument("mizume", type=Path)
     parser.add_argument("rust", type=Path)
     parser.add_argument("--known-valid-control", type=Path)
+    parser.add_argument("--variant", nargs=2, metavar=("LABEL", "EXECUTABLE"),
+                        action="append", default=[])
     args = parser.parse_args()
     applications = {"mizume": args.mizume.resolve(strict=True), "rust": args.rust.resolve(strict=True)}
     if args.known_valid_control:
         applications["known_valid_control"] = args.known_valid_control.resolve(strict=True)
+    for label, path in args.variant:
+        if label in applications:
+            parser.error(f"duplicate variant label: {label}")
+        applications[label] = Path(path).resolve(strict=True)
     cases = compare(applications)
     report = dict(host=platform.platform(), cases=cases)
     args.result.write_text(json.dumps(report, indent=2) + "\n")
