@@ -97,7 +97,7 @@
     "12": {"kind":"read","binding":8},
     "13": {"kind":"read","binding":9},
     "14": {"kind":"call","function":1002,"args":[12,13]},
-    "15": {"kind":"fold_file","path":10,"initial":11,"state":8,"byte":9,"update":14,"max_buffer_bytes":131072,"status":4,"until":159},
+    "15": {"kind":"fold_file","stdin_max_bytes":1073741824,"path":10,"initial":11,"state":8,"byte":9,"update":14,"max_buffer_bytes":131072,"status":4,"until":159},
     "16": {"kind":"set","binding":6,"value":15},
     "17": {"kind":"parameter","name":"state","ty":{"record":1001}},
     "18": {"kind":"parameter","name":"byte","ty":"i32"},
@@ -106,7 +106,7 @@
     "21": {"kind":"read","binding":17},
     "22": {"kind":"read","binding":18},
     "23": {"kind":"call","function":1003,"args":[21,22]},
-    "24": {"kind":"fold_file","path":19,"initial":20,"state":17,"byte":18,"update":23,"max_buffer_bytes":131072,"status":4,"until":161},
+    "24": {"kind":"fold_file","stdin_max_bytes":1073741824,"path":19,"initial":20,"state":17,"byte":18,"update":23,"max_buffer_bytes":131072,"status":4,"until":161},
     "25": {"kind":"set","binding":6,"value":24},
     "26": {"kind":"block","statements":[16]},
     "27": {"kind":"block","statements":[25]},
@@ -176,7 +176,9 @@
     "173": {"kind":"append_json_line","buffer":34,"fields":[{"name":"records","value":37},{"name":"columns","value":41},{"name":"error","value":164,"when":171},{"name":"byte","value":103,"when":172}]},
     "174": {"kind":"size","value":0},
     "175": {"kind":"size","value":0},
-    "176": {"kind":"append_json_line","buffer":34,"fields":[{"name":"records","value":174},{"name":"columns","value":175},{"name":"error","value":166},{"name":"byte"}]}
+    "176": {"kind":"append_json_line","buffer":34,"fields":[{"name":"records","value":174},{"name":"columns","value":175},{"name":"error","value":166},{"name":"byte"}]},
+    "177": {"kind":"requirement","retained":true,"targets":[148],"statement":"Read quoted TSV from standard input","exit_code":0,"argv":["--format","tsv","-"],"streams":{"stdin":"\"a\tb\"\tc\n\"d\te\"\tf","stdout":"{\"records\":2,\"columns\":2,\"error\":null,\"byte\":null}\n","stderr":""}},
+    "178": {"kind":"requirement","retained":true,"targets":[148],"statement":"Diagnose a malformed quoted record on standard input","exit_code":65,"argv":["--format","csv","-"],"streams":{"stdin":"a,b\n\"x\"z\n","stdout":"","stderr":"{\"records\":1,\"columns\":2,\"error\":\"unexpected_byte_after_quote\",\"byte\":7}\n"}}
   },
   "entry": 148
 }

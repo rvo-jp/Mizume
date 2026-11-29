@@ -7,7 +7,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, regression_binary
+from benchmarks.support import GraphEdits, ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/lf-copy/copy.component.json"
 TEXT_LIBRARY = ROOT / "stdlib/text.spg.json"
@@ -59,6 +59,9 @@ class LfCopyTests(unittest.TestCase):
         self.assertEqual((good.returncode, good.stdout, good.stderr), (0, b"", b""))
         self.assertEqual(output.read_bytes(), content.replace(b"\r\n", b"\n"))
         output.write_bytes(b"old")
+        early = observe_stop_before_eof(args, b"line\n\xff")
+        self.assertEqual((early.returncode, early.stdout, early.stderr), (65, b"", b""))
+        self.assertEqual(output.read_bytes(), b"old")
         bad = run(args, input=content + b"\xe2\x82", capture_output=True, timeout=12)
         self.assertEqual((bad.returncode, bad.stdout, bad.stderr), (65, b"", b""))
         self.assertEqual(output.read_bytes(), b"old")

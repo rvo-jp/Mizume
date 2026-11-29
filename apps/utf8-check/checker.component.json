@@ -86,7 +86,7 @@
     "10": {"kind":"call","function":1002,"args":[8,9]},
     "11": {"kind":"read","binding":4},
     "12": {"kind":"call","function":1003,"args":[11]},
-    "13": {"kind":"fold_file","path":6,"initial":7,"state":4,"byte":5,"update":10,"max_buffer_bytes":131072,"status":3,"until":12},
+    "13": {"kind":"fold_file","stdin_max_bytes":1073741824,"path":6,"initial":7,"state":4,"byte":5,"update":10,"max_buffer_bytes":131072,"status":3,"until":12},
     "14": {"kind":"let","name":"scanned","ty":{"record":1001},"value":13},
     "15": {"kind":"read","binding":14},
     "16": {"kind":"call","function":1004,"args":[15]},
@@ -146,7 +146,10 @@
     "95": {"kind":"read","binding":91},
     "96": {"kind":"append_json_line","buffer":21,"fields":[{"name":"scalars","value":24},{"name":"error","value":29,"when":94},{"name":"byte","value":36,"when":95}]},
     "97": {"kind":"size","value":0},
-    "98": {"kind":"append_json_line","buffer":21,"fields":[{"name":"scalars","value":97},{"name":"error","value":89},{"name":"byte"}]}
+    "98": {"kind":"append_json_line","buffer":21,"fields":[{"name":"scalars","value":97},{"name":"error","value":89},{"name":"byte"}]},
+    "99": {"kind":"requirement","retained":true,"targets":[75],"statement":"Read full-width characters and NUL from standard input","exit_code":0,"argv":["-"],"streams":{"stdin":"\u0000東京🌍","stdout":"{\"scalars\":4,\"error\":null,\"byte\":null}\n","stderr":""}},
+    "100": {"kind":"requirement","retained":true,"targets":[75],"statement":"Report the first invalid byte on standard input","exit_code":65,"argv":["-"],"streams":{"stdin":[65,240,159,48],"stdout":"","stderr":"{\"scalars\":1,\"error\":\"invalid_utf8\",\"byte\":3}\n"}},
+    "101": {"kind":"requirement","retained":true,"targets":[75],"statement":"Check an unfinished UTF-8 sequence only at the end of standard input","exit_code":65,"argv":["-"],"streams":{"stdin":[65,240,159],"stdout":"","stderr":"{\"scalars\":1,\"error\":\"truncated_utf8\",\"byte\":3}\n"}}
   },
   "entry": 75
 }

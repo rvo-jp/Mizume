@@ -11,7 +11,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, regression_binary
+from benchmarks.support import GraphEdits, ROOT, call, observe_stop_before_eof, regression_binary
 
 LIBRARY = ROOT / "stdlib/text.spg.json"
 FILE_STATUS = ROOT / "stdlib/io.spg.json"
@@ -97,6 +97,12 @@ class DelimitedCheckTests(unittest.TestCase):
                     self.check_report(data.encode(), tab_mode,
                                       dict(records=len(records), columns=width if records else 0,
                                            error=None, byte=None))
+
+    def test_rejects_a_malformed_record_while_standard_input_stays_open(self):
+        observed = observe_stop_before_eof([self.executable, "--format", "csv", "-"], b'a,b\n"x"z')
+        self.assertEqual((observed.returncode, observed.stdout), (65, b""))
+        self.assertEqual(json.loads(observed.stderr),
+                         dict(records=1, columns=2, error="unexpected_byte_after_quote", byte=7))
 
     def test_reports_first_error_at_a_byte_offset(self):
         cases = (
@@ -297,14 +303,14 @@ class DelimitedCheckTests(unittest.TestCase):
             reply, delivered = call(self.compiler, project, "deliver", dict(
                 revision=0, edits=[dict(op="assemble_component",component=APP.name)],output="check"))
             self.assertFalse(reply["isError"], delivered)
-            self.assertEqual(len(delivered["verified_requirements"]), 8)
+            self.assertEqual(len(delivered["verified_requirements"]), 10)
             update = dict(op="update_module", module="delimited",
                           **{"from": pin(prior, "delimited"), "to": same})
             reply, delivered = call(self.compiler, project, "deliver", dict(
                 revision=1,edits=[update],output="checked-update"))
             self.assertFalse(reply["isError"], delivered)
             self.assertEqual(delivered["changes"], dict(added=[], removed=[], updated=[]))
-            self.assertEqual(len(delivered["verified_requirements"]), 8)
+            self.assertEqual(len(delivered["verified_requirements"]), 10)
 
             rename_variant("complete", "character_boundary")
             self.assertNotEqual(pin(library, "delimited"), same)
@@ -342,7 +348,7 @@ class DelimitedCheckTests(unittest.TestCase):
         after = json.loads(compiled.read_bytes())
         self.assertEqual(len(after["nodes"]), len(baseline["nodes"]) + 2)
         self.assertNotEqual(after["entry"], baseline["entry"])
-        self.assertEqual(len(built["verified_requirements"]), 8)
+        self.assertEqual(len(built["verified_requirements"]), 10)
 
     def test_component_reuses_the_same_pinned_module_in_the_target(self):
         graph = self.root / "already-imported.spg.json"

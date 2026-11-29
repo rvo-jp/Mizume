@@ -5,7 +5,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, call, regression_binary
+from benchmarks.support import GraphEdits, call, observe_stop_before_eof, regression_binary
 
 
 class StandardInputTests(unittest.TestCase):
@@ -69,6 +69,30 @@ class StandardInputTests(unittest.TestCase):
             self.assertTrue(reply["isError"], refused)
             self.assertEqual(refused["diagnostics"][0]["acceptance"]["actual"]["code"], 2)
             self.assertEqual(graph.read_bytes(), baseline)
+
+    def test_byte_fold_processes_the_last_allowed_byte_before_probing(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "bytes.spg.json"
+            e = GraphEdits()
+            path = e.node("parameter", name="source", ty="path")
+            state, byte = e.parameters(["state", "byte"])
+            count = e.binary("add", e.read(state), e.integer(1))
+            stop = e.binary("equal", e.read(state), e.integer(5))
+            fold = e.node("fold_file", path=e.read(path), initial=e.integer(0), state=state,
+                          byte=byte, update=count, until=stop, max_buffer_bytes=3, stdin_max_bytes=5)
+            entry = e.function("first_five_bytes", [path], fold)
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("command_line", entry=entry, help="Usage: first-five-bytes SOURCE\n")
+            e.commit(self.binary, graph)
+            reply, artifact = call(self.binary, graph, "build", dict(output="first-five-bytes"))
+            self.assertFalse(reply["isError"], artifact)
+
+            command = [root / "first-five-bytes", "-"]
+            for data in (b"12345", b"1234567"):
+                with self.subTest(data=data):
+                    observed = observe_stop_before_eof(command, data)
+                    self.assertEqual((observed.returncode, observed.stdout, observed.stderr), (5, b"", b""))
 
     def test_line_limits_preserve_a_completed_stop_and_reject_an_unfinished_row(self):
         with TemporaryDirectory() as directory:

@@ -546,9 +546,9 @@ static size_t fold_window(size_t capacity, size_t limit) {
     return capacity > limit ? (limit == 0 ? 1 : limit) : capacity;
 }
 
-/* Owns the input descriptor. A deliberate callback stop still closes the file. */
+/* Owns the input descriptor. Visit bytes from a stream before waiting for a full window. */
 static int scan_fold(int fd, struct read_budget *budget, size_t limit, size_t window,
-                     void *state, fold_update apply, const struct fold_schedule *schedule) {
+                     void *state, fold_update apply, const struct fold_schedule *schedule, int stream) {
     int status = 0;
     unsigned char *chunk = malloc(window);
     if (chunk == NULL) {
@@ -565,15 +565,18 @@ static int scan_fold(int fd, struct read_budget *budget, size_t limit, size_t wi
     size_t used = 0;
     while (status == 0) {
         size_t count = 0;
-        status = read_checked(fd, chunk + used, window - used, limit - consumed, &count);
+        const size_t remaining = limit - consumed;
+        const size_t capacity = stream ? fold_window(window, remaining) : window - used;
+        status = read_checked(fd, chunk + used, capacity, remaining, &count);
         consumed += count;
         if (status != 0 || count == 0) {
             break;
         }
         used += count;
-        if (used == window) {
+        if (stream || used == window) {
+            const size_t length = used;
             used = 0;
-            if (fold_apply(state, apply, chunk, window, schedule, &workspace)) {
+            if (fold_apply(state, apply, chunk, length, schedule, &workspace)) {
                 break;
             }
         }
@@ -600,7 +603,7 @@ int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, vo
     if (status != 0) {
         return status;
     }
-    return scan_fold(fd, budget, limit, fold_window(capacity, limit), state, apply, schedule);
+    return scan_fold(fd, budget, limit, fold_window(capacity, limit), state, apply, schedule, path == NULL);
 }
 
 void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
@@ -735,11 +738,7 @@ static int advance_line_cursor(struct line_cursor *cursor, struct line_boundary 
             cursor->spare_window = prior;
             loaned = 0;
         }
-        size_t window = cursor->capacity;
-        if (cursor->stream && allowed != 0 && allowed < window) {
-            // Visit complete lines within the budget before probing for excess input.
-            window = allowed;
-        }
+        const size_t window = cursor->stream ? fold_window(cursor->capacity, allowed) : cursor->capacity;
         int status = read_checked(cursor->fd, cursor->window, window, allowed, &cursor->count);
         cursor->remaining -= cursor->count;
         charge_budget(cursor->budget, cursor->count);
@@ -829,7 +828,7 @@ static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t
         return read_cursor_lines(fd, budget, limit, capacity, maximum, context, visit, boundary, history, stream);
     }
     struct line_scan scan = {context, visit, boundary, {{0}, maximum}, {0}, 0};
-    int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
+    int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL, 0);
     if (status == 0 && scan.result == 0) {
         struct line_view line = last_line(&scan.assembly);
         if (line.flags != 0) {
@@ -1321,7 +1320,7 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
         return finish_output(&output, no_memory);
     }
     struct fold_output writer = {state, plan, output.fd, buffer, plan->max_output, 0};
-    status = scan_fold(fd, budget, limit, window, &writer, transform_and_write, NULL);
+    status = scan_fold(fd, budget, limit, window, &writer, transform_and_write, NULL, path == NULL);
     if (status == 0) {
         status = writer.status;
     }

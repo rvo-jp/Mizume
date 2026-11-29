@@ -7,7 +7,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, regression_binary
+from benchmarks.support import GraphEdits, ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/utf8-check/checker.component.json"
 LIBRARY = ROOT / "stdlib/text.spg.json"
@@ -36,7 +36,12 @@ class Utf8CheckTests(unittest.TestCase):
         nodes = json.loads(self.graph.read_bytes())["nodes"].values()
         self.assertEqual({node["name"] for node in nodes if node["kind"] == "module"},
                          {"utf8", "file_status"})
-        self.assertEqual(len(self.verified), 10)
+        self.assertEqual(len(self.verified), 13)
+
+    def test_reports_an_invalid_byte_while_standard_input_stays_open(self):
+        observed = observe_stop_before_eof([self.executable, "-"], b"A\xf0\x9f0")
+        self.assertEqual((observed.returncode, observed.stdout), (65, b""))
+        self.assertEqual(json.loads(observed.stderr), dict(scalars=1, error="invalid_utf8", byte=3))
 
     def check_report(self, data, name="input", after_terminator=False):
         try:
