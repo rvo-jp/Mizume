@@ -203,20 +203,6 @@ fn compare_scalar_domain(
 
 /// Compare returns after the caller has established the function's scope.
 pub(crate) fn compare_results(prior: &Graph, candidate: &Graph, target: Id) -> Equivalence {
-    for (graph, side) in [(prior, "baseline"), (candidate, "candidate")] {
-        if matches!(graph.nodes.get(&target), Some(Node::Function { params, returns, .. })
-            if !crate::check::exposes_entire_value_layout(graph, *returns)
-                || params.iter().any(|param| matches!(graph.nodes.get(param),
-                    Some(Node::Parameter { ty, .. }) if !crate::check::exposes_entire_value_layout(graph, *ty))))
-        {
-            return Equivalence::Unsupported {
-                side,
-                node: target,
-                reason: "private_value_layout",
-            };
-        }
-    }
-
     confirm_difference(
         comparison(prior, candidate, target),
         |inputs, before, after| {

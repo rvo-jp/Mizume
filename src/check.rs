@@ -452,7 +452,7 @@ fn exposes_value_layout(graph: &Graph, ty: Type) -> bool {
     !matches!(ty, Type::Record(record) if graph.opaque_record_owner(record).is_some())
 }
 
-pub(crate) fn exposes_entire_value_layout(graph: &Graph, ty: Type) -> bool {
+fn exposes_entire_value_layout(graph: &Graph, ty: Type) -> bool {
     let mut pending = vec![ty];
     let mut seen = BTreeSet::new();
     while let Some(Type::Record(record)) = pending.pop() {
@@ -545,10 +545,23 @@ fn example_value_matches(
 }
 
 pub(crate) fn input_values_compatible(graph: &Graph, inputs: &[Input]) -> bool {
+    input_values_match(graph, inputs, false)
+}
+
+pub(crate) fn native_example_values_compatible(
+    graph: &Graph,
+    inputs: &[Input],
+    expected: &ReturnValue,
+) -> bool {
+    // Internally generated witnesses may use private values that cannot be saved by a caller.
+    input_values_match(graph, inputs, true) && example_value_matches(graph, expected, false, true)
+}
+
+fn input_values_match(graph: &Graph, inputs: &[Input], private: bool) -> bool {
     inputs.iter().all(|input| match input {
         Input::Record { record, fields } => {
-            exposes_value_layout(graph, input.ty())
-                && record_value_matches(graph, *record, fields, true, false)
+            (private || exposes_value_layout(graph, input.ty()))
+                && record_value_matches(graph, *record, fields, true, private)
         }
         Input::Choice(literal) => graph.code_for_choice(*literal).is_some(),
         _ => true,

@@ -10,10 +10,7 @@ use super::{
     stage_library,
 };
 use crate::{
-    check::{
-        CheckedGraph, dispatch::UnchangedDispatches, input_values_compatible,
-        return_value_compatible,
-    },
+    check::{CheckedGraph, dispatch::UnchangedDispatches, native_example_values_compatible},
     diagnostic::{Diagnostic, Execution, FunctionResult, OutputCheck},
     effects::EffectIndex,
     kernel::{Outcome, failure},
@@ -328,9 +325,10 @@ fn run_linked_batch(
     library: Option<&StagedLibrary>,
     history: bool,
 ) -> Outcome<Vec<Check>> {
-    if let Some((requirement, _, _, _)) = examples.iter().find(|(_, _, inputs, expected)| {
-        !input_values_compatible(graph, inputs) || !return_value_compatible(graph, expected)
-    }) {
+    if let Some((requirement, _, _, _)) = examples
+        .iter()
+        .find(|(_, _, inputs, expected)| !native_example_values_compatible(graph, inputs, expected))
+    {
         return Err(failure(
             "invalid_function_example",
             *requirement,
