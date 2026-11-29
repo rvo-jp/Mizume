@@ -52,7 +52,7 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 
 過去の予行では、ビルドや回帰の並行実行中に、ネイティブ検証の期限切れ、証明の未確定、共有ライブラリの観測値の欠落が生じた。該当した試験は、同じ処理系で単独の再実行により通過した。履歴修復と証明を含む別の版でも、順次に実行して Rust 94件、Python 341件、ファイル CLI 261件をすべて確認した。 [更新した版の記録](measurements/native-portability/release-build/29f0ecc.json)
 
-処理系のコミット `f5ca1a78` から作った Git のソースアーカイブを macOS arm64 に展開してビルドした。CLI、MCP の接続、構造操作での作成と修正、旧 SPG 三件、README の TSV 出力を照合した。旧ファイル CLI の249件の実行と12件の出力保持は、このアーカイブから作ったバイナリで確認した。同じ処理系の Rust 試験は順次実行で96件が通過した。 [アーカイブと処理系のハッシュ](measurements/native-portability/release-build/f5ca1a78.json)
+処理系のコミット `f5ca1a78` から作った Git のソースアーカイブを macOS arm64 に展開してビルドした。CLI、MCP の接続、構造操作での作成と修正、旧 SPG 三件、README の TSV 出力を照合した。旧ファイル CLI の249件の実行と12件の出力保持は、このアーカイブから作ったバイナリで確認した。同じ処理系で、順次実行した Rust 試験96件と Python の全回帰482件が通過した。Rosetta でも CLI・MCP、旧 SPG、デモ、旧ファイル CLI の261件を確認した。 [アーカイブと処理系のハッシュ](measurements/native-portability/release-build/f5ca1a78.json)
 
 ### 修正版の四環境での検査
 
@@ -79,7 +79,7 @@ Rosetta の一括試験では、共有ライブラリの初回観測で、一つ
 
 処理系の Rust 実装は、macOS arm64から `x86_64-unknown-linux-musl` 用の静的ELFにクロスビルドできた。Mizumeのネイティブ生成が対象とするLinuxは、glibcを使う aarch64 と x86_64。今回のmuslビルドで確認できた範囲は処理系のクロスリンクまでで、現行アプリのGNU/Linux上での発行と実行は引き続き確認する。 [処理系のハッシュとビルド対象](measurements/native-portability/release-build/linux-x86_64-musl-cross.json)
 
-すでに発行していた `jsonl-redact` と `csv-redact` のSPGにも、読み取り操作の変更一つと新しい条件二つを適用した。保存した Git 版を `preserve_from` に指定すると、旧版の入力・出力をそれぞれ15件・20件再確認したうえで、標準入力の条件二件を加えて発行できた。両アプリで元の入口と要求のID、先に発行したバイナリを保持した。
+すでに発行していた `jsonl-redact` と `csv-redact` のSPGにも、読み取り操作の変更一つと新しい条件二つを適用した。保存した Git 版を `preserve_from` に指定すると、旧版の入力・出力をそれぞれ15件・20件再確認したうえで、標準入力の条件二件を加えて発行できた。両アプリで元の入口と要求のID、先に発行したバイナリを保持した。 現行のファイル関連回帰120件を別途実行した。二つの伏字CLIと `line-uniq`、`line-compare` では、読み取り窓を1・2・3・7・16バイトに変えて計345件の保存条件も照合した。
 
 ## 配布物の確認
 

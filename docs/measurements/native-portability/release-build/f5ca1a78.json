@@ -53,5 +53,33 @@
   "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
   "legacy_file_checks": 249,
   "legacy_output_retention_checks": 12,
-  "rust_tests_passed": 96
+  "rust_tests_passed": 96,
+  "rosetta": {
+    "target": "darwin x86_64",
+    "binary_sha256": "4daaf3cf046aa0f1c8ad2fce36482faf3f5fd33f37bbd68d5755b776babcf4ba",
+    "rehearsal_and_legacy_spg_match_arm64": true,
+    "legacy_file_checks": 249,
+    "legacy_output_retention_checks": 12
+  },
+  "current_file_applications": {
+    "source_commit": "b5546a7b3bb25e24bfc2e25fb8240a3e3d123bd6",
+    "python_file_tests": 120,
+    "narrow_windows": {
+      "window_sizes_bytes": [
+        1,
+        2,
+        3,
+        7,
+        16
+      ],
+      "cases_per_window": {
+        "csv-redact": 22,
+        "jsonl-redact": 17,
+        "line-uniq": 14,
+        "line-compare": 16
+      },
+      "total": 345
+    }
+  },
+  "python_regressions_passed": 482
 }
