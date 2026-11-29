@@ -136,3 +136,21 @@ python3 -m benchmarks.migration.pack_lookup target/release/mizume
 ```sh
 python3 -m benchmarks.migration.packed_symbols target/release/mizume
 ```
+
+
+## 確定版を一度開いて照会を続ける
+
+現行の処理系で、名前を指定して関数一つの署名と作用を取得する照会を、同じ確定版に8回行った。毎回プロセスを開く場合と、一つのMCP接続で読み続ける場合の応答本体は一致した。関数本体は要求していない。各条件はmacOS arm64上で実行順を入れ替え、最初の一回を除く5回の中央値を取った。 [照会と応答の全試行](../measurements/spg-read-session/targeted-queries/results.json)
+
+| 関数数 | 保存SPG | 照会ごとに接続 | 一つの接続 | 一つの接続の応答総量 |
+| ---: | ---: | ---: | ---: | ---: |
+| 2,000 | 0.38 MB | 104 ms | 11 ms | 3,116 B |
+| 20,000 | 3.92 MB | 565 ms | 70 ms | 3,133 B |
+| 50,000 | 9.93 MB | 1,577 ms | 185 ms | 3,150 B |
+
+応答は接続時のメッセージも含む。対象を絞ると、関数数が増えても同じ8件の照会で必要な応答量はほぼ同じだった。初回読込みを共有すると、50,000関数で合計時間は約8.5分の1になった。接続を共有した場合も、初回の読み込みはグラフのサイズとともに増える。索引を使った部分読込みは、その初回費用や繰り返し開く場合の費用を対象とする。ここで測ったのは単純な人工グラフ上の処理系の費用と通信量で、モデルのトークンは計測していない。
+
+```sh
+work="$(mktemp -d)"
+python3 -m benchmarks.native.query_connection target/release/mizume "$work/queries.json"
+```

@@ -1,0 +1,229 @@
+{
+  "host": "Darwin arm64",
+  "calls": 8,
+  "repetitions": 5,
+  "sizes": [
+    {
+      "functions": 2000,
+      "nodes": 6001,
+      "spg_bytes": 380179,
+      "verified_response_sha256": "8bfa68edbdb4200304813ca3c978d617a35da1863785dd098fa74d0dd3cc3eee",
+      "medians": {
+        "separate": {
+          "request_bytes": 2856,
+          "response_bytes": 6973,
+          "seconds": 0.10425800015218556
+        },
+        "open_once": {
+          "request_bytes": 1316,
+          "response_bytes": 3116,
+          "seconds": 0.01115033298265189
+        }
+      },
+      "samples": {
+        "separate": [
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6973,
+            "seconds": 0.094463707995601
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6973,
+            "seconds": 0.10425800015218556
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6973,
+            "seconds": 0.1484730838565156
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6973,
+            "seconds": 0.12930666806641966
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6973,
+            "seconds": 0.07714254094753414
+          }
+        ],
+        "open_once": [
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3116,
+            "seconds": 0.01115033298265189
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3116,
+            "seconds": 0.018433209042996168
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3116,
+            "seconds": 0.013025542022660375
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3116,
+            "seconds": 0.010367957991547883
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3116,
+            "seconds": 0.009831667062826455
+          }
+        ]
+      }
+    },
+    {
+      "functions": 20000,
+      "nodes": 60001,
+      "spg_bytes": 3919616,
+      "verified_response_sha256": "c62edfc52d61c81f61a8b91e216d569f508c3ebf68907f465c400f5ca7fe3bc7",
+      "medians": {
+        "separate": {
+          "request_bytes": 2856,
+          "response_bytes": 6997,
+          "seconds": 0.5645567061146721
+        },
+        "open_once": {
+          "request_bytes": 1316,
+          "response_bytes": 3133,
+          "seconds": 0.06962020799983293
+        }
+      },
+      "samples": {
+        "separate": [
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6997,
+            "seconds": 0.5559438340133056
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6997,
+            "seconds": 0.577245083055459
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6997,
+            "seconds": 0.5645567061146721
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6997,
+            "seconds": 0.5626745009794831
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 6997,
+            "seconds": 0.576834082370624
+          }
+        ],
+        "open_once": [
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3133,
+            "seconds": 0.07150912494398654
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3133,
+            "seconds": 0.06924324994906783
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3133,
+            "seconds": 0.06453004095237702
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3133,
+            "seconds": 0.07150249998085201
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3133,
+            "seconds": 0.06962020799983293
+          }
+        ]
+      }
+    },
+    {
+      "functions": 50000,
+      "nodes": 150001,
+      "spg_bytes": 9926453,
+      "verified_response_sha256": "d0415f7b7c823483a2514187dd4408b3ce3569860c325f8080b3c1a35f4177c2",
+      "medians": {
+        "separate": {
+          "request_bytes": 2856,
+          "response_bytes": 7021,
+          "seconds": 1.5773804602213204
+        },
+        "open_once": {
+          "request_bytes": 1316,
+          "response_bytes": 3150,
+          "seconds": 0.18490333296358585
+        }
+      },
+      "samples": {
+        "separate": [
+          {
+            "request_bytes": 2856,
+            "response_bytes": 7021,
+            "seconds": 1.5773804602213204
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 7021,
+            "seconds": 1.5241517929825932
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 7021,
+            "seconds": 1.5804537910735235
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 7021,
+            "seconds": 1.4934578760294244
+          },
+          {
+            "request_bytes": 2856,
+            "response_bytes": 7021,
+            "seconds": 1.6815637510735542
+          }
+        ],
+        "open_once": [
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3150,
+            "seconds": 0.1828412499744445
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3150,
+            "seconds": 0.1774644999532029
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3150,
+            "seconds": 0.18490333296358585
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3150,
+            "seconds": 0.18969545792788267
+          },
+          {
+            "request_bytes": 1316,
+            "response_bytes": 3150,
+            "seconds": 0.19181120896246284
+          }
+        ]
+      }
+    }
+  ]
+}
