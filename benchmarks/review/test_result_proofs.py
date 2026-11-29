@@ -73,6 +73,49 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertNotEqual(old_value[str(first)]["fields"][str(count)], new_value[str(first)]["fields"][str(count)])
             self.assertEqual(graph.read_bytes(), baseline)
 
+    def test_branch_value_preserves_the_result_of_a_previous_statement(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "branch.spg.json"
+            e = GraphEdits()
+            flag = e.node("parameter", name="flag", ty="bool")
+            init = e.integer(0)
+            local = e.node("let", name="answer", ty="i32", value=init)
+            condition = e.read(flag)
+            yes, no = (e.integer(value) for value in (7, 3))
+            set_yes = e.node("set", binding=local, value=yes)
+            set_no = e.node("set", binding=local, value=no)
+            yes_block = e.node("block", statements=[set_yes])
+            no_block = e.node("block", statements=[set_no])
+            choice = e.node("if", condition=condition, then_block=yes_block, else_block=no_block)
+            body = e.node("block", statements=[local,choice])
+            result = e.read(local)
+            function = e.node("function", name="answer", params=[flag], returns="i32",
+                              body=body, result=result)
+            e.node("module", name="answers", functions=[function], exports=[function])
+            e.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Keep the two observable values")
+            reference = git(root, "rev-parse", "HEAD").decode().strip()
+            edits = [
+                dict(op="replace", id=result, node=dict(kind="if_value", condition=condition,
+                                                        when_true=yes, when_false=no, returns="i32")),
+                dict(op="replace", id=body, node=dict(kind="block", statements=[])),
+                *(dict(op="remove", id=i) for i in (init,local,set_yes,set_no,yes_block,no_block,choice)),
+                dict(op="insert", node=dict(kind="requirement", statement="Keep the result for every flag",
+                                           retained=True, targets=[function], preserve_result_from=reference)),
+            ]
+            reply, accepted = call(self.binary, graph, "apply", dict(revision=1, verify=True, edits=edits))
+            self.assertFalse(reply["isError"], accepted)
+            self.assertEqual(accepted["verified_result_equivalence"], [e.next_id])
+            before = graph.read_bytes()
+            reply, refused = call(self.binary, graph, "apply", dict(revision=2, verify=True, edits=[
+                dict(op="replace", id=no, node=dict(kind="i32", value=4))]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "result_equivalence_failed")
+            self.assertEqual(graph.read_bytes(), before)
+
     def test_reuses_only_approved_identical_solver_obligations_in_a_new_process(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

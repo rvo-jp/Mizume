@@ -525,6 +525,17 @@ impl<'a> Lower<'a> {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 self.packed_fields[field].extract(&term)
             }
+            Node::IfValue {
+                condition,
+                when_true,
+                when_false,
+                ..
+            } => {
+                let condition = self.expression(*condition, env, values, depth + 1)?;
+                let yes = self.expression(*when_true, env, values, depth + 1)?;
+                let no = self.expression(*when_false, env, values, depth + 1)?;
+                format!("(ite {condition} {yes} {no})")
+            }
             Node::Binary { op, left, right } => {
                 // Temporary names follow evaluation order. Sort stable nodes
                 // only for commutative operators in this total fragment.

@@ -1891,6 +1891,12 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<PairedLineOutput>,
     },
+    IfValue {
+        condition: Id,
+        when_true: Id,
+        when_false: Id,
+        returns: Type,
+    },
     Binary {
         op: Operator,
         left: Id,
@@ -2692,6 +2698,17 @@ macro_rules! node_edges {
                     $child!(length, Expression);
                 }
             }
+            Node::IfValue {
+                condition,
+                when_true,
+                when_false,
+                returns,
+            } => {
+                $child!(condition, Expression);
+                $child!(when_true, Expression);
+                $child!(when_false, Expression);
+                type_reference!(returns, $reference);
+            }
             Node::Binary { left, right, .. } | Node::ViewCompare { left, right } => {
                 $child!(left, Expression);
                 $child!(right, Expression);
@@ -3077,7 +3094,7 @@ impl Node {
     pub(crate) fn declared_type(&self) -> Option<Type> {
         match self {
             Self::Function { returns, .. } => Some(*returns),
-            Self::MatchSum { returns, .. } => Some(*returns),
+            Self::MatchSum { returns, .. } | Self::IfValue { returns, .. } => Some(*returns),
             Self::SumVariant { payload, .. } => *payload,
             Self::Parameter { ty, .. }
             | Self::RecordField { ty, .. }
@@ -3158,6 +3175,7 @@ impl Node {
             | Self::FoldView { .. }
             | Self::FoldFile { .. }
             | Self::FoldLinePair { .. }
+            | Self::IfValue { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
             | Self::UnsafeCCall { .. }

@@ -285,6 +285,37 @@ class FileEffectTests(unittest.TestCase):
         self.success("apply", revision=1, edits=[requirement(flag, ["read"])])
         self.assertEqual(len(self.success("verify")["structural"]), 1)
 
+    def test_value_branch_evaluates_only_the_selected_file_operation(self):
+        e = GraphEdits()
+        source = e.node("parameter", name="source", ty="path")
+        data = e.node("byte_buffer", name="data", source=e.read(source))
+        reader = e.node("function", name="read_input", params=[source], returns="i32",
+                        body=e.node("block", statements=[data]), result=e.integer(22))
+        path = e.node("parameter", name="path", ty="path")
+        enabled = e.node("parameter", name="enabled", ty="bool")
+        fallback = e.integer(7)
+        branch = e.node("if_value", condition=e.read(enabled), when_false=fallback, returns="i32",
+                        when_true=e.node("call", function=reader, args=[e.read(path)]))
+        entry = e.function("choose", [path, enabled], branch)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", statement="Disabled mode cannot read an input file", targets=[entry],
+               retained=True, allowed_file_effects=dict(when=dict(parameter=enabled, equals=False), allow=[]))
+        for active, code, files in ((False, 7, {}), (True, 22, {"input":"abc"})):
+            e.node("requirement", statement="Execute exactly the selected branch", targets=[entry],
+                   retained=True, inputs=["input", active], exit_code=code, files=dict(setup=files))
+        e.commit(self.binary, self.graph)
+        verification = self.success("verify")
+        self.assertEqual(len(verification["structural"]), 1)
+        self.assertEqual(len(verification["checks"]), 2)
+        self.assertTrue(all(check["passed"] for check in verification["checks"]), verification)
+
+        before = self.graph.read_bytes()
+        failed, mismatched = self.tool("apply", revision=1, edits=[
+            dict(op="replace", id=fallback, node=dict(kind="bool", value=False))])
+        self.assertTrue(failed, mismatched)
+        self.assertIn("type_mismatch", {item["code"] for item in mismatched["diagnostics"]})
+        self.assertEqual(self.graph.read_bytes(), before)
+
     def test_call_compatibility_uses_path_roles_and_reports_unknowns(self):
         e = GraphEdits()
         source = e.node("parameter", name="source", ty="path")

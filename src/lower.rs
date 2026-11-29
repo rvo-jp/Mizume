@@ -2019,6 +2019,26 @@ load_done_{id}:
                     output.as_ref().and_then(|output| output.rejected_state),
                 );
             }
+            Node::IfValue {
+                condition,
+                when_true,
+                when_false,
+                returns,
+            } => {
+                let condition = self.expression(*condition);
+                let ty = llvm_type(*returns);
+                writeln!(self.body,
+                    "  br i1 {condition}, label %value_true_{id}, label %value_false_{id}\nvalue_true_{id}:"
+                ).unwrap();
+                let yes = self.expression(*when_true);
+                writeln!(self.body,
+                    "  br label %value_true_edge_{id}\nvalue_true_edge_{id}:\n  br label %value_join_{id}\nvalue_false_{id}:"
+                ).unwrap();
+                let no = self.expression(*when_false);
+                writeln!(self.body,
+                    "  br label %value_false_edge_{id}\nvalue_false_edge_{id}:\n  br label %value_join_{id}\nvalue_join_{id}:\n  %v_{id} = phi {ty} [ {yes}, %value_true_edge_{id} ], [ {no}, %value_false_edge_{id} ]"
+                ).unwrap();
+            }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left);
                 let mut right = self.expression(*right);

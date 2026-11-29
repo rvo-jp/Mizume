@@ -520,6 +520,7 @@ pub(crate) fn emit_library_functions(
             | Node::Set { .. }
             | Node::Discard { .. }
             | Node::If { .. }
+            | Node::IfValue { .. }
             | Node::While { .. }
             | Node::Array { inline: true, .. }
             | Node::StoreElement {

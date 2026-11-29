@@ -11,6 +11,7 @@
 - `function` が `byte_view` を返すときは `borrows_from` に起点の読み取り専用引数 ID を指定する。公開 API の投影は、その位置をゼロ始まりの `result_borrows_argument` として返す。 [借用の規則](DESIGN.md#バイトバッファとファイル)
 - `size` は符号なし 64 ビット整数で、十進文字列でも入力できる。`size_low_i32` は下位 32 ビットを `i32` として返す。 `size_from_u32` は `i32` のビットを符号なしの値として `size` に広げる。
 - `binary` の `i32` 加減乗算は折り返す。論理演算の両オペランドは `bool`、`size` の演算は専用の操作名で指定する。 [型と演算](DESIGN.md)
+- `if_value` の `condition` は `bool`。真なら `when_true`、偽なら `when_false` の式だけを評価する。両方は指定した `returns` と同じ所有型の値を返す。 [評価と検証](DESIGN.md#値を返す分岐)
 - `i32_table` は添字を一度だけ評価する。負数、表の末尾以降、空表では指定した既定値を返す。
 - `record_type` では指定順がフィールドのレイアウトになる。他のレコードの値をフィールドに持てる。値型の循環は `cyclic_record_type`、入れ子の深さや展開したフィールド数が上限を超える場合は `record_layout_limit` を返す。`module.opaque_records` に属する型は、外部から型付きの値として渡せる。構築とフィールドの操作は所有モジュールで行う。`record_value` では各フィールドに一つずつ式を対応付け、`record_get` では型に属するフィールドを選ぶ。`record_update` は `base` の一部を `fields` で差し替えた値を返す。 [レコード型とフィールドの同一性](DESIGN.md#レコード型とフィールドの同一性)
 - `choice_type` は名前と数値を持つ `choice_variant` を列挙する。`choose` は一つの種類から値を作り、`choice_is` は型と種類を照合する。`choice_from_code` は既知のコードをその種類に変換し、未知の入力には指定した種類を返す。`choice_code` は明示した数値の投影。 [列挙型の意味](DESIGN.md#列挙型と表示名)

@@ -266,6 +266,17 @@ impl<'a> Interpreter<'a> {
                 Value::Unknown => Value::Unknown,
                 _ => return None,
             },
+            Node::IfValue {
+                condition,
+                when_true,
+                when_false,
+                ..
+            } => match self.expression(*condition, env)? {
+                Value::Flag(true) => self.expression(*when_true, env)?,
+                Value::Flag(false) => self.expression(*when_false, env)?,
+                Value::Unknown => Value::Unknown,
+                _ => return None,
+            },
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left, env)?;
                 let right = self.expression(*right, env)?;

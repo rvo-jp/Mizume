@@ -141,11 +141,17 @@ pub(super) fn assess(
             }
             Node::If {
                 condition,
-                then_block,
-                else_block,
+                then_block: when_true,
+                else_block: when_false,
+            }
+            | Node::IfValue {
+                condition,
+                when_true,
+                when_false,
+                ..
             } => match value(*condition) {
                 Some(value) => {
-                    let node = if value { *then_block } else { *else_block };
+                    let node = if value { *when_true } else { *when_false };
                     pending.push(Visit { node, ..step });
                     pending.push(Visit {
                         node: *condition,
@@ -184,6 +190,20 @@ fn known_boolean(
     let mut value = |id| known_boolean(graph, assigned, constants, known, id, depth + 1);
     let result = match graph.nodes[&node] {
         Node::Bool { value } => Some(value),
+        Node::IfValue {
+            condition,
+            when_true,
+            when_false,
+            ..
+        } => {
+            let chosen = if value(condition)? {
+                when_true
+            } else {
+                when_false
+            };
+            value(chosen)
+        }
+
         Node::Read { binding } => {
             if let Some((parameter, value)) = known
                 && binding == parameter

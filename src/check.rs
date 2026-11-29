@@ -3524,6 +3524,26 @@ impl Checker<'_> {
                 }
                 Some(state_ty)
             }
+            Node::IfValue {
+                condition,
+                when_true,
+                when_false,
+                returns,
+            } => {
+                if !(returns.is_native_scalar()
+                    || matches!(returns, Type::Record(_) | Type::Sum(_)))
+                {
+                    self.analysis.error(
+                        "invalid_branch_result",
+                        id,
+                        "return an owned scalar, record or sum from both branches",
+                    );
+                }
+                self.expect(*condition, Type::Bool, scope);
+                self.expect(*when_true, *returns, scope);
+                self.expect(*when_false, *returns, scope);
+                Some(*returns)
+            }
             Node::Binary { op, left, right } => {
                 self.expect(*left, op.operand(), scope);
                 self.expect(*right, op.operand(), scope);

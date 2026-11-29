@@ -29,6 +29,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::Set { .. }
             | Node::Discard { .. }
             | Node::If { .. }
+            | Node::IfValue { .. }
             | Node::Array { inline: true, .. }
             | Node::StoreElement { status: Some(_), .. }
             | Node::LoadElement { otherwise: Some(_), .. }
