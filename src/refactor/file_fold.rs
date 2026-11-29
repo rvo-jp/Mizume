@@ -13,9 +13,52 @@ use std::collections::BTreeMap;
 pub(crate) struct FileFold {
     function: Id,
     update: Id,
-    initial: ReturnValue,
+    initial: Initial,
     #[schemars(range(min = 1, max = crate::model::BYTE_LIMIT))]
     max_buffer_bytes: u32,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+enum Initial {
+    Value(ReturnValue),
+    Function { function: Id },
+}
+
+impl Initial {
+    fn matches(&self, graph: &Graph, state: Type, effects: &EffectIndex) -> bool {
+        match self {
+            Self::Value(initial) => {
+                initial.ty() == state && input_values_compatible(graph, &[initial.clone().into()])
+            }
+            Self::Function { function } => {
+                signature_matches(graph, *function, state, std::iter::empty())
+                    && effects.is_pure(*function)
+            }
+        }
+    }
+
+    fn expression(self, graph: &mut Graph) -> Outcome<Node> {
+        Ok(match self {
+            Self::Value(ReturnValue::Scalar(literal)) => literal.node(),
+            Self::Value(ReturnValue::Record { record, fields }) => {
+                let fields = fields
+                    .into_iter()
+                    .map(|(field, literal)| {
+                        Ok(FieldValue {
+                            field,
+                            value: insert_node(graph, literal.node())?,
+                        })
+                    })
+                    .collect::<Outcome<_>>()?;
+                Node::RecordValue { record, fields }
+            }
+            Self::Function { function } => Node::Call {
+                function,
+                args: vec![],
+            },
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -116,13 +159,12 @@ impl FileFold {
                 "select a function from one path to a value state with an empty body and a return Hole",
             ));
         };
-        if initial.ty() != target.state
-            || !input_values_compatible(graph, &[initial.clone().into()])
-        {
+        let effects = EffectIndex::of(graph, false);
+        if !initial.matches(graph, target.state, effects) {
             return Err(failure(
                 "invalid_file_fold_initial",
                 target.result,
-                "give a complete initial value matching the traversal state",
+                "give a complete initial value or a pure zero-argument function returning the traversal state",
             ));
         }
         if !signature_matches(
@@ -130,7 +172,7 @@ impl FileFold {
             update,
             target.state,
             [target.state, Type::I32].into_iter(),
-        ) || !EffectIndex::of(graph, false).is_pure(update)
+        ) || !effects.is_pure(update)
         {
             return Err(failure(
                 "invalid_file_fold_update",
@@ -139,21 +181,7 @@ impl FileFold {
             ));
         }
         let mut trial = graph.clone();
-        let initial = match initial {
-            ReturnValue::Scalar(literal) => literal.node(),
-            ReturnValue::Record { record, fields } => {
-                let fields = fields
-                    .into_iter()
-                    .map(|(field, literal)| {
-                        Ok(FieldValue {
-                            field,
-                            value: insert_node(&mut trial, literal.node())?,
-                        })
-                    })
-                    .collect::<Outcome<_>>()?;
-                Node::RecordValue { record, fields }
-            }
-        };
+        let initial = initial.expression(&mut trial)?;
         let initial = insert_node(&mut trial, initial)?;
         let bindings = target.bindings(&mut trial)?;
         let args = [bindings.state, bindings.byte]

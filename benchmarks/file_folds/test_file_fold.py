@@ -303,6 +303,8 @@ class FileFoldTests(unittest.TestCase):
         path = e.node("parameter", name="path", ty="path")
         hole = e.node("hole", ty=state)
         scan = function(e, "scan", [path], hole, state)
+        constants = record_value(e, record, fields, (e.integer(6), e.integer(1)))
+        initial_function = function(e, "initial", [], constants, state)
         input_ = e.node("parameter", name="input", ty="path")
         report = e.node("call", function=scan, args=[e.read(input_)])
         entry = function(e, "report", [input_], e.node("record_get", value=report, field=previous), "i32")
@@ -316,11 +318,19 @@ class FileFoldTests(unittest.TestCase):
         incomplete = dict(record=record, fields={str(total):6})
         self.refuse("invalid_file_fold_initial", revision=1, edits=[dict(apply, initial=incomplete)])
         self.refuse("invalid_file_fold_update", revision=1, edits=[dict(apply, update=entry)])
-        built = self.success("deliver", revision=1, output="coupled", edits=[apply])
+        self.refuse("invalid_file_fold_initial", revision=1,
+                    edits=[dict(apply, initial={"function":scan})])
+        self.success("deliver", revision=1, output="direct", dry_run=True, edits=[apply])
+        self.assertEqual(self.snapshot()[str(hole)]["kind"], "hole")
+        built = self.success("deliver", revision=1, output="coupled",
+                             edits=[dict(apply, initial={"function":initial_function})])
         self.assertEqual(built["artifact"]["status"], "published")
         self.assertEqual(built["refactorings"], [dict(
             edit=0, implemented_file_fold=dict(function=scan, fold=hole, fields=2))])
-        self.assertEqual(self.snapshot()[str(hole)]["kind"], "fold_file")
+        nodes = self.snapshot()
+        fold = nodes[str(hole)]
+        self.assertEqual(fold["kind"], "fold_file")
+        self.assertEqual(nodes[str(fold["initial"])], dict(kind="call", function=initial_function, args=[]))
 
     def test_record_reducers_keep_boolean_and_size_state_across_chunks(self):
         e = GraphEdits()

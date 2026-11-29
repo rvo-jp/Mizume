@@ -45,7 +45,9 @@ def seed(binary, graph):
 
     data = edit.node("parameter", name="input", ty="path")
     destination = edit.node("parameter", name="output", ty="path")
-    initial = record_value(edit, record, fields, (edit.integer(0), edit.integer(OFFSET), edit.integer(-1)))
+    seed = record_value(edit, record, fields, (edit.integer(0), edit.integer(OFFSET), edit.integer(-1)))
+    initial_function = function(edit, "initial", [], seed, ty)
+    initial = edit.node("call", function=initial_function, args=[])
     state = edit.node("parameter", name="progress", ty=ty)
     byte, = edit.parameters(("octet",))
     invocation = edit.node("call", function=update, args=[edit.read(state), edit.read(byte)])

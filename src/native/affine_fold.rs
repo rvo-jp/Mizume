@@ -31,9 +31,34 @@ pub(super) enum Readout {
     State,
 }
 
+// Initial state can reference a shared pure initializer. Only a literal
+// result from an empty, parameterless function supplies an exact seed.
+fn literal_seed(graph: &Graph, value: Id) -> Option<&Node> {
+    let value = graph.nodes.get(&value)?;
+    let Node::Call { function, args } = value else {
+        return Some(value);
+    };
+    let Node::Function {
+        params,
+        body,
+        result,
+        ..
+    } = graph.nodes.get(function)?
+    else {
+        return None;
+    };
+    if !args.is_empty()
+        || !params.is_empty()
+        || !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
+    {
+        return None;
+    }
+    graph.nodes.get(result)
+}
+
 impl Seeded {
     pub(super) fn at(graph: &Graph, step: Id, seed: Id) -> Option<Self> {
-        let Node::RecordValue { record, fields } = graph.nodes.get(&seed)? else {
+        let Node::RecordValue { record, fields } = literal_seed(graph, seed)? else {
             return None;
         };
         let state = Type::Record(*record);

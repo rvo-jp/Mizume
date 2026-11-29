@@ -209,6 +209,10 @@ def position_program(binary, source, relative=False):
                     statements=[position, condition(edit, match_lf, [update_value])])
     fold, *_ = edit.byte_fold("fold", step, ty)
     seed = record_value(edit, record, fields, [edit.integer(0), edit.integer(0)])
+    initial = None
+    if relative:
+        initial = function(edit, "initial", [], seed, ty)
+        seed = edit.node("call", function=initial, args=[])
     data = edit.node("parameter", name="data", ty="byte_view")
     walked = edit.node("call", function=fold, args=[seed, edit.read(data)])
     summary = function(edit, "summary", [data], walked, ty)
@@ -220,7 +224,10 @@ def position_program(binary, source, relative=False):
         end = stored_result
     viewed = record_value(edit, record_out, fields_out, [get(edit, report, cursor), end])
     finish = function(edit, "report", [report], viewed, public_ty)
-    edit.node("module", name="positions", functions=[root, step, fold, summary, finish], exports=[root, summary])
+    helpers = [root, step, fold, summary, finish]
+    if initial is not None:
+        helpers.append(initial)
+    edit.node("module", name="positions", functions=helpers, exports=[root, summary])
     rule = edit.node("requirement", statement="Return length and last recorded position", targets=[root],
                      retained=True, delegation=dict(function=summary, project=finish))
     edit.requests.append(dict(op="implement_delegation", requirement=rule))
