@@ -466,7 +466,7 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 保存例で区別できない純粋な関数候補が2～8件ある場合は、必要に応じて一つの入力で異なる戻り値を得られるかを Z3 で調べる。3件以上では、同じ戻り値になる候補の最大数が小さい入力を優先する。見つけた入力は各候補のネイティブ実行で照合し、`call_synthesis.computed_example` に `inputs` と `returns` を返す。各戻り値には候補の `function` と `actual` が付き、3件以上では一つの回答の後に残りうる最大数 `max_remaining` も返す。全候補の戻り値が全入力で同じと証明したときは `equivalent_results:true` を返し、実装の選択を保留する。ソルバーなし、未対応の式、期限切れでは証明済みと扱わない。 [4候補の PNG 比較](studies/RESULT_POSTCONDITIONS.md#四候補を二つの質問で選ぶ)
 
-`apply`・`deliver` では、対象関数の保持付き直接例の `insert` または `derive_example` に続けて、編集配列の最後に `complete_call` を置ける。条件の保存と候補の選択を一度に確定し、候補が選べない場合は条件も保存しない。 [PNG の同点判断](studies/RESULT_POSTCONDITIONS.md#候補を区別する入力を求める)
+`apply`・`deliver` では、`complete_call`、`complete_affine`、`complete_integer_holes` のいずれか一つを、対象関数の保持例に続けて編集配列の最後に置ける。前に置けるのは、対象関数を直接指す結果例の `insert` または `derive_example` で、依存の差し替えは使わない。順番や対象が違うと `invalid_edit` に該当する編集の位置と補完対象の関数 ID を返す。条件の保存と補完は一度に確定する。 [PNG の同点判断](studies/RESULT_POSTCONDITIONS.md#候補を区別する入力を求める)
 
 `preserve_result_from` の保持要求が対象関数にあれば、各候補の転送先を試し、承認した戻り値と異なる候補を除く。判定不能の候補が残った場合は `synthesis_inconclusive` に候補 ID と理由を返す。合格時の `equivalence_trials` は同値性を個別に照合した候補数、`eliminated_by_equivalence` はそこで相違を確認した候補数。空のスカラー転送関数では、最初に確認した反例を残りの転送先にも一括で試せる。確認した不一致だけを除き、件数を `eliminated_by_shared_counterexample` に返す。ほかの保存例があるプロジェクトでは、それにも合格した候補が一つに決まれば確定する。 [QOI での実装選択](studies/SCALAR_COMPATIBILITY.md#承認した振る舞いから実装を選ぶ)
 

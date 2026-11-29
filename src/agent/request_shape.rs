@@ -156,22 +156,38 @@ impl EditBatch {
                 "prepare a byte pipeline plan as a sole apply edit, then approve it before delivery",
             ));
         }
-        let completes_with_examples = args.edits.split_last().is_some_and(|(last, preceding)| {
-            let function = match last {
+        let completion = args.edits.iter().enumerate().find_map(|(index, edit)| {
+            let target = match edit {
                 Request::CompleteCall { function, .. }
                 | Request::CompleteAffine { function, .. } => *function,
                 Request::CompleteIntegerHoles(spec) => spec.function,
-                _ => return false,
+                _ => return None,
             };
-            preceding
-                .iter()
-                .all(|edit| is_direct_acceptance_example(edit, function))
+            Some((index, target))
         });
+        if let Some((index, target)) = completion {
+            let invalid = if index + 1 != args.edits.len() {
+                Some((
+                    index,
+                    "place the completion after all of its saved examples",
+                ))
+            } else {
+                args.edits[..index]
+                    .iter()
+                    .position(|edit| !is_direct_acceptance_example(edit, target))
+                    .map(|example| (example, "use a retained result example for this function without a native substitution"))
+            };
+            if let Some((index, message)) = invalid {
+                let mut diagnostics = failure("invalid_edit", Some(target), message);
+                diagnostics[0].edit = Some(index);
+                return Err(diagnostics);
+            }
+        }
         let restores_fields =
             matches!(args.edits.as_slice(), [Request::RestoreResultFields { .. }]);
         let verification = if restores_fields {
             BatchVerification::RecheckExamples
-        } else if completes_with_examples
+        } else if completion.is_some()
             || matches!(
                 args.edits.as_slice(),
                 [Request::RepairLiteral {}
@@ -308,13 +324,40 @@ fn is_ordinary_edit(edit: &Request) -> bool {
 }
 
 fn contains_edit(operations: &[&str]) -> Value {
-    json!({"required":["edits"],"properties":{"edits":{"contains":{
-        "required":["op"],"properties":{"op":{"enum":operations}}
-    }}}})
+    let kind = edit_kinds(operations);
+    json!({"required":["edits"],"properties":{"edits":{"contains":kind}}})
+}
+
+fn edit_kinds(operations: &[&str]) -> Value {
+    json!({"required":["op"],"properties":{"op":{"enum":operations}}})
 }
 
 fn single_operation() -> Value {
     json!({"if":contains_edit(SINGLE_OPERATION),"then":{"properties":{"edits":{"maxItems":1}}}})
+}
+
+pub(super) fn completion_batch() -> Value {
+    let completion = edit_kinds(COMPLETION);
+    json!({
+        "if":contains_edit(COMPLETION),
+        "then":{"properties":{"edits":{
+            "contains":completion,"maxContains":1,
+            "description":"Put the completion last. Any preceding edit must retain a direct result example for the same function without a native substitution.",
+            "items":{"anyOf":[completion,{
+                "required":["op","retained"],"properties":{
+                    "op":{"const":"derive_example"},"retained":{"const":true},"substitute":{"type":"null"}
+                }
+            },{
+                "required":["op","node"],"properties":{"op":{"const":"insert"},"node":{
+                    "type":"object","required":["kind","retained","targets","expected_result"],
+                    "properties":{"kind":{"const":"requirement"},"retained":{"const":true},
+                        "targets":{"type":"array","minItems":1,"maxItems":1},
+                        "expected_result":{"not":{"type":"null"}},"substitute":{"type":"null"}
+                    }
+                }}
+            }]}
+        }}}
+    })
 }
 
 pub(super) fn enabled(field: &str) -> Value {

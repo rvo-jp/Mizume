@@ -163,6 +163,12 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         if is_apply {
             request_shape::apply_constraints(&mut tool["inputSchema"]);
         }
+        if catalog == Catalog::Full && (is_apply || is_delivery) {
+            tool["inputSchema"]["allOf"]
+                .as_array_mut()
+                .expect("edit constraints")
+                .push(request_shape::completion_batch());
+        }
         if is_build {
             let schema = &mut tool["inputSchema"];
             request_shape::restrict_artifact_output(schema);

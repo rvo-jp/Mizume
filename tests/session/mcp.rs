@@ -211,6 +211,25 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
             json!(["publish_preflight_sha256"])
         );
         assert!(single_edit(deliver));
+        for schema in [apply, deliver] {
+            let completion = schema["allOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|rule| rule["then"]["properties"]["edits"]["maxContains"] == 1);
+            if extra == Some("--full") {
+                let completion = completion.expect("a completion batch allows one completion");
+                let items = &completion["then"]["properties"]["edits"]["items"]["anyOf"];
+                assert_eq!(items[1]["properties"]["op"]["const"], "derive_example");
+                assert_eq!(items[1]["properties"]["retained"]["const"], true);
+                assert_eq!(
+                    items[2]["properties"]["node"]["properties"]["targets"]["maxItems"],
+                    1
+                );
+            } else {
+                assert!(completion.is_none());
+            }
+        }
         assert_eq!(
             deliver["properties"]["preflight_allocation_nonce"]["maxLength"],
             22
@@ -381,6 +400,32 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
     ] {
         let (failed, outcome) = tool(&mut session, tool_name, arguments);
         assert!(failed && diagnostic(&outcome, expected), "{outcome}");
+        assert!(!path.exists());
+    }
+    let complete = json!({"op":"complete_affine","function":9});
+    let example = json!({"op":"derive_example","function":8,"from_requirement":2,
+                         "statement":"Selected result","retained":true});
+    for (name, arguments, correction) in [
+        (
+            "apply",
+            json!({"revision":0,"edits":[complete.clone(),example.clone()]}),
+            "place the completion after",
+        ),
+        (
+            "deliver",
+            json!({"revision":0,"output":"release","edits":[example,complete]}),
+            "use a retained result example",
+        ),
+    ] {
+        let (failed, outcome) = tool(&mut session, name, arguments);
+        assert!(failed && diagnostic(&outcome, "invalid_edit"), "{outcome}");
+        let issue = &outcome["diagnostics"][0];
+        assert_eq!(issue["node"], 9);
+        assert_eq!(issue["edit"], 0);
+        assert!(
+            issue["message"].as_str().unwrap().contains(correction),
+            "{outcome}"
+        );
         assert!(!path.exists());
     }
     session.close();
