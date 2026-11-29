@@ -523,14 +523,25 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         json!({"kind":"bool","tool":"apply"}),
     );
     assert!(failed && diagnostic(&mixed, "invalid_arguments"));
-    let reductions = schema_variant(edits, "op", "implement_file_reductions");
-    for field in ["function", "reducers", "max_buffer_bytes"] {
-        assert!(
-            reductions["required"]
-                .as_array()
-                .unwrap()
-                .contains(&json!(field))
-        );
+    for (name, expected) in [
+        (
+            "implement_file_reductions",
+            &["function", "reducers", "max_buffer_bytes"][..],
+        ),
+        (
+            "implement_file_fold",
+            &["function", "update", "initial", "max_buffer_bytes"][..],
+        ),
+    ] {
+        let shape = schema_variant(edits, "op", name);
+        for field in expected {
+            assert!(
+                shape["required"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!(field))
+            );
+        }
     }
 
     let nodes = &apply["inputSchema"]["$defs"]["Node"];

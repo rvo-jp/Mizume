@@ -518,10 +518,17 @@ impl Kernel {
         crate::refactor::byte_fold::implement(self.draft_mut()?, function, update)
     }
 
+    pub(crate) fn implement_file_fold(
+        &mut self,
+        spec: crate::refactor::file_fold::FileFold,
+    ) -> Outcome<crate::refactor::file_fold::ImplementedFold> {
+        spec.apply(self.draft_mut()?)
+    }
+
     pub(crate) fn implement_file_reductions(
         &mut self,
-        reductions: crate::refactor::file_reductions::FileReductions,
-    ) -> Outcome<crate::refactor::file_reductions::ImplementedFileReductions> {
+        reductions: crate::refactor::file_fold::FileReductions,
+    ) -> Outcome<crate::refactor::file_fold::ImplementedFold> {
         reductions.apply(self.draft_mut()?)
     }
 

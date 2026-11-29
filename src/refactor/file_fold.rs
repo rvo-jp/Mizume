@@ -1,0 +1,339 @@
+//! Construct an ordered file fold around selected per-byte updates.
+use crate::{
+    check::{input_values_compatible, signature_matches, validate},
+    effects::EffectIndex,
+    kernel::{Outcome, failure, insert_node},
+    model::{FieldValue, Graph, Id, Literal, Node, ReturnValue, Type},
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FileFold {
+    function: Id,
+    update: Id,
+    initial: ReturnValue,
+    #[schemars(range(min = 1, max = crate::model::BYTE_LIMIT))]
+    max_buffer_bytes: u32,
+}
+
+#[derive(Clone, Copy)]
+struct Target {
+    path: Id,
+    result: Id,
+    state: Type,
+}
+
+impl Target {
+    fn at(graph: &Graph, function: Id) -> Option<Self> {
+        let Node::Function {
+            params,
+            returns: state,
+            body,
+            result,
+            ..
+        } = graph.nodes.get(&function)?
+        else {
+            return None;
+        };
+        let &[path] = params.as_slice() else {
+            return None;
+        };
+        if !(state.is_native_scalar() || matches!(state, Type::Record(_)))
+            || !signature_matches(graph, function, *state, [Type::Path].into_iter())
+            || !matches!(graph.nodes.get(body)?, Node::Block { statements } if statements.is_empty())
+            || !matches!(graph.nodes.get(result)?, Node::Hole { ty } if ty == state)
+        {
+            return None;
+        }
+        Some(Self {
+            path,
+            result: *result,
+            state: *state,
+        })
+    }
+
+    fn bindings(self, graph: &mut Graph) -> Outcome<Bindings> {
+        let path = insert_node(graph, Node::Read { binding: self.path })?;
+        let state = insert_node(
+            graph,
+            Node::Parameter {
+                name: "state".into(),
+                ty: self.state,
+            },
+        )?;
+        let byte = insert_node(
+            graph,
+            Node::Parameter {
+                name: "byte".into(),
+                ty: Type::I32,
+            },
+        )?;
+        Ok(Bindings { path, state, byte })
+    }
+
+    fn fields(self, graph: &Graph) -> usize {
+        match self.state {
+            Type::Record(record) => graph.record_fields(record).expect("validated record").len(),
+            _ => 1,
+        }
+    }
+}
+
+struct Bindings {
+    path: Id,
+    state: Id,
+    byte: Id,
+}
+
+impl Bindings {
+    fn finish(self, initial: Id, update: Id, max_buffer_bytes: u32) -> Node {
+        Node::FoldFile {
+            path: self.path,
+            state: self.state,
+            byte: self.byte,
+            initial,
+            update,
+            max_buffer_bytes,
+        }
+    }
+}
+
+impl FileFold {
+    pub(crate) fn apply(self, graph: &mut Graph) -> Outcome<ImplementedFold> {
+        let Self {
+            function,
+            update,
+            initial,
+            max_buffer_bytes,
+        } = self;
+        validate(graph)?;
+        let Some(target) = Target::at(graph, function) else {
+            return Err(failure(
+                "invalid_file_fold_target",
+                function,
+                "select a function from one path to a value state with an empty body and a return Hole",
+            ));
+        };
+        if initial.ty() != target.state
+            || !input_values_compatible(graph, &[initial.clone().into()])
+        {
+            return Err(failure(
+                "invalid_file_fold_initial",
+                target.result,
+                "give a complete initial value matching the traversal state",
+            ));
+        }
+        if !signature_matches(
+            graph,
+            update,
+            target.state,
+            [target.state, Type::I32].into_iter(),
+        ) || !EffectIndex::of(graph, false).is_pure(update)
+        {
+            return Err(failure(
+                "invalid_file_fold_update",
+                update,
+                "select a complete pure function from state and one i32 octet to the same state",
+            ));
+        }
+        let mut trial = graph.clone();
+        let initial = match initial {
+            ReturnValue::Scalar(literal) => literal.node(),
+            ReturnValue::Record { record, fields } => {
+                let fields = fields
+                    .into_iter()
+                    .map(|(field, literal)| {
+                        Ok(FieldValue {
+                            field,
+                            value: insert_node(&mut trial, literal.node())?,
+                        })
+                    })
+                    .collect::<Outcome<_>>()?;
+                Node::RecordValue { record, fields }
+            }
+        };
+        let initial = insert_node(&mut trial, initial)?;
+        let bindings = target.bindings(&mut trial)?;
+        let args = [bindings.state, bindings.byte]
+            .into_iter()
+            .map(|binding| insert_node(&mut trial, Node::Read { binding }))
+            .collect::<Outcome<_>>()?;
+        let update = insert_node(
+            &mut trial,
+            Node::Call {
+                function: update,
+                args,
+            },
+        )?;
+        publish(
+            graph,
+            trial,
+            function,
+            target,
+            bindings.finish(initial, update, max_buffer_bytes),
+        )
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FileReductions {
+    function: Id,
+    reducers: Vec<Reducer>,
+    #[schemars(range(min = 1, max = crate::model::BYTE_LIMIT))]
+    max_buffer_bytes: u32,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Reducer {
+    field: Id,
+    update: Id,
+    initial: Literal,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ImplementedFold {
+    function: Id,
+    fold: Id,
+    fields: usize,
+}
+
+impl FileReductions {
+    pub(crate) fn apply(self, graph: &mut Graph) -> Outcome<ImplementedFold> {
+        let Self {
+            function,
+            reducers,
+            max_buffer_bytes,
+        } = self;
+        validate(graph)?;
+        let Some(
+            target @ Target {
+                state: Type::Record(record),
+                ..
+            },
+        ) = Target::at(graph, function)
+        else {
+            return Err(invalid_target(function));
+        };
+        let fields = graph
+            .record_fields(record)
+            .expect("validated return record");
+        let mut by_field = BTreeMap::new();
+        for Reducer {
+            field,
+            update,
+            initial,
+        } in reducers
+        {
+            let Some(Node::RecordField { ty, .. }) = graph.nodes.get(&field) else {
+                return Err(invalid_field(field));
+            };
+            if !fields.contains(&field) || by_field.insert(field, (update, initial)).is_some() {
+                return Err(invalid_field(field));
+            }
+            if initial.ty() != *ty
+                || !signature_matches(graph, update, *ty, [*ty, Type::I32].into_iter())
+            {
+                return Err(failure(
+                    "invalid_file_reducer_type",
+                    field,
+                    "use the field's initial type and an update of type (field, i32) -> field",
+                ));
+            }
+        }
+        if let Some(&missing) = fields.iter().find(|field| !by_field.contains_key(field)) {
+            return Err(failure(
+                "missing_file_reducer",
+                missing,
+                "provide a reducer for this return field",
+            ));
+        }
+        let mut trial = graph.clone();
+        let bindings = target.bindings(&mut trial)?;
+        let Bindings { state, byte, .. } = bindings;
+        let mut initial_fields = Vec::new();
+        let mut update_fields = Vec::new();
+        for &field in fields {
+            let (step, initial) = by_field[&field];
+            initial_fields.push(FieldValue {
+                field,
+                value: insert_node(&mut trial, initial.node())?,
+            });
+            let state_value = insert_node(&mut trial, Node::Read { binding: state })?;
+            let previous = insert_node(
+                &mut trial,
+                Node::RecordGet {
+                    value: state_value,
+                    field,
+                },
+            )?;
+            let byte_value = insert_node(&mut trial, Node::Read { binding: byte })?;
+            let value = insert_node(
+                &mut trial,
+                Node::Call {
+                    function: step,
+                    args: vec![previous, byte_value],
+                },
+            )?;
+            update_fields.push(FieldValue { field, value });
+        }
+        let initial = insert_node(
+            &mut trial,
+            Node::RecordValue {
+                record,
+                fields: initial_fields,
+            },
+        )?;
+        let update = insert_node(
+            &mut trial,
+            Node::RecordValue {
+                record,
+                fields: update_fields,
+            },
+        )?;
+        publish(
+            graph,
+            trial,
+            function,
+            target,
+            bindings.finish(initial, update, max_buffer_bytes),
+        )
+    }
+}
+
+fn publish(
+    graph: &mut Graph,
+    mut trial: Graph,
+    function: Id,
+    target: Target,
+    fold: Node,
+) -> Outcome<ImplementedFold> {
+    trial.nodes.insert(target.result, fold);
+    validate(&trial)?;
+    let fields = target.fields(&trial);
+    *graph = trial;
+    Ok(ImplementedFold {
+        function,
+        fold: target.result,
+        fields,
+    })
+}
+
+fn invalid_target(function: Id) -> Vec<crate::diagnostic::Diagnostic> {
+    failure(
+        "invalid_file_reduction_target",
+        function,
+        "select a function from one path to a scalar record with an empty body and a return Hole",
+    )
+}
+
+fn invalid_field(field: Id) -> Vec<crate::diagnostic::Diagnostic> {
+    failure(
+        "invalid_file_reducer_field",
+        field,
+        "select each declared return field once",
+    )
+}

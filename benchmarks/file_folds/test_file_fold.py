@@ -14,6 +14,7 @@ from benchmarks.compatibility.crc32c.crc32c_adoption import checksum as crc32c
 from benchmarks.file_folds.derive_coupled_join import (
     EXCEPTION_BYTE as COUPLED_WITNESS_BYTE,
     EXCEPTION_STATE as COUPLED_WITNESS_STATE,
+    function, get, record_value,
     reference as coupled_totals,
     seed as seed_coupled,
 )
@@ -286,6 +287,40 @@ class FileFoldTests(unittest.TestCase):
             function=scope["analyse"], fold=scope["initial_result"], fields=2))
         self.assertEqual(self.snapshot()[str(scope["initial_result"])]["kind"], "fold_file")
         self.refuse("invalid_file_reduction_target", revision=2, edits=[edit])
+
+    def test_constructs_a_coupled_scan_and_validates_its_initial_record(self):
+        e = GraphEdits()
+        total, previous = [e.node("record_field", name=name, ty="i32")
+                           for name in ("total", "previous")]
+        fields = [total, previous]
+        record = e.node("record_type", name="Totals", fields=fields)
+        state = {"record":record}
+        prior = e.node("parameter", name="state", ty=state)
+        octet, = e.parameters(("byte",))
+        added = e.binary("add", get(e, prior, total), e.read(octet))
+        update = function(e, "step", [prior, octet],
+                          record_value(e, record, fields, (added, get(e, prior, total))), state)
+        path = e.node("parameter", name="path", ty="path")
+        hole = e.node("hole", ty=state)
+        scan = function(e, "scan", [path], hole, state)
+        input_ = e.node("parameter", name="input", ty="path")
+        report = e.node("call", function=scan, args=[e.read(input_)])
+        entry = function(e, "report", [input_], e.node("record_get", value=report, field=previous), "i32")
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", statement="Return the total before the final octet", retained=True,
+               targets=[entry], inputs=["input"], exit_code=16, files=dict(setup=dict(input=[4, 6, 1])))
+        e.commit(self.binary, self.project)
+
+        initial = dict(record=record, fields={str(total):6, str(previous):1})
+        apply = dict(op="implement_file_fold", function=scan, initial=initial, update=update, max_buffer_bytes=1)
+        incomplete = dict(record=record, fields={str(total):6})
+        self.refuse("invalid_file_fold_initial", revision=1, edits=[dict(apply, initial=incomplete)])
+        self.refuse("invalid_file_fold_update", revision=1, edits=[dict(apply, update=entry)])
+        built = self.success("deliver", revision=1, output="coupled", edits=[apply])
+        self.assertEqual(built["artifact"]["status"], "published")
+        self.assertEqual(built["refactorings"], [dict(
+            edit=0, implemented_file_fold=dict(function=scan, fold=hole, fields=2))])
+        self.assertEqual(self.snapshot()[str(hole)]["kind"], "fold_file")
 
     def test_record_reducers_keep_boolean_and_size_state_across_chunks(self):
         e = GraphEdits()

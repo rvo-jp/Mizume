@@ -64,7 +64,8 @@ pub(crate) enum Request {
         function: Id,
         update: Id,
     },
-    ImplementFileReductions(crate::refactor::file_reductions::FileReductions),
+    ImplementFileFold(crate::refactor::file_fold::FileFold),
+    ImplementFileReductions(crate::refactor::file_fold::FileReductions),
     CompleteCall {
         function: Id,
         library: Id,
@@ -358,6 +359,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
         Request::ImplementByteFold { function, update } => Reply::Refactoring(
             json!({"implemented_byte_fold":kernel.implement_byte_fold(function, update)?}),
         ),
+        Request::ImplementFileFold(spec) => {
+            Reply::Refactoring(json!({"implemented_file_fold":kernel.implement_file_fold(spec)?}))
+        }
         Request::ImplementFileReductions(spec) => Reply::Refactoring(
             json!({"implemented_file_reductions":kernel.implement_file_reductions(spec)?}),
         ),

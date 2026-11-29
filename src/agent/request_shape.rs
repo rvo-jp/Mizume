@@ -305,6 +305,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::EnforceParameterFlow { .. }
                 | Request::ImplementDelegation { .. }
                 | Request::ImplementByteFold { .. }
+                | Request::ImplementFileFold(_)
                 | Request::ImplementFileReductions(_)
                 | Request::ExtractParameter { .. }
                 | Request::PropagateParameter(_)
