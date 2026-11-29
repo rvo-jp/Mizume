@@ -148,5 +148,243 @@
         "weight": 3
       }
     ]
+  },
+  "denominators": {
+    "inputs": {
+      "regular": "a,b\n1,x\n,y\n",
+      "trailing_blank": "a,b\n1,x\n,y\n\n",
+      "interior_blank": "a,b\n1,x\n\n,y\n",
+      "quoted_blank": "a,b\n1,\"x\n\ny\"\n,y\n"
+    },
+    "qsv": {
+      "21.1.0": {
+        "regular": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "trailing_blank": {
+          "unindexed": {
+            "count": 3,
+            "nullcount": 1.0,
+            "sparsity": 0.3333,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 0.6667
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "interior_blank": {
+          "unindexed": {
+            "count": 3,
+            "nullcount": 1.0,
+            "sparsity": 0.3333,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 0.6667
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "quoted_blank": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        }
+      },
+      "22.0.1": {
+        "regular": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "trailing_blank": {
+          "unindexed": {
+            "count": 3,
+            "nullcount": 1.0,
+            "sparsity": 0.3333,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 0.6667
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "interior_blank": {
+          "unindexed": {
+            "count": 3,
+            "nullcount": 1.0,
+            "sparsity": 0.3333,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 0.6667
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "quoted_blank": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        }
+      },
+      "25.0.0": {
+        "regular": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "trailing_blank": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "interior_blank": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        },
+        "quoted_blank": {
+          "unindexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          },
+          "indexed": {
+            "count": 2,
+            "nullcount": 1.0,
+            "sparsity": 0.5,
+            "cardinality": 2.0,
+            "uniqueness_ratio": 1.0
+          }
+        }
+      }
+    },
+    "duckdb": {
+      "regular": {
+        "count": 2,
+        "nullcount": 1,
+        "cardinality": 2,
+        "sparsity": 0.5,
+        "uniqueness_ratio": 1.0
+      },
+      "trailing_blank": {
+        "count": 2,
+        "nullcount": 1,
+        "cardinality": 2,
+        "sparsity": 0.5,
+        "uniqueness_ratio": 1.0
+      },
+      "interior_blank": {
+        "count": 2,
+        "nullcount": 1,
+        "cardinality": 2,
+        "sparsity": 0.5,
+        "uniqueness_ratio": 1.0
+      },
+      "quoted_blank": {
+        "count": 2,
+        "nullcount": 1,
+        "cardinality": 2,
+        "sparsity": 0.5,
+        "uniqueness_ratio": 1.0
+      }
+    }
   }
 }

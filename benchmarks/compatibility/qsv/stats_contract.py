@@ -15,6 +15,13 @@ DUCKDB_VERSION = "1.4.3"
 CSV = "recorded_date,,value,weight\n1970-01-01,5,10,1\n2020-06-15,7,20,3\n"
 STATS = ("stats", "--force", "--stats-jsonl", "-c", "1", "--infer-dates", "--cardinality")
 CACHE = "data.stats.csv.data.jsonl"
+DENOMINATORS = {
+    "regular": "a,b\n1,x\n,y\n",
+    "trailing_blank": "a,b\n1,x\n,y\n\n",
+    "interior_blank": "a,b\n1,x\n\n,y\n",
+    "quoted_blank": 'a,b\n1,"x\n\ny"\n,y\n',
+}
+RATIO_FIELDS = ("nullcount", "sparsity", "cardinality", "uniqueness_ratio")
 
 
 def invoke(binary, cwd, *args, check=True):
@@ -104,6 +111,49 @@ def duckdb_case(binary, folder):
     return dict(stats=stats, rows=[row["row"] for row in rows])
 
 
+def denominator_cases(qsv, duckdb, root):
+    observed = {version: {} for version in qsv}
+    controls = {}
+    correct = dict(count=2, nullcount=1, sparsity=0.5, cardinality=2, uniqueness_ratio=1)
+    inflated = correct | dict(count=3, sparsity=0.3333, uniqueness_ratio=0.6667)
+    for name, data in DENOMINATORS.items():
+        for version, binary in qsv.items():
+            versions = observed[version][name] = {}
+            for indexed in (False, True):
+                key = "indexed" if indexed else "unindexed"
+                folder = root / name / version / key
+                folder.mkdir(parents=True)
+                (folder / "source.csv").write_text(data)
+                if indexed:
+                    invoke(binary, folder, "index", "source.csv")
+                count = int(invoke(binary, folder, "count", "source.csv").stdout)
+                records = invoke(binary, folder, "stats", "--cardinality", "source.csv").stdout
+                column = next(row for row in DictReader(records.splitlines()) if row["field"] == "a")
+                result = dict(count=count, **{key: float(column[key]) for key in RATIO_FIELDS})
+                expect_inflation = not indexed and version != "25.0.0" and name in ("trailing_blank", "interior_blank")
+                assert result == (inflated if expect_inflation else correct), (name, version, indexed, result)
+                versions[key] = result
+        folder = root / name / "control"
+        folder.mkdir()
+        (folder / "source.csv").write_text(data)
+        query = """
+        WITH totals AS (
+            SELECT count(*) AS row_count,
+                   count(*)-count(a) AS nullcount,
+                   count(DISTINCT a)+CAST(count(*)>count(a) AS INTEGER) AS cardinality
+              FROM read_csv('source.csv', auto_detect=false, header=true,
+                            columns={'a':'VARCHAR','b':'VARCHAR'})
+        )
+        SELECT row_count AS count, nullcount, cardinality,
+               nullcount/row_count AS sparsity, cardinality/row_count AS uniqueness_ratio
+          FROM totals;
+        """
+        actual, = json.loads(invoke(duckdb, folder, "-no-stdin", "-json", "-c", query).stdout)
+        assert actual == correct, (name, actual)
+        controls[name] = actual
+    return dict(inputs=DENOMINATORS, qsv=observed, duckdb=controls)
+
+
 def metadata(binary, expected):
     description = invoke(binary, binary.parent, "--version").stdout.splitlines()[0]
     version = description.split()[1].split("-")[0] if description.startswith("qsv ") else description.split()[0]
@@ -130,8 +180,11 @@ def main():
     digest = metadata(duckdb, f"v{DUCKDB_VERSION}")
     with TemporaryDirectory(prefix="mizume-stats-sql-") as directory:
         control = dict(version=DUCKDB_VERSION, binary_sha256=digest, **duckdb_case(duckdb, Path(directory)))
+    with TemporaryDirectory(prefix="mizume-stats-count-") as directory:
+        denominators = denominator_cases(qsv, duckdb, Path(directory))
     print(json.dumps(dict(platform=f"{platform.system()} {platform.machine()}",
-                          qsv=observations, legacy_cache=upgrade, duckdb=control), indent=2))
+                          qsv=observations, legacy_cache=upgrade, duckdb=control,
+                          denominators=denominators), indent=2))
 
 
 if __name__ == "__main__":
