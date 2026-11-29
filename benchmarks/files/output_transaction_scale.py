@@ -1,6 +1,7 @@
 """Check a single protected output across many independently selected writers."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 from subprocess import run
@@ -45,14 +46,30 @@ def build(binary, graph, writers):
         exit_code=0, files=dict(setup={"destination": "keep"}, expect={"destination": "0"}))
     module = steps.node("module", name="file_work", functions=[*functions, entry], exports=[entry])
     steps.commit(binary, graph)
-    return entry, output, side, selector, body, module, functions
+    return entry, output, side, selector, body, module
+
+
+def add_writer(graph, body, module, selector, destination, index):
+    added = GraphEdits(graph["revision"], graph["next_id"])
+    sink = added.node("parameter", name="destination", ty="path")
+    function = writer(added, sink, index)
+    site = branch(added, selector, destination, function, index)
+    containing = graph["nodes"][str(body)]
+    package = graph["nodes"][str(module)]
+    added.requests.extend([
+        dict(op="replace", id=body, node=dict(
+            containing, statements=[*containing["statements"], site])),
+        dict(op="replace", id=module, node=dict(
+            package, functions=[*package["functions"], function])),
+    ])
+    return added.requests[1:]
 
 
 def study(binary, writers):
     with TemporaryDirectory(prefix="output-role-scale-") as temporary:
         root = Path(temporary)
         graph = root / "program.spg.json"
-        entry, output, side, selector, body, module, functions = build(binary, graph, writers)
+        entry, output, side, selector, body, module = build(binary, graph, writers)
 
         def deliver(name, edits=(), revision=1):
             reply, result = call(binary, graph, "deliver", dict(
@@ -85,20 +102,13 @@ def study(binary, writers):
                     evaluated += 1
             checks[name] = evaluated
 
-        added = GraphEdits(2, after["next_id"])
-        unwanted = writer(added, added.node("parameter", name="destination", ty="path"), writers)
-        stray = branch(added, selector, side, unwanted, writers)
-        added.requests.extend([
-            dict(op="replace", id=body, node=dict(kind="block",
-                statements=[*after["nodes"][str(body)]["statements"], stray])),
-            dict(op="replace", id=module, node=dict(kind="module", name="file_work",
-                functions=[*functions, unwanted, entry], exports=[entry])),
-        ])
+        extra = add_writer(after, body, module, selector, side, writers)
         original = graph.read_bytes()
-        failed, refusal = deliver("with-extra-writer", added.requests[1:], revision=2)
+        failed, refusal = deliver("with-extra-writer", extra, revision=2)
         assert failed and refusal["diagnostics"][0]["code"] == "output_commit_invalid_path", refusal
         assert refusal["diagnostics"][0]["file_effect"]["parameter"] == side
         assert graph.read_bytes() == original and not (root / "with-extra-writer").exists()
+        assert sha256((root / "protected").read_bytes()).hexdigest() == protected["artifact"]["sha256"]
         return dict(independent_writers=writers, structural_edits_to_activate=1, verified=checks,
                     ordinary_sha256=ordinary["artifact"]["sha256"],
                     protected_sha256=protected["artifact"]["sha256"],

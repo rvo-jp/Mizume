@@ -36,6 +36,13 @@ SPG の名前付き実行入口は公開名と関数 ID を指す。終了値と
 現行の単一実行入口を使い、200の関数がそれぞれ選べる書き込みを構築した。選ばれた関数は出力へ値を書き、入口は指定された終了値を返す。成功時の発行条件を一件登録してから再生成すると、すべての経路で成功時に所定の値を書き、失敗時に既存ファイルを保った。登録の前後で各400実行を確認した。保護対象と別の引数に書く201番目の呼び出しは、診断にその呼び出しと引数を示して確定を拒否した。拒否時には SPG と既存の実行ファイルを保持した。Mizume 内での作用伝播と実行時の保証の検査で、他の方式で同等の方針を組み込む費用は未測定。 [測定結果](../measurements/output-publication/writers.json)・[再現コード](../../benchmarks/files/output_transaction_scale.py)
 
 
+## 作用の条件と独立した改訂を統合する
+
+200の書き込みがある版から、既存の出力を保護する変更と、書き込みを一つ追加する変更を別の Git ブランチに作った。追加側は同じ出力を選ぶ版と別の出力を選ぶ版をそれぞれ発行できた。条件を保存したブランチへ統合すると、別出力の候補は呼び出し位置を付けて拒否し、確定版および既存の実行ファイルは同じだった。同じ出力への統合では識別子の衝突を一つ処理して統合し、402実行で終了値とファイルを照合した。 [統合の記録](../measurements/output-publication/branch-merge.json)・[再現コード](../../benchmarks/files/output_transaction_merge.py)
+
+同じ200の書き込みを、専用の引数型と共有の出力操作を持つ Rust でも用意した。保留を有効にするだけで、前後の各400実行が一致した。201番目の関数へ別の役割の引数を渡す変更は、Rust の型検査も拒否した。外側で標準ライブラリを直接呼び出す別出力は、この Rust の型の境界を通らずコンパイルされた。Mizume は文書化したファイル作用全体の条件を発行時に検査できる。初回に Rust の型と共有出力操作を整える費用、同等の静的検査を統合する費用、既存コードの改訂でエージェントが負担する費用は未測定。 [Rust の実行記録](../measurements/output-publication/rust-control.json)・[再現コード](../../benchmarks/files/output_transaction_rust_control.py)
+
+
 ## 再現
 
 公式 Git のタグを固定して `dos2unix` サブディレクトリを展開する。成果物は `BUILDS/<version>/dos2unix/dos2unix` に置く。
@@ -69,3 +76,10 @@ python3 -m benchmarks.files.dos2unix.output_transaction /path/to/single-entry/mi
 ```sh
 python3 -m benchmarks.files.output_transaction_scale /path/to/mizume
 ```
+
+```sh
+python3 -m benchmarks.files.output_transaction_merge /path/to/mizume
+python3 -m benchmarks.files.output_transaction_rust_control /path/to/libtempfile.rlib
+```
+
+Rust の対照では、使用する Rust と同じツールチェーンでビルドしたロック済みの `tempfile` を指定する。

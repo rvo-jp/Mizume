@@ -21,7 +21,7 @@
   "followup_edits": 1,
   "release": {
     "artifact": {
-      "output": "/private/var/folders/4b/cfqmxsxx6c1fzhq_2n8tm9kh0000gn/T/dos2unix-output-g8dnmwlx/line-rewrite-strict",
+      "output": "line-rewrite-strict",
       "sha256": "d5adfc464e5d3135bbb68b712549232362ada2e123d3d0458268617a134f8fb5",
       "status": "published"
     },

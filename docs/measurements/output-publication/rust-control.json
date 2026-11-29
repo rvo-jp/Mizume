@@ -1,0 +1,13 @@
+{
+  "independent_writers": 200,
+  "verified": {
+    "immediate": 400,
+    "protected": 400
+  },
+  "binary_sha256": {
+    "immediate": "7296a0802c617b7cd9209f1ca8eea086c504edd3a9a5f273efbf91f1e8b50ac7",
+    "protected": "2c46ebce30dffa14e2684b429f2016446de2a5b07ae361190e3bb39aaaf95424"
+  },
+  "typed_helper_refused_wrong_role": "E0308",
+  "direct_standard_library_write_accepted": true
+}

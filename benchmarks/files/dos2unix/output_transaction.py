@@ -93,6 +93,7 @@ def default_entry_study(binary, builds):
         binaries = project / "bin"
         binaries.mkdir()
         (project / name).rename(binaries / name)
+        checked["artifact"]["output"] = name
         return dict(fault=receipt, followup_edits=1, release=checked,
                     independent=grade(binaries, builds, project))
 
