@@ -44,7 +44,7 @@ class CsvRedactTests(unittest.TestCase):
         return response
 
     def test_matches_an_independent_parser_across_windows_and_preserves_raw_framing(self):
-        self.assertEqual(self.conditions, 20)
+        self.assertEqual(self.conditions, 22)
         random = Random(412)
         fragments = ["", "line\r\nbreak", "LF\nhere", "cr\rhere", '"quoted"', "東京", "a,b", " leading "]
         header = ["a" * 145_000, 'the "name"', "note"]
@@ -69,6 +69,12 @@ class CsvRedactTests(unittest.TestCase):
             self.assertEqual(list(parsed), expected_rows)
         finally:
             csv.field_size_limit(previous_limit)
+
+        destination.write_bytes(b"prior destination")
+        piped = run([self.program, "-", destination, header[1]], input=data, capture_output=True, timeout=10)
+        self.assertEqual((piped.returncode, piped.stdout, piped.stderr),
+                         (response.returncode, response.stdout, response.stderr))
+        self.assertEqual(destination.read_bytes(), expected)
 
     def test_late_failure_counts_logical_records_and_keeps_the_old_file(self):
         source, destination = self.root / "invalid-late", self.root / "previous"

@@ -38,6 +38,23 @@ def run(command, cwd, timeout, input_text=None):
             return None, out, err, time.perf_counter() - started
 
 
+def observe_stop_before_eof(command, data, timeout=5):
+    """Feed a short prefix and wait with the pipe open for a short diagnostic."""
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as process:
+        try:
+            process.stdin.write(data)
+            process.stdin.flush()
+            process.wait(timeout=timeout)
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.stdin.close()
+            process.stdin = None
+        stdout, stderr = process.communicate(timeout=timeout)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def run_python_module(module, arguments, cwd, timeout):
     # Start the benchmark's own module while keeping the child in its trial directory.
     bootstrap = (

@@ -173,7 +173,7 @@
     "92": {"kind":"choice_is","choice":1007,"variant":1009,"value":91},
     "93": {"kind":"read","binding":70},
     "94": {"kind":"call","function":57,"args":[93]},
-    "95": {"kind":"fold_file","path":73,"initial":79,"state":70,"line":{"binding":71,"max_bytes":1048576,"captures":[{"binding":72,"from":60}]},"update":83,"status":62,"max_buffer_bytes":131072,"output":{"path":84,"max_bytes":1073741824,"keep_line":85,"line_splice":{"range":{"start":87,"end":89},"replacement":[110,117,108,108],"when":92},"reject_when":94,"rejected_state":69}},
+    "95": {"kind":"fold_file","path":73,"initial":79,"state":70,"line":{"binding":71,"max_bytes":1048576,"captures":[{"binding":72,"from":60}]},"update":83,"stdin_max_bytes":1073741824,"status":62,"max_buffer_bytes":131072,"output":{"path":84,"max_bytes":1073741824,"keep_line":85,"line_splice":{"range":{"start":87,"end":89},"replacement":[110,117,108,108],"when":92},"reject_when":94,"rejected_state":69}},
     "96": {"kind":"let","name":"summary","ty":{"record":6},"value":95},
     "97": {"kind":"byte_buffer","name":"report"},
     "98": {"kind":"read","binding":96},
@@ -241,7 +241,9 @@
     "160": {"kind":"record_get","value":86,"field":1},
     "161": {"kind":"record_get","value":88,"field":1},
     "162": {"kind":"record_get","value":90,"field":1},
-    "163": {"kind":"record_get","value":103,"field":1}
+    "163": {"kind":"record_get","value":103,"field":1},
+    "164": {"kind":"requirement","statement":"Redact an unterminated pipe record after validating the stream","targets":[140],"retained":true,"argv":["-","output","item"],"exit_code":0,"streams":{"stdin":"{\"item\":3}\r\n{\"item\":[1,2]}","stdout":"{\"masked\":2,\"rows\":2}\n","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"{\"item\":null}\r\n{\"item\":null}"}}},
+    "165": {"kind":"requirement","statement":"Keep the destination after a malformed record on standard input","targets":[140],"retained":true,"argv":["-","output","item"],"exit_code":65,"streams":{"stdin":"{\"item\":3}\n{\"item\":[1,]}\n","stdout":"","stderr":"{\"error\":\"invalid_document\",\"line\":2}\n"},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}}
   },
   "entry": 140
 }

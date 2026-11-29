@@ -7,7 +7,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-redact/redact.component.json"
 LIBRARIES = (ROOT / "stdlib/text.spg.json", ROOT / "stdlib/io.spg.json")
@@ -35,7 +35,7 @@ class JsonlRedactTests(unittest.TestCase):
         return result
 
     def test_masks_large_borrowed_values_and_keeps_surrounding_bytes(self):
-        self.assertEqual(len(self.native_cases), 15)
+        self.assertEqual(len(self.native_cases), 17)
         source, destination = self.root / "mixed", self.root / "masked"
         prefix = b'{"email":"\\u2600", "outer":{"email":"preserved"}}\r\n'
         prefix_out = b'{"email":null, "outer":{"email":"preserved"}}\r\n'
@@ -79,6 +79,16 @@ class JsonlRedactTests(unittest.TestCase):
                          (74, b"", b'{"error":"io_failed","line":null}\n'))
         self.assertTrue(directory.is_dir())
         self.assertEqual(source.read_bytes(), valid)
+
+    def test_invalid_piped_record_cannot_replace_a_file_before_eof(self):
+        destination = self.root / "prior-pipe-output"
+        destination.write_bytes(b"before")
+        observed = observe_stop_before_eof([self.program, "-", destination, "email"],
+                                           b'{"email":"private"}\n' + b'{"email":[1,]}\n')
+        self.assertEqual((observed.returncode, observed.stdout, observed.stderr),
+                         (65, b"", b'{"error":"invalid_document","line":2}\n'))
+        self.assertEqual(destination.read_bytes(), b"before")
+        self.assertFalse(list(self.root.glob(".mizume-output.*")))
 
     @unittest.skipUnless(os.name == "posix", "non-UTF-8 argv is POSIX-specific")
     def test_rejects_an_invalid_key_before_opening_either_file(self):

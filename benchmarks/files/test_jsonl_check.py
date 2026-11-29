@@ -3,11 +3,11 @@ import json
 from pathlib import Path
 from random import Random
 from shutil import copyfile
-from subprocess import PIPE, Popen, run
+from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import ROOT, call, regression_binary
+from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-check/checker.component.json"
 LIBRARIES = [ROOT / "stdlib/text.spg.json", ROOT / "stdlib/io.spg.json"]
@@ -112,19 +112,10 @@ class JsonlCheckTests(unittest.TestCase):
             self.assertEqual(json.loads(observed.stderr if error else observed.stdout), report)
 
     def test_rejects_a_complete_invalid_line_while_the_pipe_stays_open(self):
-        with Popen([self.executable, "-"], stdin=PIPE, stdout=PIPE, stderr=PIPE) as observed:
-            try:
-                observed.stdin.write(b"null\n{bad}\n")
-                observed.stdin.flush()
-                self.assertEqual(observed.wait(timeout=5), 65)
-            finally:
-                if observed.poll() is None:
-                    observed.kill()
-                observed.stdin.close()
-                observed.stdin = None
-            stdout, stderr = observed.communicate(timeout=5)
-        self.assertEqual(stdout, b"")
-        self.assertEqual(json.loads(stderr), dict(records=1, error="invalid_json", line=2))
+        observed = observe_stop_before_eof([self.executable, "-"], b"null\n{bad}\n")
+        self.assertEqual(observed.returncode, 65)
+        self.assertEqual(observed.stdout, b"")
+        self.assertEqual(json.loads(observed.stderr), dict(records=1, error="invalid_json", line=2))
 
     def test_special_string_bytes_at_native_block_boundaries(self):
         for position in (14, 15, 16, 17, 31, 32, 63, 65535, 131071):
