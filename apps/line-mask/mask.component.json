@@ -5,7 +5,8 @@
       "module": "file_status",
       "source": {
         "snapshot": "io.spg.json",
-        "sha256": "c9978428c360b9618c1d5dfae9b6173960cc0d827f13392b27601da1340bf8cd"
+        "scope": "module",
+        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
       },
       "bindings": {
         "1000": {

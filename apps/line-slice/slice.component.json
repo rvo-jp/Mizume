@@ -2,16 +2,16 @@
   "format": 1,
   "dependencies": [
     {
-      "module": "file_status",
+      "module": "cli_io",
       "source": {
         "snapshot": "io.spg.json",
         "scope": "module",
-        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+        "sha256": "b69174122d7930460c665e65477a4d36b16af0f814efe8932a10c5cdb1256cc8"
       },
       "bindings": {
         "1000": {
           "kind": "function",
-          "name": "io_kind"
+          "name": "report_io_status"
         }
       }
     },
@@ -63,20 +63,9 @@
     "26": {"kind":"bool","value":false},
     "27": {"kind":"read","binding":2},
     "28": {"kind":"fold_file","path":22,"initial":23,"state":8,"line":{"binding":7,"max_bytes":1048576,"captures":[{"binding":5,"from":3},{"binding":6,"from":4}],"ordinal":24},"update":26,"status":10,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824,"output":{"path":27,"max_bytes":1073741824,"stdout_on_dash":true,"keep_line":21}},
-    "29": {"kind":"byte_buffer","name":"diagnostic"},
-    "30": {"kind":"read","binding":10},
-    "31": {"kind":"call","function":1000,"args":[30]},
-    "32": {"kind":"append_json_line","buffer":29,"fields":[{"name":"error","value":31}]},
-    "33": {"kind":"i32","value":0},
-    "34": {"kind":"read","binding":10},
-    "35": {"kind":"binary","op":"less_than","left":33,"right":34},
-    "36": {"kind":"write_stream","buffer":29,"stream":"stderr"},
-    "37": {"kind":"block","statements":[32,36]},
-    "38": {"kind":"block","statements":[]},
-    "39": {"kind":"if","condition":35,"then_block":37,"else_block":38},
     "40": {"kind":"discard","value":28},
-    "41": {"kind":"block","statements":[10,40,29,39]},
-    "42": {"kind":"read","binding":10},
+    "41": {"kind":"block","statements":[10,40]},
+    "42": {"kind":"call","function":1000,"args":[58]},
     "43": {"kind":"function","name":"line_slice","params":[1,2,3,4],"returns":"i32","body":41,"result":42},
     "44": {"kind":"command_line","entry":43,"help":"Usage: line-slice INPUT OUTPUT SKIP COUNT\n       line-slice --help\n","parsers":[{"parameter":3,"function":2000,"success":2001},{"parameter":4,"function":2000,"success":2001}]},
     "45": {"kind":"requirement","statement":"Read and write only the specified paths within the declared input capacity","retained":true,"targets":[43],"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
@@ -91,7 +80,8 @@
     "54": {"kind":"requirement","statement":"Reject the numeric argument before touching files","retained":true,"targets":[43],"exit_code":64,"argv":["missing","out","0",""],"streams":{"stdout":"","stderr":"Usage: line-slice INPUT OUTPUT SKIP COUNT\n       line-slice --help\n"},"files":{"setup":{"out":"older"},"expect":{"out":"older"}}},
     "55": {"kind":"requirement","statement":"Reject the numeric argument before touching files","retained":true,"targets":[43],"exit_code":64,"argv":["missing","out","1e2","1"],"streams":{"stdout":"","stderr":"Usage: line-slice INPUT OUTPUT SKIP COUNT\n       line-slice --help\n"},"files":{"setup":{"out":"older"},"expect":{"out":"older"}}},
     "56": {"kind":"requirement","statement":"Report an input error only after parsing both arguments","retained":true,"targets":[43],"exit_code":74,"argv":["missing","out","0","1"],"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n"},"files":{"setup":{"out":"older"},"expect":{"out":"older"}}},
-    "57": {"kind":"requirement","statement":"Show help without parsing any values","retained":true,"targets":[43],"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: line-slice INPUT OUTPUT SKIP COUNT\n       line-slice --help\n","stderr":""}}
+    "57": {"kind":"requirement","statement":"Show help without parsing any values","retained":true,"targets":[43],"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: line-slice INPUT OUTPUT SKIP COUNT\n       line-slice --help\n","stderr":""}},
+    "58": {"kind":"read","binding":10}
   },
   "entry": 43
 }

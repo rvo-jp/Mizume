@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "revision": 2,
-  "next_id": 24,
+  "revision": 3,
+  "next_id": 40,
   "entry": null,
   "nodes": {
     "1": {"kind":"choice_variant","name":"ok","code":0},
@@ -26,6 +26,22 @@
     "20": {"kind":"choice_code","value":19},
     "21": {"kind":"choice_from_code","value":20,"choice":16,"fallback":15},
     "22": {"kind":"block","statements":[]},
-    "23": {"kind":"function","name":"io_kind","params":[17],"body":22,"returns":{"choice":16},"result":21}
+    "23": {"kind":"function","name":"io_kind","params":[17],"body":22,"returns":{"choice":16},"result":21},
+    "24": {"kind":"parameter","name":"status","ty":"i32"},
+    "25": {"kind":"byte_buffer","name":"diagnostic"},
+    "26": {"kind":"read","binding":24},
+    "27": {"kind":"call","function":23,"args":[26]},
+    "28": {"kind":"append_json_line","buffer":25,"fields":[{"name":"error","value":27}]},
+    "29": {"kind":"write_stream","buffer":25,"stream":"stderr"},
+    "30": {"kind":"i32","value":0},
+    "31": {"kind":"read","binding":24},
+    "32": {"kind":"binary","op":"less_than","left":30,"right":31},
+    "33": {"kind":"block","statements":[25,28,29]},
+    "34": {"kind":"block","statements":[]},
+    "35": {"kind":"if","condition":32,"then_block":33,"else_block":34},
+    "36": {"kind":"block","statements":[35]},
+    "37": {"kind":"read","binding":24},
+    "38": {"kind":"function","name":"report_io_status","params":[24],"body":36,"returns":"i32","result":37},
+    "39": {"kind":"module","name":"cli_io","functions":[38],"exports":[38]}
   }
 }

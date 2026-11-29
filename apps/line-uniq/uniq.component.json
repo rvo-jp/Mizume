@@ -2,16 +2,16 @@
   "format": 1,
   "dependencies": [
     {
-      "module": "file_status",
+      "module": "cli_io",
       "source": {
         "snapshot": "io.spg.json",
         "scope": "module",
-        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+        "sha256": "b69174122d7930460c665e65477a4d36b16af0f814efe8932a10c5cdb1256cc8"
       },
       "bindings": {
         "1000": {
           "kind": "function",
-          "name": "io_kind"
+          "name": "report_io_status"
         }
       }
     }
@@ -53,19 +53,8 @@
     "34": {"kind":"read","binding":2},
     "35": {"kind":"fold_file","path":31,"initial":32,"state":5,"line":{"binding":6,"max_bytes":1048576,"previous":{"binding":7,"present":8}},"update":33,"status":4,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824,"output":{"path":34,"stdout_on_dash":true,"max_bytes":1073741824,"keep_line":30}},
     "36": {"kind":"discard","value":35},
-    "37": {"kind":"byte_buffer","name":"diagnostic"},
-    "38": {"kind":"read","binding":4},
-    "39": {"kind":"call","function":1000,"args":[38]},
-    "40": {"kind":"append_json_line","buffer":37,"fields":[{"name":"error","value":39}]},
-    "41": {"kind":"write_stream","buffer":37,"stream":"stderr"},
-    "42": {"kind":"i32","value":0},
-    "43": {"kind":"read","binding":4},
-    "44": {"kind":"binary","op":"less_than","left":42,"right":43},
-    "45": {"kind":"block","statements":[40,41]},
-    "46": {"kind":"block","statements":[]},
-    "47": {"kind":"if","condition":44,"then_block":45,"else_block":46},
-    "48": {"kind":"block","statements":[4,36,37,47]},
-    "49": {"kind":"read","binding":4},
+    "48": {"kind":"block","statements":[4,36]},
+    "49": {"kind":"call","function":1000,"args":[63]},
     "50": {"kind":"function","name":"line_uniq","params":[1,2],"returns":"i32","body":48,"result":49},
     "51": {"kind":"command_line","entry":50,"help":"Usage: line-uniq INPUT OUTPUT\n       line-uniq --help\n"},
     "52": {"kind":"requirement","statement":"Read the named input and replace only the named output","targets":[50],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
@@ -78,7 +67,8 @@
     "59": {"kind":"requirement","statement":"Suppress stdout if a late row exceeds the maximum","targets":[50],"retained":true,"exit_code":65,"argv":["in","-"],"streams":{"stdout":"","stderr":"{\"error\":\"limit_reached\"}\n"},"files":{"setup":{"in":{"byte":120,"count":1048577}}}},
     "60": {"kind":"requirement","statement":"Keep a named output on failure","targets":[50],"retained":true,"exit_code":74,"argv":["missing","out"],"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n"},"files":{"setup":{"out":"old"},"expect":{"out":"old"}}},
     "61": {"kind":"requirement","statement":"Help does not read input","targets":[50],"retained":true,"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: line-uniq INPUT OUTPUT\n       line-uniq --help\n","stderr":""}},
-    "62": {"kind":"requirement","statement":"Require both paths","targets":[50],"retained":true,"exit_code":64,"argv":["in"],"streams":{"stdout":"","stderr":"Usage: line-uniq INPUT OUTPUT\n       line-uniq --help\n"}}
+    "62": {"kind":"requirement","statement":"Require both paths","targets":[50],"retained":true,"exit_code":64,"argv":["in"],"streams":{"stdout":"","stderr":"Usage: line-uniq INPUT OUTPUT\n       line-uniq --help\n"}},
+    "63": {"kind":"read","binding":4}
   },
   "entry": 50
 }

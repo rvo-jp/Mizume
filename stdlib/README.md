@@ -60,6 +60,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `io_kind` は同じ状態コードを、読み取りと書き込みに共通の `file_io_diagnostic` にする。容量超過を `limit_reached`、入出力の失敗を `io_failed` として表示する。 [出力の選別と置換](../apps/jsonl-salvage/README.md)
 
+### cli_io
+
+`report_io_status(status: i32) -> i32` は、正の入出力状態を `io_kind` で分類し、`{"error":"limit_reached"}` のようなJSON一行を標準エラーへ書く。0以下では出力を発生させず、受け取った状態をそのまま返す。呼び出し側で発生したデータや位置の診断は、利用するCLIの契約に従って生成する。 [利用例](../apps/line-trim/README.md)・[標準モジュール](io.spg.json)
+
 
 ## decimal
 
