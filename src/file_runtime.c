@@ -14,12 +14,23 @@
 #endif
 
 enum { byte_limit = MIZUME_BYTE_LIMIT, bad_data = 65, no_memory = 66, io_error = 74 };
+enum { initial_capacity = 16 * 1024 };
 
 struct bytes {
     unsigned char *data;
     size_t len;
     size_t capacity;
 };
+
+/* The compiler allows holding a buffer prefix when writable views are absent. */
+static struct {
+    const char *path;
+    const struct bytes *held;
+    size_t saved_length;
+    struct bytes owned;
+    int can_hold;
+    int has_output;
+} deferred_output;
 
 struct read_budget {
     uint64_t per_read;
@@ -28,10 +39,27 @@ struct read_budget {
 };
 
 void mizume_bytes_drop(struct bytes *buffer) {
-    if (buffer != NULL) {
-        free(buffer->data);
-        free(buffer);
+    if (buffer == NULL) {
+        return;
     }
+    if (buffer == deferred_output.held) {
+        deferred_output.held = NULL;
+        const size_t length = deferred_output.saved_length;
+        if (length != 0) {
+            // Growth after the save can leave much more capacity than the saved prefix needs.
+            if (buffer->capacity > initial_capacity && length <= buffer->capacity / 2) {
+                unsigned char *prefix = realloc(buffer->data, length);
+                if (prefix != NULL) {
+                    buffer->data = prefix;
+                    buffer->capacity = length;
+                }
+            }
+            deferred_output.owned = (struct bytes){buffer->data, length, buffer->capacity};
+            buffer->data = NULL;
+        }
+    }
+    free(buffer->data);
+    free(buffer);
 }
 
 static int reserve_extra(struct bytes *buffer, size_t count) {
@@ -40,7 +68,7 @@ static int reserve_extra(struct bytes *buffer, size_t count) {
     }
     size_t size = buffer->len + count;
     if (size > buffer->capacity) {
-        size_t capacity = buffer->capacity == 0 ? 16 * 1024 : buffer->capacity;
+        size_t capacity = buffer->capacity == 0 ? initial_capacity : buffer->capacity;
         while (capacity < size) {
             capacity *= 2;
         }
@@ -61,6 +89,15 @@ static int extend(struct bytes *buffer, const void *data, size_t count) {
         buffer->len += count;
     }
     return status;
+}
+
+static void copy_saved_bytes(const struct bytes *buffer, size_t length) {
+    deferred_output.owned.len = 0;
+    const int status = extend(&deferred_output.owned, buffer->data, length);
+    if (status != 0) {
+        _Exit(status);
+    }
+    deferred_output.held = NULL;
 }
 
 static int open_regular(const char *path, uint64_t limit, int *opened) {
@@ -441,6 +478,10 @@ void mizume_bytes_truncate(struct bytes *buffer, uint64_t length) {
     if (length > buffer->len) {
         _Exit(bad_data);
     }
+    if (buffer == deferred_output.held && length < deferred_output.saved_length) {
+        // Appends after a truncation can overwrite the saved prefix.
+        copy_saved_bytes(buffer, deferred_output.saved_length);
+    }
     buffer->len = (size_t)length;
 }
 
@@ -525,23 +566,21 @@ static void replace_file(const struct bytes *buffer, const char *path) {
     free(temporary);
 }
 
-
-/* One executable invocation can defer writes to a single known output path. */
-static struct {
-    const char *path;
-    struct bytes buffer;
-    int has_output;
-} deferred_output;
-
-void mizume_output_begin(const char *path) {
+void mizume_output_begin(const char *path, int32_t can_hold) {
     deferred_output.path = path;
+    deferred_output.can_hold = can_hold;
 }
 
 void mizume_output_finish(int32_t status) {
     if ((uint8_t)status == 0 && deferred_output.has_output) {
-        replace_file(&deferred_output.buffer, deferred_output.path);
+        struct bytes result = deferred_output.owned;
+        if (deferred_output.held != NULL) {
+            result = *deferred_output.held;
+            result.len = deferred_output.saved_length;
+        }
+        replace_file(&result, deferred_output.path);
     }
-    free(deferred_output.buffer.data);
+    free(deferred_output.owned.data);
 }
 
 void mizume_bytes_save(const struct bytes *buffer, const char *path) {
@@ -552,10 +591,13 @@ void mizume_bytes_save(const struct bytes *buffer, const char *path) {
     if (deferred_output.path != path) {
         _Exit(bad_data);
     }
-    deferred_output.buffer.len = 0;
-    const int status = extend(&deferred_output.buffer, buffer->data, buffer->len);
-    if (status != 0) {
-        _Exit(status);
+    if (deferred_output.can_hold) {
+        free(deferred_output.owned.data);
+        deferred_output.owned = (struct bytes){0};
+        deferred_output.held = buffer;
+        deferred_output.saved_length = buffer->len;
+    } else {
+        copy_saved_bytes(buffer, buffer->len);
     }
     deferred_output.has_output = 1;
 }

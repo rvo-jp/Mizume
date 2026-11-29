@@ -136,6 +136,81 @@ class OutputWriteTests(unittest.TestCase):
             self.assertEqual(graph.read_bytes(), initial)
             self.assertFalse((root / "moved").exists())
 
+    def test_staged_output_retains_bytes_across_buffer_mutation_and_cleanup(self):
+        binary = regression_binary()
+        cases = (("append", b"A" * 16384), ("truncate", b"AB"),
+                 ("view_write", b"AC"), ("empty", b""))
+        for mutation, data in cases:
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                graph = root / "solution.spg.json"
+                e = GraphEdits()
+                source, output = [e.node("parameter", name=name, ty="path")
+                                  for name in ("source", "output")]
+                contents = e.node("byte_buffer", name="content", source=e.read(source))
+                save = e.node("save_bytes", buffer=contents, path=e.read(output))
+                steps = [contents, save]
+                if mutation == "truncate":
+                    steps.append(e.node("truncate_bytes", buffer=contents,
+                                        length=e.node("size", value=0)))
+                if mutation == "view_write":
+                    view = e.node("buffer_view", buffer=contents, writable=True)
+                    edit = e.node("view_write_byte", view=view, index=e.node("size", value=0),
+                                  value=e.integer(ord("Z")))
+                    steps.append(e.node("let", name="changed", ty="bool", value=edit))
+                else:
+                    steps.append(e.node("append_byte", buffer=contents, value=e.integer(ord("Z"))))
+                part = e.node("function", name="snapshot", params=[source, output],
+                    body=e.node("block", statements=steps), result=e.integer(0), returns="i32")
+                src, dst = [e.node("parameter", name=name, ty="path") for name in ("source", "output")]
+                entry = e.function("publish", [src, dst], e.node("call", function=part,
+                                                                args=[e.read(src), e.read(dst)]))
+                e.requests.append(dict(op="set_entry", entry=entry))
+                e.node("requirement", retained=True, targets=[entry],
+                       statement="Publish the data observed at the save",
+                       publish_output_on_success=dst, inputs=["input", "output"], exit_code=0,
+                       files=dict(setup={"input": ""}, expect={"output": ""}))
+                e.commit(binary, graph)
+                loaded, outcome = call(binary, graph, "deliver", dict(revision=1, edits=[], output="program"))
+                self.assertFalse(loaded["isError"], outcome)
+                (root / "input").write_bytes(data)
+                execution = subprocess.run([root / "program", "input", "output"], cwd=root,
+                                            capture_output=True, timeout=5)
+                self.assertEqual(execution.returncode, 0, execution)
+                self.assertEqual((root / "output").read_bytes(), data)
+
+    def test_reserved_output_is_invisible_to_later_reads_until_exit(self):
+        binary = regression_binary()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / "solution.spg.json"
+            e = GraphEdits()
+            output = e.node("parameter", name="output", ty="path")
+            pending = e.node("byte_buffer", name="pending")
+            snapshot = e.node("byte_buffer", name="snapshot", source=e.read(output))
+            body = e.node("block", statements=[
+                pending,
+                e.node("append_byte", buffer=pending, value=e.integer(ord("A"))),
+                e.node("save_bytes", buffer=pending, path=e.read(output)),
+                snapshot,
+                e.node("append_byte", buffer=snapshot, value=e.integer(ord("X"))),
+                e.node("save_bytes", buffer=snapshot, path=e.read(output)),
+            ])
+            entry = e.node("function", name="publish", params=[output], body=body,
+                           result=e.integer(0), returns="i32")
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("requirement", retained=True, targets=[entry],
+                   statement="The successful write stays invisible until exit",
+                   publish_output_on_success=output, inputs=["out"], exit_code=0,
+                   files=dict(setup={"out": "keep"}, expect={"out": "keepX"}))
+            e.commit(binary, graph)
+            reply, evidence = call(binary, graph, "deliver", dict(revision=1, edits=[], output="program"))
+            self.assertFalse(reply["isError"], evidence)
+            self.assertFalse((root / "out").exists())
+            run = subprocess.run([root / "program", "out"], cwd=root, capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 74, run)
+            self.assertFalse((root / "out").exists())
+
     def test_returning_io_error_with_a_partial_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

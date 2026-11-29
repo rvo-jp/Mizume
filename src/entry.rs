@@ -1,5 +1,6 @@
 use crate::{
     check::Buildable,
+    effects::EffectIndex,
     lower::llvm_type,
     model::{BYTE_LIMIT, FileReadLimit, Graph, Id, Node, ReadLimitScope, Type, USAGE_EXIT},
 };
@@ -80,12 +81,21 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         .unwrap();
         operands.push(format!("{llvm_ty} %argument_{index}"));
     }
-    let deferred = program
-        .transactional_output()
-        .and_then(|id| params.iter().position(|param| *param == id));
+    let deferred = program.transactional_output().map(|id| {
+        params
+            .iter()
+            .position(|param| *param == id)
+            .expect("the checked output is an entry parameter")
+    });
     ir.push_str("invoke:\n");
     if let Some(index) = deferred {
-        writeln!(ir, "  call void @mizume_output_begin(ptr %text_{index})").unwrap();
+        let can_hold = !EffectIndex::of(program.graph(), false).writes_output(entry);
+        let hold = u8::from(can_hold);
+        writeln!(
+            ir,
+            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold})"
+        )
+        .unwrap();
     }
     writeln!(
         ir,
@@ -99,7 +109,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     writeln!(ir, "  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}").unwrap();
     if deferred.is_some() {
         ir.push_str(
-            "declare void @mizume_output_begin(ptr)\ndeclare void @mizume_output_finish(i32)\n",
+            "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32)\n",
         );
     }
 }
