@@ -22,18 +22,21 @@ def digest(path):
         return file_digest(data, "sha256").hexdigest()
 
 
-def make_input(path, spellings, value):
+def make_input(path, spellings, value, operation):
     raw, escaped = [spelling.encode() for spelling in spellings]
     prefix = b'{"ignored":{"nested":[false,"escaped \\u0060"]},"sum":3.00e4,'
     rows = [prefix + label + b":" + value + b"}\n" for label in (raw, escaped, b'"else"')]
     unit = b"".join(rows)
     copies = (64 << 20) // len(unit)
     path.write_bytes(unit * copies)
-    expected = json.dumps(
-        dict(extracted=copies * 2, skipped=copies, error=None),
-        separators=(",", ":"),
-    ).encode() + b"\n"
-    selected = sha256((value + b"\n") * (copies * 2)).hexdigest()
+    if operation == "redact":
+        report = dict(masked=copies * 2, rows=copies * 3)
+        record = prefix + raw + b":null}\n" + prefix + escaped + b":null}\n" + rows[2]
+        selected = sha256(record * copies).hexdigest()
+    else:
+        report = dict(extracted=copies * 2, skipped=copies, error=None)
+        selected = sha256((value + b"\n") * (copies * 2)).hexdigest()
+    expected = json.dumps(report, separators=(",", ":")).encode() + b"\n"
     return expected, selected
 
 
@@ -54,14 +57,14 @@ def sample(directory, executable, key, expected, selected):
     )
 
 
-def compare(applications):
+def compare(applications, operation="get"):
     cases = {}
     labels = list(applications)
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
         for case, (key, raw, escaped, value) in WORKLOADS.items():
             source = directory / "input"
-            expected, selected = make_input(source, (raw, escaped), value)
+            expected, selected = make_input(source, (raw, escaped), value, operation)
             samples = {label: [] for label in labels}
             for trial in range(8):
                 start = trial % len(labels)
@@ -91,6 +94,7 @@ def main():
     parser.add_argument("mizume", type=Path)
     parser.add_argument("rust", type=Path)
     parser.add_argument("--known-valid-control", type=Path)
+    parser.add_argument("--operation", choices=("get", "redact"), default="get")
     parser.add_argument("--variant", nargs=2, metavar=("LABEL", "EXECUTABLE"),
                         action="append", default=[])
     args = parser.parse_args()
@@ -101,8 +105,8 @@ def main():
         if label in applications:
             parser.error(f"duplicate variant label: {label}")
         applications[label] = Path(path).resolve(strict=True)
-    cases = compare(applications)
-    report = dict(host=platform.platform(), cases=cases)
+    cases = compare(applications, args.operation)
+    report = dict(host=platform.platform(), operation=args.operation, cases=cases)
     args.result.write_text(json.dumps(report, indent=2) + "\n")
 
 

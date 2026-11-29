@@ -1,11 +1,15 @@
+mod member;
+pub use member::{MemberError, member};
+
 use memchr::memchr;
 use std::{
     fs::File,
     io::{self, BufRead, BufReader},
     path::Path,
 };
+use tempfile::NamedTempFile;
 
-const FILE_LIMIT: u64 = 1_073_741_824;
+pub const FILE_LIMIT: u64 = 1_073_741_824;
 const LINE_LIMIT: usize = 1_048_576;
 const WINDOW: usize = 131_072;
 
@@ -19,6 +23,14 @@ pub fn open_input(path: &Path) -> Result<File, FileError> {
         return Err(FileError::Limit);
     }
     Ok(input)
+}
+
+pub fn prepare_output(path: &Path) -> io::Result<NamedTempFile> {
+    let parent = path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    NamedTempFile::new_in(parent)
 }
 
 pub enum FileError {

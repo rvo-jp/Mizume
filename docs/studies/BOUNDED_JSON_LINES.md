@@ -87,3 +87,27 @@ python3 -m benchmarks.files.jsonl_projection_runtime "$work/results.json" \
 旧 `jsonl-check` に `update_module` を適用し、入口と保存条件のIDを保って11件を再検証した。処理系がモジュールの全定義を取り込むため、この変更では検査専用の保存グラフに796ノードが追加され、12ノードが更新された。新しい項目抽出コンポーネントは `json` の公開入口を指定する。モジュールを統合したため、旧 `json_members` を指定したコンポーネントはその依存指定の更新が要る。CSVとUTF-8だけを使うCLIの依存指定は同じままで発行できる。
 
 抽出の比較は上の再現コマンドに `--variant two_pass "$PREVIOUS_JSONL_GET"` を足す。旧版は `3a655bc`。検査専用は `benchmarks.files.jsonl_runtime` に、それぞれの版で発行した `jsonl-check` と `jsonl-rust` を指定する。
+
+## 指定した値だけ置換する
+
+`jsonl-redact` は同じ項目探索を使い、入力行をまたぐ状態に行番号と件数を保つ。選んだ値の両端を渡すと、ランタイムが接頭部、置換列、接尾部を順に一時ファイルへ書く。規則が行を拒否した場合の状態を観測できるようにした。容量超過や入出力の失敗では、行を拒否したという診断を作らない。 [CLI の条件と発行](../../apps/jsonl-redact/README.md)
+
+同じ約64 MiBの入力で、書式まで保持する Rust の対照と比較した。Rust は `serde_json` の `RawValue` で選んだ値を借り、残りのバイトを同じ行から書く。両者は一時ファイルから宛先を置換し、各試行の件数、終了値、標準エラー、宛先のSHA-256を照合した。対象は両実装が同じ規則で扱える有効な入力。深さや不正なUnicodeに関するすべての境界は、Rust対照のこの計測の範囲外。 [Rustの対照](../../benchmarks/files/jsonl_rust/src/bin/jsonl-redact-rust.rs)・[全試行](../measurements/jsonl-redact/borrowed-splice/results.json)
+
+| 入力 | Rust | Mizume |
+| --- | ---: | ---: |
+| 短いASCIIの行 | 244.21 | 370.67 |
+| 多言語とエスケープされたキー | 262.32 | 399.00 |
+| 長い値を含む行 | 29.99 | 25.67 |
+
+単位はCPU時間の中央値（ms）。短い行で Mizume はRustの約1.52倍、長い値を含む行では約0.86倍。空白やキーの表記を残す処理を、借用の行・型付きの観測・範囲の置換から組み立てられた。
+
+再現時は [Mizumeの実行ファイルを発行](../../apps/jsonl-redact/README.md#ビルド) してから、同じ作業環境でRust対照をビルドする。
+
+```sh
+work="$(mktemp -d)"
+cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo.toml \
+  --target-dir "$work"
+python3 -m benchmarks.files.jsonl_projection_runtime "$work/results.json" \
+  "$MIZUME_JSONL_REDACT" "$work/release/jsonl-redact-rust" --operation redact
+```
