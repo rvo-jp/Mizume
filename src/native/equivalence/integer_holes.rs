@@ -268,6 +268,7 @@ fn counterexample(
             (candidate, function),
             Domain::All,
             Purpose::Verification,
+            None,
         ) {
             Ok(None) => return Ok(None),
             Ok(Some(witness)) => {

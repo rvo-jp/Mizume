@@ -142,6 +142,7 @@ pub(super) fn prove_byte_update(
         replacement,
         smt::Domain::BytesAfterSeed,
         Purpose::FoldPlanning,
+        None,
     ) {
         Ok(None) => Ok(()),
         Ok(Some(_)) => Err("different_result"),
@@ -264,6 +265,7 @@ fn comparison(
             (candidate, target),
             smt::Domain::All,
             Purpose::Verification,
+            None,
         ),
     }
 }
@@ -302,6 +304,7 @@ fn compare_byte_walks(
             (&new_sample, new),
             smt::Domain::BytesAfterSeed,
             Purpose::Verification,
+            None,
         )
         .map_err(|issue| remap_scratch_issue(issue, prior, candidate, target))?;
         return match sample {
@@ -326,6 +329,7 @@ fn compare_byte_walks(
             (candidate, right.step),
             smt::Domain::BytesAfterSeed,
             Purpose::Verification,
+            None,
         )? {
             return byte_witness(model, before.parameters, &[left.input]).map(Some);
         }
@@ -365,23 +369,35 @@ fn compare_scalar(
     candidate: (&Graph, Id),
     domain: smt::Domain,
     purpose: Purpose,
+    selected: Option<(Id, Type)>,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
     let baseline = match shape::Boundary::for_function(prior.0, prior.1) {
         Ok(signature) => signature,
         Err(issue) => return Err(unsupported("baseline", issue)),
     };
-    let signature = match shape::Boundary::for_function(candidate.0, candidate.1) {
+    let mut signature = match shape::Boundary::for_function(candidate.0, candidate.1) {
         Ok(signature) => signature,
         Err(issue) => return Err(unsupported("candidate", issue)),
     };
-    if baseline != signature {
+    if baseline.params != signature.params
+        || (selected.is_none() && baseline.returns != signature.returns)
+    {
         return Err(Equivalence::Unsupported {
             side: "candidate",
             reason: "different_signature",
             node: candidate.1,
         });
     }
-    let (query, strategy) = match smt::query(prior, candidate, &signature, domain) {
+    if let Some((_, ty)) = selected {
+        signature.returns = shape::ValueShape::Scalar(ty);
+    }
+    let (query, strategy) = match smt::query(
+        prior,
+        candidate,
+        &signature,
+        domain,
+        selected.map(|(field, _)| field),
+    ) {
         Ok(Some(query)) => query,
         Ok(None) => return Ok(None),
         Err((side, issue)) => return Err(unsupported(side, issue)),

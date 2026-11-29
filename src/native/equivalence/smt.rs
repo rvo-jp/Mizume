@@ -554,6 +554,7 @@ fn output_terms(
     function: Id,
     signature: &Boundary,
     args: &[String],
+    field: Option<Id>,
 ) -> Lowered<()> {
     let inputs: Vec<_> = args
         .iter()
@@ -563,8 +564,17 @@ fn output_terms(
     let call = invoke(&lower.symbol(function), &inputs);
     match &signature.returns {
         ValueShape::Scalar(ty) => {
+            let output = if let Some(field) = field {
+                let layout = lower.packed_fields.get(&field).ok_or(Unsupported {
+                    node: field,
+                    reason: "result_field_unavailable",
+                })?;
+                layout.extract(&call)
+            } else {
+                call
+            };
             let output_sort = sort(*ty).expect("signature has a supported scalar output");
-            writeln!(query, "(define-fun {name} () {output_sort} {call})").unwrap();
+            writeln!(query, "(define-fun {name} () {output_sort} {output})").unwrap();
         }
         ValueShape::Record { id, fields } => {
             let raw = format!("{name}_record");
@@ -643,7 +653,15 @@ pub(super) fn record_byte_query(
         unreachable!("the record update takes a state and an octet");
     };
     let mut before = String::new();
-    output_terms(&mut before, BEFORE, &mut lower, function, signature, &args)?;
+    output_terms(
+        &mut before,
+        BEFORE,
+        &mut lower,
+        function,
+        signature,
+        &args,
+        None,
+    )?;
     let mut query = preamble(signature, &args, &[&lower.definitions]);
     writeln!(query, "(assert (bvult {byte} (_ bv256 32)))").unwrap();
     query.push_str(&before);
@@ -741,7 +759,15 @@ pub(super) fn record_finalizer_query(
         unreachable!("a record finalizer takes only the state");
     };
     let mut before = String::new();
-    output_terms(&mut before, BEFORE, &mut lower, function, signature, &args)?;
+    output_terms(
+        &mut before,
+        BEFORE,
+        &mut lower,
+        function,
+        signature,
+        &args,
+        None,
+    )?;
     let mut query = preamble(signature, &args, &[&lower.definitions]);
     query.push_str(&before);
     let index = mode_index(state, mode, 1, "(_ bv0 32)".to_owned());
@@ -792,7 +818,15 @@ pub(super) fn record_projection_query(
         unreachable!("a projected record update takes its state and a byte");
     };
     let mut before = String::new();
-    output_terms(&mut before, BEFORE, &mut lower, function, signature, &args)?;
+    output_terms(
+        &mut before,
+        BEFORE,
+        &mut lower,
+        function,
+        signature,
+        &args,
+        None,
+    )?;
     let mut query = preamble(signature, &args, &[&lower.definitions]);
     writeln!(query, "(assert (bvult {byte} (_ bv256 32)))").unwrap();
     query.push_str(&before);
@@ -839,6 +873,7 @@ pub(super) fn query(
     (candidate, after_id): (&Graph, Id),
     signature: &Boundary,
     domain: Domain,
+    field: Option<Id>,
 ) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
     let mut before = Lower::new(prior, "before");
     let mut after = Lower::new(candidate, "after");
@@ -859,6 +894,7 @@ pub(super) fn query(
         before_id,
         signature,
         &args,
+        field,
     )
     .map_err(|failure| ("baseline", failure))?;
     output_terms(
@@ -868,6 +904,7 @@ pub(super) fn query(
         after_id,
         signature,
         &args,
+        field,
     )
     .map_err(|failure| ("candidate", failure))?;
 
@@ -966,7 +1003,9 @@ pub(super) fn split_candidates(
     let args = arguments(signature);
     let mut query = preamble(signature, &args, &[&lower.definitions]);
     for (&function, name) in functions.iter().zip(outputs) {
-        output_terms(&mut query, name, &mut lower, function, signature, &args)?;
+        output_terms(
+            &mut query, name, &mut lower, function, signature, &args, None,
+        )?;
     }
     let raw: Vec<_> = outputs
         .iter()
@@ -1038,6 +1077,7 @@ pub(super) fn postcondition_query(
         target,
         signature,
         &args,
+        None,
     )
     .map_err(|failure| ("candidate", failure))?;
     let predicate_inputs: Vec<_> = args
