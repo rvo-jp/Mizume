@@ -523,6 +523,69 @@ class ProjectedEquivalenceTests(unittest.TestCase):
             self.assertEqual(proof[name], (x + offset + 2**31) % 2**32 - 2**31)
         self.assertEqual(self.graph.read_bytes(), before)
 
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_scalar_domain_protects_old_results_at_unsigned_width(self):
+        with TemporaryDirectory() as path:
+            root = Path(path).resolve()
+            graph = root / "program.spg.json"
+            edits = GraphEdits()
+            accepted = edits.node("record_field", name="accepted", ty="bool")
+            length = edits.node("record_field", name="length", ty="size")
+            record = edits.node("record_type", name="PublicBounds", fields=[accepted, length])
+            candidate = edits.node("parameter", name="length", ty="size")
+            threshold = edits.node("size", value=str(2**63))
+            step = edits.node("size", value=0)
+            supported = edits.binary("size_less_than", edits.read(candidate), threshold)
+            carried = edits.binary("size_add", edits.read(candidate), step)
+            result = record_value(edits, record, [accepted, length], (supported, carried))
+            function_id = function(edits, "bounds", [candidate], result, {"record": record})
+            edits.node("module", name="bounds_api", functions=[function_id], exports=[function_id])
+            edits.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            approved = commit(root, "Approve previous unsigned input bounds")
+
+            wider = dict(op="replace", id=threshold, node=dict(kind="size", value=str(2**63 + 1)))
+            protect = dict(op="insert", node=dict(kind="requirement", statement="Preserve prior accepted lengths",
+                retained=True, targets=[function_id], preserve_result_from=dict(commit=approved,
+                    domain=dict(direction="extend", accept=accepted))))
+            # New public fields and physical reordering are outside the approved observation.
+            new_field = edits.next_id
+            expanded = [
+                dict(op="insert", node=dict(kind="record_field", name="version", ty="i32")),
+                dict(op="insert", node=dict(kind="i32", value=2)),
+                dict(op="replace", id=record, node=dict(kind="record_type", name="PublicBounds",
+                                                        fields=[length, new_field, accepted])),
+                dict(op="replace", id=result, node=dict(kind="record_value", record=record, fields=[
+                    dict(field=length, value=carried), dict(field=new_field, value=new_field + 1),
+                    dict(field=accepted, value=supported),
+                ])),
+            ]
+            reply, receipt = call(self.binary, graph, "apply", dict(revision=1, verify=True,
+                                  edits=[wider, *expanded, protect]))
+            self.assertFalse(reply["isError"], receipt)
+            self.assertEqual(len(receipt["verified_result_equivalence"]), 1)
+            before = graph.read_bytes()
+
+            inverse = dict(base_commit=approved, section="equivalence", target=function_id,
+                           domain=dict(direction="restrict", accept=accepted, fields=[]))
+            reply, observed = call(self.binary, graph, "review", inverse)
+            self.assertFalse(reply["isError"], observed)
+            proof = observed["domain_compatibility"]
+            self.assertEqual(proof["status"], "different", proof)
+            self.assertEqual(proof["inputs"], [{"size": str(2**63)}], proof)
+
+            changed = dict(op="replace", id=step, node=dict(kind="size", value=1))
+            reply, refusal = call(self.binary, graph, "apply", dict(revision=2, verify=True, edits=[changed]))
+            self.assertTrue(reply["isError"], refusal)
+            issue, = refusal["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_failed", issue)
+            proof = issue["result_equivalence"]
+            (input_,) = proof["inputs"]
+            self.assertLess(int(input_["size"]), 2**63)
+            for output, offset in (("baseline_result", 0), ("candidate_result", 1)):
+                self.assertEqual(int(proof[output]["fields"][str(length)]["size"]), int(input_["size"]) + offset)
+            self.assertEqual(graph.read_bytes(), before)
+
     def test_domain_extension_uses_old_acceptance_and_an_independent_format_check(self):
         with TemporaryDirectory() as path:
             root = Path(path).resolve()

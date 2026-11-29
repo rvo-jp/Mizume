@@ -18,7 +18,7 @@ use crate::{
     check::field_projection,
     diagnostic::Execution,
     kernel::{Outcome, failure},
-    model::{DomainCompatibility, DomainDirection, Graph, Id, Input, ReturnValue, Type},
+    model::{DomainCompatibility, DomainDirection, Graph, Id, Input, Node, ReturnValue, Type},
     native::run_function_examples,
 };
 use serde::Serialize;
@@ -136,10 +136,68 @@ pub(crate) fn compare_domain(
         DomainDirection::Extend => super::affine_fold::Relation::Extend(accept),
         DomainDirection::Restrict => super::affine_fold::Relation::Restrict(accept),
     };
-    let proof = projected_fold::compare_domain(prior, candidate, target, &fields, relation);
+    let view_report = [prior, candidate].into_iter().any(|graph| {
+        let Some(Node::Function { returns, .. }) = graph.nodes.get(&target) else {
+            return false;
+        };
+        crate::check::signature_matches(graph, target, *returns, [Type::ByteView].into_iter())
+    });
+    let proof = if view_report {
+        projected_fold::compare_domain(prior, candidate, target, &fields, relation)
+    } else {
+        compare_scalar_domain(prior, candidate, target, &fields, spec)
+    };
     Ok(confirm_difference(proof, |input, before, after| {
         replay(prior, target, input, before) && replay(candidate, target, input, after)
     }))
+}
+
+fn compare_scalar_domain(
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+    fields: &BTreeSet<Id>,
+    spec: &DomainCompatibility,
+) -> Result<Option<solver::Counterexample>, Equivalence> {
+    let boundary = |graph, side| {
+        let mut signature = shape::Boundary::for_function(graph, target)
+            .map_err(|issue| unsupported(side, issue))?;
+        let shape::ValueShape::Record {
+            fields: observed, ..
+        } = &mut signature.returns
+        else {
+            unreachable!("accepted-domain targets are already checked record functions");
+        };
+        observed.retain(|field, _| fields.contains(field));
+        Ok(signature)
+    };
+    let before = boundary(prior, "baseline")?;
+    let after = boundary(candidate, "candidate")?;
+    if before.params != after.params {
+        return Err(Equivalence::Unsupported {
+            side: "candidate",
+            reason: "different_signature",
+            node: target,
+        });
+    }
+    let Some((query, plan)) = smt::domain_query(
+        (prior, target, &before),
+        (candidate, target, &after),
+        spec.accept,
+        spec.direction,
+    )
+    .map_err(|(side, issue)| unsupported(side, issue))?
+    else {
+        return Ok(None);
+    };
+    solver::solve(
+        query,
+        &before,
+        &[(smt::BEFORE, &before.returns), (smt::AFTER, &after.returns)],
+        plan,
+        Purpose::Verification,
+    )
+    .map_err(|reason| Equivalence::Inconclusive { reason })
 }
 
 /// Compare returns after the caller has established the function's scope.

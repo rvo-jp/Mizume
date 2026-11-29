@@ -5,7 +5,7 @@ use super::{
     shape::{Boundary, ValueShape, field_symbol},
     solver::Strategy,
 };
-use crate::model::{EdgeKind, Graph, Id, Literal, Node, Operator, Type};
+use crate::model::{DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, Type};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
@@ -875,6 +875,60 @@ pub(super) fn query(
     domain: Domain,
     field: Option<Id>,
 ) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
+    let Some((mut query, strategy)) = paired_query(
+        (prior, before_id, signature),
+        (candidate, after_id, signature),
+        domain,
+        field,
+    )?
+    else {
+        return Ok(None);
+    };
+    let different = differing_outputs(&signature.returns, &signature.returns);
+    writeln!(query, "(assert {different})").unwrap();
+    Ok(Some((query, strategy)))
+}
+
+pub(super) fn domain_query(
+    before: (&Graph, Id, &Boundary),
+    after: (&Graph, Id, &Boundary),
+    accept: Id,
+    direction: DomainDirection,
+) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
+    let Some((mut query, strategy)) = paired_query(before, after, Domain::All, None)? else {
+        return Ok(None);
+    };
+    let protected = match direction {
+        DomainDirection::Extend => BEFORE,
+        DomainDirection::Restrict => AFTER,
+    };
+    let accepts = field_symbol(protected, accept);
+    let different = differing_outputs(&before.2.returns, &after.2.returns);
+    writeln!(query, "(assert (and {accepts} {different}))").unwrap();
+    Ok(Some((query, strategy)))
+}
+
+fn differing_outputs(before: &ValueShape, after: &ValueShape) -> String {
+    let before_scalars = before.scalars(BEFORE);
+    let after_scalars = after.scalars(AFTER);
+    let different: Vec<_> = before_scalars
+        .iter()
+        .zip(after_scalars)
+        .map(|((prior, _), (next, _))| format!("(distinct {prior} {next})"))
+        .collect();
+    match different.as_slice() {
+        [] => "false".to_owned(),
+        [output] => output.clone(),
+        _ => format!("(or {})", different.join(" ")),
+    }
+}
+
+fn paired_query(
+    (prior, before_id, before_signature): (&Graph, Id, &Boundary),
+    (candidate, after_id, after_signature): (&Graph, Id, &Boundary),
+    domain: Domain,
+    field: Option<Id>,
+) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
     let mut before = Lower::new(prior, "before");
     let mut after = Lower::new(candidate, "after");
     before
@@ -884,7 +938,7 @@ pub(super) fn query(
         .function(after_id, 0)
         .map_err(|failure| ("candidate", failure))?;
 
-    let args = arguments(signature);
+    let args = arguments(before_signature);
     let mut before_outputs = String::new();
     let mut after_outputs = String::new();
     output_terms(
@@ -892,7 +946,7 @@ pub(super) fn query(
         BEFORE,
         &mut before,
         before_id,
-        signature,
+        before_signature,
         &args,
         field,
     )
@@ -902,7 +956,7 @@ pub(super) fn query(
         AFTER,
         &mut after,
         after_id,
-        signature,
+        after_signature,
         &args,
         field,
     )
@@ -920,7 +974,11 @@ pub(super) fn query(
         return Ok(None);
     }
 
-    let mut query = preamble(signature, &args, &[&before.definitions, &after.definitions]);
+    let mut query = preamble(
+        before_signature,
+        &args,
+        &[&before.definitions, &after.definitions],
+    );
     if matches!(domain, Domain::BytesAfterSeed) {
         // An octet is zero-extended by the native view read.
         for arg in &args[1..] {
@@ -929,19 +987,6 @@ pub(super) fn query(
     }
     query.push_str(&before_outputs);
     query.push_str(&after_outputs);
-    let before_scalars = signature.returns.scalars(BEFORE);
-    let after_scalars = signature.returns.scalars(AFTER);
-    let different: Vec<_> = before_scalars
-        .iter()
-        .zip(after_scalars)
-        .map(|((prior, _), (next, _))| format!("(distinct {prior} {next})"))
-        .collect();
-    let condition = match different.as_slice() {
-        [] => "false".to_owned(),
-        [output] => output.clone(),
-        _ => format!("(or {})", different.join(" ")),
-    };
-    writeln!(query, "(assert {condition})").unwrap();
     let strategy = if before.uses_tables || after.uses_tables {
         Strategy::BitBlast
     } else {

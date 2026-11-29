@@ -1318,13 +1318,17 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 && byte_walk_state(graph, *target).is_some());
                         let public_byte_function = byte_view_report || seeded_byte_walk;
                         let supported = if let Some(domain) = reference.domain() {
-                            byte_view_report
+                            (public_function || byte_view_report)
                                 && matches!(targets.as_slice(), [target]
-                                    if field_projection(graph, *target, domain.accept)
-                                        .is_some_and(|(_, ty)| ty == Type::Bool)
-                                    && domain.fields.iter().flatten().all(|&field|
-                                        field_projection(graph, *target, field)
-                                            .is_some_and(|(_, ty)| matches!(ty, Type::Bool | Type::I32))))
+                                if field_projection(graph, *target, domain.accept)
+                                    .is_some_and(|(_, ty)| ty == Type::Bool)
+                                && domain.fields.iter().flatten().all(|&field|
+                                    field_projection(graph, *target, field)
+                                        .is_some_and(|(_, ty)| if public_function {
+                                            ty.is_native_scalar()
+                                        } else {
+                                            matches!(ty, Type::Bool | Type::I32)
+                                        })))
                         } else if let Some(field) = reference.field() {
                             matches!(targets.as_slice(), [target]
                                 if field_projection(graph, *target, field).is_some_and(|(_, ty)|
