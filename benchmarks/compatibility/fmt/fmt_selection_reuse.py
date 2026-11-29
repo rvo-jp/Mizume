@@ -2,7 +2,6 @@
 
 from argparse import ArgumentParser
 from collections import Counter
-from hashlib import sha256
 import json
 import os
 from pathlib import Path

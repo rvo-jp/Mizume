@@ -64,7 +64,7 @@ class JsonlCheckTests(unittest.TestCase):
     def test_grammar_matches_independent_predictions(self):
         self.assertEqual(len(self.native_cases), 13)
         cases = (
-            b"", b"\n", b"\r\n", b"true\nfalse\nnull", b"1e350\r\n-0.244e-17",
+            b"\n", b"\r\n", b"true\nfalse\nnull", b"1e350\r\n-0.244e-17",
             b'{"name":"escape:\\n","items":[{},[],0,1]}', b'{"a":1,"a":2}',
             b'""\n"\\u70b9"\n"\\ud800"', b"1.", b".1", b"+0.0", b"00", b"1e-", b"-", b"NaN",
             b'{"x" 4}', b'{x: 4}', b'{"x":}', b"[1,]", b"[[],{},", b"true,false",

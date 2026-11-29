@@ -2,12 +2,10 @@
 
 from argparse import ArgumentParser
 import ctypes
-from hashlib import sha256
 from inspect import getsource
 import json
 import os
 from pathlib import Path
-import struct
 from sys import executable
 from tempfile import TemporaryDirectory
 from time import perf_counter

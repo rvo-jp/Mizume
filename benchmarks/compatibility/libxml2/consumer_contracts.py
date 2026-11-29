@@ -1,7 +1,6 @@
 """Build one lxml source against pinned libxml2 versions and observe three boundaries."""
 
 from argparse import ArgumentParser
-import gzip
 import json
 import os
 from pathlib import Path

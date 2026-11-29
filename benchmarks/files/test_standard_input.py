@@ -1,5 +1,4 @@
 """Exercise the standard input capability and distinct saved input observations."""
-import json
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory

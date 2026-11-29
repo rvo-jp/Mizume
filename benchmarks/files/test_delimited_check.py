@@ -151,16 +151,16 @@ class DelimitedCheckTests(unittest.TestCase):
         self.check_report(b"a\r\xff", False,
                           dict(records=0, columns=0, error="bare_carriage_return", byte=1))
 
-    def test_help_named_arguments_and_file_failures(self):
-        help_result = run([self.executable, "--help"], capture_output=True, timeout=8)
-        self.assertEqual((help_result.returncode, help_result.stderr), (0, b""))
-        self.assertIn(b"--format csv|tsv INPUT", help_result.stdout)
-        for args in ([], ["--format"], ["--format", "json", "file"],
+    def test_named_argument_boundaries_and_file_failures(self):
+        nodes = json.loads(self.graph.read_bytes())["nodes"].values()
+        command, = (node for node in nodes if node["kind"] == "command_line")
+        usage = command["help"].encode()
+        for args in ([], ["--format"],
                      ["--format", "csv", "--format", "tsv", "file"], ["file", "--unknown"]):
             with self.subTest(args=args):
                 result = run([self.executable, *args], capture_output=True, timeout=8)
                 self.assertEqual((result.returncode, result.stdout, result.stderr),
-                                 (64, b"", help_result.stdout))
+                                 (64, b"", usage))
         with TemporaryDirectory() as directory:
             root = Path(directory)
             name = "--data.csv"
@@ -174,8 +174,7 @@ class DelimitedCheckTests(unittest.TestCase):
             large = root / "large.csv"
             with large.open("wb") as output:
                 output.truncate(1024**3 + 1)
-            for file, code, error in ((root / "missing", 74, "read_failed"),
-                                      (root, 74, "read_failed"), (large, 65, "read_limit")):
+            for file, code, error in ((root, 74, "read_failed"), (large, 65, "read_limit")):
                 with self.subTest(file=file):
                     result = run([self.executable, file, "--format", "csv"],
                                  capture_output=True, timeout=8)

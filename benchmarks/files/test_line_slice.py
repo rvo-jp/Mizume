@@ -1,5 +1,4 @@
 """Check native positional parsing, file selection, and failure ordering."""
-import json
 from pathlib import Path
 from random import Random
 from shutil import copyfile

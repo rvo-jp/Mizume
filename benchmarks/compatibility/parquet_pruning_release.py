@@ -1,7 +1,7 @@
 """Choose a native Parquet query policy using approved results and observed work."""
 
 from argparse import ArgumentParser
-from hashlib import file_digest, sha256
+from hashlib import file_digest
 import json
 from math import isnan
 import operator

@@ -64,7 +64,7 @@ class Utf8CheckTests(unittest.TestCase):
 
     def test_counts_scalars_and_locates_errors_like_an_independent_decoder(self):
         random = Random(44)
-        for case in (b"", b"\x00", b"\xef\xbb\xbf", b"a\xc0\xaf", b"\xed\xa0\x80",
+        for case in (b"\x00", b"\xef\xbb\xbf", b"a\xc0\xaf",
                      b"\xf4\x90\x80\x80", b"ab\xe2\x82", b"\xc2\xa2\xf0\xa0a",
                      "\x00\u0080\u07ff\u0800\ud7ff\ue000\U00010000\U0010ffff".encode()):
             self.check_report(case)

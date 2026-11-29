@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import statistics
 from platform import machine, system
-import subprocess
 from tempfile import TemporaryDirectory
 
 from benchmarks.support import GraphEdits, call
