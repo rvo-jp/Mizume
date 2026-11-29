@@ -173,3 +173,11 @@ python3 -B -m benchmarks.files.csv_records.check_native_schedule /path/to/mizume
 python3 -B -m benchmarks.files.csv_records.shared_report /path/to/mizume
 python3 -B -m benchmarks.files.csv_records.shared_report /path/to/mizume --declared
 ```
+
+## 論理レコードの境界と列位置を同時に得る
+
+`csv-redact` は、引用の中にある改行とレコードの区切りを同じ走査で区別する。読み取り窓の間で引用の状態と列の範囲を維持し、区切りを見つけたときに完成したレコードを借りる。UTF-8 と行の条件を照合した後、ヘッダーで選んだ列の範囲だけを置換する。最初のヘッダーだけは指定名の比較のために列を再走査する。 [アプリの契約と試験](../../apps/csv-redact/README.md)
+
+CSV・TSVの従来の検査と列置換は、同じバイト遷移を `delimited_lexing` から使う。従来の診断の遷移を状態ごとの到達接頭部から試し、両形式で256種類の次バイトを与えた3072入力の終了値・標準出力・標準エラーを旧版と照合した。列置換の定義を別のモジュールに置き、従来の検査を取り込む利用先は同じ公開入口と文法の依存だけを使う。 [標準モジュール](../../stdlib/README.md#csv_records)
+
+この構造では、型に従って境界と列の情報をアプリへ渡し、同じ構文をデータレコードごとに解釈し直す処理を省けた。境界の判断は標準モジュールに置く。ランタイムが行う検査は、窓内のLF、借用の有効範囲、入出力の容量、置換の完了。独立したCSVパーサから得た値と、引用・改行を含むバイト列を照合した。 [境界の指定](../PROTOCOL.md#読み取りと同時に行を選ぶ)・[独立パーサとの試験](../../benchmarks/files/test_csv_redact.py)

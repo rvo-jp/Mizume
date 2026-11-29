@@ -688,6 +688,24 @@ pub struct LineInput {
     pub max_bytes: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub captures: Vec<LineCapture>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminated: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<LineBoundary>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineBoundary {
+    pub state: Id,
+    pub initial: Id,
+    pub chunk: Id,
+    pub update: Id,
+    pub offset: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fold_state: Option<Id>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1124,6 +1142,7 @@ pub enum Operator {
     SizeMultiply,
     SizeShiftRight,
     SizeLessThan,
+    SizeEqual,
     LessThan,
     Equal,
     And,
@@ -1142,7 +1161,12 @@ impl Operator {
             Self::SizeAdd | Self::SizeSubtract | Self::SizeMultiply | Self::SizeShiftRight => {
                 Type::Size
             }
-            Self::SizeLessThan | Self::LessThan | Self::Equal | Self::And | Self::Or => Type::Bool,
+            Self::SizeLessThan
+            | Self::SizeEqual
+            | Self::LessThan
+            | Self::Equal
+            | Self::And
+            | Self::Or => Type::Bool,
         }
     }
 
@@ -1153,7 +1177,8 @@ impl Operator {
             | Self::SizeSubtract
             | Self::SizeMultiply
             | Self::SizeShiftRight
-            | Self::SizeLessThan => Type::Size,
+            | Self::SizeLessThan
+            | Self::SizeEqual => Type::Size,
             _ => Type::I32,
         }
     }
@@ -2036,13 +2061,42 @@ macro_rules! node_edges {
                     $child!(byte, Parameter);
                 }
                 if let Some(LineInput {
-                    binding, captures, ..
+                    binding,
+                    captures,
+                    terminated,
+                    boundary,
+                    ..
                 }) = line
                 {
                     $child!(binding, Parameter);
+                    if let Some(terminated) = terminated {
+                        $child!(terminated, Parameter);
+                    }
                     for LineCapture { binding, from } in captures {
                         $child!(binding, Parameter);
                         $reference!(from, Binding);
+                    }
+                    if let Some(LineBoundary {
+                        state,
+                        initial,
+                        chunk,
+                        update,
+                        offset,
+                        observed,
+                        fold_state,
+                    }) = boundary
+                    {
+                        $child!(state, Parameter);
+                        $child!(chunk, Parameter);
+                        $child!(initial, Expression);
+                        $child!(update, Expression);
+                        $reference!(offset, Field);
+                        if let Some(binding) = observed {
+                            $child!(binding, Parameter);
+                        }
+                        if let Some(binding) = fold_state {
+                            $child!(binding, Parameter);
+                        }
                     }
                 }
                 $child!(update, Expression);

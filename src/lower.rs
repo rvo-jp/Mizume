@@ -228,11 +228,11 @@ pub(crate) fn functions<'a>(
         module.push_str("declare i32 @mizume_file_transform(ptr, ptr, ptr, i32, ptr, ptr, i32)\n");
     }
     if uses_lines {
-        module.push_str("declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, i32)\n");
+        module.push_str("declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32)\n");
     }
     if selects_lines {
         module.push_str(
-            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, i32)\n",
+            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32)\n",
         );
     }
     if let Some(plan) = fold_code.parallel {
@@ -1720,6 +1720,11 @@ load_done_{id}:
                 if let Some(context) = &context {
                     context.store(self, id);
                 }
+                let boundary = if line.as_ref().is_some_and(|line| line.boundary.is_some()) {
+                    format!("@mizume.boundary.{id}")
+                } else {
+                    "null".to_owned()
+                };
                 let args = format!(
                     "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
                 );
@@ -1742,7 +1747,7 @@ load_done_{id}:
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let arguments = format!(
-                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr %file_destination_{id}, ptr @mizume.select.plan.{id}, ptr {counts_address}, i32 {exit_on_failure}",
+                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr %file_destination_{id}, ptr @mizume.select.plan.{id}, ptr {counts_address}, ptr {boundary}, i32 {exit_on_failure}",
                             line.max_bytes,
                         );
                         ("mizume_file_select_lines", arguments)
@@ -1761,7 +1766,7 @@ load_done_{id}:
                     (
                         "mizume_file_lines",
                         format!(
-                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, i32 {}",
+                            "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}",
                             line.max_bytes,
                             u8::from(status.is_none()),
                         ),
@@ -1842,7 +1847,7 @@ load_done_{id}:
                         return format!("%v_{id}");
                     }
                     Operator::LessThan => "icmp slt",
-                    Operator::Equal => "icmp eq",
+                    Operator::Equal | Operator::SizeEqual => "icmp eq",
                     Operator::And => "and",
                     Operator::Or => "or",
                 };

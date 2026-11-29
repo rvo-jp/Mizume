@@ -36,6 +36,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `delimited` を単独で取り込んだ旧 CLI に、依存を共有する版を適用した。CLI の入口と保存条件の ID を保ち、8件の発行条件を通過した。新規の UTF-8 CLI は `utf8` だけを取り込み、保存した10件を照合した。型付きの遷移表で起きた実行時の再検査は、既定値を含むすべての出力が宣言済みとコンパイラが判定できる場合に省く。約32 MiBの入力を比較した試行では、変更後は ASCII で約9%長く、混在入力で約3%短かった。 [各試行と方法](../docs/measurements/delimited-check/shared-utf8/results.json)
 
+## csv_records
+
+`initial_csv_cursor` と `scan_csv_boundary` は引用を追跡し、最初の論理レコード境界、列数、指定列の元のバイト範囲を返す。列は1から数える。境界状態は読み取り窓をまたいで保持する。`csv_record_status` は借りたレコードのUTF-8や閉じていない引用を検査する。`csv_header_column` は検査済みの先頭レコードで、引用のエスケープを解いた名前を照合し、列番号と一致件数を返す。`delimited` と同じ `delimited_lexing` の文法判定を使う。 [引用と改行の扱い](https://www.rfc-editor.org/rfc/rfc4180#section-2)・[生成した利用例](../apps/csv-redact/README.md)
+
 ## json
 
 `check_json(line: byte_view) -> json_diagnostic` は借りたバイト列を読み、JSON の値が一つ入っているかを検査する。結果は `ok`、`invalid_json`、`invalid_utf8`、`nesting_limit`。数値や文字列の値の構築は行わず、文法を検査する。入れ子は固定容量の局所配列で64段まで追跡する。 [JSON の文法](https://www.rfc-editor.org/rfc/rfc8259#section-2)・[行と報告の扱い](../apps/jsonl-check/README.md)

@@ -543,10 +543,18 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
 }
 
 typedef int32_t (*line_visitor)(void *, const unsigned char *, size_t, int);
+typedef size_t (*line_finder)(void *, const unsigned char *, size_t);
+typedef int32_t (*line_update)(void *, const unsigned char *, size_t, int32_t);
+
+struct line_boundary {
+    line_finder find;
+    void *state;
+};
 
 struct line_scan {
     void *context;
     line_visitor visit;
+    struct line_boundary boundary;
     struct bytes pending;
     size_t maximum;
     int32_t result;
@@ -555,15 +563,25 @@ struct line_scan {
 static int32_t scan_lines(void *context, const unsigned char *data, size_t length) {
     struct line_scan *scan = context;
     while (length != 0) {
-        const unsigned char *lf = memchr(data, '\n', length);
-        size_t count = lf == NULL ? length : (size_t)(lf - data);
+        size_t count;
+        if (scan->boundary.find == NULL) {
+            const unsigned char *lf = memchr(data, '\n', length);
+            count = lf == NULL ? length : (size_t)(lf - data);
+        } else {
+            count = scan->boundary.find(scan->boundary.state, data, length);
+            if (count > length || (count < length && data[count] != '\n')) {
+                scan->result = bad_data;
+                return 1;
+            }
+        }
+        const int terminated = count < length;
         if (count > scan->maximum - scan->pending.len) {
             scan->result = bad_data;
             return 1;
         }
-        if (lf == NULL || scan->pending.len != 0) {
+        if (!terminated || scan->pending.len != 0) {
             scan->result = extend(&scan->pending, data, count);
-            if (scan->result != 0 || lf == NULL) {
+            if (scan->result != 0 || !terminated) {
                 return scan->result != 0;
             }
             scan->result = scan->visit(scan->context, scan->pending.data, scan->pending.len, 1);
@@ -581,8 +599,9 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
 }
 
 static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
-                      uint32_t maximum, void *context, line_visitor visit) {
-    struct line_scan scan = {context, visit, {0}, maximum, 0};
+                      uint32_t maximum, void *context, line_visitor visit,
+                      struct line_boundary boundary) {
+    struct line_scan scan = {context, visit, boundary, {0}, maximum, 0};
     int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL);
     if (status == 0 && scan.result == 0 && scan.pending.len != 0) {
         scan.result = visit(context, scan.pending.data, scan.pending.len, 0);
@@ -596,24 +615,24 @@ static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t
 
 struct line_fold {
     void *state;
-    fold_update apply;
+    line_update apply;
 };
 
 static int32_t fold_line(void *context, const unsigned char *data, size_t length, int terminated) {
     struct line_fold *fold = context;
-    (void)terminated;
-    return fold->apply(fold->state, data, length);
+    return fold->apply(fold->state, data, length, terminated);
 }
 
 int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *state,
-                          fold_update apply, uint32_t capacity, uint32_t maximum,
-                          int32_t exit_on_failure) {
+                          line_update apply, uint32_t capacity, uint32_t maximum,
+                          line_finder boundary, int32_t exit_on_failure) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_regular(path, limit, &fd);
     if (status == 0) {
         struct line_fold fold = {state, apply};
-        status = read_lines(fd, budget, limit, capacity, maximum, &fold, fold_line);
+        status = read_lines(fd, budget, limit, capacity, maximum, &fold, fold_line,
+                            (struct line_boundary){boundary, state});
     }
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
@@ -627,7 +646,7 @@ struct line_range {
 };
 
 struct line_selection_plan {
-    int32_t (*apply)(void *, const unsigned char *, size_t, struct line_range *);
+    int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *);
     int32_t (*finish)(const void *);
     uint64_t max_output;
     const unsigned char *replacement;
@@ -679,7 +698,7 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     struct line_selection *selection = context;
     const struct line_selection_plan *plan = selection->plan;
     struct line_range range;
-    int32_t action = plan->apply(selection->state, data, length, &range);
+    int32_t action = plan->apply(selection->state, data, length, terminated, &range);
     if (action == skip_line) {
         if (selection->counts != NULL) {
             ++selection->counts->skipped;
@@ -730,7 +749,8 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
 
 static int select_lines(const char *path, struct read_budget *budget, void *state,
                         uint32_t capacity, uint32_t maximum, const char *destination,
-                        const struct line_selection_plan *plan, struct line_counts *counts) {
+                        const struct line_selection_plan *plan, struct line_counts *counts,
+                        line_finder boundary) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_regular(path, limit, &fd);
@@ -751,7 +771,8 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     selection.remaining = plan->max_output;
     selection.counts = counts == NULL ? NULL : &observations;
     selection.used = 0;
-    status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line);
+    status = read_lines(fd, budget, limit, capacity, maximum, &selection, select_line,
+                        (struct line_boundary){boundary, state});
     if (status == 0 && plan->finish != NULL) {
         status = plan->finish(state);
     }
@@ -768,8 +789,8 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
 int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, void *state,
                                  uint32_t capacity, uint32_t maximum, const char *destination,
                                  const struct line_selection_plan *plan, struct line_counts *counts,
-                                 int32_t exit_on_failure) {
-    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts);
+                                 line_finder boundary, int32_t exit_on_failure) {
+    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary);
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
     }

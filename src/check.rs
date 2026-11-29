@@ -2662,6 +2662,69 @@ impl Checker<'_> {
         }
     }
 
+    fn check_line_parameter(&mut self, id: Id, ty: Type, scope: &mut Scope) {
+        let Node::Parameter { name, ty: actual } = &self.graph.nodes[&id] else {
+            unreachable!("a line binding has the parameter role");
+        };
+        self.name(id, name);
+        if *actual != ty {
+            self.analysis.error(
+                "invalid_line_binding",
+                id,
+                format!("this line binding needs type {ty:?}"),
+            );
+        }
+        scope.bindings.insert(
+            id,
+            Binding::Scalar {
+                ty: *actual,
+                mutable: false,
+            },
+        );
+    }
+
+    fn check_line_boundary(
+        &mut self,
+        fold: Id,
+        boundary: &crate::model::LineBoundary,
+        fold_state: Type,
+        outer: &Scope,
+        row: &mut Scope,
+    ) {
+        let Node::Parameter { ty: state, .. } = self.graph.nodes[&boundary.state] else {
+            unreachable!("the boundary binding has the parameter role");
+        };
+        let offset_is_size = matches!(
+            self.graph.nodes.get(&boundary.offset),
+            Some(Node::RecordField { ty: Type::Size, .. })
+        );
+        if let Type::Record(record) = state
+            && offset_is_size
+            && self
+                .graph
+                .record_fields(record)
+                .is_some_and(|fields| fields.contains(&boundary.offset))
+        {
+            self.can_access_record(fold, record, outer);
+        } else {
+            self.analysis.error(
+                "invalid_line_boundary",
+                fold,
+                "use a boundary record containing the selected size offset field",
+            );
+        }
+        self.check_fold_update(fold, boundary.initial, state, outer);
+        let mut local =
+            self.fold_scope(boundary.state, state, boundary.chunk, Type::ByteView, outer);
+        if let Some(binding) = boundary.fold_state {
+            self.check_line_parameter(binding, fold_state, &mut local);
+        }
+        self.check_fold_update(fold, boundary.update, state, &local);
+        if let Some(binding) = boundary.observed {
+            self.check_line_parameter(binding, state, row);
+        }
+    }
+
     fn check_fold_update(&mut self, fold: Id, update: Id, state_ty: Type, scope: &Scope) {
         self.expect(update, state_ty, scope);
         if let Some(witness) = fold::unsupported(self.graph, update) {
@@ -2982,7 +3045,19 @@ impl Checker<'_> {
                 let mut update_scope = self.fold_scope(*state, state_ty, input, input_ty, scope);
                 if let Some(line) = line {
                     self.check_line_captures(&line.captures, scope, &mut update_scope);
+                    if let Some(binding) = line.terminated {
+                        self.check_line_parameter(binding, Type::Bool, &mut update_scope);
+                    }
+                    if let Some(boundary) = &line.boundary {
+                        self.check_line_boundary(id, boundary, state_ty, scope, &mut update_scope);
+                    }
                 }
+                let row_bindings = [
+                    Some(input),
+                    line.as_ref().and_then(|line| line.terminated),
+                    line.as_ref()
+                        .and_then(|line| line.boundary.as_ref()?.observed),
+                ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
                     self.expect(output.path, Type::Path, scope);
@@ -3078,14 +3153,18 @@ impl Checker<'_> {
                         self.file_validation(input, validation, scope);
                     }
                     self.check_emissions(id, &output.on_byte, &update_scope);
-                    update_scope.bindings.remove(&input);
+                    for binding in row_bindings.iter().flatten() {
+                        update_scope.bindings.remove(binding);
+                    }
                     self.check_emissions(id, &output.on_end, &update_scope);
                     for predicate in [output.reject_when, output.accept].into_iter().flatten() {
                         self.check_output_value(predicate, Type::Bool, &update_scope);
                     }
                 }
                 if let Some(until) = until {
-                    update_scope.bindings.remove(&input);
+                    for binding in row_bindings.iter().flatten() {
+                        update_scope.bindings.remove(binding);
+                    }
                     self.expect(*until, Type::Bool, &update_scope);
                     if let Some(witness) = fold::unsupported(self.graph, *until) {
                         self.analysis.error(

@@ -307,6 +307,93 @@ class FileFoldTests(unittest.TestCase):
         self.refuse("type_mismatch", revision=1, edits=[
             dict(op="replace", id=start, node=dict(kind="bool", value=False))])
 
+    def test_custom_line_boundary_crosses_windows_and_refuses_invalid_offsets(self):
+        e = GraphEdits()
+        def parameter(name, ty):
+            return e.node("parameter", name=name, ty=ty)
+        def size(value):
+            return e.node("size", value=value)
+        def flag(value):
+            return e.node("bool", value=value)
+        def block(statements):
+            return e.node("block", statements=statements)
+        def branch(condition, yes, no=()):
+            return e.node("if", condition=condition, then_block=block(yes), else_block=block(list(no)))
+        def put(binding, value):
+            return e.node("set", binding=binding, value=value)
+        def let(name, ty, value):
+            return e.node("let", name=name, ty=ty, value=value)
+        def length(view):
+            return e.node("view_len", view=e.read(view))
+        def byte_is(binding, value):
+            return e.binary("equal", e.read(binding), e.integer(value))
+
+        offset = e.node("record_field", name="separator", ty="size")
+        quote = e.node("record_field", name="inside_quotes", ty="bool")
+        scan_result = e.node("record_type", name="boundary_result", fields=[quote, offset])
+        previous = parameter("previous", {"record": scan_result})
+        chunk = parameter("chunk", "byte_view")
+        cursor = parameter("offset", "size")
+        inside = let("inside", "bool", e.node("record_get", value=e.read(previous), field=quote))
+        found = let("separator", "size", length(chunk))
+        next_byte = let("next", "size", size(0))
+        byte = let("byte", "i32", e.node("view_byte", view=e.read(chunk), index=e.read(cursor)))
+        beyond_end = e.binary("size_add", length(chunk), size(1))
+        toggle = branch(byte_is(byte, 34), [
+            branch(e.read(inside), [put(inside, flag(False))], [put(inside, flag(True))]),
+        ])
+        stop = branch(e.binary("or", byte_is(byte, 10), byte_is(byte, 33)),
+                      [put(found, e.read(cursor)), put(next_byte, length(chunk))])
+        invalid = branch(byte_is(byte, 63),
+                         [put(found, beyond_end), put(next_byte, length(chunk))])
+        delimit = branch(e.read(inside), [], [stop, invalid])
+        scan = e.node("for_range", index=cursor, start=size(0), end=length(chunk),
+                      body=block([byte, toggle, delimit]), next=e.read(next_byte))
+        boundary_value = e.node("record_value", record=scan_result, fields=[
+            dict(field=quote, value=e.read(inside)), dict(field=offset, value=e.read(found)),
+        ])
+        finder = e.node("function", name="find_separator", params=[previous, chunk],
+                        returns={"record": scan_result},
+                        body=block([inside, found, next_byte, scan]), result=boundary_value)
+
+        source = parameter("source", "path")
+        destination = parameter("destination", "path")
+        state = parameter("state", "i32")
+        line = parameter("line", "byte_view")
+        quote_state = parameter("quote_state", {"record": scan_result})
+        window = parameter("window", "byte_view")
+        initial = e.node("record_value", record=scan_result, fields=[
+            dict(field=quote, value=flag(False)), dict(field=offset, value=size(0)),
+        ])
+        boundary = dict(state=quote_state, initial=initial, chunk=window,
+                        update=e.node("call", function=finder, args=[e.read(quote_state), e.read(window)]),
+                        offset=offset)
+        operation = dict(kind="fold_file", path=e.read(source), initial=e.integer(0), state=state,
+                         line=dict(binding=line, max_bytes=9, boundary=boundary), max_buffer_bytes=4,
+                         update=e.binary("add", e.read(state), e.integer(1)),
+                         output=dict(path=e.read(destination), max_bytes=20, keep_line=flag(True),
+                                     line_range=dict(start=size(1), end=length(line))))
+        fold = e.node(**operation)
+        entry = e.function("remove_first_byte_of_each_record", [source, destination], fold)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        cases = (
+            ('a"b\nc"\nd\n"e\nf"', 3, '"b\nc"\n\ne\nf"'),
+            ('"x""y\nz"\r\n', 1, 'x""y\nz"\r\n'),
+            ("ab\n!bad\n", 65, "old"),
+            ("ab\n?bad\n", 65, "old"),
+            ('ab\n"123\n4567"', 65, "old"),
+        )
+        for data, code, output in cases:
+            e.node("requirement", statement="Only checked LF offsets can close a bounded record",
+                   retained=True, targets=[entry], inputs=["input", "output"], exit_code=code,
+                   files=dict(setup=dict(input=data, output="old"),
+                              expect=dict(input=data, output=output)))
+        e.commit(self.binary, self.project)
+        self.assertEqual(len(self.success("verify", strict=True)["checks"]), len(cases))
+        bad_boundary = dict(boundary, offset=quote)
+        self.refuse("invalid_line_boundary", revision=1, edits=[dict(
+            op="replace", id=fold, node=dict(operation, line=dict(operation["line"], boundary=bad_boundary)))])
+
     def test_line_splice_preserves_the_other_bytes_and_checks_the_whole_output(self):
         e = GraphEdits()
         source = e.node("parameter", name="source", ty="path")

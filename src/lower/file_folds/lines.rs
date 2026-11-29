@@ -1,13 +1,14 @@
 use super::fold_state_type;
 use crate::{
     lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
-    model::{FileTransform, Graph, Id, LineInput, Node, Type},
+    model::{FileTransform, Graph, Id, LineBoundary, LineInput, Node, Type},
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
 pub(in crate::lower) struct LineContext {
     pub(in crate::lower) storage: String,
     captures: Vec<(Id, Id, Cow<'static, str>)>,
+    boundary: Option<(Id, Cow<'static, str>)>,
 }
 
 impl LineContext {
@@ -22,17 +23,28 @@ impl LineContext {
                 (capture.binding, capture.from, llvm_type(ty))
             })
             .collect();
-        let storage = if captures.is_empty() {
+        let boundary = line.boundary.as_ref().map(|boundary| {
+            (
+                boundary.initial,
+                llvm_type(fold_state_type(graph, boundary.state)),
+            )
+        });
+        let storage = if captures.is_empty() && boundary.is_none() {
             state.to_owned()
         } else {
             let fields = captures
                 .iter()
                 .map(|(_, _, ty)| ty.as_ref())
+                .chain(boundary.iter().map(|(_, ty)| ty.as_ref()))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("{{ {state}, {fields} }}")
         };
-        Self { storage, captures }
+        Self {
+            storage,
+            captures,
+            boundary,
+        }
     }
 
     pub(in crate::lower) fn store(&self, code: &mut Function<'_>, fold: Id) {
@@ -43,6 +55,16 @@ impl LineContext {
                 "  %capture_address_{binding} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {field}\n  store {ty} {value}, ptr %capture_address_{binding}",
                 self.storage
             ).unwrap();
+        }
+        if let Some((initial, ty)) = &self.boundary {
+            let field = self.captures.len() + 1;
+            let initial = code.expression(*initial);
+            writeln!(
+                code.body,
+                "  %boundary_{fold} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {field}\n  store {ty} {initial}, ptr %boundary_{fold}",
+                self.storage,
+            )
+            .unwrap();
         }
     }
 
@@ -56,6 +78,25 @@ impl LineContext {
             ).unwrap();
         }
         code
+    }
+
+    fn observe(&self, line: &LineInput) -> String {
+        let Some(binding) = line
+            .boundary
+            .as_ref()
+            .and_then(|boundary| boundary.observed)
+        else {
+            return String::new();
+        };
+        let (_, ty) = self
+            .boundary
+            .as_ref()
+            .expect("the boundary state is allocated");
+        let field = self.captures.len() + 1;
+        format!(
+            "  %observed_state = getelementptr inbounds {}, ptr %state_address, i32 0, i32 {field}\n  %param_{binding} = load {ty}, ptr %observed_state\n",
+            self.storage,
+        )
     }
 }
 
@@ -82,7 +123,19 @@ pub(super) fn emit(
     let ty = llvm_type(fold_state_type(graph, state));
     let view = llvm_type(Type::ByteView);
     let context = LineContext::new(graph, &ty, line);
+    if let Some(boundary) = &line.boundary {
+        emit_boundary(
+            Function::new(graph, fields, None, FileFoldCode::default()),
+            id,
+            boundary,
+            &context,
+            &ty,
+            module,
+        );
+    }
     let captures = context.load();
+    let observed = context.observe(line);
+    let termination = line_termination(line);
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
     let value = code.expression(*update);
     module.push_str(&code.constants);
@@ -92,13 +145,13 @@ pub(super) fn emit(
             Function::new(graph, fields, None, FileFoldCode::default()),
             id,
             state,
-            binding,
+            line,
             output,
-            &captures,
+            &context,
             module,
         );
         format!(
-            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, ptr %state_address, ptr %range)\n  ret i32 %selected"
+            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range)\n  ret i32 %selected"
         )
     } else if let Some(until) = until {
         let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
@@ -117,12 +170,12 @@ pub(super) fn emit(
     writeln!(
         module,
         r#"
-define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length{output_arg}) {{
+define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %terminated{output_arg}) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
   %line = insertvalue {view} poison, ptr %data, 0
   %param_{binding} = insertvalue {view} %line, i64 %length, 1
-{captures}{body}  store {ty} {value}, ptr %state_address
+{termination}{captures}{observed}{body}  store {ty} {value}, ptr %state_address
 {result}
 }}
 "#,
@@ -131,17 +184,66 @@ entry:
     .unwrap();
 }
 
+fn line_termination(line: &LineInput) -> String {
+    line.terminated.map_or_else(String::new, |binding| {
+        format!("  %param_{binding} = icmp ne i32 %terminated, 0\n")
+    })
+}
+
+fn emit_boundary(
+    mut code: Function<'_>,
+    id: Id,
+    boundary: &LineBoundary,
+    context: &LineContext,
+    fold_state: &str,
+    module: &mut String,
+) {
+    let state = boundary.state;
+    let chunk = boundary.chunk;
+    let ty = llvm_type(fold_state_type(code.graph, state));
+    let view = llvm_type(Type::ByteView);
+    let value = code.expression(boundary.update);
+    let boundary_index = context.captures.len() + 1;
+    let offset = code.fields[&boundary.offset].index;
+    let fold_state = boundary.fold_state.map_or_else(String::new, |binding| {
+        format!("  %param_{binding} = load {fold_state}, ptr %context\n")
+    });
+    module.push_str(&code.constants);
+    writeln!(
+        module,
+        r#"
+define internal i64 @mizume.boundary.{id}(ptr %context, ptr %data, i64 %length) {{
+entry:
+  %state_slot = getelementptr inbounds {storage}, ptr %context, i32 0, i32 {boundary_index}
+  %param_{state} = load {ty}, ptr %state_slot
+{fold_state}  %chunk = insertvalue {view} poison, ptr %data, 0
+  %param_{chunk} = insertvalue {view} %chunk, i64 %length, 1
+{body}  %offset = extractvalue {ty} {value}, {offset}
+  store {ty} {value}, ptr %state_slot
+  ret i64 %offset
+}}
+"#,
+        storage = context.storage,
+        body = code.body,
+    )
+    .unwrap();
+}
+
 fn emit_selection(
     mut code: Function<'_>,
     id: Id,
     state: Id,
-    binding: Id,
+    line: &LineInput,
     output: &FileTransform,
-    captures: &str,
+    context: &LineContext,
     module: &mut String,
 ) {
     let ty = llvm_type(fold_state_type(code.graph, state));
     let view = llvm_type(Type::ByteView);
+    let binding = line.binding;
+    let termination = line_termination(line);
+    let captures = context.load();
+    let observed = context.observe(line);
     let rejection_code = if output.rejected_state.is_some() {
         LINE_REJECTED
     } else {
@@ -192,7 +294,7 @@ skip_line:
     module.push_str(&code.constants);
     writeln!(
         module,
-        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, ptr %state_address, ptr %range) {{\nentry:\n{captures}{}\n}}",
+        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range) {{\nentry:\n{termination}{captures}{observed}{}\n}}",
         code.body,
     )
     .unwrap();
