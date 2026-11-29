@@ -104,6 +104,38 @@ class ScalarEquivalenceTests(unittest.TestCase):
                 self.assertNotEqual(report["equivalence"]["baseline_result"], report["equivalence"]["candidate_result"])
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_native_witnesses_can_check_opaque_state_without_a_public_literal(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "private.spg.json"
+            e = GraphEdits()
+            field = e.node("record_field", name="contents", ty="i32")
+            state = e.node("record_type", name="opaque", fields=[field])
+            param = e.node("parameter", name="input", ty=dict(record=state))
+            value = e.node("record_get", value=e.read(param), field=field)
+            offset = e.integer(1)
+            public = e.function("report", [param], e.binary("add", value, offset))
+            e.node("module", name="owner", functions=[public], exports=[public], opaque_records=[state])
+            base = self.commit(graph, e)
+
+            case = dict(kind="requirement", statement="A caller cannot construct opaque state",
+                        targets=[public], inputs=[dict(record=state, fields={str(field): 0})],
+                        expected_result=1)
+            reply, invalid = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(op="insert", node=case)]))
+            self.assertTrue(reply["isError"], invalid)
+            self.assertEqual(invalid["diagnostics"][0]["code"], "invalid_function_example")
+
+            reply, changed = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(op="replace", id=offset, node=dict(kind="i32", value=2))]))
+            self.assertFalse(reply["isError"], changed)
+            reply, evidence = call(self.binary, graph, "review", dict(
+                section="equivalence", target=public, base_commit=base))
+            self.assertFalse(reply["isError"], evidence)
+            result = evidence["equivalence"]
+            self.assertEqual(result["status"], "different", result)
+            self.assertNotEqual(result["baseline_result"], result["candidate_result"])
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_table_bounds_and_cells_produce_native_witnesses(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "table.spg.json"

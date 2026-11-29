@@ -436,6 +436,10 @@ pub(crate) fn byte_walk_state(graph: &Graph, function: Id) -> Option<Type> {
     .then_some(state)
 }
 
+fn exposes_value_layout(graph: &Graph, ty: Type) -> bool {
+    !matches!(ty, Type::Record(record) if graph.opaque_record_owner(record).is_some())
+}
+
 pub(crate) fn example_target_matches(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -443,7 +447,12 @@ pub(crate) fn example_target_matches(
     returns: Type,
     inputs: &[Input],
 ) -> bool {
-    if !input_values_compatible(graph, inputs) {
+    if !exposes_value_layout(graph, returns)
+        || inputs
+            .iter()
+            .any(|input| !exposes_value_layout(graph, input.ty()))
+        || !input_values_compatible(graph, inputs)
+    {
         return false;
     }
     if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(crate::library::c_export) {
@@ -499,9 +508,6 @@ fn record_value_matches(
     fields: &BTreeMap<Id, Literal>,
     complete: bool,
 ) -> bool {
-    if graph.opaque_record_owner(record).is_some() {
-        return false;
-    }
     graph.record_fields(record).is_some_and(|declared| {
         if complete && declared.len() != fields.len() {
             return false;
@@ -1445,9 +1451,8 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 seen.insert(id);
                 if preserve_result_from.is_some() || postcondition.is_some() {
                     let result_type = |ty: Type| {
-                        ty.is_native_scalar()
-                            || matches!(ty, Type::Record(record) if
-                                graph.opaque_record_owner(record).is_none())
+                        (ty.is_native_scalar() || matches!(ty, Type::Record(_)))
+                            && exposes_value_layout(graph, ty)
                     };
                     let public_function = matches!(targets.as_slice(), [target]
                         if memberships.get(target).is_some_and(|member| member.exported)
