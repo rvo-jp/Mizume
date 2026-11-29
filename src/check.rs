@@ -1898,6 +1898,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
     match *parent {
         Node::Call { .. } | Node::UnsafeCCall { .. } => true,
         Node::ViewLen { view }
+        | Node::ViewSlice { view, .. }
         | Node::ViewByte { view, .. }
         | Node::ViewU32Le { view, .. }
         | Node::ViewFind { view, .. }
@@ -2754,6 +2755,10 @@ impl Checker<'_> {
                 self.expect(*value, Type::Size, scope);
                 Some(Type::I32)
             }
+            Node::SizeFromU32 { value } => {
+                self.expect(*value, Type::I32, scope);
+                Some(Type::Size)
+            }
             Node::ViewLen { view } => {
                 if let Some(actual) = self.expression(*view, scope)
                     && !actual.is_borrowed_bytes()
@@ -2784,6 +2789,12 @@ impl Checker<'_> {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*index, Type::Size, scope);
                 Some(Type::I32)
+            }
+            Node::ViewSlice { view, start, end } => {
+                self.expect(*view, Type::ByteView, scope);
+                self.expect(*start, Type::Size, scope);
+                self.expect(*end, Type::Size, scope);
+                Some(Type::ByteView)
             }
             Node::ViewFind {
                 view,

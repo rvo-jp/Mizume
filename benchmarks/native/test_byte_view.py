@@ -109,6 +109,53 @@ class ByteViewTests(unittest.TestCase):
                 self.assertIn("invalid_byte_ranges", {diag["code"] for diag in rejected["diagnostics"]})
                 self.assertEqual(graph.read_bytes(), before)
 
+    def test_borrowed_slices_compose_with_total_unsigned_arithmetic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            view, expected = [e.node("parameter", name=name, ty="byte_view")
+                              for name in ("view", "expected")]
+            start, end = [e.node("parameter", name=name, ty="size") for name in ("start", "end")]
+            window = e.node("view_slice", view=e.read(view), start=e.read(start), end=e.read(end))
+            equal = e.node("view_equal", left=window, right=e.read(expected))
+            check = e.node("function", name="check_window", params=[view, expected, start, end],
+                           returns="bool", body=e.node("block", statements=[]), result=equal)
+            word = e.node("parameter", name="word", ty="i32")
+            factor = e.node("parameter", name="factor", ty="size")
+            extended = e.node("size_from_u32", value=e.read(word))
+            product = e.binary("size_multiply", extended, e.read(factor))
+            convert = e.node("function", name="scale_word", params=[word, factor],
+                             returns="size", body=e.node("block", statements=[]), result=product)
+            e.node("module", name="windows", functions=[check, convert], exports=[check, convert])
+
+            size = lambda value: {"size": str(value)}
+            full = [0, 7, 255, 9]
+            maximum = 2**64 - 1
+            windows = (
+                (full, full, 0, 4, True),
+                (full, [7, 255], 1, 3, True),
+                (full, [7, 9], 1, 3, False),
+                (full, [], 4, 4, True),
+                (full, [], 2, 1, True),
+                (full, [], 3, 5, True),
+                (full, [], maximum, maximum, True),
+                ([], [], 0, 0, True),
+            )
+            for data, window, start, end, matches in windows:
+                e.node("requirement", statement="A checked subview borrows only its valid extent",
+                       targets=[check], retained=True, expected_result=matches,
+                       inputs=[data, window, size(start), size(end)])
+            products = [(0, maximum), (-1, 1), (-1, maximum), (-2**31, 1), (127, 40)]
+            for word, factor in products:
+                expected = ((word & (2**32 - 1)) * factor) & maximum
+                e.node("requirement", statement="Widen the unsigned word and multiply modulo 2^64",
+                       targets=[convert], retained=True, expected_result=size(expected),
+                       inputs=[word, size(factor)])
+            e.commit(self.binary, graph)
+            reply, result = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], result)
+            self.assertEqual(result["native_checks"], len(windows) + len(products))
+
     def test_view_fold_derives_a_nominal_table_and_keeps_the_dynamic_initial_case(self):
         with tempfile.TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / ARTIFACTS["mizume"]

@@ -40,7 +40,9 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::Bool { .. }
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
+            | Node::SizeFromU32 { .. }
             | Node::ViewLen { .. }
+            | Node::ViewSlice { .. }
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
             | Node::ViewFind { .. }

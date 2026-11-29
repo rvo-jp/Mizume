@@ -1121,6 +1121,7 @@ pub enum Operator {
     RotateLeft,
     SizeAdd,
     SizeSubtract,
+    SizeMultiply,
     SizeShiftRight,
     SizeLessThan,
     LessThan,
@@ -1138,7 +1139,9 @@ impl Operator {
             | Self::BitXor
             | Self::LogicalShiftRight
             | Self::RotateLeft => Type::I32,
-            Self::SizeAdd | Self::SizeSubtract | Self::SizeShiftRight => Type::Size,
+            Self::SizeAdd | Self::SizeSubtract | Self::SizeMultiply | Self::SizeShiftRight => {
+                Type::Size
+            }
             Self::SizeLessThan | Self::LessThan | Self::Equal | Self::And | Self::Or => Type::Bool,
         }
     }
@@ -1146,9 +1149,11 @@ impl Operator {
     pub fn operand(self) -> Type {
         match self {
             Self::And | Self::Or => Type::Bool,
-            Self::SizeAdd | Self::SizeSubtract | Self::SizeShiftRight | Self::SizeLessThan => {
-                Type::Size
-            }
+            Self::SizeAdd
+            | Self::SizeSubtract
+            | Self::SizeMultiply
+            | Self::SizeShiftRight
+            | Self::SizeLessThan => Type::Size,
             _ => Type::I32,
         }
     }
@@ -1469,8 +1474,16 @@ pub(crate) enum Node {
     SizeLowI32 {
         value: Id,
     },
+    SizeFromU32 {
+        value: Id,
+    },
     ViewLen {
         view: Id,
+    },
+    ViewSlice {
+        view: Id,
+        start: Id,
+        end: Id,
     },
     BufferView {
         buffer: Id,
@@ -1881,7 +1894,12 @@ macro_rules! node_edges {
             Node::ViewLen { view } => {
                 $child!(view, Expression);
             }
-            Node::SizeLowI32 { value } => {
+            Node::ViewSlice { view, start, end } => {
+                $child!(view, Expression);
+                $child!(start, Expression);
+                $child!(end, Expression);
+            }
+            Node::SizeLowI32 { value } | Node::SizeFromU32 { value } => {
                 $child!(value, Expression);
             }
             Node::Let { value, ty, .. } => {
@@ -2615,6 +2633,7 @@ impl Node {
             | Self::WithCResource { .. } => Role::Statement,
             Self::Size { .. }
             | Self::SizeLowI32 { .. }
+            | Self::SizeFromU32 { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
             | Self::ViewFind { .. }
@@ -2624,6 +2643,7 @@ impl Node {
             | Self::RecordGet { .. }
             | Self::RecordUpdate { .. }
             | Self::ViewLen { .. }
+            | Self::ViewSlice { .. }
             | Self::BufferView { .. }
             | Self::I32 { .. }
             | Self::Bool { .. }

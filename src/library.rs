@@ -538,7 +538,9 @@ pub(crate) fn emit_library_functions(
             | Node::ChoiceFromCode { .. }
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
+            | Node::SizeFromU32 { .. }
             | Node::ViewLen { .. }
+            | Node::ViewSlice { .. }
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
             | Node::ViewFind { .. }

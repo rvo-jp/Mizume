@@ -443,6 +443,10 @@ impl<'a> Lower<'a> {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 format!("((_ extract 31 0) {term})")
             }
+            Node::SizeFromU32 { value } => {
+                let term = self.expression(*value, env, values, depth + 1)?;
+                format!("((_ zero_extend 32) {term})")
+            }
             Node::I32Table {
                 index,
                 values: table,
@@ -530,6 +534,7 @@ impl<'a> Lower<'a> {
                         op,
                         Operator::Add
                             | Operator::SizeAdd
+                            | Operator::SizeMultiply
                             | Operator::Multiply
                             | Operator::BitXor
                             | Operator::Equal
@@ -598,7 +603,7 @@ fn binary(operator: Operator, left: &str, right: &str) -> String {
     let op = match operator {
         Operator::Add | Operator::SizeAdd => "bvadd",
         Operator::Subtract | Operator::SizeSubtract => "bvsub",
-        Operator::Multiply => "bvmul",
+        Operator::Multiply | Operator::SizeMultiply => "bvmul",
         Operator::BitXor => "bvxor",
         Operator::LessThan => "bvslt",
         Operator::SizeLessThan => "bvult",

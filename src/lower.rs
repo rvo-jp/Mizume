@@ -1463,6 +1463,10 @@ c_done_{id}:
                 let size = self.expression(*value);
                 writeln!(self.body, "  %v_{id} = trunc i64 {size} to i32").unwrap();
             }
+            Node::SizeFromU32 { value } => {
+                let word = self.expression(*value);
+                writeln!(self.body, "  %v_{id} = zext i32 {word} to i64").unwrap();
+            }
             Node::ViewLen { view } => {
                 let view = self.expression(*view);
                 writeln!(
@@ -1472,6 +1476,27 @@ c_done_{id}:
                 .unwrap();
             }
             Node::ViewByte { view, index } => self.read_view(id, *view, *index, None),
+            Node::ViewSlice { view, start, end } => {
+                let view = self.expression(*view);
+                let start = self.expression(*start);
+                let end = self.expression(*end);
+                writeln!(
+                    self.body,
+                    r#"  %slice_data_{id} = extractvalue {{ ptr, i64 }} {view}, 0
+  %slice_bound_{id} = extractvalue {{ ptr, i64 }} {view}, 1
+  %slice_ordered_{id} = icmp ule i64 {start}, {end}
+  %slice_inside_{id} = icmp ule i64 {end}, %slice_bound_{id}
+  %slice_valid_{id} = and i1 %slice_ordered_{id}, %slice_inside_{id}
+  %slice_offset_{id} = select i1 %slice_valid_{id}, i64 {start}, i64 0
+  %slice_pointer_{id} = getelementptr i8, ptr %slice_data_{id}, i64 %slice_offset_{id}
+  %slice_selected_{id} = select i1 %slice_valid_{id}, ptr %slice_pointer_{id}, ptr null
+  %slice_count_{id} = sub i64 {end}, {start}
+  %slice_length_{id} = select i1 %slice_valid_{id}, i64 %slice_count_{id}, i64 0
+  %slice_{id} = insertvalue {{ ptr, i64 }} poison, ptr %slice_selected_{id}, 0
+  %v_{id} = insertvalue {{ ptr, i64 }} %slice_{id}, i64 %slice_length_{id}, 1"#
+                )
+                .unwrap();
+            }
             Node::ViewU32Le {
                 view,
                 index,
@@ -1799,7 +1824,7 @@ load_done_{id}:
                     Operator::SizeAdd | Operator::Add => "add",
                     Operator::SizeSubtract | Operator::Subtract => "sub",
                     Operator::SizeLessThan => "icmp ult",
-                    Operator::Multiply => "mul",
+                    Operator::Multiply | Operator::SizeMultiply => "mul",
                     Operator::BitXor => "xor",
                     Operator::LogicalShiftRight | Operator::SizeShiftRight => {
                         let ty = llvm_type(op.operand());
