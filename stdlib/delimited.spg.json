@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "revision": 4,
+  "revision": 5,
   "next_id": 565,
   "entry": null,
   "nodes": {
@@ -12,7 +12,7 @@
     "6": {"kind":"record_field","name":"active","ty":"bool"},
     "7": {"kind":"record_field","name":"error","ty":"i32"},
     "8": {"kind":"record_field","name":"error_byte","ty":"size"},
-    "9": {"kind":"record_type","name":"delimited_state","fields":[1,2,3,4,5,6,7,8,358,359]},
+    "9": {"kind":"record_type","name":"delimited_state","fields":[2,3,4,5,8,1,7,358,6,359]},
     "10": {"kind":"i32","value":0},
     "11": {"kind":"size","value":0},
     "12": {"kind":"size","value":0},
