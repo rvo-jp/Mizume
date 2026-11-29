@@ -5,7 +5,7 @@
       "module": "delimited",
       "source": {
         "snapshot": "text.spg.json",
-        "sha256": "17b5da08e4e85db81f5f81779391639e0fd7ac40f8f877beadfd3c9298838673"
+        "sha256": "6853e7805ed1fe7010aa95858522567155c08d3d9d81d180b27908e5e7d76cc6"
       },
       "bindings": {
         "1000": {

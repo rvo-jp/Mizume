@@ -1,6 +1,6 @@
 # Mizume 標準ライブラリ
 
-[`text.spg.json`](text.spg.json) にテキストを扱う二つのモジュールを保存する。公開関数はバイトと状態を受け取り、ファイルを開かない。`delimited` は `utf8` が公開する UTF-8 の遷移を使う。利用側は必要なモジュールを名前とハッシュで指定する。
+[`text.spg.json`](text.spg.json) にテキストを扱う三つのモジュールを保存する。公開するテキスト処理は状態とバイト、または借りたバイト列を受け取る。`delimited` と `json` は `utf8` が公開する UTF-8 の遷移を使う。利用側は必要なモジュールを名前とハッシュで指定する。
 
 ## utf8
 
@@ -35,6 +35,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `delimited` を単独で取り込んだ旧 CLI に、依存を共有する版を適用した。CLI の入口と保存条件の ID を保ち、8件の発行条件を通過した。新規の UTF-8 CLI は `utf8` だけを取り込み、保存した10件を照合した。型付きの遷移表で起きた実行時の再検査は、既定値を含むすべての出力が宣言済みとコンパイラが判定できる場合に省く。約32 MiBの入力を比較した試行では、変更後は ASCII で約9%長く、混在入力で約3%短かった。 [各試行と方法](../docs/measurements/delimited-check/shared-utf8/results.json)
 
+## json
+
+`check_json(line: byte_view) -> json_diagnostic` は借りたバイト列を読み、JSON の値が一つ入っているかを検査する。結果は `ok`、`invalid_json`、`invalid_utf8`、`nesting_limit`。数値や文字列の値の構築は行わず、文法を検査する。入れ子は固定容量の局所配列で64段まで追跡する。 [JSON の文法](https://www.rfc-editor.org/rfc/rfc8259#section-2)・[行と報告の扱い](../apps/jsonl-check/README.md)
+
 ## file_status
 
-[`io.spg.json`](io.spg.json) の `read_kind` は、`fold_file` が返す数値の読み取り状況を `file_read_diagnostic` に変換する。成功、上限超過、入力バッファの確保失敗、ファイル操作の失敗を区別する。範囲外の数値は `read_failed` として扱う。ファイルの状態とパーサが返す診断はそれぞれ独立した型で扱う。両方のファイル CLI がこの同じ変換と表示名を使う。 [ファイルの読み取り状況](../docs/DESIGN.md#容量を指定したファイルの畳み込み)
+[`io.spg.json`](io.spg.json) の `read_kind` は、`fold_file` が返す数値の読み取り状況を `file_read_diagnostic` に変換する。成功、上限超過、入力バッファの確保失敗、ファイル操作の失敗を区別する。範囲外の数値は `read_failed` として扱う。ファイルの状態とパーサが返す診断はそれぞれ独立した型で扱う。ファイルを扱うアプリはこの同じ変換と表示名を使う。 [ファイルの読み取り状況](../docs/DESIGN.md#容量を指定したファイルの畳み込み)

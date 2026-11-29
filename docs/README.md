@@ -34,7 +34,7 @@
 | [`src/`](../src/) | 処理系とネイティブランタイム |
 | [`tests/session/`](../tests/session/) | Rust のセッション、MCP、発行などの統合テスト |
 | [`examples/`](../examples/README.md) | 構造操作を再生して試すための入力 |
-| `apps/` | [区切り形式](../apps/delimited-check/README.md)と[UTF-8](../apps/utf8-check/README.md)の検査、[改行の変換](../apps/lf-copy/README.md)を行う CLI |
+| `apps/` | [区切り形式](../apps/delimited-check/README.md)、[UTF-8](../apps/utf8-check/README.md)、[JSON Lines](../apps/jsonl-check/README.md)の検査、[改行の変換](../apps/lf-copy/README.md)を行う CLI |
 | [`stdlib/`](../stdlib/README.md) | 公開して再利用する Mizume の標準モジュール |
 | [`benchmarks/`](../benchmarks/README.md) | 比較、採点、研究ごとの回帰テストの実行コード |
 | [`docs/benchmarks/`](benchmarks/README.md) | 比較課題の仕様・測定・再現手順 |
