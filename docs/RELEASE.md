@@ -75,11 +75,11 @@ Rosetta の一括試験では、共有ライブラリの初回観測で、一つ
 
 ### 現行ファイル処理アプリの発行
 
-`--components` は `apps` のコンポーネントを各アプリの専用作業先へ組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。発行前に確認した条件数を構造側と照合し、配置された実行ファイルのハッシュが検証済みの成果物と一致することを調べる。実行ファイルのアーキテクチャも確認する。macOS arm64 と macOS x86_64（Rosetta）では、製品コミット `b5546a7b` の各19アプリ・241条件が通過した。両環境のコンポーネントと発行したSPGのSHA-256は一致した。この版の現行アプリのGNU/Linuxでの確認は残っている。 [arm64の結果](measurements/native-portability/file-components/macos-arm64.json)・[x86_64の結果](measurements/native-portability/file-components/macos-x86_64.json)
+`--components` は `apps` のコンポーネントを個別に組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。確認した条件数をSPGと照合し、配置された実行ファイルのSHA-256とアーキテクチャを確認する。処理系 `d5e23611`、製品構造 `94afd9e0` の組み合わせで、四環境とも19アプリ・266条件が通過した。コンポーネントと発行したSPGのSHA-256は全環境で一致した。 [macOS arm64](measurements/native-portability/file-components/macos-arm64.json)・[macOS x86_64](measurements/native-portability/file-components/macos-x86_64.json)・[GNU/Linux aarch64](measurements/native-portability/file-components/linux-aarch64.json)・[GNU/Linux x86_64](measurements/native-portability/file-components/linux-x86_64.json)
 
-処理系の Rust 実装は、macOS arm64から `x86_64-unknown-linux-musl` 用の静的ELFにクロスビルドできた。Mizumeのネイティブ生成が対象とするLinuxは、glibcを使う aarch64 と x86_64。今回のmuslビルドで確認できた範囲は処理系のクロスリンクまでで、現行アプリのGNU/Linux上での発行と実行は引き続き確認する。 [処理系のハッシュとビルド対象](measurements/native-portability/release-build/linux-x86_64-musl-cross.json)
+macOSではarm64をホストで、x86_64をRosettaで実行した。GNU/LinuxではDebian 13.8のaarch64仮想環境で、aarch64を直接実行し、x86_64のglibc実行ファイルをGNUクロスツールでリンクしてRosettaのLinuxユーザーモードで実行した。四環境でMCP、構造操作による作成と修復、公開例の実行を含む配布予行が通った。Linuxの両環境では既存の4製品を初回構築・変更・修復する249件のネイティブ実行と12件の出力保持、パイプ関連40件も通った。物理x86_64での性能は別途測定する。
 
-すでに発行していた `jsonl-redact` と `csv-redact` のSPGにも、読み取り操作の変更一つと新しい条件二つを適用した。保存した Git 版を `preserve_from` に指定すると、旧版の入力・出力をそれぞれ15件・20件再確認したうえで、標準入力の条件二件を加えて発行できた。両アプリで元の入口と要求のID、先に発行したバイナリを保持した。 現行のファイル関連回帰120件を別途実行した。二つの伏字CLIと `line-uniq`、`line-compare` では、読み取り窓を1・2・3・7・16バイトに変えて計345件の保存条件も照合した。
+発行済みの `jsonl-redact` と `csv-redact` のSPGを標準入力、標準出力の順に改訂し、各改訂で入口と既存条件のIDを引き継いだ。標準出力の追加では、直前の Git 版を `preserve_from` に指定し、旧版の17件・22件と各2件の新しい条件を照合した。先に発行したバイナリのハッシュも同じだった。入力が開いたまま後続レコードの不正が確定した場合は、標準出力を空のまま診断を返した。
 
 ## 配布物の確認
 
