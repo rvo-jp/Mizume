@@ -1,0 +1,696 @@
+{
+  "7.5.1": {
+    "report_inputs": 345,
+    "report_mismatches": [],
+    "conversion_counts": [
+      [
+        "default",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "default",
+        "text",
+        0,
+        false,
+        124
+      ],
+      [
+        "with_eol",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "with_eol",
+        "text",
+        0,
+        false,
+        124
+      ]
+    ],
+    "examples": {
+      "": {
+        "default": [
+          0,
+          ""
+        ],
+        "with_eol": [
+          0,
+          ""
+        ]
+      },
+      "41": {
+        "default": [
+          0,
+          "41"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "00": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "410d": {
+        "default": [
+          0,
+          "410d"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      },
+      "410a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "4100": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "0d0d": {
+        "default": [
+          0,
+          "0d0d"
+        ],
+        "with_eol": [
+          0,
+          "0d0d0a"
+        ]
+      },
+      "410d0a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "410d0d0a": {
+        "default": [
+          0,
+          "410d0a"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      }
+    }
+  },
+  "7.5.2": {
+    "report_inputs": 345,
+    "report_mismatches": [],
+    "conversion_counts": [
+      [
+        "default",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "default",
+        "text",
+        0,
+        false,
+        124
+      ],
+      [
+        "with_eol",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "with_eol",
+        "text",
+        0,
+        false,
+        124
+      ]
+    ],
+    "examples": {
+      "": {
+        "default": [
+          0,
+          ""
+        ],
+        "with_eol": [
+          0,
+          ""
+        ]
+      },
+      "41": {
+        "default": [
+          0,
+          "41"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "00": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "410d": {
+        "default": [
+          0,
+          "410d"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      },
+      "410a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "4100": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "0d0d": {
+        "default": [
+          0,
+          "0d0d"
+        ],
+        "with_eol": [
+          0,
+          "0d0d0a"
+        ]
+      },
+      "410d0a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "410d0d0a": {
+        "default": [
+          0,
+          "410d0a"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      }
+    }
+  },
+  "7.5.3": {
+    "report_inputs": 345,
+    "report_mismatches": [],
+    "conversion_counts": [
+      [
+        "default",
+        "binary",
+        1,
+        true,
+        221
+      ],
+      [
+        "default",
+        "text",
+        0,
+        false,
+        124
+      ],
+      [
+        "with_eol",
+        "binary",
+        1,
+        true,
+        221
+      ],
+      [
+        "with_eol",
+        "text",
+        0,
+        false,
+        124
+      ]
+    ],
+    "examples": {
+      "": {
+        "default": [
+          0,
+          ""
+        ],
+        "with_eol": [
+          0,
+          ""
+        ]
+      },
+      "41": {
+        "default": [
+          0,
+          "41"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "00": {
+        "default": [
+          1,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          1,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "410d": {
+        "default": [
+          0,
+          "410d"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      },
+      "410a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "4100": {
+        "default": [
+          1,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          1,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "0d0d": {
+        "default": [
+          0,
+          "0d0d"
+        ],
+        "with_eol": [
+          0,
+          "0d0d0a"
+        ]
+      },
+      "410d0a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "410d0d0a": {
+        "default": [
+          0,
+          "410d0a"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      }
+    }
+  },
+  "7.5.4": {
+    "report_inputs": 345,
+    "report_mismatches": [],
+    "conversion_counts": [
+      [
+        "default",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "default",
+        "text",
+        0,
+        false,
+        123
+      ],
+      [
+        "default",
+        "text",
+        0,
+        true,
+        1
+      ],
+      [
+        "with_eol",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "with_eol",
+        "text",
+        0,
+        false,
+        123
+      ],
+      [
+        "with_eol",
+        "text",
+        0,
+        true,
+        1
+      ]
+    ],
+    "examples": {
+      "": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "41": {
+        "default": [
+          0,
+          "41"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "00": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "410d": {
+        "default": [
+          0,
+          "410d"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      },
+      "410a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "4100": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "0d0d": {
+        "default": [
+          0,
+          "0d0d"
+        ],
+        "with_eol": [
+          0,
+          "0d0d0a"
+        ]
+      },
+      "410d0a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ]
+      },
+      "410d0d0a": {
+        "default": [
+          0,
+          "410d0a"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ]
+      }
+    }
+  },
+  "7.5.5": {
+    "report_inputs": 345,
+    "report_mismatches": [],
+    "conversion_counts": [
+      [
+        "default",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "default",
+        "text",
+        0,
+        false,
+        124
+      ],
+      [
+        "strict",
+        "binary",
+        1,
+        true,
+        221
+      ],
+      [
+        "strict",
+        "text",
+        0,
+        false,
+        124
+      ],
+      [
+        "with_eol",
+        "binary",
+        0,
+        true,
+        221
+      ],
+      [
+        "with_eol",
+        "text",
+        0,
+        false,
+        124
+      ]
+    ],
+    "examples": {
+      "": {
+        "default": [
+          0,
+          ""
+        ],
+        "with_eol": [
+          0,
+          ""
+        ],
+        "strict": [
+          0,
+          ""
+        ]
+      },
+      "41": {
+        "default": [
+          0,
+          "41"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ],
+        "strict": [
+          0,
+          "41"
+        ]
+      },
+      "00": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "strict": [
+          1,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "410d": {
+        "default": [
+          0,
+          "410d"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ],
+        "strict": [
+          0,
+          "410d"
+        ]
+      },
+      "410a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ],
+        "strict": [
+          0,
+          "410a"
+        ]
+      },
+      "4100": {
+        "default": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "with_eol": [
+          0,
+          "6578697374696e67206f7574707574"
+        ],
+        "strict": [
+          1,
+          "6578697374696e67206f7574707574"
+        ]
+      },
+      "0d0d": {
+        "default": [
+          0,
+          "0d0d"
+        ],
+        "with_eol": [
+          0,
+          "0d0d0a"
+        ],
+        "strict": [
+          0,
+          "0d0d"
+        ]
+      },
+      "410d0a": {
+        "default": [
+          0,
+          "410a"
+        ],
+        "with_eol": [
+          0,
+          "410a"
+        ],
+        "strict": [
+          0,
+          "410a"
+        ]
+      },
+      "410d0d0a": {
+        "default": [
+          0,
+          "410d0a"
+        ],
+        "with_eol": [
+          0,
+          "410d0a"
+        ],
+        "strict": [
+          0,
+          "410d0a"
+        ]
+      }
+    }
+  }
+}

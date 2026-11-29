@@ -1,0 +1,300 @@
+{
+  "construction_edits": 270,
+  "add_terminal_info_edits": 51,
+  "add_strict_command_edits": 16,
+  "initial": {
+    "artifacts": [
+      {
+        "function": 248,
+        "name": "line-info",
+        "path": "bin/line-info",
+        "profile": 249,
+        "sha256": "97c181f0063a3cd50649a2bfd8d1f6e97b0a5fcd6fcbd9b1150b3f37b9fdf3d8"
+      },
+      {
+        "function": 262,
+        "name": "line-rewrite",
+        "path": "bin/line-rewrite",
+        "profile": 263,
+        "sha256": "843c5254e7f5a615093a59bb59e6e24ba8f4364c1c90d53b810d59b499d0fbdb"
+      }
+    ],
+    "revision": 3,
+    "snapshot_sha256": "9239ad0783dd1799ede909286c27f3f133947dd62ff0f2d4c0cb9e8155db73bc",
+    "verified_requirements": [
+      250,
+      251,
+      252,
+      253,
+      264,
+      265,
+      266,
+      267,
+      268
+    ],
+    "verified_result_equivalence": [
+      307
+    ]
+  },
+  "final": {
+    "artifacts": [
+      {
+        "function": 248,
+        "name": "line-info",
+        "path": "bin/line-info",
+        "profile": 249,
+        "sha256": "bcf419f9ccad1cca3011d905147acb1a2d435a0dd18e1f4f2ca1132ed86896bc"
+      },
+      {
+        "function": 262,
+        "name": "line-rewrite",
+        "path": "bin/line-rewrite",
+        "profile": 263,
+        "sha256": "843c5254e7f5a615093a59bb59e6e24ba8f4364c1c90d53b810d59b499d0fbdb"
+      },
+      {
+        "function": 344,
+        "name": "line-info-last",
+        "path": "bin/line-info-last",
+        "profile": 345,
+        "sha256": "c25d23c67d8891d112430d30b10eb2d233ea02770835648b8d364adcbd204027"
+      },
+      {
+        "function": 400,
+        "name": "line-rewrite-strict",
+        "path": "bin/line-rewrite-strict",
+        "profile": 401,
+        "sha256": "6e2feb00d98166eb263ab18735445473efffef115a89642ca82fd2fc8c2e5161"
+      }
+    ],
+    "preservation": {
+      "base_commit": "58c5fa8f41446de0be970f228ccc0ad8ab45cfba",
+      "checks": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 4,
+          "regression": 0,
+          "resolved": 0
+        },
+        "c_abi": {
+          "added_symbols": 0,
+          "changed_signatures": 0,
+          "original": 0,
+          "preserved": 0,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 0,
+        "old_examples": {
+          "failed": 0,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 4,
+          "total": 4
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 0,
+          "pending": 0
+        },
+        "status": "passed"
+      }
+    },
+    "revision": 5,
+    "snapshot_sha256": "e510fe374d10d92954e80ac1bf1ad4be7690e5005868b9a63e2c7ffa67d87bfd",
+    "verified_requirements": [
+      250,
+      251,
+      252,
+      253,
+      264,
+      265,
+      266,
+      267,
+      268,
+      346,
+      347,
+      348,
+      349,
+      402,
+      403,
+      404,
+      405,
+      406
+    ],
+    "verified_result_equivalence": [
+      307
+    ]
+  },
+  "git_merge": "{\"imported_nodes\":15,\"removed_nodes\":0,\"renumbered\":[{\"current\":392,\"incoming\":308},{\"current\":393,\"incoming\":309},{\"current\":394,\"incoming\":310},{\"current\":395,\"incoming\":311},{\"current\":396,\"incoming\":312},{\"current\":397,\"incoming\":313},{\"current\":398,\"incoming\":314},{\"current\":399,\"incoming\":315}],\"renumbered_nodes\":15,\"revision\":5,\"updated_nodes\":1,\"verified_requirements\":8,\"verified_result_equivalence\":1}\nAuto-merging program.spg.json\nMerge made by the 'ort' strategy.\n program.spg.json | 83 +++++++++++++++++++++++++++++++++++++++++++++++++++++---\n 1 file changed, 79 insertions(+), 4 deletions(-)\n",
+  "initial_grading": {
+    "line-info": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite": {
+      "compared": 345,
+      "limit_preserved_output": true
+    }
+  },
+  "final_grading": {
+    "line-info": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-info-last": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite": {
+      "compared": 345,
+      "limit_preserved_output": true
+    },
+    "line-rewrite-strict": {
+      "compared": 345,
+      "limit_preserved_output": true
+    }
+  },
+  "old_native_hashes_preserved": {
+    "line-info": false,
+    "line-rewrite": true
+  },
+  "native_checks_passed_with_regression": 8,
+  "withheld_release": {
+    "diagnostics": [
+      {
+        "code": "result_equivalence_failed",
+        "message": "a native input distinguishes the candidate from the approved result",
+        "node": 307,
+        "result_equivalence": {
+          "base_commit": "deaa52c6be0887cfc92583207a9b60a5d2fe6f88",
+          "base_function": 152,
+          "baseline_result": {
+            "fields": {
+              "36": true,
+              "37": 0,
+              "38": 0,
+              "39": 0
+            },
+            "record": 40
+          },
+          "candidate_result": {
+            "fields": {
+              "36": true,
+              "37": 0,
+              "38": 0,
+              "39": 1
+            },
+            "record": 40
+          },
+          "domain": {
+            "accept": 36,
+            "direction": "extend",
+            "fields": [
+              37,
+              38,
+              39
+            ]
+          },
+          "function": 152,
+          "inputs": [
+            [
+              113
+            ]
+          ],
+          "requirement": 307,
+          "status": "different"
+        }
+      }
+    ]
+  },
+  "withheld_rename": {
+    "diagnostics": [
+      {
+        "code": "release_preservation_needs_review",
+        "message": "the proposed release has baseline obligations that need review",
+        "release_preservation": {
+          "base_commit": "58c5fa8f41446de0be970f228ccc0ad8ab45cfba",
+          "checks": {
+            "baseline_comparison": {
+              "baseline_unchecked": 0,
+              "candidate_unchecked": 3,
+              "fails_in_both": 0,
+              "passes_in_both": 1,
+              "regression": 0,
+              "resolved": 0
+            },
+            "c_abi": {
+              "added_symbols": 0,
+              "changed_signatures": 0,
+              "original": 0,
+              "preserved": 0,
+              "removed_symbols": 0
+            },
+            "changed_retained_requirements": 0,
+            "old_examples": {
+              "failed": 0,
+              "inconclusive": 0,
+              "not_run": 3,
+              "passed": 1,
+              "total": 4
+            },
+            "old_rules": {
+              "failed": 0,
+              "not_run": 0,
+              "passed": 0,
+              "pending": 0
+            },
+            "status": "needs_review"
+          },
+          "items": [
+            {
+              "baseline": {
+                "executable": {
+                  "execution": {
+                    "code": 0,
+                    "status": "exited"
+                  },
+                  "expected_exit_code": 0,
+                  "failed_file_count": 0,
+                  "failed_files": []
+                },
+                "status": "passed"
+              },
+              "category": "old_example",
+              "comparison": "candidate_unchecked",
+              "expected": 0,
+              "function": 263,
+              "id": 266,
+              "reason": "incompatible_executable_entry",
+              "status": "not_run"
+            },
+            {
+              "baseline": {
+                "executable": {
+                  "execution": {
+                    "code": 0,
+                    "status": "exited"
+                  },
+                  "expected_exit_code": 0,
+                  "failed_file_count": 0,
+                  "failed_files": []
+                },
+                "status": "passed"
+              },
+              "category": "old_example",
+              "comparison": "candidate_unchecked",
+              "expected": 0,
+              "function": 263,
+              "id": 267,
+              "reason": "incompatible_executable_entry",
+              "status": "not_run"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
