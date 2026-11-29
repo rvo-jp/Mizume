@@ -1,5 +1,5 @@
 {"op":"begin","revision":0}
-{"op":"import_module","snapshot":"delimited.spg.json","module":"delimited","sha256":"897784f078f752b11ac96eeba0bc93995aea40543405f9705804b6f7cd6d3487"}
+{"op":"import_module","snapshot":"delimited.spg.json","module":"delimited","sha256":"a34a76bb50a876f2770381d3fe44bd4ba60456a4086ba9f2fe6b8c5a50539b82"}
 {"op":"commit"}
 {"op":"begin","revision":1}
 {"op":"insert","node":{"kind":"parameter","name":"source","ty":"path"}}

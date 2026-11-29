@@ -312,6 +312,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
             edit,
             Request::ExportFunction { .. }
                 | Request::ImportModule { .. }
+                | Request::UpdateModule { .. }
                 | Request::DeriveExample(_)
                 | Request::DeriveCompatibilityPredicate(_)
                 | Request::InheritReferenceExamples(_)

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "revision": 3,
+  "revision": 4,
   "next_id": 565,
   "entry": null,
   "nodes": {
@@ -360,7 +360,7 @@
     "354": {"kind":"if","condition":351,"then_block":352,"else_block":353},
     "355": {"kind":"block","statements":[275,354]},
     "356": {"kind":"function","name":"finish","params":[273],"body":355,"returns":{"record":338},"result":347},
-    "357": {"kind":"module","name":"delimited","functions":[20,83,256,264,272,356,395,529,564],"exports":[20,264,272,356,564]},
+    "357": {"kind":"module","name":"delimited","functions":[20,83,256,264,272,356,395,529,564],"exports":[20,264,272,356,564],"opaque_records":[9]},
     "358": {"kind":"record_field","name":"utf8","ty":"i32"},
     "359": {"kind":"record_field","name":"bom_prefix","ty":"bool"},
     "360": {"kind":"i32","value":0},

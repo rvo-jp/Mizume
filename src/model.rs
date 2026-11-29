@@ -1172,6 +1172,8 @@ pub(crate) enum Node {
         name: String,
         functions: Vec<Id>,
         exports: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        opaque_records: Vec<Id>,
     },
     RecordType {
         name: String,
@@ -1542,13 +1544,19 @@ macro_rules! node_edges {
                 $reference!(parameter);
             }
             Node::Module {
-                functions, exports, ..
+                functions,
+                exports,
+                opaque_records,
+                ..
             } => {
                 for function in functions {
                     $child!(function, Function);
                 }
                 for function in exports {
                     $reference!(function);
+                }
+                for record in opaque_records {
+                    $reference!(record, Type);
                 }
             }
             Node::RecordType { fields, .. } => {
@@ -2411,6 +2419,10 @@ impl Graph {
             }
         }
         sites
+    }
+
+    pub(crate) fn opaque_record_owner(&self, record: Id) -> Option<Id> {
+        self.nodes.opaque_record_owner(record)
     }
 
     pub fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {

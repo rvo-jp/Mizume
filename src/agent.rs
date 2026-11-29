@@ -701,13 +701,18 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 name,
                 functions,
                 exports,
+                ..
             } if roots_only => json!({
                 "id":id,"kind":"module","name":name,"function_count":functions.len(),
                 "export_count":exports.len()
             }),
-            Node::RecordType { name, fields } if roots_only => json!({
-                "id":id,"kind":"record_type","name":name,"field_count":fields.len()
-            }),
+            Node::RecordType { name, fields } if roots_only => {
+                if let Some(owner) = graph.opaque_record_owner(id) {
+                    json!({"id":id,"kind":"record_type","name":name,"opaque_owner":owner})
+                } else {
+                    json!({"id":id,"kind":"record_type","name":name,"field_count":fields.len()})
+                }
+            }
             Node::Requirement {
                 retained,
                 preserve_result_from,

@@ -35,6 +35,36 @@ class DelimitedCheckTests(unittest.TestCase):
             raise ValueError(evidence)
         cls.executable = cls.root / "delimited-check"
 
+    @staticmethod
+    def pinned(snapshot):
+        return dict(snapshot=snapshot.name, sha256=sha256(snapshot.read_bytes()).hexdigest())
+
+    def relayout(self, filename):
+        candidate = self.root / filename
+        copyfile(self.library, candidate)
+        snapshot = json.loads(candidate.read_bytes())
+        nodes = snapshot["nodes"]
+        state_id, layout = next((int(id), node) for id, node in nodes.items()
+                                if node.get("kind") == "record_type" and node["name"] == "delimited_state")
+        predicate = next(node for node in nodes.values()
+                         if node.get("kind") == "function" and node["name"] == "has_error")
+        result_id = predicate["result"]
+        result = nodes[str(result_id)]
+        seed = nodes[str(result["left"])]
+        reply, checked = call(self.compiler, candidate, "apply", dict(
+            revision=snapshot["revision"], edits=[
+                dict(op="replace", id=state_id, node=dict(layout, fields=layout["fields"][::-1])),
+                dict(op="insert", node=seed),
+                dict(op="replace", id=result_id, node=dict(result, left=snapshot["next_id"])),
+                dict(op="remove", id=result["left"]),
+            ]))
+        self.assertFalse(reply["isError"], checked)
+        return candidate
+
+    def update_module(self, candidate):
+        return dict(op="update_module", module="delimited",
+                    **{"from": self.pinned(self.library), "to": self.pinned(candidate)})
+
     def check_report(self, data, tab_mode, expected):
         input_path = self.root / "input"
         input_path.write_bytes(data)
@@ -225,6 +255,71 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertEqual(rejection["diagnostics"][0]["code"], "module_already_present")
             self.assertEqual(graph.read_bytes(), saved)
 
+    def test_releases_a_relaid_out_module_without_editing_the_cli(self):
+        graph = self.root / "updated-check.spg.json"
+        copyfile(self.graph, graph)
+        before = json.loads(graph.read_bytes())
+        variant = self.relayout("checker-reordered.spg.json")
+        update = self.update_module(variant)
+        reply, report = call(self.compiler, graph, "deliver", dict(
+            revision=before["revision"], edits=[update], output="updated-check"))
+        self.assertFalse(reply["isError"], report)
+        receipt = report["refactorings"][0]["updated_module"]
+        self.assertEqual(receipt["removed_nodes"], 1)
+        after_bytes = graph.read_bytes()
+        after = json.loads(after_bytes)
+        self.assertEqual(after["entry"], before["entry"])
+        self.assertEqual(after["nodes"][str(after["entry"])], before["nodes"][str(before["entry"])])
+        for name, id in receipt["exports"].items():
+            self.assertEqual(before["nodes"][str(id)]["name"], name)
+            self.assertEqual(after["nodes"][str(id)]["returns"], before["nodes"][str(id)]["returns"])
+        expected = sum("argv" in node for node in before["nodes"].values())
+        self.assertEqual(len(report["verified_requirements"]), expected)
+
+        reply, stale = call(self.compiler, graph, "apply", dict(revision=after["revision"], edits=[update]))
+        self.assertTrue(reply["isError"], stale)
+        self.assertEqual(stale["diagnostics"][0]["code"], "module_base_mismatch")
+        self.assertEqual(graph.read_bytes(), after_bytes)
+
+        back = dict(update, **{"from": update["to"], "to": update["from"]})
+        reply, restored = call(self.compiler, graph, "deliver", dict(
+            revision=after["revision"], edits=[back], output="restored-check"))
+        self.assertFalse(reply["isError"], restored)
+        self.assertEqual(restored["refactorings"][0]["updated_module"]["exports"], receipt["exports"])
+
+    def test_rejects_a_changed_export_and_access_to_private_state(self):
+        graph = self.root / "opaque-client.spg.json"
+        copyfile(self.graph, graph)
+        before = graph.read_bytes()
+        base = json.loads(before)
+        source = self.root / "renamed-export.spg.json"
+        copyfile(self.library, source)
+        renamed = json.loads(source.read_bytes())
+        function, predicate = next((int(id), node) for id, node in renamed["nodes"].items()
+                                   if node.get("kind") == "function" and node["name"] == "has_error")
+        reply, edited = call(self.compiler, source, "apply", dict(revision=renamed["revision"], edits=[
+            dict(op="replace", id=function, node=dict(predicate, name="new_predicate"))]))
+        self.assertFalse(reply["isError"], edited)
+        reply, rejected = call(self.compiler, graph, "apply", dict(
+            revision=base["revision"], edits=[self.update_module(source)]))
+        self.assertTrue(reply["isError"], rejected)
+        self.assertEqual(rejected["diagnostics"][0]["code"], "module_api_changed")
+        self.assertEqual(graph.read_bytes(), before)
+
+        nodes = base["nodes"]
+        initial, initial_node = next((int(id), node) for id, node in nodes.items()
+                                     if node.get("kind") == "function" and node["name"] == "initial")
+        record = initial_node["returns"]["record"]
+        error = next(id for id in nodes[str(record)]["fields"] if nodes[str(id)]["name"] == "error")
+        e = GraphEdits(base["revision"], base["next_id"])
+        seed = e.node("call", function=initial, args=[])
+        e.function("read_private_state", [], e.node("record_get", value=seed, field=error))
+        reply, hidden = call(self.compiler, graph, "apply", dict(
+            revision=base["revision"], edits=e.requests[1:]))
+        self.assertTrue(reply["isError"], hidden)
+        self.assertIn("opaque_record_access", [row["code"] for row in hidden["diagnostics"]])
+        self.assertEqual(graph.read_bytes(), before)
+
     def test_requires_the_imported_module_to_own_its_function_dependencies(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -276,6 +371,12 @@ class DelimitedCheckTests(unittest.TestCase):
         reply, evidence = call(self.compiler, graph, "verify", dict(strict=True, summary=True))
         self.assertFalse(reply["isError"], evidence)
         self.assertEqual(evidence["native_checks"], 3)
+        variant = self.relayout("borrowed-reordered.spg.json")
+        reply, updated = call(self.compiler, graph, "apply", dict(
+            revision=2, edits=[self.update_module(variant)], verify=True))
+        self.assertFalse(reply["isError"], updated)
+        self.assertEqual(len(updated["verified_requirements"]), 3)
+        self.assertEqual(json.loads(graph.read_bytes())["nodes"][str(count)]["result"], value)
 
     def test_deliver_refuses_an_output_change_with_the_same_exit_codes(self):
         graph = self.root / "changed-output.spg.json"

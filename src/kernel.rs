@@ -703,6 +703,7 @@ impl Kernel {
                 name: module,
                 functions: functions.clone(),
                 exports: functions,
+                opaque_records: Vec::new(),
             },
         )?;
         validate(&trial)?;
@@ -1366,6 +1367,23 @@ impl Kernel {
         name: &str,
     ) -> Outcome<crate::module_import::ImportedModule> {
         self.draft()?;
+        let source = self.module_snapshot(snapshot, sha256)?;
+        crate::module_import::copy(&source, name, self.draft_mut()?)
+    }
+
+    pub(crate) fn update_module(
+        &mut self,
+        name: &str,
+        from: &crate::module_import::ModuleSnapshot,
+        to: &crate::module_import::ModuleSnapshot,
+    ) -> Outcome<crate::module_import::UpdatedModule> {
+        self.draft()?;
+        let from = self.module_snapshot(&from.snapshot, &from.sha256)?;
+        let to = self.module_snapshot(&to.snapshot, &to.sha256)?;
+        crate::module_import::update(&from, &to, name, self.draft_mut()?)
+    }
+
+    fn module_snapshot(&self, snapshot: &str, sha256: &str) -> Outcome<Graph> {
         let path = self.neighbor_snapshot_path(snapshot, "invalid_module_snapshot")?;
         if !crate::digest::is_sha256(sha256) || self.store.path() == path {
             return Err(failure(
@@ -1374,7 +1392,7 @@ impl Kernel {
                 "use a separate snapshot and its lowercase SHA-256",
             ));
         }
-        let source = crate::store::load_pinned_snapshot(&path, sha256)
+        crate::store::load_pinned_snapshot(&path, sha256)
             .map_err(|error| failure("load_failed", None, error.to_string()))?
             .ok_or_else(|| {
                 failure(
@@ -1382,8 +1400,7 @@ impl Kernel {
                     None,
                     "the snapshot does not match the specified SHA-256",
                 )
-            })?;
-        crate::module_import::copy(&source, name, self.draft_mut()?)
+            })
     }
 
     fn neighbor_snapshot(&self, name: &str, invalid_code: &'static str) -> Outcome<Graph> {
@@ -2014,6 +2031,7 @@ mod tests {
                 name: "example".to_owned(),
                 functions: Vec::new(),
                 exports: Vec::new(),
+                opaque_records: Vec::new(),
             })
             .unwrap();
 

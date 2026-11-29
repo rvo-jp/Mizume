@@ -38,6 +38,9 @@ fn c_buffer_result_matches(graph: &Graph, signature: &CSignature, result: &CBuff
     let Some(fields) = graph.record_fields(result.record) else {
         return false;
     };
+    if graph.opaque_record_owner(result.record).is_some() {
+        return false;
+    }
     if result.lengths.is_empty() {
         return false;
     }
@@ -261,6 +264,9 @@ pub(crate) fn field_projection(graph: &Graph, function: Id, field: Id) -> Option
     let Node::RecordField { ty, .. } = graph.nodes.get(&field)? else {
         return None;
     };
+    if graph.opaque_record_owner(*record).is_some() {
+        return None;
+    }
     graph
         .record_fields(*record)?
         .contains(&field)
@@ -493,6 +499,9 @@ fn record_value_matches(
     fields: &BTreeMap<Id, Literal>,
     complete: bool,
 ) -> bool {
+    if graph.opaque_record_owner(record).is_some() {
+        return false;
+    }
     graph.record_fields(record).is_some_and(|declared| {
         if complete && declared.len() != fields.len() {
             return false;
@@ -1076,6 +1085,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
 
     let mut symbols = BTreeSet::<&str>::new();
     let mut record_names = BTreeSet::new();
+    let mut opaque_record_owners = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
@@ -1396,9 +1406,20 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 name,
                 functions,
                 exports,
+                opaque_records,
             } => {
                 pending.push((id, 1));
                 module_exports(id, name, functions, exports, analysis);
+                for &record in opaque_records {
+                    if graph.record_fields(record).is_none() || !opaque_record_owners.insert(record)
+                    {
+                        analysis.error(
+                            "invalid_opaque_record",
+                            id,
+                            format!("record {record} needs a single owning module"),
+                        );
+                    }
+                }
             }
             Node::Function { .. } if !memberships.contains_key(&id) => pending.push((id, 1)),
             Node::Requirement {
@@ -1423,8 +1444,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             } => {
                 seen.insert(id);
                 if preserve_result_from.is_some() || postcondition.is_some() {
-                    let result_type =
-                        |ty: Type| ty.is_native_scalar() || matches!(ty, Type::Record(_));
+                    let result_type = |ty: Type| {
+                        ty.is_native_scalar()
+                            || matches!(ty, Type::Record(record) if
+                                graph.opaque_record_owner(record).is_none())
+                    };
                     let public_function = matches!(targets.as_slice(), [target]
                         if memberships.get(target).is_some_and(|member| member.exported)
                         && matches!(graph.nodes.get(target), Some(Node::Function { returns, params, .. })
@@ -1436,11 +1460,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         let byte_view_report = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
                             && matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
-                                if matches!(returns, Type::I32 | Type::Bool | Type::Record(_))
+                                if (matches!(returns, Type::I32 | Type::Bool) || matches!(returns,
+                                    Type::Record(record) if graph.opaque_record_owner(*record).is_none()))
                                     && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter())));
                         let seeded_byte_walk = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
-                                && byte_walk_state(graph, *target).is_some());
+                                && byte_walk_state(graph, *target).is_some_and(result_type));
                         let public_byte_function = byte_view_report || seeded_byte_walk;
                         let supported = if let Some(domain) = reference.domain() {
                             (public_function || byte_view_report)
@@ -2215,9 +2240,26 @@ impl Checker<'_> {
         }
     }
 
+    fn can_access_record(&mut self, id: Id, record: Id, scope: &Scope) -> bool {
+        if let Some(owner) = self.graph.opaque_record_owner(record)
+            && scope.module != Some(owner)
+        {
+            self.analysis.error(
+                "opaque_record_access",
+                id,
+                format!("the representation of record {record} is private to module {owner}"),
+            );
+            return false;
+        }
+        true
+    }
+
     fn expression(&mut self, id: Id, scope: &Scope) -> Option<Type> {
         match &self.graph.nodes[&id] {
             Node::RecordValue { record, fields } => {
+                if !self.can_access_record(id, *record, scope) {
+                    return None;
+                }
                 let Some(declared) = self.graph.record_fields(*record) else {
                     self.analysis.error(
                         "invalid_record_type",
@@ -2246,6 +2288,11 @@ impl Checker<'_> {
             }
             Node::RecordGet { value, field } => {
                 let ty = self.expression(*value, scope)?;
+                if let Type::Record(record) = ty
+                    && !self.can_access_record(id, record, scope)
+                {
+                    return None;
+                }
                 if let Type::Record(record) = ty
                     && self
                         .graph

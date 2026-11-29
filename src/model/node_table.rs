@@ -30,8 +30,14 @@ struct Storage {
     incoming: OnceLock<Incoming>,
     analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
     effects: OnceLock<Arc<EffectIndex>>,
-    memberships: OnceLock<Arc<BTreeMap<Id, Membership>>>,
+    memberships: OnceLock<Memberships>,
     names: OnceLock<DeclarationNames>,
+}
+
+#[derive(Debug)]
+struct Memberships {
+    functions: Arc<BTreeMap<Id, Membership>>,
+    opaque_records: BTreeMap<Id, Id>,
 }
 
 #[derive(Clone, Copy)]
@@ -103,17 +109,21 @@ impl NodeTable {
         index.get(name).map_or(&[], Vec::as_slice)
     }
 
-    pub(crate) fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {
-        Arc::clone(self.0.memberships.get_or_init(|| {
-            let mut memberships = BTreeMap::new();
+    fn memberships(&self) -> &Memberships {
+        self.0.memberships.get_or_init(|| {
+            let mut function_memberships = BTreeMap::new();
+            let mut record_owners = BTreeMap::new();
             for (&module, node) in self {
                 if let Node::Module {
-                    functions, exports, ..
+                    functions,
+                    exports,
+                    opaque_records,
+                    ..
                 } = node
                 {
                     let exports: BTreeSet<_> = exports.iter().collect();
                     for function in functions {
-                        memberships.insert(
+                        function_memberships.insert(
                             *function,
                             Membership {
                                 module,
@@ -121,10 +131,22 @@ impl NodeTable {
                             },
                         );
                     }
+                    record_owners.extend(opaque_records.iter().map(|&record| (record, module)));
                 }
             }
-            Arc::new(memberships)
-        }))
+            Memberships {
+                functions: Arc::new(function_memberships),
+                opaque_records: record_owners,
+            }
+        })
+    }
+
+    pub(super) fn opaque_record_owner(&self, record: Id) -> Option<Id> {
+        self.memberships().opaque_records.get(&record).copied()
+    }
+
+    pub(crate) fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {
+        Arc::clone(&self.memberships().functions)
     }
 
     pub(crate) fn effect_index(
@@ -395,5 +417,31 @@ mod tests {
         assert!(next.range_from(Bound::Excluded(distant)).next().is_none());
         let json = serde_json::to_vec(&next).unwrap();
         assert_eq!(serde_json::from_slice::<NodeTable>(&json).unwrap(), next);
+    }
+
+    #[test]
+    fn opacity_is_recomputed_after_editing_module_membership() {
+        let mut nodes = NodeTable::default();
+        let module = Id(1);
+        let record = Id(2);
+        nodes.insert(
+            module,
+            Node::Module {
+                name: "owner".into(),
+                functions: Vec::new(),
+                exports: Vec::new(),
+                opaque_records: Vec::new(),
+            },
+        );
+        assert_eq!(nodes.opaque_record_owner(record), None);
+        let Some(Node::Module { opaque_records, .. }) = nodes.get_mut(&module) else {
+            panic!("module exists");
+        };
+        opaque_records.push(record);
+        assert_eq!(nodes.opaque_record_owner(record), Some(module));
+        let original = nodes.clone();
+        nodes.remove(&module);
+        assert_eq!(nodes.opaque_record_owner(record), None);
+        assert_eq!(original.opaque_record_owner(record), Some(module));
     }
 }
