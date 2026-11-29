@@ -1898,6 +1898,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         Node::ViewLen { view }
         | Node::ViewByte { view, .. }
         | Node::ViewU32Le { view, .. }
+        | Node::ViewFind { view, .. }
         | Node::ViewWriteByte { view, .. } => view == child,
         Node::ViewEqual { left, right, .. } => left == child || right == child,
         _ => false,
@@ -2260,6 +2261,7 @@ impl Checker<'_> {
                     start,
                     end,
                     body,
+                    next,
                 } => {
                     self.expect(*start, Type::Size, scope);
                     self.expect(*end, Type::Size, scope);
@@ -2282,6 +2284,9 @@ impl Checker<'_> {
                         },
                     );
                     self.nested_block(*body, scope);
+                    if let Some(next) = next {
+                        self.expect(*next, Type::Size, scope);
+                    }
                     scope.bindings.remove(index);
                 }
                 Node::WithCResource {
@@ -2676,6 +2681,24 @@ impl Checker<'_> {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*index, Type::Size, scope);
                 Some(Type::I32)
+            }
+            Node::ViewFind {
+                view,
+                start,
+                ranges,
+            } => {
+                self.expect(*view, Type::ByteView, scope);
+                self.expect(*start, Type::Size, scope);
+                if !(1..=16).contains(&ranges.len())
+                    || ranges.iter().any(|[first, last]| first > last)
+                {
+                    self.analysis.error(
+                        "invalid_byte_ranges",
+                        id,
+                        "use one to sixteen inclusive byte ranges with ascending endpoints",
+                    );
+                }
+                Some(Type::Size)
             }
             Node::ViewEqual { left, right, range } => {
                 self.expect(*left, Type::ByteView, scope);

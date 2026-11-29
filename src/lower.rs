@@ -1,4 +1,5 @@
 mod file_folds;
+mod view_scan;
 use file_folds::{emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout};
 
 use crate::{
@@ -146,12 +147,16 @@ pub(crate) fn functions<'a>(
     fold_code: FileFoldCode<'_>,
     lookups: Option<&fold_lookup::Plan>,
 ) -> bool {
-    module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
+    module.push_str(concat!(
+        "declare i32 @llvm.fshl.i32(i32, i32, i32)\n",
+        "declare i64 @llvm.umax.i64(i64, i64)\n",
+    ));
     let fields = emit_record_types(graph, record_nodes, module);
     let mut uses_arrays = false;
     let mut checks_array_bounds = false;
     let mut uses_buffers = false;
     let mut compares_views = false;
+    let mut searches_views = false;
     let mut uses_folds = false;
     let mut uses_transform = false;
     let mut uses_lines = false;
@@ -182,6 +187,10 @@ pub(crate) fn functions<'a>(
             uses_lines |= line.is_some();
         }
         compares_views |= matches!(node, Node::ViewEqual { .. });
+        if let Node::ViewFind { ranges, .. } = node {
+            view_scan::emit(*id, ranges, module);
+            searches_views = true;
+        }
         if !matches!(node, Node::Function { .. }) {
             continue;
         }
@@ -197,7 +206,6 @@ pub(crate) fn functions<'a>(
         uses_arrays |= !function.arrays.is_empty();
         checks_array_bounds |= function.checks_bounds;
         uses_buffers |= !function.buffers.is_empty();
-        compares_views |= function.compares_views;
     }
     for choice in choice_writers {
         emit_choice_writer(graph, choice, module);
@@ -239,6 +247,9 @@ pub(crate) fn functions<'a>(
     }
     if compares_views {
         view_comparison_runtime(module);
+    }
+    if searches_views {
+        module.push_str(view_scan::INTRINSIC);
     }
     compares_views
 }
@@ -437,7 +448,6 @@ struct Function<'a> {
     arrays: Vec<Id>,
     buffers: Vec<Id>,
     checks_bounds: bool,
-    compares_views: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -465,7 +475,6 @@ impl<'a> Function<'a> {
             arrays: Vec::new(),
             buffers: Vec::new(),
             checks_bounds: false,
-            compares_views: false,
         }
     }
 
@@ -685,6 +694,7 @@ store_done_{id}:"#
                     start,
                     end,
                     body,
+                    next,
                 } => {
                     let start = self.expression(start);
                     let end = self.expression(end);
@@ -701,12 +711,22 @@ range_body_{id}:"#
                     )
                     .unwrap();
                     self.block(body);
+                    let increment = format!("%range_increment_{id}");
+                    writeln!(self.body, "  {increment} = add nuw i64 %param_{index}, 1").unwrap();
+                    let next = if let Some(next) = next {
+                        let proposed = self.expression(next);
+                        writeln!(
+                            self.body,
+                            "  %range_next_{id} = call i64 @llvm.umax.i64(i64 {increment}, i64 {proposed})"
+                        )
+                        .unwrap();
+                        format!("%range_next_{id}")
+                    } else {
+                        increment
+                    };
                     writeln!(
                         self.body,
-                        r#"  %range_next_{id} = add nuw i64 %param_{index}, 1
-  store i64 %range_next_{id}, ptr %range_{id}
-  br label %range_test_{id}
-range_done_{id}:"#
+                        "  store i64 {next}, ptr %range_{id}\n  br label %range_test_{id}\nrange_done_{id}:"
                     )
                     .unwrap();
                 }
@@ -1426,10 +1446,18 @@ c_done_{id}:
                 index,
                 on_short,
             } => self.read_view(id, *view, *index, Some(*on_short)),
+            Node::ViewFind { view, start, .. } => {
+                let view = self.expression(*view);
+                let start = self.expression(*start);
+                writeln!(
+                    self.body,
+                    "  %v_{id} = call i64 @mizume.view_find.{id}({{ ptr, i64 }} {view}, i64 {start})"
+                )
+                .unwrap();
+            }
             Node::ViewEqual { left, right, range } => {
                 let left = self.expression(*left);
                 let right = self.expression(*right);
-                self.compares_views = true;
                 let (function, bounds) = if let Some(range) = range {
                     let left_offset = self.expression(range.left_offset);
                     let right_offset = self.expression(range.right_offset);

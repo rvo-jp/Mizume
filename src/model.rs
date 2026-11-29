@@ -1389,6 +1389,8 @@ pub(crate) enum Node {
         start: Id,
         end: Id,
         body: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<Id>,
     },
     WithCResource {
         resource: Id,
@@ -1427,6 +1429,12 @@ pub(crate) enum Node {
         view: Id,
         index: Id,
         on_short: i32,
+    },
+    ViewFind {
+        view: Id,
+        start: Id,
+        #[schemars(length(min = 1, max = 16))]
+        ranges: Vec<[u8; 2]>,
     },
     ViewEqual {
         left: Id,
@@ -2002,11 +2010,15 @@ macro_rules! node_edges {
                 start,
                 end,
                 body,
+                next,
             } => {
                 $child!(start, Expression);
                 $child!(end, Expression);
                 $child!(index, Parameter);
                 $child!(body, Block);
+                if let Some(next) = next {
+                    $child!(next, Expression);
+                }
             }
             Node::WithCResource {
                 resource,
@@ -2032,6 +2044,10 @@ macro_rules! node_edges {
                 if let Some(block) = on_release_retained {
                     $child!(block, Block);
                 }
+            }
+            Node::ViewFind { view, start, .. } => {
+                $child!(view, Expression);
+                $child!(start, Expression);
             }
             Node::ViewEqual { left, right, range } => {
                 $child!(left, Expression);
@@ -2487,6 +2503,7 @@ impl Node {
             | Self::SizeLowI32 { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
+            | Self::ViewFind { .. }
             | Self::ViewEqual { .. }
             | Self::ViewWriteByte { .. }
             | Self::RecordValue { .. }

@@ -125,6 +125,28 @@ class FileFoldTests(unittest.TestCase):
         self.refuse("binding_out_of_scope", revision=1, edits=[
             dict(op="replace", id=final_result, node=dict(kind="read", binding=index))])
 
+    def test_finite_range_can_skip_forward_without_stalling_or_wrapping(self):
+        e = GraphEdits()
+        def size(value):
+            return e.node("size", value=str(value))
+
+        count = e.node("let", name="count", ty="i32", value=e.integer(0))
+        loops = []
+        last = 2**64-1
+        for start, end, target in ((0, 17, 14), (16, 20, 0), (last-2, last, last)):
+            index = e.node("parameter", name="position", ty="size")
+            add = e.node("set", binding=count, value=e.binary("add", e.read(count), e.integer(1)))
+            loops.append(e.node("for_range", start=size(start), end=size(end), index=index,
+                                next=size(target), body=e.node("block", statements=[add])))
+        entry = e.node("function", name="count_steps", params=[], returns="i32",
+                       body=e.node("block", statements=[count,*loops]), result=e.read(count))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", targets=[entry], retained=True, statement="Count visited positions",
+               argv=[], exit_code=9)
+        e.commit(self.binary, self.project)
+        verified = self.success("verify", strict=True)
+        self.assertTrue(verified["checks"][0]["passed"], verified)
+
     def test_fold_borrows_bounded_lines_across_read_windows(self):
         e = GraphEdits()
         path = e.node("parameter", name="source", ty="path")

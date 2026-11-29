@@ -461,7 +461,6 @@ pub(crate) fn emit_library_functions(
     relocatable: bool,
 ) -> Outcome<(BTreeSet<Id>, bool)> {
     let mut seen = BTreeSet::new();
-    let mut functions = BTreeSet::new();
     let mut imports = BTreeSet::new();
     while let Some(id) = pending.pop() {
         if !seen.insert(id) {
@@ -497,9 +496,6 @@ pub(crate) fn emit_library_functions(
             continue;
         }
         match node {
-            Node::Function { .. } => {
-                functions.insert(id);
-            }
             Node::Call { function, .. } => pending.push(*function),
             Node::UnsafeCCall { import, .. }
             | Node::WithCResource {
@@ -517,7 +513,8 @@ pub(crate) fn emit_library_functions(
                     "fill the reachable hole before native generation",
                 ));
             }
-            Node::Parameter { .. }
+            Node::Function { .. }
+            | Node::Parameter { .. }
             | Node::Block { .. }
             | Node::Let { .. }
             | Node::Set { .. }
@@ -543,6 +540,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewLen { .. }
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
+            | Node::ViewFind { .. }
             | Node::ViewEqual { .. }
             | Node::ViewWriteByte { .. }
             | Node::RecordValue { .. }
@@ -562,9 +560,13 @@ pub(crate) fn emit_library_functions(
         node.children(|child, _| pending.push(child));
     }
     lower::declare_imports(graph, imports.iter().copied(), module);
+    let emitted = seen
+        .iter()
+        .filter(|&&id| substitute.is_none_or(|alias| id != alias.function))
+        .map(|id| (id, &graph.nodes[id]));
     let compares_views = lower::functions(
         graph,
-        functions.iter().map(|id| (id, &graph.nodes[id])),
+        emitted,
         graph.nodes.iter(),
         module,
         probes,

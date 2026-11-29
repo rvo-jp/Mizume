@@ -71,6 +71,44 @@ class ByteViewTests(unittest.TestCase):
             self.assertFalse(reply["isError"], verified)
             self.assertEqual(verified["native_checks"], 11)
 
+    def test_view_find_matches_the_first_byte_in_any_range(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            view = e.node("parameter", name="input", ty="byte_view")
+            offset = e.node("parameter", name="offset", ty="size")
+            predicate = dict(kind="view_find", view=e.read(view), start=e.read(offset),
+                             ranges=[[65, 90], [10, 10], [88, 123], [128, 255], [0, 1]])
+            find = e.node(**predicate)
+            function = e.node("function", name="first_match", params=[view, offset],
+                              returns="size", body=e.node("block", statements=[]), result=find)
+            e.node("module", name="scan", functions=[function], exports=[function])
+            inputs = [
+                (b"", 0), (b"aZ", 1), (b"1"*31, 0),
+                (b"1"*15+b"Z4", 0), (b"1"*16+b"X4", 0),
+                (b"1"*31+b"\xff4", 1), (b"1"*32+b"Y4", 1),
+                (b"1"*22+b"\x0a3Z", 23), (b"1"*32+b"\x01", 31),
+                (b"1234", 4), (b"12", 2**64-1),
+            ]
+            for data, start in inputs:
+                match = next((index for index in range(start, len(data))
+                              if any(low <= data[index] <= high
+                                     for low, high in predicate["ranges"])), len(data))
+                e.node("requirement", statement="Find the earliest matching byte or the length",
+                       targets=[function], retained=True, inputs=[list(data), {"size": str(start)}],
+                       expected_result={"size": str(match)})
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            reply, verified = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], verified)
+            self.assertEqual(verified["native_checks"], len(inputs))
+            for ranges in ([], [[30, 29]], [[0, 0]]*17):
+                reply, rejected = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                    dict(op="replace", id=find, node=predicate | {"ranges": ranges})]))
+                self.assertTrue(reply["isError"], rejected)
+                self.assertIn("invalid_byte_ranges", {diag["code"] for diag in rejected["diagnostics"]})
+                self.assertEqual(graph.read_bytes(), before)
+
     def test_owned_buffer_views_cannot_escape_and_checked_truncation_precedes_save(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -145,7 +183,13 @@ class ByteViewTests(unittest.TestCase):
             word = e.function("word", [word_bytes, word_at],
                               e.node("view_u32_le", view=e.read(word_bytes), index=e.read(word_at), on_short=-31))
             e.node("c_export", function=word, symbol="word", signature={"params":["const_bytes","size"],"returns":"u32"})
-            funcs = [byte, length, increment, word]
+            searched = e.node("parameter", name="bytes", ty="byte_view")
+            start = e.node("parameter", name="start", ty="size")
+            locate = e.node("view_find", view=e.read(searched), start=e.read(start), ranges=[[128,255]])
+            find = e.node("function", name="find", params=[searched,start], returns="size",
+                          body=e.node("block", statements=[]), result=locate)
+            e.node("c_export", function=find, symbol="find", signature={"params":["const_bytes","size"],"returns":"size"})
+            funcs = [byte, length, increment, word, find]
             e.node("module", name="bytes", functions=funcs, exports=funcs)
             e.node("c_export", function=increment, symbol="next", signature={"params": ["size"], "returns": "size"})
             signature = {"params": ["const_bytes", "size"], "returns": "i32"}
@@ -176,12 +220,14 @@ int main(void) {
     for (size_t n=0; n<=3; ++n)
         if (word(raw,n,0)!=(uint32_t)-31 || word(raw,5,5-n)!=(uint32_t)-31) return 4;
     if (word(NULL,0,SIZE_MAX)!=(uint32_t)-31 || word(raw,5,SIZE_MAX-1)!=(uint32_t)-31) return 5;
+    if (find(NULL,0,0)!=0) return 7;
     size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
     unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MIZUME_TEST_MAP_FLAGS,-1,0);
     if (p == MAP_FAILED) { perror("map full-width input"); return 2; }
     p[0]=42; p[high]=231;
     int ok = word(p,n,high-3)==UINT32_C(0xe7000000) && word(p,n,high-2)==(uint32_t)-31 &&
-             length(p,n)==n && get_byte(p,n,high)==231 && get_byte(p,n,n)==-1;
+             length(p,n)==n && get_byte(p,n,high)==231 && get_byte(p,n,n)==-1 &&
+             find(p,n,high-31)==high && find(p,n,SIZE_MAX)==n;
     return munmap(p,n) || !ok;
 }
 """)
