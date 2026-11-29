@@ -47,6 +47,12 @@ macOS arm64 の Apple M1 で、読み込みから結果の出力までを各12�
 
 4 MiBの入力バッファを許した長いフィールドの試験では、CRLF が1 MiB境界をまたぎ、4 MiBを超える引用フィールドも一つ置いた。生成版は全件を読み、行数3、引用内 LF 1、末尾行の範囲を返した。Rust の `csv` と既定設定の `csveee` は同じ末尾行と件数を返した。リングバッファ全体を4 MiBに制限した `csveee` は、各スレッドのバッファ上限に達して終了した。C ランタイムは行全体を保持せず、必要な位置と件数を残す。 [C ランタイムの観測](../measurements/qsv/record-contract/results.json)・[csveee のバッファ設定](https://docs.rs/csveee/0.2.1/csveee/struct.ParserBuilder.html#method.io_buffer_limit)
 
+### re2c と C++ を使う対照
+
+同じ受理、件数、引用内 LF、末尾の生バイト範囲を返す C++ の対照を、独立した re2c 3.1 の規則から生成した。空行の採否は一つの条件にまとまる。8,388,629バイトの長いフィールドを含むファイルでも、re2c と生成した C の両方が4 MiBの入力バッファで完了した。re2c の規則は、NUL、引用符、CRLF、改行の分割を含む9,457入力を二つの空行方針と七つの区切りで照合し、132,398件で有限モデルと一致した。 [re2c の C/C++ 対応](https://re2c.org/manual/manual_c.html)・[全試行](../measurements/qsv/record-contract/re2c.json)
+
+同じ六つのデータを五回ずつ順番を変えて測ると、逐次の re2c は逐次の生成版より全件で速かった。4スレッドと4バイト表を使う生成版は re2c より1.7〜3.4倍速い。4スレッドの Rust 対照より速かったのは六つのうち三つだった。固定長での読み取りや空行の切り替えは既存の生成器でも扱える。後続の比較では、受理や位置を意味として照合し、独立した改訂を受け入れられるところまでに必要な実装と検証の費用を測る。
+
 ## 比較課題としての判定
 
 同じ行の定義から実行計画と複数の公開結果を展開し、改訂時の発行条件まで導けた。比較した既存ライブラリも、規則を登録して集計を共有できる。対象領域で問うのは、入力や保存形式の改訂時に、実装と試験の見直しをどれだけ省けるか。開発時間・トークン・欠陥流出の比較には、要求の登録から始める構築操作と、後続の独立した仕様変更が要る。 [評価条件](../EVALUATION.md#開発方式の判定)
@@ -77,4 +83,11 @@ python3 -m benchmarks.files.csv_records.merge target/release/mizume
 
 ```sh
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.csv_records.protected_counts /path/to/mizume
+```
+
+同じ作業ツリーのローカルコミット `47d6099` にある re2c 対照は、上記の Rust 対照と CSV の試料ディレクトリを使って実行する。
+
+```sh
+python3 -B -m benchmarks.files.csv_records.compare_re2c /path/to/csv-1.4.0/examples/data/bench \
+  --parallel /path/to/rust-control/target/release/parallel
 ```
