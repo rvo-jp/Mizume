@@ -2,11 +2,12 @@
 use crate::{
     check::{
         byte_report::{Readout, Report},
+        file_report::REJECTED,
         input_values_compatible, signature_matches, validate,
     },
     effects::EffectIndex,
     kernel::{Outcome, failure, insert_node},
-    model::{FieldValue, Graph, Id, Literal, Node, ReturnValue, Type},
+    model::{FieldValue, FileReportOutput, Graph, Id, Literal, Node, ReturnValue, Type},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -246,6 +247,109 @@ pub(super) fn stream_report(
             args: vec![insert_node(graph, fold)?],
         },
     })
+}
+
+pub(super) fn install_report_output(
+    graph: &mut Graph,
+    wrapper: Id,
+    source: Id,
+    capacity: u32,
+    layout: &FileReportOutput,
+) -> Outcome<()> {
+    let Node::Function {
+        ref params,
+        body,
+        result,
+        ..
+    } = graph.nodes[&wrapper]
+    else {
+        unreachable!("the pending report entry was validated");
+    };
+    let &[input, destination] = params.as_slice() else {
+        unreachable!("a report entry takes two paths");
+    };
+    let Node::Function { returns: ty, .. } = graph.nodes[&source] else {
+        unreachable!("the report source was validated");
+    };
+    let path = insert_node(graph, Node::Read { binding: input })?;
+    let read = stream_report(graph, path, source, capacity)?;
+    let value = insert_node(graph, read)?;
+    let report = insert_node(
+        graph,
+        Node::Let {
+            name: "report".into(),
+            ty,
+            value,
+        },
+    )?;
+    let rejected = insert_node(graph, Node::I32 { value: REJECTED })?;
+    let status = insert_node(
+        graph,
+        Node::Let {
+            name: "status".into(),
+            ty: Type::I32,
+            value: rejected,
+        },
+    )?;
+    let condition = read_report_field(graph, report, layout.accept)?;
+    let buffer = insert_node(
+        graph,
+        Node::ByteBuffer {
+            name: "output".into(),
+            source: None,
+        },
+    )?;
+    let mut output = vec![buffer];
+    for &field in &layout.fields {
+        let value = read_report_field(graph, report, field)?;
+        output.push(insert_node(graph, Node::AppendI32 { buffer, value })?);
+        let newline = insert_node(graph, Node::I32 { value: 10 })?;
+        output.push(insert_node(
+            graph,
+            Node::AppendByte {
+                buffer,
+                value: newline,
+            },
+        )?);
+    }
+    let path = insert_node(
+        graph,
+        Node::Read {
+            binding: destination,
+        },
+    )?;
+    output.push(insert_node(graph, Node::SaveBytes { buffer, path })?);
+    let ok = insert_node(graph, Node::I32 { value: 0 })?;
+    output.push(insert_node(
+        graph,
+        Node::Set {
+            binding: status,
+            value: ok,
+        },
+    )?);
+    let then_block = insert_node(graph, Node::Block { statements: output })?;
+    let else_block = insert_node(graph, Node::Block { statements: vec![] })?;
+    let branch = insert_node(
+        graph,
+        Node::If {
+            condition,
+            then_block,
+            else_block,
+        },
+    )?;
+    graph.nodes.insert(
+        body,
+        Node::Block {
+            statements: vec![report, status, branch],
+        },
+    );
+    graph.nodes.insert(result, Node::Read { binding: status });
+    Ok(())
+}
+
+fn read_report_field(graph: &mut Graph, report: Id, field: Id) -> Outcome<Id> {
+    let value = insert_node(graph, Node::Read { binding: report })?;
+    insert_node(graph, Node::RecordGet { value, field })
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

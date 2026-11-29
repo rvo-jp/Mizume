@@ -534,3 +534,62 @@ class ProjectedEquivalenceTests(unittest.TestCase):
         self.assertTrue(reply["isError"], refused)
         self.assertEqual(refused["diagnostics"][0]["code"], "delegation_mismatch", refused)
         self.assertEqual(self.graph.read_bytes(), current)
+
+    def test_guarded_file_output_checks_where_each_field_is_written(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name).resolve()
+        graph = root / "program.spg.json"
+        e = GraphEdits()
+        total = e.node("record_field", name="total", ty="i32")
+        accept = e.node("record_field", name="accept", ty="bool")
+        record = e.node("record_type", name="Count", fields=[total, accept])
+        ty = dict(record=record)
+        state = e.node("parameter", name="state", ty=ty)
+        octet, = e.parameters(("byte",))
+        tally = e.binary("add", get(e, state, total), e.read(octet))
+        valid = e.binary("equal", e.read(octet), e.integer(10))
+        step = function(e, "step", [state, octet], record_value(e, record, [total, accept], (tally, valid)), ty)
+        initial = record_value(e, record, [total, accept], (e.integer(0), e.node("bool", value=False)))
+        initializer = function(e, "initial", [], initial, ty)
+        walk_seed = e.node("parameter", name="seed", ty=ty)
+        walk_view = e.node("parameter", name="view", ty="byte_view")
+        walk = function(e, "walk", [walk_seed, walk_view], e.node("hole", ty=ty), ty)
+        data = e.node("parameter", name="data", ty="byte_view")
+        seed = e.node("call", function=initializer, args=[])
+        result = e.node("call", function=walk, args=[seed, e.read(data)])
+        report = function(e, "report", [data], result, ty)
+        input_, output = [e.node("parameter", name=name, ty="path") for name in ("input", "output")]
+        entry = function(e, "inspect", [input_, output], e.node("hole", ty="i32"), "i32")
+        e.node("module", name="scan", functions=[step, initializer, walk, report, entry], exports=[report, entry])
+        e.requests.append(dict(op="set_entry", entry=entry))
+        requirement = e.node("requirement", statement="Write the selected total only on acceptance",
+                             retained=True, targets=[entry], delegation=dict(function=report, max_buffer_bytes=1,
+                                 output=dict(accept=accept, fields=[total])))
+        e.node("requirement", statement="The only byte contributes its own value", retained=True,
+               targets=[entry], inputs=["data", "report"], exit_code=0,
+               files=dict(setup=dict(data=[10]), expect=dict(report="10\n")))
+        e.commit(self.binary, graph)
+        reply, accepted = call(self.binary, graph, "deliver", dict(revision=1, output="inspect",
+            edits=[dict(op="implement_byte_fold", function=walk, update=step),
+                   dict(op="implement_delegation", requirement=requirement)]))
+        self.assertFalse(reply["isError"], accepted)
+        committed = graph.read_bytes()
+        nodes = json.loads(committed)["nodes"]
+        result_field = next(node["value"] for node in nodes.values() if node["kind"] == "append_i32")
+        opposite = nodes[str(result_field)]["value"]
+        native = Path(accepted["artifact"]["output"])
+        data, report = root / "data", root / "report"
+        for blob, expected, output_bytes in ((b"a\n", 0, b"107\n"), (b"last", 65, b"former\n")):
+            report.write_bytes(b"former\n")
+            data.write_bytes(blob)
+            execution = run([native, data, report], capture_output=True, timeout=10)
+            self.assertEqual(execution.returncode, expected, execution)
+            self.assertEqual(report.read_bytes(), output_bytes)
+        edits = [dict(op="replace", id=result_field, node=dict(kind="i32", value=0)),
+                 dict(op="remove", id=opposite)]
+        reply, refused = call(self.binary, graph, "deliver", dict(revision=2, output="wrong", edits=edits))
+        self.assertTrue(reply["isError"], refused)
+        self.assertEqual(refused["diagnostics"][0]["code"], "delegation_mismatch", refused)
+        self.assertEqual(graph.read_bytes(), committed)
+        self.assertFalse((root / "wrong").exists())

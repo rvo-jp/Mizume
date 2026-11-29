@@ -1,6 +1,7 @@
 pub(crate) mod byte_chain;
 pub(crate) mod byte_report;
 pub(crate) mod dispatch;
+pub(crate) mod file_report;
 mod fold;
 pub(crate) mod forwarding;
 pub(crate) mod parameter_flow;
@@ -212,21 +213,24 @@ fn delegation_stub(
         Delegation::FileProjection {
             function,
             max_buffer_bytes,
+            ref output,
         } => {
-            let report = byte_report::Report::from_view(graph, function)?;
-            let initializer = report.shared_initializer(graph)?;
-            let caller = memberships.get(&wrapper).map(|member| member.module);
-            let finalizer = match report.readout {
-                byte_report::Readout::Finalizer(finalizer) => Some(finalizer),
-                _ => None,
+            let Node::Function {
+                returns: report, ..
+            } = graph.nodes.get(&function)?
+            else {
+                return None;
             };
-            types == [Type::Path]
-                && report.result == *returns
+            let compatible = if let Some(output) = output {
+                types == [Type::Path, Type::Path]
+                    && *returns == Type::I32
+                    && file_report::supports(graph, *report, output)
+            } else {
+                types == [Type::Path] && *report == *returns
+            };
+            compatible
                 && (1..=BYTE_LIMIT).contains(&(max_buffer_bytes as usize))
-                && [report.step, initializer]
-                    .into_iter()
-                    .chain(finalizer)
-                    .all(|callee| can_call(memberships, caller, callee))
+                && signature_matches(graph, function, *report, [Type::ByteView].into_iter())
         }
         Delegation::Dispatch {
             flag,

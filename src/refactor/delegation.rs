@@ -51,6 +51,21 @@ pub(crate) fn implement(
                 super::dispatch::install(&mut trial, stub.wrapper, flag, [when_false, when_true])?;
                 continue;
             }
+            if let Delegation::FileProjection {
+                function,
+                max_buffer_bytes,
+                output: Some(output),
+            } = spec
+            {
+                super::file_fold::install_report_output(
+                    &mut trial,
+                    stub.wrapper,
+                    *function,
+                    *max_buffer_bytes,
+                    output,
+                )?;
+                continue;
+            }
             let Node::Function { params, .. } = &graph.nodes[&stub.wrapper] else {
                 unreachable!("only a validated function may have a pending wrapper");
             };
@@ -148,6 +163,7 @@ pub(super) fn forward_arguments(
         Delegation::FileProjection {
             function,
             max_buffer_bytes,
+            output: None,
         } => {
             let [path] = args.as_slice() else {
                 return Err(failure(
@@ -157,6 +173,17 @@ pub(super) fn forward_arguments(
                 ));
             };
             super::file_fold::stream_report(graph, *path, function, max_buffer_bytes)?
+        }
+        Delegation::FileProjection {
+            function,
+            output: Some(_),
+            ..
+        } => {
+            return Err(failure(
+                "file_report_needs_entry",
+                function,
+                "keep this file report's named entry",
+            ));
         }
         Delegation::Dispatch { .. } => unreachable!("dispatch installs a complete function body"),
     })

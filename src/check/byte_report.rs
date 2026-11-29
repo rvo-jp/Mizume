@@ -190,6 +190,16 @@ impl Report {
         if result != self.result {
             return false;
         }
+        self.matches_traversal(graph, input, expression, capacity)
+    }
+
+    pub(super) fn matches_traversal(
+        &self,
+        graph: &Graph,
+        input: Id,
+        expression: Id,
+        capacity: u32,
+    ) -> bool {
         let shared = self.shared_initializer(graph);
         let folded = match (self.readout, graph.nodes.get(&expression)) {
             (Readout::State, _) => expression,

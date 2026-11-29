@@ -571,6 +571,8 @@ pub enum Delegation {
         function: Id,
         #[schemars(range(min = 1, max = BYTE_LIMIT))]
         max_buffer_bytes: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<FileReportOutput>,
     },
     Dispatch {
         flag: Id,
@@ -607,6 +609,13 @@ impl Delegation {
             _ => None,
         }
     }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileReportOutput {
+    pub accept: Id,
+    pub fields: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1650,9 +1659,19 @@ macro_rules! node_edges {
                     match spec {
                         Delegation::Default { function, .. }
                         | Delegation::Bound { function, .. }
-                        | Delegation::BytePipeline { function, .. }
-                        | Delegation::FileProjection { function, .. } => {
+                        | Delegation::BytePipeline { function, .. } => {
                             $reference!(function);
+                        }
+                        Delegation::FileProjection {
+                            function, output, ..
+                        } => {
+                            $reference!(function);
+                            if let Some(FileReportOutput { accept, fields }) = output {
+                                $reference!(accept);
+                                for field in fields {
+                                    $reference!(field);
+                                }
+                            }
                         }
                         Delegation::Projection { function, project } => {
                             $reference!(function);

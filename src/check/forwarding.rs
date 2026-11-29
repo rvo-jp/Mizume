@@ -1,3 +1,4 @@
+use super::file_report;
 use super::{MAX_DEPTH, bool_parameter_position, byte_chain, byte_fold_state, byte_report::Report};
 use crate::model::{ArgumentPack, Delegation, Graph, Id, Literal, Node, Operator, Type};
 use std::collections::BTreeMap;
@@ -65,10 +66,15 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
     if let Delegation::FileProjection {
         function,
         max_buffer_bytes,
+        ref output,
     } = *expected
     {
-        return Report::from_view(graph, function)
-            .is_some_and(|report| report.matches_file(graph, wrapper, max_buffer_bytes));
+        return Report::from_view(graph, function).is_some_and(|report| match output {
+            Some(output) => {
+                file_report::satisfies(graph, wrapper, &report, max_buffer_bytes, output)
+            }
+            None => report.matches_file(graph, wrapper, max_buffer_bytes),
+        });
     }
     let Some(bindings) = Forwarding::new(graph, *body) else {
         return false;
