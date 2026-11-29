@@ -2116,9 +2116,7 @@ impl Checker<'_> {
             (Type::ByteView, Some(source)) if params.contains(&source)
                 && matches!(self.graph.nodes.get(&source), Some(Node::Parameter { ty: Type::ByteView, .. })) =>
             {
-                if !self.view_origin(result).is_some_and(|origin| matches!(
-                    self.graph.nodes[&origin], Node::Read { binding } if binding == source)
-                    || matches!(self.graph.nodes[&origin], Node::Hole { .. }))
+                if !self.view_derives_from(result, source)
                 {
                     self.analysis.error("borrowed_return_origin", result,
                         "return a read-only view derived from the declared input parameter");
@@ -2130,6 +2128,15 @@ impl Checker<'_> {
                 "borrows_from needs a read-only byte return and a read-only byte parameter of this function"),
             _ => {}
         }
+    }
+
+    fn view_derives_from(&self, view: Id, source: Id) -> bool {
+        self.view_origin(view)
+            .is_some_and(|origin| match self.graph.nodes[&origin] {
+                Node::Read { binding } => binding == source,
+                Node::Hole { .. } => true,
+                _ => false,
+            })
     }
 
     fn view_origin(&self, mut view: Id) -> Option<Id> {
@@ -3243,6 +3250,23 @@ impl Checker<'_> {
                             ),
                         );
                     }
+                    if let Some(view) = output.line_view {
+                        if output.line_extent().is_some() {
+                            self.analysis.error(
+                                "invalid_line_view",
+                                view,
+                                "use either one borrowed line view or one explicit range or splice",
+                            );
+                        }
+                        self.check_output_value(view, Type::ByteView, &update_scope);
+                        if !self.view_derives_from(view, input) {
+                            self.analysis.error(
+                                "invalid_line_view_origin",
+                                view,
+                                "select a view derived from the current line",
+                            );
+                        }
+                    }
                     match (line.is_some(), output.keep_line) {
                         (true, Some(keep))
                             if output.on_byte.is_empty()
@@ -3261,7 +3285,7 @@ impl Checker<'_> {
                                 }
                             }
                         }
-                        (false, None) if output.line_extent().is_some() => self.analysis.error(
+                        (false, None) if output.line_extent().is_some() || output.line_view.is_some() => self.analysis.error(
                             "invalid_line_range",
                             id,
                             "a line range needs a line selection",

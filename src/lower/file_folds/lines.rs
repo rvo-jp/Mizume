@@ -258,7 +258,9 @@ fn emit_selection(
         .unwrap();
     }
     let keep = code.expression(output.keep_line.expect("checked line condition"));
-    if let Some(range) = output.line_extent() {
+    let range = output.line_extent();
+    let has_extent = range.is_some() || output.line_view.is_some();
+    if has_extent {
         writeln!(
             code.body,
             "  br i1 {keep}, label %select_range, label %skip_line\nselect_range:"
@@ -272,8 +274,27 @@ fn emit_selection(
             )
             .unwrap();
         }
-        let start = code.expression(range.start);
-        let end = code.expression(range.end);
+        let (start, end) = if let Some(range) = range {
+            (code.expression(range.start), code.expression(range.end))
+        } else {
+            let selected = code.expression(output.line_view.expect("checked line view"));
+            // The checker proves the loan comes from this line or is empty.
+            // Normalizing the empty view also covers a rejected slice's null pointer.
+            writeln!(
+                code.body,
+                r#"  %line_data = extractvalue {view} %param_{binding}, 0
+  %selected_data = extractvalue {view} {selected}, 0
+  %selected_len = extractvalue {view} {selected}, 1
+  %line_address = ptrtoint ptr %line_data to i64
+  %selected_address = ptrtoint ptr %selected_data to i64
+  %view_offset = sub i64 %selected_address, %line_address
+  %empty_view = icmp eq i64 %selected_len, 0
+  %view_start = select i1 %empty_view, i64 0, i64 %view_offset
+  %view_end = add i64 %view_start, %selected_len"#
+            )
+            .unwrap();
+            ("%view_start".to_owned(), "%view_end".to_owned())
+        };
         writeln!(
             code.body,
             r#"  %start = insertvalue {{ i64, i64 }} poison, i64 {start}, 0
@@ -331,7 +352,7 @@ skip_line:
         module,
         "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {} }}",
         output.max_bytes,
-        u8::from(output.line_extent().is_some()),
+        u8::from(has_extent),
     )
     .unwrap();
 }

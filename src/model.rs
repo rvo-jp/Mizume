@@ -620,6 +620,8 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_range: Option<LineRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_view: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_splice: Option<LineSplice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_counts: Option<LineCounts>,
@@ -2226,6 +2228,7 @@ macro_rules! node_edges {
                     on_byte,
                     keep_line,
                     line_range,
+                    line_view,
                     line_splice,
                     line_counts,
                     on_end,
@@ -2251,6 +2254,9 @@ macro_rules! node_edges {
                     if let Some(LineRange { start, end }) = line_range {
                         $child!(start, Expression);
                         $child!(end, Expression);
+                    }
+                    if let Some(view) = line_view {
+                        $child!(view, Expression);
                     }
                     if let Some(LineSplice { range, when, .. }) = line_splice {
                         if let Some(condition) = when {

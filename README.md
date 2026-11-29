@@ -57,6 +57,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [JSON Lines から正常な行を取り出す CLI](apps/jsonl-salvage/README.md)を使う
 - JSON Lines の指定項目の値を[取り出す](apps/jsonl-get/README.md)、または[元の書式を保持して置換する](apps/jsonl-redact/README.md)。数値の項目は[64ビット整数として集計できる](apps/jsonl-sum/README.md)
 - [実行時の条件で一致する行を選ぶ CLI](apps/line-select/README.md)を使う
+- [各行の前後から空白とタブを除く CLI](apps/line-trim/README.md)を使う
 - [二つのファイルを行ごとに照合する CLI](apps/line-compare/README.md)を使う
 - [別ファイルのマスクで行を選び出す CLI](apps/line-mask/README.md)を使う
 - [二つの整列済みファイルを検査しながら併合する CLI](apps/merge-lines/README.md)を使う

@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "ascii",
+      "source": {
+        "snapshot": "text.spg.json",
+        "scope": "module",
+        "sha256": "d5ff7f61f2628a7667b7df79521a57e73ba99c5dc0bac50cf6461663534a01f1"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "trim"
+        }
+      }
+    },
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+      },
+      "bindings": {
+        "1001": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    }
+  ],
+  "nodes": {
+    "1": {"kind":"parameter","name":"input","ty":"path"},
+    "2": {"kind":"parameter","name":"output","ty":"path"},
+    "3": {"kind":"i32","value":0},
+    "4": {"kind":"let","name":"status","ty":"i32","value":3},
+    "5": {"kind":"parameter","name":"status","ty":"bool"},
+    "6": {"kind":"parameter","name":"row","ty":"byte_view"},
+    "7": {"kind":"read","binding":6},
+    "8": {"kind":"call","function":1000,"args":[7]},
+    "9": {"kind":"read","binding":1},
+    "10": {"kind":"bool","value":false},
+    "11": {"kind":"bool","value":false},
+    "12": {"kind":"read","binding":2},
+    "13": {"kind":"bool","value":true},
+    "14": {"kind":"fold_file","path":9,"initial":10,"state":5,"line":{"binding":6,"max_bytes":1048576},"update":11,"status":4,"max_buffer_bytes":131072,"stdin_max_bytes":1073741824,"output":{"path":12,"stdout_on_dash":true,"max_bytes":1073741824,"keep_line":13,"line_view":8}},
+    "15": {"kind":"byte_buffer","name":"diagnostic"},
+    "16": {"kind":"read","binding":4},
+    "17": {"kind":"call","function":1001,"args":[16]},
+    "18": {"kind":"append_json_line","buffer":15,"fields":[{"name":"error","value":17}]},
+    "19": {"kind":"i32","value":0},
+    "20": {"kind":"read","binding":4},
+    "21": {"kind":"binary","op":"less_than","left":19,"right":20},
+    "22": {"kind":"write_stream","buffer":15,"stream":"stderr"},
+    "23": {"kind":"block","statements":[18,22]},
+    "24": {"kind":"block","statements":[]},
+    "25": {"kind":"if","condition":21,"then_block":23,"else_block":24},
+    "26": {"kind":"discard","value":14},
+    "27": {"kind":"read","binding":4},
+    "28": {"kind":"block","statements":[4,26,15,25]},
+    "29": {"kind":"function","name":"line_trim","params":[1,2],"returns":"i32","body":28,"result":27},
+    "30": {"kind":"command_line","entry":29,"help":"Usage: line-trim INPUT OUTPUT\n       line-trim --help\n"},
+    "31": {"kind":"requirement","statement":"Read the declared input within the limit and publish only to the declared output","targets":[29],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824}]},
+    "32": {"kind":"requirement","statement":"Trim both ends and keep interior whitespace, NUL, CR and LF","targets":[29],"retained":true,"exit_code":0,"argv":["input","output"],"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":" \t東京 \t test \t\n\t\n \t\u0000 \r \t\n"},"expect":{"output":"東京 \t test\n\n\u0000 \r\n"}}},
+    "33": {"kind":"requirement","statement":"Keep the final row unterminated when the input has no last LF","targets":[29],"retained":true,"exit_code":0,"argv":["input","-"],"streams":{"stdout":"abc\nend","stderr":""},"files":{"setup":{"input":" \tabc \n\tend  "}}},
+    "34": {"kind":"requirement","statement":"Trim arbitrary non-UTF-8 bytes from a pipeline","targets":[29],"retained":true,"exit_code":0,"argv":["-","-"],"streams":{"stdin":[9,32,255,32,10,9],"stdout":[255,10],"stderr":""}},
+    "35": {"kind":"requirement","statement":"Write a pipeline to the same path as the previous file contents","targets":[29],"retained":true,"exit_code":0,"argv":["-","out"],"streams":{"stdin":" \tnew \n","stdout":"","stderr":""},"files":{"setup":{"out":"old"},"expect":{"out":"new\n"}}},
+    "36": {"kind":"requirement","statement":"Replace a file in place after all of its content is processed","targets":[29],"retained":true,"exit_code":0,"argv":["file","file"],"streams":{"stdout":"","stderr":""},"files":{"setup":{"file":" \tx \n"},"expect":{"file":"x\n"}}},
+    "37": {"kind":"requirement","statement":"Keep the destination when reading fails","targets":[29],"retained":true,"exit_code":74,"argv":["missing","out"],"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n"},"files":{"setup":{"out":"old"},"expect":{"out":"old"}}},
+    "38": {"kind":"requirement","statement":"Discard prior completed rows when a later row exceeds capacity","targets":[29],"retained":true,"exit_code":65,"argv":["input","out"],"streams":{"stdout":"","stderr":"{\"error\":\"limit_reached\"}\n"},"files":{"setup":{"input":{"byte":65,"count":1048577},"out":"old"},"expect":{"out":"old"}}},
+    "39": {"kind":"requirement","statement":"Give usage on request","targets":[29],"retained":true,"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: line-trim INPUT OUTPUT\n       line-trim --help\n","stderr":""}},
+    "40": {"kind":"requirement","statement":"Require an output argument","targets":[29],"retained":true,"exit_code":64,"argv":["input"],"streams":{"stdout":"","stderr":"Usage: line-trim INPUT OUTPUT\n       line-trim --help\n"}},
+    "41": {"kind":"requirement","statement":"Preserve the empty stream","targets":[29],"retained":true,"exit_code":0,"argv":["-","-"],"streams":{"stdin":"","stdout":"","stderr":""}}
+  },
+  "entry": 29
+}
