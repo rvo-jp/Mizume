@@ -4,7 +4,8 @@ use memchr::memchr;
 use std::{
     ffi::OsStr,
     fs::File,
-    io::{ErrorKind, Read},
+    io::{self, ErrorKind, Read},
+    os::fd::AsFd,
     path::{Path, PathBuf},
 };
 
@@ -28,15 +29,24 @@ pub struct LineCursor {
 
 impl LineCursor {
     pub fn open(path: &Path) -> Result<Self, FileError> {
-        Ok(Self {
-            input: open_input(path)?,
+        Ok(Self::from_file(open_input(path)?))
+    }
+
+    pub fn open_stdin() -> Result<Self, FileError> {
+        let descriptor = io::stdin().as_fd().try_clone_to_owned()?;
+        Ok(Self::from_file(File::from(descriptor)))
+    }
+
+    fn from_file(input: File) -> Self {
+        Self {
+            input,
             window: vec![0; WINDOW],
             pending: Vec::new(),
             start: 0,
             end: 0,
             remaining: FILE_LIMIT,
             finished: false,
-        })
+        }
     }
 
     fn refill(&mut self) -> Result<(), FileError> {

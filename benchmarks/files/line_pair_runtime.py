@@ -34,10 +34,11 @@ def verify_saved(executable, component):
             files = case.get("files", {})
             for name, content in files.get("setup", {}).items():
                 (root / name).write_bytes(fixture_data(fixture_key(content)))
-            result = run([executable, *case["argv"]], cwd=root, capture_output=True, timeout=20)
             streams = case["streams"]
+            stdin = fixture_data(fixture_key(streams["stdin"])) if "stdin" in streams else None
+            result = run([executable, *case["argv"]], input=stdin, cwd=root, capture_output=True, timeout=20)
             if (result.returncode, result.stdout, result.stderr) != (
-                case["exit_code"], streams["stdout"].encode(), streams["stderr"].encode(),
+                case["exit_code"], *(fixture_data(fixture_key(streams[name])) for name in ("stdout", "stderr")),
             ):
                 raise RuntimeError(f"{executable} disagrees with {case['statement']}: {result}")
             for name, content in files.get("expect", {}).items():

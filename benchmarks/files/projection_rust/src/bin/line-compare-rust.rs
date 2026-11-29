@@ -1,11 +1,23 @@
 use file_projection_rust::{FileError, LineCursor, paths};
 use std::{path::Path, process::ExitCode};
 
-const HELP: &str = "Usage: line-compare LEFT RIGHT\n       line-compare --help\n";
+const HELP: &str =
+    "Usage: line-compare LEFT RIGHT\n       line-compare --help\nUse - for one standard input.\n";
 
 fn compare(left: &Path, right: &Path) -> Result<bool, FileError> {
-    let mut left = LineCursor::open(left)?;
-    let mut right = LineCursor::open(right)?;
+    let is_dash = |path: &Path| path.as_os_str() == "-";
+    if is_dash(left) && is_dash(right) {
+        return Err(FileError::Io);
+    }
+    let open = |path: &Path| {
+        if is_dash(path) {
+            LineCursor::open_stdin()
+        } else {
+            LineCursor::open(path)
+        }
+    };
+    let mut left = open(left)?;
+    let mut right = open(right)?;
     let (mut matched, mut changed, mut left_only, mut right_only) = (0u64, 0u64, 0u64, 0u64);
     let mut position = 0u64;
     let mut first = None;

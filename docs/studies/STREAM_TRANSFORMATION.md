@@ -98,6 +98,8 @@ python3 -m benchmarks.files.line_pair_runtime mask "$work/mask.json" \
 
 `MIZUME_LINE_COMPARE` と `MIZUME_LINE_MASK` は各コンポーネントから発行した実行ファイル。設定比較では、`file_runtime.c` を使う Clang 呼び出しの末尾に `-O3` または `-flto` を加えて発行し、同じマスク計測に `--variant LABEL EXECUTABLE` で加える。
 
+片側を標準入力にできる改訂では、同じ入力上限と二重指定の拒否をRust対照にも追加した。パイプを含む16件の保存条件を両方式で照合してから、通常ファイルの比較も再実行した。CPU時間の中央値は、短い行で Mizume 118.65 ms、Rust 95.79 ms、長い行で27.69 msと31.92 ms、片側が早く終わる場合は82.49 msと75.29 msだった。 [現行の比較と保存条件](../measurements/line-pair/rust-comparison/compare-with-stdin.json)
+
 ## 借りた行と数値を組み合わせる
 
 [行番号付け](../../apps/line-number/README.md) と [JSON Lines の包み直し](../../apps/jsonl-envelope/README.md) は、現在の行、十進の整数、固定バイトを宣言順に書き出す。同じ行出力を使い、入力と出力の上限、LFの保持、失敗時に既存の出力を保つ条件をそれぞれ検査した。後者は標準ライブラリで検査したJSONの値を借りたまま書く。
