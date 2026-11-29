@@ -95,7 +95,7 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 
 ## 別の SPG からモジュールを取り込む
 
-`import_module` は同じプロジェクトディレクトリにある別の `.spg.json` から、一つのモジュールと参照先のレコード型を構造編集として取り込む。 `begin` と `commit` の間か、`apply` の `edits` に含める。`sha256` に読み込むファイル全体の SHA-256 を小文字の16進数で指定する。[CLI の構造操作](../apps/delimited-check/program.jsonl)に実際の指定がある。
+`import_module` は同じプロジェクトディレクトリにある別の `.spg.json` から、一つのモジュールと参照先のレコード型を構造編集として取り込む。 `begin` と `commit` の間か、`apply` の `edits` に含める。`sha256` に読み込むファイル全体の SHA-256 を小文字の16進数で指定する。[CLI のコンポーネント](../apps/delimited-check/checker.component.json)は同じ形式で依存先を固定する。
 
 モジュール内の関数だけを呼ぶ完結した実装を対象とする。別モジュールの関数、外部Cの境界、未完成の式を参照すると拒否する。取り込むノードには利用先の新しい ID を割り当て、参照も対応する ID に付け直す。応答の `imported_module.exports` に公開名と関数 ID を返す。既存の確定版と同名のモジュールがある場合は編集を拒否する。元の SPG に保存された実行入口や試験条件は元のプロジェクトで管理する。
 
@@ -106,6 +106,14 @@ python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
 同じ元 ID と役割を保つノードは利用先の ID を維持する。モジュールと既存の公開関数は元 ID・名前・署名を保つ。公開署名に現れるレコードは、両版で同じモジュールが表現を所有する場合に内部レイアウトを変更できる。従来の型を初めて非公開にする版では、レイアウトを維持したまま所有を指定し、現在の利用先がフィールドにアクセスしていないことを確定時の型検査で確認する。
 
 返り値の `updated_module` はモジュール ID、公開名と利用先 ID の対応、再利用・削除したノード数を含む。実行結果の保持は、保存条件を使う `deliver` または検証付きの `apply` で確認する。 [CLI と C 利用側での検証](../benchmarks/files/test_delimited_check.py)
+
+### 依存モジュールからコンポーネントを組み立てる
+
+`{"op":"assemble_component","component":"checker.component.json"}` を編集に指定する。コンポーネントのファイルを対象 SPG と同じディレクトリに置く。形式は `format:1`、依存を並べた任意の `dependencies`、ノード ID と構造化ノードの対応表 `nodes`、任意の `entry`。指定した入口を実行入口にする。入口を省略した場合は、組み立て前の入口を引き継ぐ。
+
+各依存には `module`、`source`（`snapshot` と `sha256`）、外部参照の `bindings` を置く。同名のモジュールが組み立て先にある場合は、固定したスナップショットと構造が一致することを確認して再利用する。外部の公開関数、戻り値のレコード型、公開レコードのフィールドをそれぞれ `function`、`return_record`、`return_field` で指定する。フィールドはその宣言名を使う。表現が非公開の型は型として束縛できる。内部フィールドを選ぶ束縛は拒否する。
+
+コンポーネントの ID はファイル内で一意。ローカルのノードと宣言した外部参照だけを指す。取り込み先の割り当てと無関係なので、同じ公開名・型を持つ新版を使う場合は依存の指定を更新すればよい。未解決の参照や束縛があれば、編集途中の SPG も変更せずに診断を返す。通常の確定・発行時に全体の型と保持条件も検証する。 [実用例の全ノードと束縛](../apps/delimited-check/checker.component.json)
 
 ## C および C++ 向けヘッダーを生成する
 

@@ -11,10 +11,10 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.support import GraphEdits, ROOT, call, regression_binary, submit
+from benchmarks.support import GraphEdits, ROOT, call, regression_binary
 
 LIBRARY = ROOT / "stdlib/delimited.spg.json"
-APP = ROOT / "apps/delimited-check/program.jsonl"
+APP = ROOT / "apps/delimited-check/checker.component.json"
 
 
 class DelimitedCheckTests(unittest.TestCase):
@@ -27,10 +27,10 @@ class DelimitedCheckTests(unittest.TestCase):
         cls.library = cls.root / LIBRARY.name
         copyfile(LIBRARY, cls.library)
         cls.graph = cls.root / "checker.spg.json"
-        steps = [json.loads(line) for line in APP.read_text().splitlines()]
-        submit(cls.compiler, cls.graph, steps)
-        reply, evidence = call(cls.compiler, cls.graph, "deliver",
-                               dict(revision=2, edits=[], output="delimited-check"))
+        copyfile(APP, cls.root / APP.name)
+        reply, evidence = call(cls.compiler, cls.graph, "deliver", dict(
+            revision=0, edits=[dict(op="assemble_component", component=APP.name)],
+            output="delimited-check"))
         if reply["isError"]:
             raise ValueError(evidence)
         cls.executable = cls.root / "delimited-check"
@@ -254,6 +254,79 @@ class DelimitedCheckTests(unittest.TestCase):
             self.assertTrue(reply["isError"], rejection)
             self.assertEqual(rejection["diagnostics"][0]["code"], "module_already_present")
             self.assertEqual(graph.read_bytes(), saved)
+
+    def test_component_builds_with_different_internal_node_counts(self):
+        candidate = self.relayout("larger-delimited.spg.json")
+        saved = json.loads(candidate.read_bytes())
+        predicate = next(node for node in saved["nodes"].values()
+                         if node.get("kind") == "function" and node["name"] == "has_error")
+        condition = saved["nodes"][str(predicate["result"])]
+        e = GraphEdits(saved["revision"], saved["next_id"])
+        same_zero = e.binary("add", condition["left"], e.integer(0))
+        e.requests.append(dict(op="replace", id=predicate["result"],
+                               node=dict(condition, left=same_zero)))
+        e.commit(self.compiler, candidate)
+
+        component = self.root / "larger.component.json"
+        program = json.loads(APP.read_bytes())
+        program["dependencies"][0]["source"] = self.pinned(candidate)
+        component.write_text(json.dumps(program))
+        compiled = self.root / "larger-check.spg.json"
+        reply, built = call(self.compiler, compiled, "deliver", dict(
+            revision=0, edits=[dict(op="assemble_component", component=component.name)],
+            output="larger-check"))
+        self.assertFalse(reply["isError"], built)
+        baseline = json.loads(self.graph.read_bytes())
+        after = json.loads(compiled.read_bytes())
+        self.assertEqual(len(after["nodes"]), len(baseline["nodes"]) + 2)
+        self.assertNotEqual(after["entry"], baseline["entry"])
+        self.assertEqual(len(built["verified_requirements"]), 8)
+
+    def test_component_reuses_the_same_pinned_module_in_the_target(self):
+        graph = self.root / "already-imported.spg.json"
+        imported = dict(op="import_module", module="delimited", **self.pinned(self.library))
+        reply, result = call(self.compiler, graph, "apply", dict(revision=0, edits=[imported]))
+        self.assertFalse(reply["isError"], result)
+        reply, released = call(self.compiler, graph, "deliver", dict(
+            revision=1, edits=[dict(op="assemble_component", component=APP.name)],
+            output="reused-module"))
+        self.assertFalse(reply["isError"], released)
+        baseline = json.loads(self.graph.read_bytes())
+        after = json.loads(graph.read_bytes())
+        self.assertEqual(after["nodes"], baseline["nodes"])
+        self.assertEqual(after["entry"], baseline["entry"])
+
+    def test_unsatisfied_component_links_leave_the_open_draft_empty(self):
+        graph = self.root / "broken-components.spg.json"
+        result = []
+        for reference, error in (
+            ("missing", "unresolved_component_reference"),
+            ("opaque", "unresolved_component_binding"),
+        ):
+            path = self.root / f"{reference}.component.json"
+            component = json.loads(APP.read_bytes())
+            if reference == "missing":
+                component["entry"] = 9999
+            else:
+                component["dependencies"][0]["bindings"]["9999"] = dict(
+                    kind="return_field", function="initial", name="error")
+            path.write_text(json.dumps(component))
+            result.append((path.name, error))
+        requests = [{"op":"begin", "revision":0}]
+        for file, _ in result:
+            requests.extend([dict(op="assemble_component", component=file),
+                             dict(op="inspect", view="draft")])
+        run_session = run([self.compiler, "session", graph], cwd=self.root,
+                          capture_output=True, text=True, timeout=10,
+                          input="".join(json.dumps(row) + "\n" for row in requests))
+        self.assertEqual(run_session.returncode, 0, run_session)
+        began, *replies = map(json.loads, run_session.stdout.splitlines())
+        self.assertTrue(began["ok"])
+        for (_, code), rejected, draft in zip(result, replies[::2], replies[1::2]):
+            self.assertFalse(rejected["ok"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], code)
+            self.assertEqual(draft["result"]["nodes"], {})
+            self.assertEqual(draft["result"]["next_id"], 1)
 
     def test_partial_update_keeps_other_fields_and_evaluates_the_base_first(self):
         graph = self.root / "partial-evaluation.spg.json"

@@ -21,6 +21,12 @@ pub(crate) struct ImportedModule {
     nodes: usize,
 }
 
+impl ImportedModule {
+    pub(crate) fn export(&self, name: &str) -> Option<Id> {
+        self.exports.get(name).copied()
+    }
+}
+
 #[derive(Serialize)]
 pub(crate) struct UpdatedModule {
     #[serde(flatten)]
@@ -38,9 +44,16 @@ pub(crate) fn copy(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<Imp
             "the project already has a module of that name",
         ));
     }
-    let (ids, next) = source.assign(draft.next_id, BTreeMap::new())?;
-    source.install(draft, &ids, next);
-    Ok(source.receipt(&ids))
+    source.import_into(draft)
+}
+
+pub(crate) fn link(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<ImportedModule> {
+    let source = Module::from_snapshot(source, name)?;
+    if named(draft, name).is_empty() {
+        return source.import_into(draft);
+    }
+    let local = lookup(draft, name)?;
+    Ok(source.receipt(&source.pinned_copy(draft, local)?))
 }
 
 pub(crate) fn update(
@@ -52,13 +65,7 @@ pub(crate) fn update(
     let from = Module::from_snapshot(from, name)?;
     let to = Module::from_snapshot(to, name)?;
     let local = lookup(draft, name)?;
-    let current = from.match_copy(draft, local).ok_or_else(|| {
-        failure(
-            "module_base_mismatch",
-            local,
-            "the local module must match the pinned previous snapshot",
-        )
-    })?;
+    let current = from.pinned_copy(draft, local)?;
     from.require_compatible(&to, &current)?;
 
     let surviving: BTreeMap<_, _> = current
@@ -155,6 +162,22 @@ impl<'a> Module<'a> {
             id,
             exports,
             nodes,
+        })
+    }
+
+    fn import_into(&self, draft: &mut Graph) -> Outcome<ImportedModule> {
+        let (ids, next) = self.assign(draft.next_id, BTreeMap::new())?;
+        self.install(draft, &ids, next);
+        Ok(self.receipt(&ids))
+    }
+
+    fn pinned_copy(&self, draft: &Graph, local: Id) -> Outcome<BTreeMap<Id, Id>> {
+        self.match_copy(draft, local).ok_or_else(|| {
+            failure(
+                "module_base_mismatch",
+                local,
+                "the local module must match the pinned snapshot",
+            )
         })
     }
 

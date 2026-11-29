@@ -1371,6 +1371,22 @@ impl Kernel {
         crate::module_import::copy(&source, name, self.draft_mut()?)
     }
 
+    pub(crate) fn assemble_component(&mut self, file: &str) -> Outcome<crate::component::Assembly> {
+        let mut trial = self.draft()?.clone();
+        let path = self.neighbor_file(file, ".component.json", "invalid_component_file")?;
+        let component = std::fs::File::open(path)
+            .map_err(|error| failure("invalid_component_file", None, error.to_string()))
+            .and_then(|file| {
+                serde_json::from_reader::<_, crate::component::Component>(file)
+                    .map_err(|error| failure("invalid_component_file", None, error.to_string()))
+            })?;
+        let assembled = component.install(&mut trial, |source| {
+            self.module_snapshot(&source.snapshot, &source.sha256)
+        })?;
+        *self.draft_mut()? = trial;
+        Ok(assembled)
+    }
+
     pub(crate) fn update_module(
         &mut self,
         name: &str,
@@ -1413,13 +1429,22 @@ impl Kernel {
         name: &str,
         invalid_code: &'static str,
     ) -> Outcome<std::path::PathBuf> {
-        if !name.ends_with(".spg.json")
+        self.neighbor_file(name, ".spg.json", invalid_code)
+    }
+
+    fn neighbor_file(
+        &self,
+        name: &str,
+        suffix: &str,
+        invalid_code: &'static str,
+    ) -> Outcome<std::path::PathBuf> {
+        if !name.ends_with(suffix)
             || Path::new(name).file_name().and_then(|s| s.to_str()) != Some(name)
         {
             return Err(failure(
                 invalid_code,
                 None,
-                "use a .spg.json filename in the project directory",
+                format!("use a {suffix} filename in the project directory"),
             ));
         }
         Ok(self.directory().join(name))

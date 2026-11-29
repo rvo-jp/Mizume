@@ -3,6 +3,7 @@
 mod agent;
 mod call_policy;
 mod check;
+mod component;
 mod diagnostic;
 mod digest;
 mod effects;

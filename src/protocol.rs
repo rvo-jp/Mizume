@@ -54,6 +54,9 @@ pub(crate) enum Request {
         #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
         sha256: String,
     },
+    AssembleComponent {
+        component: String,
+    },
     UpdateModule {
         module: String,
         from: crate::module_import::ModuleSnapshot,
@@ -425,6 +428,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             Reply::Refactoring(
                 json!({"imported_module": imported, "snapshot": snapshot, "sha256": sha256}),
             )
+        }
+        Request::AssembleComponent { component } => {
+            let assembled = kernel.assemble_component(&component)?;
+            Reply::Refactoring(json!({"assembled_component": assembled}))
         }
         Request::UpdateModule { module, from, to } => {
             let updated = kernel.update_module(&module, &from, &to)?;

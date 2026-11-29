@@ -27,19 +27,17 @@ macOS arm64 では、開始8バイトで形式エラーが確定する256 MiBの
 
 ## ビルドと検証
 
-[開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで実行する。標準モジュールのハッシュを照合して取り込み、発行候補の終了値と標準出力・標準エラーを保存済みの条件と照合する。
+[開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで実行する。アプリは構造化したコンポーネントとして保存する。処理系は標準モジュールのハッシュを照合し、公開名から参照を解決する。ネイティブ実行ファイルの終了値と標準出力・標準エラーを保存済みの条件と照合して発行する。
 
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/delimited.spg.json" "$work/"
+cp "$repo/stdlib/delimited.spg.json" "$repo/apps/delimited-check/checker.component.json" "$work/"
 (
   set -eu
   cd "$work"
-  "$repo/target/release/mizume" session checker.spg.json \
-    < "$repo/apps/delimited-check/program.jsonl" > session.jsonl
   "$repo/target/release/mizume" call checker.spg.json deliver \
-    '{"revision":2,"edits":[],"output":"delimited-check"}'
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"delimited-check"}'
   printf 'city,country\r\n"Tokyo",Japan\r\n' > input.csv
   ./delimited-check --format csv input.csv
 )
@@ -49,4 +47,4 @@ cp "$repo/stdlib/delimited.spg.json" "$work/"
 {"records":2,"columns":2,"error":null,"byte":null}
 ```
 
-区切り形式と文字コードの検査は[標準ライブラリ](../../stdlib/README.md)が担当する。ファイル走査、JSON の表記と終了値、発行条件は [CLI の構造操作](program.jsonl)に記録する。 [発行と実行の試験](../../benchmarks/files/test_delimited_check.py)
+区切り形式と文字コードの検査は[標準ライブラリ](../../stdlib/README.md)が担当する。ファイル走査、JSON の表記と終了値、発行条件は [CLI のコンポーネント](checker.component.json)に記録する。 [発行と実行の試験](../../benchmarks/files/test_delimited_check.py)
