@@ -1,10 +1,11 @@
 [package]
-name = "jsonl-rust"
+name = "file-projection-rust"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [dependencies]
+csv-core = "=0.1.13"
 memchr = "=2.8.3"
 serde = "=1.0.229"
 serde_json = { version = "=1.0.154", features = ["raw_value"] }

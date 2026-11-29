@@ -1,4 +1,4 @@
-use jsonl_rust::{FileError, lines, member, open_input, prepare_output};
+use file_projection_rust::{FileError, lines, member, open_input, prepare_output};
 use std::{
     env,
     ffi::OsStr,

@@ -1,4 +1,6 @@
+mod csv;
 mod member;
+pub use csv::{CsvFailure, csv_cli};
 pub use member::{MemberError, member};
 
 use memchr::memchr;
@@ -10,8 +12,8 @@ use std::{
 use tempfile::NamedTempFile;
 
 pub const FILE_LIMIT: u64 = 1_073_741_824;
-const LINE_LIMIT: usize = 1_048_576;
-const WINDOW: usize = 131_072;
+pub const LINE_LIMIT: usize = 1_048_576;
+pub const WINDOW: usize = 131_072;
 
 pub fn open_input(path: &Path) -> Result<File, FileError> {
     let input = File::open(path)?;
@@ -48,6 +50,20 @@ pub fn lines(
     input: File,
     mut visit: impl FnMut(&[u8], bool) -> io::Result<bool>,
 ) -> Result<(), FileError> {
+    records(
+        input,
+        &mut (),
+        |_, tail| Ok(memchr(b'\n', tail)),
+        |_, row, newline| Ok(visit(row, newline)?),
+    )
+}
+
+pub fn records<S, E: From<FileError> + From<io::Error>>(
+    input: File,
+    state: &mut S,
+    mut find: impl FnMut(&mut S, &[u8]) -> Result<Option<usize>, E>,
+    mut visit: impl FnMut(&mut S, &[u8], bool) -> Result<bool, E>,
+) -> Result<(), E> {
     let mut reader = BufReader::with_capacity(WINDOW, input);
     let mut read_bytes = 0;
     let mut pending = Vec::new();
@@ -55,27 +71,35 @@ pub fn lines(
         let window = reader.fill_buf()?;
         if window.is_empty() {
             if !pending.is_empty() {
-                visit(&pending, false)?;
+                visit(state, &pending, false)?;
             }
             return Ok(());
         }
         read_bytes += window.len() as u64;
         if read_bytes > FILE_LIMIT {
-            return Err(FileError::Limit);
+            return Err(FileError::Limit.into());
         }
         let mut tail = window;
-        while let Some(length) = memchr(b'\n', tail) {
+        while !tail.is_empty() {
+            let Some(length) = find(state, tail)? else {
+                break;
+            };
+            if tail.get(length) != Some(&b'\n') {
+                return Err(
+                    io::Error::new(io::ErrorKind::InvalidData, "invalid record boundary").into(),
+                );
+            }
             if pending.len() + length > LINE_LIMIT {
-                return Err(FileError::Limit);
+                return Err(FileError::Limit.into());
             }
             let row = &tail[..length];
             if pending.is_empty() {
-                if !visit(row, true)? {
+                if !visit(state, row, true)? {
                     return Ok(());
                 }
             } else {
                 pending.extend_from_slice(row);
-                if !visit(&pending, true)? {
+                if !visit(state, &pending, true)? {
                     return Ok(());
                 }
                 pending.clear();
@@ -83,7 +107,7 @@ pub fn lines(
             tail = &tail[length + 1..];
         }
         if pending.len() + tail.len() > LINE_LIMIT {
-            return Err(FileError::Limit);
+            return Err(FileError::Limit.into());
         }
         pending.extend_from_slice(tail);
         let consumed = window.len();

@@ -1,4 +1,4 @@
-use jsonl_rust::{FILE_LIMIT, FileError, lines, member, open_input, prepare_output};
+use file_projection_rust::{FILE_LIMIT, FileError, lines, member, open_input, prepare_output};
 use std::{
     env,
     io::{BufWriter, Write},

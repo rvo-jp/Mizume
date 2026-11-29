@@ -205,3 +205,29 @@ work="$(mktemp -d)"
 python3 -m benchmarks.files.projection_runtime "$work/results.json" --operation csv-redact \
   --variant scalar "$SCALAR_CSV_REDACT" --variant derived "$DERIVED_CSV_REDACT"
 ```
+
+## Rustの範囲走査と比較する
+
+UTF-8と列数を検査し、指定列以外のバイトと改行を保つRustの対照を二つ用意した。一つは `csv-core` 0.1.13 のフィールド読み取りで、ライブラリが値を作業領域へ復号する。もう一つは `memchr` を使ってデータフィールドの範囲だけを探し、ヘッダーの名前を `csv-core` で復号する。行の長さとファイル容量を制限し、同じディレクトリの一時ファイルから宛先を置換する。範囲走査版はMizumeの20件の実行条件を満たした。ライブラリ版は有効な入力での成功条件を照合した。 [ライブラリの対照](../../benchmarks/files/projection_rust/src/bin/csv-redact-rust.rs)・[範囲走査の対照](../../benchmarks/files/projection_rust/src/bin/csv-redact-ranges-rust.rs)
+
+macOS arm64、約64 MiBずつ、CPU時間の中央値（ms）。実行順を入れ替えて7回測定した。すべての試行で終了値・標準出力・標準エラー・宛先のSHA-256を照合した。 [各試行と入力](../measurements/csv-redact/rust-comparison/results.json)
+
+| 入力 | Rust・csv-core | Rust・範囲走査 | Mizume |
+| --- | ---: | ---: | ---: |
+| 短いASCIIの行 | 185.65 | 143.66 | 161.24 |
+| 引用と多言語を含む短い行 | 211.79 | 150.37 | 211.16 |
+| 長い引用フィールドを置換 | 143.32 | 11.10 | 11.12 |
+| 長い引用フィールドを保持 | 178.86 | 33.21 | 32.18 |
+| 長い非引用フィールドを置換 | 144.80 | 13.49 | 13.45 |
+
+長い値では、値を復号するライブラリ版と比べた時間差の大部分が、Rustで範囲だけを求めると解消した。範囲走査で比較したMizumeのCPU時間は、長い値で約0.97〜1.00倍、短いASCIIで約1.12倍、多言語を含む短い行で約1.40倍だった。この試行は実行費用を測った。文法の改訂時に探索の実装や試験を更新する作業は別に測る。
+
+```sh
+work="$(mktemp -d)"
+cargo build --release --locked --manifest-path benchmarks/files/projection_rust/Cargo.toml \
+  --target-dir "$work"
+python3 -m benchmarks.files.projection_runtime "$work/results.json" --operation csv-redact \
+  --variant mizume "$MIZUME_CSV_REDACT" \
+  --variant csv_core "$work/release/csv-redact-rust" \
+  --variant rust_ranges "$work/release/csv-redact-ranges-rust"
+```

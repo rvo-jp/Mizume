@@ -8,7 +8,7 @@
 
 文字列の区間探索は、字句表に「文字列の継続」と同じ遷移を返さないバイトを問い合わせて生成するようにした。制御文字、引用符、バックスラッシュの集合を別の規則として保存せず、検査と探索が同じ字句表を使う。約64 MiBで同じ出力を照合した試行では、検査・抽出の各入力のCPU時間差は1%未満だった。 [区間を導く方式](CSV_RECORD_CONTRACT.md#文法の遷移から読み飛ばす区間を導く)
 
-macOS arm64、約64 MiBずつ、CPU時間の中央値（ms）。Rust は128 KiBの `BufReader` と `memchr` で行を借り、`str::from_utf8` と `serde_json::from_str::<IgnoredAny>` で文法を検査する。両方が値の木を構築せず、各試行で終了値と標準出力・標準エラーを照合した。各列は実行順を入れ替えて7回測定し、最初の1回を別に実行した。Clang 21.0.0、rustc 1.96.1、serde_json 1.0.154を使用した。 [全試行・CPU時間・経過時間・常駐量](../measurements/jsonl-check/bounded-scan/results.json)・[対照実装](../../benchmarks/files/jsonl_rust/src/main.rs)
+macOS arm64、約64 MiBずつ、CPU時間の中央値（ms）。Rust は128 KiBの `BufReader` と `memchr` で行を借り、`str::from_utf8` と `serde_json::from_str::<IgnoredAny>` で文法を検査する。両方が値の木を構築せず、各試行で終了値と標準出力・標準エラーを照合した。各列は実行順を入れ替えて7回測定し、最初の1回を別に実行した。Clang 21.0.0、rustc 1.96.1、serde_json 1.0.154を使用した。 [全試行・CPU時間・経過時間・常駐量](../measurements/jsonl-check/bounded-scan/results.json)・[対照実装](../../benchmarks/files/projection_rust/src/bin/jsonl-rust.rs)
 
 | 入力 | Rust | 逐次遷移 | ASCII の接頭部を先読み | 文字列の区間も飛ばす |
 | --- | ---: | ---: | ---: | ---: |
@@ -40,7 +40,7 @@ macOS arm64、約64 MiBずつ、CPU時間の中央値（ms）。Rust は128 KiB�
 
 ```sh
 scratch="$(mktemp -d)"
-cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo.toml \
+cargo build --release --locked --manifest-path benchmarks/files/projection_rust/Cargo.toml \
   --target-dir "$scratch/rust"
 python3 -m benchmarks.files.jsonl_runtime "$scratch/results.json" \
   --variant rust "$scratch/rust/release/jsonl-rust" \
@@ -52,7 +52,7 @@ python3 -m benchmarks.files.jsonl_runtime "$scratch/results.json" \
 
 `jsonl-get` の最初の版は一行の構文を確認し、別の走査で値の位置を得てその範囲を出力に渡した。数値や入れ子の値を構築する必要がない。エスケープを復号したキーを比較し、同じキーが複数ある場合は行を省く。独立したJSONパーサで項目境界を推定し、生成した実行ファイルの出力バイトと照合した。 [アプリの挙動](../../apps/jsonl-get/README.md)・[境界と照合の試験](../../benchmarks/files/test_jsonl_get.py)
 
-Rust の対照は自前の JSON 文法を持たず、`serde_json` のマップを一度走査する処理で、必要なメンバーを借用の `RawValue` として取り出す。どちらも128 KiBの読み取り窓と16 KiB程度の出力バッファを使い、同じディレクトリの一時ファイルから宛先を置換する。比較した約64 MiBの入力は、検査の共通部分を評価するため有効な JSON に絞った。7試行の出力、終了値、件数、宛先のSHA-256を照合した。 [Rust対照のコード](../../benchmarks/files/jsonl_rust/src/bin/jsonl-get-rust.rs)・[入力と各試行](../measurements/jsonl-get/borrowed-members/results.json)
+Rust の対照は自前の JSON 文法を持たず、`serde_json` のマップを一度走査する処理で、必要なメンバーを借用の `RawValue` として取り出す。どちらも128 KiBの読み取り窓と16 KiB程度の出力バッファを使い、同じディレクトリの一時ファイルから宛先を置換する。比較した約64 MiBの入力は、検査の共通部分を評価するため有効な JSON に絞った。7試行の出力、終了値、件数、宛先のSHA-256を照合した。 [Rust対照のコード](../../benchmarks/files/projection_rust/src/bin/jsonl-get-rust.rs)・[入力と各試行](../measurements/jsonl-get/borrowed-members/results.json)
 
 | 入力 | Rust | Mizume | 有効な入力だけを使う構文検査の省略対照 |
 | --- | ---: | ---: | ---: |
@@ -66,7 +66,7 @@ Rust の対照は自前の JSON 文法を持たず、`serde_json` のマップ�
 
 ```sh
 work="$(mktemp -d)"
-cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo.toml \
+cargo build --release --locked --manifest-path benchmarks/files/projection_rust/Cargo.toml \
   --target-dir "$work"
 python3 -m benchmarks.files.projection_runtime "$work/results.json" \
   "$MIZUME_JSONL_GET" "$work/release/jsonl-get-rust"
@@ -94,7 +94,7 @@ python3 -m benchmarks.files.projection_runtime "$work/results.json" \
 
 `jsonl-redact` は同じ項目探索を使い、入力行をまたぐ状態に行番号と件数を保つ。選んだ値の両端を渡すと、ランタイムが接頭部、置換列、接尾部を順に一時ファイルへ書く。規則が行を拒否した場合の状態を観測できるようにした。容量超過や入出力の失敗では、行を拒否したという診断を作らない。 [CLI の条件と発行](../../apps/jsonl-redact/README.md)
 
-同じ約64 MiBの入力で、書式まで保持する Rust の対照と比較した。Rust は `serde_json` の `RawValue` で選んだ値を借り、残りのバイトを同じ行から書く。両者は一時ファイルから宛先を置換し、各試行の件数、終了値、標準エラー、宛先のSHA-256を照合した。対象は両実装が同じ規則で扱える有効な入力。深さや不正なUnicodeに関するすべての境界は、Rust対照のこの計測の範囲外。 [Rustの対照](../../benchmarks/files/jsonl_rust/src/bin/jsonl-redact-rust.rs)・[全試行](../measurements/jsonl-redact/borrowed-splice/results.json)
+同じ約64 MiBの入力で、書式まで保持する Rust の対照と比較した。Rust は `serde_json` の `RawValue` で選んだ値を借り、残りのバイトを同じ行から書く。両者は一時ファイルから宛先を置換し、各試行の件数、終了値、標準エラー、宛先のSHA-256を照合した。対象は両実装が同じ規則で扱える有効な入力。深さや不正なUnicodeに関するすべての境界は、Rust対照のこの計測の範囲外。 [Rustの対照](../../benchmarks/files/projection_rust/src/bin/jsonl-redact-rust.rs)・[全試行](../measurements/jsonl-redact/borrowed-splice/results.json)
 
 | 入力 | Rust | Mizume |
 | --- | ---: | ---: |
@@ -108,7 +108,7 @@ python3 -m benchmarks.files.projection_runtime "$work/results.json" \
 
 ```sh
 work="$(mktemp -d)"
-cargo build --release --locked --manifest-path benchmarks/files/jsonl_rust/Cargo.toml \
+cargo build --release --locked --manifest-path benchmarks/files/projection_rust/Cargo.toml \
   --target-dir "$work"
 python3 -m benchmarks.files.projection_runtime "$work/results.json" \
   "$MIZUME_JSONL_REDACT" "$work/release/jsonl-redact-rust" --operation redact

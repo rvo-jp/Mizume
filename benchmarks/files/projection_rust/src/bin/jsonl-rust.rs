@@ -1,4 +1,4 @@
-use jsonl_rust::{FileError, lines, open_input};
+use file_projection_rust::{FileError, lines, open_input};
 use serde::de::IgnoredAny;
 use std::{env, ffi::OsStr, path::Path, process::ExitCode};
 
