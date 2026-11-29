@@ -156,3 +156,6 @@ python3 -m benchmarks.files.line_uniq_runtime "$work/trimmed-keys.json" \
 ```
 
 `MIZUME_LINE_UNIQ` は [アプリの発行手順](../../apps/line-uniq/README.md#ビルド)で得た実行ファイル。比較前版はコミット `eee9bbe1` で同じ手順を使う。
+
+
+同じ標準の更新を、すでに発行済みの二つのCLIに `update_module` 一回ずつで適用した。両方で旧版の入口と要求IDを保ち、各36ノードを削除し、`line-trim` の10件と `line-uniq` の14件を再検証した。空白の規則を意図的に変えた候補は、両方の発行で保持条件により拒否され、確定済みSPGと実行ファイルを保存した。 [発行時の再現](../../benchmarks/files/shared_trim_update.py)・[照合結果](../measurements/file-transform/trimmed-keys/module-update.json)

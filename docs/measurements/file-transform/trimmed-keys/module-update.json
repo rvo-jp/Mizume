@@ -1,0 +1,47 @@
+{
+  "before": "eee9bbe1",
+  "after": "302f8452",
+  "apps": {
+    "line-trim": {
+      "verified": 10,
+      "original_entry": 120,
+      "original_nodes": 133,
+      "final_nodes": 97,
+      "updated_module": {
+        "exports": {
+          "trim": 62
+        },
+        "module": 63,
+        "nodes": 27,
+        "removed_nodes": 36,
+        "reused_nodes": 27
+      },
+      "refused_diagnostics": [
+        "acceptance_failed",
+        "acceptance_failed",
+        "acceptance_failed",
+        "acceptance_failed",
+        "acceptance_failed"
+      ]
+    },
+    "line-uniq": {
+      "verified": 14,
+      "original_entry": 127,
+      "original_nodes": 153,
+      "final_nodes": 117,
+      "updated_module": {
+        "exports": {
+          "trim": 101
+        },
+        "module": 102,
+        "nodes": 27,
+        "removed_nodes": 36,
+        "reused_nodes": 27
+      },
+      "refused_diagnostics": [
+        "acceptance_failed",
+        "acceptance_failed"
+      ]
+    }
+  }
+}
