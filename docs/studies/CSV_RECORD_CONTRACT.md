@@ -231,3 +231,11 @@ python3 -m benchmarks.files.projection_runtime "$work/results.json" --operation 
   --variant csv_core "$work/release/csv-redact-rust" \
   --variant rust_ranges "$work/release/csv-redact-ranges-rust"
 ```
+
+## 文法の改訂を探索まで伝える
+
+作業コピーで、フィールド内のASCII DEL（127）を `invalid_input` として拒否する条件を、共通の字句関数 `lex_delimited_byte` に一つ追加した。以前の版が受理する入力を三つ選んだ。非引用フィールドの途中、改行を含む引用フィールドの途中、読み取り窓をまたぐ別の引用列の途中にDELを置いた。検査CLIには同じCSV三件とTSV一件を追加した。DELより前に有効なレコードを含め、置換の失敗時には旧宛先のバイトを検査した。
+
+同じ `delimited_lexing` を取り込む既存の二つのアプリに `update_module` を適用した。三件の新規条件と従来の二十件で `csv-redact` が発行でき、`delimited-check` では四件と従来の八件を通した。両方で入口のIDを引き継いだ。範囲探索とアプリ実装を編集せず、再コンパイルで変化するバイトの集合が更新された。 [モジュール更新](../PROTOCOL.md#別の-spg-からモジュールを取り込む)
+
+Rustの範囲走査版では、最初に字句判定だけを同じように改訂した。DELが読み飛ばしの前に現れる対照は拒否できた。フィールドの途中に置いた三件は既存の探索範囲を通り抜けた。引用・非引用の二つの探索にDELを追加すると、同じ三件を拒否して旧宛先を保持した。手で指定する探索と字句規則のずれを再現でき、共有した規則から探索を導く方式ではこの変更漏れが起きなかった。Rustの対照も探索集合を同じ規則から生成する構成に変更できる。開発者やエージェントが各方式で使う費用は今後の比較対象とする。 [対照の探索コード](../../benchmarks/files/projection_rust/src/bin/csv-redact-ranges-rust.rs)
