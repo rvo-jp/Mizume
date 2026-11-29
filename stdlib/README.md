@@ -42,3 +42,5 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 ## file_status
 
 [`io.spg.json`](io.spg.json) の `read_kind` は、`fold_file` が返す数値の読み取り状況を `file_read_diagnostic` に変換する。成功、上限超過、入力バッファの確保失敗、ファイル操作の失敗を区別する。範囲外の数値は `read_failed` として扱う。ファイルの状態とパーサが返す診断はそれぞれ独立した型で扱う。ファイルを扱うアプリはこの同じ変換と表示名を使う。 [ファイルの読み取り状況](../docs/DESIGN.md#容量を指定したファイルの畳み込み)
+
+`io_kind` は同じ状態コードを、読み取りと書き込みに共通の `file_io_diagnostic` にする。容量超過を `limit_reached`、入出力の失敗を `io_failed` として表示する。 [出力の選別と置換](../apps/jsonl-salvage/README.md)

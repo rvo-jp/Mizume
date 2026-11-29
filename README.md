@@ -53,6 +53,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [作成・変更・回復やその他の実行例を再生する](examples/README.md)
 - [ストリーミングで改行を変換する CLI](apps/lf-copy/README.md)を使う
 - [CSV・TSV](apps/delimited-check/README.md)、[UTF-8](apps/utf8-check/README.md)、[JSON Lines](apps/jsonl-check/README.md)を検査する。[テキスト標準モジュール](stdlib/README.md)で文字コードの判定を共有する
+- [JSON Lines から正常な行を取り出す CLI](apps/jsonl-salvage/README.md)を使う
 - [処理系の回帰テストを実行する](benchmarks/README.md#実行)
 
 ## 現在できること

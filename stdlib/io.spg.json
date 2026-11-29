@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "revision": 1,
-  "next_id": 12,
+  "revision": 2,
+  "next_id": 24,
   "entry": null,
   "nodes": {
     "1": {"kind":"choice_variant","name":"ok","code":0},
@@ -14,6 +14,18 @@
     "8": {"kind":"choice_from_code","value":7,"choice":5,"fallback":4},
     "9": {"kind":"block","statements":[]},
     "10": {"kind":"function","name":"read_kind","params":[6],"body":9,"returns":{"choice":5},"result":8},
-    "11": {"kind":"module","name":"file_status","functions":[10],"exports":[10]}
+    "11": {"kind":"module","name":"file_status","functions":[10,23],"exports":[10,23]},
+    "12": {"kind":"choice_variant","name":"ok","code":0},
+    "13": {"kind":"choice_variant","name":"limit_reached","code":65},
+    "14": {"kind":"choice_variant","name":"resource_exhausted","code":66},
+    "15": {"kind":"choice_variant","name":"io_failed","code":74},
+    "16": {"kind":"choice_type","name":"file_io_diagnostic","variants":[12,13,14,15]},
+    "17": {"kind":"parameter","name":"status","ty":"i32"},
+    "18": {"kind":"read","binding":17},
+    "19": {"kind":"call","function":10,"args":[18]},
+    "20": {"kind":"choice_code","value":19},
+    "21": {"kind":"choice_from_code","value":20,"choice":16,"fallback":15},
+    "22": {"kind":"block","statements":[]},
+    "23": {"kind":"function","name":"io_kind","params":[17],"body":22,"returns":{"choice":16},"result":21}
   }
 }

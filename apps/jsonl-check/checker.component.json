@@ -27,7 +27,7 @@
       "module": "file_status",
       "source": {
         "snapshot": "io.spg.json",
-        "sha256": "089056812d15707e1da1dbc22e9750a7f6e470c8147b27aab983922b6c4f52dc"
+        "sha256": "c9978428c360b9618c1d5dfae9b6173960cc0d827f13392b27601da1340bf8cd"
       },
       "bindings": {
         "2000": {

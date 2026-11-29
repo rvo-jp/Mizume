@@ -30,6 +30,7 @@
 - [x] 同じ変換に独立した検査を組み合わせ、UTF-8 モード付きの改行変換を108ノードから78ノードにした。検査と変換を同じループに生成して、成功と失敗の出力、読み取り回数、CPU時間を照合した。 [実測](docs/measurements/file-transform/validation-composition.json)
 - [ ] JSON Lines を次の候補にし、境界付きの入れ子を持つデータを実用的に扱う表現を試す。行単位に借りるビューと、一定容量でファイルを直接走査する状態を比べる。
   - 容量を指定した行ビュー、有限の反復、固定容量の局所配列で [jsonl-check](apps/jsonl-check/README.md) を発行した。独立した JSON パーサとの照合と、入れ子・行の容量の境界試験を行った。Rust と約64 MiBずつを比べ、区間走査版のCPU時間は長い文字列で約78%、短い ASCII で約132%、多言語の短い行で約224%だった。 [実測と次の切り分け](docs/studies/BOUNDED_JSON_LINES.md)
+- [x] JSON Lines の検査関数を別の CLI に再利用し、正常な行を元のバイトと区切りのまま取り出す。読み取りの上限超過や置換失敗でも既存の出力が残り、9件の発行条件を通した。 [jsonl-salvage](apps/jsonl-salvage/README.md)
 
 ### Research A — 構築作業の自動化
 
