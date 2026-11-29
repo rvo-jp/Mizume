@@ -1,0 +1,125 @@
+{
+  "host": "macOS arm64, Apple clang 21.0.0 and rustc 1.96.1 -C opt-level=3",
+  "measured": "elapsed native process seconds converted to milliseconds and peak resident memory in bytes",
+  "reference": "Scratch Rust scalar converter with the same 128 KiB input window and same-directory replacement",
+  "source_pattern": "city,country\r\nTokyo,Japan\r\nwith\rbare\r\n",
+  "repetitions": 7,
+  "warmups": 1,
+  "verified_cases": 7,
+  "results": {
+    "4": {
+      "input_bytes": 4194288,
+      "output_bytes": 3863160,
+      "sha256": "9c4ce84f2f378d96f9b37d6ee5fd8f194f2596eb34c18bf1e38a41d50e27f2c6",
+      "samples": {
+        "mizume": {
+          "millisecond": [
+            10.264,
+            10.34,
+            11.593,
+            11.596,
+            10.786,
+            11.145,
+            10.334
+          ],
+          "rss_bytes": [
+            1622016,
+            1622016,
+            1622016,
+            1622016,
+            1622016,
+            1622016,
+            1622016
+          ]
+        },
+        "rust": {
+          "millisecond": [
+            15.027,
+            8.57,
+            8.411,
+            11.356,
+            12.033,
+            18.144,
+            11.909
+          ],
+          "rss_bytes": [
+            1851392,
+            1851392,
+            1851392,
+            1851392,
+            1851392,
+            1851392,
+            1851392
+          ]
+        }
+      },
+      "medians": {
+        "mizume": {
+          "millisecond": 10.786,
+          "rss_bytes": 1622016
+        },
+        "rust": {
+          "millisecond": 11.909,
+          "rss_bytes": 1851392
+        }
+      }
+    },
+    "64": {
+      "input_bytes": 67108608,
+      "output_bytes": 61810560,
+      "sha256": "51db9094126ccd4b6aaf97b6b658014001ee25746cb64bc472196874b3a315e3",
+      "samples": {
+        "mizume": {
+          "millisecond": [
+            123.619,
+            106.801,
+            125.685,
+            127.554,
+            130.618,
+            136.241,
+            121.078
+          ],
+          "rss_bytes": [
+            1622016,
+            1622016,
+            1622016,
+            1622016,
+            1622016,
+            1622016,
+            1622016
+          ]
+        },
+        "rust": {
+          "millisecond": [
+            115.142,
+            109.462,
+            105.419,
+            140.036,
+            125.069,
+            153.225,
+            122.368
+          ],
+          "rss_bytes": [
+            1851392,
+            1851392,
+            1851392,
+            1851392,
+            1851392,
+            1851392,
+            1851392
+          ]
+        }
+      },
+      "medians": {
+        "mizume": {
+          "millisecond": 125.685,
+          "rss_bytes": 1622016
+        },
+        "rust": {
+          "millisecond": 122.368,
+          "rss_bytes": 1851392
+        }
+      }
+    }
+  }
+}

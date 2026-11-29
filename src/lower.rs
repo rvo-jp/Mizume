@@ -152,6 +152,7 @@ pub(crate) fn functions<'a>(
     let mut uses_buffers = false;
     let mut compares_views = false;
     let mut uses_folds = false;
+    let mut uses_transform = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
         if let Node::AppendText { text, .. } = node {
@@ -172,9 +173,10 @@ pub(crate) fn functions<'a>(
             }
             _ => {}
         }
-        if matches!(node, Node::FoldFile { .. }) {
+        if let Node::FoldFile { output, .. } = node {
             emit_file_fold(graph, &fields, *id, node, lookups, module);
             uses_folds = true;
+            uses_transform |= output.is_some();
         }
         if !matches!(node, Node::Function { .. }) {
             continue;
@@ -197,6 +199,9 @@ pub(crate) fn functions<'a>(
     }
     if uses_folds {
         module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32, ptr)\ndeclare i32 @mizume_file_fold_status(ptr, ptr, ptr, ptr, i32, ptr)\n");
+    }
+    if uses_transform {
+        module.push_str("declare i32 @mizume_file_transform(ptr, ptr, ptr, i32, ptr, ptr, ptr, i32, i32, i64, i32)\n");
     }
     if let Some(plan) = fold_code.parallel {
         emit_fold_schedules(&fields, lookups, plan, module);
@@ -1466,6 +1471,7 @@ c_done_{id}:
                 state,
                 max_buffer_bytes,
                 status,
+                output,
                 ..
             } => {
                 let path = self.expression(*path);
@@ -1491,10 +1497,42 @@ c_done_{id}:
                 let args = format!(
                     "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
                 );
-                if let Some(binding) = status {
-                    writeln!(self.body, "  %file_status_{id} = call i32 @mizume_file_fold_status({args})\n  store i32 %file_status_{id}, ptr %slot_{binding}\n  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {state_ty}, ptr %fold_state_{id}\n  %v_{id} = select i1 %file_ok_{id}, {state_ty} %fold_result_{id}, {state_ty} {initial}").unwrap();
+                let (operation, operands) = if let Some(output) = output {
+                    let destination = self.expression(output.path);
+                    writeln!(
+                        self.body,
+                        "  %file_destination_{id} = extractvalue {path_ty} {destination}, 0"
+                    )
+                    .unwrap();
+                    let finish = if output.on_end.is_empty() {
+                        "null".to_owned()
+                    } else {
+                        format!("@mizume.fold.finish.{id}")
+                    };
+                    let arguments = format!(
+                        "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr %file_destination_{id}, ptr @mizume.fold.{id}, ptr {finish}, i32 {}, i32 {}, i64 {}, i32 {}",
+                        output.on_byte.len(),
+                        output.on_end.len(),
+                        output.max_bytes,
+                        u8::from(status.is_none()),
+                    );
+                    ("mizume_file_transform", arguments)
                 } else {
-                    writeln!(self.body, "  call void @mizume_file_fold({args})\n  %v_{id} = load {state_ty}, ptr %fold_state_{id}").unwrap();
+                    ("mizume_file_fold_status", args)
+                };
+                if let Some(binding) = status {
+                    writeln!(self.body, "  %file_status_{id} = call i32 @{operation}({operands})\n  store i32 %file_status_{id}, ptr %slot_{binding}\n  %file_ok_{id} = icmp eq i32 %file_status_{id}, 0\n  %fold_result_{id} = load {state_ty}, ptr %fold_state_{id}\n  %v_{id} = select i1 %file_ok_{id}, {state_ty} %fold_result_{id}, {state_ty} {initial}").unwrap();
+                } else {
+                    if output.is_some() {
+                        writeln!(self.body, "  call i32 @{operation}({operands})").unwrap();
+                    } else {
+                        writeln!(self.body, "  call void @mizume_file_fold({operands})").unwrap();
+                    }
+                    writeln!(
+                        self.body,
+                        "  %v_{id} = load {state_ty}, ptr %fold_state_{id}"
+                    )
+                    .unwrap();
                 }
             }
             Node::Binary { op, left, right } => {

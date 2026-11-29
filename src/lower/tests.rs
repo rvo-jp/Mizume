@@ -136,7 +136,10 @@ fn file_runtime_releases_descriptors_on_success_and_failure() {
 #include <unistd.h>
 
 static int descriptors;
-static int fail_stream;
+static int fail_write;
+static int interrupt_write;
+static int fail_after_short_write;
+static int write_calls;
 static int fail_read;
 static int interrupt_read;
 static int short_read;
@@ -156,20 +159,23 @@ static int track_temporary(char *path) {
     if (fd >= 0) ++descriptors;
     return fd;
 }
-static FILE *track_stream(int fd, const char *mode) {
-    return fail_stream ? NULL : fdopen(fd, mode);
-}
 static int track_close(int fd) {
     --descriptors;
-    return close(fd);
+    int status = close(fd);
+    return fail_close ? -1 : status;
 }
-static int track_close_stream(FILE *file) {
-    --descriptors;
-    int status = fclose(file);
-    return fail_close ? EOF : status;
-}
-static size_t track_write(const void *data, size_t size, size_t count, FILE *file) {
-    return fwrite(data, size, short_write && count > 0 ? count - 1 : count, file);
+static ssize_t track_write(int fd, const void *data, size_t count) {
+    ++write_calls;
+    if (fail_write || (fail_after_short_write && write_calls > 1)) {
+        errno = EIO;
+        return -1;
+    }
+    if (interrupt_write && write_calls == 1) {
+        errno = EINTR;
+        return -1;
+    }
+    if (short_write && count > 2) count = 2;
+    return write(fd, data, count);
 }
 static int track_stat(int fd, struct stat *info) {
     int status = fstat(fd, info);
@@ -200,10 +206,8 @@ static _Noreturn void track_exit(int status) {
 
 #define open track_open
 #define mkstemp track_temporary
-#define fdopen track_stream
 #define close track_close
-#define fclose track_close_stream
-#define fwrite track_write
+#define write track_write
 #define fstat track_stat
 #define read track_read
 #define _Exit track_exit
@@ -228,8 +232,10 @@ int main(int argc, char **argv) {
         buffer = mizume_bytes_new(buffer, "input", NULL);
         assert(descriptors == 0);
     }
-    fail_stream = strcmp(argv[1], "write_failure") == 0;
-    short_write = strcmp(argv[1], "short_write") == 0;
+    fail_write = strcmp(argv[1], "write_failure") == 0;
+    interrupt_write = strcmp(argv[1], "interrupted_write") == 0;
+    fail_after_short_write = strcmp(argv[1], "short_write_then_failure") == 0;
+    short_write = fail_after_short_write || strcmp(argv[1], "short_write") == 0;
     fail_close = strcmp(argv[1], "close_failure") == 0;
     mizume_bytes_save(buffer, "output");
     assert(descriptors == 0);
@@ -261,7 +267,9 @@ int main(int argc, char **argv) {
         ("oversize", 65),
         ("size_underreported", 65),
         ("write_failure", 74),
-        ("short_write", 74),
+        ("short_write", 0),
+        ("interrupted_write", 0),
+        ("short_write_then_failure", 74),
         ("close_failure", 74),
     ] {
         for existing in [false, true] {

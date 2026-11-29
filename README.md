@@ -51,6 +51,7 @@ mizume_demo_dir="$(mktemp -d)"
 
 - [Codex CLI・Claude Code から編集する](docs/AGENT_INTEGRATION.md#接続の設定)
 - [作成・変更・回復やその他の実行例を再生する](examples/README.md)
+- [ストリーミングで改行を変換する CLI](apps/lf-copy/README.md)を使う
 - [CSV・TSV 検査 CLI](apps/delimited-check/README.md)と[UTF-8 検査 CLI](apps/utf8-check/README.md)を開発版で使う。両方が[テキスト標準モジュール](stdlib/README.md)を使う
 - [処理系の回帰テストを実行する](benchmarks/README.md#実行)
 

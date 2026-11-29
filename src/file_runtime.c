@@ -32,6 +32,63 @@ static struct {
     int has_output;
 } deferred_output;
 
+struct output_transaction {
+    const char *destination;
+    char *temporary;
+    int fd;
+};
+
+static int prepare_output(struct output_transaction *output, const char *path) {
+    static const char suffix[] = ".mizume-output.XXXXXX";
+    const char *separator = strrchr(path, '/');
+    size_t parent = separator == NULL ? 0 : (size_t)(separator - path) + 1;
+    if (parent > SIZE_MAX - sizeof suffix) {
+        return no_memory;
+    }
+    char *temporary = malloc(parent + sizeof suffix);
+    if (temporary == NULL) {
+        return no_memory;
+    }
+    memcpy(temporary, path, parent);
+    memcpy(temporary + parent, suffix, sizeof suffix);
+    int fd = mkstemp(temporary);
+    if (fd < 0) {
+        free(temporary);
+        return io_error;
+    }
+    *output = (struct output_transaction){path, temporary, fd};
+    return 0;
+}
+
+static int write_output(int fd, const unsigned char *data, size_t count) {
+    while (count != 0) {
+        ssize_t written = write(fd, data, count);
+        if (written < 0 && errno == EINTR) {
+            continue;
+        }
+        if (written <= 0) {
+            return io_error;
+        }
+        data += written;
+        count -= (size_t)written;
+    }
+    return 0;
+}
+
+static int finish_output(struct output_transaction *output, int status) {
+    if (close(output->fd) != 0 && status == 0) {
+        status = io_error;
+    }
+    if (status == 0 && rename(output->temporary, output->destination) != 0) {
+        status = io_error;
+    }
+    if (status != 0) {
+        unlink(output->temporary);
+    }
+    free(output->temporary);
+    return status;
+}
+
 struct read_budget {
     uint64_t per_read;
     uint64_t remaining;
@@ -416,19 +473,14 @@ static _Bool fold_apply(void *state, fold_update apply, const unsigned char *chu
     return apply(state, chunk, length) != 0;
 }
 
-int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, void *state,
-                                fold_update apply, uint32_t capacity,
-                                const struct fold_schedule *schedule) {
-    size_t limit = available_budget(budget, UINT32_MAX);
-    int fd;
-    int status = open_regular(path, limit, &fd);
-    if (status != 0) {
-        return status;
-    }
-    size_t window = capacity;
-    if (window > limit) {
-        window = limit == 0 ? 1 : limit;
-    }
+static size_t fold_window(size_t capacity, size_t limit) {
+    return capacity > limit ? (limit == 0 ? 1 : limit) : capacity;
+}
+
+/* Owns the input descriptor. A deliberate callback stop still closes the file. */
+static int scan_fold(int fd, struct read_budget *budget, size_t limit, size_t window,
+                     void *state, fold_update apply, const struct fold_schedule *schedule) {
+    int status = 0;
     unsigned char *chunk = malloc(window);
     if (chunk == NULL) {
         close(fd);
@@ -470,12 +522,114 @@ int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, vo
     return status;
 }
 
+int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, void *state,
+                                fold_update apply, uint32_t capacity,
+                                const struct fold_schedule *schedule) {
+    size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_regular(path, limit, &fd);
+    if (status != 0) {
+        return status;
+    }
+    return scan_fold(fd, budget, limit, fold_window(capacity, limit), state, apply, schedule);
+}
+
 void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
                       fold_update apply, uint32_t capacity, const struct fold_schedule *schedule) {
     const int status = mizume_file_fold_status(path, budget, state, apply, capacity, schedule);
     if (status != 0) {
         _Exit(status);
     }
+}
+
+typedef int32_t (*transform_chunk)(void *, const unsigned char *, size_t, unsigned char *, size_t *);
+typedef int32_t (*transform_end)(void *, unsigned char *, size_t *);
+
+struct fold_output {
+    void *state;
+    int fd;
+    unsigned char *buffer;
+    transform_chunk transform;
+    uint64_t remaining;
+    int status;
+};
+
+static int write_fold_output(struct fold_output *output, size_t count) {
+    if (count > output->remaining) {
+        return bad_data;
+    }
+    const int status = write_output(output->fd, output->buffer, count);
+    if (status == 0) {
+        output->remaining -= count;
+    }
+    return status;
+}
+
+static int32_t transform_and_write(void *context, const unsigned char *chunk, size_t size) {
+    struct fold_output *output = context;
+    size_t count = 0;
+    output->status = output->transform(output->state, chunk, size, output->buffer, &count);
+    if (output->status == 0) {
+        output->status = write_fold_output(output, count);
+    }
+    return output->status != 0;
+}
+
+static int transform_file(const char *path, struct read_budget *budget, void *state,
+                          uint32_t capacity, const char *destination, transform_chunk transform,
+                          transform_end finish, uint32_t bytes_per_step, uint32_t bytes_at_end,
+                          uint64_t max_output) {
+    int fd;
+    size_t limit = available_budget(budget, UINT32_MAX);
+    int status = open_regular(path, limit, &fd);
+    if (status != 0) {
+        return status;
+    }
+    struct output_transaction output;
+    status = prepare_output(&output, destination);
+    if (status != 0) {
+        close(fd);
+        return status;
+    }
+    size_t window = fold_window(capacity, limit);
+    if (bytes_per_step != 0 && window > byte_limit / bytes_per_step) {
+        window = byte_limit / bytes_per_step;
+    }
+    size_t output_capacity = window * bytes_per_step;
+    if (output_capacity < bytes_at_end) {
+        output_capacity = bytes_at_end;
+    }
+    unsigned char *buffer = malloc(output_capacity == 0 ? 1 : output_capacity);
+    if (buffer == NULL) {
+        close(fd);
+        return finish_output(&output, no_memory);
+    }
+    struct fold_output writer = {state, output.fd, buffer, transform, max_output, 0};
+    status = scan_fold(fd, budget, limit, window, &writer, transform_and_write, NULL);
+    if (status == 0) {
+        status = writer.status;
+    }
+    if (status == 0 && finish != NULL) {
+        size_t count = 0;
+        status = finish(state, buffer, &count);
+        if (status == 0) {
+            status = write_fold_output(&writer, count);
+        }
+    }
+    free(buffer);
+    return finish_output(&output, status);
+}
+
+int32_t mizume_file_transform(const char *path, struct read_budget *budget, void *state,
+                              uint32_t capacity, const char *destination, transform_chunk transform,
+                              transform_end finish, uint32_t bytes_per_step, uint32_t bytes_at_end,
+                              uint64_t max_output, int32_t exit_on_failure) {
+    int status = transform_file(path, budget, state, capacity, destination, transform, finish,
+                                bytes_per_step, bytes_at_end, max_output);
+    if (status != 0 && exit_on_failure != 0) {
+        _Exit(status);
+    }
+    return status;
 }
 
 int32_t mizume_bytes_len(const struct bytes *buffer) {
@@ -609,39 +763,14 @@ invalid:
 }
 
 static void replace_file(const struct bytes *buffer, const char *path) {
-    static const char suffix[] = ".mizume-output.XXXXXX";
-    const char *separator = strrchr(path, '/');
-    size_t parent = separator == NULL ? 0 : (size_t)(separator - path) + 1;
-    if (parent > SIZE_MAX - sizeof suffix) {
-        _Exit(no_memory);
+    struct output_transaction output;
+    int status = prepare_output(&output, path);
+    if (status == 0) {
+        status = finish_output(&output, write_output(output.fd, buffer->data, buffer->len));
     }
-    char *temporary = malloc(parent + sizeof suffix);
-    if (temporary == NULL) {
-        _Exit(no_memory);
+    if (status != 0) {
+        _Exit(status);
     }
-    memcpy(temporary, path, parent);
-    memcpy(temporary + parent, suffix, sizeof suffix);
-    int fd = mkstemp(temporary);
-    if (fd < 0) {
-        free(temporary);
-        _Exit(io_error);
-    }
-    FILE *output = fdopen(fd, "wb");
-    int ok = 0;
-    if (output == NULL) {
-        close(fd);
-    } else {
-        ok = buffer->len == 0 || fwrite(buffer->data, 1, buffer->len, output) == buffer->len;
-        if (fclose(output) != 0) {
-            ok = 0;
-        }
-    }
-    if (!ok || rename(temporary, path) != 0) {
-        unlink(temporary);
-        free(temporary);
-        _Exit(io_error);
-    }
-    free(temporary);
 }
 
 void mizume_output_begin(const char *path, int32_t can_hold) {

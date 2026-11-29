@@ -116,6 +116,7 @@ impl Plan {
                 update,
                 max_buffer_bytes,
                 until,
+                ref output,
                 ..
             } = *node
             else {
@@ -125,7 +126,9 @@ impl Plan {
                 .fold_buffer_cap()
                 .map_or(max_buffer_bytes, |host| host.min(max_buffer_bytes));
             let required_lanes = u32::from(max_lanes.min(2));
-            let candidate = if until.is_some() {
+            let candidate = if output.is_some() {
+                Err("output_requires_order")
+            } else if until.is_some() {
                 Err("early_stop_requires_order")
             } else if cap < MIN_LANE_BYTES * required_lanes {
                 Err("input_buffer_too_small")

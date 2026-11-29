@@ -90,30 +90,32 @@ pub(super) fn assess(
             return assess_file_policy(index, target, &allowed);
         }
         let node = &graph.nodes[&step.node];
-        match classify(node) {
-            Some((Signal::Effect(effect), _)) if !rule.allow.contains(&effect) => {
-                return FilePolicyResult::Violated(FileEffectEvidence {
-                    target,
-                    effect,
-                    witness: step.witness(),
-                    parameter: None,
-                });
+        for (signal, _) in classify(node) {
+            match signal {
+                Signal::Effect(effect) if !rule.allow.contains(&effect) => {
+                    return FilePolicyResult::Violated(FileEffectEvidence {
+                        target,
+                        effect,
+                        witness: step.witness(),
+                        parameter: None,
+                    });
+                }
+                Signal::ExternalCall => {
+                    unknown.get_or_insert(FilePolicyResult::Unknown {
+                        witness: step.witness(),
+                        effect: None,
+                        reason: "external_call",
+                    });
+                }
+                Signal::Hole => {
+                    unknown.get_or_insert(FilePolicyResult::Unknown {
+                        witness: step.witness(),
+                        effect: None,
+                        reason: "hole",
+                    });
+                }
+                _ => {}
             }
-            Some((Signal::ExternalCall, _)) => {
-                unknown.get_or_insert(FilePolicyResult::Unknown {
-                    witness: step.witness(),
-                    effect: None,
-                    reason: "external_call",
-                });
-            }
-            Some((Signal::Hole, _)) => {
-                unknown.get_or_insert(FilePolicyResult::Unknown {
-                    witness: step.witness(),
-                    effect: None,
-                    reason: "hole",
-                });
-            }
-            _ => {}
         }
         let mut value = |id| known_boolean(graph, assigned, &mut constants, step.known, id, 0);
         match node {

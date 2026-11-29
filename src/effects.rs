@@ -118,7 +118,7 @@ impl EffectIndex {
                             },
                             _ => &[],
                         };
-                        let signals = classify(node).into_iter().chain(
+                        let signals = classify(node).chain(
                             invalidates
                                 .iter()
                                 .map(|&id| (Signal::ResourceInvalidation(id), None)),
@@ -489,8 +489,8 @@ pub(crate) fn check_requirement(
     unresolved
 }
 
-fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
-    match node {
+fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
+    let primary = match node {
         Node::ByteBuffer {
             source: Some(path), ..
         }
@@ -501,5 +501,13 @@ fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
         Node::UnsafeCCall { .. } | Node::WithCResource { .. } => Some((Signal::ExternalCall, None)),
         Node::Hole { .. } => Some((Signal::Hole, None)),
         _ => None,
-    }
+    };
+    let output = match node {
+        Node::FoldFile {
+            output: Some(output),
+            ..
+        } => Some((Signal::Effect(FileEffect::Write), Some(output.path))),
+        _ => None,
+    };
+    primary.into_iter().chain(output)
 }

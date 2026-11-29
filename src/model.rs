@@ -597,6 +597,27 @@ pub struct JsonField {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileEmission {
+    pub value: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Id>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileTransform {
+    pub path: Id,
+    #[serde(with = "size_value")]
+    #[schemars(with = "size_value::Wire")]
+    pub max_bytes: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_byte: Vec<FileEmission>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_end: Vec<FileEmission>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Delegation {
     Default {
@@ -1450,6 +1471,8 @@ pub(crate) enum Node {
         status: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<FileTransform>,
     },
     Binary {
         op: Operator,
@@ -1839,6 +1862,7 @@ macro_rules! node_edges {
                 update,
                 status,
                 until,
+                output,
                 ..
             } => {
                 if let Some(status) = status {
@@ -1851,6 +1875,23 @@ macro_rules! node_edges {
                 $child!(update, Expression);
                 if let Some(until) = until {
                     $child!(until, Expression);
+                }
+                if let Some(FileTransform {
+                    path,
+                    on_byte,
+                    on_end,
+                    ..
+                }) = output
+                {
+                    $child!(path, Expression);
+                    for emissions in [on_byte, on_end] {
+                        for FileEmission { value, when } in emissions {
+                            if let Some(condition) = when {
+                                $child!(condition, Expression);
+                            }
+                            $child!(value, Expression);
+                        }
+                    }
                 }
             }
             Node::If {

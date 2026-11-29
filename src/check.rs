@@ -765,6 +765,22 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
     let target = graph
         .entry
         .expect("a validated output condition has an entry");
+    if executable_nodes(graph, target).iter().any(|id| {
+        matches!(
+            graph.nodes[id],
+            Node::FoldFile {
+                output: Some(_),
+                ..
+            }
+        )
+    }) {
+        analysis.error(
+            "incompatible_output_commit",
+            requirement,
+            "a streaming replacement commits at the end of its operation",
+        );
+        return;
+    }
     let allowed = BTreeSet::from([
         FilePermission::Any(FileEffect::Read),
         FilePermission::Parameter {
@@ -2442,6 +2458,38 @@ impl Checker<'_> {
         Some(ty)
     }
 
+    fn check_emissions(
+        &mut self,
+        fold: Id,
+        emissions: &[crate::model::FileEmission],
+        scope: &Scope,
+    ) {
+        if emissions.len() > BYTE_LIMIT {
+            self.analysis.error(
+                "invalid_fold_output",
+                fold,
+                "a file fold emission list exceeds the byte buffer limit",
+            );
+        }
+        for emission in emissions {
+            self.expect(emission.value, Type::I32, scope);
+            if let Some(condition) = emission.when {
+                self.expect(condition, Type::Bool, scope);
+            }
+            for expression in [Some(emission.value), emission.when].into_iter().flatten() {
+                if let Some(witness) = fold::unsupported(self.graph, expression) {
+                    self.analysis.error(
+                        "invalid_file_emission",
+                        witness,
+                        format!(
+                            "file fold {fold} emits only total values without external effects"
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
     fn expression(&mut self, id: Id, scope: &Scope) -> Option<Type> {
         match &self.graph.nodes[&id] {
             Node::RecordValue { record, fields } => {
@@ -2601,6 +2649,7 @@ impl Checker<'_> {
                 max_buffer_bytes,
                 status,
                 until,
+                output,
             } => {
                 self.expect(*path, Type::Path, scope);
                 if let Some(binding) = status
@@ -2670,6 +2719,19 @@ impl Checker<'_> {
                             "file fold {id} requires a total value update without external effects"
                         ),
                     );
+                }
+                if let Some(output) = output {
+                    self.expect(output.path, Type::Path, scope);
+                    if until.is_some() {
+                        self.analysis.error(
+                            "invalid_fold_output",
+                            id,
+                            "a streaming replacement reads through the end of the input",
+                        );
+                    }
+                    self.check_emissions(id, &output.on_byte, &update_scope);
+                    update_scope.bindings.remove(byte);
+                    self.check_emissions(id, &output.on_end, &update_scope);
                 }
                 if let Some(until) = until {
                     update_scope.bindings.remove(byte);

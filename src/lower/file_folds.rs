@@ -2,7 +2,7 @@
 mod copy;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
-    model::{Graph, Id, Node, Type},
+    model::{FileEmission, Graph, Id, Node, Type},
     native::{affine_fold::schedule::CopySchedule, fold_lookup, fold_parallel},
 };
 use std::{collections::BTreeMap, fmt::Write};
@@ -20,6 +20,7 @@ pub(super) fn emit_file_fold(
         byte,
         update,
         until,
+        ref output,
         ..
     } = *node
     else {
@@ -30,6 +31,32 @@ pub(super) fn emit_file_fold(
     update_code.fold_lookup_calls = lookups.map(|plan| &plan.calls);
     let next_state = update_code.expression(update);
     module.push_str(&update_code.constants);
+    let mut output_body = String::new();
+    let mut output_entry = "";
+    let mut output_args = "";
+    let mut output_done = "";
+    let mut output_failed = "";
+    if let Some(output) = output {
+        let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
+        emit_bytes(&mut emit, &output.on_byte);
+        module.push_str(&emit.constants);
+        output_body = emit.body;
+        output_entry = "  %count = alloca i64\n  store i64 0, ptr %count\n";
+        output_args = ", ptr %output, ptr %written";
+        output_done = "  %total = load i64, ptr %count\n  store i64 %total, ptr %written\n";
+        output_failed = "invalid_byte:\n  ret i32 65\n";
+        if !output.on_end.is_empty() {
+            let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
+            emit_bytes(&mut emit, &output.on_end);
+            module.push_str(&emit.constants);
+            writeln!(
+                module,
+                "define internal i32 @mizume.fold.finish.{id}(ptr %state_address, ptr %output, ptr %written) {{\nentry:\n{output_entry}  %param_{state} = load {ty}, ptr %state_address\n{}{output_done}  ret i32 0\n{output_failed}}}",
+                emit.body,
+            )
+            .unwrap();
+        }
+    }
     let mut after_update = String::new();
     let mut stopped = String::new();
     if let Some(until) = until {
@@ -58,9 +85,9 @@ pub(super) fn emit_file_fold(
     writeln!(
         module,
         r#"
-define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
+define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length{output_args}) {{
 entry:
-  %seed = load {ty}, ptr %state_address
+{output_entry}  %seed = load {ty}, ptr %state_address
   br label %test
 test:
   %offset = phi i64 [ 0, %entry ], [ %next, %advance ]
@@ -71,18 +98,52 @@ byte:
   %address = getelementptr i8, ptr %data, i64 %offset
   %raw = load i8, ptr %address
   %param_{byte} = zext i8 %raw to i32
-{update_body}{after_update}
+{output_body}{update_body}{after_update}
 advance:
   %next = add i64 %offset, 1
   br label %test
 done:
   store {ty} %param_{state}, ptr %state_address
-  ret i32 0
-{stopped}}}
+{output_done}  ret i32 0
+{stopped}{output_failed}}}
 "#,
         update_body = update_code.body
     )
     .unwrap();
+}
+
+fn emit_bytes(function: &mut Function<'_>, emissions: &[FileEmission]) {
+    for (index, emission) in emissions.iter().enumerate() {
+        if let Some(condition) = emission.when {
+            let condition = function.expression(condition);
+            writeln!(
+                function.body,
+                "  br i1 {condition}, label %emit_{index}, label %next_emit_{index}\nemit_{index}:"
+            )
+            .unwrap();
+        }
+        let value = function.expression(emission.value);
+        writeln!(
+            function.body,
+            r#"  %valid_{index} = icmp ult i32 {value}, 256
+  br i1 %valid_{index}, label %write_{index}, label %invalid_byte
+write_{index}:
+  %count_{index} = load i64, ptr %count
+  %target_{index} = getelementptr i8, ptr %output, i64 %count_{index}
+  %byte_{index} = trunc i32 {value} to i8
+  store i8 %byte_{index}, ptr %target_{index}
+  %increment_{index} = add i64 %count_{index}, 1
+  store i64 %increment_{index}, ptr %count"#
+        )
+        .unwrap();
+        if emission.when.is_some() {
+            writeln!(
+                function.body,
+                "  br label %next_emit_{index}\nnext_emit_{index}:"
+            )
+            .unwrap();
+        }
+    }
 }
 
 pub(super) fn emit_fold_schedules(

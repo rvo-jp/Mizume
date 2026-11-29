@@ -157,6 +157,7 @@ impl Bindings {
             max_buffer_bytes,
             status: None,
             until: None,
+            output: None,
         }
     }
 }
