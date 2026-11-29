@@ -48,6 +48,9 @@ SPG の名前付き実行入口は公開名と関数 ID を指す。終了値と
 2 MiBの入力へ1バイトを加えて保存する操作を、1回と24回で比較した。同じ出力を独立に照合した後、各条件を9回、実行順を変えて測った。24回の保存では、毎回ファイルを置換する版のCPU時間中央値が21.34 ms、成功時に最後の内容を書く版が5.30 ms、バッファの再利用も有効にした版が3.51 msだった。最初からループ後の一回だけ保存するよう書いた対照は3.90 ms。保留版のピーク常駐量は7.44 MiBから5.39 MiBになり、対照は5.41 MiBだった。1回の保存でも再利用版は対照とほぼ同じだった。この試験は既存の保存操作を実行時に集約する費用を測っており、言語間の優位性や開発費用は対象外。 [測定記録](../measurements/output-publication/cost.json)・[再現コード](../../benchmarks/files/output_transaction_cost.py)
 
 
+保留版と再利用版の両方で、二つのバッファへの追記、切り詰め、保存、書き込み可能なビューを使った更新を組み合わせた。保存した時点の内容を保持する独立の Python モデルを採点に用いた。ビューで書き換える場合と、接頭辞を再利用できる場合について、出力の初期状態と実行の終了値を変えた計1,024実行が一致した。 [再現コード](../../benchmarks/files/output_transaction_traces.py)
+
+
 ## 再現
 
 公式 Git のタグを固定して `dos2unix` サブディレクトリを展開する。成果物は `BUILDS/<version>/dos2unix/dos2unix` に置く。
@@ -94,4 +97,8 @@ Rust の対照では、使用する Rust と同じツールチェーンでビル
 ```sh
 python3 -m benchmarks.files.output_transaction_cost /path/to/initial-build \
   --optimized /path/to/reused-output-build --rounds 9
+```
+
+```sh
+python3 -m benchmarks.files.output_transaction_traces /path/to/initial-build /path/to/reused-output-build
 ```
