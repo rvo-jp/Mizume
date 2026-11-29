@@ -2458,6 +2458,63 @@ impl Checker<'_> {
         Some(ty)
     }
 
+    fn file_validation(
+        &mut self,
+        fold_byte: Id,
+        validation: &crate::model::FileValidation,
+        outer: &Scope,
+    ) {
+        if let Some(enabled) = validation.enabled {
+            self.expect(enabled, Type::Bool, outer);
+        }
+        let Node::Parameter { ref name, ty } = self.graph.nodes[&validation.state] else {
+            unreachable!("the validation binding has the parameter role");
+        };
+        self.name(validation.state, name);
+        if !ty.is_native_scalar() && !matches!(ty, Type::Record(_)) {
+            self.analysis.error(
+                "invalid_validation_state",
+                validation.state,
+                "file validation uses a scalar or a record of scalars",
+            );
+        }
+        let mut scope = Scope::new(outer.module);
+        self.expect(validation.initial, ty, &scope);
+        scope
+            .bindings
+            .insert(validation.state, Binding::Scalar { ty, mutable: false });
+        scope.bindings.insert(
+            fold_byte,
+            Binding::Scalar {
+                ty: Type::I32,
+                mutable: false,
+            },
+        );
+        self.expect(validation.update, ty, &scope);
+        scope.bindings.remove(&fold_byte);
+        self.expect(validation.accept, Type::Bool, &scope);
+        if let Some(reject) = validation.reject_when {
+            self.expect(reject, Type::Bool, &scope);
+        }
+        for expression in [
+            Some(validation.initial),
+            Some(validation.update),
+            Some(validation.accept),
+            validation.reject_when,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(witness) = fold::unsupported(self.graph, expression) {
+                self.analysis.error(
+                    "invalid_file_validation",
+                    witness,
+                    "file validation requires total expressions without external effects",
+                );
+            }
+        }
+    }
+
     fn check_emissions(
         &mut self,
         fold: Id,
@@ -2728,6 +2785,9 @@ impl Checker<'_> {
                             id,
                             "a streaming replacement reads through the end of the input",
                         );
+                    }
+                    if let Some(validation) = &output.validation {
+                        self.file_validation(*byte, validation, scope);
                     }
                     self.check_emissions(id, &output.on_byte, &update_scope);
                     update_scope.bindings.remove(byte);

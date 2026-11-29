@@ -2,7 +2,7 @@
 mod copy;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
-    model::{FileEmission, Graph, Id, Node, Type},
+    model::{FileEmission, FileValidation, Graph, Id, Node, Type},
     native::{
         affine_fold::{self, IdentityRun, schedule::CopySchedule},
         fold_lookup, fold_parallel,
@@ -39,6 +39,7 @@ pub(super) fn emit_file_fold(
     let mut output_args = "";
     let mut output_done = "";
     let mut output_failed = "";
+    let mut validation_code = None;
     if let Some(output) = output {
         let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
         emit_bytes(&mut emit, &output.on_byte);
@@ -48,7 +49,7 @@ pub(super) fn emit_file_fold(
         output_args = ", ptr %output, ptr %written";
         output_done = "  %total = load i64, ptr %count\n  store i64 %total, ptr %written\n";
         output_failed = "invalid_output:\n  ret i32 65\n";
-        if !output.on_end.is_empty() || output.accept.is_some() {
+        let finish = if !output.on_end.is_empty() || output.accept.is_some() {
             let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
             if let Some(accept) = output.accept {
                 let accept = emit.expression(accept);
@@ -66,6 +67,27 @@ pub(super) fn emit_file_fold(
                 emit.body,
             )
             .unwrap();
+            format!("@mizume.fold.finish.{id}")
+        } else {
+            "null".into()
+        };
+        let plans = [("plan", format!("@mizume.fold.{id}"), finish.clone())];
+        let checked = output.validation.as_ref().map(|validation| {
+            validation_code = Some(emit_validation(
+                graph, fields, id, state, validation, &finish, module,
+            ));
+            (
+                "validated",
+                format!("@mizume.fold.checked.{id}"),
+                format!("@mizume.validation.accept.{id}"),
+            )
+        });
+        for (name, callback, finish) in plans.into_iter().chain(checked) {
+            writeln!(
+                module,
+                "@mizume.transform.{name}.{id} = private constant {{ ptr, ptr, i64, i32, i32 }} {{ ptr {callback}, ptr {finish}, i64 {}, i32 {}, i32 {} }}",
+                output.max_bytes, output.on_byte.len(), output.on_end.len(),
+            ).unwrap();
         }
     }
     let mut after_update = String::new();
@@ -112,34 +134,121 @@ pub(super) fn emit_file_fold(
     } else {
         format!("mizume.fold.{id}")
     };
-    writeln!(
-        module,
-        r#"
+    let ordinary = (callback, None);
+    let checked = validation_code
+        .as_ref()
+        .map(|code| (format!("mizume.fold.checked.{id}"), Some(code)));
+    for (callback, validation) in std::iter::once(ordinary).chain(checked) {
+        let validator_entry = validation.map_or("", |code| code.entry.as_str());
+        let validator_state = validation.map_or("", |code| code.state.as_str());
+        let validator_step = validation.map_or("", |code| code.step.as_str());
+        let validator_done = validation.map_or("", |code| code.done.as_str());
+        writeln!(
+            module,
+            r#"
 define internal i32 @{callback}(ptr %state_address, ptr %data, i64 %length{output_args}) {{
 entry:
-{output_entry}  %seed = load {ty}, ptr %state_address
+{output_entry}{validator_entry}  %seed = load {ty}, ptr %state_address
   br label %test
 test:
   %offset = phi i64 [ 0, %entry ], [ %next, %advance ]
   %param_{state} = phi {ty} [ %seed, %entry ], [ {next_state}, %advance ]
-  %remaining = icmp ult i64 %offset, %length
+{validator_state}  %remaining = icmp ult i64 %offset, %length
   br i1 %remaining, label %byte, label %done
 byte:
   %address = getelementptr i8, ptr %data, i64 %offset
   %raw = load i8, ptr %address
   %param_{byte} = zext i8 %raw to i32
-{output_body}{update_body}{after_update}
+{validator_step}{output_body}{update_body}{after_update}
 advance:
   %next = add i64 %offset, 1
   br label %test
 done:
   store {ty} %param_{state}, ptr %state_address
-{output_done}  ret i32 0
+{validator_done}{output_done}  ret i32 0
 {stopped}{output_failed}}}
 "#,
-        update_body = update_code.body
+            update_body = update_code.body
+        )
+        .unwrap();
+    }
+}
+
+pub(super) fn validation_layout(graph: &Graph, state: Id, validation: Id) -> String {
+    let state = llvm_type(fold_state_type(graph, state));
+    let validation = llvm_type(fold_state_type(graph, validation));
+    format!("{{ {state}, {validation} }}")
+}
+
+struct ValidationCode {
+    entry: String,
+    state: String,
+    step: String,
+    done: String,
+}
+
+fn emit_validation(
+    graph: &Graph,
+    fields: &BTreeMap<Id, FieldLayout>,
+    id: Id,
+    primary_state: Id,
+    validation: &FileValidation,
+    primary_finish: &str,
+    module: &mut String,
+) -> ValidationCode {
+    let state = validation.state;
+    let ty = llvm_type(fold_state_type(graph, state));
+    let layout = validation_layout(graph, primary_state, state);
+    let address =
+        format!("  %validator = getelementptr {layout}, ptr %state_address, i32 0, i32 1\n");
+    let mut check = Function::new(graph, fields, None, FileFoldCode::default());
+    let accepted = check.expression(validation.accept);
+    module.push_str(&check.constants);
+    let finish = if primary_finish == "null" {
+        "  store i64 0, ptr %written\n  ret i32 0".to_owned()
+    } else {
+        format!(
+            "  %status = call i32 {primary_finish}(ptr %state_address, ptr %output, ptr %written)\n  ret i32 %status"
+        )
+    };
+    writeln!(
+        module,
+        r#"
+define internal i32 @mizume.validation.accept.{id}(ptr %state_address, ptr %output, ptr %written) {{
+entry:
+{address}  %param_{state} = load {ty}, ptr %validator
+{accept_code}  br i1 {accepted}, label %accepted, label %rejected
+accepted:
+{finish}
+rejected:
+  ret i32 65
+}}
+"#,
+        accept_code = check.body
     )
     .unwrap();
+    let mut update = Function::new(graph, fields, None, FileFoldCode::default());
+    let next_state = update.expression(validation.update);
+    module.push_str(&update.constants);
+    let mut step = update.body;
+    if let Some(reject) = validation.reject_when {
+        let mut check = Function::new(graph, fields, None, FileFoldCode::default());
+        let rejected = check.expression(reject);
+        module.push_str(&check.constants);
+        writeln!(module,
+            "define internal i1 @mizume.validation.reject.{id}({ty} %param_{state}) {{\nentry:\n{}  ret i1 {rejected}\n}}",
+            check.body).unwrap();
+        writeln!(step,
+            "  %validator_rejected = call i1 @mizume.validation.reject.{id}({ty} {next_state})\n  br i1 %validator_rejected, label %invalid_output, label %validated_byte\nvalidated_byte:").unwrap();
+    }
+    ValidationCode {
+        entry: format!("{address}  %validation_seed = load {ty}, ptr %validator\n"),
+        state: format!(
+            "  %param_{state} = phi {ty} [ %validation_seed, %entry ], [ {next_state}, %advance ]\n"
+        ),
+        step,
+        done: format!("  store {ty} %param_{state}, ptr %validator\n"),
+    }
 }
 
 fn emit_copy_windows(module: &mut String, id: Id, identity: IdentityRun) {

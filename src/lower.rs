@@ -1,12 +1,12 @@
 mod file_folds;
-use file_folds::{emit_file_fold, emit_fold_schedules, fold_state_type};
+use file_folds::{emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout};
 
 use crate::{
     check::Buildable,
     entry,
     model::{
-        CArgument, CLengthEncoding, CSignatureRef, FieldValue, Graph, Id, JsonField, Literal, Node,
-        Operator, Type,
+        CArgument, CLengthEncoding, CSignatureRef, FieldValue, FileValidation, Graph, Id,
+        JsonField, Literal, Node, Operator, Type,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -201,7 +201,7 @@ pub(crate) fn functions<'a>(
         module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32, ptr)\ndeclare i32 @mizume_file_fold_status(ptr, ptr, ptr, ptr, i32, ptr)\n");
     }
     if uses_transform {
-        module.push_str("declare i32 @mizume_file_transform(ptr, ptr, ptr, i32, ptr, ptr, ptr, i32, i32, i64, i32)\n");
+        module.push_str("declare i32 @mizume_file_transform(ptr, ptr, ptr, i32, ptr, ptr, i32)\n");
     }
     if let Some(plan) = fold_code.parallel {
         emit_fold_schedules(&fields, lookups, plan, module);
@@ -1286,6 +1286,26 @@ c_done_{id}:
         aggregate
     }
 
+    fn validation_plan(&mut self, id: Id, validation: &FileValidation, layout: &str) -> String {
+        let ty = llvm_type(fold_state_type(self.graph, validation.state));
+        if let Some(enabled) = validation.enabled {
+            let enabled = self.expression(enabled);
+            writeln!(self.body,
+                "  br i1 {enabled}, label %validation_init_{id}, label %validation_skip_{id}\nvalidation_init_{id}:").unwrap();
+        }
+        let initial = self.expression(validation.initial);
+        writeln!(self.body,
+            "  %validator_{id} = getelementptr {layout}, ptr %fold_state_{id}, i32 0, i32 1\n  store {ty} {initial}, ptr %validator_{id}").unwrap();
+        let enabled = format!("@mizume.transform.validated.{id}");
+        if validation.enabled.is_some() {
+            writeln!(self.body,
+                "  br label %validation_ready_{id}\nvalidation_skip_{id}:\n  br label %validation_ready_{id}\nvalidation_ready_{id}:\n  %validation_plan_{id} = phi ptr [ {enabled}, %validation_init_{id} ], [ @mizume.transform.plan.{id}, %validation_skip_{id} ]").unwrap();
+            format!("%validation_plan_{id}")
+        } else {
+            enabled
+        }
+    }
+
     fn expression(&mut self, id: Id) -> String {
         if let Some(bit) = self.probes.and_then(|probes| probes.get(&id)) {
             writeln!(self.body,
@@ -1490,7 +1510,14 @@ c_done_{id}:
                     );
                 let path_ty = llvm_type(Type::Path);
                 let state_ty = llvm_type(fold_state_type(self.graph, *state));
-                writeln!(self.allocas, "  %fold_state_{id} = alloca {state_ty}").unwrap();
+                let validation = output
+                    .as_ref()
+                    .and_then(|output| output.validation.as_ref());
+                let storage = validation.map_or_else(
+                    || state_ty.to_string(),
+                    |stage| validation_layout(self.graph, *state, stage.state),
+                );
+                writeln!(self.allocas, "  %fold_state_{id} = alloca {storage}").unwrap();
                 writeln!(self.body,
                     "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}"
                 ).unwrap();
@@ -1504,16 +1531,13 @@ c_done_{id}:
                         "  %file_destination_{id} = extractvalue {path_ty} {destination}, 0"
                     )
                     .unwrap();
-                    let finish = if output.on_end.is_empty() && output.accept.is_none() {
-                        "null".to_owned()
+                    let plan = if let Some(validation) = validation {
+                        self.validation_plan(id, validation, &storage)
                     } else {
-                        format!("@mizume.fold.finish.{id}")
+                        format!("@mizume.transform.plan.{id}")
                     };
                     let arguments = format!(
-                        "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr %file_destination_{id}, ptr @mizume.fold.{id}, ptr {finish}, i32 {}, i32 {}, i64 {}, i32 {}",
-                        output.on_byte.len(),
-                        output.on_end.len(),
-                        output.max_bytes,
+                        "ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr %file_destination_{id}, ptr {plan}, i32 {}",
                         u8::from(status.is_none()),
                     );
                     ("mizume_file_transform", arguments)

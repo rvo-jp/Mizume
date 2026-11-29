@@ -215,8 +215,26 @@ static _Noreturn void track_exit(int status) {
             include_str!("../file_runtime.c"),
             r#"
 
+static int32_t copy_and_count(void *context, const unsigned char *input, size_t size,
+                              unsigned char *output, size_t *written) {
+    size_t *count = context;
+    assert(*count + size <= 8);
+    assert(memcmp(input, &"contents"[*count], size) == 0);
+    *count += size;
+    memcpy(output, input, size);
+    *written = size;
+    return 0;
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
+    if (strcmp(argv[1], "validated_transform") == 0) {
+        size_t count = 0;
+        struct transform_plan plan = {copy_and_count, NULL, 8, 1, 0};
+        assert(mizume_file_transform("input", NULL, &count, 4, "output", &plan, 0) == 0);
+        assert(count == 8 && descriptors == 0 && read_calls == 3);
+        return 0;
+    }
     fail_read = strcmp(argv[1], "read_failure") == 0;
     interrupt_read = strcmp(argv[1], "interrupted_read") == 0;
     short_read = strcmp(argv[1], "short_read") == 0;
@@ -261,6 +279,7 @@ int main(int argc, char **argv) {
     );
     for (phase, expected) in [
         ("success", 0),
+        ("validated_transform", 0),
         ("interrupted_read", 0),
         ("short_read", 0),
         ("read_failure", 74),

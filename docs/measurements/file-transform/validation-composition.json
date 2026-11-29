@@ -1,0 +1,510 @@
+{
+  "separate_loops": {
+    "host": "macOS arm64",
+    "cases": {
+      "ascii_long": {
+        "input_bytes": 67108864,
+        "argv": [
+          "--encoding",
+          "utf8"
+        ],
+        "exit": 0,
+        "expected_output_sha256": "a521e725c9be59754791d3a245941ff2b0293132b7691cba2c2b2991421bdafe",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              590.507,
+              687.731,
+              592.947,
+              520.646,
+              508.625,
+              441.678,
+              561.272
+            ],
+            "cpu_ms": [
+              397.899,
+              409.936,
+              390.551,
+              403.23,
+              408.929,
+              397.347,
+              403.451
+            ]
+          },
+          "independent_validation": {
+            "wall_ms": [
+              755.275,
+              599.347,
+              668.087,
+              641.24,
+              602.634,
+              426.514,
+              608.509
+            ],
+            "cpu_ms": [
+              447.691,
+              404.084,
+              413.164,
+              412.023,
+              410.629,
+              405.313,
+              405.769
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 561.272,
+            "cpu_ms": 403.23
+          },
+          "independent_validation": {
+            "wall_ms": 608.509,
+            "cpu_ms": 410.629
+          }
+        }
+      },
+      "mixed_short": {
+        "input_bytes": 67108608,
+        "argv": [
+          "--encoding",
+          "utf8"
+        ],
+        "exit": 0,
+        "expected_output_sha256": "e10b33b88539b2f5183c60214d76246db40a1a74cfddc2492185b8fb173aad30",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              465.511,
+              462.254,
+              454.148,
+              530.783,
+              885.77,
+              1287.196,
+              629.23
+            ],
+            "cpu_ms": [
+              389.192,
+              392.84,
+              404.021,
+              402.923,
+              444.337,
+              457.605,
+              416.96
+            ]
+          },
+          "independent_validation": {
+            "wall_ms": [
+              592.52,
+              634.676,
+              595.138,
+              692.45,
+              1005.965,
+              980.345,
+              860.247
+            ],
+            "cpu_ms": [
+              504.045,
+              510.016,
+              505.774,
+              516.185,
+              545.95,
+              553.562,
+              539.157
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 530.783,
+            "cpu_ms": 404.021
+          },
+          "independent_validation": {
+            "wall_ms": 692.45,
+            "cpu_ms": 516.185
+          }
+        }
+      },
+      "invalid_late": {
+        "input_bytes": 67108868,
+        "argv": [
+          "--encoding",
+          "utf8"
+        ],
+        "exit": 65,
+        "expected_output_sha256": "6da0633528deaa0144e7b058315f0b753ec0b945163a72bf96a0d18180f9de0d",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              648.421,
+              516.595,
+              558.946,
+              514.636,
+              585.924,
+              538.305,
+              531.932
+            ],
+            "cpu_ms": [
+              424.665,
+              424.841,
+              423.783,
+              413.729,
+              423.987,
+              416.4,
+              420.245
+            ]
+          },
+          "independent_validation": {
+            "wall_ms": [
+              790.479,
+              569.234,
+              609.705,
+              548.45,
+              728.512,
+              519.704,
+              572.28
+            ],
+            "cpu_ms": [
+              448.201,
+              429.257,
+              445.566,
+              431.57,
+              456.05,
+              430.057,
+              443.479
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 538.305,
+            "cpu_ms": 423.783
+          },
+          "independent_validation": {
+            "wall_ms": 572.28,
+            "cpu_ms": 443.479
+          }
+        }
+      },
+      "default_bytes": {
+        "input_bytes": 67108864,
+        "argv": [],
+        "exit": 0,
+        "expected_output_sha256": "a521e725c9be59754791d3a245941ff2b0293132b7691cba2c2b2991421bdafe",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              55.382,
+              55.928,
+              58.823,
+              79.162,
+              147.434,
+              61.183,
+              60.099
+            ],
+            "cpu_ms": [
+              46.48,
+              41.926,
+              44.837,
+              47.659,
+              73.112,
+              47.377,
+              45.375
+            ]
+          },
+          "independent_validation": {
+            "wall_ms": [
+              63.757,
+              57.67,
+              59.496,
+              62.964,
+              58.523,
+              49.332,
+              60.97
+            ],
+            "cpu_ms": [
+              45.304,
+              42.5,
+              45.301,
+              46.776,
+              47.756,
+              40.124,
+              44.707
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 60.099,
+            "cpu_ms": 46.48
+          },
+          "independent_validation": {
+            "wall_ms": 59.496,
+            "cpu_ms": 45.301
+          }
+        }
+      }
+    },
+    "app_nodes": {
+      "shared_product_state": 108,
+      "independent_validation": 78
+    },
+    "saved_publish_requirements": 11,
+    "window_bytes": 131072,
+    "paired_trials": 7,
+    "warmups": 1
+  },
+  "fused_loop": {
+    "host": "macOS arm64",
+    "cases": {
+      "ascii_long": {
+        "input_bytes": 67108864,
+        "argv": [
+          "--encoding",
+          "utf8"
+        ],
+        "exit": 0,
+        "expected_output_sha256": "a521e725c9be59754791d3a245941ff2b0293132b7691cba2c2b2991421bdafe",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              322.281,
+              350.679,
+              338.499,
+              325.077,
+              316.807,
+              326.297,
+              328.388
+            ],
+            "cpu_ms": [
+              302.077,
+              308.225,
+              305.336,
+              302.848,
+              301.992,
+              302.996,
+              303.6
+            ]
+          },
+          "fused_validation": {
+            "wall_ms": [
+              337.665,
+              337.933,
+              333.826,
+              312.915,
+              326.299,
+              318.722,
+              312.058
+            ],
+            "cpu_ms": [
+              300.606,
+              301.754,
+              301.16,
+              300.255,
+              301.011,
+              299.981,
+              300.904
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 326.297,
+            "cpu_ms": 302.996
+          },
+          "fused_validation": {
+            "wall_ms": 326.299,
+            "cpu_ms": 300.904
+          }
+        }
+      },
+      "mixed_short": {
+        "input_bytes": 67108608,
+        "argv": [
+          "--encoding",
+          "utf8"
+        ],
+        "exit": 0,
+        "expected_output_sha256": "e10b33b88539b2f5183c60214d76246db40a1a74cfddc2492185b8fb173aad30",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              340.39,
+              333.018,
+              311.531,
+              355.344,
+              340.726,
+              321.374,
+              328.777
+            ],
+            "cpu_ms": [
+              307.871,
+              304.908,
+              301.517,
+              318.031,
+              311.341,
+              306.978,
+              310.503
+            ]
+          },
+          "fused_validation": {
+            "wall_ms": [
+              321.624,
+              335.332,
+              312.523,
+              321.25,
+              329.89,
+              314.092,
+              319.826
+            ],
+            "cpu_ms": [
+              306.294,
+              306.354,
+              303.493,
+              309.321,
+              306.3,
+              305.701,
+              309.006
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 333.018,
+            "cpu_ms": 307.871
+          },
+          "fused_validation": {
+            "wall_ms": 321.25,
+            "cpu_ms": 306.3
+          }
+        }
+      },
+      "invalid_late": {
+        "input_bytes": 67108868,
+        "argv": [
+          "--encoding",
+          "utf8"
+        ],
+        "exit": 65,
+        "expected_output_sha256": "6da0633528deaa0144e7b058315f0b753ec0b945163a72bf96a0d18180f9de0d",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              321.217,
+              335.065,
+              367.169,
+              326.58,
+              345.308,
+              326.78,
+              314.896
+            ],
+            "cpu_ms": [
+              307.354,
+              310.622,
+              311.884,
+              303.113,
+              324.742,
+              317.105,
+              303.342
+            ]
+          },
+          "fused_validation": {
+            "wall_ms": [
+              326.185,
+              333.399,
+              322.834,
+              337.302,
+              399.089,
+              353.747,
+              341.905
+            ],
+            "cpu_ms": [
+              307.279,
+              305.794,
+              303.599,
+              305.21,
+              328.124,
+              324.239,
+              305.184
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 326.78,
+            "cpu_ms": 310.622
+          },
+          "fused_validation": {
+            "wall_ms": 337.302,
+            "cpu_ms": 305.794
+          }
+        }
+      },
+      "default_bytes": {
+        "input_bytes": 67108864,
+        "argv": [],
+        "exit": 0,
+        "expected_output_sha256": "a521e725c9be59754791d3a245941ff2b0293132b7691cba2c2b2991421bdafe",
+        "samples": {
+          "shared_product_state": {
+            "wall_ms": [
+              41.057,
+              40.566,
+              47.308,
+              57.727,
+              44.261,
+              49.018,
+              40.491
+            ],
+            "cpu_ms": [
+              28.698,
+              28.594,
+              30.47,
+              31.966,
+              29.691,
+              31.601,
+              28.489
+            ]
+          },
+          "fused_validation": {
+            "wall_ms": [
+              89.181,
+              41.319,
+              64.262,
+              41.982,
+              47.454,
+              42.227,
+              41.695
+            ],
+            "cpu_ms": [
+              31.766,
+              28.926,
+              33.881,
+              29.702,
+              29.509,
+              30.239,
+              31.171
+            ]
+          }
+        },
+        "medians": {
+          "shared_product_state": {
+            "wall_ms": 44.261,
+            "cpu_ms": 29.691
+          },
+          "fused_validation": {
+            "wall_ms": 42.227,
+            "cpu_ms": 30.239
+          }
+        }
+      }
+    },
+    "app_nodes": {
+      "shared_product_state": 108,
+      "fused_validation": 78
+    },
+    "saved_publish_requirements": 11,
+    "window_bytes": 131072,
+    "paired_trials": 7,
+    "warmups": 1
+  }
+}

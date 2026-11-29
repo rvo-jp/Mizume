@@ -619,6 +619,21 @@ pub struct FileTransform {
     pub reject_when: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation: Option<FileValidation>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileValidation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<Id>,
+    pub initial: Id,
+    pub state: Id,
+    pub update: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reject_when: Option<Id>,
+    pub accept: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1888,6 +1903,7 @@ macro_rules! node_edges {
                     on_end,
                     reject_when,
                     accept,
+                    validation,
                     ..
                 }) = output
                 {
@@ -1905,6 +1921,26 @@ macro_rules! node_edges {
                     }
                     if let Some(accepted) = accept {
                         $child!(accepted, Expression);
+                    }
+                    if let Some(FileValidation {
+                        enabled,
+                        initial,
+                        state,
+                        update,
+                        reject_when,
+                        accept,
+                    }) = validation
+                    {
+                        if let Some(enabled) = enabled {
+                            $child!(enabled, Expression);
+                        }
+                        $child!(initial, Expression);
+                        $child!(state, Parameter);
+                        $child!(update, Expression);
+                        if let Some(rejected) = reject_when {
+                            $child!(rejected, Expression);
+                        }
+                        $child!(accept, Expression);
                     }
                 }
             }

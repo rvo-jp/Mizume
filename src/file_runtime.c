@@ -545,11 +545,19 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
 typedef int32_t (*transform_chunk)(void *, const unsigned char *, size_t, unsigned char *, size_t *);
 typedef int32_t (*transform_end)(void *, unsigned char *, size_t *);
 
+struct transform_plan {
+    transform_chunk transform;
+    transform_end finish;
+    uint64_t max_output;
+    uint32_t bytes_per_step;
+    uint32_t bytes_at_end;
+};
+
 struct fold_output {
     void *state;
+    const struct transform_plan *plan;
     int fd;
     unsigned char *buffer;
-    transform_chunk transform;
     uint64_t remaining;
     int status;
 };
@@ -568,7 +576,7 @@ static int write_fold_output(struct fold_output *output, size_t count) {
 static int32_t transform_and_write(void *context, const unsigned char *chunk, size_t size) {
     struct fold_output *output = context;
     size_t count = 0;
-    output->status = output->transform(output->state, chunk, size, output->buffer, &count);
+    output->status = output->plan->transform(output->state, chunk, size, output->buffer, &count);
     if (output->status == 0) {
         output->status = write_fold_output(output, count);
     }
@@ -576,9 +584,7 @@ static int32_t transform_and_write(void *context, const unsigned char *chunk, si
 }
 
 static int transform_file(const char *path, struct read_budget *budget, void *state,
-                          uint32_t capacity, const char *destination, transform_chunk transform,
-                          transform_end finish, uint32_t bytes_per_step, uint32_t bytes_at_end,
-                          uint64_t max_output) {
+                          uint32_t capacity, const char *destination, const struct transform_plan *plan) {
     int fd;
     size_t limit = available_budget(budget, UINT32_MAX);
     int status = open_regular(path, limit, &fd);
@@ -592,26 +598,26 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
         return status;
     }
     size_t window = fold_window(capacity, limit);
-    if (bytes_per_step != 0 && window > byte_limit / bytes_per_step) {
-        window = byte_limit / bytes_per_step;
+    if (plan->bytes_per_step != 0 && window > byte_limit / plan->bytes_per_step) {
+        window = byte_limit / plan->bytes_per_step;
     }
-    size_t output_capacity = window * bytes_per_step;
-    if (output_capacity < bytes_at_end) {
-        output_capacity = bytes_at_end;
+    size_t output_capacity = window * plan->bytes_per_step;
+    if (output_capacity < plan->bytes_at_end) {
+        output_capacity = plan->bytes_at_end;
     }
     unsigned char *buffer = malloc(output_capacity == 0 ? 1 : output_capacity);
     if (buffer == NULL) {
         close(fd);
         return finish_output(&output, no_memory);
     }
-    struct fold_output writer = {state, output.fd, buffer, transform, max_output, 0};
+    struct fold_output writer = {state, plan, output.fd, buffer, plan->max_output, 0};
     status = scan_fold(fd, budget, limit, window, &writer, transform_and_write, NULL);
     if (status == 0) {
         status = writer.status;
     }
-    if (status == 0 && finish != NULL) {
+    if (status == 0 && plan->finish != NULL) {
         size_t count = 0;
-        status = finish(state, buffer, &count);
+        status = plan->finish(state, buffer, &count);
         if (status == 0) {
             status = write_fold_output(&writer, count);
         }
@@ -621,11 +627,9 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
 }
 
 int32_t mizume_file_transform(const char *path, struct read_budget *budget, void *state,
-                              uint32_t capacity, const char *destination, transform_chunk transform,
-                              transform_end finish, uint32_t bytes_per_step, uint32_t bytes_at_end,
-                              uint64_t max_output, int32_t exit_on_failure) {
-    int status = transform_file(path, budget, state, capacity, destination, transform, finish,
-                                bytes_per_step, bytes_at_end, max_output);
+                              uint32_t capacity, const char *destination, const struct transform_plan *plan,
+                              int32_t exit_on_failure) {
+    int status = transform_file(path, budget, state, capacity, destination, plan);
     if (status != 0 && exit_on_failure != 0) {
         _Exit(status);
     }

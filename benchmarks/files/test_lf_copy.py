@@ -140,6 +140,20 @@ class LfCopyTests(unittest.TestCase):
         self.assertEqual(destination.read_bytes(), b"previous")
         self.assertFalse(list(self.root.glob(".mizume-output.*")))
 
+    def test_file_validation_has_its_own_state_scope(self):
+        graph = self.root / "independent-state.spg.json"
+        copyfile(self.graph, graph)
+        before = graph.read_bytes()
+        nodes = json.loads(before)["nodes"]
+        fold, = [node for node in nodes.values() if node["kind"] == "fold_file"]
+        update = fold["output"]["validation"]["update"]
+        reply, refused = call(self.compiler, graph, "apply", dict(revision=1, edits=[
+            dict(op="replace", id=update, node=dict(kind="read", binding=fold["state"])),
+            *(dict(op="remove", id=argument) for argument in nodes[str(update)]["args"])]))
+        self.assertTrue(reply["isError"], refused)
+        self.assertIn("binding_out_of_scope", [diagnostic["code"] for diagnostic in refused["diagnostics"]])
+        self.assertEqual(graph.read_bytes(), before)
+
     def test_validates_before_committing_even_after_writing_several_windows(self):
         source = self.root / "encoding-input"
         output = self.root / "encoding-output"
