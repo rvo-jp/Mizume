@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 順不同のGTFSから、便IDを所有する索引で参照を検査し、指定路線の集計とCSV生成ができる。 停留所名の結合では、別表からコピーした可変長の値を索引が所有し、行ごとに借りて出力する。 同じ停止地点の索引を再利用して、クライアントが入力を閉じる前に一件ずつ応答できる。 [対話処理](docs/studies/INTERACTIVE_LINE_OUTPUT.md) [路線出力](docs/studies/OWNED_ROW_INDEX.md) [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
+Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 順不同のGTFSから、便IDを所有する索引で参照を検査し、指定路線の集計とCSV生成ができる。 停留所名の結合では、別表からコピーした可変長の値を索引が所有し、行ごとに借りて出力する。 同じ停止地点の索引を再利用して、クライアントが入力を閉じる前に一件ずつ応答できる。 一度開いた大容量ファイルの必要な範囲だけを、読取上限を保って取得できる。Parquetのメタデータで独立した読み取り結果を確認した。 [範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md) [対話処理](docs/studies/INTERACTIVE_LINE_OUTPUT.md) [路線出力](docs/studies/OWNED_ROW_INDEX.md) [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **新しいファイル処理の能力が必要な利用工程を選ぶ。** 入力・出力・既存ツールの制約と独立した検査を先に定める。既存のCLI・標準モジュール・シェルで組み合わせる対照を作り、そこで残る能力不足を言語または標準ライブラリの変更に結び付ける。
+- [ ] **順不同の実フィードを、明示した資源上限で比較できるか確かめる。** CTAの比較で、一時領域647 MiBを使った既存の合成を対照にする。比較結果、重複の原本位置、失敗時に出力しない条件を保持し、既存の整列器・取込ツールの設定で作業領域を減らせるか先に調べる。実用上の制約が残る箇所を、言語または標準ライブラリの変更候補にする。 [現在の合成と測定](docs/studies/UNSORTED_STOP_TIME_DIFF.md)
 
 ### P2
 
