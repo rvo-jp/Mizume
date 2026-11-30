@@ -20,22 +20,36 @@ def regression_binary():
     return Path(os.environ.get(TEST_BINARY_ENV, default)).resolve()
 
 
-def run(command, cwd, timeout, input_text=None):
+def capture_process(command, cwd, timeout, *, data=None, env=None, encoding=None):
+    """Capture a command; stop its process group when the caller's deadline expires."""
     started = time.perf_counter()
     with subprocess.Popen(
-        command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, encoding="utf-8", errors="replace", start_new_session=True,
+        command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env=env, encoding=encoding, errors="replace" if encoding else None, start_new_session=True,
     ) as proc:
         try:
-            out, err = proc.communicate(input_text, timeout=timeout)
+            out, err = proc.communicate(data, timeout=timeout)
             return proc.returncode, out, err, time.perf_counter() - started
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            out, err = proc.communicate()
+            try:
+                out, err = proc.communicate(timeout=2)
+            except subprocess.TimeoutExpired as partial:
+                # A process outside the killed group can still hold an inherited pipe.
+                out, err = partial.stdout or b"", partial.stderr or b""
+                if encoding:
+                    out, err = (
+                        stream.decode(encoding, errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+                        for stream in (out, err)
+                    )
             return None, out, err, time.perf_counter() - started
+
+
+def run(command, cwd, timeout, input_text=None):
+    return capture_process(command, cwd, timeout, data=input_text, encoding="utf-8")
 
 
 def observe_stop_before_eof(command, data, timeout=5):

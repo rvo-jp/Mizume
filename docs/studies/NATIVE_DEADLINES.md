@@ -13,6 +13,10 @@ macOS arm64 で、小さな C プログラムを子プロセスとして実行�
 
 時間は終了までの中央値。実時間 2 秒のとき、停止した有限処理と待ち続けた処理は、どちらも CPU 時間の中央値が 3 ミリ秒未満だった。CPU 時間を追加してもこの二つは期限時点で区別できない。CPU 上限と実時間の上限を併用すれば、負荷で遅れた有限処理に余裕を与えながら、CPU を占有する場合を早く中断できる。長い実時間上限には、CPU をほとんど使わない停止の検出を遅らせる費用がある。外部依存を含む試験を自動で繰り返すと、同じ外部効果が繰り返される場合もある。 [Apple の CPU 資源上限](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/setrlimit.2.html)
 
+## 配布の予行を外側から打ち切った場合
+
+配布の予行自体が期限に達したときは、`rehearsal_timed_out` とそのコマンド・上限を報告する。複数の操作をまとめて送る `session` では、終了前に受け取った改行で区切られた応答数も残す。同じ実行ファイルを単独で再試行でき、Kernel が返した診断と予行の未完了を区別できる。
+
 ## 実際の C コンパイルが同時に走る場合
 
 Apple arm64 の論理 CPU 8 個の環境で、固定した Zstandard 1.5.7 の実装を使った。子は 8 MiB の同じ入力を圧縮・展開し、全バイトの一致を 125 回または 800 回検証する。各条件を4回実行した。負荷条件では、Zstandard の実際の翻訳単位を Clang で並行にコンパイルする8個のワーカーを走らせた。負荷ありの各ブロックで100〜107個のオブジェクトを生成した。 [個別の実測値](../measurements/native-ci-pressure.json)・[固定した Zstandard の公開宣言](https://github.com/facebook/zstd/blob/f8745da6ff1ad1e7bab384bd1f9d742439278e99/lib/zstd.h)

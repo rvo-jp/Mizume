@@ -10,7 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from benchmarks.support import GraphEdits, ROOT
+from benchmarks.support import GraphEdits, ROOT, capture_process
 from benchmarks.native.native_format import DYNAMIC_RPATH, library_name
 
 HEADER = """#include <stddef.h>
@@ -35,10 +35,14 @@ int main(void) {
 
 
 def execute(binary, *args, cwd, data=None, expected=0, env=None):
-    result = subprocess.run([binary,*args],cwd=cwd,input=data,env=env,capture_output=True,timeout=60)
-    if result.returncode != expected:
-        raise ValueError((binary, args, result.returncode, result.stdout, result.stderr))
-    return result.stdout
+    command = [binary, *args]
+    timeout = 60
+    code, stdout, stderr, _ = capture_process(command, cwd, timeout, data=data, env=env)
+    if code is None:
+        raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr)
+    if code != expected:
+        raise ValueError((binary, args, code, stdout, stderr))
+    return stdout
 
 
 def request(binary, graph, tool, args, *, env=None):

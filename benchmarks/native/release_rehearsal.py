@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from hashlib import sha256
 import json
 from pathlib import Path
+from subprocess import TimeoutExpired
 import sys
 from tempfile import TemporaryDirectory
 
@@ -106,4 +107,16 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except TimeoutExpired as error:
+        report = {
+            "status": "rehearsal_timed_out",
+            "command": [str(part) for part in error.cmd],
+            "limit_seconds": error.timeout,
+        }
+        if error.cmd[1:2] == ["session"]:
+            output = error.stdout or b""
+            report["complete_reply_lines"] = output.count(b"\n")
+        print(json.dumps(report), file=sys.stderr)
+        sys.exit(1)
