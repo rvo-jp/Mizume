@@ -1,0 +1,81 @@
+{
+  "compiler_source": {
+    "commit": "930965c466b9142b4efaaa38f20fa24ce41c48ec",
+    "archive_sha256": "2ad34ddf5eea006e0af09f1595f5f24d233f000b0663f25ff8fb252c015f6022"
+  },
+  "updated_tools_source": {
+    "commit": "247f2fe8319293db99705072cdf2f9f6675efe5d",
+    "archive_sha256": "8695c5345b026aac823a76f868e7126a75124c412d05e75bcaf622909e60d959"
+  },
+  "version": "0.2.0",
+  "rust": "1.96.1",
+  "z3": "4.15.7",
+  "native_timeout_ms": 12000,
+  "app_component_and_generated_spgs_equal_for_all_targets": true,
+  "portability_fixture_spg_sha256": "72f72ae22ed4b1179c1481bab31cb67c8f61a6612fa15c4e82d14adbb6378735",
+  "portability_fixture_c_header_sha256": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+  "targets": {
+    "macos_arm64": {
+      "environment": "macOS 26.6.2 arm64",
+      "compiler_sha256": "541db2d9bb2a40f37b8fcc505f25e27ff6234e8d8bf94b4585b43edf02d53aa0",
+      "published_components": 22,
+      "verified_component_requirements": 323,
+      "unchanged_components_from_6559831b": 21,
+      "file_program_cases": 249,
+      "file_write_cases": 12,
+      "legacy_graphs_byte_unchanged": 3,
+      "calendar_component": {
+        "executable_sha256": "960beeaff7da76ce4925cc9433d24ab098080a41910b21117d17939d7960446f",
+        "source_sha256": "83dded5f9ad9c30ca1e6a8d7faa67ac48db746d9e81f86f98f6a99c4c7ab7ae3",
+        "spg_sha256": "cf3fa95c15f4297cb2593e5b6383e59453a4fac4f57da7166f4c81c6f896323a",
+        "verified": 26
+      },
+      "portability_abi_cases_per_artifact": 4,
+      "pinned_static_archive_consumer_cases": 2,
+      "rust_tests": 99,
+      "python_tests_at_core": 514
+    },
+    "macos_x86_64": {
+      "environment": "macOS 26.6.2 Rosetta",
+      "compiler_sha256": "f34ed6ada7b48c9f16d46007abcb131cc8b44e4f903a4714610cf709a26abed3",
+      "published_components": 22,
+      "verified_component_requirements": 323,
+      "unchanged_components_from_6559831b": 21,
+      "file_program_cases": 249,
+      "file_write_cases": 12,
+      "legacy_graphs_byte_unchanged": 3,
+      "calendar_component": {
+        "executable_sha256": "a46c989cf26b4b93b3251c9b3ea7ff302d92166154b60902b0c1c13a2c95c24f",
+        "source_sha256": "83dded5f9ad9c30ca1e6a8d7faa67ac48db746d9e81f86f98f6a99c4c7ab7ae3",
+        "spg_sha256": "cf3fa95c15f4297cb2593e5b6383e59453a4fac4f57da7166f4c81c6f896323a",
+        "verified": 26
+      },
+      "portability_abi_cases_per_artifact": 4,
+      "pinned_static_archive_consumer_cases": 2,
+      "initial_mcp_requests_timed_out": 2,
+      "timeout_seconds": 30,
+      "passing_scoped_python_tests": 12
+    },
+    "debian_aarch64": {
+      "environment": "Debian 13.7 aarch64",
+      "compiler_sha256": "7eff02f69f61a76e7f44647245fe8b92a777b8f7b9750b5ebaaf558cff4f9dc3",
+      "published_components": 22,
+      "verified_component_requirements": 323,
+      "unchanged_components_from_6559831b": 21,
+      "file_program_cases": 249,
+      "file_write_cases": 12,
+      "legacy_graphs_byte_unchanged": 3,
+      "calendar_component": {
+        "executable_sha256": "1d0723f5dfa92f98f7f7ba6c8ece75a013655fff339028dac17ae7f183864427",
+        "source_sha256": "83dded5f9ad9c30ca1e6a8d7faa67ac48db746d9e81f86f98f6a99c4c7ab7ae3",
+        "spg_sha256": "cf3fa95c15f4297cb2593e5b6383e59453a4fac4f57da7166f4c81c6f896323a",
+        "verified": 26
+      },
+      "portability_abi_cases_per_artifact": 4,
+      "pinned_static_archive_consumer_cases": 2,
+      "rust_tests": 99,
+      "python_tests_at_core": 514,
+      "python_tests_at_toolkit": 518
+    }
+  }
+}
