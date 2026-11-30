@@ -12,7 +12,7 @@ Research B の最初の取込工程に、`gtfs-via-duckdb` v5.0.2 の `calendar_
 
 既存の `csv_records` が引用、UTF-8、レコード境界、ヘッダー名を扱う。アプリは列名をモジュールの関数に渡し、行からコピーせずに値を借りる。借用レコードはLFを除いた元のバイト列を含む。値を取り出す前に、妥当性を確認したCRLFのCRを除く。実データで最終列の値にCRが入る誤りを見つけ、列順と終端を変える試験を加えた。
 
-従来のバイトバッファへの定数の追加は、ファイルの畳み込みの純粋な更新式で使えない。読み取り専用バイト列のリテラルを導入し、固定した名前を読み取り専用のビューとして渡す。実行中にバッファを確保せず、既存の型検査が書き込みを拒否する。日付の検査は、各桁を8回の有限反復で確認する。アプリの出力、終了値、入力の保持と読み取りの上限はコンポーネントに保存した。 [借りたバイト列の操作](../DESIGN.md#借りたバイト列の操作)・[保存した発行条件](../../apps/gtfs-calendar-check/calendar.component.json)
+従来のバイトバッファへの定数の追加は、ファイルの畳み込みの純粋な更新式で使えない。読み取り専用バイト列のリテラルを導入し、固定した名前を読み取り専用のビューとして渡す。実行中にバッファを確保せず、既存の型検査が書き込みを拒否する。日付の検査は8桁の入力を照合し、標準の暦モジュールを使って西暦の日付に変換する。アプリの出力、終了値、入力の保持と読み取りの上限はコンポーネントに保存した。 [借りたバイト列の操作](../DESIGN.md#借りたバイト列の操作)・[保存した発行条件](../../apps/gtfs-calendar-check/calendar.component.json)
 
 GTFSが要求する日付と例外種別の字面も検査する。上流は日付の先頭8文字を取り出してから型変換し、数値の前後にある空白を受け入れる場合がある。既存の取込がそのような入力を許すことを確認した。検査の追加によって受理範囲が狭まるため、この工程では仕様どおりの形式を要求する。
 
@@ -294,4 +294,16 @@ python3 -m benchmarks.files.gtfs_calendar.stop_time_projection \
   --projector "$gtfs_stop_times" --rust "$CARGO_TARGET_DIR/release/stop-times-rust-control" \
   --archive "$mbta_archive" "$mbta_sha256" \
   --archive "$revision_archive" "$revision_sha256" --quote-all
+```
+
+### 暦の計算を標準モジュールで共有する
+
+カレンダー例外のCLIが持っていた日付検査を、チェック済みの日付を返す `civil_dates` に移した。日番号と曜日を同じ日付から導ける。日付の内部表現はモジュールに閉じ、到着・出発の経過秒とは別の値として扱う。MBTAの例外161行、世紀の境界を含む日付3,292件、非妥当な日付13件で従来のCLIと同じ出力・診断を確認した。164,600行の計測では両版の中央値は約17ミリ秒だった。 [標準モジュールの型](../../stdlib/README.md#civil_dates)・[個々の計測](../measurements/gtfs/civil-dates/results.json)
+
+整数除算の試作では、被除数の64ビットを順に処理する版と、代替式を持つ演算からネイティブ命令を生成する版を比較した。macOS arm64で、MBTAの二つのアーカイブにある685件の日付から、Python・C++・両方のMizume版が同じ日番号を求めた。685件を4,000回処理すると中央値は約1.47秒と約0.030秒だった。採用した暦モジュールを使う再現手順ではMizumeが約0.023秒、C++の `std::chrono` を使う対照が約0.014秒だった。入力の読取りと取込を含まない日付変換の測定。 [整数除算の意味](../DESIGN.md#整数の商と余り)・[計測条件](../measurements/gtfs/civil-dates/results.json)
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.civil_date_runtime --binary "$mizume" \
+  --archive "$mbta_archive" "$mbta_sha256" \
+  --archive "$revision_archive" "$revision_sha256"
 ```
