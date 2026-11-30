@@ -76,6 +76,8 @@ pub struct Diagnostic {
     pub(crate) postcondition: Option<Box<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) native_failure_summary: Option<Box<NativeFailureSummary>>,
+    #[serde(skip)]
+    pub(crate) candidate_execution: Option<CandidateExecution>,
 }
 
 #[derive(Debug, Serialize)]
@@ -146,6 +148,7 @@ impl Diagnostic {
             result_equivalence: None,
             postcondition: None,
             native_failure_summary: None,
+            candidate_execution: None,
         }
     }
 }
@@ -441,6 +444,8 @@ pub(crate) struct CallSynthesisEvidence {
     pub passing: Vec<Id>,
     pub inconclusive: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub native_failure: Option<NativeSynthesisFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub separating_example: Option<SeparatingExample>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computed_example: Option<ComputedSynthesisExample>,
@@ -448,6 +453,49 @@ pub(crate) struct CallSynthesisEvidence {
     pub oracle_result: Option<ReturnValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equivalent_results: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NativeSynthesisFailure {
+    pub candidate: Id,
+    pub phase: SynthesisPhase,
+    #[serde(flatten)]
+    pub observation: CandidateExecution,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SynthesisPhase {
+    CandidateCheck,
+    OracleReplay,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReturnBoundary {
+    Direct,
+    CExport,
+    Mixed,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(tag = "stage", rename_all = "snake_case")]
+pub(crate) enum CandidateExecution {
+    UnsupportedTrace,
+    ExternalEffects,
+    ReturnBatch {
+        boundary: ReturnBoundary,
+        execution: Execution,
+    },
+    ReturnCase {
+        boundary: ReturnBoundary,
+        requirement: Id,
+        execution: Execution,
+    },
+    Executable {
+        requirement: Id,
+        execution: Execution,
+    },
 }
 
 #[derive(Debug, Serialize)]

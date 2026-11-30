@@ -8,8 +8,8 @@ use crate::{
         CheckedGraph, byte_fold_state, forwarding::transparent_target, signature_matches, validate,
     },
     diagnostic::{
-        CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, Execution, SeparatingExample,
-        SynthesisReturn,
+        CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, Execution,
+        NativeSynthesisFailure, SeparatingExample, SynthesisPhase, SynthesisReturn,
     },
     effects::EffectIndex,
     kernel::{Outcome, failure},
@@ -274,6 +274,7 @@ pub(crate) fn complete(
     };
     let mut previous = None;
     let mut inconclusive = Vec::new();
+    let mut native_failure = None;
     let mut native_trials = 0;
     let mut equivalence_trials = 0;
     let mut eliminated_by_equivalence = 0;
@@ -399,16 +400,26 @@ pub(crate) fn complete(
         }
         let native_verified = if native_checks {
             native_trials += 1;
-            if let Some(report) = native::verify_candidate(checked, previous.as_ref())? {
-                let requirements = report.passed_requirements();
-                previous =
-                    FunctionEvidence::new(Arc::new(trial.clone()), report.function_observations());
-                let Ok(requirements) = requirements else {
-                    continue;
-                };
-                Some(requirements)
-            } else {
-                None
+            match native::verify_candidate(checked, previous.as_ref())? {
+                Ok(report) => {
+                    let requirements = report.passed_requirements();
+                    previous = FunctionEvidence::new(
+                        Arc::new(trial.clone()),
+                        report.function_observations(),
+                    );
+                    let Ok(requirements) = requirements else {
+                        continue;
+                    };
+                    Some(requirements)
+                }
+                Err(observation) => {
+                    native_failure.get_or_insert(NativeSynthesisFailure {
+                        candidate: callee,
+                        phase: SynthesisPhase::CandidateCheck,
+                        observation,
+                    });
+                    None
+                }
             }
         } else {
             Some(Vec::new())
@@ -442,6 +453,11 @@ pub(crate) fn complete(
         );
         diagnostics[0].result_equivalence = unresolved_proof.map(Box::new);
         diagnostics[0].postcondition = unresolved_postcondition.map(Box::new);
+        diagnostics[0]
+            .call_synthesis
+            .as_mut()
+            .unwrap()
+            .native_failure = native_failure;
         return Err(diagnostics);
     }
     let native_oracle = oracle
@@ -502,15 +518,30 @@ pub(crate) fn complete(
         },
     );
     if native_oracle.is_some() {
-        verified = native::verify_candidate(CheckedGraph::new(&trial)?, previous.as_ref())?
-            .ok_or_else(|| {
-                failure(
+        verified = match native::verify_candidate(CheckedGraph::new(&trial)?, previous.as_ref())? {
+            Ok(report) => report.passed_requirements()?,
+            Err(observation) => {
+                let mut diagnostics = diagnose(
                     "synthesis_inconclusive",
                     target,
                     "the selected candidate could not replay the approved oracle observations",
-                )
-            })?
-            .passed_requirements()?;
+                    candidate_count,
+                    Vec::new(),
+                    vec![callee],
+                    None,
+                );
+                diagnostics[0]
+                    .call_synthesis
+                    .as_mut()
+                    .unwrap()
+                    .native_failure = Some(NativeSynthesisFailure {
+                    candidate: callee,
+                    phase: SynthesisPhase::OracleReplay,
+                    observation,
+                });
+                return Err(diagnostics);
+            }
+        };
     }
     let hole = stub.then_some(*result);
     *graph = trial;
@@ -715,6 +746,7 @@ fn diagnose(
         candidate_count,
         passing,
         inconclusive,
+        native_failure: None,
         separating_example,
         computed_example: None,
         oracle_result: None,

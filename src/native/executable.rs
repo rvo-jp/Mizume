@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     check::Buildable,
-    diagnostic::Execution,
+    diagnostic::{CandidateExecution, Execution},
     kernel::{Outcome, failure},
     lower,
     model::{FileCheck, FileContents, Graph, Id, Input, Node, StandardStream, StreamCheck},
@@ -269,10 +269,13 @@ pub(super) fn verify<'a>(
             let (execution, captured) =
                 run(&staged.binary, inputs, argv, work.path(), stdin, limits).map_err(failed)?;
             if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
-                return Err(failure(
-                    super::INCONCLUSIVE_CANDIDATE,
+                return Err(super::incomplete_candidate(
                     first,
                     "candidate did not finish a native run",
+                    CandidateExecution::Executable {
+                        requirement: first,
+                        execution,
+                    },
                 ));
             }
             (execution, Some((work, captured)))

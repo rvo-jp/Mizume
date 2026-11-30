@@ -20,7 +20,7 @@ class CallSynthesisTests(unittest.TestCase):
         self.graph = Path(directory.name)/"application.spg.json"
         self.edits = GraphEdits()
 
-    def prepare(self, candidate="negative", cases=(0,), retained=True):
+    def prepare(self, candidate="negative", cases=(0,), retained=True, mixed_boundary=False):
         e = self.edits
         x, = e.parameters(("x",))
         identity = e.function("identity", [x], e.read(x))
@@ -42,6 +42,10 @@ class CallSynthesisTests(unittest.TestCase):
         examples = [e.node("requirement", statement="Check the published entry", targets=[target],
                            retained=retained, inputs=[input_], expected_result=input_)
                     for input_ in cases]
+        if mixed_boundary:
+            export = e.node("c_export", symbol="published", function=target, arity=1)
+            e.node("requirement", statement="Keep the published C result", targets=[export],
+                   inputs=[17], expected_result=17, retained=True)
         first_observation = e.node("requirement",statement="Identity at 17",targets=[identity],
                                    inputs=[17],expected_result=17)
         if candidate!="loop":
@@ -259,7 +263,26 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertEqual(diagnostic["code"],"synthesis_inconclusive")
         self.assertEqual(diagnostic["call_synthesis"]["inconclusive"],[waiting])
         self.assertEqual(diagnostic["call_synthesis"]["passing"],[identity])
+        self.assertEqual(diagnostic["call_synthesis"]["native_failure"], {
+            "candidate": waiting, "phase": "candidate_check", "stage": "return_batch",
+            "boundary": "direct", "execution": {"status": "timed_out"},
+        })
         self.assertEqual(self.graph.read_bytes(),before)
+
+    def test_reports_both_boundaries_when_a_mixed_batch_does_not_return(self):
+        target, library, identity, waiting, *_ = self.prepare(candidate="loop", mixed_boundary=True)
+        before = self.graph.read_bytes()
+        reply, result = self.apply(1, dict(op="complete_call", function=target, library=library))
+        self.assertTrue(reply["isError"], result)
+        diagnostic, = result["diagnostics"]
+        self.assertEqual(diagnostic["code"], "synthesis_inconclusive")
+        self.assertEqual(diagnostic["call_synthesis"]["passing"], [identity])
+        self.assertEqual(diagnostic["call_synthesis"]["inconclusive"], [waiting])
+        self.assertEqual(diagnostic["call_synthesis"]["native_failure"], {
+            "candidate": waiting, "phase": "candidate_check", "stage": "return_batch",
+            "boundary": "mixed", "execution": {"status": "timed_out"},
+        })
+        self.assertEqual(self.graph.read_bytes(), before)
 
     def test_requires_retained_direct_examples(self):
         target,library,*_ = self.prepare(retained=False)

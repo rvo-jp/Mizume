@@ -6,12 +6,14 @@ mod sums;
 pub(crate) use history::MAX_HISTORY_EXPORTS;
 
 use super::{
-    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, LibraryOutput,
-    StagedLibrary, archives, execute_native, generate, host::Host, output_failure, stage_library,
+    BackendArtifact, CheckRun, FunctionEvidence, LibraryOutput, StagedLibrary, archives,
+    execute_native, generate, host::Host, incomplete_candidate, output_failure, stage_library,
 };
 use crate::{
     check::{CheckedGraph, dispatch::UnchangedDispatches, native_example_values_compatible},
-    diagnostic::{Diagnostic, Execution, FunctionResult, OutputCheck},
+    diagnostic::{
+        CandidateExecution, Diagnostic, Execution, FunctionResult, OutputCheck, ReturnBoundary,
+    },
     effects::EffectIndex,
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
@@ -392,13 +394,12 @@ fn run_linked_batch(
         })
         .collect();
     if probes.is_some() && !boundaries.is_empty() {
-        return Err(failure(
-            INCONCLUSIVE_CANDIDATE,
+        return Err(incomplete_candidate(
             None,
             "internal traces do not instrument a separate C library",
+            CandidateExecution::UnsupportedTrace,
         ));
     }
-
     let mut ir = String::new();
     let (imports, compares_views) = emit_library_functions(
         graph,
@@ -437,10 +438,10 @@ fn run_linked_batch(
             CheckRun::Full | CheckRun::ObserveReference | CheckRun::CaptureLibrary
         )
     {
-        return Err(failure(
-            INCONCLUSIVE_CANDIDATE,
+        return Err(incomplete_candidate(
             None,
             "repair trials cannot evaluate external C effects",
+            CandidateExecution::ExternalEffects,
         ));
     }
     if let Some(library) = staged_library {
@@ -735,10 +736,20 @@ finish:
             }
             batch = Some(values);
         } else if mode == CheckRun::Candidate {
-            return Err(failure(
-                INCONCLUSIVE_CANDIDATE,
+            let boundary = if boundaries.is_empty() {
+                ReturnBoundary::Direct
+            } else if cases.keys().all(|(id, _)| boundaries.contains_key(id)) {
+                ReturnBoundary::CExport
+            } else {
+                ReturnBoundary::Mixed
+            };
+            return Err(incomplete_candidate(
                 None,
                 "candidate did not finish a batch of return examples",
+                CandidateExecution::ReturnBatch {
+                    boundary,
+                    execution,
+                },
             ));
         }
     }
@@ -775,10 +786,19 @@ finish:
                     if mode == CheckRun::Candidate
                         && !matches!(execution, Execution::Exited { code: 0 })
                     {
-                        return Err(failure(
-                            INCONCLUSIVE_CANDIDATE,
+                        let boundary = if boundaries.contains_key(&key.0) {
+                            ReturnBoundary::CExport
+                        } else {
+                            ReturnBoundary::Direct
+                        };
+                        return Err(incomplete_candidate(
                             key.0,
                             "candidate did not return a result",
+                            CandidateExecution::ReturnCase {
+                                boundary,
+                                requirement: case.first_example,
+                                execution,
+                            },
                         ));
                     }
                     let actual = if matches!(execution, Execution::Exited { code: 0 }) {
