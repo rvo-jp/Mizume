@@ -50,7 +50,10 @@ impl Code {
             || program.nodes().any(|(_, node)| {
                 matches!(
                     node,
-                    Node::ByteBuffer { .. } | Node::FoldFile { .. } | Node::FoldLinePair { .. }
+                    Node::ByteBuffer { .. }
+                        | Node::WithFileInput { .. }
+                        | Node::FoldFile { .. }
+                        | Node::FoldLinePair { .. }
                 )
             }))
         .then_some(FileRuntime {

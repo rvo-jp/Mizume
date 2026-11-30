@@ -118,6 +118,14 @@ pub(crate) struct FileReadLimit {
     pub scope: ReadLimitScope,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileInputRange {
+    pub input: Id,
+    pub offset: Id,
+    pub length: Id,
+}
+
 #[derive(
     Clone,
     Copy,
@@ -1875,6 +1883,8 @@ pub(crate) enum Node {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range: Option<FileInputRange>,
     },
     AppendByte {
         buffer: Id,
@@ -1935,6 +1945,11 @@ pub(crate) enum Node {
         body: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         next: Option<Id>,
+    },
+    WithFileInput {
+        path: Id,
+        extent: Id,
+        body: Id,
     },
     WithLineIndex {
         binding: Id,
@@ -2593,9 +2608,19 @@ macro_rules! node_edges {
                 }
                 type_reference!(ty, $reference);
             }
-            Node::ByteBuffer { source, .. } => {
+            Node::ByteBuffer { source, range, .. } => {
                 if let Some(source) = source {
                     $child!(source, Expression);
+                }
+                if let Some(FileInputRange {
+                    input,
+                    offset,
+                    length,
+                }) = range
+                {
+                    $reference!(input);
+                    $child!(offset, Expression);
+                    $child!(length, Expression);
                 }
             }
             Node::AppendByte { buffer, value }
@@ -3045,6 +3070,11 @@ macro_rules! node_edges {
                 if let Some(next) = next {
                     $child!(next, Expression);
                 }
+            }
+            Node::WithFileInput { path, extent, body } => {
+                $child!(path, Expression);
+                $child!(extent, Parameter);
+                $child!(body, Block);
             }
             Node::WithLineIndex {
                 binding,
@@ -3584,6 +3614,7 @@ impl Node {
             | Self::If { .. }
             | Self::While { .. }
             | Self::ForRange { .. }
+            | Self::WithFileInput { .. }
             | Self::WithLineIndex { .. }
             | Self::WithCResource { .. } => Role::Statement,
             Self::Size { .. }

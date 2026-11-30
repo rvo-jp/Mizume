@@ -76,6 +76,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [PCM WAVEの範囲・パディング・音声形式を検査する CLI](apps/wav-layout/README.md)を使う
 - [PNGのチャンク境界・順序とCRCを検査する CLI](apps/png-chunks/README.md)を使う
 - [検査したPNGをそのまま保存する CLI](apps/png-export/README.md)を使う
+- [大きなParquetファイルから末尾のメタデータだけを取り出す CLI](apps/parquet-footer/README.md)を使う
 - [数値引数で行の範囲を選ぶ CLI](apps/line-slice/README.md)を使う
 - [連続する同じ行を一つにまとめる CLI](apps/line-uniq/README.md)を使う
 - [JSONの値を検査し、元のバイトを保って行番号付きのオブジェクトに包む CLI](apps/jsonl-envelope/README.md)を使う

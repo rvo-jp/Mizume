@@ -263,17 +263,52 @@ static void copy_saved_bytes(const struct bytes *buffer, size_t length) {
     deferred_output.held = NULL;
 }
 
-static int open_regular(const char *path, uint64_t limit, int *opened) {
-    int fd = open(path, O_RDONLY | O_NONBLOCK);
+static int duplicate_private(int fd) {
+    int private_fd;
+    do {
+        private_fd = fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+    } while (private_fd < 0 && errno == EINTR);
+    return private_fd;
+}
+
+static int open_sized_file(const char *path, int *opened, uint64_t *extent) {
+    int fd;
+    do {
+        fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    } while (fd < 0 && errno == EINTR);
     if (fd < 0) {
         return io_error;
+    }
+    if (fd <= STDERR_FILENO) {
+        // A named file must not become a standard stream in the input's body.
+        const int private_fd = duplicate_private(fd);
+        const int closed = close(fd);
+        if (private_fd < 0 || closed != 0) {
+            if (private_fd >= 0) {
+                close(private_fd);
+            }
+            return io_error;
+        }
+        fd = private_fd;
     }
     struct stat info;
     if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) {
         close(fd);
         return io_error;
     }
-    if ((uint64_t)info.st_size > limit) {
+    *extent = (uint64_t)info.st_size;
+    *opened = fd;
+    return 0;
+}
+
+static int open_regular(const char *path, uint64_t limit, int *opened) {
+    int fd;
+    uint64_t extent;
+    int status = open_sized_file(path, &fd, &extent);
+    if (status != 0) {
+        return status;
+    }
+    if (extent > limit) {
         close(fd);
         return bad_data;
     }
@@ -289,11 +324,8 @@ static int open_fold_input(const char *path, uint64_t limit, int *opened) {
     if (path != NULL) {
         return open_regular(path, limit, opened);
     }
-    int fd;
-    do {
-        // A borrowed input must never take the place of a closed standard stream.
-        fd = fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
-    } while (fd < 0 && errno == EINTR);
+    // A borrowed input must never take the place of a closed standard stream.
+    const int fd = duplicate_private(STDIN_FILENO);
     if (fd < 0) {
         return io_error;
     }
@@ -378,6 +410,47 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
         mizume_abort(status);
     }
     charge_budget(budget, buffer->len);
+    return buffer;
+}
+
+int32_t mizume_range_open(const char *path, uint64_t *extent) {
+    int fd;
+    const int status = open_sized_file(path, &fd, extent);
+    if (status != 0) {
+        mizume_abort(status);
+    }
+    return fd;
+}
+
+void mizume_range_close(int fd) {
+    if (close(fd) != 0) {
+        mizume_abort(io_error);
+    }
+}
+
+struct bytes *mizume_bytes_range(struct bytes *old, int fd, struct read_budget *budget,
+                                 uint64_t extent, uint64_t offset, uint64_t length) {
+    if (offset > extent || length > extent - offset
+        || length > available_budget(budget, byte_limit)) {
+        mizume_abort(bad_data);
+    }
+    struct bytes *buffer = mizume_bytes_new(old, NULL, NULL);
+    const int status = reserve_extra(buffer, (size_t)length);
+    if (status != 0) {
+        mizume_abort(status);
+    }
+    while (buffer->len < length) {
+        const ssize_t count = pread(fd, buffer->data + buffer->len, (size_t)length - buffer->len,
+                                    (off_t)(offset + buffer->len));
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count <= 0) {
+            mizume_abort(io_error);
+        }
+        charge_budget(budget, (size_t)count);
+        buffer->len += (size_t)count;
+    }
     return buffer;
 }
 

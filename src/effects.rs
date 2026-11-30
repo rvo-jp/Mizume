@@ -531,7 +531,10 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             match node {
                 Node::ByteBuffer {
                     source: Some(path), ..
-                } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
+                }
+                | Node::WithFileInput { path, .. } => {
+                    Some((Signal::Effect(FileEffect::Read), Some(*path)))
+                }
                 Node::SaveBytes { path, .. } => {
                     Some((Signal::Effect(FileEffect::Write), Some(*path)))
                 }

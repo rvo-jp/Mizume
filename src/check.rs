@@ -2027,6 +2027,7 @@ enum Binding {
     Scalar { ty: Type, mutable: bool },
     Array { ty: Type },
     Bytes,
+    FileInput,
     LineIndex(LineIndexKind),
 }
 
@@ -2419,10 +2420,28 @@ impl Checker<'_> {
                         self.expression(*value, scope);
                     }
                 }
-                Node::ByteBuffer { name, source } => {
+                Node::ByteBuffer {
+                    name,
+                    source,
+                    range,
+                } => {
                     self.name(statement, name);
                     if let Some(source) = source {
                         self.expect(*source, Type::Path, scope);
+                    }
+                    if let Some(range) = range {
+                        if source.is_some() {
+                            self.analysis.error(
+                                "conflicting_file_inputs",
+                                statement,
+                                "choose either a whole file or a range within one opened input",
+                            );
+                        }
+                        if !matches!(scope.bindings.get(&range.input), Some(Binding::FileInput)) {
+                            self.out_of_scope(statement, range.input);
+                        }
+                        self.expect(range.offset, Type::Size, scope);
+                        self.expect(range.length, Type::Size, scope);
                     }
                     scope.bindings.insert(statement, Binding::Bytes);
                     scope.locals.push(statement);
@@ -2561,6 +2580,31 @@ impl Checker<'_> {
                         self.expect(*next, Type::Size, scope);
                     }
                     scope.bindings.remove(index);
+                }
+                Node::WithFileInput { path, extent, body } => {
+                    self.expect(*path, Type::Path, scope);
+                    let Node::Parameter { name, ty } = &self.graph.nodes[extent] else {
+                        unreachable!("the input extent has the parameter role");
+                    };
+                    self.name(*extent, name);
+                    if *ty != Type::Size {
+                        self.analysis.error(
+                            "invalid_file_extent",
+                            *extent,
+                            "the file extent needs type size",
+                        );
+                    }
+                    scope.bindings.insert(statement, Binding::FileInput);
+                    scope.bindings.insert(
+                        *extent,
+                        Binding::Scalar {
+                            ty: Type::Size,
+                            mutable: false,
+                        },
+                    );
+                    self.nested_block(*body, scope);
+                    scope.bindings.remove(extent);
+                    scope.bindings.remove(&statement);
                 }
                 Node::WithLineIndex {
                     binding,

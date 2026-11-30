@@ -11,7 +11,8 @@ use crate::{
     entry,
     model::{
         CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
-        FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator, Type,
+        FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
+        Type,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -204,6 +205,7 @@ pub(crate) fn functions<'a>(
     let mut uses_transform = false;
     let mut uses_lines = false;
     let mut uses_line_index = false;
+    let mut uses_file_ranges = false;
     let mut uses_blocks = false;
     let mut uses_dash_paths = false;
     let mut pairs_lines = false;
@@ -213,6 +215,9 @@ pub(crate) fn functions<'a>(
         match node {
             Node::WithLineIndex { .. } => {
                 uses_line_index = true;
+            }
+            Node::WithFileInput { .. } => {
+                uses_file_ranges = true;
             }
             Node::AppendText { text, .. } => {
                 byte_constant(module, format_args!("mizume.text.{id}"), text, false);
@@ -373,6 +378,13 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_bytes_append_text(ptr, ptr, i64)\n",
             "declare void @mizume_bytes_save(ptr, ptr)\n",
             "declare void @mizume_bytes_write_stream(ptr, i32)\n",
+        ));
+    }
+    if uses_file_ranges {
+        module.push_str(concat!(
+            "declare i32 @mizume_range_open(ptr, ptr)\n",
+            "declare void @mizume_range_close(i32)\n",
+            "declare ptr @mizume_bytes_range(ptr, i32, ptr, i64, i64, i64)\n",
         ));
     }
     if compares_views {
@@ -729,7 +741,9 @@ store_done_{id}:"#
                         .unwrap();
                     }
                 }
-                Node::ByteBuffer { source, .. } => self.declare_buffer(id, source),
+                Node::ByteBuffer {
+                    source, ref range, ..
+                } => self.declare_buffer(id, source, range.as_ref()),
                 Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
                     let operation = if matches!(self.graph.nodes[&id], Node::AppendByte { .. }) {
                         "mizume_bytes_append"
@@ -890,6 +904,25 @@ range_body_{id}:"#
                     )
                     .unwrap();
                 }
+                Node::WithFileInput { path, extent, body } => {
+                    let path = self.expression(path);
+                    let ty = llvm_type(Type::Path);
+                    writeln!(self.allocas, "  %extent_{id} = alloca i64").unwrap();
+                    writeln!(
+                        self.body,
+                        r#"  %range_path_{id} = extractvalue {ty} {path}, 0
+  %range_budget_{id} = extractvalue {ty} {path}, 1
+  %range_fd_{id} = call i32 @mizume_range_open(ptr %range_path_{id}, ptr %extent_{id})
+  %param_{extent} = load i64, ptr %extent_{id}"#
+                    )
+                    .unwrap();
+                    self.block(body);
+                    writeln!(
+                        self.body,
+                        "  call void @mizume_range_close(i32 %range_fd_{id})"
+                    )
+                    .unwrap();
+                }
                 Node::WithLineIndex { .. } => self.with_line_index(id),
                 Node::WithCResource { .. } => self.with_c_resource(id),
                 _ => unreachable!("containment was validated"),
@@ -973,13 +1006,33 @@ range_body_{id}:"#
         .unwrap();
     }
 
-    fn declare_buffer(&mut self, id: Id, source: Option<Id>) {
+    fn declare_buffer(&mut self, id: Id, source: Option<Id>, range: Option<&FileInputRange>) {
         self.buffers.push(id);
         writeln!(
             self.allocas,
             "  %buffer_{id} = alloca ptr\n  store ptr null, ptr %buffer_{id}"
         )
         .unwrap();
+        if let Some(FileInputRange {
+            input,
+            offset,
+            length,
+        }) = range
+        {
+            let offset = self.expression(*offset);
+            let length = self.expression(*length);
+            let Node::WithFileInput { extent, .. } = self.graph.nodes[input] else {
+                unreachable!("the opened input has been checked");
+            };
+            self.load_buffer(id, id);
+            writeln!(
+                self.body,
+                r#"  %new_bytes_{id} = call ptr @mizume_bytes_range(ptr %bytes_{id}, i32 %range_fd_{input}, ptr %range_budget_{input}, i64 %param_{extent}, i64 {offset}, i64 {length})
+  store ptr %new_bytes_{id}, ptr %buffer_{id}"#
+            )
+            .unwrap();
+            return;
+        }
         let (source, budget) = if let Some(path) = source {
             let path = self.expression(path);
             let path_ty = llvm_type(Type::Path);

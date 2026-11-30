@@ -93,7 +93,14 @@ pub(super) fn satisfies(
     let [buffer, lines @ .., save, ok] = statements.as_slice() else {
         return false;
     };
-    matches!(graph.nodes.get(buffer), Some(Node::ByteBuffer { source: None, .. }))
+    matches!(
+        graph.nodes.get(buffer),
+        Some(Node::ByteBuffer {
+            source: None,
+            range: None,
+            ..
+        })
+    )
         && lines.len() == 2 * layout.fields.len()
         && lines.chunks_exact(2).zip(&layout.fields).all(|(pair, &field)| {
             matches!(graph.nodes.get(&pair[0]), Some(Node::AppendI32 { buffer: out, value })

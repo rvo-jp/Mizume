@@ -320,6 +320,7 @@ pub(super) fn install_report_output(
         Node::ByteBuffer {
             name: "output".into(),
             source: None,
+            range: None,
         },
     )?;
     let mut output = vec![buffer];
