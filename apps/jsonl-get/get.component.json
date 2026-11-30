@@ -6,7 +6,7 @@
       "source": {
         "snapshot": "text.spg.json",
         "scope": "module",
-        "sha256": "ecde6675fff7101df6d60884987b18e3f9b99e7afbd3730fe1fb966b004b7827"
+        "sha256": "e222de459620b6f145d0c2ba32ff3e3f5c4bb3e127c639c42266426dc43ba226"
       },
       "bindings": {
         "3000": {
@@ -26,6 +26,11 @@
           "kind": "return_field",
           "function": "prepare_member",
           "name": "value"
+        },
+        "3004": {
+          "kind": "return_field",
+          "function": "prepare_member",
+          "name": "range_valid"
         }
       }
     },
@@ -54,17 +59,17 @@
     "7": {"kind":"let","name":"extracted","ty":"size","value":6},
     "8": {"kind":"size","value":0},
     "9": {"kind":"let","name":"skipped","ty":"size","value":8},
-    "10": {"kind":"parameter","name":"selected","ty":"bool"},
+    "10": {"kind":"parameter","name":"selected","ty":{"record":77}},
     "11": {"kind":"parameter","name":"line","ty":"byte_view"},
     "12": {"kind":"parameter","name":"name","ty":"byte_view"},
     "13": {"kind":"read","binding":1},
-    "14": {"kind":"bool","value":false},
+    "14": {"kind":"record_value","record":77,"fields":[{"field":75,"value":78},{"field":76,"value":79}]},
     "15": {"kind":"read","binding":11},
     "16": {"kind":"read","binding":12},
     "17": {"kind":"call","function":3000,"args":[15,16]},
     "18": {"kind":"read","binding":2},
-    "20": {"kind":"read","binding":10},
-    "25": {"kind":"fold_file","path":13,"initial":14,"state":10,"line":{"binding":11,"max_bytes":1048576,"captures":[{"binding":12,"from":3}],"projection":{"binding":70,"value":17}},"update":72,"status":5,"max_buffer_bytes":131072,"output":{"path":18,"max_bytes":1073741824,"keep_line":20,"line_counts":{"kept":7,"skipped":9},"stdout_on_dash":true,"stdout_used":63,"line_view":74},"stdin_max_bytes":1073741824},
+    "20": {"kind":"record_get","value":83,"field":75},
+    "25": {"kind":"fold_file","path":13,"initial":14,"state":10,"line":{"binding":11,"max_bytes":1048576,"captures":[{"binding":12,"from":3}],"projection":{"binding":70,"value":17}},"update":72,"status":5,"max_buffer_bytes":131072,"output":{"path":18,"max_bytes":1073741824,"keep_line":20,"line_counts":{"kept":7,"skipped":9},"stdout_on_dash":true,"stdout_used":63,"line_view":74,"reject_when":88},"stdin_max_bytes":1073741824},
     "26": {"kind":"discard","value":25},
     "27": {"kind":"byte_buffer","name":"result"},
     "28": {"kind":"read","binding":7},
@@ -111,9 +116,23 @@
     "69": {"kind":"requirement","statement":"Replace a named destination after reading standard input","retained":true,"argv":["-","out","reading"],"exit_code":0,"streams":{"stdin":"{\"reading\":\"a\"}\n{\"ignored\":\"b\"}\n","stdout":"{\"extracted\":1,\"skipped\":1,\"error\":null}\n","stderr":""},"files":{"setup":{"out":"old"},"expect":{"out":"\"a\"\n"}},"targets":[46]},
     "70": {"kind":"parameter","name":"member","ty":{"borrowed_record":3001}},
     "71": {"kind":"read","binding":70},
-    "72": {"kind":"record_get","value":71,"field":3002},
+    "72": {"kind":"record_value","record":77,"fields":[{"field":75,"value":80},{"field":76,"value":82}]},
     "73": {"kind":"read","binding":70},
-    "74": {"kind":"record_get","value":73,"field":3003}
+    "74": {"kind":"record_get","value":73,"field":3003},
+    "75": {"kind":"record_field","name":"selected","ty":"bool"},
+    "76": {"kind":"record_field","name":"range_valid","ty":"bool"},
+    "77": {"kind":"record_type","name":"member_selection","fields":[75,76]},
+    "78": {"kind":"bool","value":false},
+    "79": {"kind":"bool","value":true},
+    "80": {"kind":"record_get","value":71,"field":3002},
+    "81": {"kind":"read","binding":70},
+    "82": {"kind":"record_get","value":81,"field":3004},
+    "83": {"kind":"read","binding":10},
+    "84": {"kind":"read","binding":10},
+    "85": {"kind":"record_get","value":84,"field":76},
+    "86": {"kind":"bool","value":false},
+    "87": {"kind":"bool","value":true},
+    "88": {"kind":"if_value","returns":"bool","condition":85,"when_true":86,"when_false":87}
   },
   "entry": 46
 }

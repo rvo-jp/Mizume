@@ -126,7 +126,9 @@ class JsonlGetTests(unittest.TestCase):
                           {error["code"] for error in failure["diagnostics"]})
             self.assertEqual(graph.read_bytes(), saved)
 
-            yes = nodes[str(fold["update"])]["field"]
+            prepared = nodes[str(projection["binding"])]["ty"]["borrowed_record"]
+            yes = next(field for field in nodes[str(prepared)]["fields"]
+                       if nodes[str(field)]["name"] == "selected")
             new = snapshot["next_id"]
             revised = dict(fold, output=dict(fold["output"], accept=new + 1))
             reply, failure = call(compiler, graph, "apply", dict(revision=1, edits=[
@@ -138,3 +140,31 @@ class JsonlGetTests(unittest.TestCase):
             self.assertIn("binding_out_of_scope",
                           {error["code"] for error in failure["diagnostics"]})
             self.assertEqual(graph.read_bytes(), saved)
+
+    def test_an_invalid_internal_span_does_not_publish_an_empty_value(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            compiler = regression_binary()
+            graph = root / "get.spg.json"
+            publish_component(compiler, graph, COMPONENT)
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            prepare = next(node for node in nodes.values()
+                           if node["kind"] == "function" and node["name"] == "prepare_member")
+            finish = next(nodes[str(binding)] for binding in nodes[str(prepare["body"])]["statements"]
+                          if nodes[str(binding)].get("name") == "finish")
+            bad = finish["value"]
+            previous_read = nodes[str(bad)]["value"]
+            reply, result = call(compiler, graph, "apply", dict(revision=1, edits=[
+                dict(op="replace", id=bad, node=dict(kind="size", value=1 << 30)),
+                dict(op="remove", id=previous_read),
+            ]))
+            self.assertFalse(reply["isError"], result)
+            reply, result = call(compiler, graph, "build", dict(output="invalid-span"))
+            self.assertFalse(reply["isError"], result)
+            source, destination = root / "input", root / "output"
+            source.write_bytes(b'{"chosen":42}\n')
+            destination.write_bytes(b"previous")
+            rejected = run([root / "invalid-span", source, destination, "chosen"],
+                           capture_output=True, timeout=10)
+            self.assertEqual((rejected.returncode, rejected.stdout), (65, b""), rejected)
+            self.assertEqual(destination.read_bytes(), b"previous")

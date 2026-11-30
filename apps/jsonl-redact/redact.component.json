@@ -6,7 +6,7 @@
       "source": {
         "snapshot": "text.spg.json",
         "scope": "module",
-        "sha256": "ecde6675fff7101df6d60884987b18e3f9b99e7afbd3730fe1fb966b004b7827"
+        "sha256": "e222de459620b6f145d0c2ba32ff3e3f5c4bb3e127c639c42266426dc43ba226"
       },
       "bindings": {
         "1007": {
