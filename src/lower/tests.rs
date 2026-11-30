@@ -1,6 +1,62 @@
 use super::llvm;
-use crate::{check::Buildable, model::Graph, native::clang_command};
+use crate::{
+    check::Buildable,
+    model::{BYTE_LIMIT, Graph},
+    native::clang_command,
+};
 use std::{fs, process::Command};
+
+#[test]
+fn named_range_input_does_not_replace_closed_stdin() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("range.c");
+    let binary = directory.path().join("range");
+    fs::write(directory.path().join("input"), b"payload").unwrap();
+    fs::write(
+        &source,
+        concat!(
+            include_str!("../file_runtime.c"),
+            r#"
+#include <assert.h>
+
+int main(void) {
+    // Close stdin after the loader has started, including under user-mode translation.
+    assert(close(STDIN_FILENO) == 0 || errno == EBADF);
+    uint64_t extent;
+    const int descriptor = mizume_range_open("input", &extent);
+    assert(descriptor > STDERR_FILENO && extent == 7);
+    int stdin_copy;
+    assert(open_fold_input(NULL, 1, &stdin_copy) == io_error);
+    struct bytes *range = mizume_bytes_range(NULL, descriptor, NULL, extent, 3, 4);
+    assert(range->len == 4 && memcmp(range->data, "load", 4) == 0);
+    mizume_bytes_drop(range);
+    mizume_range_close(descriptor);
+}
+"#,
+        ),
+    )
+    .unwrap();
+    let compiled = clang_command()
+        .args(["-std=c17", "-O2"])
+        .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
+        .arg(&source)
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    assert!(
+        Command::new(binary)
+            .current_dir(directory.path())
+            .status()
+            .unwrap()
+            .success()
+    );
+}
 
 #[test]
 fn owned_array_reuses_its_allocation_and_releases_it_on_return() {

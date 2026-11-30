@@ -110,14 +110,6 @@ class FileInputRangeTests(unittest.TestCase):
 
         self.run_paused(truncate, 74, b"previous")
 
-    def test_named_input_does_not_replace_closed_stdin(self):
-        self.build()
-        result = run(["/bin/sh", "-c", 'exec "$@" 0<&-', "close-stdin",
-                      self.binary, self.source, self.destination, "-"],
-                     capture_output=True, timeout=5)
-        self.assertEqual((result.returncode, result.stdout), (74, b"ready\n"))
-        self.assertEqual(self.destination.read_bytes(), b"previous")
-
     def test_checks_individual_argument_and_entry_budgets(self):
         for limits in ({"argument_limit": 7}, {"shared_limit": 7}):
             with self.subTest(limits=limits):
