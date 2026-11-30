@@ -7,6 +7,67 @@ use crate::{
 use std::{fs, process::Command};
 
 #[test]
+fn guarded_strides_elide_only_the_reads_inside_each_frame() {
+    let mut graph: Graph = serde_json::from_str(
+        r#"{
+          "format":1,"revision":1,"next_id":32,"entry":null,"nodes":{
+            "1":{"kind":"parameter","name":"input","ty":"byte_view"},
+            "2":{"kind":"parameter","name":"frames","ty":"size"},
+            "3":{"kind":"read","binding":2},
+            "4":{"kind":"size","value":4},
+            "5":{"kind":"binary","op":"size_multiply","left":3,"right":4},
+            "6":{"kind":"read","binding":1},
+            "7":{"kind":"view_len","view":6},
+            "8":{"kind":"binary","op":"size_equal","left":7,"right":5},
+            "9":{"kind":"read","binding":2},
+            "10":{"kind":"size","value":128},
+            "11":{"kind":"binary","op":"size_less_than","left":9,"right":10},
+            "12":{"kind":"binary","op":"and","left":8,"right":11},
+            "13":{"kind":"parameter","name":"frame","ty":"size"},
+            "14":{"kind":"read","binding":13},
+            "15":{"kind":"size","value":4},
+            "16":{"kind":"binary","op":"size_multiply","left":14,"right":15},
+            "17":{"kind":"size","value":2},
+            "18":{"kind":"binary","op":"size_add","left":16,"right":17},
+            "19":{"kind":"read","binding":1},
+            "20":{"kind":"view_word","view":19,"index":18,"format":"u16_le","on_short":33},
+            "21":{"kind":"discard","value":20},
+            "22":{"kind":"block","statements":[21]},
+            "23":{"kind":"size","value":0},
+            "24":{"kind":"read","binding":2},
+            "25":{"kind":"for_range","index":13,"start":23,"end":24,"body":22},
+            "26":{"kind":"block","statements":[25]},
+            "27":{"kind":"block","statements":[]},
+            "28":{"kind":"if","condition":12,"then_block":26,"else_block":27},
+            "29":{"kind":"block","statements":[28]},
+            "30":{"kind":"i32","value":0},
+            "31":{"kind":"function","name":"scan","params":[1,2],"body":29,"returns":"i32","result":30}
+          }
+        }"#,
+    )
+    .unwrap();
+    for (lane, proved_in_bounds) in [(2, true), (3, false)] {
+        graph.nodes.insert(
+            crate::model::Id(17),
+            crate::model::Node::Size { value: lane },
+        );
+        crate::check::CheckedGraph::new(&graph).unwrap();
+        let mut ir = String::new();
+        super::functions(
+            &graph,
+            graph.nodes.iter(),
+            graph.nodes.iter(),
+            &mut ir,
+            None,
+            Default::default(),
+            None,
+        );
+        assert!(ir.contains("load i16, ptr %addr_20, align 1"));
+        assert_eq!(ir.contains("label %absent_20"), !proved_in_bounds);
+    }
+}
+
+#[test]
 fn named_range_input_does_not_replace_closed_stdin() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("range.c");
