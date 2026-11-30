@@ -145,6 +145,16 @@ pub(super) fn emit(
     let termination = line_termination(line);
     let observations = line_observations(line, &view);
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
+    let projected = line
+        .projection
+        .as_ref()
+        .map_or_else(String::new, |projection| {
+            let binding = projection.binding;
+            let ty = llvm_type(fold_state_type(graph, binding));
+            let value = code.expression(projection.value);
+            writeln!(code.body, "  %param_{binding} = freeze {ty} {value}").unwrap();
+            format!(", {ty} %param_{binding}")
+        });
     let value = code.expression(*update);
     module.push_str(&code.constants);
     let output_arg = if output.is_some() {
@@ -160,10 +170,11 @@ pub(super) fn emit(
             line,
             output,
             &context,
+            &projected,
             module,
         );
         format!(
-            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %observation)\n  ret i32 %selected"
+            "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %observation{projected})\n  ret i32 %selected"
         )
     } else if let Some(until) = until {
         let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
@@ -206,7 +217,8 @@ fn ordinal_output(
     update: Id,
 ) -> Option<[Vec<u8>; 3]> {
     let ordinal = line.ordinal?;
-    if line.boundary.is_some()
+    if line.projection.is_some()
+        || line.boundary.is_some()
         || line.previous.is_some()
         || output.reject_when.is_some()
         || output.accept.is_some()
@@ -364,6 +376,7 @@ fn emit_selection(
     line: &LineInput,
     output: &FileTransform,
     context: &LineContext,
+    projected: &str,
     module: &mut String,
 ) {
     let ty = llvm_type(fold_state_type(code.graph, state));
@@ -434,7 +447,7 @@ skip_line:
     module.push_str(&code.constants);
     writeln!(
         module,
-        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %observation) {{\nentry:\n{termination}{captures}{observed}{observations}{}\n}}",
+        "define internal i32 @mizume.select.line.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %observation{projected}) {{\nentry:\n{termination}{captures}{observed}{observations}{}\n}}",
         code.body,
     )
     .unwrap();

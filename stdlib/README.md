@@ -51,6 +51,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `member_span(line: byte_view, key: byte_view) -> json_member` は文法を検査し、最上位オブジェクトに一つだけ存在する指定名の値を範囲で返す。`selected` が真なら `start` と `end` が入力のバイト位置。値の文字列や数値を変換せず、入力を借りたまま扱える。`diagnostic` は発見、欠落、最上位の種別、無効な文書、指定名の重複を区別する。`missing_member` は選択前の状態を返す。 [範囲を書き出すアプリ](../apps/jsonl-get/README.md)
 
+## json_projection
+
+`prepare_member(line: byte_view, key: byte_view)` は `json.member_span` の検査を一度行い、対象の値と、その前後を同じ行から借りる。抽出可否と診断は所有値として返す。選択されない場合、前半は元の行全体、後半と値は空になる。失敗の種類は `diagnostic` で区別できる。解析した範囲が不正な場合は `range_valid` が偽になり、発行を中止できる。利用側は整数範囲を扱わず、抽出では値を、マスキングでは前半と後半を使う。 [使い方と比較](../docs/studies/ROW_BOUND_COLUMNS.md#抽出とマスキングで同じ解析を使う)
+
 ## ascii
 
 `trim(source: byte_view) -> byte_view` は、ASCII の空白とタブを両端から除いた部分を借りる。行の内部、空白・タブ以外のバイトは保持する。全体が空白・タブの場合は空のビューになる。返却元は引数 `source` に固定する。 [借用の規則](../docs/DESIGN.md#バイトバッファとファイル)・[ファイルの行への適用](../apps/line-trim/README.md)

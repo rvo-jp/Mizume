@@ -405,7 +405,9 @@ impl<'a> Module<'a> {
             }
             for ty in types.chain([*returns]) {
                 match ty {
-                    Type::Record(record) if !self.same_layout(to, record) => {
+                    Type::Record(record) | Type::BorrowedRecord(record)
+                        if !self.same_layout(to, record) =>
+                    {
                         return Err(incompatible(record));
                     }
                     Type::Sum(sum) if !self.same_sum(to, sum) => {

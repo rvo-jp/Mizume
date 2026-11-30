@@ -2,61 +2,57 @@
   "format": 1,
   "dependencies": [
     {
-      "module": "json",
+      "module": "json_projection",
       "source": {
         "snapshot": "text.spg.json",
-        "sha256": "4482f299c57ab225ea5fedb213ba342a20791342ad1610cd5f7a23ae18da5ab7",
-        "scope": "module"
+        "scope": "module",
+        "sha256": "e222de459620b6f145d0c2ba32ff3e3f5c4bb3e127c639c42266426dc43ba226"
       },
       "bindings": {
-        "1000": {
-          "kind": "function",
-          "name": "member_span"
-        },
-        "1001": {
-          "kind": "function",
-          "name": "missing_member"
-        },
-        "1002": {
-          "kind": "return_record",
-          "function": "member_span"
-        },
-        "1003": {
-          "kind": "return_field",
-          "function": "member_span",
-          "name": "selected"
-        },
-        "1004": {
-          "kind": "return_field",
-          "function": "member_span",
-          "name": "start"
-        },
-        "1005": {
-          "kind": "return_field",
-          "function": "member_span",
-          "name": "end"
-        },
-        "1006": {
-          "kind": "return_field",
-          "function": "member_span",
-          "name": "diagnostic"
-        },
         "1007": {
           "kind": "return_choice",
-          "function": "member_span",
+          "function": "prepare_member",
           "field": "diagnostic"
         },
         "1008": {
           "kind": "return_variant",
-          "function": "member_span",
+          "function": "prepare_member",
           "field": "diagnostic",
           "name": "missing"
         },
         "1009": {
           "kind": "return_variant",
-          "function": "member_span",
+          "function": "prepare_member",
           "field": "diagnostic",
           "name": "found"
+        },
+        "8000": {
+          "kind": "function",
+          "name": "prepare_member"
+        },
+        "8001": {
+          "kind": "return_record",
+          "function": "prepare_member"
+        },
+        "8002": {
+          "kind": "return_field",
+          "function": "prepare_member",
+          "name": "diagnostic"
+        },
+        "8003": {
+          "kind": "return_field",
+          "function": "prepare_member",
+          "name": "prefix"
+        },
+        "8004": {
+          "kind": "return_field",
+          "function": "prepare_member",
+          "name": "suffix"
+        },
+        "8005": {
+          "kind": "return_field",
+          "function": "prepare_member",
+          "name": "selected"
         }
       }
     },
@@ -90,22 +86,17 @@
     }
   ],
   "nodes": {
-    "1": {"kind":"record_field","name":"member","ty":{"record":1002}},
+    "1": {"kind":"record_field","name":"diagnostic","ty":{"choice":1007}},
     "4": {"kind":"record_field","name":"rows","ty":"size"},
     "5": {"kind":"record_field","name":"masked","ty":"size"},
     "6": {"kind":"record_type","name":"redaction_state","fields":[1,4,5]},
     "7": {"kind":"parameter","name":"previous","ty":{"record":6}},
-    "8": {"kind":"parameter","name":"line","ty":"byte_view"},
-    "9": {"kind":"parameter","name":"key","ty":"byte_view"},
-    "10": {"kind":"read","binding":8},
-    "11": {"kind":"read","binding":9},
-    "12": {"kind":"call","function":1000,"args":[10,11]},
-    "13": {"kind":"let","name":"member","ty":{"record":1002},"value":12},
+    "8": {"kind":"parameter","name":"member","ty":{"borrowed_record":8001}},
     "14": {"kind":"read","binding":7},
     "15": {"kind":"record_get","value":14,"field":5},
     "16": {"kind":"let","name":"masked","ty":"size","value":15},
-    "17": {"kind":"read","binding":13},
-    "18": {"kind":"record_get","value":17,"field":1003},
+    "17": {"kind":"read","binding":8},
+    "18": {"kind":"record_get","value":17,"field":8005},
     "19": {"kind":"read","binding":16},
     "20": {"kind":"size","value":1},
     "21": {"kind":"binary","op":"size_add","left":19,"right":20},
@@ -113,23 +104,23 @@
     "23": {"kind":"block","statements":[22]},
     "24": {"kind":"block","statements":[]},
     "25": {"kind":"if","condition":18,"then_block":23,"else_block":24},
-    "26": {"kind":"read","binding":13},
+    "26": {"kind":"record_get","value":174,"field":8002},
     "32": {"kind":"read","binding":7},
     "33": {"kind":"record_get","value":32,"field":4},
     "34": {"kind":"size","value":1},
     "35": {"kind":"binary","op":"size_add","left":33,"right":34},
     "36": {"kind":"read","binding":16},
     "37": {"kind":"record_value","record":6,"fields":[{"field":1,"value":26},{"field":4,"value":35},{"field":5,"value":36}]},
-    "38": {"kind":"block","statements":[13,16,25]},
-    "39": {"kind":"function","name":"visit_row","params":[7,8,9],"returns":{"record":6},"body":38,"result":37},
+    "38": {"kind":"block","statements":[16,25]},
+    "39": {"kind":"function","name":"visit_row","params":[7,8],"returns":{"record":6},"body":38,"result":37},
     "40": {"kind":"parameter","name":"state","ty":{"record":6}},
     "41": {"kind":"bool","value":true},
     "42": {"kind":"let","name":"reject","ty":"bool","value":41},
     "43": {"kind":"read","binding":40},
-    "44": {"kind":"record_get","value":158,"field":1006},
+    "44": {"kind":"record_get","value":43,"field":1},
     "45": {"kind":"choice_is","choice":1007,"variant":1009,"value":44},
     "46": {"kind":"read","binding":40},
-    "47": {"kind":"record_get","value":159,"field":1006},
+    "47": {"kind":"record_get","value":46,"field":1},
     "48": {"kind":"choice_is","choice":1007,"variant":1008,"value":47},
     "49": {"kind":"binary","op":"or","left":45,"right":48},
     "50": {"kind":"bool","value":false},
@@ -145,7 +136,7 @@
     "60": {"kind":"parameter","name":"key","ty":"byte_view"},
     "61": {"kind":"i32","value":0},
     "62": {"kind":"let","name":"status","ty":"i32","value":61},
-    "63": {"kind":"call","function":1001,"args":[]},
+    "63": {"kind":"choose","choice":1007,"variant":1008},
     "66": {"kind":"size","value":0},
     "67": {"kind":"size","value":0},
     "68": {"kind":"record_value","record":6,"fields":[{"field":1,"value":63},{"field":4,"value":66},{"field":5,"value":67}]},
@@ -154,26 +145,21 @@
     "71": {"kind":"parameter","name":"line","ty":"byte_view"},
     "72": {"kind":"parameter","name":"wanted","ty":"byte_view"},
     "73": {"kind":"read","binding":58},
-    "74": {"kind":"call","function":1001,"args":[]},
+    "74": {"kind":"choose","choice":1007,"variant":1008},
     "77": {"kind":"size","value":0},
     "78": {"kind":"size","value":0},
     "79": {"kind":"record_value","record":6,"fields":[{"field":1,"value":74},{"field":4,"value":77},{"field":5,"value":78}]},
     "80": {"kind":"read","binding":70},
-    "81": {"kind":"read","binding":71},
-    "82": {"kind":"read","binding":72},
-    "83": {"kind":"call","function":39,"args":[80,81,82]},
+    "81": {"kind":"read","binding":175},
+    "83": {"kind":"call","function":39,"args":[80,81]},
     "84": {"kind":"read","binding":59},
     "85": {"kind":"bool","value":true},
-    "86": {"kind":"read","binding":70},
-    "87": {"kind":"record_get","value":160,"field":1004},
-    "88": {"kind":"read","binding":70},
-    "89": {"kind":"record_get","value":161,"field":1005},
     "90": {"kind":"read","binding":70},
-    "91": {"kind":"record_get","value":162,"field":1006},
+    "91": {"kind":"record_get","value":90,"field":1},
     "92": {"kind":"choice_is","choice":1007,"variant":1009,"value":91},
     "93": {"kind":"read","binding":70},
     "94": {"kind":"call","function":57,"args":[93]},
-    "95": {"kind":"fold_file","path":73,"initial":79,"state":70,"line":{"binding":71,"max_bytes":1048576,"captures":[{"binding":72,"from":60}]},"update":83,"stdin_max_bytes":1073741824,"status":62,"max_buffer_bytes":131072,"output":{"path":84,"max_bytes":1073741824,"keep_line":85,"line_splice":{"range":{"start":87,"end":89},"replacement":[110,117,108,108],"when":92},"reject_when":94,"rejected_state":69,"stdout_on_dash":true,"stdout_used":167}},
+    "95": {"kind":"fold_file","path":73,"initial":79,"state":70,"line":{"binding":71,"max_bytes":1048576,"captures":[{"binding":72,"from":60}],"projection":{"binding":175,"value":178}},"update":83,"stdin_max_bytes":1073741824,"status":62,"max_buffer_bytes":131072,"output":{"path":84,"max_bytes":1073741824,"keep_line":85,"reject_when":94,"rejected_state":69,"stdout_on_dash":true,"stdout_used":167,"line_parts":[{"kind":"view","value":180},{"kind":"literal","bytes":[110,117,108,108],"when":92},{"kind":"view","value":182}]}},
     "96": {"kind":"let","name":"summary","ty":{"record":6},"value":95},
     "97": {"kind":"byte_buffer","name":"report"},
     "98": {"kind":"read","binding":96},
@@ -182,7 +168,7 @@
     "101": {"kind":"record_get","value":100,"field":4},
     "102": {"kind":"append_json_line","buffer":97,"fields":[{"name":"masked","value":99},{"name":"rows","value":101}]},
     "103": {"kind":"read","binding":69},
-    "104": {"kind":"record_get","value":163,"field":1006},
+    "104": {"kind":"record_get","value":103,"field":1},
     "105": {"kind":"read","binding":69},
     "106": {"kind":"record_get","value":105,"field":4},
     "107": {"kind":"append_json_line","buffer":97,"fields":[{"name":"error","value":104},{"name":"line","value":106}]},
@@ -236,12 +222,6 @@
     "155": {"kind":"requirement","statement":"A missing input preserves the previous destination","targets":[140],"retained":true,"argv":["input","output","item"],"exit_code":74,"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\",\"line\":null}\n"},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}},
     "156": {"kind":"requirement","statement":"Help is available without input","targets":[140],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: jsonl-redact INPUT OUTPUT KEY\n       jsonl-redact --help\n","stderr":""}},
     "157": {"kind":"requirement","statement":"A field name is required","targets":[140],"retained":true,"argv":["input","output"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: jsonl-redact INPUT OUTPUT KEY\n       jsonl-redact --help\n"}},
-    "158": {"kind":"record_get","value":43,"field":1},
-    "159": {"kind":"record_get","value":46,"field":1},
-    "160": {"kind":"record_get","value":86,"field":1},
-    "161": {"kind":"record_get","value":88,"field":1},
-    "162": {"kind":"record_get","value":90,"field":1},
-    "163": {"kind":"record_get","value":103,"field":1},
     "164": {"kind":"requirement","statement":"Redact an unterminated pipe record after validating the stream","targets":[140],"retained":true,"argv":["-","output","item"],"exit_code":0,"streams":{"stdin":"{\"item\":3}\r\n{\"item\":[1,2]}","stdout":"{\"masked\":2,\"rows\":2}\n","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"{\"item\":null}\r\n{\"item\":null}"}}},
     "165": {"kind":"requirement","statement":"Keep the destination after a malformed record on standard input","targets":[140],"retained":true,"argv":["-","output","item"],"exit_code":65,"streams":{"stdin":"{\"item\":3}\n{\"item\":[1,]}\n","stdout":"","stderr":"{\"error\":\"invalid_document\",\"line\":2}\n"},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}},
     "166": {"kind":"bool","value":false},
@@ -251,7 +231,16 @@
     "170": {"kind":"block","statements":[102,121]},
     "171": {"kind":"if","condition":168,"then_block":169,"else_block":170},
     "172": {"kind":"requirement","statement":"Write only the redacted data to a requested standard output","targets":[140],"retained":true,"argv":["-","-","item"],"exit_code":0,"streams":{"stdin":"{\"item\":3}\r\n{\"other\":4,\"item\":[1,2]}","stdout":"{\"item\":null}\r\n{\"other\":4,\"item\":null}","stderr":""}},
-    "173": {"kind":"requirement","statement":"Reject the entire standard output when a later record is invalid","targets":[140],"retained":true,"argv":["-","-","item"],"exit_code":65,"streams":{"stdin":"{\"item\":3}\n{\"item\":[1,]}\n","stdout":"","stderr":"{\"error\":\"invalid_document\",\"line\":2}\n"}}
+    "173": {"kind":"requirement","statement":"Reject the entire standard output when a later record is invalid","targets":[140],"retained":true,"argv":["-","-","item"],"exit_code":65,"streams":{"stdin":"{\"item\":3}\n{\"item\":[1,]}\n","stdout":"","stderr":"{\"error\":\"invalid_document\",\"line\":2}\n"}},
+    "174": {"kind":"read","binding":8},
+    "175": {"kind":"parameter","name":"member","ty":{"borrowed_record":8001}},
+    "176": {"kind":"read","binding":71},
+    "177": {"kind":"read","binding":72},
+    "178": {"kind":"call","function":8000,"args":[176,177]},
+    "179": {"kind":"read","binding":175},
+    "180": {"kind":"record_get","value":179,"field":8003},
+    "181": {"kind":"read","binding":175},
+    "182": {"kind":"record_get","value":181,"field":8004}
   },
   "entry": 140
 }

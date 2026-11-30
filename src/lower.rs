@@ -428,7 +428,9 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
-        Type::Record(record) => return Cow::Owned(format!("%mizume.record.{record}")),
+        Type::Record(record) | Type::BorrowedRecord(record) => {
+            return Cow::Owned(format!("%mizume.record.{record}"));
+        }
         Type::Sum(sum) => return Cow::Owned(format!("%mizume.sum.{sum}")),
     })
 }

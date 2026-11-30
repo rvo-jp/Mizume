@@ -68,10 +68,7 @@ impl Binding {
             return None;
         };
         match self {
-            Self::ReturnRecord { .. } => match returns {
-                Type::Record(record) => Some(*record),
-                _ => None,
-            },
+            Self::ReturnRecord { .. } => returns.record_id(),
             Self::ReturnSum { .. } => match returns {
                 Type::Sum(sum) => Some(*sum),
                 _ => None,
@@ -95,9 +92,7 @@ impl Binding {
 }
 
 fn return_field(graph: &Graph, returns: Type, name: &str) -> Option<Id> {
-    let Type::Record(record) = returns else {
-        return None;
-    };
+    let record = returns.record_id()?;
     if graph.opaque_record_owner(record).is_some() {
         return None;
     }

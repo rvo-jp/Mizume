@@ -126,6 +126,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             | Type::F64
             | Type::ByteOutput
             | Type::Record(_)
+            | Type::BorrowedRecord(_)
             | Type::Choice(_)
             | Type::Sum(_) => {
                 unreachable!("entry parameter types were checked")
