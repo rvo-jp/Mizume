@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "decimal",
+      "source": {
+        "snapshot": "numeric.spg.json",
+        "scope": "module",
+        "sha256": "e19e216513685e6994af38ae0e76be74dde3bd1d2366de549df8b253b5abc5c2"
+      },
+      "bindings": {
+        "2000": {
+          "kind": "function",
+          "name": "parse_unsigned_checked"
+        },
+        "2001": {
+          "kind": "return_variant",
+          "name": "parsed",
+          "function": "parse_unsigned_checked"
+        }
+      }
+    }
+  ],
+  "entry": 16,
+  "nodes": {
+    "1": {"kind":"parameter","name":"input","ty":"path"},
+    "2": {"kind":"parameter","name":"output","ty":"path"},
+    "3": {"kind":"parameter","name":"offset","ty":"size"},
+    "4": {"kind":"parameter","name":"length","ty":"size"},
+    "5": {"kind":"parameter","name":"extent","ty":"size"},
+    "6": {"kind":"read","binding":1},
+    "7": {"kind":"with_file_input","path":6,"extent":5,"body":13},
+    "8": {"kind":"read","binding":3},
+    "9": {"kind":"read","binding":4},
+    "10": {"kind":"byte_buffer","name":"contents","range":{"input":7,"offset":8,"length":9}},
+    "11": {"kind":"read","binding":2},
+    "12": {"kind":"save_bytes","buffer":10,"path":11},
+    "13": {"kind":"block","statements":[10,12]},
+    "14": {"kind":"block","statements":[7]},
+    "15": {"kind":"i32","value":0},
+    "16": {"kind":"function","name":"copy_range","params":[1,2,3,4],"body":14,"returns":"i32","result":15},
+    "17": {"kind":"command_line","entry":16,"help":"Usage: copy-range INPUT OUTPUT OFFSET LENGTH\n","parsers":[{"parameter":3,"function":2000,"success":2001},{"parameter":4,"function":2000,"success":2001}]},
+    "18": {"kind":"requirement","targets":[16],"retained":true,"statement":"Copy at most 128 KiB from one read-only opened input before publishing","publish_output_on_success":2,"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"max_bytes":131072,"scope":"per_invocation"}]},
+    "19": {"kind":"requirement","targets":[16],"retained":true,"statement":"Select bytes without a second source open","argv":["input","output","2","3"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"abcdef","output":"old"},"expect":{"input":"abcdef","output":"cde"}}},
+    "20": {"kind":"requirement","targets":[16],"retained":true,"statement":"Reject beyond the file end","argv":["input","output","4","3"],"exit_code":65,"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"abcdef","output":"old"},"expect":{"input":"abcdef","output":"old"}}},
+    "21": {"kind":"requirement","targets":[16],"retained":true,"statement":"Reject maximum integer offset without addition overflow","argv":["input","output","18446744073709551615","1"],"exit_code":65,"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"abcdef","output":"old"},"expect":{"input":"abcdef","output":"old"}}},
+    "22": {"kind":"requirement","targets":[16],"retained":true,"statement":"Allow the empty span at the end of the file","argv":["input","output","6","0"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"input":"abcdef","output":"old"},"expect":{"input":"abcdef","output":""}}}
+  }
+}
