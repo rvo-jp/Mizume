@@ -93,6 +93,56 @@ class NativeLibraryTests(unittest.TestCase):
                 self.assertEqual(run([exe], v2, 3)[0], 0)
             self.assertEqual(exported_symbols(v2 / output), {"billing_fee", "billing_adjustable"})
 
+    def test_published_libraries_read_empty_and_binary_literals(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            graph = root / "constant.spg.json"
+            edits = GraphEdits()
+            mode = edits.node("parameter", name="mode", ty="i32")
+            index = edits.node("parameter", name="index", ty="i32")
+            use_empty = edits.binary("equal", edits.read(mode), edits.integer(0))
+            data = bytes([0, 255, 34, 92, 65, 17, 13, 209])
+            read_words = []
+            for payload in ([], list(data)):
+                view = edits.node("byte_view_literal", bytes=payload)
+                offset = edits.node("size_from_u32", value=edits.read(index))
+                read_words.append(edits.node("view_u32_le", view=view, index=offset, on_short=-37))
+            value = edits.node("if_value", condition=use_empty, returns="i32",
+                               when_true=read_words[0], when_false=read_words[1])
+            fn = edits.function("literal_word", [mode, index], value)
+            edits.node("module", name="constants", functions=[fn], exports=[fn])
+            export = edits.node("c_export", symbol="literal_word", function=fn, arity=2)
+            cases = [(0, 0, -37), (1, 0, int.from_bytes(data[:4], "little", signed=True)),
+                     (1, 4, int.from_bytes(data[4:], "little", signed=True)), (1, 5, -37)]
+            for mode, index, result in cases:
+                edits.node("requirement", targets=[export], retained=True, inputs=[mode, index],
+                           expected_result=result, statement="Read binary constant through the C entry")
+            edits.commit(self.binary, graph)
+            output = library_name("libconstant")
+            for artifact, filename in (("dylib", output), ("static_archive", "libconstant.a")):
+                receipt = self.call(graph, "deliver", revision=1, edits=[], output=filename,
+                                    artifact=artifact, receipt="summary")
+                self.assertEqual(receipt.get("verified_requirements_count"), len(cases), receipt)
+
+            library = ctypes.CDLL(str(root / output))
+            self.assertEqual(exported_symbols(root / output), {"literal_word"})
+            library.literal_word.argtypes = [ctypes.c_int32, ctypes.c_int32]
+            library.literal_word.restype = ctypes.c_int32
+            for mode, index, result in cases:
+                self.assertEqual(library.literal_word(mode, index), result)
+            header = self.call(graph, "build", artifact="c_header", output="constant.h")
+            self.assertNotIn("diagnostics", header)
+            client = root / "client.c"
+            mismatches = " || ".join(f"literal_word({mode}, {index}) != {result}"
+                                     for mode, index, result in cases)
+            client.write_text('#include "constant.h"\n'
+                              f'int main(void) {{ return {mismatches}; }}\n')
+            binary = root / "client"
+            status, _, error, _ = run(["clang", "-std=c17", "-Wall", "-Werror", client,
+                                      root / "libconstant.a", "-o", binary], root, 30)
+            self.assertEqual(status, 0, error)
+            self.assertEqual(run([binary], root, 3)[0], 0)
+
     def test_invalid_bindings_and_transitive_effects(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

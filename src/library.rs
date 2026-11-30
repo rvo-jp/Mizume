@@ -544,6 +544,7 @@ pub(crate) fn emit_library_functions(
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
             | Node::SizeFromU32 { .. }
+            | Node::ByteViewLiteral { .. }
             | Node::ViewLen { .. }
             | Node::ViewSlice { .. }
             | Node::ViewByte { .. }
