@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。次は、発行時の検証を保ちながら、既存の高速なネイティブ計算を再利用する。 [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[到達条件](docs/VISION.md#実現の段階)
+Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGのチャンク検査では、発行時の検証を保ったままホストが承認した高速なCRCを利用できる。次は検査した可変長のデータを、そのまま確定する工程を検証する。 [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **PNGのチャンク検査を、既存の発行経路で高速化する。** 研究版では純SPGのCRC更新を証明し、固定したzlibを組み込んだ候補を発行前に検証できた。通常の処理系では、既存のアーカイブの版固定とシンボル照合を再利用し、明示した承認がない環境でも同じSPGの可搬な実装を発行できる境界を選ぶ。純粋な畳み込みの保証と既存の保存条件を維持し、アーカイブの欠落・改変、シンボルの衝突、選択後の回帰を確かめる。別の実用途で同じ境界が必要になるまでは、CRCに必要な範囲で検討する。 [性能、発行、再構築の証拠](https://github.com/rvo-jp/Mizume/blob/b4da0e363c34033058953b12e885ecb8a8462a97/docs/studies/PURE_CHECKSUM_PROVIDER.md)
+- [ ] **検査した可変長の入力と保存するバイトを一致させる。** 同じPNG標準モジュールを検査と保存に使い、EOF、容量、読み書き、報告の失敗で以前の宛先を保持する。実入力で検査結果と保存したSHA-256を検証し、Rustの一走査とファイルシステムを活用した二段階の保存を比較する。 [検査付き出力の設計](docs/studies/VERIFIED_BINARY_EXPORT.md)
 
 ### P2
 
