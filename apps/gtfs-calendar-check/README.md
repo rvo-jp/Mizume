@@ -6,9 +6,10 @@ GTFS Schedule の `calendar_dates.txt` を、DuckDB などへの取込前に検�
 gtfs-calendar-check calendar_dates.txt
 gtfs-calendar-check - < calendar_dates.txt
 gtfs-calendar-check --emit csv - < calendar_dates.txt > checked/calendar_dates.txt
+gtfs-calendar-check --emit standard mbta/calendar_dates.txt > checked/calendar_dates.txt
 ```
 
-先頭のレコードには `service_id`、`date`、`exception_type` を一つずつ指定する。列順は任意。各データレコードで空のサービスID、ID内のタブと改行、不正な日付、`1`・`2` 以外の例外種別を拒否する。日付は西暦0001〜9999年の8桁 `YYYYMMDD` とし、月の日数とうるう年を確認する。ヘッダーだけの入力は許す。
+既定の件数報告と `--emit csv` では、先頭のレコードに `service_id`、`date`、`exception_type` を一つずつ指定する。列順は任意。全モードで、各データレコードの空のサービスID、ID内のタブと改行、不正な日付、`1`・`2` 以外の例外種別を拒否する。日付は西暦0001〜9999年の8桁 `YYYYMMDD` とし、月の日数とうるう年を確認する。ヘッダーだけの入力は許す。
 
 成功時は標準出力へ件数を一行で返す。
 
@@ -26,6 +27,8 @@ gtfs-calendar-check --emit csv - < calendar_dates.txt > checked/calendar_dates.t
 
 `--emit csv` は入力を読みながら検査し、一時ファイルにためる。すべての検査が通った後で、BOM、引用、改行を含む検査済みの元のバイト列を標準出力へ送る。入力が不正なら、先に検査を通った部分も出力せず、同じレコード診断を返す。このモードの読み取り・書き込みの失敗は `io_failed` を返す。既定の `--emit report` は件数を返す。
 
+`--emit standard` は追加列があるフィードを、標準の3列を受け取る取込先に渡すためのモード。`service_id`、`date`、`exception_type` を列名で特定し、この順で出力する。3列の値と引用を保持し、出力する改行はLFにそろえる。追加列も含めてCSVの文法・文字コード・列数を検査する。必須列の欠落や重複、途中の不正で標準出力は空のままになる。
+
 ## 取込に組み込む
 
 取込が完了するまで変更しない作業用フィードを用意し、検査の成功を取込の条件にする。下記の `feed` は展開済みフィード、`new_database` は新しいデータベースのパス。
@@ -38,6 +41,8 @@ gtfs-calendar-check "$feed/calendar_dates.csv" &&
 このCLIはカレンダー例外のヘッダーと個々の値を検査し、入力ファイルを読み取り専用で開く。`(service_id, date)` の一意性、他の表との参照整合性、データベースの確定は取込側が担当する。取込側が部分的な更新を残し得る場合は、新しいデータベースを用意し、取込の成功後に利用側へ引き渡す。 [独立した取込処理での確認](../../docs/studies/GTFS_CALENDAR_INGEST.md)
 
 パイプや変更される入力には `--emit csv` を使い、終了値0を確認してから、出力した作業用ファイルを取込側に渡す。シェルのリダイレクト先は新しいファイルにする。これにより、検査時と取込時で入力元を読み直す間の取り違えを避けられる。
+
+`holiday_name` など、受け入れ先が扱わない列を持つ入力は、`--emit standard` で検査した出力を作業用フィードに置ける。他のGTFS表の拡張には、それぞれの取込条件が適用される。 [MBTAが公開するフィードの仕様](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs.md)
 
 ## ビルド
 
