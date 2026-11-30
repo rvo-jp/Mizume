@@ -539,6 +539,16 @@ class ByteViewTests(unittest.TestCase):
                           body=e.node("block", statements=[]), result=locate)
             e.node("c_export", function=find, symbol="find", signature={"params":["const_bytes","size"],"returns":"size"})
             funcs = [byte, length, increment, word, find]
+            for format_ in ("u16_le", "u16_be", "u32_le", "u32_be"):
+                source = e.node("parameter", name="bytes", ty="byte_view")
+                offset = e.node("parameter", name="index", ty="size")
+                symbol = f"read_{format_}"
+                value = e.node("view_word", view=e.read(source), index=e.read(offset),
+                               format=format_, on_short=-31)
+                fn = e.function(symbol, [source, offset], value)
+                funcs.append(fn)
+                e.node("c_export", function=fn, symbol=symbol,
+                       signature={"params":["const_bytes","size"],"returns":"u32"})
             e.node("module", name="bytes", functions=funcs, exports=funcs)
             e.node("c_export", function=increment, symbol="next", signature={"params": ["size"], "returns": "size"})
             signature = {"params": ["const_bytes", "size"], "returns": "i32"}
@@ -557,6 +567,39 @@ class ByteViewTests(unittest.TestCase):
             client.write_text("""#include "bytes.h"
 #include <sys/mman.h>
 #include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int check_word_formats(void) {
+    _Alignas(8) const unsigned char bytes[] = {0,255,128,2,1};
+    const struct {
+        uint32_t (*read)(const void *, size_t, size_t);
+        size_t width;
+        uint32_t value;
+    } formats[] = {
+        {read_u16_le,2,0x80ff}, {read_u16_be,2,0xff80},
+        {read_u32_le,4,0x010280ff}, {read_u32_be,4,0xff800201},
+    };
+    long page = sysconf(_SC_PAGESIZE);
+    if (page <= 0) return 1;
+    unsigned char *mapping = mmap(NULL,2*page,PROT_READ|PROT_WRITE,MIZUME_TEST_MAP_FLAGS,-1,0);
+    if (mapping == MAP_FAILED || mprotect(mapping+page,page,PROT_NONE)) return 1;
+    int failed = 0;
+    for (size_t i=0; i<sizeof(formats)/sizeof(formats[0]); ++i) {
+        size_t width = formats[i].width;
+        unsigned char *last = mapping + page - width;
+        memcpy(last,bytes+1,width);
+        uint32_t (*reader)(const void *, size_t, size_t) = formats[i].read;
+        failed |= reader(bytes+1,width,0)!=formats[i].value ||
+                  reader(last,width,0)!=formats[i].value ||
+                  reader(last,width,1)!=(uint32_t)-31 ||
+                  reader(last+1,width-1,0)!=(uint32_t)-31 ||
+                  reader(NULL,0,SIZE_MAX)!=(uint32_t)-31 ||
+                  reader(bytes+1,width,SIZE_MAX-1)!=(uint32_t)-31;
+    }
+    return munmap(mapping,2*page) || failed;
+}
+
 int main(void) {
     unsigned char bytes[] = {0, 128, 255};
     if (next(SIZE_MAX) != 0 || next(UINT32_MAX) != (size_t)UINT32_MAX+1 ||
@@ -569,12 +612,13 @@ int main(void) {
     for (size_t n=0; n<=3; ++n)
         if (word(raw,n,0)!=(uint32_t)-31 || word(raw,5,5-n)!=(uint32_t)-31) return 4;
     if (word(NULL,0,SIZE_MAX)!=(uint32_t)-31 || word(raw,5,SIZE_MAX-1)!=(uint32_t)-31) return 5;
-    if (find(NULL,0,0)!=0) return 7;
+    if (find(NULL,0,0)!=0 || check_word_formats()) return 7;
     size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
     unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MIZUME_TEST_MAP_FLAGS,-1,0);
     if (p == MAP_FAILED) { perror("map full-width input"); return 2; }
     p[0]=42; p[high]=231;
     int ok = word(p,n,high-3)==UINT32_C(0xe7000000) && word(p,n,high-2)==(uint32_t)-31 &&
+             read_u16_le(p,n,high-1)==0xe700 && read_u32_be(p,n,high-3)==0xe7 &&
              length(p,n)==n && get_byte(p,n,high)==231 && get_byte(p,n,n)==-1 &&
              find(p,n,high-31)==high && find(p,n,SIZE_MAX)==n;
     return munmap(p,n) || !ok;

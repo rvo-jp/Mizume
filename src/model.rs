@@ -1537,6 +1537,15 @@ pub enum DivisionOperation {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+pub enum WordFormat {
+    U16Le,
+    U16Be,
+    U32Le,
+    U32Be,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Operator {
     Add,
     Subtract,
@@ -2015,6 +2024,12 @@ pub(crate) enum Node {
     ViewU32Le {
         view: Id,
         index: Id,
+        on_short: i32,
+    },
+    ViewWord {
+        view: Id,
+        index: Id,
+        format: WordFormat,
         on_short: i32,
     },
     ViewFind {
@@ -2548,7 +2563,9 @@ macro_rules! node_edges {
                     $child!(statement, Statement);
                 }
             }
-            Node::ViewByte { view, index } | Node::ViewU32Le { view, index, .. } => {
+            Node::ViewByte { view, index }
+            | Node::ViewU32Le { view, index, .. }
+            | Node::ViewWord { view, index, .. } => {
                 $child!(view, Expression);
                 $child!(index, Expression);
             }
@@ -3623,6 +3640,7 @@ impl Node {
             | Self::SizeFromU32 { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
+            | Self::ViewWord { .. }
             | Self::LineIndexFlag { .. }
             | Self::ViewFind { .. }
             | Self::ViewFindWhere { .. }
