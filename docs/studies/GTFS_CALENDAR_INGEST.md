@@ -323,6 +323,23 @@ python3 -m benchmarks.files.gtfs_calendar.stop_time_projection \
 
 原本の週間カレンダーを開始日から終了日まで展開し、例外の追加・削除を適用した日を独立に求める。2025年5月21日版ではこの1,626件を含む3,204,395件、2026年11月20日版では714件を含む2,716,363件をmacOSとDebianで照合した。固定版の対照は1運行日だけをずらし、行数を保ちながら該当便の出発情報31件を消す。照合はこの1行の差を検出して候補を拒否し、以前のデータベースを保持した。 [原本仕様](https://gtfs.org/documentation/schedule/reference/#calendartxt)・[照合と利用側への影響](../measurements/gtfs/derived-service-days/results.json)
 
+### 出発案内に必要な照合範囲を決める
+
+2026年11月20日版のRed Lineの便 `77871021` で、停車順50の出発案内を確認した。候補の `stop_times.pickup_type` を1行だけ通常乗車から乗車不可へ変えると、その地点で乗れる出発が11件から0件になった。別の対照で `trips.service_id` を1行だけ置き換えて再取込すると、2026年11月20日に運行予定のなかった出発が表示された。いずれも従来の2,716,363件が一致した。変更は固定した公開フィードから用意した対照に加えた。 [独立した対照と対象値](../measurements/gtfs/departure-consumer/results.json)・[GTFSの乗降条件](https://gtfs.org/documentation/schedule/reference/#stop_timestxt)
+
+候補を別々に用意し、次の問い合わせを変更前後のデータベースに実行した。乗車区分の対照には日付条件を加えず、便と運行日の対応を変えた対照では末尾の日付条件を加える。未記入の乗車区分は通常乗車を意味する。
+
+```sql
+SELECT count(*)
+FROM arrivals_departures
+WHERE trip_id = '77871021' AND stop_sequence = 50
+  AND t_departure IS NOT NULL
+  AND coalesce(pickup_type::VARCHAR, 'regular') = 'regular'
+  -- AND "date"::DATE = DATE '2026-11-20'
+```
+
+次の評価は、時刻表に従い、予約なしで乗車できる出発を対象にする。実フィードを全行照合する候補として、元の表から出発を独立に展開する方式と、出発を決める関係を別々に照合する方式がある。後者は同じ停車レコードを日付ごとに並べ直す費用を省ける一方、関係をすべて照合しても利用側自身の結合や時刻変換の違いを直接は観測できない。対象の照合規則に加え、実際の問い合わせを採点に使う。便・運行日の対応、乗車区分に加えて、事業者の時間帯と頻度運行の扱いが対象範囲を決める。固定版は事業者2件が同じ時間帯を使い、頻度運行は0件だった。 [上流の出発案内ビュー](https://github.com/public-transport/gtfs-via-duckdb/blob/74c1e819492bf115dd0d9e7d5fc50902be633dce/lib/stop_times.js#L186)
+
 ### 暦の計算を標準モジュールで共有する
 
 カレンダー例外のCLIが持っていた日付検査を、チェック済みの日付を返す `civil_dates` に移した。日番号と曜日を同じ日付から導ける。日付の内部表現はモジュールに閉じ、到着・出発の経過秒とは別の値として扱う。MBTAの例外161行、世紀の境界を含む日付3,292件、非妥当な日付13件で従来のCLIと同じ出力・診断を確認した。164,600行の計測では両版の中央値は約17ミリ秒だった。 [標準モジュールの型](../../stdlib/README.md#civil_dates)・[個々の計測](../measurements/gtfs/civil-dates/results.json)

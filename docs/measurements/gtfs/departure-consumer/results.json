@@ -1,0 +1,39 @@
+{
+  "source_commit": "247f2fe8319293db99705072cdf2f9f6675efe5d",
+  "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+  "target": "macos arm64",
+  "trip_id": "77871021",
+  "stop_sequence": 50,
+  "stop_id": "70094",
+  "original": {
+    "agencies": 2,
+    "distinct_agency_timezones": 1,
+    "frequency_rows": 0
+  },
+  "boarding_rule": {
+    "changed_rows": 1,
+    "field": "stop_times.pickup_type",
+    "value_before": "regular",
+    "value_after": "not_available",
+    "boardable_departures_before": 11,
+    "boardable_departures_after": 0,
+    "method": "update an isolated copy of the imported database and compare its extracted rows byte-for-byte"
+  },
+  "trip_service": {
+    "changed_rows": 1,
+    "field": "trips.service_id",
+    "value_before": "RTL20264-hms46011-Weekday-01",
+    "value_after": "BUS20264-hba46011-Weekday-02",
+    "calendar_day": "2026-11-20",
+    "boardable_departures_before": 0,
+    "boardable_departures_after": 1,
+    "method": "reimport a copy whose one trips row has a different service_id and compare against the original database observations"
+  },
+  "existing_handoff_comparison_for_either_candidate": {
+    "matched": 2716363,
+    "changed": 0,
+    "left_only": 0,
+    "right_only": 0,
+    "first_difference": null
+  }
+}
