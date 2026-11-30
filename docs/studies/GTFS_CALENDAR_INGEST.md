@@ -160,3 +160,19 @@ python3 -m benchmarks.files.gtfs_calendar.ingest_contract \
   --app "$csv_select" --archive "$mbta_archive" --importer "$upstream" \
   --node "$(command -v node)"
 ```
+
+### 点順の照合を通ったデータベースを引き渡す
+
+原本側はPythonの標準CSVライブラリで点を読み、経路ごとに `shape_pt_sequence` で並べる。候補側はDuckDBから経路ごとのWKBを一度ずつ読み、格納された順に点を取り出す。両側から経路ID、経路内の位置、座標のbinary64ビット列を出し、Mizumeで発行した既存の `line-compare` で照合する。ホストの試作は、取込の終了値と比較結果が良い場合に、閉じた候補データベースを同じファイルシステム内で置換する。 [照合CLIの条件](../../apps/line-compare/README.md)・[DuckDBのWKB出力](https://duckdb.org/docs/lts/core_extensions/spatial/functions#st_aswkb)
+
+macOS arm64、macOS x86_64（Rosetta）、新規のDebian 13.7 aarch64環境で同じ結果を得た。正順の候補は全441,952点が一致して引き渡された。集約内の順序を意図的に逆にした候補は、取込CLIが終了値0を返したが440,886点が異なり、前回のデータベースを保持した。停車時刻の末尾の不正行と運行日例外の主キーの重複でも同じデータベースを保持した。比較CLIは各ターゲットで同じコンポーネントから発行し、16件の保存条件を通した。 [三環境の記録](../measurements/gtfs/shape-publication/results.json)
+
+点をSQLで一行ずつ展開する最初の方式は、3 GiBのDebian環境でメモリ不足となった。経路単位の読取りに変え、旧方式の点列とバイト単位で一致することを別途確認した。Linuxでは `TMPDIR` に原本、加工用CSV、前回版と候補データベースを置けるディスク上のディレクトリを指定する。試験は固定MBTAデータと互換化を使い、取込CLIには点順を明示する変更を試験用コピーにだけ適用した。
+
+`research/gtfs-ingest-contract` の `7f82102b` をチェックアウトし、同じ版で [line-compareを発行](../../apps/line-compare/README.md#ビルド)する。取込側は[固定手順](#再現)を使う。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.shape_publication \
+  --archive "$mbta_archive" --importer "$upstream" \
+  --node "$(command -v node)" --verifier "$line_compare"
+```

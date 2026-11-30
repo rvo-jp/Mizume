@@ -1,0 +1,147 @@
+{
+  "sources": {
+    "reproduction": "7f82102b",
+    "native_verifier": "bb75898e",
+    "upstream": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+    "duckdb": "1.4.4-r.4",
+    "node": "22.22.0",
+    "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8"
+  },
+  "runs": {
+    "macos-arm64": {
+      "platform": "macOS 26.6.2 arm64",
+      "verifier_sha256": "0023dd26de05b7dce273f34f990d68f806f25b5fe69c27d44c17edb60aaaa233",
+      "source_points": 441952,
+      "ordered": {
+        "status": "published",
+        "import": {
+          "status": 0,
+          "diagnostic": null
+        },
+        "comparison": {
+          "matched": 441952,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": null
+        }
+      },
+      "reversed": {
+        "status": "point_order_mismatch",
+        "import": {
+          "status": 0,
+          "diagnostic": null
+        },
+        "comparison": {
+          "matched": 1066,
+          "changed": 440886,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": 1
+        }
+      },
+      "late_record": {
+        "table": "stop_times",
+        "record": 2760650
+      },
+      "duplicate_key": {
+        "status": "import_failed",
+        "import": {
+          "status": 1,
+          "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
+        }
+      },
+      "database_sha256_unchanged": "7ae6dcc9fd22afedd1ebb49f09200021f4d95efd4b892ec69fcdfa6febf45d3d"
+    },
+    "macos-x86_64": {
+      "platform": "macOS 26.6.2 x86_64 via Rosetta",
+      "verifier_sha256": "56d099927dbe445e4e4d34968084c6cf3e58a95cbf2f9022b36e6072f7a276d0",
+      "source_points": 441952,
+      "ordered": {
+        "status": "published",
+        "import": {
+          "status": 0,
+          "diagnostic": null
+        },
+        "comparison": {
+          "matched": 441952,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": null
+        }
+      },
+      "reversed": {
+        "status": "point_order_mismatch",
+        "import": {
+          "status": 0,
+          "diagnostic": null
+        },
+        "comparison": {
+          "matched": 1066,
+          "changed": 440886,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": 1
+        }
+      },
+      "late_record": {
+        "table": "stop_times",
+        "record": 2760650
+      },
+      "duplicate_key": {
+        "status": "import_failed",
+        "import": {
+          "status": 1,
+          "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
+        }
+      },
+      "database_sha256_unchanged": "51ba79c5b24f2b649dd370f13e8d9e983600df4284629911b883bf6926c947e4"
+    },
+    "debian-arm64": {
+      "platform": "Debian 13.7 aarch64, 2 CPUs, 3 GiB RAM",
+      "verifier_sha256": "87fea46298080da8b786278e1f5813e5f16dd1b3ea0a08e3b53e268fd4613cf2",
+      "source_points": 441952,
+      "ordered": {
+        "status": "published",
+        "import": {
+          "status": 0,
+          "diagnostic": null
+        },
+        "comparison": {
+          "matched": 441952,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": null
+        }
+      },
+      "reversed": {
+        "status": "point_order_mismatch",
+        "import": {
+          "status": 0,
+          "diagnostic": null
+        },
+        "comparison": {
+          "matched": 1066,
+          "changed": 440886,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": 1
+        }
+      },
+      "late_record": {
+        "table": "stop_times",
+        "record": 2760650
+      },
+      "duplicate_key": {
+        "status": "import_failed",
+        "import": {
+          "status": 1,
+          "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
+        }
+      },
+      "database_sha256_unchanged": "88b058fdbdaf8d5d8759f118ae6313159cf9e229cb05e7a2274a442e2c053399"
+    }
+  }
+}
