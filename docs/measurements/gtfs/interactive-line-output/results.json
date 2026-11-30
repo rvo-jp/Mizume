@@ -1,0 +1,180 @@
+{
+  "tested_source_commit": "fea7cbd9990ca685f41587f92c2c6d6ea82fe6d1",
+  "frame_source_commit": "47f3cea72afb5d62db4f34ab6cda3881f3d06e27",
+  "shared_projection_commit": "be3b0aff7153fc4becf8ffaf98a2d0999115be44",
+  "physical_csv_module_sha256": "2cb78b1cc31496d405a026301bd67c82e86e22e8723e6e658964a8667be00fac",
+  "rust_control_commit": "992b173ae646a87c17f66b8f1c50fbc9488639a8",
+  "rust_control_binary_sha256": "35d0a89e6f3c75037a7d58caf39b837a98b0f90d769a7bd9123c3562cb0c063e",
+  "benchmark_host": "Apple M1 macOS arm64",
+  "ordinary_batch_stdout": {
+    "waiting_with_valid_row_and_input_open_ms": 200,
+    "bytes_received_before_eof": 0,
+    "completed_after_eof": true
+  },
+  "interactive_line_stdout": {
+    "archive_sha256": "ddbf306e6a57e419437fe01c4e865372f031c0a9626b93214b418457c21b72b4",
+    "indexed_stops": 11107,
+    "requests_per_session": 239,
+    "verified_with_catalog_removed_after_first_response": true,
+    "trials": {
+      "mizume": [
+        {
+          "first_response_us": 5444.459,
+          "warm_median_response_us": 7.667,
+          "total_session_us": 10046.042
+        },
+        {
+          "first_response_us": 5439.708,
+          "warm_median_response_us": 7.5415,
+          "total_session_us": 9935.334
+        },
+        {
+          "first_response_us": 5589.0,
+          "warm_median_response_us": 7.625,
+          "total_session_us": 10329.583
+        },
+        {
+          "first_response_us": 5578.125,
+          "warm_median_response_us": 7.584,
+          "total_session_us": 10070.0
+        },
+        {
+          "first_response_us": 5710.958,
+          "warm_median_response_us": 8.0,
+          "total_session_us": 10513.959
+        },
+        {
+          "first_response_us": 5651.958,
+          "warm_median_response_us": 7.917,
+          "total_session_us": 10367.542
+        },
+        {
+          "first_response_us": 5652.0,
+          "warm_median_response_us": 7.792,
+          "total_session_us": 10342.959
+        }
+      ],
+      "rust": [
+        {
+          "first_response_us": 4018.125,
+          "warm_median_response_us": 7.292,
+          "total_session_us": 8251.583
+        },
+        {
+          "first_response_us": 4128.333,
+          "warm_median_response_us": 7.75,
+          "total_session_us": 8747.458
+        },
+        {
+          "first_response_us": 4125.167,
+          "warm_median_response_us": 7.6045,
+          "total_session_us": 8735.125
+        },
+        {
+          "first_response_us": 4158.458,
+          "warm_median_response_us": 7.9375,
+          "total_session_us": 8767.792
+        },
+        {
+          "first_response_us": 4153.709,
+          "warm_median_response_us": 7.959,
+          "total_session_us": 8914.541
+        },
+        {
+          "first_response_us": 4114.958,
+          "warm_median_response_us": 7.9375,
+          "total_session_us": 8741.833
+        },
+        {
+          "first_response_us": 4136.75,
+          "warm_median_response_us": 7.896,
+          "total_session_us": 8865.0
+        }
+      ]
+    },
+    "medians": {
+      "mizume": {
+        "first_response_us": 5589.0,
+        "warm_median_response_us": 7.667,
+        "total_session_us": 10329.583
+      },
+      "rust": {
+        "first_response_us": 4128.333,
+        "warm_median_response_us": 7.896,
+        "total_session_us": 8747.458
+      }
+    }
+  },
+  "ports": [
+    {
+      "target": "darwin arm64",
+      "compiler_sha256": "bc338de7e4bd99eeca94ab3677c6d912abc3c502ccbe1ca131bb1cd7542e3564",
+      "apps": 31,
+      "verified_conditions": 437,
+      "focused_apps": {
+        "gtfs-stop-query": {
+          "executable_sha256": "94a604048ed7afd717b36d11133be7c2e48fed63f41907fa3d63b2f5df0e9edf",
+          "source_sha256": "79f6a398748a318f533df04cfe8bf413af08c81df11ba76ff8590bef29853d53",
+          "spg_sha256": "b87599faa0cd962076ad5eaecf2c9f2ac23f6450fdc80102535f1a67b6ffd571",
+          "verified": 5
+        },
+        "gtfs-stop-names": {
+          "executable_sha256": "948cb76634d3a8f927bf04300a1f74bb77bb26d7cbb061e6b7194451875fc5b5",
+          "source_sha256": "e8ec92fbddb36540ba510498cd24f450fb9e426ffa9e28975a8934ffce7e7eaf",
+          "spg_sha256": "56f08c6391deedc575db3669b7cdeaad5128194248c2f501cea967e951845ccb",
+          "verified": 11
+        }
+      },
+      "regression": {
+        "rust_full": 99,
+        "python_full": 553
+      }
+    },
+    {
+      "target": "darwin x86_64",
+      "compiler_sha256": "f5712a57d52a04a946c3285e0a4d857d56c248e7eb75463cee12d33073ec251d",
+      "apps": 31,
+      "verified_conditions": 437,
+      "focused_apps": {
+        "gtfs-stop-query": {
+          "executable_sha256": "e33ff6e0b4cd6f1de67d8bdfe75300df84d6bf2881ce2e2f1d096b6d66c5ae06",
+          "source_sha256": "79f6a398748a318f533df04cfe8bf413af08c81df11ba76ff8590bef29853d53",
+          "spg_sha256": "b87599faa0cd962076ad5eaecf2c9f2ac23f6450fdc80102535f1a67b6ffd571",
+          "verified": 5
+        },
+        "gtfs-stop-names": {
+          "executable_sha256": "28e0b939fe73bdd2189abb35ff1dc72daae7765c0e68e34f58603fda263e9be7",
+          "source_sha256": "e8ec92fbddb36540ba510498cd24f450fb9e426ffa9e28975a8934ffce7e7eaf",
+          "spg_sha256": "56f08c6391deedc575db3669b7cdeaad5128194248c2f501cea967e951845ccb",
+          "verified": 11
+        }
+      },
+      "regression": {
+        "python_focused": 87
+      }
+    },
+    {
+      "target": "linux aarch64",
+      "compiler_sha256": "82c0c4743ed557ef598d957758a1f82a222ba71e15b24fd04d5086aabfd818e0",
+      "apps": 31,
+      "verified_conditions": 437,
+      "focused_apps": {
+        "gtfs-stop-query": {
+          "executable_sha256": "d5d773b7bc4ceb739e6ec34a2ea64b287c042a21518b1266082767594baa25fc",
+          "source_sha256": "79f6a398748a318f533df04cfe8bf413af08c81df11ba76ff8590bef29853d53",
+          "spg_sha256": "b87599faa0cd962076ad5eaecf2c9f2ac23f6450fdc80102535f1a67b6ffd571",
+          "verified": 5
+        },
+        "gtfs-stop-names": {
+          "executable_sha256": "d6d5df836050ff679c321562a381750f5f69c3f74ff94ef96b1478a9d6f9a92d",
+          "source_sha256": "e8ec92fbddb36540ba510498cd24f450fb9e426ffa9e28975a8934ffce7e7eaf",
+          "spg_sha256": "56f08c6391deedc575db3669b7cdeaad5128194248c2f501cea967e951845ccb",
+          "verified": 11
+        }
+      },
+      "regression": {
+        "python_focused": 87
+      }
+    }
+  ]
+}
