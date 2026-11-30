@@ -11,6 +11,12 @@
 #include <string_view>
 #include <vector>
 
+#ifdef COMPARE_SQLITE
+#include <memory>
+#include <optional>
+#include <sqlite3.h>
+#endif
+
 namespace {
 using Bytes = std::string_view;
 using Clock = std::chrono::steady_clock;
@@ -242,6 +248,10 @@ void controls(Bytes image, Bytes query) {
             "looked up over-limit key");
 }
 
+#ifdef COMPARE_SQLITE
+#include "sqlite_comparison.h"
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) try {
@@ -257,6 +267,9 @@ int main(int argc, char** argv) try {
         check(previous, item, item.previous);
         check(next, item, item.next);
     }
+#ifdef COMPARE_SQLITE
+    sqlite_comparison(previous, next, cases);
+#else
     const auto native_warm = measure_lookup<mizume_lookup>(previous, next, cases, 2);
     const auto cpp_warm = measure_lookup<cpp_lookup>(previous, next, cases, 2);
     require(native_warm.checksum == cpp_warm.checksum, "warm results differ");
@@ -286,6 +299,7 @@ int main(int argc, char** argv) try {
                   << native_time.checksum << "\"}";
     }
     std::cout << "\n]}\n";
+#endif
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

@@ -21,4 +21,22 @@ clang++ -std=c++17 -O3 -Wall -Wextra -Werror -I "$work" \
 "$work/catalog-client" "$work/old.mzc" "$work/next.mzc" "$work/expected.tsv"
 ```
 
-Python標準のCSV読み取りから期待値を作る。Mizumeと独立C++対照を同じ画像と照会順で実行し、戻りの範囲同士と名前の実バイトを照合する。短いヘッダー、切断された画像、探索途中の不正な範囲、空と過長のキーも試す。画像の変換、入出力、事前検査、照会は測定時に分ける。照会は準備2周、本計測16周を7試行で実行し、両方式の順序を交替する。両方式とも外側の計測ループで呼び出しをまとめられないようにする。標準のCLI対話と同じ保証と費用を測る試験ではなく、同一プロセス内での埋込みと変更前後の照会を確認する。
+Python標準のCSV読み取りから期待値を作る。Mizumeと独立C++対照を同じ画像と照会順で実行し、戻りの範囲同士と名前の実バイトを照合する。短いヘッダー、切断された画像、探索途中の不正な範囲、空と過長のキーも試す。画像の変換、入出力、事前検査、照会は測定時に分ける。照会は準備2周、本計測16周を7試行で実行し、両方式の順序を交替する。両方式とも外側の計測ループで呼び出しをまとめられないようにする。この試験で測るのは、同一プロセス内の埋込みと変更前後の照会。CLI対話の計測と比較する場合は、起動、データ準備、入出力を分ける。
+
+## SQLiteの対照
+
+同じ二版のCSVからSQLiteの主キー付きBLOB表を作る。読み取り専用の二つの接続で準備済み文を再利用する。各入力をその場でハッシュに追加する照会に加え、旧版の結果を全件保持したまま新版を照会する。Mizume側の旧版の名前は所有する旧画像から借りる。SQLite側は再利用した文から得た名前を保持するためにコピーする。両側で名前の実バイトを同じ方法で消費して、結果のハッシュを照合する。 [SQLiteの借用範囲](https://sqlite.org/c3ref/column_blob.html)・[読取り専用の固定画像](https://sqlite.org/uri.html#recognized_query_parameters)
+
+上のビルドで発行した `$work` に二つのSQLiteファイルを生成する。SQLiteのCヘッダーとライブラリを用意する。
+
+```sh
+python3 -m benchmarks.files.catalog_image.fixtures "$old_zip" "$new_zip" "$work" --sqlite
+clang++ -std=c++17 -O3 -Wall -Wextra -Werror -DCOMPARE_SQLITE -I "$work" \
+  benchmarks/files/catalog_image/client.cpp "$work/libcatalog.a" -lsqlite3 -o "$work/catalog-sqlite"
+(
+  cd "$work"
+  ./catalog-sqlite old.mzc next.mzc expected.tsv
+)
+```
+
+SQLiteの画像は実行中に変更しない。変換と全体検査を別に記録する。実行時間の比較には、事前準備した読み取り専用画像の照会と名前の消費を含む。入力の配布・更新、プロセス起動、画像の常駐量は計測の範囲外。

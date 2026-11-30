@@ -1,8 +1,10 @@
 """Prepare immutable catalog inputs and an independent expectation from MBTA CSV."""
 
 from argparse import ArgumentParser
+from contextlib import closing
 from hashlib import sha256
 import json
+import sqlite3
 from pathlib import Path
 from statistics import median
 from time import perf_counter_ns
@@ -32,7 +34,25 @@ def make_image(names, p):
                 encoding_median_ns=int(median(times)))
 
 
-def prepare(old_archive, next_archive, output):
+def make_sqlite(names, path):
+    if path.exists():
+        raise FileExistsError(path)
+    start = perf_counter_ns()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE stops(id BLOB PRIMARY KEY, name BLOB NOT NULL) WITHOUT ROWID")
+        db.executemany("INSERT INTO stops VALUES (?,?)",
+                       sorted((key.encode(), name.encode()) for key, name in names.items()))
+    elapsed = perf_counter_ns() - start
+    with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
+        start = perf_counter_ns()
+        checks = db.execute("PRAGMA integrity_check").fetchall()
+        assert checks == [("ok",)], checks
+        check_ns = perf_counter_ns() - start
+    return dict(bytes=path.stat().st_size, sha256=sha256(path.read_bytes()).hexdigest(),
+                build_ns=elapsed, integrity_check_ns=check_ns)
+
+
+def prepare(old_archive, next_archive, output, sqlite=False):
     old, old_csv = catalog(old_archive, OLD_SHA256, output / "old-stops.txt")
     next_, next_csv = catalog(next_archive, NEW_SHA256, output / "next-stops.txt")
     missing = "!absent!"
@@ -50,13 +70,18 @@ def prepare(old_archive, next_archive, output):
             fields = (key.encode().hex(), name_bytes(old, key), name_bytes(next_, key))
             stream.write("\t".join(fields) + "\n")
 
-    return dict(
+    result = dict(
         old=dict(archive_sha256=OLD_SHA256, csv_sha256=old_csv, **make_image(old, output / "old.mzc")),
         next=dict(archive_sha256=NEW_SHA256, csv_sha256=next_csv, **make_image(next_, output / "next.mzc")),
         renamed=sum(old[key] != next_[key] for key in old.keys() & next_.keys()),
         removed=len(old.keys() - next_.keys()), added=len(next_.keys() - old.keys()),
         queries=len(order),
     )
+    if sqlite:
+        result["sqlite"] = dict(version=sqlite3.sqlite_version,
+                                old=make_sqlite(old, output / "old.sqlite3"),
+                                next=make_sqlite(next_, output / "next.sqlite3"))
+    return result
 
 
 if __name__ == "__main__":
@@ -64,5 +89,6 @@ if __name__ == "__main__":
     parser.add_argument("old_archive", type=Path)
     parser.add_argument("next_archive", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--sqlite", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(prepare(args.old_archive, args.next_archive, args.output), indent=2))
+    print(json.dumps(prepare(args.old_archive, args.next_archive, args.output.resolve(), args.sqlite), indent=2))
