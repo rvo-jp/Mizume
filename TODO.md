@@ -5,12 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 順不同のGTFSから、便IDを所有する索引で参照を検査し、指定路線の集計とCSV生成ができる。 停留所名の結合では、別表からコピーした可変長の値を索引が所有し、行ごとに借りて出力する。 同じ停止地点の索引を再利用して、クライアントが入力を閉じる前に一件ずつ応答できる。 一度開いた大容量ファイルの必要な範囲だけを、読取上限を保って取得できる。Parquetのメタデータで独立した読み取り結果を確認した。 [範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md) [対話処理](docs/studies/INTERACTIVE_LINE_OUTPUT.md) [路線出力](docs/studies/OWNED_ROW_INDEX.md) [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
+Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 順不同のGTFSから、便IDを所有する索引で参照を検査し、指定路線の集計とCSV生成ができる。 停留所名の結合では、別表からコピーした可変長の値を索引が所有し、行ごとに借りて出力する。 同じ停止地点の索引を再利用して、クライアントが入力を閉じる前に一件ずつ応答できる。公開ソースの別チェックアウトから発行し、固定した二版のMBTAカタログへの切替前後で、旧セッションと新セッションの応答を照合した。 一度開いた大容量ファイルの必要な範囲だけを、読取上限を保って取得できる。Parquetのメタデータで独立した読み取り結果を確認した。 [範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md) [対話処理](docs/studies/INTERACTIVE_LINE_OUTPUT.md) [路線出力](docs/studies/OWNED_ROW_INDEX.md) [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
 - [ ] **順不同のフィードを、明示した資源上限で比較できるか判定する。** 固定した入力と独立した期待値を使い、同じ整列器で現在の合成と圧縮した中間出力を比べる。容量を強制した領域での完走、重複の原本位置、超過・遅い失敗・中断時の無出力と後片付けを確認する。入力を取得できる範囲と運用上限を明記する。 [現在の合成と測定](docs/studies/UNSORTED_STOP_TIME_DIFF.md)
-- [ ] **固定した開発版から導入と実データの更新を再現する。** 一つの利用工程を選び、作成に使った環境や一時ファイルから独立した利用側で、初回のビルド・受入検査と次の固定入力への更新を通す。対象版・配布方法と必要な準備を記録し、未提供の機能や利用側に残る作業を評価する。 [固定版からの再現例](docs/studies/GTFS_CALENDAR_INGEST.md#公開ソースから発行と更新を再現する)
 
 ### P2
 

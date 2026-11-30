@@ -1,0 +1,36 @@
+{
+  "compiler_source": "60723f95e2535a71919b062b4be2319f960d9b8c",
+  "compiler_sha256": "1e01d4f5c8ee1d370aeee38dc64193c05b375899e440a022cbeade4359ce8e4b",
+  "client_source": "c6aef9bb05a951250774e348e97fba210e3d96ab",
+  "environment": "Debian GNU/Linux 13 arm64, Rust 1.89.0, Clang 19.1.7",
+  "delivery_revision": 1,
+  "verified_requirements": 5,
+  "binary_sha256": "ee7acc559288f7dd85a2e4bd1dcafcb50592fde73dbc5cdee821fb3c2561592b",
+  "initial": {
+    "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+    "stops_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+    "stops": 10323
+  },
+  "updated": {
+    "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+    "stops_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+    "stops": 10332
+  },
+  "renamed": 454,
+  "removed": 207,
+  "added": 216,
+  "probe": {
+    "key": "109875",
+    "initial": [
+      "found",
+      "Beach Rd @ Locust St"
+    ],
+    "updated": [
+      "found",
+      "Veterans Rd @ Locust St"
+    ]
+  },
+  "queries_per_complete_pass": 10540,
+  "complete_passes": 3,
+  "duplicate_candidate_rejected_without_replacement": true
+}

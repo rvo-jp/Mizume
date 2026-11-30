@@ -23,3 +23,23 @@ CTAの固定フィードに含まれる11,107件から、停留所IDを整列し
 停留所名の結合と対話用のアプリは、キー、元の欄、改行を正規化した行を同じ入力から借りる標準モジュールを共有した。二つのコンポーネントで234ノードを除き、共通モジュールに131ノードを追加した。既存の9モジュールの固定ハッシュと、両アプリの入口・保存条件のIDを保った。ヘッダーの先頭の欄を選ぶ場合は、キー側と同じBOMの扱いを独立した発行条件で確認した。 [標準モジュール](../../stdlib/README.md#physical_csv)
 
 macOS arm64、macOS x86_64（Rosetta）、Debian 13 arm64で、31アプリの保存条件437件を環境ごとに検証して発行した。macOS arm64の全回帰はRust 99件とPython 553件。残る二環境では、入出力、索引、射影、ファイル効果などの関連試験87件ずつを実行した。 [検証したコミットと成果物のハッシュ](../measurements/gtfs/interactive-line-output/results.json)
+
+## 公開ソースから稼働中のカタログを切り替える
+
+新しいDebian GNU/Linux arm64のチェックアウトで、公開コミット `60723f95` をRust 1.89.0とClang 19.1.7でビルドした。アプリの手順を使い、標準モジュールと構造コンポーネントをコピーして `gtfs-stop-query` を発行した。発行前の保存条件5件が通った。 [利用とビルド](../../apps/gtfs-stop-query/README.md)・[処理系と成果物のハッシュ](../measurements/gtfs/interactive-line-output/catalog-rollover.json)
+
+MBTAの2025年5月21日と2026年11月20日の公開アーカイブを取得し、SHA-256を確認した。Python標準のCSVパーサーで両方の名前表の期待値を作った。共通IDの454件で名前が変わり、207件のIDが削除され、216件が加わった。両版の和集合に未登録のIDを一件加えた10,540件を、新候補の事前確認、切替後の旧セッション、切替後に開始した新セッションのそれぞれで照合した。各問い合わせへの応答は、標準入力を開いたまま確認した。 [MBTAの公開アーカイブ](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs-archive.md)・[実データの照合記録](../measurements/gtfs/interactive-line-output/catalog-rollover.json)
+
+利用側が検査済みの候補を元と同じパスへ置き換えた。稼働中の旧セッションは索引を作ったときの値を返し、新しく開始したセッションは更新後の値を返した。重複IDを含む別候補は終了値65で拒否され、標準出力はなかった。利用側はこの候補を置き換えに使わず、稼働中のファイルのハッシュと旧セッションの応答を確認した。置き換え自体は利用側が行う。第三者による導入時間、継続運用、複数の改訂にかかる費用はこの試験の対象外。 [独立したクライアントのソース](https://github.com/rvo-jp/Mizume/blob/c6aef9bb05a951250774e348e97fba210e3d96ab/benchmarks/files/gtfs_calendar/catalog_rollover.py)
+
+取得した二つのアーカイブと発行済みのアプリの絶対パスを渡す。各入力のSHA-256は照合記録を使う。
+
+```sh
+git worktree add --detach "$client_source" c6aef9bb05a951250774e348e97fba210e3d96ab
+(
+  cd "$client_source"
+  python3 -m benchmarks.files.gtfs_calendar.catalog_rollover "$query_binary" \
+    --before "$mbta_20250521" "$mbta_20250521_sha256" \
+    --after "$mbta_20261120" "$mbta_20261120_sha256"
+)
+```
