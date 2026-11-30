@@ -1,0 +1,651 @@
+{
+  "compiler_source_commit": "fea7cbd9990ca685f41587f92c2c6d6ea82fe6d1",
+  "comparison_source_commit": "aac9a69d",
+  "reorder_source_commit": "138700c9dd042b036de952151494e00e1dc25858",
+  "fixture_and_archive_hashes": "../gtfs/owned-row-index/results.json",
+  "comparison_host": "Apple M1 macOS arm64",
+  "column_comparison": {
+    "mbta_20250521": {
+      "raw_output_sha256": "d5c852c9137181128f5e50375d3dce956f8370f08db4adb2f7ba411d9bd6b214",
+      "rows": 2760648,
+      "trials": {
+        "buffer": [
+          {
+            "cpu_ms": 867.4499999999999,
+            "wall_ms": 868.643667,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 873.6229999999999,
+            "wall_ms": 887.646667,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 863.83,
+            "wall_ms": 865.2915,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 864.044,
+            "wall_ms": 865.6345,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 861.092,
+            "wall_ms": 862.327666,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 860.9590000000001,
+            "wall_ms": 862.304584,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 864.477,
+            "wall_ms": 866.940334,
+            "rss": 1425408
+          }
+        ],
+        "record": [
+          {
+            "cpu_ms": 851.304,
+            "wall_ms": 852.915625,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 852.18,
+            "wall_ms": 853.5245,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 856.834,
+            "wall_ms": 858.337792,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 852.2729999999999,
+            "wall_ms": 853.5745,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 851.8639999999999,
+            "wall_ms": 853.108375,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 853.8939999999999,
+            "wall_ms": 855.100666,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 851.7819999999999,
+            "wall_ms": 852.937667,
+            "rss": 1441792
+          }
+        ]
+      },
+      "medians": {
+        "buffer": {
+          "cpu_ms": 864.044,
+          "wall_ms": 865.6345,
+          "rss": 1425408
+        },
+        "record": {
+          "cpu_ms": 852.18,
+          "wall_ms": 853.5245,
+          "rss": 1441792
+        }
+      }
+    },
+    "cta": {
+      "raw_output_sha256": "4f18140e077ed0d935831fae07b5a02d769bec2f80ea89a2ed8716f41c0d9fae",
+      "rows": 3161340,
+      "trials": {
+        "buffer": [
+          {
+            "cpu_ms": 1032.963,
+            "wall_ms": 1039.293083,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 1017.6509999999998,
+            "wall_ms": 1018.907584,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 1012.6109999999999,
+            "wall_ms": 1013.889208,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 1013.022,
+            "wall_ms": 1014.316417,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 1011.2339999999999,
+            "wall_ms": 1012.440292,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 1015.9039999999999,
+            "wall_ms": 1017.303584,
+            "rss": 1425408
+          },
+          {
+            "cpu_ms": 1012.974,
+            "wall_ms": 1014.240708,
+            "rss": 1425408
+          }
+        ],
+        "record": [
+          {
+            "cpu_ms": 998.309,
+            "wall_ms": 999.570834,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 997.2379999999999,
+            "wall_ms": 998.5585,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 996.8829999999999,
+            "wall_ms": 998.155959,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 995.275,
+            "wall_ms": 996.539208,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 996.13,
+            "wall_ms": 997.342833,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 998.5939999999999,
+            "wall_ms": 999.857,
+            "rss": 1441792
+          },
+          {
+            "cpu_ms": 997.2109999999999,
+            "wall_ms": 998.489084,
+            "rss": 1441792
+          }
+        ]
+      },
+      "medians": {
+        "buffer": {
+          "cpu_ms": 1013.022,
+          "wall_ms": 1014.316417,
+          "rss": 1425408
+        },
+        "record": {
+          "cpu_ms": 997.2109999999999,
+          "wall_ms": 998.489084,
+          "rss": 1441792
+        }
+      }
+    }
+  },
+  "binary_compatibility": [
+    {
+      "system": "Darwin",
+      "machine": "Mach-O 64-bit executable arm64",
+      "compiler_sha256": "bc338de7e4bd99eeca94ab3677c6d912abc3c502ccbe1ca131bb1cd7542e3564",
+      "original_client_sha256": "45c906cb7f60bb1041615327bb7eb81309de1e8be16367f567daba6076834551",
+      "original_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "revised_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "original_layout": {
+        "record": 993,
+        "fields": [
+          {
+            "id": 987,
+            "name": "status",
+            "ty": "i32"
+          },
+          {
+            "id": 988,
+            "name": "columns",
+            "ty": "size"
+          },
+          {
+            "id": 989,
+            "name": "first_start",
+            "ty": "size"
+          },
+          {
+            "id": 990,
+            "name": "first_end",
+            "ty": "size"
+          },
+          {
+            "id": 991,
+            "name": "second_start",
+            "ty": "size"
+          },
+          {
+            "id": 992,
+            "name": "second_end",
+            "ty": "size"
+          }
+        ]
+      },
+      "revised_internal_field_ids": [
+        987,
+        988,
+        991,
+        990,
+        989,
+        992
+      ],
+      "verified_requirements": [
+        1198,
+        1199,
+        1200,
+        1201,
+        1202,
+        1203,
+        1204,
+        1205,
+        1206
+      ],
+      "original": {
+        "sha256": "f6fb534b02546d57be2f3469555b9ef420c8a415925ff4ee3aac32366decc114",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "revised_inferred_order": {
+        "sha256": "5d1aa0e58c78f12f2b527bceee92324c27b13b6fbe12b5f213dc46bbf9a99851",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          5,
+          4,
+          0,
+          17
+        ]
+      },
+      "revised_preserved_order": {
+        "sha256": "4e214a6e6de387a44f36ae1a037f45c4ed74b4253187c081785aa75f33a3eb53",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "recompiled_against_inferred_order": {
+        "sha256": "5d1aa0e58c78f12f2b527bceee92324c27b13b6fbe12b5f213dc46bbf9a99851",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          32,
+          24,
+          16,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "rejected": [
+        "field_missing_from_record",
+        "field_repeated",
+        "field_type_changed",
+        "record_identity_changed"
+      ]
+    },
+    {
+      "system": "Darwin",
+      "machine": "Mach-O 64-bit executable x86_64",
+      "compiler_sha256": "f5712a57d52a04a946c3285e0a4d857d56c248e7eb75463cee12d33073ec251d",
+      "original_client_sha256": "0802cfa2d17e4e4ac9f86c0a839bc92352c990706b0bc8554d9c4a353f9d233a",
+      "original_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "revised_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "original_layout": {
+        "record": 993,
+        "fields": [
+          {
+            "id": 987,
+            "name": "status",
+            "ty": "i32"
+          },
+          {
+            "id": 988,
+            "name": "columns",
+            "ty": "size"
+          },
+          {
+            "id": 989,
+            "name": "first_start",
+            "ty": "size"
+          },
+          {
+            "id": 990,
+            "name": "first_end",
+            "ty": "size"
+          },
+          {
+            "id": 991,
+            "name": "second_start",
+            "ty": "size"
+          },
+          {
+            "id": 992,
+            "name": "second_end",
+            "ty": "size"
+          }
+        ]
+      },
+      "revised_internal_field_ids": [
+        987,
+        988,
+        991,
+        990,
+        989,
+        992
+      ],
+      "verified_requirements": [
+        1198,
+        1199,
+        1200,
+        1201,
+        1202,
+        1203,
+        1204,
+        1205,
+        1206
+      ],
+      "original": {
+        "sha256": "4ee430029096dcabeb1c3d832e13e8a179f71bfd5b6953ba1940ba5aac9a435a",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "revised_inferred_order": {
+        "sha256": "4894b27b0b2db1b0ab8f4817d0ce671a7750acfe94b5217691e491d363bcc981",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          5,
+          4,
+          0,
+          17
+        ]
+      },
+      "revised_preserved_order": {
+        "sha256": "e19f5c52f6c8a417fb2628f10d9b1e5f431b354abae0e152a82c1e8808e7cb64",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "recompiled_against_inferred_order": {
+        "sha256": "4894b27b0b2db1b0ab8f4817d0ce671a7750acfe94b5217691e491d363bcc981",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          32,
+          24,
+          16,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "rejected": [
+        "field_missing_from_record",
+        "field_repeated",
+        "field_type_changed",
+        "record_identity_changed"
+      ]
+    },
+    {
+      "system": "Linux",
+      "machine": "ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=e5e8c0ed805a9f26cb1161303bfe1b869654c62c, for GNU/Linux 3.7.0, not stripped",
+      "compiler_sha256": "82c0c4743ed557ef598d957758a1f82a222ba71e15b24fd04d5086aabfd818e0",
+      "original_client_sha256": "f4073ed3c3c0b3372907a2525631ab226bd5db90274cc32832f37bcd858830a3",
+      "original_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "revised_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "original_layout": {
+        "record": 993,
+        "fields": [
+          {
+            "id": 987,
+            "name": "status",
+            "ty": "i32"
+          },
+          {
+            "id": 988,
+            "name": "columns",
+            "ty": "size"
+          },
+          {
+            "id": 989,
+            "name": "first_start",
+            "ty": "size"
+          },
+          {
+            "id": 990,
+            "name": "first_end",
+            "ty": "size"
+          },
+          {
+            "id": 991,
+            "name": "second_start",
+            "ty": "size"
+          },
+          {
+            "id": 992,
+            "name": "second_end",
+            "ty": "size"
+          }
+        ]
+      },
+      "revised_internal_field_ids": [
+        987,
+        988,
+        991,
+        990,
+        989,
+        992
+      ],
+      "verified_requirements": [
+        1198,
+        1199,
+        1200,
+        1201,
+        1202,
+        1203,
+        1204,
+        1205,
+        1206
+      ],
+      "original": {
+        "sha256": "c47e93d7479a0e4dd58c7e3e561fec2a709d3662b54b7f7232d669cfd6551d3e",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "revised_inferred_order": {
+        "sha256": "9b61d37b9dbdcd9e6a3ca7bcdf2f4f1dd7c772a5494955be287b340d968db895",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          5,
+          4,
+          0,
+          17
+        ]
+      },
+      "revised_preserved_order": {
+        "sha256": "9836810c9618bb394fcb05435aed28fbaa68574838ac52c22e7c332da88668f9",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "recompiled_against_inferred_order": {
+        "sha256": "9b61d37b9dbdcd9e6a3ca7bcdf2f4f1dd7c772a5494955be287b340d968db895",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          32,
+          24,
+          16,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "rejected": [
+        "field_missing_from_record",
+        "field_repeated",
+        "field_type_changed",
+        "record_identity_changed"
+      ]
+    }
+  ]
+}
