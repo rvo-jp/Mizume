@@ -200,10 +200,18 @@ pub(crate) fn functions<'a>(
     let mut selects_lines = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
-        if let Node::AppendText { text, .. } = node {
-            byte_constant(module, format_args!("mizume.text.{id}"), text, false);
-        }
         match node {
+            Node::AppendText { text, .. } => {
+                byte_constant(module, format_args!("mizume.text.{id}"), text, false);
+            }
+            Node::ByteViewLiteral { bytes } => {
+                byte_constant(
+                    module,
+                    format_args!("mizume.bytes.literal.{id}"),
+                    bytes,
+                    false,
+                );
+            }
             Node::AppendChoiceJson { choice, .. } => {
                 choice_writers.insert(*choice);
             }
@@ -1683,6 +1691,9 @@ c_done_{id}:
             Node::SizeFromU32 { value } => {
                 let word = self.expression(*value);
                 writeln!(self.body, "  %v_{id} = zext i32 {word} to i64").unwrap();
+            }
+            Node::ByteViewLiteral { bytes } => {
+                return format!("{{ ptr @mizume.bytes.literal.{id}, i64 {} }}", bytes.len());
             }
             Node::ViewLen { view } => {
                 let view = self.expression(*view);

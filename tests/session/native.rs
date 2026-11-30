@@ -1027,6 +1027,56 @@ fn immutable_table_reads_full_width_and_evaluates_index_even_when_empty() {
 }
 
 #[test]
+fn native_byte_literals_are_read_only_views_including_empty_and_non_utf8() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("literal.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let at = session.insert(json!({"kind":"parameter","name":"at","ty":"i32"}));
+    let literal = session.insert(json!({"kind":"byte_view_literal","bytes":[0,255,34,92]}));
+    let view =
+        session.insert(json!({"kind":"let","name":"constant","ty":"byte_view","value":literal}));
+    let writable = session.insert(json!({"kind":"read","binding":view}));
+    let at_value = session.insert(json!({"kind":"read","binding":at}));
+    let index = session.insert(json!({"kind":"size_from_u32","value":at_value}));
+    let value = session.insert(json!({"kind":"i32","value":42}));
+    let write = session
+        .insert(json!({"kind":"view_write_byte","view":writable,"index":index,"value":value}));
+    let yes = session.insert(json!({"kind":"i32","value":0}));
+    let no = session.insert(json!({"kind":"i32","value":1}));
+    let result = session.insert(json!({"kind":"if_value","condition":write,"when_true":yes,"when_false":no,"returns":"i32"}));
+    let body = session.insert(json!({"kind":"block","statements":[view]}));
+    let entry = session.insert(json!({"kind":"function","name":"probe","params":[at],"body":body,"returns":"i32","result":result}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "type_mismatch"
+    ));
+    session.ok(json!({"op":"replace","id":result,"node":{"kind":"view_byte","view":writable,"index":index}}));
+    for unused in [write, value, yes, no] {
+        session.ok(json!({"op":"remove","id":unused}));
+    }
+    session.ok(json!({"op":"commit"}));
+    let full = temp.path().join("full");
+    session.ok(json!({"op":"compile","output":full}));
+    for (at, expected) in [("0", 0), ("1", 255), ("2", 34), ("3", 92)] {
+        assert_eq!(
+            Command::new(&full).arg(at).status().unwrap().code(),
+            Some(expected)
+        );
+    }
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":literal,"node":{"kind":"byte_view_literal","bytes":[]}}));
+    session.ok(json!({"op":"commit"}));
+    let empty = temp.path().join("empty");
+    session.ok(json!({"op":"compile","output":empty}));
+    assert_eq!(
+        Command::new(&empty).arg("0").status().unwrap().code(),
+        Some(255)
+    );
+}
+
+#[test]
 fn native_size_examples_preserve_large_values_in_mixed_batches_and_review() {
     let _native = native_process_guard();
     let dir = tempfile::tempdir().unwrap();

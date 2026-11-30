@@ -1732,6 +1732,10 @@ pub(crate) enum Node {
     SizeFromU32 {
         value: Id,
     },
+    ByteViewLiteral {
+        #[schemars(length(max = BYTE_LIMIT))]
+        bytes: Arc<[u8]>,
+    },
     ViewLen {
         view: Id,
     },
@@ -2977,6 +2981,7 @@ macro_rules! node_edges {
             | Node::ChoiceVariant { .. }
             | Node::Size { .. }
             | Node::I32 { .. }
+            | Node::ByteViewLiteral { .. }
             | Node::Bool { .. } => {}
         }
     };
@@ -3186,6 +3191,7 @@ impl Node {
             | Self::RecordValue { .. }
             | Self::RecordGet { .. }
             | Self::RecordUpdate { .. }
+            | Self::ByteViewLiteral { .. }
             | Self::ViewLen { .. }
             | Self::ViewSlice { .. }
             | Self::BufferView { .. }

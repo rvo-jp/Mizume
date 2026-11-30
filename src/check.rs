@@ -3078,6 +3078,16 @@ impl Checker<'_> {
                 }
             }
             Node::Size { .. } => Some(Type::Size),
+            Node::ByteViewLiteral { bytes } => {
+                if bytes.len() > BYTE_LIMIT {
+                    self.analysis.error(
+                        "byte_literal_limit",
+                        id,
+                        format!("a byte literal can contain up to {BYTE_LIMIT} bytes"),
+                    );
+                }
+                Some(Type::ByteView)
+            }
             Node::SizeLowI32 { value } => {
                 self.expect(*value, Type::Size, scope);
                 Some(Type::I32)
