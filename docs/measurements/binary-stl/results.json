@@ -139,7 +139,8 @@
         "spg_sha256": "81c1953218ac169f25cf04ceadc5a423daf1fe5f54783c4b974808dac30aab22",
         "verified": 10
       },
-      "rust_tests": 99
+      "rust_tests": 99,
+      "python_tests": 538
     },
     "debian_arm64": {
       "compiler_sha256": "f67bdbf2971748928fc8b1673e6eab61c7646287ad2b23aac2e52342e121a2e8",
