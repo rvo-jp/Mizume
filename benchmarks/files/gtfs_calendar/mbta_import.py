@@ -3,8 +3,10 @@
 from contextlib import contextmanager
 import csv
 from hashlib import file_digest, sha256
+import os
 from pathlib import Path
 from shutil import copyfileobj, copytree, ignore_patterns
+from stat import S_ISREG
 from subprocess import PIPE, run
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
@@ -39,18 +41,51 @@ def digest(path):
         return file_digest(handle, "sha256").hexdigest()
 
 
+def bounded_chunks(stream, limit, label):
+    remaining = limit
+    while True:
+        read_size = 1024 * 1024 if remaining is None else min(1024 * 1024, remaining + 1)
+        chunk = stream.read(read_size)
+        if not chunk:
+            return
+        if remaining is not None:
+            remaining -= len(chunk)
+            if remaining < 0:
+                raise ValueError(f"{label} exceeds its byte limit")
+        yield chunk
+
+
+def open_nonblocking(path, flags):
+    return os.open(path, flags | os.O_NONBLOCK)
+
+
 @contextmanager
-def verified_archive(path, expected_sha256):
-    with path.open("rb") as source, SpooledTemporaryFile(max_size=8 * 1024 * 1024) as snapshot:
+def verified_snapshot(path, expected_sha256, *, max_bytes=None):
+    if max_bytes is not None and max_bytes < 0:
+        raise ValueError("the archive byte limit must be nonnegative")
+    opener = None if max_bytes is None else open_nonblocking
+    with open(path, "rb", buffering=0, opener=opener) as source, \
+            SpooledTemporaryFile(max_size=8 * 1024 * 1024) as snapshot:
+        if max_bytes is not None:
+            info = os.fstat(source.fileno())
+            if not S_ISREG(info.st_mode):
+                raise ValueError("the archive input must be a regular file")
+            if info.st_size > max_bytes:
+                raise ValueError("archive exceeds its byte limit")
         checksum = sha256()
-        while chunk := source.read(1024 * 1024):
+        for chunk in bounded_chunks(source, max_bytes, "archive"):
             checksum.update(chunk)
             snapshot.write(chunk)
         if checksum.hexdigest() != expected_sha256:
             raise ValueError("the archive does not match the approved SHA-256")
         snapshot.seek(0)
-        with ZipFile(snapshot) as feed:
-            yield feed
+        yield snapshot
+
+
+@contextmanager
+def verified_archive(path, expected_sha256):
+    with verified_snapshot(path, expected_sha256) as snapshot, ZipFile(snapshot) as feed:
+        yield feed
 
 
 def unpack(archive, target, expected_sha256=ARCHIVE_SHA256):

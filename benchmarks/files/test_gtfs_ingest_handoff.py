@@ -6,6 +6,7 @@ from fcntl import LOCK_EX, LOCK_NB, flock
 import json
 import os
 from pathlib import Path
+import struct
 from subprocess import CompletedProcess, PIPE, Popen, run
 import sys
 from tempfile import TemporaryDirectory
@@ -13,9 +14,12 @@ from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zlib import crc32
 
 from benchmarks.files.components import publish_component
 from benchmarks.files.gtfs_calendar.mbta_import import digest, normalize_csv
+from benchmarks.files.gtfs_calendar.prepare_stop_catalog import publish as publish_catalog
 from benchmarks.files.gtfs_calendar.service_days import service_days
 from benchmarks.files.gtfs_calendar.shape_publication import check_candidate
 from benchmarks.files.gtfs_calendar.stop_time_diff import COMPONENT, compare_paths
@@ -25,6 +29,70 @@ from benchmarks.support import ROOT, regression_binary
 
 
 class GtfsIngestHandoffTests(unittest.TestCase):
+    def test_catalog_publication_keeps_the_old_bytes_on_archive_and_csv_failure(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            component = ROOT / "apps/gtfs-stop-query/stop-query.component.json"
+            publish_component(regression_binary(), root / "query.spg.json", component)
+            checker = root / "gtfs-stop-query"
+            source = root / "feed.zip"
+            destination = root / "stops.txt"
+            old = b"stop_id,stop_name\nA,old\n"
+            new = b"stop_id,stop_name\nA,new\n"
+            destination.write_bytes(old)
+
+            def make_archive(payload, compression=ZIP_STORED):
+                with ZipFile(source, "w", compression=compression) as feed:
+                    feed.writestr("stops.txt", payload)
+                    feed.writestr("untouched.txt", b"\x00")
+
+            def publish(sha=None, archive_limit=None, member_limit=4 * 1024 * 1024):
+                return publish_catalog(source, sha or digest(source), checker, destination,
+                                       archive_limit=source.stat().st_size if archive_limit is None
+                                       else archive_limit, member_limit=member_limit)
+
+            make_archive(new)
+            with self.assertRaisesRegex(ValueError, "archive exceeds"):
+                publish(archive_limit=source.stat().st_size - 1)
+            with self.assertRaisesRegex(ValueError, "approved SHA-256"):
+                publish(sha="0" * 64)
+            with self.assertRaisesRegex(ValueError, "member exceeds"):
+                publish(member_limit=len(new) - 1)
+            with ZipFile(source, "a") as feed, self.assertWarnsRegex(UserWarning, "Duplicate name"):
+                feed.writestr("stops.txt", old)
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                publish()
+
+            payload = b"stop_id,stop_name\nA," + b"x" * (2 * 1024 * 1024) + b"!\n"
+            make_archive(payload)
+            malformed = source.read_bytes().replace(b"xx!\n", b"xx?\n", 1)
+            source.write_bytes(malformed)
+            with self.assertRaisesRegex(BadZipFile, "CRC"):
+                publish()
+            # The declared size and CRC describe a valid prefix, while Deflate contains more data.
+            make_archive(new + b"B,hidden\n", ZIP_DEFLATED)
+            malformed = bytearray(source.read_bytes())
+            central = malformed.index(b"PK\x01\x02")
+            for at, value in ((14, crc32(new)), (22, len(new)),
+                              (central + 16, crc32(new)), (central + 24, len(new))):
+                struct.pack_into("<I", malformed, at, value)
+            source.write_bytes(malformed)
+            with self.assertRaisesRegex(BadZipFile, "exceeds its declared size"):
+                publish(member_limit=len(new))
+
+            make_archive(new + b"A,duplicate\n")
+            with self.assertRaisesRegex(ValueError, "refused the candidate"):
+                publish()
+            self.assertEqual(destination.read_bytes(), old)
+            self.assertFalse(list(root.glob(".mizume-stop-catalog-*")))
+
+            make_archive(new, ZIP_DEFLATED)
+            report = publish(member_limit=len(new))
+            self.assertEqual((report["bytes"], report["sha256"]), (len(new), digest(destination)))
+            self.assertEqual(destination.read_bytes(), new)
+            query = run([checker, destination, "-"], input=b"A\n", capture_output=True, timeout=5)
+            self.assertEqual((query.returncode, query.stdout, query.stderr), (0, b"found,new\n", b""))
+
     def test_success_exit_without_the_expected_match_count_keeps_the_previous_database(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
