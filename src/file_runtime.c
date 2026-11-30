@@ -1349,6 +1349,8 @@ int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget
 typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t,
                                  const unsigned char *, size_t, int32_t, const struct line_view *);
 
+enum { line_pair_stop = 16 };
+
 struct line_pair_options {
     uint32_t history;
     int ensure_lf;
@@ -1395,6 +1397,9 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
                                 options.history != 0 ? previous : NULL);
         if (decision < 0 || decision == bad_data) {
             return decision;
+        }
+        if (decision == line_pair_stop && output == NULL) {
+            return 0;
         }
         advance = decision & present;
         int32_t emit = decision >> 2;

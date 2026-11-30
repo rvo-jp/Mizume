@@ -2025,6 +2025,8 @@ pub(crate) enum Node {
         status: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<PairedLineOutput>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<Id>,
     },
     IfValue {
         condition: Id,
@@ -2745,6 +2747,7 @@ macro_rules! node_edges {
                 update,
                 status,
                 output,
+                until,
                 ..
             } => {
                 if let Some(status) = status {
@@ -2777,6 +2780,9 @@ macro_rules! node_edges {
                 $child!(initial, Expression);
                 $child!(state, Parameter);
                 $child!(update, Expression);
+                if let Some(until) = until {
+                    $child!(until, Expression);
+                }
                 if let Some(PairedLineOutput {
                     path,
                     stdout_used,
