@@ -1,0 +1,114 @@
+{
+  "macos_arm64": {
+    "compiler_sha256": "9bbaba1dc2f073cefc3e5173a0d6323804251c7d30c0a348f6f7457039922f49",
+    "assembled_sha256": "a780b00cedcd888a7d2fd44a75f77cdcceeeb7d5b587d7e0185e529d94a56401",
+    "llvm_sha256": "c6ae39167af0ed0056ee64eaf169a2cd816dfab6ad5e198a7399697002b93913",
+    "replaced_fold_sha256": "6821ebbca04e48bae70950b5b42589394c9696fdd8abd19bcb7b23de63c89ddf",
+    "archive": {
+      "sha256": "7e650b845837c3a0240c4660a071aeec602682d862cca1bd565a8863b6c61c67",
+      "candidate_sha256": "7549e05042f365cadc08d5e5f6335d0ad16bae1c6ddd75e8a3ad491280d9fad3",
+      "dynamic_dependencies": [
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "inputs": [
+      {
+        "input": "webb-compass.png",
+        "bytes": 29227662,
+        "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+        "chunks": 35,
+        "idat_chunks": 28,
+        "largest_payload": 1048576
+      },
+      {
+        "input": "exoplanet-scale.png",
+        "bytes": 18345995,
+        "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+        "chunks": 1125,
+        "idat_chunks": 1119,
+        "largest_payload": 16384
+      }
+    ],
+    "kernel_publication": {
+      "verified_cases": 15,
+      "artifact_sha256": "dc0ce762879e5bb6856ae47e1d87d5b4db77ea859ade8a7ffc61f72d051b52a8",
+      "controls": {
+        "wrong-checksum": {
+          "code": "acceptance_failed",
+          "checks_rejected": 7
+        },
+        "wrong-archive-pin": {
+          "code": "backend_failed",
+          "checks_rejected": 1
+        },
+        "wrong-ir-pin": {
+          "code": "backend_failed",
+          "checks_rejected": 1
+        }
+      },
+      "adapter_sha256": "846048d8ae4dba5ad64c8443ebe5392c081e5481ec214f8bbe8f586a06f2f07a",
+      "file_runtime_sha256": "3e1f236b3a17dfb336e2409e1f6473f84ae16459c5d1d74f31f2d5769d7bc76f",
+      "dynamic_dependencies": [
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "controlled_conditions": 23,
+    "pure_artifact_sha256": "f462e73e76ea48f95b524f5df2f8fbc01de0e226f23de66d03bc1477e2f0be49"
+  },
+  "debian_arm64": {
+    "compiler_sha256": "3a9fd80ca411db50a55ccfbc057935a8c6a07e96ae131fed231cd718ee03a9c2",
+    "assembled_sha256": "a780b00cedcd888a7d2fd44a75f77cdcceeeb7d5b587d7e0185e529d94a56401",
+    "llvm_sha256": "c6ae39167af0ed0056ee64eaf169a2cd816dfab6ad5e198a7399697002b93913",
+    "replaced_fold_sha256": "6821ebbca04e48bae70950b5b42589394c9696fdd8abd19bcb7b23de63c89ddf",
+    "archive": {
+      "sha256": "d5e118f26b4e84f44b50ba71d6137cb9c513b0c59db245a4f8ef7e21e047d6a8",
+      "candidate_sha256": "ccf179671d11d6f795284b4f7971a906f92f76e84f9a0094c7774bc515416930",
+      "dynamic_dependencies": [
+        "libc.so.6"
+      ]
+    },
+    "inputs": [
+      {
+        "input": "webb-compass.png",
+        "bytes": 29227662,
+        "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+        "chunks": 35,
+        "idat_chunks": 28,
+        "largest_payload": 1048576
+      },
+      {
+        "input": "exoplanet-scale.png",
+        "bytes": 18345995,
+        "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+        "chunks": 1125,
+        "idat_chunks": 1119,
+        "largest_payload": 16384
+      }
+    ],
+    "kernel_publication": {
+      "verified_cases": 15,
+      "artifact_sha256": "ccf179671d11d6f795284b4f7971a906f92f76e84f9a0094c7774bc515416930",
+      "controls": {
+        "wrong-checksum": {
+          "code": "acceptance_failed",
+          "checks_rejected": 7
+        },
+        "wrong-archive-pin": {
+          "code": "backend_failed",
+          "checks_rejected": 1
+        },
+        "wrong-ir-pin": {
+          "code": "backend_failed",
+          "checks_rejected": 1
+        }
+      },
+      "adapter_sha256": "846048d8ae4dba5ad64c8443ebe5392c081e5481ec214f8bbe8f586a06f2f07a",
+      "file_runtime_sha256": "3e1f236b3a17dfb336e2409e1f6473f84ae16459c5d1d74f31f2d5769d7bc76f",
+      "dynamic_dependencies": [
+        "libc.so.6"
+      ]
+    },
+    "controlled_conditions": 23,
+    "pure_artifact_sha256": "9307f240a1d4b07f75f8d62740993f1fa416e23e4a6d1f051d7af9263f6f44a2"
+  }
+}

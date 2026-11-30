@@ -2,7 +2,6 @@
 
 from argparse import ArgumentParser
 from copy import deepcopy
-from hashlib import sha256
 from io import BytesIO
 import json
 import os
@@ -19,14 +18,12 @@ from benchmarks.files.components import publish_component
 from benchmarks.files.png_chunks import COMPONENT, check, controls, digest, reference
 from benchmarks.files.png_framing import trials
 from benchmarks.files.png_crc_proof import select_fold, table, CASTAGNOLI
+from benchmarks.files.png_crc_publication import (
+    PROVIDER, link_arguments, publish_with_provider, substitute_checksum,
+)
 from benchmarks.support import ROOT
 
 PROGRAM_REVISION = "bda2ea70"
-PROVIDER = Path(__file__).with_suffix(".c")
-FOLD = re.compile(
-    r"^define internal i32 @(?P<symbol>mizume\.view\.fold\.\d+)"
-    r"\(\{ ptr, i64 \} %view, i32 %initial\) \{\n.*?^\}", re.MULTILINE | re.DOTALL
-)
 
 
 def capture_link_inputs(root, compiler, clang):
@@ -68,25 +65,6 @@ os.execv({str(clang)!r}, [{str(clang)!r}, *args])
     return capture, receipt, digest(spec)
 
 
-def substitute_checksum(source, authorized_fold=None):
-    functions = list(FOLD.finditer(source))
-    if len(functions) != 1:
-        raise ValueError("expected one borrowed-view checksum definition")
-    original = functions[0]
-    if authorized_fold is not None and original["symbol"] != f"mizume.view.fold.{authorized_fold}":
-        raise ValueError("emitted fold does not match the proven node")
-    replacement = """define internal i32 @%s({ ptr, i64 } %%view, i32 %%initial) {
-entry:
-  %%data = extractvalue { ptr, i64 } %%view, 0
-  %%length = extractvalue { ptr, i64 } %%view, 1
-  %%result = call i32 @mizume_probe_crc32(ptr %%data, i64 %%length, i32 %%initial)
-  ret i32 %%result
-}""" % original["symbol"]
-    declaration = "\ndeclare i32 @mizume_probe_crc32(ptr, i64, i32)\n"
-    rewritten = source[:original.start()] + replacement + source[original.end():]
-    return rewritten + declaration, sha256(original.group().encode()).hexdigest()
-
-
 def stage_archive(root, source, expected):
     archive = root / "libz-provider.a"
     copyfile(source, archive)
@@ -98,12 +76,16 @@ def stage_archive(root, source, expected):
     return archive
 
 
-def linked_libraries(executable):
+def static_dependencies(executable):
     if sys.platform == "darwin":
         output = check_output(["otool", "-L", executable], text=True)
-        return [line.strip().split(" (", 1)[0] for line in output.splitlines()[1:]]
-    output = check_output(["readelf", "-d", executable], text=True)
-    return re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", output)
+        dependencies = [line.strip().split(" (", 1)[0] for line in output.splitlines()[1:]]
+    else:
+        output = check_output(["readelf", "-d", executable], text=True)
+        dependencies = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", output)
+    if any(re.match(r"libz(?:[.\-]|$)", Path(name).name) for name in dependencies):
+        raise ValueError("the statically linked binary still imports libz")
+    return dependencies
 
 
 def link_provider(root, capture, clang, libraries, authorized_fold=None):
@@ -113,12 +95,10 @@ def link_provider(root, capture, clang, libraries, authorized_fold=None):
     ir.write_text(updated)
     executable = root / "png-provider"
     args = json.loads((capture / "args.json").read_text())
-    outputs = args.index("-o")
-    args[outputs + 1] = str(executable)
-    by_name = {"program.ll": ir, "file_runtime.c": capture / "file_runtime.c"}
-    for position, value in enumerate(args):
-        if Path(value).name in by_name:
-            args[position] = str(by_name[Path(value).name])
+    positions, _ = link_arguments(args)
+    args[args.index("-o") + 1] = str(executable)
+    args[positions["program.ll"]] = str(ir)
+    args[positions["file_runtime.c"]] = str(capture / "file_runtime.c")
     run([clang, *args, "-x", "c", PROVIDER, "-x", "none", *libraries], check=True)
     return executable, proof
 
@@ -133,11 +113,14 @@ def main():
     parser.add_argument("--prove", action="store_true")
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--archive-sha256")
+    parser.add_argument("--publish-provider", action="store_true")
     args = parser.parse_args()
     if not __debug__:
         parser.error("fixture verification requires Python assertions")
     if args.rounds < 1:
         parser.error("rounds must be positive")
+    if args.publish_provider and args.archive is None:
+        parser.error("publication through the experimental backend requires a pinned archive")
     if args.archive is not None or args.archive_sha256 is not None:
         if not (args.prove and args.archive and
                 re.fullmatch(r"[0-9a-f]{64}", args.archive_sha256 or "")):
@@ -189,6 +172,7 @@ def main():
         provider_checks = None
         checksum_ir_sha256 = None
         archive_identity = None
+        kernel_publication = None
         programs = {"mizume_pure": [root / COMPONENT.parent.name]}
         if selection["selected"]:
             libraries = ["-lz"]
@@ -210,12 +194,26 @@ def main():
                 root, capture, clang, libraries, selection.get("fold"))
             setup["provider_relink_seconds"] = monotonic() - started
             if args.archive is not None:
-                dependencies = linked_libraries(candidate)
-                if any(re.match(r"libz(?:[.\-]|$)", Path(name).name) for name in dependencies):
-                    parser.error("the statically linked binary still imports libz")
                 archive_identity = dict(sha256=digest(archive), candidate_sha256=digest(candidate),
-                                        dynamic_dependencies=dependencies)
+                                        dynamic_dependencies=static_dependencies(candidate))
             programs["mizume_zlib_provider"] = [candidate]
+            if args.publish_provider:
+                _, approved = link_arguments(json.loads((capture / "args.json").read_text()))
+                recipe = {
+                    "arguments": approved, "clang": clang, "program.ll": llvm_sha256,
+                    "file_runtime.c": digest(capture / "file_runtime.c"), "archive": str(archive),
+                    "archive_sha256": args.archive_sha256, "adapter_sha256": digest(PROVIDER),
+                    "fold": selection["fold"], "fold_sha256": checksum_ir_sha256,
+                }
+                published, kernel_publication = publish_with_provider(
+                    root, compiler, recipe, root / "source/png-chunks" / COMPONENT.name,
+                    programs["mizume_pure"][0])
+                kernel_publication.update(
+                    adapter_sha256=recipe["adapter_sha256"],
+                    file_runtime_sha256=recipe["file_runtime.c"],
+                    dynamic_dependencies=static_dependencies(published),
+                )
+                programs["mizume_published_provider"] = [published]
         rust = args.rust.resolve(strict=True)
         programs.update(rust_crc32fast=[rust], rust_zlib=[rust, "--zlib"])
         case = root / "controlled.png"
@@ -246,6 +244,7 @@ def main():
             replaced_fold_sha256=checksum_ir_sha256, provider_checks=provider_checks, controls=list(controls()),
             selection=selection, setup=setup, assembled_sha256=assembled_sha256, llvm_sha256=llvm_sha256,
             archive=archive_identity,
+            kernel_publication=kernel_publication,
             pure_native_cases=len(receipt["verified_requirements"]),
             programs={name: digest(command[0]) for name, command in programs.items()},
             inputs=observations,
