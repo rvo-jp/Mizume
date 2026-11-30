@@ -1,0 +1,979 @@
+{
+  "production_compiler_source": "6d828e6f6edd162170c2b4a46f6687e1f88b007a",
+  "post_compiler_test_source": "6ff69ab7d04fe1071f98cfce37a20abe9e5632b8",
+  "controls": "d3e124cca6ba9c01966280cc4ad6335edb305bd9",
+  "parquet_comparison": {
+    "environment": "Apple M1, macOS arm64, Clang 21.0.0",
+    "schedule": "15 trials per tool and input after one warmup with alternated ordering",
+    "arrow_version": "24.0.0",
+    "executables_sha256": {
+      "mizume": "ee2233189ce433e823da5291e3d995e84437d11ebde846791a71378137b37f0a",
+      "cpp": "71b748abe8cb32547b874fecb943cf22ba2d055af45d421b66eab6fb92b6a27f"
+    },
+    "inputs": {
+      "yellow-2025-01.parquet": {
+        "source_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+        "file_bytes": 59158238,
+        "metadata_sha256": "1406e867ab436c5f8d56c71501d8e31c6dd64c43fd303051e784def3e468eb62",
+        "metadata_bytes": 11212,
+        "rows": 3475226,
+        "row_groups": 4,
+        "columns": 20,
+        "trials": {
+          "mizume": [
+            {
+              "cpu_ms": 2.016,
+              "wall_ms": 3.203958,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.986,
+              "wall_ms": 3.139791,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.059,
+              "wall_ms": 3.245583,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.961,
+              "wall_ms": 3.069625,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.9289999999999998,
+              "wall_ms": 2.988834,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.898,
+              "wall_ms": 3.170041,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.032,
+              "wall_ms": 3.28775,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.9919999999999998,
+              "wall_ms": 3.167208,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.877,
+              "wall_ms": 2.852,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.9229999999999998,
+              "wall_ms": 3.03225,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.916,
+              "wall_ms": 2.985833,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.8670000000000002,
+              "wall_ms": 2.870917,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.013,
+              "wall_ms": 3.275583,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.075,
+              "wall_ms": 3.456042,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.88,
+              "wall_ms": 2.909333,
+              "max_rss_bytes": 1409024
+            }
+          ],
+          "cpp": [
+            {
+              "cpu_ms": 2.038,
+              "wall_ms": 3.275292,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.9169999999999998,
+              "wall_ms": 3.077458,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.922,
+              "wall_ms": 2.990917,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.98,
+              "wall_ms": 3.276584,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.9069999999999998,
+              "wall_ms": 2.996542,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 2.0039999999999996,
+              "wall_ms": 3.194459,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.908,
+              "wall_ms": 3.009292,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.9129999999999998,
+              "wall_ms": 3.114375,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.8179999999999998,
+              "wall_ms": 2.825334,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.9059999999999997,
+              "wall_ms": 3.033625,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.8969999999999998,
+              "wall_ms": 3.030125,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.808,
+              "wall_ms": 2.790042,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.8209999999999997,
+              "wall_ms": 2.8275,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.8579999999999999,
+              "wall_ms": 3.004917,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.8479999999999999,
+              "wall_ms": 2.90375,
+              "max_rss_bytes": 1343488
+            }
+          ]
+        },
+        "medians": {
+          "mizume": {
+            "cpu_ms": 1.961,
+            "wall_ms": 3.139791,
+            "max_rss_bytes": 1409024
+          },
+          "cpp": {
+            "cpu_ms": 1.9069999999999998,
+            "wall_ms": 3.009292,
+            "max_rss_bytes": 1343488
+          }
+        }
+      },
+      "yellow-2025-02.parquet": {
+        "source_sha256": "037cba555a73663f3a51a2c27816e40e3feb364769942bdf122b9da31e377bd3",
+        "file_bytes": 60343086,
+        "metadata_sha256": "a6b2d03105732a58cea4beff603d6ec6a27da782f2caa79b2de266b83cbeaa39",
+        "metadata_bytes": 11211,
+        "rows": 3577543,
+        "row_groups": 4,
+        "columns": 20,
+        "trials": {
+          "mizume": [
+            {
+              "cpu_ms": 1.95,
+              "wall_ms": 3.007125,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.96,
+              "wall_ms": 3.212708,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.8729999999999998,
+              "wall_ms": 2.953292,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.869,
+              "wall_ms": 2.915167,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.896,
+              "wall_ms": 2.907083,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.048,
+              "wall_ms": 3.174708,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.951,
+              "wall_ms": 3.078,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.9719999999999998,
+              "wall_ms": 3.157334,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.5779999999999994,
+              "wall_ms": 5.935541,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.4819999999999998,
+              "wall_ms": 4.876542,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 2.1809999999999996,
+              "wall_ms": 6.266208,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.81,
+              "wall_ms": 2.978208,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.676,
+              "wall_ms": 2.586958,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.643,
+              "wall_ms": 2.493833,
+              "max_rss_bytes": 1409024
+            },
+            {
+              "cpu_ms": 1.633,
+              "wall_ms": 2.547458,
+              "max_rss_bytes": 1409024
+            }
+          ],
+          "cpp": [
+            {
+              "cpu_ms": 1.888,
+              "wall_ms": 3.023416,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.938,
+              "wall_ms": 3.102708,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.8799999999999997,
+              "wall_ms": 3.009583,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.8519999999999999,
+              "wall_ms": 2.949209,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.764,
+              "wall_ms": 2.761958,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.9429999999999998,
+              "wall_ms": 3.132875,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.928,
+              "wall_ms": 3.129084,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.9220000000000002,
+              "wall_ms": 3.1015,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.9229999999999998,
+              "wall_ms": 3.131541,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 2.458,
+              "wall_ms": 4.425666,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 2.774,
+              "wall_ms": 19.783583,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.74,
+              "wall_ms": 2.744208,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.6319999999999997,
+              "wall_ms": 2.524583,
+              "max_rss_bytes": 1343488
+            },
+            {
+              "cpu_ms": 1.662,
+              "wall_ms": 2.600625,
+              "max_rss_bytes": 1359872
+            },
+            {
+              "cpu_ms": 1.5769999999999997,
+              "wall_ms": 2.375291,
+              "max_rss_bytes": 1359872
+            }
+          ]
+        },
+        "medians": {
+          "mizume": {
+            "cpu_ms": 1.95,
+            "wall_ms": 3.007125,
+            "max_rss_bytes": 1409024
+          },
+          "cpp": {
+            "cpu_ms": 1.888,
+            "wall_ms": 3.023416,
+            "max_rss_bytes": 1343488
+          }
+        }
+      }
+    }
+  },
+  "input_system_calls": {
+    "environment": "Debian GNU/Linux arm64, strace 6.13",
+    "compiler_source": "3b0e19b7ac1e24453c3eed56a1f04752773d3574",
+    "input": "yellow-2025-01.parquet",
+    "opened_input_descriptor": 3,
+    "pread": [
+      {
+        "offset": 0,
+        "requested": 4,
+        "read": 4
+      },
+      {
+        "offset": 59158230,
+        "requested": 8,
+        "read": 8
+      },
+      {
+        "offset": 59147018,
+        "requested": 11212,
+        "read": 11212
+      }
+    ],
+    "read_bytes": 11224,
+    "exit": 0
+  },
+  "verification": {
+    "macos_arm64": {
+      "binary_sha256": "5eab2a68485cd3e32ad7d05c88f25635f43353cc857c2584e8e1e27b87d8f91a",
+      "target": "darwin arm64",
+      "apps": 32,
+      "retained_conditions": 446,
+      "parquet_footer": {
+        "executable_sha256": "ee2233189ce433e823da5291e3d995e84437d11ebde846791a71378137b37f0a",
+        "source_sha256": "1a7ae0db8bc00a48c54882f233bd756743f99d625d5ed704f51d9ef0484a4b62",
+        "spg_sha256": "69de3099f3f39b66ecfc0dd9c78f5ad900538dcb9638bcd953e6597bbe30df30",
+        "verified": 9
+      }
+    },
+    "macos_x86_64_rosetta": {
+      "binary_sha256": "88f124d85089c2923f7a4f9501bb908c78cf960f797dca6bb4c36379f84dbe43",
+      "target": "darwin x86_64",
+      "apps": 32,
+      "retained_conditions": 446,
+      "parquet_footer": {
+        "executable_sha256": "700e7ee71f3f310081defb4031d67bc2f7eca41d1827220dd9d58fb0438ab3ad",
+        "source_sha256": "1a7ae0db8bc00a48c54882f233bd756743f99d625d5ed704f51d9ef0484a4b62",
+        "spg_sha256": "69de3099f3f39b66ecfc0dd9c78f5ad900538dcb9638bcd953e6597bbe30df30",
+        "verified": 9
+      },
+      "focused_python_tests": 93
+    },
+    "debian_arm64": {
+      "binary_sha256": "37269a7f0f343e916565e129bdce2ced2838a8023b5a0b61651d810fe35d1dc6",
+      "target": "linux aarch64",
+      "apps": 32,
+      "retained_conditions": 446,
+      "parquet_footer": {
+        "executable_sha256": "e3a52b3509e7e8ad6570b90656cbbc09de41e324e60fef4552974f2d392b9801",
+        "source_sha256": "1a7ae0db8bc00a48c54882f233bd756743f99d625d5ed704f51d9ef0484a4b62",
+        "spg_sha256": "69de3099f3f39b66ecfc0dd9c78f5ad900538dcb9638bcd953e6597bbe30df30",
+        "verified": 9
+      },
+      "focused_python_tests": 93
+    },
+    "debian_x86_64_rosetta": {
+      "binary_sha256": "ce06382046a48da69e9cc94f7b88000a312202589f476afc184bdc2e4d912205",
+      "target": "linux x86_64",
+      "apps": 32,
+      "retained_conditions": 446,
+      "parquet_footer": {
+        "executable_sha256": "f9b07a7dd751eea5f88f3e1f06ccdb478fb666ca8c1f10a5fac8fd809a472c06",
+        "source_sha256": "1a7ae0db8bc00a48c54882f233bd756743f99d625d5ed704f51d9ef0484a4b62",
+        "spg_sha256": "69de3099f3f39b66ecfc0dd9c78f5ad900538dcb9638bcd953e6597bbe30df30",
+        "verified": 9
+      },
+      "focused_python_tests": 93
+    },
+    "macos_arm64_rust_tests": 100,
+    "macos_arm64_python_full_runs": [
+      {
+        "total": 557,
+        "passed": 556,
+        "errors": 1,
+        "failures": 0,
+        "wall_seconds": 1100.205,
+        "observations": [
+          "LZ4 ring candidate 104 inconclusive; native observation not retained"
+        ]
+      },
+      {
+        "total": 557,
+        "passed": 552,
+        "errors": 1,
+        "failures": 4,
+        "wall_seconds": 1094.223,
+        "observations": [
+          "substitution reuse check had no successful response",
+          "retained equivalence was unresolved",
+          "new C observation missing",
+          "library example failed before expected evidence rejection",
+          "C return example timed out"
+        ]
+      }
+    ],
+    "macos_arm64_python_focused_follow_up": {
+      "parent_source": "a564086c279c163edc7a4dd32bf0c739844f5bc6",
+      "native_deadline_ms": 2000,
+      "parent_passed": 6,
+      "candidate_passed": 6,
+      "attempts_cover_all_distinct_cases_not_passed_in_either_full_run": true
+    },
+    "sanitized_scoped_file_tests": 4
+  },
+  "pmtiles": {
+    "partial_input": {
+      "url": "https://r2-public.protomaps.com/protomaps-sample-datasets/terrarium_z9.pmtiles",
+      "etag": "\"be1fc804b09a44928671424779b251e8-114\"",
+      "logical_archive_bytes": 30543645671,
+      "allocated_bytes": 937984,
+      "windows": [
+        {
+          "offset": 0,
+          "length": 16384,
+          "sha256": "d14df30ae6989f4de46b6c054c6f5d83d5569c3b00fe941580325346926692b2"
+        },
+        {
+          "offset": 845782,
+          "length": 3328,
+          "sha256": "0147978c8273e24c2a34ca66023a834ca3ae9574256000b6e8ecaaac7b9c4f7e"
+        },
+        {
+          "offset": 30543560756,
+          "length": 84915,
+          "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+        }
+      ],
+      "selected_tile": {
+        "coordinates": [
+          9,
+          511,
+          0
+        ],
+        "hilbert_id": 349524,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+      }
+    },
+    "native_provider_source": "9c714dee20e07400a8e425836beaf236b8d88ee2",
+    "directory_provider": {
+      "compiler_sha256": "5eab2a68485cd3e32ad7d05c88f25635f43353cc857c2584e8e1e27b87d8f91a",
+      "executables_sha256": {
+        "expand-directory": "deb6c56391ff7da3871b80c2eeca62903331237ab4eae9cc14fecc2fae84ba19",
+        "select-pmtiles": "0dc659b5df4b8f5bb1f266bd39902feef6978578f8f3de0f02de94c8ac87130e"
+      },
+      "archive_sha256": "f98b3e6d915043423686f3d5132aa97822517bd0240a5a4708a0466f753341c6",
+      "verified_conditions": {
+        "expand-directory": 8,
+        "select-pmtiles": 8
+      },
+      "observations": {
+        "root": {
+          "offset": 127,
+          "compressed_bytes": 215,
+          "uncompressed_bytes": 516,
+          "sha256": "72b7815d04fbe44b396c0497ee345bffe915ca40acc90b2fa0ab86f58fb39c05",
+          "full_capacity_success": true,
+          "short_capacity_exit": 65,
+          "retained_after_short_capacity": true
+        },
+        "leaf": {
+          "offset": 845782,
+          "compressed_bytes": 3328,
+          "uncompressed_bytes": 8196,
+          "sha256": "f509903fa3509b770b91d82a56ff9c788bde4025b3dc0b75a3159841e2bc6e9e",
+          "full_capacity_success": true,
+          "short_capacity_exit": 65,
+          "retained_after_short_capacity": true
+        }
+      },
+      "rejected_publish": {
+        "expand-directory": {
+          "diagnostics": [
+            {
+              "code": "output_commit_unknown_effect",
+              "message": "a deferred output requires known local file effects",
+              "node": 189,
+              "pending_condition": {
+                "kind": "file_effect",
+                "target": 178,
+                "witness": {
+                  "function": 178,
+                  "operation": 159
+                }
+              }
+            }
+          ]
+        },
+        "select-pmtiles": {
+          "diagnostics": [
+            {
+              "code": "output_commit_unknown_effect",
+              "message": "a deferred output requires known local file effects",
+              "node": 422,
+              "pending_condition": {
+                "kind": "file_effect",
+                "target": 411,
+                "witness": {
+                  "function": 411,
+                  "operation": 168
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "tile_provider": {
+      "pmtiles_version": "pmtiles 1.31.2, commit a3e4951ea6a0477b784c27c1dcbfd9c130878c5a, built at 2026-07-22T18:59:03Z",
+      "boston_archive": {
+        "bytes": 56440,
+        "sha256": "8e48cc0998f78e14419f97e97317f68e1c4c3fbe9b650471b9142271e1878821"
+      },
+      "success": {
+        "large_leaf": {
+          "bytes": 84915,
+          "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+          "tile_id": 349524,
+          "coordinates": [
+            9,
+            511,
+            0
+          ],
+          "stage_exit_codes": [
+            0,
+            0
+          ]
+        },
+        "boston_root": {
+          "bytes": 55598,
+          "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484",
+          "tile_id": 121842,
+          "coordinates": [
+            9,
+            154,
+            189
+          ],
+          "stage_exit_codes": [
+            0,
+            0
+          ]
+        }
+      },
+      "rejected": {
+        "absent_tile": {
+          "stage_exit_codes": [
+            67,
+            null
+          ],
+          "retained_previous": true
+        },
+        "invalid_directory_crc": {
+          "stage_exit_codes": [
+            65,
+            null
+          ],
+          "retained_previous": true
+        },
+        "truncated_tile_section": {
+          "stage_exit_codes": [
+            65,
+            null
+          ],
+          "retained_previous": true
+        },
+        "invalid_png_crc": {
+          "stage_exit_codes": [
+            0,
+            65
+          ],
+          "retained_previous": true
+        }
+      }
+    },
+    "isolated_provider": {
+      "source": "0d7c397e619d9fa0dba44fb6ce4ee9f4e280bc1e",
+      "guest_toolchain": "Debian GNU/Linux arm64, Clang/LLD 19.1.7, zlib 1.3.2",
+      "host_toolchain": "Rust 1.96.1 and Wasmi 2.0.4 on Apple M1",
+      "comparison": "Compare the native selector with the isolated guest and official tile bytes. The native selector publishes a private named output; the WASM host writes to redirected stdout.",
+      "png_export_sha256": "3d3dfb140eeddb2ab9e6e24ccdef72deca0d8b4f2c8e5d1fa34c248dad81ab5c",
+      "official_tool_sha256": "9037562a73ae619c67976d50a892566caf72c0323b55e1c3e10598897f35313a",
+      "debian_arm64_host_rust_1_89": {
+        "sha256": "dcee0263f20f86fb9354f256553362e545f2a0cd863b01065b9bb421c0c7fd6b",
+        "matches_both_reference_tiles": true
+      },
+      "tools": {
+        "wasmi": {
+          "bytes": 2449200,
+          "sha256": "43c538c84b828e99910e883bb1c64e10b4059fe7a8eccd1cd675a5933cd8efe7"
+        },
+        "module": {
+          "bytes": 24207,
+          "sha256": "90b240f40a7ec3739339f88ea813fd17e588a520329e98ac98d945e6b699457e"
+        },
+        "native": {
+          "bytes": 73304,
+          "sha256": "0dc659b5df4b8f5bb1f266bd39902feef6978578f8f3de0f02de94c8ac87130e"
+        }
+      },
+      "boundary": {
+        "rejected_providers": {
+          "WITH_IMPORT": "Error: \"provider has an import\"",
+          "WITH_LOOP": "Error: Error { kind: TrapCode(OutOfFuel) }",
+          "INVALID_LENGTH": "Error: \"invalid provider output size\"",
+          "INVALID_ADDRESS": "Error: OutOfBoundsAccess",
+          "start": "Error: Error { kind: Translation(DisallowedStartFn) }",
+          "INVALID_WINDOW": "Error: \"relative range leaves its section\"",
+          "INVALID_SECTIONS": "Error: \"provider changed the archive's declared sections\"",
+          "module_fifo": "Error: \"use a regular file\"",
+          "input_fifo": "Error: \"use a regular file\""
+        },
+        "actual_directories": {
+          "root": {
+            "size": 516,
+            "sha256": "72b7815d04fbe44b396c0497ee345bffe915ca40acc90b2fa0ab86f58fb39c05",
+            "exact_fit": true,
+            "rejected_short": true,
+            "rejected_crc": true
+          },
+          "leaf": {
+            "size": 8196,
+            "sha256": "f509903fa3509b770b91d82a56ff9c788bde4025b3dc0b75a3159841e2bc6e9e",
+            "exact_fit": true,
+            "rejected_short": true,
+            "rejected_crc": true
+          }
+        },
+        "maximum_decode_fuel": 4658913
+      },
+      "files": [
+        {
+          "sample": "large_leaf",
+          "bytes": 84915,
+          "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+          "fuel": 5400498,
+          "trials": {
+            "native": [
+              {
+                "wall_ms": 2.994083,
+                "cpu_ms": 2.104,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 2.643917,
+                "cpu_ms": 1.7979999999999998,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 2.83875,
+                "cpu_ms": 1.9059999999999997,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 2.886417,
+                "cpu_ms": 1.9919999999999998,
+                "rss": 1572864
+              },
+              {
+                "wall_ms": 2.828542,
+                "cpu_ms": 1.948,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 2.583125,
+                "cpu_ms": 1.7759999999999998,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 3.409958,
+                "cpu_ms": 2.225,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 3.309,
+                "cpu_ms": 2.214,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 2.801459,
+                "cpu_ms": 1.8679999999999999,
+                "rss": 1572864
+              },
+              {
+                "wall_ms": 2.893667,
+                "cpu_ms": 1.916,
+                "rss": 1589248
+              },
+              {
+                "wall_ms": 2.883625,
+                "cpu_ms": 1.9839999999999995,
+                "rss": 1589248
+              }
+            ],
+            "wasmi": [
+              {
+                "wall_ms": 3.813375,
+                "cpu_ms": 2.91,
+                "rss": 3276800
+              },
+              {
+                "wall_ms": 3.772,
+                "cpu_ms": 2.904,
+                "rss": 3194880
+              },
+              {
+                "wall_ms": 3.594208,
+                "cpu_ms": 2.7459999999999996,
+                "rss": 3260416
+              },
+              {
+                "wall_ms": 3.651334,
+                "cpu_ms": 2.8089999999999997,
+                "rss": 3276800
+              },
+              {
+                "wall_ms": 3.930083,
+                "cpu_ms": 2.9619999999999997,
+                "rss": 3276800
+              },
+              {
+                "wall_ms": 3.828458,
+                "cpu_ms": 2.952,
+                "rss": 3260416
+              },
+              {
+                "wall_ms": 4.16825,
+                "cpu_ms": 3.1609999999999996,
+                "rss": 3260416
+              },
+              {
+                "wall_ms": 3.989125,
+                "cpu_ms": 3.0239999999999996,
+                "rss": 3260416
+              },
+              {
+                "wall_ms": 3.915208,
+                "cpu_ms": 2.993,
+                "rss": 3276800
+              },
+              {
+                "wall_ms": 4.043458,
+                "cpu_ms": 3.137,
+                "rss": 3260416
+              },
+              {
+                "wall_ms": 3.885208,
+                "cpu_ms": 3.005,
+                "rss": 3260416
+              }
+            ]
+          },
+          "medians": {
+            "native": {
+              "wall_ms": 2.883625,
+              "cpu_ms": 1.948,
+              "rss": 1589248
+            },
+            "wasmi": {
+              "wall_ms": 3.885208,
+              "cpu_ms": 2.9619999999999997,
+              "rss": 3260416
+            }
+          }
+        },
+        {
+          "sample": "boston_root",
+          "bytes": 55598,
+          "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484",
+          "fuel": 161495,
+          "trials": {
+            "native": [
+              {
+                "wall_ms": 2.795666,
+                "cpu_ms": 1.932,
+                "rss": 1523712
+              },
+              {
+                "wall_ms": 2.675583,
+                "cpu_ms": 1.829,
+                "rss": 1523712
+              },
+              {
+                "wall_ms": 2.579209,
+                "cpu_ms": 1.794,
+                "rss": 1540096
+              },
+              {
+                "wall_ms": 2.56225,
+                "cpu_ms": 1.783,
+                "rss": 1523712
+              },
+              {
+                "wall_ms": 2.60525,
+                "cpu_ms": 1.8449999999999998,
+                "rss": 1540096
+              },
+              {
+                "wall_ms": 2.4145,
+                "cpu_ms": 1.66,
+                "rss": 1523712
+              },
+              {
+                "wall_ms": 2.919291,
+                "cpu_ms": 1.9690000000000003,
+                "rss": 1523712
+              },
+              {
+                "wall_ms": 2.863958,
+                "cpu_ms": 1.965,
+                "rss": 1540096
+              },
+              {
+                "wall_ms": 3.042542,
+                "cpu_ms": 2.28,
+                "rss": 1540096
+              },
+              {
+                "wall_ms": 2.739959,
+                "cpu_ms": 1.849,
+                "rss": 1523712
+              },
+              {
+                "wall_ms": 3.105916,
+                "cpu_ms": 2.275,
+                "rss": 1540096
+              }
+            ],
+            "wasmi": [
+              {
+                "wall_ms": 4.821709,
+                "cpu_ms": 2.2839999999999994,
+                "rss": 3227648
+              },
+              {
+                "wall_ms": 3.201125,
+                "cpu_ms": 2.392,
+                "rss": 3211264
+              },
+              {
+                "wall_ms": 3.098666,
+                "cpu_ms": 2.277,
+                "rss": 3227648
+              },
+              {
+                "wall_ms": 3.264625,
+                "cpu_ms": 2.4389999999999996,
+                "rss": 3211264
+              },
+              {
+                "wall_ms": 3.072208,
+                "cpu_ms": 2.272,
+                "rss": 3211264
+              },
+              {
+                "wall_ms": 3.295541,
+                "cpu_ms": 2.4139999999999997,
+                "rss": 3227648
+              },
+              {
+                "wall_ms": 3.250583,
+                "cpu_ms": 2.371,
+                "rss": 3211264
+              },
+              {
+                "wall_ms": 3.319333,
+                "cpu_ms": 2.372,
+                "rss": 3178496
+              },
+              {
+                "wall_ms": 3.432875,
+                "cpu_ms": 2.457,
+                "rss": 3227648
+              },
+              {
+                "wall_ms": 3.930042,
+                "cpu_ms": 2.5329999999999995,
+                "rss": 3227648
+              },
+              {
+                "wall_ms": 3.897458,
+                "cpu_ms": 2.6940000000000004,
+                "rss": 3162112
+              }
+            ]
+          },
+          "medians": {
+            "native": {
+              "wall_ms": 2.739959,
+              "cpu_ms": 1.849,
+              "rss": 1523712
+            },
+            "wasmi": {
+              "wall_ms": 3.295541,
+              "cpu_ms": 2.392,
+              "rss": 3211264
+            }
+          }
+        }
+      ]
+    }
+  }
+}

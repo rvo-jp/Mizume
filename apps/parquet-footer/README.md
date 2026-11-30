@@ -1,7 +1,7 @@
 # parquet-footer
 <!-- authority: agent -->
 
-Parquetの先頭と末尾のマジック、末尾にあるメタデータ長を確かめ、メタデータの元バイト列を名前付きファイルに保存する。保存するのはThriftでエンコードされた領域で、末尾の長さとマジックを含まない。データ行は読み込まない。暗号化フッター `PARE` を拒否する。メタデータ内部やデータ行の検証には、出力を解釈する側のParquet読取処理を使う。 [Parquetファイル形式](https://parquet.apache.org/docs/file-format/)
+Parquetの先頭と末尾のマジック、末尾にあるメタデータ長を確かめ、その長さが示す元バイト列を名前付きファイルに保存する。この領域は通常、Thriftでエンコードされたメタデータで、末尾の長さとマジックを含まない。データ行は読み込まない。暗号化フッター `PARE` を拒否する。メタデータ内部やデータ行の検証には、出力を解釈する側のParquet読取処理を使う。 [Parquetファイル形式](https://parquet.apache.org/docs/file-format/)
 
 ```sh
 parquet-footer rides.parquet rides.footer
