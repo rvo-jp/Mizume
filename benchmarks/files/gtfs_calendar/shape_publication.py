@@ -1,10 +1,13 @@
 """Require the native verifier to accept an imported database before replacing it."""
 
 import argparse
+from contextlib import contextmanager
 import csv
 from decimal import Decimal, InvalidOperation
+from fcntl import LOCK_EX, flock
 from itertools import groupby
 import json
+import os
 from pathlib import Path
 import re
 from shutil import copyfile
@@ -99,21 +102,38 @@ def approved_checks(include_fares, include_stop_times, include_departures=False)
     ) if enabled]
 
 
-def check_candidate(args, importer, database, expected, destination, expected_count, *,
-                    checks=(), departures_from=None):
-    if ("scheduled_departures" in checks) != (departures_from is not None):
-        raise ValueError("the scheduled-departure check requires the original feed directory")
-    if database.with_name(database.name + ".wal").exists():
-        raise ValueError("the candidate still has a DuckDB write-ahead log")
-    if destination.is_symlink() or destination.with_name(destination.name + ".wal").exists():
+@contextmanager
+def publication_lock(directory):
+    # The directory inode stays the same across replacement of the database.
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        flock(descriptor, LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def check_destination(node, extract, importer, destination, checks):
+    wal = destination.with_name(destination.name + ".wal")
+    if destination.is_symlink() or os.path.lexists(wal):
         raise ValueError("the destination is a symbolic link or still has a DuckDB write-ahead log")
-    extract = Path(__file__).with_name("database_values.cjs")
     if destination.exists():
-        prior = run([args.node, extract, importer, destination, "check-destination", *checks],
+        prior = run([node, extract, importer, destination, "check-destination", *checks],
                     capture_output=True, text=True, timeout=30)
         if prior.returncode:
             diagnostic = prior.stderr.partition("\n")[0] or f"exit {prior.returncode}"
             raise ValueError(f"cannot retain the previous database checks: {diagnostic}")
+
+
+def check_candidate(args, importer, database, expected, destination, expected_count, *,
+                    checks=(), departures_from=None):
+    if ("scheduled_departures" in checks) != (departures_from is not None):
+        raise ValueError("the scheduled-departure check requires the original feed directory")
+    if os.path.lexists(database.with_name(database.name + ".wal")):
+        raise ValueError("the candidate still has a DuckDB write-ahead log")
+    extract = Path(__file__).with_name("database_values.cjs")
+    with publication_lock(destination.parent):
+        check_destination(args.node, extract, importer, destination, checks)
     actual = database.parent / "observed.tsv"
     extraction = [args.node, extract, importer, database, *checks]
     with actual.open("xb") as output:
@@ -135,7 +155,9 @@ def check_candidate(args, importer, database, expected, destination, expected_co
         report["departures"] = departures
         if departures["status"] != "matched":
             return dict(report, status="departure_check_failed")
-    database.replace(destination)
+    with publication_lock(destination.parent):
+        check_destination(args.node, extract, importer, destination, checks)
+        database.replace(destination)
     return dict(report, status="published")
 
 
