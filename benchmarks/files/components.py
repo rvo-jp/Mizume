@@ -8,7 +8,7 @@ from shutil import copyfile
 from benchmarks.support import ROOT, call
 
 
-def publish_component(binary, graph, component):
+def publish_component(binary, graph, component, *, max_fold_buffer_bytes=None):
     directory = graph.parent
     local = directory / component.name
     copyfile(component, local)
@@ -18,10 +18,11 @@ def publish_component(binary, graph, component):
         if Path(snapshot).name != snapshot or not snapshot.endswith(".spg.json"):
             raise ValueError(f"invalid standard module filename: {snapshot!r}")
         copyfile(ROOT / "stdlib" / snapshot, directory / snapshot)
-    reply, evidence = call(binary, graph, "deliver", dict(
-        revision=0, output=component.parent.name,
-        edits=[dict(op="assemble_component", component=local.name)],
-    ))
+    request = dict(revision=0, output=component.parent.name,
+                   edits=[dict(op="assemble_component", component=local.name)])
+    if max_fold_buffer_bytes is not None:
+        request["max_fold_buffer_bytes"] = max_fold_buffer_bytes
+    reply, evidence = call(binary, graph, "deliver", request)
     if reply["isError"]:
         raise ValueError(evidence)
     artifact = evidence.get("artifact", {})

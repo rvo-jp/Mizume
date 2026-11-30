@@ -95,3 +95,9 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 [`numeric.spg.json`](numeric.spg.json) の `parse_yyyymmdd(input: byte_view)` は、8桁のASCII入力を先発グレゴリオ暦の0001年から9999年として検査する。戻り値は、値のある `calendar_day` と `invalid_day` の直和型。日付はモジュールが構築する `civil_day` で、内部の値を直接変更できない。
 
 `ordinal(day)` は0001年1月1日を1とする日番号、`weekday_monday_zero(day)` は月曜を0とする曜日を返す。変換は整数演算で行う。日付に時刻やタイムゾーンが必要な場合は、利用側で運行地域と経過時間を指定する。 [日付の検査に使うCLI](../apps/gtfs-calendar-check/README.md)
+
+## binary_stl
+
+[`mesh.spg.json`](mesh.spg.json) の `empty_stl_scan()` から始め、`consume_stl_block(state, block)` に84バイトのヘッダー、続けて50バイトの三角形を渡す。正常なEOFで短い末尾があれば、その断片を渡す。検査状態は不透明なレコードで、ヘッダー、三角形の数や診断を利用側で直接書き換えられない。 [固定幅の借用](../docs/PROTOCOL.md#固定幅のブロックを借りる)
+
+`stl_scan_failed` は途中の明示的な検査エラーを、`stl_scan_accepts` はEOFまで揃ったときの成否を返す。`describe_stl_scan` は同じ判定から診断、三角形数、該当時の位置を返す。`unobserved_stl_scan()` は、明示的な不正データと入出力失敗を区別するため、拒否時の状態を受け取る変数を初期化する。 [検査](../apps/stl-check/README.md)・[保存](../apps/stl-export/README.md)

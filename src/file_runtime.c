@@ -711,27 +711,84 @@ static int32_t scan_blocks(void *context, const unsigned char *data, size_t leng
     return 0;
 }
 
-int32_t mizume_file_blocks(const char *path, struct read_budget *budget, void *state,
-                           fold_update apply, uint32_t capacity, uint32_t width,
-                           uint32_t prefix, int32_t exit_on_failure) {
+struct block_copy_plan {
+    int32_t (*accept)(void *);
+    uint64_t max_output;
+    int32_t report_rejection;
+};
+
+struct block_copy {
+    struct block_scan *scan;
+    int fd;
+    uint64_t remaining;
+    int status;
+};
+
+static int32_t scan_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
+    struct block_copy *copy = context;
+    if (scan_blocks(copy->scan, data, length)) {
+        return 1;
+    }
+    if (length > copy->remaining) {
+        copy->status = bad_data;
+        return 1;
+    }
+    copy->status = write_output(copy->fd, data, length);
+    copy->remaining -= length;
+    return copy->status != 0;
+}
+
+static int read_blocks(const char *path, struct read_budget *budget, void *state,
+                       fold_update apply, uint32_t capacity, uint32_t width, uint32_t prefix,
+                       const char *destination, const struct block_copy_plan *plan) {
     const size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_fold_input(path, limit, &fd);
-    if (status == 0) {
-        unsigned char *pending = malloc(prefix > width ? prefix : width);
-        if (pending == NULL) {
+    if (status != 0) {
+        return status;
+    }
+    unsigned char *pending = malloc(prefix > width ? prefix : width);
+    if (pending == NULL) {
+        close(fd);
+        return no_memory;
+    }
+    struct output_transaction output;
+    if (plan != NULL) {
+        status = prepare_output(&output, destination);
+        if (status != 0) {
             close(fd);
-            status = no_memory;
-        } else {
-            struct block_scan scan = {state, apply, pending, 0, width, prefix == 0 ? width : prefix, 0};
-            status = scan_fold(fd, budget, limit, fold_window(capacity, limit),
-                               &scan, scan_blocks, NULL, path == NULL);
-            if (status == 0 && !scan.stopped && scan.used != 0) {
-                apply(state, pending, scan.used);
-            }
             free(pending);
+            return status;
         }
     }
+    struct block_scan scan = {state, apply, pending, 0, width, prefix == 0 ? width : prefix, 0};
+    struct block_copy copy = {.scan = &scan};
+    if (plan != NULL) {
+        copy.fd = output.fd;
+        copy.remaining = plan->max_output;
+    }
+    status = scan_fold(fd, budget, limit, fold_window(capacity, limit),
+                       plan != NULL ? (void *)&copy : (void *)&scan,
+                       plan != NULL ? scan_blocks_and_copy : scan_blocks, NULL, path == NULL);
+    if (status == 0) {
+        status = copy.status;
+        if (status == 0 && !scan.stopped && scan.used != 0) {
+            scan.stopped = apply(state, pending, scan.used) != 0;
+        }
+        if (status == 0 && plan != NULL
+                && (scan.stopped || (plan->accept != NULL && !plan->accept(state)))) {
+            status = plan->report_rejection ? -1 : bad_data;
+        }
+    }
+    free(pending);
+    return plan != NULL ? finish_output(&output, status) : status;
+}
+
+int32_t mizume_file_blocks(const char *path, struct read_budget *budget, void *state,
+                           fold_update apply, uint32_t capacity, uint32_t width,
+                           uint32_t prefix, int32_t exit_on_failure, const char *destination,
+                           const struct block_copy_plan *plan) {
+    int status = read_blocks(path, budget, state, apply, capacity, width, prefix, destination, plan);
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
     }

@@ -7,7 +7,7 @@ from pathlib import Path
 import resource
 import signal
 from statistics import median
-from subprocess import run
+from subprocess import check_output as read_command_output, run
 from tempfile import TemporaryDirectory, TemporaryFile
 
 from benchmarks.files.components import publish_component
@@ -92,6 +92,7 @@ def main():
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--rounds", default=9, type=int)
+    parser.add_argument("--byte-revision", required=True)
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
@@ -104,8 +105,16 @@ def main():
         directory = Path(temporary).resolve()
         receipt = publish_component(args.binary.resolve(strict=True), directory / "export.spg.json", COMPONENT)
         rust = args.rust.resolve(strict=True)
+        byte = directory / "source/stl-export/export.component.json"
+        byte.parent.mkdir(parents=True)
+        byte.write_bytes(read_command_output(
+            ["git", "show", f"{args.byte_revision}:apps/stl-export/export.component.json"], cwd=ROOT))
+        baseline = directory / "baseline"
+        baseline.mkdir()
+        baseline_receipt = publish_component(args.binary.resolve(strict=True), baseline / "export.spg.json", byte)
         programs = {
-            "mizume_byte": [directory / COMPONENT.parent.name],
+            "mizume_fixed_blocks": [directory / COMPONENT.parent.name],
+            "mizume_byte": [baseline / COMPONENT.parent.name],
             "rust_one_pass": [rust, "one-pass"],
             "rust_two_passes": [rust, "stage-then-check"],
         }
@@ -113,7 +122,8 @@ def main():
         evidence = trials(args.input, args.sha256, programs, directory / "published.stl", args.rounds)
         result = dict(input_bytes=args.input.stat().st_size, input_sha256=args.sha256, **payload,
                       format_controls=list(controls()), io_controls=["missing_file", "file_size_limit"],
-                      native_cases=len(receipt["verified_requirements"]),
+                      native_cases={"fixed_blocks": len(receipt["verified_requirements"]),
+                                    "byte_fold": len(baseline_receipt["verified_requirements"])},
                       programs={name: digest(command[0]) for name, command in programs.items()}, **evidence)
     print(json.dumps(result, indent=2))
 
