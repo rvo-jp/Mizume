@@ -1,0 +1,128 @@
+{
+  "compiler_sha256": "6e1eecf169570245f4c787c07c237668f96fa410a3e17c72f7da0cc2c21e6784",
+  "component_sha256": "1c12875a1892d644a9fe879dcc4313dc2909f635ef0ac831dbc48e8b1ca26dfb",
+  "assembled_sha256": "a780b00cedcd888a7d2fd44a75f77cdcceeeb7d5b587d7e0185e529d94a56401",
+  "llvm_sha256": "d5d17749b0d8254175a8e0e40c55ebebc352cbac4776c0fde738c3c926b8480c",
+  "replaced_fold_sha256": "6821ebbca04e48bae70950b5b42589394c9696fdd8abd19bcb7b23de63c89ddf",
+  "published_programs": {
+    "mizume_pure": "54cf73b59008485ad26b96284705f2848757149e2426252e8dd622c8c90890b5",
+    "mizume_zlib_provider": "353256f89fff8fc524787e95b60e2aa0b3e29e097f1b1a23b4b04f164e3b67b4",
+    "rust_crc32fast": "16fea63cf4aacf6419880ad257f36093c2499221696d717cc4fae7525ff0eb7d",
+    "rust_zlib": "16fea63cf4aacf6419880ad257f36093c2499221696d717cc4fae7525ff0eb7d"
+  },
+  "setup_seconds": {
+    "pure_publication_seconds": 1.242130291997455,
+    "selection_seconds": 0.30087716600246495,
+    "provider_relink_seconds": 0.36391775000083726
+  },
+  "selected": {
+    "selected": true,
+    "fold": 148,
+    "update": 147,
+    "proof": {
+      "equivalent": true,
+      "seconds": 0.1774540420010453,
+      "proof_id": 170
+    },
+    "rejected_controls": {
+      "wrong-bit": {
+        "selected": false,
+        "fold": 148,
+        "update": 147,
+        "proof": {
+          "equivalent": false,
+          "outcome": {
+            "diagnostics": [
+              {
+                "code": "result_equivalence_failed",
+                "message": "a native input distinguishes the candidate from the approved result",
+                "node": 170,
+                "result_equivalence": {
+                  "base_function": 151,
+                  "baseline_result": 769931538,
+                  "candidate_result": 769931539,
+                  "function": 151,
+                  "inputs": [
+                    -422141953,
+                    1757347584
+                  ],
+                  "requirement": 170,
+                  "status": "different"
+                }
+              }
+            ]
+          },
+          "seconds": 1.477103041997907
+        }
+      },
+      "wrong-polynomial": {
+        "selected": false,
+        "fold": 148,
+        "update": 147,
+        "proof": {
+          "equivalent": false,
+          "outcome": {
+            "diagnostics": [
+              {
+                "code": "result_equivalence_failed",
+                "message": "a native input distinguishes the candidate from the approved result",
+                "node": 170,
+                "result_equivalence": {
+                  "base_function": 151,
+                  "baseline_result": 299647808,
+                  "candidate_result": 1250361996,
+                  "function": 151,
+                  "inputs": [
+                    -582476581,
+                    1539316736
+                  ],
+                  "requirement": 170,
+                  "status": "different"
+                }
+              }
+            ]
+          },
+          "seconds": 1.2753773749973334
+        }
+      },
+      "wrong-scope": {
+        "selected": false,
+        "reason": "update_is_not_a_direct_two_argument_call",
+        "fold": 148
+      }
+    }
+  },
+  "solver_unavailable": {
+    "selection": {
+      "selected": false,
+      "fold": 148,
+      "update": 147,
+      "proof": {
+        "equivalent": false,
+        "outcome": {
+          "diagnostics": [
+            {
+              "code": "result_equivalence_unresolved",
+              "message": "the required equivalence could not be established",
+              "node": 170,
+              "result_equivalence": {
+                "base_commit": "283e77bd1ea8c0f2ce59d24a7dbd6508916ff04a",
+                "base_function": 151,
+                "function": 151,
+                "reason": "solver_unavailable",
+                "requirement": 170,
+                "status": "inconclusive"
+              }
+            }
+          ]
+        },
+        "seconds": 0.12076037500082748
+      }
+    },
+    "programs": [
+      "mizume_pure",
+      "rust_crc32fast",
+      "rust_zlib"
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 """Calibrate a checksum provider by relinking one pinned PNG program outside the Kernel."""
 
 from argparse import ArgumentParser
+from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -11,11 +12,13 @@ from shutil import which
 from subprocess import check_output, run
 import sys
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest.mock import patch
 
 from benchmarks.files.components import publish_component
 from benchmarks.files.png_chunks import COMPONENT, check, controls, digest, reference
 from benchmarks.files.png_framing import trials
+from benchmarks.files.png_crc_proof import select_fold, table, CASTAGNOLI
 from benchmarks.support import ROOT
 
 PROGRAM_REVISION = "bda2ea70"
@@ -65,11 +68,13 @@ os.execv({str(clang)!r}, [{str(clang)!r}, *args])
     return capture, receipt, digest(spec)
 
 
-def substitute_checksum(source):
+def substitute_checksum(source, authorized_fold=None):
     functions = list(FOLD.finditer(source))
     if len(functions) != 1:
         raise ValueError("expected one borrowed-view checksum definition")
     original = functions[0]
+    if authorized_fold is not None and original["symbol"] != f"mizume.view.fold.{authorized_fold}":
+        raise ValueError("emitted fold does not match the proven node")
     replacement = """define internal i32 @%s({ ptr, i64 } %%view, i32 %%initial) {
 entry:
   %%data = extractvalue { ptr, i64 } %%view, 0
@@ -82,9 +87,9 @@ entry:
     return rewritten + declaration, sha256(original.group().encode()).hexdigest()
 
 
-def link_provider(root, capture, clang):
+def link_provider(root, capture, clang, authorized_fold=None):
     source = (capture / "program.ll").read_text()
-    updated, proof = substitute_checksum(source)
+    updated, proof = substitute_checksum(source, authorized_fold)
     ir = capture / "program.provider.ll"
     ir.write_text(updated)
     executable = root / "png-provider"
@@ -106,6 +111,7 @@ def main():
     parser.add_argument("--input", nargs=2, action="append", metavar=("FILE", "SHA256"), required=True)
     parser.add_argument("--rounds", type=int, default=9)
     parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--prove", action="store_true")
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("rounds must be positive")
@@ -114,18 +120,57 @@ def main():
         parser.error("clang is required for this calibration")
     with TemporaryDirectory(prefix="mizume-crc-provider-") as temporary:
         root = Path(temporary).resolve()
-        verify = root / "verify-provider"
-        run([clang, "-O2", "-DMIZUME_CHECK_PROVIDER", PROVIDER, "-o", verify, "-lz"], check=True)
-        provider_checks = json.loads(check_output([verify]))
         compiler = args.binary.resolve(strict=True)
+        started = monotonic()
         capture, receipt, component_hash = capture_link_inputs(root, compiler, clang)
-        candidate, checksum_ir_sha256 = link_provider(root, capture, clang)
-        programs = {
-            "mizume_pure": [root / COMPONENT.parent.name],
-            "mizume_zlib_provider": [candidate],
-            "rust_crc32fast": [args.rust.resolve(strict=True)],
-            "rust_zlib": [args.rust.resolve(strict=True), "--zlib"],
-        }
+        setup = {"pure_publication_seconds": monotonic() - started}
+        snapshot = root / "program.spg.json"
+        link_input = capture / "program.ll"
+        assembled_sha256 = digest(snapshot)
+        llvm_sha256 = digest(link_input)
+        selection = {"selected": True, "mode": "calibration"}
+        if args.prove:
+            nodes = json.loads(snapshot.read_text())["nodes"]
+            started = monotonic()
+            selection = select_fold(compiler, nodes, root / "actual-update")
+            setup["selection_seconds"] = monotonic() - started
+            if selection["selected"]:
+                table_id, = [key for key, value in nodes.items()
+                             if value["kind"] == "i32_table" and len(value["values"]) == 256]
+                one_bit = deepcopy(nodes)
+                one_bit[table_id]["values"][255] ^= 1
+                polynomial = deepcopy(nodes)
+                polynomial[table_id]["values"] = table(CASTAGNOLI)
+                scope = deepcopy(nodes)
+                scope[str(selection["update"])]["args"].reverse()
+                rejected = {}
+                for name, mutated in [("wrong-bit", one_bit), ("wrong-polynomial", polynomial),
+                                      ("wrong-scope", scope)]:
+                    refusal = select_fold(compiler, mutated, root / name)
+                    assert not refusal["selected"], refusal
+                    if mutated is scope:
+                        assert refusal["reason"] == "update_is_not_a_direct_two_argument_call", refusal
+                    else:
+                        issue, = refusal["proof"]["outcome"]["diagnostics"]
+                        assert issue["code"] == "result_equivalence_failed", issue
+                        witness = issue["result_equivalence"]
+                        assert witness["baseline_result"] != witness["candidate_result"], witness
+                    rejected[name] = refusal
+                selection["rejected_controls"] = rejected
+        provider_checks = None
+        checksum_ir_sha256 = None
+        programs = {"mizume_pure": [root / COMPONENT.parent.name]}
+        if selection["selected"]:
+            verify = root / "verify-provider"
+            run([clang, "-O2", "-DMIZUME_CHECK_PROVIDER", PROVIDER, "-o", verify, "-lz"], check=True)
+            provider_checks = json.loads(check_output([verify]))
+            assert digest(snapshot) == assembled_sha256 and digest(link_input) == llvm_sha256
+            started = monotonic()
+            candidate, checksum_ir_sha256 = link_provider(root, capture, clang, selection.get("fold"))
+            setup["provider_relink_seconds"] = monotonic() - started
+            programs["mizume_zlib_provider"] = [candidate]
+        rust = args.rust.resolve(strict=True)
+        programs.update(rust_crc32fast=[rust], rust_zlib=[rust, "--zlib"])
         case = root / "controlled.png"
         for content in controls().values():
             case.write_bytes(content)
@@ -152,6 +197,7 @@ def main():
         result = dict(
             pinned_revision=PROGRAM_REVISION, compiler_sha256=digest(compiler), component_sha256=component_hash,
             replaced_fold_sha256=checksum_ir_sha256, provider_checks=provider_checks, controls=list(controls()),
+            selection=selection, setup=setup, assembled_sha256=assembled_sha256, llvm_sha256=llvm_sha256,
             pure_native_cases=len(receipt["verified_requirements"]),
             programs={name: digest(command[0]) for name, command in programs.items()},
             inputs=observations,
