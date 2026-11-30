@@ -28,14 +28,15 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             receipt = {"matched": 1, "changed": 0, "left_only": 0,
                        "right_only": 0, "first_difference": None}
             with patch("benchmarks.files.gtfs_calendar.shape_publication.run", side_effect=[
-                CompletedProcess([], 0), CompletedProcess([], 0, json.dumps(receipt).encode(), b""),
+                CompletedProcess([], 0), CompletedProcess([], 0),
+                CompletedProcess([], 0, json.dumps(receipt).encode(), b""),
             ]):
                 with self.assertRaisesRegex(ValueError, "complete match"):
                     check_candidate(args, root, candidate, root / "expected.tsv", destination, 2)
             self.assertEqual(destination.read_bytes(), b"previous")
             self.assertEqual(candidate.read_bytes(), b"candidate")
 
-    def test_refresh_without_fare_checks_preserves_the_approved_fare_table(self):
+    def test_refresh_preserves_previously_selected_checks(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             pending = root / "pending"
@@ -45,16 +46,19 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             candidate.write_bytes(b"candidate")
             destination.write_bytes(b"previous with fares")
             args = SimpleNamespace(node="node", verifier="line-compare")
-            receipt = {"matched": 2, "changed": 0, "left_only": 0,
-                       "right_only": 0, "first_difference": None}
-            with patch("benchmarks.files.gtfs_calendar.shape_publication.run", side_effect=[
-                CompletedProcess([], 0),
-                CompletedProcess([], 0, json.dumps(receipt).encode(), b""),
-                CompletedProcess([], 1, "", "use --fare-checker to retain the fares"),
-            ]) as execution:
-                with self.assertRaisesRegex(ValueError, "use --fare-checker"):
-                    check_candidate(args, root, candidate, root / "expected.tsv", destination, 2)
-            self.assertEqual(execution.call_args.args[0][-2:], [destination, "check-destination"])
+            for option, fares, stop_times, selected in (
+                ("--fare-checker", False, False, []),
+                ("--stop-time-projector", True, False, ["fare_products"]),
+            ):
+                with self.subTest(option=option), patch(
+                    "benchmarks.files.gtfs_calendar.shape_publication.run",
+                    return_value=CompletedProcess([], 1, "", f"use {option} to retain the previous check"),
+                ) as execution:
+                    with self.assertRaisesRegex(ValueError, option):
+                        check_candidate(args, root, candidate, root / "expected.tsv", destination, 2,
+                                        include_fares=fares, include_stop_times=stop_times)
+                    execution.assert_called_once()
+                    self.assertEqual(execution.call_args.args[0][3:], [destination, "check-destination", *selected])
             self.assertEqual(destination.read_bytes(), b"previous with fares")
             self.assertEqual(candidate.read_bytes(), b"candidate")
 

@@ -78,26 +78,37 @@ def publish(args, importer, raw, expected, destination, expected_count, *,
         imported = import_feed(args, importer, feed, database, expected_error)
         if imported["status"] != 0:
             return {"status": "import_failed", "import": imported}
-        if fare_input is not None:
-            loader = Path(__file__).with_name("load_fares.cjs")
-            run([args.node, loader, importer, database, fare_input], timeout=30, check=True)
+        checks = approved_checks(fare_input is not None, include_stop_times)
+        if checks:
+            loader = Path(__file__).with_name("prepare_handoff.cjs")
+            run([args.node, loader, importer, database, fare_input or "", *checks], timeout=30, check=True)
         result = check_candidate(args, importer, database, expected, destination, expected_count,
                                  include_fares=fare_input is not None,
                                  include_stop_times=include_stop_times)
         return {"import": imported, **result}
 
 
+def approved_checks(include_fares, include_stop_times):
+    return [name for enabled, name in ((include_fares, "fare_products"), (include_stop_times, "stop_times"))
+            if enabled]
+
+
 def check_candidate(args, importer, database, expected, destination, expected_count, *,
                     include_fares=False, include_stop_times=False):
     if database.with_name(database.name + ".wal").exists():
         raise ValueError("the candidate still has a DuckDB write-ahead log")
-    actual = database.parent / "observed.tsv"
+    if destination.is_symlink() or destination.with_name(destination.name + ".wal").exists():
+        raise ValueError("the destination is a symbolic link or still has a DuckDB write-ahead log")
     extract = Path(__file__).with_name("database_values.cjs")
-    extraction = [args.node, extract, importer, database]
-    if include_fares:
-        extraction.append("include-fares")
-    if include_stop_times:
-        extraction.append("include-stop-times")
+    checks = approved_checks(include_fares, include_stop_times)
+    if destination.exists():
+        prior = run([args.node, extract, importer, destination, "check-destination", *checks],
+                    capture_output=True, text=True, timeout=30)
+        if prior.returncode:
+            diagnostic = prior.stderr.partition("\n")[0] or f"exit {prior.returncode}"
+            raise ValueError(f"cannot retain the previous database checks: {diagnostic}")
+    actual = database.parent / "observed.tsv"
+    extraction = [args.node, extract, importer, database, *checks]
     with actual.open("xb") as output:
         run(extraction, stdout=output, timeout=180, check=True)
     result = run([args.verifier, expected, actual], capture_output=True, timeout=30)
@@ -110,14 +121,6 @@ def check_candidate(args, importer, database, expected, destination, expected_co
                     "right_only": 0, "first_difference": None}
         if comparison != complete:
             raise ValueError(f"the verifier did not report a complete match: {comparison!r}")
-        if destination.is_symlink() or destination.with_name(destination.name + ".wal").exists():
-            raise ValueError("the destination is a symbolic link or still has a DuckDB write-ahead log")
-        if not include_fares and destination.exists():
-            prior = run([args.node, extract, importer, destination, "check-destination"],
-                        capture_output=True, text=True, timeout=30)
-            if prior.returncode:
-                diagnostic = prior.stderr.partition("\n")[0] or f"exit {prior.returncode}"
-                raise ValueError(f"cannot preserve the previous database schema: {diagnostic}")
         database.replace(destination)
         status = "published"
     return {"status": status, "comparison": comparison}
@@ -197,6 +200,18 @@ def exercise(args, directory):
             mutate = Path(__file__).with_name("change_observed_value.cjs")
             mutation = run([args.node, mutate, forward, candidate, target], capture_output=True,
                            timeout=30, check=True)
+            if target == "stop-time":
+                try:
+                    check_candidate(args, forward, candidate, expected, database, comparisons,
+                                    include_fares=fare_input is not None)
+                except ValueError as error:
+                    if "--stop-time-projector" not in str(error) or digest(database) != previous:
+                        raise
+                    changes["omitted_stop_time_check"] = {
+                        "status": "rejected", "diagnostic": str(error),
+                    }
+                else:
+                    raise ValueError("an omitted check replaced the previously verified database")
             changed = check_candidate(args, forward, candidate, expected, database, comparisons,
                                       include_fares=fare_input is not None,
                                       include_stop_times=stops is not None)
