@@ -588,7 +588,7 @@
     "568": {"kind":"bool","value":false},
     "569": {"kind":"bool","value":true},
     "570": {"kind":"if_value","returns":"bool","condition":567,"when_true":568,"when_false":569},
-    "571": {"kind":"fold_file","path":560,"initial":557,"state":526,"block":{"binding":527,"request":{"bytes":556,"complete":528,"fragment_bytes":8192}},"update":564,"until":570,"status":559,"max_buffer_bytes":32768,"stdin_max_bytes":1073741824},
+    "571": {"kind":"fold_file","path":560,"initial":557,"state":526,"block":{"binding":527,"request":{"bytes":556,"complete":528,"fragment_bytes":32768}},"update":564,"until":570,"status":559,"max_buffer_bytes":32768,"stdin_max_bytes":1073741824},
     "572": {"kind":"let","name":"scan","ty":{"record":37},"value":571},
     "573": {"kind":"read","binding":572},
     "574": {"kind":"call","function":524,"args":[573]},
