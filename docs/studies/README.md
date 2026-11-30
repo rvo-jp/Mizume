@@ -4,6 +4,7 @@
 
 ## 実装の導出と発行
 
+- [GTFS の運行日例外を取込前に検査する](GTFS_CALENDAR_INGEST.md)
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
 - [CSV 統計の型を表示と後続処理に引き継ぐ](QSV_STATS_CONTRACT.md)
 - [CSV の行数と末尾の位置を同じ規則から導く](CSV_RECORD_CONTRACT.md)

@@ -1,0 +1,69 @@
+"""Exercise the calendar component on inputs beyond its saved release examples."""
+
+from datetime import date
+from itertools import permutations
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+import unittest
+
+from benchmarks.files.components import publish_component
+from benchmarks.support import ROOT, observe_stop_before_eof, regression_binary
+
+COMPONENT = ROOT / "apps/gtfs-calendar-check/calendar.component.json"
+HEADER = b"service_id,date,exception_type\n"
+
+
+class GtfsCalendarCheckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        directory = TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        root = Path(directory.name)
+        publish_component(regression_binary(), root / "calendar.spg.json", COMPONENT)
+        cls.program = root / COMPONENT.parent.name
+
+    def stdin(self, data):
+        result = run([self.program, "-"], input=data, capture_output=True, timeout=12)
+        return result.returncode, result.stdout, result.stderr
+
+    def test_calendar_dates_follow_gregorian_leap_years_and_month_bounds(self):
+        for year, month, day in [
+            (1, 1, 1), (4, 2, 29), (100, 2, 29), (400, 2, 29), (1900, 2, 29),
+            (2000, 2, 29), (2024, 2, 29), (2026, 4, 31), (2026, 0, 1),
+            (2026, 13, 1), (2026, 1, 0), (2026, 1, 32), (9999, 12, 31), (0, 1, 1),
+        ]:
+            try:
+                date(year, month, day)
+                valid = True
+            except ValueError:
+                valid = False
+            with self.subTest(year=year, month=month, day=day):
+                raw = HEADER + f"s,{year:04d}{month:02d}{day:02d},1\n".encode()
+                expected = ((0, b'{"records":1,"error":null}\n', b"") if valid else
+                            (65, b"", b'{"error":"invalid_date","record":2}\n'))
+                self.assertEqual(self.stdin(raw), expected)
+
+    def test_column_order_and_record_boundaries_do_not_change_validation(self):
+        labels = HEADER.strip().split(b",")
+        fields = ['"東京,""中央"""'.encode(), b'"20240229"', b'"2"']
+        for order in permutations(range(3)):
+            header = b",".join(labels[i] for i in order)
+            row = b",".join(fields[i] for i in order)
+            with self.subTest(order=order):
+                records = b"\xef\xbb\xbf" + header + b"\r\n" + row + b"\r\n" + row
+                self.assertEqual(self.stdin(records), (0, b'{"records":2,"error":null}\n', b""))
+
+    def test_limited_records_can_span_multiple_read_windows(self):
+        for size, status, expected in [
+            (512 * 1024, 0, b'{"records":1,"error":null}\n'),
+            (1024 * 1024, 65, b'{"error":"read_limit","record":null}\n'),
+        ]:
+            with self.subTest(size=size):
+                result = self.stdin(HEADER + b"x" * size + b",20240101,1\r\n")
+                self.assertEqual(result, (status, b"", expected) if status else (0, expected, b""))
+
+    def test_first_complete_invalid_record_stops_without_waiting_for_eof(self):
+        result = observe_stop_before_eof([self.program, "-"], HEADER + b"s,20240230,1\n")
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (65, b"", b'{"error":"invalid_date","record":2}\n'))
