@@ -1,0 +1,241 @@
+{
+  "compiler_sha256": "6e1eecf169570245f4c787c07c237668f96fa410a3e17c72f7da0cc2c21e6784",
+  "controls": [
+    "valid",
+    "private_ancillary",
+    "multiple_idat",
+    "empty",
+    "signature_cut",
+    "signature_changed",
+    "length_cut",
+    "length_exceeds_png",
+    "type_cut",
+    "type_reserved",
+    "ihdr_not_first",
+    "ihdr_wrong_length",
+    "ihdr_twice",
+    "plte_out_of_order",
+    "unknown_critical_chunk",
+    "payload_cut",
+    "crc_cut",
+    "crc_changed",
+    "no_idat",
+    "idat_split",
+    "iend_payload",
+    "no_iend",
+    "trailing"
+  ],
+  "spg_nodes": {
+    "mizume_byte": 662,
+    "mizume_fixed_batch": 687,
+    "mizume_requested_spans": 649
+  },
+  "native_cases": {
+    "mizume_byte": 15,
+    "mizume_fixed_batch": 15,
+    "mizume_requested_spans": 15
+  },
+  "programs": {
+    "mizume_byte": "1c31a84d471cd6e9bcd3e4f5df00c1a50f9604998101be9f209bd56f08786962",
+    "mizume_fixed_batch": "cc177f0fe0e079e217c9180ae934475a9be1a719b56d80025c28d8e0eba79a12",
+    "mizume_requested_spans": "54cf73b59008485ad26b96284705f2848757149e2426252e8dd622c8c90890b5",
+    "rust_table": "a94385ac4fd28b37e89c171e77ff106feaf14fc9f9a09582ae35435f2ef3afbc",
+    "rust_crc32fast": "a94385ac4fd28b37e89c171e77ff106feaf14fc9f9a09582ae35435f2ef3afbc"
+  },
+  "inputs": [
+    {
+      "source": "webb-compass.png",
+      "bytes": 29227662,
+      "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+      "chunks": 35,
+      "idat_chunks": 28,
+      "largest_payload": 1048576,
+      "medians": {
+        "mizume_byte": {
+          "cpu_seconds": 0.161817,
+          "wall_seconds": 0.163384,
+          "rss_bytes": 1409024
+        },
+        "mizume_fixed_batch": {
+          "cpu_seconds": 0.162875,
+          "wall_seconds": 0.164641833,
+          "rss_bytes": 1441792
+        },
+        "mizume_requested_spans": {
+          "cpu_seconds": 0.164507,
+          "wall_seconds": 0.16623,
+          "rss_bytes": 1441792
+        },
+        "rust_table": {
+          "cpu_seconds": 0.12931199999999998,
+          "wall_seconds": 0.131060042,
+          "rss_bytes": 1589248
+        },
+        "rust_crc32fast": {
+          "cpu_seconds": 0.012163,
+          "wall_seconds": 0.013884958,
+          "rss_bytes": 1589248
+        }
+      }
+    },
+    {
+      "source": "exoplanet-scale.png",
+      "bytes": 18345995,
+      "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+      "chunks": 1125,
+      "idat_chunks": 1119,
+      "largest_payload": 16384,
+      "medians": {
+        "mizume_byte": {
+          "cpu_seconds": 0.102893,
+          "wall_seconds": 0.104620208,
+          "rss_bytes": 1409024
+        },
+        "mizume_fixed_batch": {
+          "cpu_seconds": 0.10282,
+          "wall_seconds": 0.104485625,
+          "rss_bytes": 1441792
+        },
+        "mizume_requested_spans": {
+          "cpu_seconds": 0.103584,
+          "wall_seconds": 0.105156375,
+          "rss_bytes": 1441792
+        },
+        "rust_table": {
+          "cpu_seconds": 0.08252599999999999,
+          "wall_seconds": 0.084196083,
+          "rss_bytes": 1589248
+        },
+        "rust_crc32fast": {
+          "cpu_seconds": 0.009181,
+          "wall_seconds": 0.0107905,
+          "rss_bytes": 1589248
+        }
+      }
+    }
+  ],
+  "environment": {
+    "os": "macOS 26.6.2",
+    "arch": "arm64",
+    "processor": "Apple M1",
+    "rust": "1.96.1"
+  },
+  "byte_revision": "f3ac3ae8",
+  "artwork": {
+    "webb-compass.png": {
+      "download": "https://assets.science.nasa.gov/content/dam/science/missions/webb/science/2022/07/STScI-01G8H19MA6SV3PC914WR1MGGH5.png",
+      "credit": "NASA, ESA, CSA, STScI"
+    },
+    "exoplanet-scale.png": {
+      "download": "https://svs.gsfc.nasa.gov/vis/a010000/a012400/a012439/Exoplanet_Scale-3840.png",
+      "credit": "NASA Scientific Visualization Studio"
+    }
+  },
+  "pngsuite": {
+    "basn0g01.png": {
+      "bytes": 164,
+      "sha256": "c23c1848002082e128f533dc3c24a49fc57329293cc1468cc9dc36339b1abcac",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 91
+    },
+    "basn0g02.png": {
+      "bytes": 104,
+      "sha256": "833dd137ab757d1aaa138148d82f3ee8109efb423a80918f47c7889b56fd8e83",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 31
+    },
+    "basn0g04.png": {
+      "bytes": 145,
+      "sha256": "4e0cc6742bb06cfa379323266f699a54dc483bf735288e68527d94b4f97c1f30",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 72
+    },
+    "basn0g08.png": {
+      "bytes": 138,
+      "sha256": "85b19fcda452d6cbf02f570c353cfa9e47c29237f2fc8f0114deb6cd0b23f97a",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 65
+    },
+    "basn0g16.png": {
+      "bytes": 167,
+      "sha256": "f26eb27e99300829c42c0832acd26fa499e0f317cb4d6f165e6663024b16bf6c",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 94
+    },
+    "basn2c08.png": {
+      "bytes": 145,
+      "sha256": "ecea1ef4a001a999ce9b82d18abf47401eb92998708b306b6c9a8ac3a6a9a2c8",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 72
+    },
+    "basn2c16.png": {
+      "bytes": 302,
+      "sha256": "71179d2905aadb86adc25de7f737869b52e80e154c5335f5e6b614942515b2d4",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 229
+    },
+    "basn3p01.png": {
+      "bytes": 112,
+      "sha256": "d3831ba7c495e0fb20ebf03bd7cf02766c1dc5f1a09dd1f3336e536ac9f1cd42",
+      "chunks": 5,
+      "idat_chunks": 1,
+      "largest_payload": 21
+    },
+    "basn3p02.png": {
+      "bytes": 146,
+      "sha256": "784508d49be8187c6e0126f942cce65202616384f7d0a3a112d8ce01c6c8a413",
+      "chunks": 6,
+      "idat_chunks": 1,
+      "largest_payload": 34
+    },
+    "basn3p04.png": {
+      "bytes": 216,
+      "sha256": "96e34367290e1776aa4b5971272d6df136cf530baced82c63569b56adc021b16",
+      "chunks": 6,
+      "idat_chunks": 1,
+      "largest_payload": 71
+    },
+    "basn3p08.png": {
+      "bytes": 1286,
+      "sha256": "eca1db90338a8481e4d3f2469befa06d7564534e9323b6a8040ed0cdd281d952",
+      "chunks": 5,
+      "idat_chunks": 1,
+      "largest_payload": 768
+    },
+    "basn4a08.png": {
+      "bytes": 126,
+      "sha256": "377a67510b4ccc74cdcce14847b02035e75ccab36e9d8e00586c4c24d1ae385a",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 53
+    },
+    "basn4a16.png": {
+      "bytes": 2206,
+      "sha256": "51896523625b1ffea7464e954e13cfff1c596c8e2c46925270dc408315e7fe71",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 2133
+    },
+    "basn6a08.png": {
+      "bytes": 184,
+      "sha256": "756a03364c02e3c9f85d6f4029eb3cef2488c081dc537d46e102bebcb9e02732",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 111
+    },
+    "basn6a16.png": {
+      "bytes": 3435,
+      "sha256": "569040d3237a5552935a44b8bbe165cf02afe0d71caf30fba81955922ac9373f",
+      "chunks": 4,
+      "idat_chunks": 1,
+      "largest_payload": 3362
+    }
+  }
+}

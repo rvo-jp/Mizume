@@ -121,8 +121,8 @@ def controls():
     }
 
 
-def check(executable, source, expected, **options):
-    result = run([executable, source], capture_output=True, timeout=60, **options)
+def check(executable, source, expected, *, arguments=(), **options):
+    result = run([executable, *arguments, source], capture_output=True, timeout=60, **options)
     status, expected_json = expected
     data, quiet = (result.stdout, result.stderr) if status == 0 else (result.stderr, result.stdout)
     assert result.returncode == status and not quiet and json.loads(data) == expected_json, (expected, result)

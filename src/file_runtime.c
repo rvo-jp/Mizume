@@ -663,71 +663,81 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     }
 }
 
+typedef int32_t (*block_update)(void *, const unsigned char *, size_t, int32_t);
+typedef uint64_t (*block_request)(void *);
+
 struct block_scan {
     void *state;
-    fold_update apply;
+    block_update apply;
+    block_request request;
     unsigned char *pending;
     size_t used;
     size_t width;
-    size_t next;
+    size_t capacity;
+    size_t remaining;
+    int status;
     int stopped;
 };
 
-static int visit_block(struct block_scan *scan, const unsigned char *data) {
-    scan->stopped = scan->apply(scan->state, data, scan->next) != 0;
-    scan->next = scan->width;
-    return scan->stopped;
+static void visit_block(struct block_scan *scan, const unsigned char *data, size_t size) {
+    scan->remaining -= size;
+    scan->stopped = scan->apply(scan->state, data, size, scan->remaining == 0) != 0;
 }
 
 static int32_t scan_blocks(void *context, const unsigned char *data, size_t length) {
     struct block_scan *scan = context;
-    if (scan->used != 0) {
-        size_t missing = scan->next - scan->used;
-        size_t copied = missing < length ? missing : length;
-        memcpy(scan->pending + scan->used, data, copied);
-        scan->used += copied;
-        if (scan->used < scan->next) {
-            return 0;
+    while (length != 0 && !scan->stopped) {
+        if (scan->remaining == 0) {
+            uint64_t next = scan->request != NULL ? scan->request(scan->state) : scan->width;
+            if (next == 0 || next > UINT32_MAX) {
+                scan->status = bad_data;
+                return 1;
+            }
+            scan->remaining = (size_t)next;
         }
-        scan->used = 0;
-        if (visit_block(scan, scan->pending)) {
-            return 1;
+        size_t piece = scan->remaining < scan->capacity ? scan->remaining : scan->capacity;
+        size_t missing = piece - scan->used;
+        size_t taken = missing < length ? missing : length;
+        if (scan->used == 0 && taken == piece) {
+            visit_block(scan, data, piece);
+        } else {
+            memcpy(scan->pending + scan->used, data, taken);
+            scan->used += taken;
+            if (scan->used == piece) {
+                visit_block(scan, scan->pending, piece);
+                scan->used = 0;
+            }
         }
-        data += copied;
-        length -= copied;
+        data += taken;
+        length -= taken;
     }
-    while (length >= scan->next) {
-        size_t width = scan->next;
-        if (visit_block(scan, data)) {
-            return 1;
-        }
-        data += width;
-        length -= width;
-    }
-    if (length != 0) {
-        memcpy(scan->pending, data, length);
-        scan->used = length;
-    }
-    return 0;
+    return scan->stopped;
 }
 
 int32_t mizume_file_blocks(const char *path, struct read_budget *budget, void *state,
-                           fold_update apply, uint32_t capacity, uint32_t width,
-                           uint32_t prefix, int32_t exit_on_failure) {
+                           block_update apply, uint32_t capacity, uint32_t width,
+                           uint32_t prefix, int32_t exit_on_failure, block_request request) {
     const size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_fold_input(path, limit, &fd);
     if (status == 0) {
-        unsigned char *pending = malloc(prefix > width ? prefix : width);
+        size_t piece_capacity = prefix > width ? prefix : width;
+        unsigned char *pending = malloc(piece_capacity);
         if (pending == NULL) {
             close(fd);
             status = no_memory;
         } else {
-            struct block_scan scan = {state, apply, pending, 0, width, prefix == 0 ? width : prefix, 0};
+            struct block_scan scan = {
+                .state = state, .apply = apply, .request = request, .pending = pending,
+                .width = width, .capacity = piece_capacity, .remaining = prefix,
+            };
             status = scan_fold(fd, budget, limit, fold_window(capacity, limit),
                                &scan, scan_blocks, NULL, path == NULL);
-            if (status == 0 && !scan.stopped && scan.used != 0) {
-                apply(state, pending, scan.used);
+            if (status == 0) {
+                status = scan.status;
+                if (status == 0 && !scan.stopped && scan.used != 0) {
+                    apply(state, pending, scan.used, 0);
+                }
             }
             free(pending);
         }

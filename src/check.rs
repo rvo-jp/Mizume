@@ -3381,7 +3381,12 @@ impl Checker<'_> {
                         (line.binding, Type::ByteView)
                     }
                     (None, None, Some(block)) => {
-                        if [Some(block.width), block.prefix_bytes]
+                        let capacities = [
+                            block.width,
+                            block.prefix_bytes,
+                            block.request.as_ref().map(|request| request.fragment_bytes),
+                        ];
+                        if capacities
                             .into_iter()
                             .flatten()
                             .any(|width| !(1..=BYTE_LIMIT).contains(&(width as usize)))
@@ -3390,8 +3395,18 @@ impl Checker<'_> {
                                 "invalid_block_width",
                                 id,
                                 format!(
-                                    "give the block and prefix a width from 1 to {BYTE_LIMIT} bytes"
+                                    "give each block width a capacity from 1 to {BYTE_LIMIT} bytes"
                                 ),
+                            );
+                        }
+                        if !matches!(
+                            (&block.width, &block.prefix_bytes, &block.request),
+                            (Some(_), _, None) | (None, None, Some(_))
+                        ) {
+                            self.analysis.error(
+                                "invalid_block_input",
+                                id,
+                                "select a fixed width with an optional prefix or a state-based request",
                             );
                         }
                         (block.binding, Type::ByteView)
@@ -3400,7 +3415,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_fold_input",
                             id,
-                            "select one fold input: a byte, a bounded line, or a fixed block",
+                            "select one fold input: a byte, a bounded line, or a block",
                         );
                         return None;
                     }
@@ -3436,8 +3451,21 @@ impl Checker<'_> {
                         self.check_line_boundary(id, boundary, state_ty, scope, &mut update_scope);
                     }
                 }
+                let request = block.as_ref().and_then(|block| block.request.as_ref());
+                if let Some(request) = request {
+                    let mut request_scope = update_scope.clone();
+                    request_scope.bindings.remove(&input);
+                    self.check_fold_update(id, request.bytes, Type::Size, &request_scope);
+                    self.check_read_parameter(
+                        request.complete,
+                        Type::Bool,
+                        "invalid_block_completion",
+                        &mut update_scope,
+                    );
+                }
                 let row_bindings = [
                     Some(input),
+                    request.map(|request| request.complete),
                     line.as_ref().and_then(|line| line.terminated),
                     line.as_ref().and_then(|line| line.ordinal),
                     line.as_ref()
@@ -3453,7 +3481,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_fold_output",
                             id,
-                            "fixed blocks support read-only folds",
+                            "blocks support read-only folds",
                         );
                     }
                     match output.path {
