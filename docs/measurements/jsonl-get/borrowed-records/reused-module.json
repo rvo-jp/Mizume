@@ -845,5 +845,49 @@
         }
       }
     }
+  },
+  "integration_verification": {
+    "source_commit": "ca4a532979179fb0f32bd223fa2f73b45c8aba0e",
+    "hosts": {
+      "macos_arm64": {
+        "compiler_sha256": "479ff55ed360219b70adc64b8e6c82bd3a47b21e9fd81e45db1ae2e8b19bfe17",
+        "applications": 28,
+        "publication_requirements": 394,
+        "test_counts": {
+          "rust": 99,
+          "python_full": 549
+        },
+        "application_sha256": {
+          "jsonl-get": "d641e95fd6f002cbb2fdbf55ce1da0f0604d937cb5e06ce0505243b5d052988c",
+          "jsonl-redact": "00e8d89cb2297c2ae94b7221ffb11f2941187c42dc868047f6b6ff5a59c8c25e"
+        }
+      },
+      "debian_aarch64": {
+        "compiler_sha256": "b5be641e851a24967c7987d17fc0efe0c19631e7812783072df204239e7224fd",
+        "applications": 28,
+        "publication_requirements": 394,
+        "test_counts": {
+          "python_targeted": 48
+        },
+        "application_sha256": {
+          "jsonl-get": "c4eaf97ddb00ae524a98aa741b8709c759f35489dd211074a9f00f6137f8bd1e",
+          "jsonl-redact": "a1693f7c84ada44bfa3052a424bf079c197566b3adcd3b41a9528c6c2abec287"
+        },
+        "rust_version": "1.89.0"
+      },
+      "macos_x86_64_rosetta": {
+        "compiler_sha256": "3ed22da5046ebd35b658f3fccc3b80828175d900b4b1a3d1cefa6469bc2ce6f8",
+        "applications": 28,
+        "publication_requirements": 394,
+        "test_counts": {
+          "python_targeted": 48
+        },
+        "application_sha256": {
+          "jsonl-get": "88090db4e3ce0183fc598f921b8bbc5ff87e31909253221e06f1c37f3549a892",
+          "jsonl-redact": "1bad1573cbeabdbfe8bb1ae8be1ccd42e6b55948e9e36feef6c83932fa78a44d"
+        },
+        "test_tools": "x86_64 compiler and applications executed through Rosetta; clang and clang++ were targeted to x86_64 for native fixtures invoked by the Arm Python harness."
+      }
+    }
   }
 }
