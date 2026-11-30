@@ -89,6 +89,10 @@ Debianの3 GiB環境で初回のテスト用コンパイルは強制終了した
 
 Rosettaで最初に二つのMCP交換が30秒で止まった。同じバイナリで対象12件をやり直すと通った。検査するコマンドの時間切れを記録する変更とGTFSの手順を含む `247f2fe8` では、同じ処理系を使ってDebianでPython518件を通した。検査したコミットと成果物のハッシュを記録した。 [三環境の記録](measurements/native-portability/release-build/rehearsal-civil-dates.json)
 
+### 最低Rust版での確認
+
+公開開発版 `49441422` を Rust 1.89.0 でビルドした。macOS arm64ではRust99件、Z3を含むPython全回帰524件、22アプリの323発行条件を通した。Debian aarch64ではRust99件、GTFSの12件と公開デモを確認した。macOS x86_64はRosettaで公開デモと22アプリの323件を確認した。初回のRosettaの予行はセッションの60秒で止まり、同じバイナリを単独で実行した再試行は通過した。 [コミット、環境、バイナリの記録](measurements/native-portability/release-build/minimum-rust-0.2.0.json)
+
 ## 配布物の確認
 
 配布に含める依存関係のメタデータは `cargo metadata --locked --format-version 1` で確認する。配布コミットと実際に配布するバイナリで、macOS arm64 のビルドとデモを確認する。検証したコミットに注釈付きタグを付け、成果物と SHA-256、互換性の範囲と制約を含むリリースノートを公開する。Git 履歴を参照するデモでは、承認版まで取得する手順を示す。

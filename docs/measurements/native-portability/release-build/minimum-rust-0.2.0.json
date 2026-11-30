@@ -1,0 +1,146 @@
+{
+  "source_commit": "49441422b41d005ba328826f4e30a0712919d262",
+  "macos_source_archive_sha256": "3f29beaae1f87e4337a44737cf37260e50e6060ce28e648a8700f1dc1e8fa14e",
+  "version": "0.2.0",
+  "toolchain": [
+    "rustc 1.89.0 (29483883e 2025-08-04)",
+    "cargo 1.89.0 (c24e10642 2025-06-23)"
+  ],
+  "environments": {
+    "macos_arm64": {
+      "macos": "26.6.2",
+      "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "binary_sha256": "1f4814bc6582d40bd1a109ddfe4795d6278f454d4be0114e4df188706e1524f0",
+      "rust_tests_passed": 99,
+      "python_tests_passed": 524,
+      "z3": "4.15.7",
+      "rehearsal": {
+        "cli": "mizume 0.2.0",
+        "mcp": {
+          "name": "mizume",
+          "version": "0.2.0"
+        },
+        "legacy_spg": 3,
+        "demo": {
+          "create": {
+            "exit": 30,
+            "intentional_diagnostics": [
+              [
+                "type_mismatch"
+              ],
+              [
+                "unfilled_hole"
+              ]
+            ]
+          },
+          "update": {
+            "exit": 56,
+            "intentional_diagnostics": [
+              [
+                "wrong_replacement_kind"
+              ],
+              [
+                "invalid_target",
+                "missing_child"
+              ]
+            ]
+          }
+        },
+        "tsv": "A\t7\nB\t5\nC\t0\nD\t0\n"
+      },
+      "file_components": {
+        "applications": 22,
+        "retained_native_requirements": 323
+      },
+      "file_cli_independent_cases": 249,
+      "file_cli_write_checks": 12
+    },
+    "debian_aarch64": {
+      "debian": "13.7",
+      "clang": "19.1.7",
+      "rust_tests_passed": 99,
+      "python_gtfs_tests_passed": 12,
+      "binary_sha256": "2dd1a55ec6ed1b5267ca0aa2bb5180d908d509852ee6b19a300858a810c6730f",
+      "rehearsal": {
+        "cli": "mizume 0.2.0",
+        "mcp": {
+          "name": "mizume",
+          "version": "0.2.0"
+        },
+        "legacy_spg": 3,
+        "demo": {
+          "create": {
+            "exit": 30,
+            "intentional_diagnostics": [
+              [
+                "type_mismatch"
+              ],
+              [
+                "unfilled_hole"
+              ]
+            ]
+          },
+          "update": {
+            "exit": 56,
+            "intentional_diagnostics": [
+              [
+                "wrong_replacement_kind"
+              ],
+              [
+                "invalid_target",
+                "missing_child"
+              ]
+            ]
+          }
+        },
+        "tsv": "A\t7\nB\t5\nC\t0\nD\t0\n"
+      }
+    },
+    "macos_x86_64_rosetta": {
+      "binary_sha256": "cfefdc777993ef8f18adbf9fdfbec88ee3541bd4afd3726a49c20ef195bcef6f",
+      "first_rehearsal": {
+        "status": "rehearsal_timed_out",
+        "limit_seconds": 60,
+        "complete_reply_lines": 49
+      },
+      "rehearsal_retry": {
+        "cli": "mizume 0.2.0",
+        "mcp": {
+          "name": "mizume",
+          "version": "0.2.0"
+        },
+        "legacy_spg": 3,
+        "demo": {
+          "create": {
+            "exit": 30,
+            "intentional_diagnostics": [
+              [
+                "type_mismatch"
+              ],
+              [
+                "unfilled_hole"
+              ]
+            ]
+          },
+          "update": {
+            "exit": 56,
+            "intentional_diagnostics": [
+              [
+                "wrong_replacement_kind"
+              ],
+              [
+                "invalid_target",
+                "missing_child"
+              ]
+            ]
+          }
+        },
+        "tsv": "A\t7\nB\t5\nC\t0\nD\t0\n"
+      },
+      "file_components": {
+        "applications": 22,
+        "retained_native_requirements": 323
+      }
+    }
+  }
+}
