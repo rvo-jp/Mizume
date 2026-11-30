@@ -1,4 +1,5 @@
 use crate::FileError;
+use csv_core::{ReadFieldResult, Reader};
 use std::{env, path::Path, process::ExitCode};
 
 #[derive(Clone, Copy)]
@@ -37,8 +38,16 @@ impl From<std::io::Error> for CsvFailure {
 }
 
 pub fn csv_cli(redact: impl FnOnce(&Path, &Path, &str) -> Result<u64, CsvFailure>) -> ExitCode {
+    csv_file_cli("csv-redact", "masked", redact)
+}
+
+pub fn csv_file_cli(
+    name: &str,
+    report_field: &str,
+    process: impl FnOnce(&Path, &Path, &str) -> Result<u64, CsvFailure>,
+) -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let help = "Usage: csv-redact INPUT OUTPUT COLUMN\n       csv-redact --help\n";
+    let help = format!("Usage: {name} INPUT OUTPUT COLUMN\n       {name} --help\n");
     let (input, output, column) = match args.as_slice() {
         [flag] if flag == "--help" => {
             print!("{help}");
@@ -58,7 +67,7 @@ pub fn csv_cli(redact: impl FnOnce(&Path, &Path, &str) -> Result<u64, CsvFailure
         }
     };
     let result = match column.to_str() {
-        Some(key) => redact(Path::new(input), Path::new(output), key),
+        Some(key) => process(Path::new(input), Path::new(output), key),
         None => Err(CsvFailure {
             code: 64,
             label: "invalid_key_utf8",
@@ -66,8 +75,8 @@ pub fn csv_cli(redact: impl FnOnce(&Path, &Path, &str) -> Result<u64, CsvFailure
         }),
     };
     match result {
-        Ok(masked) => {
-            println!("{{\"masked\":{masked}}}");
+        Ok(count) => {
+            println!("{{\"{report_field}\":{count}}}");
             ExitCode::SUCCESS
         }
         Err(CsvFailure {
@@ -78,6 +87,45 @@ pub fn csv_cli(redact: impl FnOnce(&Path, &Path, &str) -> Result<u64, CsvFailure
             let line = record.map_or_else(|| "null".to_owned(), |value| value.to_string());
             eprintln!("{{\"error\":\"{label}\",\"record\":{line}}}");
             ExitCode::from(code)
+        }
+    }
+}
+
+pub fn header_column(mut row: &[u8], key: &[u8]) -> Result<usize, &'static str> {
+    if row.is_empty() {
+        return if key.is_empty() {
+            Ok(0)
+        } else {
+            Err("missing_column")
+        };
+    }
+    let mut parser = Reader::new();
+    let mut decoded = [0; 16_384];
+    let mut column = 0;
+    let mut known = None;
+    let mut matched = true;
+    let mut length = 0;
+    loop {
+        let (event, consumed, copied) = parser.read_field(row, &mut decoded);
+        if matched {
+            matched = key.get(length..length + copied) == Some(&decoded[..copied]);
+        }
+        length += copied;
+        row = &row[consumed..];
+        match event {
+            ReadFieldResult::Field { record_end } => {
+                if matched && length == key.len() && known.replace(column).is_some() {
+                    return Err("duplicate_column");
+                }
+                if record_end {
+                    return known.ok_or("missing_column");
+                }
+                column += 1;
+                matched = true;
+                length = 0;
+            }
+            ReadFieldResult::End => return known.ok_or("missing_column"),
+            ReadFieldResult::InputEmpty | ReadFieldResult::OutputFull => {}
         }
     }
 }

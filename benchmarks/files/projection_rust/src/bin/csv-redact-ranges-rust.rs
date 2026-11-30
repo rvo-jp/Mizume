@@ -1,52 +1,13 @@
 //! Locate CSV fields without decoding or copying the data values.
-use csv_core::{ReadFieldResult, Reader};
 use file_projection_rust::{
-    CsvCursor, CsvFailure, FILE_LIMIT, FileError, csv_cli, open_input, prepare_output, records,
+    CsvCursor, CsvFailure, FILE_LIMIT, FileError, csv_cli, header_column, open_input,
+    prepare_output, records,
 };
 use std::{
     io::{BufWriter, Write},
     path::Path,
     process::ExitCode,
 };
-
-fn header_column(mut row: &[u8], key: &[u8]) -> Result<usize, &'static str> {
-    if row.is_empty() {
-        return if key.is_empty() {
-            Ok(0)
-        } else {
-            Err("missing_column")
-        };
-    }
-    let mut parser = Reader::new();
-    let mut decoded = [0; 16_384];
-    let mut column = 0;
-    let mut known = None;
-    let mut matched = true;
-    let mut length = 0;
-    loop {
-        let (event, consumed, copied) = parser.read_field(row, &mut decoded);
-        if matched {
-            matched = key.get(length..length + copied) == Some(&decoded[..copied]);
-        }
-        length += copied;
-        row = &row[consumed..];
-        match event {
-            ReadFieldResult::Field { record_end } => {
-                if matched && length == key.len() && known.replace(column).is_some() {
-                    return Err("duplicate_column");
-                }
-                if record_end {
-                    return known.ok_or("missing_column");
-                }
-                column += 1;
-                matched = true;
-                length = 0;
-            }
-            ReadFieldResult::End => return known.ok_or("missing_column"),
-            ReadFieldResult::InputEmpty | ReadFieldResult::OutputFull => {}
-        }
-    }
-}
 
 struct State<'a> {
     cursor: CsvCursor,

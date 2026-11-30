@@ -2,7 +2,7 @@ mod csv;
 mod csv_cursor;
 mod line_cursor;
 mod member;
-pub use csv::{CsvFailure, csv_cli};
+pub use csv::{CsvFailure, csv_cli, csv_file_cli, header_column};
 pub use csv_cursor::CsvCursor;
 pub use line_cursor::{LineCursor, paths};
 pub use member::{MemberError, member};
