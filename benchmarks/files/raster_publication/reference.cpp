@@ -19,10 +19,15 @@ extern "C" std::int32_t s2_ndvi_mask(
         const auto b = calibrate(nir, i);
         const auto quality = scl[i];
         const auto denominator = a + b;
+#ifdef AFFINE_NDVI
+        const bool valid = (quality >= 4 && quality <= 6) & (a >= 0) & (b >= 0) & (denominator > 0);
+        output[i] = valid ? 7*b >= 13*a : 255;
+#else
         if (quality < 4 || quality > 6 || a < 0 || b < 0 || denominator == 0)
             output[i] = 255;
         else
             output[i] = 10 * (b - a) >= 3 * denominator;
+#endif
     }
     return 0;
 }
