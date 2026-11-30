@@ -1,0 +1,158 @@
+{
+  "host": "macOS arm64",
+  "prototype": "f6bd08f1",
+  "previous": "c4f70f36",
+  "approved_conditions_commit": "1e548801",
+  "changed_requirement": 511,
+  "new_requirements": [
+    904,
+    905,
+    906,
+    907,
+    908,
+    909
+  ],
+  "mizume": {
+    "completed": {
+      "source": "50c6113be324cdd42ca95e71e339db0142dca3a7",
+      "published": true,
+      "old_examples": {
+        "failed": 0,
+        "inconclusive": 0,
+        "not_run": 0,
+        "passed": 19,
+        "total": 19
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 0,
+        "passed": 1,
+        "pending": 0
+      },
+      "verified_requirements": 26
+    },
+    "unchanged_implementation": {
+      "source": "1e54880146bc9a65749bfe6385d5afa1045af92e",
+      "published": false,
+      "diagnostic": {
+        "code": "acceptance_failed",
+        "acceptance": {
+          "actual": {
+            "code": 0,
+            "status": "exited"
+          },
+          "expected_exit_code": 0,
+          "failed_streams": [
+            "stdout"
+          ]
+        },
+        "native_failure_summary": {
+          "groups": [
+            {
+              "count": 1,
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "first_requirement": 1385,
+              "kind": "executable"
+            },
+            {
+              "count": 5,
+              "execution": {
+                "code": 64,
+                "status": "exited"
+              },
+              "first_requirement": 1450,
+              "kind": "executable"
+            }
+          ],
+          "omitted_groups": 0,
+          "shown_examples": 4,
+          "total_examples": 6
+        }
+      }
+    },
+    "new_contract_missing": {
+      "source": "50c6113be324cdd42ca95e71e339db0142dca3a7",
+      "published": false,
+      "omitted": 908,
+      "diagnostic": {
+        "code": "planned_requirements_unmet",
+        "items": [
+          {
+            "base_id": 1454,
+            "id": 1783,
+            "status": "missing"
+          }
+        ]
+      }
+    },
+    "old_contract_missing": {
+      "source": "50c6113be324cdd42ca95e71e339db0142dca3a7",
+      "published": false,
+      "omitted": 574,
+      "diagnostic": {
+        "code": "planned_requirements_unmet",
+        "items": [
+          {
+            "base_id": 1448,
+            "id": 1783,
+            "status": "missing"
+          }
+        ]
+      }
+    },
+    "help_only": {
+      "source": "dd9265066d61dcf9d54253f40ecfed5b42640858",
+      "published": false,
+      "diagnostic": {
+        "code": "acceptance_failed",
+        "acceptance": {
+          "actual": {
+            "code": 64,
+            "status": "exited"
+          },
+          "expected_exit_code": 0,
+          "failed_streams": [
+            "stdout",
+            "stderr"
+          ]
+        },
+        "native_failure_summary": {
+          "groups": [
+            {
+              "count": 5,
+              "execution": {
+                "code": 64,
+                "status": "exited"
+              },
+              "first_requirement": 1450,
+              "kind": "executable"
+            }
+          ],
+          "omitted_groups": 0,
+          "shown_examples": 4,
+          "total_examples": 5
+        }
+      }
+    }
+  },
+  "rust": {
+    "help_only": {
+      "passed": false,
+      "updated_help": true,
+      "first_failed_approved_mode": "standard",
+      "expected_status": 0,
+      "actual_status": 64,
+      "executable_sha256": "e9b01e026fa72bb38355d4dc16e00bbfe6ef26d22e45faeced3cda1cf1d3b218",
+      "source": "e81d7981"
+    },
+    "completed": {
+      "passed": true,
+      "checked": 26,
+      "executable_sha256": "b63b5bd7c99f3fd32ebff035586f0830dc2c40b2cb878d40b160fb7e9da6acd0",
+      "source": "50c6113b"
+    }
+  }
+}

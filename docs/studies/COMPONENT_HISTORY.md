@@ -54,3 +54,11 @@ python3 -m benchmarks.files.gtfs_calendar.component_origins \
   --baseline 50c6113b --plan 50c6113b --candidate 50c6113b \
   --older-text 0c7d25b6 --reverse-dependencies --imported-rule
 ```
+
+### 実装と独立した承認計画
+
+`research/calendar-approval-plan` の `1e548801` は、旧実装 `c4f70f36` に新しい6例とヘルプの期待値だけを加えたコミット。実装済みの製品条件から、承認計画を事後に再構成して検査した。ホストがこの計画を固定すると、完成版は26例に合格した。ヘルプに新モードを記載するだけの `dd926506` は、実際の新モードが終了値64を返すため失敗した。候補から新条件908か旧条件574を削除しても発行は拒否された。
+
+Rustの対照は、候補から独立に同じ承認版の26例を実行した。ヘルプだけを改訂した版を拒否し、完成版を受理した。この対照で照合したのは実行時の例。Mizumeの試作では、候補内の条件の維持と構造上の読み取り条件も照合した。意図を保存する費用、検査を更新する費用、エージェントの作業量は今後の比較に含める。 [独立した承認計画と結果](../measurements/gtfs/component-history/independent-plan.json)
+
+対応表の試作を使う再現では `--baseline c4f70f36 --plan 1e548801 --candidate 50c6113b --revise 511` を指定する。`--candidate dd926506` にするとヘルプだけを改訂した対照を試せる。Rustの対照は `e81d7981` のヘルプ定数に `standard` を加え、他の実装を保った版を使った。
