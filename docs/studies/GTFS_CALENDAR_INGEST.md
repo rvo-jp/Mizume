@@ -39,7 +39,8 @@ macOSでは検査後に公開CLI `gtfs-to-duckdb` でVBBフィードの12ファ�
 upstream="$(mktemp -d)"
 git clone https://github.com/public-transport/gtfs-via-duckdb.git "$upstream"
 git -C "$upstream" checkout 74c1e819492bf115dd0d9e7d5fc50902be633dce
-(cd "$upstream" && npm install --omit=dev --ignore-scripts --no-audit --no-fund)
+(cd "$upstream" && npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-save \
+  @duckdb/node-api@1.4.4-r.4 @duckdb/node-bindings@1.4.4-r.4)
 feed="$(mktemp)"
 curl -fLsS https://vbb-gtfs.jannisr.de/2025-05-21/calendar_dates.csv -o "$feed"
 python3 -m benchmarks.files.gtfs_calendar \
@@ -47,7 +48,7 @@ python3 -m benchmarks.files.gtfs_calendar \
   --node "$(command -v node)" --importer "$upstream" --feed "$feed" --trials 11
 ```
 
-ファイルを実際に取り込む前に、アプリの手順で `calendar_dates.csv` を検査する。全体取込では、上流READMEの同じフィードの `.csv` 一式を用意する。全体の手順で作るデータベースは、新しいパスを使う。 [上流の全体取込手順](https://github.com/public-transport/gtfs-via-duckdb/blob/74c1e819492bf115dd0d9e7d5fc50902be633dce/readme.md)
+ファイルを実際に取り込む前に、アプリの手順で `calendar_dates.csv` を検査する。全体取込では、上流READMEの同じフィードの `.csv` 一式を用意する。全体の手順で作るデータベースは新しいパスを使う。取込側はDuckDBの `icu` と `spatial` を読み込むため、初回の実行環境では対応する拡張を取得できる状態にする。 [上流の全体取込手順](https://github.com/public-transport/gtfs-via-duckdb/blob/74c1e819492bf115dd0d9e7d5fc50902be633dce/readme.md)
 
 ## 検査したバイト列を渡す
 
@@ -62,7 +63,7 @@ python3 -m benchmarks.files.gtfs_calendar.verified_stream \
   "$feed" "$baseline_calendar_check" "$candidate_calendar_check" --trials 13
 ```
 
-下流がパイプを閉じた場合、従来の生成物はOSのシグナルで終了し、入出力の診断を返せなかった。出力を行う実行入口で書き込み失敗を扱い、`csv` と `standard` の両モードで終了値74と `io_failed` を得た。不正な入力では、閉じたパイプがあっても先に入力の診断を返す。macOSとDebianでそれぞれ確認した。 [再現試験](../../benchmarks/files/test_gtfs_calendar_check.py)・[ファイル出力の規則](../PROTOCOL.md#読み取りと同時に出力する)
+下流がパイプを閉じた場合、従来の生成物はOSのシグナルで終了し、入出力の診断を返せなかった。出力を行う実行入口で書き込み失敗を扱い、`csv` と `standard` の両モードで終了値74と `io_failed` を得た。不正な入力では、閉じたパイプがあっても先に入力の診断を返す。macOSとDebianでそれぞれ確認した。出力を行い得る14本の実行入口に対応を含め、残る6本は修正前と同じSHA-256になった。 [再現試験](../../benchmarks/files/test_gtfs_calendar_check.py)・[ファイル出力の規則](../PROTOCOL.md#読み取りと同時に出力する)
 
 ## 同じ検査を行うRust実装との比較
 
@@ -128,7 +129,7 @@ MBTAの全体取込を試すと、`calendar_dates` を直した後に `routes` �
 
 実際の二つの選択で、Rustからの時間差は約9〜17%まで縮まった。停車時刻の同じ9列を逆順にする対照では範囲をまとめられず、約6倍の差が残った。レコードごとに境界を一度索引化すると、逆順の中央値が同一試行内でmacOSは6.14秒から1.63秒、Debianは3.67秒から0.94秒になった。Rustには両環境で約1.9倍の差が残った。索引の比較では同じホストで別の検証も走っていたため、同一試行内の比を使う。現行の状態に任意の位置の範囲を直接格納する型がないため、試作は16位置を固定のフィールドに展開して整数に詰めた。コンポーネントは807ノードから1,932ノードに増えた。汎用の列選択とその出力形式は研究ブランチに残し、型検査が保証する上限付きの範囲列で置き換える設計を優先する。 [索引化の比較](../measurements/gtfs/feed-projection/runtime.json)
 
-次の表現では、レコード境界の走査で一度得た範囲を上限付きの値として保持する。要素の索引は上限を検査し、借りた行の再利用をまたいでビューが残らないことを検査する。コード量と既存のアプリへの影響も、再走査、範囲の結合、索引を持つ三方式で比較する。
+候補は、境界の走査で求めた範囲を上限付きの値列に保持し、その行を借りている間だけ読み取りビューに変換する方式。行の識別と寿命を借用に結び付け、別の行へ古い範囲を適用する編集を拒否できるか確かめる。対照は固定数の範囲を展開する現在の試作と、既存のCSVライブラリで索引を得る方式。型の追加費用に見合うか、任意順序の実行時間、検証する条件の数、既存のアプリへの影響で判定する。
 
 `research/coalesced-csv-projection` の `2ef9c9a7` で処理系をビルドし、`apps/csv-select/select.component.json` を通常どおり展開して発行する。下記の `mbta_archive` は固定した `20250521.zip`。取込側、Node.js、DuckDBの版は[上流の固定手順](#再現)に従う。スクリプトが一時環境で上流CLIを実行し、互換化の各段階と結果を記録する。
 
