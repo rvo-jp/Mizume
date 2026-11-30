@@ -122,7 +122,7 @@ def check(binary, old_input, new_input, work):
         "renamed": len(renamed), "removed": len(removed), "added": len(added),
         "probe": {"key": probe, "initial": expected(old, probe), "updated": expected(new, probe)},
         "queries_per_complete_pass": len(keys), "complete_passes": 3,
-        "duplicate_candidate_rejected_before_update": True,
+        "duplicate_candidate_rejected_without_replacement": True,
     }
 
 
