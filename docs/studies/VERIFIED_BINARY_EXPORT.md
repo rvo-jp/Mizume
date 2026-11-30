@@ -34,3 +34,33 @@ python3 -m benchmarks.files.stl_export \
   --input "$stl" --sha256 6ab57f1c3f8e86bc3cbd302c6fa6270acf06277c6335454e922419c25d42e97e \
   --rounds 15
 ```
+
+## 可変長のPNGを検査して保存する
+
+チャンクごとに幅が変わるPNGにも、同じ出力規則を適用した。既存のブロック出力に、状態が次の幅を指定する読み取りを接続した。PNGの読取り専用検査と保存には、不透明な状態を持つ一つの標準モジュールを使う。CLIは要求する効果と入口の結果をそれぞれ定める。署名、チャンク境界、順序、CRCを走査し、実際に走査したバイトを一時出力に書く。EOFと報告の書き込みを確認してから、以前のファイルを置換する。 [標準モジュール](../../stdlib/README.md#png)・[検査](../../apps/png-chunks/README.md)・[保存](../../apps/png-export/README.md)
+
+比較した四つのストリーム対応方式は、23の形式条件を名前付き入力と標準入力で照合した。正常時は出力のバイト一致、不正時とファイルサイズ上限による書込み失敗では旧出力の保持を確認した。7バイトの入力窓では、論理断片が複数の読み取り窓をまたぐ。IENDの後で標準入力が開いたままなら確定を待ち、余分な1バイトが届いたときはすぐ拒否した。出口の報告先を閉じたパイプに変えると、従来のランタイムはSIGPIPEで終了し、一時出力が残った。修正後は終了値74で一時出力を破棄し、以前のファイルを保持した。macOS Arm、Debian Arm、Rosettaで28アプリ・394件の発行条件と、関連する13件の回帰試験を通した。 [独立試験](../../benchmarks/files/test_png_export.py)・[環境とハッシュ](../measurements/png-chunks/verified-publication/results.json)
+
+比較では二つの実画像から保存したバイトのSHA-256も各試行で照合した。Rustの二段階方式は私有の候補へ先にコピーし、その候補を検査して同じ候補を確定する。入力が安定した通常ファイルの場合は `std::fs::copy` を使う対照も加えた。macOSではコピーオンライトを選択できる。これは標準入力や書き込み中の入力の上限制御を含む比較から外した。 [Rustのファイルコピー](https://doc.rust-lang.org/stable/std/fs/fn.copy.html)・[macOSのクローン操作](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/clonefile.2)
+
+| CPU時間中央値（ms） | 入力 | Mizume 一走査 | Rust 一走査・同じzlib | Rust 一走査・crc32fast | Rust 一時コピー後に検査 | Rust `fs::copy` 後に検査 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| macOS Arm | Webb 29.2 MB | 13.96 | 13.48 | 15.44 | 26.64 | 6.99 |
+| macOS Arm | Exoplanet 18.3 MB | 10.73 | 10.94 | 10.89 | 18.90 | 6.93 |
+| Debian Arm | Webb 29.2 MB | 15.49 | 14.37 | 13.21 | 16.88 | 15.94 |
+| Debian Arm | Exoplanet 18.3 MB | 10.05 | 9.71 | 9.05 | 11.33 | 11.44 |
+
+macOSの一走査は同じzlibを使うRustとCPU時間で約−2%〜+4%。ファイルシステムを使ったRust対照は安定した名前付き入力で最速だった。可変長の検査付き出力を採用する根拠は、同じ構造でファイルとパイプを扱い、検査対象と保存対象を一致させられることにある。名前付き通常ファイルでは、ファイルシステムが提供するコピーも性能の判定に含める。値は予熱後15回の中央値で、経過時間と全試行も記録した。Debianの子の最大RSSは計測器の起動時から同じ値で、プログラムごとの比較から外した。 [各試行](../measurements/png-chunks/verified-publication/results.json)
+
+[CRC比較](PNG_CRC_LOWERING.md#再現) の版固定済みアーカイブ、二つの実画像、SHA-256を使う。この比較のRust実装は次のコマンドでビルドする。
+
+```sh
+RUSTFLAGS="-L native=$archives" cargo build \
+  --manifest-path benchmarks/files/projection_rust/Cargo.toml --release --locked \
+  --features png-bench --bin png-pipeline-rust
+python3 -m benchmarks.files.png_publication \
+  --binary "$compiler" \
+  --rust benchmarks/files/projection_rust/target/release/png-pipeline-rust \
+  --archives "$archives" --pin "$pin" \
+  --input "$webb" "$webb_sha256" --input "$exoplanet" "$exoplanet_sha256"
+```
