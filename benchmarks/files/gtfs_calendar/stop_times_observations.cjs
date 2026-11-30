@@ -19,14 +19,15 @@ function serviceSeconds(column) {
 
 async function writeStopTimes(db) {
     const rows = await db.stream(`
-        SELECT trip_id, stop_sequence, COALESCE(stop_id, ''),
+        SELECT '"' || replace(trip_id, '"', '""') || '"' AS trip_key, stop_sequence,
+            '"' || replace(COALESCE(stop_id, ''), '"', '""') || '"',
             ${serviceSeconds('arrival_time')}, ${serviceSeconds('departure_time')}
-        FROM stop_times ORDER BY trip_id, stop_sequence
+        FROM stop_times ORDER BY encode(trip_key), stop_sequence
     `)
     for await (const batch of rows.yieldRows()) {
         let values = ''
         for (const row of batch) {
-            if (!row[0] || /[\t\r\n]/.test(row[0]) || /[\t\r\n]/.test(row[2])) {
+            if (!row[0] || row[0] === '""' || /[\t\r\n]/.test(row[0]) || /[\t\r\n]/.test(row[2])) {
                 throw new Error('invalid stop identity: ' + row[0])
             }
             values += 'stop\t' + row.join('\t') + '\n'

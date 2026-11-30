@@ -161,9 +161,11 @@ def exercise(args, directory):
         args.fare_checker, raw / "fare_products.txt", fare_input, expected,
     )
     first_stop = points + exceptions + fares + 1
-    stops = append_stop_times(raw / "stop_times.txt", expected) if args.check_stop_times else None
+    stops = None
+    if args.stop_time_projector:
+        stops = append_stop_times(args.stop_time_projector, raw / "stop_times.txt", expected)
     comparisons = points + exceptions + fares + (stops["rows"] if stops else 0)
-    options = dict(fare_input=fare_input, include_stop_times=args.check_stop_times)
+    options = dict(fare_input=fare_input, include_stop_times=stops is not None)
 
     forward = directory / "forward"
     reverse = directory / "reverse"
@@ -197,7 +199,7 @@ def exercise(args, directory):
                            timeout=30, check=True)
             changed = check_candidate(args, forward, candidate, expected, database, comparisons,
                                       include_fares=fare_input is not None,
-                                      include_stop_times=args.check_stop_times)
+                                      include_stop_times=stops is not None)
             receipt = changed["comparison"]
             if target == "stop-time":
                 effect = json.loads(mutation.stdout)
@@ -263,7 +265,7 @@ def main():
     for name in ("archive", "node", "importer", "verifier"):
         parser.add_argument("--" + name, type=lambda p: Path(p).resolve(strict=True), required=True)
     parser.add_argument("--fare-checker", type=lambda p: Path(p).resolve(strict=True))
-    parser.add_argument("--check-stop-times", action="store_true")
+    parser.add_argument("--stop-time-projector", type=lambda p: Path(p).resolve(strict=True))
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-shape-publication-") as directory:
         print(json.dumps(exercise(args, Path(directory)), indent=2))
