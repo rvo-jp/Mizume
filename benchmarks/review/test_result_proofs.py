@@ -288,7 +288,7 @@ class RetainedEquivalenceTests(unittest.TestCase):
                        capture_output=True,text=True,check=False)
             self.assertNotEqual(gate.returncode,0)
             [diagnostic] = json.loads(gate.stdout)["diagnostics"]
-            self.assertEqual(diagnostic["code"],"result_equivalence_failed")
+            self.assertEqual(diagnostic["code"], "result_equivalence_failed", diagnostic)
             desired = checkpoint("Approve zero as the sentinel")
             unverified = graph.read_bytes()
             with patch.dict(os.environ, {"MIZUME_Z3": str(root / "missing-recovery-solver")}):

@@ -84,7 +84,7 @@ class ReviewEvidenceTests(unittest.TestCase):
             [new_observation] = upgraded["items"]
             self.assertTrue(new_observation["baseline_recorded"])
             self.assertNotIn("baseline_shared", new_observation)
-            self.assertEqual(new_observation["observation"]["actual"], 3)
+            self.assertEqual(new_observation["observation"]["actual"], 3, new_observation)
             for rejected in (mismatched_target, malformed_compiler, stale):
                 request = dict(requested_upgrade, base_commit=rejected)
                 reply, error = call(self.binary, graph, "review", request)
@@ -236,7 +236,7 @@ class ReviewEvidenceTests(unittest.TestCase):
             ineligible = dict(request, edits=[dict(op="insert", node=dict(requirement, retained=False))])
             reply, refused = call(self.binary, graph, "deliver", ineligible)
             self.assertTrue(reply["isError"], refused)
-            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_baseline_evidence")
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_baseline_evidence", refused)
             self.assertEqual(graph.read_bytes(), original)
             self.assertFalse((root / name).exists())
 

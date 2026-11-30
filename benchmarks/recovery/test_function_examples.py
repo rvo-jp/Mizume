@@ -215,7 +215,7 @@ class FunctionExampleTests(unittest.TestCase):
         self.assertEqual(cold["reused_function_checks"], 0)
         self.assertTrue(any(row["code"] == "function_example_failed" and row["node"]==substitution
                             for row in rejected_substitute["diagnostics"]))
-        self.assertEqual(changed["reused_function_checks"], 2)
+        self.assertEqual(changed.get("reused_function_checks"), 2, changed)
         self.assertEqual(changed["verified_requirements"], [plain, substitution, independent])
         self.assertEqual(warm["reused_function_checks"], 3)
         self.assertTrue(any(row["code"] == "function_example_failed" and row["node"]==plain

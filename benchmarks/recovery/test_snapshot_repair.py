@@ -40,7 +40,8 @@ class SnapshotRepairTests(unittest.TestCase):
         self.apply([{"op":"replace","id":i,"node":{"kind":"i32","value":15}} for i in (a,b)])
         snap = json.loads(self.graph.read_bytes())
         answer = self.repair()
-        self.assertEqual(answer["snapshot_repair"], {"node":b,"reference_revision":1,"candidates":1,"native_trials":1})
+        self.assertEqual(answer.get("snapshot_repair"),
+                         {"node": b, "reference_revision": 1, "candidates": 1, "native_trials": 1}, answer)
         self.assertEqual(answer["verified_requirements"], [self.req])
         snap["revision"] += 1
         snap["nodes"][str(b)]["value"] = 9
