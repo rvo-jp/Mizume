@@ -1,0 +1,102 @@
+{
+  "pipeline_source": "cd224c1bd4f3ad2a7c36d02594ec97a5a2d21154",
+  "before_derived_day_checks": {
+    "consumer": {
+      "service": "BUS20264-hba46011-Weekday-02",
+      "date": "2026-11-20",
+      "trip": "78171840_1",
+      "departures_lost": 29,
+      "first": [
+        "334",
+        1,
+        "1795174500000"
+      ],
+      "last": [
+        "17861",
+        29,
+        "1795176900000"
+      ],
+      "service_days": "714"
+    },
+    "receipt": {
+      "status": "published",
+      "comparison": {
+        "matched": 2715649,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    }
+  },
+  "fixed_feed_shared": {
+    "source_points": 441952,
+    "source_exceptions": 73,
+    "source_service_days": 1626,
+    "source_fares": 96,
+    "source_stop_times": {
+      "rows": 2760648,
+      "already_ordered": true
+    },
+    "ordered": {
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "status": "published",
+      "comparison": {
+        "matched": 3204395,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    },
+    "service-day_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 3204394,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 442026
+      },
+      "consumer_impact": {
+        "service": "BUS32025-hba35011-Weekday-02",
+        "day": "2025-06-16",
+        "trip": "69737207",
+        "visible_before": 31,
+        "visible_after": 0
+      }
+    }
+  },
+  "fixed_feed_unchanged_database_sha256": {
+    "macos_arm64": "fd0086277ef8178bbb6901cbb40d72423fa037abc2bc7108391734016cb3d881",
+    "debian_aarch64": "3f4a955866975f5309a2147f2a36e8c0a32497d248bab90f70bc951c484050e3"
+  },
+  "subsequent_feed_shared": {
+    "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+    "tables_with_changed_headers": {},
+    "source_fares": 119,
+    "source_stop_times": {
+      "rows": 2335272,
+      "already_ordered": true
+    },
+    "source_points": 380170,
+    "source_exceptions": 88,
+    "source_service_days": 714,
+    "import": {
+      "status": 0,
+      "diagnostic": null
+    },
+    "status": "published",
+    "comparison": {
+      "matched": 2716363,
+      "changed": 0,
+      "left_only": 0,
+      "right_only": 0,
+      "first_difference": null
+    }
+  },
+  "subsequent_debian_database_sha256": "f495054455032c9d03a1bd0671cbf9bc81d928906bca475fd1b57a21a9b143db"
+}
