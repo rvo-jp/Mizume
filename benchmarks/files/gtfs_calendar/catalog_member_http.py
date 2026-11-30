@@ -72,7 +72,8 @@ def fetch_window(url, etag, size, start, stop):
         if (reply.status != 206 or reply.url != url or reply.headers.get("ETag") != etag
                 or reply.headers.get("Content-Range") != expected
                 or reply.headers.get("Content-Encoding", "identity").lower() != "identity"
-                or reply.headers.get("Content-Length") != str(length)):
+                or reply.headers.get("Transfer-Encoding") is not None
+                or reply.headers.get_all("Content-Length") != [str(length)]):
             raise ValueError("unexpected range response")
         payload = reply.read(length + 1)
         if len(payload) != length:
