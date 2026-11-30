@@ -1354,7 +1354,7 @@ fn generate(
         command
             .args(["-x", "none"])
             .args(archives)
-            .arg(host.cxx_runtime());
+            .args(host.archive_runtime_libraries());
     }
     run_backend(&mut command)?;
     Ok(binary)

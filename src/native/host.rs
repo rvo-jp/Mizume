@@ -133,10 +133,10 @@ impl Host {
         command
     }
 
-    pub(super) fn cxx_runtime(self) -> &'static str {
+    pub(super) fn archive_runtime_libraries(self) -> &'static [&'static str] {
         match self {
-            Self::MacArm64 | Self::MacX86_64 => "-lc++",
-            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => "-lstdc++",
+            Self::MacArm64 | Self::MacX86_64 => &["-lc++"],
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => &["-lstdc++", "-lm"],
         }
     }
 

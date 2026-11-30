@@ -21,6 +21,46 @@ from benchmarks.support import call, exchange
 class NativeArchiveTests(unittest.TestCase):
     binary = regression_binary()
 
+    def test_archives_can_use_the_host_math_library(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            archives = root / "archives"
+            archives.mkdir()
+            digest = self.make_archive(root, archives, "numeric", """
+                #include <math.h>
+                int integer_logarithm(int x) {
+                    return x > 0 ? (int)log2((double)x) : -1;
+                }
+            """)
+            graph = root / "program.spg.json"
+            edits = GraphEdits()
+            pin = edits.node("native_archive", name="numeric", sha256=digest)
+            signature = {"params": ["i32"], "returns": "i32"}
+            imported = edits.node("c_import", symbol="integer_logarithm",
+                                  signature=signature, archive={"dependency": pin})
+            argument, = edits.parameters(["value"])
+            output = edits.node("unsafe_c_call", args=[edits.read(argument)], **{"import": imported})
+            function = edits.function("logarithm", [argument], output)
+            edits.node("module", name="math", functions=[function], exports=[function])
+            export = edits.node("c_export", symbol="logarithm", function=function, signature=signature)
+            for value, expected in ((0, -1), (8, 3), (64, 6)):
+                edits.node("requirement", targets=[export], statement="Preserve the integer logarithm",
+                           inputs=[value], expected_result=expected, retained=True)
+            edits.commit(self.binary, graph)
+
+            name = library_name("math")
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
+                reply, result = call(self.binary, graph, "deliver", {
+                    "revision": 1, "edits": [], "artifact": "dylib", "output": name, "receipt": "summary",
+                })
+            self.assertFalse(reply["isError"], result)
+            self.assertEqual(result["verified_requirements_count"], 3)
+            library = ctypes.CDLL(str(root / name))
+            logarithm = library.logarithm
+            logarithm.argtypes = (ctypes.c_int32,)
+            logarithm.restype = ctypes.c_int32
+            self.assertEqual(logarithm(1024), 10)
+
     def test_reserves_the_runtime_output_abort_symbol(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
