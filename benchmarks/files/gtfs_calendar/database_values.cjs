@@ -67,6 +67,19 @@ async function main() {
         }
         if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
     }
+    const days = await db.stream(`
+        SELECT service_id, CASE WHEN "date" = date_trunc('day', "date")
+            THEN CAST("date" AS DATE)::VARCHAR ELSE 'invalid_service_day' END
+        FROM service_days ORDER BY encode(service_id), "date"
+    `)
+    for await (const rows of days.yieldRows()) {
+        let batch = ''
+        for (const [service, day] of rows) {
+            if (!service || /[\t\r\n]/.test(service)) throw new Error('invalid service ID: ' + service)
+            batch += 'service_day\t' + service + '\t' + day + '\n'
+        }
+        if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
+    }
     if (checks.has('fare_products')) {
         const fares = await db.stream(`
             SELECT fare_product_id, rider_category_id, fare_media_id, fare_product_name,

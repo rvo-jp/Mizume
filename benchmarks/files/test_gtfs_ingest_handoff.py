@@ -1,5 +1,6 @@
 """Keep the previous database until its replacement has a complete match."""
 
+from datetime import date
 import json
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -9,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.files.components import publish_component
+from benchmarks.files.gtfs_calendar.service_days import service_days
 from benchmarks.files.gtfs_calendar.shape_publication import check_candidate
 from benchmarks.files.gtfs_calendar.stop_times import append_stop_times
 from benchmarks.support import ROOT, regression_binary
@@ -85,3 +87,26 @@ class GtfsIngestHandoffTests(unittest.TestCase):
                              b'stop\t"A"\t2\t"quoted ""A"""\t0\t0\n'
                              b'stop\t"A"\t10\t"B"\t86400\t86459\n'
                              b'stop\t"Z"\t1\t"C"\t\t90062\n')
+
+    def test_service_calendar_is_inclusive_and_applies_exceptions_once(self):
+        with TemporaryDirectory() as temporary:
+            feed = Path(temporary)
+            feed.joinpath("calendar.txt").write_text(
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                "regular,0,0,1,1,1,0,0,20240228,20240301\n"
+                "single,0,0,0,0,1,0,0,20240301,20240301\n",
+                encoding="utf-8",
+            )
+            exceptions = [
+                ("regular", date(2024, 2, 28), "2"),
+                ("regular", date(2024, 3, 1), "1"),
+                ("regular", date(2024, 3, 2), "1"),
+                ("exception_only", date(2024, 2, 29), "1"),
+            ]
+            self.assertEqual(list(service_days(feed, exceptions)), [
+                ("exception_only", date(2024, 2, 29)),
+                ("regular", date(2024, 2, 29)),
+                ("regular", date(2024, 3, 1)),
+                ("regular", date(2024, 3, 2)),
+                ("single", date(2024, 3, 1)),
+            ])

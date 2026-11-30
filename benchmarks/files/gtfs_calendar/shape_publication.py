@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-from datetime import date
 from decimal import Decimal, InvalidOperation
 from itertools import groupby
 import json
@@ -16,6 +15,7 @@ from tempfile import TemporaryDirectory
 from .fare_products import prepare_fares
 from .mbta_import import InvalidRecord, digest, import_feed, normalize_csv, sort_shapes_in_aggregate, unpack
 
+from .service_days import checked_date, service_days, service_id
 from .stop_times import append_stop_times
 
 
@@ -57,15 +57,17 @@ def source_observations(feed, output):
         calendar = []
         with (feed / "calendar_dates.txt").open(encoding="utf-8-sig", newline="") as source:
             for row in csv.DictReader(source, strict=True):
-                service, raw_date, kind = (row[key] for key in ("service_id", "date", "exception_type"))
-                if (not service or any(char in service for char in "\t\r\n")
-                        or not raw_date or not re.fullmatch(r"[0-9]{8}", raw_date) or kind not in {"1", "2"}):
+                kind = row["exception_type"]
+                if kind not in {"1", "2"}:
                     raise ValueError(f"invalid calendar exception: {row!r}")
-                normalized = date(int(raw_date[:4]), int(raw_date[4:6]), int(raw_date[6:]))
-                calendar.append((service, normalized.isoformat(), kind))
+                calendar.append((service_id(row), checked_date(row["date"]), kind))
         for service, day, kind in sorted(calendar):
             file.write(f"calendar\t{service}\t{day}\t{kind}\n")
-    return len(points), len(calendar)
+        day_count = 0
+        for service, day in service_days(feed, calendar):
+            file.write(f"service_day\t{service}\t{day}\n")
+            day_count += 1
+    return len(points), len(calendar), day_count
 
 
 def publish(args, importer, raw, expected, destination, expected_count, *,
@@ -158,16 +160,16 @@ def exercise(args, directory):
     raw = directory / "raw"
     unpack(args.archive, raw)
     expected = directory / "source-values.tsv"
-    points, exceptions = source_observations(raw, expected)
+    points, exceptions, days = source_observations(raw, expected)
     fare_input = directory / "fare-products.csv" if args.fare_checker else None
     fares = 0 if fare_input is None else prepare_fares(
         args.fare_checker, raw / "fare_products.txt", fare_input, expected,
     )
-    first_stop = points + exceptions + fares + 1
+    first_stop = points + exceptions + days + fares + 1
     stops = None
     if args.stop_time_projector:
         stops = append_stop_times(args.stop_time_projector, raw / "stop_times.txt", expected)
-    comparisons = points + exceptions + fares + (stops["rows"] if stops else 0)
+    comparisons = points + exceptions + days + fares + (stops["rows"] if stops else 0)
     options = dict(fare_input=fare_input, include_stop_times=stops is not None)
 
     forward = directory / "forward"
@@ -187,9 +189,9 @@ def exercise(args, directory):
             or digest(database) != previous):
         raise ValueError("a database with reversed points changed the published database")
 
-    controls = {"calendar": points + 1}
+    controls = {"calendar": points + 1, "service-day": None}
     if fares:
-        controls["fare"] = points + exceptions + 1
+        controls["fare"] = points + exceptions + days + 1
     if stops:
         controls["stop-time"] = None
     changes = {}
@@ -223,6 +225,13 @@ def exercise(args, directory):
                         or effect["changed"] != 1 or position is None or not first_stop <= position <= comparisons):
                     raise ValueError(f"the mutation did not isolate the representation difference: {effect!r}")
                 changed["service_time_arithmetic"] = effect
+            if target == "service-day":
+                impact = json.loads(mutation.stdout)
+                position = receipt["first_difference"]
+                if (impact["visible_before"] == 0 or impact["visible_after"] != 0
+                        or position is None or not points + exceptions < position <= points + exceptions + days):
+                    raise ValueError(f"the service-day modification did not isolate downstream departures: {impact!r}")
+                changed["consumer_impact"] = impact
             if (changed["status"] != "data_mismatch"
                     or receipt != {"matched": comparisons - 1, "changed": 1,
                                    "first_difference": position, "left_only": 0, "right_only": 0}
@@ -263,6 +272,7 @@ def exercise(args, directory):
         "verifier_sha256": digest(args.verifier),
         "source_points": points,
         "source_exceptions": exceptions,
+        "source_service_days": days,
         "ordered": good,
         "reversed": wrong,
         **changes,

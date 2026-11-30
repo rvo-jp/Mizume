@@ -43,7 +43,7 @@ def run_update(args, directory):
     if changes:
         return dict(report, status="review_required")
     expected = directory / "source-values.tsv"
-    point_count, exception_count = source_observations(raw, expected)
+    point_count, exception_count, service_days = source_observations(raw, expected)
     importer = directory / "ordered"
     sort_shapes_in_aggregate(args.importer, importer)
     destination = args.output or directory / "checked.duckdb"
@@ -57,9 +57,10 @@ def run_update(args, directory):
         report["source_stop_times"] = append_stop_times(args.stop_time_projector, raw / "stop_times.txt", expected)
         stop_times = report["source_stop_times"]["rows"]
     result = publish(args, importer, raw, expected, destination,
-                     point_count + exception_count + fare_count + stop_times,
+                     point_count + exception_count + service_days + fare_count + stop_times,
                      fare_input=fare_input, include_stop_times=args.stop_time_projector is not None)
-    return dict(report, source_points=point_count, source_exceptions=exception_count, **result)
+    return dict(report, source_points=point_count, source_exceptions=exception_count,
+                source_service_days=service_days, **result)
 
 
 def main():
