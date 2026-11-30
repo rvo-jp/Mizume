@@ -61,6 +61,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [GTFSの運行日例外を検査し、取込用CSVを書き出す](apps/gtfs-calendar-check/README.md)
 - [GTFSのUSD運賃を検査し、正確なセント単位の範囲を集計する](apps/gtfs-fare-check/README.md)
 - [GTFSの停車時刻を経過秒に変換し、整列済みの二つの版を比較する](apps/gtfs-stop-times/README.md)
+- [順不同のGTFS表で便の参照を検査し、路線別の件数を集計する](apps/gtfs-route-count/README.md)
 - 固定したMBTAフィードをDuckDBに取り込み、経路、運行日、運賃、停車時刻、予約不要の出発案内を照合する。 [取込と更新の再現手順](docs/studies/GTFS_CALENDAR_INGEST.md#公開ソースから発行と更新を再現する)
 - [JSON Lines から正常な行を取り出す CLI](apps/jsonl-salvage/README.md)を使う
 - JSON Lines の指定項目の値を[取り出す](apps/jsonl-get/README.md)、または[元の書式を保持して置換する](apps/jsonl-redact/README.md)。数値の項目は[64ビット整数として集計できる](apps/jsonl-sum/README.md)
