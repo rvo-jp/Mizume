@@ -76,7 +76,7 @@ def publish(args, importer, raw, expected, destination, expected_count, *,
     with TemporaryDirectory(prefix="pending-", dir=destination.parent) as directory:
         stage = Path(directory)
         feed = stage / "feed"
-        normalize_csv(raw, feed)
+        normalize_csv(raw, feed, calendar_checker=args.calendar_checker)
         database = stage / "candidate.duckdb"
         imported = import_feed(args, importer, feed, database, expected_error)
         if imported["status"] != 0:

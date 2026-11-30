@@ -5,7 +5,7 @@ import csv
 from hashlib import file_digest, sha256
 from pathlib import Path
 from shutil import copyfileobj, copytree, ignore_patterns
-from subprocess import run
+from subprocess import PIPE, run
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
 
@@ -64,10 +64,17 @@ def unpack(archive, target, expected_sha256=ARCHIVE_SHA256):
                 copyfileobj(source, output)
 
 
-def normalize_csv(raw, target):
+def normalize_csv(raw, target, *, calendar_checker=None):
     target.mkdir()
     for source in sorted(raw.glob("*.txt")):
         destination = target / source.name
+        if source.stem == "calendar_dates" and calendar_checker is not None:
+            with destination.open("xb") as output:
+                result = run([calendar_checker, "--emit", "standard", source], stdout=output,
+                             stderr=PIPE, text=True, timeout=30)
+            if result.returncode or result.stderr:
+                raise ValueError(f"{source.name}: {result.stderr.strip() or f'exit {result.returncode}'}")
+            continue
         excluded = UNSUPPORTED.get(source.stem)
         if excluded is None:
             destination.symlink_to(source)

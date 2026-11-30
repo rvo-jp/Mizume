@@ -68,6 +68,7 @@ def add_tool_options(parser):
 
 
 def resolve_tools(args):
+    args.calendar_checker = None
     if args.kit is None:
         return [path for path in (args.verifier, args.fare_checker, args.stop_time_projector)
                 if path is not None]
@@ -75,6 +76,7 @@ def resolve_tools(args):
         raise ValueError("--kit already selects the fare and stop-time programs")
     programs = open_kit(args.kit)
     args.verifier = programs["line-compare"]
+    args.calendar_checker = programs["gtfs-calendar-check"]
     args.fare_checker = programs["gtfs-fare-check"]
     args.stop_time_projector = programs["gtfs-stop-times"]
     return [args.kit / MANIFEST, *programs.values()]

@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.files.components import publish_component
-from benchmarks.files.gtfs_calendar.mbta_import import digest
+from benchmarks.files.gtfs_calendar.mbta_import import digest, normalize_csv
 from benchmarks.files.gtfs_calendar.service_days import service_days
 from benchmarks.files.gtfs_calendar.shape_publication import check_candidate
 from benchmarks.files.gtfs_calendar.stop_times import append_stop_times
@@ -113,6 +113,26 @@ class GtfsIngestHandoffTests(unittest.TestCase):
                 ("single", date(2024, 3, 1)),
             ])
 
+    def test_calendar_projection_supplies_the_checked_bytes_to_the_importer(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            raw = root / "raw"
+            raw.mkdir()
+            source = raw / "calendar_dates.txt"
+            component = ROOT / "apps/gtfs-calendar-check/calendar.component.json"
+            publish_component(regression_binary(), root / "calendar.spg.json", component)
+            checker = root / "gtfs-calendar-check"
+            source.write_bytes(b'holiday_name,date,exception_type,service_id\r\n"Name, quoted",20240229,1,"S,1"\r\n')
+            staged = root / "checked"
+            normalize_csv(raw, staged, calendar_checker=checker)
+            self.assertEqual((staged / source.name).read_bytes(),
+                             b'service_id,date,exception_type\n"S,1",20240229,1\n')
+            source.write_bytes(source.read_bytes().replace(b"20240229", b"20230229"))
+            staged = root / "rejected"
+            with self.assertRaisesRegex(ValueError, r'calendar_dates.txt: .*"invalid_date","record":2'):
+                normalize_csv(raw, staged, calendar_checker=checker)
+            self.assertEqual((staged / source.name).read_bytes(), b"")
+
     def test_toolkit_resolves_all_checks_and_refuses_a_changed_executable(self):
         with TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -128,6 +148,7 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             args = selection()
             files = resolve_tools(args)
             self.assertEqual(args.verifier, directory / "line-compare")
+            self.assertEqual(args.calendar_checker, directory / "gtfs-calendar-check")
             self.assertEqual(args.fare_checker, directory / "gtfs-fare-check")
             self.assertEqual(args.stop_time_projector, directory / "gtfs-stop-times")
             self.assertCountEqual(files, [directory / name for name in (MANIFEST, *PROGRAMS)])
