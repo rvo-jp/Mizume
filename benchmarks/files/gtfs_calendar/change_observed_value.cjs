@@ -36,6 +36,31 @@ async function changeUnit(db) {
     console.log(JSON.stringify({ calendar_day, time_of_day, same_epoch, changed: 1, direct_update }))
 }
 
+async function changeServiceDay(db) {
+    await db.run('LOAD icu')
+    const selection = await db.runAndReadAll(`
+        SELECT service_days.service_id, CAST(service_days.date AS DATE)::VARCHAR, trips.trip_id
+        FROM service_days JOIN trips USING (service_id)
+        WHERE EXISTS (SELECT 1 FROM stop_times WHERE stop_times.trip_id = trips.trip_id)
+        ORDER BY service_days.service_id, service_days.date, trips.trip_id LIMIT 1
+    `)
+    const [[service, day, trip]] = selection.getRows()
+    const visible = async () => {
+        const result = await db.runAndReadAll(`
+            SELECT count(*) FROM arrivals_departures
+            WHERE trip_id = ? AND "date" = ?::DATE AND frequencies_row = -1
+        `, [trip, day])
+        return Number(result.getRows()[0][0])
+    }
+    const visible_before = await visible()
+    await db.run(`
+        UPDATE service_days SET "date" = "date" - INTERVAL '1 day'
+        WHERE service_id = ? AND "date" = ?::DATE
+    `, [service, day])
+    const visible_after = await visible()
+    console.log(JSON.stringify({service, day, trip, visible_before, visible_after}))
+}
+
 async function main() {
     const db = await (await DuckDBInstance.create(process.argv[3])).connect()
     if (process.argv[4] === 'calendar') {
@@ -58,8 +83,10 @@ async function main() {
         `)
     } else if (process.argv[4] === 'stop-time') {
         await changeUnit(db)
+    } else if (process.argv[4] === 'service-day') {
+        await changeServiceDay(db)
     } else {
-        throw new Error("select a calendar, fare, or stop-time fixture")
+        throw new Error("select a calendar, fare, service-day, or stop-time fixture")
     }
     db.disconnectSync()
 }

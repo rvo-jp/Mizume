@@ -228,13 +228,13 @@ fn ordinal_output(
     let mut group = 0;
     for part in &output.line_parts {
         match part {
-            LinePart::Literal { bytes } => literals[group].extend_from_slice(bytes),
-            LinePart::Decimal { value }
+            LinePart::Literal { bytes, when: None } => literals[group].extend_from_slice(bytes),
+            LinePart::Decimal { value, when: None }
                 if group == 0 && graph.nodes[value] == (Node::Read { binding: ordinal }) =>
             {
                 group = 1;
             }
-            LinePart::View { value }
+            LinePart::View { value, when: None }
                 if group == 1
                     && graph.nodes[value]
                         == (Node::Read {
@@ -388,7 +388,9 @@ fn emit_selection(
     }
     let keep = code.expression(output.keep_line.expect("checked line condition"));
     let range = output.line_extent();
-    let single_view = output.line_view.map(|value| LinePart::View { value });
+    let single_view = output
+        .line_view
+        .map(|value| LinePart::View { value, when: None });
     let parts = if single_view.is_some() {
         single_view.as_slice()
     } else {
@@ -470,14 +472,23 @@ fn emit_parts(code: &mut Function<'_>, fold: Id, keep: &str, parts: &[LinePart])
     .unwrap();
     for (index, part) in parts.iter().enumerate() {
         writeln!(code.body, "part_{index}:").unwrap();
+        if let Some(condition) = part.condition() {
+            let emit = code.expression(condition);
+            writeln!(
+                code.body,
+                "  br i1 {emit}, label %emit_part_{index}, label %part_{}\nemit_part_{index}:",
+                index + 1
+            )
+            .unwrap();
+        }
         let status = format!("%part_status_{index}");
         match part {
-            LinePart::View { value } => {
+            LinePart::View { value, .. } => {
                 let result = code.expression(*value);
                 writeln!(code.body,
                     "  %part_data_{index} = extractvalue {{ ptr, i64 }} {result}, 0\n  %part_length_{index} = extractvalue {{ ptr, i64 }} {result}, 1\n  {status} = call i32 @mizume_line_append_bytes(ptr %output, ptr %part_data_{index}, i64 %part_length_{index})").unwrap();
             }
-            LinePart::Decimal { value } => {
+            LinePart::Decimal { value, .. } => {
                 let result = code.expression(*value);
                 writeln!(
                     code.body,
@@ -485,11 +496,11 @@ fn emit_parts(code: &mut Function<'_>, fold: Id, keep: &str, parts: &[LinePart])
                 )
                 .unwrap();
             }
-            LinePart::Literal { bytes } if bytes.is_empty() => {
+            LinePart::Literal { bytes, .. } if bytes.is_empty() => {
                 writeln!(code.body, "  br label %part_{}", index + 1).unwrap();
                 continue;
             }
-            LinePart::Literal { bytes } => {
+            LinePart::Literal { bytes, .. } => {
                 let label = format!("mizume.line.literal.{fold}.{index}");
                 byte_constant(&mut code.constants, &label, bytes, false);
                 writeln!(code.body, "  {status} = call i32 @mizume_line_append_bytes(ptr %output, ptr @{label}, i64 {})", bytes.len()).unwrap();

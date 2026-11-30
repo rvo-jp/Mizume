@@ -455,24 +455,28 @@ fn exposes_value_layout(graph: &Graph, ty: Type) -> bool {
     !matches!(ty, Type::Record(record) if graph.opaque_record_owner(record).is_some())
 }
 
-fn exposes_entire_value_layout(graph: &Graph, ty: Type) -> bool {
+fn supports_proof_record_layout(graph: &Graph, ty: Type) -> bool {
     let mut pending = vec![ty];
     let mut seen = BTreeSet::new();
-    while let Some(Type::Record(record)) = pending.pop() {
-        if !seen.insert(record) {
-            continue;
-        }
-        if graph.opaque_record_owner(record).is_some() {
-            return false;
-        }
-        for field in graph.record_fields(record).into_iter().flatten() {
-            if let Some(Node::RecordField {
-                ty: ty @ Type::Record(_),
-                ..
-            }) = graph.nodes.get(field)
-            {
-                pending.push(*ty);
+    while let Some(ty) = pending.pop() {
+        match ty {
+            // The proof surface uses only scalar and record values.
+            Type::Sum(_) => return false,
+            Type::Record(record) if seen.insert(record) => {
+                if graph.opaque_record_owner(record).is_some() {
+                    return false;
+                }
+                for field in graph.record_fields(record).into_iter().flatten() {
+                    if let Some(Node::RecordField {
+                        ty: ty @ (Type::Record(_) | Type::Sum(_)),
+                        ..
+                    }) = graph.nodes.get(field)
+                    {
+                        pending.push(*ty);
+                    }
+                }
             }
+            _ => {}
         }
     }
     true
@@ -1336,12 +1340,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     if let Some(Node::RecordField { name, ty }) = graph.nodes.get(&field)
                         && (name.trim().is_empty()
                             || !names.insert(name)
-                            || !(ty.is_native_scalar() || matches!(ty, Type::Record(_))))
+                            || !(ty.is_native_scalar()
+                                || matches!(ty, Type::Record(_) | Type::Sum(_))))
                     {
                         analysis.error(
                             "invalid_record_field",
                             field,
-                            "a record field needs a distinct name and a scalar or record value type",
+                            "a record field needs a distinct name and an owned scalar, record or sum value type",
                         );
                     }
                 }
@@ -1601,7 +1606,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if preserve_result_from.is_some() || postcondition.is_some() {
                     let result_type = |ty: Type| {
                         (ty.is_native_scalar() || matches!(ty, Type::Record(_)))
-                            && exposes_entire_value_layout(graph, ty)
+                            && supports_proof_record_layout(graph, ty)
                     };
                     let public_function = matches!(targets.as_slice(), [target]
                         if memberships.get(target).is_some_and(|member| member.exported)
@@ -1615,7 +1620,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             if memberships.get(target).is_some_and(|member| member.exported)
                             && matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
                                 if (matches!(returns, Type::I32 | Type::Bool) || matches!(returns,
-                                    Type::Record(_) if exposes_entire_value_layout(graph, *returns)))
+                                    Type::Record(_) if supports_proof_record_layout(graph, *returns)))
                                     && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter())));
                         let seeded_byte_walk = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
@@ -3023,10 +3028,17 @@ impl Checker<'_> {
 
         let mut literal_bytes = 0usize;
         for part in &output.line_parts {
+            if let Some(condition) = part.condition() {
+                self.check_output_value(condition, Type::Bool, scope);
+            }
             match *part {
-                LinePart::View { value } => self.check_output_value(value, Type::ByteView, scope),
-                LinePart::Decimal { value } => self.check_output_value(value, Type::Size, scope),
-                LinePart::Literal { ref bytes } => {
+                LinePart::View { value, .. } => {
+                    self.check_output_value(value, Type::ByteView, scope)
+                }
+                LinePart::Decimal { value, .. } => {
+                    self.check_output_value(value, Type::Size, scope)
+                }
+                LinePart::Literal { ref bytes, .. } => {
                     literal_bytes = literal_bytes.saturating_add(bytes.len())
                 }
             }

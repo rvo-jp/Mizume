@@ -1,5 +1,6 @@
 """Keep the previous database until its replacement has a complete match."""
 
+from datetime import date
 import json
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -8,8 +9,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from benchmarks.files.components import publish_component
+from benchmarks.files.gtfs_calendar.service_days import service_days
 from benchmarks.files.gtfs_calendar.shape_publication import check_candidate
-from benchmarks.files.gtfs_calendar.stop_times import append_stop_times, seconds
+from benchmarks.files.gtfs_calendar.stop_times import append_stop_times
+from benchmarks.support import ROOT, regression_binary
 
 
 class GtfsIngestHandoffTests(unittest.TestCase):
@@ -26,14 +30,15 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             receipt = {"matched": 1, "changed": 0, "left_only": 0,
                        "right_only": 0, "first_difference": None}
             with patch("benchmarks.files.gtfs_calendar.shape_publication.run", side_effect=[
-                CompletedProcess([], 0), CompletedProcess([], 0, json.dumps(receipt).encode(), b""),
+                CompletedProcess([], 0), CompletedProcess([], 0),
+                CompletedProcess([], 0, json.dumps(receipt).encode(), b""),
             ]):
                 with self.assertRaisesRegex(ValueError, "complete match"):
                     check_candidate(args, root, candidate, root / "expected.tsv", destination, 2)
             self.assertEqual(destination.read_bytes(), b"previous")
             self.assertEqual(candidate.read_bytes(), b"candidate")
 
-    def test_refresh_without_fare_checks_preserves_the_approved_fare_table(self):
+    def test_refresh_preserves_previously_selected_checks(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             pending = root / "pending"
@@ -43,43 +48,65 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             candidate.write_bytes(b"candidate")
             destination.write_bytes(b"previous with fares")
             args = SimpleNamespace(node="node", verifier="line-compare")
-            receipt = {"matched": 2, "changed": 0, "left_only": 0,
-                       "right_only": 0, "first_difference": None}
-            with patch("benchmarks.files.gtfs_calendar.shape_publication.run", side_effect=[
-                CompletedProcess([], 0),
-                CompletedProcess([], 0, json.dumps(receipt).encode(), b""),
-                CompletedProcess([], 1, "", "use --fare-checker to retain the fares"),
-            ]) as execution:
-                with self.assertRaisesRegex(ValueError, "use --fare-checker"):
-                    check_candidate(args, root, candidate, root / "expected.tsv", destination, 2)
-            self.assertEqual(execution.call_args.args[0][-2:], [destination, "check-destination"])
+            for option, fares, stop_times, selected in (
+                ("--fare-checker", False, False, []),
+                ("--stop-time-projector", True, False, ["fare_products"]),
+            ):
+                with self.subTest(option=option), patch(
+                    "benchmarks.files.gtfs_calendar.shape_publication.run",
+                    return_value=CompletedProcess([], 1, "", f"use {option} to retain the previous check"),
+                ) as execution:
+                    with self.assertRaisesRegex(ValueError, option):
+                        check_candidate(args, root, candidate, root / "expected.tsv", destination, 2,
+                                        include_fares=fares, include_stop_times=stop_times)
+                    execution.assert_called_once()
+                    self.assertEqual(execution.call_args.args[0][3:], [destination, "check-destination", *selected])
             self.assertEqual(destination.read_bytes(), b"previous with fares")
             self.assertEqual(candidate.read_bytes(), b"candidate")
 
-    def test_stop_times_append_in_numeric_key_order_and_preserve_absence(self):
+    def test_native_stop_times_are_appended_in_database_key_order(self):
         with TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
+            component = ROOT / "apps/gtfs-stop-times/stop-times.component.json"
+            publish_component(regression_binary(), root / "projector.spg.json", component)
             source = root / "stop_times.txt"
             source.write_text(
                 "trip_id,stop_sequence,stop_id,arrival_time,departure_time\n"
                 "Z,1,C,,25:01:02\n"
                 "A,010,B,24:00:00,24:00:59\n"
-                "A,2,A,0:00:00,00:00:00\n",
+                'A,2,"quoted ""A""",0:00:00,00:00:00\n'
+                "A!,1,D,05:00:00,05:00:00\n",
                 encoding="utf-8",
             )
             expected = root / "expected.tsv"
             expected.write_bytes(b"existing\n")
-            result = append_stop_times(source, expected)
-            self.assertEqual(result, {"rows": 3, "already_ordered": False,
-                                      "times_at_or_after_midnight": [1, 2], "missing_times": [1, 0]})
+            result = append_stop_times(root / "gtfs-stop-times", source, expected)
+            self.assertEqual(result, {"rows": 4, "already_ordered": False})
             self.assertEqual(expected.read_bytes(),
-                             b"existing\nstop\tA\t2\tA\t0\t0\n"
-                             b"stop\tA\t10\tB\t86400\t86459\n"
-                             b"stop\tZ\t1\tC\t\t90062\n")
+                             b'existing\nstop\t"A!"\t1\t"D"\t18000\t18000\n'
+                             b'stop\t"A"\t2\t"quoted ""A"""\t0\t0\n'
+                             b'stop\t"A"\t10\t"B"\t86400\t86459\n'
+                             b'stop\t"Z"\t1\t"C"\t\t90062\n')
 
-    def test_stop_time_rejects_calendar_units_and_out_of_range_elapsed_values(self):
-        whole_seconds = (2**63 - 1) // 1_000_000
-        self.assertEqual(seconds("2562047788:00:54"), whole_seconds)
-        for value in ("1 day", "-1:00:00", "26:60:00", "26:00:60", "26:00:01.5", "2562047788:00:55"):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                seconds(value)
+    def test_service_calendar_is_inclusive_and_applies_exceptions_once(self):
+        with TemporaryDirectory() as temporary:
+            feed = Path(temporary)
+            feed.joinpath("calendar.txt").write_text(
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                "regular,0,0,1,1,1,0,0,20240228,20240301\n"
+                "single,0,0,0,0,1,0,0,20240301,20240301\n",
+                encoding="utf-8",
+            )
+            exceptions = [
+                ("regular", date(2024, 2, 28), "2"),
+                ("regular", date(2024, 3, 1), "1"),
+                ("regular", date(2024, 3, 2), "1"),
+                ("exception_only", date(2024, 2, 29), "1"),
+            ]
+            self.assertEqual(list(service_days(feed, exceptions)), [
+                ("exception_only", date(2024, 2, 29)),
+                ("regular", date(2024, 2, 29)),
+                ("regular", date(2024, 3, 1)),
+                ("regular", date(2024, 3, 2)),
+                ("single", date(2024, 3, 1)),
+            ])

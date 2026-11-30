@@ -1,0 +1,8 @@
+[package]
+name = "stop-times-rust-control"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+csv = "=1.4.0"
+tempfile = "=3.27.0"

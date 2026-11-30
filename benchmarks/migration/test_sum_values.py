@@ -91,6 +91,78 @@ class SumValueTests(unittest.TestCase):
             self.assertEqual(evidence["diagnostics"][0]["code"], "invalid_sum_value")
             self.assertEqual(graph.read_bytes(), before)
 
+    def test_preserves_missing_and_present_zero_in_records_and_nested_results(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, revision, client = [root / (name + ".spg.json") for name in ("source", "revision", "client")]
+            e = GraphEdits()
+            missing = e.node("sum_variant", name="missing")
+            present = e.node("sum_variant", name="present", payload="size")
+            time = e.node("sum_type", name="OptionalTime", variants=[missing, present])
+            departure = e.node("record_field", name="departure", ty={"sum": time})
+            row = e.node("record_type", name="Stop", fields=[departure])
+            payload = e.node("sum_variant", name="record", payload={"record": row})
+            envelope = e.node("sum_type", name="Observation", variants=[payload])
+            row_type = {"record": row}
+            value = e.node("parameter", name="row", ty=row_type)
+            identity = e.node("function", name="copy", params=[value], returns=row_type,
+                              body=e.node("block", statements=[]), result=e.read(value))
+            value = e.node("parameter", name="row", ty=row_type)
+            wrap = e.node("function", name="observe", params=[value], returns={"sum": envelope},
+                          body=e.node("block", statements=[]),
+                          result=e.node("sum_value", sum=envelope, variant=payload, payload=e.read(value)))
+            e.node("module", name="schedule", functions=[identity, wrap], exports=[identity, wrap])
+            wanted = []
+            for variant, seconds in ((missing, {}), (present, {"payload": {"size": 0}})):
+                sample = {"record": row, "fields": {str(departure): {"sum": time, "variant": variant, **seconds}}}
+                wrapped = {"sum": envelope, "variant": payload, "payload": sample}
+                for function, result in ((identity, sample), (wrap, wrapped)):
+                    wanted.append(result)
+                    e.node("requirement", statement="Preserve the selected alternative in the row",
+                           targets=[function], retained=True, inputs=[sample], expected_result=result)
+            e.commit(self.binary, old)
+            reply, evidence = call(self.binary, old, "verify", {"strict": True})
+            self.assertFalse(reply["isError"], evidence)
+            self.assertCountEqual([item["actual"] for item in evidence["function_checks"]], wanted)
+
+            # Changing the alternatives changes the public record even though the record ID stays.
+            revision.write_bytes(old.read_bytes())
+            reply, result = call(self.binary, revision, "apply", {"revision": 1, "edits": [
+                {"op": "insert", "node": {"kind": "sum_variant", "name": "estimated"}},
+                {"op": "replace", "id": time, "node": {
+                    "kind": "sum_type", "name": "OptionalTime", "variants": [missing, present, e.next_id],
+                }},
+            ]})
+            self.assertFalse(reply["isError"], result)
+
+            def pin(file):
+                return {"snapshot": file.name, "sha256": sha256(file.read_bytes()).hexdigest()}
+
+            reply, result = call(self.binary, client, "apply", {"revision": 0, "edits": [
+                {"op": "import_module", "module": "schedule", **pin(old)},
+            ]})
+            self.assertFalse(reply["isError"], result)
+            stable = client.read_bytes()
+            reply, result = call(self.binary, client, "apply", {"revision": 1, "edits": [
+                {"op": "update_module", "module": "schedule", "from": pin(old), "to": pin(revision)},
+            ]})
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], "module_api_changed")
+            self.assertEqual(client.read_bytes(), stable)
+
+    def test_refuses_a_value_cycle_through_a_sum_payload(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "cycle.spg.json"
+            e = GraphEdits()
+            variant = e.node("sum_variant", name="nested", payload={"record": 4})
+            child = e.node("sum_type", name="Child", variants=[variant])
+            field = e.node("record_field", name="child", ty={"sum": child})
+            self.assertEqual(e.node("record_type", name="Parent", fields=[field]), 4)
+            reply, result = call(self.binary, graph, "apply", {"revision": 0, "edits": e.requests[1:]})
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], "cyclic_record_type")
+            self.assertFalse(graph.exists())
+
     def test_agent_scaffolds_the_exhaustive_match_and_fills_each_typed_hole(self):
         with TemporaryDirectory() as tmp:
             graph = Path(tmp) / "scaffold.spg.json"

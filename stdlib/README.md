@@ -78,3 +78,9 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 [`numeric.spg.json`](numeric.spg.json) の `parse_fixed_unsigned(bytes: byte_view, fractional_places: size) -> decimal_result` は、非負のASCII十進値を指定した小数桁の整数へ変換する。整数部には1桁以上の数字が必要。小数点を使うときは小数部にも1桁以上を指定し、指定の小数桁を超える場合は `invalid_decimal` を返す。たとえば2桁指定で `2.4` と `2.40` はどちらも240になる。`fractional_places` は0〜19。符号、空白、指数を含む入力を拒否し、64ビットで表現できる値を超える場合は `size_overflow` を返す。
 
 整数部は `decimal` の解析を使う。元のモジュールの依存ハッシュを維持し、利用者は桁の指定と実行例を追加して固定小数点を使える。 [運賃への適用](../apps/gtfs-fare-check/README.md)
+
+## elapsed_time
+
+[`numeric.spg.json`](numeric.spg.json) の `parse_hms(input: byte_view) -> elapsed_time_result` は、時・分・秒を表す非負のASCII値を符号なし64ビットの経過秒へ変換する。時は1桁以上で、分と秒は2桁の00〜59。24時間以降と先頭の0を受け付ける。成功時の `seconds` だけが値を持ち、書式の誤りと範囲超過を区別する。
+
+時の部分は `decimal` で検査する。浮動小数点、日付、暦やタイムゾーンの演算は含まない。入力欄の省略や、接続先のより狭い範囲は利用側の型と検査で扱う。 [GTFSの経過秒の利用例](../docs/studies/GTFS_CALENDAR_INGEST.md#停車時刻の経過秒を照合する)

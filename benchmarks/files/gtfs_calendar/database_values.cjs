@@ -1,20 +1,21 @@
+const {selection, savedChecks, requireRetained} = require('./handoff_checks.cjs')
 const {writeStopTimes} = require('./stop_times_observations.cjs')
 const {once} = require('node:events')
 const {DuckDBInstance} = require(require.resolve('@duckdb/node-api', {paths: [process.argv[2]]}))
 
 async function main() {
     const db = await (await DuckDBInstance.create(process.argv[3], {access_mode: 'READ_ONLY'})).connect()
-    if (process.argv[4] === 'check-destination') {
-        const saved = await db.runAndReadAll(`
-            SELECT COUNT(*) FROM information_schema.tables
-            WHERE table_schema = 'main' AND table_name = 'mizume_fare_products'
-        `)
-        const [[count]] = saved.getRows()
+    const args = process.argv.slice(4)
+    const previous = args[0] === 'check-destination'
+    const checks = selection(previous ? args.slice(1) : args)
+    const recorded = await savedChecks(db)
+    if (previous) {
+        requireRetained(recorded, checks)
         db.disconnectSync()
-        if (count !== 0n) {
-            throw new Error('use --fare-checker to retain the fares in the destination')
-        }
         return
+    }
+    if (recorded.size !== checks.size || [...checks].some(name => !recorded.has(name))) {
+        throw new Error('the candidate does not contain exactly the requested checks')
     }
     await db.run('LOAD spatial')
     const result = await db.stream(`
@@ -66,8 +67,20 @@ async function main() {
         }
         if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
     }
-    const observations = process.argv.slice(4)
-    if (observations.includes('include-fares')) {
+    const days = await db.stream(`
+        SELECT service_id, CASE WHEN "date" = date_trunc('day', "date")
+            THEN CAST("date" AS DATE)::VARCHAR ELSE 'invalid_service_day' END
+        FROM service_days ORDER BY encode(service_id), "date"
+    `)
+    for await (const rows of days.yieldRows()) {
+        let batch = ''
+        for (const [service, day] of rows) {
+            if (!service || /[\t\r\n]/.test(service)) throw new Error('invalid service ID: ' + service)
+            batch += 'service_day\t' + service + '\t' + day + '\n'
+        }
+        if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
+    }
+    if (checks.has('fare_products')) {
         const fares = await db.stream(`
             SELECT fare_product_id, rider_category_id, fare_media_id, fare_product_name,
                 currency, CAST(amount_cents AS VARCHAR)
@@ -78,7 +91,7 @@ async function main() {
             if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
         }
     }
-    if (observations.includes('include-stop-times')) await writeStopTimes(db)
+    if (checks.has('stop_times')) await writeStopTimes(db)
     db.disconnectSync()
 }
 

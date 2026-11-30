@@ -1,0 +1,98 @@
+{
+  "check_source": "b9da2eb1",
+  "before_retaining_checks": {
+    "previous_archive_version": "20261120",
+    "previous_sha256": "1f794c6a39941dc17de05e5475e5998c5a67c5cd8b18bf7e5566430ca29a8ddd",
+    "mutated_sha256": "8b20447515e0dcb7d989c172fbabdebb5c6adeff0ad59257bff3de0ecf0a0869",
+    "mutation": {
+      "calendar_day": "2025-03-09 12:00:00-04",
+      "time_of_day": "2025-03-09 13:00:00-04",
+      "same_epoch": true,
+      "changed": 1,
+      "direct_update": "24:00:00"
+    },
+    "receipt_with_stop_times_omitted": {
+      "status": "published",
+      "comparison": {
+        "matched": 380377,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    }
+  },
+  "fixed_feed_shared": {
+    "ordered": {
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "status": "published",
+      "comparison": {
+        "matched": 3202769,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    },
+    "stop-time_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 3202768,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 443980
+      },
+      "service_time_arithmetic": {
+        "calendar_day": "2025-03-09 12:00:00-04",
+        "time_of_day": "2025-03-09 13:00:00-04",
+        "same_epoch": true,
+        "changed": 1,
+        "direct_update": "24:00:00"
+      }
+    },
+    "omitted_stop_time_check": {
+      "status": "rejected",
+      "diagnostic": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
+    },
+    "source_stop_times": {
+      "rows": 2760648,
+      "already_ordered": true
+    },
+    "source_fares": 96
+  },
+  "subsequent_feed_shared": {
+    "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+    "tables_with_changed_headers": {},
+    "source_fares": 119,
+    "source_stop_times": {
+      "rows": 2335272,
+      "already_ordered": true
+    },
+    "source_points": 380170,
+    "source_exceptions": 88,
+    "import": {
+      "status": 0,
+      "diagnostic": null
+    },
+    "status": "published",
+    "comparison": {
+      "matched": 2715649,
+      "changed": 0,
+      "left_only": 0,
+      "right_only": 0,
+      "first_difference": null
+    }
+  },
+  "refusal_shared": {
+    "status": "failed",
+    "error": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
+  },
+  "previous_db_held_sha256": {
+    "macos_arm64": "d885522c433eaebb1bd4a4b1bac5fb15c717032a0d13768b26d682b25b3ad0d0",
+    "debian_aarch64": "b07d0214f4e5c75cd82341b0dd13dc004e5b5151cc67edce0a47d55c767bc9a8"
+  }
+}

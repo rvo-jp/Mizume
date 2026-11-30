@@ -257,15 +257,53 @@ python3 -m benchmarks.files.gtfs_calendar.feed_update \
 
 GTFSの停車時刻は運行日の基準点からの経過時間を表す。24時以降の値があり、基準点は運行日の現地正午から12時間を引いた時刻になる。DuckDBの `INTERVAL` は月、日、マイクロ秒を別々に保存する。 `1 day` と `24:00:00` の `epoch` は同じでも、ニューヨークで夏時間が始まる前日の正午に加えると、前者は翌日の12時、後者は13時になった。この取込では月・日の成分を許さず、到着・出発の経過秒を整数で照合する。 [GTFSの時刻の定義](https://gtfs.org/documentation/schedule/reference/#field-types)・[DuckDBの間隔の表現](https://duckdb.org/docs/lts/sql/data_types/interval)
 
-`--check-stop-times` を指定すると、原本と候補を便ID・停車順の組で並べ、停車位置ID、到着と出発の秒、時刻の欠落を照合する。原本の並びが適合済みなら並べ直しを省く。取込側にある別の時刻列、運行経路との結合、暦への変換はこの比較の範囲外。通常の更新は従来どおり指定した列を照合し、停車時刻まで受け入れ条件に含める運用では毎回このオプションを指定する。
+`--stop-time-projector` に [gtfs-stop-times](../../apps/gtfs-stop-times/README.md) を指定すると、原本と候補を便ID・停車順の組で並べ、停車位置ID、到着と出発の秒、時刻の欠落を照合する。原本の並びが適合済みなら並べ直しを省く。確認するのは指定された値の保持。運行経路との結合や暦への変換は利用側で扱う。
 
 macOS arm64とDebian aarch64で、2025年5月21日版の停車時刻2,760,648行を含む3,202,769件が一致した。両環境で、候補の到着時刻1か所を24時間から暦の1日に置き換えると、件数が同じまま候補を拒否し、前回のデータベースをバイト単位で保持した。Debianでは2026年11月20日版の停車時刻2,335,272行を含む2,715,649件を照合して更新した。停車時刻だけを抽出した初期の試行では、原本側のCSV読み取りに約9〜11秒、SQL抽出に約2〜3秒、Mizumeの行照合に0.1秒未満かかった。工程全体の性能比較には、同じ入力・受け入れ条件・負荷での測定が残る。 [入力のハッシュと両環境の結果](../measurements/gtfs/stop-time-fidelity/results.json)
 
-[固定手順](#同じ件数の値変更を拒否して引き渡す)の環境と発行済みCLIを使う。候補を変える対照も確認する場合は、次を実行する。実ファイルを更新する場合は、[運賃を含む更新コマンド](#照合した運賃をduckdbへ引き渡す)に同じオプションを加える。
+[固定手順](#同じ件数の値変更を拒否して引き渡す)の環境を用意し、[gtfs-stop-timesの手順](../../apps/gtfs-stop-times/README.md#ビルド)でCLIを発行する。候補を変える対照も確認する場合は、次を実行する。実ファイルを更新する場合は、[運賃を含む更新コマンド](#照合した運賃をduckdbへ引き渡す)に同じオプションを加える。
 
 ```sh
 python3 -m benchmarks.files.gtfs_calendar.shape_publication \
   --archive "$mbta_archive" --importer "$upstream" \
   --node "$(command -v node)" --verifier "$line_compare" \
-  --fare-checker "$gtfs_fare_check" --check-stop-times
+  --fare-checker "$gtfs_fare_check" --stop-time-projector "$gtfs_stop_times"
 ```
+
+### 原本側の変換をMizumeのCLIに移す
+
+原本側は行を一つずつ借り、標準のCSVモジュールで確認した行から必要な列だけを取り出す。経過秒、欠落、解釈できない値を直和型で表し、行の状態レコードに保持する。出力では時刻があるときだけ十進値を出す。ファイル末尾までの検査に成功するまで宛先を置換しない。 [アプリの条件](../../apps/gtfs-stop-times/README.md)・[レコード型](../DESIGN.md#レコード型とフィールドの同一性)
+
+初版は引用符を含むだけで、指定した各列を求めるたびに行末まで走査した。候補版は検査済みの行で必要な区切りまでを読み、エスケープされた引用符に当たる場合は標準の範囲検査に戻る。BOMはヘッダーの前だけで解釈する。後の行の識別子に含まれるU+FEFFを値として保持する。検査した12種の列配置と引用規則では、18,000行が別実装と一致した。
+
+macOS arm64で実フィードと全フィールドを引用した対照を用意し、MizumeとRustを順序を交替しながら5回ずつ実行した。Pythonの標準CSVライブラリによる原本の変換と、両者の全出力を照合した。時間はCSV入力から照合用ファイルの置換までの中央値。DuckDBの取込は計測区間から外した。Rustの対照は `csv` 1.4.0 を使い、計測した有効な入力で同じ出力を作る。CSVの構文エラーの受け入れ規則は利用する処理系ごとに異なる。 [RustのCSVパーサーの規則](https://docs.rs/csv/1.4.0/csv/struct.Reader.html#section-error-handling)・[各試行と入力ハッシュ](../measurements/gtfs/native-stop-time-projection/results.json)
+
+| 入力 | Mizume初版 | Mizume候補版 | 候補版と交互に測ったRust |
+| --- | ---: | ---: | ---: |
+| 2025年5月21日版 2,760,648行 | 0.93秒 | 0.79秒 | 0.75秒 |
+| 同じデータの全列を引用 | 3.57秒 | 1.03秒 | 0.88秒 |
+| 2026年11月20日版 2,335,272行 | 0.76秒 | 0.64秒 | 0.63秒 |
+| 同じデータの全列を引用 | 3.00秒 | 0.86秒 | 0.73秒 |
+
+発行したCLIと[固定したアーカイブ](#同じ件数の値変更を拒否して引き渡す)を指定して再実行できる。
+
+```sh
+export CARGO_TARGET_DIR="$research_dir/rust-target"
+cargo build --release --locked --manifest-path benchmarks/files/gtfs_calendar/rust_projection/Cargo.toml
+python3 -m benchmarks.files.gtfs_calendar.stop_time_projection \
+  --projector "$gtfs_stop_times" --rust "$CARGO_TARGET_DIR/release/stop-times-rust-control" \
+  --archive "$mbta_archive" "$mbta_sha256" \
+  --archive "$revision_archive" "$revision_sha256" --quote-all
+```
+
+### 選んだ検査を後続の更新に引き継ぐ
+
+2026年11月20日版で、停車時刻の検査を指定し忘れると、運賃・例外・経路380,377件が一致したまま、運行日の経過時間を暦の日数に置き換えたデータベースが引き渡された。
+
+後続版は、利用者が選んだ運賃と停車時刻の検査名を `mizume_handoff_checks` に保持する。候補のデータと検査名を一緒に作り、照合した候補だけで出力先を置換する。以前の出力に記録された検査を指定し忘れた場合は、必要なオプションを示し、既存のファイルを保つ。検査名の記録に先立つ版で運賃表がある場合は、その表を保持対象として扱う。macOS arm64とDebian aarch64で停車時刻の指定を省いた更新を拒否し、以前のファイルのSHA-256が同じだった。出力先への書き込みを一つのプロセスで行う運用を前提とする。 [変更前と後の記録](../measurements/gtfs/retained-checks/results.json)
+
+### 利用者に見える運行日を確認する
+
+経路と停車時刻と運行日例外の元の値が一致していても、取込時に作る `service_days` に誤りがあれば、利用側の `arrivals_departures` から出発情報が消える。2026年11月20日版の候補で運行日を1行だけ移した対照では、特定の便の出発情報29件が消えたが、従来の2,715,649件の照合は通過した。
+
+原本の週間カレンダーを開始日から終了日まで展開し、例外の追加・削除を適用した日を独立に求める。2025年5月21日版ではこの1,626件を含む3,204,395件、2026年11月20日版では714件を含む2,716,363件をmacOSとDebianで照合した。固定版の対照は1運行日だけをずらし、行数を保ちながら該当便の出発情報31件を消す。照合はこの1行の差を検出して候補を拒否し、以前のデータベースを保持した。 [原本仕様](https://gtfs.org/documentation/schedule/reference/#calendartxt)・[照合と利用側への影響](../measurements/gtfs/derived-service-days/results.json)

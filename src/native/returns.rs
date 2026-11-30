@@ -168,9 +168,21 @@ fn print_record_fields(graph: &Graph, ir: &mut String, record: Id, value: &str) 
 }
 
 fn print_value_fields(graph: &Graph, ir: &mut String, ty: Type, value: &str) {
-    if let Type::Record(record) = ty {
-        print_record_fields(graph, ir, record, value);
-        return;
+    match ty {
+        Type::Record(record) => {
+            print_record_fields(graph, ir, record, value);
+            return;
+        }
+        Type::Sum(sum) => {
+            writeln!(
+                ir,
+                "  call void @mizume.observe.sum.{sum}(ptr %report, {} {value})",
+                llvm_type(ty)
+            )
+            .unwrap();
+            return;
+        }
+        _ => {}
     }
     let (argument, argument_type) = scalar_output_operand(ir, ty, value);
     let format = if argument_type == "i64" {
@@ -473,17 +485,10 @@ fn run_linked_batch(
             buffers.insert(bytes, index);
         }
     }
-    let sum_types: std::collections::BTreeSet<_> = cases
+    let sum_types = sums::observed_types(graph, cases.values().map(|case| case.ty));
+    let has_aggregates = cases
         .values()
-        .filter_map(|case| match case.ty {
-            Type::Sum(sum) => Some(sum),
-            _ => None,
-        })
-        .collect();
-    let has_aggregates = !sum_types.is_empty()
-        || cases
-            .values()
-            .any(|case| matches!(case.ty, Type::Record(_)));
+        .any(|case| matches!(case.ty, Type::Record(_) | Type::Sum(_)));
     let multipart = has_outputs || has_aggregates;
     let cover = if probes.is_some() {
         ir.push_str("@mizume.coverage = internal global i64 0\n");
@@ -606,13 +611,9 @@ entry:
         }
         match case.ty {
             Type::Record(record) => print_record(graph, &mut ir, record, index, probes.is_some()),
-            Type::Sum(sum) => {
-                writeln!(
-                    ir,
-                    "  call void @mizume.observe.sum.{sum}(ptr %report, {} %r{index})",
-                    llvm_type(case.ty)
-                )
-                .unwrap();
+            Type::Sum(_) => {
+                ir.push_str("  call i32 @fputc(i32 115, ptr %report)\n");
+                print_value_fields(graph, &mut ir, case.ty, &format!("%r{index}"));
                 if probes.is_some() {
                     writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 %coverage{index})").unwrap();
                 }

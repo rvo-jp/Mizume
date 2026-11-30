@@ -43,7 +43,7 @@ def run_update(args, directory):
     if changes:
         return dict(report, status="review_required")
     expected = directory / "source-values.tsv"
-    point_count, exception_count = source_observations(raw, expected)
+    point_count, exception_count, service_days = source_observations(raw, expected)
     importer = directory / "ordered"
     sort_shapes_in_aggregate(args.importer, importer)
     destination = args.output or directory / "checked.duckdb"
@@ -53,13 +53,14 @@ def run_update(args, directory):
         fare_count = prepare_fares(args.fare_checker, raw / "fare_products.txt", fare_input, expected)
         report["source_fares"] = fare_count
     stop_times = 0
-    if args.check_stop_times:
-        report["source_stop_times"] = append_stop_times(raw / "stop_times.txt", expected)
+    if args.stop_time_projector:
+        report["source_stop_times"] = append_stop_times(args.stop_time_projector, raw / "stop_times.txt", expected)
         stop_times = report["source_stop_times"]["rows"]
     result = publish(args, importer, raw, expected, destination,
-                     point_count + exception_count + fare_count + stop_times,
-                     fare_input=fare_input, include_stop_times=args.check_stop_times)
-    return dict(report, source_points=point_count, source_exceptions=exception_count, **result)
+                     point_count + exception_count + service_days + fare_count + stop_times,
+                     fare_input=fare_input, include_stop_times=args.stop_time_projector is not None)
+    return dict(report, source_points=point_count, source_exceptions=exception_count,
+                source_service_days=service_days, **result)
 
 
 def main():
@@ -69,8 +70,8 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--fare-checker", type=lambda p: Path(p).resolve(strict=True),
                         help="check and preserve USD fare products as exact minor units")
-    parser.add_argument("--check-stop-times", action="store_true",
-                        help="verify stop identifiers and exact elapsed arrival and departure times")
+    parser.add_argument("--stop-time-projector", type=lambda p: Path(p).resolve(strict=True),
+                        help="use a published gtfs-stop-times to verify stop identifiers and elapsed seconds")
     parser.add_argument("--output", type=Path,
                         help="DuckDB file to replace after validation; omit for a rehearsal")
     args = parser.parse_args()
@@ -79,8 +80,7 @@ def main():
             destination = args.output
             args.output = destination.parent.resolve(strict=True) / destination.name
             inputs = [args.approved, args.archive, args.node, args.verifier]
-            if args.fare_checker is not None:
-                inputs.append(args.fare_checker)
+            inputs.extend(path for path in (args.fare_checker, args.stop_time_projector) if path is not None)
             if args.output in inputs or (
                 args.output.exists() and any(args.output.samefile(path) for path in inputs)
             ):

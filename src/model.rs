@@ -706,14 +706,30 @@ pub(crate) const LINE_PART_LIMIT: usize = 16;
 pub enum LinePart {
     View {
         value: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Id>,
     },
     Decimal {
         value: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Id>,
     },
     Literal {
         #[schemars(length(max = LINE_REPLACEMENT_LIMIT))]
         bytes: Vec<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Id>,
     },
+}
+
+impl LinePart {
+    pub(crate) fn condition(&self) -> Option<Id> {
+        match self {
+            Self::View { when, .. } | Self::Decimal { when, .. } | Self::Literal { when, .. } => {
+                *when
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2622,11 +2638,17 @@ macro_rules! node_edges {
                         $child!(view, Expression);
                     }
                     for part in line_parts {
-                        match part {
-                            LinePart::View { value } | LinePart::Decimal { value } => {
-                                $child!(value, Expression);
+                        let (value, when) = match part {
+                            LinePart::View { value, when } | LinePart::Decimal { value, when } => {
+                                (Some(value), when)
                             }
-                            LinePart::Literal { .. } => {}
+                            LinePart::Literal { when, .. } => (None, when),
+                        };
+                        if let Some(condition) = when {
+                            $child!(condition, Expression);
+                        }
+                        if let Some(value) = value {
+                            $child!(value, Expression);
                         }
                     }
                     if let Some(LineSplice { range, when, .. }) = line_splice {
@@ -3588,6 +3610,17 @@ impl Graph {
                 };
                 Some((variant, ty))
             })
+    }
+
+    /// Iterate over storage components of a validated record or sum declaration.
+    pub(crate) fn owned_children(&self, id: Id) -> impl Iterator<Item = Type> + '_ {
+        let fields = self.record_fields(id).into_iter().flatten().map(|field| {
+            let Node::RecordField { ty, .. } = self.nodes[field] else {
+                unreachable!("validated record field")
+            };
+            ty
+        });
+        fields.chain(self.sum_payloads(id).map(|(_, ty)| ty))
     }
 
     pub(crate) fn choice_variants(&self, id: Id) -> Option<&[Id]> {
