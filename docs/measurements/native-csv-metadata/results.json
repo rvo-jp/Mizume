@@ -646,6 +646,158 @@
         "field_type_changed",
         "record_identity_changed"
       ]
+    },
+    {
+      "system": "Linux",
+      "machine": "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=9f6210361edb36af566fa5d26fdbb552f441b3f7, for GNU/Linux 3.2.0, not stripped",
+      "compiler_sha256": "97e7d53d37bf6230d144440ee4dc3d8f9ee06b9954cffe4965d0936f02ca0bac",
+      "original_client_sha256": "6bffe047d7786ea28bd5d856598c807ccd3c9529f150a3f831c58ad61b7907b7",
+      "original_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "revised_header_sha256": "ea7427c3ea11ec82b13516fcad9c69fd7bbf508f76510614dbc4ad232f6f6321",
+      "original_layout": {
+        "record": 993,
+        "fields": [
+          {
+            "id": 987,
+            "name": "status",
+            "ty": "i32"
+          },
+          {
+            "id": 988,
+            "name": "columns",
+            "ty": "size"
+          },
+          {
+            "id": 989,
+            "name": "first_start",
+            "ty": "size"
+          },
+          {
+            "id": 990,
+            "name": "first_end",
+            "ty": "size"
+          },
+          {
+            "id": 991,
+            "name": "second_start",
+            "ty": "size"
+          },
+          {
+            "id": 992,
+            "name": "second_end",
+            "ty": "size"
+          }
+        ]
+      },
+      "revised_internal_field_ids": [
+        987,
+        988,
+        991,
+        990,
+        989,
+        992
+      ],
+      "verified_requirements": [
+        1198,
+        1199,
+        1200,
+        1201,
+        1202,
+        1203,
+        1204,
+        1205,
+        1206
+      ],
+      "original": {
+        "sha256": "1613b7cd8e9e408d212b2ff6636bc1da522e292edf31d307a3350cfdf48d976e",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "revised_inferred_order": {
+        "sha256": "430e2ebdacbe28ed5c6a34615bbf4e8524ec24d510a441a93c15de18a9938487",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          5,
+          4,
+          0,
+          17
+        ]
+      },
+      "revised_preserved_order": {
+        "sha256": "944ba6ca8047ac29fe9d687f86569b6318d633501c84247318b399733b92f4fe",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "recompiled_against_inferred_order": {
+        "sha256": "430e2ebdacbe28ed5c6a34615bbf4e8524ec24d510a441a93c15de18a9938487",
+        "client_layout": [
+          48,
+          8,
+          0,
+          8,
+          32,
+          24,
+          16,
+          40
+        ],
+        "result": [
+          0,
+          2,
+          0,
+          4,
+          5,
+          17
+        ]
+      },
+      "rejected": [
+        "field_missing_from_record",
+        "field_repeated",
+        "field_type_changed",
+        "record_identity_changed"
+      ]
     }
   ]
 }
