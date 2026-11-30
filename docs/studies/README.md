@@ -18,6 +18,7 @@
 - [バイナリSTLを固定幅の借用で読みながら検査する](BINARY_STL_VALIDATION.md)
 - [検査したバイナリと公開するバイナリを一致させる](VERIFIED_BINARY_EXPORT.md)
 - [PCM WAVEのバイナリ区間を処理する](WAVE_FRAMING.md)
+- [PNGのCRCを承認済みネイティブ実装へ変換する](PNG_CRC_LOWERING.md)
 - [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
 - [依存する候補をまとめた検査](FACTORED_RELEASE.md)
 - [保存例からのアフィン式の構築](AFFINE_SYNTHESIS.md)
