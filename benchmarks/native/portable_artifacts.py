@@ -88,7 +88,7 @@ def seed_graph(binary, graph):
         (boundary, [signed_seed, [0x81,0x20,0x50]], signed_seed ^ 0x81),
         (boundary, [signed_seed, []], signed_seed ^ -1),
         (boundary+1, [{"size":4294967299}], {"size":4294967304}),
-        (boundary+1, [{"size":2**64-2}], {"size":3}),
+        (boundary+1, [{"size": str(2**64 - 2)}], {"size":3}),
     ):
         edits.requests.append(dict(op="insert", node=dict(kind="requirement",
             statement="Preserve the full-width C result", targets=[target],
@@ -116,7 +116,7 @@ def verify_archive_consumer(binary, archive, digest):
     cases = [
         edits.node("requirement", statement="Retain the archive's full-width size result",
                    targets=[boundary], retained=True, inputs=[{"size": argument}], expected_result={"size": result})
-        for argument, result in ((4294967299, 4294967304), (2**64 - 2, 3))
+        for argument, result in ((4294967299, 4294967304), (str(2**64 - 2), 3))
     ]
     report = request(binary, graph, "deliver",
                      dict(revision=0, edits=edits.requests[1:], output=library_name("consumer"), artifact="dylib"),
