@@ -22,6 +22,8 @@ def publisher(args, path, hash_, dest, member_limit=None):
     command = [sys.executable, "-m", "benchmarks.files.gtfs_calendar.prepare_stop_catalog",
                path, hash_, args.check_binary, dest, "--archive-limit", str(archive_bytes),
                "--member-limit", str(info.file_size if member_limit is None else member_limit)]
+    if args.checker_sha256 is not None:
+        command.extend(("--checker-sha256", args.checker_sha256))
     start = perf_counter()
     result = run(command, cwd=args.source, capture_output=True, timeout=30)
     return result, perf_counter() - start
@@ -31,6 +33,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     for field in ("source", "check_binary", "old_zip", "next_zip"):
         parser.add_argument(field, type=lambda value: Path(value).resolve(strict=True))
+    parser.add_argument("--checker-sha256")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-archive-handoff-") as work:
         folder = Path(work)
@@ -59,6 +62,11 @@ def main():
                 for key in queries:
                     assert (request(running, key), request(refreshed, key)) == (expected(old, key), expected(new, key)), key
         assert not list(folder.glob(".mizume-stop-catalog-*"))
+        if args.checker_sha256 is not None:
+            for accepted in (first, second):
+                receipt = json.loads(accepted.stdout)
+                assert receipt["checker_sha256"] == args.checker_sha256
+                assert receipt["checker_matches_approval"] is True
         print(json.dumps(dict(checker_sha256=digest(args.check_binary), previous=dict(
             archive_bytes=args.old_zip.stat().st_size, seconds=prev_time, **json.loads(first.stdout)),
             next=dict(archive_bytes=args.next_zip.stat().st_size, seconds=next_time, **json.loads(second.stdout)),
