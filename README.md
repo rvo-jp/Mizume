@@ -6,6 +6,8 @@ Mizume は、AI エージェントによるプログラムの理解・構築・�
 
 SPG の保存形式とエージェント向けの操作インターフェースは、それぞれの用途に合わせて最適化できます。エージェントは Kernel に名前、型、参照など、次の判断に必要な情報を問い合わせます。対象を指定した構造的な変更命令を送ると、Kernel が影響する箇所を更新し、確定前に検証します。 [設計と操作の流れ](docs/ARCHITECTURE.md)
 
+Research B では、エージェントと Kernel に適したプログラム表現・意味論を研究し、Rust・C++ と同等以上の開発能力を目指します。Research A では、機械的な構築作業を Kernel に移し、同等のソフトウェアの開発・保守にかかる総コストを大幅に下げることを目指します。その成果を通じて、Mizume が AI 時代の標準的なソフトウェア開発方式として定着することが長期目標です。 [ビジョン](docs/VISION.md)・[現在の開発計画](TODO.md#現在の長期研究目標)
+
 ## 再現
 
 macOS arm64 のバイナリ、ビルド用ソース、再現用のデモを技術プレビューで配布しています。 [Mizume v0.1.0](https://github.com/rvo-jp/Mizume/releases/tag/v0.1.0)
@@ -78,7 +80,7 @@ mizume_demo_dir="$(mktemp -d)"
 - ファイル処理 CLI を標準入出力で接続できます。出力ファイルの置換を実行入口の成功に結び付け、同じ入口で後続処理が失敗した場合は既存のファイルを保持できます。 [パイプの実例](docs/studies/STREAM_TRANSFORMATION.md#標準入出力で処理をつなぐ)・[出力の確定条件](docs/PROTOCOL.md#成功時に出力ファイルを置換する)
 - Codex CLI で MCP を通じた構築、別セッションでの仕様変更、回帰修正を実証しました。Claude Code では MCP 接続を確認しました。 [接続手順](docs/AGENT_INTEGRATION.md)・[三方式の比較](docs/benchmarks/RLE_BENCHMARK.md#公開ポリシー契約での再計測)
 
-Efficiency（総開発コスト）、Correctness（不正な変更の防止）、Reliability（継続保守での要求漏れ・回帰の防止）を個別に評価しています。公開 API では契約条件を自動で引き継ぎ、後続変更の回帰や承認済み試験の消失を発行前に検出できました。Rust・C++ も、同じ旧例と検査手順を使った比較で同じ回帰を検出できました。既存の開発環境を含む総費用や、実プロジェクトでの欠陥流出率での優位性は未実証です。 [評価基準](docs/EVALUATION.md#中長期の採用基準)・[LZ4 の三方式比較](docs/studies/LZ4_COMPATIBILITY.md#公開ラッパーで契約を引き継ぐ)・[開発コストの比較](docs/benchmarks/API_MIGRATION.md#6-規模を通じた公開-api-移行の判定)
+製品を構築・保守できる範囲と、その総コストを評価しています。Correctness（不正な変更の防止）と Reliability（継続保守での要求漏れ・回帰の防止）も個別に測ります。公開 API では契約条件を自動で引き継ぎ、後続変更の回帰や承認済み試験の消失を発行前に検出できました。Rust・C++ も、同じ旧例と検査手順を使った比較で同じ回帰を検出できました。既存の開発環境を含む総費用や、実プロジェクトでの欠陥流出率での優位性は未実証です。 [評価基準](docs/EVALUATION.md#中長期の採用基準)・[LZ4 の三方式比較](docs/studies/LZ4_COMPATIBILITY.md#公開ラッパーで契約を引き継ぐ)・[開発コストの比較](docs/benchmarks/API_MIGRATION.md#6-規模を通じた公開-api-移行の判定)
 
 ## バージョン管理
 
