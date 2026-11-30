@@ -6,6 +6,9 @@ use crate::{
 };
 use std::{collections::BTreeMap, fmt::Write};
 
+// The private runner uses bits 0–3 for advancement and output.
+const STOP: i32 = 16;
+
 pub(in crate::lower) fn emit(
     graph: &Graph,
     fields: &BTreeMap<Id, FieldLayout>,
@@ -19,6 +22,7 @@ pub(in crate::lower) fn emit(
         left,
         right,
         output,
+        until,
         ..
     } = node
     else {
@@ -87,6 +91,11 @@ pub(in crate::lower) fn emit(
         };
         writeln!(advancing.body,
             "  br i1 {reject}, label %reject, label %advance_rows\nreject:\n  ret i32 {rejection}\nadvance_rows:").unwrap();
+    }
+    if let Some(until) = until {
+        let stop = advancing.expression(*until);
+        writeln!(advancing.body,
+            "  br i1 {stop}, label %stopped, label %advance_inputs\nstopped:\n  ret i32 {STOP}\nadvance_inputs:").unwrap();
     }
     let mut decisions = ["true".to_owned(), "true".to_owned()];
     for (selected, input) in decisions.iter_mut().zip([left, right]) {

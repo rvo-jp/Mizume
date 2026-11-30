@@ -3012,6 +3012,19 @@ impl Checker<'_> {
         }
     }
 
+    fn check_fold_stop(&mut self, fold: Id, stop: Id, scope: &Scope) {
+        self.expect(stop, Type::Bool, scope);
+        if let Some(witness) = fold::unsupported(self.graph, stop) {
+            self.analysis.error(
+                "invalid_fold_stop",
+                witness,
+                format!(
+                    "file fold {fold} requires a total stop condition without external effects"
+                ),
+            );
+        }
+    }
+
     fn check_output_value(&mut self, expression: Id, ty: Type, scope: &Scope) {
         self.expect(expression, ty, scope);
         if let Some(witness) = fold::unsupported(self.graph, expression) {
@@ -3593,14 +3606,7 @@ impl Checker<'_> {
                     for binding in row_bindings.iter().flatten() {
                         update_scope.bindings.remove(binding);
                     }
-                    self.expect(*until, Type::Bool, &update_scope);
-                    if let Some(witness) = fold::unsupported(self.graph, *until) {
-                        self.analysis.error(
-                            "invalid_fold_stop",
-                            witness,
-                            format!("file fold {id} requires a total stop condition without external effects"),
-                        );
-                    }
+                    self.check_fold_stop(id, *until, &update_scope);
                 }
                 Some(state_ty)
             }
@@ -3614,6 +3620,7 @@ impl Checker<'_> {
                 max_line_bytes,
                 status,
                 output,
+                until,
             } => {
                 self.check_fold_limits(id, *status, *max_buffer_bytes, scope);
                 if *max_line_bytes as usize > BYTE_LIMIT {
@@ -3682,6 +3689,17 @@ impl Checker<'_> {
                     {
                         self.check_output_value(condition, Type::Bool, &row);
                     }
+                }
+                if let Some(until) = until {
+                    if output.is_some() {
+                        self.analysis.error(
+                            "invalid_fold_output",
+                            id,
+                            "a streaming replacement reads through the end of both inputs",
+                        );
+                    }
+                    row.bindings.retain(|binding, _| binding == state);
+                    self.check_fold_stop(id, *until, &row);
                 }
                 Some(state_ty)
             }

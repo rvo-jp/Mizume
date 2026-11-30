@@ -150,3 +150,10 @@ class LineMaskTests(unittest.TestCase):
             reply, updated = call(self.compiler, graph, "apply", dict(revision=2, edits=[advance, invalid]))
             self.assertFalse(reply["isError"], updated)
             execute("stationary", 65, b"previous")
+            saved = graph.read_bytes()
+            early_output = dict(op="replace", id=folding,
+                                node=dict(kind="fold_line_pair", **pair, until=e.next_id))
+            reply, updated = call(self.compiler, graph, "apply", dict(revision=3, edits=[early_output]))
+            self.assertTrue(reply["isError"], updated)
+            self.assertIn("invalid_fold_output", {issue["code"] for issue in updated["diagnostics"]})
+            self.assertEqual(graph.read_bytes(), saved)
