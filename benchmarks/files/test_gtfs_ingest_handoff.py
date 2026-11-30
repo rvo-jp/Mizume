@@ -1,11 +1,15 @@
 """Keep the previous database until its replacement has a complete match."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from fcntl import LOCK_EX, LOCK_NB, flock
 import json
+import os
 from pathlib import Path
 from subprocess import CompletedProcess, PIPE, Popen, run
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -69,6 +73,66 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             self.assertEqual(destination.read_bytes(), b"previous with fares")
             self.assertEqual(candidate.read_bytes(), b"candidate")
 
+    def test_a_concurrent_publication_cannot_remove_a_newly_required_check(self):
+        receipt = {"matched": 1, "changed": 0, "left_only": 0,
+                   "right_only": 0, "first_difference": None}
+        for existing in (False, True):
+            with self.subTest(existing=existing), TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                destination = root / "published.duckdb"
+                if existing:
+                    destination.write_bytes(b"initial")
+                weak, strong = (root / label for label in ("weak", "strong"))
+                for pending in (weak, strong):
+                    pending.mkdir()
+                    (pending / "candidate.duckdb").write_bytes(pending.name.encode())
+                checking, resume = Event(), Event()
+
+                def execute(command, **kwargs):
+                    if command[4:5] == ["check-destination"]:
+                        if destination.read_bytes() == b"strong" and "stop_times" not in command[5:]:
+                            return CompletedProcess(command, 1, "", "use --stop-time-projector")
+                    elif command[0] in ("weak", "strong"):
+                        if command[0] == "weak":
+                            checking.set()
+                            if not resume.wait(10):
+                                raise TimeoutError("candidate comparison did not resume")
+                        return CompletedProcess(command, 0, json.dumps(receipt).encode(), b"")
+                    return CompletedProcess(command, 0, "", "")
+
+                def attempt(pending, checks):
+                    args = SimpleNamespace(node="node", verifier=pending.name)
+                    return check_candidate(args, root, pending / "candidate.duckdb",
+                                           root / "expected.tsv", destination, 1, checks=checks)
+
+                replace = Path.replace
+
+                def replace_under_lock(candidate, target):
+                    descriptor = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        with self.assertRaises(BlockingIOError):
+                            flock(descriptor, LOCK_EX | LOCK_NB)
+                    finally:
+                        os.close(descriptor)
+                    return replace(candidate, target)
+
+                with patch("benchmarks.files.gtfs_calendar.shape_publication.run", side_effect=execute), \
+                        patch.object(Path, "replace", replace_under_lock), \
+                        ThreadPoolExecutor(max_workers=2) as pool:
+                    stale = pool.submit(attempt, weak, [])
+                    try:
+                        self.assertTrue(checking.wait(5), "stale candidate did not reach its verifier")
+                        accepted = pool.submit(attempt, strong, ["stop_times"]).result(timeout=5)
+                        self.assertEqual(accepted["status"], "published")
+                    finally:
+                        resume.set()
+                    with self.assertRaisesRegex(ValueError, "use --stop-time-projector"):
+                        stale.result(timeout=5)
+
+                self.assertEqual(destination.read_bytes(), b"strong")
+                self.assertEqual((weak / "candidate.duckdb").read_bytes(), b"weak")
+                self.assertFalse((strong / "candidate.duckdb").exists())
+
     def test_departure_comparison_must_finish_successfully_before_replacement(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -83,7 +147,8 @@ class GtfsIngestHandoffTests(unittest.TestCase):
                            "interrupted", "matched"):
                 outcome = KeyboardInterrupt if status == "interrupted" else {"status": status}
                 with self.subTest(status=status), patch(
-                    "benchmarks.files.gtfs_calendar.shape_publication.run", side_effect=commands,
+                    "benchmarks.files.gtfs_calendar.shape_publication.run",
+                    side_effect=commands + [CompletedProcess([], 0)] if status == "matched" else commands,
                 ), patch("benchmarks.files.gtfs_calendar.shape_publication.compare_departures",
                          side_effect=[outcome]) as comparison:
                     pending = root / status
