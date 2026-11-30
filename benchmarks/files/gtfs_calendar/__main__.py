@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import platform
 from statistics import median
-from subprocess import check_output
+from subprocess import check_output, run
 import sys
 from tempfile import TemporaryDirectory
 
@@ -17,6 +17,7 @@ from benchmarks.native.native_process import measured
 from benchmarks.support import ROOT
 
 ADAPTER = Path(__file__).with_name("import.cjs")
+COMPONENT = ROOT / "apps/gtfs-calendar-check/calendar.component.json"
 
 
 def encode(records):
@@ -79,19 +80,50 @@ def verify(name, syntax, calendar, imported, rows, problem, expected_import):
         raise ValueError(f"{name}: unexpected DuckDB row count or rollback {imported!r}")
 
 
+def verify_rust_requirements(binary, directory):
+    def contents(value):
+        return value.encode() if isinstance(value, str) else bytes(value)
+
+    nodes = json.loads(COMPONENT.read_bytes())["nodes"].values()
+    count = 0
+    for node in nodes:
+        if node["kind"] != "requirement" or not node.get("retained") or "exit_code" not in node:
+            continue
+        with TemporaryDirectory(dir=directory) as temporary:
+            work = Path(temporary)
+            files = node.get("files", {})
+            streams = node.get("streams", {})
+            for name, raw in files.get("setup", {}).items():
+                (work / name).write_bytes(contents(raw))
+            result = run([binary, *node["argv"]], cwd=work,
+                         input=contents(streams.get("stdin", "")), capture_output=True, timeout=12)
+            expected = (node["exit_code"], contents(streams.get("stdout", "")),
+                        contents(streams.get("stderr", "")))
+            if (result.returncode, result.stdout, result.stderr) != expected:
+                raise ValueError(f"Rust did not satisfy {node['statement']}: {result!r}")
+            for name, raw in files.get("expect", {}).items():
+                path = work / name
+                if path.exists() != (raw is not None) or raw is not None and path.read_bytes() != contents(raw):
+                    raise ValueError(f"Rust did not preserve {name} for {node['statement']}")
+        count += 1
+    return count
+
+
 def compare(args, directory):
     (directory / "syntax").mkdir()
     (directory / "calendar").mkdir()
     publish_component(args.baseline, directory / "syntax/graph.spg.json",
                       ROOT / "apps/delimited-check/checker.component.json")
-    delivery = publish_component(args.compiler, directory / "calendar/graph.spg.json",
-                                 ROOT / "apps/gtfs-calendar-check/calendar.component.json")
+    delivery = publish_component(args.compiler, directory / "calendar/graph.spg.json", COMPONENT)
     report = {"inputs": {}, "timing": {}, "retained_requirements": len(delivery["verified_requirements"])}
     commands = {
         "syntax": [directory / "syntax/delimited-check", "--format", "csv", "input.csv"],
         "calendar": [directory / "calendar/gtfs-calendar-check", "input.csv"],
         "importer": [args.node, ADAPTER, args.importer],
     }
+    if args.rust:
+        report["rust_retained_requirements"] = verify_rust_requirements(args.rust, directory)
+        commands["rust"] = [args.rust, "input.csv"]
     source = directory / "input.csv"
     for name, contents, rows, problem, accepted in fixtures(args.feed.read_bytes()):
         source.write_bytes(contents)
@@ -101,6 +133,8 @@ def compare(args, directory):
             raise ValueError(f"upstream adapter failed: {oracle!r}")
         imported = json.loads(oracle["stdout"])
         verify(name, outputs["syntax"], outputs["calendar"], imported, rows, problem, accepted)
+        if args.rust and outputs["rust"] != outputs["calendar"]:
+            raise ValueError(f"{name}: Rust and Mizume disagreed: {outputs['rust']!r}, {outputs['calendar']!r}")
         if name == "reordered" and imported != report["inputs"]["authentic"]["importer"]:
             raise ValueError("reordered columns changed the imported counts")
         report["inputs"][name] = dict(bytes=len(contents), sha256=sha256(contents).hexdigest(),
@@ -131,6 +165,8 @@ def main():
     for option in ("baseline", "compiler", "importer", "node", "feed"):
         parser.add_argument("--" + option, type=lambda path: Path(path).resolve(strict=True),
                             required=True)
+    parser.add_argument("--rust", type=lambda path: Path(path).resolve(strict=True),
+                        help="verify the same cases with a Rust calendar CLI")
     parser.add_argument("--trials", type=int, default=7)
     args = parser.parse_args()
     if args.trials < 1:
@@ -147,10 +183,10 @@ def main():
         ).strip() for package in ("node-api", "node-bindings")},
         compilers={key: sha256(getattr(args, key).read_bytes()).hexdigest()
                    for key in ("baseline", "compiler")},
-        component_sha256=sha256(
-            (ROOT / "apps/gtfs-calendar-check/calendar.component.json").read_bytes()
-        ).hexdigest(),
+        component_sha256=sha256(COMPONENT.read_bytes()).hexdigest(),
     )
+    if args.rust:
+        provenance["rust_executable_sha256"] = sha256(args.rust.read_bytes()).hexdigest()
     with TemporaryDirectory(prefix="mizume-gtfs-calendar-") as temporary:
         report = compare(args, Path(temporary))
     print(json.dumps({**provenance, **report}, indent=2))
