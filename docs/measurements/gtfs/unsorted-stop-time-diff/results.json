@@ -1,0 +1,222 @@
+{
+  "application_commit": "c6b27facb685893b0d945712ee197dcece236693",
+  "composition_commit": "410b44acbfd938b5f06793118416e0f282b472b9",
+  "download_date": "2026-11-30",
+  "availability": "The operator URLs serve a moving current feed. Replay requires the recorded archive hashes.",
+  "feeds": {
+    "king-county": {
+      "bytes": 64586066,
+      "rows": 1099791,
+      "backward_steps": 0,
+      "adjacent_duplicates": 0,
+      "first_backward_record": null
+    },
+    "cta": {
+      "bytes": 195142132,
+      "rows": 3161340,
+      "backward_steps": 4834,
+      "adjacent_duplicates": 0,
+      "first_backward_record": 139
+    }
+  },
+  "macos_arm64": {
+    "artifact": "e35cc9e2f977ad3c0709b721a145d4de8d378ec0d6acc5087eb2c75b551faf8a",
+    "inputs": {
+      "cta.csv": "489008c5410d23baa7be28b1cf43794b8cf8faa12e9aaca0e10ca7f53b8a6415",
+      "king-county.csv": "189ee407f45d4caec865fa7b64d58f6d7c2acc0397c208bad882193cb66a652a",
+      "cta-rotated.csv": "5eae75d1a146766a64df338aeb789d90d2b5f4132329d809f16455f1af819396",
+      "cta-edited.csv": "bb39cabab0119731e45cbcb9d40de95e803586b3526501179db3d927b42414d8"
+    },
+    "suites": {
+      "cta_permutation": {
+        "counts": {
+          "matched": 3161340,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0
+        },
+        "ending_workspace_bytes": 543853192
+      },
+      "cta_one_change": {
+        "counts": {
+          "matched": 3161338,
+          "changed": 1,
+          "left_only": 1,
+          "right_only": 1
+        },
+        "ending_workspace_bytes": 543853306
+      },
+      "king_county": {
+        "counts": {
+          "matched": 1099791,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0
+        },
+        "ending_workspace_bytes": 86838714
+      }
+    },
+    "changed_key": [
+      "92275546048",
+      16
+    ],
+    "removed_key": [
+      "92275546048",
+      17
+    ],
+    "ordered_refusal": {
+      "error": "unordered_stop_key",
+      "side": "before",
+      "record": 139
+    },
+    "sort": "2.3-Apple (199)",
+    "calibration": {
+      "medians": {
+        "king_native": {
+          "wall_seconds": 0.48427,
+          "cpu_seconds": 0.47724,
+          "wait4_rss_bytes": 1572864,
+          "sampled_temporary_bytes": 0
+        },
+        "king_composed": {
+          "wall_seconds": 2.62503,
+          "cpu_seconds": 2.51478,
+          "wait4_rss_bytes": 24805376,
+          "sampled_temporary_bytes": 86838714
+        },
+        "cta_composed": {
+          "wall_seconds": 10.56024,
+          "cpu_seconds": 10.21608,
+          "wait4_rss_bytes": 97386496,
+          "sampled_temporary_bytes": 678501114
+        }
+      },
+      "trials": [
+        {
+          "attempt": 1,
+          "mode": "king_composed",
+          "wall_seconds": 2.62004,
+          "cpu_seconds": 2.51209,
+          "wait4_rss_bytes": 24805376,
+          "sampled_temporary_bytes": 86838714,
+          "samples": 53
+        },
+        {
+          "attempt": 1,
+          "mode": "cta_composed",
+          "wall_seconds": 10.51581,
+          "cpu_seconds": 10.20554,
+          "wait4_rss_bytes": 97386496,
+          "sampled_temporary_bytes": 675990266,
+          "samples": 212
+        },
+        {
+          "attempt": 1,
+          "mode": "king_native",
+          "wall_seconds": 0.48495,
+          "cpu_seconds": 0.47748,
+          "wait4_rss_bytes": 1572864,
+          "sampled_temporary_bytes": 0,
+          "samples": 9
+        },
+        {
+          "attempt": 2,
+          "mode": "cta_composed",
+          "wall_seconds": 10.56024,
+          "cpu_seconds": 10.21608,
+          "wait4_rss_bytes": 97386496,
+          "sampled_temporary_bytes": 679426810,
+          "samples": 212
+        },
+        {
+          "attempt": 2,
+          "mode": "king_native",
+          "wall_seconds": 0.48427,
+          "cpu_seconds": 0.47724,
+          "wait4_rss_bytes": 1572864,
+          "sampled_temporary_bytes": 0,
+          "samples": 9
+        },
+        {
+          "attempt": 2,
+          "mode": "king_composed",
+          "wall_seconds": 2.62503,
+          "cpu_seconds": 2.51478,
+          "wait4_rss_bytes": 24854528,
+          "sampled_temporary_bytes": 86838714,
+          "samples": 53
+        },
+        {
+          "attempt": 3,
+          "mode": "king_native",
+          "wall_seconds": 0.47773,
+          "cpu_seconds": 0.46387,
+          "wait4_rss_bytes": 1572864,
+          "sampled_temporary_bytes": 0,
+          "samples": 9
+        },
+        {
+          "attempt": 3,
+          "mode": "king_composed",
+          "wall_seconds": 2.68901,
+          "cpu_seconds": 2.56382,
+          "wait4_rss_bytes": 24707072,
+          "sampled_temporary_bytes": 86838714,
+          "samples": 54
+        },
+        {
+          "attempt": 3,
+          "mode": "cta_composed",
+          "wall_seconds": 12.13119,
+          "cpu_seconds": 11.07243,
+          "wait4_rss_bytes": 98729984,
+          "sampled_temporary_bytes": 678501114,
+          "samples": 247
+        }
+      ]
+    }
+  },
+  "debian_aarch64": {
+    "platform": "Debian 13.7 aarch64",
+    "artifact": "d68edf3ece95eef1566cb9320780685a0704810e7c7892c35c26e51d2b4d0620",
+    "cta": {
+      "archive_sha256": "ddbf306e6a57e419437fe01c4e865372f031c0a9626b93214b418457c21b72b4",
+      "member_sha256": "489008c5410d23baa7be28b1cf43794b8cf8faa12e9aaca0e10ca7f53b8a6415",
+      "counts": {
+        "matched": 3161340,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0
+      }
+    },
+    "king-county": {
+      "archive_sha256": "dbcea36bdf4dca4f22f6e5d55255a8e2a6ed95f296826871363d78b0e0500872",
+      "member_sha256": "189ee407f45d4caec865fa7b64d58f6d7c2acc0397c208bad882193cb66a652a",
+      "counts": {
+        "matched": 1099791,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0
+      }
+    }
+  },
+  "capacity_control": {
+    "rlimit_fsize_bytes": 24576,
+    "exit_code": 1,
+    "stdout_bytes": 0,
+    "remaining_work_directory_entries": 0,
+    "diagnostic": "before: stop_times projection failed: exit -25"
+  },
+  "failure_controls": {
+    "sort_nonzero": {
+      "child_status": 9,
+      "stdout_bytes": 0,
+      "workspace_entries": 0
+    },
+    "interrupt": {
+      "signal": "SIGINT",
+      "stdout_bytes": 0,
+      "workspace_entries": 0
+    }
+  }
+}
