@@ -12,6 +12,7 @@ from struct import pack
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+from .departures import compare_departures
 from .fare_products import prepare_fares
 from .mbta_import import InvalidRecord, digest, import_feed, normalize_csv, sort_shapes_in_aggregate, unpack
 
@@ -72,7 +73,7 @@ def source_observations(feed, output):
 
 
 def publish(args, importer, raw, expected, destination, expected_count, *,
-            fare_input=None, include_stop_times=False, expected_error=None):
+            fare_input=None, include_stop_times=False, verify_departures=False, expected_error=None):
     with TemporaryDirectory(prefix="pending-", dir=destination.parent) as directory:
         stage = Path(directory)
         feed = stage / "feed"
@@ -81,29 +82,32 @@ def publish(args, importer, raw, expected, destination, expected_count, *,
         imported = import_feed(args, importer, feed, database, expected_error)
         if imported["status"] != 0:
             return {"status": "import_failed", "import": imported}
-        checks = approved_checks(fare_input is not None, include_stop_times)
+        checks = approved_checks(fare_input is not None, include_stop_times, verify_departures)
         if checks:
             loader = Path(__file__).with_name("prepare_handoff.cjs")
             run([args.node, loader, importer, database, fare_input or "", *checks], timeout=30, check=True)
         result = check_candidate(args, importer, database, expected, destination, expected_count,
-                                 include_fares=fare_input is not None,
-                                 include_stop_times=include_stop_times)
+                                 checks=checks, departures_from=raw if verify_departures else None)
         return {"import": imported, **result}
 
 
-def approved_checks(include_fares, include_stop_times):
-    return [name for enabled, name in ((include_fares, "fare_products"), (include_stop_times, "stop_times"))
-            if enabled]
+def approved_checks(include_fares, include_stop_times, include_departures=False):
+    return [name for enabled, name in (
+        (include_fares, "fare_products"),
+        (include_stop_times, "stop_times"),
+        (include_departures, "scheduled_departures"),
+    ) if enabled]
 
 
 def check_candidate(args, importer, database, expected, destination, expected_count, *,
-                    include_fares=False, include_stop_times=False):
+                    checks=(), departures_from=None):
+    if ("scheduled_departures" in checks) != (departures_from is not None):
+        raise ValueError("the scheduled-departure check requires the original feed directory")
     if database.with_name(database.name + ".wal").exists():
         raise ValueError("the candidate still has a DuckDB write-ahead log")
     if destination.is_symlink() or destination.with_name(destination.name + ".wal").exists():
         raise ValueError("the destination is a symbolic link or still has a DuckDB write-ahead log")
     extract = Path(__file__).with_name("database_values.cjs")
-    checks = approved_checks(include_fares, include_stop_times)
     if destination.exists():
         prior = run([args.node, extract, importer, destination, "check-destination", *checks],
                     capture_output=True, text=True, timeout=30)
@@ -118,15 +122,21 @@ def check_candidate(args, importer, database, expected, destination, expected_co
     if result.returncode not in (0, 1) or result.stderr:
         raise ValueError(f"the native verifier failed: {result.returncode} {result.stderr!r}")
     comparison = json.loads(result.stdout)
-    status = "data_mismatch"
-    if result.returncode == 0:
-        complete = {"matched": expected_count, "changed": 0, "left_only": 0,
-                    "right_only": 0, "first_difference": None}
-        if comparison != complete:
-            raise ValueError(f"the verifier did not report a complete match: {comparison!r}")
-        database.replace(destination)
-        status = "published"
-    return {"status": status, "comparison": comparison}
+    report = {"status": "data_mismatch", "comparison": comparison}
+    if result.returncode == 1:
+        return report
+    complete = {"matched": expected_count, "changed": 0, "left_only": 0,
+                "right_only": 0, "first_difference": None}
+    if comparison != complete:
+        raise ValueError(f"the verifier did not report a complete match: {comparison!r}")
+    if departures_from is not None:
+        departures = compare_departures(departures_from, database, importer, args.node,
+                                       scratch=database.parent)
+        report["departures"] = departures
+        if departures["status"] != "matched":
+            return dict(report, status="departure_check_failed")
+    database.replace(destination)
+    return dict(report, status="published")
 
 
 def altered_feed(raw, target, table):
@@ -172,6 +182,7 @@ def exercise(args, directory):
         stops = append_stop_times(args.stop_time_projector, raw / "stop_times.txt", expected)
     comparisons = points + exceptions + days + fares + (stops["rows"] if stops else 0)
     options = dict(fare_input=fare_input, include_stop_times=stops is not None)
+    checks = approved_checks(fare_input is not None, stops is not None)
 
     forward = directory / "forward"
     reverse = directory / "reverse"
@@ -206,7 +217,7 @@ def exercise(args, directory):
             if target == "stop-time":
                 try:
                     check_candidate(args, forward, candidate, expected, database, comparisons,
-                                    include_fares=fare_input is not None)
+                                    checks=approved_checks(fare_input is not None, False))
                 except ValueError as error:
                     if "--stop-time-projector" not in str(error) or digest(database) != previous:
                         raise
@@ -216,8 +227,7 @@ def exercise(args, directory):
                 else:
                     raise ValueError("an omitted check replaced the previously verified database")
             changed = check_candidate(args, forward, candidate, expected, database, comparisons,
-                                      include_fares=fare_input is not None,
-                                      include_stop_times=stops is not None)
+                                      checks=checks)
             receipt = changed["comparison"]
             if target == "stop-time":
                 effect = json.loads(mutation.stdout)

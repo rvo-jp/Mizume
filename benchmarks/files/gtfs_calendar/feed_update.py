@@ -14,7 +14,7 @@ from .fare_products import prepare_fares
 from .mbta_import import ARCHIVE_SHA256, sort_shapes_in_aggregate, unpack, verified_archive
 from .shape_publication import publish, source_observations
 from .stop_times import append_stop_times
-from .toolkit import add_tool_options, resolve_tools
+from .toolkit import HANDOFF_OPTIONS, add_tool_options, resolve_tools
 
 
 def headers(archive, sha256):
@@ -59,7 +59,8 @@ def run_update(args, directory):
         stop_times = report["source_stop_times"]["rows"]
     result = publish(args, importer, raw, expected, destination,
                      point_count + exception_count + service_days + fare_count + stop_times,
-                     fare_input=fare_input, include_stop_times=args.stop_time_projector is not None)
+                     fare_input=fare_input, include_stop_times=args.stop_time_projector is not None,
+                     verify_departures=args.departure_check)
     return dict(report, source_points=point_count, source_exceptions=exception_count,
                 source_service_days=service_days, **result)
 
@@ -70,6 +71,8 @@ def main():
         parser.add_argument("--" + name, required=True, type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--sha256", required=True)
     add_tool_options(parser)
+    parser.add_argument(HANDOFF_OPTIONS["scheduled_departures"], dest="departure_check", action="store_true",
+                        help="compare all ordinary scheduled departures before replacing the database")
     parser.add_argument("--output", type=Path,
                         help="DuckDB file to replace after validation; omit for a rehearsal")
     args = parser.parse_args()

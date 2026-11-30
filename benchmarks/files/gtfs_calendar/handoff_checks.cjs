@@ -1,12 +1,9 @@
-const options = new Map([
-    ['fare_products', '--fare-checker'],
-    ['stop_times', '--stop-time-projector'],
-])
+const options = require('./handoff_options.json')
 
 function selection(names) {
     const checks = new Set(names)
     for (const name of checks) {
-        if (!options.has(name)) throw new Error('unknown handoff check: ' + name)
+        if (!Object.hasOwn(options, name)) throw new Error('unknown handoff check: ' + name)
     }
     return checks
 }
@@ -36,7 +33,7 @@ async function savedChecks(db) {
 function requireRetained(previous, requested) {
     for (const name of previous) {
         if (!requested.has(name)) {
-            throw new Error('use ' + options.get(name) + ' to retain the ' + name + ' check')
+            throw new Error('use ' + options[name] + ' to retain the ' + name + ' check')
         }
     }
 }

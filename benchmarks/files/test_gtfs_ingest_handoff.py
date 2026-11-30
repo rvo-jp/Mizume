@@ -50,9 +50,10 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             candidate.write_bytes(b"candidate")
             destination.write_bytes(b"previous with fares")
             args = SimpleNamespace(node="node", verifier="line-compare")
-            for option, fares, stop_times, selected in (
-                ("--fare-checker", False, False, []),
-                ("--stop-time-projector", True, False, ["fare_products"]),
+            for option, checks in (
+                ("--fare-checker", []),
+                ("--stop-time-projector", ["fare_products"]),
+                ("--departure-check", ["fare_products", "stop_times"]),
             ):
                 with self.subTest(option=option), patch(
                     "benchmarks.files.gtfs_calendar.shape_publication.run",
@@ -60,11 +61,53 @@ class GtfsIngestHandoffTests(unittest.TestCase):
                 ) as execution:
                     with self.assertRaisesRegex(ValueError, option):
                         check_candidate(args, root, candidate, root / "expected.tsv", destination, 2,
-                                        include_fares=fares, include_stop_times=stop_times)
+                                        checks=checks)
                     execution.assert_called_once()
-                    self.assertEqual(execution.call_args.args[0][3:], [destination, "check-destination", *selected])
+                    self.assertEqual(execution.call_args.args[0][3:], [destination, "check-destination", *checks])
             self.assertEqual(destination.read_bytes(), b"previous with fares")
             self.assertEqual(candidate.read_bytes(), b"candidate")
+
+    def test_departure_comparison_must_finish_successfully_before_replacement(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / "published.duckdb"
+            destination.write_bytes(b"previous")
+            args = SimpleNamespace(node="node", verifier="line-compare")
+            receipt = {"matched": 1, "changed": 0, "left_only": 0,
+                       "right_only": 0, "first_difference": None}
+            commands = [CompletedProcess([], 0), CompletedProcess([], 0),
+                        CompletedProcess([], 0, json.dumps(receipt).encode(), b"")]
+            for status in ("data_mismatch", "producer_failed", "timed_out", "empty_reference",
+                           "interrupted", "matched"):
+                outcome = KeyboardInterrupt if status == "interrupted" else {"status": status}
+                with self.subTest(status=status), patch(
+                    "benchmarks.files.gtfs_calendar.shape_publication.run", side_effect=commands,
+                ), patch("benchmarks.files.gtfs_calendar.shape_publication.compare_departures",
+                         side_effect=[outcome]) as comparison:
+                    pending = root / status
+                    pending.mkdir()
+                    candidate = pending / "candidate.duckdb"
+                    candidate.write_bytes(b"candidate")
+
+                    def verify():
+                        return check_candidate(args, root, candidate, root / "expected.tsv", destination, 1,
+                                               checks=["scheduled_departures"], departures_from=root / "feed")
+
+                    if status == "interrupted":
+                        with self.assertRaises(KeyboardInterrupt):
+                            verify()
+                    else:
+                        result = verify()
+                        self.assertEqual(result["status"], "published" if status == "matched"
+                                         else "departure_check_failed")
+                        self.assertEqual(result["departures"], outcome)
+                    comparison.assert_called_once_with(root / "feed", candidate, root, args.node, scratch=pending)
+                    if status == "matched":
+                        self.assertEqual(destination.read_bytes(), b"candidate")
+                        self.assertFalse(candidate.exists())
+                    else:
+                        self.assertEqual(destination.read_bytes(), b"previous")
+                        self.assertEqual(candidate.read_bytes(), b"candidate")
 
     def test_native_stop_times_are_appended_in_database_key_order(self):
         with TemporaryDirectory() as temporary:

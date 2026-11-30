@@ -14,6 +14,7 @@ from .mbta_import import digest
 
 PROGRAMS = ("line-compare", "gtfs-calendar-check", "gtfs-fare-check", "gtfs-stop-times")
 MANIFEST = "programs.json"
+HANDOFF_OPTIONS = json.loads(Path(__file__).with_name("handoff_options.json").read_text())
 
 
 def publish(binary, output):
@@ -61,9 +62,10 @@ def add_tool_options(parser):
 
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument("--verifier", type=path, help="select a published line-compare")
-    choice.add_argument("--kit", type=path, help="use the prepared toolkit for all supported checks")
-    parser.add_argument("--fare-checker", type=path, help="check and preserve USD fares in exact minor units")
-    parser.add_argument("--stop-time-projector", type=path,
+    choice.add_argument("--kit", type=path, help="use the prepared toolkit for calendar, fare, stop-time, and native comparisons")
+    parser.add_argument(HANDOFF_OPTIONS["fare_products"], dest="fare_checker", type=path,
+                        help="check and preserve USD fares in exact minor units")
+    parser.add_argument(HANDOFF_OPTIONS["stop_times"], dest="stop_time_projector", type=path,
                         help="use a published gtfs-stop-times to verify identifiers and elapsed seconds")
 
 

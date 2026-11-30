@@ -1,0 +1,5 @@
+{
+  "fare_products": "--fare-checker",
+  "stop_times": "--stop-time-projector",
+  "scheduled_departures": "--departure-check"
+}
