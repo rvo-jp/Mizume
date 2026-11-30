@@ -3430,6 +3430,22 @@ impl Checker<'_> {
                             "a streaming replacement reads through the end of the input",
                         );
                     }
+                    if let Some(counts) = &output.count_keys
+                        && (line.is_none()
+                            || output.line_range.is_none()
+                            || output.line_splice.is_some()
+                            || output.line_view.is_some()
+                            || !output.line_parts.is_empty()
+                            || output.line_counts.is_some()
+                            || !(1..=crate::model::LINE_KEY_LIMIT).contains(&counts.max_keys)
+                            || !(1..=BYTE_LIMIT).contains(&(counts.max_key_bytes as usize)))
+                    {
+                        self.analysis.error(
+                            "invalid_line_key_counts",
+                            id,
+                            "count keys from one explicit borrowed line range with bounded key count and bytes",
+                        );
+                    }
                     if let Some(splice) = &output.line_splice
                         && (output.line_range.is_some()
                             || splice.replacement.len() > crate::model::LINE_REPLACEMENT_LIMIT)

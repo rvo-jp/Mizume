@@ -671,6 +671,8 @@ pub struct FileTransform {
     pub line_splice: Option<LineSplice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_counts: Option<LineCounts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count_keys: Option<Box<LineKeyCounts>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_end: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -747,6 +749,17 @@ pub struct LineSplice {
 pub struct LineCounts {
     pub kept: Id,
     pub skipped: Id,
+}
+
+pub(crate) const LINE_KEY_LIMIT: u32 = 16_384;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineKeyCounts {
+    #[schemars(range(min = 1, max = LINE_KEY_LIMIT))]
+    pub max_keys: u32,
+    #[schemars(range(min = 1, max = BYTE_LIMIT))]
+    pub max_key_bytes: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]

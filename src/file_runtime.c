@@ -1183,6 +1183,146 @@ int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, v
     return status;
 }
 
+struct line_key {
+    uint32_t start;
+    uint32_t length;
+    uint64_t count;
+};
+
+struct line_key_counts {
+    void *state;
+    const struct line_selection_plan *plan;
+    struct line_key *keys;
+    unsigned char *bytes;
+    size_t keys_used;
+    size_t bytes_used;
+    size_t key_limit;
+    size_t byte_limit;
+};
+
+static int compare_line_key(const unsigned char *left, size_t left_length,
+                            const unsigned char *right, size_t right_length) {
+    const size_t common = left_length < right_length ? left_length : right_length;
+    const int order = common == 0 ? 0 : memcmp(left, right, common);
+    return order != 0 ? order : (left_length > right_length) - (left_length < right_length);
+}
+
+static int32_t count_line_key(void *context, const unsigned char *data, size_t length,
+                              int32_t terminated, const struct line_observation *observation) {
+    struct line_key_counts *counts = context;
+    struct line_range range;
+    const int32_t action = counts->plan->apply(counts->state, data, length, terminated,
+                                              &range, NULL, observation);
+    if (action != select_range) {
+        return action;
+    }
+    if (range.start > range.end || range.end > length) {
+        return bad_data;
+    }
+    const size_t key_length = (size_t)(range.end - range.start);
+    const unsigned char *key_bytes = range.start == 0 ? data : data + (size_t)range.start;
+    size_t first = 0;
+    size_t end = counts->keys_used;
+    while (first < end) {
+        const size_t middle = first + (end - first) / 2;
+        struct line_key *key = &counts->keys[middle];
+        const int order = compare_line_key(key_bytes, key_length, counts->bytes + key->start,
+                                           key->length);
+        if (order == 0) {
+            if (key->count == UINT64_MAX) {
+                return bad_data;
+            }
+            ++key->count;
+            return 0;
+        }
+        if (order < 0) {
+            end = middle;
+        } else {
+            first = middle + 1;
+        }
+    }
+    if (counts->keys_used == counts->key_limit || key_length > counts->byte_limit - counts->bytes_used) {
+        return bad_data;
+    }
+    if (key_length != 0) {
+        if (memchr(key_bytes, '\t', key_length) != NULL
+                || memchr(key_bytes, '\r', key_length) != NULL
+                || memchr(key_bytes, '\n', key_length) != NULL) {
+            return bad_data;
+        }
+        memcpy(counts->bytes + counts->bytes_used, key_bytes, key_length);
+    }
+    struct line_key *insert = &counts->keys[first];
+    memmove(insert + 1, insert, (counts->keys_used - first) * sizeof *insert);
+    *insert = (struct line_key){(uint32_t)counts->bytes_used, (uint32_t)key_length, 1};
+    counts->bytes_used += key_length;
+    ++counts->keys_used;
+    return 0;
+}
+
+static int write_line_key_counts(const char *destination, const struct line_key_counts *counts) {
+    struct output_transaction transaction;
+    int status = prepare_output(&transaction, destination);
+    if (status != 0) {
+        return status;
+    }
+    struct output_window output = {.fd = transaction.fd, .remaining = counts->plan->max_output};
+    static const unsigned char tab = '\t';
+    static const unsigned char lf = '\n';
+    for (size_t i = 0; status == 0 && i < counts->keys_used; ++i) {
+        const struct line_key *key = &counts->keys[i];
+        status = mizume_line_append_bytes(&output, counts->bytes + key->start, key->length);
+        if (status == 0) {
+            status = mizume_line_append_bytes(&output, &tab, 1);
+        }
+        if (status == 0) {
+            status = mizume_line_append_size(&output, key->count);
+        }
+        if (status == 0) {
+            status = mizume_line_append_bytes(&output, &lf, 1);
+        }
+    }
+    if (status == 0) {
+        status = flush_output_window(&output);
+    }
+    return finish_output(&transaction, status);
+}
+
+int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget, void *state,
+                                     uint32_t capacity, uint32_t maximum, const char *destination,
+                                     const struct line_selection_plan *plan, line_finder boundary,
+                                     int32_t exit_on_failure, int32_t history,
+                                     uint32_t key_limit, uint32_t key_bytes) {
+    const size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_fold_input(path, limit, &fd);
+    if (status == 0) {
+        struct line_key_counts counts = {
+            .state = state, .plan = plan, .key_limit = key_limit, .byte_limit = key_bytes,
+            .keys = malloc((size_t)key_limit * sizeof *counts.keys), .bytes = malloc(key_bytes),
+        };
+        if (counts.keys == NULL || counts.bytes == NULL) {
+            close(fd);
+            status = no_memory;
+        } else {
+            status = read_lines(fd, budget, limit, capacity, maximum, &counts, count_line_key,
+                                (struct line_boundary){boundary, state}, history, path == NULL);
+            if (status == 0 && plan->finish != NULL) {
+                status = plan->finish(state);
+            }
+            if (status == 0) {
+                status = write_line_key_counts(destination, &counts);
+            }
+        }
+        free(counts.keys);
+        free(counts.bytes);
+    }
+    if (status != 0 && exit_on_failure != 0) {
+        mizume_abort(status);
+    }
+    return status;
+}
+
 typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t,
                                  const unsigned char *, size_t, int32_t, const struct line_view *);
 
