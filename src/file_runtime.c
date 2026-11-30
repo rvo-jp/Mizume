@@ -87,16 +87,20 @@ struct output_transaction {
     FILE *spool;
 };
 
+static int stdout_is_writable(void) {
+    int flags;
+    do {
+        flags = fcntl(STDOUT_FILENO, F_GETFL);
+    } while (flags < 0 && errno == EINTR);
+    return flags >= 0 && (flags & O_ACCMODE) != O_RDONLY;
+}
+
 static int prepare_output(struct output_transaction *output, const char *path) {
     if (deferred_output.path != NULL && deferred_output.path != path) {
         return bad_data;
     }
     if (path == NULL) {
-        int flags;
-        do {
-            flags = fcntl(STDOUT_FILENO, F_GETFL);
-        } while (flags < 0 && errno == EINTR);
-        if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY) {
+        if (!stdout_is_writable()) {
             return io_error;
         }
         FILE *spool = tmpfile();
@@ -287,7 +291,8 @@ static int open_fold_input(const char *path, uint64_t limit, int *opened) {
     }
     int fd;
     do {
-        fd = dup(STDIN_FILENO);
+        // A borrowed input must never take the place of a closed standard stream.
+        fd = fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
     } while (fd < 0 && errno == EINTR);
     if (fd < 0) {
         return io_error;
@@ -1095,6 +1100,7 @@ struct line_selection_plan {
     size_t replacement_length;
     int32_t has_range;
     const struct line_fragment *ordinal;
+    uint32_t stdout_frame_max;
 };
 
 enum line_action { skip_line, select_range, keep_whole_line, parts_written };
@@ -1108,6 +1114,7 @@ struct output_window {
     int fd;
     uint64_t remaining;
     size_t used;
+    size_t frame_max;
     unsigned char buffer[initial_capacity];
 };
 
@@ -1118,14 +1125,16 @@ static int flush_output_window(struct output_window *output) {
 }
 
 static int append_output_window(struct output_window *output, const unsigned char *data, size_t count) {
-    if (count > sizeof(output->buffer) - output->used) {
-        int status = flush_output_window(output);
-        if (status != 0) {
-            return status;
+    if (output->frame_max == 0) {
+        if (count > sizeof(output->buffer) - output->used) {
+            int status = flush_output_window(output);
+            if (status != 0) {
+                return status;
+            }
         }
-    }
-    if (count >= sizeof(output->buffer)) {
-        return write_output(output->fd, data, count);
+        if (count >= sizeof(output->buffer)) {
+            return write_output(output->fd, data, count);
+        }
     }
     if (count != 0) {
         memcpy(output->buffer + output->used, data, count);
@@ -1135,7 +1144,8 @@ static int append_output_window(struct output_window *output, const unsigned cha
 }
 
 static int reserve_output_window(struct output_window *output, size_t count) {
-    if (count > output->remaining) {
+    if (count > output->remaining ||
+        (output->frame_max != 0 && count > output->frame_max - output->used)) {
         return bad_data;
     }
     output->remaining -= count;
@@ -1233,6 +1243,24 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     return status;
 }
 
+static int32_t reply_to_line(void *context, const unsigned char *data, size_t length, int32_t terminated,
+                             const struct line_observation *observation) {
+    if (terminated == 0) {
+        return bad_data;
+    }
+    const int status = select_line(context, data, length, terminated, observation);
+    if (status != 0) {
+        return status;
+    }
+    struct line_selection *selection = context;
+    struct output_window *output = &selection->output;
+    if (output->used == 0 || output->buffer[output->used - 1] != '\n' ||
+        memchr(output->buffer, '\n', output->used - 1) != NULL) {
+        return bad_data;
+    }
+    return flush_output_window(output);
+}
+
 static int32_t select_ordinal_line(void *context, const unsigned char *data, size_t length,
                                    int32_t terminated, const struct line_observation *observation) {
     (void)observation;
@@ -1307,31 +1335,50 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     if (status != 0) {
         return status;
     }
+    struct line_selection selection;
+    const int framed = plan->stdout_frame_max != 0;
     struct output_transaction output;
-    status = prepare_output(&output, destination);
+    if (framed) {
+        if (destination != NULL || deferred_output.path != NULL ||
+            plan->stdout_frame_max > sizeof(selection.output.buffer)) {
+            status = bad_data;
+        } else if (!stdout_is_writable()) {
+            status = io_error;
+        }
+        selection.output.fd = STDOUT_FILENO;
+    } else {
+        status = prepare_output(&output, destination);
+        if (status == 0) {
+            selection.output.fd = output.fd;
+        }
+    }
     if (status != 0) {
         close(fd);
         return status;
     }
-    struct line_selection selection;
     struct line_counts observations = {0, 0};
     selection.state = state;
     selection.plan = plan;
-    selection.output.fd = output.fd;
     selection.output.remaining = plan->max_output;
+    selection.output.frame_max = plan->stdout_frame_max;
     selection.counts = counts == NULL ? NULL : &observations;
     selection.output.used = 0;
     selection.digit_length = 0;
     line_visitor visit = plan->ordinal == NULL ? select_line : select_ordinal_line;
+    if (framed) {
+        visit = reply_to_line;
+    }
     status = read_lines(fd, budget, limit, capacity, maximum, &selection, visit,
                         (struct line_boundary){boundary, state}, history, path == NULL);
-    if (status == 0 && plan->finish != NULL) {
-        status = plan->finish(state);
+    if (!framed) {
+        if (status == 0 && plan->finish != NULL) {
+            status = plan->finish(state);
+        }
+        if (status == 0) {
+            status = flush_output_window(&selection.output);
+        }
+        status = finish_output(&output, status);
     }
-    if (status == 0) {
-        status = flush_output_window(&selection.output);
-    }
-    status = finish_output(&output, status);
     if (status == 0 && counts != NULL) {
         *counts = observations;
     }
@@ -1810,6 +1857,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
             window.fd = output.fd;
             window.remaining = output_limit;
             window.used = 0;
+            window.frame_max = 0;
             writing = 1;
         }
     }

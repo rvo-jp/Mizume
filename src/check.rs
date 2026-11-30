@@ -3826,6 +3826,24 @@ impl Checker<'_> {
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
+                    if let Some(limit) = output.stdout_frame_max_bytes
+                        && (!(1..=crate::model::STDOUT_FRAME_LIMIT).contains(&limit)
+                            || !line.as_ref().is_some_and(|line| line.boundary.is_none())
+                            || !output.stdout
+                            || output.path.is_some()
+                            || output.accept.is_some()
+                            || output.line_counts.is_some()
+                            || output.count_keys.is_some()
+                            || !output.keep_line.is_some_and(|keep| {
+                                self.graph.nodes.get(&keep) == Some(&Node::Bool { value: true })
+                            }))
+                    {
+                        self.analysis.error(
+                            "invalid_stdout_frames",
+                            id,
+                            "publish one bounded response per LF-delimited input line to stdout without an EOF acceptance condition",
+                        );
+                    }
                     if output.copy_input != block.is_some()
                         || (output.copy_input
                             && (output.stdout

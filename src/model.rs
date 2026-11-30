@@ -671,6 +671,9 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_line: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = STDOUT_FRAME_LIMIT))]
+    pub stdout_frame_max_bytes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_range: Option<LineRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_view: Option<Id>,
@@ -712,6 +715,7 @@ pub struct LineRange {
 
 pub(crate) const LINE_REPLACEMENT_LIMIT: usize = 4096;
 pub(crate) const LINE_PART_LIMIT: usize = 16;
+pub(crate) const STDOUT_FRAME_LIMIT: u32 = 16 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
