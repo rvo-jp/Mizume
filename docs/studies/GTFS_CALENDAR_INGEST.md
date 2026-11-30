@@ -327,7 +327,7 @@ python3 -m benchmarks.files.gtfs_calendar.stop_time_projection \
 
 カレンダー例外のCLIが持っていた日付検査を、チェック済みの日付を返す `civil_dates` に移した。日番号と曜日を同じ日付から導ける。日付の内部表現はモジュールに閉じ、到着・出発の経過秒とは別の値として扱う。MBTAの例外161行、世紀の境界を含む日付3,292件、非妥当な日付13件で従来のCLIと同じ出力・診断を確認した。164,600行の計測では両版の中央値は約17ミリ秒だった。 [標準モジュールの型](../../stdlib/README.md#civil_dates)・[個々の計測](../measurements/gtfs/civil-dates/results.json)
 
-整数除算の試作では、被除数の64ビットを順に処理する版と、代替式を持つ演算からネイティブ命令を生成する版を比較した。macOS arm64で、MBTAの二つのアーカイブにある685件の日付から、Python・C++・両方のMizume版が同じ日番号を求めた。685件を4,000回処理すると中央値は約1.47秒と約0.030秒だった。採用した暦モジュールを使う再現手順ではMizumeが約0.023秒、C++の `std::chrono` を使う対照が約0.014秒だった。入力の読取りと取込を含まない日付変換の測定。 [整数除算の意味](../DESIGN.md#整数の商と余り)・[計測条件](../measurements/gtfs/civil-dates/results.json)
+整数除算の試作では、被除数の64ビットを順に処理する版と、代替式を持つ演算からネイティブ命令を生成する版を比較した。macOS arm64で、MBTAの二つのアーカイブにある685件の日付から、Python・C++・両方のMizume版が同じ日番号を求めた。685件を4,000回処理すると中央値は約1.47秒と約0.030秒だった。採用した暦モジュールでは、双方をClangの `-O2` で最適化して約0.033秒と約0.020秒だった。双方を `-O3` に変更しても、同じ日付変換でC++の `std::chrono` が約1.7倍速かった。計測には入力の読取りと取込を含めていない。 [整数除算の意味](../DESIGN.md#整数の商と余り)・[計測条件](../measurements/gtfs/civil-dates/results.json)
 
 ```sh
 python3 -m benchmarks.files.gtfs_calendar.civil_date_runtime --binary "$mizume" \

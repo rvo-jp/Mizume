@@ -119,10 +119,10 @@ def compare(binary, archives, loops, directory):
     source.write_text("".join(value + "\n" for value in dates), encoding="ascii")
     expected = [date.fromisoformat(value).toordinal() for value in dates]
     commands = (
-        ["clang", "-O3", "-std=c17", "-D_POSIX_C_SOURCE=200809L", "-I", directory, "-c",
+        ["clang", "-O2", "-std=c17", "-D_POSIX_C_SOURCE=200809L", "-I", directory, "-c",
          scope / "civil_date_driver.c", "-o", "driver.o"],
-        ["clang", "-O3", "driver.o", "ordinal.o", "-o", "mizume"],
-        ["clang++", "-O3", "-std=c++20", "-I", directory, "driver.o",
+        ["clang", "-O2", "driver.o", "ordinal.o", "-o", "mizume"],
+        ["clang++", "-O2", "-std=c++20", "-I", directory, "driver.o",
          scope / "civil_date_control.cpp", "-o", "cpp"],
     )
     for command in commands:

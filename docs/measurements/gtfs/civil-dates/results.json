@@ -65,6 +65,10 @@
           ],
           "median": 0.013643
         }
+      },
+      "optimization": {
+        "mizume": "-O2",
+        "cpp": "-O3"
       }
     },
     "existing_calendar_app": {
@@ -95,6 +99,99 @@
           ],
           "median": 0.016745207947678864
         }
+      }
+    },
+    "with_same_clang_optimization": {
+      "-O2": {
+        "input_dates": 685,
+        "input_sha256": "bec9ba941c4bc4a6d985bfd3b7d5c8db89323c8b99fa44dfe4974ca939a2868d",
+        "repetitions_per_trial": 4000,
+        "verified_native_requirements": 13,
+        "seconds": {
+          "mizume": {
+            "samples": [
+              0.033091,
+              0.032425,
+              0.032589,
+              0.03399,
+              0.047753
+            ],
+            "median": 0.033091
+          },
+          "cpp": {
+            "samples": [
+              0.021794,
+              0.018543,
+              0.02655,
+              0.020479,
+              0.020035
+            ],
+            "median": 0.020479
+          }
+        }
+      },
+      "-O3": {
+        "input_dates": 685,
+        "input_sha256": "bec9ba941c4bc4a6d985bfd3b7d5c8db89323c8b99fa44dfe4974ca939a2868d",
+        "repetitions_per_trial": 4000,
+        "verified_native_requirements": 13,
+        "seconds": {
+          "mizume": {
+            "samples": [
+              0.032341,
+              0.041905,
+              0.031601,
+              0.034134,
+              0.03255
+            ],
+            "median": 0.03255
+          },
+          "cpp": {
+            "samples": [
+              0.018156,
+              0.0194,
+              0.018525,
+              0.022128,
+              0.019362
+            ],
+            "median": 0.019362
+          }
+        }
+      }
+    }
+  },
+  "debian_aarch64": {
+    "compiler": "Debian clang 19.1.7",
+    "standard_civil_dates_module": {
+      "input_dates": 685,
+      "input_sha256": "bec9ba941c4bc4a6d985bfd3b7d5c8db89323c8b99fa44dfe4974ca939a2868d",
+      "repetitions_per_trial": 4000,
+      "verified_native_requirements": 13,
+      "seconds": {
+        "mizume": {
+          "samples": [
+            0.033096165,
+            0.031935254,
+            0.03120171,
+            0.031596335,
+            0.037549134
+          ],
+          "median": 0.031935254
+        },
+        "cpp": {
+          "samples": [
+            0.017089792,
+            0.01710197,
+            0.016722472,
+            0.017500683,
+            0.018158168
+          ],
+          "median": 0.01710197
+        }
+      },
+      "optimization": {
+        "mizume": "-O2",
+        "cpp": "-O3"
       }
     }
   }
