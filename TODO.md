@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開と、固定幅のバイナリSTLの検査を確認した。次は、入力の長さフィールドが次の読み取りを決める形式を対象に、境界と途中終了をどこまでKernelで管理できるかを調べる。 [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの検査](docs/studies/BINARY_STL_VALIDATION.md)・[到達条件](docs/VISION.md#実現の段階)
+Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。次は、発行時の検証を保ちながら、既存の高速なネイティブ計算を再利用する。 [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **長さ付きのバイナリ形式を、入力全体をメモリに置かずに検査する。** PNGのチャンクを検査し、実画像と切断・CRC不一致を独立実装と照合する。既存のバイト処理と固定幅処理を基準に、長さと断片の境界を処理系に任せる構成の複雑性、再現性、実行費用を判定する。
+- [ ] **PNGのチャンク検査を、既存の発行経路で高速化する。** 研究版では純SPGのCRC更新を証明し、固定したzlibを組み込んだ候補を発行前に検証できた。通常の処理系では、既存のアーカイブの版固定とシンボル照合を再利用し、明示した承認がない環境でも同じSPGの可搬な実装を発行できる境界を選ぶ。純粋な畳み込みの保証と既存の保存条件を維持し、アーカイブの欠落・改変、シンボルの衝突、選択後の回帰を確かめる。別の実用途で同じ境界が必要になるまでは、CRCに必要な範囲で検討する。 [性能、発行、再構築の証拠](https://github.com/rvo-jp/Mizume/blob/b4da0e363c34033058953b12e885ecb8a8462a97/docs/studies/PURE_CHECKSUM_PROVIDER.md)
 
 ### P2
 
