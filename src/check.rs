@@ -2027,7 +2027,13 @@ enum Binding {
     Scalar { ty: Type, mutable: bool },
     Array { ty: Type },
     Bytes,
-    LineIndex,
+    LineIndex(LineIndexKind),
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum LineIndexKind {
+    Flag,
+    Bytes,
 }
 
 #[derive(Clone)]
@@ -2562,22 +2568,32 @@ impl Checker<'_> {
                     body,
                     on_failure,
                 } => {
-                    if !matches!(
-                        &self.graph.nodes[build],
+                    let builder = match &self.graph.nodes[build] {
                         Node::FoldFile {
-                            line: Some(line), status: Some(_), output: None, until: None, ..
-                        } if line.collect_index.is_some()
-                    ) {
+                            line: Some(line),
+                            status: Some(_),
+                            output: None,
+                            until: None,
+                            ..
+                        } => line.collect_index.as_ref(),
+                        _ => None,
+                    };
+                    if builder.is_none() {
                         self.analysis.error(
                             "invalid_line_index_build",
                             *build,
                             "build a scoped index with a line fold and a mutable status, without file output or early success",
                         );
                     }
+                    let kind = if builder.is_some_and(|collection| collection.payload.is_some()) {
+                        LineIndexKind::Bytes
+                    } else {
+                        LineIndexKind::Flag
+                    };
                     let previous_build = scope.index_build.replace(*build);
                     self.expression(*build, scope);
                     scope.index_build = previous_build;
-                    self.bind_line_index(*binding, scope);
+                    self.bind_line_index(*binding, kind, scope);
                     self.nested_block(*body, scope);
                     scope.bindings.remove(binding);
                     self.nested_block(*on_failure, scope);
@@ -2994,12 +3010,12 @@ impl Checker<'_> {
         }
     }
 
-    fn bind_line_index(&mut self, id: Id, scope: &mut Scope) {
+    fn bind_line_index(&mut self, id: Id, kind: LineIndexKind, scope: &mut Scope) {
         let Node::LineIndexBinding { name } = &self.graph.nodes[&id] else {
             unreachable!("an index binding has a validated containment role");
         };
         self.name(id, name);
-        scope.bindings.insert(id, Binding::LineIndex);
+        scope.bindings.insert(id, Binding::LineIndex(kind));
     }
 
     fn check_line_captures(
@@ -3548,8 +3564,14 @@ impl Checker<'_> {
                 Some(state_ty)
             }
             Node::LineIndexFlag { index, key } => {
-                if !matches!(scope.bindings.get(index), Some(Binding::LineIndex)) {
-                    self.out_of_scope(id, *index);
+                match scope.bindings.get(index) {
+                    Some(Binding::LineIndex(LineIndexKind::Flag)) => {}
+                    Some(Binding::LineIndex(LineIndexKind::Bytes)) => self.analysis.error(
+                        "invalid_line_index_lookup",
+                        id,
+                        "look up a flag in a flag index",
+                    ),
+                    _ => self.out_of_scope(id, *index),
                 }
                 self.expect(*key, Type::ByteView, scope);
                 Some(Type::I32)
@@ -3652,10 +3674,36 @@ impl Checker<'_> {
                         self.check_line_boundary(id, boundary, state_ty, scope, &mut update_scope);
                     }
                     if let Some(capture) = &line.index_capture {
-                        if !matches!(scope.bindings.get(&capture.from), Some(Binding::LineIndex)) {
-                            self.out_of_scope(capture.binding, capture.from);
+                        let kind = match scope.bindings.get(&capture.from) {
+                            Some(Binding::LineIndex(kind)) => *kind,
+                            _ => {
+                                self.out_of_scope(capture.binding, capture.from);
+                                LineIndexKind::Flag
+                            }
+                        };
+                        self.bind_line_index(capture.binding, kind, &mut update_scope);
+                        if let Some(probe) = &capture.probe {
+                            if kind != LineIndexKind::Bytes {
+                                self.analysis.error(
+                                    "invalid_line_index_lookup",
+                                    probe.key,
+                                    "borrow a copied value from a byte payload index",
+                                );
+                            }
+                            self.check_output_value(probe.key, Type::ByteView, &update_scope);
+                            self.check_read_parameter(
+                                probe.present,
+                                Type::Bool,
+                                "invalid_line_index_binding",
+                                &mut update_scope,
+                            );
+                            self.check_read_parameter(
+                                probe.value,
+                                Type::ByteView,
+                                "invalid_line_index_binding",
+                                &mut update_scope,
+                            );
                         }
-                        self.bind_line_index(capture.binding, &mut update_scope);
                     }
                     if let Some(collection) = &line.collect_index {
                         if scope.index_build != Some(id)
@@ -3678,24 +3726,50 @@ impl Checker<'_> {
                                 "give both index entries and copied key bytes a positive bounded capacity",
                             );
                         }
-                        self.check_output_value(collection.key, Type::ByteView, &update_scope);
-                        self.check_output_value(collection.flag, Type::Bool, &update_scope);
+                        if collection.flag.is_some() == collection.payload.is_some() {
+                            self.analysis.error(
+                                "invalid_line_index_collection",
+                                id,
+                                "collect exactly one of a boolean flag and a bounded byte payload",
+                            );
+                        }
+                        if let Some(flag) = collection.flag {
+                            self.check_output_value(flag, Type::Bool, &update_scope);
+                        }
+                        if let Some(payload) = &collection.payload
+                            && !(1..=BYTE_LIMIT).contains(&(payload.max_bytes as usize))
+                        {
+                            self.analysis.error(
+                                "invalid_line_index_capacity",
+                                id,
+                                "give copied payload bytes a positive bounded capacity",
+                            );
+                        }
+                        let copied = std::iter::once((collection.key, "key")).chain(
+                            collection
+                                .payload
+                                .iter()
+                                .map(|payload| (payload.value, "value")),
+                        );
+                        for (view, name) in copied {
+                            self.check_output_value(view, Type::ByteView, &update_scope);
+                            if !self.view_derives_from(view, line.binding)
+                                && !line.projection.as_ref().is_some_and(|projection| {
+                                    self.view_derives_from(view, projection.binding)
+                                })
+                            {
+                                self.analysis.error(
+                                    "invalid_line_index_origin",
+                                    view,
+                                    format!("copy the index {name} from the row being collected"),
+                                );
+                            }
+                        }
                         for condition in [collection.when, collection.reject_when]
                             .into_iter()
                             .flatten()
                         {
                             self.check_output_value(condition, Type::Bool, &update_scope);
-                        }
-                        if !self.view_derives_from(collection.key, line.binding)
-                            && !line.projection.as_ref().is_some_and(|projection| {
-                                self.view_derives_from(collection.key, projection.binding)
-                            })
-                        {
-                            self.analysis.error(
-                                "invalid_line_index_origin",
-                                collection.key,
-                                "copy the index key from the row being collected",
-                            );
                         }
                         if let Some(accept) = collection.accept {
                             let mut end = Scope::new(scope.module);
@@ -3731,6 +3805,9 @@ impl Checker<'_> {
                         &mut update_scope,
                     );
                 }
+                let probe = line
+                    .as_ref()
+                    .and_then(|line| line.index_capture.as_ref()?.probe.as_ref());
                 let row_bindings = [
                     Some(input),
                     request.map(|request| request.complete),
@@ -3744,6 +3821,8 @@ impl Checker<'_> {
                         .and_then(|line| Some(line.previous.as_ref()?.binding)),
                     line.as_ref()
                         .and_then(|line| Some(line.previous.as_ref()?.present)),
+                    probe.map(|probe| probe.present),
+                    probe.map(|probe| probe.value),
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {

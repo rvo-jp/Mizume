@@ -317,8 +317,10 @@ pub(crate) fn functions<'a>(
     }
     if uses_line_index {
         module.push_str(concat!(
-            "declare ptr @mizume_line_index_new(i32, i32)\n",
+            "declare ptr @mizume_line_index_new(i32, i32, i32)\n",
             "declare i32 @mizume_line_index_insert(ptr, ptr, i64, i32)\n",
+            "declare i32 @mizume_line_index_insert_payload(ptr, ptr, i64, ptr, i64)\n",
+            "declare i64 @mizume_line_index_payload(ptr, ptr, i64, ptr)\n",
             "declare i32 @mizume_line_index_seal(ptr)\n",
             "declare i32 @mizume_line_index_find(ptr, ptr, i64)\n",
             "declare void @mizume_line_index_drop(ptr)\n",
@@ -1299,9 +1301,13 @@ write_done_{id}:"#
             .collect_index
             .as_ref()
             .expect("the build has an index collector");
+        let payload_limit = collection
+            .payload
+            .as_ref()
+            .map_or(0, |payload| payload.max_bytes);
         writeln!(
             self.body,
-            r#"  %build_line_index_{build} = call ptr @mizume_line_index_new(i32 {}, i32 {})
+            r#"  %build_line_index_{build} = call ptr @mizume_line_index_new(i32 {}, i32 {}, i32 {payload_limit})
   %allocated_index_{id} = icmp ne ptr %build_line_index_{build}, null
   br i1 %allocated_index_{id}, label %index_build_{id}, label %index_unavailable_{id}
 index_unavailable_{id}:

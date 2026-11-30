@@ -116,3 +116,93 @@ class LineIndexTests(unittest.TestCase):
                     self.assertTrue(reply["isError"], evidence)
                     self.assertIn(error, {diagnostic["code"] for diagnostic in evidence["diagnostics"]})
                     self.assertEqual(graph.read_bytes(), saved)
+
+    def test_copies_payloads_once_and_uses_them_only_during_the_current_row(self):
+        compiler = regression_binary()
+        with TemporaryDirectory() as temporary:
+            graph = Path(temporary).resolve() / "payload.spg.json"
+            edits = GraphEdits()
+
+            def parameter(name, ty):
+                return edits.node("parameter", name=name, ty=ty)
+
+            def number(value):
+                return edits.node("size", value=value)
+
+            source = parameter("source", "path")
+            query = parameter("query", "path")
+            status = edits.node("let", name="status", ty="i32", value=edits.integer(0))
+            owner = edits.node("line_index_binding", name="owner")
+            captured = edits.node("line_index_binding", name="captured")
+            row = parameter("row", "byte_view")
+            state = parameter("state", "i32")
+            key = edits.node("view_slice", view=edits.read(row), start=number(0), end=number(1))
+            payload_source = edits.read(row)
+            payload = edits.node("view_slice", view=payload_source, start=number(1),
+                                 end=edits.node("view_len", view=edits.read(row)))
+            build = edits.node(
+                "fold_file", path=edits.read(source), state=state, initial=edits.integer(0),
+                update=edits.read(state), status=status, max_buffer_bytes=3,
+                line=dict(binding=row, max_bytes=32, collect_index=dict(
+                    key=key, payload=dict(value=payload, max_bytes=16),
+                    max_entries=4, max_key_bytes=16,
+                )),
+            )
+            row = parameter("query_row", "byte_view")
+            state = parameter("query_state", "i32")
+            exists = parameter("exists", "bool")
+            copied = parameter("copied", "byte_view")
+            missing = edits.node(
+                "if_value", returns="bool", condition=edits.read(exists),
+                when_true=edits.node("bool", value=False), when_false=edits.node("bool", value=True),
+            )
+            eof_accept = edits.node("bool", value=True)
+            probe = edits.node(
+                "fold_file", path=edits.read(query), state=state, initial=edits.integer(0),
+                update=edits.read(state), status=status, max_buffer_bytes=3,
+                line=dict(binding=row, max_bytes=32, index_capture={
+                    "binding": captured, "from": owner,
+                    "probe": dict(key=edits.read(row), present=exists, value=copied),
+                }),
+                output=dict(stdout=True, max_bytes=128, keep_line=edits.node("bool", value=True),
+                            accept=eof_accept, line_parts=[
+                                dict(kind="view", value=edits.read(copied), when=edits.read(exists)),
+                                dict(kind="literal", bytes=list(b"MISSING"), when=missing),
+                            ]),
+            )
+            scope = edits.node(
+                "with_line_index", binding=owner, build=build,
+                body=edits.node("block", statements=[edits.node("discard", value=probe)]),
+                on_failure=edits.node("block", statements=[]),
+            )
+            entry = edits.node("function", name="payload_test", params=[source, query], returns="i32",
+                               body=edits.node("block", statements=[status, scope]), result=edits.read(status))
+            edits.requests.append(dict(op="set_entry", entry=entry))
+            cases = (
+                ("Aabcdefghijklmnop\nB\nC\n", 0, "\nMISSING\nabcdefghijklmnop\n\n"),
+                ("Aabcdefghijklmnopq\n", 65, ""),
+                ("Ax\nAy\n", 67, ""),
+            )
+            for source_text, expected, stdout in cases:
+                edits.node("requirement", statement="Respect the payload ceiling and distinguish absence",
+                           targets=[entry], retained=True, argv=["source", "query"], exit_code=expected,
+                           streams=dict(stdout=stdout, stderr=""),
+                           files={"setup": {"source": source_text, "query": "B\nX\nA\nC\n"}})
+            edits.commit(compiler, graph)
+            reply, evidence = call(compiler, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], evidence)
+            self.assertEqual(evidence["native_checks"], len(cases))
+
+            saved = graph.read_bytes()
+            mutations = (
+                (payload_source, dict(kind="byte_view_literal", bytes=[42]), "invalid_line_index_origin"),
+                (eof_accept, dict(kind="read", binding=exists), "binding_out_of_scope"),
+            )
+            for target, replacement, expected in mutations:
+                with self.subTest(expected=expected):
+                    reply, evidence = call(compiler, graph, "apply", dict(revision=1, edits=[
+                        dict(op="replace", id=target, node=replacement),
+                    ]))
+                    self.assertTrue(reply["isError"], evidence)
+                    self.assertIn(expected, {row["code"] for row in evidence["diagnostics"]})
+                    self.assertEqual(graph.read_bytes(), saved)

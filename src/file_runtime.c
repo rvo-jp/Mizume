@@ -1387,7 +1387,12 @@ enum { duplicate_index_key = 67 };
 struct indexed_line_key {
     const unsigned char *bytes;
     uint32_t length;
-    int32_t flag;
+    uint32_t value;
+};
+
+struct index_payload_range {
+    uint32_t offset;
+    uint32_t length;
 };
 
 struct line_index {
@@ -1397,6 +1402,10 @@ struct line_index {
     uint32_t capacity;
     uint32_t used_bytes;
     uint32_t capacity_bytes;
+    struct index_payload_range *payload_ranges;
+    unsigned char *payload_arena;
+    uint32_t used_payload;
+    uint32_t capacity_payload;
     int sealed;
     _Atomic uint32_t last_hit;
 };
@@ -1405,11 +1414,14 @@ void mizume_line_index_drop(struct line_index *index) {
     if (index != NULL) {
         free(index->entries);
         free(index->arena);
+        free(index->payload_ranges);
+        free(index->payload_arena);
         free(index);
     }
 }
 
-struct line_index *mizume_line_index_new(uint32_t capacity, uint32_t capacity_bytes) {
+struct line_index *mizume_line_index_new(uint32_t capacity, uint32_t capacity_bytes,
+                                         uint32_t capacity_payload) {
     struct line_index *index = malloc(sizeof *index);
     if (index == NULL) {
         return NULL;
@@ -1419,8 +1431,14 @@ struct line_index *mizume_line_index_new(uint32_t capacity, uint32_t capacity_by
         .arena = malloc(capacity_bytes),
         .capacity = capacity,
         .capacity_bytes = capacity_bytes,
+        .capacity_payload = capacity_payload,
     };
-    if (index->entries == NULL || index->arena == NULL) {
+    if (capacity_payload != 0) {
+        index->payload_ranges = malloc((size_t)capacity * sizeof *index->payload_ranges);
+        index->payload_arena = malloc(capacity_payload);
+    }
+    if (index->entries == NULL || index->arena == NULL ||
+        (capacity_payload != 0 && (index->payload_ranges == NULL || index->payload_arena == NULL))) {
         mizume_line_index_drop(index);
         return NULL;
     }
@@ -1428,8 +1446,8 @@ struct line_index *mizume_line_index_new(uint32_t capacity, uint32_t capacity_by
     return index;
 }
 
-int32_t mizume_line_index_insert(struct line_index *index, const unsigned char *key,
-                                 uint64_t length, int32_t flag) {
+static int32_t append_index_entry(struct line_index *index, const unsigned char *key,
+                                  uint64_t length, uint32_t value) {
     if (index->sealed || index->count == index->capacity || length > index->capacity_bytes - index->used_bytes) {
         return bad_data;
     }
@@ -1437,8 +1455,34 @@ int32_t mizume_line_index_insert(struct line_index *index, const unsigned char *
     if (length != 0) {
         memcpy(destination, key, (size_t)length);
     }
-    index->entries[index->count++] = (struct indexed_line_key){destination, (uint32_t)length, flag};
+    index->entries[index->count++] = (struct indexed_line_key){destination, (uint32_t)length, value};
     index->used_bytes += (uint32_t)length;
+    return 0;
+}
+
+int32_t mizume_line_index_insert(struct line_index *index, const unsigned char *key,
+                                 uint64_t length, int32_t flag) {
+    return append_index_entry(index, key, length, (uint32_t)flag);
+}
+
+int32_t mizume_line_index_insert_payload(struct line_index *index, const unsigned char *key,
+                                         uint64_t key_length, const unsigned char *value,
+                                         uint64_t length) {
+    if (length > index->capacity_payload - index->used_payload) {
+        return bad_data;
+    }
+    /* Entries carry their original payload slot when sealing changes the key order. */
+    const uint32_t slot = index->count;
+    const int32_t status = append_index_entry(index, key, key_length, slot);
+    if (status != 0) {
+        return status;
+    }
+    const uint32_t offset = index->used_payload;
+    if (length != 0) {
+        memcpy(index->payload_arena + offset, value, (size_t)length);
+    }
+    index->payload_ranges[slot] = (struct index_payload_range){offset, (uint32_t)length};
+    index->used_payload += (uint32_t)length;
     return 0;
 }
 
@@ -1484,16 +1528,16 @@ int32_t mizume_line_index_seal(struct line_index *index) {
     return 0;
 }
 
-int32_t mizume_line_index_find(struct line_index *index, const unsigned char *key, uint64_t length) {
+static uint32_t find_index_entry(struct line_index *index, const unsigned char *key, uint64_t length) {
     if (!index->sealed) {
-        return -1;
+        return UINT32_MAX;
     }
     /* A hit owns its key in the sealed table, across all input windows. */
     const uint32_t last = atomic_load_explicit(&index->last_hit, memory_order_relaxed);
     if (last < index->count) {
         const struct indexed_line_key entry = index->entries[last];
         if (entry.length == length && (length == 0 || memcmp(key, entry.bytes, (size_t)length) == 0)) {
-            return entry.flag;
+            return entry.value;
         }
     }
     uint32_t first = 0;
@@ -1504,7 +1548,7 @@ int32_t mizume_line_index_find(struct line_index *index, const unsigned char *ke
         const int order = compare_line_key(key, (size_t)length, entry.bytes, entry.length);
         if (order == 0) {
             atomic_store_explicit(&index->last_hit, middle, memory_order_relaxed);
-            return entry.flag;
+            return entry.value;
         }
         if (order < 0) {
             end = middle;
@@ -1512,7 +1556,24 @@ int32_t mizume_line_index_find(struct line_index *index, const unsigned char *ke
             first = middle + 1;
         }
     }
-    return -1;
+    return UINT32_MAX;
+}
+
+int32_t mizume_line_index_find(struct line_index *index, const unsigned char *key, uint64_t length) {
+    const uint32_t result = find_index_entry(index, key, length);
+    return result == UINT32_MAX ? -1 : (int32_t)result;
+}
+
+int64_t mizume_line_index_payload(struct line_index *index, const unsigned char *key, uint64_t length,
+                                   const unsigned char **value) {
+    const uint32_t result = find_index_entry(index, key, length);
+    if (result == UINT32_MAX) {
+        *value = NULL;
+        return -1;
+    }
+    const struct index_payload_range range = index->payload_ranges[result];
+    *value = index->payload_arena + range.offset;
+    return range.length;
 }
 
 #endif

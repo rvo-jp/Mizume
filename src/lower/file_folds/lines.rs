@@ -195,7 +195,7 @@ pub(super) fn emit(
     let termination = line_termination(line);
     let observations = line_observations(line, &view);
     let mut code = Function::new(graph, fields, None, FileFoldCode::default());
-    let projected = line
+    let mut projected = line
         .projection
         .as_ref()
         .map_or_else(String::new, |projection| {
@@ -205,6 +205,27 @@ pub(super) fn emit(
             writeln!(code.body, "  %param_{binding} = freeze {ty} {value}").unwrap();
             format!(", {ty} %param_{binding}")
         });
+    if let Some(capture) = &line.index_capture
+        && let Some(probe) = &capture.probe
+    {
+        let key = code.expression(probe.key);
+        let owner = capture.binding;
+        let present = probe.present;
+        let value = probe.value;
+        writeln!(
+            code.body,
+            r#"  %index_key = extractvalue {view} {key}, 0
+  %index_key_length = extractvalue {view} {key}, 1
+  %index_payload_address = alloca ptr
+  %index_lookup_result = call i64 @mizume_line_index_payload(ptr %line_index_{owner}, ptr %index_key, i64 %index_key_length, ptr %index_payload_address)
+  %param_{present} = icmp sge i64 %index_lookup_result, 0
+  %index_payload_length = select i1 %param_{present}, i64 %index_lookup_result, i64 0
+  %index_payload_data = load ptr, ptr %index_payload_address
+  %index_payload = insertvalue {view} poison, ptr %index_payload_data, 0
+  %param_{value} = insertvalue {view} %index_payload, i64 %index_payload_length, 1"#
+        ).unwrap();
+        write!(projected, ", i1 %param_{present}, {view} %param_{value}").unwrap();
+    }
     let value = code.expression(*update);
     module.push_str(&code.constants);
     let output_arg = if output.is_some() {
@@ -311,16 +332,28 @@ fn emit_index_collection(
         .unwrap();
     }
     let key = code.expression(collection.key);
-    let flag = code.expression(collection.flag);
     writeln!(
         code.body,
-        r#"  %key_data = extractvalue {view} {key}, 0
-  %key_length = extractvalue {view} {key}, 1
-  %flag = zext i1 {flag} to i32
-  %status = call i32 @mizume_line_index_insert(ptr %collection, ptr %key_data, i64 %key_length, i32 %flag)
-  ret i32 %status"#
+        "  %key_data = extractvalue {view} {key}, 0\n  %key_length = extractvalue {view} {key}, 1"
     )
     .unwrap();
+    if let Some(payload) = &collection.payload {
+        let value = code.expression(payload.value);
+        writeln!(
+            code.body,
+            r#"  %payload_data = extractvalue {view} {value}, 0
+  %payload_length = extractvalue {view} {value}, 1
+  %status = call i32 @mizume_line_index_insert_payload(ptr %collection, ptr %key_data, i64 %key_length, ptr %payload_data, i64 %payload_length)"#
+        ).unwrap();
+    } else {
+        let flag = code.expression(collection.flag.expect("the flag collector was checked"));
+        writeln!(
+            code.body,
+            r#"  %flag = zext i1 {flag} to i32
+  %status = call i32 @mizume_line_index_insert(ptr %collection, ptr %key_data, i64 %key_length, i32 %flag)"#
+        ).unwrap();
+    }
+    code.body.push_str("  ret i32 %status");
     module.push_str(&code.constants);
     writeln!(
         module,
@@ -358,6 +391,10 @@ fn ordinal_output(
 ) -> Option<[Vec<u8>; 3]> {
     let ordinal = line.ordinal?;
     if line.projection.is_some()
+        || line
+            .index_capture
+            .as_ref()
+            .is_some_and(|capture| capture.probe.is_some())
         || line.boundary.is_some()
         || line.previous.is_some()
         || output.reject_when.is_some()

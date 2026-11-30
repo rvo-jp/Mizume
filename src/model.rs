@@ -833,7 +833,32 @@ pub struct LineInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collect_index: Option<LineIndexCollection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub index_capture: Option<LineCapture>,
+    pub index_capture: Option<LineIndexCapture>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineIndexCapture {
+    pub binding: Id,
+    pub from: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<LineIndexProbe>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineIndexProbe {
+    pub key: Id,
+    pub present: Id,
+    pub value: Id,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineIndexPayload {
+    pub value: Id,
+    #[schemars(range(min = 1, max = BYTE_LIMIT))]
+    pub max_bytes: u32,
 }
 
 pub(crate) const LINE_INDEX_LIMIT: u32 = 262_144;
@@ -842,7 +867,10 @@ pub(crate) const LINE_INDEX_LIMIT: u32 = 262_144;
 #[serde(deny_unknown_fields)]
 pub struct LineIndexCollection {
     pub key: Id,
-    pub flag: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<LineIndexPayload>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2723,13 +2751,29 @@ macro_rules! node_edges {
                         $child!(binding, Parameter);
                         $child!(value, Expression);
                     }
-                    if let Some(LineCapture { binding, from }) = index_capture {
+                    if let Some(LineIndexCapture {
+                        binding,
+                        from,
+                        probe,
+                    }) = index_capture
+                    {
                         $child!(binding, LineIndexBinding);
                         $reference!(from, Binding);
+                        if let Some(LineIndexProbe {
+                            key,
+                            present,
+                            value,
+                        }) = probe
+                        {
+                            $child!(key, Expression);
+                            $child!(present, Parameter);
+                            $child!(value, Parameter);
+                        }
                     }
                     if let Some(LineIndexCollection {
                         key,
                         flag,
+                        payload,
                         when,
                         reject_when,
                         accept,
@@ -2738,7 +2782,12 @@ macro_rules! node_edges {
                     }) = collect_index
                     {
                         $child!(key, Expression);
-                        $child!(flag, Expression);
+                        if let Some(flag) = flag {
+                            $child!(flag, Expression);
+                        }
+                        if let Some(LineIndexPayload { value, .. }) = payload {
+                            $child!(value, Expression);
+                        }
                         for condition in [when, reject_when, accept].into_iter().flatten() {
                             $child!(condition, Expression);
                         }
