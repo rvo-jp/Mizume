@@ -1,0 +1,414 @@
+{
+  "pipeline_commit": "49441422b41d005ba328826f4e30a0712919d262",
+  "importer_commit": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+  "npm_lock_sha256": "e332e9a6ff8fb8590167f2e409f921eebfc2e674dc132b618a35e8279fa5fc39",
+  "node": "22.22.0",
+  "npm": "10.9.4",
+  "duckdb_node_api": "1.4.4-r.4",
+  "macos_arm64": {
+    "environment": {
+      "macos": "26.6.2",
+      "rust": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+      "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "python": "Python 3.13.5",
+      "compiler_sha256": "585e610b5e3ccfd0958ac06cf2adbea241a8a04c528528c52b82e9a788ba67b0"
+    },
+    "comparison_designs": {
+      "2025-05-21": [
+        {
+          "strategy": "global text serialization before sorting, 8 threads",
+          "rows": 33688019,
+          "wall_seconds_with_archive_unpack": 64.24,
+          "duckdb": {
+            "system_peak_temp_dir_size": 2579365888,
+            "system_peak_buffer_memory": 2149220352,
+            "latency": 63.546436625
+          }
+        },
+        {
+          "strategy": "global typed sorting, 2 threads",
+          "rows": 33688019,
+          "wall_seconds_with_archive_unpack": 68.43,
+          "duckdb": {
+            "system_peak_temp_dir_size": 723648512,
+            "system_peak_buffer_memory": 2147385344,
+            "latency": 67.47440625
+          }
+        },
+        {
+          "strategy": "global typed sorting, 1 thread",
+          "rows": 33688019,
+          "wall_seconds_with_archive_unpack": 91.99,
+          "duckdb": {
+            "system_peak_temp_dir_size": 956203008,
+            "system_peak_buffer_memory": 2147356672,
+            "latency": 90.979616541
+          }
+        },
+        {
+          "strategy": "16 consecutive trip ID ranges, 2 threads",
+          "rows": 33688019,
+          "wall_seconds_with_archive_unpack": 64.75,
+          "duckdb": {
+            "system_peak_temp_dir_size": 0,
+            "system_peak_buffer_memory": 509976576,
+            "latency": 64.11622996
+          }
+        }
+      ],
+      "2026-11-20": [
+        {
+          "strategy": "16 consecutive trip ID ranges, 2 threads",
+          "rows": 8624094,
+          "wall_seconds_with_archive_unpack": 23.33,
+          "duckdb": {
+            "system_peak_temp_dir_size": 0,
+            "system_peak_buffer_memory": 206475264,
+            "latency": 22.737952917999998
+          }
+        }
+      ]
+    },
+    "handoff": {
+      "2025-05-21": {
+        "wall_seconds": 109.43,
+        "receipt": {
+          "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+          "tables_with_changed_headers": {},
+          "source_fares": 96,
+          "source_stop_times": {
+            "rows": 2760648,
+            "already_ordered": true
+          },
+          "source_points": 441952,
+          "source_exceptions": 73,
+          "source_service_days": 1626,
+          "import": {
+            "status": 0,
+            "diagnostic": null
+          },
+          "status": "published",
+          "comparison": {
+            "matched": 3204395,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "matched",
+            "first_differing_byte": null,
+            "reference": {
+              "lines": 33688019,
+              "bytes": 1322928091,
+              "sha256": "e4de7e1a8f185dc30e790ba54f01dc1c799b7436062b3cc957daa5feb9b78262"
+            },
+            "candidate": {
+              "lines": 33688019,
+              "bytes": 1322928091,
+              "sha256": "e4de7e1a8f185dc30e790ba54f01dc1c799b7436062b3cc957daa5feb9b78262"
+            },
+            "duckdb": {
+              "system_peak_temp_dir_size": 0,
+              "system_peak_buffer_memory": 579182592,
+              "latency": 75.014021917
+            }
+          }
+        }
+      },
+      "2026-11-20": {
+        "wall_seconds": 50.51,
+        "receipt": {
+          "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+          "tables_with_changed_headers": {},
+          "source_fares": 119,
+          "source_stop_times": {
+            "rows": 2335272,
+            "already_ordered": true
+          },
+          "source_points": 380170,
+          "source_exceptions": 88,
+          "source_service_days": 714,
+          "import": {
+            "status": 0,
+            "diagnostic": null
+          },
+          "status": "published",
+          "comparison": {
+            "matched": 2716363,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "matched",
+            "first_differing_byte": null,
+            "reference": {
+              "lines": 8624094,
+              "bytes": 338427554,
+              "sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903"
+            },
+            "candidate": {
+              "lines": 8624094,
+              "bytes": 338427554,
+              "sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903"
+            },
+            "duckdb": {
+              "system_peak_temp_dir_size": 0,
+              "system_peak_buffer_memory": 223580160,
+              "latency": 22.560942209
+            }
+          }
+        }
+      }
+    },
+    "rejection": {
+      "database_sha256_unchanged": "d7f03d9308cb3aaa272623ed984f877393d900c4e80bc3b5c6d3904dabf9f29b",
+      "controls": {
+        "pickup": {
+          "status": "departure_check_failed",
+          "comparison": {
+            "matched": 2716363,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "data_mismatch",
+            "first_differing_byte": 29478464,
+            "first_differing_line": 726111,
+            "reference": {
+              "lines": 8624094,
+              "bytes": 338427554,
+              "sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903"
+            },
+            "candidate": {
+              "lines": 8624083,
+              "bytes": 338427114,
+              "sha256": "e683521062641968af7a898aebc21e0c49e21eef746a7584fa9f50893acc4760"
+            },
+            "duckdb": {
+              "system_peak_temp_dir_size": 0,
+              "system_peak_buffer_memory": 221454336,
+              "latency": 25.078564751000005
+            }
+          }
+        },
+        "millisecond": {
+          "status": "departure_check_failed",
+          "comparison": {
+            "matched": 2716363,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "data_mismatch",
+            "first_differing_byte": 29478484,
+            "first_differing_line": 726111,
+            "reference": {
+              "lines": 8624094,
+              "bytes": 338427554,
+              "sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903"
+            },
+            "candidate": {
+              "lines": 8624094,
+              "bytes": 338427774,
+              "sha256": "584f59cd2fb519748f56aa49906c387ee15419c2f9fccc9549225d33f45c1f93"
+            },
+            "duckdb": {
+              "system_peak_temp_dir_size": 0,
+              "system_peak_buffer_memory": 223477760,
+              "latency": 23.377131669
+            }
+          }
+        },
+        "service": {
+          "status": "departure_check_failed",
+          "comparison": {
+            "matched": 2716363,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "data_mismatch",
+            "first_differing_byte": 29478482,
+            "first_differing_line": 726111,
+            "reference": {
+              "lines": 8624094,
+              "bytes": 338427554,
+              "sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903"
+            },
+            "candidate": {
+              "lines": 8624142,
+              "bytes": 338429507,
+              "sha256": "c387089f9ae604b4cad1f882506214b4b8f3b026c13fa7a544b507747c4f7be3"
+            },
+            "duckdb": {
+              "system_peak_temp_dir_size": 0,
+              "system_peak_buffer_memory": 225159168,
+              "latency": 24.731614957000005
+            }
+          }
+        },
+        "timeout": {
+          "status": "departure_check_failed",
+          "comparison": {
+            "matched": 2716363,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "timed_out",
+            "timeout_seconds": 0.3
+          }
+        }
+      },
+      "omitted_departure_check": {
+        "status": "failed",
+        "error": "cannot retain the previous database checks: Error: use --departure-check to retain the scheduled_departures check"
+      },
+      "interrupted": {
+        "signal": "SIGINT",
+        "producer_count_when_interrupted": 2,
+        "exit_status": -2,
+        "producers_reaped": true,
+        "pending_database_removed": true,
+        "database_sha256_unchanged": "d7f03d9308cb3aaa272623ed984f877393d900c4e80bc3b5c6d3904dabf9f29b"
+      }
+    }
+  },
+  "debian_aarch64_clean_checkout": {
+    "environment": {
+      "distribution": "Debian 13.7",
+      "linux": "6.12.115+deb13.1-cloud-arm64",
+      "architecture": "aarch64",
+      "rust": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+      "clang": "Debian clang version 19.1.7 (3+b1)",
+      "python": "Python 3.13.5",
+      "compiler_sha256": "360a14e27a27fc55bfd1254fc21d6b2fd2b40ddc0177a341e6c6e96d4bc8d947",
+      "guest_mib": 2916,
+      "vcpus": 2,
+      "icu_sha256": "9f098a7caaccd30c8ae769c82c001ce163bca98fd00899a3d73ccceeb0720cdd",
+      "spatial_sha256": "10c5900e94e476f3864c586317b7365dd889a086931ed7abc10d108362acd6ba"
+    },
+    "source_url": "https://github.com/rvo-jp/Mizume.git",
+    "host_mounts": 0,
+    "handoff": {
+      "2025-05-21": {
+        "wall_seconds": 144.15,
+        "max_rss_kib": 861376,
+        "receipt": {
+          "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+          "tables_with_changed_headers": {},
+          "source_fares": 96,
+          "source_stop_times": {
+            "rows": 2760648,
+            "already_ordered": true
+          },
+          "source_points": 441952,
+          "source_exceptions": 73,
+          "source_service_days": 1626,
+          "import": {
+            "status": 0,
+            "diagnostic": null
+          },
+          "status": "published",
+          "comparison": {
+            "matched": 3204395,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "matched",
+            "first_differing_byte": null,
+            "first_differing_line": null,
+            "reference": {
+              "lines": 33688019,
+              "bytes": 1322928091,
+              "sha256": "e4de7e1a8f185dc30e790ba54f01dc1c799b7436062b3cc957daa5feb9b78262"
+            },
+            "candidate": {
+              "lines": 33688019,
+              "bytes": 1322928091,
+              "sha256": "e4de7e1a8f185dc30e790ba54f01dc1c799b7436062b3cc957daa5feb9b78262"
+            },
+            "comparison_seconds": 102.46206429600011,
+            "duckdb": {
+              "system_peak_temp_dir_size": 0,
+              "system_peak_buffer_memory": 580370432,
+              "latency": 101.939038547
+            }
+          }
+        }
+      },
+      "2026-11-20": {
+        "wall_seconds": 61.47,
+        "max_rss_kib": 718596,
+        "receipt": {
+          "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+          "tables_with_changed_headers": {},
+          "source_fares": 119,
+          "source_stop_times": {
+            "rows": 2335272,
+            "already_ordered": true
+          },
+          "source_points": 380170,
+          "source_exceptions": 88,
+          "source_service_days": 714,
+          "import": {
+            "status": 0,
+            "diagnostic": null
+          },
+          "status": "published",
+          "comparison": {
+            "matched": 2716363,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "first_difference": null
+          },
+          "departures": {
+            "status": "matched",
+            "first_differing_byte": null,
+            "first_differing_line": null,
+            "reference": {
+              "lines": 8624094,
+              "bytes": 338427554,
+              "sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903"
+            },
+            "candidate": {
+              "lines": 8624094,
+              "bytes": 338427554,
+              "sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903"
+            },
+            "comparison_seconds": 27.210360657000024,
+            "duckdb": {
+              "system_peak_temp_dir_size": 0,
+              "system_peak_buffer_memory": 226988032,
+              "latency": 26.844167301000006
+            }
+          }
+        }
+      }
+    },
+    "tests": {
+      "targeted_python_passed": 12
+    },
+    "omitted_departure_check": {
+      "status": "failed",
+      "error": "cannot retain the previous database checks: Error: use --departure-check to retain the scheduled_departures check",
+      "exit_code": 1,
+      "database_sha256_unchanged": "67ba5ebf1f4b6cfd4da9fab5007e456176ada7c39479540db87babb57fd1e8d0"
+    }
+  }
+}

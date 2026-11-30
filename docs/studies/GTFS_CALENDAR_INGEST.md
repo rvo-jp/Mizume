@@ -144,16 +144,7 @@ python3 -m benchmarks.files.gtfs_calendar.mbta_pipeline \
 
 ## 検査用の実行ファイルをまとめて発行する
 
-[固定手順](#同じ件数の値変更を拒否して引き渡す)で用意した取込側と、開発版の処理系を使う。次のコマンドは運行日例外・経路などの比較・USD運賃・停車時刻を検査する四つのCLIを発行する。全CLIを検証し、発行した実行ファイルのSHA-256を記録してから、新しい出力ディレクトリに置く。
-
-```sh
-python3 -m benchmarks.files.gtfs_calendar.toolkit \
-  --binary "$mizume" --output "$research_dir/tools"
-python3 -m benchmarks.files.gtfs_calendar.feed_update \
-  --approved "$mbta_archive" --archive "$revision_archive" --sha256 "$revision_sha256" \
-  --importer "$upstream" --node "$(command -v node)" --kit "$research_dir/tools" \
-  --output "$research_dir/checked.duckdb"
-```
+[公開手順](#公開ソースから発行と更新を再現する)で、運行日例外、経路などの比較、USD運賃、停車時刻を検査する四つのCLIを発行する。全CLIを検証し、発行した実行ファイルのSHA-256を記録してから、新しい出力ディレクトリに置く。
 
 `--kit` は実行ファイルをハッシュで照合する。運行日例外はネイティブCLIで検査して取込用のCSVを生成し、運賃・停車時刻もネイティブCLIで変換する。運行日例外・経路・運行日を比較する際の原本側の値は、元のCSVから独立に生成する。個別に指定するときは `--verifier` と適用する検査のオプションを使える。入力は承認済みのファイル構成とUSD運賃を前提とする。 [引き継ぐ検査](#選んだ検査を後続の更新に引き継ぐ)
 
@@ -201,17 +192,9 @@ python3 -m benchmarks.files.gtfs_calendar.shape_publication \
 
 固定原本で441,952点と73件の例外が一致した。例外を一件だけ変えた候補、経路を逆順にした候補、末尾の不正行、主キー重複で前回版を保持した。比較コマンドが終了値0を返しても、報告した一致件数が期待した総数と違う場合は置換前に拒否する。macOS arm64とDebian aarch64で、同じ固定依存から再構築して確認した。対象は経路ID・点の順序・座標ビット列と運行日例外の値。一度実施した17テーブルの比較は、この引き渡しの検査範囲とは異なる。 [再現結果](../measurements/gtfs/reproduced-handoff/results.json)
 
-開発版をビルドし、[line-compareを発行](../../apps/line-compare/README.md#ビルド)する。Python 3.11以降とNode.js 22.22.0を用意する。次の手順はリポジトリのルートで実行する。DuckDBの空間拡張を初回に取得できる環境が必要。Linuxでは作業ファイルを置けるディスク上のディレクトリを `TMPDIR` に指定する。
+経路と運行日例外の初期試作を確認する場合は、[公開手順](#公開ソースから発行と更新を再現する)で作業ディレクトリと固定した取込側を用意し、[line-compareを発行](../../apps/line-compare/README.md#ビルド)する。次の手順はリポジトリのルートで実行する。
 
 ```sh
-research_dir="$(mktemp -d)"
-upstream="$research_dir/importer"
-git clone https://github.com/public-transport/gtfs-via-duckdb.git "$upstream"
-git -C "$upstream" checkout --detach 74c1e819492bf115dd0d9e7d5fc50902be633dce
-mkdir "$research_dir/deps"
-cp benchmarks/files/gtfs_calendar/importer-deps/package*.json "$research_dir/deps/"
-npm ci --prefix "$research_dir/deps" --omit=dev --ignore-scripts --no-audit --no-fund
-ln -s "$research_dir/deps/node_modules" "$upstream/node_modules"
 mbta_archive="$research_dir/mbta-20250521.zip"
 curl -fLsS https://cdn.mbtace.com/archive/20250521.zip -o "$mbta_archive"
 python3 -m benchmarks.files.gtfs_calendar.shape_publication \
@@ -279,7 +262,7 @@ GTFSの停車時刻は運行日の基準点からの経過時間を表す。24�
 
 macOS arm64とDebian aarch64で、2025年5月21日版の停車時刻2,760,648行を含む3,202,769件が一致した。両環境で、候補の到着時刻1か所を24時間から暦の1日に置き換えると、件数が同じまま候補を拒否し、前回のデータベースをバイト単位で保持した。Debianでは2026年11月20日版の停車時刻2,335,272行を含む2,715,649件を照合して更新した。停車時刻だけを抽出した初期の試行では、原本側のCSV読み取りに約9〜11秒、SQL抽出に約2〜3秒、Mizumeの行照合に0.1秒未満かかった。工程全体の性能比較には、同じ入力・受け入れ条件・負荷での測定が残る。 [入力のハッシュと両環境の結果](../measurements/gtfs/stop-time-fidelity/results.json)
 
-[固定手順](#同じ件数の値変更を拒否して引き渡す)の環境を用意し、[gtfs-stop-timesの手順](../../apps/gtfs-stop-times/README.md#ビルド)でCLIを発行する。候補を変える対照も確認する場合は、次を実行する。実ファイルを更新する場合は、[運賃を含む更新コマンド](#照合した運賃をduckdbへ引き渡す)に同じオプションを加える。
+[公開手順](#公開ソースから発行と更新を再現する)の環境を用意し、[gtfs-stop-timesの手順](../../apps/gtfs-stop-times/README.md#ビルド)でCLIを発行する。候補を変える対照も確認する場合は、次を実行する。実ファイルを更新する場合は、[運賃を含む更新コマンド](#照合した運賃をduckdbへ引き渡す)に同じオプションを加える。
 
 ```sh
 python3 -m benchmarks.files.gtfs_calendar.shape_publication \
@@ -347,15 +330,75 @@ WHERE trip_id = '77871021' AND stop_sequence = 50
 
 2025年5月21日版は33,688,019件で一致した。比較用の出力は片側1,322,928,091バイトとなり、`line-compare` の1 GiBを超えた。試作では標準ライブラリのバイト比較を使う。並行比較中に実行した、ミリ秒以下の差も検出する版では、候補の読み出しが180秒で止まった。ほかの大きな比較を終えてやり直すと、展開から全件照合まで約123秒で一致した。二つの展開結果を保持すると約2.65 GB必要なため、取込の確定条件に組み込む際は、分割した値の比較や一時ファイルを減らす方式を測る。現行の取込手順では従来の照合を確定条件とし、出発案内は独立した検証として実行した。
 
-比較用ファイルを減らす候補として、二つの生成処理の出力をパイプで逐次比較した。macOSの対照では、片側24 MiBの一致、内容差、途中の異常終了、同じ全出力を返してからの異常終了、期限切れを試し、一致した上で両方が成功した場合だけ受け入れた。次はこの方式を実フィードに適用して、DuckDB内の並べ替えを含む処理時間と一時領域を測る。
+### 出発案内を取込の確定条件に加える
 
-試作は `research/gtfs-departure-observations` の `8aced905`。実フィードと同じ版から作ったDuckDBファイルを指定する。事業者の時間帯は一種類、頻度運行は空、停車時刻は便IDと停車順で整列済みのデータを使う。作業ディレクトリには展開ファイルと二つの比較用出力が入る。
+固定した2版について、照合開始から180秒以内、比較出力ファイル0個、DuckDBの並べ替えの一時領域512 MiB以下を試行条件とした。2 GiBはDuckDBのバッファ設定で、プロセス全体のメモリとは別に記録した。正本のCSVから生成した参照と実際の出発案内ビューを逐次比較し、同じ結果を最後まで返して両方の生成処理が正常終了した場合に限って受理する。 [試行前に定めた条件](../measurements/gtfs/departure-stream/conditions.json)・[DuckDBの設定](https://duckdb.org/docs/1.4/configuration/overview)
+
+2025年5月21日版のmacOS試行では、一度に全件を並べ替えると、二つの出力ファイルをなくしてもDuckDBの一時領域が約2.4 GiBに達した。型付きのまま並べ替える方式も、1スレッドと2スレッドの両方で512 MiBを超えた。便IDで16個の区間に分け、各区間を並べ替えて順に出力すると、33,688,019件が約65秒で一致し、DuckDBの一時領域は0だった。区間境界は並べ替え用の手掛かりとして使う。最初と最後の範囲を開いたままにして、元の便一覧の外側に出現する余計な行も含めて比較する。 [各方式の測定値](../measurements/gtfs/departure-stream/results.json)
+
+`--departure-check` を指定すると、従来の照合に続いて出発案内も比較し、成功後にデータベースを配置する。一度選んだ検査はDBに記録し、後続の更新で省略すると置き換えを拒否する。対象は時間帯が一種類、頻度運行なし、停車時刻が便IDと停車順で整列・一意のフィードにおける予約不要の出発。対象が外れた場合、照合に失敗した場合、中断・期限切れの場合も、以前のデータベースを保持する。この手順は同じ出力先を更新するプロセスが一つで、他の書き込みが終了していることを前提とする。 [処理の確定箇所](../../benchmarks/files/gtfs_calendar/shape_publication.py)
+
+macOS arm64で2版を初回配置・更新として通した。旧版は従来の3,204,395件と出発33,688,019件、新版は従来の2,716,363件と出発8,624,094件が一致した。新版の候補だけで乗車区分、便の運行日、表示時刻を1ミリ秒変えた対照は、従来の照合を通っても出発案内で拒否された。検査の省略、比較期限切れ、進行中の比較への割り込みでも配置済みのDBのSHA-256を照合した。 [一致・拒否・中断の記録](../measurements/gtfs/departure-stream/results.json)
+
+#### 公開ソースから発行と更新を再現する
+
+検証した公開コミットは [`49441422`](https://github.com/rvo-jp/Mizume/tree/49441422b41d005ba328826f4e30a0712919d262)。[開発版のビルド要件](../../README.md#開発版の取得とビルド)に加え、Git、curl、Python 3.11以降、Node.js 22.22.0とnpmを用意する。Linuxにはタイムゾーンデータ（Debianでは `tzdata`）も必要。取込側のコミットとnpm依存も固定する。初回はDuckDB 1.4.4の署名付き `icu` と `spatial` 拡張が必要。取得先がHTTPに対応しない環境では、対象環境に対応する拡張を公式配布先からHTTPSで取得できる。Linuxではディスク上の作業ディレクトリを `TMPDIR` に指定する。以下では `TMPDIR` が未設定なら `/var/tmp` に作業を分離する。入力の展開・加工物や旧版と候補のDBが同時に存在するため、作業ディスクにはそれらを置く空きも必要になる。 [公式の拡張配布](https://duckdb.org/docs/1.4/extensions/extension_distribution)
 
 ```sh
-python3 -m benchmarks.files.gtfs_calendar.departures \
-  --archive "$revision_archive" --sha256 "$revision_sha256" \
-  --importer "$upstream" --node "$(command -v node)" --database "$checked_database"
+git clone https://github.com/rvo-jp/Mizume.git
+cd Mizume
+git checkout --detach 49441422b41d005ba328826f4e30a0712919d262
+cargo build --locked --release
+
+research_dir="$(mktemp -d "${TMPDIR:-/var/tmp}/mizume-gtfs.XXXXXX")"
+upstream="$research_dir/importer"
+git clone https://github.com/public-transport/gtfs-via-duckdb.git "$upstream"
+git -C "$upstream" checkout --detach 74c1e819492bf115dd0d9e7d5fc50902be633dce
+mkdir "$research_dir/deps"
+cp benchmarks/files/gtfs_calendar/importer-deps/package*.json "$research_dir/deps/"
+npm ci --prefix "$research_dir/deps" --omit=dev --ignore-scripts --no-audit --no-fund
+ln -s "$research_dir/deps/node_modules" "$upstream/node_modules"
+mkdir "$research_dir/tmp"
+export TMPDIR="$research_dir/tmp"
+
+node_path="$(command -v node)"
+mbta_archive="$research_dir/mbta-20250521.zip"
+revision_archive="$research_dir/mbta-20261120.zip"
+curl -fLsS https://cdn.mbtace.com/archive/20250521.zip -o "$mbta_archive"
+curl -fLsS https://cdn.mbtace.com/archive/20261120.zip -o "$revision_archive"
+python3 -m benchmarks.files.gtfs_calendar.toolkit \
+  --binary target/release/mizume --output "$research_dir/tools"
+
+python3 -m benchmarks.files.gtfs_calendar.feed_update \
+  --approved "$mbta_archive" --archive "$mbta_archive" \
+  --sha256 0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8 \
+  --importer "$upstream" --node "$node_path" --kit "$research_dir/tools" \
+  --departure-check --output "$research_dir/checked.duckdb"
+python3 -m benchmarks.files.gtfs_calendar.feed_update \
+  --approved "$mbta_archive" --archive "$revision_archive" \
+  --sha256 10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2 \
+  --importer "$upstream" --node "$node_path" --kit "$research_dir/tools" \
+  --departure-check --output "$research_dir/checked.duckdb"
 ```
+
+Debian aarch64でDuckDBの既定のHTTP配布先へ接続できない場合は、上の取込コマンドを実行する前に、公式の署名付き拡張をHTTPSで用意できる。別の環境では、公式の配布表から対応するプラットフォーム名を選ぶ。
+
+```sh
+extension_dir="$HOME/.duckdb/extensions/v1.4.4/linux_arm64"
+mkdir -p "$extension_dir"
+for extension in icu spatial; do
+  if [ ! -f "$extension_dir/$extension.duckdb_extension" ]; then
+    curl -fLsS "https://extensions.duckdb.org/v1.4.4/linux_arm64/$extension.duckdb_extension.gz" \
+      -o "$research_dir/$extension.duckdb_extension.gz"
+    gzip -dc "$research_dir/$extension.duckdb_extension.gz" > "$research_dir/$extension.duckdb_extension"
+    install -m 0644 "$research_dir/$extension.duckdb_extension" "$extension_dir/"
+  fi
+done
+```
+
+両方の報告で `status` が `published`、`departures.status` が `matched` になる。 照合件数は `comparison.matched` と `departures.reference.lines`、`departures.candidate.lines` を上記の値と比較する。検査継承の対照を再現するには、出力先のSHA-256を記録し、後続更新のコマンドから `--departure-check` を外して再実行する。終了値1と `use --departure-check to retain the scheduled_departures check` の診断が返り、出力先のSHA-256が一致する。現行の出発案内確認だけを行う場合は、このコミットで `python3 -m benchmarks.files.gtfs_calendar.departures --help` を参照する。二つの比較用ファイルを作る旧試作はコミット [`349dda74`](https://github.com/rvo-jp/Mizume/commit/349dda74) にある。
+
+ホストのディレクトリを共有しないDebian 13.7 aarch64の新規環境で、認証なしに公開ソース・依存・アーカイブを取得した。Rust 1.96.1、Clang 19.1.7、2 vCPU・約3 GiBで両版の発行と後続更新を再現した。macOSで得た照合件数と出発案内のSHA-256はすべて一致した。出発案内の比較は旧版102.46秒、新版27.21秒で、DuckDBの一時ディスク使用は両方0だった。選択済み検査の省略を拒否し、配置済みのDBも同じSHA-256だった。 [Debianでの再現記録](../measurements/gtfs/departure-stream/results.json)
 
 ### 暦の計算を標準モジュールで共有する
 
