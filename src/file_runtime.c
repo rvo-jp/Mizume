@@ -1378,6 +1378,131 @@ static int compare_line_key(const unsigned char *left, size_t left_length,
     return order != 0 ? order : (left_length > right_length) - (left_length < right_length);
 }
 
+#ifdef MIZUME_FILE_INDEX
+enum { duplicate_index_key = 67 };
+
+struct indexed_line_key {
+    const unsigned char *bytes;
+    uint32_t length;
+    int32_t flag;
+};
+
+struct line_index {
+    struct indexed_line_key *entries;
+    unsigned char *arena;
+    uint32_t count;
+    uint32_t capacity;
+    uint32_t used_bytes;
+    uint32_t capacity_bytes;
+    int sealed;
+};
+
+void mizume_line_index_drop(struct line_index *index) {
+    if (index != NULL) {
+        free(index->entries);
+        free(index->arena);
+        free(index);
+    }
+}
+
+struct line_index *mizume_line_index_new(uint32_t capacity, uint32_t capacity_bytes) {
+    struct line_index *index = malloc(sizeof *index);
+    if (index == NULL) {
+        return NULL;
+    }
+    *index = (struct line_index){
+        .entries = malloc((size_t)capacity * sizeof *index->entries),
+        .arena = malloc(capacity_bytes),
+        .capacity = capacity,
+        .capacity_bytes = capacity_bytes,
+    };
+    if (index->entries == NULL || index->arena == NULL) {
+        mizume_line_index_drop(index);
+        return NULL;
+    }
+    return index;
+}
+
+int32_t mizume_line_index_insert(struct line_index *index, const unsigned char *key,
+                                 uint64_t length, int32_t flag) {
+    if (index->sealed || index->count == index->capacity || length > index->capacity_bytes - index->used_bytes) {
+        return bad_data;
+    }
+    unsigned char *destination = index->arena + index->used_bytes;
+    if (length != 0) {
+        memcpy(destination, key, (size_t)length);
+    }
+    index->entries[index->count++] = (struct indexed_line_key){destination, (uint32_t)length, flag};
+    index->used_bytes += (uint32_t)length;
+    return 0;
+}
+
+static int index_key_order(struct indexed_line_key left, struct indexed_line_key right) {
+    return compare_line_key(left.bytes, left.length, right.bytes, right.length);
+}
+
+/* In-place heapsort gives a bounded workspace even for adversarial input order. */
+static void sift_index_keys(struct indexed_line_key *entries, uint32_t root, uint32_t count) {
+    struct indexed_line_key key = entries[root];
+    uint32_t child = 2 * root + 1;
+    while (child < count) {
+        if (child + 1 < count && index_key_order(entries[child], entries[child + 1]) < 0) {
+            ++child;
+        }
+        if (index_key_order(key, entries[child]) >= 0) {
+            break;
+        }
+        entries[root] = entries[child];
+        root = child;
+        child = 2 * root + 1;
+    }
+    entries[root] = key;
+}
+
+int32_t mizume_line_index_seal(struct line_index *index) {
+    struct indexed_line_key *entries = index->entries;
+    for (uint32_t parent = index->count / 2; parent > 0; --parent) {
+        sift_index_keys(entries, parent - 1, index->count);
+    }
+    for (uint32_t end = index->count; end > 1; --end) {
+        struct indexed_line_key maximum = entries[0];
+        entries[0] = entries[end - 1];
+        entries[end - 1] = maximum;
+        sift_index_keys(entries, 0, end - 1);
+    }
+    for (uint32_t offset = 1; offset < index->count; ++offset) {
+        if (index_key_order(entries[offset - 1], entries[offset]) == 0) {
+            return duplicate_index_key;
+        }
+    }
+    index->sealed = 1;
+    return 0;
+}
+
+int32_t mizume_line_index_find(const struct line_index *index, const unsigned char *key, uint64_t length) {
+    if (!index->sealed) {
+        return -1;
+    }
+    uint32_t first = 0;
+    uint32_t end = index->count;
+    while (first < end) {
+        const uint32_t middle = first + (end - first) / 2;
+        const struct indexed_line_key entry = index->entries[middle];
+        const int order = compare_line_key(key, (size_t)length, entry.bytes, entry.length);
+        if (order == 0) {
+            return entry.flag;
+        }
+        if (order < 0) {
+            end = middle;
+        } else {
+            first = middle + 1;
+        }
+    }
+    return -1;
+}
+
+#endif
+
 static size_t line_key_cache_index(const unsigned char *key, size_t length) {
     uint32_t hash = 2166136261u;
     const size_t prefix = length < 8 ? length : 8;

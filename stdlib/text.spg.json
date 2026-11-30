@@ -1,7 +1,7 @@
 {
   "format": 1,
   "revision": 22,
-  "next_id": 3163,
+  "next_id": 3167,
   "entry": null,
   "nodes": {
     "1": {"kind":"record_field","name":"mode","ty":"i32"},
@@ -2017,7 +2017,7 @@
     "2501": {"kind":"if","condition":2497,"then_block":2499,"else_block":2500},
     "2502": {"kind":"read","binding":2419},
     "2503": {"kind":"block","statements":[2419,2501]},
-    "2504": {"kind":"function","name":"csv_name_equal","params":[2414,2415,2416,2417],"body":2503,"returns":"bool","result":2502},
+    "2504": {"kind":"function","name":"csv_field_equal","params":[2414,2415,2416,2417],"body":2503,"returns":"bool","result":2502},
     "2505": {"kind":"record_field","name":"column","ty":"size"},
     "2506": {"kind":"record_field","name":"matches","ty":"i32"},
     "2507": {"kind":"record_type","name":"csv_header","fields":[2505,2506]},
@@ -2124,7 +2124,7 @@
     "2608": {"kind":"block","statements":[2514,2516,2518,2520,2522,2607]},
     "2609": {"kind":"function","name":"csv_header_column","params":[2508,2509,2510],"body":2608,"returns":{"record":2507},"result":2594},
     "2610": {"kind":"module","name":"delimited_lexing","functions":[2067],"exports":[2067]},
-    "2611": {"kind":"module","name":"csv_records","functions":[2128,2132,2370,2413,2504,2609,2640],"exports":[2132,2370,2413,2609]},
+    "2611": {"kind":"module","name":"csv_records","functions":[2128,2132,2370,2413,2504,2609,2640,3166],"exports":[2132,2370,2413,2609,2504,3166]},
     "2612": {"kind":"parameter","name":"mode","ty":"i32"},
     "2613": {"kind":"parameter","name":"byte","ty":"i32"},
     "2614": {"kind":"read","binding":2612},
@@ -2639,6 +2639,10 @@
     "3159": {"kind":"record_value","record":3095,"fields":[{"field":3089,"value":3148},{"field":3090,"value":3152},{"field":3091,"value":3156},{"field":3092,"value":3157},{"field":3093,"value":3144},{"field":3094,"value":3158}]},
     "3160": {"kind":"block","statements":[3101,3104,3107,3110,3124,3129,3134,3139]},
     "3161": {"kind":"function","name":"prepare_member","params":[3096,3097],"body":3160,"returns":{"borrowed_record":3095},"result":3159,"borrows_from":3096},
-    "3162": {"kind":"module","name":"json_projection","functions":[3161],"exports":[3161]}
+    "3162": {"kind":"module","name":"json_projection","functions":[3161],"exports":[3161]},
+    "3163": {"kind":"i32","value":0},
+    "3164": {"kind":"call","function":2128,"args":[3163]},
+    "3165": {"kind":"block","statements":[]},
+    "3166": {"kind":"function","name":"initial_csv_data_cursor","params":[],"body":3165,"returns":{"record":2113},"result":3164}
   }
 }

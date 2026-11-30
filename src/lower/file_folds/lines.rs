@@ -1,7 +1,10 @@
 use super::fold_state_type;
 use crate::{
     lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, byte_constant, llvm_type},
-    model::{FileTransform, Graph, Id, LineBoundary, LineInput, LinePart, Node, Type},
+    model::{
+        FileTransform, Graph, Id, LineBoundary, LineIndexCollection, LineInput, LinePart, Node,
+        Type,
+    },
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
@@ -9,6 +12,8 @@ pub(in crate::lower) struct LineContext {
     pub(in crate::lower) storage: String,
     captures: Vec<(Id, Id, Cow<'static, str>)>,
     boundary: Option<(Id, Cow<'static, str>)>,
+    index_capture: Option<(Id, Id)>,
+    collection: bool,
 }
 
 impl LineContext {
@@ -29,21 +34,29 @@ impl LineContext {
                 llvm_type(fold_state_type(graph, boundary.state)),
             )
         });
-        let storage = if captures.is_empty() && boundary.is_none() {
+        let index_capture = line
+            .index_capture
+            .as_ref()
+            .map(|capture| (capture.binding, capture.from));
+        let collection = line.collect_index.is_some();
+        let fields = captures
+            .iter()
+            .map(|(_, _, ty)| ty.as_ref())
+            .chain(boundary.iter().map(|(_, ty)| ty.as_ref()))
+            .chain(index_capture.is_some().then_some("ptr"))
+            .chain(collection.then_some("ptr"))
+            .collect::<Vec<_>>();
+        let storage = if fields.is_empty() {
             state.to_owned()
         } else {
-            let fields = captures
-                .iter()
-                .map(|(_, _, ty)| ty.as_ref())
-                .chain(boundary.iter().map(|(_, ty)| ty.as_ref()))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("{{ {state}, {fields} }}")
+            format!("{{ {state}, {} }}", fields.join(", "))
         };
         Self {
             storage,
             captures,
             boundary,
+            index_capture,
+            collection,
         }
     }
 
@@ -66,6 +79,25 @@ impl LineContext {
             )
             .unwrap();
         }
+
+        let index = self.captures.len() + usize::from(self.boundary.is_some()) + 1;
+        if let Some((binding, from)) = self.index_capture {
+            writeln!(
+                code.body,
+                "  %slot_index_{binding} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {index}\n  store ptr %line_index_{from}, ptr %slot_index_{binding}",
+                self.storage,
+            )
+            .unwrap();
+        }
+        if self.collection {
+            let field = index + usize::from(self.index_capture.is_some());
+            writeln!(
+                code.body,
+                "  %collect_index_{fold} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {field}\n  store ptr %build_line_index_{fold}, ptr %collect_index_{fold}",
+                self.storage,
+            )
+            .unwrap();
+        }
     }
 
     fn load(&self) -> String {
@@ -76,6 +108,24 @@ impl LineContext {
                 "  %capture_address_{binding} = getelementptr inbounds {}, ptr %state_address, i32 0, i32 {field}\n  %param_{binding} = load {ty}, ptr %capture_address_{binding}",
                 self.storage
             ).unwrap();
+        }
+        let index = self.captures.len() + usize::from(self.boundary.is_some()) + 1;
+        if let Some((binding, _)) = self.index_capture {
+            writeln!(
+                code,
+                "  %slot_index_{binding} = getelementptr inbounds {}, ptr %state_address, i32 0, i32 {index}\n  %line_index_{binding} = load ptr, ptr %slot_index_{binding}",
+                self.storage,
+            )
+            .unwrap();
+        }
+        if self.collection {
+            let field = index + usize::from(self.index_capture.is_some());
+            writeln!(
+                code,
+                "  %collection_slot = getelementptr inbounds {}, ptr %state_address, i32 0, i32 {field}\n  %collection = load ptr, ptr %collection_slot",
+                self.storage,
+            )
+            .unwrap();
         }
         code
     }
@@ -176,6 +226,20 @@ pub(super) fn emit(
         format!(
             "  %selected = call i32 @mizume.select.line.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %range, ptr %output, ptr %observation{projected})\n  ret i32 %selected"
         )
+    } else if let Some(collection) = &line.collect_index {
+        emit_index_collection(
+            Function::new(graph, fields, None, FileFoldCode::default()),
+            id,
+            state,
+            line,
+            collection,
+            &context,
+            &projected,
+            module,
+        );
+        format!(
+            "  %stored_key = call i32 @mizume.collect.index.{id}({ty} {value}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %observation{projected})\n  ret i32 %stored_key"
+        )
     } else if let Some(until) = until {
         let mut stop = Function::new(graph, fields, None, FileFoldCode::default());
         let finished = stop.expression(*until);
@@ -203,6 +267,82 @@ entry:
 }}
 "#,
         body = code.body
+    )
+    .unwrap();
+}
+
+fn emit_index_collection(
+    mut code: Function<'_>,
+    id: Id,
+    state: Id,
+    line: &LineInput,
+    collection: &LineIndexCollection,
+    context: &LineContext,
+    projected: &str,
+    module: &mut String,
+) {
+    let ty = llvm_type(fold_state_type(code.graph, state));
+    let view = llvm_type(Type::ByteView);
+    let binding = line.binding;
+    let termination = line_termination(line);
+    let captures = context.load();
+    let observed = context.observe(line);
+    let observations = line_observations(line, &view);
+    let rejected = if collection.rejected_state.is_some() {
+        LINE_REJECTED
+    } else {
+        65
+    };
+
+    if let Some(reject) = collection.reject_when {
+        let reject = code.expression(reject);
+        writeln!(
+            code.body,
+            "  br i1 {reject}, label %reject, label %consider\nreject:\n  ret i32 {rejected}\nconsider:"
+        )
+        .unwrap();
+    }
+    if let Some(keep) = collection.when {
+        let keep = code.expression(keep);
+        writeln!(
+            code.body,
+            "  br i1 {keep}, label %collect, label %skip\nskip:\n  ret i32 0\ncollect:"
+        )
+        .unwrap();
+    }
+    let key = code.expression(collection.key);
+    let flag = code.expression(collection.flag);
+    writeln!(
+        code.body,
+        r#"  %key_data = extractvalue {view} {key}, 0
+  %key_length = extractvalue {view} {key}, 1
+  %flag = zext i1 {flag} to i32
+  %status = call i32 @mizume_line_index_insert(ptr %collection, ptr %key_data, i64 %key_length, i32 %flag)
+  ret i32 %status"#
+    )
+    .unwrap();
+    module.push_str(&code.constants);
+    writeln!(
+        module,
+        "define internal i32 @mizume.collect.index.{id}({ty} %param_{state}, {view} %param_{binding}, i32 %terminated, ptr %state_address, ptr %observation{projected}) {{\nentry:\n{}{termination}{captures}{observed}{observations}{}\n}}",
+        code.allocas, code.body,
+    )
+    .unwrap();
+
+    let mut finish = Function::new(code.graph, code.fields, None, FileFoldCode::default());
+    if let Some(accept) = collection.accept {
+        let accept = finish.expression(accept);
+        writeln!(
+            finish.body,
+            "  br i1 {accept}, label %seal, label %reject\nreject:\n  ret i32 {rejected}\nseal:"
+        )
+        .unwrap();
+    }
+    module.push_str(&finish.constants);
+    writeln!(
+        module,
+        "define internal i32 @mizume.finish.index.{id}(ptr %state_address) {{\nentry:\n{}  %param_{state} = load {ty}, ptr %state_address\n{captures}{}  %status = call i32 @mizume_line_index_seal(ptr %collection)\n  ret i32 %status\n}}",
+        finish.allocas, finish.body,
     )
     .unwrap();
 }

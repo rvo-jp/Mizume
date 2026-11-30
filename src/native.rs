@@ -145,6 +145,7 @@ enum LibraryOutput<'a> {
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct FileRuntime {
     parallel: bool,
+    line_index: bool,
     report_broken_pipe: bool,
 }
 
@@ -1360,6 +1361,9 @@ fn generate(
             .arg(runtime);
         if files.report_broken_pipe {
             command.arg("-DMIZUME_HANDLE_SIGPIPE");
+        }
+        if files.line_index {
+            command.arg("-DMIZUME_FILE_INDEX");
         }
         if files.parallel {
             command.args(["-DMIZUME_FILE_PARALLEL", "-pthread"]);

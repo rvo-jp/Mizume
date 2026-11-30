@@ -6,7 +6,7 @@
       "source": {
         "snapshot": "text.spg.json",
         "scope": "module",
-        "sha256": "ebe481d47e50a3ad9a28840676a3f8903a1bac15d5e6c3ba2d8ee561239527f4"
+        "sha256": "3eedc0d78b3bfa0b1f06b3d74b61d5850e939e07af601fd1d1f37bf735b7f842"
       },
       "bindings": {
         "1000": {
@@ -112,7 +112,7 @@
       "source": {
         "snapshot": "text.spg.json",
         "scope": "module",
-        "sha256": "9c0ce1b078647214656b0ca9f574102902a3c782405b62d0efa836a03084fa58"
+        "sha256": "0affe11fb7b620f7acaae467317c5f0857aa85d50e15ff35ff734a2cd18ea55f"
       },
       "bindings": {
         "12": {

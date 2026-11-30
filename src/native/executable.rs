@@ -41,6 +41,9 @@ impl Code {
             .collect();
         let parallel = folds.is_some_and(FoldPlan::uses_parallel);
         let report_broken_pipe = program.reports_broken_pipe();
+        let line_index = program
+            .nodes()
+            .any(|(_, node)| matches!(node, Node::WithLineIndex { .. }));
         let file_runtime = (parallel
             || report_broken_pipe
             || program.graph().command_line().is_some()
@@ -52,6 +55,7 @@ impl Code {
             }))
         .then_some(FileRuntime {
             parallel,
+            line_index,
             report_broken_pipe,
         });
         Ok(Self {

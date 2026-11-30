@@ -830,6 +830,31 @@ pub struct LineInput {
     pub previous: Option<LinePrevious>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection: Option<LineProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collect_index: Option<LineIndexCollection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_capture: Option<LineCapture>,
+}
+
+pub(crate) const LINE_INDEX_LIMIT: u32 = 262_144;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineIndexCollection {
+    pub key: Id,
+    pub flag: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reject_when: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected_state: Option<Id>,
+    #[schemars(range(min = 1, max = LINE_INDEX_LIMIT))]
+    pub max_entries: u32,
+    #[schemars(range(min = 1, max = BYTE_LIMIT))]
+    pub max_key_bytes: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1879,6 +1904,19 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         next: Option<Id>,
     },
+    WithLineIndex {
+        binding: Id,
+        build: Id,
+        body: Id,
+        on_failure: Id,
+    },
+    LineIndexBinding {
+        name: String,
+    },
+    LineIndexFlag {
+        index: Id,
+        key: Id,
+    },
     WithCResource {
         resource: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2227,6 +2265,7 @@ pub enum Role {
     ChoiceVariant,
     Function,
     Parameter,
+    LineIndexBinding,
     Block,
     Statement,
     Expression,
@@ -2660,6 +2699,8 @@ macro_rules! node_edges {
                     ordinal,
                     previous,
                     projection,
+                    collect_index,
+                    index_capture,
                     ..
                 }) = line
                 {
@@ -2681,6 +2722,29 @@ macro_rules! node_edges {
                     if let Some(LineProjection { binding, value }) = projection {
                         $child!(binding, Parameter);
                         $child!(value, Expression);
+                    }
+                    if let Some(LineCapture { binding, from }) = index_capture {
+                        $child!(binding, LineIndexBinding);
+                        $reference!(from, Binding);
+                    }
+                    if let Some(LineIndexCollection {
+                        key,
+                        flag,
+                        when,
+                        reject_when,
+                        accept,
+                        rejected_state,
+                        ..
+                    }) = collect_index
+                    {
+                        $child!(key, Expression);
+                        $child!(flag, Expression);
+                        for condition in [when, reject_when, accept].into_iter().flatten() {
+                            $child!(condition, Expression);
+                        }
+                        if let Some(binding) = rejected_state {
+                            $reference!(binding, Binding);
+                        }
                     }
                     if let Some(LineBoundary {
                         state,
@@ -2928,6 +2992,21 @@ macro_rules! node_edges {
                 if let Some(next) = next {
                     $child!(next, Expression);
                 }
+            }
+            Node::WithLineIndex {
+                binding,
+                build,
+                body,
+                on_failure,
+            } => {
+                $child!(binding, LineIndexBinding);
+                $child!(build, Expression);
+                $child!(body, Block);
+                $child!(on_failure, Block);
+            }
+            Node::LineIndexFlag { index, key } => {
+                $reference!(index, Binding);
+                $child!(key, Expression);
             }
             Node::WithCResource {
                 resource,
@@ -3253,6 +3332,7 @@ macro_rules! node_edges {
             }
             Node::NativeArchive { .. }
             | Node::ChoiceVariant { .. }
+            | Node::LineIndexBinding { .. }
             | Node::Size { .. }
             | Node::F64 { .. }
             | Node::I32 { .. }
@@ -3430,6 +3510,7 @@ impl Node {
             Self::ChoiceVariant { .. } => Role::ChoiceVariant,
             Self::Function { .. } => Role::Function,
             Self::Parameter { .. } => Role::Parameter,
+            Self::LineIndexBinding { .. } => Role::LineIndexBinding,
             Self::Block { .. } => Role::Block,
             Self::Let { .. }
             | Self::Set { .. }
@@ -3450,6 +3531,7 @@ impl Node {
             | Self::If { .. }
             | Self::While { .. }
             | Self::ForRange { .. }
+            | Self::WithLineIndex { .. }
             | Self::WithCResource { .. } => Role::Statement,
             Self::Size { .. }
             | Self::F64 { .. }
@@ -3457,6 +3539,7 @@ impl Node {
             | Self::SizeFromU32 { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
+            | Self::LineIndexFlag { .. }
             | Self::ViewFind { .. }
             | Self::ViewFindWhere { .. }
             | Self::ViewTrimWhere { .. }

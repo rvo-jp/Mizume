@@ -2027,6 +2027,7 @@ enum Binding {
     Scalar { ty: Type, mutable: bool },
     Array { ty: Type },
     Bytes,
+    LineIndex,
 }
 
 #[derive(Clone)]
@@ -2035,6 +2036,7 @@ struct Scope {
     bindings: BTreeMap<Id, Binding>,
     locals: Vec<Id>,
     resources: BTreeMap<Id, Id>,
+    index_build: Option<Id>,
     inline_array_elements: usize,
     inline_array_bytes: usize,
 }
@@ -2046,6 +2048,7 @@ impl Scope {
             bindings: BTreeMap::new(),
             locals: Vec::new(),
             resources: BTreeMap::new(),
+            index_build: None,
             inline_array_elements: 0,
             inline_array_bytes: 0,
         }
@@ -2553,6 +2556,32 @@ impl Checker<'_> {
                     }
                     scope.bindings.remove(index);
                 }
+                Node::WithLineIndex {
+                    binding,
+                    build,
+                    body,
+                    on_failure,
+                } => {
+                    if !matches!(
+                        &self.graph.nodes[build],
+                        Node::FoldFile {
+                            line: Some(line), status: Some(_), output: None, until: None, ..
+                        } if line.collect_index.is_some()
+                    ) {
+                        self.analysis.error(
+                            "invalid_line_index_build",
+                            *build,
+                            "build a scoped index with a line fold and a mutable status, without file output or early success",
+                        );
+                    }
+                    let previous_build = scope.index_build.replace(*build);
+                    self.expression(*build, scope);
+                    scope.index_build = previous_build;
+                    self.bind_line_index(*binding, scope);
+                    self.nested_block(*body, scope);
+                    scope.bindings.remove(binding);
+                    self.nested_block(*on_failure, scope);
+                }
                 Node::WithCResource {
                     resource,
                     acquire_scope,
@@ -2963,6 +2992,14 @@ impl Checker<'_> {
                 "a byte predicate must be total and without external effects",
             );
         }
+    }
+
+    fn bind_line_index(&mut self, id: Id, scope: &mut Scope) {
+        let Node::LineIndexBinding { name } = &self.graph.nodes[&id] else {
+            unreachable!("an index binding has a validated containment role");
+        };
+        self.name(id, name);
+        scope.bindings.insert(id, Binding::LineIndex);
     }
 
     fn check_line_captures(
@@ -3513,6 +3550,13 @@ impl Checker<'_> {
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 Some(state_ty)
             }
+            Node::LineIndexFlag { index, key } => {
+                if !matches!(scope.bindings.get(index), Some(Binding::LineIndex)) {
+                    self.out_of_scope(id, *index);
+                }
+                self.expect(*key, Type::ByteView, scope);
+                Some(Type::I32)
+            }
             Node::FoldFile {
                 path,
                 initial,
@@ -3609,6 +3653,73 @@ impl Checker<'_> {
                     }
                     if let Some(boundary) = &line.boundary {
                         self.check_line_boundary(id, boundary, state_ty, scope, &mut update_scope);
+                    }
+                    if let Some(capture) = &line.index_capture {
+                        if !matches!(scope.bindings.get(&capture.from), Some(Binding::LineIndex)) {
+                            self.out_of_scope(capture.binding, capture.from);
+                        }
+                        self.bind_line_index(capture.binding, &mut update_scope);
+                    }
+                    if let Some(collection) = &line.collect_index {
+                        if scope.index_build != Some(id)
+                            || output.is_some()
+                            || until.is_some()
+                            || status.is_none()
+                        {
+                            self.analysis.error(
+                                "invalid_line_index_build",
+                                id,
+                                "collect keys only while constructing this scoped line index",
+                            );
+                        }
+                        if !(1..=crate::model::LINE_INDEX_LIMIT).contains(&collection.max_entries)
+                            || !(1..=BYTE_LIMIT).contains(&(collection.max_key_bytes as usize))
+                        {
+                            self.analysis.error(
+                                "invalid_line_index_capacity",
+                                id,
+                                "give both index entries and copied key bytes a positive bounded capacity",
+                            );
+                        }
+                        self.check_output_value(collection.key, Type::ByteView, &update_scope);
+                        self.check_output_value(collection.flag, Type::Bool, &update_scope);
+                        for condition in [collection.when, collection.reject_when]
+                            .into_iter()
+                            .flatten()
+                        {
+                            self.check_output_value(condition, Type::Bool, &update_scope);
+                        }
+                        if !self.view_derives_from(collection.key, line.binding)
+                            && !line.projection.as_ref().is_some_and(|projection| {
+                                self.view_derives_from(collection.key, projection.binding)
+                            })
+                        {
+                            self.analysis.error(
+                                "invalid_line_index_origin",
+                                collection.key,
+                                "copy the index key from the row being collected",
+                            );
+                        }
+                        if let Some(accept) = collection.accept {
+                            let mut end = Scope::new(scope.module);
+                            self.check_read_parameter(
+                                *state,
+                                state_ty,
+                                "invalid_fold_state",
+                                &mut end,
+                            );
+                            self.check_line_captures(&line.captures, scope, &mut end);
+                            self.check_output_value(accept, Type::Bool, &end);
+                        }
+                        if let Some(observed) = collection.rejected_state
+                            && !valid_rejection_binding(scope, *status, observed, state_ty)
+                        {
+                            self.analysis.error(
+                                "invalid_rejected_state",
+                                observed,
+                                "capture a rejected index row in a separate mutable fold-state binding",
+                            );
+                        }
                     }
                 }
                 let request = block.as_ref().and_then(|block| block.request.as_ref());

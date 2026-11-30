@@ -685,6 +685,25 @@ Kernel は対象と到達先を一時試験バイナリにコンパイルする�
 
 行設定に `"previous":{"binding":31,"present":32}` を追加すると、その回の更新と出力の行選択から、直前の行を31の `byte_view` として借りられる。32の `bool` は直前の行の有無。最初の行では空のビューと偽を渡す。空行の有無は印で区別できる。最終状態だけを扱う式には両方の束縛を渡さない。 [連続する同じ行の除去](../apps/line-uniq/README.md)
 
+### 行のキーを所有する索引を構築する
+
+```json
+{"kind":"with_line_index","binding":20,"build":21,"body":22,"on_failure":23}
+```
+
+`binding` は `{"kind":"line_index_binding","name":"trips"}` のノード。 `build` は可変 `i32` の `status` を持つ `fold_file` で、`line.collect_index` に次の設定を置く。
+
+```json
+{"key":24,"flag":25,"when":26,"reject_when":27,"accept":28,
+ "rejected_state":29,"max_entries":262144,"max_key_bytes":8388608}
+```
+
+`key` は現在行から借りた `byte_view`、`flag` はそのキーに対応する `bool` の式。状態を更新した後に任意の `reject_when` を評価し、真なら入力を拒否する。任意の `when` が偽なら、その行のキーは追加しない。両方を省略した場合は各行を追加する。キーにはバイト列の完全一致を使い、件数は1〜262,144、キー本体の合計は1〜8,388,608バイトの範囲で上限を設定する。
+
+読取りとクローズに成功した後、任意の `accept` を更新済みの所有状態と通常の捕捉値で評価する。ここまで成功したらキーを一度整列して重複を調べ、確定した索引を `body` 内に束縛する。ほかの出力の設定や `until` はこの構築foldと併用できない。構築に失敗すると `on_failure` を実行し、その時点の `status` を読める。行・EOFの拒否と容量超過は65、確保失敗は66、重複は67、入出力の失敗は74。読み取り中またはEOF条件の失敗は重複検査より先になる。別の可変束縛を `rejected_state` として指定すると、行の拒否とEOF条件の失敗の時点の状態を参照できる。
+
+`{"kind":"line_index_flag","index":20,"key":30}` は `i32` を返す。キーが未登録なら −1、登録済みの値が偽なら0、真なら1。構築後の処理に追加の行foldがあれば、`line.index_capture` に `{"binding":31,"from":20}` を指定し、そのfoldの式から索引を借りる。31にも `line_index_binding` を宣言する。索引を束縛の外へ返したり、所有状態に保持したりする操作はない。 [利用例と診断](../apps/gtfs-route-count/README.md)
+
 ### 二つのファイルの行を借りる
 
 ```json

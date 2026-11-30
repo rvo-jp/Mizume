@@ -39,7 +39,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## csv_records
 
-`initial_csv_cursor` と `scan_csv_boundary` は引用を追跡し、最初の論理レコード境界、列数、指定列の元のバイト範囲を返す。列は1から数える。境界状態は読み取り窓をまたいで保持する。`csv_record_status` は借りたレコードのUTF-8や閉じていない引用を検査する。`csv_header_column` は検査済みの先頭レコードで、引用のエスケープを解いた名前を照合し、列番号と一致件数を返す。`delimited` と同じ `delimited_lexing` の文法判定を使う。 [引用と改行の扱い](https://www.rfc-editor.org/rfc/rfc4180#section-2)・[生成した利用例](../apps/csv-redact/README.md)
+`initial_csv_cursor` と `scan_csv_boundary` は引用を追跡し、最初の論理レコード境界、列数、指定列の元のバイト範囲を返す。列は1から数える。境界状態は読み取り窓をまたいで保持する。 独立に既知のデータ行を読む場合は `initial_csv_data_cursor` でデータ行から開始する。`csv_record_status` は借りたレコードのUTF-8や閉じていない引用を検査する。`csv_header_column` は検査済みの先頭レコードで、引用のエスケープを解いた名前を照合し、列番号と一致件数を返す。 検査済みの欄の開始・終端が分かっている場合は、`csv_field_equal` がCSVの引用を解いた値を指定のバイト列と照合する。`delimited` と同じ `delimited_lexing` の文法判定を使う。 [引用と改行の扱い](https://www.rfc-editor.org/rfc/rfc4180#section-2)・[生成した利用例](../apps/csv-redact/README.md)
 
 ## csv_projection
 

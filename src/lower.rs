@@ -203,6 +203,7 @@ pub(crate) fn functions<'a>(
     let mut uses_folds = false;
     let mut uses_transform = false;
     let mut uses_lines = false;
+    let mut uses_line_index = false;
     let mut uses_blocks = false;
     let mut uses_dash_paths = false;
     let mut pairs_lines = false;
@@ -210,6 +211,9 @@ pub(crate) fn functions<'a>(
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
         match node {
+            Node::WithLineIndex { .. } => {
+                uses_line_index = true;
+            }
             Node::AppendText { text, .. } => {
                 byte_constant(module, format_args!("mizume.text.{id}"), text, false);
             }
@@ -310,6 +314,15 @@ pub(crate) fn functions<'a>(
         module.push_str(
             "declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32, i32)\n",
         );
+    }
+    if uses_line_index {
+        module.push_str(concat!(
+            "declare ptr @mizume_line_index_new(i32, i32)\n",
+            "declare i32 @mizume_line_index_insert(ptr, ptr, i64, i32)\n",
+            "declare i32 @mizume_line_index_seal(ptr)\n",
+            "declare i32 @mizume_line_index_find(ptr, ptr, i64)\n",
+            "declare void @mizume_line_index_drop(ptr)\n",
+        ));
     }
     if uses_blocks {
         module.push_str(
@@ -875,6 +888,7 @@ range_body_{id}:"#
                     )
                     .unwrap();
                 }
+                Node::WithLineIndex { .. } => self.with_line_index(id),
                 Node::WithCResource { .. } => self.with_c_resource(id),
                 _ => unreachable!("containment was validated"),
             }
@@ -1261,6 +1275,61 @@ write_done_{id}:"#
             layout.index
         )
         .unwrap();
+    }
+
+    fn with_line_index(&mut self, id: Id) {
+        let Node::WithLineIndex {
+            binding,
+            build,
+            body,
+            on_failure,
+        } = self.graph.nodes[&id]
+        else {
+            unreachable!("expected a line-index scope");
+        };
+        let Node::FoldFile {
+            line: Some(ref line),
+            status: Some(status),
+            ..
+        } = self.graph.nodes[&build]
+        else {
+            unreachable!("the build fold was checked");
+        };
+        let collection = line
+            .collect_index
+            .as_ref()
+            .expect("the build has an index collector");
+        writeln!(
+            self.body,
+            r#"  %build_line_index_{build} = call ptr @mizume_line_index_new(i32 {}, i32 {})
+  %allocated_index_{id} = icmp ne ptr %build_line_index_{build}, null
+  br i1 %allocated_index_{id}, label %index_build_{id}, label %index_unavailable_{id}
+index_unavailable_{id}:
+  store i32 66, ptr %slot_{status}
+  br label %index_failure_{id}
+index_build_{id}:"#,
+            collection.max_entries, collection.max_key_bytes,
+        )
+        .unwrap();
+        self.expression(build);
+        writeln!(
+            self.body,
+            r#"  br i1 %file_ok_{build}, label %index_body_{id}, label %index_failure_{id}
+index_body_{id}:
+  %line_index_{binding} = freeze ptr %build_line_index_{build}"#
+        )
+        .unwrap();
+        self.block(body);
+        writeln!(
+            self.body,
+            r#"  call void @mizume_line_index_drop(ptr %build_line_index_{build})
+  br label %index_end_{id}
+index_failure_{id}:
+  call void @mizume_line_index_drop(ptr %build_line_index_{build})"#
+        )
+        .unwrap();
+        self.block(on_failure);
+        writeln!(self.body, "  br label %index_end_{id}\nindex_end_{id}:").unwrap();
     }
 
     fn with_c_resource(&mut self, scope: Id) {
@@ -1971,6 +2040,13 @@ load_done_{id}:
                 )
                 .unwrap();
             }
+            Node::LineIndexFlag { index, key } => {
+                let key = self.expression(*key);
+                let view = llvm_type(Type::ByteView);
+                writeln!(self.body, r#"  %index_key_data_{id} = extractvalue {view} {key}, 0
+  %index_key_length_{id} = extractvalue {view} {key}, 1
+  %v_{id} = call i32 @mizume_line_index_find(ptr %line_index_{index}, ptr %index_key_data_{id}, i64 %index_key_length_{id})"#).unwrap();
+            }
             Node::FoldFile {
                 path,
                 stdin_max_bytes,
@@ -2110,7 +2186,19 @@ load_done_{id}:
                 } else {
                     ("mizume_file_fold_status", args)
                 };
-                if status.is_some() {
+                let collection = line.as_ref().and_then(|line| line.collect_index.as_ref());
+                if collection.is_some() {
+                    writeln!(self.body, r#"  %index_read_status_{id} = call i32 @{operation}({operands})
+  %index_read_ok_{id} = icmp eq i32 %index_read_status_{id}, 0
+  br i1 %index_read_ok_{id}, label %seal_index_{id}, label %skip_seal_{id}
+seal_index_{id}:
+  %seal_status_{id} = call i32 @mizume.finish.index.{id}(ptr %fold_state_{id})
+  br label %index_status_{id}
+skip_seal_{id}:
+  br label %index_status_{id}
+index_status_{id}:
+  %file_status_{id} = phi i32 [ %seal_status_{id}, %seal_index_{id} ], [ %index_read_status_{id}, %skip_seal_{id} ]"#).unwrap();
+                } else if status.is_some() {
                     writeln!(
                         self.body,
                         "  %file_status_{id} = call i32 @{operation}({operands})"
@@ -2126,7 +2214,10 @@ load_done_{id}:
                     &state_ty,
                     &initial,
                     *status,
-                    output.as_ref().and_then(|output| output.rejected_state),
+                    output
+                        .as_ref()
+                        .and_then(|output| output.rejected_state)
+                        .or_else(|| collection.and_then(|collection| collection.rejected_state)),
                 );
                 self.save_published_output(
                     id,
