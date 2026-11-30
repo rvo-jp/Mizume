@@ -52,5 +52,58 @@
       "verifier_sha256": "bc09a40820adf3133d03e7b959dccb8c48dc880e2a5ef8f98ba885982b52b710"
     },
     "targeted_tests": 14
+  },
+  "publication_commit": "1c16259e074c6895a41ccb4dda15a73dd72e9b27",
+  "debian_aarch64": {
+    "platform": "Debian 13.7",
+    "node": "22.22.0",
+    "duckdb_node_api": "1.4.4-r.4",
+    "before": {
+      "strong": {
+        "status": "published",
+        "comparison": {
+          "matched": 2,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": null
+        }
+      },
+      "weak": {
+        "status": "published",
+        "comparison": {
+          "matched": 1,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": null
+        }
+      },
+      "strong_hash": "b558fd2adf5c02a9372fce1c774ed482b8ffe2ff277a36624b8d4f1882c9bd77",
+      "final_hash": "39308398ddf4bd97f1125b6206070efd3aa4481b1eb80598db37a90dc0965ac4",
+      "retains_stop_times": false,
+      "verifier_sha256": "fe283cd8e00666f5cd42767919f2c1c64d988277abab3c75324965f4e30d00a0"
+    },
+    "after": {
+      "strong": {
+        "status": "published",
+        "comparison": {
+          "matched": 2,
+          "changed": 0,
+          "left_only": 0,
+          "right_only": 0,
+          "first_difference": null
+        }
+      },
+      "weak": {
+        "status": "refused",
+        "diagnostic": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
+      },
+      "strong_hash": "b558fd2adf5c02a9372fce1c774ed482b8ffe2ff277a36624b8d4f1882c9bd77",
+      "final_hash": "b558fd2adf5c02a9372fce1c774ed482b8ffe2ff277a36624b8d4f1882c9bd77",
+      "retains_stop_times": true,
+      "verifier_sha256": "fe283cd8e00666f5cd42767919f2c1c64d988277abab3c75324965f4e30d00a0"
+    },
+    "targeted_tests": 14
   }
 }
