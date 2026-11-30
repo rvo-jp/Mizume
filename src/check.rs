@@ -3645,12 +3645,19 @@ impl Checker<'_> {
                             &mut row,
                         );
                     }
-                }
-                for previous in [left.previous.as_ref(), right.previous.as_ref()]
-                    .into_iter()
-                    .flatten()
-                {
-                    self.check_line_history(previous, &mut row);
+                    if let Some(previous) = &input.previous {
+                        self.check_line_history(previous, &mut row);
+                    }
+                    if let Some(boundary) = &input.boundary {
+                        if boundary.observed.is_some() || boundary.fold_state.is_some() {
+                            self.analysis.error(
+                                "invalid_line_boundary",
+                                id,
+                                "paired boundaries cannot observe or read the pair state",
+                            );
+                        }
+                        self.check_line_boundary(id, boundary, state_ty, scope, &mut row);
+                    }
                 }
                 self.check_fold_update(id, *update, state_ty, &row);
                 for choice in [left.advance, right.advance].into_iter().flatten() {

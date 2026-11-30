@@ -11,7 +11,9 @@ use crate::{
     },
 };
 pub(super) use lines::LineContext;
-pub(super) use pair::emit as emit_line_pair;
+pub(super) use pair::{
+    emit as emit_line_pair, initialize_boundaries as initialize_pair_boundaries,
+};
 use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) fn emit_file_fold(

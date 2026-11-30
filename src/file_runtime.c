@@ -1352,6 +1352,7 @@ typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t
 struct line_pair_options {
     uint32_t history;
     int ensure_lf;
+    const struct line_boundary *boundaries;
 };
 
 static int write_pair_line(struct output_window *output, const struct line_view *line, int ensure_lf) {
@@ -1380,7 +1381,8 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
                 loaned = previous[index].flags;
             }
             if (advancing) {
-                int status = advance_line_cursor(&cursors[index], (struct line_boundary){0}, &rows[index], loaned);
+                int status = advance_line_cursor(&cursors[index], options.boundaries[index],
+                                                 &rows[index], loaned);
                 if (status != 0) {
                     return status;
                 }
@@ -1425,7 +1427,9 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              void *state, line_pair_step step, uint32_t capacity,
                              uint32_t maximum, int32_t exit_on_failure,
                              const char *destination, uint64_t output_limit, uint32_t history,
-                             int32_t ensure_lf, int32_t write_result) {
+                             int32_t ensure_lf, int32_t write_result,
+                             const struct line_boundary *boundaries) {
+    static const struct line_boundary lf_boundaries[2] = {{0}, {0}};
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
     int status = left == NULL && right == NULL
         ? io_error
@@ -1447,7 +1451,8 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     }
     if (status == 0) {
         status = process_line_pair(cursors, state, step, writing ? &window : NULL,
-                                   (struct line_pair_options){history, ensure_lf});
+                                   (struct line_pair_options){history, ensure_lf,
+                                       boundaries != NULL ? boundaries : lf_boundaries});
     }
     status = close_line_cursor(&cursors[0], status);
     status = close_line_cursor(&cursors[1], status);

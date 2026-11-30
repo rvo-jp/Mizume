@@ -298,7 +298,7 @@ pub(crate) fn functions<'a>(
     }
     if pairs_lines {
         module.push_str(
-            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32)\n",
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32, ptr)\n",
         );
     }
     if selects_lines {
@@ -1999,11 +1999,13 @@ load_done_{id}:
                 if let Some(context) = &context {
                     context.store(self, id);
                 }
-                let boundary = if line.as_ref().is_some_and(|line| line.boundary.is_some()) {
-                    format!("@mizume.boundary.{id}")
-                } else {
-                    "null".to_owned()
-                };
+                let boundary = line
+                    .as_ref()
+                    .and_then(|line| line.boundary.as_ref())
+                    .map_or_else(
+                        || "null".to_owned(),
+                        |boundary| format!("@mizume.boundary.{}", boundary.state),
+                    );
                 let args = format!(
                     "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
                 );
@@ -2129,8 +2131,9 @@ load_done_{id}:
                 } else {
                     ("null".to_owned(), 0)
                 };
+                let boundaries = file_folds::initialize_pair_boundaries(self, id, [left, right]);
                 writeln!(self.body,
-                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
+                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing}, ptr {boundaries})"
                 ).unwrap();
                 self.read_fold_result(
                     id,

@@ -811,6 +811,8 @@ pub struct PairedLineInput {
     pub advance: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<LinePrevious>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<Box<LineBoundary>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2242,6 +2244,33 @@ macro_rules! archive_reference {
     };
 }
 
+macro_rules! line_boundary_edges {
+    ($boundary:expr, $child:ident, $reference:ident) => {
+        if let Some(LineBoundary {
+            state,
+            initial,
+            chunk,
+            update,
+            offset,
+            observed,
+            fold_state,
+        }) = $boundary
+        {
+            $child!(state, Parameter);
+            $child!(chunk, Parameter);
+            $child!(initial, Expression);
+            $child!(update, Expression);
+            $reference!(offset, Field);
+            if let Some(binding) = observed {
+                $child!(binding, Parameter);
+            }
+            if let Some(binding) = fold_state {
+                $child!(binding, Parameter);
+            }
+        }
+    };
+}
+
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal:ident, $borrow:ident) => {
         match $node {
@@ -2599,28 +2628,7 @@ macro_rules! node_edges {
                         $child!(binding, Parameter);
                         $reference!(from, Binding);
                     }
-                    if let Some(LineBoundary {
-                        state,
-                        initial,
-                        chunk,
-                        update,
-                        offset,
-                        observed,
-                        fold_state,
-                    }) = boundary
-                    {
-                        $child!(state, Parameter);
-                        $child!(chunk, Parameter);
-                        $child!(initial, Expression);
-                        $child!(update, Expression);
-                        $reference!(offset, Field);
-                        if let Some(binding) = observed {
-                            $child!(binding, Parameter);
-                        }
-                        if let Some(binding) = fold_state {
-                            $child!(binding, Parameter);
-                        }
-                    }
+                    line_boundary_edges!(boundary, $child, $reference);
                 }
                 $child!(update, Expression);
                 if let Some(until) = until {
@@ -2757,6 +2765,7 @@ macro_rules! node_edges {
                     terminated,
                     advance,
                     previous,
+                    boundary,
                     ..
                 } in [left, right]
                 {
@@ -2773,6 +2782,7 @@ macro_rules! node_edges {
                         $child!(binding, Parameter);
                         $child!(present, Parameter);
                     }
+                    line_boundary_edges!(boundary.$borrow(), $child, $reference);
                 }
                 $child!(initial, Expression);
                 $child!(state, Parameter);

@@ -131,12 +131,11 @@ pub(super) fn emit(
     let view = llvm_type(Type::ByteView);
     let context = LineContext::new(graph, &ty, line);
     if let Some(boundary) = &line.boundary {
+        let field = context.captures.len() + 1;
         emit_boundary(
             Function::new(graph, fields, None, FileFoldCode::default()),
-            id,
             boundary,
-            &context,
-            &ty,
+            Some((&context.storage, field, &ty)),
             module,
         );
     }
@@ -318,12 +317,10 @@ fn line_termination(line: &LineInput) -> String {
     })
 }
 
-fn emit_boundary(
+pub(super) fn emit_boundary(
     mut code: Function<'_>,
-    id: Id,
     boundary: &LineBoundary,
-    context: &LineContext,
-    fold_state: &str,
+    context: Option<(&str, usize, &str)>,
     module: &mut String,
 ) {
     let state = boundary.state;
@@ -331,27 +328,39 @@ fn emit_boundary(
     let ty = llvm_type(fold_state_type(code.graph, state));
     let view = llvm_type(Type::ByteView);
     let value = code.expression(boundary.update);
-    let boundary_index = context.captures.len() + 1;
     let offset = code.fields[&boundary.offset].index;
-    let fold_state = boundary.fold_state.map_or_else(String::new, |binding| {
-        format!("  %param_{binding} = load {fold_state}, ptr %context\n")
-    });
+    let mut bindings = String::new();
+    let slot = if let Some((storage, field, fold_state)) = context {
+        writeln!(
+            bindings,
+            "  %state_slot = getelementptr inbounds {storage}, ptr %context, i32 0, i32 {field}"
+        )
+        .unwrap();
+        if let Some(binding) = boundary.fold_state {
+            writeln!(
+                bindings,
+                "  %param_{binding} = load {fold_state}, ptr %context"
+            )
+            .unwrap();
+        }
+        "%state_slot"
+    } else {
+        "%context"
+    };
     module.push_str(&code.constants);
     writeln!(
         module,
         r#"
-define internal i64 @mizume.boundary.{id}(ptr %context, ptr %data, i64 %length) {{
+define internal i64 @mizume.boundary.{state}(ptr %context, ptr %data, i64 %length) {{
 entry:
-  %state_slot = getelementptr inbounds {storage}, ptr %context, i32 0, i32 {boundary_index}
-  %param_{state} = load {ty}, ptr %state_slot
-{fold_state}  %chunk = insertvalue {view} poison, ptr %data, 0
+{bindings}  %param_{state} = load {ty}, ptr {slot}
+  %chunk = insertvalue {view} poison, ptr %data, 0
   %param_{chunk} = insertvalue {view} %chunk, i64 %length, 1
 {body}  %offset = extractvalue {ty} {value}, {offset}
-  store {ty} {value}, ptr %state_slot
+  store {ty} {value}, ptr {slot}
   ret i64 %offset
 }}
 "#,
-        storage = context.storage,
         body = code.body,
     )
     .unwrap();

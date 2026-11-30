@@ -2,7 +2,7 @@
 use super::fold_state_type;
 use crate::{
     lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
-    model::{Graph, Id, Node, Type},
+    model::{Graph, Id, Node, PairedLineInput, Type},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -24,6 +24,17 @@ pub(in crate::lower) fn emit(
     else {
         unreachable!("only paired line folds have paired callbacks");
     };
+    for boundary in [left.boundary.as_deref(), right.boundary.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        super::lines::emit_boundary(
+            Function::new(graph, fields, None, FileFoldCode::default()),
+            boundary,
+            None,
+            module,
+        );
+    }
     let state_type = llvm_type(fold_state_type(graph, *state));
     let view_type = llvm_type(Type::ByteView);
     let mut signature = format!("{state_type} %param_{state}");
@@ -123,4 +134,36 @@ entry:
 }}"#,
         advancing.body,
     ).unwrap();
+}
+
+pub(in crate::lower) fn initialize_boundaries(
+    code: &mut Function<'_>,
+    id: Id,
+    inputs: [&PairedLineInput; 2],
+) -> String {
+    if inputs.iter().all(|input| input.boundary.is_none()) {
+        return "null".to_owned();
+    }
+    let address = format!("%pair_boundaries_{id}");
+    let array_type = "[2 x { ptr, ptr }]";
+    writeln!(code.allocas, "  {address} = alloca {array_type}").unwrap();
+    for (index, input) in inputs.into_iter().enumerate() {
+        let (callback, state) = if let Some(boundary) = &input.boundary {
+            let binding = boundary.state;
+            let ty = llvm_type(fold_state_type(code.graph, binding));
+            let value = code.expression(boundary.initial);
+            let state = format!("%boundary_state_{binding}");
+            writeln!(code.allocas, "  {state} = alloca {ty}").unwrap();
+            writeln!(code.body, "  store {ty} {value}, ptr {state}").unwrap();
+            (format!("@mizume.boundary.{binding}"), state)
+        } else {
+            ("null".to_owned(), "null".to_owned())
+        };
+        writeln!(
+            code.body,
+            "  %boundary_slot_{id}_{index} = getelementptr inbounds {array_type}, ptr {address}, i32 0, i32 {index}\n  %boundary_callback_{id}_{index} = insertvalue {{ ptr, ptr }} poison, ptr {callback}, 0\n  %boundary_context_{id}_{index} = insertvalue {{ ptr, ptr }} %boundary_callback_{id}_{index}, ptr {state}, 1\n  store {{ ptr, ptr }} %boundary_context_{id}_{index}, ptr %boundary_slot_{id}_{index}"
+        )
+        .unwrap();
+    }
+    address
 }

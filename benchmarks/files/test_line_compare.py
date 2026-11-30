@@ -110,6 +110,79 @@ class LineCompareTests(unittest.TestCase):
                 self.assertEqual(stdin.tell(), 0)
             self.assertEqual(peer.read_bytes(), b"a\nb\nc\n")
 
+    def test_pairs_logical_csv_records_with_independent_boundaries(self):
+        root = self.root
+        component = json.loads(COMPONENT.read_bytes())
+        text_module = ROOT / "stdlib/text.spg.json"
+        local_text = root / text_module.name
+        copyfile(text_module, local_text)
+        reply, pin = call(self.compiler, local_text, "overview",
+                          dict(view="module_pin", module="csv_records"))
+        self.assertFalse(reply["isError"], pin)
+        component["dependencies"].append(dict(
+            module="csv_records",
+            source=dict(snapshot=local_text.name, scope=pin["scope"], sha256=pin["sha256"]),
+            bindings={
+                "2000": dict(kind="function", name="initial_csv_cursor"),
+                "2001": dict(kind="function", name="scan_csv_boundary"),
+                "2004": dict(kind="return_record", function="scan_csv_boundary"),
+                "2005": dict(kind="return_field", function="scan_csv_boundary", name="offset"),
+            },
+        ))
+        first = max(map(int, component["nodes"])) + 1
+        e = GraphEdits(next_id=first)
+        fold, = [node for node in component["nodes"].values() if node["kind"] == "fold_line_pair"]
+        fold["max_buffer_bytes"] = 7
+
+        def boundary():
+            ty = dict(record=2004)
+            state = e.node("parameter", name="cursor", ty=ty)
+            chunk = e.node("parameter", name="chunk", ty="byte_view")
+            return dict(state=state, chunk=chunk, offset=2005,
+                        initial=e.node("call", function=2000, args=[]),
+                        update=e.node("call", function=2001, args=[e.read(state), e.read(chunk), e.node("size", value=0)]))
+
+        fold["left"]["boundary"] = boundary()
+        right_boundary_first = e.next_id
+        fold["right"]["boundary"] = boundary()
+        component["nodes"].update({str(i): edit["node"]
+                                   for i, edit in enumerate(e.requests[1:], first)})
+        component_file = root / "paired-csv.component.json"
+        component_file.write_text(json.dumps(component))
+        copyfile(IO, root / IO.name)
+        graph = root / "paired-csv.spg.json"
+        executable = root / "paired-csv"
+        reply, result = call(self.compiler, graph, "deliver", dict(
+            revision=0, output=executable.name,
+            edits=[dict(op="assemble_component", component=component_file.name)]))
+        self.assertFalse(reply["isError"], result)
+        # The opening quote, escaped quote and two record delimiters fall in
+        # different windows. The right cursor is already scanning another chunk.
+        prefix = b'a,"' + b"x" * 17 + b'""first\nsecond\r\n'
+        rows = prefix + b'tail"\r\nnext,last'
+        left, right = root / "logical-left", root / "logical-right"
+        left.write_bytes(rows)
+        right.write_bytes(rows.replace(b"second", b"longer next part"))
+        result = run([executable, left, right], capture_output=True, timeout=12)
+        self.assertEqual((result.returncode, result.stderr), (1, b""))
+        self.assertEqual(json.loads(result.stdout),
+                         dict(matched=1, changed=1, left_only=0, right_only=0, first_difference=1))
+
+        del fold["right"]["boundary"]
+        for identifier in range(right_boundary_first, e.next_id):
+            del component["nodes"][str(identifier)]
+        component_file.write_text(json.dumps(component))
+        mixed = root / "mixed-csv"
+        reply, result = call(self.compiler, root / "mixed-csv.spg.json", "deliver", dict(
+            revision=0, output=mixed.name,
+            edits=[dict(op="assemble_component", component=component_file.name)]))
+        self.assertFalse(reply["isError"], result)
+        right.write_bytes(rows)
+        result = run([mixed, left, right], capture_output=True, timeout=12)
+        self.assertEqual((result.returncode, result.stderr), (1, b""))
+        self.assertEqual(json.loads(result.stdout),
+                         dict(matched=0, changed=2, left_only=0, right_only=2, first_difference=1))
+
     def test_declaring_only_the_left_read_does_not_cover_the_right_path(self):
         source = json.loads(COMPONENT.read_bytes())
         policy, = [node for node in source["nodes"].values() if "allowed_file_effects" in node]
