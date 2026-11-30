@@ -785,11 +785,23 @@ pub struct FileValidation {
 #[serde(deny_unknown_fields)]
 pub struct BlockInput {
     pub binding: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1, max = BYTE_LIMIT))]
-    pub width: u32,
+    pub width: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1, max = BYTE_LIMIT))]
     pub prefix_bytes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<BlockRequest>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BlockRequest {
+    pub bytes: Id,
+    pub complete: Id,
+    #[schemars(range(min = 1, max = BYTE_LIMIT))]
+    pub fragment_bytes: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2592,8 +2604,18 @@ macro_rules! node_edges {
                 if let Some(byte) = byte {
                     $child!(byte, Parameter);
                 }
-                if let Some(BlockInput { binding, .. }) = block {
+                if let Some(BlockInput {
+                    binding, request, ..
+                }) = block
+                {
                     $child!(binding, Parameter);
+                    if let Some(BlockRequest {
+                        bytes, complete, ..
+                    }) = request
+                    {
+                        $child!(bytes, Expression);
+                        $child!(complete, Parameter);
+                    }
                 }
                 if let Some(LineInput {
                     binding,

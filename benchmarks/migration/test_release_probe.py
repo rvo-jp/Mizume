@@ -160,7 +160,7 @@ int main(void) {{
                 self.assertEqual(graph.read_bytes(), saved)
                 self.assertFalse((root / name).exists())
                 [diagnostic] = refused["diagnostics"]
-                self.assertEqual(diagnostic["code"], expected)
+                self.assertEqual(diagnostic["code"], expected, diagnostic)
                 return diagnostic
 
             with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):

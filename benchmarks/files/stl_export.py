@@ -93,6 +93,7 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--rounds", default=9, type=int)
     parser.add_argument("--byte-revision", required=True)
+    parser.add_argument("--previous-compiler", type=Path)
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
@@ -118,6 +119,11 @@ def main():
             "rust_one_pass": [rust, "one-pass"],
             "rust_two_passes": [rust, "stage-then-check"],
         }
+        if args.previous_compiler:
+            previous = directory / "previous"
+            previous.mkdir()
+            publish_component(args.previous_compiler.resolve(strict=True), previous / "export.spg.json", COMPONENT)
+            programs["previous_compiler"] = [previous / COMPONENT.parent.name]
         validate_controls(directory, programs.values())
         evidence = trials(args.input, args.sha256, programs, directory / "published.stl", args.rounds)
         result = dict(input_bytes=args.input.stat().st_size, input_sha256=args.sha256, **payload,

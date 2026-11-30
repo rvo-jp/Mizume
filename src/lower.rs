@@ -301,7 +301,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_blocks {
         module.push_str(
-            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr)\n",
+            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr)\n",
         );
     }
     if pairs_lines {
@@ -2036,9 +2036,13 @@ load_done_{id}:
                             )
                         },
                     );
+                    let (width, request) = if let Some(request) = &block.request {
+                        (request.fragment_bytes, format!("@mizume.fold.request.{id}"))
+                    } else {
+                        (block.width.expect("checked fixed width"), "null".to_owned())
+                    };
                     let args = format!(
-                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, i32 {}, i32 {}, ptr {sink}, ptr {plan}",
-                        block.width,
+                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}",
                         block.prefix_bytes.unwrap_or(0),
                         u8::from(status.is_none()),
                     );

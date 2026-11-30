@@ -76,14 +76,32 @@ pub(super) fn emit_file_fold(
         }
         let view = llvm_type(Type::ByteView);
         let binding = block.binding;
+        let mut completion = String::new();
+        if let Some(request) = &block.request {
+            let mut plan = Function::new(graph, fields, None, FileFoldCode::default());
+            let bytes = plan.expression(request.bytes);
+            module.push_str(&plan.constants);
+            writeln!(
+                module,
+                "define internal i64 @mizume.fold.request.{id}(ptr %state_address) {{\nentry:\n  %param_{state} = load {ty}, ptr %state_address\n{}  ret i64 {bytes}\n}}",
+                plan.body,
+            )
+            .unwrap();
+            writeln!(
+                completion,
+                "  %param_{} = icmp ne i32 %complete, 0",
+                request.complete
+            )
+            .unwrap();
+        }
         writeln!(
             module,
-            r#"define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
+            r#"define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %complete) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
   %view = insertvalue {view} poison, ptr %data, 0
   %param_{binding} = insertvalue {view} %view, i64 %length, 1
-{body}  store {ty} {next}, ptr %state_address
+{completion}{body}  store {ty} {next}, ptr %state_address
 {finish}}}"#,
             body = code.body,
         )
