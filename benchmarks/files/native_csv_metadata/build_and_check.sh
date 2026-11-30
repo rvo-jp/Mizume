@@ -43,17 +43,8 @@ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -Wpedantic -I "$work/standard" \
     -Wl,-rpath,"$work/standard" -o "$work/standard/checked-client"
 "$work/standard/checked-client"
 
+sh "$source_dir/build_record.sh" "$work/standard/columns.spg.json" "$work/direct/program.ll" "$work/direct"
 cd "$work/direct"
-python3 "$source_dir/project_record_abi.py" "$work/standard/columns.spg.json" program.ll "$source_dir/project_fields.c" .
-clang -x ir -O2 -Wno-override-module -fPIC -c columns.ll -o columns.o
-clang -std=c17 -O2 -Wall -Wextra -Werror -Wpedantic -fPIC -c adapter.c -o adapter.o
-if [ "$suffix" = dylib ]; then
-    clang -dynamiclib columns.o adapter.o -Wl,-install_name,@rpath/libcolumns.dylib \
-        -Wl,-exported_symbol,_mizume_csv_columns -Wl,-exported_symbol,_mizume_csv_columns_record \
-        -o libcolumns.dylib
-else
-    clang -shared columns.o adapter.o -Wl,-soname,libcolumns.so -o libcolumns.so
-fi
 
 clang -std=c17 -O2 -Wall -Wextra -Werror -Wpedantic -I "$work/standard" \
     "$source_dir/project_fields.c" "libcolumns.$suffix" -Wl,-rpath,"$work/direct" -o project-buffer

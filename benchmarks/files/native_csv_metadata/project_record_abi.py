@@ -1,9 +1,16 @@
 """Prototype a Clang-adapted POD result using the already checked SPG function."""
+import argparse
 import json
 from pathlib import Path
-import sys
 
-graph_path, ir_path, comparison_client, out = map(Path, sys.argv[1:])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("graph", type=Path)
+parser.add_argument("ir", type=Path)
+parser.add_argument("comparison_client", type=Path)
+parser.add_argument("out", type=Path)
+parser.add_argument("--public-layout", type=Path)
+args = parser.parse_args()
+graph_path, ir_path, comparison_client, out = args.graph, args.ir, args.comparison_client, args.out
 graph = json.loads(graph_path.read_bytes())["nodes"]
 analyze, = [
     (identifier, node) for identifier, node in graph.items()
@@ -11,18 +18,42 @@ analyze, = [
 ]
 function, declaration = analyze
 record = declaration["returns"]["record"]
-members = [graph[str(id)] for id in graph[str(record)]["fields"]]
+internal_order = graph[str(record)]["fields"]
+declared = {
+    identifier: {"id": identifier, "name": graph[str(identifier)]["name"], "ty": graph[str(identifier)]["ty"]}
+    for identifier in internal_order
+}
+layout = (
+    json.loads(args.public_layout.read_bytes())
+    if args.public_layout is not None
+    else {"record": record, "fields": list(declared.values())}
+)
+members = layout["fields"]
 types = {"i32": ("int32_t", "i32"), "size": ("size_t", "i64")}
-assert all(field["name"].isidentifier() and field["name"].isascii() for field in members)
+if (
+    layout["record"] != record
+    or len({member["id"] for member in members}) != len(members)
+    or len({member["name"] for member in members}) != len(members)
+    or any(
+        declared.get(member["id"]) != member
+        or member["ty"] not in types
+        or not member["name"].isidentifier()
+        or not member["name"].isascii()
+        for member in members
+    )
+):
+    parser.error("public layout does not match the record field identities, names, and types")
 kind = "%mizume.record." + str(record)
 worker = "mizume_csv_columns_result_fields"
 out.mkdir(parents=True, exist_ok=True)
+(out / "public-layout.json").write_text(json.dumps(layout, indent=2) + "\n")
 
 positions = []
 for index, member in enumerate(members):
     _, ir_type = types[member["ty"]]
+    source = internal_order.index(member["id"])
     positions += [
-        f"  %field{index} = extractvalue {kind} %result, {index}",
+        f"  %field{index} = extractvalue {kind} %result, {source}",
         f"  store {ir_type} %field{index}, ptr %field_out{index}",
     ]
 extra_arguments = "".join(f", ptr %field_out{index}" for index in range(len(members)))

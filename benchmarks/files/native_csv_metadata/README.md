@@ -27,3 +27,14 @@ PYTHONPATH="$PWD" python3 benchmarks/files/native_csv_metadata/compare_columns.p
 ```
 
 両入口で元の全行から `trip_id` と `stop_id` のバイト範囲を取り出し、PythonのCSVパーサーで値を照合する。両方の出力ハッシュを確認してから、同じ入力で予備1回と本計測7回を交互に実行する。
+
+## 内部フィールドを並べ替えたライブラリの差し替え
+
+同じ固定版で、最初のコマンドとは別の新しい作業先を用意する。
+
+```sh
+python3 benchmarks/files/native_csv_metadata/check_abi_reorder.py \
+  "$PWD/target/release/mizume" "$work" "$results"
+```
+
+型とIDを維持して二つのフィールド位置を交換し、既存の保存条件をもう一度検査する。同じ改訂版の中間表現から、内部順を公開する版と、旧版のヘッダーを生成した順序とフィールドIDを保つ版を作る。旧ヘッダーで一度だけコンパイルしたCクライアントは、指定したライブラリから同じ名前の関数を読み込み、受け取った範囲を見せる。対照として、内部順を公開する版のヘッダーでクライアントをコンパイルし直す。記録の `client_layout` は各クライアントがコンパイル時に得たサイズ、アラインメント、フィールド位置。
