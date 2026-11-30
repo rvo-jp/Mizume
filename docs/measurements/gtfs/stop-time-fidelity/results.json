@@ -1,0 +1,230 @@
+{
+  "pipeline_source": "5302cbf4e67469c1a1401eecff115b249453a049",
+  "upstream": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+  "node": "22.22.0",
+  "duckdb_binding": "1.4.4-r.4",
+  "fixed_feed_20250521": {
+    "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+    "source_points": 441952,
+    "source_exceptions": 73,
+    "source_fares": 96,
+    "source_stop_times": {
+      "rows": 2760648,
+      "already_ordered": true,
+      "times_at_or_after_midnight": [
+        111750,
+        111750
+      ],
+      "missing_times": [
+        0,
+        0
+      ]
+    },
+    "ordered": {
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "status": "published",
+      "comparison": {
+        "matched": 3202769,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    },
+    "reversed": {
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 2761883,
+        "changed": 440886,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 1
+      }
+    },
+    "calendar_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 3202768,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 441953
+      }
+    },
+    "fare_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 3202768,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 442026
+      }
+    },
+    "stop-time_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 3202768,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 443980
+      },
+      "service_time_arithmetic": {
+        "calendar_day": "2025-03-09 12:00:00-04",
+        "time_of_day": "2025-03-09 13:00:00-04",
+        "same_epoch": true,
+        "changed": 1,
+        "direct_update": "24:00:00"
+      }
+    },
+    "late_record": {
+      "table": "stop_times",
+      "record": 2760650
+    },
+    "duplicate_key": {
+      "status": "import_failed",
+      "import": {
+        "status": 1,
+        "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
+      }
+    },
+    "macos_arm64": {
+      "exercise_seconds": 89,
+      "verifier_sha256": "6eec168af5552ab50bb13ef9e6b9d27603b69327183d5d26ca9f009f2e3e1d5d",
+      "previous_database_sha256": "68943083c2416eb5fbf83a81eae2446a6c8029cc0987f639e51db805f16dd2e8"
+    },
+    "debian_aarch64": {
+      "exercise_seconds": 105,
+      "verifier_sha256": "81c4a5798336d4a55e30653367b58264caf36d2614742c11adeea5180d40e4ae",
+      "previous_database_sha256": "93b277957b23c9c349d297202b4fba71cf1719eb22d7254247281e42037f4ad8"
+    }
+  },
+  "update_20261120_debian_aarch64": {
+    "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+    "tables_with_changed_headers": {},
+    "source_fares": 119,
+    "source_stop_times": {
+      "rows": 2335272,
+      "already_ordered": true,
+      "times_at_or_after_midnight": [
+        115621,
+        115621
+      ],
+      "missing_times": [
+        0,
+        0
+      ]
+    },
+    "source_points": 380170,
+    "source_exceptions": 88,
+    "import": {
+      "status": 0,
+      "diagnostic": null
+    },
+    "status": "published",
+    "comparison": {
+      "matched": 2715649,
+      "changed": 0,
+      "left_only": 0,
+      "right_only": 0,
+      "first_difference": null
+    },
+    "published_database_sha256": "65c9525b30268eb507268eb68a2e3c219b0ec95bfb1bbd4103c96319b04dfa1a"
+  },
+  "initial_stop_times_only_probe": {
+    "macos_arm64_20250521": {
+      "source": {
+        "rows": 2760648,
+        "already_ordered": true,
+        "times_at_or_after_midnight": [
+          111750,
+          111750
+        ],
+        "missing_times": [
+          0,
+          0
+        ]
+      },
+      "source_seconds": 11.403352334047668,
+      "ordered": {
+        "matched": 2760648,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null,
+        "status": 0,
+        "extract_seconds": 2.4072741250274703,
+        "compare_seconds": 0.07965641596820205
+      },
+      "same_epoch_different_unit": {
+        "calendar_day": "2025-03-09 12:00:00-04",
+        "time_of_day": "2025-03-09 13:00:00-04",
+        "same_epoch": true,
+        "changed": 1,
+        "direct_update": "24:00:00"
+      },
+      "changed": {
+        "matched": 2760647,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 1859,
+        "status": 1,
+        "extract_seconds": 2.1341931250644848,
+        "compare_seconds": 0.08354320796206594
+      },
+      "original_database_sha256": "4171ea0adee60d923460f61187532cbe54d1352437c7f735a65c853409f8f975"
+    },
+    "debian_aarch64_20261120": {
+      "source": {
+        "rows": 2335272,
+        "already_ordered": true,
+        "times_at_or_after_midnight": [
+          115621,
+          115621
+        ],
+        "missing_times": [
+          0,
+          0
+        ]
+      },
+      "source_seconds": 8.833937412999148,
+      "ordered": {
+        "matched": 2335272,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null,
+        "status": 0,
+        "extract_seconds": 2.73568423100005,
+        "compare_seconds": 0.062474565998854814
+      },
+      "same_epoch_different_unit": {
+        "calendar_day": "2025-03-09 12:00:00-04",
+        "time_of_day": "2025-03-09 13:00:00-04",
+        "same_epoch": true,
+        "changed": 1,
+        "direct_update": "24:00:00"
+      },
+      "changed": {
+        "matched": 2335271,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 4900,
+        "status": 1,
+        "extract_seconds": 2.428322367999499,
+        "compare_seconds": 0.07808480099993176
+      },
+      "original_database_sha256": "be0b721064ab99a283f96b1a6d71a13ca8180dcaafab88327ad32f8619e9c7ed"
+    }
+  }
+}

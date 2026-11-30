@@ -252,3 +252,20 @@ python3 -m benchmarks.files.gtfs_calendar.feed_update \
   --importer "$upstream" --node "$(command -v node)" --verifier "$line_compare" \
   --fare-checker "$gtfs_fare_check" --output "$research_dir/checked.duckdb"
 ```
+
+## 停車時刻の経過秒を照合する
+
+GTFSの停車時刻は運行日の基準点からの経過時間を表す。24時以降の値があり、基準点は運行日の現地正午から12時間を引いた時刻になる。DuckDBの `INTERVAL` は月、日、マイクロ秒を別々に保存する。 `1 day` と `24:00:00` の `epoch` は同じでも、ニューヨークで夏時間が始まる前日の正午に加えると、前者は翌日の12時、後者は13時になった。この取込では月・日の成分を許さず、到着・出発の経過秒を整数で照合する。 [GTFSの時刻の定義](https://gtfs.org/documentation/schedule/reference/#field-types)・[DuckDBの間隔の表現](https://duckdb.org/docs/lts/sql/data_types/interval)
+
+`--check-stop-times` を指定すると、原本と候補を便ID・停車順の組で並べ、停車位置ID、到着と出発の秒、時刻の欠落を照合する。原本の並びが適合済みなら並べ直しを省く。取込側にある別の時刻列、運行経路との結合、暦への変換はこの比較の範囲外。通常の更新は従来どおり指定した列を照合し、停車時刻まで受け入れ条件に含める運用では毎回このオプションを指定する。
+
+macOS arm64とDebian aarch64で、2025年5月21日版の停車時刻2,760,648行を含む3,202,769件が一致した。両環境で、候補の到着時刻1か所を24時間から暦の1日に置き換えると、件数が同じまま候補を拒否し、前回のデータベースをバイト単位で保持した。Debianでは2026年11月20日版の停車時刻2,335,272行を含む2,715,649件を照合して更新した。停車時刻だけを抽出した初期の試行では、原本側のCSV読み取りに約9〜11秒、SQL抽出に約2〜3秒、Mizumeの行照合に0.1秒未満かかった。工程全体の性能比較には、同じ入力・受け入れ条件・負荷での測定が残る。 [入力のハッシュと両環境の結果](../measurements/gtfs/stop-time-fidelity/results.json)
+
+[固定手順](#同じ件数の値変更を拒否して引き渡す)の環境と発行済みCLIを使う。候補を変える対照も確認する場合は、次を実行する。実ファイルを更新する場合は、[運賃を含む更新コマンド](#照合した運賃をduckdbへ引き渡す)に同じオプションを加える。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.shape_publication \
+  --archive "$mbta_archive" --importer "$upstream" \
+  --node "$(command -v node)" --verifier "$line_compare" \
+  --fare-checker "$gtfs_fare_check" --check-stop-times
+```
