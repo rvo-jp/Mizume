@@ -144,9 +144,14 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             .position(|param| *param == id)
             .expect("the checked output is an entry parameter")
     });
+    let effects = EffectIndex::of(graph, false);
+    let fold_stdout = effects.can_route_fold_to_stdout(entry);
     ir.push_str("invoke:\n");
+    if fold_stdout {
+        ir.push_str("  call void @mizume_report_broken_pipe()\n");
+    }
     if let Some(index) = deferred {
-        let can_hold = !EffectIndex::of(program.graph(), false).writes_output(entry);
+        let can_hold = !effects.writes_output(entry);
         let hold = u8::from(can_hold);
         writeln!(
             ir,
@@ -175,6 +180,9 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         ir.push_str(
             "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32)\n",
         );
+    }
+    if fold_stdout {
+        ir.push_str("declare void @mizume_report_broken_pipe()\n");
     }
 }
 

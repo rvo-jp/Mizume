@@ -507,6 +507,8 @@ impl StagedBinary {
                 "mizume_bytes_append_text",
                 "mizume_bytes_append_size",
                 "mizume_bytes_write_stream",
+                "mizume_report_broken_pipe",
+                "signal",
             ]);
         }
         if code.file_runtime == FileRuntime::Parallel {

@@ -3,8 +3,9 @@
 from datetime import date
 from itertools import permutations
 import json
+import os
 from pathlib import Path
-from subprocess import run
+from subprocess import PIPE, run
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -83,6 +84,23 @@ class GtfsCalendarCheckTests(unittest.TestCase):
                 self.assertEqual(result.returncode, status)
                 self.assertEqual(result.stderr, expected)
                 self.assertEqual(result.stdout, b"" if status else data)
+
+    def test_verified_output_reports_a_closed_pipe(self):
+        for mode in ("csv", "standard"):
+            for day, status, diagnostic in [
+                (29, 74, b'{"error":"io_failed","record":null}\n'),
+                (30, 65, b'{"error":"invalid_date","record":2}\n'),
+            ]:
+                with self.subTest(mode=mode, day=day):
+                    reader, writer = os.pipe()
+                    os.close(reader)
+                    try:
+                        result = run([self.program, "--emit", mode, "-"],
+                                     input=HEADER + f"s,202402{day},1\n".encode(),
+                                     stdout=writer, stderr=PIPE, timeout=12)
+                    finally:
+                        os.close(writer)
+                    self.assertEqual((result.returncode, result.stderr), (status, diagnostic))
 
     def test_projection_checks_discarded_columns_across_windows(self):
         header = b"holiday_name,exception_type,service_id,date\r\n"

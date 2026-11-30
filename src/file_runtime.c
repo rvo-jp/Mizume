@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,13 @@ static void discard_saved_bytes(void) {
 _Noreturn void mizume_abort(int32_t status) {
     finish_deferred_file(NULL);
     _Exit(status);
+}
+
+/* A generated executable that can publish a file fold to stdout reports EPIPE. */
+void mizume_report_broken_pipe(void) {
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        mizume_abort(io_error);
+    }
 }
 
 struct output_transaction {
