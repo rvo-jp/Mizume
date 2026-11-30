@@ -1,5 +1,5 @@
 # 配布と検証
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 配布対象のコミット、ビルド環境、成果物を固定して検査する。処理系と SPG の版の関係は [版管理の方針](../README.md#バージョン管理) に記載する。
 
@@ -9,7 +9,7 @@
 Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とする。
 
 ## 技術プレビューの配布範囲
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 技術プレビューは GitHub で配布する。配布物は、タグで固定したソース、macOS arm64 用の処理系バイナリ、構造操作からネイティブ実行まで再現できるデモ。リリースノートに必要なツール、確認した機能と環境、デモの手順を記載する。Linux と Rosetta の利用者には予行で確認した範囲を示す。 [構造操作のデモ](../examples/README.md)
 

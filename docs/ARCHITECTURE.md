@@ -1,5 +1,5 @@
 # アーキテクチャ
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 必要な責務
 

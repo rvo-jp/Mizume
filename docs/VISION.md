@@ -1,5 +1,5 @@
 # ビジョン
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 最終目標と位置付け
 <!-- authority: user -->

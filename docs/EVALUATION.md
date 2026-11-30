@@ -1,5 +1,5 @@
 # 実証と比較評価
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 開発方式の判定
 
