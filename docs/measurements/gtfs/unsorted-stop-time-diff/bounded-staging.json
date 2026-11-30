@@ -1,0 +1,290 @@
+{
+  "compiler_source": "60723f95e2535a71919b062b4be2319f960d9b8c",
+  "compiler_sha256": "1e01d4f5c8ee1d370aeee38dc64193c05b375899e440a022cbeade4359ce8e4b",
+  "control_source": "724009a8ee7590a7b22c5adb68f8ee5867126589",
+  "environment": "Debian GNU/Linux 13 arm64, 2 virtual CPUs on an Apple M1, Python 3, GNU sort 9.7, lz4 1.10.0",
+  "cta_archive_sources": {
+    "2026-01-08": {
+      "archive": "https://files.mobilitydatabase.org/mdb-389/mdb-389-202601080131/mdb-389-202601080131.zip",
+      "archive_sha256": "41cc4ddabefed327cd0093ba9f707f8ce9f2fd39405d95abdffb8a4702099156",
+      "stop_times_sha256": "4d2509f7262ffab12affed3578cc8da79f674f73638709321fa6001328235a2c",
+      "rows": 2996069
+    },
+    "2026-02-10": {
+      "archive": "https://files.mobilitydatabase.org/mdb-389/mdb-389-202602100132/mdb-389-202602100132.zip",
+      "archive_sha256": "a2115731f779a6c12d27ed72d45027d5a5c213ad99945da10452994a451d281c",
+      "stop_times_sha256": "4cd34872e4c4f3fabb5e1b7cfe2bbbedda4bf7ee85815457978f29fac2968b78",
+      "rows": 2996069
+    },
+    "2026-04-24": {
+      "archive": "https://files.mobilitydatabase.org/mdb-389/mdb-389-202604240144/mdb-389-202604240144.zip",
+      "archive_sha256": "b3e31c8fb050b9a3d32d7851e2d8b5c4a0fb39776ba1574f85fecd4f65cd8502",
+      "stop_times_sha256": "58d4f60840e787f6bcea173ec7439e5962dd878314020d31256a69379e91f516",
+      "rows": 3115811
+    },
+    "2026-11-11": {
+      "archive": "https://files.mobilitydatabase.org/mdb-389/mdb-389-202611110114/mdb-389-202611110114.zip",
+      "archive_sha256": "ddbf306e6a57e419437fe01c4e865372f031c0a9626b93214b418457c21b72b4",
+      "stop_times_sha256": "489008c5410d23baa7be28b1cf43794b8cf8faa12e9aaca0e10ca7f53b8a6415",
+      "rows": 3161340
+    }
+  },
+  "both_input_files_rejected_by_ordered_comparison": {
+    "2026-01-08": 156,
+    "2026-02-10": 156,
+    "2026-04-24": 464,
+    "2026-11-11": 139
+  },
+  "january_to_february": {
+    "projector_sha256": "da0754888b96343cf57538976140f2959b12e3185c1209c158774fe227907063",
+    "codec_sha256": "9abfb314c1d2d21cf978ab2e754f791c7f15408609c1bc7befbddb0f7ea0c57a",
+    "sort": "sort (GNU coreutils) 9.7",
+    "sort_sha256": "5cce41d5c496065cae95bae390c0798b53928156c8487258ffbe0d795886d381",
+    "sqlite_version": "3.46.1",
+    "inputs": {
+      "before": {
+        "sha256": "4d2509f7262ffab12affed3578cc8da79f674f73638709321fa6001328235a2c",
+        "bytes": 191560731
+      },
+      "after": {
+        "sha256": "4cd34872e4c4f3fabb5e1b7cfe2bbbedda4bf7ee85815457978f29fac2968b78",
+        "bytes": 185568593
+      }
+    },
+    "expected": {
+      "matched": 2996069,
+      "changed": 0,
+      "left_only": 0,
+      "right_only": 0
+    },
+    "sampling_interval_seconds": 0.02,
+    "observations": {
+      "existing": [
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 6.829948112000011,
+          "cpu_seconds": 7.571144999999995,
+          "sampled_scratch_bytes": 560455432
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 6.904830327000013,
+          "cpu_seconds": 7.6937060000000015,
+          "sampled_scratch_bytes": 564775480
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 7.081415547000006,
+          "cpu_seconds": 7.8056369999999795,
+          "sampled_scratch_bytes": 555626248
+        }
+      ],
+      "staged": [
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 8.434162690999983,
+          "cpu_seconds": 9.404608000000012,
+          "sampled_scratch_bytes": 482782183
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 8.699633966999954,
+          "cpu_seconds": 9.488220999999992,
+          "sampled_scratch_bytes": 479468519
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 8.946585537000033,
+          "cpu_seconds": 9.790453000000003,
+          "sampled_scratch_bytes": 477875175
+        }
+      ],
+      "compressed": [
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 10.241609563999987,
+          "cpu_seconds": 11.930745000000003,
+          "sampled_scratch_bytes": 283697813
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 10.250858100999949,
+          "cpu_seconds": 11.896101,
+          "sampled_scratch_bytes": 281870997
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 10.295658027999934,
+          "cpu_seconds": 11.978698,
+          "sampled_scratch_bytes": 283697813
+        }
+      ],
+      "sqlite": [
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 28.39123151000001,
+          "cpu_seconds": 28.386820999999998,
+          "sampled_scratch_bytes": 223006720
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 28.01608073600005,
+          "cpu_seconds": 28.00950500000001,
+          "sampled_scratch_bytes": 223006720
+        },
+        {
+          "counts": {
+            "matched": 2996069,
+            "changed": 0,
+            "left_only": 0,
+            "right_only": 0
+          },
+          "wall_seconds": 28.164338690000022,
+          "cpu_seconds": 28.154657999999998,
+          "sampled_scratch_bytes": 223006720
+        }
+      ]
+    },
+    "medians": {
+      "existing": {
+        "wall_seconds": 6.904830327000013,
+        "cpu_seconds": 7.6937060000000015,
+        "sampled_scratch_bytes": 560455432
+      },
+      "staged": {
+        "wall_seconds": 8.699633966999954,
+        "cpu_seconds": 9.488220999999992,
+        "sampled_scratch_bytes": 479468519
+      },
+      "compressed": {
+        "wall_seconds": 10.250858100999949,
+        "cpu_seconds": 11.930745000000003,
+        "sampled_scratch_bytes": 283697813
+      },
+      "sqlite": {
+        "wall_seconds": 28.164338690000022,
+        "cpu_seconds": 28.154657999999998,
+        "sampled_scratch_bytes": 223006720
+      }
+    }
+  },
+  "ext4_capacity": {
+    "initial_available_bytes": {
+      "384_MiB_image": 362561536,
+      "256_MiB_image": 236806144
+    },
+    "cta_april_to_november": {
+      "counts": {
+        "matched": 0,
+        "changed": 0,
+        "left_only": 3115811,
+        "right_only": 3161340
+      },
+      "384_MiB_image": {
+        "existing": "rejected",
+        "compressed": "passed",
+        "sqlite": "passed"
+      },
+      "256_MiB_image": {
+        "sqlite": "passed"
+      }
+    },
+    "cta_november_with_three_known_changes": {
+      "modified_stop_times_sha256": "f98d1b20285e2e7f96dcc8525f93e95e3ddf679be81da8145fa306b23b4ad7de",
+      "counts": {
+        "matched": 3161338,
+        "changed": 1,
+        "left_only": 1,
+        "right_only": 1
+      },
+      "384_MiB_image": {
+        "existing": "rejected",
+        "staged": "rejected",
+        "compressed": "passed"
+      },
+      "256_MiB_image": {
+        "compressed": "rejected"
+      }
+    },
+    "mbta_may_21_rotated_50000_rows": {
+      "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+      "original_stop_times_sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7",
+      "rotated_stop_times_sha256": "8a0de6583da04e23c3785311b80f0f93097215fb93b1b2e86cd82bb0abb455ca",
+      "counts": {
+        "matched": 2760648,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0
+      },
+      "384_MiB_image": {
+        "compressed": "passed"
+      }
+    },
+    "no_stdout_on_failure": true,
+    "job_directory_empty_after_each_command": true
+  },
+  "protection_controls": {
+    "host_examples": "macOS arm64 and Debian GNU/Linux arm64",
+    "source_replaced_after_projection_original_ordinal_kept": true,
+    "invalid_csv_rejected": true,
+    "lz4_checksum_error_rejected": true,
+    "nonzero_exit_after_complete_stream_rejected": true,
+    "compressor_fallback_warning_rejected": true,
+    "deadline_and_interruption_stop_worker_and_clean_scratch": true
+  }
+}

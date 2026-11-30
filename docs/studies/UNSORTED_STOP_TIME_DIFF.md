@@ -37,3 +37,47 @@ macOS arm64の3回の中央値。初回は予熱とし、三方式の実行順�
 - Debian arm64で公開した実装と同じ入力のSHA-256から再生し、両提供者で原本どうしの件数と9件の取込関連試験を確認した。
 
 原本の配布URLは更新される。観測したファイルを記録のSHA-256で確認する。CTAの改訂対照は、便ID `92275546048` の停車順16の `stop_id` を `Mizume known changed stop` に変え、同じ便の停車順17を削除し、変えた停車順16の行を便ID `Mizume-unique-reference-trip` で末尾に加えた。この入力や一時射影はGitに保存しない。
+
+## 固定したアーカイブと容量上限で比較する
+
+Mobility DatabaseのCTAアーカイブから四つの版を取得した。2026年11月11日版のZIPと `stop_times.txt` は、上記で配布元から取得した資料と同じSHA-256だった。四版とも未加工の `stop_times.txt` を整列済み用のCLIへ渡すと、キーの逆行で拒否された。4月と11月では比較キーが一件も共通しなかった。1月と2月ではファイルのSHA-256と長さが違う一方、比較が対象とする2,996,069件のキーと値が一致した。原本そのものの一致、指定した欄の一致、版をまたぐ便IDの継続は、利用側で扱う条件が異なる。 [CTAのアーカイブ一覧](https://mobilitydatabase.org/feeds/gtfs/mdb-389)・[四版の固定URL・ハッシュと件数](../measurements/gtfs/unsorted-stop-time-diff/bounded-staging.json)
+
+既存のMizumeの検査済み射影に元のレコード番号を付け、安定ソートで順序を整えた。一方の入力を確定してから生の射影を削除し、必要に応じてソートの途中と整列後の段階をLZ4で圧縮する。元のパスを後で置き換えても、重複の診断は検査したレコードの番号を返す。両側の復号、整列、圧縮の終了まで確認して集計を返す。CSVの不正、圧縮データのCRC違反、全バイトを出した後の終了値の異常、圧縮を外した旨の警告、期限、割込みを試し、集計を出さずに作業領域を片付けた。 [実装と異常時の検査](https://github.com/rvo-jp/Mizume/tree/724009a8ee7590a7b22c5adb68f8ee5867126589/benchmarks/files/gtfs_calendar)
+
+### 作業領域を実際に制限した場合
+
+Debian 13 arm64で、専用のExt4ボリュームを作業先にした。384 MiBのイメージでは初期の空きが約346 MiB。4月と11月の原本は圧縮して段階を保持する試作と、元のCSVを独立に読みSQLiteで比較する対照が同じ集計を返した。既存の合成は入力射影二件を同時に置けず、集計を出さずに止まった。
+
+11月版に変更・削除・追加を一件ずつ加えた対照では、同じ領域で圧縮版が完走し、圧縮しない二方式は領域不足で止まった。行を50,000件移した固定MBTA版の2,760,648件も圧縮版で一致した。256 MiBのイメージでは初期の空きが約226 MiB。11月版の変更対照で圧縮版は集計を出さず、4月と11月の原本ではSQLiteが完走した。正常時と異常時の両方で、専用領域の一時ファイルは残らなかった。 [容量、各条件と件数の記録](../measurements/gtfs/unsorted-stop-time-diff/bounded-staging.json)
+
+### 時間と容量の選択
+
+同じDebian環境で1月と2月を使い、各方式を予熱一回、本計測三回実行した。順序を交替し、元のCSVをSQLiteで独立に読み取って得た4集計を全試行で照合した。一時領域は専用ディレクトリのファイル長を20 ms間隔で加算した。表はその観測最大値と時間の中央値。容量の強制は前節の試験で行った。
+
+| 比較方式 | 実時間 | CPU時間 | 一時領域の観測最大値 |
+| --- | ---: | ---: | ---: |
+| 既存の射影と整列 | 6.90秒 | 7.69秒 | 534.5 MiB |
+| 元行番号を保持、圧縮なし | 8.70秒 | 9.49秒 | 457.3 MiB |
+| ソートと中間結果をLZ4で圧縮 | 10.25秒 | 11.93秒 | 270.6 MiB |
+| 独立CSVとSQLiteのキー | 28.16秒 | 28.15秒 | 212.7 MiB |
+
+既存方式は余裕がある作業先で最短だった。圧縮版は、照合に使った入力では約半分の観測領域で動く。さらに狭い領域を優先する場合はSQLiteの対照も選べる。実装と比較は研究枝で取得できる。現段階で観測した条件は既存の整列器とDBで扱えるため、整列操作や圧縮器をMizume本体に追加する判断は保留した。 [各試行と各ツールのハッシュ](../measurements/gtfs/unsorted-stop-time-diff/bounded-staging.json)
+
+### 再現
+
+前掲の固定URLとSHA-256を使って取得し、Pythonの `zipfile` で `stop_times.txt` を取り出す。処理系は記録のコミットでビルドし、通常の手順で `gtfs-stop-times` を発行する。容量を確認する場合は、入力ファイルを外に置き、容量制限した作業先の内側を `--scratch` に指定する。Debianの測定はGNU sort 9.7、LZ4 1.10.0、Pythonが使うSQLite 3.46.1で行った。 [アプリのビルド](../../apps/gtfs-stop-times/README.md#ビルド)・[データの入手先](../measurements/gtfs/unsorted-stop-time-diff/bounded-staging.json)
+
+```sh
+git fetch origin research/bounded-stop-sort
+git worktree add --detach "$comparison_source" 724009a8ee7590a7b22c5adb68f8ee5867126589
+(
+  cd "$comparison_source"
+  python3 -m benchmarks.files.gtfs_calendar.check_bounded_sort "$projector" "$(command -v lz4)"
+  python3 -m benchmarks.files.gtfs_calendar.compare_bounded --codec lz4 \
+    --projector "$projector" --scratch "$scratch" "$before_csv" "$after_csv"
+  python3 -m benchmarks.files.gtfs_calendar.measure_bounded_sort \
+    "$projector" "$(command -v lz4)" "$january_csv" "$february_csv" \
+    --scratch "$normal_scratch" --trials 3 \
+    --expect '{"matched":2996069,"changed":0,"left_only":0,"right_only":0}'
+)
+```
