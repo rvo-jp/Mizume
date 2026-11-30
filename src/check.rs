@@ -3449,11 +3449,18 @@ impl Checker<'_> {
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
-                    if block.is_some() {
+                    if output.copy_input != block.is_some()
+                        || (output.copy_input
+                            && (output.stdout
+                                || output.stdout_on_dash
+                                || !output.on_byte.is_empty()
+                                || !output.on_end.is_empty()
+                                || output.validation.is_some()))
+                    {
                         self.analysis.error(
-                            "invalid_fold_output",
+                            "invalid_block_copy",
                             id,
-                            "fixed blocks support read-only folds",
+                            "for block output, copy the unchanged input to a named path",
                         );
                     }
                     match output.path {
@@ -3601,7 +3608,7 @@ impl Checker<'_> {
                         );
                     }
                     if let Some(observed) = output.rejected_state
-                        && (line.is_none()
+                        && ((line.is_none() && block.is_none())
                             || (output.reject_when.is_none() && output.accept.is_none())
                             || !valid_rejection_binding(scope, *status, observed, state_ty)
                             || output.line_counts.as_ref().is_some_and(|counts| {

@@ -45,11 +45,34 @@ pub(super) fn emit_file_fold(
         let next = code.expression(update);
         module.push_str(&code.constants);
         let mut finish = String::from("  ret i32 0\n");
-        if let Some(until) = until {
-            emit_until(graph, fields, id, state, until, &ty, module);
+        if let Some(stop) = until.or_else(|| output.as_ref().and_then(|output| output.reject_when))
+        {
+            emit_until(graph, fields, id, state, stop, &ty, module);
             finish = format!(
                 "  %done = call i1 @mizume.fold.until.{id}({ty} {next})\n  %stop = zext i1 %done to i32\n  ret i32 %stop\n"
             );
+        }
+        if let Some(output) = output {
+            let finish = if let Some(accept) = output.accept {
+                let mut guard = Function::new(graph, fields, None, FileFoldCode::default());
+                let accepted = guard.expression(accept);
+                module.push_str(&guard.constants);
+                writeln!(
+                    module,
+                    "define internal i32 @mizume.block.accept.{id}(ptr %state_address) {{\nentry:\n  %param_{state} = load {ty}, ptr %state_address\n{}  %accepted = zext i1 {accepted} to i32\n  ret i32 %accepted\n}}",
+                    guard.body,
+                )
+                .unwrap();
+                format!("@mizume.block.accept.{id}")
+            } else {
+                "null".into()
+            };
+            writeln!(
+                module,
+                "@mizume.block.copy.{id} = private constant {{ ptr, i64, i32 }} {{ ptr {finish}, i64 {}, i32 {} }}",
+                output.max_bytes, u8::from(output.rejected_state.is_some()),
+            )
+            .unwrap();
         }
         let view = llvm_type(Type::ByteView);
         let binding = block.binding;

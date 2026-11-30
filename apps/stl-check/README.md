@@ -17,7 +17,7 @@ stl-check - < model.stl
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/apps/stl-check/stl.component.json" "$work/"
+cp "$repo/stdlib/io.spg.json" "$repo/stdlib/mesh.spg.json" "$repo/apps/stl-check/stl.component.json" "$work/"
 (
   cd "$work"
   "$repo/target/release/mizume" call stl.spg.json deliver \

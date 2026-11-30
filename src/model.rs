@@ -656,6 +656,8 @@ pub struct FileTransform {
     #[serde(with = "size_value")]
     #[schemars(with = "size_value::Wire")]
     pub max_bytes: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copy_input: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_byte: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

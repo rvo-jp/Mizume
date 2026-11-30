@@ -240,7 +240,7 @@ pub(crate) fn functions<'a>(
             emit_file_fold(graph, &fields, *id, node, lookups, module);
             uses_folds |= line.is_none() && block.is_none();
             uses_blocks |= block.is_some();
-            uses_transform |= line.is_none() && output.is_some();
+            uses_transform |= line.is_none() && block.is_none() && output.is_some();
             uses_lines |= line.is_some() && output.is_none();
             selects_lines |= line.is_some() && output.is_some();
         }
@@ -300,8 +300,9 @@ pub(crate) fn functions<'a>(
         );
     }
     if uses_blocks {
-        module
-            .push_str("declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n");
+        module.push_str(
+            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr)\n",
+        );
     }
     if pairs_lines {
         module.push_str(
@@ -2024,7 +2025,25 @@ load_done_{id}:
                 } else {
                     "null".to_owned()
                 };
-                let (operation, operands) = if let Some(output) = output {
+                let (operation, operands) = if let Some(block) = block {
+                    let (sink, plan) = output.as_ref().map_or_else(
+                        || ("null".into(), "null".into()),
+                        |output| {
+                            let path = output.path.expect("checked named block output");
+                            (
+                                self.output_path(id, path, false),
+                                format!("@mizume.block.copy.{id}"),
+                            )
+                        },
+                    );
+                    let args = format!(
+                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, i32 {}, i32 {}, ptr {sink}, ptr {plan}",
+                        block.width,
+                        block.prefix_bytes.unwrap_or(0),
+                        u8::from(status.is_none()),
+                    );
+                    ("mizume_file_blocks", args)
+                } else if let Some(output) = output {
                     let sink = output.path.map_or_else(
                         || "null".into(),
                         |path| self.output_path(id, path, output.stdout_on_dash),
@@ -2067,16 +2086,6 @@ load_done_{id}:
                             line.max_bytes,
                             u8::from(status.is_none()),
                             u8::from(line.previous.is_some()),
-                        ),
-                    )
-                } else if let Some(block) = block {
-                    (
-                        "mizume_file_blocks",
-                        format!(
-                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, i32 {}, i32 {}",
-                            block.width,
-                            block.prefix_bytes.unwrap_or(0),
-                            u8::from(status.is_none()),
                         ),
                     )
                 } else {

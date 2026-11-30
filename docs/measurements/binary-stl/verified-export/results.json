@@ -1,0 +1,182 @@
+{
+  "candidate_revision": "33479a9a",
+  "byte_revision": "dbd7d032",
+  "compiler_sha256": "2b006e9a30b4b25ade0f4651486e238e4faf497d5f445d6f0020c4840bbb8663",
+  "host": {
+    "os": "macOS 26.6.2",
+    "arch": "arm64",
+    "processor": "Apple M1",
+    "rust": "1.96.1"
+  },
+  "initial_probe": {
+    "3dbenchy": {
+      "cpu_seconds": {
+        "mizume_byte": 0.061488999999999995,
+        "rust_one_pass": 0.012310999999999999,
+        "rust_two_passes": 0.019840999999999998
+      }
+    },
+    "repeat-eight": {
+      "cpu_seconds": {
+        "mizume_byte": 0.47404199999999996,
+        "rust_one_pass": 0.07235,
+        "rust_two_passes": 0.132734
+      }
+    }
+  },
+  "inputs": {
+    "3dbenchy": {
+      "rounds": 15,
+      "input_bytes": 11285384,
+      "input_sha256": "6ab57f1c3f8e86bc3cbd302c6fa6270acf06277c6335454e922419c25d42e97e",
+      "triangles": 225706,
+      "format_controls": [
+        "valid",
+        "truncated_header",
+        "missing_triangle",
+        "short_facet_with_non_finite_value",
+        "non_finite_value",
+        "trailing_byte",
+        "declared_limit",
+        "empty"
+      ],
+      "io_controls": [
+        "missing_file",
+        "file_size_limit"
+      ],
+      "native_cases": {
+        "fixed_blocks": 10,
+        "byte_fold": 10
+      },
+      "programs": {
+        "mizume_fixed_blocks": "861e9cc9412a2915d48a4125dfeb32e723473a78474f287e64ed414557c3a723",
+        "mizume_byte": "1cbdd0962f96fec2142b0f40e6f2ca909b7ed8d43ac8387278a090e4142e7e3a",
+        "rust_one_pass": "0b21822437ea10c112662cac7737b229209deb8d945ccdc69c028994040eeb2e",
+        "rust_two_passes": "0b21822437ea10c112662cac7737b229209deb8d945ccdc69c028994040eeb2e"
+      },
+      "medians": {
+        "mizume_fixed_blocks": {
+          "cpu_seconds": 0.0112,
+          "wall_seconds": 0.016708291,
+          "rss_bytes": 1376256
+        },
+        "mizume_byte": {
+          "cpu_seconds": 0.060413999999999995,
+          "wall_seconds": 0.065493875,
+          "rss_bytes": 1425408
+        },
+        "rust_one_pass": {
+          "cpu_seconds": 0.012667,
+          "wall_seconds": 0.016806625,
+          "rss_bytes": 1605632
+        },
+        "rust_two_passes": {
+          "cpu_seconds": 0.019943999999999996,
+          "wall_seconds": 0.023891917,
+          "rss_bytes": 1605632
+        }
+      }
+    },
+    "repeat-eight": {
+      "rounds": 9,
+      "input_bytes": 90282484,
+      "input_sha256": "d702b706ccfeaba226769c9f3d4d28c53f0400dbaff23b5e030f66b690433f47",
+      "triangles": 1805648,
+      "format_controls": [
+        "valid",
+        "truncated_header",
+        "missing_triangle",
+        "short_facet_with_non_finite_value",
+        "non_finite_value",
+        "trailing_byte",
+        "declared_limit",
+        "empty"
+      ],
+      "io_controls": [
+        "missing_file",
+        "file_size_limit"
+      ],
+      "native_cases": {
+        "fixed_blocks": 10,
+        "byte_fold": 10
+      },
+      "programs": {
+        "mizume_fixed_blocks": "861e9cc9412a2915d48a4125dfeb32e723473a78474f287e64ed414557c3a723",
+        "mizume_byte": "1cbdd0962f96fec2142b0f40e6f2ca909b7ed8d43ac8387278a090e4142e7e3a",
+        "rust_one_pass": "0b21822437ea10c112662cac7737b229209deb8d945ccdc69c028994040eeb2e",
+        "rust_two_passes": "0b21822437ea10c112662cac7737b229209deb8d945ccdc69c028994040eeb2e"
+      },
+      "medians": {
+        "mizume_fixed_blocks": {
+          "cpu_seconds": 0.06615099999999999,
+          "wall_seconds": 0.082157292,
+          "rss_bytes": 1376256
+        },
+        "mizume_byte": {
+          "cpu_seconds": 0.473172,
+          "wall_seconds": 0.495257083,
+          "rss_bytes": 1425408
+        },
+        "rust_one_pass": {
+          "cpu_seconds": 0.07250899999999999,
+          "wall_seconds": 0.087321458,
+          "rss_bytes": 1605632
+        },
+        "rust_two_passes": {
+          "cpu_seconds": 0.132567,
+          "wall_seconds": 0.153180208,
+          "rss_bytes": 1605632
+        }
+      }
+    }
+  },
+  "verification": {
+    "macos_arm64": {
+      "checked_revision": "f44e9b86",
+      "compiler_sha256": "2b006e9a30b4b25ade0f4651486e238e4faf497d5f445d6f0020c4840bbb8663",
+      "apps": 25,
+      "saved_native_cases": 354,
+      "stl_check": {
+        "executable_sha256": "2d37c1e1c674ebf639ec3fb9a2ec6086022c025726eaf52660552cb82f2d283e",
+        "source_sha256": "fd07f9d3238a83d8405a11d49b4bbd7673098b2ca13e9b439bf1ab0ea6722bab",
+        "spg_sha256": "1952e34f225c70015cd578bf3e5045275a40fe3413f1c2e36c2a55745108e3a8",
+        "verified": 10
+      },
+      "stl_export": {
+        "executable_sha256": "861e9cc9412a2915d48a4125dfeb32e723473a78474f287e64ed414557c3a723",
+        "source_sha256": "b23f79f003c9c1124523a265a9d4ec313f299870776144006c65f1f984e8d377",
+        "spg_sha256": "e1ff1daf5dc5c4fc051f53215cee961d2170efa788b44a697fcf9934a56dcfd6",
+        "verified": 10
+      },
+      "rust_tests": 99,
+      "python_validation": {
+        "full_attempt": 539,
+        "passed_in_full_attempt": 538,
+        "initial_failure": "test_release_policy_runs_the_probe_and_publishes_the_bytes_it_checked",
+        "observed": "release_preservation_needs_review",
+        "expected": "release_probe_failed",
+        "isolated_rerun": "passed"
+      }
+    },
+    "debian_arm64": {
+      "checked_revision": "f44e9b86",
+      "compiler_sha256": "5684af71f1b9e710e7adb6b45f0dcdedc91f2d76a642776dc5306254b01be5d3",
+      "apps": 25,
+      "saved_native_cases": 354,
+      "stl_check": {
+        "executable_sha256": "7ef9cc4fd81ced5e3c9898c0e7181e6561b8f2950a8acb7ec6451bdd06bc1b9d",
+        "source_sha256": "fd07f9d3238a83d8405a11d49b4bbd7673098b2ca13e9b439bf1ab0ea6722bab",
+        "spg_sha256": "1952e34f225c70015cd578bf3e5045275a40fe3413f1c2e36c2a55745108e3a8",
+        "verified": 10
+      },
+      "stl_export": {
+        "executable_sha256": "f654ee1f208fd2ccce16f1b677f119fb78ed6a54411e1dab3613a5d937803343",
+        "source_sha256": "b23f79f003c9c1124523a265a9d4ec313f299870776144006c65f1f984e8d377",
+        "spg_sha256": "e1ff1daf5dc5c4fc051f53215cee961d2170efa788b44a697fcf9934a56dcfd6",
+        "verified": 10
+      },
+      "rust_version": "1.89.0",
+      "targeted_tests": 29
+    }
+  }
+}

@@ -2,10 +2,12 @@ mod csv;
 mod csv_cursor;
 mod line_cursor;
 mod member;
+mod stl;
 pub use csv::{CsvFailure, csv_cli};
 pub use csv_cursor::CsvCursor;
 pub use line_cursor::{LineCursor, paths};
 pub use member::{MemberError, member};
+pub use stl::{Problem as StlProblem, report_stl_result, scan as scan_stl};
 
 use memchr::memchr;
 use std::{

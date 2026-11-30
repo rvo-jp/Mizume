@@ -1,0 +1,169 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+      },
+      "bindings": {
+        "2001": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    },
+    {
+      "module": "binary_stl",
+      "source": {
+        "snapshot": "mesh.spg.json",
+        "scope": "module",
+        "sha256": "2583fcaa7ad2953df94097a4a346c5346909f6106507ca648842d08efd8bba6e"
+      },
+      "bindings": {
+        "3001": {
+          "kind": "function",
+          "name": "empty_stl_scan"
+        },
+        "3002": {
+          "kind": "function",
+          "name": "consume_stl_block"
+        },
+        "3003": {
+          "kind": "function",
+          "name": "stl_scan_failed"
+        },
+        "3004": {
+          "kind": "function",
+          "name": "describe_stl_scan"
+        },
+        "3005": {
+          "kind": "return_record",
+          "function": "empty_stl_scan"
+        },
+        "3006": {
+          "kind": "return_record",
+          "function": "describe_stl_scan"
+        },
+        "3007": {
+          "kind": "return_choice",
+          "function": "describe_stl_scan",
+          "field": "diagnostic"
+        },
+        "3008": {
+          "kind": "return_variant",
+          "function": "describe_stl_scan",
+          "field": "diagnostic",
+          "name": "not_checked"
+        },
+        "3009": {
+          "kind": "return_field",
+          "function": "describe_stl_scan",
+          "name": "diagnostic"
+        },
+        "3010": {
+          "kind": "return_field",
+          "function": "describe_stl_scan",
+          "name": "triangle"
+        },
+        "3011": {
+          "kind": "return_field",
+          "function": "describe_stl_scan",
+          "name": "value"
+        },
+        "3012": {
+          "kind": "return_field",
+          "function": "describe_stl_scan",
+          "name": "has_triangle"
+        },
+        "3013": {
+          "kind": "return_field",
+          "function": "describe_stl_scan",
+          "name": "has_value"
+        },
+        "3014": {
+          "kind": "function",
+          "name": "unobserved_stl_scan"
+        },
+        "3015": {
+          "kind": "function",
+          "name": "stl_scan_accepts"
+        }
+      }
+    }
+  ],
+  "entry": 319,
+  "nodes": {
+    "234": {"kind":"parameter","name":"input","ty":"path"},
+    "319": {"kind":"function","name":"export_binary_stl","params":[234,454],"returns":"i32","result":651,"body":652},
+    "320": {"kind":"command_line","entry":319,"help":"Usage: stl-export INPUT OUTPUT\n       stl-export - OUTPUT < model.stl\n"},
+    "321": {"kind":"requirement","statement":"Read and write only the selected paths with a 1 GiB limit","targets":[319],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":234},{"effect":"write","parameter":454}],"file_read_limits":[{"parameter":234,"max_bytes":1073741824,"scope":"per_read"},{"parameter":234,"max_bytes":1073741824,"scope":"per_invocation"}]},
+    "322": {"kind":"requirement","targets":[319],"statement":"A binary header starting with solid is accepted","retained":true,"exit_code":0,"streams":{"stdout":"","stderr":""},"argv":["model.stl","saved.stl"],"files":{"setup":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10],"saved.stl":[107,101,101,112]},"expect":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10],"saved.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10]}}},
+    "323": {"kind":"requirement","targets":[319],"statement":"A zero-count file ends immediately after its complete header","retained":true,"exit_code":0,"streams":{"stdout":"","stderr":"","stdin":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"argv":["-","saved.stl"],"files":{"setup":{"saved.stl":[107,101,101,112]},"expect":{"saved.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}},
+    "324": {"kind":"requirement","targets":[319],"statement":"A pipe can supply the same binary STL records","retained":true,"exit_code":0,"streams":{"stdout":"","stderr":"","stdin":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10]},"argv":["-","saved.stl"],"files":{"setup":{"saved.stl":[107,101,101,112]},"expect":{"saved.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10]}}},
+    "325": {"kind":"requirement","targets":[319],"statement":"Report a short header","retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"truncated_header\",\"triangle\":null,\"value\":null}\n"},"argv":["model.stl","saved.stl"],"files":{"setup":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0],"saved.stl":[107,101,101,112]},"expect":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0],"saved.stl":[107,101,101,112]}}},
+    "326": {"kind":"requirement","targets":[319],"statement":"Distinguish a missing complete triangle","retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"missing_triangle\",\"triangle\":2,\"value\":null}\n"},"argv":["model.stl","saved.stl"],"files":{"setup":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10],"saved.stl":[107,101,101,112]},"expect":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10],"saved.stl":[107,101,101,112]}}},
+    "327": {"kind":"requirement","targets":[319],"statement":"Distinguish a short triangle from a whole missing triangle","retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"truncated_triangle\",\"triangle\":2,\"value\":null}\n"},"argv":["model.stl","saved.stl"],"files":{"setup":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6],"saved.stl":[107,101,101,112]},"expect":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6],"saved.stl":[107,101,101,112]}}},
+    "328": {"kind":"requirement","targets":[319],"statement":"A NaN in the final coordinate carries the triangle and coordinate indices","retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"non_finite_value\",\"triangle\":2,\"value\":12}\n"},"argv":["model.stl","saved.stl"],"files":{"setup":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,17,0,192,255,6,10],"saved.stl":[107,101,101,112]},"expect":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,17,0,192,255,6,10],"saved.stl":[107,101,101,112]}}},
+    "329": {"kind":"requirement","targets":[319],"statement":"Reject an unexpected trailing byte","retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"trailing_bytes\",\"triangle\":null,\"value\":null}\n"},"argv":["model.stl","saved.stl"],"files":{"setup":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0],"saved.stl":[107,101,101,112]},"expect":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,6,10,0],"saved.stl":[107,101,101,112]}}},
+    "330": {"kind":"requirement","targets":[319],"statement":"The unsigned declared count cannot exceed the read allowance","retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"declared_triangle_limit\",\"triangle\":null,\"value\":null}\n"},"argv":["model.stl","saved.stl"],"files":{"setup":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,255,255],"saved.stl":[107,101,101,112]},"expect":{"model.stl":[115,111,108,105,100,32,98,105,110,97,114,121,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,255,255],"saved.stl":[107,101,101,112]}}},
+    "331": {"kind":"requirement","statement":"Show help without opening a file","targets":[319],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: stl-export INPUT OUTPUT\n       stl-export - OUTPUT < model.stl\n","stderr":""}},
+    "454": {"kind":"parameter","name":"destination","ty":"path"},
+    "500": {"kind":"requirement","statement":"Keep the old destination if the entry fails","targets":[319],"retained":true,"publish_output_on_success":454},
+    "600": {"kind":"parameter","name":"state","ty":{"record":3005}},
+    "601": {"kind":"parameter","name":"block","ty":"byte_view"},
+    "602": {"kind":"i32","value":0},
+    "603": {"kind":"let","name":"io_status","ty":"i32","value":602},
+    "604": {"kind":"read","binding":234},
+    "605": {"kind":"call","function":3001,"args":[]},
+    "606": {"kind":"read","binding":600},
+    "607": {"kind":"read","binding":601},
+    "608": {"kind":"call","function":3002,"args":[606,607]},
+    "609": {"kind":"call","function":3014,"args":[]},
+    "610": {"kind":"let","name":"observed","ty":{"record":3005},"value":609},
+    "611": {"kind":"read","binding":454},
+    "612": {"kind":"read","binding":600},
+    "613": {"kind":"call","function":3003,"args":[612]},
+    "614": {"kind":"read","binding":600},
+    "615": {"kind":"call","function":3015,"args":[614]},
+    "616": {"kind":"fold_file","path":604,"stdin_max_bytes":1073741824,"initial":605,"state":600,"update":608,"status":603,"max_buffer_bytes":32768,"block":{"binding":601,"width":50,"prefix_bytes":84},"output":{"path":611,"max_bytes":1073741824,"copy_input":true,"reject_when":613,"rejected_state":610,"accept":615}},
+    "617": {"kind":"let","name":"scan","ty":{"record":3005},"value":616},
+    "618": {"kind":"read","binding":610},
+    "619": {"kind":"call","function":3004,"args":[618]},
+    "620": {"kind":"let","name":"summary","ty":{"record":3006},"value":619},
+    "621": {"kind":"read","binding":620},
+    "622": {"kind":"record_get","value":621,"field":3009},
+    "623": {"kind":"read","binding":620},
+    "624": {"kind":"record_get","value":623,"field":3010},
+    "625": {"kind":"read","binding":620},
+    "626": {"kind":"record_get","value":625,"field":3012},
+    "627": {"kind":"read","binding":620},
+    "628": {"kind":"record_get","value":627,"field":3011},
+    "629": {"kind":"read","binding":620},
+    "630": {"kind":"record_get","value":629,"field":3013},
+    "631": {"kind":"byte_buffer","name":"report_text"},
+    "632": {"kind":"append_json_line","buffer":631,"fields":[{"name":"error","value":622},{"name":"triangle","value":624,"when":626},{"name":"value","value":628,"when":630}]},
+    "633": {"kind":"write_stream","buffer":631,"stream":"stderr"},
+    "634": {"kind":"block","statements":[631,632,633]},
+    "635": {"kind":"read","binding":603},
+    "636": {"kind":"call","function":2001,"args":[635]},
+    "637": {"kind":"byte_buffer","name":"report_text"},
+    "638": {"kind":"append_json_line","buffer":637,"fields":[{"name":"error","value":636}]},
+    "639": {"kind":"write_stream","buffer":637,"stream":"stderr"},
+    "640": {"kind":"block","statements":[637,638,639]},
+    "641": {"kind":"read","binding":603},
+    "642": {"kind":"i32","value":0},
+    "643": {"kind":"binary","op":"equal","left":641,"right":642},
+    "644": {"kind":"block","statements":[]},
+    "645": {"kind":"read","binding":620},
+    "646": {"kind":"record_get","value":645,"field":3009},
+    "647": {"kind":"choice_is","value":646,"choice":3007,"variant":3008},
+    "648": {"kind":"if","condition":647,"then_block":640,"else_block":634},
+    "649": {"kind":"block","statements":[648]},
+    "650": {"kind":"if","condition":643,"then_block":644,"else_block":649},
+    "651": {"kind":"read","binding":603},
+    "652": {"kind":"block","statements":[603,610,617,620,650]}
+  }
+}

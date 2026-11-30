@@ -3,7 +3,6 @@
 from io import BytesIO
 import json
 from pathlib import Path
-from shutil import copyfile
 from subprocess import PIPE, Popen, run
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,7 +11,7 @@ from benchmarks.files.components import publish_component
 from benchmarks.files.stl_check import (
     COMPONENT, LIMIT, check_process, controls, facet, reference, signature, validate_controls,
 )
-from benchmarks.support import GraphEdits, ROOT, call, regression_binary
+from benchmarks.support import GraphEdits, call, regression_binary
 
 
 class BinaryStlTests(unittest.TestCase):
@@ -38,14 +37,9 @@ class BinaryStlTests(unittest.TestCase):
     def test_retained_examples_run_with_seven_byte_read_windows(self):
         with TemporaryDirectory() as temporary:
             directory = Path(temporary).resolve()
-            source = directory / COMPONENT.name
-            copyfile(COMPONENT, source)
-            copyfile(ROOT / "stdlib/io.spg.json", directory / "io.spg.json")
-            executable = directory / "bounded"
-            reply, result = call(regression_binary(), directory / "bounded.spg.json", "deliver", dict(
-                revision=0, output=executable.name, max_fold_buffer_bytes=7,
-                edits=[dict(op="assemble_component", component=source.name)]))
-            self.assertFalse(reply["isError"], result)
+            executable = directory / COMPONENT.parent.name
+            result = publish_component(regression_binary(), directory / "bounded.spg.json", COMPONENT,
+                                       max_fold_buffer_bytes=7)
             self.assertEqual(result["max_fold_buffer_bytes"], 7)
             for contents in controls().values():
                 check_process(executable, ["-"], reference(BytesIO(contents)), input=contents)
