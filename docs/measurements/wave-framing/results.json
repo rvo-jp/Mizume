@@ -440,7 +440,18 @@
         "binary_sha256": "9bbaba1dc2f073cefc3e5173a0d6323804251c7d30c0a348f6f7457039922f49",
         "rust": "1.96.1",
         "applications": 26,
-        "verified_native_cases": 372
+        "verified_native_cases": 372,
+        "rust_tests": 99,
+        "python_tests": 541,
+        "python_repeat_seconds": 1269.673,
+        "z3": "4.15.7",
+        "initial_suite": {
+          "python_tests": 541,
+          "passed": 540,
+          "expected": "result_equivalence_unresolved",
+          "observed": "function_example_failed",
+          "isolated_retry": "passed"
+        }
       },
       "macos_x86_64_rosetta": {
         "target": "darwin x86_64",

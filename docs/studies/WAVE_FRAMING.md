@@ -33,6 +33,8 @@ GNU timeのピークRSSはどちらのサイズも約1.09 MBで、入力増加�
 
 同じ統合候補でmacOS arm64、macOS x86_64（Rosetta）、Debian arm64のそれぞれ26アプリ・372件のネイティブ保存条件を照合した。RosettaとDebianはRust 1.89.0でビルドし、ファイル読み取りと出力の関連試験31件も通過した。
 
+macOS arm64ではRustの99件、Pythonの541件もすべて通過した。最初の全体試験では、既存の発行候補選択テストで `result_equivalence_unresolved` の期待に対し `function_example_failed` が1件発生した。同じバイナリを使ったそのテストの単独実行と、全体の再試験では再発しなかった。 [環境と試験結果](../measurements/wave-framing/results.json)
+
 ## 再現
 
 [対照の実装を保存した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/4da490cf)で `benchmarks/files/projection_rust/Cargo.toml` の `wav-layout-rust` をリリースビルドする。処理系には採用した版の実行ファイルを使う。CPythonの音声ファイルとNASAの入力は [測定値](../measurements/wave-framing/results.json) にある取得先とSHA-256で照合する。
