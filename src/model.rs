@@ -760,6 +760,10 @@ pub struct LineKeyCounts {
     pub max_keys: u32,
     #[schemars(range(min = 1, max = BYTE_LIMIT))]
     pub max_key_bytes: u32,
+    pub key: Id,
+    pub count: Id,
+    #[schemars(length(min = 1, max = LINE_PART_LIMIT))]
+    pub parts: Vec<LinePart>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2632,6 +2636,7 @@ macro_rules! node_edges {
                     line_parts,
                     line_splice,
                     line_counts,
+                    count_keys,
                     on_end,
                     reject_when,
                     rejected_state,
@@ -2664,7 +2669,18 @@ macro_rules! node_edges {
                     if let Some(view) = line_view {
                         $child!(view, Expression);
                     }
-                    for part in line_parts {
+                    let grouped_parts = count_keys.$borrow().map(
+                        |LineKeyCounts {
+                             key, count, parts, ..
+                         }| {
+                            $child!(key, Parameter);
+                            $child!(count, Parameter);
+                            parts
+                        },
+                    );
+                    for part in IntoIterator::into_iter(line_parts)
+                        .chain(grouped_parts.into_iter().flatten())
+                    {
                         let (value, when) = match part {
                             LinePart::View { value, when } | LinePart::Decimal { value, when } => {
                                 (Some(value), when)

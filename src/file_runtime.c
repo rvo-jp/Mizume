@@ -1279,11 +1279,6 @@ static int32_t count_line_key(void *context, const unsigned char *data, size_t l
         return bad_data;
     }
     if (key_length != 0) {
-        if (memchr(key_bytes, '\t', key_length) != NULL
-                || memchr(key_bytes, '\r', key_length) != NULL
-                || memchr(key_bytes, '\n', key_length) != NULL) {
-            return bad_data;
-        }
         memcpy(counts->bytes + counts->bytes_used, key_bytes, key_length);
     }
     struct line_key *insert = &counts->keys[first];
@@ -1296,27 +1291,19 @@ static int32_t count_line_key(void *context, const unsigned char *data, size_t l
     return 0;
 }
 
-static int write_line_key_counts(const char *destination, const struct line_key_counts *counts) {
+typedef int32_t (*line_key_renderer)(struct output_window *, const unsigned char *, size_t, uint64_t);
+
+static int write_line_key_counts(const char *destination, const struct line_key_counts *counts,
+                                 line_key_renderer render) {
     struct output_transaction transaction;
     int status = prepare_output(&transaction, destination);
     if (status != 0) {
         return status;
     }
     struct output_window output = {.fd = transaction.fd, .remaining = counts->plan->max_output};
-    static const unsigned char tab = '\t';
-    static const unsigned char lf = '\n';
     for (size_t i = 0; status == 0 && i < counts->keys_used; ++i) {
         const struct line_key *key = &counts->keys[i];
-        status = mizume_line_append_bytes(&output, counts->bytes + key->start, key->length);
-        if (status == 0) {
-            status = mizume_line_append_bytes(&output, &tab, 1);
-        }
-        if (status == 0) {
-            status = mizume_line_append_size(&output, key->count);
-        }
-        if (status == 0) {
-            status = mizume_line_append_bytes(&output, &lf, 1);
-        }
+        status = render(&output, counts->bytes + key->start, key->length, key->count);
     }
     if (status == 0) {
         status = flush_output_window(&output);
@@ -1326,8 +1313,8 @@ static int write_line_key_counts(const char *destination, const struct line_key_
 
 int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget, void *state,
                                      uint32_t capacity, uint32_t maximum, const char *destination,
-                                     const struct line_selection_plan *plan, line_finder boundary,
-                                     int32_t exit_on_failure, int32_t history,
+                                     const struct line_selection_plan *plan, line_key_renderer render,
+                                     line_finder boundary, int32_t exit_on_failure, int32_t history,
                                      uint32_t key_limit, uint32_t key_bytes) {
     const size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
@@ -1347,7 +1334,7 @@ int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget
                 status = plan->finish(state);
             }
             if (status == 0) {
-                status = write_line_key_counts(destination, &counts);
+                status = write_line_key_counts(destination, &counts, render);
             }
         }
         free(counts.keys);

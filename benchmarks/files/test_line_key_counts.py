@@ -8,19 +8,27 @@ import unittest
 from benchmarks.support import GraphEdits, call, regression_binary
 
 
-def counting_program(limits, accept=True):
+def counting_program(limits, accept=True, read_current_row=False):
     graph = GraphEdits()
     source = graph.node("parameter", name="source", ty="path")
     destination = graph.node("parameter", name="destination", ty="path")
     status = graph.node("let", name="status", ty="i32", value=graph.integer(0))
     state = graph.node("parameter", name="state", ty="bool")
     row = graph.node("parameter", name="row", ty="byte_view")
+    key = graph.node("parameter", name="key", ty="byte_view")
+    count = graph.node("parameter", name="count", ty="size")
+    parts = [
+        dict(kind="view", value=graph.read(row if read_current_row else key)),
+        dict(kind="literal", bytes=[9]),
+        dict(kind="decimal", value=graph.read(count)),
+        dict(kind="literal", bytes=[10]),
+    ]
     output = dict(
         path=graph.read(destination), stdout_on_dash=True, max_bytes=13,
         keep_line=graph.node("bool", value=True),
         line_range=dict(start=graph.node("size", value=0),
                         end=graph.node("view_len", view=graph.read(row))),
-        count_keys=limits,
+        count_keys=dict(limits, key=key, count=count, parts=parts),
     )
     if not accept:
         output["accept"] = graph.node("bool", value=False)
@@ -81,7 +89,6 @@ class LineKeyCountsTests(unittest.TestCase):
             ("distinct keys", b"a\nb\nc\nd\n"),
             ("key bytes", b"a\nbb\nccc\n"),
             ("output bytes", b"ab\nbc\n\n" * 10),
-            ("field separator in key", b"a\n\tb\n"),
             ("long input row", b"a\n" + b"b" * 33 + b"\n"),
         ):
             with self.subTest(condition=condition):
@@ -123,4 +130,14 @@ class LineKeyCountsTests(unittest.TestCase):
         ))
         self.assertTrue(reply["isError"], evidence)
         self.assertIn("invalid_line_key_counts", str(evidence))
+        self.assertFalse(output.exists())
+
+    def test_key_parts_cannot_read_the_current_input_row(self):
+        output = self.root / "invalid-renderer"
+        reply, evidence = call(self.compiler, self.root / "invalid-renderer.spg.json", "deliver", dict(
+            revision=0, output=output.name,
+            edits=counting_program(dict(max_keys=3, max_key_bytes=4), read_current_row=True),
+        ))
+        self.assertTrue(reply["isError"], evidence)
+        self.assertIn("scope", str(evidence))
         self.assertFalse(output.exists())

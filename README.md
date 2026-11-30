@@ -56,6 +56,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [作成・変更・回復やその他の実行例を再生する](examples/README.md)
 - [ストリーミングで改行を変換する CLI](apps/lf-copy/README.md)を使う
 - [CSV の指定列だけを置換する CLI](apps/csv-redact/README.md)を使う
+- [CSV の指定列を値ごとに集計する CLI](apps/csv-key-count/README.md)を使う
 - [CSV・TSV](apps/delimited-check/README.md)、[UTF-8](apps/utf8-check/README.md)、[JSON Lines](apps/jsonl-check/README.md)を検査する。[テキスト標準モジュール](stdlib/README.md)で文字コードの判定を共有する
 - [GTFSの運行日例外を検査し、取込用CSVを書き出す](apps/gtfs-calendar-check/README.md)
 - [GTFSのUSD運賃を検査し、正確なセント単位の範囲を集計する](apps/gtfs-fare-check/README.md)

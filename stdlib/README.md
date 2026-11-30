@@ -41,6 +41,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `initial_csv_cursor` と `scan_csv_boundary` は引用を追跡し、最初の論理レコード境界、列数、指定列の元のバイト範囲を返す。列は1から数える。境界状態は読み取り窓をまたいで保持する。`csv_record_status` は借りたレコードのUTF-8や閉じていない引用を検査する。`csv_header_column` は検査済みの先頭レコードで、引用のエスケープを解いた名前を照合し、列番号と一致件数を返す。`delimited` と同じ `delimited_lexing` の文法判定を使う。 [引用と改行の扱い](https://www.rfc-editor.org/rfc/rfc4180#section-2)・[生成した利用例](../apps/csv-redact/README.md)
 
+## csv_projection
+
+名前で列を選ぶアプリの論理レコード検査を共有する。`initial_csv_projection(expect_header: bool)` が状態を作る。ヘッダーの検査を始めるときは `true`、外部の拒否状態を保持する初期値には `false` を渡す。`project_csv_row` は前回状態、`csv_records` の境界観測、借りたレコード、終端の有無、列名を受け取り、確定した列番号、列数、レコード数、字句と列選択の診断を更新する。`invalid_csv_projection` はどちらかの診断が確定した状態を判定する。 [同じ列検査を使う置換](../apps/csv-redact/README.md)・[集計](../apps/csv-key-count/README.md)
+
 ## json
 
 `check_json(line: byte_view) -> json_diagnostic` は借りたバイト列を読み、JSON の値が一つ入っているかを検査する。結果は `ok`、`invalid_json`、`invalid_utf8`、`nesting_limit`。数値や文字列の値の構築は行わず、文法を検査する。入れ子は固定容量の局所配列で64段まで追跡する。 [JSON の文法](https://www.rfc-editor.org/rfc/rfc8259#section-2)・[行と報告の扱い](../apps/jsonl-check/README.md)

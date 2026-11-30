@@ -397,7 +397,7 @@ fn emit_selection(
         &output.line_parts
     };
     if !parts.is_empty() {
-        emit_parts(&mut code, id, &keep, parts);
+        emit_parts(&mut code, id, Some(&keep), parts, 3);
     } else if let Some(range) = range {
         writeln!(
             code.body,
@@ -438,6 +438,16 @@ skip_line:
         code.body,
     )
     .unwrap();
+    if let Some(counts) = &output.count_keys {
+        let mut render = Function::new(code.graph, code.fields, None, FileFoldCode::default());
+        emit_parts(&mut render, id, None, &counts.parts, 0);
+        module.push_str(&render.constants);
+        writeln!(
+            module,
+            "define internal i32 @mizume.key.render.{id}(ptr %output, ptr %data, i64 %length, i64 %param_{count}) {{\nentry:\n  %key = insertvalue {view} poison, ptr %data, 0\n  %param_{key} = insertvalue {view} %key, i64 %length, 1\n{body}}}",
+            count = counts.count, key = counts.key, body = render.body,
+        ).unwrap();
+    }
     let finish = if let Some(accept) = output.accept {
         let mut accept_code = Function::new(code.graph, code.fields, None, FileFoldCode::default());
         let accept = accept_code.expression(accept);
@@ -464,12 +474,22 @@ skip_line:
     .unwrap();
 }
 
-fn emit_parts(code: &mut Function<'_>, fold: Id, keep: &str, parts: &[LinePart]) {
-    writeln!(
-        code.body,
-        "  br i1 {keep}, label %part_0, label %skip_line\nskip_line:\n  ret i32 0"
-    )
-    .unwrap();
+fn emit_parts(
+    code: &mut Function<'_>,
+    fold: Id,
+    keep: Option<&str>,
+    parts: &[LinePart],
+    done: i32,
+) {
+    if let Some(keep) = keep {
+        writeln!(
+            code.body,
+            "  br i1 {keep}, label %part_0, label %skip_line\nskip_line:\n  ret i32 0"
+        )
+        .unwrap();
+    } else {
+        code.body.push_str("  br label %part_0\n");
+    }
     for (index, part) in parts.iter().enumerate() {
         writeln!(code.body, "part_{index}:").unwrap();
         if let Some(condition) = part.condition() {
@@ -508,6 +528,5 @@ fn emit_parts(code: &mut Function<'_>, fold: Id, keep: &str, parts: &[LinePart])
         }
         writeln!(code.body, "  %part_ok_{index} = icmp eq i32 {status}, 0\n  br i1 %part_ok_{index}, label %part_{}, label %part_failed_{index}\npart_failed_{index}:\n  ret i32 {status}", index+1).unwrap();
     }
-    // The runtime supplies the original line terminator and finalizes the buffered write.
-    writeln!(code.body, "part_{}:\n  ret i32 3", parts.len()).unwrap();
+    writeln!(code.body, "part_{}:\n  ret i32 {done}", parts.len()).unwrap();
 }

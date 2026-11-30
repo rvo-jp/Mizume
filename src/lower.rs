@@ -304,7 +304,7 @@ pub(crate) fn functions<'a>(
     if selects_lines {
         module.push_str(concat!(
             "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32)\n",
-            "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, i32, i32, i32, i32)\n",
+            "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
             "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
             "declare i32 @mizume_line_append_size(ptr, i64)\n",
         ));
@@ -2030,7 +2030,7 @@ load_done_{id}:
                         let history = u8::from(line.previous.is_some());
                         if let Some(count_keys) = &output.count_keys {
                             let arguments = format!(
-                                "{reader}, ptr {boundary}, i32 {exit_on_failure}, i32 {history}, i32 {}, i32 {}",
+                                "{reader}, ptr @mizume.key.render.{id}, ptr {boundary}, i32 {exit_on_failure}, i32 {history}, i32 {}, i32 {}",
                                 count_keys.max_keys, count_keys.max_key_bytes,
                             );
                             ("mizume_file_count_line_keys", arguments)

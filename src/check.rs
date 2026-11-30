@@ -3023,11 +3023,17 @@ impl Checker<'_> {
         }
     }
 
-    fn check_line_parts(&mut self, fold: Id, output: &crate::model::FileTransform, scope: &Scope) {
+    fn check_line_parts(
+        &mut self,
+        fold: Id,
+        parts: &[crate::model::LinePart],
+        overlaps_projection: bool,
+        scope: &Scope,
+    ) {
         use crate::model::{LINE_PART_LIMIT, LINE_REPLACEMENT_LIMIT, LinePart};
 
         let mut literal_bytes = 0usize;
-        for part in &output.line_parts {
+        for part in parts {
             if let Some(condition) = part.condition() {
                 self.check_output_value(condition, Type::Bool, scope);
             }
@@ -3043,10 +3049,9 @@ impl Checker<'_> {
                 }
             }
         }
-        if output.line_parts.len() > LINE_PART_LIMIT
+        if parts.len() > LINE_PART_LIMIT
             || literal_bytes > LINE_REPLACEMENT_LIMIT
-            || output.line_extent().is_some()
-            || output.line_view.is_some()
+            || overlaps_projection
         {
             self.analysis.error("invalid_line_parts", fold,
                 format!("use up to {LINE_PART_LIMIT} parts and {LINE_REPLACEMENT_LIMIT} literal bytes, without another range or splice"));
@@ -3430,21 +3435,38 @@ impl Checker<'_> {
                             "a streaming replacement reads through the end of the input",
                         );
                     }
-                    if let Some(counts) = &output.count_keys
-                        && (line.is_none()
+                    if let Some(counts) = &output.count_keys {
+                        if line.is_none()
                             || output.line_range.is_none()
                             || output.line_splice.is_some()
                             || output.line_view.is_some()
                             || !output.line_parts.is_empty()
                             || output.line_counts.is_some()
                             || !(1..=crate::model::LINE_KEY_LIMIT).contains(&counts.max_keys)
-                            || !(1..=BYTE_LIMIT).contains(&(counts.max_key_bytes as usize)))
-                    {
-                        self.analysis.error(
+                            || !(1..=BYTE_LIMIT).contains(&(counts.max_key_bytes as usize))
+                            || counts.key == counts.count
+                            || counts.parts.is_empty()
+                        {
+                            self.analysis.error(
+                                "invalid_line_key_counts",
+                                id,
+                                "count keys from a bounded line range and render each group with a key and count",
+                            );
+                        }
+                        let mut render_scope = Scope::new(scope.module);
+                        self.check_read_parameter(
+                            counts.key,
+                            Type::ByteView,
                             "invalid_line_key_counts",
-                            id,
-                            "count keys from one explicit borrowed line range with bounded key count and bytes",
+                            &mut render_scope,
                         );
+                        self.check_read_parameter(
+                            counts.count,
+                            Type::Size,
+                            "invalid_line_key_counts",
+                            &mut render_scope,
+                        );
+                        self.check_line_parts(id, &counts.parts, false, &render_scope);
                     }
                     if let Some(splice) = &output.line_splice
                         && (output.line_range.is_some()
@@ -3477,7 +3499,12 @@ impl Checker<'_> {
                         }
                     }
                     if !output.line_parts.is_empty() {
-                        self.check_line_parts(id, output, &update_scope);
+                        self.check_line_parts(
+                            id,
+                            &output.line_parts,
+                            output.line_extent().is_some() || output.line_view.is_some(),
+                            &update_scope,
+                        );
                     }
                     match (line.is_some(), output.keep_line) {
                         (true, Some(keep))
