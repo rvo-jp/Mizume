@@ -444,6 +444,9 @@ impl<'a> Module<'a> {
                                 ty: Type::Record(nested),
                                 ..
                             }) => self.same_layout(to, *nested),
+                            Some(Node::RecordField {
+                                ty: Type::Sum(sum), ..
+                            }) => self.same_sum(to, *sum),
                             _ => true,
                         }
                 })

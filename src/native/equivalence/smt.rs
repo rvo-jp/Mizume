@@ -248,7 +248,9 @@ impl<'a> Lower<'a> {
                 Type::Bool => 1,
                 Type::Size => 64,
                 Type::Record(inner) => self.record_width(inner)?,
-                Type::F64 => return Unsupported::at(field, "unsupported_value_type"),
+                Type::F64 | Type::Sum(_) => {
+                    return Unsupported::at(field, "unsupported_value_type");
+                }
                 _ => unreachable!("record fields have validated value types"),
             };
             if offset + width > MAX_RECORD_BITS {

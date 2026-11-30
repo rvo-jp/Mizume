@@ -3612,6 +3612,17 @@ impl Graph {
             })
     }
 
+    /// Iterate over storage components of a validated record or sum declaration.
+    pub(crate) fn owned_children(&self, id: Id) -> impl Iterator<Item = Type> + '_ {
+        let fields = self.record_fields(id).into_iter().flatten().map(|field| {
+            let Node::RecordField { ty, .. } = self.nodes[field] else {
+                unreachable!("validated record field")
+            };
+            ty
+        });
+        fields.chain(self.sum_payloads(id).map(|(_, ty)| ty))
+    }
+
     pub(crate) fn choice_variants(&self, id: Id) -> Option<&[Id]> {
         match self.nodes.get(&id)? {
             Node::ChoiceType { variants, .. } => Some(variants),

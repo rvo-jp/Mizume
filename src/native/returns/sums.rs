@@ -4,7 +4,23 @@ use crate::{
     lower::{llvm_type, sums::payload_slots},
     model::{Graph, Id, ReturnValue, SumLiteral, Type},
 };
-use std::fmt::Write;
+use std::{collections::BTreeSet, fmt::Write};
+
+pub(super) fn observed_types(graph: &Graph, types: impl Iterator<Item = Type>) -> BTreeSet<Id> {
+    let mut pending: Vec<_> = types.collect();
+    let mut records = BTreeSet::new();
+    let mut sums = BTreeSet::new();
+    while let Some(ty) = pending.pop() {
+        match ty {
+            Type::Record(record) if records.insert(record) => {
+                pending.extend(graph.owned_children(record))
+            }
+            Type::Sum(sum) if sums.insert(sum) => pending.extend(graph.owned_children(sum)),
+            _ => {}
+        }
+    }
+    sums
+}
 
 pub(super) fn emit_writer(graph: &Graph, ir: &mut String, sum: Id) {
     let ty = llvm_type(Type::Sum(sum));
@@ -12,7 +28,6 @@ pub(super) fn emit_writer(graph: &Graph, ir: &mut String, sum: Id) {
         ir,
         r#"define internal void @mizume.observe.sum.{sum}(ptr %report, {ty} %value) {{
 entry:
-  call i32 @fputc(i32 115, ptr %report)
   %tag = extractvalue {ty} %value, 0
   %number = zext i32 %tag to i64
   call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 %number)

@@ -32,92 +32,68 @@ impl OwnedLayouts {
 pub(super) fn check_owned_layouts(graph: &Graph, analysis: &mut Analysis) -> OwnedLayouts {
     let mut layouts = BTreeMap::new();
     let mut path = Vec::new();
-    for (&record, node) in &graph.nodes {
-        if matches!(node, Node::RecordType { .. })
-            && let Err((code, message)) = layout(graph, record, &mut path, &mut layouts)
+    for (&id, node) in &graph.nodes {
+        if matches!(node, Node::RecordType { .. } | Node::SumType { .. })
+            && let Err((code, message)) = layout(graph, id, &mut path, &mut layouts)
         {
-            analysis.error(code, record, message);
+            analysis.error(code, id, message);
             return OwnedLayouts::default();
         }
-    }
-    for (&sum, node) in &graph.nodes {
-        if !matches!(node, Node::SumType { .. }) {
-            continue;
-        }
-        let size = graph.sum_payloads(sum).fold(1usize, |total, (_, ty)| {
-            total
-                + match ty {
-                    Type::Record(record) => 1 + layouts[&record].fields,
-                    _ => 1,
-                }
-        });
-        if size > MAX_EXPANDED_FIELDS {
-            analysis.error(
-                "sum_layout_limit",
-                sum,
-                "a sum and its payloads may have at most 4096 expanded fields",
-            );
-        }
-        layouts.insert(
-            sum,
-            Layout {
-                depth: 1,
-                fields: size,
-            },
-        );
     }
     OwnedLayouts { fields: layouts }
 }
 
 fn layout(
     graph: &Graph,
-    record: Id,
+    id: Id,
     path: &mut Vec<Id>,
     layouts: &mut BTreeMap<Id, Layout>,
 ) -> Result<Layout, (&'static str, &'static str)> {
-    if let Some(&saved) = layouts.get(&record) {
+    if let Some(&saved) = layouts.get(&id) {
         return Ok(saved);
     }
-    if path.contains(&record) {
+    if path.contains(&id) {
         return Err((
             "cyclic_record_type",
-            "record fields must have an acyclic value layout",
+            "owned records and sums must have an acyclic value layout",
         ));
     }
-    let limit = (
-        "record_layout_limit",
-        "nested records may have at most 16 levels and 4096 expanded fields",
-    );
-    if path.len() >= MAX_DEPTH {
-        return Err(limit);
-    }
-    path.push(record);
-    let fields = graph
-        .record_fields(record)
-        .expect("record types were validated");
-    if fields.len() > MAX_EXPANDED_FIELDS {
-        return Err(limit);
-    }
-    let mut result = Layout {
-        depth: 1,
-        fields: fields.len(),
+
+    let sum = graph.sum_variants(id).is_some();
+    let limit = if sum {
+        (
+            "sum_layout_limit",
+            "a sum and its payloads may have at most 4096 expanded fields",
+        )
+    } else {
+        (
+            "record_layout_limit",
+            "nested records may have at most 16 record levels and 4096 expanded fields",
+        )
     };
-    for field in fields {
-        let Node::RecordField {
-            ty: Type::Record(child),
-            ..
-        } = graph.nodes[field]
-        else {
-            continue;
-        };
-        let inner = layout(graph, child, path, layouts)?;
-        result.depth = result.depth.max(inner.depth + 1);
-        result.fields = result.fields.saturating_add(inner.fields);
+    // A sum payload can be scalar or record. Along any path there can be one
+    // sum between consecutive records and one before or after the record path.
+    if path.len() >= MAX_DEPTH * 2 + 1 {
+        return Err(limit);
+    }
+    path.push(id);
+    let record_level = usize::from(!sum);
+    let mut result = Layout {
+        depth: record_level,
+        fields: usize::from(sum), // Include the sum's tag.
+    };
+    for ty in graph.owned_children(id) {
+        result.fields += 1;
+        if let Type::Record(child) | Type::Sum(child) = ty {
+            let inner = layout(graph, child, path, layouts)?;
+            result.depth = result.depth.max(inner.depth + record_level);
+            result.fields += inner.fields;
+        }
         if result.depth > MAX_DEPTH || result.fields > MAX_EXPANDED_FIELDS {
             return Err(limit);
         }
     }
     path.pop();
-    layouts.insert(record, result);
+    layouts.insert(id, result);
     Ok(result)
 }
