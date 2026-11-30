@@ -8,6 +8,8 @@
 
 ## 式と局所状態
 
+- `integer_division` には `operation`（`quotient` または `remainder`）、`dividend`、`divisor`、`otherwise`、`ty` を指定する。3式と結果に同じ `i32` または `size` を使う。 [評価順と範囲超過](DESIGN.md#整数の商と余り)
+
 - `function` が `byte_view` を返すときは `borrows_from` に起点の読み取り専用引数 ID を指定する。公開 API の投影は、その位置をゼロ始まりの `result_borrows_argument` として返す。 [借用の規則](DESIGN.md#バイトバッファとファイル)
 - `size` は符号なし 64 ビット整数で、十進文字列でも入力できる。`size_low_i32` は下位 32 ビットを `i32` として返す。 `size_from_u32` は `i32` のビットを符号なしの値として `size` に広げる。
 - `f64` は十進文字列または正確なビット列から倍精度の値を作る。 [リテラルの形](PROTOCOL.md#浮動小数点の値と保存例を指定する)

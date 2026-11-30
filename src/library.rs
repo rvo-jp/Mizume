@@ -523,6 +523,7 @@ pub(crate) fn emit_library_functions(
             | Node::Discard { .. }
             | Node::If { .. }
             | Node::IfValue { .. }
+            | Node::IntegerDivision { .. }
             | Node::While { .. }
             | Node::Array { inline: true, .. }
             | Node::StoreElement {

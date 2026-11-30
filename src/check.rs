@@ -3662,6 +3662,25 @@ impl Checker<'_> {
                 self.expect(*when_false, *returns, scope);
                 Some(*returns)
             }
+            Node::IntegerDivision {
+                dividend,
+                divisor,
+                otherwise,
+                ty,
+                ..
+            } => {
+                if !matches!(ty, Type::I32 | Type::Size) {
+                    self.analysis.error(
+                        "invalid_integer_division_type",
+                        id,
+                        "divide signed i32 or unsigned size values",
+                    );
+                }
+                for &value in [dividend, divisor, otherwise] {
+                    self.expect(value, *ty, scope);
+                }
+                Some(*ty)
+            }
             Node::Binary { op, left, right } => {
                 self.expect(*left, op.operand(), scope);
                 self.expect(*right, op.operand(), scope);

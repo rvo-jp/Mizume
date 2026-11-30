@@ -84,3 +84,9 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 [`numeric.spg.json`](numeric.spg.json) の `parse_hms(input: byte_view) -> elapsed_time_result` は、時・分・秒を表す非負のASCII値を符号なし64ビットの経過秒へ変換する。時は1桁以上で、分と秒は2桁の00〜59。24時間以降と先頭の0を受け付ける。成功時の `seconds` だけが値を持ち、書式の誤りと範囲超過を区別する。
 
 時の部分は `decimal` で検査する。浮動小数点、日付、暦やタイムゾーンの演算は含まない。入力欄の省略や、接続先のより狭い範囲は利用側の型と検査で扱う。 [GTFSの経過秒の利用例](../docs/studies/GTFS_CALENDAR_INGEST.md#停車時刻の経過秒を照合する)
+
+## civil_dates
+
+[`numeric.spg.json`](numeric.spg.json) の `parse_yyyymmdd(input: byte_view)` は、8桁のASCII入力を先発グレゴリオ暦の0001年から9999年として検査する。戻り値は、値のある `calendar_day` と `invalid_day` の直和型。日付はモジュールが構築する `civil_day` で、内部の値を直接変更できない。
+
+`ordinal(day)` は0001年1月1日を1とする日番号、`weekday_monday_zero(day)` は月曜を0とする曜日を返す。変換は整数演算で行う。日付に時刻やタイムゾーンが必要な場合は、利用側で運行地域と経過時間を指定する。 [日付の検査に使うCLI](../apps/gtfs-calendar-check/README.md)

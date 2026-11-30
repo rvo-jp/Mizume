@@ -51,7 +51,7 @@ gtfs-calendar-check "$feed/calendar_dates.csv" &&
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/gtfs-calendar-check/calendar.component.json" "$work/"
+cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" "$repo/apps/gtfs-calendar-check/calendar.component.json" "$work/"
 (
   set -eu
   cd "$work"

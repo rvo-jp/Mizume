@@ -1,0 +1,101 @@
+{
+  "macos_arm64": {
+    "compiler": "Apple clang 21.0.0",
+    "prototype_shared_ordinal_operation": {
+      "verified_inputs": 685,
+      "loop_repetitions": 4000,
+      "date_results_matched_python": true,
+      "software_algorithm": "64-round unsigned bit division expressed as SPG arithmetic",
+      "seconds": {
+        "software": {
+          "trials": [
+            1.574937,
+            1.506398,
+            1.465935,
+            1.434781,
+            1.393568
+          ],
+          "median": 1.465935
+        },
+        "intrinsic": {
+          "trials": [
+            0.031043,
+            0.029499,
+            0.029878,
+            0.029309,
+            0.038776
+          ],
+          "median": 0.029878
+        },
+        "cpp": {
+          "trials": [
+            0.017939,
+            0.017619,
+            0.017462,
+            0.018479,
+            0.040608
+          ],
+          "median": 0.017939
+        }
+      }
+    },
+    "standard_civil_dates_module": {
+      "input_dates": 685,
+      "input_sha256": "bec9ba941c4bc4a6d985bfd3b7d5c8db89323c8b99fa44dfe4974ca939a2868d",
+      "repetitions_per_trial": 4000,
+      "verified_native_requirements": 13,
+      "seconds": {
+        "mizume": {
+          "samples": [
+            0.022866,
+            0.022827,
+            0.02283,
+            0.022767,
+            0.022833
+          ],
+          "median": 0.02283
+        },
+        "cpp": {
+          "samples": [
+            0.013782,
+            0.013643,
+            0.013629,
+            0.013634,
+            0.013656
+          ],
+          "median": 0.013643
+        }
+      }
+    },
+    "existing_calendar_app": {
+      "actual_rows_same": 161,
+      "known_valid_dates_same": 3292,
+      "invalid_cases_same": 13,
+      "release_examples": 26,
+      "performance_input_rows": 164600,
+      "performance_input_bytes": 3127431,
+      "wall_seconds": {
+        "old": {
+          "trials": [
+            0.018224291037768126,
+            0.016692416043952107,
+            0.016793124959804118,
+            0.01703833299688995,
+            0.01677195797674358
+          ],
+          "median": 0.016793124959804118
+        },
+        "current": {
+          "trials": [
+            0.017457415931858122,
+            0.016659875051118433,
+            0.016596624976955354,
+            0.016745207947678864,
+            0.01766716700512916
+          ],
+          "median": 0.016745207947678864
+        }
+      }
+    }
+  }
+}

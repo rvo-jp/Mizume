@@ -2154,6 +2154,43 @@ load_done_{id}:
                     "  br label %value_false_edge_{id}\nvalue_false_edge_{id}:\n  br label %value_join_{id}\nvalue_join_{id}:\n  %v_{id} = phi {ty} [ {yes}, %value_true_edge_{id} ], [ {no}, %value_false_edge_{id} ]"
                 ).unwrap();
             }
+            Node::IntegerDivision {
+                operation,
+                dividend,
+                divisor,
+                otherwise,
+                ty,
+            } => {
+                use crate::model::DivisionOperation::{Quotient, Remainder};
+
+                let dividend = self.expression(*dividend);
+                let divisor = self.expression(*divisor);
+                let signed = *ty == Type::I32;
+                let ty = llvm_type(*ty);
+                let zero = format!("%divisor_zero_{id}");
+                writeln!(self.body, "  {zero} = icmp eq {ty} {divisor}, 0").unwrap();
+                let invalid = if signed {
+                    writeln!(self.body,
+                        "  %minimum_{id} = icmp eq i32 {dividend}, -2147483648\n  %minus_one_{id} = icmp eq i32 {divisor}, -1\n  %division_overflow_{id} = and i1 %minimum_{id}, %minus_one_{id}\n  %division_invalid_{id} = or i1 {zero}, %division_overflow_{id}"
+                    ).unwrap();
+                    format!("%division_invalid_{id}")
+                } else {
+                    zero
+                };
+                let instruction = match (signed, operation) {
+                    (true, Quotient) => "sdiv",
+                    (true, Remainder) => "srem",
+                    (false, Quotient) => "udiv",
+                    (false, Remainder) => "urem",
+                };
+                writeln!(self.body,
+                    "  br i1 {invalid}, label %division_fallback_{id}, label %division_valid_{id}\ndivision_valid_{id}:\n  %divided_{id} = {instruction} {ty} {dividend}, {divisor}\n  br label %division_join_{id}\ndivision_fallback_{id}:"
+                ).unwrap();
+                let fallback = self.expression(*otherwise);
+                writeln!(self.body,
+                    "  br label %division_fallback_edge_{id}\ndivision_fallback_edge_{id}:\n  br label %division_join_{id}\ndivision_join_{id}:\n  %v_{id} = phi {ty} [ %divided_{id}, %division_valid_{id} ], [ {fallback}, %division_fallback_edge_{id} ]"
+                ).unwrap();
+            }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left);
                 let mut right = self.expression(*right);
