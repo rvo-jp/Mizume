@@ -183,6 +183,7 @@ pub enum Type {
     ByteView,
     ByteOutput,
     Record(Id),
+    BorrowedRecord(Id),
     Sum(Id),
     Choice(Id),
 }
@@ -197,6 +198,13 @@ impl Type {
 
     pub(crate) fn is_borrowed_bytes(self) -> bool {
         matches!(self, Self::ByteView | Self::ByteOutput)
+    }
+
+    pub(crate) fn record_id(self) -> Option<Id> {
+        match self {
+            Self::Record(record) | Self::BorrowedRecord(record) => Some(record),
+            _ => None,
+        }
     }
 }
 
@@ -2231,7 +2239,13 @@ macro_rules! type_reference {
         type_reference!(Some($ty), $reference, optional);
     };
     ($ty:expr, $reference:ident, optional) => {
-        if let Some(Type::Record(record) | Type::Choice(record) | Type::Sum(record)) = $ty {
+        if let Some(
+            Type::Record(record)
+            | Type::BorrowedRecord(record)
+            | Type::Choice(record)
+            | Type::Sum(record),
+        ) = $ty
+        {
             $reference!(record, Type);
         }
     };
@@ -3651,6 +3665,24 @@ impl Graph {
         }
     }
 
+    pub(crate) fn record_value_type(&self, record: Id) -> Option<Type> {
+        let fields = self.record_fields(record)?;
+        let borrowed = fields.iter().any(|field| {
+            matches!(
+                self.nodes.get(field),
+                Some(Node::RecordField {
+                    ty: Type::ByteView,
+                    ..
+                })
+            )
+        });
+        Some(if borrowed {
+            Type::BorrowedRecord(record)
+        } else {
+            Type::Record(record)
+        })
+    }
+
     /// Enumerate direct calls in a structurally validated graph, keyed by call ID.
     pub fn call_sites(&self, target: Id) -> BTreeMap<Id, Id> {
         self.call_sites_matching(|function| function == target)
@@ -3763,7 +3795,7 @@ impl Graph {
     pub(crate) fn result_borrow_parameter(&self, function: Id) -> Option<usize> {
         let Node::Function {
             params,
-            returns: Type::ByteView,
+            returns: Type::ByteView | Type::BorrowedRecord(_),
             borrows_from: Some(source),
             ..
         } = self.nodes.get(&function)?

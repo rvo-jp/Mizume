@@ -927,3 +927,136 @@ int main(void) {
             self.assertNotEqual(code,0)
             self.assertIn("conflicting types for 'host_transform'",error)
             self.assertEqual(graph.read_bytes(),original)
+
+    def test_borrowed_record_keeps_two_slices_and_owned_data_tied_to_one_argument(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "column-borrows.spg.json"
+            e = GraphEdits()
+            head = e.node("record_field", name="head", ty="byte_view")
+            tail = e.node("record_field", name="tail", ty="byte_view")
+            split = e.node("record_field", name="split", ty="size")
+            record = e.node("record_type", name="Columns", fields=[head, tail, split])
+            columns = {"borrowed_record": record}
+            row = e.node("parameter", name="row", ty="byte_view")
+            unrelated = e.node("parameter", name="unrelated", ty="byte_view")
+            comma = e.node("view_find", view=e.read(row), start=e.node("size", value=0),
+                           ranges=[[44, 44]])
+            separator = e.node("let", name="separator", ty="size", value=comma)
+            first = e.node("view_slice", view=e.read(row), start=e.node("size", value=0),
+                           end=e.read(separator))
+            tail_source = e.read(row)
+            second = e.node("view_slice", view=tail_source,
+                            start=e.binary("size_add", e.read(separator), e.node("size", value=1)),
+                            end=e.node("view_len", view=e.read(row)))
+            parsed = e.node("record_value", record=record, fields=[
+                dict(field=head, value=first), dict(field=tail, value=second),
+                dict(field=split, value=e.read(separator))])
+            decode = e.node("function", name="decode", params=[row, unrelated], returns=columns,
+                            borrows_from=row, body=e.node("block", statements=[separator]), result=parsed)
+
+            forwarded = e.node("parameter", name="row", ty="byte_view")
+            bundled = e.node("let", name="reborrowed", ty=columns, value=e.node(
+                "call", function=decode, args=[e.read(forwarded), e.read(forwarded)]))
+            first_from_bundle = e.node("record_get", value=e.read(bundled), field=head)
+            reborrow = e.node("function", name="head_of", params=[forwarded], returns="byte_view",
+                              borrows_from=forwarded, body=e.node("block", statements=[bundled]),
+                              result=first_from_bundle)
+
+            expected = [e.node("parameter", name=name, ty="byte_view")
+                        for name in ("row", "head", "tail")]
+            input_row, expected_head, expected_tail = expected
+            encoded = e.node("call", function=decode,
+                             args=[e.read(input_row), e.read(expected_tail)])
+            bundle = e.node("let", name="columns", ty=columns, value=encoded)
+            marker = e.node("record_get", value=e.read(bundle), field=split)
+            first_view = e.node("call", function=reborrow, args=[e.read(input_row)])
+            second_view = e.node("record_get", value=e.read(bundle), field=tail)
+            length_matches = e.binary("size_equal", marker, e.node("view_len", view=e.read(expected_head)))
+            fields_match = e.binary("and",
+                                    e.node("view_equal", left=first_view, right=e.read(expected_head)),
+                                    e.node("view_equal", left=second_view, right=e.read(expected_tail)))
+            check = e.node("function", name="check", params=expected, returns="bool",
+                           body=e.node("block", statements=[bundle]),
+                           result=e.binary("and", length_matches, fields_match))
+            e.node("module", name="columns", functions=[decode, reborrow, check], exports=[decode, check])
+            for whole, before, after in ((b"", b"", b""), (b"one,two", b"one", b"two"),
+                                         (b"a\0,b\xff", b"a\0", b"b\xff"), (b"x", b"x", b"")):
+                e.node("requirement", statement="The two views and delimiter agree",
+                       targets=[check], retained=True, inputs=[list(whole), list(before), list(after)],
+                       expected_result=True)
+            e.commit(self.binary, graph)
+            reply, verified = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], verified)
+            self.assertEqual(verified["native_checks"], 4)
+
+            saved = graph.read_bytes()
+            reply, refused = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(op="replace", id=tail_source, node=dict(kind="read", binding=unrelated))]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertIn(("borrowed_return_origin", second),
+                          [(error["code"], error["node"]) for error in refused["diagnostics"]])
+            self.assertEqual(graph.read_bytes(), saved)
+
+            changes = GraphEdits(revision=1, next_id=e.next_id)
+            local = changes.node("byte_buffer", name="local_buffer")
+            borrowed = changes.node("buffer_view", buffer=local)
+            packed = changes.node("call", function=decode,
+                                  args=[borrowed, changes.node("byte_view_literal", bytes=[])])
+            stored = changes.node("let", name="escaped_local", ty=columns, value=packed)
+            changes.node("function", name="escapes", params=[], returns="i32",
+                         body=changes.node("block", statements=[local, stored]), result=changes.integer(0))
+            reply, refused = call(self.binary, graph, "apply",
+                                  dict(revision=1, edits=changes.requests[1:]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertIn(("escaping_buffer_view", borrowed),
+                          [(error["code"], error["node"]) for error in refused["diagnostics"]])
+            self.assertEqual(graph.read_bytes(), saved)
+
+            changes = GraphEdits(revision=1, next_id=e.next_id)
+            input_view = changes.node("parameter", name="line", ty="byte_view")
+            state = changes.node("parameter", name="previous", ty=columns)
+            byte = changes.node("parameter", name="byte", ty="i32")
+            source = changes.node("call", function=decode,
+                                  args=[changes.read(input_view), changes.node("byte_view_literal", bytes=[])])
+            fold = changes.node("fold_view", state=state, byte=byte, initial=source,
+                                view=changes.read(input_view), update=changes.read(state))
+            temporary = changes.node("let", name="temporary", ty=columns, value=fold)
+            changes.node("function", name="stores_in_fold", params=[input_view], returns="i32",
+                         body=changes.node("block", statements=[temporary]), result=changes.integer(0))
+            reply, refused = call(self.binary, graph, "apply", dict(revision=1, edits=changes.requests[1:]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertIn(("invalid_fold_binding", state),
+                          [(error["code"], error["node"]) for error in refused["diagnostics"]])
+            self.assertEqual(graph.read_bytes(), saved)
+
+            check_body = json.loads(saved)["nodes"][str(check)]["body"]
+            next_id = e.next_id
+            reply, refused = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(op="insert", node=dict(kind="read", binding=bundle)),
+                dict(op="insert", node=dict(kind="set", binding=bundle, value=next_id)),
+                dict(op="replace", id=check_body,
+                     node=dict(kind="block", statements=[bundle, next_id + 1])),
+            ]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertIn("immutable_binding", {error["code"] for error in refused["diagnostics"]})
+            self.assertEqual(graph.read_bytes(), saved)
+
+            moved = json.loads(saved)
+            moved["nodes"][str(head)]["name"] = "renamed"
+            new_provider = graph.parent / "new-provider.spg.json"
+            new_provider.write_text(json.dumps(moved))
+            client = graph.parent / "client.spg.json"
+
+            def pin(path):
+                return dict(snapshot=path.name, sha256=sha256(path.read_bytes()).hexdigest())
+
+            reply, imported = call(self.binary, client, "apply", dict(revision=0, edits=[
+                dict(op="import_module", module="columns", **pin(graph))]))
+            self.assertFalse(reply["isError"], imported)
+            before = client.read_bytes()
+            reply, refused = call(self.binary, client, "apply", dict(revision=1, edits=[
+                dict(op="update_module", module="columns",
+                     **{"from": pin(graph), "to": pin(new_provider)})]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertIn("module_api_changed", {error["code"] for error in refused["diagnostics"]})
+            self.assertEqual(client.read_bytes(), before)

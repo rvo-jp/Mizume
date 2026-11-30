@@ -1242,13 +1242,14 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut command_line_seen = false;
     let command_line = graph.command_line().is_some();
     for (&id, node) in &graph.nodes {
-        if let Some(Type::Record(record)) = node.declared_type()
-            && graph.record_fields(record).is_none()
+        if let Some(ty) = node.declared_type()
+            && let Some(record) = ty.record_id()
+            && graph.record_value_type(record) != Some(ty)
         {
             analysis.error(
                 "invalid_record_type",
                 id,
-                "type must reference a record declaration",
+                "use record for owned fields and borrowed_record for a declaration with a byte_view field",
             );
         }
         if let Some(Type::Choice(choice)) = node.declared_type()
@@ -1344,12 +1345,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         && (name.trim().is_empty()
                             || !names.insert(name)
                             || !(ty.is_native_scalar()
-                                || matches!(ty, Type::Record(_) | Type::Sum(_))))
+                                || matches!(ty, Type::Record(_) | Type::Sum(_) | Type::ByteView)))
                     {
                         analysis.error(
                             "invalid_record_field",
                             field,
-                            "a record field needs a distinct name and an owned scalar, record or sum value type",
+                            "a record field needs a distinct name and an owned value or a read-only byte view",
                         );
                     }
                 }
@@ -2136,20 +2137,42 @@ impl Checker<'_> {
         source: Option<Id>,
     ) {
         match (ty, source) {
-            (Type::ByteView, Some(source)) if params.contains(&source)
-                && matches!(self.graph.nodes.get(&source), Some(Node::Parameter { ty: Type::ByteView, .. })) =>
+            (Type::ByteView | Type::BorrowedRecord(_), Some(source))
+                if params.contains(&source)
+                    && matches!(self.graph.nodes.get(&source),
+                        Some(Node::Parameter { ty: Type::ByteView, .. })) =>
             {
-                if !self.view_derives_from(result, source)
+                if let (Type::BorrowedRecord(_), Node::RecordValue { fields, .. }) =
+                    (ty, &self.graph.nodes[&result])
                 {
-                    self.analysis.error("borrowed_return_origin", result,
-                        "return a read-only view derived from the declared input parameter");
+                    for field in fields {
+                        if matches!(self.graph.nodes.get(&field.field),
+                            Some(Node::RecordField { ty: Type::ByteView, .. }))
+                        {
+                            self.check_view_source(field.value, source);
+                        }
+                    }
+                } else {
+                    self.check_view_source(result, source);
                 }
             }
-            (Type::ByteView | Type::ByteOutput, None) => self.analysis.error("escaping_byte_view", function,
-                "return a read-only view only with a declared input lifetime"),
+            (Type::ByteView | Type::ByteOutput | Type::BorrowedRecord(_), None) => {
+                self.analysis.error("escaping_byte_view", function,
+                    "return a read-only borrowed value only with a declared input lifetime");
+            }
             (_, Some(_)) => self.analysis.error("invalid_borrowed_return", function,
-                "borrows_from needs a read-only byte return and a read-only byte parameter of this function"),
+                "borrows_from needs a read-only borrowed return and a read-only byte parameter of this function"),
             _ => {}
+        }
+    }
+
+    fn check_view_source(&mut self, value: Id, source: Id) {
+        if !self.view_derives_from(value, source) {
+            self.analysis.error(
+                "borrowed_return_origin",
+                value,
+                "return a read-only view derived from the declared input parameter",
+            );
         }
     }
 
@@ -2167,7 +2190,7 @@ impl Checker<'_> {
                 _ => return false,
             };
             let Some(Node::Let {
-                ty: Type::ByteView,
+                ty: Type::ByteView | Type::BorrowedRecord(_),
                 value,
                 ..
             }) = self.graph.nodes.get(&binding)
@@ -2200,6 +2223,17 @@ impl Checker<'_> {
                 Node::ViewSlice { view: source, .. } | Node::ViewTrimWhere { view: source, .. } => {
                     view = *source;
                 }
+                Node::RecordGet { value, field }
+                    if matches!(
+                        self.graph.nodes.get(field),
+                        Some(Node::RecordField {
+                            ty: Type::ByteView,
+                            ..
+                        })
+                    ) =>
+                {
+                    view = *value;
+                }
                 Node::Call { function, args } => {
                     view = *args.get(self.graph.result_borrow_parameter(*function)?)?;
                 }
@@ -2213,7 +2247,7 @@ impl Checker<'_> {
 
     fn stored_value(&mut self, id: Id, ty: Type, scope: &Scope) {
         self.expect(id, ty, scope);
-        if !ty.is_borrowed_bytes() {
+        if !ty.is_borrowed_bytes() && !matches!(ty, Type::BorrowedRecord(_)) {
             return;
         }
         if let Some(origin) = self.view_origin(id)
@@ -2240,7 +2274,7 @@ impl Checker<'_> {
                         statement,
                         Binding::Scalar {
                             ty: *ty,
-                            mutable: true,
+                            mutable: !matches!(ty, Type::BorrowedRecord(_)),
                         },
                     );
                     scope.locals.push(statement);
@@ -2254,7 +2288,7 @@ impl Checker<'_> {
                             self.analysis.error(
                                 "immutable_binding",
                                 statement,
-                                format!("parameter {binding} is read-only"),
+                                format!("binding {binding} is read-only"),
                             );
                         }
                         self.stored_value(*value, *ty, scope);
@@ -2724,7 +2758,20 @@ impl Checker<'_> {
             self.analysis.error(code, id, message);
             return None;
         }
-        let ty = Type::Record(record);
+        let ty = self
+            .graph
+            .record_value_type(record)
+            .expect("checked record declaration");
+        if matches!(ty, Type::BorrowedRecord(_)) {
+            let direct_return = self.graph.incoming().to(id).iter().any(|edge| {
+                matches!(self.graph.nodes.get(&edge.source),
+                    Some(Node::Function { result, returns, .. }) if *result == id && *returns == ty)
+            });
+            if base.is_some() || !direct_return {
+                self.analysis.error("invalid_borrowed_record_construction", id,
+                    "construct borrowed fields together in a function return with one declared input lifetime");
+            }
+        }
         if let Some(base) = base {
             self.expect(base, ty, scope);
         }
@@ -3129,12 +3176,12 @@ impl Checker<'_> {
             } => self.record_value(id, *record, fields, Some(*base), scope),
             Node::RecordGet { value, field } => {
                 let ty = self.expression(*value, scope)?;
-                if let Type::Record(record) = ty
+                if let Some(record) = ty.record_id()
                     && !self.can_access_record(id, record, scope)
                 {
                     return None;
                 }
-                if let Type::Record(record) = ty
+                if let Some(record) = ty.record_id()
                     && self
                         .graph
                         .record_fields(record)
