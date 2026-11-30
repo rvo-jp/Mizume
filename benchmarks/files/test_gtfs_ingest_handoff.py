@@ -4,6 +4,7 @@ from datetime import date
 import json
 from pathlib import Path
 from subprocess import CompletedProcess, PIPE, Popen, run
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -166,6 +167,41 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             self.assertEqual(stdout, b"")
             self.assertEqual(json.loads(stderr),
                              dict(error="invalid_stop_sequence", side="before", record=2))
+
+    def test_unordered_stop_time_comparison_preserves_key_identity_and_cleans_scratch(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            publish_component(regression_binary(), root / "comparison.spg.json", COMPONENT)
+            scratch = root / "scratch"
+            scratch.mkdir()
+            before, after = root / "before.csv", root / "after.csv"
+            header = "trip_id,stop_sequence,stop_id,arrival_time,departure_time\n"
+            initial = header + 'A!,2,S,,\n"A",010,F,25:00:00,\nA,2,"Q""z",,\nA,004,Removed,,\n'
+            before.write_text(initial, encoding="utf-8")
+            command = [sys.executable, "-m", "benchmarks.files.gtfs_calendar.compare_unsorted",
+                       "--projector", root / "gtfs-stop-times", "--scratch", scratch, before, after]
+
+            cases = (
+                ('A,10,F,25:00:00,\nN,1,New,,\n"A!",02,S,,\nA,02,"Q""z",0:00:00,\n',
+                 None),
+                ('A,0010,F,25:00:00,\nN,1,New,,\n"A",10,L,,\n',
+                 b"duplicate_stop_key in after at original record 4"),
+                ('A,10,F,25:00:00,\nN,1,bad"quote,,\n', b"invalid_csv"),
+            )
+            for rows, issue in cases:
+                with self.subTest(issue=issue):
+                    after.write_text(header + rows, encoding="utf-8")
+                    result = run(command, capture_output=True, timeout=15, cwd=ROOT)
+                    if issue is None:
+                        self.assertEqual((result.returncode, result.stderr), (0, b""))
+                        self.assertEqual(json.loads(result.stdout),
+                                         dict(matched=2, changed=1, left_only=1, right_only=1))
+                    else:
+                        self.assertEqual((result.returncode, result.stdout), (1, b""))
+                        self.assertIn(issue, result.stderr)
+                    self.assertEqual(before.read_text(encoding="utf-8"), initial)
+                    self.assertEqual(after.read_text(encoding="utf-8"), header + rows)
+                    self.assertFalse(list(scratch.iterdir()))
 
     def test_service_calendar_is_inclusive_and_applies_exceptions_once(self):
         with TemporaryDirectory() as temporary:
