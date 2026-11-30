@@ -1985,7 +1985,10 @@ load_done_{id}:
                     "null".to_owned()
                 };
                 let (operation, operands) = if let Some(output) = output {
-                    let sink = self.output_path(id, output.path, output.stdout_on_dash);
+                    let sink = output.path.map_or_else(
+                        || "null".into(),
+                        |path| self.output_path(id, path, output.stdout_on_dash),
+                    );
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let arguments = format!(
