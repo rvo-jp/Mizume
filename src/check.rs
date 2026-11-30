@@ -3360,7 +3360,15 @@ impl Checker<'_> {
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
-                    self.expect(output.path, Type::Path, scope);
+                    match output.path {
+                        Some(path) if !output.stdout => self.expect(path, Type::Path, scope),
+                        None if output.stdout && !output.stdout_on_dash => {}
+                        _ => self.analysis.error(
+                            "invalid_fold_destination",
+                            id,
+                            "choose a path or stdout; stdout_on_dash requires a path",
+                        ),
+                    }
                     if until.is_some() {
                         self.analysis.error(
                             "invalid_fold_output",

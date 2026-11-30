@@ -512,7 +512,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             stdin_max_bytes.is_some(),
             output
                 .as_ref()
-                .map(|output| (output.path, output.stdout_on_dash)),
+                .map(|output| (output.path, output.stdout || output.stdout_on_dash)),
         ),
         Node::FoldLinePair {
             left,
@@ -525,7 +525,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some(),
             output
                 .as_ref()
-                .map(|output| (output.path, output.stdout_on_dash)),
+                .map(|output| (Some(output.path), output.stdout_on_dash)),
         ),
         node => [
             match node {
@@ -558,13 +558,14 @@ fn fold_signals(
     source: Id,
     second_source: Option<Id>,
     stdin: bool,
-    output: Option<(Id, bool)>,
+    output: Option<(Option<Id>, bool)>,
 ) -> [Option<(Signal, Option<Id>)>; 6] {
-    let stdout = output.is_some_and(|(_, stdout_on_dash)| stdout_on_dash);
+    let stdout = output.is_some_and(|(_, stream)| stream);
     [
         Some((Signal::Effect(FileEffect::Read), Some(source))),
         second_source.map(|path| (Signal::Effect(FileEffect::Read), Some(path))),
-        output.map(|(path, _)| (Signal::Effect(FileEffect::Write), Some(path))),
+        output
+            .and_then(|(path, _)| path.map(|path| (Signal::Effect(FileEffect::Write), Some(path)))),
         stdin.then_some((Signal::StreamRead, None)),
         stdout.then_some((Signal::StreamWrite, None)),
         stdout.then_some((Signal::FoldStdout, None)),

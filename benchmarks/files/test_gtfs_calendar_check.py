@@ -2,13 +2,14 @@
 
 from datetime import date
 from itertools import permutations
+import json
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 
 from benchmarks.files.components import publish_component
-from benchmarks.support import ROOT, observe_stop_before_eof, regression_binary
+from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/gtfs-calendar-check/calendar.component.json"
 HEADER = b"service_id,date,exception_type\n"
@@ -20,7 +21,9 @@ class GtfsCalendarCheckTests(unittest.TestCase):
         directory = TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
         root = Path(directory.name)
-        publish_component(regression_binary(), root / "calendar.spg.json", COMPONENT)
+        cls.graph = root / "calendar.spg.json"
+        cls.compiler = regression_binary()
+        publish_component(cls.compiler, cls.graph, COMPONENT)
         cls.program = root / COMPONENT.parent.name
 
     def stdin(self, data):
@@ -67,3 +70,37 @@ class GtfsCalendarCheckTests(unittest.TestCase):
         result = observe_stop_before_eof([self.program, "-"], HEADER + b"s,20240230,1\n")
         self.assertEqual((result.returncode, result.stdout, result.stderr),
                          (65, b"", b'{"error":"invalid_date","record":2}\n'))
+
+    def test_verified_output_waits_for_the_end_of_input(self):
+        row = b"evening,20240229,1\r\n"
+        repeated = HEADER + row * 30_000
+        for data, status, expected in [
+            (repeated + b"night,20240301,2", 0, b""),
+            (repeated + b"night,20240230,2", 65, b'{"error":"invalid_date","record":30002}\n'),
+        ]:
+            with self.subTest(status=status):
+                result = run([self.program, "--emit", "csv", "-"], input=data, capture_output=True, timeout=12)
+                self.assertEqual(result.returncode, status)
+                self.assertEqual(result.stderr, expected)
+                self.assertEqual(result.stdout, b"" if status else data)
+
+    def test_file_fold_requires_one_explicit_output_destination(self):
+        original = self.graph.read_bytes()
+        snapshot = json.loads(original)
+        fold, operation = next(
+            (int(key), value) for key, value in snapshot["nodes"].items()
+            if value.get("output", {}).get("stdout") is True
+        )
+        output = operation["output"]
+        source = snapshot["nodes"][str(operation["path"])]
+        path = snapshot["next_id"]
+        for edits in [
+            [dict(op="replace", id=fold, node=dict(operation, output=dict(output, stdout=False)))],
+            [dict(op="insert", node=source),
+             dict(op="replace", id=fold, node=dict(operation, output=dict(output, path=path)))],
+        ]:
+            reply, details = call(self.compiler, self.graph, "apply",
+                                  dict(revision=snapshot["revision"], edits=edits))
+            self.assertTrue(reply["isError"], details)
+            self.assertIn("invalid_fold_destination", [item["code"] for item in details["diagnostics"]])
+            self.assertEqual(self.graph.read_bytes(), original)

@@ -5,6 +5,7 @@ GTFS Schedule の `calendar_dates.txt` を、DuckDB などへの取込前に検�
 ```sh
 gtfs-calendar-check calendar_dates.txt
 gtfs-calendar-check - < calendar_dates.txt
+gtfs-calendar-check --emit csv - < calendar_dates.txt > checked/calendar_dates.txt
 ```
 
 先頭のレコードには `service_id`、`date`、`exception_type` を一つずつ指定する。列順は任意。各データレコードで空のサービスID、ID内のタブと改行、不正な日付、`1`・`2` 以外の例外種別を拒否する。日付は西暦0001〜9999年の8桁 `YYYYMMDD` とし、月の日数とうるう年を確認する。ヘッダーだけの入力は許す。
@@ -23,6 +24,8 @@ gtfs-calendar-check - < calendar_dates.txt
 
 入力上限は1 GiB、論理レコードの上限は1 MiB。ファイルを開けない場合は終了値74を返す。読み取りの失敗、上限超過、空の入力では `record` は `null`。引数の誤りは64。 [共有するCSVの診断](../../stdlib/README.md#csv_records)・[読み取りの診断](../../stdlib/README.md#file_status)
 
+`--emit csv` は入力を読みながら検査し、一時ファイルにためる。すべての検査が通った後で、BOM、引用、改行を含む検査済みの元のバイト列を標準出力へ送る。入力が不正なら、先に検査を通った部分も出力せず、同じレコード診断を返す。このモードの読み取り・書き込みの失敗は `io_failed` を返す。既定の `--emit report` は件数を返す。
+
 ## 取込に組み込む
 
 取込が完了するまで変更しない作業用フィードを用意し、検査の成功を取込の条件にする。下記の `feed` は展開済みフィード、`new_database` は新しいデータベースのパス。
@@ -33,6 +36,8 @@ gtfs-calendar-check "$feed/calendar_dates.csv" &&
 ```
 
 このCLIはカレンダー例外のヘッダーと個々の値を検査し、入力ファイルを読み取り専用で開く。`(service_id, date)` の一意性、他の表との参照整合性、データベースの確定は取込側が担当する。取込側が部分的な更新を残し得る場合は、新しいデータベースを用意し、取込の成功後に利用側へ引き渡す。 [独立した取込処理での確認](../../docs/studies/GTFS_CALENDAR_INGEST.md)
+
+パイプや変更される入力には `--emit csv` を使い、終了値0を確認してから、出力した作業用ファイルを取込側に渡す。シェルのリダイレクト先は新しいファイルにする。これにより、検査時と取込時で入力元を読み直す間の取り違えを避けられる。
 
 ## ビルド
 
