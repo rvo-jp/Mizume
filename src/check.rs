@@ -3023,10 +3023,17 @@ impl Checker<'_> {
 
         let mut literal_bytes = 0usize;
         for part in &output.line_parts {
+            if let Some(condition) = part.condition() {
+                self.check_output_value(condition, Type::Bool, scope);
+            }
             match *part {
-                LinePart::View { value } => self.check_output_value(value, Type::ByteView, scope),
-                LinePart::Decimal { value } => self.check_output_value(value, Type::Size, scope),
-                LinePart::Literal { ref bytes } => {
+                LinePart::View { value, .. } => {
+                    self.check_output_value(value, Type::ByteView, scope)
+                }
+                LinePart::Decimal { value, .. } => {
+                    self.check_output_value(value, Type::Size, scope)
+                }
+                LinePart::Literal { ref bytes, .. } => {
                     literal_bytes = literal_bytes.saturating_add(bytes.len())
                 }
             }

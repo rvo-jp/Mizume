@@ -129,6 +129,35 @@ class LineNumberTests(unittest.TestCase):
             result = self.invoke(program,"-","-",content=data)
             self.assertEqual((result.returncode,result.stdout,result.stderr),(0,expected,b""))
 
+    def test_renders_optional_parts_in_the_current_line_scope(self):
+        graph, saved, fold, model = self.variant("optional")
+        e = GraphEdits(saved["revision"], saved["next_id"])
+        def on_line(operator):
+            return e.binary(operator, e.read(model["line"]["ordinal"]), e.node("size", value=2))
+
+        first = on_line("size_less_than")
+        first_separator = on_line("size_less_than")
+        later = on_line("size_equal")
+        decimal, _, view = model["output"]["line_parts"]
+        output = model["output"] | {"line_parts": [
+            decimal | {"when": first}, dict(kind="literal", bytes=[58], when=first_separator),
+            view | {"when": later},
+        ]}
+        replacement = dict(op="replace", id=fold, node=model | {"output": output})
+        program = self.build_changed(graph, saved["revision"], "optional", [*e.requests[1:], replacement])
+        result = self.invoke(program, "-", "-", content=b"ignored\nlast")
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"1:\nlast", b""))
+
+        invalid = dict(op="replace", id=first, node=dict(kind="size", value=2))
+        approved = graph.read_bytes()
+        condition = json.loads(approved)["nodes"][str(first)]
+        remove_children = [dict(op="remove", id=condition[side]) for side in ("left", "right")]
+        reply, result = call(self.compiler, graph, "apply",
+                             dict(revision=saved["revision"] + 1, edits=[invalid, *remove_children]))
+        self.assertTrue(reply["isError"], result)
+        self.assertIn("type_mismatch", {item["code"] for item in result["diagnostics"]})
+        self.assertEqual(graph.read_bytes(), approved)
+
     def test_rejects_wrong_part_type_and_competing_output_shapes(self):
         graph, snapshot, fold, model = self.variant("invalid")
         baseline = graph.read_bytes()
