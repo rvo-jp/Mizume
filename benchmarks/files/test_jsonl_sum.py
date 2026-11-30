@@ -1,5 +1,6 @@
 """Verify unsigned decimal boundaries and exact report lines in native JSONL totals."""
 
+import json
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -24,12 +25,17 @@ class JsonlSumTests(unittest.TestCase):
 
     def test_retained_integer_cases_and_native_unsigned_totals(self):
         self.assertEqual(self.native_cases, 19)
-        report, results = call(self.compiler, self.root / "numeric.spg.json", "verify",
-                               dict(strict=True))
+        numeric = self.root / "numeric.spg.json"
+        report, results = call(self.compiler, numeric, "verify", dict(strict=True))
         self.assertFalse(report["isError"], results)
-        observations = [row["actual"] for row in results["function_checks"]]
-        for shape in ("record", "sum"):
-            self.assertEqual(sum(shape in value for value in observations), 16)
+        nodes = json.loads(numeric.read_text())["nodes"]
+        legacy = {int(identifier): node["name"] for identifier, node in nodes.items()
+                  if node["kind"] == "function" and node["name"] in
+                  {"parse_unsigned", "parse_unsigned_checked"}}
+        for name, shape in (("parse_unsigned", "record"), ("parse_unsigned_checked", "sum")):
+            cases = [row for row in results["function_checks"] if legacy.get(row["function"]) == name]
+            self.assertEqual(len(cases), 16)
+            self.assertTrue(all(shape in row["actual"] for row in cases))
         path = self.root / "values"
         prefix = b'{"count":14,"ignored":{"count":9}}\r\n{"other":25}\r\n{"c\\u006funt":6}\r\n'
         last = 2**64 - 1 - 40_000 * 20

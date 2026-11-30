@@ -72,3 +72,9 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 [`numeric.spg.json`](numeric.spg.json) の `parse_unsigned_checked(bytes: byte_view) -> decimal_result` は、1桁以上のASCII十進数字を符号なし64ビット値へ変換する。先頭の0を許す。成功時の `parsed` だけが `size` の値を持つ。空、数字以外のバイト、または途中で64ビットの範囲を超える場合は、最初に検出した `invalid_decimal` または `size_overflow` を返す。入力は読み取り専用に借りる。
 
 従来の `parse_unsigned` は同じ変換を呼び出し、従来の `unsigned_decimal` レコードへ投影する。成功時の `diagnostic` は `ok`。失敗時は理由と値0を返す。どちらの入口も同じ16件の入力を保存している。 [指定したJSONの数値を集計する](../apps/jsonl-sum/README.md)・[直和型の規則](../docs/DESIGN.md#直和型と全分岐の検査)
+
+## fixed_decimal
+
+[`numeric.spg.json`](numeric.spg.json) の `parse_fixed_unsigned(bytes: byte_view, fractional_places: size) -> decimal_result` は、非負のASCII十進値を指定した小数桁の整数へ変換する。整数部には1桁以上の数字が必要。小数点を使うときは小数部にも1桁以上を指定し、指定の小数桁を超える場合は `invalid_decimal` を返す。たとえば2桁指定で `2.4` と `2.40` はどちらも240になる。`fractional_places` は0〜19。符号、空白、指数を含む入力を拒否し、64ビットで表現できる値を超える場合は `size_overflow` を返す。
+
+整数部は `decimal` の解析を使う。元のモジュールの依存ハッシュを維持し、利用者は桁の指定と実行例を追加して固定小数点を使える。 [運賃への適用](../apps/gtfs-fare-check/README.md)
