@@ -679,32 +679,35 @@ struct block_scan {
     int stopped;
 };
 
-static void visit_block(struct block_scan *scan, const unsigned char *data, size_t size) {
-    scan->remaining -= size;
-    scan->stopped = scan->apply(scan->state, data, size, scan->remaining == 0) != 0;
+static inline void visit_block(struct block_scan *scan, const unsigned char *data,
+                               size_t size, int requested) {
+    const int complete = !requested || scan->remaining == size;
+    scan->remaining = requested ? scan->remaining - size : scan->width;
+    scan->stopped = scan->apply(scan->state, data, size, complete) != 0;
 }
 
-static int32_t scan_blocks(void *context, const unsigned char *data, size_t length) {
-    struct block_scan *scan = context;
+static inline int32_t scan_block_window(struct block_scan *scan, const unsigned char *data,
+                                        size_t length, int requested) {
     while (length != 0 && !scan->stopped) {
-        if (scan->remaining == 0) {
-            uint64_t next = scan->request != NULL ? scan->request(scan->state) : scan->width;
+        if (requested && scan->remaining == 0) {
+            const uint64_t next = scan->request(scan->state);
             if (next == 0 || next > UINT32_MAX) {
                 scan->status = bad_data;
                 return 1;
             }
             scan->remaining = (size_t)next;
         }
-        size_t piece = scan->remaining < scan->capacity ? scan->remaining : scan->capacity;
-        size_t missing = piece - scan->used;
-        size_t taken = missing < length ? missing : length;
+        const size_t piece = requested && scan->remaining > scan->capacity
+            ? scan->capacity : scan->remaining;
+        const size_t missing = piece - scan->used;
+        const size_t taken = missing < length ? missing : length;
         if (scan->used == 0 && taken == piece) {
-            visit_block(scan, data, piece);
+            visit_block(scan, data, piece, requested);
         } else {
             memcpy(scan->pending + scan->used, data, taken);
             scan->used += taken;
             if (scan->used == piece) {
-                visit_block(scan, scan->pending, piece);
+                visit_block(scan, scan->pending, piece, requested);
                 scan->used = 0;
             }
         }
@@ -712,6 +715,14 @@ static int32_t scan_blocks(void *context, const unsigned char *data, size_t leng
         length -= taken;
     }
     return scan->stopped;
+}
+
+static int32_t scan_fixed_blocks(void *context, const unsigned char *data, size_t length) {
+    return scan_block_window(context, data, length, 0);
+}
+
+static int32_t scan_requested_blocks(void *context, const unsigned char *data, size_t length) {
+    return scan_block_window(context, data, length, 1);
 }
 
 struct block_copy_plan {
@@ -729,7 +740,7 @@ struct block_copy {
 
 static int32_t scan_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
     struct block_copy *copy = context;
-    if (scan_blocks(copy->scan, data, length)) {
+    if (scan_fixed_blocks(copy->scan, data, length)) {
         return 1;
     }
     if (length > copy->remaining) {
@@ -767,16 +778,20 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
     }
     struct block_scan scan = {
         .state = state, .apply = apply, .request = request, .pending = pending,
-        .width = width, .capacity = piece_capacity, .remaining = prefix,
+        .width = width, .capacity = piece_capacity,
+        .remaining = request != NULL ? 0 : (prefix != 0 ? prefix : width),
     };
     struct block_copy copy = {.scan = &scan};
     if (plan != NULL) {
         copy.fd = output.fd;
         copy.remaining = plan->max_output;
     }
+    fold_update visit = request != NULL ? scan_requested_blocks : scan_fixed_blocks;
+    if (plan != NULL) {
+        visit = scan_blocks_and_copy;
+    }
     status = scan_fold(fd, budget, limit, fold_window(capacity, limit),
-                       plan != NULL ? (void *)&copy : (void *)&scan,
-                       plan != NULL ? scan_blocks_and_copy : scan_blocks, NULL, path == NULL);
+                       plan != NULL ? (void *)&copy : (void *)&scan, visit, NULL, path == NULL);
     if (status == 0) {
         status = copy.status != 0 ? copy.status : scan.status;
         if (status == 0 && !scan.stopped && scan.used != 0) {
