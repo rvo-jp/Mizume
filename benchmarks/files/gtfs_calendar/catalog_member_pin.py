@@ -29,6 +29,8 @@ class ArchiveBudget(ValueError):
 
 class MeteredArchive:
     def __init__(self, source, budget):
+        if budget < 0:
+            raise ValueError("the archive read budget must be nonnegative")
         self.source = source
         self.budget = budget
         self.read_bytes = 0
