@@ -1,0 +1,145 @@
+{
+  "sources": {
+    "reproduction": "6628fe1c",
+    "projection": "2ef9c9a7b0361cf4e272b276e42a0d2b622ca37a",
+    "archive_url": "https://cdn.mbtace.com/archive/20250521.zip",
+    "upstream": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+    "duckdb": "1.4.4-r.4",
+    "node": "22.22.0",
+    "python": "3.13.5",
+    "host": "macOS 26.6.2 arm64"
+  },
+  "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+  "artifact_sha256": "884adb7925994114928857dda9518cb167cbb1eb6c9eca65af5e2e655c01e129",
+  "raw_import": {
+    "status": 1,
+    "diagnostic": "[Error: Binder Error: Table \"calendar_dates\" does not have a column with name \"holiday_name\""
+  },
+  "mizume_late_record": {
+    "error": "inconsistent_column_count",
+    "record": 2760650
+  },
+  "standard_library_import": {
+    "status": 0,
+    "diagnostic": null
+  },
+  "comparison": {
+    "counts": {
+      "agency": 2,
+      "calendar": 117,
+      "calendar_dates": 73,
+      "feed_info": 1,
+      "frequencies": 0,
+      "largest_arr_dep_time": 1,
+      "levels": 78,
+      "pathways": 8897,
+      "routes": 385,
+      "service_days": 1626,
+      "shapes": 1301,
+      "stop_times": 2760648,
+      "stops": 10323,
+      "transfers": 8020,
+      "trips": 105498,
+      "valid_lang_codes": 153,
+      "valid_timezones": 638
+    },
+    "differences": {},
+    "shapeOrder": {
+      "projected": {
+        "geometry": 1,
+        "distances": 0
+      },
+      "control": {
+        "geometry": 1,
+        "distances": 0
+      }
+    }
+  },
+  "repeat_standard_library_import": {
+    "counts": {
+      "agency": 2,
+      "calendar": 117,
+      "calendar_dates": 73,
+      "feed_info": 1,
+      "frequencies": 0,
+      "largest_arr_dep_time": 1,
+      "levels": 78,
+      "pathways": 8897,
+      "routes": 385,
+      "service_days": 1626,
+      "shapes": 1301,
+      "stop_times": 2760648,
+      "stops": 10323,
+      "transfers": 8020,
+      "trips": 105498,
+      "valid_lang_codes": 153,
+      "valid_timezones": 638
+    },
+    "differences": {},
+    "shapeOrder": {
+      "projected": {
+        "geometry": 1,
+        "distances": 0
+      },
+      "control": {
+        "geometry": 1,
+        "distances": 0
+      }
+    }
+  },
+  "ordering_inside_aggregate": {
+    "counts": {
+      "agency": 2,
+      "calendar": 117,
+      "calendar_dates": 73,
+      "feed_info": 1,
+      "frequencies": 0,
+      "largest_arr_dep_time": 1,
+      "levels": 78,
+      "pathways": 8897,
+      "routes": 385,
+      "service_days": 1626,
+      "shapes": 1301,
+      "stop_times": 2760648,
+      "stops": 10323,
+      "transfers": 8020,
+      "trips": 105498,
+      "valid_lang_codes": 153,
+      "valid_timezones": 638
+    },
+    "differences": {
+      "shapes": [
+        1,
+        1
+      ]
+    },
+    "shapeOrder": {
+      "projected": {
+        "geometry": 1,
+        "distances": 0
+      },
+      "control": {
+        "geometry": 0,
+        "distances": 0
+      }
+    }
+  },
+  "standard_library_failures": {
+    "late_record": {
+      "table": "stop_times",
+      "record": 2760650
+    },
+    "import_failure": {
+      "status": 1,
+      "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
+    },
+    "database_sha256_unchanged": "9a397a5b981f11a4630dd3418aa61596500d1a81e6214d31549832b6dc22f875"
+  },
+  "malformed_quote": {
+    "standard_library_normalized": true,
+    "mizume_diagnostic": {
+      "error": "quote_in_unquoted_field",
+      "record": 2
+    }
+  }
+}
