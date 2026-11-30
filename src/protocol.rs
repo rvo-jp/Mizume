@@ -58,6 +58,8 @@ pub(crate) enum Request {
     },
     AssembleComponent {
         component: String,
+        #[serde(default)]
+        preserve_ids: bool,
     },
     UpdateModule {
         module: String,
@@ -446,8 +448,11 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             }
             Reply::Refactoring(receipt)
         }
-        Request::AssembleComponent { component } => {
-            let assembled = kernel.assemble_component(&component)?;
+        Request::AssembleComponent {
+            component,
+            preserve_ids,
+        } => {
+            let assembled = kernel.assemble_component(&component, preserve_ids)?;
             Reply::Refactoring(json!({"assembled_component": assembled}))
         }
         Request::UpdateModule { module, from, to } => {
