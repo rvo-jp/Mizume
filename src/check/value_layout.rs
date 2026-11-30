@@ -22,7 +22,7 @@ impl OwnedLayouts {
         match ty {
             Type::Bool => Some(1),
             Type::I32 | Type::Choice(_) => Some(4),
-            Type::Size => Some(8),
+            Type::Size | Type::F64 => Some(8),
             Type::Record(id) | Type::Sum(id) => Some(self.fields.get(&id)?.fields.max(1) * 8),
             Type::Path | Type::ByteView | Type::ByteOutput => None,
         }

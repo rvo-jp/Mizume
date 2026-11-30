@@ -1,0 +1,141 @@
+{
+  "candidate": "67c9deab88139f2a78380e96db6a753f8c0e6948",
+  "inputs": {
+    "sqlite": "3.20.0",
+    "sqlite_archive_sha256": "208780b3616f9de0aeb50822b7a8f5482f6515193859e91ed61637be6ad74fd4",
+    "mbta": "20250521.zip",
+    "mbta_archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8"
+  },
+  "observations": {
+    "macos-arm64": {
+      "sqlite": {
+        "verified": 13,
+        "changed_formula": {
+          "function_example_failed": 2
+        },
+        "archive_sha256": "32a382c42a75cf1fe06f52c39b9d514c044a13d30c4d89c8983970411e184968"
+      },
+      "coordinates": {
+        "source_fields_compared": 883904,
+        "invalid_fields_rejected": 7
+      }
+    },
+    "debian-aarch64": {
+      "sqlite": {
+        "verified": 13,
+        "changed_formula": {
+          "function_example_failed": 2
+        },
+        "archive_sha256": "176bb943a3ee97f5b3db3683cd9a8efde30fd852a339f96f97e7a8dbc2d0c5a8"
+      },
+      "coordinates": {
+        "source_fields_compared": 883904,
+        "invalid_fields_rejected": 7
+      }
+    },
+    "macos-x86_64-rosetta": {
+      "sqlite": {
+        "verified": 13,
+        "changed_formula": {
+          "function_example_failed": 2
+        },
+        "archive_sha256": "1c3d26e488001f592fa66cfa647f44c72d7034a0675d8e8d452abe2f0c8726f6"
+      },
+      "coordinates": {
+        "source_fields_compared": 883904,
+        "invalid_fields_rejected": 7
+      }
+    }
+  },
+  "exact_decimal_outside_bounds_rounded_to_bound": {
+    "900000000000000001e-16": "90",
+    "-180.0000000000000001": "-180"
+  },
+  "c_abi_observed_on_each_target": {
+    "read_scaled": [
+      {
+        "f64": {
+          "bits": "4623367229960880128"
+        }
+      },
+      {
+        "f64": {
+          "bits": "13841813454723219456"
+        }
+      },
+      {
+        "f64": {
+          "bits": "13849131804117696512"
+        }
+      },
+      {
+        "f64": {
+          "bits": "13849131804117696512"
+        }
+      }
+    ],
+    "echo_real": [
+      {
+        "f64": {
+          "bits": "9223372036854775808"
+        }
+      },
+      {
+        "f64": {
+          "bits": "0"
+        }
+      },
+      {
+        "f64": {
+          "bits": "1"
+        }
+      },
+      {
+        "f64": {
+          "bits": "9218868437227405312"
+        }
+      },
+      {
+        "f64": {
+          "bits": "9221120237041090626"
+        }
+      }
+    ],
+    "equal_real": [
+      1,
+      0,
+      1,
+      0
+    ]
+  },
+  "integrated": {
+    "commit": "04c24f7c8035577f5957a636f24be44f00ef45b7",
+    "macos_arm64_rust_passed": 99,
+    "macos_arm64_regression_passed": 504,
+    "macos_arm64_apps": 20,
+    "macos_arm64_app_conditions": 292,
+    "legacy_spg_round_trip": {
+      "targets": [
+        "darwin arm64",
+        "linux aarch64"
+      ],
+      "fixtures": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      }
+    }
+  }
+}

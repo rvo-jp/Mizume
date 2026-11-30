@@ -47,6 +47,21 @@ def checkout(sources, directory, version):
     return directory / "sqlite3.c"
 
 
+def pinned_archive_for_fixture(root, archives, fixture):
+    upstream = checkout(archives, root / NEW, NEW)
+    objects = []
+    for source in (upstream, fixture):
+        output = root / (source.stem + ".o")
+        command(["clang", "-std=gnu17", "-DSQLITE_OMIT_LOAD_EXTENSION",
+                 "-O2", "-fPIC", "-fvisibility=hidden", "-I", upstream.parent,
+                 "-c", source, "-o", output], root)
+        objects.append(output)
+    archive = root / "sqlite.a"
+    command(["ar", "rcs", archive, *objects], root)
+    digest = sha256(archive.read_bytes()).hexdigest()
+    return archive.rename(root / (digest + ".a"))
+
+
 def compiler_args():
     return ["clang", "-std=gnu17", "-O0", "-DSQLITE_ENABLE_FTS3", "-DSQLITE_ENABLE_FTS5",
             "-DSQLITE_ENABLE_RTREE", "-DSQLITE_OMIT_LOAD_EXTENSION"]

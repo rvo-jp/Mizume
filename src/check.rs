@@ -1422,7 +1422,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "invalid_c_import",
                         id,
-                        "a C import needs an i32, u32 or size return type",
+                        "a C import needs an i32, u32, size or f64 return type",
                     );
                 }
                 if let Some(result) = result
@@ -1510,13 +1510,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if !crate::library::valid_symbol(c_tag)
                     || !acquire_params
                         .iter()
-                        .all(|ty| ty.graph_type().is_native_scalar())
-                    || release_returns.is_some_and(|ty| !ty.graph_type().is_native_scalar())
+                        .all(|ty| ty.is_acquisition_parameter())
+                    || release_returns.is_some_and(|ty| !ty.is_release_status())
                 {
                     analysis.error(
                         "invalid_c_resource",
                         id,
-                        "provide an opaque C struct tag or void, scalar acquisition parameters and a void or scalar release result",
+                        "provide an opaque C struct tag or void, scalar or read-only byte acquisition parameters, and a void or integer release result",
                     );
                 }
                 if let Some(borrow) = acquire_borrow
@@ -1532,7 +1532,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "invalid_c_acquire_borrow",
                         id,
-                        "select a different declared parent resource and a valid pointer position",
+                        "select a different declared parent resource and a valid logical argument position",
                     );
                 }
                 if *require_release_result && release_returns.is_none() {
@@ -1547,7 +1547,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         .is_some_and(|ty| ty.graph_type() == retry.retained_result.ty())
                         || retry
                             .fallback_returns
-                            .is_some_and(|ty| !ty.graph_type().is_native_scalar()))
+                            .is_some_and(|ty| !ty.is_release_status()))
                 {
                     analysis.error(
                         "invalid_c_release_retry",
@@ -1764,6 +1764,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         Input::Bytes(_)
                             | Input::Output { .. }
                             | Input::Size { .. }
+                            | Input::F64 { .. }
                             | Input::Record { .. }
                             | Input::Sum(_)
                     ) && expected_result.is_none()
@@ -1771,7 +1772,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         analysis.error(
                             "invalid_library_input",
                             id,
-                            "byte, size and record inputs require a function return example",
+                            "byte, size, f64 and record inputs require a function return example",
                         );
                         break;
                     }
@@ -1972,6 +1973,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
 fn immediate_view(parent: &Node, child: Id) -> bool {
     match *parent {
         Node::Call { .. } | Node::UnsafeCCall { .. } => true,
+        Node::WithCResource { ref args, .. } => args.contains(&child),
         Node::ViewLen { view }
         | Node::ViewSlice { view, .. }
         | Node::ViewByte { view, .. }
@@ -2369,7 +2371,7 @@ impl Checker<'_> {
                         if let Some(value) = field.value
                             && let Some(ty) = self.expression(value, scope)
                         {
-                            if ty.is_native_scalar() {
+                            if ty.is_native_scalar() && ty != Type::F64 {
                                 self.analysis.json_types.insert(value, ty);
                             } else {
                                 self.analysis.error(
@@ -3085,6 +3087,7 @@ impl Checker<'_> {
                 }
             }
             Node::Size { .. } => Some(Type::Size),
+            Node::F64 { .. } => Some(Type::F64),
             Node::ByteViewLiteral { bytes } => {
                 if bytes.len() > BYTE_LIMIT {
                     self.analysis.error(

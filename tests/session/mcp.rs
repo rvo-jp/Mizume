@@ -717,7 +717,23 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     );
     assert_eq!(
         definitions["CScalar"]["enum"],
+        json!(["i32", "u32", "size", "f64"])
+    );
+    assert_eq!(
+        definitions["CReleaseStatus"]["enum"],
         json!(["i32", "u32", "size"])
+    );
+    assert_eq!(
+        definitions["CAcquisitionParameter"]["enum"],
+        json!([
+            "i32",
+            "u32",
+            "size",
+            "f64",
+            "const_bytes",
+            "const_u8_bytes",
+            "const_char_bytes"
+        ])
     );
     assert_eq!(
         schema_variant(nodes, "kind", "c_import")["properties"]["non_null_empty"]["uniqueItems"],

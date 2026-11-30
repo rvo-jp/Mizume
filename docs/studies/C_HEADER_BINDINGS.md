@@ -219,6 +219,23 @@ EF Core で報告された `INSERT … RETURNING` のデータ欠落を、Micros
 
 Rust・C++ でも、試験対象の翻訳単位から LLVM IR と公開シンボルを取得し、承認版の対象と、候補で資源の取得関数へ到達する入口を一括で選べた。同じ ABI の確認と保存行の検査を使い、三方式は正常版を受理し、同じ三つの回帰を拒否した。この構成では、対照も個別の入口を毎回登録せずに済む。比較したのは直接呼び出しを持つ単一の翻訳単位と同じ C ABI の入口。複数のビルド単位や間接呼び出しに広げた場合の準備・保守費用と、実製品で検査条件を引き継げる範囲は未計測。
 
+## 倍精度の数値を SQLite と座標の取り込みで使う
+
+SQLite 3.20.0 の `sqlite3_column_double` を既存の資源スコープから呼び、実数の有無と補正結果を公開関数で返した。macOS arm64、macOS x86_64（Rosetta）、Debian aarch64で、Cヘッダーの照合、独立したC ABIの呼び出し、保存した13件の検証を行った。数値のない行、負の値、正負のゼロ、非正規化数、無限大、NaN のビット列を含む。補正式の乗算を加算に変えた候補は2件が不一致となり、発行前に拒否した。 [SQLite の結果型](https://sqlite.org/c3ref/column_blob.html)・[検証コード](../../benchmarks/compatibility/sqlite/sqlite_binary64.py)
+
+別のオブジェクトでは、C++17 の標準ライブラリの `from_chars` から受け取る倍精度値と消費した長さを一組のレコードにした。MBTAの公開フィードの緯度と経度を合わせて883,904項目、独立したCSV読み取りとPythonの倍精度変換にビット単位で照合した。後続に余分な文字のある数、無限大など7件を拒否した。変換結果だけで範囲を判定すると、たとえば `-180.0000000000000001` を `-180.0` として受け入れるため、GTFSの十進の範囲検査には丸め前の値が必要になる。 [GTFS の座標の範囲](https://gtfs.org/documentation/schedule/reference/#field-types)・[測定](../measurements/binary64/native-interfaces/results.json)
+
+Cとの境界では `f64` のビット列、SPGの編集では有限値の十進表記も使う方式を選んだ。JSON数値の出力、浮動小数点を含む全入力の証明、十進の範囲検査はそれぞれ別の意味論を必要とする。 [数値の意味論](../DESIGN.md#倍精度浮動小数点)・[座標の照合](../../benchmarks/files/gtfs_calendar/binary64_coordinates.py)
+
+同じ版のSQLiteアーカイブ、MBTAの `shapes.txt` とMizume本体を用意する。SHA-256と対象環境は上記の測定に記録した。
+
+```sh
+python3 -m benchmarks.compatibility.sqlite.sqlite_binary64 \
+  --binary "$mizume_binary" --sqlite-sources "$sqlite_archives"
+python3 -m benchmarks.files.gtfs_calendar.binary64_coordinates \
+  --binary "$mizume_binary" --shapes "$mbta_shapes"
+```
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。

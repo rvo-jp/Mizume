@@ -74,6 +74,7 @@ impl CType {
             "int" => CAbiType::I32,
             "unsigned int" => CAbiType::U32,
             "unsigned long" => CAbiType::Size,
+            "double" => CAbiType::F64,
             _ => return None,
         })
     }

@@ -15,8 +15,8 @@ use crate::{
     effects::EffectIndex,
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
-    lower::llvm_type,
-    model::{Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
+    lower::{llvm_type, scalar_literal},
+    model::{Binary64, Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
 };
 use serde::Serialize;
 use std::{
@@ -99,16 +99,12 @@ fn emit_string(ir: &mut String, name: &str, bytes: &[u8]) {
 }
 
 fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
-    let value = if ty == Type::Bool {
-        writeln!(ir, "  %b{index} = zext i1 %r{index} to i32").unwrap();
-        format!("%b{index}")
+    let value = format!("%r{index}");
+    let (value, argument_type) = scalar_output_operand(ir, ty, &value);
+    let format = if argument_type == "i64" {
+        "@fmt.size"
     } else {
-        format!("%r{index}")
-    };
-    let (format, argument_type) = if ty == Type::Size {
-        ("@fmt.size", "i64")
-    } else {
-        ("@fmt", "i32")
+        "@fmt"
     };
     if instrumented {
         writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
@@ -118,6 +114,27 @@ fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
             "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {value})"
         )
         .unwrap();
+    }
+}
+
+fn scalar_output_operand<'a>(
+    ir: &mut String,
+    ty: Type,
+    value: &'a str,
+) -> (Cow<'a, str>, &'static str) {
+    match ty {
+        Type::Bool => {
+            let widened = format!("{value}_i32");
+            writeln!(ir, "  {widened} = zext i1 {value} to i32").unwrap();
+            (Cow::Owned(widened), "i32")
+        }
+        Type::F64 => {
+            let bits = format!("{value}_bits");
+            writeln!(ir, "  {bits} = bitcast double {value} to i64").unwrap();
+            (Cow::Owned(bits), "i64")
+        }
+        Type::Size => (Cow::Borrowed(value), "i64"),
+        _ => (Cow::Borrowed(value), "i32"),
     }
 }
 
@@ -155,17 +172,11 @@ fn print_value_fields(graph: &Graph, ir: &mut String, ty: Type, value: &str) {
         print_record_fields(graph, ir, record, value);
         return;
     }
-    let argument = if ty == Type::Bool {
-        let widened = format!("{value}_i32");
-        writeln!(ir, "  {widened} = zext i1 {value} to i32").unwrap();
-        widened
+    let (argument, argument_type) = scalar_output_operand(ir, ty, value);
+    let format = if argument_type == "i64" {
+        "@fmt.output"
     } else {
-        value.to_owned()
-    };
-    let (format, argument_type) = if ty == Type::Size {
-        ("@fmt.output", "i64")
-    } else {
-        ("@fmt.field", "i32")
+        "@fmt.field"
     };
     writeln!(
         ir,
@@ -488,7 +499,10 @@ fn run_linked_batch(
         2 + format_width
     )
     .unwrap();
-    if cases.values().any(|case| case.ty == Type::Size) {
+    if cases
+        .values()
+        .any(|case| matches!(case.ty, Type::Size | Type::F64))
+    {
         writeln!(
             ir,
             r#"@fmt.size = private constant [{} x i8] c"%llu{cover}{newline}\00""#,
@@ -558,6 +572,10 @@ entry:
                     graph.code_for_choice(*value).expect("checked choice input")
                 ),
                 Input::Size { size } => format!("i64 {size}"),
+                Input::F64 { f64 } => format!(
+                    "double {}",
+                    scalar_literal(graph, Literal::F64 { f64: *f64 })
+                ),
                 Input::Record { record, fields } => record_operand(graph, *record, fields),
                 Input::Sum(value) => sums::operand(graph, value),
                 Input::Bytes(bytes) if bytes.is_empty() => {
@@ -1058,6 +1076,9 @@ fn parse_scalar(graph: &Graph, ty: Type, word: &str) -> Option<Literal> {
             _ => None,
         },
         Type::Size => word.parse().ok().map(|size| Literal::Size { size }),
+        Type::F64 => word.parse().ok().map(|bits| Literal::F64 {
+            f64: Binary64::from_bits(bits),
+        }),
         _ => None,
     }
 }

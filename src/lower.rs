@@ -10,8 +10,8 @@ use crate::{
     check::Buildable,
     entry,
     model::{
-        CArgument, CLengthEncoding, CSignatureRef, FieldValue, FileValidation, Graph, Id,
-        JsonField, LineCounts, Literal, Node, Operator, Type,
+        CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
+        FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator, Type,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -390,6 +390,7 @@ pub(crate) fn scalar_literal(graph: &Graph, literal: Literal) -> String {
     match literal {
         Literal::Integer(value) => value.to_string(),
         Literal::Size { size } => size.to_string(),
+        Literal::F64 { f64 } => format!("0x{:016X}", f64.bits()),
         Literal::Boolean(value) => value.to_string(),
         Literal::Choice(value) => graph
             .code_for_choice(value)
@@ -403,6 +404,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::I32 | Type::Choice(_) => "i32",
         Type::Bool => "i1",
         Type::Size => "i64",
+        Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::Record(record) => return Cow::Owned(format!("%mizume.record.{record}")),
@@ -428,14 +430,11 @@ pub(crate) fn declare_imports(
         {
             let result =
                 release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
-            let mut parameters = acquire_params
-                .iter()
-                .map(|ty| llvm_type(ty.graph_type()))
-                .collect::<Vec<_>>();
-            if let Some(borrow) = acquire_borrow {
-                parameters.insert(borrow.argument.unwrap_or(0), Cow::Borrowed("ptr"));
-            }
-            let parameters = parameters.join(", ");
+            let layout = CArgument::natural(
+                acquire_params.iter().copied(),
+                acquire_borrow.map(CResourceBorrow::acquisition_position),
+            );
+            let parameters = llvm_c_parameters(&layout, |index| acquire_params[index], |_| false);
             writeln!(
                 module,
                 "declare ptr @{acquire}({parameters})\ndeclare {result} @{release}(ptr)"
@@ -465,37 +464,46 @@ pub(crate) fn declare_imports(
             *borrow,
             layout.as_ref().map(|layout| layout.arguments.as_slice()),
         );
-        let params: Vec<_> = arguments
-            .iter()
-            .map(|arg| match *arg {
-                CArgument::Value { parameter } => llvm_type(
-                    signature
-                        .params()
-                        .nth(parameter)
-                        .expect("validated C argument")
-                        .graph_type(),
-                ),
-                CArgument::Address { .. } | CArgument::Resource => Cow::Borrowed("ptr"),
-                CArgument::Length {
-                    parameter,
-                    encoding,
-                } => Cow::Borrowed(match encoding {
-                    CLengthEncoding::I32 => "i32",
-                    CLengthEncoding::Size if signature.passes_length_by_reference(parameter) => {
-                        "ptr"
-                    }
-                    CLengthEncoding::Size => "i64",
-                }),
-            })
-            .collect();
+        let params = llvm_c_parameters(
+            &arguments,
+            |parameter| {
+                signature
+                    .params()
+                    .nth(parameter)
+                    .expect("validated C argument")
+            },
+            |parameter| signature.passes_length_by_reference(parameter),
+        );
         writeln!(
             module,
-            "declare {} @{symbol}({})",
+            "declare {} @{symbol}({params})",
             llvm_type(signature.returns().graph_type()),
-            params.join(", ")
         )
         .unwrap();
     }
+}
+
+fn llvm_c_parameters(
+    layout: &[CArgument],
+    parameter_type: impl Fn(usize) -> CAbiType,
+    length_by_reference: impl Fn(usize) -> bool,
+) -> String {
+    let parameters: Vec<_> = layout
+        .iter()
+        .map(|argument| match *argument {
+            CArgument::Value { parameter } => llvm_type(parameter_type(parameter).graph_type()),
+            CArgument::Address { .. } | CArgument::Resource => Cow::Borrowed("ptr"),
+            CArgument::Length {
+                parameter,
+                encoding,
+            } => Cow::Borrowed(match encoding {
+                CLengthEncoding::I32 => "i32",
+                CLengthEncoding::Size if length_by_reference(parameter) => "ptr",
+                CLengthEncoding::Size => "i64",
+            }),
+        })
+        .collect();
+    parameters.join(", ")
 }
 
 #[derive(Clone, Copy)]
@@ -1256,21 +1264,33 @@ write_done_{id}:"#
         else {
             unreachable!("resource scope was validated");
         };
-        let mut arguments = acquire_params
+        let values: Vec<_> = args
             .iter()
-            .zip(args)
-            .map(|(ty, &argument)| {
-                let value = self.expression(argument);
-                format!("{} {value}", llvm_type(ty.graph_type()))
+            .map(|&argument| self.expression(argument))
+            .collect();
+        let layout = CArgument::natural(
+            acquire_params.iter().copied(),
+            acquire_borrow.map(CResourceBorrow::acquisition_position),
+        );
+        let arguments: Vec<_> = layout
+            .iter()
+            .map(|argument| match *argument {
+                CArgument::Value { parameter } => format!(
+                    "{} {}",
+                    llvm_type(acquire_params[parameter].graph_type()),
+                    values[parameter]
+                ),
+                CArgument::Address { parameter } => {
+                    self.c_byte_components(scope, parameter, &values[parameter]);
+                    format!("ptr %c_ptr_{scope}_{parameter}")
+                }
+                CArgument::Length { parameter, .. } => format!("i64 %c_len_{scope}_{parameter}"),
+                CArgument::Resource => {
+                    let owner = acquire_scope.expect("validated parent acquisition scope");
+                    format!("ptr %resource_{owner}")
+                }
             })
-            .collect::<Vec<_>>();
-        if let Some(borrow) = acquire_borrow {
-            let owner = acquire_scope.expect("parent acquisition scope was validated");
-            arguments.insert(
-                borrow.argument.unwrap_or(0),
-                format!("ptr %resource_{owner}"),
-            );
-        }
+            .collect();
         let arguments = arguments.join(", ");
         writeln!(
             self.body,
@@ -1342,6 +1362,14 @@ resource_body_{scope}:"#
         }
     }
 
+    fn c_byte_components(&mut self, id: Id, parameter: usize, value: &str) {
+        writeln!(
+            self.body,
+            "  %c_ptr_{id}_{parameter} = extractvalue {{ ptr, i64 }} {value}, 0\n  %c_len_{id}_{parameter} = extractvalue {{ ptr, i64 }} {value}, 1"
+        )
+        .unwrap();
+    }
+
     fn call_c(&mut self, id: Id, import: Id, args: &[Id], scope: Option<Id>) -> String {
         let Node::CImport {
             symbol,
@@ -1363,7 +1391,7 @@ resource_body_{scope}:"#
             let value = self.expression(arg);
             let ty = param.graph_type();
             if ty.is_borrowed_bytes() {
-                writeln!(self.body, "  %c_ptr_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 0\n  %c_len_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 1").unwrap();
+                self.c_byte_components(id, index, &value);
                 let pointer = if non_null_empty.contains(&index) {
                     writeln!(self.allocas, "  %c_empty_{id}_{index} = alloca i8").unwrap();
                     writeln!(self.body, r#"  store i8 0, ptr %c_empty_{id}_{index}
@@ -1684,6 +1712,9 @@ c_done_{id}:
                 .unwrap();
             }
             Node::Size { value } => return value.to_string(),
+            Node::F64 { value } => {
+                return scalar_literal(self.graph, Literal::F64 { f64: *value });
+            }
             Node::SizeLowI32 { value } => {
                 let size = self.expression(*value);
                 writeln!(self.body, "  %v_{id} = trunc i64 {size} to i32").unwrap();
@@ -2149,6 +2180,9 @@ load_done_{id}:
                     }
                     Operator::LessThan => "icmp slt",
                     Operator::Equal | Operator::SizeEqual => "icmp eq",
+                    Operator::F64Add => "fadd",
+                    Operator::F64Multiply => "fmul",
+                    Operator::F64Equal => "fcmp oeq",
                     Operator::And => "and",
                     Operator::Or => "or",
                 };

@@ -1,0 +1,26 @@
+{
+  "candidate": "a9f11667",
+  "upstream_sqlite": "3.20.0",
+  "feed": "MBTA 20250521.zip",
+  "verified_targets": [
+    "macos-arm64",
+    "debian-aarch64"
+  ],
+  "observations_on_each_target": {
+    "verified": 6,
+    "mutations_rejected": {
+      "changed_query": "acceptance_failed",
+      "writable_acquisition": "invalid_c_resource",
+      "bad_parent_position": "invalid_c_acquire_borrow"
+    },
+    "c_headers": [
+      "C17",
+      "C++17"
+    ],
+    "feed": {
+      "rows": 441952,
+      "shapes": 1301,
+      "exit": 0
+    }
+  }
+}

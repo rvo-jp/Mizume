@@ -1628,6 +1628,8 @@ class NativeArchiveTests(unittest.TestCase):
                     (dict(op="replace",id=available,node=dict(resource,acquire_params=["i32"])), "arity_mismatch"),
                     (dict(op="replace",id=available,node=dict(resource,acquire_params=["size","i32"])), "type_mismatch"),
                     (dict(op="replace",id=available,node=dict(resource,acquire_params=["const_bytes","size"])),
+                     "type_mismatch"),
+                    (dict(op="replace",id=available,node=dict(resource,acquire_params=["mutable_bytes","size"])),
                      "invalid_c_resource"),
                 ):
                     reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
