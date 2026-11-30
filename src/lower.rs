@@ -1,5 +1,6 @@
 mod file_folds;
 pub(crate) mod sums;
+mod view_bounds;
 mod view_fold;
 mod view_scan;
 use file_folds::{
@@ -607,6 +608,7 @@ struct Function<'a> {
     arrays: Vec<Id>,
     buffers: Vec<Id>,
     checks_bounds: bool,
+    view_bounds: Option<view_bounds::Loop>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -646,6 +648,7 @@ impl<'a> Function<'a> {
             arrays: Vec::new(),
             buffers: Vec::new(),
             checks_bounds: false,
+            view_bounds: None,
         }
     }
 
@@ -693,6 +696,10 @@ impl<'a> Function<'a> {
     }
 
     fn block(&mut self, id: Id) {
+        self.block_after(id, None);
+    }
+
+    fn block_after(&mut self, id: Id, proven_condition: Option<Id>) {
         let Node::Block { statements } = &self.graph.nodes[&id] else {
             unreachable!("containment was validated")
         };
@@ -843,13 +850,14 @@ store_done_{id}:"#
                     then_block,
                     else_block,
                 } => {
+                    let source_condition = condition;
                     let condition = self.expression(condition);
                     writeln!(
                         self.body,
                         "  br i1 {condition}, label %then_{id}, label %else_{id}\nthen_{id}:"
                     )
                     .unwrap();
-                    self.block(then_block);
+                    self.block_after(then_block, Some(source_condition));
                     writeln!(self.body, "  br label %join_{id}\nelse_{id}:").unwrap();
                     self.block(else_block);
                     writeln!(self.body, "  br label %join_{id}\njoin_{id}:").unwrap();
@@ -872,6 +880,9 @@ store_done_{id}:"#
                     body,
                     next,
                 } => {
+                    let known_views = proven_condition.and_then(|condition| {
+                        view_bounds::Loop::from_guard(self.graph, condition, index, end)
+                    });
                     let start = self.expression(start);
                     let end = self.expression(end);
                     writeln!(self.allocas, "  %range_{id} = alloca i64").unwrap();
@@ -886,7 +897,9 @@ range_test_{id}:
 range_body_{id}:"#
                     )
                     .unwrap();
+                    let outer_views = std::mem::replace(&mut self.view_bounds, known_views);
                     self.block(body);
+                    self.view_bounds = outer_views;
                     let increment = format!("%range_increment_{id}");
                     writeln!(self.body, "  {increment} = add nuw i64 %param_{index}, 1").unwrap();
                     let next = if let Some(next) = next {
@@ -1203,8 +1216,6 @@ index_{id}:"#
     }
 
     fn read_view(&mut self, id: Id, view: Id, index: Id, word: Option<(WordFormat, i32)>) {
-        let view = self.expression(view);
-        let index = self.expression(index);
         let (width, swap, absent) = match word {
             None => (1, false, -1),
             Some((WordFormat::U16Le, fallback)) => (2, false, fallback),
@@ -1212,54 +1223,80 @@ index_{id}:"#
             Some((WordFormat::U32Le, fallback)) => (4, false, fallback),
             Some((WordFormat::U32Be, fallback)) => (4, true, fallback),
         };
-        writeln!(
-            self.body,
-            "  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1"
-        )
-        .unwrap();
-        if width == 1 {
+        let proven = self
+            .view_bounds
+            .as_ref()
+            .is_some_and(|bounds| bounds.proves(self.graph, view, index, width));
+        let view = self.expression(view);
+        let index = self.expression(index);
+        if !proven {
             writeln!(
                 self.body,
-                "  %valid_{id} = icmp ult i64 {index}, %length_{id}"
+                "  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1"
             )
             .unwrap();
-        } else {
-            // Subtract from the length so an index near SIZE_MAX cannot wrap into bounds.
-            writeln!(self.body, "  %wide_{id} = icmp uge i64 %length_{id}, {width}\n  %last_{id} = sub i64 %length_{id}, {width}\n  %fits_{id} = icmp ule i64 {index}, %last_{id}\n  %valid_{id} = and i1 %wide_{id}, %fits_{id}").unwrap();
+            if width == 1 {
+                writeln!(
+                    self.body,
+                    "  %valid_{id} = icmp ult i64 {index}, %length_{id}"
+                )
+                .unwrap();
+            } else {
+                // Subtract from the length so an index near SIZE_MAX cannot wrap into bounds.
+                writeln!(self.body, "  %wide_{id} = icmp uge i64 %length_{id}, {width}\n  %last_{id} = sub i64 %length_{id}, {width}\n  %fits_{id} = icmp ule i64 {index}, %last_{id}\n  %valid_{id} = and i1 %wide_{id}, %fits_{id}").unwrap();
+            }
+            writeln!(
+                self.body,
+                "  br i1 %valid_{id}, label %load_{id}, label %absent_{id}\nload_{id}:"
+            )
+            .unwrap();
         }
         let bits = width * 8;
+        let loaded = if proven {
+            format!("%v_{id}")
+        } else {
+            format!("%loaded_{id}")
+        };
+        let mut value = if swap || bits < 32 {
+            format!("%raw_{id}")
+        } else {
+            loaded.clone()
+        };
         // The native targets are little-endian; the foreign address may be unaligned.
         writeln!(
             self.body,
-            r#"  br i1 %valid_{id}, label %load_{id}, label %absent_{id}
-load_{id}:
-  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
+            r#"  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
   %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}
-  %raw_{id} = load i{bits}, ptr %addr_{id}, align 1"#
+  {value} = load i{bits}, ptr %addr_{id}, align 1"#
         )
         .unwrap();
-        let mut value = format!("%raw_{id}");
         if swap {
+            let swapped = if bits < 32 {
+                format!("%swapped_{id}")
+            } else {
+                loaded.clone()
+            };
             writeln!(
                 self.body,
-                "  %swapped_{id} = call i{bits} @llvm.bswap.i{bits}(i{bits} {value})"
+                "  {swapped} = call i{bits} @llvm.bswap.i{bits}(i{bits} {value})"
             )
             .unwrap();
-            value = format!("%swapped_{id}");
+            value = swapped;
         }
         if bits < 32 {
-            writeln!(self.body, "  %loaded_{id} = zext i{bits} {value} to i32").unwrap();
-            value = format!("%loaded_{id}");
+            writeln!(self.body, "  {loaded} = zext i{bits} {value} to i32").unwrap();
         }
-        writeln!(
-            self.body,
-            r#"  br label %read_done_{id}
+        if !proven {
+            writeln!(
+                self.body,
+                r#"  br label %read_done_{id}
 absent_{id}:
   br label %read_done_{id}
 read_done_{id}:
-  %v_{id} = phi i32 [ {value}, %load_{id} ], [ {absent}, %absent_{id} ]"#
-        )
-        .unwrap();
+  %v_{id} = phi i32 [ {loaded}, %load_{id} ], [ {absent}, %absent_{id} ]"#
+            )
+            .unwrap();
+        }
     }
 
     fn write_view_byte(&mut self, id: Id, view: Id, index: Id, value: Id) {

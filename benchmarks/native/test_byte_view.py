@@ -671,6 +671,112 @@ int main(void) {
                 self.assertIn(expected, [d["code"] for d in json.loads(out)["diagnostics"]], (code, out))
                 self.assertEqual(original, graph.read_bytes())
 
+    def test_guarded_loop_reads_preserve_fallbacks_and_overlapping_views(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "guarded.spg.json"
+            e = GraphEdits()
+
+            def size(value):
+                return e.node("size", value=value)
+
+            def block(statements):
+                return e.node("block", statements=statements)
+
+            def make_reader(name):
+                data = e.node("parameter", name="data", ty="byte_view")
+                other = e.node("parameter", name="other", ty="byte_view")
+                output = e.node("parameter", name="output", ty="byte_output")
+                first = e.node("parameter", name="first", ty="size")
+                last = e.node("parameter", name="last", ty="size")
+                count = e.node("let", name="count", ty="size", value=e.read(last))
+                checked = other if name == "other_view" else data
+                length = e.node("view_len", view=e.read(checked))
+                shape = e.binary("size_equal", length, e.binary("size_multiply", e.read(count), size(2)))
+                if name != "wrapped_count":
+                    shape = e.binary("and", shape, e.binary("size_less_than", e.read(count), size(128)))
+                index = e.node("parameter", name="index", ty="size")
+                step = e.binary("size_multiply", e.read(index), size(2))
+                offset = e.node("let", name="offset", ty="size", value=step)
+                each = [offset]
+                if name == "changed_offset":
+                    shifted = e.binary("size_add", e.read(offset), size(1))
+                    each.append(e.node("set", binding=offset, value=shifted))
+                element = e.node("view_word", view=e.read(data), index=e.read(offset),
+                                 format="u16_be", on_short=231)
+                relative = e.binary("size_subtract", e.read(index), e.read(first))
+                write = e.node("view_write_byte", view=e.read(output), index=relative, value=element)
+                each.append(e.node("discard", value=write))
+                visit = e.node("for_range", index=index, start=e.read(first), end=e.read(count), body=block(each))
+                active = []
+                if name == "changed_count":
+                    active.append(e.node("set", binding=count, value=size(2)))
+                active.append(visit)
+                yes, no = ([], active) if name == "else_arm" else (active, [])
+                guard = e.node("if", condition=shape, then_block=block(yes), else_block=block(no))
+                body = block([count, guard])
+                f = e.node("function", name=name, params=[data, other, output, first, last],
+                           returns="i32", body=body, result=e.integer(0))
+                params = ["const_u8_bytes", "const_u8_bytes", "mutable_u8_bytes", "size", "size"]
+                e.node("c_export", function=f, symbol=name, signature=dict(params=params, returns="i32"))
+                return f
+
+            names = ["stable", "changed_count", "changed_offset", "other_view", "else_arm", "wrapped_count"]
+            functions = [make_reader(name) for name in names]
+            e.node("module", name="guarded", functions=functions, exports=functions)
+            e.commit(self.binary, graph)
+            for artifact, output in [("object", "guarded.o"), ("c_header", "guarded.h")]:
+                reply, report = call(self.binary, graph, "build", dict(artifact=artifact, output=output))
+                self.assertFalse(reply["isError"], report)
+
+            client = root / "client.c"
+            client.write_text("""
+#include "guarded.h"
+#include <assert.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+int main(void) {
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    uint8_t *memory = mmap(NULL, 2*page, PROT_READ|PROT_WRITE, MIZUME_TEST_MAP_FLAGS, -1, 0);
+    assert(memory != MAP_FAILED && !mprotect(memory+page, page, PROT_NONE));
+    uint8_t out[130] = {0};
+    for (size_t n = 0; n < 130; ++n) {
+        uint8_t *data = memory+page-2*n;
+        for (size_t i = 0; i < n; ++i) { data[2*i] = 0; data[2*i+1] = (uint8_t)i; }
+        memset(out, 251, sizeof(out));
+        assert(!stable(n ? data : NULL, 2*n, NULL, 0, out, n, 0, n));
+        for (size_t i = 0; i < n; ++i) assert(out[i] == (n < 128 ? i : 251));
+        assert(out[n] == 251);
+    }
+    uint8_t *last_word = memory+page-2;
+    last_word[0] = 0; last_word[1] = 9;
+    assert(!changed_count(last_word, 2, NULL, 0, out, 2, 0, 1) && out[0]==9 && out[1]==231);
+    assert(!changed_offset(last_word, 2, NULL, 0, out, 1, 0, 1) && out[0]==231);
+    assert(!other_view(NULL, 0, last_word, 2, out, 1, 0, 1) && out[0]==231);
+    assert(!else_arm(NULL, 0, NULL, 0, out, 1, 0, 1) && out[0]==231);
+    assert(!wrapped_count(NULL, 0, NULL, 0, out, 1, SIZE_MAX/2, SIZE_MAX/2+1) && out[0]==231);
+
+    uint8_t data[128], expected[128];
+    memset(data, 0, sizeof(data));
+    for (size_t i=0; i<64; ++i) data[i*2+1] = (uint8_t)(i+1);
+    memcpy(expected, data, sizeof(data));
+    for (size_t i=0; i<64; ++i) {
+        unsigned word = 256*expected[i*2] + expected[i*2+1];
+        if (word <= 255) expected[2+i] = (uint8_t)word;
+    }
+    assert(!stable(data, sizeof(data), NULL, 0, data+2, 64, 0, 64));
+    assert(!memcmp(data, expected, sizeof(data)));
+    return munmap(memory, 2*page);
+}
+""")
+            compile_client = ["clang", "-std=c17", *MMAP_OPTIONS, "-O2", "-Wall", "-Werror",
+                              client, "guarded.o", "-o", "client"]
+            for command in (compile_client, [root / "client"]):
+                code, _, error, _ = run(command, root, 30)
+                self.assertEqual(code, 0, error)
+
     def test_reopened_native_examples_and_dependency_substitution(self):
         with tempfile.TemporaryDirectory() as tmp:
             graph = Path(tmp).resolve() / ARTIFACTS["mizume"]
