@@ -39,7 +39,7 @@ macOS arm64ではRustの99件、Pythonの541件もすべて通過した。最初
 
 ## 再現
 
-[対照の実装を保存した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/4da490cf)で `benchmarks/files/projection_rust/Cargo.toml` の `wav-layout-rust` をリリースビルドする。処理系には採用した版の実行ファイルを使う。CPythonの音声ファイルとNASAの入力は [測定値](../measurements/wave-framing/results.json) にある取得先とSHA-256で照合する。
+[対照の実装を保存した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/4da490cf)で `benchmarks/files/projection_rust/Cargo.toml` の `wav-layout-rust` をリリースビルドし、同じ研究ブランチのリポジトリ直下から比較コマンドを実行する。統合後の動作を再現するには、公開検証済みの `ea7d0406` から別に処理系をビルドし、`--binary` にその絶対パスを渡す。採用前の性能測定に使った版は `1a6ce4a3` の実装に対応する。CPythonの音声ファイルとNASAの入力は [測定値](../measurements/wave-framing/results.json) にある取得先とSHA-256で照合する。
 
 ```sh
 python3 -m benchmarks.files.wave_framing \
