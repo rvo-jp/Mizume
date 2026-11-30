@@ -1,0 +1,334 @@
+{
+  "baseline": "b41f27be998e97591c8583cfe44f5c9db9ea08c5",
+  "candidate": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+  "host": "macOS 26.6.2 arm64",
+  "delivery": {
+    "darwin arm64": {
+      "native_conditions": 286,
+      "apps": 20,
+      "calendar": {
+        "executable_sha256": "14e4f678cc607b1b3c8c3cc17afb015e840704b8e2d1217fe01434234f9f74c1",
+        "source_sha256": "5aa9b316cc1f25f8d75cf24a5fcd27c51774a30e83a6b5fd328de31387162dad",
+        "spg_sha256": "848241fa57ffee8865e77ccc91a2893e15f524a783f9385d40e7c2cb3bc01ea7",
+        "verified": 20
+      }
+    },
+    "linux aarch64": {
+      "native_conditions": 286,
+      "apps": 20,
+      "calendar": {
+        "executable_sha256": "6d1dbaf5d3b4a6a4d774c5d1b7e6e470b00733a5d3ced7836952f8a692dc0025",
+        "source_sha256": "5aa9b316cc1f25f8d75cf24a5fcd27c51774a30e83a6b5fd328de31387162dad",
+        "spg_sha256": "848241fa57ffee8865e77ccc91a2893e15f524a783f9385d40e7c2cb3bc01ea7",
+        "verified": 20
+      }
+    }
+  },
+  "measurements": [
+    {
+      "trials": 9,
+      "concurrent_build": true,
+      "results": {
+        "authentic_file": {
+          "input_bytes": 1245392,
+          "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+          "trials_ms": {
+            "shell": [
+              46.159,
+              38.92,
+              29.048,
+              28.334,
+              29.353,
+              28.746,
+              31.586,
+              31.9,
+              38.207
+            ],
+            "stream_mode": [
+              20.594,
+              18.625,
+              18.443,
+              17.94,
+              20.227,
+              18.286,
+              19.609,
+              19.06,
+              18.05
+            ]
+          },
+          "median_ms": {
+            "shell": 31.586,
+            "stream_mode": 18.625
+          }
+        },
+        "authentic_stdin": {
+          "input_bytes": 1245392,
+          "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+          "trials_ms": {
+            "shell": [
+              31.494,
+              34.35,
+              33.979,
+              28.877,
+              34.456,
+              30.242,
+              26.706,
+              29.579,
+              28.288
+            ],
+            "stream_mode": [
+              17.909,
+              18.927,
+              22.647,
+              18.471,
+              18.234,
+              18.748,
+              17.775,
+              23.673,
+              16.689
+            ]
+          },
+          "median_ms": {
+            "shell": 30.242,
+            "stream_mode": 18.471
+          }
+        },
+        "large_repeat_file": {
+          "input_bytes": 34869950,
+          "input_sha256": "ef7d851da3ab9b4401f4088f030cbbce7b7860d40cce61235904027f11a40083",
+          "trials_ms": {
+            "shell": [
+              498.662,
+              525.115,
+              1779.979,
+              1306.138,
+              1207.469,
+              746.218,
+              951.564,
+              716.387,
+              690.57
+            ],
+            "stream_mode": [
+              808.002,
+              593.444,
+              1276.247,
+              1380.76,
+              1022.373,
+              713.325,
+              1172.378,
+              725.354,
+              589.128
+            ]
+          },
+          "median_ms": {
+            "shell": 746.218,
+            "stream_mode": 808.002
+          }
+        },
+        "large_repeat_stdin": {
+          "input_bytes": 34869950,
+          "input_sha256": "ef7d851da3ab9b4401f4088f030cbbce7b7860d40cce61235904027f11a40083",
+          "trials_ms": {
+            "shell": [
+              649.509,
+              933.198,
+              533.37,
+              551.187,
+              540.744,
+              519.546,
+              427.575,
+              489.587,
+              507.246
+            ],
+            "stream_mode": [
+              619.046,
+              827.261,
+              569.614,
+              595.532,
+              586.096,
+              566.387,
+              527.771,
+              550.968,
+              539.402
+            ]
+          },
+          "median_ms": {
+            "shell": 533.37,
+            "stream_mode": 569.614
+          }
+        }
+      }
+    },
+    {
+      "trials": 13,
+      "concurrent_build": false,
+      "results": {
+        "authentic_file": {
+          "input_bytes": 1245392,
+          "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+          "trials_ms": {
+            "shell": [
+              70.079,
+              80.145,
+              37.404,
+              31.697,
+              27.411,
+              27.38,
+              58.948,
+              62.53,
+              51.922,
+              31.203,
+              106.093,
+              30.261,
+              121.092
+            ],
+            "stream_mode": [
+              16.921,
+              21.106,
+              34.474,
+              17.153,
+              18.037,
+              18.721,
+              17.74,
+              19.557,
+              17.913,
+              18.468,
+              20.123,
+              19.249,
+              18.805
+            ]
+          },
+          "median_ms": {
+            "shell": 51.922,
+            "stream_mode": 18.721
+          }
+        },
+        "authentic_stdin": {
+          "input_bytes": 1245392,
+          "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+          "trials_ms": {
+            "shell": [
+              27.617,
+              25.899,
+              74.936,
+              22.41,
+              99.763,
+              194.2,
+              56.071,
+              90.773,
+              81.134,
+              55.117,
+              28.541,
+              24.147,
+              23.77
+            ],
+            "stream_mode": [
+              17.474,
+              17.47,
+              18.495,
+              16.354,
+              25.461,
+              22.997,
+              19.627,
+              18.536,
+              19.677,
+              17.507,
+              17.541,
+              17.978,
+              18.441
+            ]
+          },
+          "median_ms": {
+            "shell": 55.117,
+            "stream_mode": 18.441
+          }
+        },
+        "large_repeat_file": {
+          "input_bytes": 34869950,
+          "input_sha256": "ef7d851da3ab9b4401f4088f030cbbce7b7860d40cce61235904027f11a40083",
+          "trials_ms": {
+            "shell": [
+              460.206,
+              567.095,
+              496.872,
+              536.479,
+              472.886,
+              463.934,
+              410.38,
+              658.593,
+              494.906,
+              526.306,
+              551.385,
+              498.875,
+              395.077
+            ],
+            "stream_mode": [
+              402.283,
+              795.822,
+              731.129,
+              509.545,
+              427.358,
+              556.146,
+              483.433,
+              428.01,
+              418.644,
+              511.342,
+              435.909,
+              412.842,
+              458.562
+            ]
+          },
+          "median_ms": {
+            "shell": 496.872,
+            "stream_mode": 458.562
+          }
+        },
+        "large_repeat_stdin": {
+          "input_bytes": 34869950,
+          "input_sha256": "ef7d851da3ab9b4401f4088f030cbbce7b7860d40cce61235904027f11a40083",
+          "trials_ms": {
+            "shell": [
+              411.953,
+              378.146,
+              597.63,
+              384.12,
+              380.184,
+              375.275,
+              396.644,
+              412.98,
+              455.064,
+              339.813,
+              341.184,
+              363.772,
+              332.924
+            ],
+            "stream_mode": [
+              549.507,
+              391.462,
+              481.572,
+              418.446,
+              430.748,
+              386.314,
+              436.087,
+              473.593,
+              482.064,
+              402.718,
+              376.333,
+              422.776,
+              399.797
+            ]
+          },
+          "median_ms": {
+            "shell": 380.184,
+            "stream_mode": 422.776
+          }
+        }
+      }
+    }
+  ],
+  "verified_feed": {
+    "calendar_records": 74885,
+    "matches_source_bytes": true,
+    "full_import_succeeded": true
+  }
+}

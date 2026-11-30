@@ -48,3 +48,16 @@ python3 -m benchmarks.files.gtfs_calendar \
 ```
 
 ファイルを実際に取り込む前に、アプリの手順で `calendar_dates.csv` を検査する。全体取込では、上流READMEの同じフィードの `.csv` 一式を用意する。全体の手順で作るデータベースは、新しいパスを使う。 [上流の全体取込手順](https://github.com/public-transport/gtfs-via-duckdb/blob/74c1e819492bf115dd0d9e7d5fc50902be633dce/readme.md)
+
+## 検査したバイト列を渡す
+
+同じ入力パスを検査と取込で二度開くと、その間に内容が変わる場合がある。`--emit csv` では、読みながら検査した元のバイト列を一時ファイルにため、最後まで通ったときだけ標準出力へ送る。CLIの件数報告とCSV出力は同じ検査関数を呼ぶ。SPGでは `fold_file` の宛先に標準出力を指定し、出力パスの引数を必要としない。取込側には、新しく作った作業用ファイルを成功後に渡す。 [CLIの利用手順](../../apps/gtfs-calendar-check/README.md)・[SPGの出力規則](../PROTOCOL.md#読み取りと同時に出力する)
+
+macOSとDebianの両方で発行時の保存条件20件を通過し、後半に不正がある600 KiB近い入力でも標準出力が空のままだった。実際のVBBデータを標準入力から渡し、出力が原本と同じバイト列であることを照合してから、公開CLIでフィード全体を再び取り込んだ。その後データベースを開き、運行日例外74,885件を確認した。
+
+対照は、ファイル入力では `cp`、標準入力では `tee` で作った一時ファイルを使う。検査が成功したときにだけ `cat` で送る。どちらの方式でも出力のハッシュを照合した。公開原本の試行では単独プロセスの方が短かった。原本から同じデータ行を繰り返した約33 MiBの入力では、ファイル入力で二回の測定の順位が逆転した。この範囲で得た利点は、実行環境をまたいで検査と引き渡しを一つのCLIに任せられることにある。 [発行と試行の記録](../measurements/gtfs/verified-stream/macos-arm64.json)
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.verified_stream \
+  "$feed" "$baseline_calendar_check" "$candidate_calendar_check" --trials 13
+```
