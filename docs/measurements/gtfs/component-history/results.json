@@ -1,0 +1,268 @@
+{
+  "experimental_compiler": "5df432f31c657a9a433da75bbb997f185d2419e1",
+  "compiler_sha256": "ca0e0a80564b13190b9bf56fd2afff09fb0dc738c13b3808b22bc689241ff285",
+  "directly_preserving_component_only": "history_snapshot_unavailable",
+  "original_expanded_snapshot_bytes": 87432,
+  "revised_expanded_snapshot_bytes": 92605,
+  "controls": {
+    "public-revision-compact": {
+      "preserved_component_ids": false,
+      "sources": {
+        "baseline": "b41f27be998e97591c8583cfe44f5c9db9ea08c5",
+        "plan": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "candidate": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad"
+      },
+      "revised_component_requirements": [
+        511
+      ],
+      "published": true,
+      "old_examples": {
+        "failed": 0,
+        "inconclusive": 0,
+        "not_run": 0,
+        "passed": 16,
+        "total": 16
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 0,
+        "passed": 1,
+        "pending": 0
+      },
+      "verified_requirements": 20,
+      "executable_sha256": "14e4f678cc607b1b3c8c3cc17afb015e840704b8e2d1217fe01434234f9f74c1"
+    },
+    "public-revision-preserved": {
+      "preserved_component_ids": true,
+      "sources": {
+        "baseline": "b41f27be998e97591c8583cfe44f5c9db9ea08c5",
+        "plan": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "candidate": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad"
+      },
+      "revised_component_requirements": [
+        511
+      ],
+      "published": true,
+      "old_examples": {
+        "failed": 0,
+        "inconclusive": 0,
+        "not_run": 0,
+        "passed": 16,
+        "total": 16
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 0,
+        "passed": 1,
+        "pending": 0
+      },
+      "verified_requirements": 20,
+      "executable_sha256": "d2f8e1ef281dc3db61aed86e0b1ae52d467755be2f2ed0a0ac6f28b294a2ed13"
+    },
+    "internal-deletion-compact": {
+      "preserved_component_ids": false,
+      "sources": {
+        "baseline": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "plan": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "candidate": "d9631cfd98e90fb2dfc45b55d734c07f5cb55a74"
+      },
+      "revised_component_requirements": [],
+      "published": false,
+      "diagnostics": [
+        {
+          "code": "planned_requirements_unmet",
+          "message": "the proposed release did not retain and satisfy every planned condition",
+          "planned_requirements": {
+            "items": [
+              {
+                "changed_fields": [
+                  "statement",
+                  "exit_code",
+                  "streams"
+                ],
+                "id": 1447,
+                "status": "revised"
+              },
+              {
+                "changed_fields": [
+                  "statement",
+                  "streams"
+                ],
+                "id": 1448,
+                "status": "revised"
+              },
+              {
+                "id": 1449,
+                "status": "missing"
+              }
+            ],
+            "manual": 0,
+            "matched": 18,
+            "missing": 1,
+            "required": 21,
+            "revised": 2,
+            "satisfied": 0,
+            "stage": "plan",
+            "unchecked": 0
+          }
+        }
+      ]
+    },
+    "internal-deletion-preserved": {
+      "preserved_component_ids": true,
+      "sources": {
+        "baseline": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "plan": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "candidate": "d9631cfd98e90fb2dfc45b55d734c07f5cb55a74"
+      },
+      "revised_component_requirements": [],
+      "published": true,
+      "old_examples": {
+        "failed": 0,
+        "inconclusive": 0,
+        "not_run": 0,
+        "passed": 20,
+        "total": 20
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 0,
+        "passed": 1,
+        "pending": 0
+      },
+      "verified_requirements": 20,
+      "executable_sha256": "f5f28383cb19d29e5bdd202847827679a22178387bff8e2a6e651e12fcce8cad"
+    },
+    "missing-condition-preserved": {
+      "preserved_component_ids": true,
+      "sources": {
+        "baseline": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "plan": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "candidate": "d9631cfd98e90fb2dfc45b55d734c07f5cb55a74"
+      },
+      "revised_component_requirements": [],
+      "omitted_requirement_in_negative_control": 574,
+      "published": false,
+      "diagnostics": [
+        {
+          "code": "planned_requirements_unmet",
+          "message": "the proposed release did not retain and satisfy every planned condition",
+          "planned_requirements": {
+            "items": [
+              {
+                "id": 574,
+                "status": "missing"
+              }
+            ],
+            "manual": 0,
+            "matched": 20,
+            "missing": 1,
+            "required": 21,
+            "revised": 0,
+            "satisfied": 0,
+            "stage": "plan",
+            "unchecked": 0
+          }
+        }
+      ]
+    },
+    "unapproved-usage-preserved": {
+      "preserved_component_ids": true,
+      "sources": {
+        "baseline": "b41f27be998e97591c8583cfe44f5c9db9ea08c5",
+        "plan": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+        "candidate": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad"
+      },
+      "revised_component_requirements": [],
+      "published": false,
+      "diagnostics": [
+        {
+          "code": "release_preservation_failed",
+          "message": "the proposed release violates a baseline contract",
+          "release_preservation": {
+            "checks": {
+              "baseline_comparison": {
+                "baseline_unchecked": 0,
+                "candidate_unchecked": 0,
+                "fails_in_both": 0,
+                "passes_in_both": 16,
+                "regression": 1,
+                "resolved": 0
+              },
+              "c_abi": {
+                "added_symbols": 0,
+                "changed_signatures": 0,
+                "original": 0,
+                "preserved": 0,
+                "removed_symbols": 0
+              },
+              "changed_retained_requirements": 1,
+              "old_examples": {
+                "failed": 1,
+                "inconclusive": 0,
+                "not_run": 0,
+                "passed": 16,
+                "total": 17
+              },
+              "old_rules": {
+                "failed": 0,
+                "not_run": 0,
+                "passed": 1,
+                "pending": 0
+              },
+              "status": "failed"
+            },
+            "items": [
+              {
+                "baseline": {
+                  "executable": {
+                    "execution": {
+                      "code": 0,
+                      "status": "exited"
+                    },
+                    "expected_exit_code": 0,
+                    "failed_file_count": 0,
+                    "failed_files": []
+                  },
+                  "status": "passed"
+                },
+                "category": "old_example",
+                "comparison": "regression",
+                "executable": {
+                  "execution": {
+                    "code": 0,
+                    "status": "exited"
+                  },
+                  "expected_exit_code": 0,
+                  "failed_file_count": 0,
+                  "failed_files": [],
+                  "failed_streams": [
+                    "stdout"
+                  ]
+                },
+                "id": 511,
+                "status": "failed"
+              },
+              {
+                "after": {
+                  "native_example": true,
+                  "retained": true
+                },
+                "before": {
+                  "native_example": true,
+                  "retained": true
+                },
+                "category": "retained_requirement_change",
+                "change": "revised",
+                "changed_fields": [
+                  "streams"
+                ],
+                "id": 511
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
