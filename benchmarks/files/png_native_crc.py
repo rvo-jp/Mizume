@@ -20,6 +20,13 @@ from benchmarks.native.native_process import measured
 APPROVAL = "MIZUME_APPROVED_CRC32_ARCHIVE"
 
 
+def matching_archives(directory, pin):
+    try:
+        return digest(directory / f"{pin}.a") == digest(directory / "libz.a") == pin
+    except OSError:
+        return False
+
+
 def trial(program, source, expected):
     with TemporaryFile() as output, TemporaryFile() as errors:
         status, usage = measured([*program, source], stdout=output, stderr=errors, timeout=45)
@@ -65,8 +72,8 @@ def main():
     if args.rounds < 1:
         parser.error("rounds must be positive")
     archives = args.archives.resolve(strict=True)
-    if digest(archives / f"{args.pin}.a") != args.pin:
-        parser.error("the archive must be named by its SHA-256")
+    if not matching_archives(archives, args.pin):
+        parser.error("the pinned archive and libz.a must have the same supplied SHA-256")
     compiler = args.binary.resolve(strict=True)
     rust = args.rust.resolve(strict=True)
     with TemporaryDirectory(prefix="mizume-native-crc-") as scratch:

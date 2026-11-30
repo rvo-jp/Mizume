@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from benchmarks.files.components import publish_component
 from benchmarks.files.png_chunks import controls, digest, record, reference
-from benchmarks.files.png_native_crc import APPROVAL, linked_libraries
+from benchmarks.files.png_native_crc import APPROVAL, linked_libraries, matching_archives
 from benchmarks.files.stl_export import limit_writes
 from benchmarks.native.native_process import measured
 from benchmarks.support import ROOT
@@ -81,8 +81,8 @@ def main():
     if args.rounds < 1:
         parser.error("rounds must be positive")
     archives = args.archives.resolve(strict=True)
-    if digest(archives / f"{args.pin}.a") != args.pin:
-        parser.error("the archive must be named by its SHA-256")
+    if not matching_archives(archives, args.pin):
+        parser.error("the pinned archive and libz.a must have the same supplied SHA-256")
     compiler = args.binary.resolve(strict=True)
     rust = args.rust.resolve(strict=True)
     with TemporaryDirectory(prefix="mizume-png-publication-") as temporary:
