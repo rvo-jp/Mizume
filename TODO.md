@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。次はGTFSで確認した、解析した列の位置を別の行に使える問題を調べる。 [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
+Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **GTFSの比較と変換で、列を元の行と一体で扱えるか確かめる。** 既存の借用規則で整数位置を利用側から隠す対照と、一走査で任意順の列を集める対照を試す。左右や直前行の位置を取り違える変更を構造操作で検出できるか、通常・逆順・引用を含む入力で既存のMizumeとRust双方に比べて保守の負担と実行性能がどう変わるかを確かめる。新しい意味論を採用する場合は、正しい行と範囲の結び付けが保たれ、借りた列が読取りの次の反復へ流出しないことを確認する。 [既存の測定と反例](https://github.com/rvo-jp/Mizume/blob/4e2e955421e57a67903592cbee72f599f606429b/docs/studies/STOP_TIME_COLUMN_SCAN.md)
+- [ ] **GTFSの公開ZIPから停車時刻の比較を実行できる入力構成を評価する。** 既存のZIPライブラリで目的のメンバーを検査して一時展開する対照と、同じ行の比較器へ展開済みバイトを順に渡す試作を比べる。圧縮入力と展開量の上限、対象の欠落・重複、終端での検査失敗を区別し、成功した比較だけが結果を出すことを確かめる。ネイティブ処理の費用と必要な標準ライブラリ・意味論を比較し、構造の追加は実際の入力で得られる便益に基づいて判断する。 [現行の比較と固定入力](docs/studies/GTFS_STOP_TIME_DIFF.md)
 
 ### P2
 
