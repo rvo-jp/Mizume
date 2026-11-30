@@ -1,0 +1,265 @@
+{
+  "application_commit": "38bbe64c486cdf805271c90ef9f2eea2017ea58e",
+  "prototype_sorted_commit": "d28f2d69",
+  "prototype_cached_commit": "59160f65",
+  "calibration_reproduction_commit": "b6edd26ab7138c778c4b722f242c62600f58d163",
+  "macos_arm64": {
+    "os": "26.6.2",
+    "rust": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "node": "22.22.0",
+    "duckdb_node_api": "1.4.4-r.4",
+    "key_space": {
+      "max_keys": 8192,
+      "max_retained_key_bytes": 262144,
+      "ordered_index_bytes": 131072,
+      "position_cache_bytes": 4096
+    },
+    "prototype_timing": {
+      "20250521": {
+        "sorted": {
+          "wall_seconds": 0.89,
+          "cpu_seconds": 0.89,
+          "max_rss_bytes": 1720320
+        },
+        "duckdb": {
+          "wall_seconds": 0.54,
+          "cpu_seconds": 1.9500000000000002,
+          "max_rss_bytes": 228720640
+        },
+        "rust": {
+          "wall_seconds": 0.38,
+          "cpu_seconds": 0.37,
+          "max_rss_bytes": 2654208
+        },
+        "validation_only": {
+          "wall_seconds": 0.49,
+          "cpu_seconds": 0.49,
+          "max_rss_bytes": 1540096
+        },
+        "cached": {
+          "wall_seconds": 0.56,
+          "cpu_seconds": 0.55,
+          "max_rss_bytes": 1703936
+        }
+      },
+      "20261120": {
+        "sorted": {
+          "wall_seconds": 0.75,
+          "cpu_seconds": 0.74,
+          "max_rss_bytes": 1720320
+        },
+        "duckdb": {
+          "wall_seconds": 0.55,
+          "cpu_seconds": 1.72,
+          "max_rss_bytes": 208781312
+        },
+        "rust": {
+          "wall_seconds": 0.31,
+          "cpu_seconds": 0.31,
+          "max_rss_bytes": 2637824
+        },
+        "validation_only": {
+          "wall_seconds": 0.42,
+          "cpu_seconds": 0.41000000000000003,
+          "max_rss_bytes": 1540096
+        },
+        "cached": {
+          "wall_seconds": 0.47,
+          "cpu_seconds": 0.47000000000000003,
+          "max_rss_bytes": 1703936
+        }
+      }
+    },
+    "cache_hit_estimate": {
+      "20250521": {
+        "rows": 2760648,
+        "keys": 7731,
+        "estimated_hits": {
+          "8": 2211675,
+          "10": 2570134,
+          "12": 2659621,
+          "13": 2682255
+        },
+        "estimated_hit_fraction": {
+          "8": 0.8011434271953541,
+          "10": 0.93098939089663,
+          "12": 0.9634046064547165,
+          "13": 0.9716034061568154
+        }
+      },
+      "20261120": {
+        "rows": 2335272,
+        "keys": 7615,
+        "estimated_hits": {
+          "8": 1876964,
+          "10": 2168236,
+          "12": 2242141,
+          "13": 2264455
+        },
+        "estimated_hit_fraction": {
+          "8": 0.8037453452959655,
+          "10": 0.9284725719316637,
+          "12": 0.9601198489940358,
+          "13": 0.9696750528418103
+        }
+      }
+    },
+    "real_data_application": {
+      "artifact_sha256": "2fb3db62a3f6002fa5a182c8aedf60f4543cb30584ec12f0f821c392f1a15512",
+      "published_checks": 5,
+      "cases": [
+        {
+          "archive": "20250521",
+          "table": "stop_times",
+          "column": "stop_id",
+          "keys": 7731,
+          "records": 2760648,
+          "output_sha256": "253277ff8e74b4b06b44932c4b86f89da777f6fc6a251771c38317670b7872ee",
+          "wall_seconds": 0.5688707919998706
+        },
+        {
+          "archive": "20250521",
+          "table": "trips",
+          "column": "service_id",
+          "keys": 116,
+          "records": 105498,
+          "output_sha256": "6f23bc65d4a1b44c7ef05e64f50fd2bbdff26bcea2863dba184d24690792922b",
+          "wall_seconds": 0.028363624999656167
+        },
+        {
+          "archive": "20261120",
+          "table": "stop_times",
+          "column": "stop_id",
+          "keys": 7615,
+          "records": 2335272,
+          "output_sha256": "6580ef2e1f7c87ddb4ea72533cf52cb31001bc0840f0433685fba1908a6924bb",
+          "wall_seconds": 0.48553083299975697
+        },
+        {
+          "archive": "20261120",
+          "table": "trips",
+          "column": "service_id",
+          "keys": 144,
+          "records": 89594,
+          "output_sha256": "3f38372404387c52690480e71d7e23179bc5d1aeaa09d6a39f43887a735ba62e",
+          "wall_seconds": 0.02519974999995611
+        }
+      ]
+    },
+    "quote_grammar_control": {
+      "input": "id,stop_id\n1,ab\"cd\n2,x\n",
+      "comparison_rust_accepted": true,
+      "application_exit_code": 65,
+      "application_diagnostic": {
+        "error": "quote_in_unquoted_field",
+        "record": 2
+      },
+      "application_output_bytes": 0
+    },
+    "component_replay": {
+      "applications": 23,
+      "verified": 328
+    },
+    "strict_timing": {
+      "reproduction_commit": "f770647c69efbd7e8ce11bc985b33e2c058c2de2",
+      "executable_sha256": {
+        "mizume": "2fb3db62a3f6002fa5a182c8aedf60f4543cb30584ec12f0f821c392f1a15512",
+        "rust": "56df0a7b4f1a1720cc2ed73dd5746e64514aba85572bdf4a5add44d90310a509"
+      },
+      "controls": [
+        "quoting_newlines_tabs_and_unicode",
+        "quote_in_unquoted_field",
+        "inconsistent_column_count",
+        "duplicate_column",
+        "limit_reached"
+      ],
+      "median_of_measured_rounds": 7,
+      "medians": {
+        "20250521": {
+          "mizume": {
+            "wall_seconds": 0.56,
+            "cpu_seconds": 0.56,
+            "max_rss_bytes": 1753088
+          },
+          "rust": {
+            "wall_seconds": 0.54,
+            "cpu_seconds": 0.54,
+            "max_rss_bytes": 2621440
+          }
+        },
+        "20261120": {
+          "mizume": {
+            "wall_seconds": 0.48,
+            "cpu_seconds": 0.47,
+            "max_rss_bytes": 1753088
+          },
+          "rust": {
+            "wall_seconds": 0.46,
+            "cpu_seconds": 0.46,
+            "max_rss_bytes": 2605056
+          }
+        }
+      }
+    },
+    "full_verification": {
+      "rust_tests": 99,
+      "python_tests": 532,
+      "z3": "4.15.7"
+    }
+  },
+  "debian_aarch64": {
+    "public_source_commit": "38bbe64c486cdf805271c90ef9f2eea2017ea58e",
+    "rust": "1.89.0",
+    "targeted_tests": 12,
+    "compiler_sha256": "af454ad8151abb79fe519fb8775f8443db1adee4cd5befacc06bdbb4d29c29f5",
+    "component_replay": {
+      "applications": 23,
+      "verified": 328
+    },
+    "real_data_application": {
+      "20250521": {
+        "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+        "artifact_sha256": "32f5efc6e4224fcba1d67efd59dd7c87d6b83100771dac8dd4f073d0c68616e5",
+        "retained_native_requirements": 5,
+        "comparisons": {
+          "stop_times": {
+            "column": "stop_id",
+            "keys": 7731,
+            "records": 2760648,
+            "output_sha256": "253277ff8e74b4b06b44932c4b86f89da777f6fc6a251771c38317670b7872ee",
+            "wall_seconds": 0.6497275679998893
+          },
+          "trips": {
+            "column": "service_id",
+            "keys": 116,
+            "records": 105498,
+            "output_sha256": "6f23bc65d4a1b44c7ef05e64f50fd2bbdff26bcea2863dba184d24690792922b",
+            "wall_seconds": 0.049791635000019596
+          }
+        }
+      },
+      "20261120": {
+        "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+        "artifact_sha256": "32f5efc6e4224fcba1d67efd59dd7c87d6b83100771dac8dd4f073d0c68616e5",
+        "retained_native_requirements": 5,
+        "comparisons": {
+          "stop_times": {
+            "column": "stop_id",
+            "keys": 7615,
+            "records": 2335272,
+            "output_sha256": "6580ef2e1f7c87ddb4ea72533cf52cb31001bc0840f0433685fba1908a6924bb",
+            "wall_seconds": 0.554023552000217
+          },
+          "trips": {
+            "column": "service_id",
+            "keys": 144,
+            "records": 89594,
+            "output_sha256": "3f38372404387c52690480e71d7e23179bc5d1aeaa09d6a39f43887a735ba62e",
+            "wall_seconds": 0.026367324000148074
+          }
+        }
+      }
+    }
+  }
+}

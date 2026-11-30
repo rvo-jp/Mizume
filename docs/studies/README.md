@@ -12,6 +12,7 @@
 - [UTF-8 の検査と観測値を一つのレポートから導く](UTF8_REPORT.md)
 - [JSON Lines の行借用と範囲走査](BOUNDED_JSON_LINES.md)
 - [状態を持つファイル変換の合成](STREAM_TRANSFORMATION.md)
+- [ファイルからキー別の件数を集計する](BOUNDED_KEY_AGGREGATION.md)
 - [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
 - [依存する候補をまとめた検査](FACTORED_RELEASE.md)
 - [保存例からのアフィン式の構築](AFFINE_SYNTHESIS.md)

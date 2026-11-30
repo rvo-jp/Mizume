@@ -1,0 +1,327 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "csv_records",
+      "source": {
+        "snapshot": "text.spg.json",
+        "scope": "module",
+        "sha256": "ebe481d47e50a3ad9a28840676a3f8903a1bac15d5e6c3ba2d8ee561239527f4"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "initial_csv_cursor"
+        },
+        "1001": {
+          "kind": "function",
+          "name": "scan_csv_boundary"
+        },
+        "1002": {
+          "kind": "function",
+          "name": "csv_record_status"
+        },
+        "1003": {
+          "kind": "function",
+          "name": "csv_header_column"
+        },
+        "1004": {
+          "kind": "return_record",
+          "function": "scan_csv_boundary"
+        },
+        "1005": {
+          "kind": "return_field",
+          "name": "offset",
+          "function": "scan_csv_boundary"
+        },
+        "1006": {
+          "kind": "return_field",
+          "name": "columns",
+          "function": "scan_csv_boundary"
+        },
+        "1007": {
+          "kind": "return_field",
+          "name": "start",
+          "function": "scan_csv_boundary"
+        },
+        "1008": {
+          "kind": "return_field",
+          "name": "end",
+          "function": "scan_csv_boundary"
+        },
+        "1009": {
+          "kind": "return_choice",
+          "function": "csv_record_status"
+        },
+        "1010": {
+          "kind": "return_variant",
+          "name": "ok",
+          "function": "csv_record_status"
+        },
+        "1011": {
+          "kind": "return_variant",
+          "name": "inconsistent_column_count",
+          "function": "csv_record_status"
+        },
+        "1012": {
+          "kind": "return_record",
+          "function": "csv_header_column"
+        },
+        "1013": {
+          "kind": "return_field",
+          "name": "column",
+          "function": "csv_header_column"
+        },
+        "1014": {
+          "kind": "return_field",
+          "name": "matches",
+          "function": "csv_header_column"
+        }
+      }
+    },
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+      },
+      "bindings": {
+        "2000": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    },
+    {
+      "module": "utf8",
+      "source": {
+        "snapshot": "text.spg.json",
+        "scope": "module",
+        "sha256": "39026f1e029dd4cbce68622165898ad33cc89b38a5b2e6032eb11babec6ac3ba"
+      },
+      "bindings": {
+        "3000": {
+          "kind": "function",
+          "name": "valid_utf8"
+        }
+      }
+    },
+    {
+      "module": "csv_projection",
+      "source": {
+        "snapshot": "text.spg.json",
+        "scope": "module",
+        "sha256": "9c0ce1b078647214656b0ca9f574102902a3c782405b62d0efa836a03084fa58"
+      },
+      "bindings": {
+        "12": {
+          "kind": "return_record",
+          "function": "project_csv_row"
+        },
+        "7": {
+          "kind": "return_field",
+          "function": "project_csv_row",
+          "name": "records"
+        },
+        "8": {
+          "kind": "return_field",
+          "function": "project_csv_row",
+          "name": "column"
+        },
+        "9": {
+          "kind": "return_field",
+          "function": "project_csv_row",
+          "name": "width"
+        },
+        "10": {
+          "kind": "return_field",
+          "function": "project_csv_row",
+          "name": "lexical_diagnostic"
+        },
+        "11": {
+          "kind": "return_field",
+          "function": "project_csv_row",
+          "name": "policy_diagnostic"
+        },
+        "91": {
+          "kind": "function",
+          "name": "project_csv_row"
+        },
+        "109": {
+          "kind": "function",
+          "name": "invalid_csv_projection"
+        },
+        "5000": {
+          "kind": "function",
+          "name": "initial_csv_projection"
+        }
+      }
+    }
+  ],
+  "entry": 225,
+  "nodes": {
+    "5": {"kind":"choice_variant","name":"invalid_key_utf8","code":4},
+    "6": {"kind":"choice_type","name":"csv_cli_diagnostic","variants":[5]},
+    "110": {"kind":"parameter","name":"input","ty":"path"},
+    "111": {"kind":"parameter","name":"output","ty":"path"},
+    "112": {"kind":"parameter","name":"column","ty":"byte_view"},
+    "113": {"kind":"i32","value":0},
+    "114": {"kind":"let","name":"status","ty":"i32","value":113},
+    "119": {"kind":"bool","value":false},
+    "120": {"kind":"call","function":5000,"args":[119]},
+    "121": {"kind":"let","name":"rejected_state","ty":{"record":12},"value":120},
+    "122": {"kind":"parameter","name":"state","ty":{"record":12}},
+    "123": {"kind":"parameter","name":"row","ty":"byte_view"},
+    "124": {"kind":"parameter","name":"name","ty":"byte_view"},
+    "125": {"kind":"parameter","name":"terminated","ty":"bool"},
+    "126": {"kind":"parameter","name":"cursor","ty":{"record":1004}},
+    "127": {"kind":"parameter","name":"chunk","ty":"byte_view"},
+    "128": {"kind":"parameter","name":"prior_row","ty":{"record":12}},
+    "129": {"kind":"parameter","name":"record","ty":{"record":1004}},
+    "130": {"kind":"call","function":1000,"args":[]},
+    "131": {"kind":"read","binding":126},
+    "132": {"kind":"read","binding":127},
+    "133": {"kind":"read","binding":128},
+    "134": {"kind":"record_get","value":133,"field":8},
+    "135": {"kind":"call","function":1001,"args":[131,132,134]},
+    "136": {"kind":"read","binding":110},
+    "141": {"kind":"bool","value":true},
+    "142": {"kind":"call","function":5000,"args":[141]},
+    "143": {"kind":"read","binding":122},
+    "144": {"kind":"read","binding":129},
+    "145": {"kind":"read","binding":123},
+    "146": {"kind":"read","binding":125},
+    "147": {"kind":"read","binding":124},
+    "148": {"kind":"call","function":91,"args":[143,144,145,146,147]},
+    "149": {"kind":"read","binding":111},
+    "151": {"kind":"read","binding":122},
+    "152": {"kind":"call","function":109,"args":[151]},
+    "153": {"kind":"size","value":0},
+    "154": {"kind":"read","binding":122},
+    "155": {"kind":"record_get","value":154,"field":7},
+    "156": {"kind":"binary","op":"size_less_than","left":153,"right":155},
+    "157": {"kind":"read","binding":129},
+    "158": {"kind":"record_get","value":157,"field":1007},
+    "159": {"kind":"read","binding":129},
+    "160": {"kind":"record_get","value":159,"field":1008},
+    "161": {"kind":"size","value":1},
+    "162": {"kind":"read","binding":122},
+    "163": {"kind":"record_get","value":162,"field":7},
+    "164": {"kind":"binary","op":"size_less_than","left":161,"right":163},
+    "165": {"kind":"fold_file","path":136,"initial":142,"state":122,"line":{"binding":123,"max_bytes":1048576,"captures":[{"binding":124,"from":112}],"terminated":125,"boundary":{"state":126,"initial":130,"chunk":127,"update":135,"offset":1005,"observed":129,"fold_state":128}},"update":148,"stdin_max_bytes":1073741824,"status":114,"max_buffer_bytes":131072,"output":{"path":149,"max_bytes":1048576,"reject_when":152,"accept":156,"rejected_state":121,"stdout_on_dash":true,"stdout_used":251,"line_range":{"start":275,"end":293},"keep_line":164,"count_keys":{"max_keys":8192,"max_key_bytes":262144,"key":294,"count":295,"parts":[{"kind":"literal","bytes":[34]},{"kind":"view","value":296},{"kind":"literal","bytes":[34,44]},{"kind":"decimal","value":297},{"kind":"literal","bytes":[13,10]}]}}},
+    "166": {"kind":"let","name":"published","ty":{"record":12},"value":165},
+    "167": {"kind":"byte_buffer","name":"report"},
+    "168": {"kind":"read","binding":121},
+    "169": {"kind":"record_get","value":168,"field":10},
+    "170": {"kind":"read","binding":121},
+    "171": {"kind":"record_get","value":170,"field":7},
+    "172": {"kind":"size","value":0},
+    "173": {"kind":"read","binding":121},
+    "174": {"kind":"record_get","value":173,"field":7},
+    "175": {"kind":"binary","op":"size_less_than","left":172,"right":174},
+    "176": {"kind":"append_json_line","buffer":167,"fields":[{"name":"error","value":169},{"name":"record","value":171,"when":175}]},
+    "177": {"kind":"read","binding":121},
+    "178": {"kind":"record_get","value":177,"field":11},
+    "179": {"kind":"read","binding":121},
+    "180": {"kind":"record_get","value":179,"field":7},
+    "181": {"kind":"size","value":0},
+    "182": {"kind":"read","binding":121},
+    "183": {"kind":"record_get","value":182,"field":7},
+    "184": {"kind":"binary","op":"size_less_than","left":181,"right":183},
+    "185": {"kind":"append_json_line","buffer":167,"fields":[{"name":"error","value":178},{"name":"record","value":180,"when":184}]},
+    "186": {"kind":"read","binding":114},
+    "187": {"kind":"call","function":2000,"args":[186]},
+    "188": {"kind":"append_json_line","buffer":167,"fields":[{"name":"error","value":187},{"name":"record"}]},
+    "189": {"kind":"read","binding":121},
+    "190": {"kind":"record_get","value":189,"field":10},
+    "191": {"kind":"choice_is","choice":1009,"variant":1010,"value":190},
+    "192": {"kind":"block","statements":[185]},
+    "193": {"kind":"block","statements":[176]},
+    "194": {"kind":"if","condition":191,"then_block":192,"else_block":193},
+    "195": {"kind":"read","binding":121},
+    "196": {"kind":"call","function":109,"args":[195]},
+    "197": {"kind":"block","statements":[194]},
+    "198": {"kind":"block","statements":[188]},
+    "199": {"kind":"if","condition":196,"then_block":197,"else_block":198},
+    "200": {"kind":"read","binding":114},
+    "201": {"kind":"i32","value":0},
+    "202": {"kind":"binary","op":"equal","left":200,"right":201},
+    "203": {"kind":"read","binding":166},
+    "204": {"kind":"record_get","value":203,"field":7},
+    "205": {"kind":"size","value":1},
+    "206": {"kind":"binary","op":"size_subtract","left":204,"right":205},
+    "207": {"kind":"append_json_line","buffer":167,"fields":[{"name":"counted","value":206}]},
+    "208": {"kind":"write_stream","buffer":167,"stream":"stdout"},
+    "209": {"kind":"write_stream","buffer":167,"stream":"stderr"},
+    "210": {"kind":"block","statements":[255]},
+    "211": {"kind":"block","statements":[199,209]},
+    "212": {"kind":"if","condition":202,"then_block":210,"else_block":211},
+    "213": {"kind":"read","binding":112},
+    "214": {"kind":"call","function":3000,"args":[213]},
+    "215": {"kind":"i32","value":64},
+    "216": {"kind":"set","binding":114,"value":215},
+    "217": {"kind":"choose","choice":6,"variant":5},
+    "218": {"kind":"append_json_line","buffer":167,"fields":[{"name":"error","value":217},{"name":"record"}]},
+    "219": {"kind":"write_stream","buffer":167,"stream":"stderr"},
+    "220": {"kind":"block","statements":[121,166,212]},
+    "221": {"kind":"block","statements":[216,218,219]},
+    "222": {"kind":"if","condition":214,"then_block":220,"else_block":221},
+    "223": {"kind":"read","binding":114},
+    "224": {"kind":"block","statements":[251,114,167,222]},
+    "225": {"kind":"function","name":"csv_key_count","params":[110,111,112],"returns":"i32","body":224,"result":223},
+    "226": {"kind":"command_line","entry":225,"help":"Usage: csv-key-count INPUT OUTPUT COLUMN\n       csv-key-count --help\n"},
+    "227": {"kind":"requirement","retained":true,"targets":[225],"statement":"Read and write only the two file arguments","allowed_file_effects":[{"effect":"read","parameter":110},{"effect":"write","parameter":111}],"file_read_limits":[{"parameter":110,"max_bytes":1073741824}]},
+    "250": {"kind":"bool","value":false},
+    "251": {"kind":"let","name":"sent_to_stdout","ty":"bool","value":250},
+    "252": {"kind":"read","binding":251},
+    "253": {"kind":"block","statements":[]},
+    "254": {"kind":"block","statements":[207,208]},
+    "255": {"kind":"if","condition":252,"then_block":253,"else_block":254},
+    "258": {"kind":"read","binding":129},
+    "259": {"kind":"record_get","field":1007,"value":258},
+    "260": {"kind":"read","binding":129},
+    "261": {"kind":"record_get","field":1008,"value":260},
+    "262": {"kind":"binary","op":"size_less_than","left":259,"right":261},
+    "263": {"kind":"read","binding":123},
+    "264": {"kind":"read","binding":129},
+    "265": {"kind":"record_get","field":1007,"value":264},
+    "266": {"kind":"view_byte","view":263,"index":265},
+    "267": {"kind":"i32","value":34},
+    "268": {"kind":"binary","op":"equal","left":266,"right":267},
+    "269": {"kind":"bool","value":false},
+    "270": {"kind":"if_value","returns":"bool","condition":262,"when_true":268,"when_false":269},
+    "271": {"kind":"read","binding":129},
+    "272": {"kind":"record_get","field":1007,"value":271},
+    "273": {"kind":"size","value":1},
+    "274": {"kind":"binary","op":"size_add","left":272,"right":273},
+    "275": {"kind":"if_value","returns":"size","condition":270,"when_true":274,"when_false":158},
+    "276": {"kind":"read","binding":129},
+    "277": {"kind":"record_get","field":1007,"value":276},
+    "278": {"kind":"read","binding":129},
+    "279": {"kind":"record_get","field":1008,"value":278},
+    "280": {"kind":"binary","op":"size_less_than","left":277,"right":279},
+    "281": {"kind":"read","binding":123},
+    "282": {"kind":"read","binding":129},
+    "283": {"kind":"record_get","field":1007,"value":282},
+    "284": {"kind":"view_byte","view":281,"index":283},
+    "285": {"kind":"i32","value":34},
+    "286": {"kind":"binary","op":"equal","left":284,"right":285},
+    "287": {"kind":"bool","value":false},
+    "288": {"kind":"if_value","returns":"bool","condition":280,"when_true":286,"when_false":287},
+    "289": {"kind":"read","binding":129},
+    "290": {"kind":"record_get","field":1008,"value":289},
+    "291": {"kind":"size","value":1},
+    "292": {"kind":"binary","op":"size_subtract","left":290,"right":291},
+    "293": {"kind":"if_value","returns":"size","condition":288,"when_true":292,"when_false":160},
+    "294": {"kind":"parameter","name":"key","ty":"byte_view"},
+    "295": {"kind":"parameter","name":"count","ty":"size"},
+    "296": {"kind":"read","binding":294},
+    "297": {"kind":"read","binding":295},
+    "298": {"kind":"requirement","retained":true,"statement":"Retain the exact counts and values across CSV quoting and logical record boundaries","targets":[225],"exit_code":0,"streams":{"stdout":"\"\",2\r\n\"a\",2\r\n\"literal \"\"quote\"\"\",1\r\n\"x\ty\",1\r\n\"x\r\ny\",1\r\n\"z\",2\r\n","stderr":"","stdin":"id,key,notes\r\n1,z,repeated\r\n2,\"a\",x\r\n3,\"literal \"\"quote\"\"\",x\r\n4,a,x\r\n5,\"x\ty\",x\r\n6,\"x\r\ny\",x\r\n7,,x\r\n8,\"\",x\r\n9,\"z\",x"},"argv":["-","-","key"]},
+    "299": {"kind":"requirement","retained":true,"statement":"An empty relation with a known column has no key rows","targets":[225],"exit_code":0,"streams":{"stdout":"","stderr":"","stdin":"id,key\n"},"argv":["-","-","key"]},
+    "300": {"kind":"requirement","retained":true,"statement":"Failed verification does not publish a partial count file","targets":[225],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"inconsistent_column_count\",\"record\":3}\n","stdin":"id,key,data\r\n1,\"a\r\nb\",x\r\n2,x\r\n"},"argv":["-","out","key"],"files":{"setup":{"out":"prior result"},"expect":{"out":"prior result"}}},
+    "301": {"kind":"requirement","retained":true,"statement":"A duplicate selected column is ambiguous","targets":[225],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"duplicate_column\",\"record\":1}\n","stdin":"key,id,key\n"},"argv":["-","-","key"]},
+    "302": {"kind":"requirement","retained":true,"statement":"Help does not read input","targets":[225],"exit_code":0,"streams":{"stdout":"Usage: csv-key-count INPUT OUTPUT COLUMN\n       csv-key-count --help\n","stderr":""},"argv":["--help"]}
+  }
+}

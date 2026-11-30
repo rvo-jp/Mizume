@@ -1183,6 +1183,169 @@ int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, v
     return status;
 }
 
+struct line_key {
+    uint32_t start;
+    uint32_t length;
+    uint64_t count;
+};
+
+enum { key_cache_size = 1024 };
+
+struct line_key_cache {
+    uint16_t generation;
+    uint16_t position;
+};
+
+struct line_key_counts {
+    void *state;
+    const struct line_selection_plan *plan;
+    struct line_key *keys;
+    unsigned char *bytes;
+    size_t keys_used;
+    size_t bytes_used;
+    size_t key_limit;
+    size_t byte_limit;
+    struct line_key_cache cache[key_cache_size];
+};
+
+static int compare_line_key(const unsigned char *left, size_t left_length,
+                            const unsigned char *right, size_t right_length) {
+    const size_t common = left_length < right_length ? left_length : right_length;
+    const int order = common == 0 ? 0 : memcmp(left, right, common);
+    return order != 0 ? order : (left_length > right_length) - (left_length < right_length);
+}
+
+static size_t line_key_cache_index(const unsigned char *key, size_t length) {
+    uint32_t hash = 2166136261u;
+    const size_t prefix = length < 8 ? length : 8;
+    for (size_t i = 0; i < prefix; ++i) {
+        hash = (hash ^ key[i]) * 16777619u;
+    }
+    const size_t suffix = length > 16 ? length - 8 : 8;
+    for (size_t i = suffix; i < length; ++i) {
+        hash = (hash ^ key[i]) * 16777619u;
+    }
+    return (hash ^ length) & (key_cache_size - 1);
+}
+
+static int increment_line_key(struct line_key *key) {
+    if (key->count == UINT64_MAX) {
+        return bad_data;
+    }
+    ++key->count;
+    return 0;
+}
+
+static int32_t count_line_key(void *context, const unsigned char *data, size_t length,
+                              int32_t terminated, const struct line_observation *observation) {
+    struct line_key_counts *counts = context;
+    struct line_range range;
+    const int32_t action = counts->plan->apply(counts->state, data, length, terminated,
+                                              &range, NULL, observation);
+    if (action != select_range) {
+        return action;
+    }
+    if (range.start > range.end || range.end > length) {
+        return bad_data;
+    }
+    const size_t key_length = (size_t)(range.end - range.start);
+    const unsigned char *key_bytes = range.start == 0 ? data : data + (size_t)range.start;
+    struct line_key_cache *cached = &counts->cache[line_key_cache_index(key_bytes, key_length)];
+    if (cached->generation != 0 && cached->generation == counts->keys_used) {
+        struct line_key *key = &counts->keys[cached->position];
+        if (key_length == key->length
+                && (key_length == 0 || memcmp(key_bytes, counts->bytes + key->start, key_length) == 0)) {
+            return increment_line_key(key);
+        }
+    }
+    size_t first = 0;
+    size_t end = counts->keys_used;
+    while (first < end) {
+        const size_t middle = first + (end - first) / 2;
+        struct line_key *key = &counts->keys[middle];
+        const int order = compare_line_key(key_bytes, key_length, counts->bytes + key->start,
+                                           key->length);
+        if (order == 0) {
+            *cached = (struct line_key_cache){(uint16_t)counts->keys_used, (uint16_t)middle};
+            return increment_line_key(key);
+        }
+        if (order < 0) {
+            end = middle;
+        } else {
+            first = middle + 1;
+        }
+    }
+    if (counts->keys_used == counts->key_limit || key_length > counts->byte_limit - counts->bytes_used) {
+        return bad_data;
+    }
+    if (key_length != 0) {
+        memcpy(counts->bytes + counts->bytes_used, key_bytes, key_length);
+    }
+    struct line_key *insert = &counts->keys[first];
+    memmove(insert + 1, insert, (counts->keys_used - first) * sizeof *insert);
+    *insert = (struct line_key){(uint32_t)counts->bytes_used, (uint32_t)key_length, 1};
+    counts->bytes_used += key_length;
+    ++counts->keys_used;
+    // Inserting into the sorted array may move any cached position.
+    *cached = (struct line_key_cache){(uint16_t)counts->keys_used, (uint16_t)first};
+    return 0;
+}
+
+typedef int32_t (*line_key_renderer)(struct output_window *, const unsigned char *, size_t, uint64_t);
+
+static int write_line_key_counts(const char *destination, const struct line_key_counts *counts,
+                                 line_key_renderer render) {
+    struct output_transaction transaction;
+    int status = prepare_output(&transaction, destination);
+    if (status != 0) {
+        return status;
+    }
+    struct output_window output = {.fd = transaction.fd, .remaining = counts->plan->max_output};
+    for (size_t i = 0; status == 0 && i < counts->keys_used; ++i) {
+        const struct line_key *key = &counts->keys[i];
+        status = render(&output, counts->bytes + key->start, key->length, key->count);
+    }
+    if (status == 0) {
+        status = flush_output_window(&output);
+    }
+    return finish_output(&transaction, status);
+}
+
+int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget, void *state,
+                                     uint32_t capacity, uint32_t maximum, const char *destination,
+                                     const struct line_selection_plan *plan, line_key_renderer render,
+                                     line_finder boundary, int32_t exit_on_failure, int32_t history,
+                                     uint32_t key_limit, uint32_t key_bytes) {
+    const size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_fold_input(path, limit, &fd);
+    if (status == 0) {
+        struct line_key_counts counts = {
+            .state = state, .plan = plan, .key_limit = key_limit, .byte_limit = key_bytes,
+            .keys = malloc((size_t)key_limit * sizeof *counts.keys), .bytes = malloc(key_bytes),
+        };
+        if (counts.keys == NULL || counts.bytes == NULL) {
+            close(fd);
+            status = no_memory;
+        } else {
+            status = read_lines(fd, budget, limit, capacity, maximum, &counts, count_line_key,
+                                (struct line_boundary){boundary, state}, history, path == NULL);
+            if (status == 0 && plan->finish != NULL) {
+                status = plan->finish(state);
+            }
+            if (status == 0) {
+                status = write_line_key_counts(destination, &counts, render);
+            }
+        }
+        free(counts.keys);
+        free(counts.bytes);
+    }
+    if (status != 0 && exit_on_failure != 0) {
+        mizume_abort(status);
+    }
+    return status;
+}
+
 typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t,
                                  const unsigned char *, size_t, int32_t, const struct line_view *);
 
