@@ -145,7 +145,7 @@ enum LibraryOutput<'a> {
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct FileRuntime {
     parallel: bool,
-    fold_stdout: bool,
+    report_broken_pipe: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -510,7 +510,7 @@ impl StagedBinary {
                 "mizume_bytes_append_size",
                 "mizume_bytes_write_stream",
             ]);
-            if runtime.fold_stdout {
+            if runtime.report_broken_pipe {
                 reserved.extend(["mizume_report_broken_pipe", "signal"]);
             }
             if runtime.parallel {
@@ -1358,8 +1358,8 @@ fn generate(
             .args(["-x", "c"])
             .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
             .arg(runtime);
-        if files.fold_stdout {
-            command.arg("-DMIZUME_FOLD_STDOUT");
+        if files.report_broken_pipe {
+            command.arg("-DMIZUME_HANDLE_SIGPIPE");
         }
         if files.parallel {
             command.args(["-DMIZUME_FILE_PARALLEL", "-pthread"]);

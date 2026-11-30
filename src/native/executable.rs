@@ -40,10 +40,9 @@ impl Code {
             })
             .collect();
         let parallel = folds.is_some_and(FoldPlan::uses_parallel);
-        let fold_stdout = program.uses_stdout_fold();
+        let report_broken_pipe = program.reports_broken_pipe();
         let file_runtime = (parallel
-            || fold_stdout
-            || program.transactional_output().is_some()
+            || report_broken_pipe
             || program.graph().command_line().is_some()
             || program.nodes().any(|(_, node)| {
                 matches!(
@@ -53,7 +52,7 @@ impl Code {
             }))
         .then_some(FileRuntime {
             parallel,
-            fold_stdout,
+            report_broken_pipe,
         });
         Ok(Self {
             llvm: lower::llvm(program, folds, crc32.as_ref()),

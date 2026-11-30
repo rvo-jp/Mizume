@@ -17,7 +17,7 @@ IHDRを先頭に要求し、PLTEは一回まででIDATより前、IDATは一個�
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/apps/png-chunks/png.component.json" "$work/"
+cp "$repo/stdlib/io.spg.json" "$repo/stdlib/png_scan.spg.json" "$repo/apps/png-chunks/png.component.json" "$work/"
 (
   set -eu
   cd "$work"
@@ -42,3 +42,5 @@ cp "$approved_zlib" "$work/archives/$digest.a"
 ```
 
 二回目の発行では、最初のレシートが返した `revision` を使う。 [承認とリンク時の照合](../../docs/PROTOCOL.md#承認した静的アーカイブで-crc-32-を高速化する)
+
+PNGの判定と診断は [共通のPNGモジュール](../../stdlib/README.md#png) を使う。同じ検査を通したバイトを別ファイルへ保存するには [png-export](../png-export/README.md) を使える。

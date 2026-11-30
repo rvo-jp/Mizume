@@ -1,0 +1,200 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+      },
+      "bindings": {
+        "2001": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    },
+    {
+      "module": "png",
+      "source": {
+        "snapshot": "png_scan.spg.json",
+        "sha256": "0f728973de54f796a5eff501bac3e6cd60f074ea4725949b41cad351806ecfff",
+        "scope": "module"
+      },
+      "bindings": {
+        "3001": {
+          "kind": "function",
+          "name": "start_png_scan"
+        },
+        "3002": {
+          "kind": "function",
+          "name": "unobserved_png_scan"
+        },
+        "3003": {
+          "kind": "function",
+          "name": "required_png_span"
+        },
+        "3004": {
+          "kind": "function",
+          "name": "consume_png_span"
+        },
+        "3005": {
+          "kind": "function",
+          "name": "png_scan_failed"
+        },
+        "3006": {
+          "kind": "function",
+          "name": "finish_png_scan"
+        },
+        "3007": {
+          "kind": "return_record",
+          "function": "start_png_scan"
+        },
+        "3008": {
+          "kind": "return_record",
+          "function": "finish_png_scan"
+        },
+        "3009": {
+          "kind": "return_choice",
+          "function": "finish_png_scan",
+          "field": "error"
+        },
+        "3010": {
+          "kind": "return_variant",
+          "function": "finish_png_scan",
+          "field": "error",
+          "name": "ok"
+        },
+        "3011": {
+          "kind": "return_field",
+          "function": "finish_png_scan",
+          "name": "error"
+        },
+        "3012": {
+          "kind": "return_field",
+          "function": "finish_png_scan",
+          "name": "chunks"
+        },
+        "3013": {
+          "kind": "return_field",
+          "function": "finish_png_scan",
+          "name": "idat_chunks"
+        },
+        "3014": {
+          "kind": "return_field",
+          "function": "finish_png_scan",
+          "name": "largest_payload"
+        },
+        "3015": {
+          "kind": "return_field",
+          "function": "finish_png_scan",
+          "name": "current_chunk"
+        },
+        "3016": {
+          "kind": "return_field",
+          "function": "finish_png_scan",
+          "name": "has_position"
+        },
+        "3017": {
+          "kind": "return_field",
+          "function": "finish_png_scan",
+          "name": "observed"
+        }
+      }
+    }
+  ],
+  "entry": 81,
+  "nodes": {
+    "1": {"kind":"parameter","name":"input","ty":"path"},
+    "2": {"kind":"parameter","name":"destination","ty":"path"},
+    "3": {"kind":"i32","value":0},
+    "4": {"kind":"let","name":"file_status","ty":"i32","value":3},
+    "5": {"kind":"parameter","name":"state","ty":{"record":3007}},
+    "6": {"kind":"parameter","name":"span","ty":"byte_view"},
+    "7": {"kind":"parameter","name":"complete","ty":"bool"},
+    "8": {"kind":"read","binding":5},
+    "9": {"kind":"call","function":3003,"args":[8]},
+    "10": {"kind":"read","binding":5},
+    "11": {"kind":"call","function":3005,"args":[10]},
+    "12": {"kind":"read","binding":1},
+    "13": {"kind":"call","function":3001,"args":[]},
+    "14": {"kind":"read","binding":5},
+    "15": {"kind":"read","binding":6},
+    "16": {"kind":"read","binding":7},
+    "17": {"kind":"call","function":3004,"args":[14,15,16]},
+    "18": {"kind":"call","function":3002,"args":[]},
+    "19": {"kind":"let","name":"rejected","ty":{"record":3007},"value":18},
+    "20": {"kind":"read","binding":5},
+    "21": {"kind":"call","function":3006,"args":[20]},
+    "22": {"kind":"record_get","value":21,"field":3011},
+    "23": {"kind":"choice_is","value":22,"choice":3009,"variant":3010},
+    "24": {"kind":"read","binding":2},
+    "25": {"kind":"fold_file","path":12,"initial":13,"state":5,"max_buffer_bytes":32768,"stdin_max_bytes":1073741824,"update":17,"block":{"binding":6,"request":{"bytes":9,"complete":7,"fragment_bytes":32768}},"status":4,"output":{"path":24,"copy_input":true,"max_bytes":1073741824,"reject_when":11,"accept":23,"rejected_state":19}},
+    "26": {"kind":"let","name":"scan","ty":{"record":3007},"value":25},
+    "27": {"kind":"read","binding":4},
+    "28": {"kind":"i32","value":0},
+    "29": {"kind":"binary","op":"equal","left":27,"right":28},
+    "30": {"kind":"read","binding":26},
+    "31": {"kind":"read","binding":19},
+    "32": {"kind":"if_value","condition":29,"returns":{"record":3007},"when_true":30,"when_false":31},
+    "33": {"kind":"call","function":3006,"args":[32]},
+    "34": {"kind":"let","name":"report","ty":{"record":3008},"value":33},
+    "35": {"kind":"read","binding":34},
+    "36": {"kind":"record_get","value":35,"field":3012},
+    "37": {"kind":"read","binding":34},
+    "38": {"kind":"record_get","value":37,"field":3013},
+    "39": {"kind":"read","binding":34},
+    "40": {"kind":"record_get","value":39,"field":3014},
+    "41": {"kind":"byte_buffer","name":"json"},
+    "42": {"kind":"append_json_line","buffer":41,"fields":[{"name":"chunks","value":36},{"name":"idat_chunks","value":38},{"name":"largest_payload","value":40}]},
+    "43": {"kind":"write_stream","buffer":41,"stream":"stdout"},
+    "44": {"kind":"block","statements":[41,42,43]},
+    "45": {"kind":"read","binding":34},
+    "46": {"kind":"record_get","value":45,"field":3011},
+    "47": {"kind":"read","binding":34},
+    "48": {"kind":"record_get","value":47,"field":3015},
+    "49": {"kind":"read","binding":34},
+    "50": {"kind":"record_get","value":49,"field":3016},
+    "51": {"kind":"byte_buffer","name":"json"},
+    "52": {"kind":"append_json_line","buffer":51,"fields":[{"name":"error","value":46},{"name":"chunk","value":48,"when":50}]},
+    "53": {"kind":"write_stream","buffer":51,"stream":"stderr"},
+    "54": {"kind":"block","statements":[51,52,53]},
+    "55": {"kind":"read","binding":4},
+    "56": {"kind":"call","function":2001,"args":[55]},
+    "57": {"kind":"byte_buffer","name":"json"},
+    "58": {"kind":"append_json_line","buffer":57,"fields":[{"name":"error","value":56}]},
+    "59": {"kind":"write_stream","buffer":57,"stream":"stderr"},
+    "60": {"kind":"block","statements":[57,58,59]},
+    "61": {"kind":"read","binding":34},
+    "62": {"kind":"record_get","value":61,"field":3011},
+    "63": {"kind":"choice_is","value":62,"choice":3009,"variant":3010},
+    "64": {"kind":"if","condition":63,"then_block":44,"else_block":54},
+    "65": {"kind":"block","statements":[64]},
+    "66": {"kind":"read","binding":34},
+    "67": {"kind":"record_get","value":66,"field":3017},
+    "68": {"kind":"if","condition":67,"then_block":65,"else_block":60},
+    "69": {"kind":"read","binding":34},
+    "70": {"kind":"record_get","value":69,"field":3011},
+    "71": {"kind":"choice_is","value":70,"choice":3009,"variant":3010},
+    "72": {"kind":"i32","value":0},
+    "73": {"kind":"i32","value":65},
+    "74": {"kind":"if_value","condition":71,"returns":"i32","when_true":72,"when_false":73},
+    "75": {"kind":"read","binding":4},
+    "76": {"kind":"i32","value":0},
+    "77": {"kind":"binary","op":"equal","left":75,"right":76},
+    "78": {"kind":"read","binding":4},
+    "79": {"kind":"if_value","condition":77,"returns":"i32","when_true":74,"when_false":78},
+    "80": {"kind":"block","statements":[4,19,26,34,68]},
+    "81": {"kind":"function","name":"export_png","params":[1,2],"body":80,"result":79,"returns":"i32"},
+    "82": {"kind":"command_line","entry":81,"help":"Usage: png-export INPUT OUTPUT\n       png-export - OUTPUT < image.png\n"},
+    "83": {"kind":"requirement","targets":[81],"statement":"Keep previous output unless the entry succeeds","retained":true,"publish_output_on_success":2,"allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"write","parameter":2}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824,"scope":"per_read"},{"parameter":1,"max_bytes":1073741824,"scope":"per_invocation"}]},
+    "84": {"kind":"requirement","targets":[81],"statement":"Verify valid via file before replacing output","retained":true,"exit_code":0,"argv":["input","output"],"streams":{"stdout":"{\"chunks\":3,\"idat_chunks\":1,\"largest_payload\":13}\n","stderr":""},"files":{"setup":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130],"output":[111,108,100]},"expect":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130],"output":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130]}}},
+    "85": {"kind":"requirement","targets":[81],"statement":"Verify valid via stdin before replacing output","retained":true,"exit_code":0,"argv":["-","output"],"streams":{"stdout":"{\"chunks\":3,\"idat_chunks\":1,\"largest_payload\":13}\n","stderr":"","stdin":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130]},"files":{"setup":{"output":[111,108,100]},"expect":{"output":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130]}}},
+    "86": {"kind":"requirement","targets":[81],"statement":"Verify valid via in_place before replacing output","retained":true,"exit_code":0,"argv":["input","input"],"streams":{"stdout":"{\"chunks\":3,\"idat_chunks\":1,\"largest_payload\":13}\n","stderr":""},"files":{"setup":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130]},"expect":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130]}}},
+    "87": {"kind":"requirement","targets":[81],"statement":"Verify crc_changed via file before replacing output","retained":true,"exit_code":65,"argv":["input","output"],"streams":{"stdout":"","stderr":"{\"error\":\"crc_mismatch\",\"chunk\":1}\n"},"files":{"setup":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,84,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130],"output":[111,108,100]},"expect":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,84,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130],"output":[111,108,100]}}},
+    "88": {"kind":"requirement","targets":[81],"statement":"Verify trailing via stdin before replacing output","retained":true,"exit_code":65,"argv":["-","output"],"streams":{"stdout":"","stderr":"{\"error\":\"trailing_bytes\",\"chunk\":3}\n","stdin":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155,85,0,0,0,10,73,68,65,84,120,156,99,88,13,0,0,173,0,172,21,254,153,146,0,0,0,0,73,69,78,68,174,66,96,130,120]},"files":{"setup":{"output":[111,108,100]},"expect":{"output":[111,108,100]}}},
+    "89": {"kind":"requirement","targets":[81],"statement":"Verify crc_cut via file before replacing output","retained":true,"exit_code":65,"argv":["input","output"],"streams":{"stdout":"","stderr":"{\"error\":\"truncated_crc\",\"chunk\":1}\n"},"files":{"setup":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155],"output":[111,108,100]},"expect":{"input":[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,0,0,0,0,58,126,155],"output":[111,108,100]}}},
+    "90": {"kind":"requirement","targets":[81],"statement":"Verify empty via file before replacing output","retained":true,"exit_code":65,"argv":["input","output"],"streams":{"stdout":"","stderr":"{\"error\":\"truncated_signature\",\"chunk\":null}\n"},"files":{"setup":{"input":[],"output":[111,108,100]},"expect":{"input":[],"output":[111,108,100]}}}
+  }
+}

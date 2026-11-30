@@ -19,6 +19,7 @@ class PngChunkTests(unittest.TestCase):
             graph = directory / "png.spg.json"
             copyfile(COMPONENT, directory / COMPONENT.name)
             copyfile(ROOT / "stdlib/io.spg.json", directory / "io.spg.json")
+            copyfile(ROOT / "stdlib/png_scan.spg.json", directory / "png_scan.spg.json")
             reply, evidence = call(compiler, graph, "deliver", dict(
                 revision=0, output="narrow-windows", max_fold_buffer_bytes=7,
                 edits=[dict(op="assemble_component", component=COMPONENT.name)]))

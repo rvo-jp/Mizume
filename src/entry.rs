@@ -14,12 +14,12 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     let types = program.entry_types();
     let graph = program.graph();
     let command_line = graph.command_line();
-    let fold_stdout = program.uses_stdout_fold();
-    if fold_stdout {
+    let report_broken_pipe = program.reports_broken_pipe();
+    if report_broken_pipe {
         ir.push_str("declare void @mizume_report_broken_pipe()\n");
     }
     if types.is_empty() && command_line.is_none() {
-        let startup = if fold_stdout {
+        let startup = if report_broken_pipe {
             "  call void @mizume_report_broken_pipe()\n"
         } else {
             ""
@@ -159,7 +159,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             .expect("the checked output is an entry parameter")
     });
     ir.push_str("invoke:\n");
-    if fold_stdout {
+    if report_broken_pipe {
         ir.push_str("  call void @mizume_report_broken_pipe()\n");
     }
     if let Some(index) = deferred {

@@ -1107,8 +1107,9 @@ impl<'a> Buildable<'a> {
         self.entry
     }
 
-    pub(crate) fn uses_stdout_fold(&self) -> bool {
-        EffectIndex::of(self.graph, false).can_route_fold_to_stdout(self.entry)
+    pub(crate) fn reports_broken_pipe(&self) -> bool {
+        self.transactional_output.is_some()
+            || EffectIndex::of(self.graph, false).can_route_fold_to_stdout(self.entry)
     }
 
     pub(crate) fn transactional_output(&self) -> Option<Id> {
@@ -3480,7 +3481,6 @@ impl Checker<'_> {
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
                     if output.copy_input != block.is_some()
-                        || request.is_some()
                         || (output.copy_input
                             && (output.stdout
                                 || output.stdout_on_dash
@@ -3491,7 +3491,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_block_copy",
                             id,
-                            "for block output, copy fixed blocks unchanged to a named path",
+                            "for block output, copy blocks unchanged to a named path",
                         );
                     }
                     match output.path {

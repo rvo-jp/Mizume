@@ -118,10 +118,8 @@ class BlockFoldTests(unittest.TestCase):
             self.assertEqual(graph.read_bytes(), before)
 
             snapshot = json.loads(before)
-            path_read = snapshot["next_id"]
-            with_output = dict(fold, output=dict(path=path_read, max_bytes=100, copy_input=True))
+            with_output = dict(fold, output=dict(stdout=True, max_bytes=100, copy_input=True))
             reply, diagnostic = call(compiler, graph, "apply", dict(revision=revision, edits=[
-                dict(op="insert", node=dict(kind="read", binding=path)),
                 dict(op="replace", id=scan, node=with_output),
             ]))
             self.assertTrue(reply["isError"], diagnostic)

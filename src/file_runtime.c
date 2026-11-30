@@ -3,7 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
-#ifdef MIZUME_FOLD_STDOUT
+#ifdef MIZUME_HANDLE_SIGPIPE
 #include <signal.h>
 #endif
 #include <stdint.h>
@@ -68,8 +68,8 @@ _Noreturn void mizume_abort(int32_t status) {
     _Exit(status);
 }
 
-#ifdef MIZUME_FOLD_STDOUT
-/* A generated executable that can publish a file fold to stdout reports EPIPE. */
+#ifdef MIZUME_HANDLE_SIGPIPE
+/* Let failed writes report an error and discard any staged output. */
 void mizume_report_broken_pipe(void) {
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
         mizume_abort(io_error);
@@ -738,9 +738,10 @@ struct block_copy {
     int status;
 };
 
-static int32_t scan_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
+static inline int32_t scan_blocks_and_copy(void *context, const unsigned char *data, size_t length,
+                                            int requested) {
     struct block_copy *copy = context;
-    if (scan_fixed_blocks(copy->scan, data, length)) {
+    if (scan_block_window(copy->scan, data, length, requested)) {
         return 1;
     }
     if (length > copy->remaining) {
@@ -750,6 +751,14 @@ static int32_t scan_blocks_and_copy(void *context, const unsigned char *data, si
     copy->status = write_output(copy->fd, data, length);
     copy->remaining -= length;
     return copy->status != 0;
+}
+
+static int32_t scan_fixed_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
+    return scan_blocks_and_copy(context, data, length, 0);
+}
+
+static int32_t scan_requested_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
+    return scan_blocks_and_copy(context, data, length, 1);
 }
 
 static int read_blocks(const char *path, struct read_budget *budget, void *state,
@@ -788,7 +797,7 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
     }
     fold_update visit = request != NULL ? scan_requested_blocks : scan_fixed_blocks;
     if (plan != NULL) {
-        visit = scan_blocks_and_copy;
+        visit = request != NULL ? scan_requested_blocks_and_copy : scan_fixed_blocks_and_copy;
     }
     status = scan_fold(fd, budget, limit, fold_window(capacity, limit),
                        plan != NULL ? (void *)&copy : (void *)&scan, visit, NULL, path == NULL);
