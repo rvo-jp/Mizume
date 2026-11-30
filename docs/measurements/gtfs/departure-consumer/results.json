@@ -57,7 +57,11 @@
       "bytes_per_side": 1322928091,
       "sha256": "e4de7e1a8f185dc30e790ba54f01dc1c799b7436062b3cc957daa5feb9b78262",
       "native_line_compare": "limit_reached",
-      "comparison": "independent byte comparison"
+      "comparison": "independent byte comparison",
+      "exact_time_prototype": {
+        "first_with_parallel_comparisons": "database extraction exceeded 180 seconds",
+        "passing_replay_total_seconds": 123.34
+      }
     },
     "mutants_on_macos_arm64": {
       "boarding_rule_removed_departures": 11,
