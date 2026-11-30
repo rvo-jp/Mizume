@@ -22,255 +22,77 @@
       }
     }
   },
-  "macos_arm64": {
-    "fixed_feed": {
-      "verifier_sha256": "6eec168af5552ab50bb13ef9e6b9d27603b69327183d5d26ca9f009f2e3e1d5d",
-      "source_points": 441952,
-      "source_exceptions": 73,
-      "ordered": {
-        "import": {
-          "status": 0,
-          "diagnostic": null
-        },
-        "status": "published",
-        "comparison": {
-          "matched": 3202769,
-          "changed": 0,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": null
-        }
-      },
-      "reversed": {
-        "import": {
-          "status": 0,
-          "diagnostic": null
-        },
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 2761883,
-          "changed": 440886,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 1
-        }
-      },
-      "calendar_change": {
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 3202768,
-          "changed": 1,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 441953
-        }
-      },
-      "fare_change": {
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 3202768,
-          "changed": 1,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 442026
-        }
-      },
-      "omitted_stop_time_check": {
-        "status": "rejected",
-        "diagnostic": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
-      },
-      "stop-time_change": {
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 3202768,
-          "changed": 1,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 443980
-        },
-        "service_time_arithmetic": {
-          "calendar_day": "2025-03-09 12:00:00-04",
-          "time_of_day": "2025-03-09 13:00:00-04",
-          "same_epoch": true,
-          "changed": 1,
-          "direct_update": "24:00:00"
-        }
-      },
-      "source_fares": 96,
-      "source_stop_times": {
-        "rows": 2760648,
-        "already_ordered": true
-      },
-      "out_of_range_decimals_rejected": [
-        "90.0000000000000001",
-        "-180.0000000000000001"
-      ],
-      "late_record": {
-        "table": "stop_times",
-        "record": 2760650
-      },
-      "duplicate_key": {
-        "status": "import_failed",
-        "import": {
-          "status": 1,
-          "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
-        }
-      },
-      "database_sha256_unchanged": "83bf220e6d1344bb8e8c2dfbf1dc77761bcaf35a4d765d2d2306c8a8f6ae7753"
-    },
-    "subsequent_feed": {
-      "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
-      "tables_with_changed_headers": {},
-      "source_fares": 119,
-      "source_stop_times": {
-        "rows": 2335272,
-        "already_ordered": true
-      },
-      "source_points": 380170,
-      "source_exceptions": 88,
+  "fixed_feed_shared": {
+    "ordered": {
       "import": {
         "status": 0,
         "diagnostic": null
       },
       "status": "published",
       "comparison": {
-        "matched": 2715649,
+        "matched": 3202769,
         "changed": 0,
         "left_only": 0,
         "right_only": 0,
         "first_difference": null
       }
     },
-    "refused_update": {
-      "status": "failed",
-      "error": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
+    "stop-time_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 3202768,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 443980
+      },
+      "service_time_arithmetic": {
+        "calendar_day": "2025-03-09 12:00:00-04",
+        "time_of_day": "2025-03-09 13:00:00-04",
+        "same_epoch": true,
+        "changed": 1,
+        "direct_update": "24:00:00"
+      }
     },
-    "previous_database_held_sha256": "d885522c433eaebb1bd4a4b1bac5fb15c717032a0d13768b26d682b25b3ad0d0"
+    "omitted_stop_time_check": {
+      "status": "rejected",
+      "diagnostic": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
+    },
+    "source_stop_times": {
+      "rows": 2760648,
+      "already_ordered": true
+    },
+    "source_fares": 96
   },
-  "debian_aarch64": {
-    "fixed_feed": {
-      "verifier_sha256": "81c4a5798336d4a55e30653367b58264caf36d2614742c11adeea5180d40e4ae",
-      "source_points": 441952,
-      "source_exceptions": 73,
-      "ordered": {
-        "import": {
-          "status": 0,
-          "diagnostic": null
-        },
-        "status": "published",
-        "comparison": {
-          "matched": 3202769,
-          "changed": 0,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": null
-        }
-      },
-      "reversed": {
-        "import": {
-          "status": 0,
-          "diagnostic": null
-        },
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 2761883,
-          "changed": 440886,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 1
-        }
-      },
-      "calendar_change": {
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 3202768,
-          "changed": 1,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 441953
-        }
-      },
-      "fare_change": {
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 3202768,
-          "changed": 1,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 442026
-        }
-      },
-      "omitted_stop_time_check": {
-        "status": "rejected",
-        "diagnostic": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
-      },
-      "stop-time_change": {
-        "status": "data_mismatch",
-        "comparison": {
-          "matched": 3202768,
-          "changed": 1,
-          "left_only": 0,
-          "right_only": 0,
-          "first_difference": 443980
-        },
-        "service_time_arithmetic": {
-          "calendar_day": "2025-03-09 12:00:00-04",
-          "time_of_day": "2025-03-09 13:00:00-04",
-          "same_epoch": true,
-          "changed": 1,
-          "direct_update": "24:00:00"
-        }
-      },
-      "source_fares": 96,
-      "source_stop_times": {
-        "rows": 2760648,
-        "already_ordered": true
-      },
-      "out_of_range_decimals_rejected": [
-        "90.0000000000000001",
-        "-180.0000000000000001"
-      ],
-      "late_record": {
-        "table": "stop_times",
-        "record": 2760650
-      },
-      "duplicate_key": {
-        "status": "import_failed",
-        "import": {
-          "status": 1,
-          "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
-        }
-      },
-      "database_sha256_unchanged": "f318aaf36823e6e55616b9d7be14354efafcb7d9f3daaff45ac13183a77c0410"
+  "subsequent_feed_shared": {
+    "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+    "tables_with_changed_headers": {},
+    "source_fares": 119,
+    "source_stop_times": {
+      "rows": 2335272,
+      "already_ordered": true
     },
-    "subsequent_feed": {
-      "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
-      "tables_with_changed_headers": {},
-      "source_fares": 119,
-      "source_stop_times": {
-        "rows": 2335272,
-        "already_ordered": true
-      },
-      "source_points": 380170,
-      "source_exceptions": 88,
-      "import": {
-        "status": 0,
-        "diagnostic": null
-      },
-      "status": "published",
-      "comparison": {
-        "matched": 2715649,
-        "changed": 0,
-        "left_only": 0,
-        "right_only": 0,
-        "first_difference": null
-      }
+    "source_points": 380170,
+    "source_exceptions": 88,
+    "import": {
+      "status": 0,
+      "diagnostic": null
     },
-    "refused_update": {
-      "status": "failed",
-      "error": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
-    },
-    "previous_database_held_sha256": "b07d0214f4e5c75cd82341b0dd13dc004e5b5151cc67edce0a47d55c767bc9a8",
-    "verified_stop_time_requirements": 17
+    "status": "published",
+    "comparison": {
+      "matched": 2715649,
+      "changed": 0,
+      "left_only": 0,
+      "right_only": 0,
+      "first_difference": null
+    }
+  },
+  "refusal_shared": {
+    "status": "failed",
+    "error": "cannot retain the previous database checks: Error: use --stop-time-projector to retain the stop_times check"
+  },
+  "previous_db_held_sha256": {
+    "macos_arm64": "d885522c433eaebb1bd4a4b1bac5fb15c717032a0d13768b26d682b25b3ad0d0",
+    "debian_aarch64": "b07d0214f4e5c75cd82341b0dd13dc004e5b5151cc67edce0a47d55c767bc9a8"
   }
 }

@@ -1,0 +1,89 @@
+{
+  "source_commit": "6559831badb44b3b3e1dbaf2c54539ed64c6e14b",
+  "source_archive_sha256": "3a33040e69b6e78213a73963ed1ecca983af4204bac51786e2e3d3aac5fc2527",
+  "candidate_version": "0.2.0",
+  "rust": "1.96.1",
+  "native_timeout_ms": 12000,
+  "z3": "4.15.7",
+  "targets": {
+    "macos_arm64": {
+      "compiler_sha256": "30b3f0c8c8bb07a30eaa9c64f3e6daaecb7f862879f1d7d156120f0decf5c63d",
+      "target": "darwin arm64",
+      "published_components": 22,
+      "component_native_requirements": 323,
+      "file_program_cases": 249,
+      "file_write_cases": 12,
+      "legacy_graphs_byte_unchanged": 3,
+      "mcp": {
+        "name": "mizume",
+        "version": "0.2.0"
+      },
+      "new_stop_time_component": {
+        "executable_sha256": "94b7c0c83ca94e681cb4544b93b8eac44f5392a48febec33f41c26c3763cb9ae",
+        "source_sha256": "4c3fcc67cc810e21aa43d68a1225757029a56bda0ff376d275d68377464f9328",
+        "spg_sha256": "1ade0d8ddca1736e0728d467a4a6d4f6e52c68e8a768ef5d3d3d7dca6645a4c8",
+        "verified": 17
+      },
+      "os": "26.6.2",
+      "rust_tests": 99,
+      "python_tests": 510
+    },
+    "linux_aarch64": {
+      "compiler_sha256": "a359d499dab5af2c4dbd944575f0b107139b731a0eb17a3ee81dd45345febcf2",
+      "target": "linux aarch64",
+      "published_components": 22,
+      "component_native_requirements": 323,
+      "file_program_cases": 249,
+      "file_write_cases": 12,
+      "legacy_graphs_byte_unchanged": 3,
+      "mcp": {
+        "name": "mizume",
+        "version": "0.2.0"
+      },
+      "new_stop_time_component": {
+        "executable_sha256": "667e3a24457dd93a8e1983b6e2a70adddc12ebc4f63acda5518b6c2282f95373",
+        "source_sha256": "4c3fcc67cc810e21aa43d68a1225757029a56bda0ff376d275d68377464f9328",
+        "spg_sha256": "1ade0d8ddca1736e0728d467a4a6d4f6e52c68e8a768ef5d3d3d7dca6645a4c8",
+        "verified": 17
+      },
+      "os": "Debian 13.7",
+      "rust_tests": 99,
+      "python_tests": 510,
+      "test_rebuild_settings": {
+        "jobs": 1,
+        "CARGO_PROFILE_TEST_DEBUG": "0",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "initial_test_build": "a rustc test process received SIGKILL in a 3 GiB guest"
+    },
+    "macos_x86_64": {
+      "compiler_sha256": "517ccb4778fcd1e111f17aa22a66945fd1aa3f1179dc98f4c299ba9c81a33fe2",
+      "target": "darwin x86_64",
+      "published_components": 22,
+      "component_native_requirements": 323,
+      "file_program_cases": 249,
+      "file_write_cases": 12,
+      "legacy_graphs_byte_unchanged": 3,
+      "mcp": {
+        "name": "mizume",
+        "version": "0.2.0"
+      },
+      "new_stop_time_component": {
+        "executable_sha256": "b51f7c901a88186b57bdefa7343182f3bed63fedc91052d580ca12f0e7d7543b",
+        "source_sha256": "4c3fcc67cc810e21aa43d68a1225757029a56bda0ff376d275d68377464f9328",
+        "spg_sha256": "1ade0d8ddca1736e0728d467a4a6d4f6e52c68e8a768ef5d3d3d7dca6645a4c8",
+        "verified": 17
+      },
+      "os": "macOS 26.6.2 / Rosetta",
+      "scoped_python_tests": 17,
+      "initial_rehearsal": "outer 60-second session timeout; later replay passed",
+      "passing_replay_session_seconds": [
+        1.915,
+        1.149,
+        2.048
+      ]
+    }
+  },
+  "additional_handoff_source": "cd224c1bd4f3ad2a7c36d02594ec97a5a2d21154",
+  "additional_handoff_evidence": "../../gtfs/derived-service-days/results.json"
+}
