@@ -84,6 +84,29 @@ def verified_member_bytes(source, info):
         raise BadZipFile("archive member CRC does not match")
 
 
+def unpack_member(snapshot, candidate, member_limit):
+    with ZipFile(snapshot) as feed:
+        info = selected_member(feed)
+        if info.file_size > member_limit:
+            raise ValueError("the member exceeds its byte limit")
+        seek_payload(snapshot, feed, info)
+        checksum = sha256()
+        with candidate.open("xb") as output:
+            for chunk in verified_member_bytes(snapshot, info):
+                output.write(chunk)
+                checksum.update(chunk)
+        return dict(member=MEMBER, bytes=info.file_size, sha256=checksum.hexdigest())
+
+
+def accept_candidate(checker, candidate, destination):
+    checked = run([checker, candidate, "-"], stdin=DEVNULL,
+                  stdout=PIPE, stderr=PIPE, timeout=30, check=False)
+    if checked.returncode != 0 or checked.stdout or checked.stderr:
+        message = checked.stderr.decode("utf-8", errors="replace").strip()
+        raise ValueError(f"gtfs-stop-query refused the candidate ({checked.returncode}): {message[:300]}")
+    os.replace(candidate, destination)
+
+
 def publish(archive, expected_sha256, checker, destination, *, archive_limit, member_limit):
     if member_limit < 0:
         raise ValueError("the member byte limit must be nonnegative")
@@ -93,25 +116,10 @@ def publish(archive, expected_sha256, checker, destination, *, archive_limit, me
         raise ValueError("the destination must differ from the archive and checker")
     with TemporaryDirectory(dir=destination.parent, prefix=".mizume-stop-catalog-") as work:
         candidate = Path(work) / MEMBER
-        with verified_snapshot(archive, expected_sha256, max_bytes=archive_limit) as snapshot, \
-                ZipFile(snapshot) as feed:
-            info = selected_member(feed)
-            if info.file_size > member_limit:
-                raise ValueError("the member exceeds its byte limit")
-            seek_payload(snapshot, feed, info)
-            checksum = sha256()
-            with candidate.open("xb") as output:
-                for chunk in verified_member_bytes(snapshot, info):
-                    output.write(chunk)
-                    checksum.update(chunk)
-        checked = run([checker, candidate, "-"], stdin=DEVNULL,
-                      stdout=PIPE, stderr=PIPE, timeout=30, check=False)
-        if checked.returncode != 0 or checked.stdout or checked.stderr:
-            message = checked.stderr.decode("utf-8", errors="replace").strip()
-            raise ValueError(f"gtfs-stop-query refused the candidate ({checked.returncode}): {message[:300]}")
-        os.replace(candidate, destination)
-        return dict(archive_sha256=expected_sha256, member=MEMBER, bytes=info.file_size,
-                    sha256=checksum.hexdigest())
+        with verified_snapshot(archive, expected_sha256, max_bytes=archive_limit) as snapshot:
+            receipt = unpack_member(snapshot, candidate, member_limit)
+        accept_candidate(checker, candidate, destination)
+        return dict(archive_sha256=expected_sha256, **receipt)
 
 
 def main():
