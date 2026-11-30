@@ -1,5 +1,5 @@
 # utf8-check
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ファイルが UTF-8 として妥当かを検査し、Unicode スカラー値を数える。ファイルは128 KiBずつ読み、上限は1 GiB。不正な継続バイトを見つけた時点で読み取りを終える。BOM と NUL はそれぞれ1スカラーとして数える。 [UTF-8 のバイト文法](https://www.rfc-editor.org/rfc/rfc3629#section-4)
 

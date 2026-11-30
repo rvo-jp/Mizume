@@ -1,5 +1,5 @@
 # GEOS のオフセット曲線を使う側の契約
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 GEOS の `GEOSOffsetCurve` と `GEOSOffsetCurve_r` は 3.10.3、3.11.1、3.12.0、3.13.1、3.14.0 で同じ C 宣言を持つ。負方向の直線の向き、成分の欠落、距離ゼロ、分割数を別々に観測した。QGIS は地物編集・描画とラベル配置で曲線を使い、PostGIS の `ST_OffsetCurve` は SQL から結果を返す。二つの用途から、利用側ごとの保持条件が依存の更新をまたいで必要になるかを調べた。 [GEOS 3.11.0 の変更](https://libgeos.org/posts/2022-07-01-geos-3-11-0-released/)・[3.12.0 の変更](https://libgeos.org/posts/2023-06-27-geos-3-12-released/)・[PostGIS の仕様](https://www.postgis.net/docs/manual-dev/en/ST_OffsetCurve.html)
 

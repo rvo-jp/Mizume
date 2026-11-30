@@ -1,5 +1,5 @@
 # Git の文字列複製で、過去の一括変更から何を引き継げるか
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 Git は 2016 年に、コピー元が存在する場合だけ文字列を複製するコードを、NULL を受け取れる関数の呼び出しへ一括変換した。2021 年に規則を削除した際、メンテナーは「コピー元が NULL のとき、既存のコピー先を保持する」という挙動が失われると指摘した。この履歴を開発用の事例として、Kernel に任せられる適用範囲の調査と、通常のツールで同じ仕事を引き受けられる範囲を調べた。 [導入した変更](https://github.com/git/git/commit/13092a916d7b8211fd828a6a7ee0d3cefff995e1)・[規則を削除した理由](https://github.com/git/git/commit/08bdd3a1851cca1cebed0c5a26d1d4fcd5a73d16)
 

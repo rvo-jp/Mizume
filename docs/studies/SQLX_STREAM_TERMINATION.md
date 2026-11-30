@@ -1,5 +1,5 @@
 # SQLx で発生した結果ストリームの終了漏れ
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 SQLx の SQLite ドライバーで、SQL の実行エラーが結果ストリームへ繰り返し送られる事例を調べた。公開版の 0.8.3 と 0.8.5 を、同じ SQLite 3.46.0 を含む `libsqlite3-sys` 0.30.1 でビルドした。修正は 0.8.4 に収録された。Cargo がその版を取り下げ済みとして解決を拒否したため、比較には 0.8.5 を使った。 [上流の修正](https://github.com/transact-rs/sqlx/pull/3700)・[リリース履歴](https://github.com/transact-rs/sqlx/blob/main/CHANGELOG.md#084---2025-04-13)
 

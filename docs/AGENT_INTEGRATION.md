@@ -1,5 +1,5 @@
 # 既存エージェントとの接続
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 Codex CLI と Claude Code は、Mizume をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
 

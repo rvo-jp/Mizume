@@ -1,5 +1,5 @@
 # SQLite の比較実験
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 リポジトリのルートから `python3 -m benchmarks.compatibility.sqlite.<module>` で実行します。必要なバージョンと引数は各報告の再現手順を参照してください。
 

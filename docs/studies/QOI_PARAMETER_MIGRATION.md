@@ -1,5 +1,5 @@
 # 公開した旧引数を保ちながら型をまとめる
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 QOI の `qoi_desc` は、画像の幅、高さ、チャンネル数、色空間をまとめる。これを題材に、5 個のスカラー引数でヘッダーの指定位置を返す既存 API のうち、画像の4項目を `ImageSpec` にまとめる変更を試した。公式 QOI 実装で実際に画像をエンコードし、先頭14バイトを独立の期待値にした。移行対象の呼び出し元は試験用に作成した。 [QOI の固定コミット](https://github.com/phoboslab/qoi/blob/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h)・[操作仕様](../PROTOCOL.md#連続する引数をレコードにまとめる)
 

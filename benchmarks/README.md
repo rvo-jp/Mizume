@@ -1,5 +1,5 @@
 # ベンチマークと研究用コード
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 前提条件と再現コマンドは [比較報告](../docs/benchmarks/README.md) と [研究事例](../docs/studies/README.md) にあります。共通の指標と対照方式は [評価方針](../docs/EVALUATION.md) を参照してください。
 

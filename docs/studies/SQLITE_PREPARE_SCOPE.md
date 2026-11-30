@@ -1,5 +1,5 @@
 # SQLite の共有準備処理とフラグの適用範囲
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 SQLite 3.20.0 は `sqlite3_prepare_v3` と `sqlite3_prepare16_v3` を追加し、長寿命の文を表す `SQLITE_PREPARE_PERSISTENT` を FTS3・FTS5・R-Tree で使った。同じ処理を利用する入口を見つける作業と、新しい方針をどこへ適用するかの判断を、3.19.3 と3.20.0の公式配布ソースで調べた。 [3.20.0の公開記録](https://www.sqlite.org/releaselog/3_20_0.html)・[準備 API の契約](https://www.sqlite.org/c3ref/prepare.html)
 

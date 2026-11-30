@@ -1,5 +1,5 @@
 # UTF-8 の検査と観測値を一つのレポートから導く
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 構築と診断の改訂
 

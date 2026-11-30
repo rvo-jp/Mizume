@@ -1,5 +1,5 @@
 # SDL の受け取り値の有効期間を引き継ぐ
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 試験前の登録
 

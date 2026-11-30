@@ -1,5 +1,5 @@
 # gtfs-fare-check
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 GTFS-Fares V2 の `fare_products.txt` からUSDの運賃を検査し、件数とセント単位の範囲を一行で返す。対応する小数桁は2桁まで。十進値から直接整数へ変換する。 [GTFSのファイルと金額の形式](https://gtfs.org/documentation/schedule/reference/#fare_productstxt)・[固定小数点の標準モジュール](../../stdlib/README.md#fixed_decimal)
 

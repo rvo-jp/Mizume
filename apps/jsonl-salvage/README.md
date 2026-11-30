@@ -1,5 +1,5 @@
 # jsonl-salvage
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 JSON Lines から正常な行を取り出して出力ファイルを作る。正常な行には、文字列や数値などのスカラー値も含む。行は入力と同じ順序に並び、CRLF や末尾のLFの有無を含めて元のバイトを保持する。空行、文法に反する行、不正な UTF-8 を含む行、入れ子が64段を超えた行は除く。 [行を検査する仕様](../jsonl-check/README.md)
 

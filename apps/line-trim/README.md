@@ -1,5 +1,5 @@
 # line-trim
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 LF で区切った各行の先頭と末尾から ASCII の空白（0x20）とタブ（0x09）を除く。行の中にある空白、NUL、CR、その他のバイトは残す。入力にあった LF を保ち、末尾に LF を追加しない。UTF-8 である必要はない。
 

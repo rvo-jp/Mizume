@@ -1,5 +1,5 @@
 # CRC32C の導入と継続保守
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 対象と判定
 

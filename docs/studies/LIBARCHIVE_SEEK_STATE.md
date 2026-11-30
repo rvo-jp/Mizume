@@ -1,5 +1,5 @@
 # libarchive のシーク可否確認と読み取り状態
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 libarchive 3.8.8 では、シークをサポートしない形式で `archive_seek_data` を呼ぶと、エラーを返し、同じハンドルを以降の読み取りに使えなくした。VLC のテーマ読み込みで報告され、3.8.9 で修正された。調べる対象は、問い合わせの戻り値が同じでも後続の公開操作が変わる場合に、何を根拠に再検証を選べるか。 [VLC 3.0.23 の実装](https://github.com/videolan/vlc/blob/3.0.23/modules/stream_extractor/archive.c)・[上流の報告](https://github.com/libarchive/libarchive/issues/3323)・[修正と追加テスト](https://github.com/libarchive/libarchive/pull/3325)・[3.8.9 の公開履歴](https://github.com/libarchive/libarchive/releases/tag/v3.8.9)
 

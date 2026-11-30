@@ -1,5 +1,5 @@
 # line-number
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 行番号は [読み取り操作が渡す値](../../docs/PROTOCOL.md#一行ずつ借りる)を使う。
 

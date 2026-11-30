@@ -1,5 +1,5 @@
 # gtfs-calendar-check
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 GTFS Schedule の `calendar_dates.txt` を、DuckDB などへの取込前に検査する。拡張子が `.csv` のファイルも同じように読める。入力は UTF-8 のCSVで、先頭のBOM、LF・CRLF、正しい引用を許す。 [GTFS Schedule の列定義](https://gtfs.org/documentation/schedule/reference/#calendar_datestxt)
 

@@ -1,5 +1,5 @@
 # 測定データ
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 [比較ベンチマーク](../benchmarks/README.md) と [研究事例](../studies/README.md) の報告が、使用したデータに直接リンクしています。測定の前提、各指標の意味、再現コマンドは該当する報告にあります。
 

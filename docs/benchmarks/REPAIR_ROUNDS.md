@@ -1,5 +1,5 @@
 # 回帰修復のモデル呼び出しと累積入力
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 観測と仮説
 

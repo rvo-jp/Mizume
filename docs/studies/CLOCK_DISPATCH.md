@@ -1,5 +1,5 @@
 # クロック API の移行で保存できる動作
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 既存の API を廃止するとき、同じ名前を持つ関数すべてを変換する必要があるか。Linux の PIC32 クロックドライバーで、変換前のフレームワークがどの関数を呼んでいたかを起点に、保存できる動作を調べた。比較対象は Coccinelle による上流の一括変換と二つの後続修正。 [移行](https://github.com/torvalds/linux/commit/e9f039c08cdc9b38665aee9a88ae21f59c09ba8c)・[関数定義の修正](https://github.com/torvalds/linux/commit/7d85cd8730ab7701a1cafd0db0d7b6b1f6cfbb91)・[登録表の修正](https://github.com/torvalds/linux/commit/d93faac66dc04650d924f8f9584216d14f48fb14)
 

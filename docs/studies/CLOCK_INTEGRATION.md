@@ -1,5 +1,5 @@
 # 二つの変更の統合時に検証先を選ぶ
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 MT8195 のクロック修正には、別々のブランチで開発された二つの前提がある。一方は GPU のゲートがつながる親クロックを変え、他方は親に周波数を問い合わせる手順を変えた。コールバックを追加したコミットの親版だけを読むと、上流が実機で観測した経路を復元できない。エージェントがどのリビジョンを読み、どの機種のテストを選ぶかという仕事を、通常の Git と C の解析に移せるかを検査した。 [ゲートの接続変更](https://github.com/torvalds/linux/commit/a5f7bf5458c2cf6730106e16a6373638a0e5ed1e)・[フレームワークの変更](https://github.com/torvalds/linux/commit/262ca38f4b6eb418b20b8e1d6d8495c6a98727c1)・[MT8195 と MT8192 の実機報告](https://github.com/torvalds/linux/commit/b05ea3314390e9cb3c27cf2928d48e38fef97050)
 

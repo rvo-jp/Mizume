@@ -134,7 +134,7 @@ Rust・C++ の対照にも候補を登録するマニフェスト、同じ性能
 同一モデルに同じ要求を与え、同等の実行環境と予算を使う。タスク成功率、開発時間、トークン消費量、修正成功率、回帰不具合、実行時性能を測る。
 
 ### 現行の比較手順
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 `benchmarks/agents/compare.py` は同じ Codex CLI とモデルで、Mizume MCP と Rust・C++ のテキスト編集を比較する。各方式には同じ要求と時間上限を適用し、成果物の提出手段だけを変える。各試行は新しい作業ディレクトリで始め、方式の順番はシード付きでシャッフルする。既定の比較対象は Rust。`--baseline rust --baseline cpp` を指定すると両方を対象にする。Mizume のみの追試は `--baseline none` を使う。
 
@@ -159,5 +159,6 @@ python3 -m benchmarks.agents.compare --model "$MIZUME_BENCH_MODEL" --repetitions
 MCP、検査器、ネイティブ生成に変更が入った際は、まず統合テストと採点器のスモークを実行する。比較には同じモデル ID、Codex バージョン、ターゲット、シード、予算、反復数を指定し、JSON レポートを比較する。試行数が十分になってからタスク単位の差と不確実性を報告する。
 
 ## 試験の報告
+<!-- authority: agent -->
 
 構造操作による最初の構築と初期の対比較は [初期の構築・保守試験](benchmarks/EARLY_AGENT_TRIALS.md) にあります。最新の各課題と再現手順は [比較ベンチマークの報告](benchmarks/README.md) から参照できます。

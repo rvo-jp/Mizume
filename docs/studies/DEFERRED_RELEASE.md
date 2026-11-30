@@ -1,5 +1,5 @@
 # 製品判断を保留したまま発行する
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 仮説
 

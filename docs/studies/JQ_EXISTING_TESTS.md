@@ -1,5 +1,5 @@
 # jq の既存テストを発行条件に使う
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 jq 1.8 系は、文字列に対する `index`、`rindex`、`indices` が返す位置を、バイト単位から Unicode コードポイント単位に変更した。位置を文字列のスライスへ渡すと、同じ入力でも取り出す文字列が変わる。実際の変更に伴い、公開テストに追加された条件を使って発行の判定と準備作業を比較した。 [上流の変更](https://github.com/jqlang/jq/pull/3065)
 

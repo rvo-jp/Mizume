@@ -1,5 +1,5 @@
 # LZ4 の部分展開で引き継ぐ契約
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 LZ4 の利用者は、実際の圧縮サイズがすぐに分からない入力で `LZ4_decompress_safe_partial` を使っていた。v1.9.1 から v1.9.2 への更新で余分な末尾を拒否するようになったと報告している。v1.10.0 の公開告知は、必要な展開量がブロック内に収まる場合に入力長として上限を渡せることを明示した。v1.9.4 と v1.10.0 のヘッダーには、この条件が既に共通して書かれている。 [利用者の報告](https://github.com/lz4/lz4/issues/783)・[v1.10.0 の告知](https://github.com/lz4/lz4/releases/tag/v1.10.0)・[v1.9.4 のヘッダー](https://github.com/lz4/lz4/blob/v1.9.4/lib/lz4.h#L272-L307)・[v1.10.0 のヘッダー](https://github.com/lz4/lz4/blob/v1.10.0/lib/lz4.h#L274-L310)
 

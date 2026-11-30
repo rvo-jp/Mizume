@@ -1,5 +1,5 @@
 # 先行技術と設計判断
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 | 一次資料 | Mizume への適用 |
 | --- | --- |

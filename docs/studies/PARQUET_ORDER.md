@@ -1,5 +1,5 @@
 # Parquet の列順と、検索に使える境界値
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 Parquet の統計は列の最小値・最大値を持つ。どの比較順で集計したかも、検索で使う条件になる。特に INT96 の時刻は、保存済みの12バイトをそのまま比較した場合と、日とナノ秒を時刻順に比較した場合とで順序が変わる。新しい `INT96_TIMESTAMP_ORDER` を認識できる読者は時刻順の境界を使える。旧式の `TYPE_ORDER` と未知の列順で保存された INT96 の境界は、検索からデータを除外するためには使えない。 [列順の仕様](https://github.com/apache/parquet-format/blob/master/src/main/thrift/parquet.thrift)・[INT96 の時刻順を追加した変更](https://github.com/apache/parquet-format/pull/584)
 

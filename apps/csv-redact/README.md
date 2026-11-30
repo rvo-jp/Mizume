@@ -1,5 +1,5 @@
 # csv-redact
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 CSV のヘッダーで列名を探し、各データレコードのその列を空の引用フィールド `""` に置換する。ヘッダー、指定列以外のフィールドとその引用内の改行、レコード末尾のLF・CRLF、末尾区切りの有無を保つ。入力はUTF-8で、先頭のBOMを許す。引用した列名の `""` は一つの引用符として比較する。 [CSVの引用とレコード](https://www.rfc-editor.org/rfc/rfc4180#section-2)
 

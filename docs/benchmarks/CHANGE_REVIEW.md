@@ -1,5 +1,5 @@
 # 公開 API の変更レビュー
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 校正する課題
 

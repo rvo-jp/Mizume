@@ -1,5 +1,5 @@
 # C ヘッダーから境界の宣言を作る
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 エージェントは、C の引数を Mizume のどの値、バイトビュー、資源として扱うかを指定する。Kernel は Clang が解釈したプロトタイプから、スカラーの幅、ポインタの型、長さを値と参照のどちらで渡すか、実際の引数順を取り出す。生成した宣言を上流ヘッダーと合わせて再度 Clang に通し、呼び出し側の SPG も検証する。既存の宣言を更新する場合はインポートの ID が残る。 [操作形式](../PROTOCOL.md#外部の-c-ヘッダーから宣言を作る)・[Clang の構文木](https://clang.llvm.org/docs/IntroductionToTheClangAST.html)
 

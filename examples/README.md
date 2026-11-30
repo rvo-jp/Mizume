@@ -1,5 +1,5 @@
 # 構造操作の再生例
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 JSON Lines の操作列を `mizume session` に渡して、SPG の作成、編集、検証、ネイティブ実行を再現できます。
 

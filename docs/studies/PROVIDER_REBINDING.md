@@ -1,5 +1,5 @@
 # 依存ライブラリの更新を利用側の公開境界で検証する
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## 改名と旧名の再利用
 

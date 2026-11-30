@@ -1,5 +1,5 @@
 # zlib の展開結果と入力を消費した長さ
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 zlib は v1.2.9 で `uncompress2` を追加した。既存の `uncompress` は状態と出力長を返す。新しい入口では、呼び出し側が渡した入力長を、最初のストリームで消費した長さに更新する。v1.3.2 は、長さに `size_t` 系の型を使う `uncompress_z` と `uncompress2_z` を追加した。macOS arm64 で観測した長さは両方式とも 64 ビットで、他の ABI で両方の型の幅が同じとは限らない。 [v1.2.9 の履歴](https://github.com/madler/zlib/blob/v1.2.9/ChangeLog)・[v1.3.2 の発行](https://github.com/madler/zlib/releases/tag/v1.3.2)・[公開宣言](https://github.com/madler/zlib/blob/v1.3.2/zlib.h)
 

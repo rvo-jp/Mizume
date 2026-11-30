@@ -1,5 +1,5 @@
 # プログラムと構造編集
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 ## SPG
 

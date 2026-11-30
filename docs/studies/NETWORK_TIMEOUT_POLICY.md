@@ -1,5 +1,5 @@
 # 通信期限の方針を一度決めて伝播する
-<!-- authority: unknown -->
+<!-- authority: agent -->
 
 uv の 0.10.0 は、読み取り期限に加えて接続期限を環境変数で指定できるようにした。接続に失敗するまでの待ち時間を短くしながら、データが届き続ける大きな取得を途中で終了させない判断だった。reqwest には応答全体の期限、読み取り間隔の期限、接続の期限があり、同じ時間型で異なる挙動を指定する。 [uv の議論](https://github.com/astral-sh/uv/issues/17697)・[reqwest の読み取り期限](https://github.com/seanmonstar/reqwest/issues/2237)・[uv 0.10.0](https://github.com/astral-sh/uv/releases/tag/0.10.0)
 
