@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import ZipFile
 
 from .catalog_member_pin import FIXED
@@ -19,6 +19,14 @@ ARCHIVES = (
 )
 TAIL_BYTES = 65558
 MAX_BODY_BYTES = 1024 * 1024
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPEN = build_opener(NoRedirect())
 
 
 class ArchiveSpans:
@@ -60,7 +68,7 @@ def fetch_window(url, etag, size, start, stop):
     request = Request(url, headers={
         "Range": f"bytes={start}-{stop - 1}", "If-Match": etag, "Accept-Encoding": "identity",
     })
-    with urlopen(request, timeout=15) as reply:
+    with OPEN.open(request, timeout=15) as reply:
         if (reply.status != 206 or reply.url != url or reply.headers.get("ETag") != etag
                 or reply.headers.get("Content-Range") != expected
                 or reply.headers.get("Content-Encoding", "identity").lower() != "identity"
