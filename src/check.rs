@@ -1510,13 +1510,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if !crate::library::valid_symbol(c_tag)
                     || !acquire_params
                         .iter()
-                        .all(|ty| ty.graph_type().is_native_scalar())
+                        .all(|ty| ty.is_acquisition_parameter())
                     || release_returns.is_some_and(|ty| !ty.is_release_status())
                 {
                     analysis.error(
                         "invalid_c_resource",
                         id,
-                        "provide an opaque C struct tag or void, scalar acquisition parameters and a void or integer release result",
+                        "provide an opaque C struct tag or void, scalar or read-only byte acquisition parameters, and a void or integer release result",
                     );
                 }
                 if let Some(borrow) = acquire_borrow
@@ -1532,7 +1532,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "invalid_c_acquire_borrow",
                         id,
-                        "select a different declared parent resource and a valid pointer position",
+                        "select a different declared parent resource and a valid logical argument position",
                     );
                 }
                 if *require_release_result && release_returns.is_none() {
@@ -1973,6 +1973,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
 fn immediate_view(parent: &Node, child: Id) -> bool {
     match *parent {
         Node::Call { .. } | Node::UnsafeCCall { .. } => true,
+        Node::WithCResource { ref args, .. } => args.contains(&child),
         Node::ViewLen { view }
         | Node::ViewSlice { view, .. }
         | Node::ViewByte { view, .. }

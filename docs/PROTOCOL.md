@@ -345,11 +345,13 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 `c_resource` にポインタの種類 `c_tag`、ポインタを返す `acquire`、同じポインタを受け取る `release` を指定する。`c_tag` には C の構造体タグを使う。TurboJPEG の `tjhandle` のように宣言を解決すると `void *` になる場合は `"c_tag":"void"` を使う。借用には引き続き対応する資源の ID と有効なスコープが必要となる。`import_c_header` は `void *` と構造体ポインタや `const void *` を区別する。 [TurboJPEG の直接接続](studies/TURBOJPEG_MODE_STATE.md#ハンドル内に移った画像ヘッダー情報)
 
-取得の引数型は `acquire_params` に順番どおり指定する。対応する ABI 型は `i32`、`u32`、`size`、`f64`。省略時は引数を取らない。`release_returns` は `i32`、`u32`、`size` のいずれかで、省略時は `void`。資源の `archive` は取得・解放・借用呼び出しに共通の版を指定する。
+取得の引数型は `acquire_params` に順番どおり指定する。スカラーの `i32`、`u32`、`size`、`f64` と、読み取り専用の `const_bytes`、`const_u8_bytes`、`const_char_bytes` を使える。バイト引数は `byte_view` を受け取り、C のポインタと直後の `size_t` に展開する。空のビューではヌルポインタもあり得る。C アダプターは取得呼び出しが戻る前にバイト列の使用を終える。取得後にも必要な場合は外部側で内容をコピーする。
+
+`acquire_params` の省略時は引数を取らない。`release_returns` は `i32`、`u32`、`size` のいずれかで、省略時は `void`。資源の `archive` は取得・解放・借用呼び出しに共通の版を指定する。
 
 `{"kind":"with_c_resource","resource":17,"args":[27],"body":31,"on_unavailable":34}` は式 27 を外側の範囲で評価し、取得を一度呼ぶ。`args` の個数と型は宣言に合わせ、取得に引数がなければ省略できる。複数の式は指定順に一度ずつ評価する。非ヌルならブロック 31 を実行してから同じハンドルの解放を一度呼び、ヌルならブロック 34 を実行する。ブロックを入れ子にすると、通常の実行では内側から順に解放する。取得失敗後の戻り値や別の処理は、呼び出す側がブロック 34 で決める。
 
-取得に別の C ハンドルが必要なら、子の `c_resource.acquire_borrow` に `{"resource":17,"argument":1}` のように親資源の宣言 ID と ABI 上の挿入位置を指定する。位置は `acquire_params` に対して 0 始まりで数え、省略すると先頭に挿入する。子の `with_c_resource.acquire_scope` には有効な親の `with_c_resource` の ID を指定し、`args` にはスカラー引数だけを渡す。Kernel は宣言とスコープの一致を検査し、同じ引数順で LLVM の呼び出しと C のヘッダーを生成する。親の取得が失敗した範囲、別の関数、子自身のスコープからの借用は `invalid_c_resource_scope`。無効な親資源の宣言と挿入位置は `invalid_c_acquire_borrow`。
+取得に別の C ハンドルが必要なら、子の `c_resource.acquire_borrow` に `{"resource":17,"argument":1}` のように親資源の宣言 ID と挿入位置を指定する。位置はバイト引数を展開する前の `acquire_params` の要素の直前、または末尾を 0 始まりで数え、省略すると先頭に挿入する。子の `with_c_resource.acquire_scope` には有効な親の `with_c_resource` の ID を指定し、`args` には `acquire_params` の引数を渡す。Kernel は宣言とスコープの一致を検査し、同じ引数順で LLVM の呼び出しと C のヘッダーを生成する。親の取得が失敗した範囲、別の関数、子自身のスコープからの借用は `invalid_c_resource_scope`。無効な親資源の宣言と挿入位置は `invalid_c_acquire_borrow`。
 
 子の取得・利用・解放は親が有効な範囲で行われる。外部 C が子を通じて親を参照する場合は、子の解放処理や代替の解放処理の終了までに、子から親への依存が解消されることを利用側の契約で確認する。 [SQLite の接続と文の検証](studies/SQLITE_PREPARE_SCOPE.md#接続の範囲内で文を取得して解放する)
 

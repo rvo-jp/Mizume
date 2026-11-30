@@ -2,7 +2,6 @@
 
 from argparse import ArgumentParser
 import ctypes
-from hashlib import sha256
 import json
 from math import isfinite
 import os
@@ -11,7 +10,7 @@ from struct import pack, unpack
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.compatibility.sqlite.sqlite_prepare_scope import NEW, checkout
+from benchmarks.compatibility.sqlite.sqlite_prepare_scope import NEW, pinned_archive_for_fixture
 from benchmarks.compatibility.zlib.zlib_count_contract import command
 from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call
@@ -52,19 +51,6 @@ def example_input(number):
     if isinstance(number, float) and isfinite(number):
         return {"f64": {"decimal": repr(number)}}
     return saved(number)
-
-
-def prepare(root, archive_directory):
-    upstream = checkout(archive_directory, root / NEW, NEW)
-    objects = []
-    for source in (upstream, FIXTURE):
-        output = root / (source.stem + ".o")
-        command(["clang", "-std=gnu17", "-DSQLITE_OMIT_LOAD_EXTENSION", "-O2", "-fPIC", "-fvisibility=hidden",
-                 "-I", upstream.parent, "-c", source, "-o", output], root)
-        objects.append(output)
-    archive = root / "measurement.a"
-    command(["ar", "rcs", archive, *objects], root)
-    return archive.rename(root / (sha256(archive.read_bytes()).hexdigest() + ".a"))
 
 
 def declare_measurement(edits, archive):
@@ -165,7 +151,7 @@ def read_library(path):
 
 
 def compare(binary, sources, work):
-    archive = prepare(work, sources)
+    archive = pinned_archive_for_fixture(work, sources, FIXTURE)
     graph = work / "measurements.spg.json"
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(work)}):
         change, wrong = construct(binary, graph, archive)

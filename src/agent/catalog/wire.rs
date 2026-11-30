@@ -70,7 +70,7 @@ pub(super) fn edits() -> &'static Value {
         require_archive_pin(variant(&mut schema, "op", "update_native_archive"));
         schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
             json!(ReadLimitScope::default());
-        c_scalar_positions(&mut schema);
+        c_abi_positions(&mut schema);
         let example = &mut schema["$defs"]["ReferenceExample"];
         example["properties"]["statement"]["minLength"] = json!(1);
         // An explicit null has the same meaning as absence for these fields.
@@ -84,7 +84,7 @@ pub(super) fn edits() -> &'static Value {
     })
 }
 
-fn c_scalar_positions(schema: &mut Value) {
+fn c_abi_positions(schema: &mut Value) {
     let definitions = &mut schema["$defs"];
     let types: Vec<_> = definitions["CAbiType"]["enum"]
         .as_array()
@@ -95,22 +95,24 @@ fn c_scalar_positions(schema: &mut Value) {
             (value, abi)
         })
         .collect();
-    let scalar: Vec<_> = types
-        .iter()
-        .filter_map(|&(value, abi)| abi.graph_type().is_native_scalar().then_some(value.clone()))
-        .collect();
-    let status: Vec<_> = types
-        .iter()
-        .filter_map(|&(value, abi)| abi.is_release_status().then_some(value.clone()))
-        .collect();
+    let supported = |accept: fn(CAbiType) -> bool| {
+        types
+            .iter()
+            .filter_map(|&(value, abi)| accept(abi).then(|| value.clone()))
+            .collect::<Vec<_>>()
+    };
+    let scalar = supported(|ty| ty.graph_type().is_native_scalar());
+    let status = supported(CAbiType::is_release_status);
+    let acquisition = supported(CAbiType::is_acquisition_parameter);
     definitions["CScalar"] = json!({"enum":scalar});
     definitions["CReleaseStatus"] = json!({"enum":status});
+    definitions["CAcquisitionParameter"] = json!({"enum":acquisition});
     let scalar = reference("CScalar");
     let optional = json!({"anyOf":[reference("CReleaseStatus"),{"type":"null"}]});
-    definitions["CSignature"]["properties"]["returns"] = scalar.clone();
+    definitions["CSignature"]["properties"]["returns"] = scalar;
     definitions["CReleaseRetry"]["properties"]["fallback_returns"] = optional.clone();
     let resource = variant(&mut definitions["Node"], "kind", "c_resource");
-    resource["properties"]["acquire_params"]["items"] = scalar;
+    resource["properties"]["acquire_params"]["items"] = reference("CAcquisitionParameter");
     resource["properties"]["release_returns"] = optional;
 }
 

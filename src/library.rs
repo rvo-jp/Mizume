@@ -150,7 +150,7 @@ fn render_c_header(
                         if parent_tag != C_VOID_RESOURCE_TAG {
                             tags.insert(parent_tag);
                         }
-                        (borrow.argument.unwrap_or(0), parent_tag.as_str())
+                        (borrow.acquisition_position(), parent_tag.as_str())
                     });
                     declarations.insert(
                         acquire.as_str(),
@@ -209,23 +209,29 @@ fn render_c_header(
                 arguments,
             } => (
                 signature.returns().c_spelling().to_owned(),
-                c_parameters(signature, resource_tag, &arguments),
+                c_parameters(
+                    |parameter| {
+                        signature
+                            .params()
+                            .nth(parameter)
+                            .expect("validated C argument")
+                    },
+                    |parameter| signature.passes_length_by_reference(parameter),
+                    resource_tag,
+                    &arguments,
+                ),
             ),
             CDeclaration::Acquire(tag, params, parent) => {
-                let mut arguments: Vec<_> = params
-                    .iter()
-                    .map(|ty| Cow::Borrowed(ty.c_spelling()))
-                    .collect();
-                if let Some((position, parent)) = parent {
-                    arguments.insert(position, c_resource_pointer(parent));
-                }
+                let arguments =
+                    CArgument::natural(params.iter().copied(), parent.map(|(index, _)| index));
                 (
                     c_resource_pointer(tag).into_owned(),
-                    if arguments.is_empty() {
-                        "void".into()
-                    } else {
-                        arguments.join(", ")
-                    },
+                    c_parameters(
+                        |parameter| params[parameter],
+                        |_| false,
+                        parent.map(|(_, tag)| tag),
+                        &arguments,
+                    ),
                 )
             }
             CDeclaration::Release(tag, output) => (
@@ -240,28 +246,24 @@ fn render_c_header(
 }
 
 fn c_parameters(
-    signature: CSignatureRef<'_>,
+    parameter_type: impl Fn(usize) -> CAbiType,
+    length_by_reference: impl Fn(usize) -> bool,
     resource_tag: Option<&str>,
     arguments: &[CArgument],
 ) -> String {
     let params: Vec<_> = arguments
         .iter()
         .map(|argument| match *argument {
-            CArgument::Value { parameter } | CArgument::Address { parameter } => signature
-                .params()
-                .nth(parameter)
-                .expect("validated C argument")
-                .c_spelling()
-                .to_owned(),
+            CArgument::Value { parameter } | CArgument::Address { parameter } => {
+                parameter_type(parameter).c_spelling().to_owned()
+            }
             CArgument::Length {
                 parameter,
                 encoding,
             } => {
                 let spelling = match encoding {
                     CLengthEncoding::I32 => "int32_t",
-                    CLengthEncoding::Size if signature.passes_length_by_reference(parameter) => {
-                        "size_t *"
-                    }
+                    CLengthEncoding::Size if length_by_reference(parameter) => "size_t *",
                     CLengthEncoding::Size => "size_t",
                 };
                 spelling.to_owned()

@@ -235,6 +235,11 @@ impl CAbiType {
         }
     }
 
+    pub(crate) fn is_acquisition_parameter(self) -> bool {
+        let ty = self.graph_type();
+        ty.is_native_scalar() || ty == Type::ByteView
+    }
+
     pub fn graph_type(self) -> Type {
         match self {
             Self::I32 | Self::U32 => Type::I32,
@@ -284,6 +289,12 @@ pub struct CResourceBorrow {
     pub resource: Id,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub argument: Option<usize>,
+}
+
+impl CResourceBorrow {
+    pub(crate) fn acquisition_position(self) -> usize {
+        self.argument.unwrap_or(0)
+    }
 }
 
 pub(crate) const C_VOID_RESOURCE_TAG: &str = "void";
@@ -343,6 +354,34 @@ pub enum CArgument {
         encoding: CLengthEncoding,
     },
     Resource,
+}
+
+impl CArgument {
+    pub(crate) fn natural(
+        params: impl ExactSizeIterator<Item = CAbiType>,
+        resource_position: Option<usize>,
+    ) -> Vec<Self> {
+        let count = params.len();
+        let mut result = Vec::new();
+        for (parameter, ty) in params.enumerate() {
+            if resource_position == Some(parameter) {
+                result.push(Self::Resource);
+            }
+            if ty.graph_type().is_borrowed_bytes() {
+                result.push(Self::Address { parameter });
+                result.push(Self::Length {
+                    parameter,
+                    encoding: CLengthEncoding::Size,
+                });
+            } else {
+                result.push(Self::Value { parameter });
+            }
+        }
+        if resource_position == Some(count) {
+            result.push(Self::Resource);
+        }
+        result
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -536,25 +575,7 @@ impl<'a> CSignatureRef<'a> {
             return Cow::Borrowed(arguments);
         }
         let resource_position = borrow.map(|borrow| borrow.argument.unwrap_or(self.params().len()));
-        let mut result = Vec::new();
-        for (parameter, ty) in self.params().enumerate() {
-            if resource_position == Some(parameter) {
-                result.push(CArgument::Resource);
-            }
-            if ty.graph_type().is_borrowed_bytes() {
-                result.push(CArgument::Address { parameter });
-                result.push(CArgument::Length {
-                    parameter,
-                    encoding: CLengthEncoding::Size,
-                });
-            } else {
-                result.push(CArgument::Value { parameter });
-            }
-        }
-        if resource_position == Some(self.params().len()) {
-            result.push(CArgument::Resource);
-        }
-        Cow::Owned(result)
+        Cow::Owned(CArgument::natural(self.params(), resource_position))
     }
 }
 
