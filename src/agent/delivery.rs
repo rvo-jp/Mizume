@@ -482,6 +482,9 @@ impl ReleaseArtifact {
         if let Some(parallel) = self.binary.fold_parallel_receipt() {
             response["fold_parallel"] = json!(parallel);
         }
+        if let Some(crc32) = self.binary.crc32_receipt() {
+            response["crc32"] = json!(crc32);
+        }
         if let Some(digest) = publication.policy_sha256() {
             response["release_policy_sha256"] = json!(digest);
         }
@@ -527,6 +530,7 @@ pub(super) fn stage_release(
     if publication.checks.retain_preflight {
         let candidate = kernel.draft()?;
         if (candidate.has_native_imports() && publication.checks.native_headers.is_empty())
+            || (!publication.artifact.is_library() && native::crc32::may_select(candidate))
             || (native::equivalence::proof_receipt::approval().is_some()
                 && proofs::has_checks(candidate))
         {

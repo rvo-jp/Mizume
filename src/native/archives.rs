@@ -49,17 +49,27 @@ pub(super) fn pack_object(object: &Path, directory: &Path) -> Outcome<PathBuf> {
     Ok(directory.join(name))
 }
 
+pub(super) struct Import<'a> {
+    pub(super) origin: Id,
+    pub(super) digest: &'a str,
+    pub(super) symbol: &'a str,
+}
+
 pub(super) fn stage(
     graph: &Graph,
     imports: &BTreeSet<Id>,
+    extra: Option<Import<'_>>,
     destination: &Path,
     reserved_symbols: &[&str],
 ) -> Outcome<Vec<PathBuf>> {
-    if imports.is_empty() {
+    if imports.is_empty() && extra.is_none() {
         return Ok(Vec::new());
     }
     let host = Host::required()?;
-    let first = imports.first().copied();
+    let first = imports
+        .first()
+        .copied()
+        .or_else(|| extra.as_ref().map(|item| item.origin));
     let mut archives = BTreeMap::<&str, Vec<(Id, &str)>>::new();
     let mut wanted: BTreeSet<_> = reserved_symbols.iter().copied().collect();
     for &id in imports {
@@ -80,6 +90,15 @@ pub(super) fn stage(
             archives.entry(digest).or_default().push((id, symbol));
             wanted.insert(symbol);
         }
+    }
+    if let Some(Import {
+        origin,
+        digest,
+        symbol,
+    }) = extra
+    {
+        archives.entry(digest).or_default().push((origin, symbol));
+        wanted.insert(symbol);
     }
     let root = env::var_os(ARCHIVE_ROOT)
         .map(PathBuf::from).filter(|path| path.is_absolute())

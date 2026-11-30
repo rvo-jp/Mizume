@@ -9,6 +9,7 @@ from platform import machine
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zlib import crc32
 
 from benchmarks.support import GraphEdits, git, regression_binary, run
 from benchmarks.migration.retained_preflight import confirmation, project as release_session
@@ -20,6 +21,148 @@ from benchmarks.support import call, exchange
 
 class NativeArchiveTests(unittest.TestCase):
     binary = regression_binary()
+
+    def test_checked_crc_lowering_uses_the_borrowed_view_and_approved_archive(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ):
+            root = Path(directory).resolve()
+            os.environ["MIZUME_NATIVE_ARCHIVES"] = str(root)
+            approval = "MIZUME_APPROVED_CRC32_ARCHIVE"
+            os.environ.pop(approval, None)
+            provider = self.make_archive(root, root, "crc-provider", """
+                #include <stddef.h>
+                unsigned long crc32_z(unsigned long seed, const unsigned char *bytes, size_t len) {
+                    unsigned int state = ~(unsigned int)seed;
+                    for (; len; --len) {
+                        state ^= *bytes++;
+                        for (int j = 0; j < 8; ++j)
+                            state = (state >> 1) ^ (state & 1 ? 0xedb88320U : 0);
+                    }
+                    return ~state;
+                }
+            """)
+            wrong = self.make_archive(root, root, "wrong", """
+                #include <stddef.h>
+                unsigned long crc32_z(unsigned long seed, const unsigned char *bytes, size_t len) {
+                    return seed;
+                }
+                int other(void) { return 0; }
+            """)
+            graph = root / "program.spg.json"
+            folds = self.crc_project(graph)
+            reply, pure = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="pure"))
+            self.assertFalse(reply["isError"], pure)
+            self.assertNotIn("crc32", pure)
+            os.environ[approval] = provider
+            reply, selected = call(self.binary, graph, "deliver", dict(
+                revision=pure["revision"], edits=[], output="selected"))
+            self.assertFalse(reply["isError"], selected)
+            self.assertEqual(selected["crc32"], dict(archive_sha256=provider, folds=folds))
+            self.assertEqual(selected["artifact"]["sha256"], sha256((root / "selected").read_bytes()).hexdigest())
+            self.assertNotEqual(selected["artifact"]["sha256"], pure["artifact"]["sha256"])
+            _, events, reports = exchange(self.binary, graph, [("verify", dict(reuse=True))] * 2)
+            self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
+            self.assertEqual([r["reused_executable_checks"] for r in reports], [0, 0])
+
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Keep the checked checksum")
+            baseline = git(root, "rev-parse", "HEAD").stdout.strip()
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            diagnostic_value = next(int(id) for id, node in nodes.items()
+                                    if node["kind"] == "i32" and node["value"] == 65)
+            reply, committed = call(self.binary, graph, "apply", dict(revision=selected["revision"], edits=[
+                dict(op="replace", id=diagnostic_value, node=dict(kind="i32", value=66))]))
+            self.assertFalse(reply["isError"], committed)
+            revision = committed["revision"]
+            request = dict(base_commit=baseline, section="prior_summary", example_scope="affected",
+                           compare_baseline=True, reuse=True)
+            _, events, reports = exchange(self.binary, graph, [("review", request)] * 2)
+            self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
+            self.assertEqual(reports[1]["baseline_comparison"]["passes_in_both"], 1)
+            self.assertEqual(reports[1]["reused_native_examples"], {"baseline": 0, "candidate": 0})
+
+            policy = root / "release.json"
+            policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=baseline)))
+            with release_session(self.binary, graph, policy) as session:
+                session(dict(revision=revision, edits=[], output="retained-crc",
+                             dry_run=True, retain_preflight=True), code="preflight_retention_unavailable")
+
+            old_graph = graph.read_bytes()
+            old_binary = (root / "selected").read_bytes()
+            incorrect_pin = "a" * 64
+            (root / f"{incorrect_pin}.a").write_bytes((root / f"{provider}.a").read_bytes())
+            for pin, diagnostic in (
+                ("invalid", "invalid_crc32_archive"),
+                ("b" * 64, "native_archive_unavailable"),
+                (incorrect_pin, "native_archive_digest_mismatch"),
+                (wrong, "acceptance_failed"),
+            ):
+                os.environ[approval] = pin
+                reply, refusal = call(self.binary, graph, "deliver", dict(
+                    revision=revision, edits=[], output="refused"))
+                self.assertTrue(reply["isError"], refusal)
+                self.assertIn(diagnostic, [issue["code"] for issue in refusal["diagnostics"]])
+                self.assertEqual(graph.read_bytes(), old_graph)
+                self.assertEqual((root / "selected").read_bytes(), old_binary)
+                self.assertFalse((root / "refused").exists())
+
+            changed = root / "changed.spg.json"
+            self.crc_project(changed, changed_table=True)
+            os.environ[approval] = "b" * 64
+            reply, pure = call(self.binary, changed, "deliver", dict(revision=1, edits=[], output="changed"))
+            self.assertFalse(reply["isError"], pure)
+            self.assertNotIn("crc32", pure)
+
+            collision = root / "collision.spg.json"
+            os.environ[approval] = provider
+            self.crc_project(collision, other_archive=wrong)
+            reply, refused = call(self.binary, collision, "build", dict(output="ambiguous"))
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "ambiguous_native_symbol")
+            self.assertFalse((root / "ambiguous").exists())
+
+    def crc_project(self, graph, *, changed_table=False, other_archive=None):
+        def signed(n):
+            return n if n < (1 << 31) else n - (1 << 32)
+
+        mask = 0xffffffff
+        table = [signed(crc32(b"\0", i ^ mask) ^ mask) for i in range(256)]
+        table[255] ^= int(changed_table)
+        g = GraphEdits()
+        seed, octet = g.parameters(["seed", "octet"])
+        x = lambda: g.binary("bit_xor", g.read(seed), g.read(octet))
+        high = g.binary("logical_shift_right", x(), g.integer(8))
+        low = g.binary("subtract", x(), g.binary("multiply", high, g.integer(256)))
+        lookup = g.node("i32_table", index=low, values=table, default=0)
+        shifted = g.binary("logical_shift_right", g.read(seed), g.integer(8))
+        step = g.function("step", [seed, octet], g.binary("bit_xor", shifted, lookup))
+        folds = []
+        matches = []
+        for data, expected in (([], -1), ([0], signed((crc32(b"\0") ^ mask) ^ int(changed_table)))):
+            state, byte = g.parameters(["state", "byte"])
+            view = g.node("byte_view_literal", bytes=data)
+            update = g.node("call", function=step, args=[g.read(state), g.read(byte)])
+            fold = g.node("fold_view", view=view, initial=g.integer(-1), state=state, byte=byte, update=update)
+            folds.append(fold)
+            matches.append(g.binary("equal", fold, g.integer(expected)))
+        statements = []
+        if other_archive is not None:
+            imported = g.node("c_import", symbol="other", signature=dict(params=[], returns="i32"),
+                              archive=other_archive)
+            call_other = g.node("unsafe_c_call", args=[], **{"import": imported})
+            statements.append(g.node("discard", value=call_other))
+        bad = g.integer(65)
+        second = g.node("if_value", returns="i32", condition=matches[1],
+                        when_true=g.integer(0), when_false=bad)
+        result = g.node("if_value", returns="i32", condition=matches[0],
+                        when_true=second, when_false=g.integer(65))
+        entry = g.node("function", name="check", params=[], returns="i32", result=result,
+                       body=g.node("block", statements=statements))
+        g.node("requirement", targets=[entry], statement="Preserve the empty and one-byte checksums",
+               retained=True, exit_code=0)
+        g.requests.append(dict(op="set_entry", entry=entry))
+        g.commit(self.binary, graph)
+        return folds
 
     def test_archives_can_use_the_host_math_library(self):
         with TemporaryDirectory() as directory:

@@ -698,7 +698,7 @@ finish:
     if !boundaries.is_empty() {
         reserved.extend(["dlopen", "dlsym"]);
     }
-    let libraries = archives::stage(graph, &imports, &path, &reserved)?;
+    let libraries = archives::stage(graph, &imports, None, &path, &reserved)?;
     // LLVM can eliminate calls for the specific fixtures in this test binary.
     // Keep the target's native startup environment independent of those inputs.
     let symbols: Vec<_> = imports

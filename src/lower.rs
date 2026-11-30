@@ -96,10 +96,17 @@ compare_sizes:
 }
 "#;
 
-pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
+pub fn llvm(
+    program: &Buildable<'_>,
+    folds: Option<&FoldPlan>,
+    crc32: Option<&crate::native::crc32::Plan>,
+) -> String {
     let graph = program.graph();
     let mut module = String::new();
     declare_imports(graph, program.imports().iter().copied(), &mut module);
+    if crc32.is_some() {
+        module.push_str("declare dso_local i64 @crc32_z(i64, ptr, i64)\n");
+    }
     let lookups = folds.and_then(|plans| plans.lookup.as_ref());
     let parallel = folds.and_then(|plans| plans.parallel.as_ref());
     functions(
@@ -112,6 +119,7 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
             buffer_cap: program.fold_buffer_cap(),
             parallel,
             deferred_output: program.transactional_output().is_some(),
+            crc32: crc32.map(|plan| &plan.folds),
         },
         lookups,
     );
@@ -250,7 +258,11 @@ pub(crate) fn functions<'a>(
             pairs_lines = true;
         }
         if let Node::FoldView { .. } = node {
-            searches_views |= view_fold::emit(graph, &fields, *id, node, module);
+            if fold_code.crc32.is_some_and(|folds| folds.contains(id)) {
+                view_fold::emit_crc32(*id, module);
+            } else {
+                searches_views |= view_fold::emit(graph, &fields, *id, node, module);
+            }
         }
         compares_views |= matches!(node, Node::ViewEqual { .. } | Node::ViewCompare { .. });
         if let Node::ViewFind { ranges, .. } = node {
@@ -571,6 +583,7 @@ pub(crate) struct FileFoldCode<'a> {
     buffer_cap: Option<u32>,
     parallel: Option<&'a fold_parallel::Plan>,
     deferred_output: bool,
+    crc32: Option<&'a BTreeSet<Id>>,
 }
 
 impl FileFoldCode<'_> {

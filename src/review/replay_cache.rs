@@ -1,6 +1,7 @@
 //! Keep completed observations between queries on an unchanged Git comparison.
 use super::prior::Row;
 use crate::model::{Graph, Id, Node};
+use crate::native::crc32;
 use serde::Serialize;
 use std::{cell::RefCell, collections::BTreeMap};
 
@@ -40,7 +41,7 @@ impl Observations {
             return (run(examples), 0);
         }
         let stored = stored.get_or_insert_with(|| Stored {
-            eligible: !graph.has_native_imports(),
+            eligible: !graph.has_native_imports() && !crc32::may_select(graph),
             rows: BTreeMap::new(),
         });
         if !stored.eligible {

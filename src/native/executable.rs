@@ -1,7 +1,7 @@
 //! Native executable checks and reusable observations within one Kernel session.
 use super::{
     Acceptance, CheckRun, FileRuntime, FoldOptions, FoldPlan, Run, StagedBinary,
-    VerifiedExecutable, VerifiedFile, VerifiedStream, file_matches, host::Host, run,
+    VerifiedExecutable, VerifiedFile, VerifiedStream, crc32, file_matches, host::Host, run,
 };
 use crate::{
     check::Buildable,
@@ -22,11 +22,13 @@ pub(super) struct Code {
     pub(super) llvm: String,
     pub(super) file_runtime: Option<FileRuntime>,
     pub(super) imports: BTreeSet<Id>,
+    pub(super) crc32: Option<crc32::Plan>,
     archive_pins: Vec<Option<String>>,
 }
 
 impl Code {
-    pub(super) fn new(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> Self {
+    pub(super) fn new(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> Outcome<Self> {
+        let crc32 = crc32::Plan::select(program)?;
         let target = Host::current();
         let archive_pins = program
             .imports()
@@ -53,12 +55,13 @@ impl Code {
             parallel,
             fold_stdout,
         });
-        Self {
-            llvm: lower::llvm(program, folds),
+        Ok(Self {
+            llvm: lower::llvm(program, folds, crc32.as_ref()),
             imports: program.imports().clone(),
+            crc32,
             archive_pins,
             file_runtime,
-        }
+        })
     }
 }
 
@@ -102,6 +105,12 @@ pub(super) struct Evidence {
     pub(super) folds: Option<Arc<FoldPlan>>,
 }
 
+impl Evidence {
+    pub(super) fn crc32(&self) -> Option<&crc32::Plan> {
+        self.code.crc32.as_ref()
+    }
+}
+
 pub(super) struct Report<'a> {
     pub(super) execution: Option<Execution>,
     pub(super) runs: Vec<Run<'a>>,
@@ -131,10 +140,10 @@ pub(super) fn verify<'a>(
         }
         _ => None,
     };
-    let code = Code::new(program, folds.as_deref());
+    let code = Code::new(program, folds.as_deref())?;
     let (previous, publication) = match reuse {
         Some(Reuse::Session(graph, evidence))
-            if code.imports.is_empty() && evidence.code == code =>
+            if code.imports.is_empty() && code.crc32.is_none() && evidence.code == code =>
         {
             (Some((graph, evidence)), None)
         }

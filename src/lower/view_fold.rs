@@ -5,6 +5,29 @@ use crate::{
 };
 use std::{collections::BTreeMap, fmt::Write};
 
+pub(super) fn emit_crc32(id: Id, module: &mut String) {
+    writeln!(
+        module,
+        r#"define internal i32 @mizume.view.fold.{id}({{ ptr, i64 }} %view, i32 %initial) {{
+entry:
+  %length = extractvalue {{ ptr, i64 }} %view, 1
+  %empty = icmp eq i64 %length, 0
+  br i1 %empty, label %identity, label %update
+update:
+  %data = extractvalue {{ ptr, i64 }} %view, 0
+  %seed = xor i32 %initial, -1
+  %extended = zext i32 %seed to i64
+  %crc = call i64 @crc32_z(i64 %extended, ptr %data, i64 %length)
+  %lower = trunc i64 %crc to i32
+  %result = xor i32 %lower, -1
+  ret i32 %result
+identity:
+  ret i32 %initial
+}}"#
+    )
+    .unwrap();
+}
+
 pub(super) fn emit(
     graph: &Graph,
     fields: &BTreeMap<Id, FieldLayout>,

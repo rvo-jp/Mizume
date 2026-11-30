@@ -1661,8 +1661,8 @@ impl Kernel {
             if let Some(reference) = release.baseline {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
                 if release.retain_preflight
-                    && release.native_headers.is_empty()
-                    && baseline.has_native_imports()
+                    && ((release.native_headers.is_empty() && baseline.has_native_imports())
+                        || native::crc32::may_select(&baseline))
                 {
                     return Err(retention_unavailable());
                 }

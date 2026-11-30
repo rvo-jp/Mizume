@@ -1,6 +1,7 @@
 pub(crate) mod affine_fold;
 mod archives;
 pub(crate) mod c_interface;
+pub(crate) mod crc32;
 pub(crate) mod equivalence;
 mod executable;
 mod external_library;
@@ -336,7 +337,7 @@ fn stage_library(
                 filename,
                 exports: &exports,
             },
-            archives::stage(graph, &imports, directory.path(), &[])?,
+            archives::stage(graph, &imports, None, directory.path(), &[])?,
         )
     } else {
         (BackendArtifact::Object { pic: archive }, Vec::new())
@@ -433,7 +434,7 @@ pub struct StagedBinary {
 impl StagedBinary {
     fn build(program: &Buildable<'_>, parent: Option<&Path>) -> Outcome<Self> {
         Self::from_code(
-            &executable::Code::new(program, None),
+            &executable::Code::new(program, None)?,
             program.graph(),
             parent,
         )
@@ -521,7 +522,12 @@ impl StagedBinary {
                 ]);
             }
         }
-        let libraries = archives::stage(graph, &code.imports, &location, &reserved)?;
+        let checksum = code.crc32.as_ref().map(|plan| archives::Import {
+            origin: *plan.folds.first().expect("a selected CRC plan has folds"),
+            digest: &plan.archive_sha256,
+            symbol: crc32::SYMBOL,
+        });
+        let libraries = archives::stage(graph, &code.imports, checksum, &location, &reserved)?;
         let binary = generate(
             &code.llvm,
             code.file_runtime,
@@ -854,6 +860,13 @@ fn require_resolved(pending: Option<(Id, PendingCondition)>) -> Outcome<()> {
 }
 
 impl VerifiedArtifact {
+    pub(crate) fn crc32_receipt(&self) -> Option<&crc32::Plan> {
+        match self {
+            Self::Executable(executable) => executable.evidence.crc32(),
+            Self::Library(_) => None,
+        }
+    }
+
     pub(crate) fn fold_lookup_receipt(&self) -> Option<&fold_lookup::Receipt> {
         let Self::Executable(executable) = self else {
             return None;
