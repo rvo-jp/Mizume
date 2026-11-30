@@ -82,3 +82,27 @@ ON s.trip_id = t.trip_id;
 ```
 
 macOS arm64、Rosetta x86_64、Debian aarch64で、29アプリの保存条件をそれぞれ421件確認した。
+
+## コピーした停留所名を次の処理で借りる
+
+`gtfs-stop-names` は `stops.txt` のキーと停留所名のCSVバイト列を別々の上限内で所有し、停車時刻に名前を付ける。索引の検索結果はその行に束縛し、登録の有無と値を一回の検索から得る。空の値と未登録を区別し、名前の引用とエスケープを保ったまま次のCSV欄へ書ける。終了条件から検索結果を読める試作上の不備は、行の終了と一緒に束縛を取り除く規則で修正した。借用を範囲外に持ち出す編集は確定前に拒否される。 [操作仕様](../PROTOCOL.md#行のキーを所有する索引を構築する)・[発行と利用](../../apps/gtfs-stop-names/README.md)
+
+路線のCSV出力を標準入力で受け、同じ公開フィード5版について、元の各行の順序と追加した名前をPython標準のCSVパーサーから求めた結果と照合した。DuckDBで生成したCSVと `stops.txt` を `stop_id` で照会し、名前の相違は全版で0件。CTAでは71,808行、5,016,883バイトを出力した。名前付き出力は終盤の未登録参照で以前の内容を保つ。新旧の真偽値索引を同じ路線集計で比べると、MBTAとCTAのCPU時間の中央値の差はともに約0.3%だった。 [照合結果と計測値](../measurements/gtfs/owned-row-index/stop-names.json)
+
+前段も含めた発行には、それぞれの終了値を確かめる。CRCだけを変更した32バイトのCSVのgzip入力では、展開側がCSVを全部送り、終了値1を返した。後段は行の照合を終えて0を返し、直接指定された宛先を更新した。同じファイルシステムに結果を保持し、両段が0の場合だけ宛先を置き換える対照では、CRC失敗時に以前の宛先を保ち、両段に成功したときにだけ発行した。異なるコマンドの終了値と一つの公開先を結び付ける場合の条件として記録する。 [パイプライン全体の保持条件](STREAM_TRANSFORMATION.md#標準入出力で処理をつなぐ)
+
+Bashでは、宛先と同じファイルシステムの作業先を選び、`pipefail` で両段を一つの確定条件にできる。通常終了した場合だけ `mv` へ進む。
+
+```bash
+(
+  set -eu
+  set -o pipefail
+  output=./departures.csv
+  stage=$(mktemp -d "$output.mizume.XXXXXXXX")
+  trap 'rm -f "$stage/result.csv"; rmdir "$stage"' EXIT
+  gzip -dc selected.csv.gz | gtfs-stop-names stops.txt - "$stage/result.csv"
+  mv -f "$stage/result.csv" "$output"
+)
+```
+
+macOS arm64、Rosetta x86_64、Debian aarch64で、30アプリの保存条件を432件ずつ確認した。macOSのRust全99件・Python全552件、RosettaとDebianの関連86件ずつ、AddressSanitizerとUndefinedBehaviorSanitizerを使った索引試験2件も合格した。
