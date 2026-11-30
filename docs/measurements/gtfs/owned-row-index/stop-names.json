@@ -1,0 +1,180 @@
+{
+  "compiler_and_component_commit": "7054de16",
+  "macos_pipeline": {
+    "mbta_20250521": {
+      "rows": 69426,
+      "size": 4287843,
+      "sha256": "514f73bfb2b286394fb6bc046c234bec21d0ede50c8861da3a6954ec4bb7031f"
+    },
+    "mbta_20250522": {
+      "rows": 69426,
+      "size": 4287843,
+      "sha256": "514f73bfb2b286394fb6bc046c234bec21d0ede50c8861da3a6954ec4bb7031f"
+    },
+    "mbta_20261120": {
+      "rows": 51448,
+      "size": 3185580,
+      "sha256": "a490892b5ba0863f6f5af3a75cb6665f121db551e4bf449c333a559e0216c5b9"
+    },
+    "cta": {
+      "rows": 71808,
+      "size": 5016883,
+      "sha256": "ea690caf55652a123bd2dce23f497c22face1b7a39cba38b57f714b548a3306b"
+    },
+    "king_county": {
+      "rows": 24176,
+      "size": 1950564,
+      "sha256": "0d45d964bcec6c94d39999b20374bcc746d6a096d107759921bac58742497048"
+    }
+  },
+  "control": {
+    "original_columns_and_order": "Python csv on raw source",
+    "added_name": "Python csv ID join and DuckDB 1.4.4",
+    "mismatches": 0
+  },
+  "pipeline_publication": {
+    "direct_pipe": {
+      "exit_values": [
+        23,
+        0
+      ],
+      "published_valid_prefix": true
+    },
+    "stage_before_commit": {
+      "exit_values": [
+        23,
+        0
+      ],
+      "retained_previous": true
+    },
+    "both_successful": {
+      "exit_values": [
+        0,
+        0
+      ],
+      "published_result": true
+    },
+    "gzip_bad_trailer": {
+      "producer_output_bytes": 32,
+      "direct_exit_values": [
+        1,
+        0
+      ],
+      "direct_replaced_existing_file": true,
+      "staged_exit_values": [
+        1,
+        0
+      ],
+      "staged_retained_previous": true
+    },
+    "consumer_failure": {
+      "exit_values": [
+        0,
+        65
+      ],
+      "retained_previous": true
+    }
+  },
+  "flag_index_regression": {
+    "mbta_20250521": {
+      "cpu_ms": {
+        "flag_only_runtime": 384.023,
+        "payload_runtime": 385.323
+      },
+      "trials": {
+        "flag_only_runtime": [
+          397.805,
+          382.33,
+          380.54999999999995,
+          383.25299999999993,
+          385.58,
+          385.344,
+          384.023
+        ],
+        "payload_runtime": [
+          383.75,
+          385.186,
+          385.787,
+          381.20699999999994,
+          385.323,
+          386.121,
+          386.06
+        ]
+      }
+    },
+    "cta": {
+      "cpu_ms": {
+        "flag_only_runtime": 427.06999999999994,
+        "payload_runtime": 428.14599999999996
+      },
+      "trials": {
+        "flag_only_runtime": [
+          427.384,
+          425.656,
+          426.85200000000003,
+          425.877,
+          437.575,
+          427.868,
+          427.06999999999994
+        ],
+        "payload_runtime": [
+          434.484,
+          427.11499999999995,
+          425.00699999999995,
+          428.716,
+          437.172,
+          427.81199999999995,
+          428.14599999999996
+        ]
+      }
+    }
+  },
+  "macos_suite": {
+    "rust_all_targets": 99,
+    "python_full": 552,
+    "address_and_undefined_behavior_sanitized_index_cases": 2
+  },
+  "cross_target_tests": {
+    "macos_x86_64": 86,
+    "debian_aarch64": 86
+  },
+  "portable": {
+    "darwin arm64": {
+      "components": 30,
+      "native_requirements": 432,
+      "compiler_sha256": "bedf80854700993f54a1b576daf095792f438c33fc9c331d504902681a530f27",
+      "stop_names": {
+        "executable_sha256": "e233f803e2178eb9caceaf6cb9a8f93ba694978137854f182e0a22d255931ddb",
+        "source_sha256": "5f69aa3d1a83f181839ae87884fe993a1fa8ae3834a635543f020a01b7533db6",
+        "spg_sha256": "aec720b77f75e66f81d176023707911e1d4edca7b024e20273aab7c9cb999112",
+        "verified": 11
+      }
+    },
+    "darwin x86_64": {
+      "components": 30,
+      "native_requirements": 432,
+      "compiler_sha256": "133c29bfd819b9bfa006d9d30b6e06340851b7939f903640f7b2680c198a9c88",
+      "stop_names": {
+        "executable_sha256": "2ca2f2b6ea6cfc3054091d0926c4a06a8570765712071d43727ddd19819a1f84",
+        "source_sha256": "5f69aa3d1a83f181839ae87884fe993a1fa8ae3834a635543f020a01b7533db6",
+        "spg_sha256": "aec720b77f75e66f81d176023707911e1d4edca7b024e20273aab7c9cb999112",
+        "verified": 11
+      }
+    },
+    "linux aarch64": {
+      "components": 30,
+      "native_requirements": 432,
+      "compiler_sha256": "fa939a753caa3038540f7166d1a2c89413c28e1a7829678e80ba01b3d491dec6",
+      "stop_names": {
+        "executable_sha256": "3e915d35796ea442707b5b73d298665cd2cc8934354b77c9c69d5a1e318fa746",
+        "source_sha256": "5f69aa3d1a83f181839ae87884fe993a1fa8ae3834a635543f020a01b7533db6",
+        "spg_sha256": "aec720b77f75e66f81d176023707911e1d4edca7b024e20273aab7c9cb999112",
+        "verified": 11
+      }
+    }
+  },
+  "seven_byte_reading_window": {
+    "retained": 11,
+    "executable_sha256": "86dbd15274706848a7255364ee0599d6edebffefd1159844d654f06315a2fc77"
+  }
+}
