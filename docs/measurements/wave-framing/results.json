@@ -1,0 +1,435 @@
+{
+  "compiler_sha256": "9bbaba1dc2f073cefc3e5173a0d6323804251c7d30c0a348f6f7457039922f49",
+  "controls": [
+    "valid",
+    "fmt_extension",
+    "empty_pcm",
+    "empty_file",
+    "short_riff_header",
+    "rf64",
+    "invalid_riff_size",
+    "invalid_riff_tail",
+    "cut_chunk_header",
+    "child_size_outside",
+    "missing_fmt",
+    "missing_data",
+    "short_fmt",
+    "cut_fmt",
+    "extended_pcm",
+    "invalid_rate",
+    "invalid_align",
+    "partial_pcm_frame",
+    "missing_padding",
+    "nonzero_padding",
+    "cut_data",
+    "data_first",
+    "data_twice",
+    "fmt_twice",
+    "after_riff"
+  ],
+  "spg_nodes": {
+    "mizume_byte": 794,
+    "mizume_fixed": 828,
+    "mizume_request": 614
+  },
+  "owned_state": {
+    "mizume_byte": 17,
+    "mizume_fixed": 17,
+    "mizume_request": 12
+  },
+  "executable_sha256": {
+    "mizume_byte": "e02d919a222445a552656ba7d8614a37b80268b6f16d1469b2ecfc577f67f344",
+    "mizume_fixed": "c9925ed5ef84a66eb1ef95f52bcef530b9ecf25066b5e5f416eddaf9a043ac82",
+    "mizume_request": "ecad948a6dadb5a53b8bcd4102d7167e94bc6e2b75dcf6e2a28fe3ec0580fe4c",
+    "rust_stream": "ce9a42e3eb0a4a306840d8c1664c8bd7461ec0669d997e23f1ee843a746b5c29"
+  },
+  "native_cases": {
+    "mizume_byte": 18,
+    "mizume_fixed": 18,
+    "mizume_request": 18
+  },
+  "inputs": {
+    "pluck-pcm16.wav": {
+      "bytes": 13370,
+      "sha256": "0c7b9ee51db4a46087da7530ade979f38e5de7a2e068b5a58cc9cc543aa8e394",
+      "channels": 2,
+      "sample_rate": 11025,
+      "bits_per_sample": 16,
+      "block_align": 4,
+      "frames": 3307,
+      "chunks": 3,
+      "exit_status": 0
+    },
+    "pluck-pcm24-ext.wav": {
+      "bytes": 19922,
+      "sha256": "0c7a222a2d24b2ecc8523b399aeaa3dd52b113f0ef7ffe0720f669ca21e133b9",
+      "error": "unsupported_pcm",
+      "exit_status": 65
+    },
+    "pluck-pcm24.wav": {
+      "bytes": 19984,
+      "sha256": "802304af89c305a0d5feb8bf6ba9c7b3abfb6d5e620ba6d4f4d69277ef315e22",
+      "channels": 2,
+      "sample_rate": 11025,
+      "bits_per_sample": 24,
+      "block_align": 6,
+      "frames": 3307,
+      "chunks": 3,
+      "exit_status": 0
+    },
+    "pluck-pcm32.wav": {
+      "bytes": 26598,
+      "sha256": "ac87068283e5d1d92cfe4dfb2cc50d5ea5341d5ac0efadfa47db48595daafcfc",
+      "channels": 2,
+      "sample_rate": 11025,
+      "bits_per_sample": 32,
+      "block_align": 8,
+      "frames": 3307,
+      "chunks": 3,
+      "exit_status": 0
+    },
+    "pluck-pcm8.wav": {
+      "bytes": 6756,
+      "sha256": "5b7af05fa928568dc9dbf39845da83a48720e019214a0f250aa5e8de0ebec4bb",
+      "channels": 2,
+      "sample_rate": 11025,
+      "bits_per_sample": 8,
+      "block_align": 2,
+      "frames": 3307,
+      "chunks": 3,
+      "exit_status": 0
+    },
+    "nasa-rover.wav": {
+      "bytes": 14994044,
+      "sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+      "channels": 2,
+      "sample_rate": 44100,
+      "bits_per_sample": 16,
+      "block_align": 4,
+      "frames": 3748500,
+      "chunks": 2,
+      "named": {
+        "medians": {
+          "mizume_byte": {
+            "cpu_seconds": 0.027658999999999996,
+            "wall_seconds": 0.029289667,
+            "rss_bytes": 1409024
+          },
+          "mizume_fixed": {
+            "cpu_seconds": 0.004363,
+            "wall_seconds": 0.00577125,
+            "rss_bytes": 1425408
+          },
+          "mizume_request": {
+            "cpu_seconds": 0.004438,
+            "wall_seconds": 0.006025291,
+            "rss_bytes": 1441792
+          },
+          "rust_stream": {
+            "cpu_seconds": 0.004562999999999999,
+            "wall_seconds": 0.006007708,
+            "rss_bytes": 1572864
+          },
+          "rust_seek": {
+            "cpu_seconds": 0.002947,
+            "wall_seconds": 0.004277625,
+            "rss_bytes": 1572864
+          }
+        }
+      },
+      "pipe": {
+        "medians": {
+          "mizume_byte": {
+            "cpu_seconds": 0.026583,
+            "wall_seconds": 0.02801425,
+            "rss_bytes": 1409024
+          },
+          "mizume_fixed": {
+            "cpu_seconds": 0.004941,
+            "wall_seconds": 0.008390917,
+            "rss_bytes": 1425408
+          },
+          "mizume_request": {
+            "cpu_seconds": 0.0054789999999999995,
+            "wall_seconds": 0.00917275,
+            "rss_bytes": 1441792
+          },
+          "rust_stream": {
+            "cpu_seconds": 0.005187,
+            "wall_seconds": 0.008904709,
+            "rss_bytes": 1589248
+          }
+        }
+      }
+    },
+    "nasa-flight.wav": {
+      "bytes": 11613330,
+      "sha256": "30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b",
+      "channels": 2,
+      "sample_rate": 48000,
+      "bits_per_sample": 16,
+      "block_align": 4,
+      "frames": 2880000,
+      "chunks": 9,
+      "named": {
+        "medians": {
+          "mizume_byte": {
+            "cpu_seconds": 0.021445,
+            "wall_seconds": 0.022695667,
+            "rss_bytes": 1409024
+          },
+          "mizume_fixed": {
+            "cpu_seconds": 0.003798,
+            "wall_seconds": 0.005223416,
+            "rss_bytes": 1425408
+          },
+          "mizume_request": {
+            "cpu_seconds": 0.003961,
+            "wall_seconds": 0.005301792,
+            "rss_bytes": 1441792
+          },
+          "rust_stream": {
+            "cpu_seconds": 0.00398,
+            "wall_seconds": 0.005328375,
+            "rss_bytes": 1572864
+          },
+          "rust_seek": {
+            "cpu_seconds": 0.0029,
+            "wall_seconds": 0.004173417,
+            "rss_bytes": 1572864
+          }
+        }
+      },
+      "pipe": {
+        "medians": {
+          "mizume_byte": {
+            "cpu_seconds": 0.020947999999999998,
+            "wall_seconds": 0.022119333,
+            "rss_bytes": 1409024
+          },
+          "mizume_fixed": {
+            "cpu_seconds": 0.004481,
+            "wall_seconds": 0.007527209,
+            "rss_bytes": 1425408
+          },
+          "mizume_request": {
+            "cpu_seconds": 0.0047929999999999995,
+            "wall_seconds": 0.007721958,
+            "rss_bytes": 1441792
+          },
+          "rust_stream": {
+            "cpu_seconds": 0.004694,
+            "wall_seconds": 0.007971333,
+            "rss_bytes": 1589248
+          }
+        }
+      }
+    }
+  },
+  "environment": {
+    "os": "macOS 26.6.2",
+    "arch": "arm64",
+    "processor": "Apple M1",
+    "rust": "1.96.1"
+  },
+  "selected_revision": "6a31a18c",
+  "byte_revision": "44b56bd8",
+  "fixed_revision": "16f26b56",
+  "cpython_revision": "ebf955df7a89ed0c7968f79faec1de49f61ed7cb",
+  "downloads": {
+    "nasa-rover.wav": "https://assets.science.nasa.gov/content/dam/science/psd/mars/downloadable_items/4/5/45856_FILTERED_HIGHLIGHTS_-_Sol16RoverDriveHighlights.wav",
+    "nasa-flight.wav": "https://assets.science.nasa.gov/content/dam/science/psd/mars/downloadable_items/4/5/45423_20201118_perseverance-rover-sounds.wav",
+    "pluck-pcm16.wav": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm16.wav",
+    "pluck-pcm24-ext.wav": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm24-ext.wav",
+    "pluck-pcm24.wav": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm24.wav",
+    "pluck-pcm32.wav": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm32.wav",
+    "pluck-pcm8.wav": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm8.wav"
+  },
+  "debian_trial": {
+    "compiler_sha256": "14ed29a5be4dd3488ecdf2879c60d595c814d2dcf249ca805d7a53bc261fecde",
+    "controls": [
+      "valid",
+      "fmt_extension",
+      "empty_pcm",
+      "empty_file",
+      "short_riff_header",
+      "rf64",
+      "invalid_riff_size",
+      "invalid_riff_tail",
+      "cut_chunk_header",
+      "child_size_outside",
+      "missing_fmt",
+      "missing_data",
+      "short_fmt",
+      "cut_fmt",
+      "extended_pcm",
+      "invalid_rate",
+      "invalid_align",
+      "partial_pcm_frame",
+      "missing_padding",
+      "nonzero_padding",
+      "cut_data",
+      "data_first",
+      "data_twice",
+      "fmt_twice",
+      "after_riff"
+    ],
+    "spg_nodes": {
+      "mizume_byte": 794,
+      "mizume_fixed": 828,
+      "mizume_request": 614
+    },
+    "owned_state": {
+      "mizume_byte": 17,
+      "mizume_fixed": 17,
+      "mizume_request": 12
+    },
+    "executable_sha256": {
+      "mizume_byte": "82d05dcdf97d9ae5c5222ec999eb14ea18523164c09e42242f41abfef2d4415d",
+      "mizume_fixed": "5df3d9d018e9243858aedcb724592877143b75a3c6f76dbc9630bf5d8a463d29",
+      "mizume_request": "4595b61422f111db91fdcacc0b732528728ff4b6b8fa9d1f9dc48d4195bd3b4f",
+      "rust_stream": "476957cf3be02c719496bd0831015f79a0876bc30a5946ae5acb6d5572d8a69c"
+    },
+    "native_cases": {
+      "mizume_byte": 18,
+      "mizume_fixed": 18,
+      "mizume_request": 18
+    },
+    "inputs": {
+      "pluck-pcm16.wav": {
+        "bytes": 13370,
+        "sha256": "0c7b9ee51db4a46087da7530ade979f38e5de7a2e068b5a58cc9cc543aa8e394",
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 16,
+        "block_align": 4,
+        "frames": 3307,
+        "chunks": 3,
+        "exit_status": 0
+      },
+      "pluck-pcm24-ext.wav": {
+        "bytes": 19922,
+        "sha256": "0c7a222a2d24b2ecc8523b399aeaa3dd52b113f0ef7ffe0720f669ca21e133b9",
+        "error": "unsupported_pcm",
+        "exit_status": 65
+      },
+      "pluck-pcm24.wav": {
+        "bytes": 19984,
+        "sha256": "802304af89c305a0d5feb8bf6ba9c7b3abfb6d5e620ba6d4f4d69277ef315e22",
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 24,
+        "block_align": 6,
+        "frames": 3307,
+        "chunks": 3,
+        "exit_status": 0
+      },
+      "pluck-pcm32.wav": {
+        "bytes": 26598,
+        "sha256": "ac87068283e5d1d92cfe4dfb2cc50d5ea5341d5ac0efadfa47db48595daafcfc",
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 32,
+        "block_align": 8,
+        "frames": 3307,
+        "chunks": 3,
+        "exit_status": 0
+      },
+      "pluck-pcm8.wav": {
+        "bytes": 6756,
+        "sha256": "5b7af05fa928568dc9dbf39845da83a48720e019214a0f250aa5e8de0ebec4bb",
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 8,
+        "block_align": 2,
+        "frames": 3307,
+        "chunks": 3,
+        "exit_status": 0
+      },
+      "nasa-rover.wav": {
+        "bytes": 14994044,
+        "sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+        "channels": 2,
+        "sample_rate": 44100,
+        "bits_per_sample": 16,
+        "block_align": 4,
+        "frames": 3748500,
+        "chunks": 2
+      },
+      "nasa-flight.wav": {
+        "bytes": 11613330,
+        "sha256": "30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b",
+        "channels": 2,
+        "sample_rate": 48000,
+        "bits_per_sample": 16,
+        "block_align": 4,
+        "frames": 2880000,
+        "chunks": 9
+      }
+    }
+  },
+  "stl_runtime_control_initial": {
+    "mizume_fixed_blocks": 0.07338599999999999,
+    "mizume_byte": 0.480056,
+    "rust_one_pass": 0.075554,
+    "rust_two_passes": 0.134474,
+    "previous_compiler": 0.06720599999999999
+  },
+  "stl_runtime_control": {
+    "input_bytes": 90282484,
+    "input_sha256": "d702b706ccfeaba226769c9f3d4d28c53f0400dbaff23b5e030f66b690433f47",
+    "triangles": 1805648,
+    "format_controls": [
+      "valid",
+      "truncated_header",
+      "missing_triangle",
+      "short_facet_with_non_finite_value",
+      "non_finite_value",
+      "trailing_byte",
+      "declared_limit",
+      "empty"
+    ],
+    "io_controls": [
+      "missing_file",
+      "file_size_limit"
+    ],
+    "native_cases": {
+      "fixed_blocks": 10,
+      "byte_fold": 10
+    },
+    "programs": {
+      "mizume_fixed_blocks": "b77ffaccc2e43cc5123acf82520564ae528ffa2f3129a8dde6ff92d9809df512",
+      "mizume_byte": "dd31caedaa1f78a50c60e79ec8aa3d5eeb4d23279150879b1848becdac7b1183",
+      "rust_one_pass": "0b21822437ea10c112662cac7737b229209deb8d945ccdc69c028994040eeb2e",
+      "rust_two_passes": "0b21822437ea10c112662cac7737b229209deb8d945ccdc69c028994040eeb2e",
+      "previous_compiler": "861e9cc9412a2915d48a4125dfeb32e723473a78474f287e64ed414557c3a723"
+    },
+    "medians": {
+      "mizume_fixed_blocks": {
+        "cpu_seconds": 0.071219,
+        "wall_seconds": 0.090104875,
+        "rss_bytes": 1376256
+      },
+      "mizume_byte": {
+        "cpu_seconds": 0.46992999999999996,
+        "wall_seconds": 0.484649792,
+        "rss_bytes": 1425408
+      },
+      "rust_one_pass": {
+        "cpu_seconds": 0.07567099999999999,
+        "wall_seconds": 0.088959333,
+        "rss_bytes": 1605632
+      },
+      "rust_two_passes": {
+        "cpu_seconds": 0.136832,
+        "wall_seconds": 0.161352417,
+        "rss_bytes": 1605632
+      },
+      "previous_compiler": {
+        "cpu_seconds": 0.067171,
+        "wall_seconds": 0.081865542,
+        "rss_bytes": 1376256
+      }
+    }
+  }
+}

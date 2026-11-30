@@ -6,3 +6,34 @@ RIFF/WAVEで、可変長の読み取りを画像以外に適用する。RIFFは�
 対象はリトルエンディアンのRIFF/WAVEで、整数PCM、1個の `fmt ` に続く1個の `data`。チャンネル、レート、8・16・24・32ビット、ブロック幅、バイトレートを照合する。トップレベルの他のチャンクは読み捨てる。RIFF内のチャンク範囲、必要なゼロのパディング、宣言した終端とEOFの一致を検査する。1 GiBまで。RF64、RIFX、WAVE_FORMAT_EXTENSIBLE、圧縮音声、LIST内部の解釈は対象外。
 
 標準入力では指定した全バイトが届いたことを確認する。通常ファイルでメタデータだけが必要な場合は、seekが使える既存実装に利点があるため、ストリーム走査の比較と区別する。音声の検査条件を保ったまま位置の保持と端数処理を減らせるか、バイト畳み込みと論理幅の指定を同じ規則で比較する。小さい実サンプルはCPythonの固定版、拡大試験は同じサンプルのPCMを繰り返して正しい長さにしたものを使う。 [音声試験データ](https://github.com/python/cpython/tree/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata)
+
+## 結果と採用の根拠
+
+可変長版では、ヘッダーの途中位置と4バイト整数を組み立てる一時値を処理系に移した。所有する状態は17項目から12項目。バイト畳み込み版794ノード、固定ブロックで大きなペイロードを一括して飛ばす対照828ノードに対し、可変長版は614ノードだった。固定ブロックの対照から約26%減った。同じ25条件を名前付きファイルと標準入力で反復し、7バイトの物理窓で論理的な区切りを維持した。宣言された終端の後に1バイト送ってパイプを開いたままにした場合も、可変長版はEOFを待たずに拒否できた。
+
+CPythonの整数PCMの4種を読み、各3,307フレームと一致した。拡張PCMの1件は対象外の診断になった。NASAの走行音は14,994,044バイト、3,748,500フレーム、44.1 kHz。飛行中の音声は11,613,330バイト、2,880,000フレーム、48 kHzで、40バイトの `fmt ` と `data` の後にあるチャンクも検査した。いずれも2チャンネル16ビットで、macOS arm64とDebian arm64で照合した。 [NASAの走行音](https://science.nasa.gov/resource/sounds-of-perseverance-mars-rover-driving-sol-16-90-second-highlights/)・[NASAの飛行中音声](https://science.nasa.gov/resource/in-flight-perseverance-rovers-interplanetary-sound/)
+
+| macOS arm64、CPU中央値 | 走行音・通常ファイル | 走行音・パイプ | 飛行音・通常ファイル | 飛行音・パイプ |
+| --- | ---: | ---: | ---: | ---: |
+| Mizume、1バイトずつ | 27.66 ms | 26.58 ms | 21.45 ms | 20.95 ms |
+| Mizume、固定ブロックと一括読み捨て | 4.36 ms | 4.94 ms | 3.80 ms | 4.48 ms |
+| Mizume、次の幅を要求する | 4.44 ms | 5.48 ms | 3.96 ms | 4.79 ms |
+| Rust、同じ順次読取り | 4.56 ms | 5.19 ms | 3.98 ms | 4.69 ms |
+| Rust、通常ファイルのシーク | 2.95 ms | — | 2.90 ms | — |
+
+ウォームアップ後、実行順を交替して各9回測定した。パイプでは別プロセスが元ファイルを読み、表は受け取り側だけのCPU。可変長版は固定窓の対照よりパイプで約7〜11%のCPU時間が増え、Rustの順次読取りには近い。シーク対照はファイル長とパディングを確認して読む必要のないペイロードを飛ばすため、順次読取りと処理範囲が異なる。
+
+PNGでは読み取りを変えてもCPU上の差が小さく、WAVEでは境界管理を簡略化する利点が確認できた。アプリの作業状態を減らし、パイプ上でも意味のある区間の完了を同じ型で受け取れることを理由に、可変長読み取りを採用する。固定幅との実装を共有しつつ、固定幅の走査はコンパイラが定数で特化できる形にした。約90 MBの既存STL保存の再試験ではCPU時間が67.17から71.22 msに増え、同条件のRust一走査は75.67 msだった。 [読み取り仕様](../PROTOCOL.md#状態に応じて次の長さを指定する)・[測定値](../measurements/wave-framing/results.json)・[各試行](../measurements/wave-framing/trials.jsonl)
+
+## 再現
+
+[対照の実装を保存した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/4da490cf)で `benchmarks/files/projection_rust/Cargo.toml` の `wav-layout-rust` をリリースビルドする。処理系には採用した版の実行ファイルを使う。CPythonの音声ファイルとNASAの入力は [測定値](../measurements/wave-framing/results.json) にある取得先とSHA-256で照合する。
+
+```sh
+python3 -m benchmarks.files.wave_framing \
+  --binary "$mizume" --rust "$wave_rust" \
+  --byte-revision 44b56bd8 --fixed-revision 16f26b56 --suite "$cpython_audio" \
+  --input "$rover" 7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c \
+  --input "$flight" 30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b \
+  --rounds 9
+```
