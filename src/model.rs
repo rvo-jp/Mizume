@@ -1466,14 +1466,36 @@ pub struct ViewComparisonRange {
 pub(crate) const MAX_BYTE_RANGES: usize = 16;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CliChoice {
-    pub(crate) parameter: Id,
-    pub(crate) option: String,
-    pub(crate) when_false: String,
-    pub(crate) when_true: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) default: Option<bool>,
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum CliChoice {
+    Boolean {
+        parameter: Id,
+        option: String,
+        when_false: String,
+        when_true: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<bool>,
+    },
+    Variants {
+        parameter: Id,
+        option: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default_variant: Option<Id>,
+    },
+}
+
+impl CliChoice {
+    pub(crate) fn parameter(&self) -> Id {
+        match *self {
+            Self::Boolean { parameter, .. } | Self::Variants { parameter, .. } => parameter,
+        }
+    }
+
+    pub(crate) fn option(&self) -> &str {
+        match self {
+            Self::Boolean { option, .. } | Self::Variants { option, .. } => option,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2128,8 +2150,21 @@ macro_rules! node_edges {
                 ..
             } => {
                 $reference!(entry);
-                if let Some(CliChoice { parameter, .. }) = choice {
-                    $reference!(parameter);
+                match choice {
+                    Some(CliChoice::Boolean { parameter, .. }) => {
+                        $reference!(parameter);
+                    }
+                    Some(CliChoice::Variants {
+                        parameter,
+                        default_variant,
+                        ..
+                    }) => {
+                        $reference!(parameter);
+                        if let Some(variant) = default_variant {
+                            $reference!(variant);
+                        }
+                    }
+                    None => {}
                 }
                 for CliArgumentParser {
                     parameter,

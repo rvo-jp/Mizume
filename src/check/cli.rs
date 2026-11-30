@@ -1,6 +1,6 @@
 //! Validate the native entry declaration, including parsers that run before the entry.
 use super::{Analysis, can_call, fold, signature_matches};
-use crate::model::{BYTE_LIMIT, Graph, Id, Membership, Node, Type};
+use crate::model::{BYTE_LIMIT, CliChoice, Graph, Id, Membership, Node, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn check(
@@ -29,16 +29,10 @@ pub(super) fn check(
         return;
     };
     let valid_choice = choice.as_ref().is_none_or(|choice| {
-        params.contains(&choice.parameter)
-            && matches!(
-                graph.nodes.get(&choice.parameter),
-                Some(Node::Parameter { ty: Type::Bool, .. })
-            )
-            && choice.option.strip_prefix("--").is_some_and(valid_label)
-            && !matches!(choice.option.as_str(), "--help" | "--")
-            && valid_label(&choice.when_false)
-            && valid_label(&choice.when_true)
-            && choice.when_false != choice.when_true
+        params.contains(&choice.parameter())
+            && choice.option().strip_prefix("--").is_some_and(valid_label)
+            && choice.option() != "--help"
+            && selector_matches(graph, choice)
     });
     if duplicate
         || graph.entry != Some(*entry)
@@ -48,9 +42,9 @@ pub(super) fn check(
         || help.len() > BYTE_LIMIT
     {
         analysis.error("invalid_command_line", id,
-            "declare one command line for the entry with help text and distinct labels for any Boolean selector");
+            "declare one command line for the entry with help text and a selector matching its parameter type");
     }
-    let mut selected: BTreeSet<_> = choice.iter().map(|choice| choice.parameter).collect();
+    let mut selected: BTreeSet<_> = choice.iter().map(CliChoice::parameter).collect();
     let module = memberships.get(entry).map(|member| member.module);
     for parser in parsers {
         let parameter_type = graph
@@ -89,6 +83,37 @@ pub(super) fn check(
                 "an argument parser must terminate and compute without external effects",
             );
         }
+    }
+}
+
+fn selector_matches(graph: &Graph, choice: &CliChoice) -> bool {
+    let Some(Node::Parameter { ty, .. }) = graph.nodes.get(&choice.parameter()) else {
+        return false;
+    };
+    match (choice, ty) {
+        (
+            CliChoice::Boolean {
+                when_false,
+                when_true,
+                ..
+            },
+            Type::Bool,
+        ) => valid_label(when_false) && valid_label(when_true) && when_false != when_true,
+        (
+            CliChoice::Variants {
+                default_variant, ..
+            },
+            Type::Choice(kind),
+        ) => graph.choice_variants(*kind).is_some_and(|variants| {
+            !variants.is_empty()
+                && default_variant.is_none_or(|default| variants.contains(&default))
+                && variants.iter().all(|variant| {
+                    graph
+                        .choice_variant(*variant)
+                        .is_some_and(|(_, name, _)| valid_label(name))
+                })
+        }),
+        _ => false,
     }
 }
 
