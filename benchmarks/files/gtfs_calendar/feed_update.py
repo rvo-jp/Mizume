@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 from .fare_products import prepare_fares
 from .mbta_import import ARCHIVE_SHA256, sort_shapes_in_aggregate, unpack, verified_archive
 from .shape_publication import publish, source_observations
+from .stop_times import append_stop_times
 
 
 def headers(archive, sha256):
@@ -41,7 +42,7 @@ def run_update(args, directory):
     report = {"archive_sha256": args.sha256, "tables_with_changed_headers": changes}
     if changes:
         return dict(report, status="review_required")
-    expected = directory / "source-points.tsv"
+    expected = directory / "source-values.tsv"
     point_count, exception_count = source_observations(raw, expected)
     importer = directory / "ordered"
     sort_shapes_in_aggregate(args.importer, importer)
@@ -51,8 +52,13 @@ def run_update(args, directory):
     if fare_input is not None:
         fare_count = prepare_fares(args.fare_checker, raw / "fare_products.txt", fare_input, expected)
         report["source_fares"] = fare_count
+    stop_times = 0
+    if args.check_stop_times:
+        report["source_stop_times"] = append_stop_times(raw / "stop_times.txt", expected)
+        stop_times = report["source_stop_times"]["rows"]
     result = publish(args, importer, raw, expected, destination,
-                     point_count + exception_count + fare_count, fare_input=fare_input)
+                     point_count + exception_count + fare_count + stop_times,
+                     fare_input=fare_input, include_stop_times=args.check_stop_times)
     return dict(report, source_points=point_count, source_exceptions=exception_count, **result)
 
 
@@ -63,6 +69,8 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--fare-checker", type=lambda p: Path(p).resolve(strict=True),
                         help="check and preserve USD fare products as exact minor units")
+    parser.add_argument("--check-stop-times", action="store_true",
+                        help="verify stop identifiers and exact elapsed arrival and departure times")
     parser.add_argument("--output", type=Path,
                         help="DuckDB file to replace after validation; omit for a rehearsal")
     args = parser.parse_args()

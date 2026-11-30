@@ -1,3 +1,4 @@
+const {writeStopTimes} = require('./stop_times_observations.cjs')
 const {once} = require('node:events')
 const {DuckDBInstance} = require(require.resolve('@duckdb/node-api', {paths: [process.argv[2]]}))
 
@@ -65,7 +66,8 @@ async function main() {
         }
         if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
     }
-    if (process.argv[4] === 'include-fares') {
+    const observations = process.argv.slice(4)
+    if (observations.includes('include-fares')) {
         const fares = await db.stream(`
             SELECT fare_product_id, rider_category_id, fare_media_id, fare_product_name,
                 currency, CAST(amount_cents AS VARCHAR)
@@ -76,6 +78,7 @@ async function main() {
             if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
         }
     }
+    if (observations.includes('include-stop-times')) await writeStopTimes(db)
     db.disconnectSync()
 }
 

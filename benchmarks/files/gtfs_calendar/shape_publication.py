@@ -16,6 +16,8 @@ from tempfile import TemporaryDirectory
 from .fare_products import prepare_fares
 from .mbta_import import InvalidRecord, digest, import_feed, normalize_csv, sort_shapes_in_aggregate, unpack
 
+from .stop_times import append_stop_times
+
 
 DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
@@ -66,7 +68,8 @@ def source_observations(feed, output):
     return len(points), len(calendar)
 
 
-def publish(args, importer, raw, expected, destination, expected_count, *, fare_input=None, expected_error=None):
+def publish(args, importer, raw, expected, destination, expected_count, *,
+            fare_input=None, include_stop_times=False, expected_error=None):
     with TemporaryDirectory(prefix="pending-", dir=destination.parent) as directory:
         stage = Path(directory)
         feed = stage / "feed"
@@ -79,11 +82,13 @@ def publish(args, importer, raw, expected, destination, expected_count, *, fare_
             loader = Path(__file__).with_name("load_fares.cjs")
             run([args.node, loader, importer, database, fare_input], timeout=30, check=True)
         result = check_candidate(args, importer, database, expected, destination, expected_count,
-                                 include_fares=fare_input is not None)
+                                 include_fares=fare_input is not None,
+                                 include_stop_times=include_stop_times)
         return {"import": imported, **result}
 
 
-def check_candidate(args, importer, database, expected, destination, expected_count, *, include_fares=False):
+def check_candidate(args, importer, database, expected, destination, expected_count, *,
+                    include_fares=False, include_stop_times=False):
     if database.with_name(database.name + ".wal").exists():
         raise ValueError("the candidate still has a DuckDB write-ahead log")
     actual = database.parent / "observed.tsv"
@@ -91,6 +96,8 @@ def check_candidate(args, importer, database, expected, destination, expected_co
     extraction = [args.node, extract, importer, database]
     if include_fares:
         extraction.append("include-fares")
+    if include_stop_times:
+        extraction.append("include-stop-times")
     with actual.open("xb") as output:
         run(extraction, stdout=output, timeout=180, check=True)
     result = run([args.verifier, expected, actual], capture_output=True, timeout=30)
@@ -147,24 +154,27 @@ def repeat_calendar_date(raw, target):
 def exercise(args, directory):
     raw = directory / "raw"
     unpack(args.archive, raw)
-    expected = directory / "source-points.tsv"
+    expected = directory / "source-values.tsv"
     points, exceptions = source_observations(raw, expected)
     fare_input = directory / "fare-products.csv" if args.fare_checker else None
     fares = 0 if fare_input is None else prepare_fares(
         args.fare_checker, raw / "fare_products.txt", fare_input, expected,
     )
-    comparisons = points + exceptions + fares
+    first_stop = points + exceptions + fares + 1
+    stops = append_stop_times(raw / "stop_times.txt", expected) if args.check_stop_times else None
+    comparisons = points + exceptions + fares + (stops["rows"] if stops else 0)
+    options = dict(fare_input=fare_input, include_stop_times=args.check_stop_times)
 
     forward = directory / "forward"
     reverse = directory / "reverse"
     sort_shapes_in_aggregate(args.importer, forward)
     sort_shapes_in_aggregate(args.importer, reverse, descending=True)
     database = directory / "published.duckdb"
-    good = publish(args, forward, raw, expected, database, comparisons, fare_input=fare_input)
+    good = publish(args, forward, raw, expected, database, comparisons, **options)
     if good["status"] != "published" or good["comparison"]["matched"] != comparisons:
         raise ValueError(f"an ordered candidate was not published: {good!r}")
     previous = digest(database)
-    wrong = publish(args, reverse, raw, expected, database, comparisons, fare_input=fare_input)
+    wrong = publish(args, reverse, raw, expected, database, comparisons, **options)
     differences = wrong.get("comparison", {})
     if (wrong["status"] != "data_mismatch"
             or differences["matched"] + differences["changed"] != comparisons
@@ -175,18 +185,30 @@ def exercise(args, directory):
     controls = {"calendar": points + 1}
     if fares:
         controls["fare"] = points + exceptions + 1
+    if stops:
+        controls["stop-time"] = None
     changes = {}
     for target, position in controls.items():
         with TemporaryDirectory(prefix=f"wrong-{target}-", dir=directory) as control:
             candidate = Path(control) / "candidate.duckdb"
             copyfile(database, candidate)
             mutate = Path(__file__).with_name("change_observed_value.cjs")
-            run([args.node, mutate, forward, candidate, target], timeout=30, check=True)
+            mutation = run([args.node, mutate, forward, candidate, target], capture_output=True,
+                           timeout=30, check=True)
             changed = check_candidate(args, forward, candidate, expected, database, comparisons,
-                                      include_fares=fare_input is not None)
+                                      include_fares=fare_input is not None,
+                                      include_stop_times=args.check_stop_times)
+            receipt = changed["comparison"]
+            if target == "stop-time":
+                effect = json.loads(mutation.stdout)
+                position = receipt["first_difference"]
+                if (not effect["same_epoch"] or effect["calendar_day"] == effect["time_of_day"]
+                        or effect["changed"] != 1 or position is None or not first_stop <= position <= comparisons):
+                    raise ValueError(f"the mutation did not isolate the representation difference: {effect!r}")
+                changed["service_time_arithmetic"] = effect
             if (changed["status"] != "data_mismatch"
-                    or changed["comparison"] != {"matched": comparisons - 1, "changed": 1,
-                                                 "first_difference": position, "left_only": 0, "right_only": 0}
+                    or receipt != {"matched": comparisons - 1, "changed": 1,
+                                   "first_difference": position, "left_only": 0, "right_only": 0}
                     or digest(database) != previous):
                 raise ValueError(f"changing a {target} value without changing the counts replaced the database")
             changes[f"{target}_change"] = changed
@@ -207,7 +229,7 @@ def exercise(args, directory):
 
     malformed = append_short_stop_time(raw, directory / "malformed")
     try:
-        publish(args, forward, malformed, expected, database, comparisons, fare_input=fare_input)
+        publish(args, forward, malformed, expected, database, comparisons, **options)
     except InvalidRecord as error:
         late = {"table": error.table, "record": error.record}
     else:
@@ -217,7 +239,7 @@ def exercise(args, directory):
 
     duplicated = repeat_calendar_date(raw, directory / "duplicate")
     duplicate = publish(args, forward, duplicated, expected, database, comparisons,
-                        fare_input=fare_input, expected_error="duplicate key")
+                        expected_error="duplicate key", **options)
     if duplicate["status"] != "import_failed" or digest(database) != previous:
         raise ValueError("a failed import changed the published database")
     return {
@@ -228,6 +250,7 @@ def exercise(args, directory):
         "reversed": wrong,
         **changes,
         **({"source_fares": fares} if fare_input is not None else {}),
+        **({"source_stop_times": stops} if stops else {}),
         "out_of_range_decimals_rejected": list(boundary_controls),
         "late_record": late,
         "duplicate_key": duplicate,
@@ -240,6 +263,7 @@ def main():
     for name in ("archive", "node", "importer", "verifier"):
         parser.add_argument("--" + name, type=lambda p: Path(p).resolve(strict=True), required=True)
     parser.add_argument("--fare-checker", type=lambda p: Path(p).resolve(strict=True))
+    parser.add_argument("--check-stop-times", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-shape-publication-") as directory:
         print(json.dumps(exercise(args, Path(directory)), indent=2))
