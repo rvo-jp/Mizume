@@ -107,5 +107,35 @@
       1,
       0
     ]
+  },
+  "integrated": {
+    "commit": "04c24f7c8035577f5957a636f24be44f00ef45b7",
+    "macos_arm64_rust_passed": 99,
+    "macos_arm64_regression_passed": 504,
+    "macos_arm64_apps": 20,
+    "macos_arm64_app_conditions": 292,
+    "legacy_spg_round_trip": {
+      "targets": [
+        "darwin arm64",
+        "linux aarch64"
+      ],
+      "fixtures": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      }
+    }
   }
 }
