@@ -166,8 +166,18 @@ fn answer_status(exit: i32, output: &str, model_line: Option<usize>) -> Result<&
 fn solver() -> Result<PathBuf, &'static str> {
     match env::var_os("MIZUME_Z3") {
         None => Ok(PathBuf::from("z3")),
-        Some(path) if Path::new(&path).is_absolute() => Ok(PathBuf::from(path)),
-        Some(_) => Err("solver_path_not_absolute"),
+        Some(path) => {
+            let path = PathBuf::from(path);
+            if !path.is_absolute() {
+                return Err("solver_path_not_absolute");
+            }
+            // On Linux under Rosetta an absent absolute executable can exit
+            // 127 rather than reporting ENOENT when it is launched.
+            if matches!(path.try_exists(), Ok(false)) {
+                return Err("solver_unavailable");
+            }
+            Ok(path)
+        }
     }
 }
 
