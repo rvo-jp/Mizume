@@ -63,11 +63,12 @@ python3 -m benchmarks.files.gtfs_calendar.prepare_stop_catalog \
   --checker-sha256 "$approved_checker_sha256"
 ```
 
-固定二版で動作中の利用側を再現するには、[観測プログラム](https://github.com/rvo-jp/Mizume/blob/0b54102948b781c33091b849001fd663011503f5/benchmarks/files/gtfs_calendar/catalog_archive_rollover.py) の版を別の作業木に取得する。その作業木のルートで次を実行する。`$publisher_source` は本手順を含むチェックアウトの絶対パス。
+固定二版で動作中の利用側を再現するには、[観測プログラム](https://github.com/rvo-jp/Mizume/blob/0ea57087745e28f4db14fda77fc430b0321400b7/benchmarks/files/gtfs_calendar/catalog_archive_rollover.py) の版を別の作業木に取得する。その作業木のルートで次を実行する。`$publisher_source` は本手順を含むチェックアウトの絶対パス。
 
 ```sh
 python3 -m benchmarks.files.gtfs_calendar.catalog_archive_rollover \
-  "$publisher_source" "$query_binary" "$mbta_20250521" "$mbta_20261120"
+  "$publisher_source" "$query_binary" "$mbta_20250521" "$mbta_20261120" \
+  --checker-sha256 "$approved_checker_sha256"
 ```
 
 ### 承認した検査器で確認した表を確定する

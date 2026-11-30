@@ -78,7 +78,8 @@
           "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
         ],
         "observations": 21080,
-        "handoff_tests": 11
+        "handoff_tests": 11,
+        "gtfs_and_framing_regression": 26
       },
       "debian_aarch64": {
         "checker_sha256": "ee7acc559288f7dd85a2e4bd1dcafcb50592fde73dbc5cdee821fb3c2561592b",

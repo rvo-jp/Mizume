@@ -99,7 +99,7 @@ Rosettaで最初に二つのMCP交換が30秒で止まった。同じバイナ�
 
 macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰が通った。ランタイムのシンボル管理を変更した `8af9f32a` ではRust101件と関連するPython32件が通り、32アプリの実行ファイルとSPGが直前版とバイト単位で一致した。これらのmacOS回帰試験はネイティブの実行期限を4.5秒に設定した。
 
-共有・静的ライブラリのバイト定数を許可した `a99938dc` は、macOS arm64でRust101件・Python559件、Debian aarch64でRust101件・関連するPython57件を通した。四環境の32アプリは、同じSPG・実行ファイルのまま446件の発行条件を通した。二つのx86_64環境では新機能を使うカタログを静的・動的に発行し、別にリンクしたC++クライアントで各21,080件を照合した。ZIP取込を追加した後は、関連する11件をmacOSとDebianで実行した。 [環境と成果物](measurements/native-portability/file-components/current-2026-12-01.json)・[ZIP取込の検証](studies/INTERACTIVE_LINE_OUTPUT.md#承認済みzipから表を一件だけ確定する)
+共有・静的ライブラリのバイト定数を許可した `a99938dc` は、macOS arm64でRust101件・Python559件、Debian aarch64でRust101件・関連するPython57件を通した。四環境の32アプリは、同じSPG・実行ファイルのまま446件の発行条件を通した。二つのx86_64環境では新機能を使うカタログを静的・動的に発行し、別にリンクしたC++クライアントで各21,080件を照合した。承認付きZIP取込を追加した後は、関連する11件をDebianで、対話出力まで含む26件をmacOSで実行した。 [環境と成果物](measurements/native-portability/file-components/current-2026-12-01.json)・[ZIP取込の検証](studies/INTERACTIVE_LINE_OUTPUT.md#承認済みzipから表を一件だけ確定する)
 
 ## 配布物の確認
 
