@@ -21,3 +21,29 @@ MBTAの隣接した版では共通キーを、離れた版では値の変更を�
 | 2025-05-21 → 2026-11-20 | 2,023 | 4 | 2,758,621 | 2,333,245 |
 
 保存例は列順変更、引用、停車順2と10、欠落時刻と0秒、重複、逆順、ヘッダー欠落、標準入力、後半の不正な引用を扱う。独立した合成入力では、180,000バイトを超える行を片側に留めたまま他方を複数の読み取り窓にわたって進め、4値を照合した。 [実行手順](../../apps/gtfs-stop-times/README.md#整列済みの二つの表を比較する)・[独立した採点器](../../benchmarks/files/gtfs_calendar/stop_time_diff.py)
+
+## 同じ検査付きの Rust 対照
+
+Rustの対照は、既存の行読み取りと厳密なCSV境界走査を使う。入力上限、必要列、時刻と停車順の変換、重複・逆順の拒否を持つ。6件の比較モードの保存条件を両方式で照合した。macOS arm64で予熱1回の後、順番を交互にして7回実行し、毎回、独立した期待値に4件数を照合した。
+
+| 変更後のMBTA版 | Mizume CPU時間 | Rust CPU時間 |
+| --- | ---: | ---: |
+| 2025-05-22 | 1.793秒 | 1.505秒 |
+| 2026-11-20 | 1.724秒 | 1.378秒 |
+
+二つの入力でMizumeのCPU時間はRustより約19%と25%長かった。読み取りから集計まで中間ファイルを要しない性質は両方式にある。対象工程で構造上の借用、型、作用の保存条件を利用できた。開発の総コストは別の検証を要する。 [測定環境とSHA-256](../measurements/gtfs/stop-time-diff/results.json)・[試行別データ](../measurements/gtfs/stop-time-diff/trials.jsonl)・[Rust対照](https://github.com/rvo-jp/Mizume/blob/543a3e763deed62a999fa5e0dd6d1dd453a7809a/benchmarks/files/projection_rust/src/bin/gtfs-stop-time-diff-rust.rs)
+
+## 再現
+
+固定した [2025-05-21](https://cdn.mbtace.com/archive/20250521.zip)、[2025-05-22](https://cdn.mbtace.com/archive/20250522.zip)、[2026-11-20](https://cdn.mbtace.com/archive/20261120.zip) のアーカイブと、測定環境のJSONにあるSHA-256を使う。アプリを発行し、両入力の `stop_times.txt` の各値からPythonの対照を組み立てる。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.stop_time_diff \
+  --binary target/release/mizume \
+  --before "$before_archive" "$before_sha256" \
+  --after "$after_archive" "$after_sha256"
+```
+
+Rust対照も取る場合は上記の対照コミットから `benchmarks/files/projection_rust/Cargo.toml` の `gtfs-stop-time-diff-rust` を `cargo build --release --locked` でビルドし、`--rust "$control_executable" --rounds 7` を追加する。そのときは他のビルドや試験を同時に走らせない。
+
+Debian 13.7 arm64では公開したコミットから、最低対応版のRust 1.89.0でビルドした。二組の入力のSHA-256と4件数はmacOSと一致し、関連する24件の試験が通った。両OSで23アプリの発行時334条件を再生した。macOSではRustの99件と、Z3を含む独立Pythonの533件を全件実行した。 [ビルドと試験の観測](../measurements/gtfs/stop-time-diff/results.json)

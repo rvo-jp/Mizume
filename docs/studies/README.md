@@ -5,6 +5,7 @@
 ## 実装の導出と発行
 
 - [GTFS の運行日例外を取込前に検査する](GTFS_CALENDAR_INGEST.md)
+- [二つの停車時刻表を一走査で比較する](GTFS_STOP_TIME_DIFF.md)
 - [コンポーネントから発行時の旧版検査を再現する](COMPONENT_HISTORY.md)
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
 - [CSV 統計の型を表示と後続処理に引き継ぐ](QSV_STATS_CONTRACT.md)

@@ -1,0 +1,167 @@
+{
+  "application_commit": "c6b27facb685893b0d945712ee197dcece236693",
+  "rust_control_commit": "543a3e763deed62a999fa5e0dd6d1dd453a7809a",
+  "macos_arm64": {
+    "os": "26.6.2",
+    "rust": "1.96.1",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "rounds": 7,
+    "targeted_tests": 24,
+    "phases": {
+      "adjacent": {
+        "before": {
+          "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+          "member_bytes": 129803075,
+          "member_sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7"
+        },
+        "after": {
+          "archive_sha256": "6274c0d95514c32972b075b1c1123821a40df19d6c74f132f4ff90af9ca53820",
+          "member_bytes": 129985578,
+          "member_sha256": "aff5b7cd8dd55bef6aaa0bc678e31e85fcf6567a296ca98e3cd29465fb6e1686"
+        },
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "python_seconds": 28.6206,
+        "controls": [
+          "Match by decoded trip and numeric sequence, preserving missing and zero times",
+          "Reject a duplicate key after an otherwise valid prefix",
+          "Reject a backward key in the before input",
+          "Require a header when both streams reach EOF before the first record",
+          "Compare a standard input with a header-only file",
+          "Reject an unclosed quote after valid records without reporting partial counts"
+        ],
+        "medians": {
+          "mizume": {
+            "wall_seconds": 1.7951,
+            "cpu_seconds": 1.7932
+          },
+          "rust": {
+            "wall_seconds": 1.5067,
+            "cpu_seconds": 1.5048
+          }
+        },
+        "rust_sha256": "eb7175eaaf34f5ae97704e4c29934e169ade6bb675f47c4612b109a77d27cc24",
+        "artifact_sha256": "e35cc9e2f977ad3c0709b721a145d4de8d378ec0d6acc5087eb2c75b551faf8a",
+        "retained_native_requirements": 23
+      },
+      "distant": {
+        "before": {
+          "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+          "member_bytes": 129803075,
+          "member_sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7"
+        },
+        "after": {
+          "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+          "member_bytes": 109360123,
+          "member_sha256": "72a3157fa774ae9d53bd6857b8ba698733f997f1d402cbbd3ffc5c1e3456f1e6"
+        },
+        "counts": {
+          "matched": 2023,
+          "changed": 4,
+          "left_only": 2758621,
+          "right_only": 2333245
+        },
+        "python_seconds": 26.163,
+        "controls": [
+          "Match by decoded trip and numeric sequence, preserving missing and zero times",
+          "Reject a duplicate key after an otherwise valid prefix",
+          "Reject a backward key in the before input",
+          "Require a header when both streams reach EOF before the first record",
+          "Compare a standard input with a header-only file",
+          "Reject an unclosed quote after valid records without reporting partial counts"
+        ],
+        "medians": {
+          "mizume": {
+            "wall_seconds": 1.7261,
+            "cpu_seconds": 1.7241
+          },
+          "rust": {
+            "wall_seconds": 1.3804,
+            "cpu_seconds": 1.3781
+          }
+        },
+        "rust_sha256": "eb7175eaaf34f5ae97704e4c29934e169ade6bb675f47c4612b109a77d27cc24",
+        "artifact_sha256": "e35cc9e2f977ad3c0709b721a145d4de8d378ec0d6acc5087eb2c75b551faf8a",
+        "retained_native_requirements": 23
+      }
+    },
+    "component_replay": {
+      "applications": 23,
+      "retained_native_requirements": 334,
+      "gtfs_stop_times": 23,
+      "compiler_sha256": "f9bdd3223f0c7a9deac7f3a20fc7ceccdef54936f34b9b31c564003c869ad469"
+    },
+    "full_verification": {
+      "rust_tests": 99,
+      "python_tests": 533,
+      "z3": "4.15.7"
+    }
+  },
+  "debian_aarch64": {
+    "os": "Debian 13.7",
+    "rust": "1.89.0",
+    "targeted_tests": 24,
+    "component_replay": {
+      "applications": 23,
+      "retained_native_requirements": 334,
+      "gtfs_stop_times": 23,
+      "compiler_sha256": "3c04b80300708ec8d7234e93c8a6248a6dedb76ace62e9cad89a5b89cb392a4f"
+    },
+    "phases": {
+      "adjacent": {
+        "before": {
+          "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+          "member_bytes": 129803075,
+          "member_sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7"
+        },
+        "after": {
+          "archive_sha256": "6274c0d95514c32972b075b1c1123821a40df19d6c74f132f4ff90af9ca53820",
+          "member_bytes": 129985578,
+          "member_sha256": "aff5b7cd8dd55bef6aaa0bc678e31e85fcf6567a296ca98e3cd29465fb6e1686"
+        },
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "python_seconds": 32.8422,
+        "mizume": {
+          "wall_seconds": 2.6798,
+          "cpu_seconds": 2.6754
+        },
+        "artifact_sha256": "d68edf3ece95eef1566cb9320780685a0704810e7c7892c35c26e51d2b4d0620",
+        "retained_native_requirements": 23
+      },
+      "distant": {
+        "before": {
+          "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+          "member_bytes": 129803075,
+          "member_sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7"
+        },
+        "after": {
+          "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+          "member_bytes": 109360123,
+          "member_sha256": "72a3157fa774ae9d53bd6857b8ba698733f997f1d402cbbd3ffc5c1e3456f1e6"
+        },
+        "counts": {
+          "matched": 2023,
+          "changed": 4,
+          "left_only": 2758621,
+          "right_only": 2333245
+        },
+        "python_seconds": 31.2318,
+        "mizume": {
+          "wall_seconds": 1.7534,
+          "cpu_seconds": 1.7503
+        },
+        "artifact_sha256": "d68edf3ece95eef1566cb9320780685a0704810e7c7892c35c26e51d2b4d0620",
+        "retained_native_requirements": 23
+      }
+    }
+  }
+}
