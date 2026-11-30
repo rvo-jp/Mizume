@@ -35,6 +35,8 @@ GNU timeのピークRSSはどちらのサイズも約1.09 MBで、入力増加�
 
 macOS arm64ではRustの99件、Pythonの541件もすべて通過した。最初の全体試験では、既存の発行候補選択テストで `result_equivalence_unresolved` の期待に対し `function_example_failed` が1件発生した。同じバイナリを使ったそのテストの単独実行と、全体の再試験では再発しなかった。 [環境と試験結果](../measurements/wave-framing/results.json)
 
+統合後は公開リポジトリの新規チェックアウトを、macOS arm64でRust 1.89.0からビルドした。26アプリ・372件の保存条件と、今回の変更に関係する4件の試験が通過した。アプリの手順から組み立てたSPGを使い、`deliver` の構造操作で断片幅を8192から4096バイトに改訂した。旧版と改訂版で18件の保存例を照合し、2件の実音声でも通常ファイルと標準入力から同じ結果を得た。
+
 ## 再現
 
 [対照の実装を保存した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/4da490cf)で `benchmarks/files/projection_rust/Cargo.toml` の `wav-layout-rust` をリリースビルドする。処理系には採用した版の実行ファイルを使う。CPythonの音声ファイルとNASAの入力は [測定値](../measurements/wave-framing/results.json) にある取得先とSHA-256で照合する。

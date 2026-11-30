@@ -642,5 +642,31 @@
         "gnu_time_bytes": 68026368
       }
     ]
+  },
+  "public_reproduction": {
+    "tested_revision": "ea7d0406ddbaa8014d30a97ffe0e391e783f4e5e",
+    "target": "darwin arm64",
+    "rust": "1.89.0",
+    "binary_sha256": "0517626c49aa906ca830f2241a435d73f38e6a5cd81a82c25aaf972cf2d43975",
+    "applications": 26,
+    "verified_native_cases": 372,
+    "focused_python_tests": 4
+  },
+  "transactional_span_revision": {
+    "tested_revision": "ea7d0406ddbaa8014d30a97ffe0e391e783f4e5e",
+    "edited_nodes": 1,
+    "kind": "fold_file",
+    "original_request_fragment_bytes": 8192,
+    "revised_request_fragment_bytes": 4096,
+    "artifacts_sha256": [
+      "ecad948a6dadb5a53b8bcd4102d7167e94bc6e2b75dcf6e2a28fe3ec0580fe4c",
+      "166e9c002237f0b6073a96f8b391a6bc5f96c64ac0b7c72e854bbb0362d37ef7"
+    ],
+    "retained_requirements_passed_both": 18,
+    "retained_rules_passed": 1,
+    "matched_named_and_pipe_inputs": [
+      "nasa-flight.wav",
+      "nasa-rover.wav"
+    ]
   }
 }
