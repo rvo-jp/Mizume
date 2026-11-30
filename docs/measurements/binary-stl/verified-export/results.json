@@ -129,5 +129,46 @@
         }
       }
     }
+  },
+  "verification": {
+    "macos_arm64": {
+      "checked_revision": "f44e9b86",
+      "compiler_sha256": "2b006e9a30b4b25ade0f4651486e238e4faf497d5f445d6f0020c4840bbb8663",
+      "apps": 25,
+      "saved_native_cases": 354,
+      "stl_check": {
+        "executable_sha256": "2d37c1e1c674ebf639ec3fb9a2ec6086022c025726eaf52660552cb82f2d283e",
+        "source_sha256": "fd07f9d3238a83d8405a11d49b4bbd7673098b2ca13e9b439bf1ab0ea6722bab",
+        "spg_sha256": "1952e34f225c70015cd578bf3e5045275a40fe3413f1c2e36c2a55745108e3a8",
+        "verified": 10
+      },
+      "stl_export": {
+        "executable_sha256": "861e9cc9412a2915d48a4125dfeb32e723473a78474f287e64ed414557c3a723",
+        "source_sha256": "b23f79f003c9c1124523a265a9d4ec313f299870776144006c65f1f984e8d377",
+        "spg_sha256": "e1ff1daf5dc5c4fc051f53215cee961d2170efa788b44a697fcf9934a56dcfd6",
+        "verified": 10
+      },
+      "rust_tests": 99
+    },
+    "debian_arm64": {
+      "checked_revision": "f44e9b86",
+      "compiler_sha256": "5684af71f1b9e710e7adb6b45f0dcdedc91f2d76a642776dc5306254b01be5d3",
+      "apps": 25,
+      "saved_native_cases": 354,
+      "stl_check": {
+        "executable_sha256": "7ef9cc4fd81ced5e3c9898c0e7181e6561b8f2950a8acb7ec6451bdd06bc1b9d",
+        "source_sha256": "fd07f9d3238a83d8405a11d49b4bbd7673098b2ca13e9b439bf1ab0ea6722bab",
+        "spg_sha256": "1952e34f225c70015cd578bf3e5045275a40fe3413f1c2e36c2a55745108e3a8",
+        "verified": 10
+      },
+      "stl_export": {
+        "executable_sha256": "f654ee1f208fd2ccce16f1b677f119fb78ed6a54411e1dab3613a5d937803343",
+        "source_sha256": "b23f79f003c9c1124523a265a9d4ec313f299870776144006c65f1f984e8d377",
+        "spg_sha256": "e1ff1daf5dc5c4fc051f53215cee961d2170efa788b44a697fcf9934a56dcfd6",
+        "verified": 10
+      },
+      "rust_version": "1.89.0",
+      "targeted_tests": 29
+    }
   }
 }
