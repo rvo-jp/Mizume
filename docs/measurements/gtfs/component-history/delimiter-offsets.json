@@ -1,0 +1,25 @@
+{
+  "preserved_component_ids": true,
+  "sources": {
+    "baseline": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+    "plan": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+    "candidate": "2986014e246ec01ff3a69d2f49906cc510c6e9c1"
+  },
+  "revised_component_requirements": [],
+  "published": true,
+  "old_examples": {
+    "failed": 0,
+    "inconclusive": 0,
+    "not_run": 0,
+    "passed": 20,
+    "total": 20
+  },
+  "old_rules": {
+    "failed": 0,
+    "not_run": 0,
+    "passed": 1,
+    "pending": 0
+  },
+  "verified_requirements": 20,
+  "executable_sha256": "61d020bb6d2388c0ad1d16d789d0ccca1f5367bd56a897fe930c946c4d2de51d"
+}

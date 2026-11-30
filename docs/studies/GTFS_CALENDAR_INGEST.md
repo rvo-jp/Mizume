@@ -61,3 +61,26 @@ macOSとDebianの両方で発行時の保存条件20件を通過し、後半に�
 python3 -m benchmarks.files.gtfs_calendar.verified_stream \
   "$feed" "$baseline_calendar_check" "$candidate_calendar_check" --trials 13
 ```
+
+## 同じ検査を行うRust実装との比較
+
+対照は、既存のCSV範囲走査、`memchr`、一時ファイルを使うRust版。Mizumeの保存条件20件と、取込側と照合する12件で終了値、出力、入力の保持を確認した。公開フィードの原本と、同じデータ行を28回分並べた約33 MiBの入力で、実行順を交替して中央値を測った。繰り返し入力は行単位の検査を測るために使い、主キーを持つ表への取込には使わない。 [Rustの対照実装](../../benchmarks/files/projection_rust/src/bin/gtfs-calendar-rust.rs)
+
+| 実行環境・入力 | `c4f70f36` | 列境界を再利用する `2986014e` | Rust |
+| --- | ---: | ---: | ---: |
+| macOS arm64・VBB原本 | 14.07 ms | 8.98 ms | 6.68 ms |
+| macOS arm64・33 MiB | 311.78 ms | 165.82 ms | 100.38 ms |
+| Debian aarch64・VBB原本 | 15.14 ms | 9.71 ms | 8.30 ms |
+| Debian aarch64・33 MiB | 461.13 ms | 246.47 ms | 175.40 ms |
+
+従来の処理はCSVの文法を検査した後、必要な3列を取り出すたびに再走査していた。macOSのサンプルでは、境界を調べる関数が834件中654件でスタックの先頭にあった。列の取得を、検査済みレコードにある二つの区切りを一度求めて使う方式に変更した。33 MiBの測定は両環境で約47%短くなり、Rust版にはmacOSで1.65倍、Debianで1.40倍の差が残った。旧20例と読み取り条件も引き継いだ。 [macOSの試行](../measurements/gtfs/calendar-runtime/macos-arm64.json)・[Debianの試行](../measurements/gtfs/calendar-runtime/linux-aarch64.json)・[旧版条件の引き継ぎ](../measurements/gtfs/component-history/delimiter-offsets.json)
+
+引用のない行だけを境界検査で特別扱いする試作 `b7cd7245` は、同じ試行の列境界再利用版から約2%の改善だったため採用しなかった。Clangの最適化を `-O3` に上げても主要な差は縮まらなかった。旧版に完全LTOを加えた別試行では33 MiBが312 msから273 msになった。両方の処理系で同じ製品を保守する費用は別に測る。 [LTOの試行](../measurements/gtfs/calendar-runtime/macos-lto.json)
+
+```sh
+cargo build --release --locked --manifest-path benchmarks/files/projection_rust/Cargo.toml --bin gtfs-calendar-rust
+python3 -m benchmarks.files.gtfs_calendar.runtime --feed "$feed" \
+  --variant before "$baseline_calendar_check" \
+  --variant after "$candidate_calendar_check" \
+  --variant rust benchmarks/files/projection_rust/target/release/gtfs-calendar-rust --trials 9
+```
