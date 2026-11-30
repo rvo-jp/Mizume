@@ -35,5 +35,42 @@
     "left_only": 0,
     "right_only": 0,
     "first_difference": null
+  },
+  "consumer_comparison": {
+    "prototype_commit": "8aced905bd687750abadeb515413e74e3161dd95",
+    "updated_feed": {
+      "targets": [
+        "macos arm64",
+        "debian aarch64"
+      ],
+      "status": "matched",
+      "expected_departures": 8624094,
+      "expected_bytes": 338427554,
+      "expected_sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903",
+      "observed_sha256": "4ab4e576f07e404811fdcf5cdbbe66135f06a92d94a86735a31a4074437a4903",
+      "trip_rows_verified_independently": 176
+    },
+    "fixed_feed": {
+      "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+      "target": "macos arm64",
+      "matched_departures": 33688019,
+      "bytes_per_side": 1322928091,
+      "sha256": "e4de7e1a8f185dc30e790ba54f01dc1c799b7436062b3cc957daa5feb9b78262",
+      "native_line_compare": "limit_reached",
+      "comparison": "independent byte comparison"
+    },
+    "mutants_on_macos_arm64": {
+      "boarding_rule_removed_departures": 11,
+      "trip_service_added_departures": 48,
+      "view_shift_only_observed_departures_changed": 11,
+      "view_shift_seconds": 60,
+      "view_shift_fractional_microseconds": 1000,
+      "rejected_output_sha256": {
+        "boarding_rule": "e683521062641968af7a898aebc21e0c49e21eef746a7584fa9f50893acc4760",
+        "trip_service": "c387089f9ae604b4cad1f882506214b4b8f3b026c13fa7a544b507747c4f7be3",
+        "view_shift_one_minute": "39642cca4e77368e463a46a0bece1db88bed9e77ce57a7f30ff5ba36e62e29bd",
+        "view_shift_one_millisecond": "584f59cd2fb519748f56aa49906c387ee15419c2f9fccc9549225d33f45c1f93"
+      }
+    }
   }
 }
