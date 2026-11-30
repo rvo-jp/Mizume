@@ -56,7 +56,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [ストリーミングで改行を変換する CLI](apps/lf-copy/README.md)を使う
 - [CSV の指定列だけを置換する CLI](apps/csv-redact/README.md)を使う
 - [CSV・TSV](apps/delimited-check/README.md)、[UTF-8](apps/utf8-check/README.md)、[JSON Lines](apps/jsonl-check/README.md)を検査する。[テキスト標準モジュール](stdlib/README.md)で文字コードの判定を共有する
-- [GTFSの運行日例外を既存の取込前に検査する](apps/gtfs-calendar-check/README.md)
+- [GTFSの運行日例外を検査し、取込用CSVを書き出す](apps/gtfs-calendar-check/README.md)
 - [JSON Lines から正常な行を取り出す CLI](apps/jsonl-salvage/README.md)を使う
 - JSON Lines の指定項目の値を[取り出す](apps/jsonl-get/README.md)、または[元の書式を保持して置換する](apps/jsonl-redact/README.md)。数値の項目は[64ビット整数として集計できる](apps/jsonl-sum/README.md)
 - [実行時の条件で一致する行を選ぶ CLI](apps/line-select/README.md)を使う

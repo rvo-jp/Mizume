@@ -1,0 +1,238 @@
+{
+  "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+  "stages": {
+    "original": {
+      "status": 1,
+      "diagnostic": "[Error: Binder Error: Table \"calendar_dates\" does not have a column with name \"holiday_name\""
+    },
+    "projected": {
+      "status": 1,
+      "diagnostic": "[Error: Invalid Input Error: CSV Error on Line: 37498"
+    },
+    "dialect_fixed": {
+      "status": 1,
+      "diagnostic": "[Error: Constraint Error: Violates foreign key constraint because key \"lang_code: EN\" does not exist in the referenced table] {"
+    },
+    "normalised": {
+      "status": 0,
+      "diagnostic": null
+    }
+  },
+  "projection": {
+    "calendar_dates": {
+      "removed": [
+        "holiday_name"
+      ],
+      "output_columns": [
+        "service_id",
+        "date",
+        "exception_type"
+      ],
+      "records": 73,
+      "input_sha256": "670403f31c8bcdb61c9a8eb0f61e03ac99b3fefc3cf692a2bdd5555e1bafbe1b",
+      "output_sha256": "527050b1125b2fd9e6d6cb4554db1bb5ee42092d4fd9928a6da3fc6933991ac8"
+    },
+    "feed_info": {
+      "removed": [
+        "feed_id"
+      ],
+      "output_columns": [
+        "feed_publisher_name",
+        "feed_publisher_url",
+        "feed_lang",
+        "feed_start_date",
+        "feed_end_date",
+        "feed_version",
+        "feed_contact_email"
+      ],
+      "records": 1,
+      "input_sha256": "7ff8684e5bd7f2765deb3a9595bc121ac94d1d6f646f0090054e90c7aba6a8d8",
+      "output_sha256": "c287640aa6905042b7d5972ee20ef03bb220bf865473a27f7d2760cf06087f5c"
+    },
+    "levels": {
+      "removed": [
+        "level_elevation"
+      ],
+      "output_columns": [
+        "level_id",
+        "level_index",
+        "level_name"
+      ],
+      "records": 78,
+      "input_sha256": "b3da790edc68267670d790ea731d8f233f1cf6faaea3a7210b7df434e6006f5b",
+      "output_sha256": "34eccdc58162f898e6de72e10d8820d49fa214892bbf09bbc1fb991cd896c572"
+    },
+    "pathways": {
+      "removed": [
+        "facility_id",
+        "wheelchair_length",
+        "wheelchair_traversal_time",
+        "pathway_name",
+        "pathway_code",
+        "instructions"
+      ],
+      "output_columns": [
+        "pathway_id",
+        "from_stop_id",
+        "to_stop_id",
+        "pathway_mode",
+        "is_bidirectional",
+        "length",
+        "traversal_time",
+        "stair_count",
+        "max_slope",
+        "signposted_as"
+      ],
+      "records": 8897,
+      "input_sha256": "f77851e15d266018e27edf556d4b26a98cd52f4bf23d4155a149c77121a1e11f",
+      "output_sha256": "1cba210464d00d7ebc57963363e278755cef0934d271375b6c0e44379fd0ae03"
+    },
+    "routes": {
+      "removed": [
+        "route_fare_class",
+        "line_id",
+        "listed_route",
+        "network_id"
+      ],
+      "output_columns": [
+        "route_id",
+        "agency_id",
+        "route_short_name",
+        "route_long_name",
+        "route_desc",
+        "route_type",
+        "route_url",
+        "route_color",
+        "route_text_color",
+        "route_sort_order"
+      ],
+      "records": 385,
+      "input_sha256": "5aee46abb124ba27c40d6dcdf03218676d00e47b15724c3fb4f13840a2115675",
+      "output_sha256": "9d204bb512dac3d43b28506e52718ef5b3814e6fb7b9d72ef2ab7bd76c7f02cd"
+    },
+    "stop_times": {
+      "removed": [
+        "checkpoint_id",
+        "continuous_pickup",
+        "continuous_drop_off"
+      ],
+      "output_columns": [
+        "trip_id",
+        "arrival_time",
+        "departure_time",
+        "stop_id",
+        "stop_sequence",
+        "stop_headsign",
+        "pickup_type",
+        "drop_off_type",
+        "timepoint"
+      ],
+      "records": 2760648,
+      "input_sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7",
+      "output_sha256": "7f473fa33a49d0396ac09b8cec3d8d919dd53976d17d40d0bc56f714af336bd4"
+    },
+    "stops": {
+      "removed": [
+        "platform_name",
+        "stop_address",
+        "municipality",
+        "on_street",
+        "at_street",
+        "vehicle_type"
+      ],
+      "output_columns": [
+        "stop_id",
+        "stop_code",
+        "stop_name",
+        "stop_desc",
+        "platform_code",
+        "stop_lat",
+        "stop_lon",
+        "zone_id",
+        "stop_url",
+        "level_id",
+        "location_type",
+        "parent_station",
+        "wheelchair_boarding"
+      ],
+      "records": 10323,
+      "input_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+      "output_sha256": "c8cec712fbf8a6ea99fe3482c6bcf1c4b43be490383cb9810098ad8d0b9bcaaa"
+    },
+    "transfers": {
+      "removed": [
+        "min_walk_time",
+        "min_wheelchair_time",
+        "suggested_buffer_time",
+        "wheelchair_transfer"
+      ],
+      "output_columns": [
+        "from_stop_id",
+        "to_stop_id",
+        "transfer_type",
+        "min_transfer_time",
+        "from_trip_id",
+        "to_trip_id"
+      ],
+      "records": 8020,
+      "input_sha256": "1e23a95bc15821ea3426ee4d6ab7cf84bb542bebaac5960017ba41449c3e93d3",
+      "output_sha256": "e9529684d42172c0fc8ec888678dfccc832cf5f6f58f1aee4004a2b003597132"
+    },
+    "trips": {
+      "removed": [
+        "trip_route_type",
+        "route_pattern_id"
+      ],
+      "output_columns": [
+        "route_id",
+        "service_id",
+        "trip_id",
+        "trip_headsign",
+        "trip_short_name",
+        "direction_id",
+        "block_id",
+        "shape_id",
+        "wheelchair_accessible",
+        "bikes_allowed"
+      ],
+      "records": 105498,
+      "input_sha256": "592b4e41613d0b168761f6591584848d0590d1b4a503ed60c4c3c211b739d1c2",
+      "output_sha256": "f96f86aa88db463f734b722b949db441410c4e171f7c6db5904317957ecda22e"
+    }
+  },
+  "counts": {
+    "calendar_dates": 73,
+    "routes": 385,
+    "trips": 105498,
+    "stops": 10323,
+    "stop_times": 2760648
+  },
+  "late_record": {
+    "status": 65,
+    "diagnostic": {
+      "error": "inconsistent_column_count",
+      "record": 2760650
+    },
+    "kept_sha256": "7f473fa33a49d0396ac09b8cec3d8d919dd53976d17d40d0bc56f714af336bd4"
+  },
+  "debian_delivery": {
+    "components": 21,
+    "examples": 302,
+    "csv_select": {
+      "executable_sha256": "10ff9e737dfb93b3ed498ad419cb742fb0211df995b38d1238799fcaa1c067a5",
+      "source_sha256": "2835d010af7c2fe1c6ec3c4744a6f08ecef95c2140a7563725963c2996b4d21a",
+      "spg_sha256": "be9b261faca70ce68585b906ebccbf6cf99c9cab32cf2dfb570234447eb1c25a",
+      "verified": 10
+    }
+  },
+  "sources": {
+    "projection": "2ef9c9a7b0361cf4e272b276e42a0d2b622ca37a",
+    "upstream": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+    "duckdb": "1.4.4-r.4",
+    "node": "22.22.0"
+  },
+  "artifact_sha256": {
+    "macos": "884adb7925994114928857dda9518cb167cbb1eb6c9eca65af5e2e655c01e129",
+    "debian": "10ff9e737dfb93b3ed498ad419cb742fb0211df995b38d1238799fcaa1c067a5"
+  }
+}

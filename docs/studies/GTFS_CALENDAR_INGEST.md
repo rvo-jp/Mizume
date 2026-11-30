@@ -62,9 +62,11 @@ python3 -m benchmarks.files.gtfs_calendar.verified_stream \
   "$feed" "$baseline_calendar_check" "$candidate_calendar_check" --trials 13
 ```
 
+下流がパイプを閉じた場合、従来の生成物はOSのシグナルで終了し、入出力の診断を返せなかった。出力を行う実行入口で書き込み失敗を扱い、`csv` と `standard` の両モードで終了値74と `io_failed` を得た。不正な入力では、閉じたパイプがあっても先に入力の診断を返す。macOSとDebianでそれぞれ確認した。 [再現試験](../../benchmarks/files/test_gtfs_calendar_check.py)・[ファイル出力の規則](../PROTOCOL.md#読み取りと同時に出力する)
+
 ## 同じ検査を行うRust実装との比較
 
-対照は、既存のCSV範囲走査、`memchr`、一時ファイルを使うRust版。Mizumeの保存条件20件と、取込側と照合する12件で終了値、出力、入力の保持を確認した。公開フィードの原本と、同じデータ行を28回分並べた約33 MiBの入力で、実行順を交替して中央値を測った。繰り返し入力は行単位の検査を測るために使い、主キーを持つ表への取込には使わない。 [Rustの対照実装](../../benchmarks/files/projection_rust/src/bin/gtfs-calendar-rust.rs)
+この試行の対照は、既存のCSV範囲走査、`memchr`、一時ファイルを使うRust版 `e81d7981`。当時のMizumeの保存条件20件と、取込側と照合する12件で終了値、出力、入力の保持を確認した。公開フィードの原本と、同じデータ行を28回分並べた約33 MiBの入力で、実行順を交替して中央値を測った。繰り返し入力は行単位の検査を測るために使い、主キーを持つ表への取込には使わない。 [Rustの対照実装](../../benchmarks/files/projection_rust/src/bin/gtfs-calendar-rust.rs)
 
 | 実行環境・入力 | `c4f70f36` | 列境界を再利用する `2986014e` | Rust |
 | --- | ---: | ---: | ---: |
@@ -91,6 +93,8 @@ MBTAの公開アーカイブ `20250521.zip` では運行日例外に `holiday_na
 
 差分をそろえたRust実装も同じMBTAデータを受理し、出力はMizume版とバイト単位で一致した。macOS arm64とDebian aarch64の双方で、両実装が26件の発行条件を満たし、VBBから作った12件の終了値・診断・出力も一致した。両環境でMizumeの20コンポーネントを発行し、計292件のネイティブの例を照合した。 [両環境の記録](../measurements/gtfs/extension-projection/results.json)
 
+元のCSVと列を選んだCSVの出力を一つの畳み込みで切り替える試作では、アプリを857から830ノードに減らせた。旧モードとMBTAの出力、他19アプリの発行結果も一致した。性能差が小さく、ファイル出力に新しい条件式を追加する費用があるため、採用を見送った。 [出力処理の共有](../measurements/gtfs/extension-projection/output-sharing.json)
+
 アーカイブから `calendar_dates.txt` を取り出し、[上流の固定手順](#再現) と同じバージョンの取込側を使って比較する。
 
 ```sh
@@ -98,3 +102,40 @@ python3 -m benchmarks.files.gtfs_calendar.extension_projection \
   --app "$candidate_calendar_check" --importer "$upstream" \
   --node "$(command -v node)" --feed "$mbta_calendar_dates"
 ```
+
+## 複数の表から取込用の列を選ぶ
+
+MBTAの全体取込を試すと、`calendar_dates` を直した後に `routes` の `route_fare_class` で止まった。固定した取込側が扱わない列を表ごとに指定し、CSVの文法と列数を検査しながら指定範囲を書き出す `csv-select` を試作した。9ファイルの出力を独立したCSVパーサーで照合した。停車時刻の末尾に不正な行を加えた対照では、レコード2,760,650を診断し、既存の出力をバイト単位で保持した。
+
+列の選択後も、上流版の `trips` が先頭の標本から引用符なしと判断し、後半の引用内コンマで失敗した。取込側の試験用コピーで同表の区切り・引用・エスケープを固定した。さらに、別途承認するデータ変換の例として `feed_info` の言語コード `EN` を `en` に整えた。上流CLIが扱う表を読み込む設定で取込が完了し、保存したデータベースを再び開いて運行日例外73件、経路385件、便105,498件、停留所10,323件、停車時刻2,760,648件を照合した。macOS arm64とDebian aarch64で同じ結果を得た。二つの互換化処置は比較の手順に明示した。 [実際の取込結果](../measurements/gtfs/feed-projection/pipeline.json)・[DuckDBのCSV形式の判定](https://duckdb.org/docs/1.5/data/csv/auto_detection)
+
+### 動的な出力範囲と実行時間
+
+試作では、行の出力に、読み取り専用の範囲を繰り返し並べる操作を加えた。更新後の状態から整数の要素数を決め、指定した上限を実行時に確認する。文法検査とヘッダー名の照合は既存の `csv_records` を使う。選んだ列が一つで空の場合は引用した空値を出力し、空行と区別する。指定した範囲は元の引用を保つ。範囲を得る式に索引を渡す際のスコープと、上限を超えた場合に途中まで組み立てた出力を捨てる動作も試験した。
+
+列ごとに境界を取り直す方式を対照に、同じ行で隣り合う列を一つの範囲にまとめた。先頭の連続範囲はレコード境界の走査時に終端を記録し、末尾が引用されていない一列なら後ろから区切りを求める。Rustの対照も一走査で範囲を保持し、隣り合う列をまとめて、出力を一時ファイル経由で確定する。測定の各回で出力のSHA-256と件数を照合した。
+
+| 実行環境・入力 | 列ごとに再走査 | 走査結果と範囲を再利用 | Rust |
+| --- | ---: | ---: | ---: |
+| macOS arm64・`stop_times` | 2,978 ms | 474 ms | 419 ms |
+| macOS arm64・`trips` | 156 ms | 25.4 ms | 21.8 ms |
+| Debian aarch64・`stop_times` | 2,625 ms | 397 ms | 364 ms |
+| Debian aarch64・`trips` | 135 ms | 19.7 ms | 17.9 ms |
+
+表は7回の中央値。`stop_times` は129,803,075バイトで、先頭の連続した9列を選ぶ。`trips` は10列を二つの範囲にまとめる。比較する順番を交替した。各実装は、引用、長いレコード、列数・選択数の上限や異常を含む64件の別入力でも比較した。 [各試行と固定した版](../measurements/gtfs/feed-projection/runtime.json)
+
+### 採用判断と再現
+
+実際の二つの選択で、Rustからの時間差は約9〜17%まで縮まった。停車時刻の同じ9列を逆順にする対照では範囲をまとめられず、約6倍の差が残った。レコードごとに境界を一度索引化すると、逆順の中央値が同一試行内でmacOSは6.14秒から1.63秒、Debianは3.67秒から0.94秒になった。Rustには両環境で約1.9倍の差が残った。索引の比較では同じホストで別の検証も走っていたため、同一試行内の比を使う。現行の状態に任意の位置の範囲を直接格納する型がないため、試作は16位置を固定のフィールドに展開して整数に詰めた。コンポーネントは807ノードから1,932ノードに増えた。汎用の列選択とその出力形式は研究ブランチに残し、型検査が保証する上限付きの範囲列で置き換える設計を優先する。 [索引化の比較](../measurements/gtfs/feed-projection/runtime.json)
+
+次の表現では、レコード境界の走査で一度得た範囲を上限付きの値として保持する。要素の索引は上限を検査し、借りた行の再利用をまたいでビューが残らないことを検査する。コード量と既存のアプリへの影響も、再走査、範囲の結合、索引を持つ三方式で比較する。
+
+`research/coalesced-csv-projection` の `2ef9c9a7` で処理系をビルドし、`apps/csv-select/select.component.json` を通常どおり展開して発行する。下記の `mbta_archive` は固定した `20250521.zip`。取込側、Node.js、DuckDBの版は[上流の固定手順](#再現)に従う。スクリプトが一時環境で上流CLIを実行し、互換化の各段階と結果を記録する。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.mbta_pipeline \
+  --app "$csv_select" --archive "$mbta_archive" --importer "$upstream" \
+  --node "$(command -v node)"
+```
+
+実行時間は同ブランチの `benchmarks.files.gtfs_calendar.selected_columns` で比較する。`--app LABEL CLI` を方式ごとに指定し、`--stop-times`、`--trips`、`--reordered-stop-times` にはアーカイブから取り出した各ファイルを渡す。索引を使う試作は `research/indexed-csv-projection` の `dd1137e7` に固定した。

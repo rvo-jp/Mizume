@@ -1,0 +1,26 @@
+{
+  "base": "50c6113b",
+  "prototype": "779c6f6d",
+  "component_nodes": {
+    "extended": 857,
+    "shared_output": 830
+  },
+  "other_apps_with_identical_receipts": 19,
+  "verified_calendar_examples": 26,
+  "native_examples": 292,
+  "mbta_output_matches": true,
+  "median_wall_ns": {
+    "authentic": {
+      "optimized": 8964875,
+      "extended": 9040542,
+      "shared_output": 9046833,
+      "rust": 6887208
+    },
+    "large_repeat": {
+      "optimized": 169438000,
+      "extended": 173328041,
+      "shared_output": 170035459,
+      "rust": 105178917
+    }
+  }
+}
