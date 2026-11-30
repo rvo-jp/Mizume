@@ -45,7 +45,7 @@ fn owned_array_reuses_its_allocation_and_releases_it_on_return() {
     let binary = dir.path().join("program");
     fs::write(
         &ir,
-        llvm(&program, None)
+        llvm(&program, None, None)
             .replace("@malloc(", "@mizume_test_malloc(")
             .replace("@free(", "@mizume_test_free("),
     )
