@@ -66,10 +66,10 @@
     "14": {"kind":"bool","value":false},
     "15": {"kind":"read","binding":11},
     "16": {"kind":"read","binding":12},
-    "17": {"kind":"record_get","field":71,"value":90},
+    "17": {"kind":"record_get","field":71,"value":96},
     "18": {"kind":"read","binding":2},
     "20": {"kind":"read","binding":10},
-    "25": {"kind":"fold_file","path":13,"initial":14,"state":10,"line":{"binding":11,"max_bytes":1048576,"captures":[{"binding":12,"from":3}]},"update":17,"status":5,"max_buffer_bytes":131072,"output":{"path":18,"max_bytes":1073741824,"keep_line":20,"line_counts":{"kept":7,"skipped":9},"stdout_on_dash":true,"stdout_used":63,"line_view":94},"stdin_max_bytes":1073741824},
+    "25": {"kind":"fold_file","path":13,"initial":14,"state":10,"line":{"binding":11,"max_bytes":1048576,"captures":[{"binding":12,"from":3}],"projection":{"binding":95,"value":90}},"update":17,"status":5,"max_buffer_bytes":131072,"output":{"path":18,"max_bytes":1073741824,"keep_line":20,"line_counts":{"kept":7,"skipped":9},"stdout_on_dash":true,"stdout_used":63,"line_view":94},"stdin_max_bytes":1073741824},
     "26": {"kind":"discard","value":25},
     "27": {"kind":"byte_buffer","name":"result"},
     "28": {"kind":"read","binding":7},
@@ -135,10 +135,10 @@
     "88": {"kind":"block","statements":[78]},
     "89": {"kind":"function","name":"borrow_json_member","params":[73,74],"returns":{"borrowed_record":72},"borrows_from":73,"body":88,"result":87},
     "90": {"kind":"call","function":89,"args":[15,16]},
-    "91": {"kind":"read","binding":11},
-    "92": {"kind":"read","binding":12},
-    "93": {"kind":"call","function":89,"args":[91,92]},
-    "94": {"kind":"record_get","value":93,"field":70}
+    "94": {"kind":"record_get","value":97,"field":70},
+    "95": {"kind":"parameter","name":"prepared_member","ty":{"borrowed_record":72}},
+    "96": {"kind":"read","binding":95},
+    "97": {"kind":"read","binding":95}
   },
   "entry": 46
 }

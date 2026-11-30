@@ -828,6 +828,15 @@ pub struct LineInput {
     pub ordinal: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<LinePrevious>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projection: Option<LineProjection>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineProjection {
+    pub binding: Id,
+    pub value: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2638,6 +2647,7 @@ macro_rules! node_edges {
                     boundary,
                     ordinal,
                     previous,
+                    projection,
                     ..
                 }) = line
                 {
@@ -2655,6 +2665,10 @@ macro_rules! node_edges {
                     for LineCapture { binding, from } in captures {
                         $child!(binding, Parameter);
                         $reference!(from, Binding);
+                    }
+                    if let Some(LineProjection { binding, value }) = projection {
+                        $child!(binding, Parameter);
+                        $child!(value, Expression);
                     }
                     if let Some(LineBoundary {
                         state,

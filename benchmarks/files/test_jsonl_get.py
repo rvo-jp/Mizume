@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from benchmarks.files.components import publish_component
-from benchmarks.support import ROOT, regression_binary
+from benchmarks.support import ROOT, call, regression_binary
 
 COMPONENT = ROOT / "apps/jsonl-get/get.component.json"
 
@@ -102,3 +102,39 @@ class JsonlGetTests(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), report, key)
                 self.assertEqual(destination.read_bytes(), expected, key)
                 self.assertEqual(source.read_bytes(), data)
+
+    def test_prepared_member_cannot_borrow_the_key_or_leave_the_row(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = root / "get.spg.json"
+            compiler = regression_binary()
+            publish_component(compiler, graph, COMPONENT)
+            saved = graph.read_bytes()
+            snapshot = json.loads(saved)
+            nodes = snapshot["nodes"]
+            fold_id, fold = next((int(key), value) for key, value in nodes.items()
+                                 if value["kind"] == "fold_file")
+            projection = fold["line"]["projection"]
+            parser_call = nodes[str(projection["value"])]
+            call_source = parser_call["args"][0]
+            key = fold["line"]["captures"][0]["binding"]
+            reply, failure = call(compiler, graph, "apply", dict(revision=1, edits=[
+                dict(op="replace", id=call_source, node=dict(kind="read", binding=key)),
+            ]))
+            self.assertTrue(reply["isError"], failure)
+            self.assertIn("invalid_line_projection_origin",
+                          {error["code"] for error in failure["diagnostics"]})
+            self.assertEqual(graph.read_bytes(), saved)
+
+            yes = nodes[str(fold["update"])]["field"]
+            new = snapshot["next_id"]
+            revised = dict(fold, output=dict(fold["output"], accept=new + 1))
+            reply, failure = call(compiler, graph, "apply", dict(revision=1, edits=[
+                dict(op="insert", node=dict(kind="read", binding=projection["binding"])),
+                dict(op="insert", node=dict(kind="record_get", value=new, field=yes)),
+                dict(op="replace", id=fold_id, node=revised),
+            ]))
+            self.assertTrue(reply["isError"], failure)
+            self.assertIn("binding_out_of_scope",
+                          {error["code"] for error in failure["diagnostics"]})
+            self.assertEqual(graph.read_bytes(), saved)

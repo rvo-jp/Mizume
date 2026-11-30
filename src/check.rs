@@ -2189,12 +2189,28 @@ impl Checker<'_> {
                 Node::Hole { .. } => continue,
                 _ => return false,
             };
-            let Some(Node::Let {
-                ty: Type::ByteView | Type::BorrowedRecord(_),
-                value,
-                ..
-            }) = self.graph.nodes.get(&binding)
-            else {
+            let value = match self.graph.nodes.get(&binding) {
+                Some(Node::Let {
+                    ty: Type::ByteView | Type::BorrowedRecord(_),
+                    value,
+                    ..
+                }) => Some(*value),
+                Some(Node::Parameter {
+                    ty: Type::BorrowedRecord(_),
+                    ..
+                }) => self.graph.incoming().to(binding).iter().find_map(|edge| {
+                    let Node::FoldFile {
+                        line: Some(line), ..
+                    } = self.graph.nodes.get(&edge.source)?
+                    else {
+                        return None;
+                    };
+                    let projection = line.projection.as_ref()?;
+                    (projection.binding == binding).then_some(projection.value)
+                }),
+                _ => None,
+            };
+            let Some(value) = value else {
                 return false;
             };
             if !visited.insert(binding) {
@@ -2202,7 +2218,7 @@ impl Checker<'_> {
             }
             // Scope checking proves that every reachable read follows initialization.
             // All values that could reach a read of this local must use the same origin.
-            values.push(*value);
+            values.push(value);
             for use_edge in self.graph.incoming().to(binding) {
                 if let Node::Set {
                     binding: written,
@@ -3009,6 +3025,38 @@ impl Checker<'_> {
         self.check_read_parameter(previous.present, Type::Bool, "invalid_line_binding", scope);
     }
 
+    fn check_line_projection(
+        &mut self,
+        line: Id,
+        state: Id,
+        projection: &crate::model::LineProjection,
+        row: &mut Scope,
+    ) {
+        let Node::Parameter {
+            ty: ty @ Type::BorrowedRecord(_),
+            ..
+        } = self.graph.nodes[&projection.binding]
+        else {
+            self.analysis.error(
+                "invalid_line_projection",
+                projection.binding,
+                "a row projection binds a borrowed record",
+            );
+            return;
+        };
+        let mut projected = row.clone();
+        projected.bindings.remove(&state);
+        self.check_output_value(projection.value, ty, &projected);
+        if !self.view_derives_from(projection.value, line) {
+            self.analysis.error(
+                "invalid_line_projection_origin",
+                projection.value,
+                "a row projection must borrow from the current line",
+            );
+        }
+        self.check_read_parameter(projection.binding, ty, "invalid_line_projection", row);
+    }
+
     fn check_line_boundary(
         &mut self,
         fold: Id,
@@ -3478,6 +3526,9 @@ impl Checker<'_> {
                 let mut update_scope = self.fold_scope(*state, state_ty, input, input_ty, scope);
                 if let Some(line) = line {
                     self.check_line_captures(&line.captures, scope, &mut update_scope);
+                    if let Some(projection) = &line.projection {
+                        self.check_line_projection(input, *state, projection, &mut update_scope);
+                    }
                     if let Some(binding) = line.terminated {
                         self.check_read_parameter(
                             binding,
@@ -3518,6 +3569,8 @@ impl Checker<'_> {
                     request.map(|request| request.complete),
                     line.as_ref().and_then(|line| line.terminated),
                     line.as_ref().and_then(|line| line.ordinal),
+                    line.as_ref()
+                        .and_then(|line| Some(line.projection.as_ref()?.binding)),
                     line.as_ref()
                         .and_then(|line| line.boundary.as_ref()?.observed),
                     line.as_ref()
