@@ -38,7 +38,7 @@ pub(super) fn select(
             }
             if let Ok(checked) = CheckedGraph::new(trial) {
                 pair_trials += 1;
-                let Some(report) = verify_candidate(checked, None)? else {
+                let Ok(report) = verify_candidate(checked, None)? else {
                     return Err(inconclusive_trial(first));
                 };
                 if let Ok(passed) = report.passed_requirements() {

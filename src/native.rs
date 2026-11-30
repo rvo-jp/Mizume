@@ -28,7 +28,7 @@ use self::process::execute_captured;
 use self::process::execute_native;
 use crate::{
     check::{Buildable, CheckedGraph, PendingDelegation},
-    diagnostic::{AcceptanceFailure, Diagnostic, Execution, PendingCondition},
+    diagnostic::{AcceptanceFailure, CandidateExecution, Diagnostic, Execution, PendingCondition},
     digest::read_sha256,
     effects::PendingFileEffects,
     kernel::{Outcome, failure},
@@ -718,6 +718,16 @@ enum CheckRun {
 
 const INCONCLUSIVE_CANDIDATE: &str = "incomplete_candidate_execution";
 
+fn incomplete_candidate(
+    node: impl Into<Option<Id>>,
+    message: &'static str,
+    execution: CandidateExecution,
+) -> crate::kernel::Failure {
+    let mut diagnostic = Diagnostic::new(INCONCLUSIVE_CANDIDATE, node, message);
+    diagnostic.candidate_execution = Some(execution);
+    vec![diagnostic]
+}
+
 pub(crate) use returns::{observe_records, observe_reference_records};
 
 pub(crate) fn probe_return_examples(
@@ -740,7 +750,7 @@ pub(crate) fn probe_return_examples(
 pub(crate) fn verify_candidate<'a>(
     checked: CheckedGraph<'a>,
     previous: Option<&FunctionEvidence>,
-) -> Outcome<Option<Verification<'a>>> {
+) -> Outcome<Result<Verification<'a>, CandidateExecution>> {
     match verify_native(
         checked,
         None,
@@ -750,15 +760,16 @@ pub(crate) fn verify_candidate<'a>(
         None,
         None,
     ) {
-        Ok((report, _)) => Ok(Some(report)),
-        Err(diagnostics)
-            if diagnostics
+        Ok((report, _)) => Ok(Ok(report)),
+        Err(diagnostics) => {
+            match diagnostics
                 .first()
-                .is_some_and(|item| item.code == INCONCLUSIVE_CANDIDATE) =>
-        {
-            Ok(None)
+                .and_then(|item| item.candidate_execution)
+            {
+                Some(execution) => Ok(Err(execution)),
+                None => Err(diagnostics),
+            }
         }
-        Err(diagnostics) => Err(diagnostics),
     }
 }
 

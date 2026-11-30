@@ -116,3 +116,9 @@ python3 -m benchmarks.compatibility.png.png_solver_budget \
   /path/to/previous/mizume /path/to/current/mizume \
   --z3 /path/to/z3 --zstd-source /path/to/zstd --jobs 8 --repetitions 3 --full-width
 ```
+
+## 候補の実行が止まった段階を残す
+
+位置指定読取りを統合する前の全回帰試験で、LZ4の候補選択が一度 `synthesis_inconclusive` となった。候補IDは残ったが、停止した実行段階と終了状態は返らなかった。旧版と更新版を単独で再試行すると発行できたため、この記録だけで最初の原因を判定できない。 [統合前の確認](POSITIONED_FILE_INPUT.md#検証した環境)
+
+関数候補の探索は、候補の照合と承認済み観測の再生を区別して、最初に確認できなかったネイティブ実行を返す。終了しない候補を含む保存例では、直接呼び出しだけの一括実行と、直接呼び出しとC公開入口が混在する一括実行の両方で `timed_out` を返す。既存の診断コード、候補の採否、既定の期限を維持し、いずれも保存済みのプログラムを更新しないことを確認する。 [診断の形式](../PROTOCOL.md#保存した条件から呼び出し先を選ぶ)

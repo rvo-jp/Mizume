@@ -547,6 +547,8 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 保存条件に合格した候補が一つあり、判定できなかった候補がなければ確定できる。複数が合格したときは `ambiguous_synthesis` と候補 ID を返す。候補の保存例に同じ入力で異なる観測があれば、`call_synthesis.separating_example` に入力元の要求 ID と各結果を付ける。承認した結果を `derive_example` で対象関数の新しい条件にして再試行できる。異常終了や時間切れは `synthesis_inconclusive` となる。判定の根拠は指定モジュールの候補と保存条件。 [XXH32 での検証](benchmarks/API_MIGRATION.md#保存例から既存の実装を選ぶ)
 
+ネイティブ実行で未判定になった場合、`call_synthesis.native_failure` に最初の該当候補のID、候補照合または承認済み観測の再生、実行段階と状態を返す。直接呼び出しとC公開入口を区別し、両方を含む一括実行には `mixed` を返す。個別に実行した入力には対応する要求IDを一つ付ける。外部作用のため評価を開始できなかった場合は、その段階だけを示す。未判定の候補全体は `inconclusive` で確認できる。
+
 保存例で区別できない純粋な関数候補が2～8件ある場合は、必要に応じて一つの入力で異なる戻り値を得られるかを Z3 で調べる。3件以上では、同じ戻り値になる候補の最大数が小さい入力を優先する。見つけた入力は各候補のネイティブ実行で照合し、`call_synthesis.computed_example` に `inputs` と `returns` を返す。各戻り値には候補の `function` と `actual` が付き、3件以上では一つの回答の後に残りうる最大数 `max_remaining` も返す。全候補の戻り値が全入力で同じと証明したときは `equivalent_results:true` を返し、実装の選択を保留する。ソルバーなし、未対応の式、期限切れでは証明済みと扱わない。 [4候補の PNG 比較](studies/RESULT_POSTCONDITIONS.md#四候補を二つの質問で選ぶ)
 
 `apply`・`deliver` では、`complete_call`、`complete_affine`、`complete_integer_holes` のいずれか一つを、対象関数の保持例に続けて編集配列の最後に置ける。先行する編集には、対象関数を直接指す、実装差し替えを指定しない保持結果例の `insert` または `derive_example` を使う。`complete_call` では、対象関数の結果証明や事後条件の `insert` も使える。順番や対象が違うと `invalid_edit` に該当する編集の位置と補完対象の関数 ID を返す。条件の保存と補完は一度に確定する。 [PNG の同点判断](studies/RESULT_POSTCONDITIONS.md#候補を区別する入力を求める)
