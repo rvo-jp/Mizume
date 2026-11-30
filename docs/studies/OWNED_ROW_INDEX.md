@@ -58,3 +58,27 @@ macOS arm64のApple M1で、各方式を準備運転1回、本計測7回、順�
 4. 発行物を使い、`python3 -m benchmarks.native.portable_file_clis --binary /path/to/mizume --components` で全アプリの保存済みネイティブ条件を検査する。macOS arm64、Rosetta x86_64、Debian aarch64で29アプリ、各414条件を確認した。DebianではMBTAとCTAの実データも同じ件数になった。GNU/Linuxの最小対応Rust 1.89とClang 19.1.7でビルドした。
 
 macOSの回帰検査はRust 99件、Python 551件が合格した。初回のPython全体実行ではLZ4の合成判定が一件中断した。該当試験を単独で現行候補3回・基準版1回再実行し、すべて合格した。別のビルドや試験を並行させずに再実行した全551件も合格した。
+
+## 検査済みの路線を後続工程へ渡す
+
+同じ索引と行の規則を用いる `--emit csv` を追加した。集計は従来の指定で実行でき、一時出力を開かない。CSVモードは停車時刻側のヘッダーと指定路線の全行を元の順序・列・バイト列で保持し、不正な行が残っていないことを確認してから標準出力へ送る。出力するかどうかの判断と便の参照検査を分けているため、選択外の行に未知の便IDがあっても検出する。
+
+公開フィード5版で、PythonのCSVパーサーから求めた選択行の元バイト列とSHA-256が一致した。生成したCSVをDuckDB 1.4.4で読み、各行の `trip_id` を元の便表と照合すると、五版すべてで集計の件数と一致し、対象外の路線は0件だった。MBTAの便表ではDuckDBの形式自動判定が引用欄中のカンマを列と解釈した。照合では `read_csv` の `delim=','`、`quote='"'`、`escape='"'` を指定し、全欄を文字列で読んだ。 [実データの結果](../measurements/gtfs/owned-row-index/route-export.json)・[DuckDBのCSV設定](https://duckdb.org/docs/1.4/data/csv/overview)
+
+CTAの全3,161,340データ行の後ろに、未登録の便IDを含む一行を追加した。出力は0バイトで、終了値65とレコード3,161,342の診断が返った。受け手が先に閉じたパイプでは終了値74を確認した。CSV出力を加えた版では、集計でも同じパイプ切断の扱いを使う。読み取り窓7バイトでも全27条件を通過した。
+
+再現には元の二表を展開し、[発行手順](../../apps/gtfs-route-count/README.md#ビルド)で得たコマンドを次のように使う。
+
+```sh
+gtfs-route-count --emit csv trips.txt stop_times.txt Red > selected.csv
+```
+
+```sql
+SELECT count(*) AS rows,
+       count(*) FILTER (WHERE t.route_id IS DISTINCT FROM 'Red') AS other_route
+FROM read_csv('selected.csv', header=true, all_varchar=true, delim=',', quote='"', escape='"') AS s
+LEFT JOIN read_csv('trips.txt', header=true, all_varchar=true, delim=',', quote='"', escape='"') AS t
+ON s.trip_id = t.trip_id;
+```
+
+macOS arm64、Rosetta x86_64、Debian aarch64で、29アプリの保存条件をそれぞれ421件確認した。

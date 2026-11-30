@@ -1,0 +1,78 @@
+{
+  "component_commit": "1b1d8c31365b608620168f1fd12b0177a7d9ce95",
+  "duckdb": {
+    "version": "1.4.4",
+    "python": "3.13",
+    "wheel_sha256": "fb94de6d023de9d79b7edc1ae07ee1d0b4f5fa8a9dcec799650b5befdf7aafec"
+  },
+  "macos_arm64_feeds": {
+    "mbta_20250521": {
+      "selected_rows": 69426,
+      "exported_bytes": 3570323,
+      "sha256": "81081526b68cda2650570f539140622f7e27cef9bf662eb29fda585109afbe3b"
+    },
+    "mbta_20250522": {
+      "selected_rows": 69426,
+      "exported_bytes": 3570323,
+      "sha256": "81081526b68cda2650570f539140622f7e27cef9bf662eb29fda585109afbe3b"
+    },
+    "mbta_20261120": {
+      "selected_rows": 51448,
+      "exported_bytes": 2647672,
+      "sha256": "c7c0161311af72e9f0ce1b2ff2928e7b4fc00d640ba08a4de8adde16a0e79147"
+    },
+    "cta": {
+      "selected_rows": 71808,
+      "exported_bytes": 4179113,
+      "sha256": "c51a0642321968a2b21d8d0759a5c23436585e64a9b6bf76739469514670aab6"
+    },
+    "king_county": {
+      "selected_rows": 24176,
+      "exported_bytes": 1297121,
+      "sha256": "14ed0befa7a56b600b8af76ab796d550db6cc8e7cc63973545c693abc3a86a3a"
+    }
+  },
+  "late_cta_rejection": {
+    "stdout_bytes": 0,
+    "exit_code": 65,
+    "diagnostic": {
+      "error": "unknown_trip_id",
+      "table": "stop_times",
+      "record": 3161342
+    }
+  },
+  "closed_pipe_exit_code": 74,
+  "checked_with_reading_buffer_7_bytes": 27,
+  "portable": {
+    "darwin arm64": {
+      "components": 29,
+      "native_requirements": 421,
+      "route_export": {
+        "executable_sha256": "82bdfa5586cc76197bf69ede0a4e8351ad31d5f643ddcdb3ce3875d50b2c02e5",
+        "source_sha256": "920562fd7558bf764a57d0d72ebe17c91da1d3606f7986b61d7460c832d5d7aa",
+        "spg_sha256": "30da99cedfd0cfa7fc99055d4f616fee667c20ea65472ef389130ae963caf0a6",
+        "verified": 27
+      }
+    },
+    "darwin x86_64": {
+      "components": 29,
+      "native_requirements": 421,
+      "route_export": {
+        "executable_sha256": "9225165226d2811b963179480125c22b8eec3c3eb72da367b90d5c1010c2c450",
+        "source_sha256": "920562fd7558bf764a57d0d72ebe17c91da1d3606f7986b61d7460c832d5d7aa",
+        "spg_sha256": "30da99cedfd0cfa7fc99055d4f616fee667c20ea65472ef389130ae963caf0a6",
+        "verified": 27
+      }
+    },
+    "linux aarch64": {
+      "components": 29,
+      "native_requirements": 421,
+      "route_export": {
+        "executable_sha256": "03282e4f1afd9243ddad595719c8246b97fa37abcbe4511add3482ef2b241d72",
+        "source_sha256": "920562fd7558bf764a57d0d72ebe17c91da1d3606f7986b61d7460c832d5d7aa",
+        "spg_sha256": "30da99cedfd0cfa7fc99055d4f616fee667c20ea65472ef389130ae963caf0a6",
+        "verified": 27
+      }
+    }
+  }
+}
