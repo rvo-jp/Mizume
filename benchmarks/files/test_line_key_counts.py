@@ -65,6 +65,13 @@ class LineKeyCountsTests(unittest.TestCase):
         for result in (file, pipe):
             self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b""))
 
+        # Both two-byte keys can occupy the same cache slot, and an empty key
+        # inserted before them shifts their positions in the sorted table.
+        collision = run([self.binary, "-", "-"], input=b"db\ncC\n\ndb\ncC\ndb\n",
+                        capture_output=True, timeout=5)
+        self.assertEqual((collision.returncode, collision.stdout, collision.stderr),
+                         (0, b"\t1\ncC\t2\ndb\t3\n", b""))
+
         empty = run([self.binary, "-", "-"], input=b"", capture_output=True, timeout=5)
         self.assertEqual((empty.returncode, empty.stdout, empty.stderr), (0, b"", b""))
 

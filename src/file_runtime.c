@@ -1189,6 +1189,13 @@ struct line_key {
     uint64_t count;
 };
 
+enum { key_cache_size = 1024 };
+
+struct line_key_cache {
+    uint16_t generation;
+    uint16_t position;
+};
+
 struct line_key_counts {
     void *state;
     const struct line_selection_plan *plan;
@@ -1198,6 +1205,7 @@ struct line_key_counts {
     size_t bytes_used;
     size_t key_limit;
     size_t byte_limit;
+    struct line_key_cache cache[key_cache_size];
 };
 
 static int compare_line_key(const unsigned char *left, size_t left_length,
@@ -1205,6 +1213,27 @@ static int compare_line_key(const unsigned char *left, size_t left_length,
     const size_t common = left_length < right_length ? left_length : right_length;
     const int order = common == 0 ? 0 : memcmp(left, right, common);
     return order != 0 ? order : (left_length > right_length) - (left_length < right_length);
+}
+
+static size_t line_key_cache_index(const unsigned char *key, size_t length) {
+    uint32_t hash = 2166136261u;
+    const size_t prefix = length < 8 ? length : 8;
+    for (size_t i = 0; i < prefix; ++i) {
+        hash = (hash ^ key[i]) * 16777619u;
+    }
+    const size_t suffix = length > 16 ? length - 8 : 8;
+    for (size_t i = suffix; i < length; ++i) {
+        hash = (hash ^ key[i]) * 16777619u;
+    }
+    return (hash ^ length) & (key_cache_size - 1);
+}
+
+static int increment_line_key(struct line_key *key) {
+    if (key->count == UINT64_MAX) {
+        return bad_data;
+    }
+    ++key->count;
+    return 0;
 }
 
 static int32_t count_line_key(void *context, const unsigned char *data, size_t length,
@@ -1221,6 +1250,14 @@ static int32_t count_line_key(void *context, const unsigned char *data, size_t l
     }
     const size_t key_length = (size_t)(range.end - range.start);
     const unsigned char *key_bytes = range.start == 0 ? data : data + (size_t)range.start;
+    struct line_key_cache *cached = &counts->cache[line_key_cache_index(key_bytes, key_length)];
+    if (cached->generation != 0 && cached->generation == counts->keys_used) {
+        struct line_key *key = &counts->keys[cached->position];
+        if (key_length == key->length
+                && (key_length == 0 || memcmp(key_bytes, counts->bytes + key->start, key_length) == 0)) {
+            return increment_line_key(key);
+        }
+    }
     size_t first = 0;
     size_t end = counts->keys_used;
     while (first < end) {
@@ -1229,11 +1266,8 @@ static int32_t count_line_key(void *context, const unsigned char *data, size_t l
         const int order = compare_line_key(key_bytes, key_length, counts->bytes + key->start,
                                            key->length);
         if (order == 0) {
-            if (key->count == UINT64_MAX) {
-                return bad_data;
-            }
-            ++key->count;
-            return 0;
+            *cached = (struct line_key_cache){(uint16_t)counts->keys_used, (uint16_t)middle};
+            return increment_line_key(key);
         }
         if (order < 0) {
             end = middle;
@@ -1257,6 +1291,8 @@ static int32_t count_line_key(void *context, const unsigned char *data, size_t l
     *insert = (struct line_key){(uint32_t)counts->bytes_used, (uint32_t)key_length, 1};
     counts->bytes_used += key_length;
     ++counts->keys_used;
+    // Inserting into the sorted array may move any cached position.
+    *cached = (struct line_key_cache){(uint16_t)counts->keys_used, (uint16_t)first};
     return 0;
 }
 
