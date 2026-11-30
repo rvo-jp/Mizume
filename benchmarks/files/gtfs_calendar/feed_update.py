@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
+from .fare_products import prepare_fares
 from .mbta_import import ARCHIVE_SHA256, sort_shapes_in_aggregate, unpack, verified_archive
 from .shape_publication import publish, source_observations
 
@@ -45,7 +46,13 @@ def run_update(args, directory):
     importer = directory / "ordered"
     sort_shapes_in_aggregate(args.importer, importer)
     destination = args.output or directory / "checked.duckdb"
-    result = publish(args, importer, raw, expected, destination, point_count + exception_count)
+    fare_input = directory / "fare-products.csv" if args.fare_checker else None
+    fare_count = 0
+    if fare_input is not None:
+        fare_count = prepare_fares(args.fare_checker, raw / "fare_products.txt", fare_input, expected)
+        report["source_fares"] = fare_count
+    result = publish(args, importer, raw, expected, destination,
+                     point_count + exception_count + fare_count, fare_input=fare_input)
     return dict(report, source_points=point_count, source_exceptions=exception_count, **result)
 
 
@@ -54,6 +61,8 @@ def main():
     for name in ("approved", "archive", "importer", "node", "verifier"):
         parser.add_argument("--" + name, required=True, type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--fare-checker", type=lambda p: Path(p).resolve(strict=True),
+                        help="check and preserve USD fare products as exact minor units")
     parser.add_argument("--output", type=Path,
                         help="DuckDB file to replace after validation; omit for a rehearsal")
     args = parser.parse_args()
@@ -61,7 +70,9 @@ def main():
         if args.output is not None:
             destination = args.output
             args.output = destination.parent.resolve(strict=True) / destination.name
-            inputs = (args.approved, args.archive, args.node, args.verifier)
+            inputs = [args.approved, args.archive, args.node, args.verifier]
+            if args.fare_checker is not None:
+                inputs.append(args.fare_checker)
             if args.output in inputs or (
                 args.output.exists() and any(args.output.samefile(path) for path in inputs)
             ):

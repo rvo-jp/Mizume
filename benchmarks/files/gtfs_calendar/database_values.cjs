@@ -3,6 +3,18 @@ const {DuckDBInstance} = require(require.resolve('@duckdb/node-api', {paths: [pr
 
 async function main() {
     const db = await (await DuckDBInstance.create(process.argv[3], {access_mode: 'READ_ONLY'})).connect()
+    if (process.argv[4] === 'check-destination') {
+        const saved = await db.runAndReadAll(`
+            SELECT COUNT(*) FROM information_schema.tables
+            WHERE table_schema = 'main' AND table_name = 'mizume_fare_products'
+        `)
+        const [[count]] = saved.getRows()
+        db.disconnectSync()
+        if (count !== 0n) {
+            throw new Error('use --fare-checker to retain the fares in the destination')
+        }
+        return
+    }
     await db.run('LOAD spatial')
     const result = await db.stream(`
         SELECT shape_id, ST_AsWKB(shape) AS geometry
@@ -52,6 +64,17 @@ async function main() {
             batch += 'calendar\t' + service + '\t' + day + '\t' + kind + '\n'
         }
         if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
+    }
+    if (process.argv[4] === 'include-fares') {
+        const fares = await db.stream(`
+            SELECT fare_product_id, rider_category_id, fare_media_id, fare_product_name,
+                currency, CAST(amount_cents AS VARCHAR)
+            FROM mizume_fare_products ORDER BY fare_product_id, rider_category_id, fare_media_id
+        `)
+        for await (const rows of fares.yieldRows()) {
+            const batch = rows.map(row => 'fare\t' + JSON.stringify(row) + '\n').join('')
+            if (!process.stdout.write(batch)) await once(process.stdout, 'drain')
+        }
     }
     db.disconnectSync()
 }

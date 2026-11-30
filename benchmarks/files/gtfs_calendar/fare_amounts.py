@@ -3,7 +3,6 @@
 from argparse import ArgumentParser
 from collections import Counter
 import csv
-from decimal import Decimal, localcontext
 from io import BytesIO, TextIOWrapper
 import json
 from pathlib import Path
@@ -14,6 +13,7 @@ from tempfile import TemporaryDirectory
 from benchmarks.files.components import publish_component
 from benchmarks.support import GraphEdits, ROOT, call, submit
 
+from .fare_products import usd_minor_units
 from .mbta_import import verified_archive
 
 
@@ -49,12 +49,7 @@ def compare(binary, archives, directory):
                 currencies[currency] += 1
                 if currency != "USD":
                     raise ValueError(f"unsupported currency in MBTA input: {currency}")
-                with localcontext() as context:
-                    context.prec = max(28, len(amount) + 2)
-                    cents = Decimal(amount) * 100
-                if cents != cents.to_integral_value() or not 0 <= cents <= 2**64 - 1:
-                    raise ValueError(f"amount cannot be represented as minor units: {amount}")
-                expected = int(cents)
+                expected = usd_minor_units(amount)
                 exact_amounts.append(expected)
                 unique.add(amount)
                 edits.node(
