@@ -1,0 +1,218 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -13,0 +14,4 @@
++
++flate2 = { version = "=1.1.10", default-features = false, features = ["zlib"] }
++rawzip = "=0.5.3"
++libc = "=0.2.191"
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -11,0 +12,10 @@
++name = "cc"
++version = "1.10.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "86e055fa6e3e40ad6187ba25b6855eeb635d5271f8e0f0e1e9a5826b8d75bea0"
++dependencies = [
++ "find-msvc-tools",
++ "shlex",
++]
++
++[[package]]
+@@ -17,0 +28,9 @@
++name = "crc32fast"
++version = "1.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0ba106e844045ddc02c20768ac4b0b7cb45f2cc2ecbd833ac9f5dacb183c2055"
++dependencies = [
++ "cfg-if",
++]
++
++[[package]]
+@@ -46,0 +66 @@
++ "flate2",
+@@ -47,0 +68 @@
++ "libc",
+@@ -48,0 +70 @@
++ "rawzip",
+@@ -54,0 +77,16 @@
++name = "find-msvc-tools"
++version = "0.1.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
++
++[[package]]
++name = "flate2"
++version = "1.1.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
++dependencies = [
++ "crc32fast",
++ "libz-sys",
++]
++
++[[package]]
+@@ -77,0 +116,11 @@
++name = "libz-sys"
++version = "1.1.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fee3f59f4321dab0c78d828942e7aa09d0bd8ad6e78a501977e6bf3d02938045"
++dependencies = [
++ "cc",
++ "pkg-config",
++ "vcpkg",
++]
++
++[[package]]
+@@ -95,0 +145,6 @@
++name = "pkg-config"
++version = "0.3.25"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1df8c4ec4b0627e53bdf214615ad287367e482558cf84b109250b37464dc03ae"
++
++[[package]]
+@@ -117,0 +173,6 @@
++
++[[package]]
++name = "rawzip"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ebe3170012078772481d436f07d89252ed3334a1173de1ea99247459a2931313"
+@@ -174,0 +236,6 @@
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
++
++[[package]]
+@@ -204,0 +272,6 @@
++name = "vcpkg"
++version = "0.2.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
++
++[[package]]
+--- a/src/line_cursor.rs
++++ b/src/line_cursor.rs
+@@ -20,2 +20,2 @@
+-pub struct LineCursor {
+-    input: File,
++pub struct LineCursor<R = File> {
++    input: R,
+@@ -32 +32 @@
+-        Ok(Self::from_file(open_input(path)?))
++        Ok(Self::from_reader(open_input(path)?, FILE_LIMIT))
+@@ -37 +37 @@
+-        Ok(Self::from_file(File::from(descriptor)))
++        Ok(Self::from_reader(File::from(descriptor), FILE_LIMIT))
+@@ -38,0 +39 @@
++}
+@@ -40 +41,2 @@
+-    fn from_file(input: File) -> Self {
++impl<R: Read> LineCursor<R> {
++    pub fn from_reader(input: R, limit: u64) -> Self {
+@@ -47 +49 @@
+-            remaining: FILE_LIMIT,
++            remaining: limit,
+--- a/src/bin/gtfs-stop-time-diff-rust.rs
++++ b/src/bin/gtfs-stop-time-diff-rust.rs
+@@ -3 +3,10 @@
+-use std::{cmp::Ordering, path::Path, process::ExitCode};
++use flate2::read::DeflateDecoder;
++use rawzip::{CompressionMethod, FileReader, RECOMMENDED_BUFFER_SIZE, ZipArchive};
++use std::{
++    cmp::Ordering,
++    fs::OpenOptions,
++    io::Read,
++    os::unix::fs::OpenOptionsExt,
++    path::Path,
++    process::ExitCode,
++};
+@@ -105,2 +114,2 @@
+-struct Source {
+-    lines: LineCursor,
++struct Source<R> {
++    lines: LineCursor<R>,
+@@ -114,7 +123,3 @@
+-impl Source {
+-    fn open(path: &Path, side: &'static str) -> Result<Self, Problem> {
+-        let mut lines = if path.as_os_str() == "-" {
+-            LineCursor::open_stdin()?
+-        } else {
+-            LineCursor::open(path)?
+-        };
++impl<R: Read> Source<R> {
++    fn open(input: R, side: &'static str) -> Result<Self, Problem> {
++        let mut lines = LineCursor::from_reader(input, MEMBER_LIMIT);
+@@ -203,0 +209,61 @@
++const ARCHIVE_LIMIT: u64 = 64 * 1024 * 1024;
++const MEMBER_LIMIT: u64 = 256 * 1024 * 1024;
++const MEMBER: &[u8] = b"stop_times.txt";
++
++fn open_archive(path: &Path, scratch: &mut [u8]) -> Result<ZipArchive<FileReader>, Problem> {
++    let file = OpenOptions::new()
++        .read(true)
++        .custom_flags(libc::O_NONBLOCK)
++        .open(path)
++        .map_err(FileError::from)?;
++    let metadata = file.metadata().map_err(FileError::from)?;
++    if !metadata.is_file() {
++        return Err(FileError::Io.into());
++    }
++    if metadata.len() > ARCHIVE_LIMIT {
++        return Err(FileError::Limit.into());
++    }
++    ZipArchive::from_file(file, scratch).map_err(|_| FileError::Limit.into())
++}
++
++fn open_member<'a>(
++    archive: &'a ZipArchive<FileReader>,
++    scratch: &mut [u8],
++) -> Result<Box<dyn Read + 'a>, Problem> {
++    let mut entries = archive.entries(scratch);
++    let mut selected = None;
++    let mut count = 0;
++    while let Some(entry) = entries.next_entry().map_err(|_| FileError::Limit)? {
++        count += 1;
++        if entry.file_path().as_bytes() == MEMBER {
++            if selected.is_some()
++                || entry.flags().is_encrypted()
++                || entry.uncompressed_size_hint() > MEMBER_LIMIT
++            {
++                return Err(FileError::Limit.into());
++            }
++            selected = Some((entry.wayfinder(), entry.compression_method()));
++        }
++    }
++    if count != archive.entries_hint() {
++        return Err(FileError::Limit.into());
++    }
++    let (index, method) = selected.ok_or(FileError::Limit)?;
++    let entry = archive.get_entry(index).map_err(|_| FileError::Limit)?;
++    let header = entry.local_header(scratch).map_err(|_| FileError::Limit)?;
++    if header.file_path().as_bytes() != MEMBER
++        || header.compression_method() != method
++        || header.flags().is_encrypted()
++    {
++        return Err(FileError::Limit.into());
++    }
++    let reader = entry.reader();
++    match method {
++        CompressionMethod::STORE => Ok(Box::new(entry.verifying_reader(reader))),
++        CompressionMethod::DEFLATE => Ok(Box::new(
++            entry.verifying_reader(DeflateDecoder::new(reader)),
++        )),
++        _ => Err(FileError::Limit.into()),
++    }
++}
++
+@@ -205,5 +271,5 @@
+-    if before.as_os_str() == "-" && after.as_os_str() == "-" {
+-        return Err(FileError::Io.into());
+-    }
+-    let mut before = Source::open(before, "before")?;
+-    let mut after = Source::open(after, "after")?;
++    let mut scratch = vec![0; RECOMMENDED_BUFFER_SIZE];
++    let left_archive = open_archive(before, &mut scratch)?;
++    let right_archive = open_archive(after, &mut scratch)?;
++    let mut before = Source::open(open_member(&left_archive, &mut scratch)?, "before")?;
++    let mut after = Source::open(open_member(&right_archive, &mut scratch)?, "after")?;
