@@ -48,6 +48,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::ViewSlice { .. }
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
+            | Node::ViewWord { .. }
             | Node::ViewFind { .. }
             | Node::ViewFindWhere { .. }
             | Node::ViewTrimWhere { .. }

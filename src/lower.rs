@@ -12,7 +12,7 @@ use crate::{
     model::{
         CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
         FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
-        Type,
+        Type, WordFormat,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -194,6 +194,8 @@ pub(crate) fn functions<'a>(
     module.push_str(concat!(
         "declare i32 @llvm.fshl.i32(i32, i32, i32)\n",
         "declare i64 @llvm.umax.i64(i64, i64)\n",
+        "declare i16 @llvm.bswap.i16(i16)\n",
+        "declare i32 @llvm.bswap.i32(i32)\n",
     ));
     let fields = emit_owned_types(graph, type_nodes, module);
     let mut uses_arrays = false;
@@ -1200,50 +1202,62 @@ index_{id}:"#
         .unwrap();
     }
 
-    fn read_view(&mut self, id: Id, view: Id, index: Id, word_fallback: Option<i32>) {
+    fn read_view(&mut self, id: Id, view: Id, index: Id, word: Option<(WordFormat, i32)>) {
         let view = self.expression(view);
         let index = self.expression(index);
+        let (width, swap, absent) = match word {
+            None => (1, false, -1),
+            Some((WordFormat::U16Le, fallback)) => (2, false, fallback),
+            Some((WordFormat::U16Be, fallback)) => (2, true, fallback),
+            Some((WordFormat::U32Le, fallback)) => (4, false, fallback),
+            Some((WordFormat::U32Be, fallback)) => (4, true, fallback),
+        };
         writeln!(
             self.body,
             "  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1"
         )
         .unwrap();
-        if word_fallback.is_some() {
-            // Subtract from the length so an index near SIZE_MAX cannot wrap into bounds.
-            writeln!(self.body, "  %wide_{id} = icmp uge i64 %length_{id}, 4\n  %last_{id} = sub i64 %length_{id}, 4\n  %fits_{id} = icmp ule i64 {index}, %last_{id}\n  %valid_{id} = and i1 %wide_{id}, %fits_{id}").unwrap();
-        } else {
+        if width == 1 {
             writeln!(
                 self.body,
                 "  %valid_{id} = icmp ult i64 {index}, %length_{id}"
             )
             .unwrap();
+        } else {
+            // Subtract from the length so an index near SIZE_MAX cannot wrap into bounds.
+            writeln!(self.body, "  %wide_{id} = icmp uge i64 %length_{id}, {width}\n  %last_{id} = sub i64 %length_{id}, {width}\n  %fits_{id} = icmp ule i64 {index}, %last_{id}\n  %valid_{id} = and i1 %wide_{id}, %fits_{id}").unwrap();
         }
+        let bits = width * 8;
+        // The native targets are little-endian; the foreign address may be unaligned.
         writeln!(
             self.body,
             r#"  br i1 %valid_{id}, label %load_{id}, label %absent_{id}
 load_{id}:
   %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
-  %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}"#
+  %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}
+  %raw_{id} = load i{bits}, ptr %addr_{id}, align 1"#
         )
         .unwrap();
-        if word_fallback.is_some() {
-            // The native targets are little-endian; the foreign address may be unaligned.
+        let mut value = format!("%raw_{id}");
+        if swap {
             writeln!(
                 self.body,
-                "  %loaded_{id} = load i32, ptr %addr_{id}, align 1"
+                "  %swapped_{id} = call i{bits} @llvm.bswap.i{bits}(i{bits} {value})"
             )
             .unwrap();
-        } else {
-            writeln!(self.body, "  %raw_{id} = load i8, ptr %addr_{id}, align 1\n  %loaded_{id} = zext i8 %raw_{id} to i32").unwrap();
+            value = format!("%swapped_{id}");
         }
-        let absent = word_fallback.unwrap_or(-1);
+        if bits < 32 {
+            writeln!(self.body, "  %loaded_{id} = zext i{bits} {value} to i32").unwrap();
+            value = format!("%loaded_{id}");
+        }
         writeln!(
             self.body,
             r#"  br label %read_done_{id}
 absent_{id}:
   br label %read_done_{id}
 read_done_{id}:
-  %v_{id} = phi i32 [ %loaded_{id}, %load_{id} ], [ {absent}, %absent_{id} ]"#
+  %v_{id} = phi i32 [ {value}, %load_{id} ], [ {absent}, %absent_{id} ]"#
         )
         .unwrap();
     }
@@ -1912,7 +1926,13 @@ c_done_{id}:
                 view,
                 index,
                 on_short,
-            } => self.read_view(id, *view, *index, Some(*on_short)),
+            } => self.read_view(id, *view, *index, Some((WordFormat::U32Le, *on_short))),
+            Node::ViewWord {
+                view,
+                index,
+                format,
+                on_short,
+            } => self.read_view(id, *view, *index, Some((*format, *on_short))),
             Node::ViewTrimWhere { view, .. } => {
                 let view = self.expression(*view);
                 writeln!(

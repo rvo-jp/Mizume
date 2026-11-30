@@ -549,6 +549,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewSlice { .. }
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
+            | Node::ViewWord { .. }
             | Node::ViewFind { .. }
             | Node::ViewFindWhere { .. }
             | Node::ViewTrimWhere { .. }

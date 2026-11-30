@@ -1987,6 +1987,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         | Node::ViewSlice { view, .. }
         | Node::ViewByte { view, .. }
         | Node::ViewU32Le { view, .. }
+        | Node::ViewWord { view, .. }
         | Node::ViewFind { view, .. }
         | Node::ViewFindWhere { view, .. }
         | Node::ViewTrimWhere { view, .. }
@@ -3445,7 +3446,9 @@ impl Checker<'_> {
                     }
                 })
             }
-            Node::ViewByte { view, index } | Node::ViewU32Le { view, index, .. } => {
+            Node::ViewByte { view, index }
+            | Node::ViewU32Le { view, index, .. }
+            | Node::ViewWord { view, index, .. } => {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*index, Type::Size, scope);
                 Some(Type::I32)
