@@ -1,0 +1,201 @@
+{
+  "pinned_revision": "bda2ea70",
+  "compiler_sha256": "6e1eecf169570245f4c787c07c237668f96fa410a3e17c72f7da0cc2c21e6784",
+  "component_sha256": "1c12875a1892d644a9fe879dcc4313dc2909f635ef0ac831dbc48e8b1ca26dfb",
+  "replaced_fold_sha256": "6821ebbca04e48bae70950b5b42589394c9696fdd8abd19bcb7b23de63c89ddf",
+  "provider_checks": {
+    "zlib": "1.2.12",
+    "checks": 37076
+  },
+  "controls": [
+    "valid",
+    "private_ancillary",
+    "multiple_idat",
+    "empty",
+    "signature_cut",
+    "signature_changed",
+    "length_cut",
+    "length_exceeds_png",
+    "type_cut",
+    "type_reserved",
+    "ihdr_not_first",
+    "ihdr_wrong_length",
+    "ihdr_twice",
+    "plte_out_of_order",
+    "unknown_critical_chunk",
+    "payload_cut",
+    "crc_cut",
+    "crc_changed",
+    "no_idat",
+    "idat_split",
+    "iend_payload",
+    "no_iend",
+    "trailing"
+  ],
+  "pure_native_cases": 15,
+  "programs": {
+    "mizume_pure": "54cf73b59008485ad26b96284705f2848757149e2426252e8dd622c8c90890b5",
+    "mizume_zlib_provider": "353256f89fff8fc524787e95b60e2aa0b3e29e097f1b1a23b4b04f164e3b67b4",
+    "rust_crc32fast": "16fea63cf4aacf6419880ad257f36093c2499221696d717cc4fae7525ff0eb7d",
+    "rust_zlib": "16fea63cf4aacf6419880ad257f36093c2499221696d717cc4fae7525ff0eb7d"
+  },
+  "inputs": [
+    {
+      "input": "webb-compass.png",
+      "bytes": 29227662,
+      "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+      "chunks": 35,
+      "idat_chunks": 28,
+      "largest_payload": 1048576,
+      "medians": {
+        "mizume_pure": {
+          "cpu_seconds": 0.160363,
+          "wall_seconds": 0.162343583,
+          "rss_bytes": 1409024
+        },
+        "mizume_zlib_provider": {
+          "cpu_seconds": 0.008027,
+          "wall_seconds": 0.009591625,
+          "rss_bytes": 1425408
+        },
+        "rust_crc32fast": {
+          "cpu_seconds": 0.012018999999999998,
+          "wall_seconds": 0.013591291,
+          "rss_bytes": 1605632
+        },
+        "rust_zlib": {
+          "cpu_seconds": 0.007837,
+          "wall_seconds": 0.009381083,
+          "rss_bytes": 1605632
+        }
+      }
+    },
+    {
+      "input": "exoplanet-scale.png",
+      "bytes": 18345995,
+      "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+      "chunks": 1125,
+      "idat_chunks": 1119,
+      "largest_payload": 16384,
+      "medians": {
+        "mizume_pure": {
+          "cpu_seconds": 0.10160399999999999,
+          "wall_seconds": 0.103192125,
+          "rss_bytes": 1425408
+        },
+        "mizume_zlib_provider": {
+          "cpu_seconds": 0.0061259999999999995,
+          "wall_seconds": 0.007694833,
+          "rss_bytes": 1425408
+        },
+        "rust_crc32fast": {
+          "cpu_seconds": 0.009148,
+          "wall_seconds": 0.010700959,
+          "rss_bytes": 1605632
+        },
+        "rust_zlib": {
+          "cpu_seconds": 0.006545,
+          "wall_seconds": 0.00809725,
+          "rss_bytes": 1605632
+        }
+      }
+    }
+  ],
+  "environment": {
+    "os": "macOS 26.6.2",
+    "arch": "arm64",
+    "processor": "Apple M1",
+    "rust": "1.96.1"
+  },
+  "linux_correctness": {
+    "pinned_revision": "bda2ea70",
+    "compiler_sha256": "14ed29a5be4dd3488ecdf2879c60d595c814d2dcf249ca805d7a53bc261fecde",
+    "component_sha256": "1c12875a1892d644a9fe879dcc4313dc2909f635ef0ac831dbc48e8b1ca26dfb",
+    "replaced_fold_sha256": "6821ebbca04e48bae70950b5b42589394c9696fdd8abd19bcb7b23de63c89ddf",
+    "provider_checks": {
+      "zlib": "1.3.1",
+      "checks": 37076
+    },
+    "controls": [
+      "valid",
+      "private_ancillary",
+      "multiple_idat",
+      "empty",
+      "signature_cut",
+      "signature_changed",
+      "length_cut",
+      "length_exceeds_png",
+      "type_cut",
+      "type_reserved",
+      "ihdr_not_first",
+      "ihdr_wrong_length",
+      "ihdr_twice",
+      "plte_out_of_order",
+      "unknown_critical_chunk",
+      "payload_cut",
+      "crc_cut",
+      "crc_changed",
+      "no_idat",
+      "idat_split",
+      "iend_payload",
+      "no_iend",
+      "trailing"
+    ],
+    "pure_native_cases": 15,
+    "programs": {
+      "mizume_pure": "9a325e532dea128ec00a3a8d843d493fa167e49eca194895d08c26e48ef28842",
+      "mizume_zlib_provider": "bd15010184dd281179d4dc07c8e4a536c3965e24399b719e1fe228b365b1341a",
+      "rust_crc32fast": "97a419054a66d3757a9a04b86f2eebed2ab4828d6e8f48d53f4395035cd9daca"
+    },
+    "inputs": [
+      {
+        "input": "webb-compass.png",
+        "bytes": 29227662,
+        "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+        "chunks": 35,
+        "idat_chunks": 28,
+        "largest_payload": 1048576
+      },
+      {
+        "input": "exoplanet-scale.png",
+        "bytes": 18345995,
+        "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+        "chunks": 1125,
+        "idat_chunks": 1119,
+        "largest_payload": 16384
+      }
+    ]
+  },
+  "kernel_equivalence": {
+    "equivalent": true,
+    "seconds": 0.18008595799983595,
+    "proof_id": 170,
+    "rejected": {
+      "castagnoli": {
+        "base_function": 151,
+        "baseline_result": -824723996,
+        "candidate_result": -1511759459,
+        "function": 151,
+        "inputs": [
+          -1236173833,
+          -565182336
+        ],
+        "requirement": 170,
+        "status": "different"
+      },
+      "last_entry": {
+        "base_function": 151,
+        "baseline_result": 766354190,
+        "candidate_result": 766354191,
+        "function": 151,
+        "inputs": [
+          -1353939969,
+          1430274048
+        ],
+        "requirement": 170,
+        "status": "different"
+      }
+    },
+    "solver_version": "4.15.7"
+  }
+}

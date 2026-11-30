@@ -1,5 +1,6 @@
 use crc32fast::Hasher;
 use file_projection_rust::{FILE_LIMIT, FileError, open_input};
+use std::ffi::c_ulong;
 use std::io::{self, BufReader, Read};
 use std::path::Path;
 use std::process::ExitCode;
@@ -52,6 +53,27 @@ impl Checksum for Hasher {
     }
     fn finish(self) -> u32 {
         self.finalize()
+    }
+}
+
+#[link(name = "z")]
+unsafe extern "C" {
+    fn crc32_z(seed: c_ulong, bytes: *const u8, length: usize) -> c_ulong;
+}
+
+#[derive(Default)]
+struct ZlibChecksum(u32);
+
+impl Checksum for ZlibChecksum {
+    fn update(&mut self, bytes: &[u8]) {
+        if !bytes.is_empty() {
+            // The checksum reads the full borrowed slice synchronously.
+            self.0 = unsafe { crc32_z(self.0.into(), bytes.as_ptr(), bytes.len()) } as u32;
+        }
+    }
+
+    fn finish(self) -> u32 {
+        self.0
     }
 }
 
@@ -184,6 +206,7 @@ fn main() -> ExitCode {
     let result = match arguments.as_slice() {
         [path] => check::<Hasher>(Path::new(path)),
         [option, path] if option == "--table" => check::<TableChecksum>(Path::new(path)),
+        [option, path] if option == "--zlib" => check::<ZlibChecksum>(Path::new(path)),
         _ => return 64.into(),
     };
     match result {

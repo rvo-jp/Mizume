@@ -124,14 +124,15 @@ def main():
             "mizume_pure": [root / COMPONENT.parent.name],
             "mizume_zlib_provider": [candidate],
             "rust_crc32fast": [args.rust.resolve(strict=True)],
+            "rust_zlib": [args.rust.resolve(strict=True), "--zlib"],
         }
         case = root / "controlled.png"
         for content in controls().values():
             case.write_bytes(content)
             expected = reference(BytesIO(content))
-            for (program,) in programs.values():
-                check(program, case, expected)
-                check(program, "-", expected, input=content)
+            for program, *flags in programs.values():
+                check(program, case, expected, arguments=flags)
+                check(program, "-", expected, input=content, arguments=flags)
         observations = []
         for filename, approved in args.input:
             source = Path(filename).resolve(strict=True)
@@ -140,10 +141,10 @@ def main():
             with source.open("rb") as file:
                 expected = reference(file)
             assert expected[0] == 0, expected
-            for (program,) in programs.values():
-                check(program, source, expected)
+            for program, *flags in programs.values():
+                check(program, source, expected, arguments=flags)
                 with source.open("rb") as file:
-                    check(program, "-", expected, stdin=file)
+                    check(program, "-", expected, stdin=file, arguments=flags)
             sample = dict(input=source.name, bytes=source.stat().st_size, sha256=approved, **expected[1])
             if not args.check_only:
                 sample.update(trials(programs, source, expected[1], args.rounds))
