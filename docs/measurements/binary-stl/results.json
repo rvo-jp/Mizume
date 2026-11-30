@@ -1,0 +1,158 @@
+{
+  "byte_fold_revision": "2f175cff9baa266d552d6678ff6a3e54e28ac30f",
+  "fixed_blocks_revision": "6a4392b5a4807b58e529a6e4302174285d188116",
+  "source_model_revision": "b542785f9642ab39db8a778a0ccc934b3ebd829a",
+  "environment": {
+    "macos_arm64": {
+      "processor": "Apple M1",
+      "os": "macOS 26.6.2",
+      "rust": "1.96.1",
+      "clang": "Apple clang 21.0.0"
+    },
+    "debian_arm64": {
+      "processor": "Apple M1, Lima guest",
+      "os": "Debian 13.7",
+      "rust": "1.89.0"
+    }
+  },
+  "structure": {
+    "byte_fold_nodes": 331,
+    "fixed_block_nodes": 271,
+    "byte_fold_owned_state_fields": 7,
+    "fixed_block_owned_state_fields": 6
+  },
+  "workloads": {
+    "macos_arm64_3dbenchy": {
+      "input_bytes": 11285384,
+      "input_sha256": "6ab57f1c3f8e86bc3cbd302c6fa6270acf06277c6335454e922419c25d42e97e",
+      "triangles": 225706,
+      "controls": [
+        "valid",
+        "truncated_header",
+        "missing_triangle",
+        "short_facet_with_non_finite_value",
+        "non_finite_value",
+        "trailing_byte",
+        "declared_limit",
+        "empty"
+      ],
+      "native_cases": 10,
+      "programs": {
+        "mizume": "f791fa025762b7e18a6d19a07c20789f3e758ce21b2bbf44b9231a4c23700f7d",
+        "byte_fold": "9fcc46998d9b6265df3615d8b4fc5fc20b0094e58fb4fa71e9ce0983d42b9566",
+        "rust": "225f02f935c43b24462ae938122be12403df58aecbd28802816a872380349de8"
+      },
+      "medians": {
+        "mizume": {
+          "cpu_seconds": 0.004115,
+          "wall_seconds": 0.005081583,
+          "rss_bytes": 1392640
+        },
+        "byte_fold": {
+          "cpu_seconds": 0.029047,
+          "wall_seconds": 0.030015875,
+          "rss_bytes": 1409024
+        },
+        "rust": {
+          "cpu_seconds": 0.004701,
+          "wall_seconds": 0.005742833,
+          "rss_bytes": 1589248
+        }
+      },
+      "rounds": 15
+    },
+    "macos_arm64_repeat_eight": {
+      "input_bytes": 90282484,
+      "input_sha256": "d702b706ccfeaba226769c9f3d4d28c53f0400dbaff23b5e030f66b690433f47",
+      "triangles": 1805648,
+      "controls": [
+        "valid",
+        "truncated_header",
+        "missing_triangle",
+        "short_facet_with_non_finite_value",
+        "non_finite_value",
+        "trailing_byte",
+        "declared_limit",
+        "empty"
+      ],
+      "native_cases": 10,
+      "programs": {
+        "mizume": "f791fa025762b7e18a6d19a07c20789f3e758ce21b2bbf44b9231a4c23700f7d",
+        "byte_fold": "9fcc46998d9b6265df3615d8b4fc5fc20b0094e58fb4fa71e9ce0983d42b9566",
+        "rust": "225f02f935c43b24462ae938122be12403df58aecbd28802816a872380349de8"
+      },
+      "medians": {
+        "mizume": {
+          "cpu_seconds": 0.021644,
+          "wall_seconds": 0.022847333,
+          "rss_bytes": 1409024
+        },
+        "byte_fold": {
+          "cpu_seconds": 0.21752699999999997,
+          "wall_seconds": 0.220818167,
+          "rss_bytes": 1409024
+        },
+        "rust": {
+          "cpu_seconds": 0.024679,
+          "wall_seconds": 0.025881042,
+          "rss_bytes": 1589248
+        }
+      },
+      "rounds": 9
+    },
+    "debian_arm64_3dbenchy": {
+      "input_bytes": 11285384,
+      "input_sha256": "6ab57f1c3f8e86bc3cbd302c6fa6270acf06277c6335454e922419c25d42e97e",
+      "triangles": 225706,
+      "controls": [
+        "valid",
+        "truncated_header",
+        "missing_triangle",
+        "short_facet_with_non_finite_value",
+        "non_finite_value",
+        "trailing_byte",
+        "declared_limit",
+        "empty"
+      ],
+      "native_cases": 10,
+      "programs": {
+        "mizume": "9304569307db347053ed64a516d7942fcbfb5f49c9bffec9485f078674c1a22d"
+      },
+      "medians": {
+        "mizume": {
+          "cpu_seconds": 0.003214,
+          "wall_seconds": 0.00336094,
+          "rss_bytes": 19660800
+        }
+      },
+      "rounds": 3
+    }
+  },
+  "verification": {
+    "macos_arm64": {
+      "compiler_sha256": "325a2f67c92d663ee37676c68e5f95efdb33206df92ae060abbadf42eb8c0881",
+      "apps": 24,
+      "saved_native_cases": 344,
+      "stl_check": {
+        "executable_sha256": "f791fa025762b7e18a6d19a07c20789f3e758ce21b2bbf44b9231a4c23700f7d",
+        "source_sha256": "88fb06690cd7a2147bc086979f8462cbb849d4bab2ab0a377d806a47220bd23c",
+        "spg_sha256": "81c1953218ac169f25cf04ceadc5a423daf1fe5f54783c4b974808dac30aab22",
+        "verified": 10
+      },
+      "rust_tests": 99,
+      "python_tests": 538
+    },
+    "debian_arm64": {
+      "compiler_sha256": "f67bdbf2971748928fc8b1673e6eab61c7646287ad2b23aac2e52342e121a2e8",
+      "apps": 24,
+      "saved_native_cases": 344,
+      "stl_check": {
+        "executable_sha256": "9304569307db347053ed64a516d7942fcbfb5f49c9bffec9485f078674c1a22d",
+        "source_sha256": "88fb06690cd7a2147bc086979f8462cbb849d4bab2ab0a377d806a47220bd23c",
+        "spg_sha256": "81c1953218ac169f25cf04ceadc5a423daf1fe5f54783c4b974808dac30aab22",
+        "verified": 10
+      },
+      "targeted_tests": 17
+    }
+  }
+}
