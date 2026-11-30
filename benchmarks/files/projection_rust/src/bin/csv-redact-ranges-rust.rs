@@ -1,123 +1,13 @@
 //! Locate CSV fields without decoding or copying the data values.
 use csv_core::{ReadFieldResult, Reader};
 use file_projection_rust::{
-    CsvFailure, FILE_LIMIT, FileError, csv_cli, open_input, prepare_output, records,
+    CsvCursor, CsvFailure, FILE_LIMIT, FileError, csv_cli, open_input, prepare_output, records,
 };
-use memchr::{memchr2, memchr3};
 use std::{
     io::{BufWriter, Write},
     path::Path,
     process::ExitCode,
 };
-
-#[derive(Clone, Copy)]
-enum Mode {
-    Start,
-    Bare,
-    Quoted,
-    AfterQuote,
-    CarriageReturn,
-    Bom(usize),
-}
-
-struct Cursor {
-    mode: Mode,
-    scanned: usize,
-    column: usize,
-    field_start: usize,
-    span: (usize, usize),
-    data_start: usize,
-    data_end: usize,
-}
-
-impl Cursor {
-    fn new(mode: Mode) -> Self {
-        Self {
-            mode,
-            scanned: 0,
-            column: 0,
-            field_start: 0,
-            span: (0, 0),
-            data_start: 0,
-            data_end: 0,
-        }
-    }
-
-    fn finish_field(&mut self, selected: Option<usize>, end: usize) {
-        if selected == Some(self.column) {
-            self.span = (self.field_start, end);
-        }
-    }
-
-    fn find(
-        &mut self,
-        chunk: &[u8],
-        selected: Option<usize>,
-    ) -> Result<Option<usize>, &'static str> {
-        let mut at = 0;
-        while at < chunk.len() {
-            let rest = &chunk[at..];
-            at += match self.mode {
-                Mode::Quoted => memchr2(b'"', 0, rest).unwrap_or(rest.len()),
-                Mode::Bare => {
-                    let ending = memchr3(b',', b'\r', b'\n', rest).unwrap_or(rest.len());
-                    memchr2(b'"', 0, &rest[..ending]).unwrap_or(ending)
-                }
-                _ => 0,
-            };
-            let Some(&byte) = chunk.get(at) else { break };
-            let position = self.scanned + at;
-            if let Mode::Bom(seen) = self.mode {
-                if b"\xef\xbb\xbf"[seen] == byte {
-                    if seen == 2 {
-                        self.mode = Mode::Start;
-                        self.data_start = 3;
-                        self.field_start = 3;
-                    } else {
-                        self.mode = Mode::Bom(seen + 1);
-                    }
-                    at += 1;
-                    continue;
-                }
-                self.mode = if seen == 0 { Mode::Start } else { Mode::Bare };
-            }
-            if matches!(self.mode, Mode::CarriageReturn) {
-                if byte != b'\n' {
-                    return Err("bare_carriage_return");
-                }
-                self.data_end = position - 1;
-                self.finish_field(selected, self.data_end);
-                return Ok(Some(at));
-            }
-            if byte == 0 {
-                return Err("nul_byte");
-            }
-            match (self.mode, byte) {
-                (Mode::Quoted, b'"') => self.mode = Mode::AfterQuote,
-                (Mode::Quoted, _) => {}
-                (_, b',') => {
-                    self.finish_field(selected, position);
-                    self.field_start = position + 1;
-                    self.column += 1;
-                    self.mode = Mode::Start;
-                }
-                (_, b'\n') => {
-                    self.data_end = position;
-                    self.finish_field(selected, position);
-                    return Ok(Some(at));
-                }
-                (_, b'\r') => self.mode = Mode::CarriageReturn,
-                (Mode::Start | Mode::AfterQuote, b'"') => self.mode = Mode::Quoted,
-                (Mode::Bare, b'"') => return Err("quote_in_unquoted_field"),
-                (Mode::AfterQuote, _) => return Err("unexpected_byte_after_quote"),
-                _ => self.mode = Mode::Bare,
-            }
-            at += 1;
-        }
-        self.scanned += chunk.len();
-        Ok(None)
-    }
-}
 
 fn header_column(mut row: &[u8], key: &[u8]) -> Result<usize, &'static str> {
     if row.is_empty() {
@@ -159,7 +49,8 @@ fn header_column(mut row: &[u8], key: &[u8]) -> Result<usize, &'static str> {
 }
 
 struct State<'a> {
-    cursor: Cursor,
+    cursor: CsvCursor,
+    span: (usize, usize),
     key: &'a [u8],
     rows: u64,
     written: u64,
@@ -184,13 +75,15 @@ impl State<'_> {
     ) -> Result<bool, CsvFailure> {
         std::str::from_utf8(row).map_err(|_| self.problem("invalid_utf8"))?;
         if !terminated {
-            match self.cursor.mode {
-                Mode::Quoted => return Err(self.problem("unclosed_quote")),
-                Mode::CarriageReturn => return Err(self.problem("bare_carriage_return")),
-                _ => {}
-            }
-            self.cursor.data_end = row.len();
-            self.cursor.finish_field(self.selected, row.len());
+            let selected = self.selected;
+            let span = &mut self.span;
+            self.cursor
+                .finish(row.len(), |column, range| {
+                    if selected == Some(column) {
+                        *span = range;
+                    }
+                })
+                .map_err(|label| self.problem(label))?;
         }
         let width = self.cursor.column + 1;
         let mask = if self.rows == 0 {
@@ -203,7 +96,7 @@ impl State<'_> {
             if width != self.width {
                 return Err(self.problem("inconsistent_column_count"));
             }
-            Some(self.cursor.span)
+            Some(self.span)
         };
         let count = mask.map_or(row.len(), |(start, end)| row.len() - (end - start) + 2);
         self.written += (count + usize::from(terminated)) as u64;
@@ -221,7 +114,7 @@ impl State<'_> {
             output.write_all(b"\n")?;
         }
         self.rows += 1;
-        self.cursor = Cursor::new(Mode::Start);
+        self.cursor = CsvCursor::data();
         Ok(true)
     }
 }
@@ -231,7 +124,8 @@ fn redact(input: &Path, output: &Path, key: &str) -> Result<u64, CsvFailure> {
     let mut temporary = prepare_output(output)?;
     let mut writer = BufWriter::with_capacity(16_384, temporary.as_file_mut());
     let mut state = State {
-        cursor: Cursor::new(Mode::Bom(0)),
+        cursor: CsvCursor::header(),
+        span: (0, 0),
         key: key.as_bytes(),
         rows: 0,
         written: 0,
@@ -242,10 +136,20 @@ fn redact(input: &Path, output: &Path, key: &str) -> Result<u64, CsvFailure> {
         input,
         &mut state,
         |state, chunk| {
+            let selected = state.selected;
+            let span = &mut state.span;
             state
                 .cursor
-                .find(chunk, state.selected)
-                .map_err(|label| state.problem(label))
+                .find(
+                    chunk,
+                    |column, range| {
+                        if selected == Some(column) {
+                            *span = range;
+                        }
+                    },
+                    || false,
+                )
+                .map_err(|(_, label)| state.problem(label))
         },
         |state, row, terminated| state.write(row, terminated, &mut writer),
     )?;

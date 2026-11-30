@@ -1,14 +1,16 @@
 mod csv;
+mod csv_cursor;
 mod line_cursor;
 mod member;
 pub use csv::{CsvFailure, csv_cli};
+pub use csv_cursor::CsvCursor;
 pub use line_cursor::{LineCursor, paths};
 pub use member::{MemberError, member};
 
 use memchr::memchr;
 use std::{
     fs::File,
-    io::{self, BufRead, BufReader},
+    io::{self, BufRead, BufReader, Read},
     path::Path,
 };
 use tempfile::NamedTempFile;
@@ -70,7 +72,7 @@ pub fn lines(
 }
 
 pub fn records<S, E: From<FileError> + From<io::Error>>(
-    input: File,
+    input: impl Read,
     state: &mut S,
     mut find: impl FnMut(&mut S, &[u8]) -> Result<Option<usize>, E>,
     mut visit: impl FnMut(&mut S, &[u8], bool) -> Result<bool, E>,
