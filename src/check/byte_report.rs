@@ -225,6 +225,7 @@ impl Report {
             state,
             byte: Some(byte),
             line: None,
+            block: None,
             initial,
             update,
             max_buffer_bytes,

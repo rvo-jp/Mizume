@@ -62,7 +62,7 @@ class NativeArchiveTests(unittest.TestCase):
             self.assertEqual(logarithm(1024), 10)
 
     def test_reserves_file_runtime_symbols(self):
-        for symbol in ("mizume_abort", "mizume_file_count_line_keys"):
+        for symbol in ("mizume_abort", "mizume_file_count_line_keys", "mizume_file_blocks"):
             with self.subTest(symbol=symbol), TemporaryDirectory() as directory:
                 root = Path(directory).resolve()
                 archives = root / "archives"

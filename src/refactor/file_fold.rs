@@ -171,6 +171,7 @@ impl Bindings {
             state: self.state,
             byte: Some(self.byte),
             line: None,
+            block: None,
             initial,
             update,
             max_buffer_bytes,

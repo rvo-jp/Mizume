@@ -2812,7 +2812,7 @@ impl Checker<'_> {
                     self.graph.nodes[&input],
                     Node::Parameter { ty, .. } if ty == input_ty
                 ),
-                "a fold binds a byte as i32 or a line as a read-only byte view",
+                "a fold binds a byte as i32 or a record as a read-only byte view",
             ),
         ] {
             let Node::Parameter { name, ty } = &self.graph.nodes[&binding] else {
@@ -3362,6 +3362,7 @@ impl Checker<'_> {
                 state,
                 byte,
                 line,
+                block,
                 update,
                 max_buffer_bytes,
                 status,
@@ -3370,20 +3371,36 @@ impl Checker<'_> {
                 ..
             } => {
                 self.expect(*path, Type::Path, scope);
-                let (input, input_ty) = match (byte, line) {
-                    (Some(byte), None) => (*byte, Type::I32),
-                    (None, Some(line)) => {
+                let (input, input_ty) = match (byte, line, block) {
+                    (Some(byte), None, None) => (*byte, Type::I32),
+                    (None, Some(line), None) => {
                         if line.max_bytes as usize > BYTE_LIMIT {
                             self.analysis
                                 .error("invalid_line_fold", id, "use a bounded line view");
                         }
                         (line.binding, Type::ByteView)
                     }
+                    (None, None, Some(block)) => {
+                        if [Some(block.width), block.prefix_bytes]
+                            .into_iter()
+                            .flatten()
+                            .any(|width| !(1..=BYTE_LIMIT).contains(&(width as usize)))
+                        {
+                            self.analysis.error(
+                                "invalid_block_width",
+                                id,
+                                format!(
+                                    "give the block and prefix a width from 1 to {BYTE_LIMIT} bytes"
+                                ),
+                            );
+                        }
+                        (block.binding, Type::ByteView)
+                    }
                     _ => {
                         self.analysis.error(
                             "invalid_fold_input",
                             id,
-                            "select a byte or a bounded line as the fold input",
+                            "select one fold input: a byte, a bounded line, or a fixed block",
                         );
                         return None;
                     }
@@ -3432,6 +3449,13 @@ impl Checker<'_> {
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
+                    if block.is_some() {
+                        self.analysis.error(
+                            "invalid_fold_output",
+                            id,
+                            "fixed blocks support read-only folds",
+                        );
+                    }
                     match output.path {
                         Some(path) if !output.stdout => self.expect(path, Type::Path, scope),
                         None if output.stdout && !output.stdout_on_dash => {}

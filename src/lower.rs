@@ -195,6 +195,7 @@ pub(crate) fn functions<'a>(
     let mut uses_folds = false;
     let mut uses_transform = false;
     let mut uses_lines = false;
+    let mut uses_blocks = false;
     let mut uses_dash_paths = false;
     let mut pairs_lines = false;
     let mut selects_lines = false;
@@ -229,6 +230,7 @@ pub(crate) fn functions<'a>(
         if let Node::FoldFile {
             output,
             line,
+            block,
             stdin_max_bytes,
             ..
         } = node
@@ -236,7 +238,8 @@ pub(crate) fn functions<'a>(
             uses_dash_paths |= stdin_max_bytes.is_some()
                 || output.as_ref().is_some_and(|output| output.stdout_on_dash);
             emit_file_fold(graph, &fields, *id, node, lookups, module);
-            uses_folds |= line.is_none();
+            uses_folds |= line.is_none() && block.is_none();
+            uses_blocks |= block.is_some();
             uses_transform |= line.is_none() && output.is_some();
             uses_lines |= line.is_some() && output.is_none();
             selects_lines |= line.is_some() && output.is_some();
@@ -295,6 +298,10 @@ pub(crate) fn functions<'a>(
         module.push_str(
             "declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32, i32)\n",
         );
+    }
+    if uses_blocks {
+        module
+            .push_str("declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n");
     }
     if pairs_lines {
         module.push_str(
@@ -1957,6 +1964,7 @@ load_done_{id}:
                 status,
                 output,
                 line,
+                block,
                 ..
             } => {
                 let path = self.expression(*path);
@@ -2061,6 +2069,16 @@ load_done_{id}:
                             u8::from(line.previous.is_some()),
                         ),
                     )
+                } else if let Some(block) = block {
+                    (
+                        "mizume_file_blocks",
+                        format!(
+                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, i32 {}, i32 {}",
+                            block.width,
+                            block.prefix_bytes.unwrap_or(0),
+                            u8::from(status.is_none()),
+                        ),
+                    )
                 } else {
                     ("mizume_file_fold_status", args)
                 };
@@ -2070,7 +2088,7 @@ load_done_{id}:
                         "  %file_status_{id} = call i32 @{operation}({operands})"
                     )
                     .unwrap();
-                } else if output.is_some() || line.is_some() {
+                } else if output.is_some() || line.is_some() || block.is_some() {
                     writeln!(self.body, "  call i32 @{operation}({operands})").unwrap();
                 } else {
                     writeln!(self.body, "  call void @mizume_file_fold({operands})").unwrap();
