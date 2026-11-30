@@ -1,0 +1,10 @@
+[package]
+name = "closed-wasm-provider"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+libc = "0.2"
+wasmi = { version = "=2.0.4", default-features = false, features = ["std", "validate"] }

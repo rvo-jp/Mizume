@@ -3,6 +3,11 @@
 #include <stdint.h>
 #include <zlib.h>
 
+#ifdef Z_SOLO
+voidpf guest_allocate(voidpf, uInt, uInt);
+void guest_release(voidpf, voidpf);
+#endif
+
 /* Decode exactly one complete gzip member within the caller's byte range. */
 int32_t mizume_inflate_directory(const uint8_t *input, size_t length,
                                  uint8_t *output, size_t *output_length) {
@@ -12,6 +17,10 @@ int32_t mizume_inflate_directory(const uint8_t *input, size_t length,
         return 65;
     }
     z_stream stream = {0};
+#ifdef Z_SOLO
+    stream.zalloc = guest_allocate;
+    stream.zfree = guest_release;
+#endif
     const int initialized = inflateInit2(&stream, 15 + 16);
     if (initialized != Z_OK) {
         return initialized == Z_MEM_ERROR ? 66 : 74;

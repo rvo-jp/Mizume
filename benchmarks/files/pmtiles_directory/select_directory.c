@@ -94,7 +94,13 @@ static int32_t find(const uint8_t *data, size_t size, uint64_t sought, uint8_t *
     return selected_run == 0 ? 1 : 0;
 }
 
-int32_t mizume_find_pmtiles_window(const uint8_t *compressed, size_t length, size_t tile,
+#ifdef Z_SOLO
+typedef uint64_t tile_identifier;
+#else
+typedef size_t tile_identifier;
+#endif
+
+int32_t mizume_find_pmtiles_window(const uint8_t *compressed, size_t length, tile_identifier tile,
                                   uint8_t *window, size_t capacity) {
     if (capacity != 16) return 65;
     size_t expanded = 128 * 1024;
