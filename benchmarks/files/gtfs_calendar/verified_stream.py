@@ -26,10 +26,14 @@ def run_case(directory, fixture, source, args, expected):
         "shell": ["/bin/bash", "-c", SHELL[source], "bench", args.baseline, fixture],
         "stream_mode": [args.candidate, "--emit", "csv", fixture if source == "file" else "-"],
     }
+    if args.rust:
+        commands["rust"] = [args.rust, *commands["stream_mode"][1:]]
     samples = {name: [] for name in commands}
+    labels = list(samples)
     stdout, stderr = directory / "out", directory / "err"
     for index in range(args.trials + 1):
-        for label in commands if index % 2 == 0 else reversed(commands):
+        first = index % len(labels)
+        for label in labels[first:] + labels[:first]:
             with fixture.open("rb") as data, stdout.open("wb") as out, stderr.open("wb") as err:
                 status, usage = measured(commands[label], stdout=out, stderr=err, timeout=45,
                                          stdin=data if source == "stdin" else DEVNULL)
@@ -61,6 +65,8 @@ def main():
     for name in ("feed", "baseline", "candidate"):
         parser.add_argument(name, type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--trials", type=int, default=9)
+    parser.add_argument("--rust", type=lambda p: Path(p).resolve(strict=True),
+                        help="compare a Rust CLI with the same --emit interface")
     args = parser.parse_args()
     if args.trials < 1:
         parser.error("--trials must be positive")
