@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+crc32fast = "=1.5.0"
 csv-core = "=0.1.13"
 itoa = "=1.0.19"
 memchr = "=2.8.3"
