@@ -142,10 +142,9 @@ enum LibraryOutput<'a> {
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum FileRuntime {
-    None,
-    Serial,
-    Parallel,
+struct FileRuntime {
+    parallel: bool,
+    fold_stdout: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -342,7 +341,7 @@ fn stage_library(
     } else {
         (BackendArtifact::Object { pic: archive }, Vec::new())
     };
-    let mut binary = generate(ir, FileRuntime::None, backend, directory.path(), &libraries)?;
+    let mut binary = generate(ir, None, backend, directory.path(), &libraries)?;
     if archive {
         binary = archives::pack_object(&binary, directory.path())?;
     }
@@ -481,7 +480,7 @@ impl StagedBinary {
             "mizume_output_finish",
             "mizume_abort",
         ];
-        if code.file_runtime != FileRuntime::None {
+        if let Some(runtime) = code.file_runtime {
             reserved.extend([
                 "fwrite",
                 "fflush",
@@ -507,17 +506,18 @@ impl StagedBinary {
                 "mizume_bytes_append_text",
                 "mizume_bytes_append_size",
                 "mizume_bytes_write_stream",
-                "mizume_report_broken_pipe",
-                "signal",
             ]);
-        }
-        if code.file_runtime == FileRuntime::Parallel {
-            reserved.extend([
-                "pthread_create",
-                "pthread_join",
-                "mizume_fold_linear",
-                "mizume_fold_copy_summary",
-            ]);
+            if runtime.fold_stdout {
+                reserved.extend(["mizume_report_broken_pipe", "signal"]);
+            }
+            if runtime.parallel {
+                reserved.extend([
+                    "pthread_create",
+                    "pthread_join",
+                    "mizume_fold_linear",
+                    "mizume_fold_copy_summary",
+                ]);
+            }
         }
         let libraries = archives::stage(graph, &code.imports, &location, &reserved)?;
         let binary = generate(
@@ -1299,7 +1299,7 @@ fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool
 
 fn generate(
     module: impl AsRef<[u8]>,
-    files: FileRuntime,
+    files: Option<FileRuntime>,
     artifact: BackendArtifact<'_>,
     directory: &Path,
     archives: &[PathBuf],
@@ -1336,14 +1336,17 @@ fn generate(
             host.shared_library(&mut command, filename, exports);
         }
     }
-    if files != FileRuntime::None {
+    if let Some(files) = files {
         let runtime = directory.join("file_runtime.c");
         fs::write(&runtime, include_str!("file_runtime.c")).map_err(output_failure)?;
         command
             .args(["-x", "c"])
             .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
             .arg(runtime);
-        if files == FileRuntime::Parallel {
+        if files.fold_stdout {
+            command.arg("-DMIZUME_FOLD_STDOUT");
+        }
+        if files.parallel {
             command.args(["-DMIZUME_FILE_PARALLEL", "-pthread"]);
         }
     }

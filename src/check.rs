@@ -1103,6 +1103,10 @@ impl<'a> Buildable<'a> {
         self.entry
     }
 
+    pub(crate) fn uses_stdout_fold(&self) -> bool {
+        EffectIndex::of(self.graph, false).can_route_fold_to_stdout(self.entry)
+    }
+
     pub(crate) fn transactional_output(&self) -> Option<Id> {
         self.transactional_output
     }

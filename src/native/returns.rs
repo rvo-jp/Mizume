@@ -6,9 +6,8 @@ mod sums;
 pub(crate) use history::MAX_HISTORY_EXPORTS;
 
 use super::{
-    BackendArtifact, CheckRun, FileRuntime, FunctionEvidence, INCONCLUSIVE_CANDIDATE,
-    LibraryOutput, StagedLibrary, archives, execute_native, generate, host::Host, output_failure,
-    stage_library,
+    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, LibraryOutput,
+    StagedLibrary, archives, execute_native, generate, host::Host, output_failure, stage_library,
 };
 use crate::{
     check::{CheckedGraph, dispatch::UnchangedDispatches, native_example_values_compatible},
@@ -689,7 +688,7 @@ finish:
         .collect();
     let binary = generate(
         ir,
-        FileRuntime::None,
+        None,
         BackendArtifact::TestExecutable { imports: &symbols },
         &path,
         &libraries,

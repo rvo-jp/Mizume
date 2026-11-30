@@ -3,7 +3,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#ifdef MIZUME_FOLD_STDOUT
 #include <signal.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,12 +68,14 @@ _Noreturn void mizume_abort(int32_t status) {
     _Exit(status);
 }
 
+#ifdef MIZUME_FOLD_STDOUT
 /* A generated executable that can publish a file fold to stdout reports EPIPE. */
 void mizume_report_broken_pipe(void) {
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
         mizume_abort(io_error);
     }
 }
+#endif
 
 struct output_transaction {
     const char *destination;

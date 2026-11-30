@@ -20,7 +20,7 @@ use std::{
 #[derive(Eq, PartialEq)]
 pub(super) struct Code {
     pub(super) llvm: String,
-    pub(super) file_runtime: FileRuntime,
+    pub(super) file_runtime: Option<FileRuntime>,
     pub(super) imports: BTreeSet<Id>,
     archive_pins: Vec<Option<String>>,
 }
@@ -37,21 +37,22 @@ impl Code {
                     .map(str::to_owned)
             })
             .collect();
-        let file_runtime = if folds.is_some_and(FoldPlan::uses_parallel) {
-            FileRuntime::Parallel
-        } else if program.transactional_output().is_some()
+        let parallel = folds.is_some_and(FoldPlan::uses_parallel);
+        let fold_stdout = program.uses_stdout_fold();
+        let file_runtime = (parallel
+            || fold_stdout
+            || program.transactional_output().is_some()
             || program.graph().command_line().is_some()
             || program.nodes().any(|(_, node)| {
                 matches!(
                     node,
                     Node::ByteBuffer { .. } | Node::FoldFile { .. } | Node::FoldLinePair { .. }
                 )
-            })
-        {
-            FileRuntime::Serial
-        } else {
-            FileRuntime::None
-        };
+            }))
+        .then_some(FileRuntime {
+            parallel,
+            fold_stdout,
+        });
         Self {
             llvm: lower::llvm(program, folds),
             imports: program.imports().clone(),
