@@ -1,0 +1,778 @@
+{
+  "environment": "macOS 26.6.2 arm64, Apple M1",
+  "compiler_commit": "3853d83af69932fac8be18708073d8ef8dbaf4e3",
+  "base_commit": "6789872cef84215fb2ea10bc5bc5f28f0a9812e2",
+  "shared_walk_commit": "dcebd7f92456bdb58eb6363d073f86e536773176",
+  "field_view_commit": "d6f8221b9efcf0703b4cac9b907df98dad6d5561",
+  "rust_control_commit": "543a3e763deed62a999fa5e0dd6d1dd453a7809a",
+  "native_requirements": 23,
+  "escaped_quote_control": {
+    "matched": 2,
+    "changed": 0,
+    "left_only": 0,
+    "right_only": 0
+  },
+  "shared_walk": {
+    "compiler": "d6c1cd272edad823f88bf211bf6d0bb1fd08d443b4cc790c1b12a6c59d9e108e",
+    "artifacts": {
+      "baseline": "8b1a3bf01d09f1f2de46a4e58156bca8f8377fcaf1e728492c69983aa908b241",
+      "shared": "d52b1aa6c37fbef6ac1a03756bea8eb6d7aeadd045b747672b1cae0af80e1793",
+      "rust": "eb7175eaaf34f5ae97704e4c29934e169ade6bb675f47c4612b109a77d27cc24"
+    },
+    "phases": {
+      "adjacent": {
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "inputs": [
+          "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7",
+          "aff5b7cd8dd55bef6aaa0bc678e31e85fcf6567a296ca98e3cd29465fb6e1686"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1097.594,
+            "wall_ms": 1099.326333
+          },
+          "shared": {
+            "cpu_ms": 1129.2469999999998,
+            "wall_ms": 1131.187208
+          },
+          "rust": {
+            "cpu_ms": 919.487,
+            "wall_ms": 921.534
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1090.8490000000002,
+              "wall_ms": 1092.132583
+            },
+            {
+              "cpu_ms": 1090.241,
+              "wall_ms": 1091.679
+            },
+            {
+              "cpu_ms": 1096.657,
+              "wall_ms": 1098.960625
+            },
+            {
+              "cpu_ms": 1098.598,
+              "wall_ms": 1100.984875
+            },
+            {
+              "cpu_ms": 1097.594,
+              "wall_ms": 1099.326333
+            },
+            {
+              "cpu_ms": 1099.583,
+              "wall_ms": 1100.89225
+            },
+            {
+              "cpu_ms": 1108.0949999999998,
+              "wall_ms": 1111.223125
+            }
+          ],
+          "shared": [
+            {
+              "cpu_ms": 1117.07,
+              "wall_ms": 1118.414
+            },
+            {
+              "cpu_ms": 1119.377,
+              "wall_ms": 1130.179375
+            },
+            {
+              "cpu_ms": 1123.583,
+              "wall_ms": 1124.803334
+            },
+            {
+              "cpu_ms": 1131.782,
+              "wall_ms": 1137.003042
+            },
+            {
+              "cpu_ms": 1129.2469999999998,
+              "wall_ms": 1131.187208
+            },
+            {
+              "cpu_ms": 1130.032,
+              "wall_ms": 1132.045875
+            },
+            {
+              "cpu_ms": 1143.206,
+              "wall_ms": 1186.45875
+            }
+          ],
+          "rust": [
+            {
+              "cpu_ms": 914.257,
+              "wall_ms": 915.8805
+            },
+            {
+              "cpu_ms": 912.785,
+              "wall_ms": 914.106292
+            },
+            {
+              "cpu_ms": 917.141,
+              "wall_ms": 918.404416
+            },
+            {
+              "cpu_ms": 921.971,
+              "wall_ms": 923.432792
+            },
+            {
+              "cpu_ms": 919.487,
+              "wall_ms": 921.534
+            },
+            {
+              "cpu_ms": 920.559,
+              "wall_ms": 921.740583
+            },
+            {
+              "cpu_ms": 935.232,
+              "wall_ms": 941.980792
+            }
+          ]
+        }
+      },
+      "distant": {
+        "counts": {
+          "matched": 2023,
+          "changed": 4,
+          "left_only": 2758621,
+          "right_only": 2333245
+        },
+        "inputs": [
+          "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7",
+          "72a3157fa774ae9d53bd6857b8ba698733f997f1d402cbbd3ffc5c1e3456f1e6"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1062.3010000000002,
+            "wall_ms": 1063.615375
+          },
+          "shared": {
+            "cpu_ms": 1086.032,
+            "wall_ms": 1087.542083
+          },
+          "rust": {
+            "cpu_ms": 847.732,
+            "wall_ms": 848.9005
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1064.645,
+              "wall_ms": 1075.825709
+            },
+            {
+              "cpu_ms": 1061.817,
+              "wall_ms": 1063.568375
+            },
+            {
+              "cpu_ms": 1061.5910000000001,
+              "wall_ms": 1062.866458
+            },
+            {
+              "cpu_ms": 1076.514,
+              "wall_ms": 1078.849167
+            },
+            {
+              "cpu_ms": 1062.3010000000002,
+              "wall_ms": 1063.615375
+            },
+            {
+              "cpu_ms": 1065.4139999999998,
+              "wall_ms": 1067.767167
+            },
+            {
+              "cpu_ms": 1060.314,
+              "wall_ms": 1061.440042
+            }
+          ],
+          "shared": [
+            {
+              "cpu_ms": 1088.803,
+              "wall_ms": 1100.482584
+            },
+            {
+              "cpu_ms": 1085.0539999999999,
+              "wall_ms": 1086.406292
+            },
+            {
+              "cpu_ms": 1086.43,
+              "wall_ms": 1087.542083
+            },
+            {
+              "cpu_ms": 1085.8319999999999,
+              "wall_ms": 1086.967208
+            },
+            {
+              "cpu_ms": 1087.4270000000001,
+              "wall_ms": 1088.616
+            },
+            {
+              "cpu_ms": 1085.318,
+              "wall_ms": 1087.077375
+            },
+            {
+              "cpu_ms": 1086.032,
+              "wall_ms": 1087.898584
+            }
+          ],
+          "rust": [
+            {
+              "cpu_ms": 860.4309999999999,
+              "wall_ms": 889.118541
+            },
+            {
+              "cpu_ms": 847.732,
+              "wall_ms": 848.9005
+            },
+            {
+              "cpu_ms": 847.621,
+              "wall_ms": 848.811833
+            },
+            {
+              "cpu_ms": 846.582,
+              "wall_ms": 848.0775
+            },
+            {
+              "cpu_ms": 848.9879999999999,
+              "wall_ms": 850.252125
+            },
+            {
+              "cpu_ms": 847.4110000000001,
+              "wall_ms": 848.662416
+            },
+            {
+              "cpu_ms": 849.449,
+              "wall_ms": 850.57525
+            }
+          ]
+        }
+      },
+      "reversed": {
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "inputs": [
+          "13d149063e2778939e53fc4f0f5ce9afc182b828461fd63b947c4bbe25a4e769",
+          "79db3ccc074fd94f687dbc7e0fd3a0d2b22a1003b3f1512c7a55a49e395d9ba7"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1875.9069999999997,
+            "wall_ms": 1877.889916
+          },
+          "shared": {
+            "cpu_ms": 1501.497,
+            "wall_ms": 1502.843334
+          },
+          "rust": {
+            "cpu_ms": 979.677,
+            "wall_ms": 981.124708
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1875.9069999999997,
+              "wall_ms": 1877.359208
+            },
+            {
+              "cpu_ms": 1875.4569999999999,
+              "wall_ms": 1878.263042
+            },
+            {
+              "cpu_ms": 1876.648,
+              "wall_ms": 1877.889916
+            },
+            {
+              "cpu_ms": 1893.059,
+              "wall_ms": 1906.307334
+            },
+            {
+              "cpu_ms": 1877.0209999999997,
+              "wall_ms": 1878.717709
+            },
+            {
+              "cpu_ms": 1873.501,
+              "wall_ms": 1874.698791
+            },
+            {
+              "cpu_ms": 1874.1729999999998,
+              "wall_ms": 1875.549416
+            }
+          ],
+          "shared": [
+            {
+              "cpu_ms": 1500.7299999999998,
+              "wall_ms": 1501.806958
+            },
+            {
+              "cpu_ms": 1501.66,
+              "wall_ms": 1503.151709
+            },
+            {
+              "cpu_ms": 1501.497,
+              "wall_ms": 1502.843334
+            },
+            {
+              "cpu_ms": 1516.135,
+              "wall_ms": 1518.478875
+            },
+            {
+              "cpu_ms": 1501.044,
+              "wall_ms": 1502.518333
+            },
+            {
+              "cpu_ms": 1501.285,
+              "wall_ms": 1502.471125
+            },
+            {
+              "cpu_ms": 1503.0860000000002,
+              "wall_ms": 1504.172625
+            }
+          ],
+          "rust": [
+            {
+              "cpu_ms": 979.8829999999999,
+              "wall_ms": 981.124708
+            },
+            {
+              "cpu_ms": 988.0049999999999,
+              "wall_ms": 996.702917
+            },
+            {
+              "cpu_ms": 975.7999999999998,
+              "wall_ms": 976.965958
+            },
+            {
+              "cpu_ms": 994.66,
+              "wall_ms": 1000.298
+            },
+            {
+              "cpu_ms": 979.677,
+              "wall_ms": 982.444584
+            },
+            {
+              "cpu_ms": 978.989,
+              "wall_ms": 980.160334
+            },
+            {
+              "cpu_ms": 978.1809999999999,
+              "wall_ms": 979.351792
+            }
+          ]
+        }
+      },
+      "quoted": {
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "inputs": [
+          "234741a317f04f55e9b528e9479506da3e9655fcf1899d8b2e184556b3a8278b",
+          "a470a220ce2977f3e6df38fb210415444a5e058cc144eea361e7e2a0712a7d10"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1585.656,
+            "wall_ms": 1587.000791
+          },
+          "shared": {
+            "cpu_ms": 1634.5100000000002,
+            "wall_ms": 1635.947458
+          },
+          "rust": {
+            "cpu_ms": 1181.5680000000002,
+            "wall_ms": 1183.246834
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1584.4,
+              "wall_ms": 1586.681542
+            },
+            {
+              "cpu_ms": 1584.564,
+              "wall_ms": 1585.758834
+            },
+            {
+              "cpu_ms": 1584.051,
+              "wall_ms": 1585.2265
+            },
+            {
+              "cpu_ms": 1585.656,
+              "wall_ms": 1587.000791
+            },
+            {
+              "cpu_ms": 1586.9009999999998,
+              "wall_ms": 1587.982041
+            },
+            {
+              "cpu_ms": 1588.245,
+              "wall_ms": 1589.450375
+            },
+            {
+              "cpu_ms": 1599.1779999999999,
+              "wall_ms": 1624.494792
+            }
+          ],
+          "shared": [
+            {
+              "cpu_ms": 1662.4730000000002,
+              "wall_ms": 1674.475417
+            },
+            {
+              "cpu_ms": 1631.2659999999998,
+              "wall_ms": 1632.752167
+            },
+            {
+              "cpu_ms": 1630.722,
+              "wall_ms": 1631.930583
+            },
+            {
+              "cpu_ms": 1634.5,
+              "wall_ms": 1635.947458
+            },
+            {
+              "cpu_ms": 1634.779,
+              "wall_ms": 1636.166334
+            },
+            {
+              "cpu_ms": 1639.2619999999997,
+              "wall_ms": 1640.56225
+            },
+            {
+              "cpu_ms": 1634.5100000000002,
+              "wall_ms": 1635.774334
+            }
+          ],
+          "rust": [
+            {
+              "cpu_ms": 1188.648,
+              "wall_ms": 1199.68125
+            },
+            {
+              "cpu_ms": 1181.5680000000002,
+              "wall_ms": 1183.246834
+            },
+            {
+              "cpu_ms": 1181.132,
+              "wall_ms": 1182.397084
+            },
+            {
+              "cpu_ms": 1176.294,
+              "wall_ms": 1177.5215
+            },
+            {
+              "cpu_ms": 1184.291,
+              "wall_ms": 1185.433125
+            },
+            {
+              "cpu_ms": 1183.328,
+              "wall_ms": 1185.002458
+            },
+            {
+              "cpu_ms": 1181.223,
+              "wall_ms": 1182.401
+            }
+          ]
+        }
+      }
+    }
+  },
+  "field_view": {
+    "compiler": "d6c1cd272edad823f88bf211bf6d0bb1fd08d443b4cc790c1b12a6c59d9e108e",
+    "artifacts": {
+      "baseline": "8b1a3bf01d09f1f2de46a4e58156bca8f8377fcaf1e728492c69983aa908b241",
+      "field_view": "78284980bb19e6eb72d723b239fe26f132d437822a6ce94332f4e6e4f94e4427"
+    },
+    "phases": {
+      "adjacent": {
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "inputs": [
+          "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7",
+          "aff5b7cd8dd55bef6aaa0bc678e31e85fcf6567a296ca98e3cd29465fb6e1686"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1092.487,
+            "wall_ms": 1093.327709
+          },
+          "field_view": {
+            "cpu_ms": 1227.527,
+            "wall_ms": 1228.946
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1085.1309999999999,
+              "wall_ms": 1086.394416
+            },
+            {
+              "cpu_ms": 1093.042,
+              "wall_ms": 1094.177791
+            },
+            {
+              "cpu_ms": 1086.167,
+              "wall_ms": 1087.188416
+            },
+            {
+              "cpu_ms": 1092.487,
+              "wall_ms": 1093.327709
+            },
+            {
+              "cpu_ms": 1095.5159999999998,
+              "wall_ms": 1096.574
+            }
+          ],
+          "field_view": [
+            {
+              "cpu_ms": 1229.578,
+              "wall_ms": 1231.55125
+            },
+            {
+              "cpu_ms": 1239.0939999999998,
+              "wall_ms": 1240.580167
+            },
+            {
+              "cpu_ms": 1226.9359999999997,
+              "wall_ms": 1228.594334
+            },
+            {
+              "cpu_ms": 1225.7300000000002,
+              "wall_ms": 1226.849708
+            },
+            {
+              "cpu_ms": 1227.527,
+              "wall_ms": 1228.946
+            }
+          ]
+        }
+      },
+      "distant": {
+        "counts": {
+          "matched": 2023,
+          "changed": 4,
+          "left_only": 2758621,
+          "right_only": 2333245
+        },
+        "inputs": [
+          "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7",
+          "72a3157fa774ae9d53bd6857b8ba698733f997f1d402cbbd3ffc5c1e3456f1e6"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1055.902,
+            "wall_ms": 1057.208333
+          },
+          "field_view": {
+            "cpu_ms": 1190.1920000000002,
+            "wall_ms": 1191.118708
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1064.141,
+              "wall_ms": 1065.900041
+            },
+            {
+              "cpu_ms": 1047.412,
+              "wall_ms": 1048.562542
+            },
+            {
+              "cpu_ms": 1055.902,
+              "wall_ms": 1057.208333
+            },
+            {
+              "cpu_ms": 1053.161,
+              "wall_ms": 1056.447542
+            },
+            {
+              "cpu_ms": 1059.369,
+              "wall_ms": 1060.526
+            }
+          ],
+          "field_view": [
+            {
+              "cpu_ms": 1190.1920000000002,
+              "wall_ms": 1191.118708
+            },
+            {
+              "cpu_ms": 1194.821,
+              "wall_ms": 1196.036417
+            },
+            {
+              "cpu_ms": 1186.681,
+              "wall_ms": 1187.7305
+            },
+            {
+              "cpu_ms": 1186.8039999999999,
+              "wall_ms": 1187.941542
+            },
+            {
+              "cpu_ms": 1196.8000000000002,
+              "wall_ms": 1197.964167
+            }
+          ]
+        }
+      },
+      "reversed": {
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "inputs": [
+          "13d149063e2778939e53fc4f0f5ce9afc182b828461fd63b947c4bbe25a4e769",
+          "79db3ccc074fd94f687dbc7e0fd3a0d2b22a1003b3f1512c7a55a49e395d9ba7"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1883.2349999999997,
+            "wall_ms": 1885.310625
+          },
+          "field_view": {
+            "cpu_ms": 3082.0220000000004,
+            "wall_ms": 3083.51775
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1883.2349999999997,
+              "wall_ms": 1885.310625
+            },
+            {
+              "cpu_ms": 1853.2269999999999,
+              "wall_ms": 1854.383416
+            },
+            {
+              "cpu_ms": 1917.0529999999999,
+              "wall_ms": 1922.259334
+            },
+            {
+              "cpu_ms": 1894.258,
+              "wall_ms": 1896.113542
+            },
+            {
+              "cpu_ms": 1868.6919999999998,
+              "wall_ms": 1870.18
+            }
+          ],
+          "field_view": [
+            {
+              "cpu_ms": 3111.8390000000004,
+              "wall_ms": 3139.596542
+            },
+            {
+              "cpu_ms": 3078.274,
+              "wall_ms": 3080.206333
+            },
+            {
+              "cpu_ms": 3148.849,
+              "wall_ms": 3154.018041
+            },
+            {
+              "cpu_ms": 3082.0220000000004,
+              "wall_ms": 3083.51775
+            },
+            {
+              "cpu_ms": 3073.105,
+              "wall_ms": 3074.3285
+            }
+          ]
+        }
+      },
+      "quoted": {
+        "counts": {
+          "matched": 2760170,
+          "changed": 0,
+          "left_only": 478,
+          "right_only": 3484
+        },
+        "inputs": [
+          "234741a317f04f55e9b528e9479506da3e9655fcf1899d8b2e184556b3a8278b",
+          "a470a220ce2977f3e6df38fb210415444a5e058cc144eea361e7e2a0712a7d10"
+        ],
+        "medians": {
+          "baseline": {
+            "cpu_ms": 1585.4279999999999,
+            "wall_ms": 1586.555417
+          },
+          "field_view": {
+            "cpu_ms": 1825.2659999999998,
+            "wall_ms": 1826.935666
+          }
+        },
+        "trials": {
+          "baseline": [
+            {
+              "cpu_ms": 1583.42,
+              "wall_ms": 1586.376709
+            },
+            {
+              "cpu_ms": 1587.299,
+              "wall_ms": 1589.721083
+            },
+            {
+              "cpu_ms": 1588.0079999999998,
+              "wall_ms": 1590.463125
+            },
+            {
+              "cpu_ms": 1585.4279999999999,
+              "wall_ms": 1586.555417
+            },
+            {
+              "cpu_ms": 1585.0500000000002,
+              "wall_ms": 1586.324041
+            }
+          ],
+          "field_view": [
+            {
+              "cpu_ms": 1840.155,
+              "wall_ms": 1856.63175
+            },
+            {
+              "cpu_ms": 1825.2659999999998,
+              "wall_ms": 1826.935666
+            },
+            {
+              "cpu_ms": 1820.105,
+              "wall_ms": 1821.758125
+            },
+            {
+              "cpu_ms": 1824.0259999999998,
+              "wall_ms": 1825.710208
+            },
+            {
+              "cpu_ms": 1830.312,
+              "wall_ms": 1831.8145
+            }
+          ]
+        }
+      }
+    }
+  }
+}
