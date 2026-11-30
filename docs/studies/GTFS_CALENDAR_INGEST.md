@@ -16,9 +16,24 @@ Research B の最初の取込工程に、`gtfs-via-duckdb` v5.0.2 の `calendar_
 
 GTFSが要求する日付と例外種別の字面も検査する。上流は日付の先頭8文字を取り出してから型変換し、数値の前後にある空白を受け入れる場合がある。既存の取込がそのような入力を許すことを確認した。検査の追加によって受理範囲が狭まるため、この工程では仕様どおりの形式を要求する。
 
+## 実際の取込と資源使用量
+
+候補 `b41f27be` と基準版を別にビルドした。macOS arm64と、新しく用意したDebian 13のaarch64仮想環境で、2件の正常入力と10件の変異を照合した。上流が失敗した8件のうち7件を、候補はデータベースの処理前に拒否した。重複キーの1件は主キーで検出した。日付の接尾辞と例外種別の前後空白は、GTFSの表現に従って候補が拒否し、上流の変換は受理した。両環境で17件の保存条件を検証して候補を発行し、発行したSPGのSHA-256が一致した。 [アプリの発行記録](../measurements/gtfs/calendar-dates-ingest/component-delivery.json)
+
+公開原本1,245,392バイトを使った11回の中央値を示す。起動から終了までを測定し、順番を交替した。Linuxでは Python の子プロセスに継承された実行前のRSSを除くため、GNU timeが起動したプロセスのRSSを用いた。
+
+| 環境 | 汎用CSV検査 | カレンダー検査 | 独立した一表の取込 |
+| --- | ---: | ---: | ---: |
+| macOS arm64 | 11.59 ms・1.45 MiB | 14.85 ms・1.47 MiB | 153.35 ms・87.55 MiB |
+| Debian aarch64 | 9.34 ms・1.04 MiB | 10.81 ms・1.10 MiB | 157.80 ms・120.48 MiB |
+
+カレンダー検査にかかる時間は一表の取込時間の約7〜10%だった。二つの処理は別々に起動して測っている。稼働中のサービスや別のフィードでの性能は引き続き作業量に応じて測る。 [macOSの測定](../measurements/gtfs/calendar-dates-ingest/macos-arm64.json)・[Debianの測定](../measurements/gtfs/calendar-dates-ingest/linux-aarch64.json)
+
+macOSでは検査後に公開CLI `gtfs-to-duckdb` でVBBフィードの12ファイルをまとめて取り込み、データベースを再度開いて運行日例外74,885件と停車時刻5,713,637件を確認した。不正な日付では検査を追加すると取込を開始せず、新しいデータベースが作られなかった。取込だけでは同じ入力で失敗し、途中のデータベースが作られた。重複キーでは検査を通った後に取込が失敗したため、作業用データベースを利用側に渡さず、先に成功したデータベースのハッシュを保持した。 [全体取込と失敗時の記録](../measurements/gtfs/calendar-dates-ingest/full-pipeline-macos.json)
+
 ## 再現
 
-基準版の処理系、現在の開発版、Node.js 22.22.0 を用意する。上流のソースは下記のコミットで固定する。比較には `@duckdb/node-api` と `@duckdb/node-bindings` の `1.4.4-r.4` を使った。公開フィードの `calendar_dates.csv` の SHA-256 は `2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f`。
+基準版の処理系、現在の開発版、Node.js 22.22.0 を用意する。Linuxの測定にはGNU timeも使う。上流のソースは下記のコミットで固定する。比較には `@duckdb/node-api` と `@duckdb/node-bindings` の `1.4.4-r.4` を使った。公開フィードの `calendar_dates.csv` の SHA-256 は `2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f`。
 
 ```sh
 upstream="$(mktemp -d)"
@@ -29,7 +44,7 @@ feed="$(mktemp)"
 curl -fLsS https://vbb-gtfs.jannisr.de/2025-05-21/calendar_dates.csv -o "$feed"
 python3 -m benchmarks.files.gtfs_calendar \
   --baseline "$baseline_mizume" --compiler "$candidate_mizume" \
-  --node "$(command -v node)" --importer "$upstream" --feed "$feed"
+  --node "$(command -v node)" --importer "$upstream" --feed "$feed" --trials 11
 ```
 
 ファイルを実際に取り込む前に、アプリの手順で `calendar_dates.csv` を検査する。全体取込では、上流READMEの同じフィードの `.csv` 一式を用意する。全体の手順で作るデータベースは、新しいパスを使う。 [上流の全体取込手順](https://github.com/public-transport/gtfs-via-duckdb/blob/74c1e819492bf115dd0d9e7d5fc50902be633dce/readme.md)

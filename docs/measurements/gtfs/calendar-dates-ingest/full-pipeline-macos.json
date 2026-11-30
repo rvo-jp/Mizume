@@ -1,0 +1,81 @@
+{
+  "feed_sha256": {
+    "agency.csv": "e6057eaa52d26fc0e34e3b4be31003cb8838a6abb2921c515a2eaaabee9d7187",
+    "calendar.csv": "f0f787b4153329e96571a709b9b73d8e75bf72a24521d890492e760491e4be7b",
+    "calendar_dates.csv": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+    "frequencies.csv": "ec9a255440cc7a24b62b0db846920309bd3a050c2b76bbed0ba19b2f91b8e6ee",
+    "levels.csv": "52d738c2cfdb0a5ae6b1a80991b7226eb427f4372b38321da6ecca926687299d",
+    "pathways.csv": "32c28e5e8268df25c5b372f5b764425aa8736f0f0413fd174fd320dbf9d55794",
+    "routes.csv": "2ab2d9f5634b729490da5a81505dfb76b2069c09650729072c3c1e5c06e82f24",
+    "shapes.csv": "708b57ba6aac65ed5aa6eb0b9ea4c74fec02018f9f5f72f67e0ea3ddad322d5b",
+    "stop_times.csv": "71abdd70271339be3e9507140b2d7445cba636f081710969ba89861432d3cab3",
+    "stops.csv": "e3c5e035afece6455ac5510fc4478a5d869cfbbb92f8b30af68c98295e397be2",
+    "transfers.csv": "0207892dc4229d278cf3008b630d4200cc6d0084e78b3daa2bd77ca1657d9794",
+    "trips.csv": "acfe31ec7aaeec8729936e1037476e075b662bf5f9cd9cb0213846adff72deed"
+  },
+  "positive": {
+    "preflight": {
+      "records": 74885,
+      "error": null
+    },
+    "result": {
+      "calendar": [
+        {
+          "exception": "added",
+          "records": 42064
+        },
+        {
+          "exception": "removed",
+          "records": 32821
+        }
+      ],
+      "stops": [
+        {
+          "records": 41733
+        }
+      ],
+      "stop_times": [
+        {
+          "records": 5713637
+        }
+      ],
+      "views": [
+        {
+          "records": 16
+        }
+      ]
+    },
+    "existing_database_preserved": true,
+    "seconds": 34.26
+  },
+  "negative": {
+    "invalid_date": {
+      "preflight": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_date\",\"record\":2}\n"
+      },
+      "importer": null,
+      "staged_database_created": false,
+      "direct_control": {
+        "status": 1,
+        "error": "[Error: Conversion Error: date field value out of range: \"2025-02-30\" when casting from source column date",
+        "database_created": true
+      }
+    },
+    "duplicate_key": {
+      "preflight": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"error\":null}\n",
+        "stderr": ""
+      },
+      "importer": {
+        "status": 1,
+        "error": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"1, 2025-06-09\"] {",
+        "wall_ms": 136.911
+      },
+      "staged_database_created": true,
+      "direct_control": null
+    }
+  }
+}

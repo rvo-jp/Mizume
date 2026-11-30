@@ -1,0 +1,26 @@
+{
+  "macos-arm64": {
+    "target": "darwin arm64",
+    "binary_sha256": "e7c357887109f0ab4c25d2a8b06b818ab6b97c79290a5021320cd40f0451b49a",
+    "all_applications": 20,
+    "all_native_conditions": 283,
+    "calendar": {
+      "executable_sha256": "d7e62ab330410314c0dcd402fb7b1654422755e610afa681c307c5568349c931",
+      "source_sha256": "71c13ac137c8cf333c3c5df28f71d144528d9a17a17e0cf5205db01bd3f71898",
+      "spg_sha256": "2745604c6febbe7312db3062da541f8ee7083d2ec32c23d1d8c127c939d73cfa",
+      "verified": 17
+    }
+  },
+  "linux-aarch64": {
+    "target": "linux aarch64",
+    "binary_sha256": "a8646312c691906cfd00f823eabe30bcc2fec1be29f4edd6c641e57f6b1fb2ee",
+    "all_applications": 20,
+    "all_native_conditions": 283,
+    "calendar": {
+      "executable_sha256": "dfa92d03698517231a847b206ad3db36b25ede4a655d7866ba5ac7912dd182df",
+      "source_sha256": "71c13ac137c8cf333c3c5df28f71d144528d9a17a17e0cf5205db01bd3f71898",
+      "spg_sha256": "2745604c6febbe7312db3062da541f8ee7083d2ec32c23d1d8c127c939d73cfa",
+      "verified": 17
+    }
+  }
+}

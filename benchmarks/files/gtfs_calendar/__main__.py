@@ -9,6 +9,7 @@ from pathlib import Path
 import platform
 from statistics import median
 from subprocess import check_output
+import sys
 from tempfile import TemporaryDirectory
 
 from benchmarks.files.components import publish_component
@@ -47,8 +48,15 @@ def observe(command, directory):
     with TemporaryDirectory(dir=directory) as temporary:
         stdout = Path(temporary) / "stdout"
         stderr = Path(temporary) / "stderr"
+        rss = Path(temporary) / "rss"
+        if sys.platform == "linux":
+            # The fork from this Python process inherits its large pre-exec RSS.
+            # Start the timed executable from GNU time's much smaller process.
+            command = ["/usr/bin/time", "-f", "%M", "-o", rss, *command]
         with stdout.open("wb") as out, stderr.open("wb") as err:
             status, usage = measured(command, cwd=directory, stdout=out, stderr=err)
+        if sys.platform == "linux":
+            usage["max_rss_bytes"] = 1024 * int(rss.read_text().splitlines()[-1])
         return dict(status=status, stdout=stdout.read_text(), stderr=stderr.read_text()), usage
 
 
@@ -130,6 +138,7 @@ def main():
     provenance = dict(
         host=platform.platform(),
         clang=check_output(["clang", "--version"], text=True).splitlines()[0],
+        rss_source="GNU time" if sys.platform == "linux" else "wait4",
         node=check_output([args.node, "--version"], text=True).strip(),
         importer=check_output(["git", "-C", args.importer, "rev-parse", "HEAD"], text=True).strip(),
         duckdb={package: check_output(

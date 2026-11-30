@@ -1,0 +1,487 @@
+{
+  "host": "Linux-6.12.115+deb13.1-cloud-arm64-aarch64-with-glibc2.41",
+  "clang": "Debian clang version 19.1.7 (3+b1)",
+  "rss_source": "GNU time",
+  "node": "v22.22.0",
+  "importer": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+  "duckdb": {
+    "node-api": "1.4.4-r.4",
+    "node-bindings": "1.4.4-r.4"
+  },
+  "compilers": {
+    "baseline": "993e5e5375085267f722e64407240d1f40ef728b953213e0cbda59347d24fbb9",
+    "compiler": "a8646312c691906cfd00f823eabe30bcc2fec1be29f4edd6c641e57f6b1fb2ee"
+  },
+  "component_sha256": "71c13ac137c8cf333c3c5df28f71d144528d9a17a17e0cf5205db01bd3f71898",
+  "inputs": {
+    "authentic": {
+      "bytes": 1245392,
+      "sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":74886,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 0,
+        "stdout": "{\"records\":74885,\"error\":null}\n",
+        "stderr": ""
+      },
+      "importer": {
+        "accepted": true,
+        "count": 74885,
+        "groups": {
+          "added": 42064,
+          "removed": 32821
+        }
+      }
+    },
+    "reordered": {
+      "bytes": 1245386,
+      "sha256": "2c2d75e98237a00447f24f13ad8fb6a43a07176280b2a7de70b8a85f5f5437f4",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":74886,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 0,
+        "stdout": "{\"records\":74885,\"error\":null}\n",
+        "stderr": ""
+      },
+      "importer": {
+        "accepted": true,
+        "count": 74885,
+        "groups": {
+          "added": 42064,
+          "removed": 32821
+        }
+      }
+    },
+    "unknown_header": {
+      "bytes": 45,
+      "sha256": "193a01f99ac4cbc0de67298ffb1aa115ef90d51d13b08748664f935beabea30c",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_columns\",\"record\":1}\n"
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Binder Error: COLUMN_TYPES error: Columns with names: \"date\" do not exist in the CSV File"
+      }
+    },
+    "duplicate_header": {
+      "bytes": 52,
+      "sha256": "aa4079d068b6bd4715b64a868bd81fb0f3ce3916b8765989cefc2e21417e9fd5",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_columns\",\"record\":1}\n"
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Binder Error: COLUMN_TYPES error: Columns with names: \"date\" do not exist in the CSV File"
+      }
+    },
+    "missing_header": {
+      "bytes": 14,
+      "sha256": "1a020bc709fb8b658024c0d213c4e455a5ff1737d6323858da43ef899f46e10a",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":1,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_columns\",\"record\":1}\n"
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Binder Error: COLUMN_TYPES error: Columns with names: \"exception_type\",\"date\",\"service_id\" do not exist in the CSV File"
+      }
+    },
+    "bad_exception": {
+      "bytes": 46,
+      "sha256": "dc100908b39335aff63935cbbdd5aa3288c659cf4fde5d4a8fe3d5cd901cfd39",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_exception_type\",\"record\":2}\n"
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Constraint Error: NOT NULL constraint failed: calendar_dates.exception_type"
+      }
+    },
+    "bad_date": {
+      "bytes": 46,
+      "sha256": "913277be7fa8260af932905915ea34e828ffb3161326dfbdbc149315cfb303dd",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_date\",\"record\":2}\n"
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Conversion Error: date field value out of range: \"2025-02-30\" when casting from source column date"
+      }
+    },
+    "empty_service_id": {
+      "bytes": 45,
+      "sha256": "c242b879c3ded6c73cfdb7269f932393bb0eeb0ea580a2cedb77189dec95c120",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_service_id\",\"record\":2}\n"
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Constraint Error: NOT NULL constraint failed: calendar_dates.service_id"
+      }
+    },
+    "duplicate_key": {
+      "bytes": 60,
+      "sha256": "d74fe70024bb8120413148d5afbc69bb68f382a0c48a65b0b5a9bc886140e8bc",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":3,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"error\":null}\n",
+        "stderr": ""
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"1, 2025-06-09\""
+      }
+    },
+    "inconsistent_width": {
+      "bytes": 44,
+      "sha256": "db9859ff2325915ff0e191a26291f9417121161226f1d56c389ecd1145f6b6d7",
+      "syntax": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"records\":1,\"columns\":3,\"error\":\"inconsistent_column_count\",\"byte\":43}\n"
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"inconsistent_column_count\",\"record\":2}\n"
+      },
+      "importer": {
+        "accepted": false,
+        "tables_after_rollback": 0,
+        "message": "Invalid Input Error: Error when sniffing file \"input.csv\"."
+      }
+    },
+    "date_suffix": {
+      "bytes": 51,
+      "sha256": "8aa8d38080f16bc5021d7d9e1557e8198c88430917a159b3358f1a9e7c8c872f",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_date\",\"record\":2}\n"
+      },
+      "importer": {
+        "accepted": true,
+        "count": 1,
+        "groups": {
+          "added": 1
+        }
+      }
+    },
+    "padded_exception": {
+      "bytes": 48,
+      "sha256": "04ff21153a0a028512ac35f428891e3d50fdfa1c092956d3f489183a7ab12b57",
+      "syntax": {
+        "status": 0,
+        "stdout": "{\"records\":2,\"columns\":3,\"error\":null,\"byte\":null}\n",
+        "stderr": ""
+      },
+      "calendar": {
+        "status": 65,
+        "stdout": "",
+        "stderr": "{\"error\":\"invalid_exception_type\",\"record\":2}\n"
+      },
+      "importer": {
+        "accepted": true,
+        "count": 1,
+        "groups": {
+          "added": 1
+        }
+      }
+    }
+  },
+  "timing": {
+    "syntax": {
+      "samples": [
+        {
+          "wall_ns": 8778152,
+          "user_seconds": 0.008688,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1085440
+        },
+        {
+          "wall_ns": 8956729,
+          "user_seconds": 0.008864,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1064960
+        },
+        {
+          "wall_ns": 8904813,
+          "user_seconds": 0.008823,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1150976
+        },
+        {
+          "wall_ns": 9337424,
+          "user_seconds": 0.00924,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1064960
+        },
+        {
+          "wall_ns": 9385672,
+          "user_seconds": 0.009283999999999999,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1064960
+        },
+        {
+          "wall_ns": 10920285,
+          "user_seconds": 0.010794999999999999,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1085440
+        },
+        {
+          "wall_ns": 11870376,
+          "user_seconds": 0.011642999999999999,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1069056
+        },
+        {
+          "wall_ns": 10516090,
+          "user_seconds": 0.010322,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1085440
+        },
+        {
+          "wall_ns": 10020316,
+          "user_seconds": 0.009871,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1085440
+        },
+        {
+          "wall_ns": 9147763,
+          "user_seconds": 0.008973,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1085440
+        },
+        {
+          "wall_ns": 9127514,
+          "user_seconds": 0.00852,
+          "system_seconds": 0.0005,
+          "max_rss_bytes": 1069056
+        }
+      ],
+      "medians": {
+        "wall_ns": 9337424,
+        "user_seconds": 0.00924,
+        "system_seconds": 0.0,
+        "max_rss_bytes": 1085440
+      }
+    },
+    "calendar": {
+      "samples": [
+        {
+          "wall_ns": 10118438,
+          "user_seconds": 0.010041999999999999,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1150976
+        },
+        {
+          "wall_ns": 10810372,
+          "user_seconds": 0.010697,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1064960
+        },
+        {
+          "wall_ns": 10599463,
+          "user_seconds": 0.010497,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1150976
+        },
+        {
+          "wall_ns": 10528632,
+          "user_seconds": 0.009975,
+          "system_seconds": 0.00043,
+          "max_rss_bytes": 1150976
+        },
+        {
+          "wall_ns": 10415885,
+          "user_seconds": 0.01035,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1150976
+        },
+        {
+          "wall_ns": 15104222,
+          "user_seconds": 0.014785999999999999,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1085440
+        },
+        {
+          "wall_ns": 13793434,
+          "user_seconds": 0.013628,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1064960
+        },
+        {
+          "wall_ns": 17586468,
+          "user_seconds": 0.017141,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1085440
+        },
+        {
+          "wall_ns": 11275272,
+          "user_seconds": 0.011004,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1150976
+        },
+        {
+          "wall_ns": 11410392,
+          "user_seconds": 0.011209,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1150976
+        },
+        {
+          "wall_ns": 10459134,
+          "user_seconds": 0.010358,
+          "system_seconds": 0.0,
+          "max_rss_bytes": 1064960
+        }
+      ],
+      "medians": {
+        "wall_ns": 10810372,
+        "user_seconds": 0.010697,
+        "system_seconds": 0.0,
+        "max_rss_bytes": 1150976
+      }
+    },
+    "importer": {
+      "samples": [
+        {
+          "wall_ns": 164922190,
+          "user_seconds": 0.21167899999999998,
+          "system_seconds": 0.019569,
+          "max_rss_bytes": 128159744
+        },
+        {
+          "wall_ns": 150091541,
+          "user_seconds": 0.15523199999999998,
+          "system_seconds": 0.008598999999999999,
+          "max_rss_bytes": 128843776
+        },
+        {
+          "wall_ns": 153738205,
+          "user_seconds": 0.176731,
+          "system_seconds": 0.01202,
+          "max_rss_bytes": 124850176
+        },
+        {
+          "wall_ns": 157797730,
+          "user_seconds": 0.157514,
+          "system_seconds": 0.016109,
+          "max_rss_bytes": 126332928
+        },
+        {
+          "wall_ns": 143649974,
+          "user_seconds": 0.146559,
+          "system_seconds": 0.007899,
+          "max_rss_bytes": 126140416
+        },
+        {
+          "wall_ns": 145072133,
+          "user_seconds": 0.136845,
+          "system_seconds": 0.019502,
+          "max_rss_bytes": 126111744
+        },
+        {
+          "wall_ns": 202666700,
+          "user_seconds": 0.193575,
+          "system_seconds": 0.027572,
+          "max_rss_bytes": 128909312
+        },
+        {
+          "wall_ns": 205091656,
+          "user_seconds": 0.244665,
+          "system_seconds": 0.032478,
+          "max_rss_bytes": 129007616
+        },
+        {
+          "wall_ns": 182019421,
+          "user_seconds": 0.190132,
+          "system_seconds": 0.033297,
+          "max_rss_bytes": 125665280
+        },
+        {
+          "wall_ns": 236637385,
+          "user_seconds": 0.261638,
+          "system_seconds": 0.027261999999999998,
+          "max_rss_bytes": 127950848
+        },
+        {
+          "wall_ns": 153984819,
+          "user_seconds": 0.178617,
+          "system_seconds": 0.008287,
+          "max_rss_bytes": 125685760
+        }
+      ],
+      "medians": {
+        "wall_ns": 157797730,
+        "user_seconds": 0.178617,
+        "system_seconds": 0.019502,
+        "max_rss_bytes": 126332928
+      }
+    }
+  },
+  "retained_requirements": 17
+}
