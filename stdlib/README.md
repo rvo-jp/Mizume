@@ -45,6 +45,13 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 名前で列を選ぶアプリの論理レコード検査を共有する。`initial_csv_projection(expect_header: bool)` が状態を作る。ヘッダーの検査を始めるときは `true`、外部の拒否状態を保持する初期値には `false` を渡す。`project_csv_row` は前回状態、`csv_records` の境界観測、借りたレコード、終端の有無、列名を受け取り、確定した列番号、列数、レコード数、字句と列選択の診断を更新する。`invalid_csv_projection` はどちらかの診断が確定した状態を判定する。 [同じ列検査を使う置換](../apps/csv-redact/README.md)・[集計](../apps/csv-key-count/README.md)
 
+
+## physical_csv
+
+`project_physical_csv(row, header, key_column, value_column)` は、LFを除いた物理行を検査し、同じ行からキー、元のCSV欄、正規化済みの行を借りるレコードを返す。列番号は1始まり。`value_column` が0なら第二列を選ばない。末尾のCRを除き、ヘッダーではBOMを扱う。欄内のLF、CR、タブや不正なUTF-8を拒否する。
+
+`valid` は行の検査結果、`layout` は列数とキー欄の位置。`key` は両端の引用符を除いた比較用バイト列で、二重化した内部の引用符は保つ。`value` は外側の引用符も含むので、そのままCSV欄として使える。`empty_csv_field` は引用あり・なしの空の欄を判定する。 [停留所名を付ける利用例](../apps/gtfs-stop-names/README.md)・[一件ずつ照会する利用例](../apps/gtfs-stop-query/README.md)
+
 ## json
 
 `check_json(line: byte_view) -> json_diagnostic` は借りたバイト列を読み、JSON の値が一つ入っているかを検査する。結果は `ok`、`invalid_json`、`invalid_utf8`、`nesting_limit`。数値や文字列の値の構築は行わず、文法を検査する。入れ子は固定容量の局所配列で64段まで追跡する。 [JSON の文法](https://www.rfc-editor.org/rfc/rfc8259#section-2)・[行と報告の扱い](../apps/jsonl-check/README.md)
