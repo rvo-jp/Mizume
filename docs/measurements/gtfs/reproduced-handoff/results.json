@@ -1,0 +1,119 @@
+{
+  "pipeline_commit": "93dcfab3f28488c5c9333892ead2ae5a503c2cd1",
+  "importer_commit": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+  "npm_lock_sha256": "e332e9a6ff8fb8590167f2e409f921eebfc2e674dc132b618a35e8279fa5fc39",
+  "node": "22.22.0",
+  "duckdb_node_api": "1.4.4-r.4",
+  "native_verifier_requirements_per_build": 16,
+  "fixed_archive_observations": {
+    "source_points": 441952,
+    "source_exceptions": 73,
+    "ordered": {
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "status": "published",
+      "comparison": {
+        "matched": 442025,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    },
+    "reversed": {
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 1139,
+        "changed": 440886,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 1
+      }
+    },
+    "calendar_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 442024,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 441953
+      }
+    },
+    "out_of_range_decimals_rejected": [
+      "90.0000000000000001",
+      "-180.0000000000000001"
+    ],
+    "late_record": {
+      "table": "stop_times",
+      "record": 2760650
+    },
+    "duplicate_key": {
+      "status": "import_failed",
+      "import": {
+        "status": 1,
+        "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
+      }
+    }
+  },
+  "next_archive_observations": {
+    "archive_sha256": "6274c0d95514c32972b075b1c1123821a40df19d6c74f132f4ff90af9ca53820",
+    "tables_with_changed_headers": {},
+    "source_points": 442201,
+    "source_exceptions": 100,
+    "import": {
+      "status": 0,
+      "diagnostic": null
+    },
+    "status": "published",
+    "comparison": {
+      "matched": 442301,
+      "changed": 0,
+      "left_only": 0,
+      "right_only": 0,
+      "first_difference": null
+    }
+  },
+  "older_archive_header_differences": [
+    "agency.txt",
+    "fare_leg_join_rules.txt",
+    "fare_transfer_rules.txt",
+    "timeframes.txt"
+  ],
+  "checksum_mismatch_on_macos": {
+    "status": "failed",
+    "error": "the archive does not match the approved SHA-256"
+  },
+  "platforms": {
+    "macos-arm64": {
+      "line_compare_sha256": "6eec168af5552ab50bb13ef9e6b9d27603b69327183d5d26ca9f009f2e3e1d5d",
+      "fixed_archive_database_preserved_sha256": "ebf3a1186bfc74c6df68a2e00a274322963427af1c75793357caffc31b2f1a92",
+      "updated_database_preserved_sha256": "ce3bca7d94c87597f707884e57b8135919332da9eb8fab65df0c97bb7bfb396e"
+    },
+    "debian-aarch64": {
+      "line_compare_sha256": "81c4a5798336d4a55e30653367b58264caf36d2614742c11adeea5180d40e4ae",
+      "fixed_archive_database_preserved_sha256": "11ae1d58bdf655ec46150bd3f0e0e69722d8f5c79fd5888f26f92276411ba353",
+      "updated_database_preserved_sha256": "35a584aa052f25eac227e647c66563a98ad439ddbb014105c3cfffadb6eec7ce"
+    }
+  },
+  "archives": {
+    "approved": {
+      "name": "20250521.zip",
+      "sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8"
+    },
+    "update": {
+      "name": "20250522.zip",
+      "sha256": "6274c0d95514c32972b075b1c1123821a40df19d6c74f132f4ff90af9ca53820"
+    },
+    "older": {
+      "name": "20240101.zip",
+      "sha256": "2f0be5d3647175969f9393957bdaa0684cdce878c84886a501e8aa9cb30428dc"
+    }
+  }
+}

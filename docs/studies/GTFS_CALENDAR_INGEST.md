@@ -177,6 +177,41 @@ python3 -m benchmarks.files.gtfs_calendar.shape_publication \
   --node "$(command -v node)" --verifier "$line_compare"
 ```
 
+### 同じ件数の値変更を拒否して引き渡す
+
+取込後の運行日例外を一件だけ反転させると、経路と件数の検査を通っても元データと異なる。元CSVのサービスID・日付・例外種別を、取込後の値と経路の点列に加えて照合した。緯度・経度は丸め前の十進値で範囲を検査する。例えば `90.0000000000000001` はbinary64では `90.0` に丸められるため、丸め後の範囲検査では捉えられない。 [GTFSの型と範囲](https://gtfs.org/documentation/schedule/reference/#field-types)
+
+固定原本で441,952点と73件の例外が一致した。例外を一件だけ変えた候補、経路を逆順にした候補、末尾の不正行、主キー重複で前回版を保持した。比較コマンドが終了値0を返しても、報告した一致件数が期待した総数と違う場合は置換前に拒否する。macOS arm64とDebian aarch64で、同じ固定依存から再構築して確認した。対象は経路ID・点の順序・座標ビット列と運行日例外の値。一度実施した17テーブルの比較は、この引き渡しの検査範囲とは異なる。 [再現結果](../measurements/gtfs/reproduced-handoff/results.json)
+
+開発版をビルドし、[line-compareを発行](../../apps/line-compare/README.md#ビルド)する。Python 3.11以降とNode.js 22.22.0を用意する。次の手順はリポジトリのルートで実行する。DuckDBの空間拡張を初回に取得できる環境が必要。Linuxでは作業ファイルを置けるディスク上のディレクトリを `TMPDIR` に指定する。
+
+```sh
+research_dir="$(mktemp -d)"
+upstream="$research_dir/importer"
+git clone https://github.com/public-transport/gtfs-via-duckdb.git "$upstream"
+git -C "$upstream" checkout --detach 74c1e819492bf115dd0d9e7d5fc50902be633dce
+mkdir "$research_dir/deps"
+cp benchmarks/files/gtfs_calendar/importer-deps/package*.json "$research_dir/deps/"
+npm ci --prefix "$research_dir/deps" --omit=dev --ignore-scripts --no-audit --no-fund
+ln -s "$research_dir/deps/node_modules" "$upstream/node_modules"
+mbta_archive="$research_dir/mbta-20250521.zip"
+curl -fLsS https://cdn.mbtace.com/archive/20250521.zip -o "$mbta_archive"
+python3 -m benchmarks.files.gtfs_calendar.shape_publication \
+  --archive "$mbta_archive" --importer "$upstream" \
+  --node "$(command -v node)" --verifier "$line_compare"
+```
+
+後続版を実ファイルへ出す場合は、承認済みと対象のアーカイブ、対象のSHA-256、出力先を指定する。対象ファイルとハッシュは上記の再現結果に記録した。出力を置換するプロセスは一つとし、既存データベースへの書き込みが終了してから実行する。出力先を省略すると一時領域で検査する。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.feed_update \
+  --approved "$mbta_archive" --archive "$revision_archive" --sha256 "$revision_sha256" \
+  --importer "$upstream" --node "$(command -v node)" --verifier "$line_compare" \
+  --output "$research_dir/checked.duckdb"
+```
+
+2025年5月22日版で442,201点・100例外の照合を通過し、指定先にデータベースを配置した。2024年1月1日版は4ファイルのヘッダー構成変更を報告し、両環境で出力先を保持した。macOSでは対象アーカイブのSHA-256不一致でも同じ状態を確認した。
+
 ### 実際のフィード更新で変更箇所を調べる
 
 承認済みの2025年5月21日版に対し、直後の2025年5月22日版と、2026年11月20日版を同じ取込条件で試した。32ファイルの名前と各ヘッダーはどちらも一致し、取込規則やMizumeの構造を編集せずに、順に442,201点と380,170点を照合して引き渡せた。過去版の2024年1月1日は `agency.txt` など4ファイルの構成または列が異なるため、確認すべきヘッダーを返した。この試作は承認済みのヘッダーと照合するため、異なるヘッダーのうち利用側に影響しないものも確認の対象になる。 [公開アーカイブの一覧](https://cdn.mbta.com/archive/archived_feeds.txt)・[結果と対象版](../measurements/gtfs/feed-updates/results.json)
