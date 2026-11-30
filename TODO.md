@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 順不同のGTFSから、便IDを所有する索引で参照を検査し、指定路線の集計とCSV生成ができる。 [路線出力](docs/studies/OWNED_ROW_INDEX.md) [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
+Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 順不同のGTFSから、便IDを所有する索引で参照を検査し、指定路線の集計とCSV生成ができる。 停留所名の結合では、別表からコピーした可変長の値を索引が所有し、行ごとに借りて出力する。 [路線出力](docs/studies/OWNED_ROW_INDEX.md) [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **検査済みの路線に停留所名を付けて独立した取込先へ渡す。** 別の表からコピーした可変長の値を索引に所有させ、読み取り中の行からだけ借りる。二つのネイティブCLIを標準入出力で接続し、元の列と行順を保った出力を独立したCSVパーサーとDuckDBで照合する。名前の空値と未登録、キー・値の容量、借用の逃げ、後半の失敗で出力が確定しないことを検証し、自律的に採否を決める。 [路線の選択と照合](docs/studies/OWNED_ROW_INDEX.md)
+- [ ] **入力を開いた対話クライアントに一件ずつ応答するネイティブ処理を検証する。** 索引を一度だけ構築し、EOF前に一件ずつ完全な応答を送る。受け手の切断、応答上限、未終端の入力では、送信前のバッファと送信済みの応答を規則どおり扱う。未登録・空値・形式違反を区別し、独立したクライアントとRustの対照で検証する。
 
 ### P2
 
