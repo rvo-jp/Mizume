@@ -141,6 +141,21 @@ python3 -m benchmarks.files.gtfs_calendar.mbta_pipeline \
 
 実行時間は同ブランチの `benchmarks.files.gtfs_calendar.selected_columns` で比較する。`--app LABEL CLI` を方式ごとに指定し、`--stop-times`、`--trips`、`--reordered-stop-times` にはアーカイブから取り出した各ファイルを渡す。索引を使う試作は `research/indexed-csv-projection` の `dd1137e7` に固定した。
 
+## 検査用の実行ファイルをまとめて発行する
+
+[固定手順](#同じ件数の値変更を拒否して引き渡す)で用意した取込側と、開発版の処理系を使う。次のコマンドは運行日例外・経路などの比較・USD運賃・停車時刻を検査する四つのCLIを発行する。全CLIを検証し、発行した実行ファイルのSHA-256を記録してから、新しい出力ディレクトリに置く。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.toolkit \
+  --binary "$mizume" --output "$research_dir/tools"
+python3 -m benchmarks.files.gtfs_calendar.feed_update \
+  --approved "$mbta_archive" --archive "$revision_archive" --sha256 "$revision_sha256" \
+  --importer "$upstream" --node "$(command -v node)" --kit "$research_dir/tools" \
+  --output "$research_dir/checked.duckdb"
+```
+
+`--kit` はバンドルの実行ファイルをハッシュで照合し、現行のMBTAプロファイルで運賃と停車時刻を含めて検査する。個別に指定するときは `--verifier` と適用する検査のオプションを使える。入力は承認済みのファイル構成とUSD運賃を前提とする。 [引き継ぐ検査](#選んだ検査を後続の更新に引き継ぐ)
+
 ## 取込結果の値と経路の点順を照合する
 
 固定した公開CLIとMBTAアーカイブで、同じ行数でも値や経路の順序が異なる場合を調べた。これまでのMizumeの経路は、9表の対象外の列を除き、取込側の試験用コピーに `trips` の引用規則を指定し、`feed_info.feed_lang` の `EN` を `en` にする。対照はPythonの標準CSVライブラリで同じ列を選び、`trips` の全フィールドを引用し、同じ言語コードの補正を行う。対照は変更していない取込CLIで完了した。取込CLIのオプションだけで原本を渡した場合は、`calendar_dates` の追加列で失敗した。 [公開CLIの列の取り込み方](https://github.com/public-transport/gtfs-via-duckdb/blob/74c1e819492bf115dd0d9e7d5fc50902be633dce/lib/trips.js)

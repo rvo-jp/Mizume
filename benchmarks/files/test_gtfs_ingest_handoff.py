@@ -10,9 +10,11 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.files.components import publish_component
+from benchmarks.files.gtfs_calendar.mbta_import import digest
 from benchmarks.files.gtfs_calendar.service_days import service_days
 from benchmarks.files.gtfs_calendar.shape_publication import check_candidate
 from benchmarks.files.gtfs_calendar.stop_times import append_stop_times
+from benchmarks.files.gtfs_calendar.toolkit import MANIFEST, PROGRAMS, resolve_tools
 from benchmarks.support import ROOT, regression_binary
 
 
@@ -110,3 +112,26 @@ class GtfsIngestHandoffTests(unittest.TestCase):
                 ("regular", date(2024, 3, 2)),
                 ("single", date(2024, 3, 1)),
             ])
+
+    def test_toolkit_resolves_all_checks_and_refuses_a_changed_executable(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            for name in PROGRAMS:
+                (directory / name).write_text(name)
+            (directory / MANIFEST).write_text(json.dumps({
+                "format": 1, "programs": {name: digest(directory / name) for name in PROGRAMS},
+            }))
+
+            def selection():
+                return SimpleNamespace(kit=directory, verifier=None, fare_checker=None, stop_time_projector=None)
+
+            args = selection()
+            files = resolve_tools(args)
+            self.assertEqual(args.verifier, directory / "line-compare")
+            self.assertEqual(args.fare_checker, directory / "gtfs-fare-check")
+            self.assertEqual(args.stop_time_projector, directory / "gtfs-stop-times")
+            self.assertCountEqual(files, [directory / name for name in (MANIFEST, *PROGRAMS)])
+
+            (directory / "gtfs-stop-times").write_text("modified binary")
+            with self.assertRaisesRegex(ValueError, "gtfs-stop-times"):
+                resolve_tools(selection())

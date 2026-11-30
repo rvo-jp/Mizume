@@ -14,6 +14,7 @@ from .fare_products import prepare_fares
 from .mbta_import import ARCHIVE_SHA256, sort_shapes_in_aggregate, unpack, verified_archive
 from .shape_publication import publish, source_observations
 from .stop_times import append_stop_times
+from .toolkit import add_tool_options, resolve_tools
 
 
 def headers(archive, sha256):
@@ -65,22 +66,19 @@ def run_update(args, directory):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    for name in ("approved", "archive", "importer", "node", "verifier"):
+    for name in ("approved", "archive", "importer", "node"):
         parser.add_argument("--" + name, required=True, type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--sha256", required=True)
-    parser.add_argument("--fare-checker", type=lambda p: Path(p).resolve(strict=True),
-                        help="check and preserve USD fare products as exact minor units")
-    parser.add_argument("--stop-time-projector", type=lambda p: Path(p).resolve(strict=True),
-                        help="use a published gtfs-stop-times to verify stop identifiers and elapsed seconds")
+    add_tool_options(parser)
     parser.add_argument("--output", type=Path,
                         help="DuckDB file to replace after validation; omit for a rehearsal")
     args = parser.parse_args()
     try:
+        tools = resolve_tools(args)
         if args.output is not None:
             destination = args.output
             args.output = destination.parent.resolve(strict=True) / destination.name
-            inputs = [args.approved, args.archive, args.node, args.verifier]
-            inputs.extend(path for path in (args.fare_checker, args.stop_time_projector) if path is not None)
+            inputs = [args.approved, args.archive, args.node, *tools]
             if args.output in inputs or (
                 args.output.exists() and any(args.output.samefile(path) for path in inputs)
             ):

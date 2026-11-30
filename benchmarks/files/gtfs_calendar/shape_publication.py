@@ -17,6 +17,7 @@ from .mbta_import import InvalidRecord, digest, import_feed, normalize_csv, sort
 
 from .service_days import checked_date, service_days, service_id
 from .stop_times import append_stop_times
+from .toolkit import add_tool_options, resolve_tools
 
 
 DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -287,11 +288,14 @@ def exercise(args, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("archive", "node", "importer", "verifier"):
+    for name in ("archive", "node", "importer"):
         parser.add_argument("--" + name, type=lambda p: Path(p).resolve(strict=True), required=True)
-    parser.add_argument("--fare-checker", type=lambda p: Path(p).resolve(strict=True))
-    parser.add_argument("--stop-time-projector", type=lambda p: Path(p).resolve(strict=True))
+    add_tool_options(parser)
     args = parser.parse_args()
+    try:
+        resolve_tools(args)
+    except (OSError, ValueError) as error:
+        parser.exit(1, json.dumps({"status": "failed", "error": str(error)}) + "\n")
     with TemporaryDirectory(prefix="mizume-shape-publication-") as directory:
         print(json.dumps(exercise(args, Path(directory)), indent=2))
 
