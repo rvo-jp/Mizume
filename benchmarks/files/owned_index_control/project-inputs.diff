@@ -1,0 +1,126 @@
+--- a/benchmarks/files/projection_rust/src/bin/gtfs-route-count-rust.rs
++++ b/benchmarks/files/projection_rust/src/bin/gtfs-route-count-rust.rs
+@@ -4 +4,6 @@
+-use std::{collections::HashMap, path::Path, process::ExitCode};
++use std::{
++    collections::HashMap,
++    io::{self, BufWriter, Write},
++    path::Path,
++    process::ExitCode,
++};
+@@ -197,15 +202,13 @@
+-fn count(path: &Path, index: &Index) -> Result<(u64, u64), Issue> {
+-    const TABLE: &str = "stop_times";
+-    let (mut lines, width, trip_column, _) = open(path, TABLE, false)?;
+-    let (mut record, mut matched) = (1, 0);
+-    let mut last_key = Vec::new();
+-    let mut last_match = false;
+-    while let Some(row) = lines
+-        .next_row()
+-        .map_err(|error| Issue::file(TABLE, error))?
+-    {
+-        record += 1;
+-        let mut trip = &[][..];
+-        let actual = fields(row.bytes, row.terminated, false, |column, value| {
+-            if column == trip_column {
+-                trip = value;
++fn project(path: &Path, route: &[u8], order: &str) -> Result<(), Issue> {
++    let mut output = BufWriter::with_capacity(65536, io::stdout().lock());
++    let file_error = |error: io::Error| Issue::file(order_table(order), error.into());
++    match order {
++        "trips" => {
++            let Index::Sorted(index) = build(path, route, true)? else {
++                unreachable!()
++            };
++            for (key, selected) in index {
++                output.write_all(&key).map_err(file_error)?;
++                output
++                    .write_all(if selected { b"\t1\n" } else { b"\t0\n" })
++                    .map_err(file_error)?;
+@@ -213,18 +216,43 @@
+-        })
+-        .map_err(|error| Issue::row(TABLE, record, error))?;
+-        if actual != width {
+-            return Err(Issue::row(TABLE, record, "inconsistent_column_count"));
+-        }
+-        if trip.is_empty() {
+-            return Err(Issue::row(TABLE, record, "empty_trip_id"));
+-        }
+-        if last_key != trip {
+-            last_match = index
+-                .find(trip)
+-                .ok_or_else(|| Issue::row(TABLE, record, "unknown_trip_id"))?;
+-            last_key.clear();
+-            last_key.extend_from_slice(trip);
+-        }
+-        matched += u64::from(last_match);
+-    }
+-    Ok((matched, record - 1))
++        }
++        "stop_times" => {
++            let table = order_table(order);
++            let (mut lines, width, trip_column, _) = open(path, table, false)?;
++            let mut record = 1;
++            let mut previous = Vec::new();
++            let mut sorted = true;
++            while let Some(row) = lines
++                .next_row()
++                .map_err(|error| Issue::file(table, error))?
++            {
++                record += 1;
++                let mut trip = &[][..];
++                let actual = fields(row.bytes, row.terminated, false, |column, value| {
++                    if column == trip_column {
++                        trip = value;
++                    }
++                })
++                .map_err(|error| Issue::row(table, record, error))?;
++                if actual != width {
++                    return Err(Issue::row(table, record, "inconsistent_column_count"));
++                }
++                if trip.is_empty() {
++                    return Err(Issue::row(table, record, "empty_trip_id"));
++                }
++                sorted &= previous.as_slice() <= trip;
++                previous.clear();
++                previous.extend_from_slice(trip);
++                output.write_all(trip).map_err(file_error)?;
++                output.write_all(b"\n").map_err(file_error)?;
++            }
++            eprintln!("{}", if sorted { "ordered" } else { "unordered" });
++        }
++        _ => unreachable!(),
++    }
++    output.flush().map_err(file_error)
++}
++
++fn order_table(mode: &str) -> &'static str {
++    match mode {
++        "trips" => "trips",
++        _ => "stop_times",
++    }
+@@ -238,20 +266,4 @@
+-    let route = route.as_os_str().as_encoded_bytes();
+-    let sorted = std::env::var("MIZUME_CONTROL_INDEX").as_deref() == Ok("sorted");
+-    let result = if route.is_empty()
+-        || memchr3(b'\t', b'\r', b'\n', route).is_some()
+-        || std::str::from_utf8(route).is_err()
+-    {
+-        Err(Issue {
+-            table: "arguments",
+-            error: "invalid_route_id",
+-            record: None,
+-            status: 64,
+-        })
+-    } else {
+-        build(&trips, route, sorted).and_then(|index| count(&stops, &index))
+-    };
+-    match result {
+-        Ok((matched, rows)) => {
+-            println!("{{\"matched\":{matched},\"rows\":{rows}}}");
+-            ExitCode::SUCCESS
+-        }
++    let order = std::env::var("MIZUME_SORT_PREP").unwrap_or_else(|_| "trips".to_owned());
++    let input = if order == "trips" { &trips } else { &stops };
++    match project(input, route.as_os_str().as_encoded_bytes(), &order) {
++        Ok(()) => ExitCode::SUCCESS,

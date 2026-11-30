@@ -1,0 +1,1283 @@
+{
+  "format": 1,
+  "dependencies": [],
+  "entry": 202,
+  "nodes": {
+    "1": {
+      "kind": "record_field",
+      "name": "matched",
+      "ty": "size"
+    },
+    "2": {
+      "kind": "record_field",
+      "name": "rows",
+      "ty": "size"
+    },
+    "3": {
+      "kind": "record_field",
+      "name": "order",
+      "ty": "i32"
+    },
+    "4": {
+      "kind": "record_field",
+      "name": "error",
+      "ty": "bool"
+    },
+    "5": {
+      "kind": "record_type",
+      "name": "joined_state",
+      "fields": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "6": {
+      "kind": "record_field",
+      "name": "key",
+      "ty": "byte_view"
+    },
+    "7": {
+      "kind": "record_field",
+      "name": "selected",
+      "ty": "bool"
+    },
+    "8": {
+      "kind": "record_type",
+      "name": "prepared_key",
+      "fields": [
+        6,
+        7
+      ]
+    },
+    "9": {
+      "kind": "parameter",
+      "name": "projected_row",
+      "ty": "byte_view"
+    },
+    "10": {
+      "kind": "parameter",
+      "name": "entry_has_flag",
+      "ty": "bool"
+    },
+    "11": {
+      "kind": "read",
+      "binding": 10
+    },
+    "12": {
+      "kind": "read",
+      "binding": 9
+    },
+    "13": {
+      "kind": "size",
+      "value": 0
+    },
+    "14": {
+      "kind": "view_find",
+      "view": 12,
+      "start": 13,
+      "ranges": [
+        [
+          9,
+          9
+        ]
+      ]
+    },
+    "15": {
+      "kind": "read",
+      "binding": 9
+    },
+    "16": {
+      "kind": "view_len",
+      "view": 15
+    },
+    "17": {
+      "kind": "if_value",
+      "returns": "size",
+      "condition": 11,
+      "when_true": 14,
+      "when_false": 16
+    },
+    "18": {
+      "kind": "let",
+      "name": "key_end",
+      "ty": "size",
+      "value": 17
+    },
+    "19": {
+      "kind": "read",
+      "binding": 9
+    },
+    "20": {
+      "kind": "size",
+      "value": 0
+    },
+    "21": {
+      "kind": "read",
+      "binding": 18
+    },
+    "22": {
+      "kind": "view_slice",
+      "view": 19,
+      "start": 20,
+      "end": 21
+    },
+    "23": {
+      "kind": "read",
+      "binding": 10
+    },
+    "24": {
+      "kind": "read",
+      "binding": 18
+    },
+    "25": {
+      "kind": "size",
+      "value": 1
+    },
+    "26": {
+      "kind": "binary",
+      "op": "size_add",
+      "left": 24,
+      "right": 25
+    },
+    "27": {
+      "kind": "read",
+      "binding": 9
+    },
+    "28": {
+      "kind": "view_byte",
+      "view": 27,
+      "index": 26
+    },
+    "29": {
+      "kind": "i32",
+      "value": 49
+    },
+    "30": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 28,
+      "right": 29
+    },
+    "31": {
+      "kind": "binary",
+      "op": "and",
+      "left": 23,
+      "right": 30
+    },
+    "32": {
+      "kind": "record_value",
+      "record": 8,
+      "fields": [
+        {
+          "field": 6,
+          "value": 22
+        },
+        {
+          "field": 7,
+          "value": 31
+        }
+      ]
+    },
+    "33": {
+      "kind": "block",
+      "statements": [
+        18
+      ]
+    },
+    "34": {
+      "kind": "function",
+      "name": "read_key",
+      "params": [
+        9,
+        10
+      ],
+      "body": 33,
+      "returns": {
+        "borrowed_record": 8
+      },
+      "result": 32,
+      "borrows_from": 9
+    },
+    "35": {
+      "kind": "parameter",
+      "name": "prior",
+      "ty": {
+        "record": 5
+      }
+    },
+    "36": {
+      "kind": "parameter",
+      "name": "left",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "37": {
+      "kind": "parameter",
+      "name": "right",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "38": {
+      "kind": "parameter",
+      "name": "previous_left",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "39": {
+      "kind": "parameter",
+      "name": "previous_right",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "40": {
+      "kind": "parameter",
+      "name": "left_present",
+      "ty": "bool"
+    },
+    "41": {
+      "kind": "parameter",
+      "name": "right_present",
+      "ty": "bool"
+    },
+    "42": {
+      "kind": "parameter",
+      "name": "previous_left_present",
+      "ty": "bool"
+    },
+    "43": {
+      "kind": "parameter",
+      "name": "previous_right_present",
+      "ty": "bool"
+    },
+    "44": {
+      "kind": "read",
+      "binding": 40
+    },
+    "45": {
+      "kind": "read",
+      "binding": 41
+    },
+    "46": {
+      "kind": "binary",
+      "op": "and",
+      "left": 44,
+      "right": 45
+    },
+    "47": {
+      "kind": "read",
+      "binding": 36
+    },
+    "48": {
+      "kind": "record_get",
+      "value": 47,
+      "field": 6
+    },
+    "49": {
+      "kind": "read",
+      "binding": 37
+    },
+    "50": {
+      "kind": "record_get",
+      "value": 49,
+      "field": 6
+    },
+    "51": {
+      "kind": "view_compare",
+      "left": 48,
+      "right": 50
+    },
+    "52": {
+      "kind": "i32",
+      "value": 0
+    },
+    "53": {
+      "kind": "if_value",
+      "returns": "i32",
+      "condition": 46,
+      "when_true": 51,
+      "when_false": 52
+    },
+    "54": {
+      "kind": "let",
+      "name": "order",
+      "ty": "i32",
+      "value": 53
+    },
+    "55": {
+      "kind": "read",
+      "binding": 40
+    },
+    "56": {
+      "kind": "read",
+      "binding": 41
+    },
+    "57": {
+      "kind": "read",
+      "binding": 54
+    },
+    "58": {
+      "kind": "i32",
+      "value": 0
+    },
+    "59": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 57,
+      "right": 58
+    },
+    "60": {
+      "kind": "binary",
+      "op": "and",
+      "left": 55,
+      "right": 56
+    },
+    "61": {
+      "kind": "binary",
+      "op": "and",
+      "left": 60,
+      "right": 59
+    },
+    "62": {
+      "kind": "let",
+      "name": "found",
+      "ty": "bool",
+      "value": 61
+    },
+    "63": {
+      "kind": "read",
+      "binding": 41
+    },
+    "64": {
+      "kind": "read",
+      "binding": 40
+    },
+    "65": {
+      "kind": "bool",
+      "value": false
+    },
+    "66": {
+      "kind": "bool",
+      "value": true
+    },
+    "67": {
+      "kind": "if_value",
+      "returns": "bool",
+      "condition": 64,
+      "when_true": 65,
+      "when_false": 66
+    },
+    "68": {
+      "kind": "i32",
+      "value": 0
+    },
+    "69": {
+      "kind": "read",
+      "binding": 54
+    },
+    "70": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 68,
+      "right": 69
+    },
+    "71": {
+      "kind": "binary",
+      "op": "or",
+      "left": 67,
+      "right": 70
+    },
+    "72": {
+      "kind": "binary",
+      "op": "and",
+      "left": 63,
+      "right": 71
+    },
+    "73": {
+      "kind": "read",
+      "binding": 36
+    },
+    "74": {
+      "kind": "record_get",
+      "value": 73,
+      "field": 6
+    },
+    "75": {
+      "kind": "read",
+      "binding": 38
+    },
+    "76": {
+      "kind": "record_get",
+      "value": 75,
+      "field": 6
+    },
+    "77": {
+      "kind": "view_compare",
+      "left": 74,
+      "right": 76
+    },
+    "78": {
+      "kind": "read",
+      "binding": 40
+    },
+    "79": {
+      "kind": "read",
+      "binding": 42
+    },
+    "80": {
+      "kind": "i32",
+      "value": 1
+    },
+    "81": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 77,
+      "right": 80
+    },
+    "82": {
+      "kind": "binary",
+      "op": "and",
+      "left": 78,
+      "right": 79
+    },
+    "83": {
+      "kind": "binary",
+      "op": "and",
+      "left": 82,
+      "right": 81
+    },
+    "84": {
+      "kind": "read",
+      "binding": 37
+    },
+    "85": {
+      "kind": "record_get",
+      "value": 84,
+      "field": 6
+    },
+    "86": {
+      "kind": "read",
+      "binding": 39
+    },
+    "87": {
+      "kind": "record_get",
+      "value": 86,
+      "field": 6
+    },
+    "88": {
+      "kind": "view_compare",
+      "left": 85,
+      "right": 87
+    },
+    "89": {
+      "kind": "read",
+      "binding": 41
+    },
+    "90": {
+      "kind": "read",
+      "binding": 43
+    },
+    "91": {
+      "kind": "i32",
+      "value": 0
+    },
+    "92": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 88,
+      "right": 91
+    },
+    "93": {
+      "kind": "binary",
+      "op": "and",
+      "left": 89,
+      "right": 90
+    },
+    "94": {
+      "kind": "binary",
+      "op": "and",
+      "left": 93,
+      "right": 92
+    },
+    "95": {
+      "kind": "read",
+      "binding": 35
+    },
+    "96": {
+      "kind": "record_get",
+      "value": 95,
+      "field": 1
+    },
+    "97": {
+      "kind": "read",
+      "binding": 62
+    },
+    "98": {
+      "kind": "read",
+      "binding": 36
+    },
+    "99": {
+      "kind": "record_get",
+      "value": 98,
+      "field": 7
+    },
+    "100": {
+      "kind": "binary",
+      "op": "and",
+      "left": 97,
+      "right": 99
+    },
+    "101": {
+      "kind": "size",
+      "value": 1
+    },
+    "102": {
+      "kind": "size",
+      "value": 0
+    },
+    "103": {
+      "kind": "if_value",
+      "returns": "size",
+      "condition": 100,
+      "when_true": 101,
+      "when_false": 102
+    },
+    "104": {
+      "kind": "binary",
+      "op": "size_add",
+      "left": 96,
+      "right": 103
+    },
+    "105": {
+      "kind": "read",
+      "binding": 35
+    },
+    "106": {
+      "kind": "record_get",
+      "value": 105,
+      "field": 2
+    },
+    "107": {
+      "kind": "read",
+      "binding": 62
+    },
+    "108": {
+      "kind": "size",
+      "value": 1
+    },
+    "109": {
+      "kind": "size",
+      "value": 0
+    },
+    "110": {
+      "kind": "if_value",
+      "returns": "size",
+      "condition": 107,
+      "when_true": 108,
+      "when_false": 109
+    },
+    "111": {
+      "kind": "binary",
+      "op": "size_add",
+      "left": 106,
+      "right": 110
+    },
+    "112": {
+      "kind": "read",
+      "binding": 54
+    },
+    "113": {
+      "kind": "binary",
+      "op": "or",
+      "left": 72,
+      "right": 83
+    },
+    "114": {
+      "kind": "binary",
+      "op": "or",
+      "left": 113,
+      "right": 94
+    },
+    "115": {
+      "kind": "record_value",
+      "record": 5,
+      "fields": [
+        {
+          "field": 1,
+          "value": 104
+        },
+        {
+          "field": 2,
+          "value": 111
+        },
+        {
+          "field": 3,
+          "value": 112
+        },
+        {
+          "field": 4,
+          "value": 114
+        }
+      ]
+    },
+    "116": {
+      "kind": "block",
+      "statements": [
+        54,
+        62
+      ]
+    },
+    "117": {
+      "kind": "function",
+      "name": "join_rows",
+      "params": [
+        35,
+        36,
+        37,
+        40,
+        41,
+        38,
+        39,
+        42,
+        43
+      ],
+      "body": 116,
+      "returns": {
+        "record": 5
+      },
+      "result": 115
+    },
+    "118": {
+      "kind": "parameter",
+      "name": "trips",
+      "ty": "path"
+    },
+    "119": {
+      "kind": "parameter",
+      "name": "stops",
+      "ty": "path"
+    },
+    "120": {
+      "kind": "parameter",
+      "name": "state",
+      "ty": {
+        "record": 5
+      }
+    },
+    "121": {
+      "kind": "parameter",
+      "name": "line",
+      "ty": "byte_view"
+    },
+    "122": {
+      "kind": "parameter",
+      "name": "prior_line",
+      "ty": "byte_view"
+    },
+    "123": {
+      "kind": "parameter",
+      "name": "present",
+      "ty": "bool"
+    },
+    "124": {
+      "kind": "parameter",
+      "name": "prior_present",
+      "ty": "bool"
+    },
+    "125": {
+      "kind": "parameter",
+      "name": "key",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "126": {
+      "kind": "parameter",
+      "name": "prior_key",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "127": {
+      "kind": "read",
+      "binding": 118
+    },
+    "128": {
+      "kind": "read",
+      "binding": 121
+    },
+    "129": {
+      "kind": "bool",
+      "value": true
+    },
+    "130": {
+      "kind": "call",
+      "function": 34,
+      "args": [
+        128,
+        129
+      ]
+    },
+    "131": {
+      "kind": "read",
+      "binding": 121
+    },
+    "132": {
+      "kind": "bool",
+      "value": true
+    },
+    "133": {
+      "kind": "call",
+      "function": 34,
+      "args": [
+        131,
+        132
+      ]
+    },
+    "134": {
+      "kind": "parameter",
+      "name": "line",
+      "ty": "byte_view"
+    },
+    "135": {
+      "kind": "parameter",
+      "name": "prior_line",
+      "ty": "byte_view"
+    },
+    "136": {
+      "kind": "parameter",
+      "name": "present",
+      "ty": "bool"
+    },
+    "137": {
+      "kind": "parameter",
+      "name": "prior_present",
+      "ty": "bool"
+    },
+    "138": {
+      "kind": "parameter",
+      "name": "key",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "139": {
+      "kind": "parameter",
+      "name": "prior_key",
+      "ty": {
+        "borrowed_record": 8
+      }
+    },
+    "140": {
+      "kind": "read",
+      "binding": 119
+    },
+    "141": {
+      "kind": "read",
+      "binding": 134
+    },
+    "142": {
+      "kind": "bool",
+      "value": false
+    },
+    "143": {
+      "kind": "call",
+      "function": 34,
+      "args": [
+        141,
+        142
+      ]
+    },
+    "144": {
+      "kind": "read",
+      "binding": 134
+    },
+    "145": {
+      "kind": "bool",
+      "value": false
+    },
+    "146": {
+      "kind": "call",
+      "function": 34,
+      "args": [
+        144,
+        145
+      ]
+    },
+    "147": {
+      "kind": "read",
+      "binding": 136
+    },
+    "148": {
+      "kind": "bool",
+      "value": false
+    },
+    "149": {
+      "kind": "bool",
+      "value": true
+    },
+    "150": {
+      "kind": "if_value",
+      "returns": "bool",
+      "condition": 147,
+      "when_true": 148,
+      "when_false": 149
+    },
+    "151": {
+      "kind": "read",
+      "binding": 120
+    },
+    "152": {
+      "kind": "record_get",
+      "value": 151,
+      "field": 3
+    },
+    "153": {
+      "kind": "i32",
+      "value": 0
+    },
+    "154": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 152,
+      "right": 153
+    },
+    "155": {
+      "kind": "binary",
+      "op": "or",
+      "left": 150,
+      "right": 154
+    },
+    "156": {
+      "kind": "read",
+      "binding": 123
+    },
+    "157": {
+      "kind": "read",
+      "binding": 120
+    },
+    "158": {
+      "kind": "record_get",
+      "value": 157,
+      "field": 3
+    },
+    "159": {
+      "kind": "i32",
+      "value": 0
+    },
+    "160": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 158,
+      "right": 159
+    },
+    "161": {
+      "kind": "binary",
+      "op": "and",
+      "left": 156,
+      "right": 160
+    },
+    "162": {
+      "kind": "size",
+      "value": 0
+    },
+    "163": {
+      "kind": "size",
+      "value": 0
+    },
+    "164": {
+      "kind": "i32",
+      "value": 0
+    },
+    "165": {
+      "kind": "bool",
+      "value": false
+    },
+    "166": {
+      "kind": "record_value",
+      "record": 5,
+      "fields": [
+        {
+          "field": 1,
+          "value": 162
+        },
+        {
+          "field": 2,
+          "value": 163
+        },
+        {
+          "field": 3,
+          "value": 164
+        },
+        {
+          "field": 4,
+          "value": 165
+        }
+      ]
+    },
+    "167": {
+      "kind": "read",
+      "binding": 120
+    },
+    "168": {
+      "kind": "read",
+      "binding": 125
+    },
+    "169": {
+      "kind": "read",
+      "binding": 138
+    },
+    "170": {
+      "kind": "read",
+      "binding": 123
+    },
+    "171": {
+      "kind": "read",
+      "binding": 136
+    },
+    "172": {
+      "kind": "read",
+      "binding": 126
+    },
+    "173": {
+      "kind": "read",
+      "binding": 139
+    },
+    "174": {
+      "kind": "read",
+      "binding": 124
+    },
+    "175": {
+      "kind": "read",
+      "binding": 137
+    },
+    "176": {
+      "kind": "call",
+      "function": 117,
+      "args": [
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175
+      ]
+    },
+    "177": {
+      "kind": "read",
+      "binding": 120
+    },
+    "178": {
+      "kind": "record_get",
+      "value": 177,
+      "field": 4
+    },
+    "179": {
+      "kind": "fold_line_pair",
+      "left": {
+        "path": 127,
+        "binding": 121,
+        "present": 123,
+        "previous": {
+          "binding": 122,
+          "present": 124
+        },
+        "projection": {
+          "binding": 125,
+          "value": 130,
+          "absent": 133,
+          "previous": 126
+        },
+        "advance": 155
+      },
+      "right": {
+        "path": 140,
+        "binding": 134,
+        "present": 136,
+        "previous": {
+          "binding": 135,
+          "present": 137
+        },
+        "projection": {
+          "binding": 138,
+          "value": 143,
+          "absent": 146,
+          "previous": 139
+        },
+        "advance": 161
+      },
+      "initial": 166,
+      "state": 120,
+      "update": 176,
+      "until": 178,
+      "max_line_bytes": 1048576,
+      "max_buffer_bytes": 32768
+    },
+    "180": {
+      "kind": "let",
+      "name": "counts",
+      "ty": {
+        "record": 5
+      },
+      "value": 179
+    },
+    "181": {
+      "kind": "byte_buffer",
+      "name": "report"
+    },
+    "182": {
+      "kind": "read",
+      "binding": 180
+    },
+    "183": {
+      "kind": "record_get",
+      "value": 182,
+      "field": 1
+    },
+    "184": {
+      "kind": "read",
+      "binding": 180
+    },
+    "185": {
+      "kind": "record_get",
+      "value": 184,
+      "field": 2
+    },
+    "186": {
+      "kind": "append_json_line",
+      "buffer": 181,
+      "fields": [
+        {
+          "name": "matched",
+          "value": 183
+        },
+        {
+          "name": "rows",
+          "value": 185
+        }
+      ]
+    },
+    "187": {
+      "kind": "write_stream",
+      "buffer": 181,
+      "stream": "stdout"
+    },
+    "188": {
+      "kind": "read",
+      "binding": 180
+    },
+    "189": {
+      "kind": "record_get",
+      "value": 188,
+      "field": 4
+    },
+    "190": {
+      "kind": "i32",
+      "value": 65
+    },
+    "191": {
+      "kind": "i32",
+      "value": 0
+    },
+    "192": {
+      "kind": "if_value",
+      "returns": "i32",
+      "condition": 189,
+      "when_true": 190,
+      "when_false": 191
+    },
+    "193": {
+      "kind": "read",
+      "binding": 180
+    },
+    "194": {
+      "kind": "record_get",
+      "value": 193,
+      "field": 4
+    },
+    "195": {
+      "kind": "bool",
+      "value": false
+    },
+    "196": {
+      "kind": "bool",
+      "value": true
+    },
+    "197": {
+      "kind": "if_value",
+      "returns": "bool",
+      "condition": 194,
+      "when_true": 195,
+      "when_false": 196
+    },
+    "198": {
+      "kind": "block",
+      "statements": [
+        181,
+        186,
+        187
+      ]
+    },
+    "199": {
+      "kind": "block",
+      "statements": []
+    },
+    "200": {
+      "kind": "if",
+      "condition": 197,
+      "then_block": 198,
+      "else_block": 199
+    },
+    "201": {
+      "kind": "block",
+      "statements": [
+        180,
+        200
+      ]
+    },
+    "202": {
+      "kind": "function",
+      "name": "paired_route_count",
+      "params": [
+        118,
+        119
+      ],
+      "body": 201,
+      "returns": "i32",
+      "result": 192
+    },
+    "203": {
+      "kind": "command_line",
+      "entry": 202,
+      "help": "Usage: paired-route-count SORTED_TRIPS SORTED_STOPS\n"
+    },
+    "204": {
+      "kind": "requirement",
+      "statement": "Bound and preserve both projected inputs.",
+      "targets": [
+        202
+      ],
+      "retained": true,
+      "allowed_file_effects": [
+        {
+          "parameter": 118,
+          "effect": "read"
+        },
+        {
+          "parameter": 119,
+          "effect": "read"
+        }
+      ],
+      "file_read_limits": [
+        {
+          "parameter": 118,
+          "max_bytes": 1073741824
+        },
+        {
+          "parameter": 119,
+          "max_bytes": 1073741824
+        }
+      ]
+    },
+    "205": {
+      "kind": "requirement",
+      "statement": "Validate sorted references and count.",
+      "targets": [
+        202
+      ],
+      "retained": true,
+      "argv": [
+        "trips",
+        "stops"
+      ],
+      "exit_code": 0,
+      "files": {
+        "setup": {
+          "trips": "a\t1\nb\t0\nc\t1\n",
+          "stops": "a\na\nb\nc\n"
+        }
+      },
+      "streams": {
+        "stdout": "{\"matched\":3,\"rows\":4}\n",
+        "stderr": ""
+      }
+    },
+    "206": {
+      "kind": "requirement",
+      "statement": "Validate sorted references and count.",
+      "targets": [
+        202
+      ],
+      "retained": true,
+      "argv": [
+        "trips",
+        "stops"
+      ],
+      "exit_code": 65,
+      "files": {
+        "setup": {
+          "trips": "a\t0\na\t1\n",
+          "stops": "a\n"
+        }
+      },
+      "streams": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    "207": {
+      "kind": "requirement",
+      "statement": "Validate sorted references and count.",
+      "targets": [
+        202
+      ],
+      "retained": true,
+      "argv": [
+        "trips",
+        "stops"
+      ],
+      "exit_code": 65,
+      "files": {
+        "setup": {
+          "trips": "a\t0\nb\t1\n",
+          "stops": "c\n"
+        }
+      },
+      "streams": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    "208": {
+      "kind": "requirement",
+      "statement": "Validate sorted references and count.",
+      "targets": [
+        202
+      ],
+      "retained": true,
+      "argv": [
+        "trips",
+        "stops"
+      ],
+      "exit_code": 0,
+      "files": {
+        "setup": {
+          "trips": "a\t1\n",
+          "stops": ""
+        }
+      },
+      "streams": {
+        "stdout": "{\"matched\":0,\"rows\":0}\n",
+        "stderr": ""
+      }
+    }
+  }
+}
