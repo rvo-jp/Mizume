@@ -1,6 +1,6 @@
 //! Host-approved lowering of the reflected IEEE byte recurrence.
 use crate::{
-    check::Buildable,
+    check::{Buildable, executable_nodes},
     digest::is_sha256,
     kernel::{Outcome, failure},
     model::{Graph, Id, Node, Operator, Type},
@@ -19,7 +19,13 @@ pub(crate) struct Plan {
 }
 
 pub(crate) fn may_select(graph: &Graph) -> bool {
-    env::var_os(APPROVAL).is_some() && graph.nodes.values().any(|node| matches_fold(graph, node))
+    let Some(entry) = graph.entry.filter(|_| env::var_os(APPROVAL).is_some()) else {
+        return false;
+    };
+    executable_nodes(graph, entry)
+        .into_iter()
+        .filter_map(|id| graph.nodes.get(&id))
+        .any(|node| matches_fold(graph, node))
 }
 
 impl Plan {

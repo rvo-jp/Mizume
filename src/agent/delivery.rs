@@ -530,7 +530,8 @@ pub(super) fn stage_release(
     if publication.checks.retain_preflight {
         let candidate = kernel.draft()?;
         if (candidate.has_native_imports() && publication.checks.native_headers.is_empty())
-            || (!publication.artifact.is_library() && native::crc32::may_select(candidate))
+            || ((!publication.artifact.is_library() || publication.checks.baseline.is_some())
+                && native::crc32::may_select(candidate))
             || (native::equivalence::proof_receipt::approval().is_some()
                 && proofs::has_checks(candidate))
         {

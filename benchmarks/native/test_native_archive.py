@@ -107,7 +107,7 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertFalse((root / "refused").exists())
 
             changed = root / "changed.spg.json"
-            self.crc_project(changed, changed_table=True)
+            self.crc_project(changed, mutated_index=255)
             os.environ[approval] = "b" * 64
             reply, pure = call(self.binary, changed, "deliver", dict(revision=1, edits=[], output="changed"))
             self.assertFalse(reply["isError"], pure)
@@ -121,13 +121,49 @@ class NativeArchiveTests(unittest.TestCase):
             self.assertEqual(refused["diagnostics"][0]["code"], "ambiguous_native_symbol")
             self.assertFalse((root / "ambiguous").exists())
 
-    def crc_project(self, graph, *, changed_table=False, other_archive=None):
+    def test_retained_library_preflight_cannot_cache_an_optimized_executable_comparison(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "mixed.spg.json"
+            self.crc_project(graph, mutated_index=17)
+            snapshot = json.loads(graph.read_bytes())
+            nodes = snapshot["nodes"]
+            step = next(int(id) for id, node in nodes.items()
+                        if node["kind"] == "function" and node["name"] == "step")
+            exports = GraphEdits(revision=snapshot["revision"], next_id=snapshot["next_id"])
+            exports.node("module", name="checksum", functions=[step], exports=[step])
+            api = exports.node("c_export", symbol="step_crc", function=step,
+                               signature=dict(params=["i32", "i32"], returns="i32"))
+            exports.node("requirement", targets=[api], statement="Retain the zero CRC update",
+                         retained=True, inputs=[0, 0], expected_result=0)
+            exports.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Preserve the executable and library examples")
+            baseline = git(root, "rev-parse", "HEAD").stdout.strip()
+            table_id = next(int(id) for id, node in nodes.items() if node["kind"] == "i32_table")
+            values = nodes[str(table_id)]["values"]
+            values[17] ^= 1
+            updated = dict(op="replace", id=table_id, node=nodes[str(table_id)])
+            current_revision = json.loads(graph.read_bytes())["revision"]
+            policy = root / "release.json"
+            policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=baseline)))
+            request = dict(revision=current_revision, edits=[updated],
+                           output=library_name("mixed"), dry_run=True, retain_preflight=True)
+            before = graph.read_bytes()
+            with release_session(self.binary, graph, policy, MIZUME_APPROVED_CRC32_ARCHIVE="a"*64) as session:
+                session(request, code="preflight_retention_unavailable")
+            self.assertEqual(graph.read_bytes(), before)
+            self.assertFalse((root / request["output"]).exists())
+
+    def crc_project(self, graph, *, mutated_index=None, other_archive=None):
         def signed(n):
             return n if n < (1 << 31) else n - (1 << 32)
 
         mask = 0xffffffff
         table = [signed(crc32(b"\0", i ^ mask) ^ mask) for i in range(256)]
-        table[255] ^= int(changed_table)
+        if mutated_index is not None:
+            table[mutated_index] ^= 1
         g = GraphEdits()
         seed, octet = g.parameters(["seed", "octet"])
         x = lambda: g.binary("bit_xor", g.read(seed), g.read(octet))
@@ -138,7 +174,7 @@ class NativeArchiveTests(unittest.TestCase):
         step = g.function("step", [seed, octet], g.binary("bit_xor", shifted, lookup))
         folds = []
         matches = []
-        for data, expected in (([], -1), ([0], signed((crc32(b"\0") ^ mask) ^ int(changed_table)))):
+        for data, expected in (([], -1), ([0], signed((crc32(b"\0") ^ mask) ^ int(mutated_index == 255)))):
             state, byte = g.parameters(["state", "byte"])
             view = g.node("byte_view_literal", bytes=data)
             update = g.node("call", function=step, args=[g.read(state), g.read(byte)])

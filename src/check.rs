@@ -1137,15 +1137,17 @@ impl<'a> Buildable<'a> {
     }
 }
 
-fn executable_nodes(graph: &Graph, entry: Id) -> BTreeSet<Id> {
+pub(crate) fn executable_nodes(graph: &Graph, entry: Id) -> BTreeSet<Id> {
     let mut seen = BTreeSet::new();
     let mut pending = vec![entry];
     if let Some(command) = graph.command_line() {
         pending.extend(command.parsers.iter().map(|parser| parser.function));
     }
     while let Some(id) = pending.pop() {
-        if seen.insert(id) {
-            graph.nodes[&id].dependencies(|dependency| pending.push(dependency));
+        if seen.insert(id)
+            && let Some(node) = graph.nodes.get(&id)
+        {
+            node.dependencies(|dependency| pending.push(dependency));
         }
     }
     seen
