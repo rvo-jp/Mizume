@@ -6,6 +6,9 @@
 #ifdef MIZUME_HANDLE_SIGPIPE
 #include <signal.h>
 #endif
+#ifdef MIZUME_FILE_INDEX
+#include <stdatomic.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1395,6 +1398,7 @@ struct line_index {
     uint32_t used_bytes;
     uint32_t capacity_bytes;
     int sealed;
+    _Atomic uint32_t last_hit;
 };
 
 void mizume_line_index_drop(struct line_index *index) {
@@ -1420,6 +1424,7 @@ struct line_index *mizume_line_index_new(uint32_t capacity, uint32_t capacity_by
         mizume_line_index_drop(index);
         return NULL;
     }
+    atomic_init(&index->last_hit, UINT32_MAX);
     return index;
 }
 
@@ -1479,9 +1484,17 @@ int32_t mizume_line_index_seal(struct line_index *index) {
     return 0;
 }
 
-int32_t mizume_line_index_find(const struct line_index *index, const unsigned char *key, uint64_t length) {
+int32_t mizume_line_index_find(struct line_index *index, const unsigned char *key, uint64_t length) {
     if (!index->sealed) {
         return -1;
+    }
+    /* A hit owns its key in the sealed table, across all input windows. */
+    const uint32_t last = atomic_load_explicit(&index->last_hit, memory_order_relaxed);
+    if (last < index->count) {
+        const struct indexed_line_key entry = index->entries[last];
+        if (entry.length == length && (length == 0 || memcmp(key, entry.bytes, (size_t)length) == 0)) {
+            return entry.flag;
+        }
     }
     uint32_t first = 0;
     uint32_t end = index->count;
@@ -1490,6 +1503,7 @@ int32_t mizume_line_index_find(const struct line_index *index, const unsigned ch
         const struct indexed_line_key entry = index->entries[middle];
         const int order = compare_line_key(key, (size_t)length, entry.bytes, entry.length);
         if (order == 0) {
+            atomic_store_explicit(&index->last_hit, middle, memory_order_relaxed);
             return entry.flag;
         }
         if (order < 0) {
