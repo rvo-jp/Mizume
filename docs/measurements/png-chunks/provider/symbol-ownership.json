@@ -1,0 +1,34 @@
+{
+  "macos_arm64": {
+    "archive_order": [
+      "35069c331cfe387cb2d6ffd1fc41d0af5c6c58141054d36385ad123bc0a822df",
+      "b02c3273fa47f063d531f9bb0d628a3c74857f48393feb0f9f0b4a30c62998cd"
+    ],
+    "compiler_sha256": "9bbaba1dc2f073cefc3e5173a0d6323804251c7d30c0a348f6f7457039922f49",
+    "retained_example": 17,
+    "expected_unsigned": 873187033,
+    "raw_build_actual": 4294967295,
+    "retained_check_codes": [
+      "function_example_failed"
+    ],
+    "declared_symbol_ownership_codes": [
+      "ambiguous_native_symbol"
+    ]
+  },
+  "debian_arm64": {
+    "archive_order": [
+      "041f6541e654086fe25c122998a78a84c0880606991b72ba1bee715ffe71df2c",
+      "82922a62dd15af55a16d23bf1d4d5195b4d0bc2db90a85c6997934f567bf3b5a"
+    ],
+    "compiler_sha256": "3a9fd80ca411db50a55ccfbc057935a8c6a07e96ae131fed231cd718ee03a9c2",
+    "retained_example": 17,
+    "expected_unsigned": 873187033,
+    "raw_build_actual": 4294967295,
+    "retained_check_codes": [
+      "function_example_failed"
+    ],
+    "declared_symbol_ownership_codes": [
+      "ambiguous_native_symbol"
+    ]
+  }
+}
