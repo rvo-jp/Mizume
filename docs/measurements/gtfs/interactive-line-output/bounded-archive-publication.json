@@ -1,0 +1,69 @@
+{
+  "implementation": "1c76c6ff03f215219729aab836965538921d9442",
+  "checker_compiler": "a99938dc3c319b39ab761e1dbb90227eeed72aff",
+  "independent_client": "0b54102948b781c33091b849001fd663011503f5",
+  "python": "3.13.5",
+  "environments": {
+    "macos_arm64": {
+      "checker_sha256": "cc766421bc7901f9ec336d7105cf2d77402f9536bc7930ea10859bb9fbc15a3f",
+      "previous": {
+        "archive_bytes": 22004282,
+        "seconds": 0.09316154199768789,
+        "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+        "member": "stops.txt",
+        "bytes": 1585612,
+        "sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+      },
+      "next": {
+        "archive_bytes": 19260088,
+        "seconds": 0.07944270800362574,
+        "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+        "member": "stops.txt",
+        "bytes": 1585856,
+        "sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+      },
+      "denied_member_limit": 1585855,
+      "kept_previous_on_failure": true,
+      "renamed": 454,
+      "queries_per_view": 10540,
+      "observations": 21080,
+      "verified_conditions": 5,
+      "handoff_regression_tests": 11
+    },
+    "debian_aarch64": {
+      "checker_sha256": "ee7acc559288f7dd85a2e4bd1dcafcb50592fde73dbc5cdee821fb3c2561592b",
+      "previous": {
+        "archive_bytes": 22004282,
+        "seconds": 0.0999045900002784,
+        "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+        "member": "stops.txt",
+        "bytes": 1585612,
+        "sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+      },
+      "next": {
+        "archive_bytes": 19260088,
+        "seconds": 0.0558277929999349,
+        "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+        "member": "stops.txt",
+        "bytes": 1585856,
+        "sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+      },
+      "denied_member_limit": 1585855,
+      "kept_previous_on_failure": true,
+      "renamed": 454,
+      "queries_per_view": 10540,
+      "observations": 21080,
+      "verified_conditions": 5,
+      "handoff_regression_tests": 11
+    }
+  },
+  "controls_final_rename_not_attempted": [
+    "archive exceeds cap",
+    "incorrect archive SHA-256",
+    "declared member exceeds cap",
+    "duplicate selected member",
+    "late stored member CRC mismatch",
+    "Deflate output is larger than its declared size with CRC of the prefix",
+    "duplicate CSV key"
+  ]
+}

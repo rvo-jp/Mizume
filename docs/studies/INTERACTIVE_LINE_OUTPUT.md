@@ -43,3 +43,28 @@ git worktree add --detach "$client_source" c6aef9bb05a951250774e348e97fba210e3d9
     --after "$mbta_20261120" "$mbta_20261120_sha256"
 )
 ```
+
+## 承認済みZIPから表を一件だけ確定する
+
+MBTAの配布ZIPから `stops.txt` を一件だけ選び、`gtfs-stop-query` が索引を作れることを確かめてから宛先を置き換える手順を追加した。原本は通常ファイルとして一度だけ開き、取得した全バイトを私有スナップショットに収めながら承認済みSHA-256に照合する。原本取得の上限は開始時のファイル長と実読取りの両方に適用する。ZIPの索引と項目名の照合にはCPythonの `ZipFile` を使う。ASCIIの固定名 `stops.txt` が一件だけ必要で、処理するのはStoredとDeflateのZIP32ローカル項目。 [処理コード](../../benchmarks/files/gtfs_calendar/prepare_stop_catalog.py)
+
+展開は大きさを制限して行い、ローカルと中央のヘッダー、全展開バイトの長さとCRC-32、Deflateの終端と圧縮範囲の消費を照合する。初期実装で使った `ZipExtFile` は宣言長で出力を切り詰める。宣言長とCRCが正しい接頭辞だけを示す対照を加え、余分な展開データを拒否するようにした。候補は閉じてから信頼した発行済みのチェッカーに渡し、その成功後に同じファイルシステム上で置き換える。索引のメモリ、同時更新の世代順、電源断からの復旧はこの手順で測っていない。 [異常系の検査](../../benchmarks/files/test_gtfs_ingest_handoff.py)
+
+固定したMBTA二版で、取得と展開の上限を実際の長さと同じ値にして成功を確認した。新版の展開上限を1バイト下げると旧宛先が残った。正常な置換では、開いたままの旧セッションと置換後に開いた新セッションのそれぞれで10,540件が、独立CSVパーサーの結果と一致した。macOSとDebianのarm64、CPython 3.13.5で同じ結果を得た。圧縮側で読み取った原本は22,004,282バイトと19,260,088バイト、選んだ表は1,585,612バイトと1,585,856バイトだった。 [処理系、原本、発行したチェッカーと結果](../measurements/gtfs/interactive-line-output/bounded-archive-publication.json)
+
+公開アーカイブのSHA-256を承認条件にする工程では、選んだ範囲だけを読んでも原本全体を照合できない。既存のZIP索引とzlibを使い、表の確認をMizumeへ渡す。読み取り場所を独自に解析する方式は、別の証拠で原本を固定でき、部分読取りが必要な工程で評価する。 [部分読取りとスナップショット](POSITIONED_FILE_INPUT.md)・[二つのZIPを直接比較した試験](https://github.com/rvo-jp/Mizume/blob/0512d2337a2a53fa8a9a1590c492655a9b6ac90f/docs/studies/GTFS_ARCHIVE_INPUTS.md)
+
+リポジトリのルートで、[アプリの手順](../../apps/gtfs-stop-query/README.md)どおりに発行したチェッカーと、承認されたアーカイブのSHA-256、上限を渡す。終了値0では置換した表のSHA-256とバイト数が返る。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.prepare_stop_catalog \
+  "$archive" "$approved_sha256" "$query_binary" "$catalog_path" \
+  --archive-limit "$archive_limit_bytes" --member-limit "$table_limit_bytes"
+```
+
+固定二版で動作中の利用側を再現するには、[観測プログラム](https://github.com/rvo-jp/Mizume/blob/0b54102948b781c33091b849001fd663011503f5/benchmarks/files/gtfs_calendar/catalog_archive_rollover.py) の版を別の作業木に取得する。その作業木のルートで次を実行する。`$publisher_source` は本手順を含むチェックアウトの絶対パス。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.catalog_archive_rollover \
+  "$publisher_source" "$query_binary" "$mbta_20250521" "$mbta_20261120"
+```

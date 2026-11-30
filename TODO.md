@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、公開アーカイブ二版を旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの可変長区間や大規模なParquetの末尾を必要な範囲だけ読める。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
+Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの可変長区間や大規模なParquetの末尾を必要な範囲だけ読める。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **配布された圧縮アーカイブから必要な表だけを取り込む。** 実際のGTFS二版を使い、対象名の一意性、同じ入力から読んだ範囲、処理量の上限、失敗時に旧宛先が残ることを確認する。既存のアーカイブ処理とMizumeの範囲操作を比較し、表の取込に必要な機能だけを選ぶ。 [範囲読取りと外部境界](docs/studies/POSITIONED_FILE_INPUT.md)
+- [ ] **外部処理を含む実データの成果物を、検査した版と結び付けて発行する。** ZIPの取込・PMTilesの画像で使った、処理ごとの私有スナップショットと範囲・出力上限を比較する。段階的な発行で利用条件を満たす場合は既存方式を使い、一つの検証付き成果物にまとめる必要がある場合に、外部処理へ渡す資源と禁止する作用を決める。 [ZIP取込](docs/studies/INTERACTIVE_LINE_OUTPUT.md#承認済みzipから表を一件だけ確定する)・[PMTilesの外部処理](docs/studies/POSITIONED_FILE_INPUT.md#ファイルを直接開けないデコーダー)
 
 ### P2
 

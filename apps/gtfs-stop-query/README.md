@@ -37,3 +37,5 @@ cp "$repo/stdlib/text.spg.json" \
 ```
 
 [構造と発行条件](stop-query.component.json)・[標準入力を開いたクライアントの検査](../../benchmarks/file_folds/test_stdout_frames.py)
+
+承認済みのGTFSのZIPから取込を始める場合は、[表を検査して置き換える手順](../../docs/studies/INTERACTIVE_LINE_OUTPUT.md#承認済みzipから表を一件だけ確定する)を参照してください。
