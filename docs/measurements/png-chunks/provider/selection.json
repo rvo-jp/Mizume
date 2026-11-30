@@ -106,7 +106,6 @@
               "message": "the required equivalence could not be established",
               "node": 170,
               "result_equivalence": {
-                "base_commit": "283e77bd1ea8c0f2ce59d24a7dbd6508916ff04a",
                 "base_function": 151,
                 "function": 151,
                 "reason": "solver_unavailable",
@@ -124,5 +123,124 @@
       "rust_crc32fast",
       "rust_zlib"
     ]
+  },
+  "debian_arm64": {
+    "compiler_sha256": "14ed29a5be4dd3488ecdf2879c60d595c814d2dcf249ca805d7a53bc261fecde",
+    "solver": "Z3 version 4.13.3 - 64 bit",
+    "zlib": "1.3.1",
+    "selected": {
+      "selected": true,
+      "fold": 148,
+      "update": 147,
+      "proof": {
+        "equivalent": true,
+        "seconds": 0.08641679799984558,
+        "proof_id": 170
+      },
+      "rejected_controls": {
+        "wrong-bit": {
+          "selected": false,
+          "fold": 148,
+          "update": 147,
+          "proof": {
+            "equivalent": false,
+            "outcome": {
+              "diagnostics": [
+                {
+                  "code": "result_equivalence_failed",
+                  "message": "a native input distinguishes the candidate from the approved result",
+                  "node": 170,
+                  "result_equivalence": {
+                    "base_function": 151,
+                    "baseline_result": 764080941,
+                    "candidate_result": 764080940,
+                    "function": 151,
+                    "inputs": [
+                      -2011389697,
+                      474669056
+                    ],
+                    "requirement": 170,
+                    "status": "different"
+                  }
+                }
+              ]
+            },
+            "seconds": 0.2055101089990785
+          }
+        },
+        "wrong-polynomial": {
+          "selected": false,
+          "fold": 148,
+          "update": 147,
+          "proof": {
+            "equivalent": false,
+            "outcome": {
+              "diagnostics": [
+                {
+                  "code": "result_equivalence_failed",
+                  "message": "a native input distinguishes the candidate from the approved result",
+                  "node": 170,
+                  "result_equivalence": {
+                    "base_function": 151,
+                    "baseline_result": 299647808,
+                    "candidate_result": 1250361996,
+                    "function": 151,
+                    "inputs": [
+                      -582476581,
+                      1539316736
+                    ],
+                    "requirement": 170,
+                    "status": "different"
+                  }
+                }
+              ]
+            },
+            "seconds": 0.11806265700033691
+          }
+        },
+        "wrong-scope": {
+          "selected": false,
+          "reason": "update_is_not_a_direct_two_argument_call",
+          "fold": 148
+        }
+      }
+    },
+    "setup_seconds": {
+      "pure_publication_seconds": 0.5099035039984301,
+      "selection_seconds": 0.10087105500133475,
+      "provider_relink_seconds": 0.4212680639993778
+    },
+    "solver_unavailable": {
+      "selection": {
+        "selected": false,
+        "fold": 148,
+        "update": 147,
+        "proof": {
+          "equivalent": false,
+          "outcome": {
+            "diagnostics": [
+              {
+                "code": "result_equivalence_unresolved",
+                "message": "the required equivalence could not be established",
+                "node": 170,
+                "result_equivalence": {
+                  "base_function": 151,
+                  "function": 151,
+                  "reason": "solver_unavailable",
+                  "requirement": 170,
+                  "status": "inconclusive"
+                }
+              }
+            ]
+          },
+          "seconds": 0.00812820200007991
+        }
+      },
+      "programs": [
+        "mizume_pure",
+        "rust_crc32fast",
+        "rust_zlib"
+      ]
+    }
   }
 }
