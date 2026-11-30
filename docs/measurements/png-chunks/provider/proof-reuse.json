@@ -1,0 +1,85 @@
+{
+  "compiler_sha256": "9bbaba1dc2f073cefc3e5173a0d6323804251c7d30c0a348f6f7457039922f49",
+  "assembled_sha256": "a780b00cedcd888a7d2fd44a75f77cdcceeeb7d5b587d7e0185e529d94a56401",
+  "component_sha256": "1c12875a1892d644a9fe879dcc4313dc2909f635ef0ac831dbc48e8b1ca26dfb",
+  "observations": [
+    {
+      "mode": "direct",
+      "seconds": 0.18796733300041524,
+      "launches": 1
+    },
+    {
+      "mode": "reuse",
+      "seconds": 0.10575695800071117,
+      "launches": 0
+    },
+    {
+      "mode": "reuse",
+      "seconds": 0.10442812499968568,
+      "launches": 0
+    },
+    {
+      "mode": "direct",
+      "seconds": 0.18087625000043772,
+      "launches": 1
+    },
+    {
+      "mode": "direct",
+      "seconds": 0.18210679199910373,
+      "launches": 1
+    },
+    {
+      "mode": "reuse",
+      "seconds": 0.10866145800173399,
+      "launches": 0
+    },
+    {
+      "mode": "reuse",
+      "seconds": 0.1043085829987831,
+      "launches": 0
+    },
+    {
+      "mode": "direct",
+      "seconds": 0.17966625000190106,
+      "launches": 1
+    },
+    {
+      "mode": "direct",
+      "seconds": 0.21165695799936657,
+      "launches": 1
+    },
+    {
+      "mode": "reuse",
+      "seconds": 0.10493579199828673,
+      "launches": 0
+    },
+    {
+      "mode": "reuse",
+      "seconds": 0.10279020799862337,
+      "launches": 0
+    },
+    {
+      "mode": "direct",
+      "seconds": 0.18032891600159928,
+      "launches": 1
+    },
+    {
+      "mode": "direct",
+      "seconds": 0.1852945840000757,
+      "launches": 1
+    },
+    {
+      "mode": "reuse",
+      "seconds": 0.1050144580003689,
+      "launches": 0
+    }
+  ],
+  "invalid_update": {
+    "launches": 1,
+    "code": "result_equivalence_failed"
+  },
+  "solver": "Z3 version 4.15.7 - 64 bit",
+  "approved_obligation_sha256": "3fb8eba3ea415c9eca99e785187204e48d40883988761d84301e229f394c84b2",
+  "solver_binary_sha256": "b2a926748eb9b082e20425bfd3b15e4b8b9abde0061a5c79d0516de91dc9ec7a",
+  "environment": "macOS arm64"
+}
