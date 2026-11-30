@@ -149,6 +149,54 @@ struct FileRuntime {
     report_broken_pipe: bool,
 }
 
+struct FileRuntimeFeature {
+    flags: &'static [&'static str],
+    reserved_symbols: &'static [&'static str],
+}
+
+impl FileRuntime {
+    fn features(self) -> impl Iterator<Item = FileRuntimeFeature> {
+        [
+            (
+                self.report_broken_pipe,
+                FileRuntimeFeature {
+                    flags: &["-DMIZUME_HANDLE_SIGPIPE"],
+                    reserved_symbols: &["mizume_report_broken_pipe", "signal"],
+                },
+            ),
+            (
+                self.line_index,
+                FileRuntimeFeature {
+                    flags: &["-DMIZUME_FILE_INDEX"],
+                    reserved_symbols: &[
+                        "mizume_line_index_drop",
+                        "mizume_line_index_new",
+                        "mizume_line_index_insert",
+                        "mizume_line_index_insert_payload",
+                        "mizume_line_index_seal",
+                        "mizume_line_index_find",
+                        "mizume_line_index_payload",
+                    ],
+                },
+            ),
+            (
+                self.parallel,
+                FileRuntimeFeature {
+                    flags: &["-DMIZUME_FILE_PARALLEL", "-pthread"],
+                    reserved_symbols: &[
+                        "pthread_create",
+                        "pthread_join",
+                        "mizume_fold_linear",
+                        "mizume_fold_copy_summary",
+                    ],
+                },
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(enabled, feature)| enabled.then_some(feature))
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FoldOptions {
     pub(crate) lookup_budget: Option<u32>,
@@ -448,86 +496,7 @@ impl StagedBinary {
         }
         .map_err(output_failure)?;
         let location = directory.path().canonicalize().map_err(output_failure)?;
-        let mut reserved = vec![
-            "main",
-            "malloc",
-            "free",
-            "_Exit",
-            "calloc",
-            "realloc",
-            "memcpy",
-            "memset",
-            "memmove",
-            "open",
-            "fstat",
-            "read",
-            "write",
-            "close",
-            "unlink",
-            "mkstemp",
-            "rename",
-            "snprintf",
-            "mizume_bytes_new",
-            "mizume_file_fold",
-            "mizume_bytes_drop",
-            "mizume_bytes_len",
-            "mizume_bytes_data",
-            "mizume_bytes_truncate",
-            "mizume_bytes_at",
-            "mizume_bytes_append",
-            "mizume_bytes_repeat",
-            "mizume_bytes_append_i32",
-            "mizume_bytes_save",
-            "mizume_output_begin",
-            "mizume_output_finish",
-            "mizume_abort",
-        ];
-        if let Some(runtime) = code.file_runtime {
-            reserved.extend([
-                "fwrite",
-                "fflush",
-                "strlen",
-                "strcmp",
-                "dup",
-                "tmpfile",
-                "fileno",
-                "fclose",
-                "fcntl",
-                "lseek",
-                "pread",
-                "pread64",
-                "mizume_range_open",
-                "mizume_range_close",
-                "mizume_bytes_range",
-                "mizume_path_is_dash",
-                "memchr",
-                "mizume_file_fold_status",
-                "mizume_file_lines",
-                "mizume_file_blocks",
-                "mizume_file_line_pair",
-                "mizume_file_select_lines",
-                "mizume_file_count_line_keys",
-                "mizume_line_append_bytes",
-                "mizume_line_append_size",
-                "mizume_file_transform",
-                "mizume_cli_parse",
-                "mizume_cli_usage",
-                "mizume_bytes_append_text",
-                "mizume_bytes_append_size",
-                "mizume_bytes_write_stream",
-            ]);
-            if runtime.report_broken_pipe {
-                reserved.extend(["mizume_report_broken_pipe", "signal"]);
-            }
-            if runtime.parallel {
-                reserved.extend([
-                    "pthread_create",
-                    "pthread_join",
-                    "mizume_fold_linear",
-                    "mizume_fold_copy_summary",
-                ]);
-            }
-        }
+        let reserved = executable_reserved_symbols(code.file_runtime);
         let checksum = code.crc32.as_ref().map(|plan| archives::Import {
             origin: *plan.folds.first().expect("a selected CRC plan has folds"),
             digest: &plan.archive_sha256,
@@ -547,6 +516,86 @@ impl StagedBinary {
     pub fn publish(&self, destination: &Path) -> Outcome<()> {
         fs::hard_link(&self.binary, destination).map_err(output_failure)
     }
+}
+
+fn executable_reserved_symbols(file_runtime: Option<FileRuntime>) -> Vec<&'static str> {
+    let mut reserved = vec![
+        "main",
+        "malloc",
+        "free",
+        "_Exit",
+        "calloc",
+        "realloc",
+        "memcpy",
+        "memset",
+        "memmove",
+        "open",
+        "fstat",
+        "read",
+        "write",
+        "close",
+        "unlink",
+        "mkstemp",
+        "rename",
+        "snprintf",
+        "mizume_bytes_new",
+        "mizume_file_fold",
+        "mizume_bytes_drop",
+        "mizume_bytes_len",
+        "mizume_bytes_data",
+        "mizume_bytes_truncate",
+        "mizume_bytes_at",
+        "mizume_bytes_append",
+        "mizume_bytes_repeat",
+        "mizume_bytes_append_i32",
+        "mizume_bytes_save",
+        "mizume_output_begin",
+        "mizume_output_finish",
+        "mizume_abort",
+    ];
+    if let Some(runtime) = file_runtime {
+        reserved.extend([
+            "fwrite",
+            "fflush",
+            "strlen",
+            "strcmp",
+            "dup",
+            "tmpfile",
+            "fileno",
+            "fclose",
+            "fcntl",
+            "lseek",
+            "pread",
+            "pread64",
+            "mizume_range_open",
+            "mizume_range_close",
+            "mizume_bytes_range",
+            "mizume_path_is_dash",
+            "memchr",
+            "memcmp",
+            "strrchr",
+            "mizume_file_fold_status",
+            "mizume_file_lines",
+            "mizume_file_blocks",
+            "mizume_file_line_pair",
+            "mizume_file_select_lines",
+            "mizume_file_count_line_keys",
+            "mizume_line_append_bytes",
+            "mizume_line_append_size",
+            "mizume_file_transform",
+            "mizume_cli_parse",
+            "mizume_cli_usage",
+            "mizume_bytes_append_text",
+            "mizume_bytes_append_size",
+            "mizume_bytes_write_stream",
+        ]);
+        reserved.extend(
+            runtime
+                .features()
+                .flat_map(|feature| feature.reserved_symbols.iter().copied()),
+        );
+    }
+    reserved
 }
 
 fn output_failure(error: io::Error) -> Vec<Diagnostic> {
@@ -1375,14 +1424,8 @@ fn generate(
             .args(["-x", "c"])
             .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
             .arg(runtime);
-        if files.report_broken_pipe {
-            command.arg("-DMIZUME_HANDLE_SIGPIPE");
-        }
-        if files.line_index {
-            command.arg("-DMIZUME_FILE_INDEX");
-        }
-        if files.parallel {
-            command.args(["-DMIZUME_FILE_PARALLEL", "-pthread"]);
+        for feature in files.features() {
+            command.args(feature.flags);
         }
     }
     if !archives.is_empty() {
@@ -1705,4 +1748,64 @@ struct VerifiedStream {
 struct VerifiedFile<'a> {
     name: &'a str,
     passed: bool,
+}
+
+#[cfg(test)]
+mod runtime_reservation_tests {
+    use super::*;
+
+    #[test]
+    fn executable_reservations_cover_each_file_runtime_configuration() {
+        let host = Host::required().expect("native tests require a supported host");
+        let work = tempfile::tempdir().unwrap();
+        let runtime = work.path().join("file_runtime.c");
+        let object = work.path().join("file_runtime.o");
+        fs::write(&runtime, include_str!("file_runtime.c")).unwrap();
+
+        for mask in 0..8 {
+            let configuration = FileRuntime {
+                report_broken_pipe: mask & 1 != 0,
+                line_index: mask & 2 != 0,
+                parallel: mask & 4 != 0,
+            };
+            let mut command = clang_command();
+            command
+                .args(["-c", "-O2"])
+                .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
+                .arg(&runtime)
+                .arg("-o")
+                .arg(&object);
+            for feature in configuration.features() {
+                command.args(feature.flags);
+            }
+            run_backend(&mut command).unwrap();
+
+            let symbols = host.archive_nm().arg(&object).output().unwrap();
+            assert!(symbols.status.success(), "{symbols:?}");
+            let actual = String::from_utf8(symbols.stdout).unwrap();
+            let runtime_exports: Vec<_> = actual
+                .lines()
+                .filter_map(|symbol| symbol.strip_prefix(host.symbol_prefix()))
+                .filter(|symbol| symbol.starts_with("mizume_"))
+                .collect();
+            assert!(runtime_exports.contains(&"mizume_bytes_new"));
+            for (name, enabled) in [
+                (
+                    "mizume_report_broken_pipe",
+                    configuration.report_broken_pipe,
+                ),
+                ("mizume_line_index_seal", configuration.line_index),
+                ("mizume_fold_linear", configuration.parallel),
+            ] {
+                assert_eq!(runtime_exports.contains(&name), enabled, "{name} in {mask}");
+            }
+            let reserved = executable_reserved_symbols(Some(configuration));
+            for symbol in runtime_exports {
+                assert!(
+                    reserved.contains(&symbol),
+                    "unreserved runtime definition {symbol} in configuration {mask}"
+                );
+            }
+        }
+    }
 }
