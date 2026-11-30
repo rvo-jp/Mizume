@@ -1,0 +1,112 @@
+{
+  "sources": {
+    "reproduction": "687edad9",
+    "approved_archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+    "upstream": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+    "node": "22.22.0",
+    "duckdb": "1.4.4-r.4",
+    "host": "macOS 26.6.2 arm64"
+  },
+  "imports": {
+    "20240101": {
+      "archive_sha256": "2f0be5d3647175969f9393957bdaa0684cdce878c84886a501e8aa9cb30428dc",
+      "tables_with_changed_headers": {
+        "agency.txt": {
+          "before": [
+            "agency_id",
+            "agency_name",
+            "agency_url",
+            "agency_timezone",
+            "agency_lang",
+            "agency_phone",
+            "agency_fare_url"
+          ],
+          "after": [
+            "agency_id",
+            "agency_name",
+            "agency_url",
+            "agency_timezone",
+            "agency_lang",
+            "agency_phone"
+          ]
+        },
+        "fare_leg_join_rules.txt": {
+          "before": [
+            "from_network_id",
+            "to_network_id",
+            "from_stop_id",
+            "to_stop_id"
+          ],
+          "after": null
+        },
+        "fare_transfer_rules.txt": {
+          "before": [
+            "from_leg_group_id",
+            "to_leg_group_id",
+            "transfer_count",
+            "duration_limit",
+            "duration_limit_type",
+            "fare_transfer_type",
+            "fare_product_id",
+            "filter_fare_product_id",
+            "fare_media_behavior",
+            "fare_product_behavior"
+          ],
+          "after": [
+            "from_leg_group_id",
+            "to_leg_group_id",
+            "transfer_count",
+            "duration_limit",
+            "duration_limit_type",
+            "fare_transfer_type",
+            "fare_product_id"
+          ]
+        },
+        "timeframes.txt": {
+          "before": [
+            "timeframe_group_id",
+            "start_time",
+            "end_time",
+            "service_id"
+          ],
+          "after": null
+        }
+      },
+      "status": "review_required"
+    },
+    "20250522": {
+      "archive_sha256": "6274c0d95514c32972b075b1c1123821a40df19d6c74f132f4ff90af9ca53820",
+      "tables_with_changed_headers": {},
+      "source_points": 442201,
+      "status": "published",
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "comparison": {
+        "matched": 442201,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    },
+    "20261120": {
+      "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+      "tables_with_changed_headers": {},
+      "source_points": 380170,
+      "status": "published",
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "comparison": {
+        "matched": 380170,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    }
+  }
+}

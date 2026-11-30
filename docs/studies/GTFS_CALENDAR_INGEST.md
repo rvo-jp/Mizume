@@ -176,3 +176,17 @@ python3 -m benchmarks.files.gtfs_calendar.shape_publication \
   --archive "$mbta_archive" --importer "$upstream" \
   --node "$(command -v node)" --verifier "$line_compare"
 ```
+
+### 実際のフィード更新で変更箇所を調べる
+
+承認済みの2025年5月21日版に対し、直後の2025年5月22日版と、2026年11月20日版を同じ取込条件で試した。32ファイルの名前と各ヘッダーはどちらも一致し、取込規則やMizumeの構造を編集せずに、順に442,201点と380,170点を照合して引き渡せた。過去版の2024年1月1日は `agency.txt` など4ファイルの構成または列が異なるため、確認すべきヘッダーを返した。この試作は承認済みのヘッダーと照合するため、異なるヘッダーのうち利用側に影響しないものも確認の対象になる。 [公開アーカイブの一覧](https://cdn.mbta.com/archive/archived_feeds.txt)・[結果と対象版](../measurements/gtfs/feed-updates/results.json)
+
+今回の二つの更新では、Research A で移す対象として想定した列契約の編集は発生しなかった。同じ運用を既存ライブラリと独立した検査でも実行できる。次の費用比較は、利用条件やコードに変更が必要な実際の保守課題を選ぶ。
+
+`research/gtfs-ingest-contract` の `687edad9` を使う。元のアーカイブと更新先を指定し、更新先のSHA-256を記録から渡す。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.feed_update \
+  --approved "$mbta_archive" --archive "$revision_archive" --sha256 "$revision_sha256" \
+  --importer "$upstream" --node "$(command -v node)" --verifier "$line_compare"
+```
