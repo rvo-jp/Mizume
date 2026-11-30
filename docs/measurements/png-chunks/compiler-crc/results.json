@@ -1,0 +1,522 @@
+{
+  "compiler_commit": "3853d83af69932fac8be18708073d8ef8dbaf4e3",
+  "rust_control_commit": "b4da0e363c34033058953b12e885ecb8a8462a97",
+  "zlib_commit": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+  "zlib_git_archive_sha256": "9ecb706a98a769e847162f1a5c3b79eebcde90b3673b8c277db14356b886c15f",
+  "targets": {
+    "macos_arm64": {
+      "environment": "macOS 26.6.2, Apple M1, Apple Clang 21.0.0, Rust 1.96.1",
+      "rounds": 15,
+      "applications": 27,
+      "verified_application_cases": 387,
+      "compiler_sha256": "d6c1cd272edad823f88bf211bf6d0bb1fd08d443b4cc790c1b12a6c59d9e108e",
+      "rust_sha256": "9336282c6aaa3081cf9b76570e448cc42139f3f0301b6ab905d8612dedfb43a8",
+      "pure_sha256": "012b4b7259bc0962350105ae7951d7e538de4a30c9eb77e05251dc0775acd358",
+      "optimized_sha256": "dc40bb7e8e1045f5fff721fb731ab526ba97bd28591e912786c67ee857a02fd7",
+      "spg_sha256": "9439c2619735c2258e92f94420a9d7ff605d5fee9b36e93ed98cf75b56e56824",
+      "crc32": {
+        "archive_sha256": "2b2ecd5ccbbbdcbfe2d7de6e4386d97b8278c752d225c2d7433af8573bad1f19",
+        "folds": [
+          148
+        ]
+      },
+      "saved_cases": 15,
+      "dynamic_dependencies": {
+        "mizume_static_zlib": [
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rust_static_zlib": [
+          "/usr/lib/libiconv.2.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ]
+      },
+      "conformance_cases": 23,
+      "inputs": [
+        {
+          "input": "webb-compass.png",
+          "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+          "bytes": 29227662,
+          "result": {
+            "chunks": 35,
+            "idat_chunks": 28,
+            "largest_payload": 1048576
+          },
+          "cpu_ms": {
+            "mizume_pure": [
+              98.78099999999999,
+              98.809,
+              98.956,
+              98.808,
+              98.977,
+              99.298,
+              98.901,
+              99.012,
+              99.07100000000001,
+              98.81099999999999,
+              98.78099999999999,
+              98.95899999999999,
+              98.953,
+              98.866,
+              99.083
+            ],
+            "mizume_static_zlib": [
+              5.816999999999999,
+              5.896,
+              5.872999999999999,
+              5.712,
+              5.79,
+              5.978,
+              5.808,
+              5.981,
+              5.797999999999999,
+              5.875,
+              5.794,
+              5.861,
+              5.8709999999999996,
+              5.862,
+              5.912
+            ],
+            "rust_static_zlib": [
+              5.553,
+              5.611,
+              5.5729999999999995,
+              5.433999999999999,
+              5.545,
+              5.502,
+              5.476,
+              5.62,
+              5.618999999999999,
+              5.509999999999999,
+              5.451,
+              5.549,
+              5.500999999999999,
+              5.549,
+              5.52
+            ],
+            "rust_crc32fast": [
+              7.656,
+              7.603999999999999,
+              7.577,
+              7.636,
+              7.655,
+              7.627,
+              7.664,
+              7.653999999999999,
+              7.6209999999999996,
+              7.6049999999999995,
+              7.635,
+              7.710999999999999,
+              7.708999999999999,
+              7.645999999999999,
+              7.625
+            ]
+          },
+          "cpu_medians_ms": {
+            "mizume_pure": 98.953,
+            "mizume_static_zlib": 5.862,
+            "rust_static_zlib": 5.545,
+            "rust_crc32fast": 7.636
+          }
+        },
+        {
+          "input": "exoplanet-scale.png",
+          "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+          "bytes": 18345995,
+          "result": {
+            "chunks": 1125,
+            "idat_chunks": 1119,
+            "largest_payload": 16384
+          },
+          "cpu_ms": {
+            "mizume_pure": [
+              62.50399999999999,
+              62.507999999999996,
+              62.589999999999996,
+              62.595,
+              65.967,
+              65.279,
+              63.06199999999999,
+              64.502,
+              64.312,
+              63.763,
+              64.80999999999999,
+              66.372,
+              62.595,
+              62.60199999999999,
+              62.53399999999999
+            ],
+            "mizume_static_zlib": [
+              5.566,
+              5.587,
+              5.547999999999999,
+              5.457999999999999,
+              6.066,
+              5.596,
+              7.544,
+              6.004,
+              5.63,
+              5.673,
+              5.608999999999999,
+              8.104,
+              5.7459999999999996,
+              5.502,
+              5.511
+            ],
+            "rust_static_zlib": [
+              5.651,
+              5.74,
+              5.712999999999999,
+              6.047000000000001,
+              6.727,
+              6.947,
+              6.099,
+              5.816999999999999,
+              5.845,
+              5.778999999999999,
+              5.7669999999999995,
+              6.297,
+              5.736,
+              5.768,
+              5.776
+            ],
+            "rust_crc32fast": [
+              5.6080000000000005,
+              5.715999999999999,
+              5.719,
+              6.267,
+              6.267,
+              5.889,
+              5.76,
+              5.771,
+              6.512,
+              5.667,
+              5.804,
+              9.36,
+              5.801,
+              5.747,
+              5.827999999999999
+            ]
+          },
+          "cpu_medians_ms": {
+            "mizume_pure": 63.06199999999999,
+            "mizume_static_zlib": 5.608999999999999,
+            "rust_static_zlib": 5.778999999999999,
+            "rust_crc32fast": 5.801
+          }
+        }
+      ]
+    },
+    "debian_aarch64": {
+      "environment": "Debian 13 aarch64, Lima VZ on Apple M1, Linux 6.12.57, Clang 19.1.7, Rust 1.89.0",
+      "rounds": 15,
+      "applications": 27,
+      "verified_application_cases": 387,
+      "compiler_sha256": "031541e44325d229555a36c97d48c615a8e3304c85f46487bb333760751f485d",
+      "rust_sha256": "d1a808a1304ea29e791383036f8473b740214389b6d3be5ea443e2cdb5b82504",
+      "pure_sha256": "5a35ce9ab994503490848c5ba741aa1ae2447a3d9f4f47d820d44e79912a916b",
+      "optimized_sha256": "43f0147e755bdf287da233819f9a34a0855deca501ae549609347f2e0b6f55b2",
+      "spg_sha256": "9439c2619735c2258e92f94420a9d7ff605d5fee9b36e93ed98cf75b56e56824",
+      "crc32": {
+        "archive_sha256": "ab88a3bb4121bd8feb0b1249432dabad47c7a0b6983a02d4584c34d594368508",
+        "folds": [
+          148
+        ]
+      },
+      "saved_cases": 15,
+      "dynamic_dependencies": {
+        "mizume_static_zlib": [
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libc.so.6"
+        ],
+        "rust_static_zlib": [
+          "libc.so.6",
+          "libgcc_s.so.1"
+        ]
+      },
+      "conformance_cases": 23,
+      "inputs": [
+        {
+          "input": "webb-compass.png",
+          "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+          "bytes": 29227662,
+          "result": {
+            "chunks": 35,
+            "idat_chunks": 28,
+            "largest_payload": 1048576
+          },
+          "cpu_ms": {
+            "mizume_pure": [
+              105.034,
+              100.20899999999999,
+              100.006,
+              98.85199999999999,
+              99.314,
+              99.42899999999999,
+              97.00699999999999,
+              96.233,
+              99.234,
+              98.532,
+              101.213,
+              99.862,
+              100.692,
+              96.62,
+              95.75999999999999
+            ],
+            "mizume_static_zlib": [
+              14.284,
+              11.941,
+              11.633,
+              11.686,
+              11.736,
+              11.821,
+              11.543999999999999,
+              11.323,
+              11.533,
+              11.626000000000001,
+              12.022,
+              11.403,
+              11.396999999999998,
+              11.210999999999999,
+              11.527
+            ],
+            "rust_static_zlib": [
+              12.409999999999998,
+              12.288,
+              10.749,
+              10.62,
+              11.152,
+              10.256999999999998,
+              10.193999999999999,
+              10.119,
+              10.281,
+              11.067,
+              10.373999999999999,
+              10.261,
+              10.005,
+              10.174,
+              10.317
+            ],
+            "rust_crc32fast": [
+              10.642,
+              9.655999999999999,
+              9.395999999999999,
+              9.395999999999999,
+              9.278,
+              9.333999999999998,
+              9.778,
+              9.566,
+              9.818999999999999,
+              10.219,
+              9.494,
+              9.193999999999999,
+              9.117999999999999,
+              9.883999999999999,
+              9.357
+            ]
+          },
+          "cpu_medians_ms": {
+            "mizume_pure": 99.314,
+            "mizume_static_zlib": 11.626000000000001,
+            "rust_static_zlib": 10.317,
+            "rust_crc32fast": 9.494
+          }
+        },
+        {
+          "input": "exoplanet-scale.png",
+          "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+          "bytes": 18345995,
+          "result": {
+            "chunks": 1125,
+            "idat_chunks": 1119,
+            "largest_payload": 16384
+          },
+          "cpu_ms": {
+            "mizume_pure": [
+              62.285999999999994,
+              61.779,
+              62.190999999999995,
+              62.361999999999995,
+              62.186,
+              62.675999999999995,
+              64.236,
+              64.19699999999999,
+              61.699999999999996,
+              59.727,
+              59.486999999999995,
+              61.193999999999996,
+              63.592999999999996,
+              64.49199999999999,
+              62.285
+            ],
+            "mizume_static_zlib": [
+              7.9159999999999995,
+              7.922999999999999,
+              7.977999999999999,
+              8.746,
+              8.673,
+              8.286,
+              8.517999999999999,
+              7.873999999999999,
+              7.756,
+              7.266,
+              7.652,
+              8.054,
+              8.149999999999999,
+              8.228,
+              8.028
+            ],
+            "rust_static_zlib": [
+              8.036,
+              8.146,
+              8.432,
+              8.78,
+              8.347999999999999,
+              8.38,
+              8.36,
+              7.839,
+              7.476999999999999,
+              7.574,
+              7.863,
+              7.6,
+              8.437,
+              8.19,
+              8.352
+            ],
+            "rust_crc32fast": [
+              7.123,
+              7.241999999999999,
+              6.966,
+              7.41,
+              7.751,
+              7.2139999999999995,
+              7.339999999999999,
+              7.042,
+              6.662,
+              6.555999999999999,
+              6.516,
+              6.7669999999999995,
+              7.451,
+              7.111999999999999,
+              7.321999999999999
+            ]
+          },
+          "cpu_medians_ms": {
+            "mizume_pure": 62.285,
+            "mizume_static_zlib": 8.028,
+            "rust_static_zlib": 8.19,
+            "rust_crc32fast": 7.123
+          }
+        }
+      ]
+    },
+    "macos_x86_64_rosetta": {
+      "environment": "macOS 26.6.2, Rosetta on Apple M1, Apple Clang 21.0.0, Rust 1.89.0",
+      "rounds": 3,
+      "applications": 27,
+      "verified_application_cases": 387,
+      "compiler_sha256": "42eea2d0dd774d895b5c80731bebcc9142826a7a82ad08e1d90fc06800baaeac",
+      "rust_sha256": "3bbf7259343a77a39b706f73afbc5d85acf10a24120daa842e15f2a177b9d442",
+      "pure_sha256": "bb5f3ae4684b1437c36a524d8f1e4ac3f3492203e774afe895e62ab3e79397b0",
+      "optimized_sha256": "fbf271979a384dc7b02a5c1848bde4f45364434dcd2f13210413cd7a489b481e",
+      "spg_sha256": "9439c2619735c2258e92f94420a9d7ff605d5fee9b36e93ed98cf75b56e56824",
+      "crc32": {
+        "archive_sha256": "cdceb44046df13e30af9da0206b8343da4380a6dd4374513f38fbfea2f594234",
+        "folds": [
+          148
+        ]
+      },
+      "saved_cases": 15,
+      "dynamic_dependencies": {
+        "mizume_static_zlib": [
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rust_static_zlib": [
+          "/usr/lib/libiconv.2.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ]
+      },
+      "conformance_cases": 23,
+      "inputs": [
+        {
+          "input": "webb-compass.png",
+          "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+          "bytes": 29227662,
+          "result": {
+            "chunks": 35,
+            "idat_chunks": 28,
+            "largest_payload": 1048576
+          },
+          "cpu_ms": {
+            "mizume_pure": [
+              120.065,
+              118.398,
+              116.767
+            ],
+            "mizume_static_zlib": [
+              22.395,
+              20.492,
+              20.538
+            ],
+            "rust_static_zlib": [
+              20.516,
+              20.539,
+              20.076999999999998
+            ],
+            "rust_crc32fast": [
+              12.665,
+              12.626999999999999,
+              12.87
+            ]
+          },
+          "cpu_medians_ms": {
+            "mizume_pure": 118.398,
+            "mizume_static_zlib": 20.538,
+            "rust_static_zlib": 20.516,
+            "rust_crc32fast": 12.665
+          }
+        },
+        {
+          "input": "exoplanet-scale.png",
+          "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+          "bytes": 18345995,
+          "result": {
+            "chunks": 1125,
+            "idat_chunks": 1119,
+            "largest_payload": 16384
+          },
+          "cpu_ms": {
+            "mizume_pure": [
+              77.319,
+              78.422,
+              77.32399999999998
+            ],
+            "mizume_static_zlib": [
+              16.782999999999998,
+              16.976,
+              15.828000000000001
+            ],
+            "rust_static_zlib": [
+              16.785999999999998,
+              16.367,
+              16.72
+            ],
+            "rust_crc32fast": [
+              12.060999999999998,
+              11.763,
+              11.802
+            ]
+          },
+          "cpu_medians_ms": {
+            "mizume_pure": 77.32399999999998,
+            "mizume_static_zlib": 16.782999999999998,
+            "rust_static_zlib": 16.72,
+            "rust_crc32fast": 11.802
+          }
+        }
+      ]
+    }
+  }
+}
