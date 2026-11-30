@@ -1472,40 +1472,47 @@ void mizume_cli_usage(const char *help, int32_t use_stderr) {
     write_stream(help, strlen(help), use_stderr);
 }
 
+struct cli_value {
+    const char *name;
+    int32_t code;
+};
+
 int32_t mizume_cli_parse(int32_t argc, char **argv, int32_t expected_positionals,
-                       const char *option, const char *when_false, const char *when_true,
-                       const char *help, int32_t default_mode) {
+                       const char *option, const struct cli_value *values, size_t value_count,
+                       const char *help, int32_t default_mode, int32_t has_default) {
     if (argc == 2 && strcmp(argv[1], "--help") == 0) {
         mizume_cli_usage(help, 0);
         mizume_abort(0);
     }
     int32_t positionals = 0;
-    int32_t selected = -1;
+    int32_t mode = default_mode;
+    _Bool selected = 0;
     _Bool options = 1;
     for (int32_t index = 1; index < argc; ++index) {
         char *arg = argv[index];
         if (options && strcmp(arg, "--") == 0) {
             options = 0;
         } else if (options && arg[0] == '-' && arg[1] != '\0') {
-            if (option == NULL || strcmp(arg, option) != 0 || selected != -1 || index + 1 == argc) {
+            if (option == NULL || strcmp(arg, option) != 0 || selected || index + 1 == argc) {
                 goto invalid;
             }
             const char *value = argv[++index];
-            if (strcmp(value, when_false) == 0) {
-                selected = 0;
-            } else if (strcmp(value, when_true) == 0) {
-                selected = 1;
-            } else {
+            for (size_t position = 0; position < value_count; ++position) {
+                if (strcmp(value, values[position].name) == 0) {
+                    mode = values[position].code;
+                    selected = 1;
+                    break;
+                }
+            }
+            if (!selected) {
                 goto invalid;
             }
         } else {
             argv[++positionals] = arg;
         }
     }
-    if (positionals == expected_positionals) {
-        if (selected != -1) return selected;
-        if (option == NULL) return 0;
-        if (default_mode != -1) return default_mode;
+    if (positionals == expected_positionals && (selected || option == NULL || has_default != 0)) {
+        return mode;
     }
 invalid:
     mizume_cli_usage(help, 1);

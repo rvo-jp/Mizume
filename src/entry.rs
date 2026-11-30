@@ -3,8 +3,8 @@ use crate::{
     effects::EffectIndex,
     lower::{byte_constant, llvm_type, sums::payload_position},
     model::{
-        BYTE_LIMIT, CliArgumentParser, FileReadLimit, Graph, Id, Node, ReadLimitScope, Type,
-        USAGE_EXIT,
+        BYTE_LIMIT, CliArgumentParser, CliChoice, FileReadLimit, Graph, Id, Node, ReadLimitScope,
+        Type, USAGE_EXIT,
     },
 };
 use std::{collections::BTreeMap, fmt::Write};
@@ -37,15 +37,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         byte_constant(ir, "mizume.cli.help", cli.help, true);
     }
     let choice = command_line.and_then(|cli| cli.choice);
-    if let Some(choice) = choice {
-        for (name, text) in [
-            ("option", choice.option.as_str()),
-            ("false", choice.when_false.as_str()),
-            ("true", choice.when_true.as_str()),
-        ] {
-            byte_constant(ir, format_args!("mizume.cli.{name}"), text, true);
-        }
-    }
+    let selector = choice.map(|choice| emit_selector(ir, graph, choice));
     let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
         unreachable!("validated executable entry");
     };
@@ -62,24 +54,18 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         "null"
     };
     if command_line.is_some() {
-        let (option, when_false, when_true) = if choice.is_some() {
-            (
-                "@mizume.cli.option",
-                "@mizume.cli.false",
-                "@mizume.cli.true",
-            )
-        } else {
-            ("null", "null", "null")
-        };
-        let default = choice
-            .and_then(|choice| choice.default)
-            .map_or(-1, i32::from);
+        let (option, values, count, default) = selector
+            .map_or(("null", "null", 0, None), |(count, default)| {
+                ("@mizume.cli.option", "@mizume.cli.values", count, default)
+            });
+        let default_code = default.unwrap_or_default();
+        let has_default = i32::from(default.is_some());
         writeln!(
             ir,
-            "  %mode = call i32 @mizume_cli_parse(i32 %argc, ptr %argv, i32 {}, ptr {option}, ptr {when_false}, ptr {when_true}, ptr @mizume.cli.help, i32 {default})",
+            "  %mode = call i32 @mizume_cli_parse(i32 %argc, ptr %argv, i32 {}, ptr {option}, ptr {values}, i64 {count}, ptr @mizume.cli.help, i32 {default_code}, i32 {has_default})",
             types.len() - usize::from(choice.is_some()),
         ).unwrap();
-        if choice.is_some() {
+        if matches!(choice, Some(CliChoice::Boolean { .. })) {
             ir.push_str("  %selection = icmp ne i32 %mode, 0\n");
         }
         let next = if types.is_empty() { "invoke" } else { "read_0" };
@@ -100,8 +86,12 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             format!("read_{}", index + 1)
         };
         writeln!(ir, "read_{index}:").unwrap();
-        if choice.is_some_and(|choice| choice.parameter == params[index]) {
-            operands.push("i1 %selection".into());
+        if choice.is_some_and(|choice| choice.parameter() == params[index]) {
+            operands.push(if ty == Type::Bool {
+                "i1 %selection".into()
+            } else {
+                "i32 %mode".into()
+            });
             writeln!(ir, "  br label %{next}").unwrap();
             continue;
         }
@@ -179,13 +169,75 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
     writeln!(ir, "  ret i32 {USAGE_EXIT}\n}}").unwrap();
     if command_line.is_some() {
-        ir.push_str("declare i32 @mizume_cli_parse(i32, ptr, i32, ptr, ptr, ptr, ptr, i32)\ndeclare void @mizume_cli_usage(ptr, i32)\n");
+        ir.push_str("declare i32 @mizume_cli_parse(i32, ptr, i32, ptr, ptr, i64, ptr, i32, i32)\ndeclare void @mizume_cli_usage(ptr, i32)\n");
     }
     if deferred.is_some() {
         ir.push_str(
             "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32)\n",
         );
     }
+}
+
+fn emit_selector(ir: &mut String, graph: &Graph, choice: &CliChoice) -> (usize, Option<i32>) {
+    let (values, default) = match choice {
+        CliChoice::Boolean {
+            when_false,
+            when_true,
+            default,
+            ..
+        } => (
+            vec![(when_false.as_str(), 0), (when_true.as_str(), 1)],
+            default.map(i32::from),
+        ),
+        CliChoice::Variants {
+            parameter,
+            default_variant,
+            ..
+        } => {
+            let Node::Parameter {
+                ty: Type::Choice(kind),
+                ..
+            } = graph.nodes[parameter]
+            else {
+                unreachable!("checked CLI choice");
+            };
+            let values = graph
+                .choice_variants(kind)
+                .expect("checked CLI variants")
+                .iter()
+                .map(|&variant| {
+                    let (_, name, code) =
+                        graph.choice_variant(variant).expect("checked CLI variant");
+                    (name, code)
+                })
+                .collect();
+            let default = default_variant.map(|variant| {
+                let (_, _, code) = graph.choice_variant(variant).expect("checked CLI default");
+                code
+            });
+            (values, default)
+        }
+    };
+    byte_constant(ir, "mizume.cli.option", choice.option(), true);
+    for (index, (name, _)) in values.iter().enumerate() {
+        byte_constant(ir, format_args!("mizume.cli.value.{index}"), name, true);
+    }
+    let count = values.len();
+    writeln!(
+        ir,
+        "@mizume.cli.values = private constant [{count} x {{ ptr, i32 }}] ["
+    )
+    .unwrap();
+    for (index, (_, code)) in values.into_iter().enumerate() {
+        let separator = if index + 1 == count { "" } else { "," };
+        writeln!(
+            ir,
+            "  {{ ptr, i32 }} {{ ptr @mizume.cli.value.{index}, i32 {code} }}{separator}"
+        )
+        .unwrap();
+    }
+    ir.push_str("]\n");
+    (count, default)
 }
 
 fn emit_arg_view(ir: &mut String, index: usize) {

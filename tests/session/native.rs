@@ -1027,6 +1027,50 @@ fn immutable_table_reads_full_width_and_evaluates_index_even_when_empty() {
 }
 
 #[test]
+fn native_named_choices_use_signed_variant_codes_and_check_the_default() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("named.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let ordinary = session.insert(json!({"kind":"choice_variant","name":"report","code":-1}));
+    let checked = session.insert(json!({"kind":"choice_variant","name":"checked","code":0}));
+    let projected = session.insert(json!({"kind":"choice_variant","name":"projected","code":17}));
+    let choice = session.insert(
+        json!({"kind":"choice_type","name":"output","variants":[ordinary,checked,projected]}),
+    );
+    let parameter =
+        session.insert(json!({"kind":"parameter","name":"mode","ty":{"choice":choice}}));
+    let read = session.insert(json!({"kind":"read","binding":parameter}));
+    let result = session.insert(json!({"kind":"choice_code","value":read}));
+    let body = empty_block(&mut session);
+    let entry = session.insert(json!({"kind":"function","name":"main","params":[parameter],"body":body,"returns":"i32","result":result}));
+    let command = |default| {
+        json!({"kind":"command_line","entry":entry,"help":"Pick an output mode\n",
+        "choice":{"parameter":parameter,"option":"--mode","default_variant":default}})
+    };
+    let cli = session.insert(command(&entry));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "invalid_command_line"
+    ));
+    session.ok(json!({"op":"replace","id":cli,"node":command(&ordinary)}));
+    session.ok(json!({"op":"commit"}));
+    let output = temp.path().join("named");
+    session.ok(json!({"op":"compile","output":output}));
+    let examples: [(&[&str], i32); 4] = [
+        (&[], 255),
+        (&["--mode", "checked"], 0),
+        (&["--mode", "projected"], 17),
+        (&["--mode", "unknown"], 64),
+    ];
+    for (args, expected) in examples {
+        let result = Command::new(&output).args(args).output().unwrap();
+        assert_eq!(result.status.code(), Some(expected), "{args:?}");
+    }
+}
+
+#[test]
 fn native_byte_literals_are_read_only_views_including_empty_and_non_utf8() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

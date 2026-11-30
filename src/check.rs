@@ -1170,6 +1170,9 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
                     || command_line.is_some_and(|command| {
                         *ty == Type::ByteView
                             || command.parsers.iter().any(|parser| parser.parameter == *id)
+                            || command
+                                .choice
+                                .is_some_and(|choice| choice.parameter() == *id)
                     }) =>
             {
                 Some(*ty)
