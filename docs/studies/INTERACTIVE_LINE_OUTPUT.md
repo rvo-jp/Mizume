@@ -68,3 +68,24 @@ python3 -m benchmarks.files.gtfs_calendar.prepare_stop_catalog \
 python3 -m benchmarks.files.gtfs_calendar.catalog_archive_rollover \
   "$publisher_source" "$query_binary" "$mbta_20250521" "$mbta_20261120"
 ```
+
+## 承認済みの表を部分読取りで取得する
+
+運用者が配布元・版・メンバー名に対応する展開済みSHA-256を別経路で承認している場合を試した。承認済みなのは `stops.txt` の展開後の内容。別の版が同じ内容を持つ場合も、その表を取り込める。ZIP全体、他のメンバー、配布元が表示する版の確認には、原本SHA-256を使う。 [承認範囲と再現コード](https://github.com/rvo-jp/Mizume/tree/8588b8db78af3d962d705cf0450db6a551a0b539/benchmarks/files/gtfs_calendar)
+
+ローカルではバッファなしで通常ファイルを一度開き、索引と選択項目を同じ記述子から読んだ。累積上限を実際に必要な長さから1バイト下げた場合は超過を検出して旧宛先を保持した。同じ二版とチェッカーを使い、原本全体を読むときと同じ表のハッシュに一致した。別の版の正しい表を、期待した表のSHA-256とは異なるため拒否した。未選択の項目だけを追加した対照では、表が同じため部分読取りで受理し、原本全体の照合では拒否した。 [両環境の結果とLinuxでのシステムコール](../measurements/gtfs/interactive-line-output/approved-member-ranges.json)
+
+公式CDNからも取得した。一版につき末尾と選択項目を含む二範囲を受け取り、HTTP 206、範囲、全体長、本文長、二範囲で共通の固定ETagを確認した。リダイレクトや指示した範囲と異なる応答を拒否し、全体取得への切替は行わない。合計本文の上限は版ごとに1 MiB。ヘッダーやTLSなどの通信量は下表に含めない。二環境で展開後のSHA-256とMizumeのチェッカーの結果を合わせた。 [MBTAの版一覧](https://cdn.mbta.com/archive/archived_feeds.txt)・[HTTP検証と観測値](../measurements/gtfs/interactive-line-output/approved-member-ranges.json)
+
+| MBTAの版 | 全体のバイト数 | ローカルの読取り量 | HTTPSの成功本文 |
+| --- | ---: | ---: | ---: |
+| 2025-05-21 | 22,004,282 | 285,607（1.30%） | 413,869（1.88%） |
+| 2026-11-20 | 19,260,088 | 284,416（1.48%） | 412,678（2.14%） |
+
+取得後の展開・CRC・表の検証と置換は全体取得時と同じコードを使う。アーカイブ全体を必要とせず、表だけの検査証拠を運用側が別途持つ工程に適用できる。配布元の契約や運用者の承認対象に応じて二方式を選ぶ。部分読取りは研究枝に置き、標準の取込手順は原本全体の承認を維持する。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.catalog_member_pin \
+  "$query_binary" "$mbta_20250521" "$mbta_20261120"
+python3 -m benchmarks.files.gtfs_calendar.catalog_member_http "$query_binary"
+```

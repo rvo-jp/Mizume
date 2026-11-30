@@ -1,0 +1,108 @@
+{
+  "implementation": "8588b8db78af3d962d705cf0450db6a551a0b539",
+  "traced_implementation": "3d074214",
+  "python": "3.13.5",
+  "checker_sha256_by_environment": {
+    "macos_arm64": "cc766421bc7901f9ec336d7105cf2d77402f9536bc7930ea10859bb9fbc15a3f",
+    "debian_aarch64": "ee7acc559288f7dd85a2e4bd1dcafcb50592fde73dbc5cdee821fb3c2561592b"
+  },
+  "local": {
+    "inputs": [
+      {
+        "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+        "archive_bytes": 22004282,
+        "tight_budget_preserved_destination": true,
+        "archive_read_bytes": 285607,
+        "archive_read_calls": 7,
+        "member": "stops.txt",
+        "bytes": 1585612,
+        "sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+      },
+      {
+        "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+        "archive_bytes": 19260088,
+        "tight_budget_preserved_destination": true,
+        "archive_read_bytes": 284416,
+        "archive_read_calls": 7,
+        "member": "stops.txt",
+        "bytes": 1585856,
+        "sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+      }
+    ],
+    "changed_member_rejected": true,
+    "changed_zip_sha256": "d9f2bde0f0009bfc81af610b61284b4db88cfb25a4113ad1f823127d87c2d01b",
+    "changed_zip_rejected_by_archive_pin": true,
+    "changed_zip_selected_member": {
+      "archive_read_bytes": 284481,
+      "archive_read_calls": 7,
+      "member": "stops.txt",
+      "bytes": 1585856,
+      "sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+    }
+  },
+  "debian_syscalls_selected_input": {
+    "archive_open_count": 1,
+    "reads": [
+      22,
+      20,
+      2759,
+      30,
+      9,
+      30,
+      281546
+    ],
+    "archive_read_bytes": 284416
+  },
+  "https": [
+    {
+      "url": "https://cdn.mbtace.com/archive/20250521.zip",
+      "etag": "\"ec2c838682229da3231a6e67fc77d23a-3\"",
+      "archive_bytes": 22004282,
+      "ranges": [
+        [
+          21938724,
+          22004282
+        ],
+        [
+          21059640,
+          21407951
+        ]
+      ],
+      "body_bytes": 413869,
+      "member": "stops.txt",
+      "bytes": 1585612,
+      "sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+    },
+    {
+      "url": "https://cdn.mbtace.com/archive/20261120.zip",
+      "etag": "\"8ca5683fd947e348e51e0538809a096f-3\"",
+      "archive_bytes": 19260088,
+      "ranges": [
+        [
+          19194530,
+          19260088
+        ],
+        [
+          18399251,
+          18746371
+        ]
+      ],
+      "body_bytes": 412678,
+      "member": "stops.txt",
+      "bytes": 1585856,
+      "sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+    }
+  ],
+  "https_body_limit_per_archive": 1048576,
+  "https_controls": [
+    "HTTP 200",
+    "unexpected ETag",
+    "unexpected range",
+    "incorrect body length",
+    "truncated body",
+    "redirect before following",
+    "unexpected encoding",
+    "transfer encoding",
+    "more than one content length"
+  ]
+}
