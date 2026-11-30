@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from stat import S_ISREG
 from struct import Struct
 from subprocess import DEVNULL, PIPE, SubprocessError, run
 import sys
@@ -12,7 +13,7 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 import zlib
 
-from .mbta_import import verified_snapshot
+from .mbta_import import bounded_chunks, digest, open_nonblocking, verified_snapshot
 
 
 MEMBER = "stops.txt"
@@ -84,7 +85,38 @@ def verified_member_bytes(source, info):
         raise BadZipFile("archive member CRC does not match")
 
 
-def publish(archive, expected_sha256, checker, destination, *, archive_limit, member_limit):
+def check_candidate(checker, candidate, member_sha, expected_checker_sha):
+    with TemporaryDirectory(prefix="mizume-catalog-checker-") as work:
+        executable = Path(work) / "gtfs-stop-query"
+        checksum = sha256()
+        copied = 0
+        with open(checker, "rb", buffering=0, opener=open_nonblocking) as source:
+            info = os.fstat(source.fileno())
+            if not S_ISREG(info.st_mode) or not info.st_mode & 0o111:
+                raise ValueError("the checker must be a regular executable file")
+            with executable.open("xb") as output:
+                for chunk in bounded_chunks(source, info.st_size, "checker"):
+                    output.write(chunk)
+                    checksum.update(chunk)
+                    copied += len(chunk)
+        if copied != info.st_size:
+            raise ValueError("the checker changed size while being copied")
+        checker_sha = checksum.hexdigest()
+        if expected_checker_sha is not None and checker_sha != expected_checker_sha:
+            raise ValueError("the checker does not match the approved SHA-256")
+        executable.chmod(0o700)
+        checked = run([executable, candidate, "-"], stdin=DEVNULL,
+                      stdout=PIPE, stderr=PIPE, timeout=30, check=False)
+        if checked.returncode != 0 or checked.stdout or checked.stderr:
+            message = checked.stderr.decode("utf-8", errors="replace").strip()
+            raise ValueError(f"gtfs-stop-query refused the candidate ({checked.returncode}): {message[:300]}")
+    if not S_ISREG(candidate.lstat().st_mode) or digest(candidate) != member_sha:
+        raise ValueError("the checker did not preserve the verified catalog bytes")
+    return checker_sha
+
+
+def publish(archive, expected_sha256, checker, destination, *, archive_limit, member_limit,
+            checker_sha256=None):
     if member_limit < 0:
         raise ValueError("the member byte limit must be nonnegative")
     resolved = destination.resolve()
@@ -104,14 +136,12 @@ def publish(archive, expected_sha256, checker, destination, *, archive_limit, me
                 for chunk in verified_member_bytes(snapshot, info):
                     output.write(chunk)
                     checksum.update(chunk)
-        checked = run([checker, candidate, "-"], stdin=DEVNULL,
-                      stdout=PIPE, stderr=PIPE, timeout=30, check=False)
-        if checked.returncode != 0 or checked.stdout or checked.stderr:
-            message = checked.stderr.decode("utf-8", errors="replace").strip()
-            raise ValueError(f"gtfs-stop-query refused the candidate ({checked.returncode}): {message[:300]}")
+        member_sha = checksum.hexdigest()
+        checker_sha = check_candidate(checker, candidate, member_sha, checker_sha256)
         os.replace(candidate, destination)
         return dict(archive_sha256=expected_sha256, member=MEMBER, bytes=info.file_size,
-                    sha256=checksum.hexdigest())
+                    sha256=member_sha, checker_sha256=checker_sha,
+                    checker_matches_approval=checker_sha256 is not None)
 
 
 def main():
@@ -122,10 +152,12 @@ def main():
     parser.add_argument("destination", type=Path)
     parser.add_argument("--archive-limit", type=int, required=True)
     parser.add_argument("--member-limit", type=int, required=True)
+    parser.add_argument("--checker-sha256", help="approved digest from the checker's publication receipt")
     args = parser.parse_args()
     try:
         result = publish(args.archive, args.expected_sha256, args.checker.resolve(strict=True), args.destination,
-                         archive_limit=args.archive_limit, member_limit=args.member_limit)
+                         archive_limit=args.archive_limit, member_limit=args.member_limit,
+                         checker_sha256=args.checker_sha256)
     except (BadZipFile, zlib.error, OSError, RuntimeError, SubprocessError, ValueError) as failure:
         print(json.dumps(dict(error=str(failure))), file=sys.stderr)
         return 1

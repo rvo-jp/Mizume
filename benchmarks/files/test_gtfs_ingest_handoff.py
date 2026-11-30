@@ -87,8 +87,27 @@ class GtfsIngestHandoffTests(unittest.TestCase):
             self.assertFalse(list(root.glob(".mizume-stop-catalog-*")))
 
             make_archive(new, ZIP_DEFLATED)
-            report = publish(member_limit=len(new))
+            limits = dict(archive_limit=source.stat().st_size, member_limit=len(new))
+            with self.assertRaisesRegex(ValueError, "checker does not match"):
+                publish_catalog(source, digest(source), checker, destination, checker_sha256="0" * 64, **limits)
+            fifo = root / "checker-pipe"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError, "regular executable"):
+                publish_catalog(source, digest(source), fifo, destination, **limits)
+            changed = root / "changing-checker"
+            changed.write_text('#!/bin/sh\nprintf %s incorrect > "$1"\n')
+            changed.chmod(0o700)
+            with self.assertRaisesRegex(ValueError, "did not preserve the verified catalog"):
+                publish_catalog(source, digest(source), changed, destination,
+                                checker_sha256=digest(changed), **limits)
+            self.assertEqual(destination.read_bytes(), old)
+            self.assertFalse(list(root.glob(".mizume-stop-catalog-*")))
+
+            report = publish_catalog(source, digest(source), checker, destination,
+                                     checker_sha256=digest(checker), **limits)
             self.assertEqual((report["bytes"], report["sha256"]), (len(new), digest(destination)))
+            self.assertEqual(report["checker_sha256"], digest(checker))
+            self.assertTrue(report["checker_matches_approval"])
             self.assertEqual(destination.read_bytes(), new)
             query = run([checker, destination, "-"], input=b"A\n", capture_output=True, timeout=5)
             self.assertEqual((query.returncode, query.stdout, query.stderr), (0, b"found,new\n", b""))
