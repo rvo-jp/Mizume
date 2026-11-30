@@ -3065,7 +3065,6 @@ impl Checker<'_> {
     fn check_line_projection(
         &mut self,
         line: Id,
-        state: Id,
         projection: &crate::model::LineProjection,
         row: &mut Scope,
     ) {
@@ -3081,9 +3080,7 @@ impl Checker<'_> {
             );
             return;
         };
-        let mut projected = row.clone();
-        projected.bindings.remove(&state);
-        self.check_output_value(projection.value, ty, &projected);
+        self.check_output_value(projection.value, ty, row);
         if !self.view_derives_from(projection.value, line) {
             self.analysis.error(
                 "invalid_line_projection_origin",
@@ -3630,7 +3627,7 @@ impl Checker<'_> {
                 if let Some(line) = line {
                     self.check_line_captures(&line.captures, scope, &mut update_scope);
                     if let Some(projection) = &line.projection {
-                        self.check_line_projection(input, *state, projection, &mut update_scope);
+                        self.check_line_projection(input, projection, &mut update_scope);
                     }
                     if let Some(binding) = line.terminated {
                         self.check_read_parameter(
