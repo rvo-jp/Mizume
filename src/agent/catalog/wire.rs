@@ -219,7 +219,20 @@ pub(super) fn attach_definitions(schema: &mut Value) {
 pub(in crate::agent) fn node_guide() -> &'static str {
     static GUIDE: OnceLock<String> = OnceLock::new();
     GUIDE.get_or_init(|| {
-        let mut guide = include_str!("../../../docs/NODES.md").trim_end().to_owned();
+        let document = include_str!("../../../docs/NODES.md");
+        // File-level authority describes repository edits, outside the protocol guide.
+        let document = document
+            .split_once('\n')
+            .filter(|(line, _)| {
+                matches!(
+                    line.trim_end_matches('\r'),
+                    "<!-- authority: user -->"
+                        | "<!-- authority: agent -->"
+                        | "<!-- authority: unknown -->"
+                )
+            })
+            .map_or(document, |(_, body)| body);
+        let mut guide = document.trim_end().to_owned();
         guide.push_str("\n\n## ノード一覧\n\n| `kind` | 必須フィールド | 任意フィールド |\n| --- | --- | --- |\n");
         for variant in edits()["$defs"]["Node"]["oneOf"].as_array().expect("node kinds") {
             let properties = variant["properties"].as_object().expect("node properties");

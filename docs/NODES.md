@@ -1,3 +1,4 @@
+<!-- authority: unknown -->
 # SPG ノード
 
 ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`f64`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、列挙型の `{"choice":ID}`、直和型の `{"sum":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。

@@ -580,9 +580,10 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         tool(&mut session, "describe", json!({"tool":null})),
         (false, guide.clone())
     );
-    let line = guide["nodes"]
-        .as_str()
-        .unwrap()
+    let nodes = guide["nodes"].as_str().unwrap();
+    assert!(nodes.starts_with("# "));
+    assert!(!nodes.contains("<!-- authority:"));
+    let line = nodes
         .lines()
         .find(|line| line.starts_with("| `with_c_resource` |"))
         .unwrap();
