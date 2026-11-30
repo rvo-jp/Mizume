@@ -13,7 +13,8 @@
 | 処理系の版番号、配布、SPG の版との関係 | [バージョン管理](../README.md#バージョン管理) |
 | 配布候補の検査と予行の記録 | [配布と検証](RELEASE.md) |
 | SPG ノードの意味とフィールドの調べ方 | [ノードリファレンス](NODES.md) |
-| Git の枝を統合する条件と競合への対処 | [Git の枝の統合](BRANCH_MERGE.md) |
+| リポジトリの配置、ブランチ運用、研究結果の保存 | [開発の進め方](DEVELOPMENT.md) |
+| SPG を並行編集した枝の統合と競合への対処 | [Git の枝の統合](BRANCH_MERGE.md) |
 
 ## 評価方針と比較ベンチマーク
 
@@ -29,16 +30,4 @@
 
 ## リポジトリの配置
 
-| ディレクトリ | 内容 |
-| --- | --- |
-| [`src/`](../src/) | 処理系とネイティブランタイム |
-| [`tests/session/`](../tests/session/) | Rust のセッション、MCP、発行などの統合テスト |
-| [`examples/`](../examples/README.md) | 構造操作を再生して試すための入力 |
-| `apps/` | [ファイル処理 CLI の一覧](../README.md#次に試す)と発行に使うコンポーネント |
-| [`stdlib/`](../stdlib/README.md) | 公開して再利用する Mizume の標準モジュール |
-| [`benchmarks/`](../benchmarks/README.md) | 比較、採点、研究ごとの回帰テストの実行コード |
-| [`docs/benchmarks/`](benchmarks/README.md) | 比較課題の仕様・測定・再現手順 |
-| [`docs/studies/`](studies/README.md) | 個別の仮説、観測、設計上の判断 |
-| [`docs/measurements/`](measurements/README.md) | 報告から参照する観測ログと検証資料 |
-
-生成物とローカルの研究用ワークツリーの配置は、[ベンチマークの作業ディレクトリ](../benchmarks/README.md#作業ディレクトリ) を参照してください。
+[リポジトリの配置と作業ディレクトリ](DEVELOPMENT.md#リポジトリの配置) を参照してください。

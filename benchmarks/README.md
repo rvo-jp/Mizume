@@ -38,11 +38,4 @@ python3 -m benchmarks.regression -k release_preflight
 
 ## 作業ディレクトリ
 
-| 場所 | 内容 |
-| --- | --- |
-| `target/` | Cargo のビルド出力。通常は `debug/` と `release/`、クロスビルドはターゲット名の下に置かれます。 |
-| `.benchmarks/` | 継続研究の Git ワークツリー。再利用する入力や上流のチェックアウトは `.benchmarks/local/` に置く。 |
-| 一時ディレクトリ | 一回の試行で使う作業ツリー、SPG、入力、実行ファイル。 |
-| [`docs/measurements/`](../docs/measurements/README.md#新規実験の配置) | 報告に紐づく保存済みの観測や検証資料。新規の測定は実験ごとのディレクトリに保存します。 |
-
-単発の比較は `mktemp -d` で作業先を用意し、別の Cargo ビルドを使う場合は、その作業先に `CARGO_TARGET_DIR` を設定します。必要な結果と使用したコミットを記録した時点で、作業ツリーを `git worktree remove` で片付けます。
+ワークツリー、ローカル入力、ビルド出力の配置は [開発の進め方](../docs/DEVELOPMENT.md#作業ディレクトリ) を参照してください。
