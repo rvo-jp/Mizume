@@ -25,6 +25,14 @@ CPythonの整数PCMの4種を読み、各3,307フレームと一致した。拡�
 
 PNGでは読み取りを変えてもCPU上の差が小さく、WAVEでは境界管理を簡略化する利点が確認できた。アプリの作業状態を減らし、パイプ上でも意味のある区間の完了を同じ型で受け取れることを理由に、可変長読み取りを採用する。固定幅との実装を共有しつつ、固定幅の走査はコンパイラが定数で特化できる形にした。約90 MBの既存STL保存の再試験ではCPU時間が67.17から71.22 msに増え、同条件のRust一走査は75.67 msだった。 [読み取り仕様](../PROTOCOL.md#状態に応じて次の長さを指定する)・[測定値](../measurements/wave-framing/results.json)・[各試行](../measurements/wave-framing/trials.jsonl)
 
+## サイズ上限と移植性
+
+Debian arm64では、同じ16ビット・48 kHz・2チャンネルのPCMで、64 MiBと1 GiBの両方を通常ファイルとパイプから処理した。1 GiBでは268,435,445フレームを数えた。宣言自体が1 GiBを超える例を `invalid_riff_size`、宣言の外に1バイト余る実ファイルを `limit_reached` で拒否した。入力は44バイトのRIFF・`fmt `・`data` ヘッダーにゼロの音声を続けた。ファイル全体を `N` バイトとし、RIFF長は `N-8`、データ長は `N-44` を指定した。
+
+GNU timeのピークRSSはどちらのサイズも約1.09 MBで、入力増加に伴う上昇を観測しなかった。測定器の対照では、Python親に64 MiBを確保して直接子を計測すると、子が割り当てない場合も約79 MBと出た。GNU timeが起動した同じ子の値は1 MB未満で、子自身が64 MiBを確保すると約68 MBだった。 [各試行](../measurements/wave-framing/results.json)・[GTFSでの計測方法](GTFS_CALENDAR_INGEST.md#実際の取込と資源使用量)
+
+同じ統合候補でmacOS arm64、macOS x86_64（Rosetta）、Debian arm64のそれぞれ26アプリ・372件のネイティブ保存条件を照合した。RosettaとDebianはRust 1.89.0でビルドし、ファイル読み取りと出力の関連試験31件も通過した。
+
 ## 再現
 
 [対照の実装を保存した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/4da490cf)で `benchmarks/files/projection_rust/Cargo.toml` の `wav-layout-rust` をリリースビルドする。処理系には採用した版の実行ファイルを使う。CPythonの音声ファイルとNASAの入力は [測定値](../measurements/wave-framing/results.json) にある取得先とSHA-256で照合する。

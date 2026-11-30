@@ -246,7 +246,7 @@
     "pluck-pcm8.wav": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm8.wav"
   },
   "debian_trial": {
-    "compiler_sha256": "14ed29a5be4dd3488ecdf2879c60d595c814d2dcf249ca805d7a53bc261fecde",
+    "compiler_sha256": "3a9fd80ca411db50a55ccfbc057935a8c6a07e96ae131fed231cd718ee03a9c2",
     "controls": [
       "valid",
       "fmt_extension",
@@ -285,9 +285,9 @@
       "mizume_request": 12
     },
     "executable_sha256": {
-      "mizume_byte": "82d05dcdf97d9ae5c5222ec999eb14ea18523164c09e42242f41abfef2d4415d",
-      "mizume_fixed": "5df3d9d018e9243858aedcb724592877143b75a3c6f76dbc9630bf5d8a463d29",
-      "mizume_request": "4595b61422f111db91fdcacc0b732528728ff4b6b8fa9d1f9dc48d4195bd3b4f",
+      "mizume_byte": "9397912df339c7bd25f085162847d47dbc0dccdcf03f5365f237af2a2f321712",
+      "mizume_fixed": "012435775809c7ba08f8449f6c997544d488d0cf96c9adf421d8a28f1e135d6c",
+      "mizume_request": "449b6e0eca3a993aceac4dd585d0534ffdcc2e9671df07157d67e6fde221c039",
       "rust_stream": "476957cf3be02c719496bd0831015f79a0876bc30a5946ae5acb6d5572d8a69c"
     },
     "native_cases": {
@@ -431,5 +431,205 @@
         "rss_bytes": 1376256
       }
     }
+  },
+  "integration_portability": {
+    "tested_revision": "1a6ce4a37c5b817777ac538012dcf109932fc4ad",
+    "environments": {
+      "macos_arm64": {
+        "target": "darwin arm64",
+        "binary_sha256": "9bbaba1dc2f073cefc3e5173a0d6323804251c7d30c0a348f6f7457039922f49",
+        "rust": "1.96.1",
+        "applications": 26,
+        "verified_native_cases": 372
+      },
+      "macos_x86_64_rosetta": {
+        "target": "darwin x86_64",
+        "binary_sha256": "34994c16d28c29ab2fb528f4b73220d546efef5ea4efdb65504563d7a2279b01",
+        "rust": "1.89.0",
+        "applications": 26,
+        "verified_native_cases": 372,
+        "focused_python_tests": 31
+      },
+      "debian_arm64": {
+        "target": "linux aarch64",
+        "binary_sha256": "3a9fd80ca411db50a55ccfbc057935a8c6a07e96ae131fed231cd718ee03a9c2",
+        "rust": "1.89.0",
+        "applications": 26,
+        "verified_native_cases": 372,
+        "focused_python_tests": 31
+      }
+    }
+  },
+  "debian_scale": {
+    "compiler_sha256": "3a9fd80ca411db50a55ccfbc057935a8c6a07e96ae131fed231cd718ee03a9c2",
+    "tests": [
+      {
+        "bytes": 67108864,
+        "through_pipe": false,
+        "status": 0,
+        "result": {
+          "channels": 2,
+          "sample_rate": 48000,
+          "bits_per_sample": 16,
+          "block_align": 4,
+          "chunks": 2,
+          "frames": 16777205
+        },
+        "rss_bytes": 1081344
+      },
+      {
+        "bytes": 67108864,
+        "through_pipe": true,
+        "status": 0,
+        "result": {
+          "channels": 2,
+          "sample_rate": 48000,
+          "bits_per_sample": 16,
+          "block_align": 4,
+          "chunks": 2,
+          "frames": 16777205
+        },
+        "rss_bytes": 1085440
+      },
+      {
+        "bytes": 1073741824,
+        "through_pipe": false,
+        "status": 0,
+        "result": {
+          "channels": 2,
+          "sample_rate": 48000,
+          "bits_per_sample": 16,
+          "block_align": 4,
+          "chunks": 2,
+          "frames": 268435445
+        },
+        "rss_bytes": 1085440
+      },
+      {
+        "bytes": 1073741824,
+        "through_pipe": true,
+        "status": 0,
+        "result": {
+          "channels": 2,
+          "sample_rate": 48000,
+          "bits_per_sample": 16,
+          "block_align": 4,
+          "chunks": 2,
+          "frames": 268435445
+        },
+        "rss_bytes": 1085440
+      },
+      {
+        "bytes": 44,
+        "through_pipe": false,
+        "status": 65,
+        "result": {
+          "error": "invalid_riff_size"
+        },
+        "rss_bytes": 942080
+      },
+      {
+        "bytes": 44,
+        "through_pipe": true,
+        "status": 65,
+        "result": {
+          "error": "invalid_riff_size"
+        },
+        "rss_bytes": 950272
+      },
+      {
+        "bytes": 1073741825,
+        "through_pipe": false,
+        "status": 65,
+        "result": {
+          "error": "limit_reached"
+        },
+        "rss_bytes": 1019904
+      },
+      {
+        "bytes": 1073741825,
+        "through_pipe": true,
+        "status": 65,
+        "result": {
+          "error": "limit_reached"
+        },
+        "rss_bytes": 1036288
+      }
+    ],
+    "rss_instrument": "GNU time -q -f %M, KiB converted to bytes",
+    "rss_control": [
+      {
+        "parent_mib": 0,
+        "child_mib": 0,
+        "direct_bytes": 12128256,
+        "gnu_time_bytes": 892928
+      },
+      {
+        "parent_mib": 64,
+        "child_mib": 0,
+        "direct_bytes": 79118336,
+        "gnu_time_bytes": 778240
+      },
+      {
+        "parent_mib": 0,
+        "child_mib": 64,
+        "direct_bytes": 67915776,
+        "gnu_time_bytes": 67964928
+      },
+      {
+        "parent_mib": 64,
+        "child_mib": 64,
+        "direct_bytes": 79183872,
+        "gnu_time_bytes": 67915776
+      },
+      {
+        "parent_mib": 0,
+        "child_mib": 0,
+        "direct_bytes": 12005376,
+        "gnu_time_bytes": 765952
+      },
+      {
+        "parent_mib": 64,
+        "child_mib": 0,
+        "direct_bytes": 79175680,
+        "gnu_time_bytes": 778240
+      },
+      {
+        "parent_mib": 0,
+        "child_mib": 64,
+        "direct_bytes": 67895296,
+        "gnu_time_bytes": 68030464
+      },
+      {
+        "parent_mib": 64,
+        "child_mib": 64,
+        "direct_bytes": 79118336,
+        "gnu_time_bytes": 67964928
+      },
+      {
+        "parent_mib": 0,
+        "child_mib": 0,
+        "direct_bytes": 12177408,
+        "gnu_time_bytes": 892928
+      },
+      {
+        "parent_mib": 64,
+        "child_mib": 0,
+        "direct_bytes": 79118336,
+        "gnu_time_bytes": 892928
+      },
+      {
+        "parent_mib": 0,
+        "child_mib": 64,
+        "direct_bytes": 67964928,
+        "gnu_time_bytes": 68034560
+      },
+      {
+        "parent_mib": 64,
+        "child_mib": 64,
+        "direct_bytes": 79151104,
+        "gnu_time_bytes": 68026368
+      }
+    ]
   }
 }
