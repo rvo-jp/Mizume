@@ -1,4 +1,5 @@
 # TurboJPEG の圧縮モードと画像ヘッダーの状態
+<!-- authority: unknown -->
 
 libjpeg-turbo 2.1.5.1、3.0.0、3.1.0 を使い、圧縮器を使い回すときに可逆圧縮の状態が次の処理へどう残るかを調べた。2.x の利用側は `tjCompress2` を使う。3.0 で導入された TurboJPEG 3 の API は設定をハンドルに保持し、`TJPARAM_LOSSLESS` で可逆圧縮を選べる。3.1.0 は、同じハンドル上で有効にした可逆圧縮を解除できない問題を修正した。 [3.0.0 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.0.0/ChangeLog.md)・[3.1.0 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.0/ChangeLog.md)
 

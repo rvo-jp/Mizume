@@ -1,4 +1,5 @@
 # gtfs-stop-times
+<!-- authority: unknown -->
 
 GTFSの `stop_times.txt` から、便ID、停車順、停車位置ID、到着・出発時刻を照合用の行に変換します。ヘッダーから列を名前で解決し、入力順で出力します。経過秒を整数で出し、24時以降の値と時刻の欠落を保持します。 [GTFSの時刻の定義](https://gtfs.org/documentation/schedule/reference/#field-types)
 

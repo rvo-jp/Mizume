@@ -1,4 +1,5 @@
 # delimited-check
+<!-- authority: unknown -->
 
 データを取り込む前に、CSV または TSV の列数、引用符、文字コードを検査する。すべての論理レコードの列数が先頭レコードと一致することを確認する。入力バッファは128 KiB、通常ファイルの読み取り上限は1 GiB。行全体を保持せず、引用内の改行や大きなフィールドを扱う。 [CSV の形式](https://www.rfc-editor.org/rfc/rfc4180.html)
 

@@ -1,4 +1,5 @@
 # ffprobe の公開出力を改訂しながら、時間長を検証する
+<!-- authority: unknown -->
 
 FFmpeg はフレームの長さを表す `AVFrame.pkt_duration` を非推奨にし、`AVFrame.duration` を追加した。公開 CLI の `ffprobe` では移行期間に両方を出力し、旧フィールドの廃止時に実装、XML スキーマ、FATE の期待出力を変更した。廃止コミットの差分は38ファイルに及ぶ。上流の出力処理は各形式で共通の宣言を使う。FATE には一致しない期待出力を一括生成する `GEN=1` があり、ファイル数は手作業の回数を表さない。 [併存の提案](https://ffmpeg.org/pipermail/ffmpeg-devel/2022-July/298988.html)・[廃止コミット](https://ffmpeg.org/pipermail/ffmpeg-cvslog/2024-March/141209.html)・[FATE の設定](https://www.ffmpeg.org/fate.html#Makefile-variables)
 

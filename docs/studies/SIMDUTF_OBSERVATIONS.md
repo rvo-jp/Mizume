@@ -1,4 +1,5 @@
 # simdutf の互換 API が返す観測
+<!-- authority: unknown -->
 
 simdutf v9.0.0 は Base64 の詳細デコード API を追加し、v9.2.0 は容量を制限する UTF 変換にも詳細 API を追加した。引き続き利用できる既存 API と、同じ処理について消費入力・出力・終了理由を返す新 API の両方を検査した。 [v9.0.0](https://github.com/simdutf/simdutf/releases/tag/v9.0.0)・[v9.2.0](https://github.com/simdutf/simdutf/releases/tag/v9.2.0)
 

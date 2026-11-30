@@ -1,4 +1,5 @@
 # Zstandard の展開コンテキストを範囲内で使う
+<!-- authority: unknown -->
 
 Zstandard の展開コンテキストを一回取得し、二つのフレームを順に展開してから解放する C 公開入口を作った。取得、借用、解放を上流の `ZSTD_createDCtx`、`ZSTD_decompressDCtx`、`ZSTD_freeDCtx` に対応付ける。SPG の利用側は取得失敗時の挙動と、同じコンテキストを使う範囲を指定する。非ヌルの確認、ハンドルの転送、解放の挿入は処理系が担当する。 [使い方と保証の範囲](../PROTOCOL.md#c-の資源を範囲内で使う)・[v1.5.7 の公開宣言](https://github.com/meta/zstd/blob/f8745da6ff1ad1e7bab384bd1f9d742439278e99/lib/zstd.h#L295-L315)
 

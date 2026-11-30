@@ -1,4 +1,5 @@
 # jsonl-check
+<!-- authority: unknown -->
 
 行ごとに UTF-8 の JSON 値を一つ読み、正常な行を数える。LF と CRLF を受け付け、最後の行の LF は任意。空のファイルは0件、空行は不正とする。JSON のオブジェクトと配列に加え、文字列、数値、真偽値、`null` も一行の値として受け付ける。先頭の BOM は構文エラーになる。 [JSON Lines の形式](https://jsonlines.org/)・[JSON の文法](https://www.rfc-editor.org/rfc/rfc8259#section-2)
 

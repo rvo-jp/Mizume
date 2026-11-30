@@ -1,4 +1,5 @@
 # 公開 API の変更レビュー
+<!-- authority: unknown -->
 
 ## 校正する課題
 

@@ -1,4 +1,5 @@
 # Mizume
+<!-- authority: unknown -->
 
 **Agent-native Programming Language**
 

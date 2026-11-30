@@ -1,4 +1,5 @@
 # CRC32C の導入と継続保守
+<!-- authority: unknown -->
 
 ## 対象と判定
 

@@ -1,4 +1,5 @@
 # 同じ ABI の新しい公開入口に異なる契約を付ける
+<!-- authority: unknown -->
 
 cJSON 1.5.0 は、オブジェクトのキーを大文字・小文字を区別して並べる `cJSONUtils_SortObjectCaseSensitive` を追加した。従来の `cJSONUtils_SortObject` と同じ引数と戻り値を持つ。1.5.0 と1.7.8の実装では、部分列を統合する比較で大文字・小文字の区別が失われた。1.7.9の修正は、統合にも二つの入口が指定した比較方針を使う。 [API の追加](https://github.com/DaveGamble/cJSON/pull/159)・[比較方針の修正](https://github.com/DaveGamble/cJSON/pull/317)・[修正版の公開](https://github.com/DaveGamble/cJSON/releases/tag/v1.7.9)
 

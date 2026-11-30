@@ -1,4 +1,5 @@
 # uriparser の正規化変更と libkml の互換性
+<!-- authority: unknown -->
 
 ## 試験前の登録
 

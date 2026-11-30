@@ -1,4 +1,5 @@
 # コンポーネントから発行時の旧版検査を再現する
+<!-- authority: unknown -->
 
 Research A の試作として、`gtfs-calendar-check` の旧版を再構成し、承認済みの条件を引き継ぐ。アプリの正本はコンポーネントで、標準モジュールはピンで参照する。既存の `deliver` の `preserve_from` は展開済みの同名SPGをGitから読む。コンポーネントだけを保存したコミットで使うと `history_snapshot_unavailable` になった。手作業で展開済みSPGを追加すると、既存の検査を実行できた。 [検査済みCSVの利用方法](../../apps/gtfs-calendar-check/README.md#取込に組み込む)
 

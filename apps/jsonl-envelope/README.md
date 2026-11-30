@@ -1,4 +1,5 @@
 # jsonl-envelope
+<!-- authority: unknown -->
 
 JSON Lines の各値を検査し、1から始まる行番号を持つ `{"line":…,"value":…}` に包む。JSONの値のバイトをそのまま残し、入力にあったLFだけを付ける。空入力は空出力になる。
 

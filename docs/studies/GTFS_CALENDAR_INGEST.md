@@ -1,4 +1,5 @@
 # GTFS の運行日例外を取込前に検査する
+<!-- authority: unknown -->
 
 Research B の最初の取込工程に、`gtfs-via-duckdb` v5.0.2 の `calendar_dates` を選んだ。既存の手順で扱う VBB の公開フィードを使い、生成した CLI と実際の取込側に同じ入力を渡す。利用側が期待する列の識別、値の表現、行をまたぐ制約を切り分け、検査側と取込側の責務を決める。 [上流の取込処理](https://github.com/public-transport/gtfs-via-duckdb/blob/74c1e819492bf115dd0d9e7d5fc50902be633dce/lib/calendar_dates.js)・[上流が利用するフィード](https://vbb-gtfs.jannisr.de/2025-05-21/)
 

@@ -1,4 +1,5 @@
 # Git 履歴から回帰を修復する
+<!-- authority: unknown -->
 
 ## 判断と仮説
 

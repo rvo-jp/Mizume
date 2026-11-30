@@ -1,4 +1,5 @@
 # アーキテクチャ
+<!-- authority: unknown -->
 
 ## 必要な責務
 

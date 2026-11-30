@@ -1,4 +1,5 @@
 # libzip の保存条件を引き継ぐ
+<!-- authority: unknown -->
 
 ZIP を作る利用側では、開く前に空だったファイルを受理するか、項目がない ZIP を残すか、追加した入力が確定時までに変わったらどうするかを決める。これらは `zip_open` と `zip_close` の戻り値および確定先のファイルから照合できる。初回移行と後続の例外が共通の保存方針に関わる候補として、libzip と PHP の ZipArchive を調べた。 [libzip の変更履歴](https://libzip.org/news/)・[PHP の公開 API](https://www.php.net/manual/en/ziparchive.open.php)
 

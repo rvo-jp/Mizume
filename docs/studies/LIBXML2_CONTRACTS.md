@@ -1,4 +1,5 @@
 # libxml2 更新と利用側の検査の引き継ぎ
+<!-- authority: unknown -->
 
 ## 試験前の登録
 

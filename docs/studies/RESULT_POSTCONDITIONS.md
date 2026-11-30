@@ -1,4 +1,5 @@
 # 承認した出力条件の検証
+<!-- authority: unknown -->
 
 実装の旧版との互換性に加え、製品が要求する戻り値の範囲や入出力の関係も検査する。Mizume では、独立して承認した条件を SPG 上の真偽値関数で表す。条件関数は対象関数の引数を順に取り、最後の引数として実際の戻り値を受け取る。Kernel は対象と承認済みの条件を合成し、条件が偽になる入力の有無を全入力について調べる。 [Dafny の事後条件](https://dafny.org/dafny/OnlineTutorial/guide.html#pre--and-postconditions)・[Kani の関数契約](https://model-checking.github.io/kani/reference/experimental/contracts.html)
 

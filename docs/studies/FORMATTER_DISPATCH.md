@@ -1,4 +1,5 @@
 # 型から自動で決められる変更の範囲
+<!-- authority: unknown -->
 
 公開ライブラリ fmt の二つの変更で、型制約・旧利用側の挙動・要求から、それぞれ何が決まるかを調べた。ここで用いた変換器は、過去版の C++ ヘッダーを対象とする研究用の実装である。対象の構文と利用例を与え、候補を実際にコンパイルして出力を比べる。 [型と利用側ごとの結果](../measurements/fmt/fmt-type-dispatch.json)・[後続版での観測](../measurements/fmt/fmt-parse-history.json)
 

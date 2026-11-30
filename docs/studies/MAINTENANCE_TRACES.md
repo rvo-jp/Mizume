@@ -1,4 +1,5 @@
 # 公開されたネイティブ保守試行での探索費用
+<!-- authority: unknown -->
 
 既存のエージェントが最初の編集や再現に入るまでに何を読み、そこを一往復に置き換える余地があるかを調べた。SWE-bench Multilingual の同一提出（GPT-5.2-Codex、mini-SWE-agent 2.0.0）から、表示・書式に関する二つのライブラリ／ツール bat（Rust）と fmt（C++）を選び、各プロジェクトの全件を収録した。両言語の課題は異なる。過去の公開試行を使う仮説探索で、Mizume の成績は含まない。 [提出と試行別の採点](https://github.com/SWE-bench/experiments/tree/main/evaluation/multilingual/20260220_mini-v2.0.0_gpt-5-2-codex)・[対象タスク](https://huggingface.co/datasets/SWE-bench/SWE-bench_Multilingual/tree/846e647b9f33c0b51b739d005d13d85493c9af09)
 

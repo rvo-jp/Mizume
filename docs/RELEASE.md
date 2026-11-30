@@ -1,4 +1,5 @@
 # 配布と検証
+<!-- authority: unknown -->
 
 配布対象のコミット、ビルド環境、成果物を固定して検査する。処理系と SPG の版の関係は [版管理の方針](../README.md#バージョン管理) に記載する。
 
@@ -24,7 +25,7 @@ Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来の
 
 ```sh
 mizume_source=$(git rev-parse '<候補のコミット>^{commit}')
-mizume_version=0.1.0
+mizume_version='<候補の版番号>'
 mizume_release_dir=$(mktemp -d)
 mkdir "$mizume_release_dir/source"
 git archive --format=tar --output="$mizume_release_dir/source.tar" "$mizume_source"

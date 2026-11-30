@@ -1,4 +1,5 @@
 # 旧実行ファイルの応答から後続の Rust 修正を作る
+<!-- authority: unknown -->
 
 bat の #3108 では、引数解析器がページ送りと表示形式の両方に影響する。前の版で受け入れた振る舞いを実行して調べ、今の公開試験と食い違う箇所だけを判断対象にできるかを試した。普通の Git、Cargo、公開された初回の Rust 成果物を使用した。 [初回の修正](https://github.com/sharkdp/bat/pull/2201)・[後続の要求と上流実装](https://github.com/sharkdp/bat/pull/3108)・[実エージェントが行った作業](PAGING_MAINTENANCE.md#修正箇所が分かった後の仕事と履歴の時点)
 

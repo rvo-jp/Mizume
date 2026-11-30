@@ -1,4 +1,5 @@
 # プログラムと構造編集
+<!-- authority: unknown -->
 
 ## SPG
 

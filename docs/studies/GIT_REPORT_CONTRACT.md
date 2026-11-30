@@ -1,4 +1,5 @@
 # Git の push で、別の利用側が持つ契約を引き継ぐ
+<!-- authority: unknown -->
 
 Git の `report-status-v2` 導入では、一つの参照への push が複数の参照の更新として処理されたとき、クライアントに各結果を表示することになった。サーバーのフックでは導入前から個別の結果を扱っていた。この実在変更で、既に別の場所で観測できた結果から、新しい利用側の受け入れ条件と実装をどこまで作れるか調べた。導入直前・導入コミットと、独立した修正を含む 2021 年の Git を使った。 [上流の要求・互換性・変更全体](https://github.com/git/git/commit/63518a574a3a4b8c6f152b29cb1b6d1f66f6e6c7)・[後続版の push 試験](https://github.com/git/git/tree/6cd33dceed60949e2dbc32e3f0f5e67c4c882e1e/t/t5411)
 

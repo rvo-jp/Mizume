@@ -1,4 +1,5 @@
 # CSV 統計の型を表示と後続処理に引き継ぐ
+<!-- authority: unknown -->
 
 CSV の統計を作り、型推定結果を JSON Schema や行の JSON 変換に再利用する処理を調べた。初回に列の型と集計を決めた後、保存形式や後続の利用条件が変わっても、同じ意味を保てるかを問う。qsv は統計を CSV と JSONL キャッシュに保存し、`schema` と `tojsonl` がキャッシュを利用できる。 [qsv の統計実装とキャッシュ](https://github.com/dathere/qsv/blob/25.0.0/src/cmd/stats.rs)
 

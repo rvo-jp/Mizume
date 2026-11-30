@@ -1,4 +1,5 @@
 # ベンチマークと研究用コード
+<!-- authority: unknown -->
 
 前提条件と再現コマンドは [比較報告](../docs/benchmarks/README.md) と [研究事例](../docs/studies/README.md) にあります。共通の指標と対照方式は [評価方針](../docs/EVALUATION.md) を参照してください。
 
@@ -22,7 +23,7 @@
 
 たとえば QOI の再現コードは `benchmarks/compatibility/qoi/`、対応する保存済みの測定は `docs/measurements/qoi/` にあります。複数の対象に共通する検査は `compatibility/` から探せます。
 
-リポジトリのルートから、たとえば `python3 -m benchmarks.migration.migration_report --help` で実行方法を確認できます。個別の研究ではリンク先の手順に従ってください。比較を開始せずに回帰テストを実行するには、[必要なツール](../README.md#再現) と Python 3 を用意します。
+リポジトリのルートから、たとえば `python3 -m benchmarks.migration.migration_report --help` で実行方法を確認できます。個別の研究ではリンク先の手順に従ってください。比較を開始せずに回帰テストを実行するには、[必要なツール](../README.md#再現) と Python 3.11 以降を用意します。
 
 ```sh
 python3 -m benchmarks.regression
