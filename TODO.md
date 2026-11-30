@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの可変長区間や大規模なParquetの末尾を必要な範囲だけ読める。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
+Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの可変長区間や大規模なParquetの末尾を必要な範囲だけ読める。 Sentinel-2では必要な範囲を承認し、C ABIを持つ分類器と、座標付きGeoTIFFをそれぞれ発行前に独立検査した。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **GTFSとは別の実用途で、外部処理を含む発行の責務を決める。** 画像または量の大きい索引の一工程で、入力を承認する単位、検査器と配置物の対応、失敗時に残す状態を独立した利用側で決める。既存の外部合成と通常の発行で条件を満たせるか確かめ、外部コードのファイル作用をOSや既存手順で制限できない場合に隔離を評価する。 [承認付き取込](docs/studies/INTERACTIVE_LINE_OUTPUT.md#承認した検査器で確認した表を確定する)・[隔離試作](docs/studies/POSITIONED_FILE_INPUT.md#ファイルを直接開けないデコーダー)
+- [ ] **衛星画像の分類に必要な範囲と値を、安全なネイティブ処理で扱う。** 同じ入力長をループの前に確認する既存のSPGで、各画素の境界検査を省ける条件を検証する。実画像の画素・位置、短い入力、添字の折返し、重複ビューを同じ保証の下で確認し、ClangによるC++のベクトル化と比較する。 [実画像の発行条件](docs/studies/RASTER_PUBLICATION.md)
 
 ### P2
 

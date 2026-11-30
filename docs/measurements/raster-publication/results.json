@@ -1,0 +1,406 @@
+{
+  "date": "2026-12-01",
+  "replay_commit": "6ce09260509bea06df5b496f76d003f984773ad3",
+  "compiler": {
+    "commit": "9c7442d21fbffdeb7927b763b2ba4b0b4ac6d129",
+    "compiler_sha256": "2744583783907815dd853b4471f74530175b9facea621be084767456a74bf48c",
+    "rust": "1.96.1",
+    "clang": "Apple clang 21.0.0 (clang-2100.1.1.101)",
+    "host": "Darwin 25.6.0 arm64, Apple M1"
+  },
+  "readers": {
+    "python": "3.13.5",
+    "gdal": "3.12.2",
+    "rasterio": "1.5.2",
+    "numpy": "2.5.5",
+    "tifffile": "2026.11.26",
+    "imagecodecs": "2026.11.11"
+  },
+  "online_attempts": {
+    "successful_approved_snapshots": 2,
+    "incomplete_replay": {
+      "scene": "S2B_10SFH_20250712_0_L2A",
+      "band": "B08",
+      "reason": "GDAL tile read failure"
+    }
+  },
+  "configured_native_check_timeout_ms": 12000,
+  "scenes": {
+    "S2A_10SFH_20250709_1_L2A": {
+      "approved_input": {
+        "scene": "S2A_10SFH_20250709_1_L2A",
+        "window": {
+          "x": 1000,
+          "y": 3000,
+          "width": 512,
+          "height": 384
+        },
+        "item_sha256": "8973730030c39c94886794b9a318041706bdd2f24d83b82056ce45d994f840c1",
+        "reference": {
+          "B04": {
+            "source": {
+              "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/S/FH/2025/7/S2A_10SFH_20250709_1_L2A/B04.tif",
+              "size": 234666634,
+              "etag": "\"44756d33977a5f6a9bd8fde6e861d008-28\""
+            },
+            "window_source_bytes": 5877463,
+            "network_body_bytes": 5877463,
+            "ranges": [
+              {
+                "start": 0,
+                "stop": 16384,
+                "sha256": "1150025ec0e44277d827434e261e000ddc56d83e307a2bc32bbf5d5bed25ce87"
+              },
+              {
+                "start": 94563768,
+                "stop": 96010169,
+                "sha256": "96a6e9ef318faacc353eda1ec6a801a273d8339f8d29ee2d6ec300ab1ba3915e"
+              },
+              {
+                "start": 96010169,
+                "stop": 97448446,
+                "sha256": "fff00aca6d704ba64906585f072ae7d698239668fb8721fd1acee1893de3a8e7"
+              },
+              {
+                "start": 111487068,
+                "stop": 112977428,
+                "sha256": "1ae209d02ef37d00ac0d190fa460b45b7ecf872eaf886d6e2b6829975d8feb50"
+              },
+              {
+                "start": 112977428,
+                "stop": 114463469,
+                "sha256": "493d0b8dacacea0c4a8724492ba4551a9a62304bb27eff19a48de474ac689daf"
+              }
+            ],
+            "pixels_sha256": "b1e9fe568c9451266dfcfd2d747b781d5a5d3a270c55051204421c6459e13c6e"
+          },
+          "B08": {
+            "source": {
+              "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/S/FH/2025/7/S2A_10SFH_20250709_1_L2A/B08.tif",
+              "size": 241566176,
+              "etag": "\"f4412fec2e7242aab094b948daf5ef9d-29\""
+            },
+            "window_source_bytes": 6272610,
+            "network_body_bytes": 6272610,
+            "ranges": [
+              {
+                "start": 0,
+                "stop": 16384,
+                "sha256": "0b3fc156b7e9d23ffa9ffd5c84fef23e0d0cad9ad432c1bbc197d80bb7ffee12"
+              },
+              {
+                "start": 97503777,
+                "stop": 99044823,
+                "sha256": "c88af49f2372c6af42349f73a9b57ce58cd14d735742d5565c99338619ba5126"
+              },
+              {
+                "start": 99044823,
+                "stop": 100598185,
+                "sha256": "bacf4189a034f391380a31abd7fcd7963a9d75d9f470fa6ede6e945edb26c90f"
+              },
+              {
+                "start": 114949279,
+                "stop": 116535224,
+                "sha256": "aed050cc44c3e3bf058142d856ee09b07a68961fc9d50added06c221f89bde22"
+              },
+              {
+                "start": 116535224,
+                "stop": 118111097,
+                "sha256": "7e0eebf4266ff29a913853904e9aa8a6f84a6e2d43bf494f2dd164f079959c0c"
+              }
+            ],
+            "pixels_sha256": "a61d85fb0101ad6ba98af64d2d7e03e2cc4022fc469e41d2d67ec3dd9ac19b49"
+          },
+          "SCL": {
+            "source": {
+              "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/S/FH/2025/7/S2A_10SFH_20250709_1_L2A/SCL.tif",
+              "size": 3582036,
+              "etag": "\"f0f2a70dd922fe93e3f50147dd055490\""
+            },
+            "window_source_bytes": 89284,
+            "network_body_bytes": 89284,
+            "ranges": [
+              {
+                "start": 0,
+                "stop": 16384,
+                "sha256": "8a4be95636fbb1ec49f621739ff2bf86d82a39914212c439bc161328870876f2"
+              },
+              {
+                "start": 1598043,
+                "stop": 1614427,
+                "sha256": "f90a814f8d85f6b27c1ba045245df560e9fd237e0d3607e8c00e01cf8e6904dd"
+              },
+              {
+                "start": 1612790,
+                "stop": 1630104,
+                "sha256": "ed11e358529ba033db4554784043341bc25614909ab9c063853e46efcb451cdb"
+              },
+              {
+                "start": 1872682,
+                "stop": 1892140,
+                "sha256": "597dccb811be81d960d2626ea09f45f66dc28072806d47e43bb8639f2724fde7"
+              },
+              {
+                "start": 1892140,
+                "stop": 1911884,
+                "sha256": "03ab5fa9d2d1f4dde116a293e3c6fb6b7de2e2e79bee34e04a7281d08dfa1a8f"
+              }
+            ],
+            "pixels_sha256": "461634f12b3675d9f7c9c29de5ea6d055af4b66620fd0127e0d523008d70d88a"
+          }
+        },
+        "expected_mask_sha256": "fa05937ec8adb8ed790483e91685c3d45e6108629e1de6bf8518f21a624a0157"
+      },
+      "replay": {
+        "processor_sha256": "c979288366297686bfff1c3f8420e35789976c147dd169ec108780247d8ef19b",
+        "artifact_sha256": "fb4953914c26c2b3611157475305325fa915c768bb2a1660ad55aa57e0cfbea0",
+        "artifact_bytes": 30497,
+        "label_counts": {
+          "0": 31479,
+          "1": 78033,
+          "255": 87096
+        },
+        "acquisitions": {
+          "B04": {
+            "window_source_bytes": 5877463,
+            "network_body_bytes": 0,
+            "pixels_sha256": "b1e9fe568c9451266dfcfd2d747b781d5a5d3a270c55051204421c6459e13c6e"
+          },
+          "B08": {
+            "window_source_bytes": 6272610,
+            "network_body_bytes": 0,
+            "pixels_sha256": "a61d85fb0101ad6ba98af64d2d7e03e2cc4022fc469e41d2d67ec3dd9ac19b49"
+          },
+          "SCL": {
+            "window_source_bytes": 89284,
+            "network_body_bytes": 0,
+            "pixels_sha256": "461634f12b3675d9f7c9c29de5ea6d055af4b66620fd0127e0d523008d70d88a"
+          }
+        }
+      },
+      "independent_controls": {
+        "geometry_cells": 196608,
+        "placement": {
+          "previous_sha256": "35353b11002f705f9a144f2373ee2c8f2c700e6e41eae0bb10b10460fc58e807",
+          "updated_sha256": "fb4953914c26c2b3611157475305325fa915c768bb2a1660ad55aa57e0cfbea0",
+          "refusals": {
+            "neighboring_cells": "published cells differ",
+            "shifted_origin": "wrong TIFF coordinate system",
+            "wrong_nodata": "wrong TIFF NoData",
+            "wrong_library": "approved publication SHA-256",
+            "changed_stac": "STAC Item differs",
+            "snapshot_as_output": "output is inside the approved input snapshot",
+            "corrupted_range": "approved range differs",
+            "missing_range": "0-16384.bin",
+            "changed_buffer_and_tiff": "published cells differ"
+          }
+        },
+        "delivery": {
+          "cells": 196608,
+          "changed_cells": 6,
+          "rejection": {
+            "code": "release_probe_failed",
+            "message": "the approved acceptance executable rejected the staged artifact",
+            "release_probe_execution": {
+              "code": 23,
+              "status": "exited"
+            }
+          },
+          "accepted": {
+            "artifact_sha256": "43cdaa8147d4c08148df06b853415b698f9c478c14cf25bfd442a892bc996219",
+            "probe_sha256": "c694218dcf5b6be3f3de05cbe0ed8248b82dabfe7a9ef16d15af6e04c350d4f4"
+          },
+          "retained_examples_with_fault": 7
+        }
+      }
+    },
+    "S2B_10SFH_20250712_0_L2A": {
+      "approved_input": {
+        "scene": "S2B_10SFH_20250712_0_L2A",
+        "window": {
+          "x": 1000,
+          "y": 3000,
+          "width": 512,
+          "height": 384
+        },
+        "item_sha256": "19245c308cdd39117ee5a931ef29d60df1049622c6e109f0d1e45b42146e44fd",
+        "reference": {
+          "B04": {
+            "source": {
+              "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/S/FH/2025/7/S2B_10SFH_20250712_0_L2A/B04.tif",
+              "size": 234236151,
+              "etag": "\"b2a0fe532d64c94fb70572e00894dc35-28\""
+            },
+            "window_source_bytes": 5855883,
+            "network_body_bytes": 5855883,
+            "ranges": [
+              {
+                "start": 0,
+                "stop": 16384,
+                "sha256": "c0f983feaa9e5efa7986073e3ce690432fc1e6264522f1bdeef4e191759d6f9d"
+              },
+              {
+                "start": 94468768,
+                "stop": 95912083,
+                "sha256": "1af54a7b24aade054fbea495da379b2c6fe1d776ddfafd2ee0a412271197650b"
+              },
+              {
+                "start": 95912083,
+                "stop": 97343819,
+                "sha256": "7329d5d25c151e03b304ce70dd7fc160a8d266bc1d5f604a74c3248c13488d6e"
+              },
+              {
+                "start": 111360409,
+                "stop": 112844736,
+                "sha256": "e444304c212024b7b223250795d4eaa7f4a62003ef17eaf4f4a7c3af88decf0a"
+              },
+              {
+                "start": 112844736,
+                "stop": 114324857,
+                "sha256": "e2c3d0c2e7ffc7c1a885f6188663d6106841717c8390e28cdeac3bd2b4ddc32f"
+              }
+            ],
+            "pixels_sha256": "215ac776fa67a1466868489a0a0c455e8bbd355b96bf7a53feb3eca80234d94b"
+          },
+          "B08": {
+            "source": {
+              "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/S/FH/2025/7/S2B_10SFH_20250712_0_L2A/B08.tif",
+              "size": 241327435,
+              "etag": "\"700a04ca313e8088bf920fc92cb2c54f-29\""
+            },
+            "window_source_bytes": 6252978,
+            "network_body_bytes": 6252978,
+            "ranges": [
+              {
+                "start": 0,
+                "stop": 16384,
+                "sha256": "20734c59c85cbe0ddb4615f193c7d93bd8ce826212012292132f9f06fd60f9fb"
+              },
+              {
+                "start": 97414233,
+                "stop": 98952273,
+                "sha256": "b38b418e6f79ee23513b7b324e98387e764301e89877b2b1fc77674e9d6074fd"
+              },
+              {
+                "start": 98952273,
+                "stop": 100499844,
+                "sha256": "46ce28f908b7048d40fdac5f2565759067d9a80ab24b2fa68dc4fab7d3053551"
+              },
+              {
+                "start": 114821260,
+                "stop": 116401890,
+                "sha256": "217a8c9bf953d82a59aac743e6f520515ea33775834892f3ef0b4b05918789ae"
+              },
+              {
+                "start": 116401890,
+                "stop": 117972243,
+                "sha256": "7f39d87b29feafa02716071bf0332726f8f63cac5da2e65ac2b9034b27d3c51c"
+              }
+            ],
+            "pixels_sha256": "552291d8dbb560484aa67287b95cfb0a6f2618eac04f59614c0240503f6fd1b1"
+          },
+          "SCL": {
+            "source": {
+              "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/S/FH/2025/7/S2B_10SFH_20250712_0_L2A/SCL.tif",
+              "size": 3425537,
+              "etag": "\"c69e9ac163d535e642af3dfc27163ec2\""
+            },
+            "window_source_bytes": 87008,
+            "network_body_bytes": 87008,
+            "ranges": [
+              {
+                "start": 0,
+                "stop": 16384,
+                "sha256": "4dca5d33960fd35c9f30390ae8b92f347a46e279a7aa51277cc1e805c26d7058"
+              },
+              {
+                "start": 1547042,
+                "stop": 1563426,
+                "sha256": "a48cbb2410ece216aca530be86108d87686896bce5e7198f5f8c9deeadea74b6"
+              },
+              {
+                "start": 1561283,
+                "stop": 1577667,
+                "sha256": "73891086029feb7174fc113924ac93ac51d2f39a063c113c620a9bf2d746b130"
+              },
+              {
+                "start": 1804828,
+                "stop": 1823697,
+                "sha256": "b68adec9a18359d21496a26f926cc9016f63c7cd1935e83b3866820b9d275288"
+              },
+              {
+                "start": 1823697,
+                "stop": 1842684,
+                "sha256": "ae00cd606526f87f2f829e3375c63b0e1c6a44b28c7581484d6b3ae3019a53e5"
+              }
+            ],
+            "pixels_sha256": "ed229283cf3186b4c61e26253ec1be46cb3e52315d7fbada2253b580f2639bb5"
+          }
+        },
+        "expected_mask_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c"
+      },
+      "replay": {
+        "processor_sha256": "c979288366297686bfff1c3f8420e35789976c147dd169ec108780247d8ef19b",
+        "artifact_sha256": "35353b11002f705f9a144f2373ee2c8f2c700e6e41eae0bb10b10460fc58e807",
+        "artifact_bytes": 29918,
+        "label_counts": {
+          "0": 33221,
+          "1": 80143,
+          "255": 83244
+        },
+        "acquisitions": {
+          "B04": {
+            "window_source_bytes": 5855883,
+            "network_body_bytes": 0,
+            "pixels_sha256": "215ac776fa67a1466868489a0a0c455e8bbd355b96bf7a53feb3eca80234d94b"
+          },
+          "B08": {
+            "window_source_bytes": 6252978,
+            "network_body_bytes": 0,
+            "pixels_sha256": "552291d8dbb560484aa67287b95cfb0a6f2618eac04f59614c0240503f6fd1b1"
+          },
+          "SCL": {
+            "window_source_bytes": 87008,
+            "network_body_bytes": 0,
+            "pixels_sha256": "ed229283cf3186b4c61e26253ec1be46cb3e52315d7fbada2253b580f2639bb5"
+          }
+        }
+      },
+      "independent_controls": {
+        "geometry_cells": 196608,
+        "placement": {
+          "previous_sha256": "fb4953914c26c2b3611157475305325fa915c768bb2a1660ad55aa57e0cfbea0",
+          "updated_sha256": "35353b11002f705f9a144f2373ee2c8f2c700e6e41eae0bb10b10460fc58e807",
+          "refusals": {
+            "neighboring_cells": "published cells differ",
+            "shifted_origin": "wrong TIFF coordinate system",
+            "wrong_nodata": "wrong TIFF NoData",
+            "wrong_library": "approved publication SHA-256",
+            "changed_stac": "STAC Item differs",
+            "snapshot_as_output": "output is inside the approved input snapshot",
+            "corrupted_range": "approved range differs",
+            "missing_range": "0-16384.bin",
+            "changed_buffer_and_tiff": "published cells differ"
+          }
+        },
+        "delivery": {
+          "cells": 196608,
+          "changed_cells": 5,
+          "rejection": {
+            "code": "release_probe_failed",
+            "message": "the approved acceptance executable rejected the staged artifact",
+            "release_probe_execution": {
+              "code": 23,
+              "status": "exited"
+            }
+          },
+          "accepted": {
+            "artifact_sha256": "43cdaa8147d4c08148df06b853415b698f9c478c14cf25bfd442a892bc996219",
+            "probe_sha256": "d3fcb836c17ae1fd76bf93bcedaf08d8ac5c5671721618c1dac29e06302546ff"
+          },
+          "retained_examples_with_fault": 7
+        }
+      }
+    }
+  }
+}
