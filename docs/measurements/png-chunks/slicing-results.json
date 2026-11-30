@@ -1,0 +1,133 @@
+{
+  "compiler_sha256": "6e1eecf169570245f4c787c07c237668f96fa410a3e17c72f7da0cc2c21e6784",
+  "controls": [
+    "valid",
+    "private_ancillary",
+    "multiple_idat",
+    "empty",
+    "signature_cut",
+    "signature_changed",
+    "length_cut",
+    "length_exceeds_png",
+    "type_cut",
+    "type_reserved",
+    "ihdr_not_first",
+    "ihdr_wrong_length",
+    "ihdr_twice",
+    "plte_out_of_order",
+    "unknown_critical_chunk",
+    "payload_cut",
+    "crc_cut",
+    "crc_changed",
+    "no_idat",
+    "idat_split",
+    "iend_payload",
+    "no_iend",
+    "trailing"
+  ],
+  "spg_nodes": {
+    "mizume_byte": 662,
+    "mizume_fixed_batch": 687,
+    "mizume_requested_spans": 649,
+    "mizume_sliced_crc": 755
+  },
+  "native_cases": {
+    "mizume_byte": 15,
+    "mizume_fixed_batch": 15,
+    "mizume_requested_spans": 15,
+    "mizume_sliced_crc": 15
+  },
+  "programs": {
+    "mizume_byte": "1c31a84d471cd6e9bcd3e4f5df00c1a50f9604998101be9f209bd56f08786962",
+    "mizume_fixed_batch": "cc177f0fe0e079e217c9180ae934475a9be1a719b56d80025c28d8e0eba79a12",
+    "mizume_requested_spans": "54cf73b59008485ad26b96284705f2848757149e2426252e8dd622c8c90890b5",
+    "mizume_sliced_crc": "2ae882916accc3e7b0f941894f66ae4a089cf55047b5922f12787f400c989229",
+    "rust_table": "a94385ac4fd28b37e89c171e77ff106feaf14fc9f9a09582ae35435f2ef3afbc",
+    "rust_crc32fast": "a94385ac4fd28b37e89c171e77ff106feaf14fc9f9a09582ae35435f2ef3afbc"
+  },
+  "inputs": [
+    {
+      "source": "webb-compass.png",
+      "bytes": 29227662,
+      "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+      "chunks": 35,
+      "idat_chunks": 28,
+      "largest_payload": 1048576,
+      "medians": {
+        "mizume_byte": {
+          "cpu_seconds": 0.159323,
+          "wall_seconds": 0.161224333,
+          "rss_bytes": 1409024
+        },
+        "mizume_fixed_batch": {
+          "cpu_seconds": 0.159901,
+          "wall_seconds": 0.161844125,
+          "rss_bytes": 1441792
+        },
+        "mizume_requested_spans": {
+          "cpu_seconds": 0.161045,
+          "wall_seconds": 0.163043917,
+          "rss_bytes": 1441792
+        },
+        "mizume_sliced_crc": {
+          "cpu_seconds": 0.036597,
+          "wall_seconds": 0.038198541,
+          "rss_bytes": 1441792
+        },
+        "rust_table": {
+          "cpu_seconds": 0.127929,
+          "wall_seconds": 0.12948175,
+          "rss_bytes": 1572864
+        },
+        "rust_crc32fast": {
+          "cpu_seconds": 0.011986,
+          "wall_seconds": 0.013543125,
+          "rss_bytes": 1589248
+        }
+      }
+    },
+    {
+      "source": "exoplanet-scale.png",
+      "bytes": 18345995,
+      "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+      "chunks": 1125,
+      "idat_chunks": 1119,
+      "largest_payload": 16384,
+      "medians": {
+        "mizume_byte": {
+          "cpu_seconds": 0.101509,
+          "wall_seconds": 0.102997166,
+          "rss_bytes": 1409024
+        },
+        "mizume_fixed_batch": {
+          "cpu_seconds": 0.101553,
+          "wall_seconds": 0.103335459,
+          "rss_bytes": 1441792
+        },
+        "mizume_requested_spans": {
+          "cpu_seconds": 0.102379,
+          "wall_seconds": 0.104120542,
+          "rss_bytes": 1425408
+        },
+        "mizume_sliced_crc": {
+          "cpu_seconds": 0.023899,
+          "wall_seconds": 0.025388541,
+          "rss_bytes": 1441792
+        },
+        "rust_table": {
+          "cpu_seconds": 0.082007,
+          "wall_seconds": 0.083519834,
+          "rss_bytes": 1589248
+        },
+        "rust_crc32fast": {
+          "cpu_seconds": 0.009049999999999999,
+          "wall_seconds": 0.010580916,
+          "rss_bytes": 1589248
+        }
+      }
+    }
+  ],
+  "same_parameters_as": "results.json",
+  "byte_revision": "f3ac3ae8",
+  "requested_span_revision": "bda2ea70"
+}

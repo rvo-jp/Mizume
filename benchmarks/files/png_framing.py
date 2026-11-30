@@ -94,18 +94,26 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--rust", type=Path, required=True)
     parser.add_argument("--byte-revision", required=True)
+    parser.add_argument("--span-revision")
     parser.add_argument("--input", nargs=2, action="append", metavar=("FILE", "SHA256"), required=True)
     parser.add_argument("--rounds", type=int, default=9)
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("rounds must be positive")
-    byte = check_output(
-        ["git", "show", f"{args.byte_revision}:apps/png-chunks/png.component.json"], cwd=ROOT, text=True)
+    def component_at(revision):
+        return check_output(
+            ["git", "show", f"{revision}:apps/png-chunks/png.component.json"], cwd=ROOT, text=True)
+
+    byte = component_at(args.byte_revision)
     variants = {
         "mizume_byte": byte,
         "mizume_fixed_batch": json.dumps(fixed_batch(byte)),
-        "mizume_requested_spans": COMPONENT.read_text(),
     }
+    if args.span_revision:
+        variants["mizume_requested_spans"] = component_at(args.span_revision)
+        variants["mizume_sliced_crc"] = COMPONENT.read_text()
+    else:
+        variants["mizume_requested_spans"] = COMPONENT.read_text()
     compiler = args.binary.resolve(strict=True)
     rust = args.rust.resolve(strict=True)
     with TemporaryDirectory(prefix="mizume-png-framing-") as temporary:
