@@ -11,7 +11,7 @@ gtfs-calendar-check --emit standard mbta/calendar_dates.txt > checked/calendar_d
 
 既定の件数報告と `--emit csv` では、先頭のレコードに `service_id`、`date`、`exception_type` を一つずつ指定する。列順は任意。全モードで、各データレコードの空のサービスID、ID内のタブと改行、不正な日付、`1`・`2` 以外の例外種別を拒否する。日付は西暦0001〜9999年の8桁 `YYYYMMDD` とし、月の日数とうるう年を確認する。ヘッダーだけの入力は許す。
 
-成功時は標準出力へ件数を一行で返す。
+既定の件数報告が成功すると、標準出力へ件数を一行で返す。
 
 ```json
 {"records":74885,"error":null}
