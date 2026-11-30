@@ -21,7 +21,7 @@ def regression_binary():
 
 
 def capture_process(command, cwd, timeout, *, data=None, env=None, encoding=None):
-    """Capture a command; stop its process group when the caller's deadline expires."""
+    """Capture a command; stop its process group on deadline or interruption."""
     started = time.perf_counter()
     with subprocess.Popen(
         command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -30,7 +30,7 @@ def capture_process(command, cwd, timeout, *, data=None, env=None, encoding=None
         try:
             out, err = proc.communicate(data, timeout=timeout)
             return proc.returncode, out, err, time.perf_counter() - started
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as interruption:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -45,6 +45,8 @@ def capture_process(command, cwd, timeout, *, data=None, env=None, encoding=None
                         stream.decode(encoding, errors="replace").replace("\r\n", "\n").replace("\r", "\n")
                         for stream in (out, err)
                     )
+            if isinstance(interruption, KeyboardInterrupt):
+                raise
             return None, out, err, time.perf_counter() - started
 
 

@@ -19,13 +19,17 @@ class DuplicateStopKey(ValueError):
         super().__init__(f"duplicate_stop_key in {side}")
 
 
+def projected_row(row, source):
+    kind, trip, sequence, stop, arrival, departure = row.removesuffix(b"\n").split(b"\t")
+    if kind != b"stop" or not row.endswith(b"\n"):
+        raise ValueError(f"invalid projected stop-time row: {source}")
+    return (trip, int(sequence)), (stop, arrival, departure)
+
+
 def projected_rows(path):
     with path.open("rb") as stream:
         for row in stream:
-            kind, trip, sequence, stop, arrival, departure = row.removesuffix(b"\n").split(b"\t")
-            if kind != b"stop" or not row.endswith(b"\n"):
-                raise ValueError(f"invalid projected stop-time row: {path.name}")
-            yield (trip, int(sequence)), (stop, arrival, departure)
+            yield projected_row(row, path.name)
 
 
 def unique_rows(path, side):

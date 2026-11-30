@@ -10,8 +10,8 @@ from tempfile import TemporaryDirectory
 ORDER = ("sort", "-s", "-t", "\t", "-k2,2", "-k3,3n")
 
 
-def project_stop_times(projector, source, projected):
-    result = run([projector, source, projected], capture_output=True, text=True, timeout=120)
+def project_stop_times(projector, source, projected, *, timeout=120):
+    result = run([projector, source, projected], capture_output=True, text=True, timeout=timeout)
     if result.returncode or result.stdout or result.stderr:
         diagnostic = result.stderr.strip() or f"exit {result.returncode}"
         raise ValueError(f"stop_times projection failed: {diagnostic}")
