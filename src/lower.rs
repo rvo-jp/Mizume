@@ -2159,7 +2159,13 @@ load_done_{id}:
                     .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
                 let exits = u8::from(status.is_none());
                 let writing = u8::from(output.is_some());
-                writeln!(self.allocas, "  %fold_state_{id} = alloca {state_type}").unwrap();
+                let context = file_folds::PairContext::new(self.graph, &state_type, left, right);
+                writeln!(
+                    self.allocas,
+                    "  %fold_state_{id} = alloca {}",
+                    context.storage
+                )
+                .unwrap();
                 let (left_source, left_budget) =
                     self.input_path(&format!("left_file_{id}"), &left_path, left.stdin_max_bytes);
                 let (right_source, right_budget) = self.input_path(
@@ -2175,6 +2181,7 @@ load_done_{id}:
                 } else {
                     ("null".to_owned(), 0)
                 };
+                context.initialize(self, id);
                 writeln!(self.body,
                     "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
                 ).unwrap();

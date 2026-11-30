@@ -3057,6 +3057,65 @@ impl Checker<'_> {
         self.check_read_parameter(projection.binding, ty, "invalid_line_projection", row);
     }
 
+    fn check_paired_projection(
+        &mut self,
+        input: &crate::model::PairedLineInput,
+        state: Id,
+        row: &mut Scope,
+    ) {
+        let Some(projection) = &input.projection else {
+            return;
+        };
+        if input.previous.is_none() {
+            self.analysis.error("invalid_paired_projection", projection.binding,
+                "supply a previous row binding so its storage remains valid while using a projection");
+        }
+        let Node::Parameter {
+            ty: ty @ Type::BorrowedRecord(_),
+            ..
+        } = self.graph.nodes[&projection.binding]
+        else {
+            self.analysis.error(
+                "invalid_paired_projection",
+                projection.binding,
+                "a row projection binds a borrowed record",
+            );
+            return;
+        };
+        let mut available = Scope::new(row.module);
+        for binding in [
+            Some(input.binding),
+            Some(state),
+            Some(input.present),
+            input.terminated,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(value) = row.bindings.get(&binding) {
+                available.bindings.insert(binding, *value);
+            }
+        }
+        self.check_output_value(projection.value, ty, &available);
+        available
+            .bindings
+            .retain(|binding, _| *binding == input.binding);
+        self.check_output_value(projection.absent, ty, &available);
+        for value in [projection.value, projection.absent] {
+            if !self.view_derives_from(value, input.binding) {
+                self.analysis.error(
+                    "invalid_line_projection_origin",
+                    value,
+                    "a row projection must borrow from this side's current row",
+                );
+            }
+        }
+        self.check_read_parameter(projection.binding, ty, "invalid_paired_projection", row);
+        if let Some(previous) = projection.previous {
+            self.check_read_parameter(previous, ty, "invalid_paired_projection", row);
+        }
+    }
+
     fn check_line_boundary(
         &mut self,
         fold: Id,
@@ -3820,6 +3879,9 @@ impl Checker<'_> {
                     .flatten()
                 {
                     self.check_line_history(previous, &mut row);
+                }
+                for input in [left, right] {
+                    self.check_paired_projection(input, *state, &mut row);
                 }
                 self.check_fold_update(id, *update, state_ty, &row);
                 for choice in [left.advance, right.advance].into_iter().flatten() {

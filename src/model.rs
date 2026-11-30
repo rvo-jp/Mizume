@@ -853,6 +853,18 @@ pub struct PairedLineInput {
     pub advance: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<LinePrevious>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projection: Option<PairedLineProjection>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PairedLineProjection {
+    pub binding: Id,
+    pub value: Id,
+    pub absent: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<Id>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2829,6 +2841,7 @@ macro_rules! node_edges {
                     terminated,
                     advance,
                     previous,
+                    projection,
                     ..
                 } in [left, right]
                 {
@@ -2844,6 +2857,20 @@ macro_rules! node_edges {
                     if let Some(LinePrevious { binding, present }) = previous {
                         $child!(binding, Parameter);
                         $child!(present, Parameter);
+                    }
+                    if let Some(PairedLineProjection {
+                        binding,
+                        value,
+                        absent,
+                        previous,
+                    }) = projection
+                    {
+                        $child!(binding, Parameter);
+                        $child!(value, Expression);
+                        $child!(absent, Expression);
+                        if let Some(previous) = previous {
+                            $child!(previous, Parameter);
+                        }
                     }
                 }
                 $child!(initial, Expression);

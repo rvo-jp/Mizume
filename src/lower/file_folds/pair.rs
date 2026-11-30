@@ -2,12 +2,152 @@
 use super::fold_state_type;
 use crate::{
     lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
-    model::{Graph, Id, Node, Type},
+    model::{Graph, Id, Node, PairedLineInput, PairedLineProjection, Type},
 };
-use std::{collections::BTreeMap, fmt::Write};
+use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
 // The private runner uses bits 0–3 for advancement and output.
 const STOP: i32 = 16;
+
+// Only the callback can access the borrowed fields. The C runner receives a
+// pointer to this storage and keeps any loaned row alive through that callback.
+pub(in crate::lower) struct PairContext<'a> {
+    pub(in crate::lower) storage: String,
+    slots: Vec<ProjectionSlot<'a>>,
+}
+
+struct ProjectionSlot<'a> {
+    index: usize,
+    input: &'a PairedLineInput,
+    projection: &'a PairedLineProjection,
+    ty: Cow<'static, str>,
+}
+
+impl<'a> PairContext<'a> {
+    pub(in crate::lower) fn new(
+        graph: &Graph,
+        state: &str,
+        left: &'a PairedLineInput,
+        right: &'a PairedLineInput,
+    ) -> Self {
+        let slots: Vec<_> = [left, right]
+            .into_iter()
+            .filter_map(|input| Some((input, input.projection.as_ref()?)))
+            .enumerate()
+            .map(|(offset, (input, projection))| ProjectionSlot {
+                index: offset + 1,
+                ty: llvm_type(fold_state_type(graph, projection.binding)),
+                input,
+                projection,
+            })
+            .collect();
+        let storage = if slots.is_empty() {
+            state.to_owned()
+        } else {
+            let cache = slots
+                .iter()
+                .map(|slot| {
+                    let ty = &slot.ty;
+                    format!(", {{ i1, {ty}, {ty} }}")
+                })
+                .collect::<String>();
+            format!("{{ {state}{cache} }}")
+        };
+        Self { storage, slots }
+    }
+
+    pub(in crate::lower) fn initialize(&self, code: &mut Function<'_>, fold: Id) {
+        let storage = &self.storage;
+        let view = llvm_type(Type::ByteView);
+        for slot in &self.slots {
+            let binding = slot.projection.binding;
+            let index = slot.index;
+            let ty = &slot.ty;
+            writeln!(code.body, r#"  %empty_pair_{binding} = call {ty} @mizume.pair.absent.{binding}({view} zeroinitializer)
+  %valid_pair_{binding} = getelementptr inbounds {storage}, ptr %fold_state_{fold}, i32 0, i32 {index}, i32 0
+  %current_pair_{binding} = getelementptr inbounds {storage}, ptr %fold_state_{fold}, i32 0, i32 {index}, i32 1
+  %absent_pair_{binding} = getelementptr inbounds {storage}, ptr %fold_state_{fold}, i32 0, i32 {index}, i32 2
+  store i1 false, ptr %valid_pair_{binding}
+  store {ty} %empty_pair_{binding}, ptr %current_pair_{binding}
+  store {ty} %empty_pair_{binding}, ptr %absent_pair_{binding}"#).unwrap();
+        }
+    }
+
+    fn bind(
+        &self,
+        graph: &Graph,
+        fields: &BTreeMap<Id, FieldLayout>,
+        state: Id,
+        state_type: &str,
+        view: &str,
+        module: &mut String,
+        body: &mut String,
+        parameters: (&mut String, &mut String),
+    ) {
+        let (signature, arguments) = parameters;
+        let storage = &self.storage;
+        for slot in &self.slots {
+            let projection = slot.projection;
+            let input = slot.input;
+            let prior_present = input
+                .previous
+                .as_ref()
+                .expect("projection has history")
+                .present;
+            let binding = projection.binding;
+            let index = slot.index;
+            let ty = &slot.ty;
+            let row = input.binding;
+            let present = input.present;
+            let terminated = input
+                .terminated
+                .map_or_else(String::new, |id| format!(", i1 %param_{id}"));
+            let mut prepare = Function::new(graph, fields, None, FileFoldCode::default());
+            let prepared = prepare.expression(projection.value);
+            let mut absent = Function::new(graph, fields, None, FileFoldCode::default());
+            let empty = absent.expression(projection.absent);
+            module.push_str(&prepare.constants);
+            module.push_str(&absent.constants);
+            writeln!(module, r#"
+define internal {ty} @mizume.pair.prepare.{binding}({state_type} %param_{state}, {view} %param_{row}, i1 %param_{present}{terminated}) {{
+entry:
+{}{allocation}  ret {ty} {prepared}
+}}
+define internal {ty} @mizume.pair.absent.{binding}({view} %param_{row}) {{
+entry:
+{}{empty_body}  ret {ty} {empty}
+}}
+"#, prepare.allocas, absent.allocas, allocation=prepare.body, empty_body=absent.body).unwrap();
+            writeln!(body, r#"  %valid_slot_{binding} = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, i32 0
+  %current_slot_{binding} = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, i32 1
+  %absent_slot_{binding} = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, i32 2
+  %was_valid_{binding} = load i1, ptr %valid_slot_{binding}
+  %old_projection_{binding} = load {ty}, ptr %current_slot_{binding}
+  %absent_projection_{binding} = load {ty}, ptr %absent_slot_{binding}
+  %was_missing_{binding} = xor i1 %was_valid_{binding}, true
+  %changed_row_{binding} = or i1 %was_missing_{binding}, %param_{prior_present}
+  %need_projection_{binding} = and i1 %param_{present}, %changed_row_{binding}
+  br i1 %need_projection_{binding}, label %prepare_{binding}, label %keep_{binding}
+prepare_{binding}:
+  %new_projection_{binding} = call {ty} @mizume.pair.prepare.{binding}({state_type} %previous, {view} %param_{row}, i1 %param_{present}{terminated})
+  br label %projected_{binding}
+keep_{binding}:
+  %kept_projection_{binding} = select i1 %param_{present}, {ty} %old_projection_{binding}, {ty} %absent_projection_{binding}
+  br label %projected_{binding}
+projected_{binding}:
+  %param_{binding} = phi {ty} [ %new_projection_{binding}, %prepare_{binding} ], [ %kept_projection_{binding}, %keep_{binding} ]
+  store {ty} %param_{binding}, ptr %current_slot_{binding}
+  store i1 %param_{present}, ptr %valid_slot_{binding}"#).unwrap();
+            if let Some(previous) = projection.previous {
+                writeln!(body, "  %param_{previous} = select i1 %param_{prior_present}, {ty} %old_projection_{binding}, {ty} %absent_projection_{binding}").unwrap();
+            }
+            for binding in [Some(binding), projection.previous].into_iter().flatten() {
+                write!(signature, ", {ty} %param_{binding}").unwrap();
+                write!(arguments, ", {ty} %param_{binding}").unwrap();
+            }
+        }
+    }
+}
 
 pub(in crate::lower) fn emit(
     graph: &Graph,
@@ -69,6 +209,18 @@ pub(in crate::lower) fn emit(
             .unwrap();
         }
     }
+
+    let context = PairContext::new(graph, &state_type, left, right);
+    context.bind(
+        graph,
+        fields,
+        *state,
+        &state_type,
+        &view_type,
+        module,
+        &mut bind_rows,
+        (&mut signature, &mut arguments),
+    );
 
     let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());
     let updated = update_code.expression(*update);
