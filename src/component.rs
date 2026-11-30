@@ -127,6 +127,8 @@ pub(crate) struct Assembly {
     entry: Option<Id>,
     nodes: usize,
     dependencies: usize,
+    source_nodes: BTreeMap<Id, Id>,
+    dependency_nodes: BTreeMap<String, BTreeMap<Id, Id>>,
 }
 
 impl Component {
@@ -143,10 +145,26 @@ impl Component {
             ));
         }
         let mut ids = BTreeMap::new();
+        let mut dependency_nodes: BTreeMap<String, BTreeMap<Id, Id>> = BTreeMap::new();
         let dependencies = self.dependencies.len();
         for dependency in self.dependencies {
             let source = load(&dependency.source, &dependency.module)?;
             let module = module_import::link(&source, &dependency.module, draft)?;
+            let copies = dependency_nodes
+                .entry(dependency.source.snapshot)
+                .or_default();
+            for (&symbol, &target) in &module.copies {
+                if copies
+                    .insert(symbol, target)
+                    .is_some_and(|previous| previous != target)
+                {
+                    return Err(failure(
+                        "conflicting_component_provenance",
+                        target,
+                        "the same dependency node has multiple copies",
+                    ));
+                }
+            }
             for (symbol, binding) in dependency.bindings {
                 let target = binding.resolve(draft, &module).ok_or_else(|| {
                     failure(
@@ -194,10 +212,16 @@ impl Component {
         if let Some(entry) = entry {
             draft.entry = Some(entry);
         }
+        let source_nodes = ids
+            .into_iter()
+            .filter(|(_, target)| target.0 >= next_id)
+            .collect();
         Ok(Assembly {
             entry,
             nodes,
             dependencies,
+            source_nodes,
+            dependency_nodes,
         })
     }
 }

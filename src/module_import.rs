@@ -43,6 +43,8 @@ pub(crate) struct ImportedModule {
     module: Id,
     exports: BTreeMap<String, Id>,
     nodes: usize,
+    #[serde(skip)]
+    pub(crate) copies: BTreeMap<Id, Id>,
 }
 
 impl ImportedModule {
@@ -334,6 +336,7 @@ impl<'a> Module<'a> {
             module: ids[&self.id],
             exports,
             nodes: ids.len(),
+            copies: ids.clone(),
         }
     }
 
