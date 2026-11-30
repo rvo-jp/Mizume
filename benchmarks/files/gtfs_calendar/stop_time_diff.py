@@ -23,7 +23,7 @@ COMPONENT = ROOT / "apps/gtfs-stop-times/stop-times.component.json"
 FIELDS = ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time")
 
 
-def observations(path):
+def observations(path, *, ordered=True):
     with path.open(encoding="utf-8-sig", newline="") as handle:
         head = handle.readline()
         if not head.endswith("\n"):
@@ -44,7 +44,7 @@ def observations(path):
             if number > 2**31 - 1:
                 raise ValueError(f"{path.name}: out of range sequence at record {record}")
             key = (row[trip], number)
-            if prior_key is not None and prior_key >= key:
+            if ordered and prior_key is not None and prior_key >= key:
                 raise ValueError(f"{path.name}: unordered or duplicate key at record {record}")
             prior_key = key
             yield key, (row[stop], elapsed(row[arrival]), elapsed(row[departure]))

@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 import resource
 from statistics import median
+from shutil import which
+import sqlite3
+from subprocess import check_output
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -54,9 +57,16 @@ def observe(command, directory):
 
 
 def trial(projector, codec, before, after, directory, mode):
-    module = "compare_unsorted" if mode == "existing" else "compare_bounded"
+    module = {
+        "existing": "compare_unsorted",
+        "staged": "compare_bounded",
+        "compressed": "compare_bounded",
+        "sqlite": "sqlite_stop_counts",
+    }[mode]
     command = [sys.executable, "-m", f"benchmarks.files.gtfs_calendar.{module}",
-               "--projector", projector, "--scratch", directory, before, after]
+               "--scratch", directory, before, after]
+    if mode != "sqlite":
+        command.extend(("--projector", projector))
     if mode == "compressed":
         command.extend(("--codec", codec))
     return observe(command, directory)
@@ -72,7 +82,7 @@ def main():
     args = parser.parse_args()
     if args.trials < 1:
         parser.error("--trials must be positive")
-    modes = ("existing", "staged", "compressed")
+    modes = ("existing", "staged", "compressed", "sqlite")
     records = {mode: [] for mode in modes}
     expected = args.expect
     for number in range(args.trials + 1):
@@ -89,6 +99,9 @@ def main():
     print(json.dumps({
         "projector_sha256": digest(args.projector),
         "codec_sha256": digest(args.codec),
+        "sort": check_output(["sort", "--version"], text=True).splitlines()[0],
+        "sort_sha256": digest(Path(which("sort"))),
+        "sqlite_version": sqlite3.sqlite_version,
         "inputs": {side: {"sha256": digest(input_), "bytes": input_.stat().st_size}
                    for side, input_ in (("before", args.before), ("after", args.after))},
         "expected": expected, "sampling_interval_seconds": 0.02,
