@@ -122,6 +122,7 @@ def main():
                 for name, trials in samples.items()
             }
             rows.append(dict(input=source.name, sha256=expected_sha, bytes=source.stat().st_size,
+                             stage_on_input_device=source.stat().st_dev == folder.stat().st_dev,
                              observation=observation, medians=medians, trials=samples))
         print(json.dumps(dict(compiler_sha256=digest(compiler), rust_sha256=digest(rust),
                               exporter_sha256=digest(mizume), spg_sha256=digest(folder / "export.spg.json"),
