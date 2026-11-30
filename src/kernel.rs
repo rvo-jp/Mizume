@@ -1370,7 +1370,11 @@ impl Kernel {
         crate::module_import::copy(&source, name, self.draft_mut()?)
     }
 
-    pub(crate) fn assemble_component(&mut self, file: &str) -> Outcome<crate::component::Assembly> {
+    pub(crate) fn assemble_component(
+        &mut self,
+        file: &str,
+        preserve_ids: bool,
+    ) -> Outcome<crate::component::Assembly> {
         let mut trial = self.draft()?.clone();
         let path = self.neighbor_file(file, ".component.json", "invalid_component_file")?;
         let component = std::fs::File::open(path)
@@ -1379,7 +1383,7 @@ impl Kernel {
                 serde_json::from_reader::<_, crate::component::Component>(file)
                     .map_err(|error| failure("invalid_component_file", None, error.to_string()))
             })?;
-        let assembled = component.install(&mut trial, |source, name| {
+        let assembled = component.install(&mut trial, preserve_ids, |source, name| {
             self.module_snapshot(source, name)
         })?;
         *self.draft_mut()? = trial;

@@ -7,6 +7,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, btree_map::Entry};
 
+const FIRST_DEPENDENCY_ID: u32 = 1 << 31;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Component {
@@ -133,6 +135,7 @@ impl Component {
     pub(crate) fn install(
         self,
         draft: &mut Graph,
+        preserve_ids: bool,
         load: impl Fn(&ModuleSnapshot, &str) -> Outcome<Graph>,
     ) -> Outcome<Assembly> {
         if self.format != 1 {
@@ -141,6 +144,30 @@ impl Component {
                 None,
                 "expected component format 1",
             ));
+        }
+        if preserve_ids {
+            if draft.next_id != 1
+                || draft.nodes.keys().next().is_some()
+                || draft.tracked_ids.is_some()
+            {
+                return Err(failure(
+                    "component_history_requires_empty_graph",
+                    None,
+                    "assemble with preserved IDs into a new graph",
+                ));
+            }
+            if self
+                .nodes
+                .keys()
+                .any(|symbol| symbol.0 >= FIRST_DEPENDENCY_ID)
+            {
+                return Err(failure(
+                    "invalid_component_local_id",
+                    None,
+                    "preserved component IDs must be less than 2147483648",
+                ));
+            }
+            draft.next_id = FIRST_DEPENDENCY_ID;
         }
         let mut ids = BTreeMap::new();
         let dependencies = self.dependencies.len();
@@ -159,13 +186,19 @@ impl Component {
             }
         }
         let nodes = self.nodes.len();
-        let next_id = draft.next_id;
-        let end = u32::try_from(nodes)
-            .ok()
-            .and_then(|count| next_id.checked_add(count))
-            .ok_or_else(|| failure("id_exhausted", None, "no more node IDs are available"))?;
-        for (&symbol, target) in self.nodes.keys().zip(next_id..end) {
-            bind(&mut ids, symbol, Id(target))?;
+        if preserve_ids {
+            for &symbol in self.nodes.keys() {
+                bind(&mut ids, symbol, symbol)?;
+            }
+        } else {
+            let next_id = draft.next_id;
+            let end = u32::try_from(nodes)
+                .ok()
+                .and_then(|count| next_id.checked_add(count))
+                .ok_or_else(|| failure("id_exhausted", None, "no more node IDs are available"))?;
+            for (&symbol, target) in self.nodes.keys().zip(next_id..end) {
+                bind(&mut ids, symbol, Id(target))?;
+            }
         }
         let entry = if let Some(symbol) = self.entry {
             Some(resolve(&ids, symbol)?)
@@ -189,7 +222,11 @@ impl Component {
                     format!("node {symbol} refers to undeclared component ID {id}"),
                 ));
             }
-            insert_node(draft, node)?;
+            if preserve_ids {
+                draft.nodes.insert(symbol, node);
+            } else {
+                insert_node(draft, node)?;
+            }
         }
         if let Some(entry) = entry {
             draft.entry = Some(entry);

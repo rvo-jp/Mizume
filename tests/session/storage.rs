@@ -15,6 +15,46 @@ use serde_json::json;
 use std::{fs, process::Command};
 
 #[test]
+fn preserved_component_ids_survive_removal_and_require_an_empty_graph() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("program.component.json");
+    let mut component = json!({"format":1,"entry":10,"nodes":{
+        "10":{"kind":"function","name":"entry","params":[],"returns":"i32","body":20,"result":50},
+        "20":{"kind":"block","statements":[30]},
+        "30":{"kind":"let","name":"unused","ty":"i32","value":40},
+        "40":{"kind":"i32","value":0},
+        "50":{"kind":"i32","value":7},
+        "60":{"kind":"requirement","retained":true,"targets":[10],"statement":"Report seven","exit_code":7}
+    }});
+    let assemble =
+        json!({"op":"assemble_component","component":"program.component.json","preserve_ids":true});
+    for snapshot in ["before.spg.json", "after.spg.json"] {
+        fs::write(&source, serde_json::to_vec(&component).unwrap()).unwrap();
+        let path = temp.path().join(snapshot);
+        let mut session = Session::open(&path);
+        session.ok(json!({"op":"begin","revision":0}));
+        session.ok(assemble.clone());
+        session.ok(json!({"op":"commit"}));
+        let state = session.ok(json!({"op":"inspect"}));
+        assert_eq!(state["entry"], 10);
+        assert_eq!(state["nodes"]["60"], component["nodes"]["60"]);
+        let saved = fs::read(&path).unwrap();
+        session.ok(json!({"op":"begin","revision":1}));
+        assert!(diagnostic(
+            &session.ask(assemble.clone()),
+            "component_history_requires_empty_graph"
+        ));
+        assert_eq!(fs::read(&path).unwrap(), saved);
+        session.ok(json!({"op":"rollback"}));
+        session.close();
+        component["nodes"]["20"]["statements"] = json!([]);
+        let nodes = component["nodes"].as_object_mut().unwrap();
+        nodes.remove("30");
+        nodes.remove("40");
+    }
+}
+
+#[test]
 fn transaction_recovers_and_preserves_ids_across_reload() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");
