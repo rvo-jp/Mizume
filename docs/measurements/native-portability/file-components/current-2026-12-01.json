@@ -347,5 +347,56 @@
     "native_timeout_ms": 4500,
     "preceding_compiler_sha256": "e0d2479d15eb547b98de22e5ee0f3026123bd8d6991d866ba8e9622b98fb9b59",
     "apps_identical_to_preceding_compiler": true
+  },
+  "library_literals_revision": {
+    "compiler_commit": "a99938dc3c319b39ab761e1dbb90227eeed72aff",
+    "native_timeout_ms": 4500,
+    "macos_arm64_rust": 101,
+    "macos_arm64_python": 559,
+    "macos_arm64_python_seconds": 1097.941,
+    "debian_aarch64_rust": 101,
+    "debian_aarch64_python_focused": 57,
+    "environments": {
+      "macos_arm64": {
+        "compiler_sha256": "2744583783907815dd853b4471f74530175b9facea621be084767456a74bf48c",
+        "identical_app_spg_and_executables": true
+      },
+      "macos_x86_64": {
+        "compiler_sha256": "6321198460116316ace336a6ff565475c2ddff682f7fec9739f67ececeadb7c0",
+        "identical_app_spg_and_executables": true,
+        "catalog": {
+          "c_spg_and_artifact_hashes": {
+            "catalog.spg.json": "121216e41ca645c8f3b257c28f84198a2040e24dee1f7534899bdec5b13bc103",
+            "catalog.h": "28d4d18f7dd9de0f87a442bd28d45de39ff73145030ce2e1fe90261827abe3e6",
+            "libcatalog.a": "0a307cb1c824edade1d64d8e990875ac174beef86e0cdf36d8a7500b154e4c9d",
+            "libcatalog.dylib": "84a619b296ae9defa27ac9a746a916e9c7f4afdb9691ee29c02f580e55a4eda1",
+            "consumer-static": "90a311e83e786805e4d74eb29a5ff683c6e7a3b4eca7d984c9c986612d11f9f0",
+            "consumer-dynamic": "b4ad81d5fb07fe7f0bfc1056beb4cdd9d6417c03b89b9c49d227e881687e31b0"
+          },
+          "retained_c_requirements": 14,
+          "external_client_checks_per_linkage": 21080
+        }
+      },
+      "debian_aarch64": {
+        "compiler_sha256": "b63a5347f1b4f4bc989a3b6605d16b769794f864d06d9db506d73f70a445d3d9",
+        "identical_app_spg_and_executables": true
+      },
+      "debian_x86_64": {
+        "compiler_sha256": "4a3e4fd37df9464bd8a00456b3b74bd68cdb167d13454e337d121c0f2c20eda8",
+        "identical_app_spg_and_executables": true,
+        "catalog": {
+          "c_spg_and_artifact_hashes": {
+            "catalog.spg.json": "121216e41ca645c8f3b257c28f84198a2040e24dee1f7534899bdec5b13bc103",
+            "catalog.h": "28d4d18f7dd9de0f87a442bd28d45de39ff73145030ce2e1fe90261827abe3e6",
+            "libcatalog.a": "7f953b0cc56314d264f493d9b361701a9b01fabefe1af1f100bee804b8751207",
+            "libcatalog.so": "071118c53df240be27bb6f9f95fc4dbb9ac485e91c19fee7aeee02b2d7edae2f",
+            "consumer-static": "981d45a51f06ed41a38d6617eb3de615bb3381dddb941b22a35b3113b1323337",
+            "consumer-dynamic": "f60e4e88286b61cc0ad0b452b8af66d225081f099e80f4caed4abb277e12648a"
+          },
+          "retained_c_requirements": 14,
+          "external_client_checks_per_linkage": 21080
+        }
+      }
+    }
   }
 }
