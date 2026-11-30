@@ -690,20 +690,24 @@ int main(void) {
                 first = e.node("parameter", name="first", ty="size")
                 last = e.node("parameter", name="last", ty="size")
                 count = e.node("let", name="count", ty="size", value=e.read(last))
+                lane = {"right_lane": 2, "cross_lane": 3}.get(name, 0)
+                stride = 4 if lane else 2
                 checked = other if name == "other_view" else data
                 length = e.node("view_len", view=e.read(checked))
-                shape = e.binary("size_equal", length, e.binary("size_multiply", e.read(count), size(2)))
+                shape = e.binary("size_equal", length, e.binary("size_multiply", e.read(count), size(stride)))
                 if name != "wrapped_count":
                     shape = e.binary("and", shape, e.binary("size_less_than", e.read(count), size(128)))
                 index = e.node("parameter", name="index", ty="size")
-                step = e.binary("size_multiply", e.read(index), size(2))
+                step = e.binary("size_multiply", e.read(index), size(stride))
+                if lane:
+                    step = e.binary("size_add", step, size(lane))
                 offset = e.node("let", name="offset", ty="size", value=step)
                 each = [offset]
                 if name == "changed_offset":
                     shifted = e.binary("size_add", e.read(offset), size(1))
                     each.append(e.node("set", binding=offset, value=shifted))
-                element = e.node("view_word", view=e.read(data), index=e.read(offset),
-                                 format="u16_be", on_short=231)
+                word = "u32_be" if name == "wide_read" else "u16_be"
+                element = e.node("view_word", view=e.read(data), index=e.read(offset), format=word, on_short=231)
                 relative = e.binary("size_subtract", e.read(index), e.read(first))
                 write = e.node("view_write_byte", view=e.read(output), index=relative, value=element)
                 each.append(e.node("discard", value=write))
@@ -721,7 +725,8 @@ int main(void) {
                 e.node("c_export", function=f, symbol=name, signature=dict(params=params, returns="i32"))
                 return f
 
-            names = ["stable", "changed_count", "changed_offset", "other_view", "else_arm", "wrapped_count"]
+            names = ["stable", "changed_count", "changed_offset", "other_view", "else_arm", "wrapped_count",
+                     "right_lane", "cross_lane", "wide_read"]
             functions = [make_reader(name) for name in names]
             e.node("module", name="guarded", functions=functions, exports=functions)
             e.commit(self.binary, graph)
@@ -757,6 +762,12 @@ int main(void) {
     assert(!other_view(NULL, 0, last_word, 2, out, 1, 0, 1) && out[0]==231);
     assert(!else_arm(NULL, 0, NULL, 0, out, 1, 0, 1) && out[0]==231);
     assert(!wrapped_count(NULL, 0, NULL, 0, out, 1, SIZE_MAX/2, SIZE_MAX/2+1) && out[0]==231);
+    assert(!wide_read(last_word, 2, NULL, 0, out, 1, 0, 1) && out[0]==231);
+    uint8_t *stereo = last_word-2;
+    stereo[0] = 0; stereo[1] = 4;
+    assert(!right_lane(stereo, 4, NULL, 0, out, 1, 0, 1) && out[0]==9);
+    assert(!right_lane(stereo, 3, NULL, 0, out, 1, 0, 1) && out[0]==9);
+    assert(!cross_lane(stereo, 4, NULL, 0, out, 1, 0, 1) && out[0]==231);
 
     uint8_t data[128], expected[128];
     memset(data, 0, sizeof(data));
