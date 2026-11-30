@@ -766,7 +766,8 @@ int main(void) {
     uint8_t *stereo = last_word-2;
     stereo[0] = 0; stereo[1] = 4;
     assert(!right_lane(stereo, 4, NULL, 0, out, 1, 0, 1) && out[0]==9);
-    assert(!right_lane(stereo, 3, NULL, 0, out, 1, 0, 1) && out[0]==9);
+    out[0] = 251;
+    assert(!right_lane(stereo, 3, NULL, 0, out, 1, 0, 1) && out[0]==251);
     assert(!cross_lane(stereo, 4, NULL, 0, out, 1, 0, 1) && out[0]==231);
 
     uint8_t data[128], expected[128];
