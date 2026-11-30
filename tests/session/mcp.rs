@@ -717,6 +717,10 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     );
     assert_eq!(
         definitions["CScalar"]["enum"],
+        json!(["i32", "u32", "size", "f64"])
+    );
+    assert_eq!(
+        definitions["CReleaseStatus"]["enum"],
         json!(["i32", "u32", "size"])
     );
     assert_eq!(

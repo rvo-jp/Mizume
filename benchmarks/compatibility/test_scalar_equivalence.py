@@ -23,6 +23,40 @@ class ScalarEquivalenceTests(unittest.TestCase):
         git(root, "commit", "--quiet", "-m", "Approve the scalar baseline")
         return git(root, "rev-parse", "HEAD").decode().strip()
 
+    def test_record_with_binary64_is_outside_the_integer_solver_fragment(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "real.spg.json"
+            edits = GraphEdits()
+            field = edits.node("record_field", name="reading", ty="f64")
+            record = edits.node("record_type", name="reading", fields=[field])
+            value = edits.node("f64", value={"decimal": "0"})
+            result = edits.node("record_value", record=record, fields=[{"field": field, "value": value}])
+            function = edits.node("function", name="latest", params=[], returns={"record": record},
+                                  body=edits.node("block", statements=[]), result=result)
+            edits.node("module", name="sensor", functions=[function], exports=[function])
+            edits.node("requirement", targets=[function], statement="Return positive zero",
+                       retained=True, inputs=[], expected_result={
+                           "record": record, "fields": {field: {"f64": {"decimal": "0"}}},
+                       })
+            approved = self.commit(graph, edits)
+            reply, verified = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], verified)
+            self.assertEqual(verified["native_checks"], 1)
+            reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                {"op": "replace", "id": value,
+                 "node": {"kind": "f64", "value": {"bits": "9223372036854775808"}}},
+            ]))
+            self.assertFalse(reply["isError"], applied)
+            reply, review = call(self.binary, graph, "review", dict(
+                section="equivalence", base_commit=approved, revision=2, target=function,
+            ))
+            self.assertFalse(reply["isError"], review)
+            self.assertEqual(review["equivalence"]["status"], "unsupported")
+            self.assertEqual(review["equivalence"]["reason"], "unsupported_value_type")
+            _, checked = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertIn("function_example_failed",
+                          {diagnostic["code"] for diagnostic in checked["diagnostics"]})
+
     def test_pinned_commit_and_analysis_bounds_work_without_a_solver(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

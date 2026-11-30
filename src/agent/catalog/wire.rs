@@ -86,20 +86,27 @@ pub(super) fn edits() -> &'static Value {
 
 fn c_scalar_positions(schema: &mut Value) {
     let definitions = &mut schema["$defs"];
-    let scalar: Vec<_> = definitions["CAbiType"]["enum"]
+    let types: Vec<_> = definitions["CAbiType"]["enum"]
         .as_array()
         .expect("C ABI types")
         .iter()
-        .filter(|value| {
-            serde_json::from_value::<CAbiType>((*value).clone())
-                .expect("serialized C type")
-                .graph_type()
-                .is_native_scalar()
+        .map(|value| {
+            let abi = serde_json::from_value::<CAbiType>(value.clone()).expect("serialized C type");
+            (value, abi)
         })
         .collect();
+    let scalar: Vec<_> = types
+        .iter()
+        .filter_map(|&(value, abi)| abi.graph_type().is_native_scalar().then_some(value.clone()))
+        .collect();
+    let status: Vec<_> = types
+        .iter()
+        .filter_map(|&(value, abi)| abi.is_release_status().then_some(value.clone()))
+        .collect();
     definitions["CScalar"] = json!({"enum":scalar});
+    definitions["CReleaseStatus"] = json!({"enum":status});
     let scalar = reference("CScalar");
-    let optional = json!({"anyOf":[scalar,{"type":"null"}]});
+    let optional = json!({"anyOf":[reference("CReleaseStatus"),{"type":"null"}]});
     definitions["CSignature"]["properties"]["returns"] = scalar.clone();
     definitions["CReleaseRetry"]["properties"]["fallback_returns"] = optional.clone();
     let resource = variant(&mut definitions["Node"], "kind", "c_resource");

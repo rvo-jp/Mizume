@@ -390,6 +390,7 @@ pub(crate) fn scalar_literal(graph: &Graph, literal: Literal) -> String {
     match literal {
         Literal::Integer(value) => value.to_string(),
         Literal::Size { size } => size.to_string(),
+        Literal::F64 { f64 } => format!("0x{:016X}", f64.bits()),
         Literal::Boolean(value) => value.to_string(),
         Literal::Choice(value) => graph
             .code_for_choice(value)
@@ -403,6 +404,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::I32 | Type::Choice(_) => "i32",
         Type::Bool => "i1",
         Type::Size => "i64",
+        Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::Record(record) => return Cow::Owned(format!("%mizume.record.{record}")),
@@ -1684,6 +1686,9 @@ c_done_{id}:
                 .unwrap();
             }
             Node::Size { value } => return value.to_string(),
+            Node::F64 { value } => {
+                return scalar_literal(self.graph, Literal::F64 { f64: *value });
+            }
             Node::SizeLowI32 { value } => {
                 let size = self.expression(*value);
                 writeln!(self.body, "  %v_{id} = trunc i64 {size} to i32").unwrap();
@@ -2149,6 +2154,9 @@ load_done_{id}:
                     }
                     Operator::LessThan => "icmp slt",
                     Operator::Equal | Operator::SizeEqual => "icmp eq",
+                    Operator::F64Add => "fadd",
+                    Operator::F64Multiply => "fmul",
+                    Operator::F64Equal => "fcmp oeq",
                     Operator::And => "and",
                     Operator::Or => "or",
                 };

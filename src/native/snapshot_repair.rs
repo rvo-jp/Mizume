@@ -378,12 +378,7 @@ fn probe_values(input: &Input) -> impl Iterator<Item = Literal> {
 }
 
 fn override_input(value: Literal) -> Input {
-    match value {
-        Literal::Integer(value) => Input::I32(value),
-        Literal::Boolean(value) => Input::Bool(value),
-        Literal::Choice(value) => Input::Choice(value),
-        Literal::Size { size } => Input::Size { size },
-    }
+    ReturnValue::Scalar(value).into()
 }
 
 pub(super) fn replace_example_arguments(

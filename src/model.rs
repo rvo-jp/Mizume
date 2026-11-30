@@ -1,6 +1,8 @@
+mod binary64;
 mod incoming;
 mod node_table;
 
+pub use binary64::Binary64;
 pub(crate) use node_table::{DeclarationKind, NodeTable};
 
 use crate::check::Analysis;
@@ -174,6 +176,7 @@ impl ReadLimitScope {
 #[serde(rename_all = "snake_case")]
 pub enum Type {
     I32,
+    F64,
     Bool,
     Path,
     Size,
@@ -186,7 +189,10 @@ pub enum Type {
 
 impl Type {
     pub(crate) fn is_native_scalar(self) -> bool {
-        matches!(self, Self::I32 | Self::Bool | Self::Size | Self::Choice(_))
+        matches!(
+            self,
+            Self::I32 | Self::F64 | Self::Bool | Self::Size | Self::Choice(_)
+        )
     }
 
     pub(crate) fn is_borrowed_bytes(self) -> bool {
@@ -200,6 +206,7 @@ pub enum CAbiType {
     I32,
     U32,
     Size,
+    F64,
     ConstBytes,
     MutableBytes,
     ConstU8Bytes,
@@ -209,11 +216,16 @@ pub enum CAbiType {
 }
 
 impl CAbiType {
+    pub(crate) fn is_release_status(self) -> bool {
+        matches!(self, Self::I32 | Self::U32 | Self::Size)
+    }
+
     pub(crate) fn c_spelling(self) -> &'static str {
         match self {
             Self::I32 => "int32_t",
             Self::U32 => "uint32_t",
             Self::Size => "size_t",
+            Self::F64 => "double",
             Self::ConstBytes => "const void *",
             Self::MutableBytes => "void *",
             Self::ConstU8Bytes => "const uint8_t *",
@@ -227,6 +239,7 @@ impl CAbiType {
         match self {
             Self::I32 | Self::U32 => Type::I32,
             Self::Size => Type::Size,
+            Self::F64 => Type::F64,
             Self::ConstBytes | Self::ConstU8Bytes | Self::ConstCharBytes => Type::ByteView,
             Self::MutableBytes | Self::MutableU8Bytes | Self::MutableCharBytes => Type::ByteOutput,
         }
@@ -564,6 +577,9 @@ pub enum Literal {
         #[serde(with = "size_value")]
         #[schemars(with = "size_value::Wire")]
         size: u64,
+    },
+    F64 {
+        f64: Binary64,
     },
 }
 
@@ -926,6 +942,7 @@ impl Literal {
                 variant: *variant,
             })),
             Node::Size { value } => Some(Self::Size { size: *value }),
+            Node::F64 { value } => Some(Self::F64 { f64: *value }),
             _ => None,
         }
     }
@@ -936,6 +953,7 @@ impl Literal {
             Self::Boolean(value) => Node::Bool { value },
             Self::Choice(ChoiceLiteral { choice, variant }) => Node::Choose { choice, variant },
             Self::Size { size } => Node::Size { value: size },
+            Self::F64 { f64 } => Node::F64 { value: f64 },
         }
     }
 
@@ -945,6 +963,7 @@ impl Literal {
             Self::Boolean(_) => Type::Bool,
             Self::Choice(literal) => Type::Choice(literal.choice),
             Self::Size { .. } => Type::Size,
+            Self::F64 { .. } => Type::F64,
         }
     }
 
@@ -1142,6 +1161,9 @@ pub enum Input {
         #[schemars(with = "size_value::Wire")]
         size: u64,
     },
+    F64 {
+        f64: Binary64,
+    },
     Record {
         record: Id,
         #[serde(deserialize_with = "deserialize_record_fields")]
@@ -1157,6 +1179,7 @@ impl From<ReturnValue> for Input {
             ReturnValue::Scalar(Literal::Boolean(value)) => Self::Bool(value),
             ReturnValue::Scalar(Literal::Choice(value)) => Self::Choice(value),
             ReturnValue::Scalar(Literal::Size { size }) => Self::Size { size },
+            ReturnValue::Scalar(Literal::F64 { f64 }) => Self::F64 { f64 },
             ReturnValue::Record { record, fields } => Self::Record { record, fields },
             ReturnValue::Sum(value) => Self::Sum(value),
         }
@@ -1174,6 +1197,7 @@ impl Input {
             Self::Bytes(_) => Type::ByteView,
             Self::Output { .. } => Type::ByteOutput,
             Self::Size { .. } => Type::Size,
+            Self::F64 { .. } => Type::F64,
             Self::Record { record, .. } => Type::Record(*record),
         }
     }
@@ -1186,6 +1210,7 @@ impl Input {
             Self::Bytes(_)
             | Self::Output { .. }
             | Self::Size { .. }
+            | Self::F64 { .. }
             | Self::Choice(_)
             | Self::Record { .. }
             | Self::Sum(_) => None,
@@ -1347,6 +1372,9 @@ pub enum Operator {
     SizeEqual,
     LessThan,
     Equal,
+    F64Add,
+    F64Multiply,
+    F64Equal,
     And,
     Or,
 }
@@ -1363,10 +1391,12 @@ impl Operator {
             Self::SizeAdd | Self::SizeSubtract | Self::SizeMultiply | Self::SizeShiftRight => {
                 Type::Size
             }
+            Self::F64Add | Self::F64Multiply => Type::F64,
             Self::SizeLessThan
             | Self::SizeEqual
             | Self::LessThan
             | Self::Equal
+            | Self::F64Equal
             | Self::And
             | Self::Or => Type::Bool,
         }
@@ -1375,6 +1405,7 @@ impl Operator {
     pub fn operand(self) -> Type {
         match self {
             Self::And | Self::Or => Type::Bool,
+            Self::F64Add | Self::F64Multiply | Self::F64Equal => Type::F64,
             Self::SizeAdd
             | Self::SizeSubtract
             | Self::SizeMultiply
@@ -1750,6 +1781,9 @@ pub(crate) enum Node {
         #[serde(with = "size_value")]
         #[schemars(with = "size_value::Wire")]
         value: u64,
+    },
+    F64 {
+        value: Binary64,
     },
     SizeLowI32 {
         value: Id,
@@ -3020,6 +3054,7 @@ macro_rules! node_edges {
             Node::NativeArchive { .. }
             | Node::ChoiceVariant { .. }
             | Node::Size { .. }
+            | Node::F64 { .. }
             | Node::I32 { .. }
             | Node::ByteViewLiteral { .. }
             | Node::Bool { .. } => {}
@@ -3216,6 +3251,7 @@ impl Node {
             | Self::ForRange { .. }
             | Self::WithCResource { .. } => Role::Statement,
             Self::Size { .. }
+            | Self::F64 { .. }
             | Self::SizeLowI32 { .. }
             | Self::SizeFromU32 { .. }
             | Self::ViewByte { .. }

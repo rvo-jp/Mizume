@@ -75,6 +75,9 @@ impl Boundary {
         let mut choices = BTreeMap::new();
         for shape in params.iter().chain([&returns]) {
             for (_, ty) in shape.scalars("") {
+                if sort(ty).is_none() {
+                    return Unsupported::at(id, "unsupported_value_type");
+                }
                 if let Type::Choice(choice) = ty {
                     choices.entry(choice).or_insert_with(|| {
                         graph
@@ -101,7 +104,7 @@ impl Boundary {
 }
 
 fn supported_type(ty: Type) -> bool {
-    ty.is_native_scalar() || matches!(ty, Type::Record(_))
+    sort(ty).is_some() || matches!(ty, Type::Record(_))
 }
 
 fn sort(ty: Type) -> Option<&'static str> {
@@ -123,6 +126,7 @@ fn literal(value: Literal) -> String {
         Literal::Boolean(b) => b.to_string(),
         Literal::Size { size } => bit_vector(size, 64),
         Literal::Choice(_) => unreachable!("choice constants use the module declaration"),
+        Literal::F64 { .. } => unreachable!("the SMT fragment excludes floats"),
     }
 }
 
@@ -244,6 +248,7 @@ impl<'a> Lower<'a> {
                 Type::Bool => 1,
                 Type::Size => 64,
                 Type::Record(inner) => self.record_width(inner)?,
+                Type::F64 => return Unsupported::at(field, "unsupported_value_type"),
                 _ => unreachable!("record fields have validated value types"),
             };
             if offset + width > MAX_RECORD_BITS {
@@ -537,6 +542,9 @@ impl<'a> Lower<'a> {
                 format!("(ite {condition} {yes} {no})")
             }
             Node::Binary { op, left, right } => {
+                if op.operand() == Type::F64 {
+                    return Unsupported::at(id, "unsupported_expression");
+                }
                 // Temporary names follow evaluation order. Sort stable nodes
                 // only for commutative operators in this total fragment.
                 let (left, right) = if right < left
@@ -631,6 +639,9 @@ fn binary(operator: Operator, left: &str, right: &str) -> String {
             return format!(
                 "(let ((shift (bvand {right} (_ bv31 32)))) (bvor (bvshl {left} shift) (bvlshr {left} (bvsub (_ bv32 32) shift))))"
             );
+        }
+        Operator::F64Add | Operator::F64Multiply | Operator::F64Equal => {
+            unreachable!("the SMT fragment excludes floats")
         }
     };
     format!("({op} {left} {right})")
