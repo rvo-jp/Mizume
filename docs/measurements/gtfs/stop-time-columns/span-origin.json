@@ -1,0 +1,38 @@
+{
+  "base_component_sha256": "27e4881cda84e8f776224a2f2331c0dbc361eec51829a7d86a3efb08227b36a0",
+  "replacements": {
+    "4015": 4013,
+    "4017": 4013
+  },
+  "assembled_revision": 1,
+  "rejected_by_native_verification": true,
+  "failed_observations": [
+    {
+      "expected": 0,
+      "files": [
+        {
+          "name": "after",
+          "passed": true
+        },
+        {
+          "name": "before",
+          "passed": true
+        }
+      ],
+      "passed": false,
+      "requirement": 2313,
+      "run": 17,
+      "streams": [
+        {
+          "passed": false,
+          "stream": "stdout"
+        },
+        {
+          "passed": true,
+          "stream": "stderr"
+        }
+      ]
+    }
+  ],
+  "diagnostics": []
+}

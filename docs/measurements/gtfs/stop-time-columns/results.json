@@ -1,0 +1,165 @@
+{
+  "baseline": "c6b27facb685893b0d945712ee197dcece236693",
+  "repetitions": 7,
+  "phases": {
+    "adjacent": {
+      "inputs": [
+        {
+          "bytes": 129803075,
+          "sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7"
+        },
+        {
+          "bytes": 129985578,
+          "sha256": "aff5b7cd8dd55bef6aaa0bc678e31e85fcf6567a296ca98e3cd29465fb6e1686"
+        }
+      ],
+      "counts": {
+        "matched": 2760170,
+        "changed": 0,
+        "left_only": 478,
+        "right_only": 3484
+      },
+      "medians": {
+        "baseline": {
+          "wall_seconds": 1.10284,
+          "cpu_seconds": 1.10173,
+          "rss_bytes": 1589248
+        },
+        "shared_scan": {
+          "wall_seconds": 1.05654,
+          "cpu_seconds": 1.05246,
+          "rss_bytes": 1605632
+        },
+        "rust": {
+          "wall_seconds": 0.93756,
+          "cpu_seconds": 0.93196,
+          "rss_bytes": 1622016
+        }
+      }
+    },
+    "distant": {
+      "inputs": [
+        {
+          "bytes": 129803075,
+          "sha256": "c8cc9ad4788e04d5abea85f49319e43dea0e07f42fcbd5843fd60534ad3a13f7"
+        },
+        {
+          "bytes": 109360123,
+          "sha256": "72a3157fa774ae9d53bd6857b8ba698733f997f1d402cbbd3ffc5c1e3456f1e6"
+        }
+      ],
+      "counts": {
+        "matched": 2023,
+        "changed": 4,
+        "left_only": 2758621,
+        "right_only": 2333245
+      },
+      "medians": {
+        "baseline": {
+          "wall_seconds": 1.08098,
+          "cpu_seconds": 1.06947,
+          "rss_bytes": 1589248
+        },
+        "shared_scan": {
+          "wall_seconds": 1.02717,
+          "cpu_seconds": 1.02238,
+          "rss_bytes": 1605632
+        },
+        "rust": {
+          "wall_seconds": 0.86226,
+          "cpu_seconds": 0.85795,
+          "rss_bytes": 1638400
+        }
+      }
+    },
+    "reversed": {
+      "inputs": [
+        {
+          "bytes": 129803075,
+          "sha256": "13d149063e2778939e53fc4f0f5ce9afc182b828461fd63b947c4bbe25a4e769"
+        },
+        {
+          "bytes": 129985578,
+          "sha256": "79db3ccc074fd94f687dbc7e0fd3a0d2b22a1003b3f1512c7a55a49e395d9ba7"
+        }
+      ],
+      "counts": {
+        "matched": 2760170,
+        "changed": 0,
+        "left_only": 478,
+        "right_only": 3484
+      },
+      "medians": {
+        "baseline": {
+          "wall_seconds": 1.8977,
+          "cpu_seconds": 1.89215,
+          "rss_bytes": 1589248
+        },
+        "shared_scan": {
+          "wall_seconds": 1.88991,
+          "cpu_seconds": 1.88477,
+          "rss_bytes": 1605632
+        },
+        "rust": {
+          "wall_seconds": 0.98253,
+          "cpu_seconds": 0.98098,
+          "rss_bytes": 1622016
+        }
+      }
+    },
+    "quoted": {
+      "inputs": [
+        {
+          "bytes": 196058651,
+          "sha256": "234741a317f04f55e9b528e9479506da3e9655fcf1899d8b2e184556b3a8278b"
+        },
+        {
+          "bytes": 196313298,
+          "sha256": "a470a220ce2977f3e6df38fb210415444a5e058cc144eea361e7e2a0712a7d10"
+        }
+      ],
+      "counts": {
+        "matched": 2760170,
+        "changed": 0,
+        "left_only": 478,
+        "right_only": 3484
+      },
+      "medians": {
+        "baseline": {
+          "wall_seconds": 1.61545,
+          "cpu_seconds": 1.60858,
+          "rss_bytes": 1589248
+        },
+        "shared_scan": {
+          "wall_seconds": 1.53163,
+          "cpu_seconds": 1.52414,
+          "rss_bytes": 1605632
+        },
+        "rust": {
+          "wall_seconds": 1.19149,
+          "cpu_seconds": 1.18873,
+          "rss_bytes": 1622016
+        }
+      }
+    }
+  },
+  "binaries": {
+    "baseline": "e35cc9e2f977ad3c0709b721a145d4de8d378ec0d6acc5087eb2c75b551faf8a",
+    "shared_scan": "f2a295a8cf7bd92c98470d82fb1bb9cfee33fcf849b6b385b7d4bd97454fe203"
+  },
+  "native_cases": {
+    "baseline": 23,
+    "shared_scan": 23
+  },
+  "rust_sha256": "eb7175eaaf34f5ae97704e4c29934e169ade6bb675f47c4612b109a77d27cc24",
+  "decision": "do_not_integrate",
+  "cardinality": {
+    "original_nodes": 1168,
+    "prototype_nodes": 1313
+  },
+  "platform": {
+    "os": "macOS 26.6.2",
+    "architecture": "arm64",
+    "rust": "1.96.1"
+  }
+}
