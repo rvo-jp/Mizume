@@ -543,6 +543,34 @@ impl<'a> Lower<'a> {
                 let no = self.expression(*when_false, env, values, depth + 1)?;
                 format!("(ite {condition} {yes} {no})")
             }
+            Node::IntegerDivision {
+                operation,
+                dividend,
+                divisor,
+                otherwise,
+                ty,
+            } => {
+                use crate::model::DivisionOperation::{Quotient, Remainder};
+
+                let numerator = self.expression(*dividend, env, values, depth + 1)?;
+                let denominator = self.expression(*divisor, env, values, depth + 1)?;
+                let fallback = self.expression(*otherwise, env, values, depth + 1)?;
+                let signed = *ty == Type::I32;
+                let instruction = match (signed, operation) {
+                    (true, Quotient) => "bvsdiv",
+                    (true, Remainder) => "bvsrem",
+                    (false, Quotient) => "bvudiv",
+                    (false, Remainder) => "bvurem",
+                };
+                let invalid = if signed {
+                    format!(
+                        "(or (= {denominator} (_ bv0 32)) (and (= {numerator} (_ bv2147483648 32)) (= {denominator} (_ bv4294967295 32))))"
+                    )
+                } else {
+                    format!("(= {denominator} (_ bv0 64))")
+                };
+                format!("(ite {invalid} {fallback} ({instruction} {numerator} {denominator}))")
+            }
             Node::Binary { op, left, right } => {
                 if op.operand() == Type::F64 {
                     return Unsupported::at(id, "unsupported_expression");

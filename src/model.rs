@@ -1394,6 +1394,13 @@ impl StreamCheck {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+pub enum DivisionOperation {
+    Quotient,
+    Remainder,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Operator {
     Add,
     Subtract,
@@ -2012,6 +2019,13 @@ pub(crate) enum Node {
         op: Operator,
         left: Id,
         right: Id,
+    },
+    IntegerDivision {
+        operation: DivisionOperation,
+        dividend: Id,
+        divisor: Id,
+        otherwise: Id,
+        ty: Type,
     },
     Call {
         function: Id,
@@ -2858,6 +2872,18 @@ macro_rules! node_edges {
                 $child!(when_false, Expression);
                 type_reference!(returns, $reference);
             }
+            Node::IntegerDivision {
+                dividend,
+                divisor,
+                otherwise,
+                ty,
+                ..
+            } => {
+                $child!(dividend, Expression);
+                $child!(divisor, Expression);
+                $child!(otherwise, Expression);
+                type_reference!(ty, $reference);
+            }
             Node::Binary { left, right, .. } | Node::ViewCompare { left, right } => {
                 $child!(left, Expression);
                 $child!(right, Expression);
@@ -3246,6 +3272,7 @@ impl Node {
         match self {
             Self::Function { returns, .. } => Some(*returns),
             Self::MatchSum { returns, .. } | Self::IfValue { returns, .. } => Some(*returns),
+            Self::IntegerDivision { ty, .. } => Some(*ty),
             Self::SumVariant { payload, .. } => *payload,
             Self::Parameter { ty, .. }
             | Self::RecordField { ty, .. }
@@ -3330,6 +3357,7 @@ impl Node {
             | Self::FoldFile { .. }
             | Self::FoldLinePair { .. }
             | Self::IfValue { .. }
+            | Self::IntegerDivision { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
             | Self::UnsafeCCall { .. }
