@@ -225,3 +225,19 @@ python3 -m benchmarks.files.gtfs_calendar.feed_update \
   --approved "$mbta_archive" --archive "$revision_archive" --sha256 "$revision_sha256" \
   --importer "$upstream" --node "$(command -v node)" --verifier "$line_compare"
 ```
+
+## 運賃をセント単位で検査する
+
+MBTAの2025年5月21日版と2026年11月20日版には、USDの `fare_products.txt` がそれぞれ96件と119件ある。GTFSの金額の定義は十進の通貨単位を使う。座標の確認に使った `f64` と別に、固定小数点の変換を既存の符号なし整数と直和型で定義した。成功した場合だけセント単位の値があり、桁の指定を超える小数と64ビットの範囲超過は個別の診断になる。 [GTFSの金額の意味](https://gtfs.org/documentation/schedule/reference/#field-types)・[標準モジュール](../../stdlib/README.md#fixed_decimal)
+
+`gtfs-fare-check` は入力の既知の2列を探し、各値を整数に変換して件数と範囲を報告する。GTFSはフィールド内の改行を禁止しており、各行を独立したCSVレコードとして検査する。試作の最初の版ではレコードの完了を前提としたため、引用が次行へ続く入力を一行遅れて検出した。各行の終端で引用が閉じたことを検査することで、問題のある行を報告できた。 [GTFSのファイル要件](https://gtfs.org/documentation/schedule/reference/#file-requirements)・[CLIの仕様](../../apps/gtfs-fare-check/README.md)
+
+macOS arm64とDebian aarch64で保存した14件の入出力を通過した。公開アーカイブの計215行・32種類の金額表記を、Pythonの十進演算で求めたセント値と照合した。CLIでも前者の範囲0〜2,200セント、後者の範囲0〜3,000セントと、それぞれの件数が一致した。元の整数変換モジュールの依存ハッシュは同じで、`line-slice` と `jsonl-sum` を変更せずに再発行できた。 [観測と入力のハッシュ](../measurements/gtfs/fixed-fare-amounts/results.json)
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.fare_amounts --binary "$mizume" \
+  --archive "$mbta_archive" "$mbta_sha256" \
+  --archive "$revision_archive" "$revision_sha256"
+```
+
+この結果の対象はUSD金額の検査と報告。運賃規則の結合や運賃表自体のDuckDBへの取込は、別の利用条件として扱う。
