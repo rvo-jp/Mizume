@@ -1,0 +1,442 @@
+{
+  "compiler_commit": "a99938dc3c319b39ab761e1dbb90227eeed72aff",
+  "cpp_comparison_commit": "b066e43b95411cbc348fee339c41be53bb07a1de",
+  "sqlite_comparison_commit": "d02796b5c389a871e9d2c73b4a30a370b3d0b9ec",
+  "retained_conditions": 14,
+  "c_header_sha256": "28d4d18f7dd9de0f87a442bd28d45de39ff73145030ce2e1fe90261827abe3e6",
+  "spg_sha256": "121216e41ca645c8f3b257c28f84198a2040e24dee1f7534899bdec5b13bc103",
+  "inputs": {
+    "old": {
+      "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+      "csv_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+      "rows": 10323,
+      "bytes": 386340,
+      "sha256": "13d7ce0e65c1333c45cf8eb72dd035e0bb2c1f25d1e98a75ea95cc744e3a4fef"
+    },
+    "next": {
+      "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+      "csv_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+      "rows": 10332,
+      "bytes": 383921,
+      "sha256": "6e21282f32c9889ea884365d2a097123a41c65a83f690234ce95557947651455"
+    },
+    "renamed": 454,
+    "removed": 207,
+    "added": 216,
+    "queries": 10540
+  },
+  "macos_arm64": {
+    "old": 4633875,
+    "next": 4562208,
+    "system": "macOS 26.6.2 arm64 Apple M1",
+    "rust": "1.96.1",
+    "python": "3.13.5",
+    "cpp": "Apple Clang 21.0.0",
+    "compiler_sha256": "2744583783907815dd853b4471f74530175b9facea621be084767456a74bf48c",
+    "archive_sha256": "7d062327c8598e1be882e0cdcc64044f16bd2809bfe2d25c5e02e19c851d59b0",
+    "cpp_client_sha256": "d502aab936ac17ba6e5002c7929d0903a0e072f1a39631230ecfa7684576d458",
+    "sqlite_client_sha256": "ad12e556b89515acfd976e817210d5329088e16a9347273010d69947cff4dde1",
+    "lookups_elided_name_consumption": {
+      "-O2": {
+        "cases": 10540,
+        "checks": 21080,
+        "queries_per_trial": 337280,
+        "samples": [
+          {
+            "mizume_validation_ns": 82222.656,
+            "cpp_validation_ns": 49471.344,
+            "mizume_lookup_ns": 545.945,
+            "cpp_lookup_ns": 216.879,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 58309.906,
+            "cpp_validation_ns": 47917.969,
+            "mizume_lookup_ns": 133.597,
+            "cpp_lookup_ns": 148.82,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 57931.0,
+            "cpp_validation_ns": 47165.375,
+            "mizume_lookup_ns": 134.066,
+            "cpp_lookup_ns": 149.751,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 58428.406,
+            "cpp_validation_ns": 47328.125,
+            "mizume_lookup_ns": 133.965,
+            "cpp_lookup_ns": 148.829,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 58447.906,
+            "cpp_validation_ns": 47355.469,
+            "mizume_lookup_ns": 132.817,
+            "cpp_lookup_ns": 150.739,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 58444.0,
+            "cpp_validation_ns": 47967.469,
+            "mizume_lookup_ns": 164.204,
+            "cpp_lookup_ns": 149.904,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 74925.781,
+            "cpp_validation_ns": 58794.25,
+            "mizume_lookup_ns": 181.19,
+            "cpp_lookup_ns": 170.996,
+            "checksum": "9899769923394382240"
+          }
+        ]
+      },
+      "-O3": {
+        "cases": 10540,
+        "checks": 21080,
+        "queries_per_trial": 337280,
+        "samples": [
+          {
+            "mizume_validation_ns": 58604.188,
+            "cpp_validation_ns": 49365.906,
+            "mizume_lookup_ns": 133.28,
+            "cpp_lookup_ns": 151.34,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 60295.562,
+            "cpp_validation_ns": 46932.312,
+            "mizume_lookup_ns": 137.059,
+            "cpp_lookup_ns": 150.022,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 59794.281,
+            "cpp_validation_ns": 53769.531,
+            "mizume_lookup_ns": 140.509,
+            "cpp_lookup_ns": 155.809,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 58794.25,
+            "cpp_validation_ns": 49398.438,
+            "mizume_lookup_ns": 133.383,
+            "cpp_lookup_ns": 152.352,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 57931.0,
+            "cpp_validation_ns": 47334.625,
+            "mizume_lookup_ns": 132.099,
+            "cpp_lookup_ns": 148.727,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 57639.344,
+            "cpp_validation_ns": 51028.625,
+            "mizume_lookup_ns": 138.875,
+            "cpp_lookup_ns": 148.609,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 59657.562,
+            "cpp_validation_ns": 48252.594,
+            "mizume_lookup_ns": 135.163,
+            "cpp_lookup_ns": 152.359,
+            "checksum": "9899769923394382240"
+          }
+        ]
+      }
+    },
+    "sqlite_data": {
+      "version": "3.50.1",
+      "old": {
+        "bytes": 421888,
+        "sha256": "df04095481438ec8a2e519c55794d26e992cadccca79254502d78eb05aa2d0f7",
+        "build_ns": 16834000,
+        "integrity_check_ns": 1492000
+      },
+      "next": {
+        "bytes": 417792,
+        "sha256": "7a53bd0a316bdc7a9d33a187bea893d1bb11adac9041c3bbeb7540b53d8de418",
+        "build_ns": 12901125,
+        "integrity_check_ns": 1143042
+      }
+    },
+    "lookups_named_byte_consumption": {
+      "sqlite_version": "3.51.0",
+      "cases": 10540,
+      "names_retained": 10323,
+      "name_bytes_retained": 216626,
+      "queries_per_immediate_trial": 168640,
+      "queries_per_retention_trial": 21080,
+      "samples": [
+        {
+          "mizume_immediate_ns": 150.187,
+          "sqlite_immediate_ns": 1017.184,
+          "mizume_retained_ns": 157.584,
+          "sqlite_retained_ns": 1071.217,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 152.175,
+          "sqlite_immediate_ns": 1130.054,
+          "mizume_retained_ns": 155.501,
+          "sqlite_retained_ns": 1156.272,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 145.551,
+          "sqlite_immediate_ns": 1368.016,
+          "mizume_retained_ns": 170.327,
+          "sqlite_retained_ns": 1392.679,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 147.58,
+          "sqlite_immediate_ns": 1188.392,
+          "mizume_retained_ns": 151.016,
+          "sqlite_retained_ns": 1044.687,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 143.973,
+          "sqlite_immediate_ns": 1236.617,
+          "mizume_retained_ns": 152.842,
+          "sqlite_retained_ns": 1014.534,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 146.165,
+          "sqlite_immediate_ns": 1005.4,
+          "mizume_retained_ns": 154.667,
+          "sqlite_retained_ns": 1280.204,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 146.51,
+          "sqlite_immediate_ns": 1068.054,
+          "mizume_retained_ns": 151.971,
+          "sqlite_retained_ns": 1406.171,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        }
+      ]
+    }
+  },
+  "debian_aarch64": {
+    "old": 4907257,
+    "next": 4682168,
+    "system": "Debian 13.2 aarch64 virtual guest on Apple M1",
+    "rust": "1.89.0",
+    "python": "3.13.5",
+    "cpp": "Clang 19.1.7",
+    "compiler_sha256": "b63a5347f1b4f4bc989a3b6605d16b769794f864d06d9db506d73f70a445d3d9",
+    "archive_sha256": "40b0ca3edaa44bb87ada7b5daf67d54172529e63d2641e261b697fdc9fd431da",
+    "cpp_client_sha256": "22dba51afa7b5f6a37b56bd630f9f31061b6b14422a58435ef8d9adbaa11bdb8",
+    "sqlite_client_sha256": "0b81b451b89e0512b0a51574efab862fae95e3f706333cd45695d9b3c9831288",
+    "lookups_elided_name_consumption": {
+      "-O2": {
+        "cases": 10540,
+        "checks": 21080,
+        "queries_per_trial": 337280,
+        "samples": [
+          {
+            "mizume_validation_ns": 57004.344,
+            "cpp_validation_ns": 46303.312,
+            "mizume_lookup_ns": 139.941,
+            "cpp_lookup_ns": 189.416,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 59689.312,
+            "cpp_validation_ns": 49834.031,
+            "mizume_lookup_ns": 152.671,
+            "cpp_lookup_ns": 251.874,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 58601.531,
+            "cpp_validation_ns": 46260.625,
+            "mizume_lookup_ns": 132.702,
+            "cpp_lookup_ns": 155.329,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 56940.531,
+            "cpp_validation_ns": 46828.594,
+            "mizume_lookup_ns": 129.959,
+            "cpp_lookup_ns": 154.658,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 57100.75,
+            "cpp_validation_ns": 46130.312,
+            "mizume_lookup_ns": 128.794,
+            "cpp_lookup_ns": 162.403,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 57606.25,
+            "cpp_validation_ns": 46317.938,
+            "mizume_lookup_ns": 129.716,
+            "cpp_lookup_ns": 160.957,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 56926.219,
+            "cpp_validation_ns": 46673.594,
+            "mizume_lookup_ns": 129.181,
+            "cpp_lookup_ns": 156.241,
+            "checksum": "9899769923394382240"
+          }
+        ]
+      },
+      "-O3": {
+        "cases": 10540,
+        "checks": 21080,
+        "queries_per_trial": 337280,
+        "samples": [
+          {
+            "mizume_validation_ns": 57203.625,
+            "cpp_validation_ns": 46085.5,
+            "mizume_lookup_ns": 136.93,
+            "cpp_lookup_ns": 133.042,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 57645.312,
+            "cpp_validation_ns": 47347.906,
+            "mizume_lookup_ns": 141.316,
+            "cpp_lookup_ns": 132.012,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 57455.094,
+            "cpp_validation_ns": 47243.688,
+            "mizume_lookup_ns": 131.531,
+            "cpp_lookup_ns": 130.129,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 56842.75,
+            "cpp_validation_ns": 47431.281,
+            "mizume_lookup_ns": 130.217,
+            "cpp_lookup_ns": 130.746,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 56549.625,
+            "cpp_validation_ns": 46757.969,
+            "mizume_lookup_ns": 129.506,
+            "cpp_lookup_ns": 141.003,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 60168.75,
+            "cpp_validation_ns": 49659.281,
+            "mizume_lookup_ns": 142.839,
+            "cpp_lookup_ns": 135.165,
+            "checksum": "9899769923394382240"
+          },
+          {
+            "mizume_validation_ns": 58868.594,
+            "cpp_validation_ns": 46094.844,
+            "mizume_lookup_ns": 130.214,
+            "cpp_lookup_ns": 131.442,
+            "checksum": "9899769923394382240"
+          }
+        ]
+      }
+    },
+    "sqlite_data": {
+      "version": "3.46.1",
+      "old": {
+        "bytes": 421888,
+        "sha256": "f92ebb99a01f11b41e99864de6cf2f7a95a1b11b202c2c6ed379bbf8250555f9",
+        "build_ns": 26655949,
+        "integrity_check_ns": 927941
+      },
+      "next": {
+        "bytes": 417792,
+        "sha256": "0f24a63c1fa5a675909953c8b0da85a9663e8e4cbc76b12380e95afb7464350b",
+        "build_ns": 15951884,
+        "integrity_check_ns": 849411
+      }
+    },
+    "lookups_named_byte_consumption": {
+      "sqlite_version": "3.46.1",
+      "cases": 10540,
+      "names_retained": 10323,
+      "name_bytes_retained": 216626,
+      "queries_per_immediate_trial": 168640,
+      "queries_per_retention_trial": 21080,
+      "samples": [
+        {
+          "mizume_immediate_ns": 145.179,
+          "sqlite_immediate_ns": 530.79,
+          "mizume_retained_ns": 147.795,
+          "sqlite_retained_ns": 567.779,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 145.518,
+          "sqlite_immediate_ns": 528.353,
+          "mizume_retained_ns": 149.038,
+          "sqlite_retained_ns": 573.378,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 141.156,
+          "sqlite_immediate_ns": 529.709,
+          "mizume_retained_ns": 145.835,
+          "sqlite_retained_ns": 546.36,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 141.454,
+          "sqlite_immediate_ns": 529.635,
+          "mizume_retained_ns": 146.206,
+          "sqlite_retained_ns": 548.983,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 141.095,
+          "sqlite_immediate_ns": 527.653,
+          "mizume_retained_ns": 145.564,
+          "sqlite_retained_ns": 547.125,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 140.427,
+          "sqlite_immediate_ns": 528.024,
+          "mizume_retained_ns": 146.603,
+          "sqlite_retained_ns": 543.237,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        },
+        {
+          "mizume_immediate_ns": 140.359,
+          "sqlite_immediate_ns": 525.362,
+          "mizume_retained_ns": 145.463,
+          "sqlite_retained_ns": 542.593,
+          "immediate_checksum": "431694174284049088",
+          "retained_checksum": "17652387761884443371"
+        }
+      ]
+    }
+  }
+}

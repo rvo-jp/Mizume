@@ -10,6 +10,7 @@
 - [同じ入力を借りた値を一回の解析から共有する](ROW_BOUND_COLUMNS.md)
 - [別のファイルを読む間に行のキーを所有する](OWNED_ROW_INDEX.md)
 - [入力を開いたまま完全な応答を返す](INTERACTIVE_LINE_OUTPUT.md)
+- [同じC++プロセスで旧版と新版の停留所カタログを使う](NATIVE_CATALOG_IMAGE.md)
 - [大きなファイルから必要な範囲だけを読む](POSITIONED_FILE_INPUT.md)
 - [コンポーネントから発行時の旧版検査を再現する](COMPONENT_HISTORY.md)
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)

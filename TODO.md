@@ -5,11 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で、実データを扱うファイル処理CLIの範囲を広げる。GTFSの検査・集計・比較・公開、検査済みバイナリSTLの保存、PCM WAVEの可変長読み取りを開発版で確認した。PNGでは、ホストが承認した高速CRCを利用でき、可変長の入力を検査して同じバイトを保存できる。JSONLとGTFSの比較では、解析した欄を元の行と一緒に扱い、別の行の位置を混ぜる編集を構造検査で防ぐ。 順不同のGTFSから、便IDを所有する索引で参照を検査し、指定路線の集計とCSV生成ができる。 停留所名の結合では、別表からコピーした可変長の値を索引が所有し、行ごとに借りて出力する。 同じ停止地点の索引を再利用して、クライアントが入力を閉じる前に一件ずつ応答できる。公開ソースの別チェックアウトから発行し、固定した二版のMBTAカタログへの切替前後で、旧セッションと新セッションの応答を照合した。 一度開いた大容量ファイルの必要な範囲だけを、読取上限を保って取得できる。Parquetのメタデータで独立した読み取り結果を確認した。 [範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md) [対話処理](docs/studies/INTERACTIVE_LINE_OUTPUT.md) [路線出力](docs/studies/OWNED_ROW_INDEX.md) [行から借りる欄](docs/studies/ROW_BOUND_COLUMNS.md) [GTFSの比較](docs/studies/GTFS_STOP_TIME_DIFF.md)・[STLの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVEの読み取り](docs/studies/WAVE_FRAMING.md)・[PNGのCRC](docs/studies/PNG_CRC_LOWERING.md)・[PNGの保存](docs/studies/VERIFIED_BINARY_EXPORT.md#可変長のpngを検査して保存する)・[到達条件](docs/VISION.md#実現の段階)
+Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、公開アーカイブ二版を旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの可変長区間や大規模なParquetの末尾を必要な範囲だけ読める。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **順不同のフィードを、明示した資源上限で比較できるか判定する。** 固定した入力と独立した期待値を使い、同じ整列器で現在の合成と圧縮した中間出力を比べる。容量を強制した領域での完走、重複の原本位置、超過・遅い失敗・中断時の無出力と後片付けを確認する。入力を取得できる範囲と運用上限を明記する。 [現在の合成と測定](docs/studies/UNSORTED_STOP_TIME_DIFF.md)
+- [ ] **配布された圧縮アーカイブから必要な表だけを取り込む。** 実際のGTFS二版を使い、対象名の一意性、同じ入力から読んだ範囲、処理量の上限、失敗時に旧宛先が残ることを確認する。既存のアーカイブ処理とMizumeの範囲操作を比較し、表の取込に必要な機能だけを選ぶ。 [範囲読取りと外部境界](docs/studies/POSITIONED_FILE_INPUT.md)
 
 ### P2
 
