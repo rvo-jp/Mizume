@@ -2150,7 +2150,7 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        output: Option<FileTransform>,
+        output: Option<Box<FileTransform>>,
     },
     FoldLinePair {
         left: PairedLineInput,
@@ -2868,7 +2868,7 @@ macro_rules! node_edges {
                     accept,
                     validation,
                     ..
-                }) = output
+                }) = output.$borrow()
                 {
                     if let Some(path) = path {
                         $child!(path, Expression);
