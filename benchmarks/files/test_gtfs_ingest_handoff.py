@@ -3,7 +3,7 @@
 from datetime import date
 import json
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, PIPE, Popen, run
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -13,6 +13,7 @@ from benchmarks.files.components import publish_component
 from benchmarks.files.gtfs_calendar.mbta_import import digest, normalize_csv
 from benchmarks.files.gtfs_calendar.service_days import service_days
 from benchmarks.files.gtfs_calendar.shape_publication import check_candidate
+from benchmarks.files.gtfs_calendar.stop_time_diff import COMPONENT, compare_paths
 from benchmarks.files.gtfs_calendar.stop_times import append_stop_times
 from benchmarks.files.gtfs_calendar.toolkit import MANIFEST, PROGRAMS, resolve_tools
 from benchmarks.support import ROOT, regression_binary
@@ -112,8 +113,7 @@ class GtfsIngestHandoffTests(unittest.TestCase):
     def test_native_stop_times_are_appended_in_database_key_order(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            component = ROOT / "apps/gtfs-stop-times/stop-times.component.json"
-            publish_component(regression_binary(), root / "projector.spg.json", component)
+            publish_component(regression_binary(), root / "projector.spg.json", COMPONENT)
             source = root / "stop_times.txt"
             source.write_text(
                 "trip_id,stop_sequence,stop_id,arrival_time,departure_time\n"
@@ -132,6 +132,40 @@ class GtfsIngestHandoffTests(unittest.TestCase):
                              b'stop\t"A"\t2\t"quoted ""A"""\t0\t0\n'
                              b'stop\t"A"\t10\t"B"\t86400\t86459\n'
                              b'stop\t"Z"\t1\t"C"\t\t90062\n')
+
+    def test_stop_time_comparison_keeps_held_rows_and_stops_on_invalid_input(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            publish_component(regression_binary(), root / "comparison.spg.json", COMPONENT)
+            header = "trip_id,stop_sequence,stop_id,arrival_time,departure_time,extension\n"
+            left, right = root / "before.txt", root / "after.txt"
+            shared = 'M,2,"S""Q",25:01:00,25:02:00,' + "q" * 180_000 + "\n"
+            left.write_text(header + shared + "M,10,S,0:00:00,,\nN,1,T,,,\n",
+                            encoding="utf-8")
+            early = "".join(f"A{i:04},2,S,0:00:00,0:00:00,{'a' * 173}\n" for i in range(800))
+            late = "".join(f"Z{i:04},10,S,,,{'b' * 211}\n" for i in range(800))
+            right.write_text(header + early + shared + "M,10,S,,,\n" + late, encoding="utf-8")
+            expected = compare_paths(left, right)
+            self.assertEqual(expected, dict(matched=1, changed=1, left_only=1, right_only=1600))
+            process = run([root / "gtfs-stop-times", "--mode", "compare", left, right],
+                          capture_output=True, timeout=20)
+            self.assertEqual((process.returncode, process.stderr), (0, b""))
+            self.assertEqual(json.loads(process.stdout), expected)
+
+            left.write_text(header + "M,x,S,25:00:00,25:00:00,\n", encoding="utf-8")
+            command = [root / "gtfs-stop-times", "--mode", "compare", left, "-"]
+            with Popen(command, stdin=PIPE, stdout=PIPE, stderr=PIPE) as process:
+                process.stdin.write((header + "M,1,S,,,\n").encode())
+                process.stdin.flush()
+                try:
+                    self.assertEqual(process.wait(timeout=8), 65)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                stdout, stderr = process.communicate()
+            self.assertEqual(stdout, b"")
+            self.assertEqual(json.loads(stderr),
+                             dict(error="invalid_stop_sequence", side="before", record=2))
 
     def test_service_calendar_is_inclusive_and_applies_exceptions_once(self):
         with TemporaryDirectory() as temporary:
