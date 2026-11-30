@@ -47,3 +47,7 @@ python3 -m benchmarks.files.gtfs_calendar.stop_time_diff \
 Rust対照も取る場合は上記の対照コミットから `benchmarks/files/projection_rust/Cargo.toml` の `gtfs-stop-time-diff-rust` を `cargo build --release --locked` でビルドし、`--rust "$control_executable" --rounds 7` を追加する。そのときは他のビルドや試験を同時に走らせない。
 
 Debian 13.7 arm64では公開したコミットから、最低対応版のRust 1.89.0でビルドした。二組の入力のSHA-256と4件数はmacOSと一致し、関連する24件の試験が通った。両OSで23アプリの発行時334条件を再生した。macOSではRustの99件と、Z3を含む独立Pythonの533件を全件実行した。 [ビルドと試験の観測](../measurements/gtfs/stop-time-diff/results.json)
+
+## 公開ZIPから直接比較する試作
+
+既存の比較器の前で両方または片側の `stop_times.txt` を展開する方式と、二つのデコーダを行カーソルへ接続する方式を比べた。直接版は展開済みの一時領域を0バイトにでき、先頭のCSV違反が分かると残りを読まずに打ち切れた。片側だけを一時展開する方式と直接読む方式の経過時間は、固定したMBTAの二組では同程度。直接版を使うための発行経路と失敗診断は試作から先の課題として記録した。 [実測、採否と再現用コード](https://github.com/rvo-jp/Mizume/blob/0512d2337a2a53fa8a9a1590c492655a9b6ac90f/docs/studies/GTFS_ARCHIVE_INPUTS.md)
