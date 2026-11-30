@@ -1,0 +1,79 @@
+{
+  "candidate": "4903737cda53000d8aa809c48419137165b7a4d7",
+  "fixed_feed": {
+    "source_points": 441952,
+    "source_exceptions": 73,
+    "source_fares": 96,
+    "ordered": {
+      "import": {
+        "status": 0,
+        "diagnostic": null
+      },
+      "status": "published",
+      "comparison": {
+        "matched": 442121,
+        "changed": 0,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": null
+      }
+    },
+    "fare_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 442120,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 442026
+      }
+    },
+    "calendar_change": {
+      "status": "data_mismatch",
+      "comparison": {
+        "matched": 442120,
+        "changed": 1,
+        "left_only": 0,
+        "right_only": 0,
+        "first_difference": 441953
+      }
+    },
+    "late_record": {
+      "table": "stop_times",
+      "record": 2760650
+    },
+    "duplicate_key": {
+      "status": "import_failed",
+      "import": {
+        "status": 1,
+        "diagnostic": "[Error: Constraint Error: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"Boat-EastBoston-Sunday-Summer-25, 2025-05-26\"] {"
+      }
+    }
+  },
+  "update_20261120": {
+    "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+    "tables_with_changed_headers": {},
+    "source_fares": 119,
+    "source_points": 380170,
+    "source_exceptions": 88,
+    "import": {
+      "status": 0,
+      "diagnostic": null
+    },
+    "status": "published",
+    "comparison": {
+      "matched": 380377,
+      "changed": 0,
+      "left_only": 0,
+      "right_only": 0,
+      "first_difference": null
+    }
+  },
+  "omitting_fare_check_preserves_validated_output": {
+    "macos-arm64": "29d7d0bbbb5f2ff1191068108d22ef876188f9e7eace6b8c6eabeb2806957c55",
+    "debian-aarch64": "be0b721064ab99a283f96b1a6d71a13ca8180dcaafab88327ad32f8619e9c7ed"
+  },
+  "exact_duckdb_storage_maximum": {
+    "macos-arm64": "18446744073709551615"
+  }
+}

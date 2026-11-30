@@ -240,4 +240,15 @@ python3 -m benchmarks.files.gtfs_calendar.fare_amounts --binary "$mizume" \
   --archive "$revision_archive" "$revision_sha256"
 ```
 
-この結果の対象はUSD金額の検査と報告。運賃規則の結合や運賃表自体のDuckDBへの取込は、別の利用条件として扱う。
+### 照合した運賃をDuckDBへ引き渡す
+
+固定した取込側は運賃表を扱わない。運賃も保持する更新では、発行した `gtfs-fare-check` を `--fare-checker` で指定する。CLIが検査した入力を、DuckDBの `DECIMAL(20, 2)` から `UBIGINT` のセント値へ変換する。 `mizume_fare_products` は商品、利用者区分、媒体のIDの組をキーとし、区分と媒体の省略は空文字列で表す。名称と通貨も保存する。元のCSVから独立に求めた値を候補のテーブルと一行ずつ照合する。 [GTFSの運賃表](https://gtfs.org/documentation/schedule/reference/#fare_productstxt)
+
+macOS arm64とDebian aarch64で、2025年5月21日版の運賃96件がすべて一致した。候補の1件を1セント変更すると、行数を保ったまま不一致となり、以前のデータベースを保持した。2026年11月20日版では経路の点380,170件、例外88件、運賃119件を照合して置換した。そのファイルを運賃の指定を省略して更新すると、運賃表の消失を拒否した。対象はUSDの運賃商品。運賃規則との結合は独立した利用条件として扱う。 [照合結果](../measurements/gtfs/fare-handoff/results.json)
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.feed_update \
+  --approved "$mbta_archive" --archive "$revision_archive" --sha256 "$revision_sha256" \
+  --importer "$upstream" --node "$(command -v node)" --verifier "$line_compare" \
+  --fare-checker "$gtfs_fare_check" --output "$research_dir/checked.duckdb"
+```
