@@ -1,6 +1,7 @@
 use crc32fast::Hasher;
 use file_projection_rust::{FILE_LIMIT, FileError, open_input, prepare_output};
 use std::ffi::c_ulong;
+use std::fs;
 use std::io::{self, BufReader, Read, Seek, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -260,6 +261,27 @@ fn run_export<C: Checksum>(
     }
 }
 
+// This control is for pinned, stable regular files. It lets the standard library
+// select native snapshot/copy support before validating the staged candidate.
+fn filesystem_copy(source: &Path, destination: &Path) -> Result<(), Problem> {
+    let input = open_input(source).map_err(Problem::Io)?;
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let stage = tempfile::tempdir_in(parent)?;
+    let staged_file = stage.path().join("checked.png");
+    let input_length = input.metadata()?.len();
+    if fs::copy(source, &staged_file)? != input_length {
+        return Err(Problem::Io(FileError::Io));
+    }
+    report(scan::<ZlibChecksum>(
+        open_input(&staged_file).map_err(Problem::Io)?,
+    )?)?;
+    fs::rename(staged_file, destination)?;
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let [mode, source, destination] = arguments.as_slice() else {
@@ -271,6 +293,7 @@ fn main() -> ExitCode {
         Some("one-pass-zlib") => run_export::<ZlibChecksum>(source, destination, false),
         Some("stage-then-check-zlib") => run_export::<ZlibChecksum>(source, destination, true),
         Some("one-pass-crc32fast") => run_export::<Hasher>(source, destination, false),
+        Some("filesystem-copy-zlib") => filesystem_copy(source, destination),
         _ => return 64.into(),
     };
     match result {

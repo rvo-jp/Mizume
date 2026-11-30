@@ -99,6 +99,7 @@ def main():
             "rust_one_pass_crc32fast": [rust, "one-pass-crc32fast"],
         }
         check_destinations(folder, programs)
+        programs["rust_filesystem_copy_zlib"] = [rust, "filesystem-copy-zlib"]
         rows = []
         for filename, expected_sha in args.input:
             source = Path(filename).resolve(strict=True)
