@@ -84,6 +84,29 @@ class GtfsCalendarCheckTests(unittest.TestCase):
                 self.assertEqual(result.stderr, expected)
                 self.assertEqual(result.stdout, b"" if status else data)
 
+    def test_projection_checks_discarded_columns_across_windows(self):
+        header = b"holiday_name,exception_type,service_id,date\r\n"
+        note = b'"Winter\n' + b"x" * 150_000 + b' ""service"""'
+        tail = b',1,"North ""Express""",20240229\r\n'
+        argv = [self.program, "--emit", "standard", "-"]
+        accepted = run(argv, input=header + note + tail, capture_output=True, timeout=12)
+        self.assertEqual((accepted.returncode, accepted.stdout, accepted.stderr),
+                         (0, HEADER + b'"North ""Express""",20240229,1\n', b""))
+        rejected = run(argv, input=header + note + tail + b'\xff,1,s,20240229\n',
+                       capture_output=True, timeout=12)
+        self.assertEqual((rejected.returncode, rejected.stdout, rejected.stderr),
+                         (65, b"", b'{"error":"invalid_utf8","record":3}\n'))
+
+    def test_projection_keeps_a_bom_character_inside_a_data_value(self):
+        process = run(
+            [self.program, "--emit", "standard", "-"],
+            input=b"\xef\xbb\xbfservice_id,date,exception_type,holiday_name\r\n"
+                  b"\xef\xbb\xbfNorth,20240229,1,Winter\r\n",
+            capture_output=True, timeout=12,
+        )
+        self.assertEqual((process.returncode, process.stdout, process.stderr),
+                         (0, HEADER + b"\xef\xbb\xbfNorth,20240229,1\n", b""))
+
     def test_file_fold_requires_one_explicit_output_destination(self):
         original = self.graph.read_bytes()
         snapshot = json.loads(original)
