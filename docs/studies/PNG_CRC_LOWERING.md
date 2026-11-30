@@ -20,7 +20,7 @@ PNGのチャンク検査を、同じSPGから既定の純粋な実装とホス�
 | Debian Arm | Webb 29.2 MB | 99.314 | 11.626 | 10.317 | 9.494 |
 | Debian Arm | Exoplanet 18.3 MB | 62.285 | 8.028 | 8.190 | 7.123 |
 
-macOS Armでは純SPGから約11〜17倍になり、同じzlibを使うRustとのCPU時間差は約−3%〜+6%だった。Debian Armでは同じzlibを使うRustとの差は約−2%〜+13%で、`crc32fast` のRustには両入力で劣った。CRCの論理断片を8 KiBから既存読み取り窓と同じ32 KiBにしたところ、macOSのWebb画像で高速版の予行中央値は7.692 msから5.888 msになった。Rosettaではx86_64向け生成物を実行して出力を確認した。x86_64実機の性能は未計測。
+macOS Armでは純SPGから約11〜17倍になり、同じzlibを使うRustとのCPU時間差は約−3%〜+6%だった。Debian Armでは同じzlibを使うRustとの差は約−2%〜+13%で、`crc32fast` のRustには両入力で劣った。CRCの論理断片を8 KiBから既存読み取り窓と同じ32 KiBにしたところ、macOSのWebb画像で高速版の予行中央値は7.692 msから5.888 msになった。Rosettaではx86_64向け生成物を実行して出力を確認した。x86_64実機の性能は未計測。 macOS ArmではRustの99件と独立Pythonの544件を通し、Debian Armではアーカイブの照合と各バイナリの適用に関する30件を通した。
 
 ## 再現
 
