@@ -3,12 +3,12 @@
 from io import BytesIO
 import json
 from pathlib import Path
-from shutil import copyfile
 from tempfile import TemporaryDirectory
 import unittest
 
+from benchmarks.files.components import publish_component
 from benchmarks.files.png_chunks import COMPONENT, check, controls, reference
-from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
+from benchmarks.support import observe_stop_before_eof, regression_binary
 
 
 class PngChunkTests(unittest.TestCase):
@@ -17,14 +17,8 @@ class PngChunkTests(unittest.TestCase):
             directory = Path(temporary).resolve()
             compiler = regression_binary()
             graph = directory / "png.spg.json"
-            copyfile(COMPONENT, directory / COMPONENT.name)
-            copyfile(ROOT / "stdlib/io.spg.json", directory / "io.spg.json")
-            copyfile(ROOT / "stdlib/png_scan.spg.json", directory / "png_scan.spg.json")
-            reply, evidence = call(compiler, graph, "deliver", dict(
-                revision=0, output="narrow-windows", max_fold_buffer_bytes=7,
-                edits=[dict(op="assemble_component", component=COMPONENT.name)]))
-            self.assertFalse(reply["isError"], evidence)
-            executable = directory / "narrow-windows"
+            publish_component(compiler, graph, COMPONENT, max_fold_buffer_bytes=7)
+            executable = directory / COMPONENT.parent.name
             for content in controls().values():
                 check(executable, "-", reference(BytesIO(content)), input=content)
             trailing = controls()["trailing"]
