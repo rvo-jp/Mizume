@@ -65,5 +65,36 @@
     "late stored member CRC mismatch",
     "Deflate output is larger than its declared size with CRC of the prefix",
     "duplicate CSV key"
-  ]
+  ],
+  "approved_checker_replay": {
+    "implementation": "31d015a2397d5d286b691b0e3c67dc6f052cfb4c",
+    "independent_client": "0ea57087745e28f4db14fda77fc430b0321400b7",
+    "environments": {
+      "macos_arm64": {
+        "checker_sha256": "cc766421bc7901f9ec336d7105cf2d77402f9536bc7930ea10859bb9fbc15a3f",
+        "checker_verified_conditions": 5,
+        "csv_receipts": [
+          "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+          "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+        ],
+        "observations": 21080,
+        "handoff_tests": 11
+      },
+      "debian_aarch64": {
+        "checker_sha256": "ee7acc559288f7dd85a2e4bd1dcafcb50592fde73dbc5cdee821fb3c2561592b",
+        "checker_verified_conditions": 5,
+        "csv_receipts": [
+          "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+          "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+        ],
+        "observations": 21080,
+        "handoff_tests": 11
+      }
+    },
+    "controls_kept_previous": [
+      "wrong approved checker SHA-256",
+      "non-regular checker",
+      "checker exited successfully after mutating the candidate"
+    ]
+  }
 }

@@ -59,7 +59,8 @@ MBTAの配布ZIPから `stops.txt` を一件だけ選び、`gtfs-stop-query` が
 ```sh
 python3 -m benchmarks.files.gtfs_calendar.prepare_stop_catalog \
   "$archive" "$approved_sha256" "$query_binary" "$catalog_path" \
-  --archive-limit "$archive_limit_bytes" --member-limit "$table_limit_bytes"
+  --archive-limit "$archive_limit_bytes" --member-limit "$table_limit_bytes" \
+  --checker-sha256 "$approved_checker_sha256"
 ```
 
 固定二版で動作中の利用側を再現するには、[観測プログラム](https://github.com/rvo-jp/Mizume/blob/0b54102948b781c33091b849001fd663011503f5/benchmarks/files/gtfs_calendar/catalog_archive_rollover.py) の版を別の作業木に取得する。その作業木のルートで次を実行する。`$publisher_source` は本手順を含むチェックアウトの絶対パス。
@@ -68,6 +69,12 @@ python3 -m benchmarks.files.gtfs_calendar.prepare_stop_catalog \
 python3 -m benchmarks.files.gtfs_calendar.catalog_archive_rollover \
   "$publisher_source" "$query_binary" "$mbta_20250521" "$mbta_20261120"
 ```
+
+### 承認した検査器で確認した表を確定する
+
+検査器は実行できる通常ファイルを一度開き、開いた時点の大きさを上限として、実行可能な私有一時領域へコピーする。`--checker-sha256` に発行応答の `artifact.sha256` を渡した場合は、そのコピーを承認版と照合してから起動する。検査後の候補が通常ファイルで、展開時と同じSHA-256の場合に置き換える。成功応答に原本・検査器・確定した表のSHA-256と、検査器を承認値に照合したかを記録する。
+
+macOSとDebianで発行した実行ファイルのハッシュを渡し、公開アーカイブ二版の切替で各環境21,080件を照合した。異なる検査器のハッシュ、通常ファイルでない検査器、候補を書き換えて終了値0を返す検査器を試し、いずれも旧ファイルを保持した。対象はMizumeから通常発行される、別の場所からも起動できる `gtfs-stop-query`。 [承認付き発行の観測](../measurements/gtfs/interactive-line-output/bounded-archive-publication.json)・[独立クライアント](https://github.com/rvo-jp/Mizume/blob/0ea57087745e28f4db14fda77fc430b0321400b7/benchmarks/files/gtfs_calendar/catalog_archive_rollover.py)
 
 ## 承認済みの表を部分読取りで取得する
 
