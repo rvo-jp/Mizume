@@ -188,8 +188,14 @@ class ByteViewTests(unittest.TestCase):
             # Both arguments have the same type. Their identities carry the lifetime contract.
             tail = e.node("view_slice", view=origin, start=e.node("size", value=1),
                           end=e.node("view_len", view=e.read(left)))
+            local = e.node("let", name="tail", ty="byte_view", value=tail)
+            alias_read = e.read(local)
+            remaining = e.node("view_slice", view=alias_read, start=e.node("size", value=0),
+                               end=e.node("view_len", view=e.read(local)))
+            reassignment = e.node("set", binding=local, value=remaining)
             contract = dict(kind="function", name="tail", params=[left, right], returns="byte_view",
-                            borrows_from=left, body=e.node("block", statements=[]), result=tail)
+                            borrows_from=left, body=e.node("block", statements=[local, reassignment]),
+                            result=e.read(local))
             function = e.node(**contract)
             view, other = [e.node("parameter", name=name, ty="byte_view")
                            for name in ("view", "other")]
@@ -226,6 +232,7 @@ class ByteViewTests(unittest.TestCase):
                 ("escaping_byte_view", function, {key: val for key, val in contract.items()
                                                   if key != "borrows_from"}),
                 ("borrowed_return_origin", origin, dict(kind="read", binding=right)),
+                ("borrowed_return_origin", alias_read, dict(kind="read", binding=right)),
                 ("invalid_borrowed_return", function, contract | {"borrows_from": a}),
             ]
             for code, node, value in replacements:

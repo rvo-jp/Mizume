@@ -2146,12 +2146,44 @@ impl Checker<'_> {
     }
 
     fn view_derives_from(&self, view: Id, source: Id) -> bool {
-        self.view_origin(view)
-            .is_some_and(|origin| match self.graph.nodes[&origin] {
-                Node::Read { binding } => binding == source,
-                Node::Hole { .. } => true,
-                _ => false,
-            })
+        let mut values = vec![view];
+        let mut visited = BTreeSet::new();
+        while let Some(value) = values.pop() {
+            let Some(origin) = self.view_origin(value) else {
+                return false;
+            };
+            let binding = match self.graph.nodes[&origin] {
+                Node::Read { binding } if binding == source => continue,
+                Node::Read { binding } => binding,
+                Node::Hole { .. } => continue,
+                _ => return false,
+            };
+            let Some(Node::Let {
+                ty: Type::ByteView,
+                value,
+                ..
+            }) = self.graph.nodes.get(&binding)
+            else {
+                return false;
+            };
+            if !visited.insert(binding) {
+                continue;
+            }
+            // Scope checking proves that every reachable read follows initialization.
+            // All values that could reach a read of this local must use the same origin.
+            values.push(*value);
+            for use_edge in self.graph.incoming().to(binding) {
+                if let Node::Set {
+                    binding: written,
+                    value,
+                } = self.graph.nodes[&use_edge.source]
+                    && written == binding
+                {
+                    values.push(value);
+                }
+            }
+        }
+        true
     }
 
     fn view_origin(&self, mut view: Id) -> Option<Id> {
