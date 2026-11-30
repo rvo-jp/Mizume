@@ -148,7 +148,15 @@
         "spg_sha256": "e1ff1daf5dc5c4fc051f53215cee961d2170efa788b44a697fcf9934a56dcfd6",
         "verified": 10
       },
-      "rust_tests": 99
+      "rust_tests": 99,
+      "python_validation": {
+        "full_attempt": 539,
+        "passed_in_full_attempt": 538,
+        "initial_failure": "test_release_policy_runs_the_probe_and_publishes_the_bytes_it_checked",
+        "observed": "release_preservation_needs_review",
+        "expected": "release_probe_failed",
+        "isolated_rerun": "passed"
+      }
     },
     "debian_arm64": {
       "checked_revision": "f44e9b86",
