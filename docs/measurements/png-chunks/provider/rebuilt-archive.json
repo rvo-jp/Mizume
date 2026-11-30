@@ -1,0 +1,34 @@
+{
+  "zlib_git_commit": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+  "zlib_git_archive_sha256": "9ecb706a98a769e847162f1a5c3b79eebcde90b3673b8c277db14356b886c15f",
+  "adapter_sha256": "846048d8ae4dba5ad64c8443ebe5392c081e5481ec214f8bbe8f586a06f2f07a",
+  "matching_independent_build_paths_per_environment": 2,
+  "macos_arm64": {
+    "clang": "Apple clang 21.0.0 (clang-2100.1.1.101)",
+    "zlib_sha256": "cc5959921ae2fad13481b8fac9a429cdbe87f3074556420cbc6f52e5d2671211",
+    "archive_sha256": "b02c3273fa47f063d531f9bb0d628a3c74857f48393feb0f9f0b4a30c62998cd",
+    "compiler_sha256": "9bbaba1dc2f073cefc3e5173a0d6323804251c7d30c0a348f6f7457039922f49",
+    "output_sha256": "4f1d647ab58767c7f833d85cc0f37876b985fd558e37ad08e3a5635d80b3065c",
+    "saved_cases": 5,
+    "direct_cases": 6,
+    "rejected": [
+      "native_archive_digest_mismatch",
+      "native_archive_unavailable",
+      "invalid_fold_update"
+    ]
+  },
+  "debian_arm64": {
+    "clang": "Debian clang version 19.1.7 (3+b1)",
+    "zlib_sha256": "99361f88a385cbc9b2738be501a4a7fddada048fb64038b6606f313b2ff1ecc0",
+    "archive_sha256": "82922a62dd15af55a16d23bf1d4d5195b4d0bc2db90a85c6997934f567bf3b5a",
+    "compiler_sha256": "3a9fd80ca411db50a55ccfbc057935a8c6a07e96ae131fed231cd718ee03a9c2",
+    "output_sha256": "6b76f99d957f7933fb9128bd0dd08405fe7d642532478ae1094a7f8babe6c2f1",
+    "saved_cases": 5,
+    "direct_cases": 6,
+    "rejected": [
+      "native_archive_digest_mismatch",
+      "native_archive_unavailable",
+      "invalid_fold_update"
+    ]
+  }
+}

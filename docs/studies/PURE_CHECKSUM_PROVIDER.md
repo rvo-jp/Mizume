@@ -67,3 +67,24 @@ Debianでは同じ名前のSHA-256不一致と、正しいSHA-256を渡した薄
 macOS arm64とDebian arm64で各15件の保存例を通過した。実画像2件と23条件を名前付きファイルと標準入力で確認した。正しいハッシュで承認した誤実装は、リンク後に7件の保存例から拒否された。IRまたはアーカイブのハッシュの不一致はリンク前に拒否された。いずれの拒否でもグラフと先の成果物を保持し、新しい出力を作らなかった。 [実行した条件と成果物の識別](../measurements/png-chunks/provider/verified-delivery.json)
 
 開発版の通常の畳み込みは引き続き純粋な更新に限る。実験ではホストのClangとライブラリを信頼する。今後、通常の発行へ組み込む場合は、既存の静的アーカイブの発行経路でシンボルの所有元を一度だけ確定し、複数のC依存がある場合も承認した実装が使われることを検査する。別の実用途で同じ境界が必要になるまでは、プロバイダーを登録する言語機能を増やす根拠はない。
+
+### 上流の同じソースから通常のC依存を再構築する
+
+zlib 1.3.1の同じコミットとこの研究のC接続部から、別名の二つのディレクトリで `libprovider.a` をビルドした。macOS arm64、Debian arm64のそれぞれで二つの出力が一致した。既存の `native_archive` にハッシュを指定し、`const_u8_bytes` を使う通常の `c_import` でこの接続部を呼ぶ共有ライブラリを発行できた。各環境で5件の保存例とC ABIを経由した6件の独立照合が通った。接続部を指定するアーカイブの欠落と改変を拒否し、同じ `unsafe_c_call` を畳み込みの更新に使う編集も `invalid_fold_update` で拒否した。 [固定した上流版](https://github.com/madler/zlib/releases/tag/v1.3.1)・[再構築と既存の発行経路](../measurements/png-chunks/provider/rebuilt-archive.json)
+
+再構築は空のビルドディレクトリに固定コミットを展開して行う。アーカイブはホストごとに識別する。
+
+```sh
+git -C "$zlib" archive 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf | tar -xf - -C "$build"
+(
+  cd "$build"
+  export LC_ALL=C ZERO_AR_DATE=1
+  CC=clang CFLAGS="-O3 -fPIC" ./configure --static
+  make -j1 libz.a
+  clang -I. -O3 -fPIC -c "$adapter" -o adapter.o
+  cp libz.a libprovider.a
+  ar rcs libprovider.a adapter.o
+)
+```
+
+`adapter` はこの研究の [接続部](../../benchmarks/files/png_crc_provider.c) の絶対パス。既存のCインポートでは `mizume_probe_crc32` に `{"params":["const_u8_bytes","u32"],"returns":"u32"}` を指定する。借用範囲を参照するだけの高速化を畳み込み内で使う場合は、ホスト承認と純粋なSPG更新の証明を結び付ける別の境界が必要になる。 [既存の版固定と配置](../PROTOCOL.md#外部アーカイブの版を固定する)
