@@ -113,6 +113,7 @@ impl Plan {
                 initial,
                 state,
                 byte,
+                ref block,
                 update,
                 max_buffer_bytes,
                 until,
@@ -126,7 +127,11 @@ impl Plan {
                 *plan
                     .receipt
                     .skipped
-                    .entry("line_requires_order")
+                    .entry(if block.is_some() {
+                        "block_requires_order"
+                    } else {
+                        "line_requires_order"
+                    })
                     .or_insert(0) += 1;
                 continue;
             };

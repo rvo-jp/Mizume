@@ -26,6 +26,7 @@ pub(super) fn emit_file_fold(
         state,
         byte,
         ref line,
+        ref block,
         update,
         until,
         ref output,
@@ -36,6 +37,34 @@ pub(super) fn emit_file_fold(
     };
     if line.is_some() {
         lines::emit(graph, fields, id, node, module);
+        return;
+    }
+    if let Some(block) = block {
+        let ty = llvm_type(fold_state_type(graph, state));
+        let mut code = Function::new(graph, fields, None, FileFoldCode::default());
+        let next = code.expression(update);
+        module.push_str(&code.constants);
+        let mut finish = String::from("  ret i32 0\n");
+        if let Some(until) = until {
+            emit_until(graph, fields, id, state, until, &ty, module);
+            finish = format!(
+                "  %done = call i1 @mizume.fold.until.{id}({ty} {next})\n  %stop = zext i1 %done to i32\n  ret i32 %stop\n"
+            );
+        }
+        let view = llvm_type(Type::ByteView);
+        let binding = block.binding;
+        writeln!(
+            module,
+            r#"define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
+entry:
+  %param_{state} = load {ty}, ptr %state_address
+  %view = insertvalue {view} poison, ptr %data, 0
+  %param_{binding} = insertvalue {view} %view, i64 %length, 1
+{body}  store {ty} {next}, ptr %state_address
+{finish}}}"#,
+            body = code.body,
+        )
+        .unwrap();
         return;
     }
     let byte = byte.expect("checked byte input");

@@ -781,6 +781,17 @@ pub struct FileValidation {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct BlockInput {
+    pub binding: Id,
+    #[schemars(range(min = 1, max = BYTE_LIMIT))]
+    pub width: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = BYTE_LIMIT))]
+    pub prefix_bytes: Option<u32>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LineInput {
     pub binding: Id,
     #[schemars(range(max = BYTE_LIMIT))]
@@ -2001,6 +2012,8 @@ pub(crate) enum Node {
         byte: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line: Option<LineInput>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        block: Option<BlockInput>,
         update: Id,
         #[schemars(range(min = 1, max = BYTE_LIMIT))]
         max_buffer_bytes: u32,
@@ -2561,6 +2574,7 @@ macro_rules! node_edges {
                 state,
                 byte,
                 line,
+                block,
                 update,
                 status,
                 until,
@@ -2575,6 +2589,9 @@ macro_rules! node_edges {
                 $child!(state, Parameter);
                 if let Some(byte) = byte {
                     $child!(byte, Parameter);
+                }
+                if let Some(BlockInput { binding, .. }) = block {
+                    $child!(binding, Parameter);
                 }
                 if let Some(LineInput {
                     binding,

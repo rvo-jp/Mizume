@@ -663,6 +663,81 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     }
 }
 
+struct block_scan {
+    void *state;
+    fold_update apply;
+    unsigned char *pending;
+    size_t used;
+    size_t width;
+    size_t next;
+    int stopped;
+};
+
+static int visit_block(struct block_scan *scan, const unsigned char *data) {
+    scan->stopped = scan->apply(scan->state, data, scan->next) != 0;
+    scan->next = scan->width;
+    return scan->stopped;
+}
+
+static int32_t scan_blocks(void *context, const unsigned char *data, size_t length) {
+    struct block_scan *scan = context;
+    if (scan->used != 0) {
+        size_t missing = scan->next - scan->used;
+        size_t copied = missing < length ? missing : length;
+        memcpy(scan->pending + scan->used, data, copied);
+        scan->used += copied;
+        if (scan->used < scan->next) {
+            return 0;
+        }
+        scan->used = 0;
+        if (visit_block(scan, scan->pending)) {
+            return 1;
+        }
+        data += copied;
+        length -= copied;
+    }
+    while (length >= scan->next) {
+        size_t width = scan->next;
+        if (visit_block(scan, data)) {
+            return 1;
+        }
+        data += width;
+        length -= width;
+    }
+    if (length != 0) {
+        memcpy(scan->pending, data, length);
+        scan->used = length;
+    }
+    return 0;
+}
+
+int32_t mizume_file_blocks(const char *path, struct read_budget *budget, void *state,
+                           fold_update apply, uint32_t capacity, uint32_t width,
+                           uint32_t prefix, int32_t exit_on_failure) {
+    const size_t limit = available_budget(budget, UINT32_MAX);
+    int fd;
+    int status = open_fold_input(path, limit, &fd);
+    if (status == 0) {
+        unsigned char *pending = malloc(prefix > width ? prefix : width);
+        if (pending == NULL) {
+            close(fd);
+            status = no_memory;
+        } else {
+            struct block_scan scan = {state, apply, pending, 0, width, prefix == 0 ? width : prefix, 0};
+            status = scan_fold(fd, budget, limit, fold_window(capacity, limit),
+                               &scan, scan_blocks, NULL, path == NULL);
+            if (status == 0 && !scan.stopped && scan.used != 0) {
+                apply(state, pending, scan.used);
+            }
+            free(pending);
+        }
+    }
+    if (status != 0 && exit_on_failure != 0) {
+        mizume_abort(status);
+    }
+    return status;
+}
+
 typedef size_t (*line_finder)(void *, const unsigned char *, size_t);
 
 struct line_boundary {
