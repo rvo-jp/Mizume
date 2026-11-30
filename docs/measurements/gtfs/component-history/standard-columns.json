@@ -1,0 +1,65 @@
+{
+  "prototype": "62c23755",
+  "approved": {
+    "preserved_component_ids": true,
+    "sources": {
+      "baseline": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+      "plan": "50c6113be324cdd42ca95e71e339db0142dca3a7",
+      "candidate": "50c6113be324cdd42ca95e71e339db0142dca3a7"
+    },
+    "revised_component_requirements": [
+      511
+    ],
+    "published": true,
+    "old_examples": {
+      "failed": 0,
+      "inconclusive": 0,
+      "not_run": 0,
+      "passed": 19,
+      "total": 19
+    },
+    "old_rules": {
+      "failed": 0,
+      "not_run": 0,
+      "passed": 1,
+      "pending": 0
+    },
+    "verified_requirements": 26,
+    "executable_sha256": "6d9a454232994314cd45c146c1b354abb9747a3302f41a8554380f2977405ae2"
+  },
+  "omitted": {
+    "preserved_component_ids": true,
+    "sources": {
+      "baseline": "c4f70f36a721f3d4d74a67602a9d49097e4c29ad",
+      "plan": "50c6113be324cdd42ca95e71e339db0142dca3a7",
+      "candidate": "50c6113be324cdd42ca95e71e339db0142dca3a7"
+    },
+    "revised_component_requirements": [
+      511
+    ],
+    "omitted_requirement_in_negative_control": 574,
+    "published": false,
+    "diagnostics": [
+      {
+        "code": "planned_requirements_unmet",
+        "message": "the proposed release did not retain and satisfy every planned condition",
+        "planned_requirements": {
+          "items": [
+            {
+              "id": 574,
+              "status": "missing"
+            }
+          ],
+          "manual": 0,
+          "matched": 26,
+          "missing": 1,
+          "required": 27,
+          "revised": 0,
+          "satisfied": 0,
+          "stage": "plan",
+          "unchecked": 0
+        }
+      }
+    ]
+  }
+}

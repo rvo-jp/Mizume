@@ -14,6 +14,7 @@ Research A の試作として、`gtfs-calendar-check` の旧版を再構成し�
 | --- | --- | --- |
 | `--emit csv` を加え、承認したヘルプだけ改訂 | 旧16例と1条件を保持 | 旧16例と1条件を保持 |
 | 出力判定を件数で表し、内部の式を一つ削除 | 既存2条件が改訂、1条件が欠落と判定されて発行を拒否 | 旧20例と1条件を保持 |
+| `--emit standard` を加え、承認したヘルプだけ改訂 | 未試行 | 旧19例と1条件を保持し、新版の26例を検査 |
 | 候補から後半の不正を検査する保存条件を削除 | 未試行 | 条件574の欠落を検出して発行を拒否 |
 | `--emit csv` の追加時にヘルプの変更を承認対象に含めない | 未試行 | 旧ヘルプとの差を検出して発行を拒否 |
 
@@ -30,3 +31,5 @@ python3 -m benchmarks.files.gtfs_calendar.component_history \
 ```
 
 同じ候補で `--omit-requirement 574` を指定すると、承認済み条件が消える対照を一時入力内で作る。公開の出力モード追加を再現する場合は `--baseline b41f27be --plan c4f70f36 --candidate c4f70f36 --revise 511` を使う。
+
+第二のフィードを受け入れる改訂では `research/extended-calendar-history` の `62c23755` で同じ手順を使った。引数は `--baseline c4f70f36 --plan 50c6113b --candidate 50c6113b --revise 511`。正例は改訂されたヘルプを除く旧19例と読み取り条件を保持した。後半の不正を検出する条件574を候補から削除すると、承認計画から漏れを特定し、実行ファイルを生成しなかった。 [正例と対照の記録](../measurements/gtfs/component-history/standard-columns.json)

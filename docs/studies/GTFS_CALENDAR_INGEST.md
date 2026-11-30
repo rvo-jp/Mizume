@@ -84,3 +84,17 @@ python3 -m benchmarks.files.gtfs_calendar.runtime --feed "$feed" \
   --variant after "$candidate_calendar_check" \
   --variant rust benchmarks/files/projection_rust/target/release/gtfs-calendar-rust --trials 9
 ```
+
+## 追加列を含むフィードを取り込む
+
+MBTAの公開アーカイブ `20250521.zip` では運行日例外に `holiday_name` が加わる。固定したDuckDBの取込処理は追加列を理由に元のファイルを拒否し、ロールバック後に表は残らなかった。`--emit standard` は必須3列を名前で選んで標準順に出し、捨てる列も含めて入力全体の文法、文字コード、列数を検査する。独立したCSVパーサーで出力の全行の値を照合し、上流の取込処理で運行日例外73件を確認した。対象は `calendar_dates` の一表。モード選択には既存の閉じた選択型を使い、名前付きのCLI引数が型の宣言にある値を直接選ぶ。従来の件数報告と元バイト出力は引き続き3列を要求する。 [MBTAの公開アーカイブ](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs-archive.md)・[CLIの利用条件](../../apps/gtfs-calendar-check/README.md)
+
+差分をそろえたRust実装も同じMBTAデータを受理し、出力はMizume版とバイト単位で一致した。macOS arm64とDebian aarch64の双方で、両実装が26件の発行条件を満たし、VBBから作った12件の終了値・診断・出力も一致した。両環境でMizumeの20コンポーネントを発行し、計292件のネイティブの例を照合した。 [両環境の記録](../measurements/gtfs/extension-projection/results.json)
+
+アーカイブから `calendar_dates.txt` を取り出し、[上流の固定手順](#再現) と同じバージョンの取込側を使って比較する。
+
+```sh
+python3 -m benchmarks.files.gtfs_calendar.extension_projection \
+  --app "$candidate_calendar_check" --importer "$upstream" \
+  --node "$(command -v node)" --feed "$mbta_calendar_dates"
+```

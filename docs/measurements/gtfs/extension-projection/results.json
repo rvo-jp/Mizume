@@ -1,0 +1,77 @@
+{
+  "tested_source": "50c6113be324cdd42ca95e71e339db0142dca3a7",
+  "upstream": {
+    "commit": "74c1e819492bf115dd0d9e7d5fc50902be633dce",
+    "node": "22.22.0",
+    "duckdb": "1.4.4-r.4"
+  },
+  "mbta_archive": {
+    "url": "https://cdn.mbtace.com/archive/20250521.zip",
+    "sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+    "member": "calendar_dates.txt"
+  },
+  "both_platforms_both_implementations": {
+    "source_sha256": "670403f31c8bcdb61c9a8eb0f61e03ac99b3fefc3cf692a2bdd5555e1bafbe1b",
+    "source_columns": [
+      "service_id",
+      "date",
+      "exception_type",
+      "holiday_name"
+    ],
+    "projected_sha256": "527050b1125b2fd9e6d6cb4554db1bb5ee42092d4fd9928a6da3fc6933991ac8",
+    "projected_columns": [
+      "service_id",
+      "date",
+      "exception_type"
+    ],
+    "projected_records": 73,
+    "project_preserved_values": true,
+    "original_import": {
+      "accepted": false,
+      "tables_after_rollback": 0,
+      "message": "Binder Error: Table \"calendar_dates\" does not have a column with name \"holiday_name\""
+    },
+    "strict_status": 65,
+    "projected_import": {
+      "accepted": true,
+      "count": 73,
+      "groups": {
+        "added": 50,
+        "removed": 23
+      }
+    }
+  },
+  "retained_requirements_per_implementation": 26,
+  "platforms": [
+    {
+      "environment": "macOS arm64",
+      "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "mizume_sha256": "ec13e668b6f6f7f99653325d34926a2c4b1450c31a9e65c8bb46efca323e1e0d",
+      "published_app": {
+        "executable_sha256": "bac131f0f468795648e05a268db59881e7f4987ddfa8f9af82b02a333931f258",
+        "source_sha256": "8f90c093282185b8e3368885e07bd5f8038588d4c828af0e73c835ac0385a6ef",
+        "spg_sha256": "60dfa83386d23339cac6213470fe6b681eeaa896e15a3be8c1eb7c842e321c3e",
+        "verified": 26
+      },
+      "rust_app_sha256": "b63b5bd7c99f3fd32ebff035586f0830dc2c40b2cb878d40b160fb7e9da6acd0",
+      "mirroring_vbb_native_results": 12,
+      "components_published": 20,
+      "native_examples_checked": 292
+    },
+    {
+      "environment": "Debian 13.7 aarch64 VM",
+      "compiler": "Debian clang version 19.1.7 (3+b1)",
+      "mizume_sha256": "6d318f796846b59d2b7f68d5475df815dad2249b8ca9f64620164d9df6d2dada",
+      "published_app": {
+        "executable_sha256": "7ce862db5b7d7601b547bc6847e0da1650b38f87bb01f3ffb547c065e5527290",
+        "source_sha256": "8f90c093282185b8e3368885e07bd5f8038588d4c828af0e73c835ac0385a6ef",
+        "spg_sha256": "60dfa83386d23339cac6213470fe6b681eeaa896e15a3be8c1eb7c842e321c3e",
+        "verified": 26
+      },
+      "rust_app_sha256": "4b9c6eed8281c87ec917b956ddb8f2eefffd4bdc08ee1a8cb456fea77b5e9367",
+      "mirroring_vbb_native_results": 12,
+      "components_published": 20,
+      "native_examples_checked": 292
+    }
+  ]
+}
