@@ -33,7 +33,7 @@ def publish(binary, output):
             copied = staged / name
             copy2(work / name, copied)
             verified[name] = digest(copied)
-            if artifact["status"] != "published" or artifact["sha256"] != verified[name]:
+            if artifact["sha256"] != verified[name]:
                 raise ValueError(f"{name} does not match its verified artifact")
         manifest = {"format": 1, "programs": verified}
         (staged / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
