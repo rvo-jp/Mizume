@@ -53,3 +53,9 @@ MIZUME_Z3="$z3" python3 -m benchmarks.files.png_crc_proof --binary "$mizume"
 macOSで実際の更新を証明するKernel呼び出しは約0.18秒で、準備を含む選択が0.30秒、研究用の再リンクが0.36秒だった。Debian arm64でもZ3 4.13.3で同じ選択と拒否を確認し、ソルバーなしで純粋なバイナリに戻った。通常の発行へ組み込む判断では、同じ定義と対象が続く場合に証明を再利用できるか、対象環境にある実装の識別情報を成果物に結び付けられるか、ソルバー・ライブラリを使えない場合に可搬な実装で発行できるかを確認する。 [選択・拒否・フォールバックの記録](../measurements/png-chunks/provider/selection.json)
 
 再現コマンドに `--check-only --prove` を加え、 `MIZUME_Z3` にZ3を指定すると、速度の測定の代わりにこの選択と検証を行う。
+
+### 承認した静的アーカイブの識別
+
+`--archive "$libz_a" --archive-sha256 "$approved_sha256"` を加えると、実行照合と再リンクに同じ自己完結型の静的アーカイブを使う。macOS arm64とDebian arm64でzlib 1.3.1を照合した。生成物の直接の動的依存は各OSの標準Cライブラリだけだった。記録は対象ごとの静的アーカイブ、組み立てたSPG、LLVM IR、置換した関数、生成物のSHA-256を含む。
+
+Debianでは同じ名前のSHA-256不一致と、正しいSHA-256を渡した薄いアーカイブの両方を拒否した。正しい種をそのまま返す誤実装は、アーカイブのSHA-256が合っていても実行照合で拒否された。ソルバーが利用できない場合は純SPG版で画像を照合した。 [アーカイブごとの照合、拒否、フォールバック](../measurements/png-chunks/provider/pinned-archives.json)

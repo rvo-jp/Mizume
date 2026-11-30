@@ -1,0 +1,132 @@
+{
+  "macos_arm64": {
+    "pinned_revision": "bda2ea70",
+    "compiler_sha256": "6e1eecf169570245f4c787c07c237668f96fa410a3e17c72f7da0cc2c21e6784",
+    "component_sha256": "1c12875a1892d644a9fe879dcc4313dc2909f635ef0ac831dbc48e8b1ca26dfb",
+    "assembled_sha256": "a780b00cedcd888a7d2fd44a75f77cdcceeeb7d5b587d7e0185e529d94a56401",
+    "llvm_sha256": "d5d17749b0d8254175a8e0e40c55ebebc352cbac4776c0fde738c3c926b8480c",
+    "replaced_fold_sha256": "6821ebbca04e48bae70950b5b42589394c9696fdd8abd19bcb7b23de63c89ddf",
+    "archive": {
+      "sha256": "7e650b845837c3a0240c4660a071aeec602682d862cca1bd565a8863b6c61c67",
+      "candidate_sha256": "21c96650b9ca0964c358fbf8218670f0d5d8b1803bd5b21f0c45ac4e1b6d9fe6",
+      "dynamic_dependencies": [
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "provider_checks": {
+      "zlib": "1.3.1",
+      "checks": 37076
+    },
+    "controls": [
+      "valid",
+      "private_ancillary",
+      "multiple_idat",
+      "empty",
+      "signature_cut",
+      "signature_changed",
+      "length_cut",
+      "length_exceeds_png",
+      "type_cut",
+      "type_reserved",
+      "ihdr_not_first",
+      "ihdr_wrong_length",
+      "ihdr_twice",
+      "plte_out_of_order",
+      "unknown_critical_chunk",
+      "payload_cut",
+      "crc_cut",
+      "crc_changed",
+      "no_idat",
+      "idat_split",
+      "iend_payload",
+      "no_iend",
+      "trailing"
+    ],
+    "inputs": [
+      {
+        "input": "webb-compass.png",
+        "bytes": 29227662,
+        "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+        "chunks": 35,
+        "idat_chunks": 28,
+        "largest_payload": 1048576
+      },
+      {
+        "input": "exoplanet-scale.png",
+        "bytes": 18345995,
+        "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+        "chunks": 1125,
+        "idat_chunks": 1119,
+        "largest_payload": 16384
+      }
+    ]
+  },
+  "debian_arm64": {
+    "pinned_revision": "bda2ea70",
+    "compiler_sha256": "14ed29a5be4dd3488ecdf2879c60d595c814d2dcf249ca805d7a53bc261fecde",
+    "component_sha256": "1c12875a1892d644a9fe879dcc4313dc2909f635ef0ac831dbc48e8b1ca26dfb",
+    "assembled_sha256": "a780b00cedcd888a7d2fd44a75f77cdcceeeb7d5b587d7e0185e529d94a56401",
+    "llvm_sha256": "d5d17749b0d8254175a8e0e40c55ebebc352cbac4776c0fde738c3c926b8480c",
+    "replaced_fold_sha256": "6821ebbca04e48bae70950b5b42589394c9696fdd8abd19bcb7b23de63c89ddf",
+    "archive": {
+      "sha256": "d5e118f26b4e84f44b50ba71d6137cb9c513b0c59db245a4f8ef7e21e047d6a8",
+      "candidate_sha256": "31e02cb2247c09ed95a632ec582079e351d0b70e95d3b6035baa091e0eb90301",
+      "dynamic_dependencies": [
+        "libc.so.6"
+      ]
+    },
+    "provider_checks": {
+      "zlib": "1.3.1",
+      "checks": 37076
+    },
+    "controls": [
+      "valid",
+      "private_ancillary",
+      "multiple_idat",
+      "empty",
+      "signature_cut",
+      "signature_changed",
+      "length_cut",
+      "length_exceeds_png",
+      "type_cut",
+      "type_reserved",
+      "ihdr_not_first",
+      "ihdr_wrong_length",
+      "ihdr_twice",
+      "plte_out_of_order",
+      "unknown_critical_chunk",
+      "payload_cut",
+      "crc_cut",
+      "crc_changed",
+      "no_idat",
+      "idat_split",
+      "iend_payload",
+      "no_iend",
+      "trailing"
+    ],
+    "inputs": [
+      {
+        "input": "webb-compass.png",
+        "bytes": 29227662,
+        "sha256": "3863cca00b6c080f00a697f98780ceb95a691acea281f3afe31c8df26e723aa5",
+        "chunks": 35,
+        "idat_chunks": 28,
+        "largest_payload": 1048576
+      },
+      {
+        "input": "exoplanet-scale.png",
+        "bytes": 18345995,
+        "sha256": "1c905a311a3885229917179cec4f406aad60940a63046981250b6516024b5c43",
+        "chunks": 1125,
+        "idat_chunks": 1119,
+        "largest_payload": 16384
+      }
+    ]
+  },
+  "debian_refusals": {
+    "hash_mismatch": "native provider archive does not match the approved SHA-256",
+    "thin_archive": "native provider must be a self-contained ar archive",
+    "wrong_checksum": "returned non-zero exit status 2"
+  },
+  "debian_fallback": "solver_unavailable"
+}

@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
-from shutil import which
+from shutil import copyfile, which
 from subprocess import check_output, run
 import sys
 from tempfile import TemporaryDirectory
@@ -87,7 +87,26 @@ entry:
     return rewritten + declaration, sha256(original.group().encode()).hexdigest()
 
 
-def link_provider(root, capture, clang, authorized_fold=None):
+def stage_archive(root, source, expected):
+    archive = root / "libz-provider.a"
+    copyfile(source, archive)
+    if digest(archive) != expected:
+        raise ValueError("native provider archive does not match the approved SHA-256")
+    with archive.open("rb") as file:
+        if file.read(8) != b"!<arch>\n":
+            raise ValueError("native provider must be a self-contained ar archive")
+    return archive
+
+
+def linked_libraries(executable):
+    if sys.platform == "darwin":
+        output = check_output(["otool", "-L", executable], text=True)
+        return [line.strip().split(" (", 1)[0] for line in output.splitlines()[1:]]
+    output = check_output(["readelf", "-d", executable], text=True)
+    return re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", output)
+
+
+def link_provider(root, capture, clang, libraries, authorized_fold=None):
     source = (capture / "program.ll").read_text()
     updated, proof = substitute_checksum(source, authorized_fold)
     ir = capture / "program.provider.ll"
@@ -100,7 +119,7 @@ def link_provider(root, capture, clang, authorized_fold=None):
     for position, value in enumerate(args):
         if Path(value).name in by_name:
             args[position] = str(by_name[Path(value).name])
-    run([clang, *args, "-x", "c", PROVIDER, "-lz"], check=True)
+    run([clang, *args, "-x", "c", PROVIDER, "-x", "none", *libraries], check=True)
     return executable, proof
 
 
@@ -112,9 +131,19 @@ def main():
     parser.add_argument("--rounds", type=int, default=9)
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--prove", action="store_true")
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--archive-sha256")
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("fixture verification requires Python assertions")
     if args.rounds < 1:
         parser.error("rounds must be positive")
+    if args.archive is not None or args.archive_sha256 is not None:
+        if not (args.prove and args.archive and
+                re.fullmatch(r"[0-9a-f]{64}", args.archive_sha256 or "")):
+            parser.error("a pinned archive needs --prove, --archive and --archive-sha256")
+        if sys.platform not in {"darwin", "linux"}:
+            parser.error("pinned archive inspection requires macOS or Linux")
     clang = which("clang")
     if clang is None:
         parser.error("clang is required for this calibration")
@@ -159,15 +188,33 @@ def main():
                 selection["rejected_controls"] = rejected
         provider_checks = None
         checksum_ir_sha256 = None
+        archive_identity = None
         programs = {"mizume_pure": [root / COMPONENT.parent.name]}
         if selection["selected"]:
+            libraries = ["-lz"]
+            if args.archive is not None:
+                try:
+                    archive = stage_archive(root, args.archive, args.archive_sha256)
+                except (OSError, ValueError) as error:
+                    parser.error(str(error))
+                libraries = [archive]
             verify = root / "verify-provider"
-            run([clang, "-O2", "-DMIZUME_CHECK_PROVIDER", PROVIDER, "-o", verify, "-lz"], check=True)
+            run([clang, "-O2", "-DMIZUME_CHECK_PROVIDER", PROVIDER, "-o", verify, *libraries], check=True)
             provider_checks = json.loads(check_output([verify]))
-            assert digest(snapshot) == assembled_sha256 and digest(link_input) == llvm_sha256
+            if digest(snapshot) != assembled_sha256 or digest(link_input) != llvm_sha256:
+                parser.error("the proven graph or its LLVM input changed before linking")
             started = monotonic()
-            candidate, checksum_ir_sha256 = link_provider(root, capture, clang, selection.get("fold"))
+            if args.archive is not None and digest(archive) != args.archive_sha256:
+                parser.error("native provider archive changed before linking")
+            candidate, checksum_ir_sha256 = link_provider(
+                root, capture, clang, libraries, selection.get("fold"))
             setup["provider_relink_seconds"] = monotonic() - started
+            if args.archive is not None:
+                dependencies = linked_libraries(candidate)
+                if any(re.match(r"libz(?:[.\-]|$)", Path(name).name) for name in dependencies):
+                    parser.error("the statically linked binary still imports libz")
+                archive_identity = dict(sha256=digest(archive), candidate_sha256=digest(candidate),
+                                        dynamic_dependencies=dependencies)
             programs["mizume_zlib_provider"] = [candidate]
         rust = args.rust.resolve(strict=True)
         programs.update(rust_crc32fast=[rust], rust_zlib=[rust, "--zlib"])
@@ -198,6 +245,7 @@ def main():
             pinned_revision=PROGRAM_REVISION, compiler_sha256=digest(compiler), component_sha256=component_hash,
             replaced_fold_sha256=checksum_ir_sha256, provider_checks=provider_checks, controls=list(controls()),
             selection=selection, setup=setup, assembled_sha256=assembled_sha256, llvm_sha256=llvm_sha256,
+            archive=archive_identity,
             pure_native_cases=len(receipt["verified_requirements"]),
             programs={name: digest(command[0]) for name, command in programs.items()},
             inputs=observations,
