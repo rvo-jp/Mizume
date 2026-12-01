@@ -1,12 +1,14 @@
 """Replay and grade the same file CLI examples on a supported native target."""
 
 from argparse import ArgumentParser
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from os import environ
 from pathlib import Path
+import re
 from subprocess import run
 import sys
+from tarfile import open as open_tar
 from tempfile import TemporaryDirectory
 
 from benchmarks.files import frame_filter, hex_decode, histogram, rle_decode
@@ -91,6 +93,32 @@ def check_components(binary, workspace, architecture):
     return apps
 
 
+def verified_source_commit(source_archive):
+    with open_tar(source_archive, "r:") as archive:
+        commit = archive.pax_headers.get("comment", "")
+        if not re.fullmatch(r"[a-f0-9]{40}", commit):
+            raise ValueError("Use an unprefixed Git source tar made from the candidate commit")
+        for member in archive:
+            relative = Path(member.name)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError(f"Unsafe source path: {member.name}")
+            local = ROOT / relative
+            if not local.parent.resolve().is_relative_to(ROOT):
+                raise ValueError(f"Source path leaves the verification tree: {relative}")
+            if member.isdir():
+                matches = local.is_dir() and not local.is_symlink()
+            elif member.issym():
+                matches = local.is_symlink() and str(local.readlink()) == member.linkname
+            elif member.isfile() and local.is_file() and not local.is_symlink():
+                with local.open("rb") as checked, archive.extractfile(member) as expected:
+                    matches = file_digest(checked, "sha256").digest() == file_digest(expected, "sha256").digest()
+            else:
+                matches = False
+            if not matches:
+                raise ValueError(f"Source tar differs from the verification tree at {relative}")
+    return commit
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
@@ -98,9 +126,12 @@ def main():
                         help="deliver current applications and verify their retained native requirements")
     parser.add_argument("--require-app", action="append", default=[], metavar="NAME",
                         help="fail unless the named component is delivered and verified (repeatable)")
+    parser.add_argument("--source-archive", type=Path,
+                        help="verify the unpacked Git source and include its commit in the receipt")
     args = parser.parse_args()
-    if args.require_app and not args.components:
-        parser.error("--require-app requires --components")
+    if (args.require_app or args.source_archive) and not args.components:
+        parser.error("--require-app and --source-archive require --components")
+    commit = verified_source_commit(args.source_archive) if args.source_archive else None
     binary = args.binary.resolve()
     architecture = artifact_architecture(binary)
     target = f"{sys.platform} {architecture}"
@@ -113,6 +144,8 @@ def main():
             apps = {name: replay(binary, workspace / name, name, workload) for name, workload in WORKLOADS}
             failed = any(stage["failures"] for app in apps.values() for stage in app["stages"].values())
     report = dict(target=target, binary_sha256=sha256(binary.read_bytes()).hexdigest(), apps=apps)
+    if commit is not None:
+        report["source_commit"] = commit
     if args.require_app:
         missing = sorted(name for name in set(args.require_app) if not apps.get(name, {}).get("verified"))
         report["required_unverified"] = missing

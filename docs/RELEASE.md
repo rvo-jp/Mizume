@@ -49,7 +49,7 @@ macOSとDebian 12で配布した処理系を指定し、Rust試験104件、Pytho
 
 公開URLから四点を認証なしで取り直し、ハッシュと両OSのTSVデモを確認した。両添付の `release-diff` は独立採点13件を通し、v0.5.0からの差分は追加14件・変更18件でGitと一致した。 [成果物のハッシュと照合記録](measurements/native-portability/release-build/v0.6.0.json)
 
-後続の組み立て手順は、今回の実行ファイル、通知、承認済みアーカイブを使って検証した。二回の組み立てのハッシュが一致し、公開バイナリ添付は圧縮済みバイト、ソース添付は展開後の内容とモードが一致した。 [組み立て方](#添付物の組み立て)
+後続の組み立て手順は、今回の実行ファイル、通知、承認済みアーカイブを使って検証した。二回の組み立てのハッシュが一致し、公開バイナリ添付は圧縮済みバイト、ソース添付は展開後の内容とモードが一致した。 [当時の組み立て方](https://github.com/rvo-jp/Mizume/blob/a0565a3de21d3dc9f21dc317e17a79333ce41f5c/docs/RELEASE.md#添付物の組み立て)
 
 ### Debian 12のユーザー空間でソースからビルドする
 
@@ -125,7 +125,8 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
   python3 -m benchmarks.native.release_rehearsal "$mizume_binary" "$mizume_version"
   python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
   python3 -m benchmarks.native.portable_file_clis --components --require-app release-diff \
-    --require-app pmtiles-tile --binary "$mizume_binary" > "$mizume_release_dir/components.json"
+    --require-app pmtiles-tile --binary "$mizume_binary" \
+    --source-archive "$mizume_release_dir/source.tar" > "$mizume_release_dir/components.json"
   python3 -m benchmarks.regression --binary "$mizume_binary"
 )
 ```
@@ -190,12 +191,12 @@ macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰�
 取り出すソースを完全なコミットIDで指定し、検証に用いた実行ファイルをターゲット別の入力ディレクトリに置く。組み立てにはPython 3.11以降と次のファイルを使う。
 
 - `mizume`、`release-diff`、`pmtiles-tile` と、両アプリの固定アーカイブ `<SHA-256>.a`
-- 同じ処理系で両アプリの発行を確認した、候補検査の `components.json`
+- 同じ処理系で両アプリの発行を確認した、候補検査で `--source-archive` の照合を受けた `components.json`
 - 依存と対応環境を明記した配布用 `README.md`
 - 候補ソースから `cargo metadata --locked --format-version 1 --filter-platform <target>` で取得した `cargo-metadata.json`。組み立て環境からCargoの各ソースと通知ファイルを参照できるようにする
 - ビルドしたツールチェーンの `rust-standard-library/COPYRIGHT-library.html` と対応する配布条件、および固定したzlibの `zlib-<version>/LICENSE`
 
-組み立て時に、対象環境、固定コミットのコンポーネント、処理系と両アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。v0.7.0とv0.8.0の添付を再組み立てるときは対応するタグの手順を使う。
+組み立て時に、対象環境と固定コミット、コンポーネント、処理系と両アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。v0.7.0とv0.8.0の添付を再組み立てるときは対応するタグの手順を使う。
 
 Cargoのターゲットはそれぞれ `aarch64-apple-darwin` と `aarch64-unknown-linux-gnu`。配布するターゲットだけを指定する。組み立てはタグのソース、ターゲット別の添付、`SHA256SUMS` を新しい出力先に作る。
 
