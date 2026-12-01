@@ -28,6 +28,16 @@ class WaveLayoutTests(unittest.TestCase):
                 check_process(executable, [source], expected)
                 check_process(executable, ["-"], expected, input=raw)
 
+            unsigned_headers = (
+                format_data(channels=1, rate=0x80000000, byte_rate=0x80000000, align=1, bits=8),
+                format_data(channels=0x8000, rate=1, byte_rate=0x8000, align=0x8000, bits=8),
+            )
+            for header in unsigned_headers:
+                raw = riff(chunk(b"fmt ", header) + chunk(b"data", b""))
+                expected = reference(BytesIO(raw))
+                self.assertEqual(expected[0], 0)
+                check_process(executable, ["-"], expected, input=raw)
+
             result = observe_stop_before_eof([executable, "-"], controls()["after_riff"], timeout=8)
             self.assertEqual((result.returncode, result.stdout, json.loads(result.stderr)),
                              (65, b"", {"error": "trailing_bytes"}))
