@@ -1,5 +1,8 @@
 #include "bridge.h"
 #include "zones.h"
+#ifdef MZ_GENERATED_LOAN
+#include "zone_loan.h"
+#endif
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -71,9 +74,22 @@ static size_t summarize(const struct ArrowArray *root, struct mz_parquet_source 
             bitmap_bytes = (origin + rows + 7) / 8;
         }
     }
+#ifdef MZ_GENERATED_LOAN
+    const struct mz_args_parquet_count_zone_batch arguments = {
+        .arg_values = {values, rows * 4},
+        .arg_validity = {validity, bitmap_bytes},
+        .arg_rows = rows,
+        .arg_bit_origin = origin,
+        .arg_previous_counts = {source->counts[bank], MZ_COUNTER_BYTES},
+        .arg_next_counts = {source->counts[1-bank], MZ_COUNTER_BYTES},
+    };
+    int32_t code;
+    if (!mz_loan_parquet_count_zone_batch(&arguments, &code)) return packed(MZ_BATCH_INVALID, 0);
+#else
     const int32_t code = parquet_count_zone_batch(values, rows * 4, validity, bitmap_bytes, rows, origin,
                                                     source->counts[bank], MZ_COUNTER_BYTES,
                                                     source->counts[1-bank], MZ_COUNTER_BYTES);
+#endif
     if (code > 0) return packed(MZ_ZONE_INVALID, (uint32_t)code);
     if (code == -2) return packed(MZ_OVERFLOW, 0);
     if (code != 0) return packed(MZ_BATCH_INVALID, 0);

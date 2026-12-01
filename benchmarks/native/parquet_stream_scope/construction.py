@@ -10,7 +10,10 @@ from subprocess import run
 from unittest.mock import patch
 
 from benchmarks.native.native_format import LINUX, library_name
-from benchmarks.native.parquet_zone_count.construction import MAX_BATCH, batch_edits, publish as publish_batches
+from benchmarks.native.foreign_loan_binding.generate import binding, generate
+from benchmarks.native.parquet_zone_count.construction import (
+    COUNTER_BYTES, MAX_BATCH, batch_edits, publish as publish_batches,
+)
 from benchmarks.support import call
 
 HERE = Path(__file__).resolve().parent
@@ -139,7 +142,7 @@ def extend(e, digest):
           expected_result=code)
 
 
-def setup_bridge(work, include):
+def setup_bridge(work, include, generated):
     lines = ["#pragma once"]
     for group in (Batch,Result):
         lines.extend(f"#define MZ_{member.name} ({member.value})" for member in group)
@@ -147,8 +150,9 @@ def setup_bridge(work, include):
     (work / "stream_layout.h").write_text("\n".join(lines)+"\n")
     obj = work / "bridge.o"
     archive = work / "bridge.a"
+    options = ["-DMZ_GENERATED_LOAN"] if generated else []
     run(["clang","-std=c17","-O2","-Wall","-Wextra","-Werror","-fPIC","-I",work,"-isystem",include,
-         "-c",HERE/"bridge.c","-o",obj],check=True)
+         *options,"-c",HERE/"bridge.c","-o",obj],check=True)
     command = ["ar","rcsD",archive,obj] if LINUX else ["libtool","-static","-D","-o",archive,obj]
     run(command,check=True)
     with archive.open("rb") as source:
@@ -157,13 +161,28 @@ def setup_bridge(work, include):
     return digest
 
 
-def publish(compiler, work, include):
+def publish(compiler, work, include, generated=False):
     publish_batches(compiler, work)
-    pin = setup_bridge(work,include)
+    adapter = None
+    if generated:
+        ranges = HERE.parent / "foreign_loan_binding" / "loan_ranges.h"
+        (work / ranges.name).write_bytes(ranges.read_bytes())
+        adapter = generate(compiler, work/"zones.spg.json", work/"zone_loan.h",
+                           "parquet_count_zone_batch",
+                           dict(values=4*MAX_BATCH, validity=(MAX_BATCH+14)//8,
+                                previous_counts=COUNTER_BYTES,next_counts=COUNTER_BYTES))
+    pin = setup_bridge(work,include,generated)
     graph = work / "stream.spg.json"
     e = batch_edits()
     extend(e,pin)
     e.commit(compiler,graph)
+    if adapter is not None:
+        embedded = binding(compiler,graph,"parquet_count_zone_batch")
+        isolated = adapter["binding"].copy()
+        del isolated["graph_sha256"]
+        if any(embedded[key] != value for key,value in isolated.items()):
+            raise ValueError("the linked stream graph has a different loan consumer")
+        adapter["linked_binding"] = embedded
     with patch.dict(environ, {"MIZUME_NATIVE_ARCHIVES":str(work)}):
         for artifact, output in (("c_header","stream.h"),("c_import_header","stream_imports.h")):
             reply,body = call(compiler,graph,"build",dict(artifact=artifact,output=output))
@@ -173,9 +192,10 @@ def publish(compiler, work, include):
                                                          output=library_name("parquet-stream")))
     if reply["isError"]:
         raise ValueError(body)
+    options = ["-DMZ_GENERATED_LOAN"] if generated else []
     run(["clang","-std=c17","-Werror","-I",work,"-isystem",include,"-include",work/"stream_imports.h",
-         "-fsyntax-only",HERE/"bridge.c"],check=True)
-    return dict(bridge_sha256=pin,delivery=body)
+         *options,"-fsyntax-only",HERE/"bridge.c"],check=True)
+    return dict(bridge_sha256=pin,delivery=body,generated_adapter=adapter)
 
 
 if __name__ == "__main__":
@@ -183,5 +203,7 @@ if __name__ == "__main__":
     p.add_argument("compiler",type=Path)
     p.add_argument("work",type=Path)
     p.add_argument("include",type=Path)
+    p.add_argument("--generated-loan",action="store_true")
     args = p.parse_args()
-    print(json.dumps(publish(args.compiler.resolve(),args.work.resolve(),args.include.resolve()),indent=2))
+    print(json.dumps(publish(args.compiler.resolve(),args.work.resolve(),args.include.resolve(),
+                             generated=args.generated_loan),indent=2))
