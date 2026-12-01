@@ -221,22 +221,25 @@ def build(compiler, directory, spec):
 
 def check_source(executable, directory, feed):
     raw = directory / "feed"
-    output = directory / "archive.zip"
-    arguments = [output, str(len(feed)), str(crc32(feed))]
     runs = {}
     raw.write_bytes(feed)
+    outputs = {mode: directory / f"archive-{mode}.zip" for mode in ("file", "pipe")}
+    metadata = [str(len(feed)), str(crc32(feed))]
     for mode, source, stdin in (("file", raw, None), ("pipe", "-", feed)):
-        invocation = [executable, source, *arguments]
+        output = outputs[mode]
+        output.unlink(missing_ok=True)
+        invocation = [executable, source, output, *metadata]
         result = run(invocation, input=stdin, capture_output=True, timeout=15)
         if result.returncode:
             raise ValueError(result)
         generated = output.read_bytes()
         verify_archive(generated, feed)
         runs[mode] = sha256(generated).hexdigest()
+    output = outputs["pipe"]
     changed = bytes([feed[0] ^ 1]) + feed[1:]
     for invalid in (changed, feed[:-1], feed + b"x"):
         before = output.read_bytes()
-        result = run([executable, "-", *arguments], input=invalid, capture_output=True, timeout=15)
+        result = run([executable, "-", output, *metadata], input=invalid, capture_output=True, timeout=15)
         if result.returncode != 65 or output.read_bytes() != before:
             raise ValueError("invalid source replaced the accepted archive")
         if list(directory.glob(".mizume-output.*")):

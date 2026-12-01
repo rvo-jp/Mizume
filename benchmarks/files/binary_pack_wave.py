@@ -39,12 +39,13 @@ def check_external_audio(executable, destination, selected):
         width, channels = infile.getsampwidth(), infile.getnchannels()
         frames, rate = infile.getnframes(), infile.getframerate()
         pcm = infile.readframes(frames)
-    output = destination / "check.wav"
-    args = [output, str(channels), str(rate), str(width * 8), str(len(pcm))]
     raw = destination / "payload.pcm"
     raw.write_bytes(pcm)
-    for mode, input in ((raw, None), ("-", pcm)):
-        outcome = run([executable, mode, *args], input=input, capture_output=True, timeout=20)
+    hashes = {}
+    for mode, source, stdin in (("file", raw, None), ("pipe", "-", pcm)):
+        output = destination / f"check-{mode}.wav"
+        args = [output, str(channels), str(rate), str(width * 8), str(len(pcm))]
+        outcome = run([executable, source, *args], input=stdin, capture_output=True, timeout=20)
         if (outcome.returncode, outcome.stdout, outcome.stderr) != (0, b"", b""):
             raise ValueError(outcome)
         with wave.open(str(output)) as other:
@@ -52,7 +53,10 @@ def check_external_audio(executable, destination, selected):
                         other.getframerate(), other.readframes(frames + 1))
         if received != (width, channels, frames, rate, pcm):
             raise ValueError("independently decoded audio differs")
-    return sha256(output.read_bytes()).hexdigest()
+        hashes[mode] = sha256(output.read_bytes()).hexdigest()
+    if hashes["file"] != hashes["pipe"]:
+        raise ValueError("file and pipe wrote different audio")
+    return hashes["file"]
 
 
 def try_overlap(binary, graph, uses_pack):
