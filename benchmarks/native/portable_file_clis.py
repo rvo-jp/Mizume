@@ -3,7 +3,7 @@
 from argparse import ArgumentParser
 from hashlib import file_digest, sha256
 import json
-from os import environ
+from os import environ, readlink
 from pathlib import Path
 import re
 from subprocess import run
@@ -108,10 +108,11 @@ def verified_source_commit(source_archive):
             if member.isdir():
                 matches = local.is_dir() and not local.is_symlink()
             elif member.issym():
-                matches = local.is_symlink() and str(local.readlink()) == member.linkname
+                matches = local.is_symlink() and readlink(local) == member.linkname
             elif member.isfile() and local.is_file() and not local.is_symlink():
                 with local.open("rb") as checked, archive.extractfile(member) as expected:
-                    matches = file_digest(checked, "sha256").digest() == file_digest(expected, "sha256").digest()
+                    same_mode = (local.stat().st_mode & 0o111) == (member.mode & 0o111)
+                    matches = same_mode and file_digest(checked, "sha256").digest() == file_digest(expected, "sha256").digest()
             else:
                 matches = False
             if not matches:
