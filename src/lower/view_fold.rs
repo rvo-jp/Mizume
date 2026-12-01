@@ -28,6 +28,60 @@ identity:
     .unwrap();
 }
 
+pub(super) fn emit_arm_crc32_helper(module: &mut String) {
+    // Darwin arm64 has IEEE CRC instructions. A little-endian word applies the same
+    // byte recurrence eight times, starting from the graph's uncomplemented state.
+    module.push_str(
+        r#"declare i32 @llvm.aarch64.crc32x(i32, i64)
+declare i32 @llvm.aarch64.crc32b(i32, i32)
+
+define internal i32 @mizume.view.crc32.arm64({ ptr, i64 } %view, i32 %initial) {
+entry:
+  %data = extractvalue { ptr, i64 } %view, 0
+  %length = extractvalue { ptr, i64 } %view, 1
+  br label %word_test
+word_test:
+  %at = phi i64 [ 0, %entry ], [ %next_word, %word ]
+  %crc = phi i32 [ %initial, %entry ], [ %word_crc, %word ]
+  %remaining = sub nuw i64 %length, %at
+  %full_word = icmp uge i64 %remaining, 8
+  br i1 %full_word, label %word, label %tail_test
+word:
+  %address = getelementptr inbounds i8, ptr %data, i64 %at
+  %input = load i64, ptr %address, align 1
+  %word_crc = call i32 @llvm.aarch64.crc32x(i32 %crc, i64 %input)
+  %next_word = add nuw i64 %at, 8
+  br label %word_test
+tail_test:
+  %tail_at = phi i64 [ %at, %word_test ], [ %next_tail, %tail ]
+  %tail_state = phi i32 [ %crc, %word_test ], [ %tail_crc, %tail ]
+  %inside = icmp ult i64 %tail_at, %length
+  br i1 %inside, label %tail, label %done
+tail:
+  %next_address = getelementptr inbounds i8, ptr %data, i64 %tail_at
+  %byte = load i8, ptr %next_address, align 1
+  %octet = zext i8 %byte to i32
+  %tail_crc = call i32 @llvm.aarch64.crc32b(i32 %tail_state, i32 %octet)
+  %next_tail = add nuw i64 %tail_at, 1
+  br label %tail_test
+done:
+  ret i32 %tail_state
+}
+"#,
+    );
+}
+
+pub(super) fn emit_arm_crc32_fold(id: Id, module: &mut String) {
+    writeln!(
+        module,
+        r#"define internal i32 @mizume.view.fold.{id}({{ ptr, i64 }} %view, i32 %initial) {{
+  %value = call i32 @mizume.view.crc32.arm64({{ ptr, i64 }} %view, i32 %initial)
+  ret i32 %value
+}}"#
+    )
+    .unwrap();
+}
+
 pub(super) fn emit(
     graph: &Graph,
     fields: &BTreeMap<Id, FieldLayout>,

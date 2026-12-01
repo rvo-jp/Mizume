@@ -37,7 +37,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
@@ -955,6 +955,13 @@ impl VerifiedArtifact {
     pub(crate) fn crc32_receipt(&self) -> Option<&crc32::Plan> {
         match self {
             Self::Executable(executable) => executable.evidence.crc32(),
+            Self::Library(_) => None,
+        }
+    }
+
+    pub(crate) fn crc32_builtin_folds(&self) -> Option<&BTreeSet<Id>> {
+        match self {
+            Self::Executable(executable) => executable.evidence.crc32_builtin_folds(),
             Self::Library(_) => None,
         }
     }

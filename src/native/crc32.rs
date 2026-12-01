@@ -1,4 +1,4 @@
-//! Host-approved lowering of the reflected IEEE byte recurrence.
+//! Recognition and host-approved lowering of the reflected IEEE byte recurrence.
 use crate::{
     check::{Buildable, executable_nodes},
     digest::is_sha256,
@@ -28,16 +28,21 @@ pub(crate) fn may_select(graph: &Graph) -> bool {
         .any(|node| matches_fold(graph, node))
 }
 
+pub(super) fn canonical_folds(program: &Buildable<'_>) -> BTreeSet<Id> {
+    let graph = program.graph();
+    program
+        .nodes()
+        .filter_map(|(&id, node)| matches_fold(graph, node).then_some(id))
+        .collect()
+}
+
 impl Plan {
     pub(super) fn select(program: &Buildable<'_>) -> Outcome<Option<Self>> {
         let Some(approval) = env::var_os(APPROVAL) else {
             return Ok(None);
         };
         let graph = program.graph();
-        let folds: BTreeSet<_> = program
-            .nodes()
-            .filter_map(|(&id, node)| matches_fold(graph, node).then_some(id))
-            .collect();
+        let folds = canonical_folds(program);
         let Some(&fold) = folds.first() else {
             return Ok(None);
         };

@@ -52,11 +52,16 @@ class NativeArchiveTests(unittest.TestCase):
             reply, pure = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="pure"))
             self.assertFalse(reply["isError"], pure)
             self.assertNotIn("crc32", pure)
+            if not LINUX and machine() == "arm64":
+                self.assertEqual(pure["crc32_builtin"], dict(implementation="aarch64_ieee", folds=folds))
+            else:
+                self.assertNotIn("crc32_builtin", pure)
             os.environ[approval] = provider
             reply, selected = call(self.binary, graph, "deliver", dict(
                 revision=pure["revision"], edits=[], output="selected"))
             self.assertFalse(reply["isError"], selected)
             self.assertEqual(selected["crc32"], dict(archive_sha256=provider, folds=folds))
+            self.assertNotIn("crc32_builtin", selected)
             self.assertEqual(selected["artifact"]["sha256"], sha256((root / "selected").read_bytes()).hexdigest())
             self.assertNotEqual(selected["artifact"]["sha256"], pure["artifact"]["sha256"])
             _, events, reports = exchange(self.binary, graph, [("verify", dict(reuse=True))] * 2)
@@ -112,6 +117,7 @@ class NativeArchiveTests(unittest.TestCase):
             reply, pure = call(self.binary, changed, "deliver", dict(revision=1, edits=[], output="changed"))
             self.assertFalse(reply["isError"], pure)
             self.assertNotIn("crc32", pure)
+            self.assertNotIn("crc32_builtin", pure)
 
             collision = root / "collision.spg.json"
             os.environ[approval] = provider
