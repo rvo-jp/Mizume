@@ -17,7 +17,7 @@ Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来の
 
 ## v0.10.0 の公開記録
 
-タグ `v0.10.0` に `9220d147` を固定した。両arm64添付に `release-diff`、`pmtiles-tile`、`zip-member` を同梱した。ファイルサイズ上限で書込みが失敗する生成実行ファイルは終了値74を返し、名前付きの一時ファイルを破棄する。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0)・[ZIPの利用条件](../apps/zip-member/README.md)・[出力失敗の扱い](DESIGN.md#バイトバッファとファイル)
+タグ `v0.10.0` に `9220d147` を固定した。両arm64添付に `release-diff`、`pmtiles-tile`、`zip-member` を同梱した。既定のシグナル処理を使う生成実行ファイルでは、OSのファイルサイズ上限で書込みが失敗すると終了値74を返し、名前付きの一時ファイルを破棄する。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0)・[ZIPの利用条件](../apps/zip-member/README.md)・[出力失敗の扱い](DESIGN.md#バイトバッファとファイル)
 
 両arm64でRust試験104件、Python回帰583件、40アプリの発行条件585件を確認した。全回帰を開始した候補とタグの差は組み立て通知と配布文書。タグの完全なソースから組み立てを照合し、同じ処理系で全40アプリの発行結果とSHA-256が一致した。macOS同梱アプリの対象は26.0以降。GNU/Linuxの添付をDebian 12.15と13.7で実行し、ELFのglibcシンボル版は最大2.34。最低対応Rust 1.89.0では同じタグをmacOS arm64でビルドし、CLI・MCP、旧SPG三点とTSVデモを確認した。
 
@@ -216,7 +216,7 @@ macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰�
 - 候補ソースから `cargo metadata --locked --format-version 1 --filter-platform <target>` で取得した `cargo-metadata.json`。組み立て環境からCargoの各ソースと通知ファイルを参照できるようにする
 - ビルドしたツールチェーンの `rust-standard-library/COPYRIGHT-library.html` と対応する配布条件、および固定したzlibの `zlib-<version>/LICENSE`
 
-組み立て時に、対象環境と固定コミット、コンポーネント、処理系と同梱アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。次に `git archive --format=tar` で候補の非圧縮tarを作り、全バイトのSHA-256を各環境の `components.json` と照合する。Gitの版や設定でtarが異なる場合は、組み立て側で作った同じtarを各環境に配り、新規の作業領域へ展開して候補検査に使う。入力tarと実行ファイルの照合に加え、同じ固定ソースから処理系をビルドした手順を記録する。旧版の添付を再組み立てるときは対応するタグの手順を使う。
+組み立て時に、対象環境と固定コミット、コンポーネント、処理系と同梱アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。次に `git archive --format=tar` で候補の非圧縮tarを作り、全バイトのSHA-256を各環境の `components.json` と照合する。Gitの版や設定でtarが異なる場合は、組み立て側で作った同じtarを各環境に配り、新規の作業領域へ展開して候補検査に使う。入力tarと実行ファイルの照合に加え、同じ固定ソースから処理系をビルドした手順を記録する。旧版の添付を再組み立てるときは対応するタグの手順を使う。 macOSとDebianのarm64で正規tarから組み立てを再現し、SHA-256を欠く旧形式の応答や一致しない応答では出力ディレクトリが作られないことを確認した。 [完全・不足・追加tarの試験](../benchmarks/native/test_application_handoff.py)
 
 Cargoのターゲットはそれぞれ `aarch64-apple-darwin` と `aarch64-unknown-linux-gnu`。配布するターゲットだけを指定する。組み立てはタグのソース、ターゲット別の添付、`SHA256SUMS` を新しい出力先に作る。
 
