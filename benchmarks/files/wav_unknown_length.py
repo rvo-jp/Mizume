@@ -12,18 +12,18 @@ from benchmarks.files.wav_wrap import check_output, digest, prepare
 from benchmarks.native.native_process import measured
 
 
-def compare(program, folder, raw, layout, rounds):
+def compare(commands, folder, raw, layout, rounds):
     destination = folder / "wrapped.wav"
     channels, rate, width, *_ = layout
     options = [destination, str(channels), str(rate), str(width * 8)]
-    stats = {mode: [] for mode in ("spool", "backpatch")}
-    for turn in range(-2, rounds):
-        order = tuple(stats)
-        for mode in (order if turn % 2 == 0 else order[::-1]):
+    stats = {mode: [] for mode in commands}
+    base = tuple(stats)
+    for turn in range(-len(base), rounds):
+        position = turn % len(base)
+        for mode in base[position:] + base[:position]:
             with Popen(["cat", raw], stdout=PIPE) as producer:
                 try:
-                    code, sample = measured([program, "--" + mode, "-", *options],
-                                            stdin=producer.stdout)
+                    code, sample = measured([*commands[mode], "-", *options], stdin=producer.stdout)
                 finally:
                     producer.stdout.close()
                 producer.wait(timeout=10)
@@ -41,11 +41,11 @@ def compare(program, folder, raw, layout, rounds):
             "medians": summaries, "trials": stats}
 
 
-def verify_refusals(program, folder):
+def verify_refusals(commands, folder):
     destination = folder / "preserved.wav"
     previous = b"previous accepted bytes"
-    for mode in ("spool", "backpatch"):
-        args = [program, "--" + mode, "-", destination, "2", "44100", "16"]
+    for command in commands.values():
+        args = [*command, "-", destination, "2", "44100", "16"]
         destination.write_bytes(previous)
         with Popen(args, stdin=PIPE, stdout=PIPE, stderr=PIPE) as child:
             child.stdin.write(b"\x01\x00\x02")
@@ -65,7 +65,7 @@ def verify_refusals(program, folder):
             raise ValueError("failure changed an output or left a staging file")
 
         odd = b"\x85\x10\xab"
-        ok = run([program, "--" + mode, "-", destination, "1", "44100", "8"],
+        ok = run([*command, "-", destination, "1", "44100", "8"],
                  input=odd, capture_output=True, timeout=10)
         if (ok.returncode, ok.stdout, ok.stderr) != (0, b"", b""):
             raise ValueError(ok)
@@ -75,6 +75,7 @@ def verify_refusals(program, folder):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("rust", type=Path)
+    parser.add_argument("--mizume", type=Path)
     parser.add_argument("--input", action="append", nargs=3, required=True,
                         metavar=("WAVE", "SHA256", "REPETITIONS"))
     parser.add_argument("--rounds", type=int, default=9)
@@ -82,11 +83,14 @@ def main():
     if args.rounds < 1:
         parser.error("give a positive round count")
     rust = args.rust.resolve()
+    commands = {"spool": [rust, "--spool"], "backpatch": [rust, "--backpatch"]}
+    if args.mizume is not None:
+        commands["mizume"] = [args.mizume.resolve()]
     with TemporaryDirectory(prefix="mizume-wav-backpatch-") as temporary:
         root = Path(temporary)
         controls = root / "controls"
         controls.mkdir()
-        verify_refusals(rust, controls)
+        verify_refusals(commands, controls)
         reports = {}
         for index, (source, pinned, repetitions) in enumerate(args.input):
             directory = root / f"case-{index}"
@@ -95,12 +99,13 @@ def main():
             source = Path(source).resolve()
             count = int(repetitions)
             layout = prepare(source, pinned, count, raw)
-            report = compare(rust, directory, raw, layout, args.rounds)
+            report = compare(commands, directory, raw, layout, args.rounds)
             label = f"{source.name} × {count}"
             if label in reports:
                 raise ValueError(f"repeated input label {label!r}")
             reports[label] = {"upstream_sha256": pinned, "repetitions": count, **report}
-        print(json.dumps(dict(artifact_sha256=digest(rust), rounds=args.rounds, cases=reports),
+        print(json.dumps(dict(artifact_sha256={mode: digest(argv[0]) for mode, argv in commands.items()},
+                              rounds=args.rounds, cases=reports),
                          indent=2, ensure_ascii=False))
 
 
