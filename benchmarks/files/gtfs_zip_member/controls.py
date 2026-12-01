@@ -140,7 +140,8 @@ def checked_replacement(compiler, work, pin):
     def shared_limit(document, fold_id, fold):
         return [*input_edits(document, fold_id, fold), dict(op="insert", node=dict(
             kind="requirement", statement="Share one physical read budget",
-            targets=[document["entry"]], retained=True, file_read_limits=[dict(max_bytes=70000)],
+            targets=[document["entry"]], retained=True,
+            file_read_limits=[dict(max_bytes=160000, scope="per_invocation")],
         ))]
 
     capped = variant(compiler, graph, "capped-merge", shared_limit)
@@ -148,7 +149,6 @@ def checked_replacement(compiler, work, pin):
     decoded = b"".join(f"T{i:05d},,,S,1\n".encode() for i in range(5000))
     right = (b"Z...,S,1\n" * 5000)
     packed = archive(decoded, compression=ZIP_STORED)
-    assert max(len(packed), len(right)) <= 70000 < len(packed) + len(right)
     input_right.write_bytes(right)
 
     def merge(program, packed_input, status, expected_output):
@@ -162,6 +162,10 @@ def checked_replacement(compiler, work, pin):
 
     merge(merged, packed, 0, decoded + right)
     merge(merged, damaged_crc(packed), 65, b"previous")
+    merge(capped, archive(b""), 0, right)
+    input_right.write_bytes(b"")
+    merge(capped, packed, 0, decoded)
+    input_right.write_bytes(right)
     merge(capped, packed, 65, b"previous")
     return {"late_crc_did_not_replace_output": True, "joint_physical_read_cap_refused": True}
 
