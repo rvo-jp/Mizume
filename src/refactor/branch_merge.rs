@@ -10,7 +10,7 @@ use crate::{
     model::{Graph, Id, Node},
     native,
     review::proofs,
-    store::{load_snapshot, parent, save_snapshot, snapshot_name},
+    store::{load_merge_snapshot, parent, save_snapshot, snapshot_name},
 };
 use serde::Serialize;
 use std::{
@@ -61,9 +61,9 @@ pub(crate) fn driver(
         ));
     }
     let (candidate, receipt) = merge(
-        &load_snapshot(base).map_err(load_failed)?,
-        &load_snapshot(current).map_err(load_failed)?,
-        &load_snapshot(incoming).map_err(load_failed)?,
+        &load_merge_snapshot(base).map_err(load_failed)?,
+        &load_merge_snapshot(current).map_err(load_failed)?,
+        &load_merge_snapshot(incoming).map_err(load_failed)?,
         project,
     )?;
     save_snapshot(&current_path, &candidate)

@@ -692,7 +692,8 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     );
     let listed = rpc(&mut session, "tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    let schema = &tools[3]["inputSchema"];
+    let apply = tools.iter().find(|tool| tool["name"] == "apply").unwrap();
+    let schema = &apply["inputSchema"];
     let definitions = &schema["$defs"];
     let nodes = &definitions["Node"];
     let edit = schema_variant(
@@ -771,6 +772,7 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             "overview",
             "nodes",
             "describe",
+            "apply_outcome",
             "apply",
             "build",
             "verify",

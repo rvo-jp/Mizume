@@ -1,4 +1,5 @@
-use crate::digest::sha256_hex;
+use super::{AppliedOperation, MAX_APPLIED_OPERATIONS};
+use crate::digest::{is_sha256, sha256_hex};
 use crate::identity::TrackedIds;
 use crate::model::{
     BYTE_LIMIT, FORMAT, Graph, Id, Input, Node, NodeTable, deserialize_unique_keys,
@@ -16,6 +17,7 @@ use std::{
 };
 
 const SHARED_FIXTURE_FORMAT: u32 = 2;
+const APPLIED_OPERATION_FORMAT: u32 = 3;
 const MIN_SHARED_BYTES: usize = 4096;
 
 #[derive(Deserialize, Serialize)]
@@ -33,6 +35,14 @@ struct Snapshot<N, T = TrackedIds> {
     byte_fixtures: Option<ByteFixtures>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tracked_ids: Option<T>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    applied_operations: Vec<AppliedOperation>,
+}
+
+#[derive(Default)]
+pub(super) struct SavedSnapshot {
+    pub(super) graph: Graph,
+    pub(super) applied_operations: Vec<AppliedOperation>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -51,13 +61,20 @@ struct FixtureInput {
     sha256: String,
 }
 
-pub(crate) fn write(mut output: impl Write, graph: &Graph) -> io::Result<()> {
+pub(super) fn write(
+    mut output: impl Write,
+    graph: &Graph,
+    applied_operations: &[AppliedOperation],
+) -> io::Result<()> {
     if graph
         .tracked_ids
         .as_ref()
         .is_some_and(|ids| !ids.valid(graph))
     {
         return Err(invalid("invalid allocation identities"));
+    }
+    if !valid_operations(applied_operations, graph.revision) {
+        return Err(invalid("invalid durable apply outcomes"));
     }
     let byte_count = graph
         .nodes
@@ -73,7 +90,9 @@ pub(crate) fn write(mut output: impl Write, graph: &Graph) -> io::Result<()> {
         .then(|| ByteFixtures::collect(graph))
         .transpose()?;
     let snapshot = Snapshot {
-        format: if byte_fixtures.is_some() {
+        format: if !applied_operations.is_empty() {
+            APPLIED_OPERATION_FORMAT
+        } else if byte_fixtures.is_some() {
             SHARED_FIXTURE_FORMAT
         } else {
             graph.format
@@ -87,6 +106,7 @@ pub(crate) fn write(mut output: impl Write, graph: &Graph) -> io::Result<()> {
         },
         byte_fixtures,
         tracked_ids: graph.tracked_ids.as_ref(),
+        applied_operations: applied_operations.to_vec(),
     };
     serde_json::to_writer_pretty(&mut output, &snapshot)?;
     writeln!(output)
@@ -124,6 +144,10 @@ impl Serialize for NodeRows<'_> {
 }
 
 pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
+    Ok(read_saved(input)?.graph)
+}
+
+pub(super) fn read_saved(input: impl Read) -> io::Result<SavedSnapshot> {
     let disk: Snapshot<NodeTable> = serde_json::from_reader(input)?;
     let mut graph = Graph {
         format: disk.format,
@@ -134,11 +158,12 @@ pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
         tracked_ids: disk.tracked_ids,
     };
     match (disk.format, disk.byte_fixtures) {
-        (SHARED_FIXTURE_FORMAT, Some(fixtures)) => {
+        (SHARED_FIXTURE_FORMAT | APPLIED_OPERATION_FORMAT, Some(fixtures)) => {
             fixtures.restore(&mut graph)?;
             graph.format = FORMAT;
         }
         (SHARED_FIXTURE_FORMAT, None) => return Err(invalid("missing shared byte fixtures")),
+        (APPLIED_OPERATION_FORMAT, None) => graph.format = FORMAT,
         (_, Some(_)) => {
             return Err(invalid(
                 "unexpected shared byte fixtures for snapshot format",
@@ -151,7 +176,46 @@ pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
     {
         return Err(invalid("invalid allocation identities"));
     }
-    Ok(graph)
+    if disk.format == APPLIED_OPERATION_FORMAT {
+        if disk.applied_operations.is_empty()
+            || !valid_operations(&disk.applied_operations, graph.revision)
+        {
+            return Err(invalid("invalid durable apply outcomes"));
+        }
+        if let Some(record) = disk.applied_operations.last()
+            && record.revision == graph.revision
+            && record.snapshot_sha256 != super::fingerprint(&graph)?
+        {
+            return Err(invalid(
+                "durable apply outcome does not match the saved graph",
+            ));
+        }
+    } else if !disk.applied_operations.is_empty() {
+        return Err(invalid(
+            "unexpected durable apply outcomes for snapshot format",
+        ));
+    }
+    Ok(SavedSnapshot {
+        graph,
+        applied_operations: disk.applied_operations,
+    })
+}
+
+fn valid_operations(operations: &[AppliedOperation], current_revision: u32) -> bool {
+    let mut identifiers = BTreeSet::new();
+    let mut prior = 0;
+    operations.len() <= MAX_APPLIED_OPERATIONS
+        && operations.iter().all(|operation| {
+            let valid = is_sha256(&operation.operation_id)
+                && is_sha256(&operation.request_sha256)
+                && is_sha256(&operation.snapshot_sha256)
+                && operation.base_revision.checked_add(1) == Some(operation.revision)
+                && operation.revision > prior
+                && operation.revision <= current_revision
+                && identifiers.insert(&operation.operation_id);
+            prior = operation.revision;
+            valid
+        })
 }
 
 impl ByteFixtures {
@@ -309,7 +373,7 @@ mod tests {
 
     fn encoded(graph: &Graph) -> Vec<u8> {
         let mut bytes = Vec::new();
-        write(&mut bytes, graph).unwrap();
+        write(&mut bytes, graph, &[]).unwrap();
         bytes
     }
 
@@ -391,6 +455,29 @@ mod tests {
             assert!(edits[1].starts_with("    \"1\": {"));
             assert_eq!(read(after.as_bytes()).unwrap(), edited);
         }
+    }
+
+    #[test]
+    fn durable_operations_preserve_shared_fixtures_and_allocation_identities() {
+        let mut graph = fixture_graph();
+        graph.revision = 3;
+        graph.tracked_ids = Some(TrackedIds::start(Id(1)).unwrap());
+        graph.tracked_ids = crate::identity::after_edits(&graph, Id(1)).unwrap();
+        let operation = AppliedOperation {
+            operation_id: "a".repeat(64),
+            request_sha256: "b".repeat(64),
+            base_revision: 2,
+            revision: 3,
+            snapshot_sha256: super::super::fingerprint(&graph).unwrap(),
+        };
+        let mut bytes = Vec::new();
+        write(&mut bytes, &graph, std::slice::from_ref(&operation)).unwrap();
+        let disk: Snapshot<NodeTable> = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(disk.format, APPLIED_OPERATION_FORMAT);
+        assert!(disk.byte_fixtures.is_some());
+        let restored = read_saved(bytes.as_slice()).unwrap();
+        assert_eq!(restored.graph, graph);
+        assert_eq!(restored.applied_operations, [operation]);
     }
 
     #[test]

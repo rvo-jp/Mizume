@@ -172,6 +172,11 @@ struct Apply {
     revision: u32,
     #[schemars(default, schema_with = "request_shape::snapshot_fingerprint")]
     snapshot_sha256: Option<String>,
+    #[schemars(
+        regex(pattern = crate::digest::SHA256_PATTERN),
+        description = "Optional caller-generated ID for ordinary insert, replace, remove and set_entry batches with snapshot_sha256. Use apply_outcome after a lost reply."
+    )]
+    operation_id: Option<String>,
     call_policy: Option<CallPolicy>,
     public_migration: Option<PublicMigration>,
     #[serde(default)]
@@ -197,6 +202,13 @@ struct Apply {
     receipt: ResponseDetail,
     #[schemars(with = "Vec<Value>", length(max = MAX_EDITS))]
     edits: Vec<Request>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ApplyOutcome {
+    #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
+    operation_id: String,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, schemars::JsonSchema)]
@@ -415,17 +427,13 @@ pub fn call(
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, |args| describe(args, catalog)),
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
-        "apply" => with_args(args, |args: Apply| {
-            let discarding = args.draft == DraftMode::Discard;
-            let edit = |kernel: &mut Kernel| {
-                guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
-                apply(args, kernel)
-            };
-            if discarding {
-                edit(kernel)
-            } else {
-                kernel.agent_write(edit)
-            }
+        "apply" => call_apply(args, kernel),
+        "apply_outcome" => with_args(args, |args: ApplyOutcome| {
+            require_operation_id(&args.operation_id)?;
+            Ok(match kernel.applied_operation(&args.operation_id)? {
+                Some(record) => json!({"status":"committed","operation":record}),
+                None => json!({"status":"unknown"}),
+            })
         }),
         "deliver" => kernel.agent_write(|kernel| delivery::deliver(args, kernel, retained)),
         "build" => with_args(args, |args| {
@@ -522,6 +530,92 @@ fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Out
         ));
     }
     Ok(())
+}
+
+fn require_operation_id(operation_id: &str) -> Outcome<()> {
+    if !is_sha256(operation_id) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "operation_id must have 64 lowercase hexadecimal digits",
+        ));
+    }
+    Ok(())
+}
+
+fn call_apply(value: Value, kernel: &mut Kernel) -> Outcome<Value> {
+    let request_sha256 = value
+        .get("operation_id")
+        .and_then(Value::as_str)
+        .map(|_| crate::digest::sha256_hex(value.to_string()));
+    with_args(value, |mut args: Apply| {
+        let discarding = args.draft == DraftMode::Discard;
+        let edit = |kernel: &mut Kernel| {
+            let operation = if let Some(operation_id) = args.operation_id.take() {
+                require_operation_id(&operation_id)?;
+                if !args.snapshot_sha256.as_deref().is_some_and(is_sha256) {
+                    return Err(failure(
+                        "invalid_arguments",
+                        None,
+                        "operation_id requires the inspected base snapshot_sha256",
+                    ));
+                }
+                if args.draft != DraftMode::Atomic
+                    || args.verify
+                    || args.reuse
+                    || args.repair_from_base
+                    || args.call_policy.is_some()
+                    || args.public_migration.is_some()
+                    || args.edits.iter().any(|edit| {
+                        !matches!(
+                            edit,
+                            Request::Insert { .. }
+                                | Request::Replace { .. }
+                                | Request::Remove { .. }
+                                | Request::SetEntry { .. }
+                        )
+                    })
+                {
+                    return Err(failure(
+                        "invalid_arguments",
+                        None,
+                        "operation_id is available for ordinary atomic structural edits",
+                    ));
+                }
+                let request_sha256 = request_sha256.expect("a parsed operation ID is a string");
+                if let Some(record) = kernel.applied_operation(&operation_id)? {
+                    if record.request_sha256 != request_sha256 {
+                        return Err(failure(
+                            "operation_id_conflict",
+                            None,
+                            "this operation_id was used by a different request",
+                        ));
+                    }
+                    return Ok(json!({
+                        "status":"already_committed",
+                        "operation":record,
+                    }));
+                }
+                Some(crate::store::ApplyIdentity {
+                    operation_id,
+                    request_sha256,
+                })
+            } else {
+                None
+            };
+            guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
+            let mut response = apply(args, kernel, operation.as_ref())?;
+            if operation.is_some() {
+                response["operation"] = json!(kernel.last_operation().expect("recorded apply"));
+            }
+            Ok(response)
+        };
+        if discarding {
+            edit(kernel)
+        } else {
+            kernel.agent_write(edit)
+        }
+    })
 }
 
 fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {

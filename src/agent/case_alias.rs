@@ -145,6 +145,7 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
             export: id,
             sources: example.ids().to_vec(),
         }),
+        None,
         |kernel, response| {
             response["verified_change"] = checked_change(kernel, id, &node, args.inherit_examples)?;
             Ok(())
@@ -241,6 +242,7 @@ mod tests {
                 ..Apply::default()
             },
             &mut kernel,
+            None,
         )
         .unwrap();
         let before = std::fs::read(&path).unwrap();
@@ -262,6 +264,7 @@ mod tests {
                 ..Apply::default()
             },
             &mut kernel,
+            None,
             None,
             |kernel, _| checked_change(kernel, Id(6), &node, false).map(|_| ()),
         );

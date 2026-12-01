@@ -20,7 +20,7 @@ use crate::{
         release_policy::{Preflight, retention_unavailable},
         result_equivalence,
     },
-    store::{SaveError, Store, fingerprint, load_snapshot},
+    store::{AppliedOperation, ApplyIdentity, SaveError, Store, fingerprint, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
 use std::{cell::OnceCell, collections::BTreeSet, path::Path, sync::Arc};
@@ -244,6 +244,19 @@ impl Kernel {
     pub(crate) fn snapshot_sha256(&self) -> Outcome<String> {
         fingerprint(self.committed())
             .map_err(|error| failure("snapshot_fingerprint_failed", None, error.to_string()))
+    }
+
+    pub(crate) fn applied_operation(
+        &self,
+        operation_id: &str,
+    ) -> Outcome<Option<AppliedOperation>> {
+        self.store
+            .applied_operation(operation_id)
+            .map_err(|error| failure("load_failed", None, error.to_string()))
+    }
+
+    pub(crate) fn last_operation(&self) -> Option<&AppliedOperation> {
+        self.store.last_operation()
     }
 
     pub(crate) fn record_proofs(&self) -> Outcome<native::equivalence::proof_receipt::Receipt> {
@@ -1542,9 +1555,18 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
+        self.commit_recording(policy, migration, None)
+    }
+
+    fn commit_recording(
+        &mut self,
+        policy: Option<&CallPolicy>,
+        migration: Option<&PublicMigration>,
+        operation: Option<&ApplyIdentity>,
+    ) -> Outcome<Commit> {
         let (prepared, _) =
             self.prepare_commit(policy, migration, true, identity::AllocationMode::Fresh)?;
-        self.save_commit(prepared)
+        self.save_commit(prepared, operation)
     }
 
     pub(crate) fn finish_edit(
@@ -1552,6 +1574,7 @@ impl Kernel {
         checks: &EditChecks,
         verification: BatchVerification,
         retargeted: Option<&RetargetedCExamples>,
+        operation: Option<&ApplyIdentity>,
         check: impl FnOnce(&Self) -> Outcome<()>,
     ) -> Outcome<(Commit, Option<EditVerification>)> {
         let mut examples = verification
@@ -1571,7 +1594,11 @@ impl Kernel {
                 proofs::Verified::default()
             };
             check(self)?;
-            let mut commit = self.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+            let mut commit = self.commit_recording(
+                checks.policy.as_ref(),
+                checks.migration.as_ref(),
+                operation,
+            )?;
             commit.proofs = proofs;
             let receipt = examples.map(|output| {
                 self.remember_verification(output.observations);
@@ -1824,7 +1851,7 @@ impl Kernel {
             self.rollback()?;
             release.commit.receipt
         } else {
-            self.save_commit(release.commit)?
+            self.save_commit(release.commit, None)?
         };
         Ok((commit, release.probe))
     }
@@ -1888,12 +1915,16 @@ impl Kernel {
         Ok((prepared, checked))
     }
 
-    fn save_commit(&mut self, prepared: PreparedCommit) -> Outcome<Commit> {
+    fn save_commit(
+        &mut self,
+        prepared: PreparedCommit,
+        operation: Option<&ApplyIdentity>,
+    ) -> Outcome<Commit> {
         let mut draft = self.draft.take().expect("active transaction was validated");
         let candidate = &mut draft.graph;
         let prior_ids = std::mem::replace(&mut candidate.tracked_ids, prepared.tracked_ids);
         candidate.revision = prepared.receipt.revision;
-        if let Err(error) = self.store.save(&self.committed, candidate) {
+        if let Err(error) = self.store.save(&self.committed, candidate, operation) {
             candidate.revision = self.committed.revision;
             candidate.tracked_ids = prior_ids;
             self.draft = Some(draft);

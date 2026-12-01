@@ -6,6 +6,8 @@ use crate::{
     digest::{Sha256Io, encode_sha256, read_sha256_bytes},
     model::Graph,
 };
+use serde::{Deserialize, Serialize};
+use snapshot::SavedSnapshot;
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::{
@@ -19,6 +21,24 @@ pub struct Store {
     lease: Option<File>,
     lock_scope: LockScope,
     version: SnapshotVersion,
+    applied_operations: Vec<AppliedOperation>,
+}
+
+pub(crate) const MAX_APPLIED_OPERATIONS: usize = 64;
+
+pub(crate) struct ApplyIdentity {
+    pub(crate) operation_id: String,
+    pub(crate) request_sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AppliedOperation {
+    pub(crate) operation_id: String,
+    pub(crate) request_sha256: String,
+    pub(crate) base_revision: u32,
+    pub(crate) revision: u32,
+    pub(crate) snapshot_sha256: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -142,6 +162,7 @@ impl Store {
             lease,
             lock_scope,
             version: SnapshotVersion::Unknown,
+            applied_operations: Vec::new(),
         })
     }
 
@@ -163,12 +184,13 @@ impl Store {
     }
 
     pub fn load_initial(&mut self) -> io::Result<Graph> {
-        let (graph, version) = load_versioned_snapshot(&self.path)?;
+        let (snapshot, version) = load_versioned_snapshot(&self.path)?;
         if SnapshotVersion::read(&self.path)? != version {
             return Err(io::Error::other("the saved snapshot changed while opening"));
         }
         self.version = version;
-        Ok(graph)
+        self.applied_operations = snapshot.applied_operations;
+        Ok(snapshot.graph)
     }
 
     pub fn load(&self) -> io::Result<Graph> {
@@ -191,16 +213,62 @@ impl Store {
         // An equivalent rewrite (for example formatting) can preserve the base.
         // Require both the decoded graph and the exact bytes from that read.
         let (current, decoded) = load_versioned_snapshot(&self.path)?;
-        Ok((current == *committed && decoded == version).then_some(version))
+        Ok((current.graph == *committed
+            && current.applied_operations == self.applied_operations
+            && decoded == version)
+            .then_some(version))
     }
 
-    pub(crate) fn save(&mut self, committed: &Graph, candidate: &Graph) -> Result<(), SaveError> {
+    pub(crate) fn applied_operation(
+        &self,
+        operation_id: &str,
+    ) -> io::Result<Option<AppliedOperation>> {
+        let (snapshot, _) = load_versioned_snapshot(&self.path)?;
+        Ok(snapshot
+            .applied_operations
+            .into_iter()
+            .find(|record| record.operation_id == operation_id))
+    }
+
+    pub(crate) fn last_operation(&self) -> Option<&AppliedOperation> {
+        self.applied_operations.last()
+    }
+
+    pub(crate) fn save(
+        &mut self,
+        committed: &Graph,
+        candidate: &Graph,
+        operation: Option<&ApplyIdentity>,
+    ) -> Result<(), SaveError> {
         if self.lease.is_none() {
             return Err(SaveError::Io(io::Error::other(
                 "saving a project requires its write lock",
             )));
         }
-        let (temp, digest) = stage_snapshot(&self.path, candidate).map_err(SaveError::Io)?;
+        let operations = operation
+            .map(|identity| {
+                let keep_from = self
+                    .applied_operations
+                    .len()
+                    .saturating_sub(MAX_APPLIED_OPERATIONS - 1);
+                let mut records = self.applied_operations[keep_from..].to_vec();
+                records.push(AppliedOperation {
+                    operation_id: identity.operation_id.clone(),
+                    request_sha256: identity.request_sha256.clone(),
+                    base_revision: committed.revision,
+                    revision: candidate.revision,
+                    snapshot_sha256: fingerprint(candidate)?,
+                });
+                Ok::<_, io::Error>(records)
+            })
+            .transpose()
+            .map_err(SaveError::Io)?;
+        let (temp, digest) = stage_snapshot(
+            &self.path,
+            candidate,
+            operations.as_deref().unwrap_or(&self.applied_operations),
+        )
+        .map_err(SaveError::Io)?;
         let staged = temp.as_file().metadata().map_err(SaveError::Io)?;
         let version = self
             .current_version(committed)
@@ -232,22 +300,29 @@ impl Store {
             .map_or(SnapshotVersion::Unknown, |saved| {
                 SnapshotVersion::from_metadata(saved, digest)
             });
+        if let Some(operations) = operations {
+            self.applied_operations = operations;
+        }
         Ok(())
     }
 }
 
 pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
-    let (temp, _) = stage_snapshot(path, graph)?;
+    let (temp, _) = stage_snapshot(path, graph, &[])?;
     temp.persist(path)?;
     Ok(())
 }
 
-fn stage_snapshot(path: &Path, graph: &Graph) -> io::Result<(tempfile::NamedTempFile, [u8; 32])> {
+fn stage_snapshot(
+    path: &Path,
+    graph: &Graph,
+    operations: &[AppliedOperation],
+) -> io::Result<(tempfile::NamedTempFile, [u8; 32])> {
     let mut temp = tempfile::NamedTempFile::new_in(parent(path))?;
     let mut digest = Sha256Io::new(temp.as_file_mut());
     {
         let mut writer = BufWriter::new(&mut digest);
-        snapshot::write(&mut writer, graph)?;
+        snapshot::write(&mut writer, graph, operations)?;
         writeln!(writer)?;
         writer.flush()?;
     }
@@ -266,20 +341,20 @@ pub(crate) fn fingerprint(graph: &Graph) -> io::Result<String> {
     Ok(encode_sha256(digest.finish()))
 }
 
-fn load_versioned_snapshot(path: &Path) -> io::Result<(Graph, SnapshotVersion)> {
+fn load_versioned_snapshot(path: &Path) -> io::Result<(SavedSnapshot, SnapshotVersion)> {
     let snapshot = SnapshotVersion::read_with(path, |file| {
         let mut reader = Sha256Io::new(file);
-        let graph = read_snapshot(BufReader::new(&mut reader))?;
-        Ok((graph, reader.finish()))
+        let snapshot = snapshot::read_saved(BufReader::new(&mut reader))?;
+        Ok((snapshot, reader.finish()))
     })?;
-    Ok(snapshot.unwrap_or_else(|| (Graph::default(), SnapshotVersion::Missing)))
+    Ok(snapshot.unwrap_or_else(|| (SavedSnapshot::default(), SnapshotVersion::Missing)))
 }
 
 pub(crate) fn load_pinned_snapshot(path: &Path, expected: &str) -> io::Result<Option<Graph>> {
-    let (graph, version) = load_versioned_snapshot(path)?;
+    let (snapshot, version) = load_versioned_snapshot(path)?;
     #[cfg(unix)]
     if let SnapshotVersion::Present { sha256, .. } = version {
-        return Ok((encode_sha256(sha256) == expected).then_some(graph));
+        return Ok((encode_sha256(sha256) == expected).then_some(snapshot.graph));
     }
     Err(io::Error::new(
         io::ErrorKind::NotFound,
@@ -290,6 +365,18 @@ pub(crate) fn load_pinned_snapshot(path: &Path, expected: &str) -> io::Result<Op
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {
     regular_file_metadata(path)?;
     read_snapshot(BufReader::new(File::open(path)?))
+}
+
+pub(crate) fn load_merge_snapshot(path: &Path) -> io::Result<Graph> {
+    regular_file_metadata(path)?;
+    let snapshot = snapshot::read_saved(BufReader::new(File::open(path)?))?;
+    if !snapshot.applied_operations.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Git merge does not carry durable apply outcomes",
+        ));
+    }
+    Ok(snapshot.graph)
 }
 
 pub fn parent(path: &Path) -> &Path {
@@ -338,7 +425,7 @@ mod tests {
         let mut reordered = serde_json::to_vec(&expected).unwrap();
         reordered.extend(std::iter::repeat_n(b' ', 20_000));
         fs::write(&path, &reordered).unwrap();
-        let (graph, version) = load_versioned_snapshot(&path).unwrap();
+        let (SavedSnapshot { graph, .. }, version) = load_versioned_snapshot(&path).unwrap();
         assert!(graph == expected && store.is_current(&graph));
         assert!(version == SnapshotVersion::read(&path).unwrap());
 
@@ -346,7 +433,7 @@ mod tests {
             revision: 3,
             ..graph.clone()
         };
-        assert!(store.save(&graph, &updated).is_ok());
+        assert!(store.save(&graph, &updated, None).is_ok());
         assert!(store.load().unwrap() == updated);
         assert!(store.version == SnapshotVersion::read(&path).unwrap());
     }
@@ -361,7 +448,7 @@ mod tests {
             revision: 1,
             ..initial.clone()
         };
-        assert!(store.save(&initial, &committed).is_ok());
+        assert!(store.save(&initial, &committed, None).is_ok());
         let saved = fs::read_to_string(&path).unwrap();
         let changed = saved.replacen("\"revision\": 1", "\"revision\": 2", 1);
         assert_ne!(saved, changed);
@@ -376,7 +463,7 @@ mod tests {
         );
         assert!(!store.is_current(&committed));
         assert!(matches!(
-            store.save(&committed, &initial),
+            store.save(&committed, &initial, None),
             Err(SaveError::SnapshotChanged)
         ));
         assert_eq!(fs::read_to_string(&path).unwrap(), changed);

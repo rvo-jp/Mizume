@@ -2,7 +2,8 @@ mod wire;
 pub(super) use wire::{item_schema, node_guide};
 
 use super::{
-    Apply, Build, Describe, InspectCHeader, Nodes, Overview, Review, VerificationRequest,
+    Apply, ApplyOutcome, Build, Describe, InspectCHeader, Nodes, Overview, Review,
+    VerificationRequest,
     case_alias::Alias,
     delivery::{ConfirmPreflight, Deliver},
     request_shape,
@@ -75,6 +76,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             "describe",
             "Read the node guide or a schema. Use edit for an individual edit and kind for an individual node. For a tool, describe its advertised compact schema on a compact connection, or set detail:full for all definitions.",
             true
+        ),
+        typed_tool::<ApplyOutcome>(
+            "apply_outcome",
+            "Find the committed outcome of an ordinary apply by operation_id. Unknown means the saved snapshot does not record the outcome.",
+            true,
         ),
         typed_tool::<Apply>(
             "apply",

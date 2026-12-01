@@ -7,17 +7,23 @@ use crate::{
     protocol::{Reply, Request, execute},
     refactor::PublicMigration,
     review::verification::add_proof_reuse_counts,
+    store::ApplyIdentity,
 };
 use serde_json::{Value, json};
 
-pub(super) fn apply(args: Apply, kernel: &mut Kernel) -> Outcome<Value> {
-    apply_checked(args, kernel, None, |_, _| Ok(()))
+pub(super) fn apply(
+    args: Apply,
+    kernel: &mut Kernel,
+    operation: Option<&ApplyIdentity>,
+) -> Outcome<Value> {
+    apply_checked(args, kernel, None, operation, |_, _| Ok(()))
 }
 
 pub(super) fn apply_checked(
     args: Apply,
     kernel: &mut Kernel,
     retargeted: Option<&RetargetedCExamples>,
+    operation: Option<&ApplyIdentity>,
     check: impl FnOnce(&Kernel, &mut Value) -> Outcome<()>,
 ) -> Outcome<Value> {
     let mode = args.draft;
@@ -50,7 +56,7 @@ pub(super) fn apply_checked(
         args.diagnostics,
         |kernel, mut response| {
             let (commit, examples) =
-                kernel.finish_edit(&checks, verification, retargeted, |kernel| {
+                kernel.finish_edit(&checks, verification, retargeted, operation, |kernel| {
                     check(kernel, &mut response)
                 })?;
             if let Some(examples) = examples {

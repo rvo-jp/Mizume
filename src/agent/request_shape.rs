@@ -439,6 +439,15 @@ pub(super) fn apply_constraints(schema: &mut Value) {
             "then":{"not":{"required":["draft"]},"properties":{
                 "reuse":{"const":false},"repair_from_base":{"const":false}
             }}
+        },
+        {
+            "if":{"required":["operation_id"],"properties":{"operation_id":{"type":"string"}}},
+            "then":{"required":["snapshot_sha256"],"not":{"required":["draft"]},"properties":{
+                "snapshot_sha256":{"type":"string"},"verify":{"const":false},
+                "reuse":{"const":false},"repair_from_base":{"const":false},
+                "call_policy":{"type":"null"},"public_migration":{"type":"null"},
+                "edits":{"items":{"properties":{"op":{"enum":["insert","replace","remove","set_entry"]}}}}
+            }}
         }
     ]);
 }
