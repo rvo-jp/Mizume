@@ -35,26 +35,48 @@ Research A の試作として、`gtfs-calendar-check` の旧版を再構成し�
 
 ## 再現
 
-`research/component-history-verification` の `5df432f3` に試作コードを固定した。以下は同コミットをチェックアウトしてビルドした作業ツリーで実行する。内部の式を削除した候補は `d9631cfd`。既存方式を試す場合は `--compact` を加える。
+公開リポジトリから、候補と承認計画を含む五つの研究枝を取得する。各処理系は対象の固定コミットから別々にビルドする。
 
 ```sh
-python3 -m benchmarks.files.gtfs_calendar.component_history \
-  --compiler target/release/mizume \
-  --baseline c4f70f36 --plan c4f70f36 --candidate d9631cfd
+git fetch origin research/component-history-verification research/extended-calendar-history \
+  research/component-origin-projection research/calendar-approval-plan research/gtfs-rust-reference
+replay=$(mktemp -d)
+git worktree add --detach "$replay/history" 5df432f31c657a9a433da75bbb997f185d2419e1
+git worktree add --detach "$replay/reserved" 62c2375541b6c40a44e5d46b5c99ce5316dbfad9
+git worktree add --detach "$replay/origins" f6bd08f1127fca30075fc00e1f6df5fe55e559be
+for trial in history reserved origins; do
+  (cd "$replay/$trial" && CARGO_TARGET_DIR="$replay/$trial-target" cargo build --locked --release --bin mizume)
+done
+```
+
+内部の式を削除した候補 `d9631cfd` を、最初の処理系と同じ作業ツリーの検査コードで試す。既存方式を比較する場合は `--compact` を加える。
+
+```sh
+(
+  cd "$replay/history"
+  python3 -m benchmarks.files.gtfs_calendar.component_history \
+    --compiler "$replay/history-target/release/mizume" \
+    --baseline c4f70f36 --plan c4f70f36 --candidate d9631cfd
+)
 ```
 
 同じ候補で `--omit-requirement 574` を指定すると、承認済み条件が消える対照を一時入力内で作る。公開の出力モード追加を再現する場合は `--baseline b41f27be --plan c4f70f36 --candidate c4f70f36 --revise 511` を使う。
 
-第二のフィードを受け入れる改訂では `research/extended-calendar-history` の `62c23755` で同じ手順を使った。引数は `--baseline c4f70f36 --plan 50c6113b --candidate 50c6113b --revise 511`。正例は改訂されたヘルプを除く旧19例と読み取り条件を保持した。後半の不正を検出する条件574を候補から削除すると、承認計画から漏れを特定し、実行ファイルを生成しなかった。 [正例と対照の記録](../measurements/gtfs/component-history/standard-columns.json)
+第二のフィードを受け入れる改訂では、`reserved` の作業ツリーと `reserved-target/release/mizume` に切り替え、同じ検査を実行する。引数は `--baseline c4f70f36 --plan 50c6113b --candidate 50c6113b --revise 511`。正例は改訂されたヘルプを除く旧19例と読み取り条件を保持した。後半の不正を検出する条件574を候補から削除すると、承認計画から漏れを特定し、実行ファイルを生成しなかった。 [正例と対照の記録](../measurements/gtfs/component-history/standard-columns.json)
 
-組み立て時の対応表は `research/component-origin-projection` の `f6bd08f1` で再現できる。CSVモジュール更新の試行では既存の `0c7d25b6` の標準モジュールを旧版に選ぶ。局所ID帯を予約する対照は `62c23755` の実行ファイルと `--reserved` を使い、通常の連番の対照は `--compact` を加える。
+組み立て時の対応表は `research/component-origin-projection` の `f6bd08f1` で再現できる。CSVモジュール更新の試行では既存の `0c7d25b6` の標準モジュールを旧版に選ぶ。局所ID帯を予約する対照は `origins` の作業ツリーで同じ検査コードに `reserved-target/release/mizume` と `--reserved` を渡す。通常の連番の対照は `--compact` を加える。
 
 ```sh
-python3 -m benchmarks.files.gtfs_calendar.component_origins \
-  --compiler target/release/mizume \
-  --baseline 50c6113b --plan 50c6113b --candidate 50c6113b \
-  --older-text 0c7d25b6 --reverse-dependencies --imported-rule
+(
+  cd "$replay/origins"
+  python3 -m benchmarks.files.gtfs_calendar.component_origins \
+    --compiler "$replay/origins-target/release/mizume" \
+    --baseline 50c6113b --plan 50c6113b --candidate 50c6113b \
+    --older-text 0c7d25b6 --reverse-dependencies --imported-rule
+)
 ```
+
+macOS arm64で認証なしの取得先から三版をビルドし、正例四件と拒否例四件を再現した。対応表で旧26例を満たした改訂を、局所IDの予約だけに切り替えると条件950の対象が変わったと判定された。
 
 ### 実装と独立した承認計画
 
