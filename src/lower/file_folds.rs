@@ -4,7 +4,7 @@ mod lines;
 mod pair;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
-    model::{FileEmission, FileTransform, FileValidation, Graph, Id, Node, Type},
+    model::{FileEmission, FileTransform, FileValidation, FileWordPatch, Graph, Id, Node, Type},
     native::{
         affine_fold::{self, IdentityRun, schedule::CopySchedule},
         fold_lookup, fold_parallel,
@@ -448,53 +448,13 @@ fn emit_block_copy_plan(
         .map(|field| field.end())
         .max()
         .unwrap_or(0);
-    let finalize = if prefix_window != 0 || !output.on_end.is_empty() {
-        for (index, field) in output.prefix_patch.iter().enumerate() {
-            if let Some(when) = field.when {
-                let condition = ending.expression(when);
-                writeln!(ending.body, "  br i1 {condition}, label %patch_{index}, label %next_patch_{index}\npatch_{index}:").unwrap();
-            }
-            let value = ending.expression(field.value);
-            let width = field.format.width() * 8;
-            let exclusive_limit = 1u64 << width;
-            writeln!(
-                ending.body,
-                r#"  %prefix_room_{index} = icmp uge i64 %prefix_length, {}
-  %word_fits_{index} = icmp ult i64 {value}, {exclusive_limit}
-  %patch_valid_{index} = and i1 %prefix_room_{index}, %word_fits_{index}
-  br i1 %patch_valid_{index}, label %store_word_{index}, label %invalid_output
-store_word_{index}:
-  %raw_word_{index} = trunc i64 {value} to i{width}"#,
-                field.end()
-            )
-            .unwrap();
-            let mut word = format!("%raw_word_{index}");
-            if field.format.is_big_endian() {
-                writeln!(
-                    ending.body,
-                    "  %swapped_word_{index} = call i{width} @llvm.bswap.i{width}(i{width} {word})"
-                )
-                .unwrap();
-                word = format!("%swapped_word_{index}");
-            }
-            writeln!(
-                ending.body,
-                r#"  %word_address_{index} = getelementptr i8, ptr %prefix, i64 {}
-  store i{width} {word}, ptr %word_address_{index}, align 1"#,
-                field.offset
-            )
-            .unwrap();
-            if field.when.is_some() {
-                writeln!(
-                    ending.body,
-                    "  br label %next_patch_{index}\nnext_patch_{index}:"
-                )
-                .unwrap();
-            }
-        }
+    let patches_suffix = !output.suffix_patch.is_empty();
+    let finalize = if prefix_window != 0 || patches_suffix || !output.on_end.is_empty() {
+        emit_word_patches(&mut ending, "prefix", &output.prefix_patch);
+        emit_word_patches(&mut ending, "suffix", &output.suffix_patch);
         emit_bytes(&mut ending, &output.on_end);
         module.push_str(&ending.constants);
-        writeln!(module, r#"define internal i32 @mizume.block.finalize.{id}(ptr %state_address, ptr %prefix, i64 %prefix_length, ptr %output, ptr %count) {{
+        writeln!(module, r#"define internal i32 @mizume.block.finalize.{id}(ptr %state_address, ptr %prefix, i64 %prefix_length, ptr %suffix, i64 %suffix_length, ptr %output, ptr %count) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
 {}  ret i32 0
@@ -507,10 +467,57 @@ invalid_output:
     };
     writeln!(
         module,
-        "@mizume.block.copy.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i64 {}, i32 {prefix_window}, i32 {}, i32 {} }}",
-        output.max_bytes, output.on_end.len(), u8::from(output.rejected_state.is_some()),
+        "@mizume.block.copy.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i64 {}, i32 {prefix_window}, i32 {}, i32 {}, i32 {} }}",
+        output.max_bytes, u8::from(patches_suffix), output.on_end.len(), u8::from(output.rejected_state.is_some()),
     )
     .unwrap();
+}
+
+fn emit_word_patches(ending: &mut Function<'_>, edge: &str, words: &[FileWordPatch]) {
+    for (index, field) in words.iter().enumerate() {
+        let label = format!("{edge}_{index}");
+        if let Some(when) = field.when {
+            let condition = ending.expression(when);
+            writeln!(ending.body, "  br i1 {condition}, label %patch_{label}, label %next_patch_{label}\npatch_{label}:").unwrap();
+        }
+        let value = ending.expression(field.value);
+        let width = field.format.width() * 8;
+        let exclusive_limit = 1u64 << width;
+        writeln!(
+            ending.body,
+            r#"  %word_room_{label} = icmp uge i64 %{edge}_length, {}
+  %word_fits_{label} = icmp ult i64 {value}, {exclusive_limit}
+  %patch_valid_{label} = and i1 %word_room_{label}, %word_fits_{label}
+  br i1 %patch_valid_{label}, label %store_word_{label}, label %invalid_output
+store_word_{label}:
+  %raw_word_{label} = trunc i64 {value} to i{width}"#,
+            field.end()
+        )
+        .unwrap();
+        let mut word = format!("%raw_word_{label}");
+        if field.format.is_big_endian() {
+            writeln!(
+                ending.body,
+                "  %swapped_word_{label} = call i{width} @llvm.bswap.i{width}(i{width} {word})"
+            )
+            .unwrap();
+            word = format!("%swapped_word_{label}");
+        }
+        writeln!(
+            ending.body,
+            r#"  %word_address_{label} = getelementptr i8, ptr %{edge}, i64 {}
+  store i{width} {word}, ptr %word_address_{label}, align 1"#,
+            field.offset
+        )
+        .unwrap();
+        if field.when.is_some() {
+            writeln!(
+                ending.body,
+                "  br label %next_patch_{label}\nnext_patch_{label}:"
+            )
+            .unwrap();
+        }
+    }
 }
 
 fn emit_bytes(function: &mut Function<'_>, emissions: &[FileEmission]) {

@@ -217,11 +217,12 @@ class WavWrapTests(unittest.TestCase):
                 dict(offset=10, format="u16_le", when=e.node("bool", value=False),
                      value=e.node("size", value=0)),
             ]
+            suffix = [dict(offset=2, format="u16_le", value=e.node("size", value=0xbeef))]
             copy = e.node("fold_file", path=e.read(source), state=state, update=total,
                           initial=e.node("size", value=0), block=dict(binding=piece, width=4),
                           max_buffer_bytes=3, output=dict(path=e.read(destination), copy_input=True,
-                          copy_prefix=prefix, copy_suffix=prefix, prefix_patch=patch, max_bytes=64,
-                          on_end=[dict(value=e.integer(0x5a))]))
+                          copy_prefix=prefix, copy_suffix=prefix, prefix_patch=patch, suffix_patch=suffix,
+                          max_bytes=16, on_end=[dict(value=e.integer(0x5a))]))
             body = e.node("block", statements=[prefix, seed, e.node("discard", value=copy)])
             entry = e.node("function", name="wrap", params=[source, destination],
                            body=body, returns="i32", result=e.integer(0))
@@ -249,6 +250,8 @@ class WavWrapTests(unittest.TestCase):
                     dict(op="replace", id=marker, node=dict(kind="size", value=0x1234)),
                     dict(op="replace", id=copy, node=dict(fold, output=dict(fold["output"],
                          prefix_patch=[dict(patch[0], offset=6), *patch[1:]])))], 65),
+                ("short-suffix", [dict(op="replace", id=copy, node=dict(fold, output=dict(fold["output"],
+                         suffix_patch=[dict(suffix[0], offset=5)])))], 65),
             ]
             revision = 1
             for name, change, status in edits:
@@ -261,7 +264,7 @@ class WavWrapTests(unittest.TestCase):
                 output.write_bytes(KEEP)
                 result = run([root / name, source_file, output], capture_output=True, timeout=8)
                 self.assertEqual(result.returncode, status, result)
-                self.assertEqual(output.read_bytes(), KEEP if status else b"\x12\x34\x03\0\0\0abc______Z")
+                self.assertEqual(output.read_bytes(), KEEP if status else b"\x12\x34\x03\0\0\0abc__\xef\xbe__Z")
                 self.assertFalse(list(root.glob(".mizume-output.*")))
 
     def test_counts_both_affixes_against_the_output_budget(self):

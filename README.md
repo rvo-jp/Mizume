@@ -75,6 +75,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [検査したバイナリSTLを保存する CLI](apps/stl-export/README.md)を使う
 - [PCM WAVEの形式・ピーク・スピーカー配置を調べる CLI](apps/wav-layout/README.md)を使う
 - [生のPCMを検査しながらWAVEを生成する CLI](apps/wav-wrap/README.md)を使う
+- [ファイルや標準入力を単一メンバーのZIPへ格納する CLI](apps/zip-store/README.md)を使う
 - [PNGのチャンク境界・順序とCRCを検査する CLI](apps/png-chunks/README.md)を使う
 - [検査したPNGをそのまま保存する CLI](apps/png-export/README.md)を使う
 - [大きなParquetファイルから末尾のメタデータだけを取り出す CLI](apps/parquet-footer/README.md)を使う

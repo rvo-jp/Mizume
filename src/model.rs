@@ -660,7 +660,7 @@ pub struct FileEmission {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct FilePrefixWord {
+pub struct FileWordPatch {
     pub offset: u32,
     pub format: WordFormat,
     pub value: Id,
@@ -668,7 +668,7 @@ pub struct FilePrefixWord {
     pub when: Option<Id>,
 }
 
-impl FilePrefixWord {
+impl FileWordPatch {
     pub(crate) fn end(&self) -> u64 {
         u64::from(self.offset) + self.format.width()
     }
@@ -695,7 +695,9 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_suffix: Option<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub prefix_patch: Vec<FilePrefixWord>,
+    pub prefix_patch: Vec<FileWordPatch>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suffix_patch: Vec<FileWordPatch>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_byte: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2922,6 +2924,7 @@ macro_rules! node_edges {
                     copy_prefix,
                     copy_suffix,
                     prefix_patch,
+                    suffix_patch,
                     stdout_used,
                     on_byte,
                     keep_line,
@@ -2948,7 +2951,9 @@ macro_rules! node_edges {
                     if let Some(binding) = stdout_used {
                         $reference!(binding, Binding);
                     }
-                    for FilePrefixWord { value, when, .. } in prefix_patch {
+                    for FileWordPatch { value, when, .. } in
+                        [prefix_patch, suffix_patch].into_iter().flatten()
+                    {
                         if let Some(condition) = when {
                             $child!(condition, Expression);
                         }

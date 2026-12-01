@@ -3340,12 +3340,18 @@ impl Checker<'_> {
         }
     }
 
-    fn check_prefix_patch(
+    fn check_copy_patch(
         &mut self,
         fold: Id,
-        patch: &[crate::model::FilePrefixWord],
+        edge: &str,
+        patch: &[crate::model::FileWordPatch],
         scope: &Scope,
     ) {
+        let diagnostic = if edge == "prefix" {
+            "invalid_block_prefix_patch"
+        } else {
+            "invalid_block_suffix_patch"
+        };
         let mut ranges: Vec<_> = patch
             .iter()
             .map(|field| (u64::from(field.offset), field.end()))
@@ -3355,9 +3361,11 @@ impl Checker<'_> {
         for (start, end) in ranges {
             if start < previous_end || end > BYTE_LIMIT as u64 {
                 self.analysis.error(
-                    "invalid_block_prefix_patch",
+                    diagnostic,
                     fold,
-                    "prefix word ranges must be disjoint and fit inside the byte buffer limit",
+                    format!(
+                        "{edge} word ranges must be disjoint and fit inside the byte buffer limit"
+                    ),
                 );
                 break;
             }
@@ -3973,6 +3981,15 @@ impl Checker<'_> {
                             "patch a reserved prefix of a named block copy",
                         );
                     }
+                    if !output.suffix_patch.is_empty()
+                        && (!output.copy_input || output.copy_suffix.is_none())
+                    {
+                        self.analysis.error(
+                            "invalid_block_suffix_patch",
+                            id,
+                            "patch a reserved suffix of a named block copy",
+                        );
+                    }
                     for buffer in [output.copy_prefix, output.copy_suffix]
                         .into_iter()
                         .flatten()
@@ -4144,7 +4161,8 @@ impl Checker<'_> {
                     for binding in row_bindings.iter().flatten() {
                         update_scope.bindings.remove(binding);
                     }
-                    self.check_prefix_patch(id, &output.prefix_patch, &update_scope);
+                    self.check_copy_patch(id, "prefix", &output.prefix_patch, &update_scope);
+                    self.check_copy_patch(id, "suffix", &output.suffix_patch, &update_scope);
                     self.check_emissions(id, &output.on_end, &update_scope);
                     for predicate in [output.reject_when, output.accept].into_iter().flatten() {
                         self.check_output_value(predicate, Type::Bool, &update_scope);

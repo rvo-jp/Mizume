@@ -19,7 +19,7 @@
       "module": "png",
       "source": {
         "snapshot": "png_scan.spg.json",
-        "sha256": "0f728973de54f796a5eff501bac3e6cd60f074ea4725949b41cad351806ecfff",
+        "sha256": "d72b017a47898d9ee5256c7ee0bbb913b2668becc8b38e22061862a7ba83bec2",
         "scope": "module"
       },
       "bindings": {

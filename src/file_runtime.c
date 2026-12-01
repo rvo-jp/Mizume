@@ -808,9 +808,11 @@ static int32_t scan_requested_blocks(void *context, const unsigned char *data, s
 
 struct block_copy_plan {
     int32_t (*accept)(void *);
-    int32_t (*finalize)(void *, unsigned char *, size_t, unsigned char *, size_t *);
+    int32_t (*finalize)(void *, unsigned char *, size_t, unsigned char *, size_t,
+                        unsigned char *, size_t *);
     uint64_t max_output;
     uint32_t prefix_window;
+    int32_t patches_suffix;
     uint32_t end_capacity;
     int32_t report_rejection;
 };
@@ -846,23 +848,36 @@ static int32_t scan_requested_blocks_and_copy(void *context, const unsigned char
 }
 
 static int finalize_block_copy(const struct block_copy_plan *plan, void *state, int fd,
-                               const struct bytes *prefix, uint64_t remaining) {
+                               const struct bytes *prefix, const struct bytes *suffix,
+                               uint64_t remaining) {
     size_t patch_length = prefix != NULL ? prefix->len : 0;
     if (patch_length > plan->prefix_window) {
         patch_length = plan->prefix_window;
     }
-    unsigned char *workspace = malloc(patch_length + plan->end_capacity + 1);
+
+    const size_t suffix_length = suffix != NULL ? suffix->len : 0;
+    const size_t suffix_patch_length = plan->patches_suffix ? suffix_length : 0;
+    unsigned char *workspace = malloc(patch_length + suffix_patch_length + plan->end_capacity + 1);
     if (workspace == NULL) {
         return no_memory;
     }
     if (patch_length != 0) {
         memcpy(workspace, prefix->data, patch_length);
     }
-    unsigned char *ending = workspace + patch_length;
+    unsigned char *patched_suffix = workspace + patch_length;
+    if (suffix_patch_length != 0) {
+        memcpy(patched_suffix, suffix->data, suffix_patch_length);
+    }
+    unsigned char *ending = patched_suffix + suffix_patch_length;
     size_t emitted = 0;
-    int status = plan->finalize(state, workspace, patch_length, ending, &emitted);
+    int status = plan->finalize(state, workspace, patch_length, patched_suffix,
+                                suffix_patch_length, ending, &emitted);
     if (status == 0 && (emitted > plan->end_capacity || emitted > remaining)) {
         status = bad_data;
+    }
+    if (status == 0 && suffix_length != 0) {
+        const unsigned char *data = plan->patches_suffix ? patched_suffix : suffix->data;
+        status = write_output(fd, data, suffix_length);
     }
     if (status == 0) {
         status = write_output(fd, ending, emitted);
@@ -938,11 +953,11 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
                 && (scan.stopped || (plan->accept != NULL && !plan->accept(state)))) {
             status = plan->report_rejection ? -1 : bad_data;
         }
-        if (status == 0 && suffix_length != 0) {
-            status = write_output(output.fd, copy_suffix->data, suffix_length);
-        }
         if (status == 0 && plan != NULL && plan->finalize != NULL) {
-            status = finalize_block_copy(plan, state, output.fd, copy_prefix, copy.remaining);
+            status = finalize_block_copy(plan, state, output.fd, copy_prefix, copy_suffix,
+                                         copy.remaining);
+        } else if (status == 0 && suffix_length != 0) {
+            status = write_output(output.fd, copy_suffix->data, suffix_length);
         }
     }
     free(pending);
