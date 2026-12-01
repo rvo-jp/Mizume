@@ -425,7 +425,7 @@ exec "$MIZUME_TEST_REAL_GIT" "$@"
         self.assertEqual([d["distinguishing_example"]["observed"] for d in refusal["diagnostics"][:2]],[2,1])
         self.assertIn("neither candidate",refusal["diagnostics"][-1]["message"])
 
-    def test_preservation_can_use_a_generated_boolean_tuple(self):
+    def boolean_tuple_history(self, *, completes=True):
         e = GraphEdits()
         param = e.node("parameter",name="mode",ty="bool")
         left,right = [e.node("bool",value=False) for _ in range(2)]
@@ -434,8 +434,16 @@ exec "$MIZUME_TEST_REAL_GIT" "$@"
         answer = e.node("let",name="answer",ty="bool",value=e.binary("and",e.read(a),e.read(b)))
         yes = e.node("block",statements=[e.node("set",binding=answer,value=e.read(a))])
         switch = e.node("if",condition=e.read(param),then_block=yes,else_block=e.node("block",statements=[]))
+        statements = [a, b, answer, switch]
+        if not completes:
+            # Only the historical graph hangs, and only for the new probe input.
+            any_enabled = e.binary("or", e.read(a), e.read(b))
+            should_hang = e.node("if_value", returns="bool", condition=any_enabled,
+                                 when_true=e.node("bool", value=False), when_false=e.read(param))
+            statements.append(e.node("while", condition=should_hang,
+                                     body=e.node("block", statements=[])))
         f = e.node("function",name="allow",params=[param],returns="bool",
-                   body=e.node("block",statements=[a,b,answer,switch]),result=e.read(answer))
+                   body=e.node("block",statements=statements),result=e.read(answer))
         e.node("module",name="api",functions=[f],exports=[f])
         e.node("requirement",retained=True,statement="Ordinary mode is disabled",targets=[f],
                inputs=[False],expected_result=False)
@@ -443,12 +451,26 @@ exec "$MIZUME_TEST_REAL_GIT" "$@"
         self.checkpoint()
         self.apply(self.replace(left,"bool",value=True),self.replace(right,"bool",value=True))
         self.checkpoint()
+        return f, left
+
+    def test_preservation_can_use_a_generated_boolean_tuple(self):
+        _, left = self.boolean_tuple_history()
         reply, receipt = self.recover(preserve_reference="Both modes should keep the previous behavior")
         self.assertFalse(reply["isError"],receipt)
         self.assertEqual(receipt["snapshot_repair"]["node"],left)
         id = str(receipt["snapshot_repair"]["retained_example"])
         self.assertEqual(self.state()["nodes"][id]["inputs"],[True])
         self.assertEqual(self.state()["nodes"][id]["expected_result"],False)
+
+    def test_preservation_reports_a_timed_out_reference(self):
+        function, _ = self.boolean_tuple_history(completes=False)
+        receipt = self.refusal("reference_repair_unavailable",
+                               preserve_reference="Both modes should keep the previous behavior")
+        reference = next(d for d in receipt["diagnostics"] if d["code"] == "reference_repair_unavailable")
+        observation = reference["function_result"]
+        self.assertEqual(observation["function"], function)
+        self.assertEqual(observation["execution"], {"status": "timed_out"})
+        self.assertIsNone(observation["actual"])
 
     def test_reference_choice_keeps_a_later_explicit_requirement(self):
         e = GraphEdits()

@@ -1470,7 +1470,7 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 {"revision":12,"preserve_reference":"現在の保存条件で決まらない入力では、以前の戻り値を維持する"}
 ```
 
-`retain_example` と同時には指定できない。比較入力が見つからない、参照版で比較できる戻り値が得られない、または候補がどれも参照版の観測を保てない場合は `reference_repair_unavailable` を併記して確定を見送る。追加した期待値を参照版から得た場合、成功応答に `example_expectation_source:"reference"` が入る。保証は保存・検査した入力に限る。 [三方式の確認](benchmarks/HISTORY_RECOVERY.md#参照版の観測を使って一操作で確定する)
+`retain_example` と同時には指定できない。比較入力が見つからない、参照版で比較できる戻り値が得られない、または候補がどれも参照版の観測を保てない場合は `reference_repair_unavailable` を併記して確定を見送る。参照版の実行に失敗した場合は `function_result.execution` に実行状態を返し、実行結果を取得できなければ関連する診断を併記する。このとき `function_result.expected` は比較プローブに使った候補の値で、参照版から得た値は `actual` に入る。追加した期待値を参照版から得た場合、成功応答に `example_expectation_source:"reference"` が入る。保証は保存・検査した入力に限る。 [三方式の確認](benchmarks/HISTORY_RECOVERY.md#参照版の観測を使って一操作で確定する)
 
 同じ判断を後のセッションでも使う場合は、公開関数を対象とする保持付き要求に `preserve_reference:true` を指定する。対象はネイティブ関数例を検査できるシグネチャに限り、一つの関数に対する有効な方針は一件。方針は通常の `recover` の曖昧な候補に適用し、保存済みの明示例を優先する。依存差し替えを使う比較例には保持付き方針を自動適用しない。例を明示して `recover` する場合も、残る別の組には保存済みの方針を適用できる。
 
