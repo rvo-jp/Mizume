@@ -1,0 +1,11 @@
+[package]
+name = "sha256-buffer-rust"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+sha2 = "=0.11.3"
