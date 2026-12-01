@@ -185,6 +185,8 @@ Gitの二つの実リリースを、tarを展開せずに比較した。v2.51.1�
 
 macOS arm64ではファイルCLIと同じ命令生成を採用した。公開ソースのgzipで、同じC++クライアントにリンクした処理時間の中央値はSPGの計算18.57 ms、命令版3.31 ms、Rustの `sha2` 2.67 ms。ファイルを読んだ後の呼出しだけを計った。GNU/Linux arm64のライブラリではSPGを生成し、Debianの同じ試行は19.72 msとRust 2.49 msだった。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/3d2fb42e2dae06e11577e7872c1cf07d25b528ce/benchmarks/native/sha256_buffer)・[保存条件と各試行](../measurements/binary-layout/sha256-native-emission/c-abi.json)
 
+Debian arm64で、成果物の中にCPU機能の判定を保持する方式も試した。完全な64バイトを初めて処理するときだけ照会し、並行する最初の呼び出しは同じ結果を記録できる。公開ソースのgzipで、SPGの計算19.94 ms、試作3.35 ms、Rust 2.45 ms。共有ライブラリ、静的アーカイブ、単体オブジェクトで同じABIと結果を確認した。静的アーカイブと単体オブジェクトでは8並行の初回呼び出しを試し、後続64回に機能照会は追加されなかった。単体オブジェクトの観測用コピーで、機能ビットをマスクするとSHA命令経路への到達は72回から0回になった。この試作は、ライブラリを組み込む環境での `getauxval` のシンボル解決を考慮するため研究枝に置いた。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/ed7174c3689fcd4e43f20a165a1bae32a741afd4/benchmarks/native/sha256_linux_library)・[各試行と経路](../measurements/binary-layout/sha256-native-emission/linux-library-trial.json)
+
 研究版では、借用範囲を64バイトずつ吸収する49ノードを標準モジュールへ加え、Cとtarの利用側からそれぞれ42ノードを削減した。既存のCLI二本と静的ライブラリに `update_module` を適用すると、既存IDと39条件を維持し、生成された実行ファイルと静的アーカイブのSHA-256が一致した。新関数を使うCのヘッダーとアーカイブ、三つのtarの出力も一致した。任意の分割で順に渡す用途では、呼出し間の端数の保持を別に設計する。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/1616d612bb03e1dcb028ffa3d9939851a979ba96/benchmarks/native/sha256_span)・[移行記録](../measurements/binary-layout/sha256-native-emission/span-reuse.json)
 
 ## 再現
