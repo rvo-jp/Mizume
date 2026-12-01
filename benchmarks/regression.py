@@ -1,7 +1,6 @@
-"""Build the current checkout and run its independent regression tests."""
+"""Run independent regressions against this checkout or an existing executable."""
 
 import argparse
-import json
 import os
 from pathlib import Path
 from shutil import which
@@ -9,29 +8,7 @@ import subprocess
 import sys
 import unittest
 
-from benchmarks.support import ROOT, TEST_BINARY_ENV
-
-
-def build_binary():
-    result = subprocess.run(
-        ["cargo", "build", "--release", "--locked", "--bin", "mizume",
-         "--message-format=json-render-diagnostics"],
-        cwd=ROOT, text=True, stdout=subprocess.PIPE,
-    )
-    executable = None
-    for line in result.stdout.splitlines():
-        event = json.loads(line)
-        if event["reason"] == "compiler-message":
-            message = event["message"].get("rendered")
-            if message:
-                print(message, end="", file=sys.stderr)
-        if event["reason"] == "compiler-artifact" and event.get("executable"):
-            if event["target"]["name"] == "mizume" and "bin" in event["target"]["kind"]:
-                executable = Path(event["executable"]).resolve()
-    result.check_returncode()
-    if executable is None or not executable.is_file():
-        raise ValueError("Cargo did not report a Mizume executable for this checkout")
-    return executable
+from benchmarks.support import ROOT, TEST_BINARY_ENV, build_rust_binary
 
 
 def configure_solver(allow_missing):
@@ -64,6 +41,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-k", action="append", default=[], metavar="PATTERN",
                         help="Run tests that match a name substring or a pattern containing '*'.")
+    parser.add_argument("--binary", type=Path, help="Test this existing executable instead of building.")
     parser.add_argument("--list", action="store_true", help="List the selected tests without building.")
     parser.add_argument("--allow-missing-z3", action="store_true",
                         help="Run without Z3 and report that proof-dependent checks may be skipped.")
@@ -71,7 +49,9 @@ def main():
     try:
         if not args.list:
             configure_solver(args.allow_missing_z3)
-            binary = build_binary()
+            binary = args.binary.resolve() if args.binary else build_rust_binary(ROOT, "mizume", "--locked")
+            if not binary.is_file() or not which(str(binary)):
+                raise ValueError(f"Mizume executable is unavailable: {binary}")
             os.environ[TEST_BINARY_ENV] = str(binary)
             print(f"Testing {binary}", file=sys.stderr)
         loader = unittest.TestLoader()

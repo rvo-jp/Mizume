@@ -7,7 +7,7 @@ import shutil
 import tempfile
 
 from benchmarks.agents.compare import ARTIFACTS, MATCH_EXIT, build_case
-from benchmarks.support import GraphEdits, ROOT, inspect_solution, run
+from benchmarks.support import GraphEdits, ROOT, build_rust_binary, inspect_solution, run
 from benchmarks.agents.workloads import Case
 
 
@@ -187,11 +187,9 @@ fn main() {{
     std::process::exit(if billing::migration_audit(n, d) == 1 {{ {MATCH_EXIT} }} else {{ 1 }});
 }}
 """)
-        command = ["cargo", "build", "--offline", "--target-dir", "target", "--release", "--bin", "migration-check"]
-        executable = root / "target/release/migration-check"
-    else:
-        declarations = "\n".join(f"std::int32_t {name}(std::int32_t);" for name in public)
-        (root / "migration-check.cpp").write_text(f"""
+        return build_rust_binary(root, "migration-check", "--offline", "--target-dir", "target", timeout=60)
+    declarations = "\n".join(f"std::int32_t {name}(std::int32_t);" for name in public)
+    (root / "migration-check.cpp").write_text(f"""
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
@@ -206,8 +204,8 @@ int main(int argc, char **argv) {{
     return migration_audit(n, d) == 1 ? {MATCH_EXIT} : 1;
 }}
 """)
-        executable = root / "migration-check"
-        command = ["clang++", "-std=c++20", "-fwrapv", "-O2", *sorted(root.rglob("*.cpp")), "-o", executable]
+    executable = root / "migration-check"
+    command = ["clang++", "-std=c++20", "-fwrapv", "-O2", *sorted(root.rglob("*.cpp")), "-o", executable]
     code, _, error, _ = run(command, root, 60)
     if code != 0:
         raise ValueError(f"native {arm} checker failed to build (status {code}): {error[-1200:]}")
