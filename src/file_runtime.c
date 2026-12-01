@@ -844,7 +844,14 @@ static int32_t scan_requested_blocks_and_copy(void *context, const unsigned char
 
 static int read_blocks(const char *path, struct read_budget *budget, void *state,
                        block_update apply, uint32_t capacity, uint32_t width, uint32_t prefix,
-                       const char *destination, const struct block_copy_plan *plan, block_request request) {
+                       const char *destination, const struct block_copy_plan *plan, block_request request,
+                       const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
+    const size_t prefix_length = copy_prefix != NULL ? copy_prefix->len : 0;
+    const size_t suffix_length = copy_suffix != NULL ? copy_suffix->len : 0;
+    const uint64_t output_limit = plan != NULL ? plan->max_output : 0;
+    if (prefix_length > output_limit || suffix_length > output_limit - prefix_length) {
+        return bad_data;
+    }
     const size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_fold_input(path, limit, &fd);
@@ -874,7 +881,15 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
     struct block_copy copy = {.scan = &scan};
     if (plan != NULL) {
         copy.fd = output.fd;
-        copy.remaining = plan->max_output;
+        copy.remaining = output_limit - prefix_length - suffix_length;
+        if (prefix_length != 0) {
+            status = write_output(output.fd, copy_prefix->data, prefix_length);
+            if (status != 0) {
+                close(fd);
+                free(pending);
+                return finish_output(&output, status);
+            }
+        }
     }
     fold_update visit = request != NULL ? scan_requested_blocks : scan_fixed_blocks;
     if (plan != NULL) {
@@ -891,6 +906,9 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
                 && (scan.stopped || (plan->accept != NULL && !plan->accept(state)))) {
             status = plan->report_rejection ? -1 : bad_data;
         }
+        if (status == 0 && suffix_length != 0) {
+            status = write_output(output.fd, copy_suffix->data, suffix_length);
+        }
     }
     free(pending);
     return plan != NULL ? finish_output(&output, status) : status;
@@ -899,8 +917,10 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
 int32_t mizume_file_blocks(const char *path, struct read_budget *budget, void *state,
                            block_update apply, uint32_t capacity, uint32_t width,
                            uint32_t prefix, int32_t exit_on_failure, const char *destination,
-                           const struct block_copy_plan *plan, block_request request) {
-    int status = read_blocks(path, budget, state, apply, capacity, width, prefix, destination, plan, request);
+                           const struct block_copy_plan *plan, block_request request,
+                           const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
+    int status = read_blocks(path, budget, state, apply, capacity, width, prefix, destination, plan,
+                             request, copy_prefix, copy_suffix);
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
     }

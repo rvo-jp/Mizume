@@ -2,26 +2,34 @@
 
 import json
 from pathlib import Path
+import resource
+import signal
 from struct import pack, unpack_from
-from subprocess import run
+from subprocess import PIPE, Popen, TimeoutExpired, run
 from tempfile import TemporaryDirectory
 import unittest
 import wave
 
 from benchmarks.files.components import publish_component
-from benchmarks.files.stl_export import limit_writes
-from benchmarks.support import ROOT, regression_binary
+from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/wav-wrap/wrap.component.json"
 KEEP = b"previous accepted content"
-MAX_PCM = (8 << 20) - 44
+MAX_PCM = (1 << 30) - 44
+
+
+def restrict_file_size(limit):
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
 
 
 class WavWrapTests(unittest.TestCase):
     def test_writes_exact_pcm_and_preserves_previous_output_after_failure(self):
         with TemporaryDirectory() as temporary:
             directory = Path(temporary).resolve()
-            publish_component(regression_binary(), directory / "wrap.spg.json", COMPONENT)
+            compiler = regression_binary()
+            publish_component(compiler, directory / "wrap.spg.json", COMPONENT,
+                              max_fold_buffer_bytes=7)
             executable = directory / COMPONENT.parent.name
             raw, output = directory / "samples.raw", directory / "samples.wav"
 
@@ -32,45 +40,124 @@ class WavWrapTests(unittest.TestCase):
                 (4, 2, pack("<ii", -2147483648, 2147483647)),
                 (4, 1, b""),
             ):
-                with self.subTest(width=width, channels=channels):
-                    raw.write_bytes(payload)
-                    result = run([executable, raw, output, str(channels), "44100", str(8 * width)],
-                                 capture_output=True, timeout=8)
-                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
-                    with wave.open(str(output)) as reader:
-                        self.assertEqual((reader.getnchannels(), reader.getsampwidth(), reader.getframerate()),
-                                         (channels, width, 44100))
-                        frames = len(payload) // (width * channels)
-                        self.assertEqual(reader.getnframes(), frames)
-                        self.assertEqual(reader.readframes(frames + 1), payload)
-                    result_bytes = output.read_bytes()
-                    self.assertEqual(unpack_from("<I", result_bytes, 4)[0], len(result_bytes) - 8)
-                    self.assertEqual(unpack_from("<IHH", result_bytes, 28), (44100 * channels * width,
-                                                                          channels * width, 8 * width))
-                    self.assertEqual(unpack_from("<I", result_bytes, 40)[0], len(payload))
-                    self.assertEqual(result_bytes[44 + len(payload):], bytes(len(payload) % 2))
-                    self.assertEqual(raw.read_bytes(), payload)
+                raw.write_bytes(payload)
+                args = [output, str(channels), "44100", str(8 * width), str(len(payload))]
+                for source, options in ((raw, {}), ("-", {"input": payload})):
+                    with self.subTest(width=width, channels=channels, source=source):
+                        result = run([executable, source, *args], capture_output=True,
+                                     timeout=8, **options)
+                        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                         (0, b"", b""), result)
+                        with wave.open(str(output)) as reader:
+                            self.assertEqual((reader.getnchannels(), reader.getsampwidth(),
+                                              reader.getframerate()), (channels, width, 44100))
+                            frames = len(payload) // (width * channels)
+                            self.assertEqual(reader.getnframes(), frames)
+                            self.assertEqual(reader.readframes(frames + 1), payload)
+                        data = output.read_bytes()
+                        self.assertEqual(unpack_from("<I", data, 4)[0], len(data) - 8)
+                        self.assertEqual(unpack_from("<IHH", data, 28),
+                                         (44100 * channels * width, channels * width, 8 * width))
+                        self.assertEqual(unpack_from("<I", data, 40)[0], len(payload))
+                        self.assertEqual(data[44 + len(payload):], bytes(len(payload) % 2))
+                self.assertEqual(raw.read_bytes(), payload)
 
-            with raw.open("wb") as stream:
-                stream.truncate(MAX_PCM)
-            result = run([executable, raw, output, "1", "44100", "8"], capture_output=True, timeout=8)
-            self.assertEqual((result.returncode, output.stat().st_size), (0, 8 << 20), result)
-            with raw.open("ab") as stream:
-                stream.write(b"x")
+            pipe = [executable, "-", output, "1", "44100", "8", "3"]
             output.write_bytes(KEEP)
-            result = run([executable, raw, output, "1", "44100", "8"], capture_output=True, timeout=8)
-            self.assertEqual(result.returncode, 65, result)
-            self.assertEqual(output.read_bytes(), KEEP)
+            with Popen(pipe, stdin=PIPE, stdout=PIPE, stderr=PIPE) as child:
+                child.stdin.write(b"abc")
+                child.stdin.flush()
+                with self.assertRaises(TimeoutExpired):
+                    child.wait(timeout=0.2)
+                self.assertEqual(output.read_bytes(), KEEP)
+                stdout, stderr = child.communicate(timeout=8)
+                self.assertEqual((child.returncode, stdout, stderr), (0, b"", b""))
+                self.assertEqual(output.read_bytes()[44:], b"abc\x00")
 
-            raw.write_bytes(b"x")
-            result = run([executable, raw, raw, "2", "44100", "16"], capture_output=True, timeout=8)
+            output.write_bytes(KEEP)
+            result = observe_stop_before_eof(pipe, b"abcd", timeout=8)
             self.assertEqual((result.returncode, result.stdout, json.loads(result.stderr)),
-                             (65, b"", {"error": "partial_frame"}))
-            self.assertEqual(raw.read_bytes(), b"x")
-
-            raw.write_bytes(bytes(4096))
-            result = run([executable, raw, output, "2", "44100", "16"], capture_output=True, timeout=8,
-                         preexec_fn=limit_writes, restore_signals=False)
-            self.assertEqual(result.returncode, 74, result)
+                             (65, b"", {"error": "input_size_mismatch"}))
             self.assertEqual(output.read_bytes(), KEEP)
             self.assertFalse(list(directory.glob(".mizume-output.*")))
+
+            raw.write_bytes(b"x")
+            result = run([executable, raw, raw, "2", "44100", "16", "1"],
+                         capture_output=True, timeout=8)
+            self.assertEqual((result.returncode, json.loads(result.stderr)),
+                             (65, {"error": "partial_frame"}))
+            self.assertEqual(raw.read_bytes(), b"x")
+
+            invocation = [executable, raw, output, "1", "44100", "8", "1"]
+            for limit in (1, 45):
+                # Fail the header write or the odd-length pad write.
+                result = run(invocation, capture_output=True, timeout=8,
+                             preexec_fn=lambda: restrict_file_size(limit), restore_signals=False)
+                self.assertEqual((result.returncode, json.loads(result.stderr)),
+                                 (74, {"error": "io_failed"}))
+                self.assertEqual(output.read_bytes(), KEEP)
+                self.assertFalse(list(directory.glob(".mizume-output.*")))
+
+    def test_counts_both_affixes_against_the_output_budget(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            compiler = regression_binary()
+            graph = directory / "wrap.spg.json"
+            publish_component(compiler, graph, COMPONENT)
+            snapshot = json.loads(graph.read_bytes())
+            nodes = snapshot["nodes"]
+            identifier, fold = next((int(i), n) for i, n in nodes.items() if n["kind"] == "fold_file")
+            entry = nodes[str(snapshot["entry"])]
+            for binding, diagnostic in ((entry["params"][0], "expected_byte_buffer"),
+                                        (fold["block"]["binding"], "binding_out_of_scope")):
+                invalid = dict(fold, output=dict(fold["output"], copy_prefix=binding))
+                reply, evidence = call(compiler, graph, "apply", dict(revision=1,
+                    edits=[dict(op="replace", id=identifier, node=invalid)]))
+                self.assertTrue(reply["isError"], evidence)
+                self.assertIn(diagnostic, {row["code"] for row in evidence["diagnostics"]})
+            raw, output = directory / "samples.raw", directory / "samples.wav"
+            raw.write_bytes(b"c")
+            for revision, budget in enumerate((46, 45, 43), 1):
+                smaller = dict(fold, output=dict(fold["output"], max_bytes=budget))
+                reply, evidence = call(compiler, graph, "apply", dict(revision=revision,
+                    edits=[dict(op="replace", id=identifier, node=smaller)]))
+                self.assertFalse(reply["isError"], evidence)
+                artifact = f"bounded-{budget}"
+                reply, evidence = call(compiler, graph, "build", dict(output=artifact))
+                self.assertFalse(reply["isError"], evidence)
+                output.write_bytes(KEEP)
+                result = run([directory / artifact, raw, output, "1", "48000", "8", "1"],
+                             capture_output=True, timeout=8)
+                if budget == 46:
+                    self.assertEqual((result.returncode, result.stderr), (0, b""), result)
+                    self.assertEqual(output.read_bytes()[44:], b"c\x00")
+                else:
+                    self.assertEqual((result.returncode, json.loads(result.stderr)),
+                                     (65, {"error": "limit_reached"}))
+                    self.assertEqual(output.read_bytes(), KEEP)
+                self.assertFalse(list(directory.glob(".mizume-output.*")))
+
+    def test_streams_beyond_the_owned_buffer_limit(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            publish_component(regression_binary(), directory / "wrap.spg.json", COMPONENT)
+            executable = directory / COMPONENT.parent.name
+            raw, output = directory / "samples.raw", directory / "samples.wav"
+            with raw.open("wb") as stream:
+                stream.truncate((8 << 20) + 1)
+                stream.seek(-1, 2)
+                stream.write(b"c")
+            size = raw.stat().st_size
+            result = run([executable, raw, output, "1", "44100", "8", str(size)],
+                         capture_output=True, timeout=8)
+            self.assertEqual((result.returncode, output.stat().st_size), (0, 45 + size), result)
+            with output.open("rb") as wave_file:
+                wave_file.seek(-2, 2)
+                self.assertEqual(wave_file.read(), b"c\x00")
+
+            output.write_bytes(KEEP)
+            result = run([executable, raw, output, "1", "44100", "8", str(MAX_PCM + 1)],
+                         capture_output=True, timeout=8)
+            self.assertEqual((result.returncode, json.loads(result.stderr)),
+                             (65, {"error": "invalid_pcm_format"}))
+            self.assertEqual(output.read_bytes(), KEEP)

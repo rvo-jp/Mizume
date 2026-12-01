@@ -337,7 +337,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_blocks {
         module.push_str(
-            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr)\n",
+            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr, ptr, ptr)\n",
         );
     }
     if pairs_lines {
@@ -2265,23 +2265,33 @@ load_done_{id}:
                     "null".to_owned()
                 };
                 let (operation, operands) = if let Some(block) = block {
-                    let (sink, plan) = output.as_ref().map_or_else(
-                        || ("null".into(), "null".into()),
-                        |output| {
-                            let path = output.path.expect("checked named block output");
-                            (
-                                self.output_path(id, path, false),
-                                format!("@mizume.block.copy.{id}"),
-                            )
-                        },
-                    );
+                    let (sink, plan, before, after) = if let Some(output) = output {
+                        let path = output.path.expect("checked named block output");
+                        let sink = self.output_path(id, path, false);
+                        let [before, after] = [
+                            ("before", output.copy_prefix),
+                            ("after", output.copy_suffix),
+                        ]
+                        .map(|(end, buffer)| {
+                            let Some(buffer) = buffer else {
+                                return "null".to_owned();
+                            };
+                            let address = format!("%copy_buffer_{id}_{end}");
+                            writeln!(self.body, "  {address} = load ptr, ptr %buffer_{buffer}")
+                                .unwrap();
+                            address
+                        });
+                        (sink, format!("@mizume.block.copy.{id}"), before, after)
+                    } else {
+                        ("null".into(), "null".into(), "null".into(), "null".into())
+                    };
                     let (width, request) = if let Some(request) = &block.request {
                         (request.fragment_bytes, format!("@mizume.fold.request.{id}"))
                     } else {
                         (block.width.expect("checked fixed width"), "null".to_owned())
                     };
                     let args = format!(
-                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}",
+                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {before}, ptr {after}",
                         block.prefix_bytes.unwrap_or(0),
                         u8::from(status.is_none()),
                     );

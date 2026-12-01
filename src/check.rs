@@ -3917,6 +3917,8 @@ impl Checker<'_> {
                         );
                     }
                     if output.copy_input != block.is_some()
+                        || (!output.copy_input
+                            && (output.copy_prefix.is_some() || output.copy_suffix.is_some()))
                         || (output.copy_input
                             && (output.stdout
                                 || output.stdout_on_dash
@@ -3929,6 +3931,12 @@ impl Checker<'_> {
                             id,
                             "for block output, copy blocks unchanged to a named path",
                         );
+                    }
+                    for buffer in [output.copy_prefix, output.copy_suffix]
+                        .into_iter()
+                        .flatten()
+                    {
+                        self.expect_buffer(id, buffer, scope);
                     }
                     match output.path {
                         Some(path) if !output.stdout => self.expect(path, Type::Path, scope),

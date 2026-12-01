@@ -674,6 +674,10 @@ pub struct FileTransform {
     pub max_bytes: u64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copy_input: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_prefix: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_suffix: Option<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_byte: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2884,6 +2888,8 @@ macro_rules! node_edges {
                 }
                 if let Some(FileTransform {
                     path,
+                    copy_prefix,
+                    copy_suffix,
                     stdout_used,
                     on_byte,
                     keep_line,
@@ -2903,6 +2909,9 @@ macro_rules! node_edges {
                 {
                     if let Some(path) = path {
                         $child!(path, Expression);
+                    }
+                    for buffer in [copy_prefix, copy_suffix].into_iter().flatten() {
+                        $reference!(buffer, Binding);
                     }
                     if let Some(binding) = stdout_used {
                         $reference!(binding, Binding);
