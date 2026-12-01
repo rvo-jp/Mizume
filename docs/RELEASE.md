@@ -208,7 +208,7 @@ macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰�
 - 候補ソースから `cargo metadata --locked --format-version 1 --filter-platform <target>` で取得した `cargo-metadata.json`。組み立て環境からCargoの各ソースと通知ファイルを参照できるようにする
 - ビルドしたツールチェーンの `rust-standard-library/COPYRIGHT-library.html` と対応する配布条件、および固定したzlibの `zlib-<version>/LICENSE`
 
-組み立て時に、対象環境と固定コミット、コンポーネント、処理系と同梱アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。旧版の添付を再組み立てるときは対応するタグの手順を使う。
+組み立て時に、対象環境と固定コミット、コンポーネント、処理系と同梱アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。次に `git archive --format=tar` で候補の非圧縮tarを作り、全バイトのSHA-256を各環境の `components.json` と照合する。Gitの版や設定でtarが異なる場合は、組み立て側で作った同じtarを各環境に配り、新規の作業領域へ展開して候補検査に使う。入力tarと実行ファイルの照合に加え、同じ固定ソースから処理系をビルドした手順を記録する。旧版の添付を再組み立てるときは対応するタグの手順を使う。
 
 Cargoのターゲットはそれぞれ `aarch64-apple-darwin` と `aarch64-unknown-linux-gnu`。配布するターゲットだけを指定する。組み立てはタグのソース、ターゲット別の添付、`SHA256SUMS` を新しい出力先に作る。
 

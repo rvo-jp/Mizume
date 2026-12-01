@@ -93,30 +93,38 @@ def check_components(binary, workspace, architecture):
     return apps
 
 
-def verified_source_commit(source_archive):
-    with open_tar(source_archive, "r:") as archive:
-        commit = archive.pax_headers.get("comment", "")
-        if not re.fullmatch(r"[a-f0-9]{40}", commit):
-            raise ValueError("Use an unprefixed Git source tar made from the candidate commit")
-        for member in archive:
-            relative = Path(member.name)
-            if relative.is_absolute() or ".." in relative.parts:
-                raise ValueError(f"Unsafe source path: {member.name}")
-            local = ROOT / relative
-            if not local.parent.resolve().is_relative_to(ROOT):
-                raise ValueError(f"Source path leaves the verification tree: {relative}")
-            if member.isdir():
-                matches = local.is_dir() and not local.is_symlink()
-            elif member.issym():
-                matches = local.is_symlink() and readlink(local) == member.linkname
-            elif member.isfile() and local.is_file() and not local.is_symlink():
-                with local.open("rb") as checked, archive.extractfile(member) as expected:
-                    same_mode = (local.stat().st_mode & 0o111) == (member.mode & 0o111)
-                    matches = same_mode and file_digest(checked, "sha256").digest() == file_digest(expected, "sha256").digest()
-            else:
-                matches = False
-            if not matches:
-                raise ValueError(f"Source tar differs from the verification tree at {relative}")
+def verified_source(source_archive):
+    with source_archive.open("rb") as stream:
+        archive_sha256 = file_digest(stream, "sha256").hexdigest()
+        stream.seek(0)
+        with open_tar(fileobj=stream, mode="r:") as archive:
+            commit = checked_source_members(archive)
+    return commit, archive_sha256
+
+
+def checked_source_members(archive):
+    commit = archive.pax_headers.get("comment", "")
+    if not re.fullmatch(r"[a-f0-9]{40}", commit):
+        raise ValueError("Use an unprefixed Git source tar made from the candidate commit")
+    for member in archive:
+        relative = Path(member.name)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"Unsafe source path: {member.name}")
+        local = ROOT / relative
+        if not local.parent.resolve().is_relative_to(ROOT):
+            raise ValueError(f"Source path leaves the verification tree: {relative}")
+        if member.isdir():
+            matches = local.is_dir() and not local.is_symlink()
+        elif member.issym():
+            matches = local.is_symlink() and readlink(local) == member.linkname
+        elif member.isfile() and local.is_file() and not local.is_symlink():
+            with local.open("rb") as checked, archive.extractfile(member) as expected:
+                same_mode = (local.stat().st_mode & 0o111) == (member.mode & 0o111)
+                matches = same_mode and file_digest(checked, "sha256").digest() == file_digest(expected, "sha256").digest()
+        else:
+            matches = False
+        if not matches:
+            raise ValueError(f"Source tar differs from the verification tree at {relative}")
     return commit
 
 
@@ -128,11 +136,11 @@ def main():
     parser.add_argument("--require-app", action="append", default=[], metavar="NAME",
                         help="fail unless the named component is delivered and verified (repeatable)")
     parser.add_argument("--source-archive", type=Path,
-                        help="verify the unpacked Git source and include its commit in the receipt")
+                        help="verify the unpacked source and record its Git commit and archive SHA-256")
     args = parser.parse_args()
     if (args.require_app or args.source_archive) and not args.components:
         parser.error("--require-app and --source-archive require --components")
-    commit = verified_source_commit(args.source_archive) if args.source_archive else None
+    source = verified_source(args.source_archive) if args.source_archive else None
     binary = args.binary.resolve()
     architecture = artifact_architecture(binary)
     target = f"{sys.platform} {architecture}"
@@ -145,8 +153,8 @@ def main():
             apps = {name: replay(binary, workspace / name, name, workload) for name, workload in WORKLOADS}
             failed = any(stage["failures"] for app in apps.values() for stage in app["stages"].values())
     report = dict(target=target, binary_sha256=sha256(binary.read_bytes()).hexdigest(), apps=apps)
-    if commit is not None:
-        report["source_commit"] = commit
+    if source is not None:
+        report["source_commit"], report["source_archive_sha256"] = source
     if args.require_app:
         missing = sorted(name for name in set(args.require_app) if not apps.get(name, {}).get("verified"))
         report["required_unverified"] = missing
