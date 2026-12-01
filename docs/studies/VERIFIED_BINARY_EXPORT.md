@@ -66,3 +66,34 @@ python3 -m benchmarks.files.png_publication \
   --archives "$archives" --pin "$pin" \
   --input "$webb" "$webb_sha256" --input "$exoplanet" "$exoplanet_sha256"
 ```
+
+## PCMの一走査でRIFF/WAVEを生成する
+
+`wav-wrap` は形式と申告長から44バイトのヘッダーを組み立て、名前付きファイルまたはパイプのPCMを順次コピーする。初期の実装は入力全体と完成品を所有バッファに置き、8 MiBまでだった。ストリーム版はヘッダーと必要なパディングだけをメモリに用意し、入力と同じ一時ファイルへ書ける前置・後置バッファを既存のブロックコピーに加えた。パイプが申告長に達しても、EOFまでは宛先を維持する。余分な1バイト、早いEOF、ヘッダーやパディングの書込み失敗でも以前の出力を保持した。 [アプリの仕様](../../apps/wav-wrap/README.md)・[検査と確定](../../benchmarks/files/test_wav_wrap.py)
+
+NASAの二音源から全PCMを取り出し、通常ファイルとパイプで処理した。走行音は出力全体が元のWAVEと同一だった。飛行音は元ファイルに付随チャンクがあるためヘッダーの配置が異なり、独立したデコーダーが返した全サンプルとメタデータは一致した。走行音を10回連結した約150 MBでも同じ手順で確認し、MizumeのピークRSSの中央値は約1.44〜1.46 MBだった。
+
+| Apple M1、CPU時間中央値 | PCM長 | Mizume、32 KiB | Rust標準コピー | Rust、32 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| 走行音、通常ファイル | 14,994,000 B | 10.59 ms | 20.72 ms | 11.67 ms |
+| 走行音、パイプ | 14,994,000 B | 12.38 ms | 24.20 ms | 12.46 ms |
+| 飛行音、通常ファイル | 11,520,000 B | 8.81 ms | 16.38 ms | 9.23 ms |
+| 飛行音、パイプ | 11,520,000 B | 8.62 ms | 16.60 ms | 8.87 ms |
+| 走行音10回、通常ファイル | 149,940,000 B | 160.59 ms | 411.86 ms | 182.01 ms |
+| 走行音10回、パイプ | 149,940,000 B | 192.04 ms | 412.42 ms | 198.28 ms |
+
+実行順を交替して9回ずつ測り、パイプの測定には受け取り側のCPUだけを含めた。Rustも申告長とEOFを照合し、同じディレクトリに候補を書いて成功時に置き換える。Rustに32 KiBのバッファを指定するとCPU時間の差の大半が消えた。この結果から言えるのは、バッファ容量を制限したまま同等に近い性能でWAVEを生成できたこと。上限を超える標準入力の診断と、出力を閉じる失敗の扱いには差がある。 [ハッシュと実行記録](../measurements/wav-wrap/results.json)
+
+再現は[比較を固定した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/16a5eef7)を使う。[WAVE走査の記録](../measurements/wave-peaks/results.json)にある取得先とSHA-256で音源を照合し、同ブランチから実行する。
+
+```sh
+cargo build --locked --release
+cargo build --locked --release --manifest-path benchmarks/files/projection_rust/Cargo.toml --bin wav-wrap-rust
+python3 -m benchmarks.files.wav_wrap \
+  --binary target/release/mizume \
+  --rust benchmarks/files/projection_rust/target/release/wav-wrap-rust \
+  --input "$rover" 7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c 1 \
+  --input "$flight" 30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b 1 \
+  --input "$rover" 7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c 10 \
+  --rounds 9
+```
