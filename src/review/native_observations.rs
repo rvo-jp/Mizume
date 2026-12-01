@@ -202,6 +202,7 @@ pub(crate) fn observe(
         .iter()
         .map(|signature| match signature.graph_returns() {
             Type::I32 => Literal::Integer(0).into(),
+            Type::I64 => Literal::I64 { i64: 0 }.into(),
             Type::Size => Literal::Size { size: 0 }.into(),
             Type::Record(record) => ReturnValue::Record {
                 record,

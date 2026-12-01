@@ -2263,6 +2263,15 @@ void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {
     mizume_bytes_append_text(buffer, (const char *)data, (size_t)(end - data));
 }
 
+void mizume_bytes_append_i64(struct bytes *buffer, int64_t value) {
+    uint64_t magnitude = (uint64_t)value;
+    if (value < 0) {
+        mizume_bytes_append_text(buffer, "-", 1);
+        magnitude = 0 - magnitude;
+    }
+    mizume_bytes_append_size(buffer, magnitude);
+}
+
 static void write_stream(const void *data, size_t length, int32_t use_stderr) {
     FILE *stream = use_stderr ? stderr : stdout;
     if ((length != 0 && fwrite(data, 1, length, stream) != length) || fflush(stream) != 0) {

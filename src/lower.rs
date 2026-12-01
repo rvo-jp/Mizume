@@ -254,7 +254,9 @@ pub(crate) fn functions<'a>(
                 uses_file_ranges = true;
             }
             Node::SaveBytes {
-                protect_inputs, regular_destination, ..
+                protect_inputs,
+                regular_destination,
+                ..
             } => {
                 uses_checked_save |= *regular_destination || !protect_inputs.is_empty();
             }
@@ -427,6 +429,7 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_bytes_append(ptr, i32)\n",
             "declare void @mizume_bytes_repeat(ptr, i32, i32)\n",
             "declare void @mizume_bytes_append_i32(ptr, i32)\n",
+            "declare void @mizume_bytes_append_i64(ptr, i64)\n",
             "declare void @mizume_bytes_append_size(ptr, i64)\n",
             "declare void @mizume_bytes_append_text(ptr, ptr, i64)\n",
             "declare void @mizume_bytes_save(ptr, ptr)\n",
@@ -493,6 +496,7 @@ pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
 pub(crate) fn scalar_literal(graph: &Graph, literal: Literal) -> String {
     match literal {
         Literal::Integer(value) => value.to_string(),
+        Literal::I64 { i64 } => i64.to_string(),
         Literal::Size { size } => size.to_string(),
         Literal::F64 { f64 } => format!("0x{:016X}", f64.bits()),
         Literal::Boolean(value) => value.to_string(),
@@ -507,7 +511,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
     Cow::Borrowed(match ty {
         Type::I32 | Type::Choice(_) => "i32",
         Type::Bool => "i1",
-        Type::Size => "i64",
+        Type::I64 | Type::Size => "i64",
         Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
@@ -853,12 +857,17 @@ store_done_{id}:"#
                     )
                     .unwrap();
                 }
-                Node::AppendSize { buffer, value } => {
+                Node::AppendSize { buffer, value } | Node::AppendI64 { buffer, value } => {
+                    let operation = if matches!(self.graph.nodes[&id], Node::AppendSize { .. }) {
+                        "mizume_bytes_append_size"
+                    } else {
+                        "mizume_bytes_append_i64"
+                    };
                     let value = self.expression(value);
                     self.load_buffer(id, buffer);
                     writeln!(
                         self.body,
-                        "  call void @mizume_bytes_append_size(ptr %bytes_{id}, i64 {value})"
+                        "  call void @{operation}(ptr %bytes_{id}, i64 {value})"
                     )
                     .unwrap();
                 }
@@ -2223,6 +2232,7 @@ c_done_{id}:
             }
             Node::ChoiceCode { value } => return self.expression(*value),
             Node::I32 { value } => return value.to_string(),
+            Node::I64 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
             Node::Read { binding } => {
                 return self.bound_value(*binding, format_args!("v_{id}"));
@@ -2635,8 +2645,8 @@ index_status_{id}:
                         writeln!(self.body, "  %v_{id} = call i32 @llvm.fshl.i32(i32 {left}, i32 {left}, i32 {right})").unwrap();
                         return format!("%v_{id}");
                     }
-                    Operator::LessThan => "icmp slt",
-                    Operator::Equal | Operator::SizeEqual => "icmp eq",
+                    Operator::LessThan | Operator::I64LessThan => "icmp slt",
+                    Operator::Equal | Operator::SizeEqual | Operator::I64Equal => "icmp eq",
                     Operator::F64Add => "fadd",
                     Operator::F64Multiply => "fmul",
                     Operator::F64Equal => "fcmp oeq",

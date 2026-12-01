@@ -540,6 +540,7 @@ pub(crate) fn emit_library_functions(
             | Node::ArrayLen { .. }
             | Node::ForRange { .. }
             | Node::I32 { .. }
+            | Node::I64 { .. }
             | Node::F64 { .. }
             | Node::I32Table { .. }
             | Node::Choose { .. }

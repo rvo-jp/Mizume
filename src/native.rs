@@ -612,6 +612,7 @@ fn executable_reserved_symbols(
         "mizume_bytes_append",
         "mizume_bytes_repeat",
         "mizume_bytes_append_i32",
+        "mizume_bytes_append_i64",
         "mizume_bytes_save",
         "mizume_output_begin",
         "mizume_output_finish",

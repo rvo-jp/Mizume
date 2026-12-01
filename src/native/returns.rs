@@ -135,7 +135,7 @@ fn scalar_output_operand<'a>(
             writeln!(ir, "  {bits} = bitcast double {value} to i64").unwrap();
             (Cow::Owned(bits), "i64")
         }
-        Type::Size => (Cow::Borrowed(value), "i64"),
+        Type::I64 | Type::Size => (Cow::Borrowed(value), "i64"),
         _ => (Cow::Borrowed(value), "i32"),
     }
 }
@@ -508,7 +508,7 @@ fn run_linked_batch(
     .unwrap();
     if cases
         .values()
-        .any(|case| matches!(case.ty, Type::Size | Type::F64))
+        .any(|case| matches!(case.ty, Type::I64 | Type::Size | Type::F64))
     {
         writeln!(
             ir,
@@ -573,6 +573,7 @@ entry:
         for (argument, input) in inputs.iter().enumerate() {
             let operand = match input {
                 Input::I32(n) => format!("i32 {n}"),
+                Input::I64 { i64 } => format!("i64 {i64}"),
                 Input::Bool(b) => format!("i1 {b}"),
                 Input::Choice(value) => format!(
                     "i32 {}",
@@ -1110,6 +1111,10 @@ fn parse_scalar(graph: &Graph, ty: Type, word: &str) -> Option<Literal> {
             _ => None,
         },
         Type::Size => word.parse().ok().map(|size| Literal::Size { size }),
+        Type::I64 => word
+            .parse::<u64>()
+            .ok()
+            .map(|bits| Literal::I64 { i64: bits as i64 }),
         Type::F64 => word.parse().ok().map(|bits| Literal::F64 {
             f64: Binary64::from_bits(bits),
         }),
