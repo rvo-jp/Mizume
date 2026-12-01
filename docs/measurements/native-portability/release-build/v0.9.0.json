@@ -1,0 +1,289 @@
+{
+  "source_commit": "b37a9f4225756fcb21aaff6753fae34233985c76",
+  "tag": "v0.9.0",
+  "tag_object": "79c492609d238c2ae7fdfb8eb9d3967d8e7e1c38",
+  "release_url": "https://github.com/rvo-jp/Mizume/releases/tag/v0.9.0",
+  "published_at": "2026-12-01T22:20:52Z",
+  "rust": "1.96.1",
+  "source_check": {
+    "raw_tar_sha256": "bf46faf04f0ba6743b17b7e34f0963f1b4dc3a064c861ce3af46f47396e11898",
+    "tracked_files": 2068,
+    "relative_links": 2477,
+    "adverse_source_mode_rejected": true
+  },
+  "assets_from_public_urls": {
+    "mizume-0.9.0-linux-arm64.tar.gz": {
+      "bytes": 4857776,
+      "sha256": "bb67208b1fecde6f2b839868ee2273e712c9688e1cf3154dc6f78afba723d6ff",
+      "asset_id": 819490621
+    },
+    "mizume-0.9.0-macos-arm64.tar.gz": {
+      "bytes": 4591575,
+      "sha256": "26e1f5c243a4ced9f53c604e712df98f69e59f9b7137b09a975c3e78ec0f30d2",
+      "asset_id": 819490608
+    },
+    "mizume-0.9.0-source.tar.gz": {
+      "bytes": 5651087,
+      "sha256": "d1d002e3e757913ece1d611791fd463ab410245a8c31770611f1065b1b80ba24",
+      "asset_id": 819490612
+    },
+    "SHA256SUMS": {
+      "bytes": 289,
+      "sha256": "a25d1ebed8d1082b77a6ab793fadc389bbb6931131e347bbcc37e85c81695cec",
+      "asset_id": 819490623
+    }
+  },
+  "packaging_refusals": [
+    "mismatched_executable",
+    "missing_executable",
+    "skipped_app",
+    "missing_receipt",
+    "incorrect_component_digest",
+    "different_source_commit",
+    "incorrect_target",
+    "divergent_archive",
+    "missing_archive"
+  ],
+  "macos_arm64": {
+    "os": "macOS 26.6.2",
+    "clang": "Apple Clang 21.0.0",
+    "sdk": "26.5",
+    "bundled_minos": "26.0",
+    "compiler_sha256": "7dab9819a567572f7cab4f84aff785adaef514675a12113d7224e9e3d811c9ab",
+    "rust_cases": 104,
+    "python_cases": 582,
+    "apps": 39,
+    "retained_native_conditions": 574,
+    "bundled": {
+      "pmtiles-tile": {
+        "executable_sha256": "37b80fb8f46b1c06060099b92b2587df554fb1bb49e13b6ecf1a370d466ae751",
+        "source_sha256": "2c1354dda727d1cacac61ff320cfe29828c577188de4812732273e63204acf2e",
+        "spg_sha256": "1579245a16a0d0d347e2a5e24ec4f467df3158d36221b80bfc085fbc49ffc7d2",
+        "verified": 20
+      },
+      "release-diff": {
+        "executable_sha256": "c815e3840b9306a49e44ce4c59fa5f7bb803cde2a71b6e136c09717cd306d0e5",
+        "source_sha256": "20e78b2dd885371452c5034c77df7abe0fbf9f256197e106bb4e16c6efb3b7d7",
+        "spg_sha256": "76e037515c0c256b27f466a49b9513a3238e2cc2b80fc76ae7fdea531d06b37b",
+        "verified": 6
+      }
+    },
+    "tile_checks": [
+      "valid_new_path",
+      "valid_replacement",
+      "same_path",
+      "hard_link",
+      "input_symlink",
+      "unrelated_symlink",
+      "dangling_symlink",
+      "fifo",
+      "directory",
+      "invalid_coordinate_and_absent_tile",
+      "late_crc",
+      "trailing_after_iend",
+      "short_crc",
+      "one_byte_above_tile_limit",
+      "tile_at_limit",
+      "failed_write_preserves_output"
+    ],
+    "pmtiles_samples": {
+      "boston-z9.pmtiles": {
+        "coordinates": [
+          9,
+          154,
+          189
+        ],
+        "bytes": 55598,
+        "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484"
+      },
+      "terrarium-partial.pmtiles": {
+        "coordinates": [
+          9,
+          511,
+          0
+        ],
+        "bytes": 84915,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+      }
+    },
+    "release_diff_cases": 15,
+    "input_alias_cases": [
+      "old_archive",
+      "old_manifest",
+      "new_archive",
+      "new_manifest",
+      "parent_symlink",
+      "output_symlink",
+      "output_hard_link",
+      "input_symlink",
+      "new_destination",
+      "dangling_destination",
+      "closed_diagnostic_pipe"
+    ],
+    "initial_use_versions": {
+      "cli": "mizume 0.9.0",
+      "mcp": "0.9.0",
+      "legacy_graphs": 3,
+      "tsv": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    }
+  },
+  "linux_arm64": {
+    "os": "Debian 12.15 user space on a Debian 13.7 arm64 VM",
+    "clang": "16.0.6",
+    "binutils": "2.40",
+    "glibc_at_build": "2.36",
+    "maximum_glibc_symbol": "2.34",
+    "compiler_sha256": "71705ae805b586b560f7e6a62882a393f73f678cf65cbcc7cee5638ec8a13454",
+    "rust_cases": 104,
+    "python_cases": 582,
+    "apps": 39,
+    "retained_native_conditions": 574,
+    "bundled": {
+      "pmtiles-tile": {
+        "executable_sha256": "46556b3d96dbacdafcc49b57dd35681e362a0558f59d1f77ddcfb5968c0ff47e",
+        "source_sha256": "2c1354dda727d1cacac61ff320cfe29828c577188de4812732273e63204acf2e",
+        "spg_sha256": "1579245a16a0d0d347e2a5e24ec4f467df3158d36221b80bfc085fbc49ffc7d2",
+        "verified": 20
+      },
+      "release-diff": {
+        "executable_sha256": "e448bc005c3285a1adef8b2945fbde154bc4aa630de84ecfe17899b570ad8448",
+        "source_sha256": "20e78b2dd885371452c5034c77df7abe0fbf9f256197e106bb4e16c6efb3b7d7",
+        "spg_sha256": "76e037515c0c256b27f466a49b9513a3238e2cc2b80fc76ae7fdea531d06b37b",
+        "verified": 6
+      }
+    },
+    "tile_checks": [
+      "valid_new_path",
+      "valid_replacement",
+      "same_path",
+      "hard_link",
+      "input_symlink",
+      "unrelated_symlink",
+      "dangling_symlink",
+      "fifo",
+      "directory",
+      "invalid_coordinate_and_absent_tile",
+      "late_crc",
+      "trailing_after_iend",
+      "short_crc",
+      "one_byte_above_tile_limit",
+      "tile_at_limit",
+      "failed_write_preserves_output"
+    ],
+    "pmtiles_samples": {
+      "boston-z9.pmtiles": {
+        "coordinates": [
+          9,
+          154,
+          189
+        ],
+        "bytes": 55598,
+        "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484"
+      },
+      "terrarium-partial.pmtiles": {
+        "coordinates": [
+          9,
+          511,
+          0
+        ],
+        "bytes": 84915,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+      }
+    },
+    "release_diff_cases": 15,
+    "input_alias_cases": [
+      "old_archive",
+      "old_manifest",
+      "new_archive",
+      "new_manifest",
+      "parent_symlink",
+      "output_symlink",
+      "output_hard_link",
+      "input_symlink",
+      "new_destination",
+      "dangling_destination",
+      "closed_diagnostic_pipe"
+    ],
+    "initial_use_versions": {
+      "cli": "mizume 0.9.0",
+      "mcp": "0.9.0",
+      "legacy_graphs": 3,
+      "tsv": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    }
+  },
+  "debian_13_same_payload_verified": true,
+  "debian_13_first_use": {
+    "pmtiles-tile": {
+      "sha256": "cddbd02f5067593cf6eae0e7b78977fb81e3000800df8b23d0b7ddac11af68d8",
+      "verified_requirements": 20
+    },
+    "release-diff": {
+      "sha256": "0792fe47eb5cc17c29cdb5fcbd4fb571c86771629ed01578a2209869a44f5260",
+      "verified_requirements": 6
+    }
+  },
+  "minimum_rust_check": {
+    "toolchain": "1.89.0",
+    "qualified": {
+      "target": "darwin arm64",
+      "binary_sha256": "83534b12b9a44cd19c2fa957c403210d1124ebfb98c605ea121d7a97c9fc3a0f",
+      "cli_version": "mizume 0.9.0",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.9.0"
+      },
+      "demo": {
+        "create": {
+          "exit": 30,
+          "intentional_diagnostics": [
+            [
+              "type_mismatch"
+            ],
+            [
+              "unfilled_hole"
+            ]
+          ]
+        },
+        "update": {
+          "exit": 56,
+          "intentional_diagnostics": [
+            [
+              "wrong_replacement_kind"
+            ],
+            [
+              "invalid_target",
+              "missing_child"
+            ]
+          ]
+        }
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    }
+  },
+  "real_release_diff": {
+    "sha256": "84bfa3edaba08011372e8bb4fcccb40c026a97a26086c210f67da52cd83e556f",
+    "bytes": 1539,
+    "changes": {
+      "M": 24,
+      "A": 8,
+      "D": 2
+    }
+  }
+}

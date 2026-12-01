@@ -132,6 +132,12 @@ Terrariumの公開アーカイブを疎ファイルへ移さず、その場で�
 
 遠隔試作では、候補を書き換えて終了値0を返す検査器を使うと、実MBTAの20250521版を変更後のバイトで確定し、変更前のSHA-256を報告した。ローカルの全体検査、ローカルの選択メンバー検査、HTTPS取得で、検査器のコピーを承認値と照合し、正常終了後に候補のSHA-256を再確認してから置換する処理を共有した。macOSとDebianのarm64で実MBTA二版の結果が一致し、承認外の検査器と、承認値は合うが候補を書き換える検査器を使った場合に旧表を保持した。実行中は私有の作業領域への書き込みをこの工程が管理する。 [修正した固定ソース](https://github.com/rvo-jp/Mizume/tree/3dda0c89d7746b00ef934d88de30723eaaee6ed6)・[各環境の置換と照合](https://github.com/rvo-jp/Mizume/blob/3dda0c89d7746b00ef934d88de30723eaaee6ed6/docs/measurements/positioned-file-input/catalog-verified-publication.json)
 
+### ローカルとHTTPSで同じ範囲選択を使う
+
+試作では、ヘッダーと索引の解析結果を型付きレコードにし、次に読む範囲、現在の深さ、完了状態を一つのSPGの遷移にまとめた。応答に付けた開始位置と圧縮長が直前の要求と合わない場合や、完了後の遷移は拒否する。HTTPSの証明書、承認ETag、応答と転送予算の検査は既存ホストが担う。80バイトのC状態は試作用で、同期して呼ぶホストが実際の応答との対応を保持する。
+
+両arm64で発行条件14件とHTTPSの独立条件23件を確認した。実Terrariumでは従来どおり3範囲104,627バイト、ローカル試料では同じ計画を127バイトのヘッダーから駆動し、Bostonは55,759バイト、Terrariumは88,585バイトを読んだ。選択したPNGが公式Go版の出力と一致した。ローカルの比較は選択バイトを対象とする。公開の単体CLIには既存のローカル実装を使う。 [固定した研究ソース](https://github.com/rvo-jp/Mizume/tree/7c3670c58640bf9363e96c12288fc6ac88cdb3b0/benchmarks/files/pmtiles_graph_directory#read-one-approved-https-representation-directly)・[読取範囲と結果](https://github.com/rvo-jp/Mizume/blob/7c3670c58640bf9363e96c12288fc6ac88cdb3b0/docs/measurements/positioned-file-input/pmtiles-typed-range-plan.json)
+
 ## 検証した環境
 
 macOSとDebianのarm64・x86_64で同じ32アプリを発行し、各環境で保存条件446件を通した。x86_64はRosettaを使用した。macOS arm64でRustの100件、ほかの三環境で対象を絞ったPythonの93件が通った。位置指定読み取りの四つの試験はメモリと未定義動作の検査を有効にしたランタイムでも通った。

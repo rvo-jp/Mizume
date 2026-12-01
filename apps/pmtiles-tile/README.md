@@ -1,7 +1,7 @@
 # pmtiles-tile
 <!-- authority: agent -->
 
-ローカルのPMTiles v3から地図座標のタイルを選び、PNGの格納バイトを検査して一枚保存する。実行時は、発行したネイティブ実行ファイル、入力アーカイブ、出力先を使う。
+ローカルのPMTiles v3から地図座標のタイルを選び、PNGの格納バイトを検査して一枚保存する。実行時は、発行したネイティブ実行ファイル、入力アーカイブ、出力先を使う。 macOSとGNU/Linuxのarm64実行ファイルはv0.9.0の添付から入手できる。 [配布物](https://github.com/rvo-jp/Mizume/releases/tag/v0.9.0)
 
 ```sh
 pmtiles-tile terrarium_z9.pmtiles tile.png 9 511 0

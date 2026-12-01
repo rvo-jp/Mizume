@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.9.0 の公開記録
+
+タグ `v0.9.0` に `b37a9f42` を固定した。macOS・GNU/Linuxのarm64添付に単体ネイティブの `pmtiles-tile` と `release-diff` を同梱した。二本の実行ファイルと承認アーカイブは、対象コミットからの発行検査と組み立て後のバイトを照合した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.9.0)・[PMTilesの実行](../apps/pmtiles-tile/README.md)
+
+macOS 26.6.2とDebian 12.15のarm64で、Rust試験104件、Python回帰582件、39アプリの保持例574件に合格した。macOSの同梱アプリは26.0以降向け。GNU/Linuxの三つの実行ファイルが要求するglibcシンボル版は最大2.34で、同一添付をDebian 13.7でも実行した。最低対応のRust 1.89.0では同一ソースをmacOS arm64でビルドし、CLI・MCP、旧SPGとデモを確認した。
+
+両環境で展開した添付から二本を再発行し、PMTilesの独立検査16件と、Boston・Terrariumの出力を公式Go CLIと照合した。v0.8.0からv0.9.0へのソース差分は両環境で同じ1,539バイト。公開URLから四点を認証なしで取得して候補と照合し、macOSで取得したPMTiles実行ファイルでもBostonのPNGを再現した。ソース2,068ファイルと相対リンク2,477件、組み立ての拒否例9件を確認した。 [固定ハッシュと検証結果](measurements/native-portability/release-build/v0.9.0.json)
+
 ## v0.8.0 の公開記録
 
 タグ `v0.8.0` に `2324c7c4` を固定した。同梱の `release-diff` は承認した圧縮バイトからtarを前進方向に検査する。展開後の全体を一時ファイルに書き出さない。ソース添付の `tools/build_application.py` で、アプリ名と処理系を指定し、依存の組み立てと保存条件を含む発行を一度に行える。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.8.0)・[アプリの発行](../README.md#ソースに含まれるアプリを発行する)
