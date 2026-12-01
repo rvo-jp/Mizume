@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import resource
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -14,6 +16,59 @@ from benchmarks.support import ROOT, GraphEdits, call, commit, git, regression_b
 
 
 class OutputWriteTests(unittest.TestCase):
+    def test_default_file_size_signal_reports_io_failure_and_discards_output(self):
+        def cap_output():
+            signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (8, 8))
+
+        binary = regression_binary()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, destination = root / "input", root / "output"
+            source.write_bytes(b"123456789")
+            for mode in ("save", "named_fold", "stdout_fold"):
+                with self.subTest(mode=mode):
+                    edits = GraphEdits()
+                    incoming = edits.node("parameter", name="incoming", ty="path")
+                    outgoing = edits.node("parameter", name="outgoing", ty="path")
+                    if mode == "save":
+                        buffer = edits.node("byte_buffer", name="content", source=edits.read(incoming))
+                        save = edits.node("save_bytes", buffer=buffer, path=edits.read(outgoing))
+                        entry = edits.node("function", name="copy", params=[incoming, outgoing],
+                                           body=edits.node("block", statements=[buffer, save]),
+                                           result=edits.integer(0), returns="i32")
+                    else:
+                        state, byte = edits.parameters(("state", "byte"))
+                        output = {"max_bytes": 64, "on_byte": [{"value": edits.read(byte)}]}
+                        if mode == "stdout_fold":
+                            output["stdout"] = True
+                        else:
+                            output["path"] = edits.read(outgoing)
+                        fold = edits.node("fold_file", path=edits.read(incoming), initial=edits.integer(0),
+                                          state=state, byte=byte, update=edits.read(state),
+                                          max_buffer_bytes=8, output=output)
+                        entry = edits.function("copy", [incoming, outgoing], fold)
+                    edits.requests.append(dict(op="set_entry", entry=entry))
+                    graph = root / f"{mode}.spg.json"
+                    edits.commit(binary, graph)
+                    reply, artifact = call(binary, graph, "build", {"output": mode})
+                    self.assertFalse(reply["isError"], artifact)
+                    for existing in (False, True):
+                        if existing:
+                            destination.write_bytes(b"old")
+                            inode = destination.stat().st_ino
+                        result = subprocess.run([root / mode, source, destination], preexec_fn=cap_output,
+                                                capture_output=True, timeout=5)
+                        self.assertEqual((result.returncode, result.stdout), (74, b""), result)
+                        self.assertFalse(list(root.glob(".mizume-output.*")))
+                        if existing:
+                            self.assertEqual(destination.stat().st_ino, inode)
+                            self.assertEqual(destination.read_bytes(), b"old")
+                            destination.unlink()
+                        else:
+                            self.assertFalse(destination.exists())
+                    self.assertEqual(source.read_bytes(), b"123456789")
+
     def test_save_can_require_a_regular_destination(self):
         binary = regression_binary()
         for deferred in (False, True):

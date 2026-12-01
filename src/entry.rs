@@ -14,21 +14,24 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
     let types = program.entry_types();
     let graph = program.graph();
     let command_line = graph.command_line();
-    let report_broken_pipe = program.reports_broken_pipe();
+    let effects = EffectIndex::of(graph, false);
+    let (report_broken_pipe, report_file_limit) = program.output_signals(&effects);
     let load_hwcap = if loads_arm_hwcap {
         "  call void @mizume.arm64.load_hwcap()\n"
     } else {
         ""
     };
-    if report_broken_pipe {
-        ir.push_str("declare void @mizume_report_broken_pipe()\n");
+    let mut startup = String::new();
+    for (enabled, handler) in [
+        (report_broken_pipe, "mizume_report_broken_pipe"),
+        (report_file_limit, "mizume_report_file_limit"),
+    ] {
+        if enabled {
+            writeln!(ir, "declare void @{handler}()").unwrap();
+            writeln!(startup, "  call void @{handler}()").unwrap();
+        }
     }
     if types.is_empty() && command_line.is_none() {
-        let startup = if report_broken_pipe {
-            "  call void @mizume_report_broken_pipe()\n"
-        } else {
-            ""
-        };
         writeln!(
             ir,
             "define i32 @main() {{\nentry:\n{load_hwcap}{startup}  %exit = call i32 @mizume.fn.{entry}()\n  ret i32 %exit\n}}\n"
@@ -166,11 +169,9 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
             .expect("the checked output is an entry parameter")
     });
     ir.push_str("invoke:\n");
-    if report_broken_pipe {
-        ir.push_str("  call void @mizume_report_broken_pipe()\n");
-    }
+    ir.push_str(&startup);
     if let Some(index) = deferred {
-        let can_hold = !EffectIndex::of(graph, false).writes_output(entry);
+        let can_hold = !effects.writes_output(entry);
         let hold = u8::from(can_hold);
         writeln!(
             ir,

@@ -172,6 +172,8 @@ Mizume 内部の関数は、指定した一つの読み取り専用引数から�
 
 `save_bytes` は完成したバッファを同じディレクトリの一時ファイルに書き、書き込みとクローズの成功後に出力先を置換する。置換前の失敗では一時ファイルの削除を試み、出力先を保持する。クラッシュと電源断の耐久性は別の保証として扱う。C のランタイムはファイル操作とバッファ管理を提供し、行の解析や集計は SPG で表現する。 [Apple の mkstemp(3)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/mkstemps.3.html) · [Apple の rename(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/rename.2.html)
 
+ファイル出力や標準出力への畳み込みを行う生成実行ファイルは、`SIGXFSZ` の処理が既定の場合に、何もしないハンドラーを設定する。OSのファイルサイズ上限に達した書き込みを入出力エラー74として処理し、名前付きの一時ファイルを破棄する。既に設定されたシグナル処理を尊重する。新しい設定は実行ファイルと同じプロセス内で有効で、外部Cコードからも観測できる。別の実行ファイルへの `exec` では元の既定動作が適用される。 [Apple の setrlimit(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/setrlimit.2.html)・[シグナル処理の規則](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/sigaction.2.html)
+
 実行入口に `publish_output_on_success` を保存した場合は、一箇所の出力を通常の成功終了まで保留する。パスの由来を既存のファイル作用解析で照合し、外部呼び出しを含まない入口で使う。同じ出力への書き込みが複数回成功すると最後の内容を使う。入力の読み取りはその時点のファイルシステムを参照する。
 
 `save_bytes` は保存時点の内容を保持する。書き込み可能なビューを通じた変更が届く入口では別の領域に保持し、それ以外ではバッファの接頭辞を保持して切り詰め前に退避する。畳み込みは、宛先のディレクトリに作った一時ファイルを実行入口に引き継ぐ。後続の書き込みが成功すると以前の保留内容を破棄する。畳み込みの状態や件数はその操作の成功時に使え、置換は入口の成功終了時に行う。処理系が管理する実行時エラーでも一時ファイルを破棄する。 [条件と適用範囲](PROTOCOL.md#成功時に出力ファイルを置換する)

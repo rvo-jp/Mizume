@@ -3,7 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
-#ifdef MIZUME_HANDLE_SIGPIPE
+#if defined(MIZUME_HANDLE_SIGPIPE) || defined(MIZUME_HANDLE_SIGXFSZ)
 #include <signal.h>
 #endif
 #ifdef MIZUME_FILE_INDEX
@@ -85,6 +85,28 @@ _Noreturn void mizume_abort(int32_t status) {
 /* Let failed writes report an error and discard any staged output. */
 void mizume_report_broken_pipe(void) {
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        mizume_abort(io_error);
+    }
+}
+#endif
+
+#ifdef MIZUME_HANDLE_SIGXFSZ
+static void output_size_limit_reached(int signal_number) {
+    (void)signal_number;
+}
+
+void mizume_report_file_limit(void) {
+    struct sigaction previous;
+    if (sigaction(SIGXFSZ, NULL, &previous) != 0) {
+        mizume_abort(io_error);
+    }
+    if (previous.sa_handler != SIG_DFL) {
+        return;
+    }
+    /* A caught signal makes write return EFBIG and resets on exec. */
+    struct sigaction action = {0};
+    action.sa_handler = output_size_limit_reached;
+    if (sigemptyset(&action.sa_mask) != 0 || sigaction(SIGXFSZ, &action, NULL) != 0) {
         mizume_abort(io_error);
     }
 }

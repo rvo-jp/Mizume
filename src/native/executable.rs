@@ -44,15 +44,15 @@ impl Code {
             })
             .collect();
         let parallel = folds.is_some_and(FoldPlan::uses_parallel);
-        let report_broken_pipe = program.reports_broken_pipe();
+        let effects = EffectIndex::of(program.graph(), false);
+        let (report_broken_pipe, report_file_limit) = program.output_signals(&effects);
         let line_index = program
             .nodes()
             .any(|(_, node)| matches!(node, Node::WithLineIndex { .. }));
-        let check_output_paths = EffectIndex::of(program.graph(), false)
-            .checked_save(program.entry())
-            .is_some();
+        let check_output_paths = effects.checked_save(program.entry()).is_some();
         let file_runtime = (parallel
             || report_broken_pipe
+            || report_file_limit
             || program.graph().command_line().is_some()
             || program.nodes().any(|(_, node)| {
                 matches!(
@@ -67,6 +67,7 @@ impl Code {
             parallel,
             line_index,
             report_broken_pipe,
+            report_file_limit,
             check_output_paths,
         });
         let builtin_kind = match (target, crc32.is_none()) {

@@ -148,6 +148,7 @@ struct FileRuntime {
     parallel: bool,
     line_index: bool,
     report_broken_pipe: bool,
+    report_file_limit: bool,
     check_output_paths: bool,
 }
 
@@ -176,6 +177,13 @@ impl FileRuntime {
                 FileRuntimeFeature {
                     flags: &["-DMIZUME_HANDLE_SIGPIPE"],
                     reserved_symbols: &["mizume_report_broken_pipe", "signal"],
+                },
+            ),
+            (
+                self.report_file_limit,
+                FileRuntimeFeature {
+                    flags: &["-DMIZUME_HANDLE_SIGXFSZ"],
+                    reserved_symbols: &["mizume_report_file_limit", "sigaction", "sigemptyset"],
                 },
             ),
             (
@@ -1823,12 +1831,13 @@ mod runtime_reservation_tests {
         let object = work.path().join("file_runtime.o");
         fs::write(&runtime, include_str!("file_runtime.c")).unwrap();
 
-        for mask in 0..16 {
+        for mask in 0..32 {
             let configuration = FileRuntime {
                 report_broken_pipe: mask & 1 != 0,
                 line_index: mask & 2 != 0,
                 parallel: mask & 4 != 0,
                 check_output_paths: mask & 8 != 0,
+                report_file_limit: mask & 16 != 0,
             };
             let mut command = clang_command();
             command
@@ -1853,6 +1862,7 @@ mod runtime_reservation_tests {
                     "mizume_report_broken_pipe",
                     configuration.report_broken_pipe,
                 ),
+                ("mizume_report_file_limit", configuration.report_file_limit),
                 ("mizume_line_index_seal", configuration.line_index),
                 ("mizume_fold_linear", configuration.parallel),
                 (
