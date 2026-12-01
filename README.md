@@ -11,7 +11,7 @@ Research B では、エージェントと Kernel に適したプログラム表�
 
 ## 再現
 
-macOS arm64 のバイナリ、ビルド用ソース、再現用のデモを技術プレビューで配布しています。 [Mizume v0.2.0](https://github.com/rvo-jp/Mizume/releases/tag/v0.2.0)
+macOS arm64 のバイナリ、ビルド用ソース、再現用のデモを技術プレビューで配布しています。 [技術プレビュー一覧](https://github.com/rvo-jp/Mizume/releases)
 
 ### 開発版の取得とビルド
 
