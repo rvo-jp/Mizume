@@ -1,6 +1,7 @@
 """Assemble the Sentinel-2 window classifier through Mizume's structured operations."""
 
 from argparse import ArgumentParser
+from hashlib import file_digest
 import json
 from pathlib import Path
 from platform import system
@@ -126,16 +127,68 @@ def program(*, use_view_word=False):
     return g, nir_minimum
 
 
+def add_file_entry(graph):
+    node, read, integer = graph.node, graph.read, graph.integer
+    classifier, = (request["node"]["function"] for request in graph.requests
+                    if request.get("node", {}).get("kind") == "c_export")
+    red, nir, quality, output = (node("parameter", name=name, ty="path")
+                                 for name in ("red", "nir", "scl", "output"))
+    buffers = [node("byte_buffer", name=name, source=read(path))
+               for name, path in zip(("red_samples", "nir_samples", "quality"), (red, nir, quality))]
+    destination = node("byte_buffer", name="mask")
+    count = node("byte_len", buffer=buffers[2])
+    reserve = node("append_repeated_byte", buffer=destination, value=integer(165), count=count)
+    args = [node("buffer_view", buffer=buffer) for buffer in buffers]
+    args.append(node("buffer_view", buffer=destination, writable=True))
+    status = node("let", name="status", ty="i32", value=node("call", function=classifier, args=args))
+    passed = graph.binary("equal", read(status), integer(0))
+    save = node("save_bytes", buffer=destination, path=read(output))
+    place = node("if", condition=passed, then_block=node("block", statements=[save]),
+                 else_block=node("block", statements=[]))
+    body = node("block", statements=[*buffers, destination, reserve, status, place])
+    entry = node("function", name="process_planes", params=[red, nir, quality, output],
+                 body=body, returns="i32", result=read(status))
+    graph.requests.append(dict(op="set_entry", entry=entry))
+    limits = [dict(parameter=path, max_bytes=width * MAX_PIXELS)
+              for path, width in ((red, 2), (nir, 2), (quality, 1))]
+    limits.append(dict(max_bytes=5 * MAX_PIXELS, scope="per_invocation"))
+    effects = [dict(effect="read", parameter=path) for path in (red, nir, quality)]
+    effects.append(dict(effect="write", parameter=output))
+    node("requirement", statement="Read only the bounded input planes and place the mask on success",
+         targets=[entry], retained=True, file_read_limits=limits, allowed_file_effects=effects,
+         publish_output_on_success=output)
+    inputs = ["red.bin", "nir.bin", "scl.bin", "mask.bin"]
+    initial = {"red.bin": [164, 6, 164, 6], "nir.bin": [251, 8, 252, 8], "scl.bin": [4, 6],
+               "mask.bin": "previous"}
+    for statement, files, expected, result in [
+        ("Place every output cell", initial, [0, 1], 0),
+        ("Keep the previous output for a truncated band", initial | {"red.bin": [164, 6, 164]}, "previous", 65),
+    ]:
+        node("requirement", statement=statement, targets=[entry], retained=True, inputs=inputs,
+             exit_code=result, files=dict(setup=files, expect={"mask.bin": expected}))
+
+
 def build(compiler, directory, artifact, **program_options):
     directory.mkdir()
     graph = directory / "mask.spg.json"
     g, _ = program(**program_options)
+    if artifact == "executable":
+        add_file_entry(g)
     g.commit(compiler, graph)
-    filename = {"static_archive": "libmask.a", "dylib": "libmask.dylib" if system() == "Darwin" else "libmask.so"}[artifact]
+    filename = {"executable": "raster-mask", "static_archive": "libmask.a",
+                "dylib": "libmask.dylib" if system() == "Darwin" else "libmask.so"}[artifact]
     reply, result = call(compiler, graph, "deliver", dict(revision=1, edits=[], artifact=artifact,
                                                         output=filename, receipt="summary"))
     if reply["isError"]:
         raise ValueError(result)
+    published = result["artifact"]
+    if published["status"] != "published":
+        raise ValueError(published)
+    with (directory / filename).open("rb") as staged:
+        if file_digest(staged, "sha256").hexdigest() != published["sha256"]:
+            raise ValueError("the file does not match the checked publication")
+    if artifact == "executable":
+        return result
     response, header = call(compiler, graph, "build", dict(artifact="c_header", output="mask.h"))
     if response["isError"]:
         raise ValueError(header)
@@ -146,7 +199,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=lambda v: Path(v).resolve(strict=True))
     parser.add_argument("directory", type=lambda v: Path(v).resolve())
-    parser.add_argument("--artifact", choices=("dylib", "static_archive"), default="dylib")
+    parser.add_argument("--artifact", choices=("dylib", "static_archive", "executable"), default="dylib")
     parser.add_argument("--use-view-word", action="store_true")
     args = parser.parse_args()
     print(json.dumps(build(args.compiler, args.directory, args.artifact, use_view_word=args.use_view_word), indent=2))

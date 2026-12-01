@@ -51,3 +51,20 @@ python -m benchmarks.files.raster_publication.time_mask "$root/data" \
 ```
 
 `view_word` を含む処理系では `build_mask ... --use-view-word` で比較用ライブラリを発行できる。主入力の取得、TIFF の圧縮、座標照合、エージェントの作業時間はこの計測の範囲外。
+
+## ファイルから分類するネイティブ実行ファイル
+
+`build_mask ... --artifact executable` は同じ分類関数を使う `raster-mask` を発行する。引数は、16ビットLEの赤と近赤外、展開済みの8ビットSCL、出力するマスクの順。SPG は入力ごとの上限、許可するファイル作用、成功時だけの生マスクの置換を保持する。分類器は初期化済みの書込みビューを借り、実行ファイルが出力バッファを所有する。
+
+```sh
+python -m benchmarks.files.raster_publication.build_mask \
+    "$compiler" "$root/native" --artifact executable > "$root/executable.json"
+sha=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifact"]["sha256"])' "$root/executable.json")
+python -m benchmarks.files.raster_publication.check \
+    "$compiler" "$root/data" --native-executable "$root/native/raster-mask" --native-executable-sha256 "$sha"
+python -m benchmarks.files.raster_publication.publish publish \
+    "$input/item-api.json" "$input/approved.json" "$root/native/raster-mask" "$sha" \
+    "$input/native-mask.tif" --snapshot "$input/ranges" --native-cli
+```
+
+`publish --native-cli` は承認された共有ライブラリの代わりに、同じ引数の位置で実行ファイルとそのSHA-256を受け取る。展開された三面を専用の一時領域に保存し、実行後のマスクを同じ画素と格子の条件で独立に照合する。オンライン取得・GeoTIFFの符号化は、この経路でも利用側の処理。

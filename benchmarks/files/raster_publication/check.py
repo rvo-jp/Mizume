@@ -12,12 +12,12 @@ from unittest.mock import patch
 import numpy as np
 import rasterio
 
-from benchmarks.support import call, compile_probe
+from benchmarks.support import call, capture_process, compile_probe
 
 from . import publish as publisher
 from .build_mask import build, program
 from .rasters import BYTES_PER_ASSET, expected_mask, read_bands, write_mask
-from .source import SCENES, RangeInput, Window, asset
+from .source import MAX_PIXELS, SCENES, RangeInput, Window, asset
 
 
 def check_grid(data, plan, inputs):
@@ -177,11 +177,45 @@ int main(int argc, char **argv) {
                 retained_examples_with_fault=ungated["verified_requirements_count"])
 
 
+def check_native_cli(root, data, plan, arrays, executable, approval, local_tiff_sha):
+    output = root / "from-executable.tif"
+    actual = publisher.publish(data / "item-api.json", plan, executable, approval,
+                               output, snapshot=data / "ranges", native_cli=True)
+    assert actual["artifact_sha256"] == local_tiff_sha
+    red, nir, scl, visible = (root / f"{name}.bin" for name in ("red", "nir", "scl", "mask"))
+    command = [executable, red, nir, scl, visible]
+    for path, band in zip((red, nir, scl), arrays, strict=True):
+        path.write_bytes(band.tobytes())
+
+    def run(expected):
+        status, stdout, stderr, _ = capture_process(command, root, 15)
+        assert status == expected, (status, stdout, stderr)
+        assert publisher.digest(visible) == plan["expected_mask_sha256"]
+        return status
+
+    run(0)
+    with red.open("r+b") as stream:
+        stream.truncate(red.stat().st_size - 1)
+    truncated = run(65)
+    red.unlink()
+    missing = run(74)
+    with red.open("xb") as stream:
+        stream.truncate(2 * MAX_PIXELS + 1)
+    oversize = run(65)
+    return dict(processor_sha256=actual["processor_sha256"], tiff_sha256=actual["artifact_sha256"],
+                mask_sha256=actual["expected_mask_sha256"], refused=dict(
+                    truncated=truncated, missing=missing, oversize=oversize))
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("datasets", type=Path, help="approved.json, item-api.json, ranges/, approved-mask.tif per scene")
+    parser.add_argument("--native-executable", type=lambda arg: Path(arg).resolve(strict=True))
+    parser.add_argument("--native-executable-sha256")
     args = parser.parse_args()
+    if bool(args.native_executable) != bool(args.native_executable_sha256):
+        parser.error("supply the executable and its publication SHA-256 together")
     results = {}
     with TemporaryDirectory(prefix="mizume-raster-controls-") as pending:
         parent = Path(pending)
@@ -201,6 +235,11 @@ def main():
                 placement=check_placement(root, data, plan, arrays, library, previous),
                 delivery=check_delivery(root, args.compiler, arrays, plan, build_directory, base_receipt),
             )
+            if args.native_executable:
+                tiff_sha = results[scene]["placement"]["updated_sha256"]
+                results[scene]["native_cli"] = check_native_cli(
+                    root, data, plan, arrays, args.native_executable, args.native_executable_sha256, tiff_sha,
+                )
     print(json.dumps(results, indent=2))
 
 
