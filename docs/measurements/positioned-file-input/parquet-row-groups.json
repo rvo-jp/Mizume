@@ -1,0 +1,223 @@
+{
+  "research_commit": "3a119a3434b358bad9a3dce1d10048cbbc38c542",
+  "compiler_source": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "duckdb": "1.4.3",
+  "arrow": "24.0.0",
+  "apache_parquet_corpus_commit": "0e00127a431f83388d38eebb22cf644d06e86a15",
+  "inputs": {
+    "yellow-2025-01.parquet": {
+      "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+      "input_bytes": 59158238,
+      "report_sha256": "70635889278b3cfaab7c6929c968a5c6c020f55edf3d8c3df7ffdd621b1e58cc",
+      "summary": {
+        "version": 2,
+        "rows": 3475226,
+        "groups": 4
+      },
+      "footer_bytes": 11212,
+      "created_by": "parquet-cpp-arrow version 16.1.0"
+    },
+    "yellow-2025-02.parquet": {
+      "input_sha256": "037cba555a73663f3a51a2c27816e40e3feb364769942bdf122b9da31e377bd3",
+      "input_bytes": 60343086,
+      "report_sha256": "67a9b179d7ad1fa574ae01f70036c88d33c565329bf6f02bc0ede791b878ec1a",
+      "summary": {
+        "version": 2,
+        "rows": 3577543,
+        "groups": 4
+      },
+      "footer_bytes": 11211,
+      "created_by": "parquet-cpp-arrow version 16.1.0"
+    },
+    "alltypes_plain.snappy.parquet": {
+      "input_sha256": "9f8c5d74012498235eea4431035484dc61a76f8ad2b2b9cb5ac6972db43de591",
+      "input_bytes": 1736,
+      "report_sha256": "ebcb326b76fd93005e7727c7c0000eb0d06b450d9109d0c356c7b70cb5f34a20",
+      "summary": {
+        "version": 1,
+        "rows": 2,
+        "groups": 1
+      },
+      "footer_bytes": 723,
+      "created_by": "impala version 1.3.0-INTERNAL (build 8a48ddb1eff84592b3fc06bc6f51ec120e1fffc9)"
+    },
+    "alltypes_tiny_pages_plain.parquet": {
+      "input_sha256": "230de2820634cc7cffb1a654315dccb2fbbd5cfc66387c1f372263d54672fa71",
+      "input_bytes": 811756,
+      "report_sha256": "d1d3275aa76e983db35c209e0d75a06ac26b240f20f3fb4fc3861cb1f069e85c",
+      "summary": {
+        "version": 1,
+        "rows": 7300,
+        "groups": 1
+      },
+      "footer_bytes": 1644,
+      "created_by": "parquet-mr version 1.12.0-SNAPSHOT (build 6901a2040848c6b37fa61f4b0a76246445f396db)"
+    },
+    "nested_maps.snappy.parquet": {
+      "input_sha256": "db1a493003a7dcd2011bf89e460fed007903fcdeb58f53df29387b4e908e2a6d",
+      "input_bytes": 1324,
+      "report_sha256": "856cb65c751e287263e8a932e391de4f85f8944a353211e728a62d9a4ea665b0",
+      "summary": {
+        "version": 1,
+        "rows": 6,
+        "groups": 1
+      },
+      "footer_bytes": 974,
+      "created_by": "parquet-mr version 1.8.2 (build c6522788629e590a53eb79874b95f6c3ff11f16c)"
+    },
+    "nested_structs.rust.parquet": {
+      "input_sha256": "48427178bfef9e6edd9018f2ef7b084077c00057234a780271a8220ca53b33da",
+      "input_bytes": 53040,
+      "report_sha256": "e49018a4af2b4cfe355c230ec1b18c87121fbc1c5cb2d72b759defca8f3539e2",
+      "summary": {
+        "version": 1,
+        "rows": 1,
+        "groups": 1
+      },
+      "footer_bytes": 19372,
+      "created_by": "UrbanLogiq"
+    },
+    "nested-17.parquet": {
+      "input_sha256": "93749a2235b33f76d8612e13af904a9192705bcfd36874e9998e616ab31ab1df",
+      "input_bytes": 6321,
+      "report_sha256": "f6d90595efaf8401e53c42225de609d3676d38e9e019fee6f39d949293755dec",
+      "summary": {
+        "version": 2,
+        "rows": 17,
+        "groups": 17
+      },
+      "footer_bytes": 3827,
+      "created_by": "parquet-cpp-arrow version 24.0.0"
+    }
+  },
+  "same_synthetic_observations": {
+    "zero_compressed_distinct_from_absent": "583f2abf3e547e489189633705d483161e5c76a2b77ee52b4f00e7f2739bf186",
+    "sparse_4gib_without_data_reads": "583f2abf3e547e489189633705d483161e5c76a2b77ee52b4f00e7f2739bf186",
+    "zero_groups": "66812a5c31f1c316b67a53780159a68cd3f942b303b24abbcbd53289462f902c",
+    "exact_int64_max": "732dce7553102bfe63b7ae2fec15de3304e2bb1c143b345bf909a23e84759d48",
+    "unknown_compact_values": "583f2abf3e547e489189633705d483161e5c76a2b77ee52b4f00e7f2739bf186",
+    "nested_unknown_within_limit": "583f2abf3e547e489189633705d483161e5c76a2b77ee52b4f00e7f2739bf186",
+    "at_group_limit": "2ddeb6ac077e516bcd956562d090bb0f5e99b60604a79fdc7f35541e053923fa",
+    "truncated_1": "rejected",
+    "truncated_2": "rejected",
+    "truncated_3": "rejected",
+    "truncated_4": "rejected",
+    "truncated_5": "rejected",
+    "truncated_6": "rejected",
+    "truncated_7": "rejected",
+    "truncated_8": "rejected",
+    "truncated_9": "rejected",
+    "truncated_10": "rejected",
+    "truncated_11": "rejected",
+    "truncated_12": "rejected",
+    "truncated_13": "rejected",
+    "truncated_14": "rejected",
+    "truncated_15": "rejected",
+    "truncated_16": "rejected",
+    "truncated_17": "rejected",
+    "truncated_18": "rejected",
+    "truncated_19": "rejected",
+    "truncated_20": "rejected",
+    "truncated_21": "rejected",
+    "truncated_22": "rejected",
+    "truncated_23": "rejected",
+    "truncated_24": "rejected",
+    "truncated_25": "rejected",
+    "truncated_26": "rejected",
+    "truncated_27": "rejected",
+    "truncated_28": "rejected",
+    "truncated_29": "rejected",
+    "truncated_30": "rejected",
+    "truncated_31": "rejected",
+    "truncated_32": "rejected",
+    "truncated_33": "rejected",
+    "truncated_34": "rejected",
+    "truncated_35": "rejected",
+    "truncated_36": "rejected",
+    "truncated_37": "rejected",
+    "truncated_38": "rejected",
+    "truncated_39": "rejected",
+    "over_group_limit": "rejected",
+    "nested_unknown_exceeds_limit": "rejected",
+    "duplicate_group_field": "rejected",
+    "duplicate_root_field": "rejected",
+    "late_mismatched_row_sum": "rejected",
+    "signed_cumulative_overflow": "rejected",
+    "negative_rows": "rejected",
+    "reserved_version": "rejected",
+    "wrong_type_for_rows": "rejected",
+    "unknown_wire_type": "rejected",
+    "long_explicit_field_id_overflow": "rejected",
+    "field_delta_overflows_signed16": "rejected",
+    "varint_continuation_in_tenth_octet": "rejected",
+    "int64_zigzag_overflow": "rejected",
+    "nonminimal_varint": "rejected",
+    "binary_length_exceeds_footer": "rejected",
+    "bad_list_boolean_value": "rejected",
+    "rejected_plaintext_encryption_field": "rejected",
+    "bytes_after_stop": "rejected"
+  },
+  "linux_arm64_tlc_jan_reads": [
+    {
+      "offset": 0,
+      "size": 4
+    },
+    {
+      "offset": 59158230,
+      "size": 8
+    },
+    {
+      "offset": 59147018,
+      "size": 11212
+    }
+  ],
+  "one_open_input_fd": true,
+  "verified_requirements": [
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    1531,
+    1532,
+    1533
+  ],
+  "targets": {
+    "macos-arm64": {
+      "os": "macOS 26.6.2",
+      "clang": "21.0.0",
+      "binary_sha256": "d7e2b1474ac217450464b9c39713f3edb55b6950d112f3a230484acb78dee3e1",
+      "tracked_runtime_libraries": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "oracle_arrow_cpp_sha256": "7a7918022fde9ec2a10dd5779ed0ff3583798304328560caa51f9a339276f74a"
+    },
+    "linux-arm64": {
+      "os": "Debian 13.7 VM",
+      "clang": "19.1.7",
+      "binary_sha256": "8712c621dda0f0fbbe8718de76d911fb1dcdf7ff1f339c5297fa102db8054130",
+      "tracked_runtime_libraries": [
+        "libc.so.6"
+      ],
+      "oracle_arrow_cpp_sha256": "554488d8554afa9f9410edede4dbe4f2891e6810d296d05879c03e01acfa59f3"
+    },
+    "linux-x86_64": {
+      "os": "Debian 13.8 userland under QEMU-user 10.0.13",
+      "clang": "19.1.7",
+      "binary_sha256": "1beb97803e6e84f3ac9bffab399773fec26a7fcd50e02e0068d55c5d3fdd8b16",
+      "tracked_runtime_libraries": [
+        "libc.so.6"
+      ],
+      "matched_report_hashes": [
+        "alltypes_plain.snappy.parquet",
+        "alltypes_tiny_pages_plain.parquet",
+        "nested_maps.snappy.parquet",
+        "nested_structs.rust.parquet",
+        "yellow-2025-01.parquet",
+        "yellow-2025-02.parquet"
+      ]
+    }
+  }
+}

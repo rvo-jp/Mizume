@@ -16,6 +16,14 @@
 
 Apple M1で準備1回、本計測15回を実行順を交替して測った。経過時間には起動とファイルの置換が含まれる。CPU時間中央値は1月で1.96 / 1.91 ms、2月で1.95 / 1.89 ms。両方式で同程度の経過時間だった。Debian arm64で1月分を追跡すると、処理対象への `pread` は一つの記述子から4、8、11,212バイトの三回だった。 [対照の実装と再現手順](https://github.com/rvo-jp/Mizume/tree/d3e124cca6ba9c01966280cc4ad6335edb305bd9/benchmarks/files/positioned)・[各試行と読取り位置](../measurements/positioned-file-input/results.json)
 
+### デコーダーを配置せずに行グループを事前点検する
+
+行グループの件数とサイズを、データページを開かずにJSON Linesで報告するCLIを試作した。既存のフッター読取りから派生させ、Compact Protocolの可変長整数、構造体、リストなどの走査をSPGに置いた。フッター8 MiB、32段の入れ子、32,768グループを上限にし、原本で宣言された行数の合計とフッター末尾を照合してから出力を確定する。圧縮サイズの省略は明示ゼロと区別する。 [構築・確認手順](https://github.com/rvo-jp/Mizume/tree/3a119a3434b358bad9a3dce1d10048cbbc38c542/benchmarks/files/parquet_row_groups)
+
+macOS arm64とDebian arm64で、NYC TLCの月次二本、四つの別の互換性資料、17グループの生成ファイルをDuckDBとArrow C++で照合した。二つの月次は合計7,052,769行、8グループ。独立に確認した65条件のうち、58件は診断を返して旧出力を保った。エミュレーションしたDebian x86_64でも実データ6本の出力ハッシュと65条件が一致した。Debian arm64では、1月分59 MiB弱の入力に対して同じ記述子から4、8、11,212バイトを読むことを確認した。実行時にはOSの標準ライブラリだけをリンクする。 [ファイル、採点、読取り位置](../measurements/positioned-file-input/parquet-row-groups.json)
+
+試作の検査はフッターの取り出した情報に限り、スキーマ全体やページ、デコーダーの実際のメモリ使用量は検証範囲外。Arrowを配置できる工程では既存のメタデータ読取も使える。試作を研究枝に固定し、同じ可変長整数の処理が別形式でも使えるかを次に確認する。
+
 ## Parquet一か月分を集計して報告を確定する
 
 NYC TLCの2025年1月の黄タクシー記録から、Arrow C++ 24.0.0で四つの行グループすべての乗車地点 `PULocationID` を読んだ。最大65,536行ずつ値とNULLのビットマップを借り、Mizumeで検査と集計を行う。集計状態は266個の符号なし64ビットの数。バッチ内の全行と桁あふれを確認してから次の状態を出力する。IDの1～265を数え、264、265とNULLは区別する。C++のドライバーは読取り完了とクローズを確認し、同じディレクトリの一時ファイルから完成済みCSVへ原子的に置き換える。 [構造操作と再現方法](https://github.com/rvo-jp/Mizume/tree/ec8495f1444845fea0874cbcd727af9aab95b346/benchmarks/native/parquet_zone_count)・[NYC TLCのゾーン表](https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv)
