@@ -2489,6 +2489,37 @@ fn mcp_overview_keeps_complete_subtrees_within_its_byte_budget() {
 }
 
 #[test]
+#[cfg(unix)]
+fn shell_apply_keeps_the_commit_when_the_caller_closes_stdout() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("lost-response.spg.json");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("call")
+        .arg(&path)
+        .args(["apply", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    write!(
+        child.stdin.take().unwrap(),
+        "{}",
+        json!({"revision":0,"edits":[insert(json!({
+            "kind":"module","name":"accepted","functions":[],"exports":[]
+        }))]})
+    )
+    .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).starts_with("Mizume response I/O failed:"));
+    let snapshot: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(snapshot["revision"], 1);
+    assert_eq!(snapshot["nodes"]["1"]["name"], "accepted");
+}
+
+#[test]
 fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
     let temp = tempfile::tempdir().unwrap();
     let left = temp.path().join("rpc.spg.json");

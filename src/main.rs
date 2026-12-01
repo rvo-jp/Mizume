@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use std::{
     env,
     ffi::{OsStr, OsString},
-    io,
+    io::{self, Write},
     path::Path,
     process::ExitCode,
 };
@@ -47,25 +47,25 @@ const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume --version";
 
 fn write_outcome(result: Outcome<Value>, diagnostic_limit: usize) -> ExitCode {
-    match result {
-        Ok(body) => {
-            println!("{body}");
-            ExitCode::SUCCESS
-        }
+    let (body, status) = match result {
+        Ok(body) => (body, ExitCode::SUCCESS),
         Err(mut diagnostics) => {
             let count = diagnostics.len();
             diagnostics.truncate(diagnostic_limit);
-            if count > diagnostic_limit {
-                println!(
-                    "{}",
-                    json!({"diagnostics":diagnostics,"diagnostic_count":count})
-                );
+            let body = if count > diagnostic_limit {
+                json!({"diagnostics":diagnostics,"diagnostic_count":count})
             } else {
-                println!("{}", json!({"diagnostics":diagnostics}));
-            }
-            ExitCode::FAILURE
+                json!({"diagnostics":diagnostics})
+            };
+            (body, ExitCode::FAILURE)
         }
+    };
+    let mut output = io::stdout().lock();
+    if let Err(error) = writeln!(output, "{body}").and_then(|()| output.flush()) {
+        let _ = writeln!(io::stderr().lock(), "Mizume response I/O failed: {error}");
+        return ExitCode::FAILURE;
     }
+    status
 }
 
 fn call(path: &Path, name: &OsStr, arguments: &OsStr) -> Outcome<Value> {

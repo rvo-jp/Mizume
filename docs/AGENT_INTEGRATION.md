@@ -25,6 +25,8 @@ mizume call demo.spg.json apply - < edits.json
 
 最後の引数は JSON オブジェクト、または標準入力から 1 オブジェクトを読む `-`。`edits.json` には MCP の `apply` と同じ `revision` と `edits` を指定する。1 回ごとに Kernel がプロジェクトを開き、終了するとロックを解放する。成功時は終了 0、操作失敗時は標準出力に `diagnostics` を返して終了 1。確定後に発行先で衝突する `deliver` の結果は MCP と同様に `artifact.status` で確認する。
 
+標準出力に応答を書けない場合は、標準エラーに `Mizume response I/O failed` を出して終了 1 になる。操作がすでに確定している場合もあるため、再送する前に `overview` で現行のリビジョンと変更対象を確認する。
+
 MCP の `initialize` 応答の `instructions` に、接続時点の `revision` と最初の挿入に割り当てる `next_id` が入る。変更の対象と意味が既知なら、その値で最初の編集を送れる。接続中に確定した後は確定応答の新しいリビジョンを使う。クライアントが初期案内をモデルに渡さない場合や、対象の確認が必要な場合は `overview` で取得できる。 [MCP の初期応答仕様](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)
 
 別のセッションで取得したノード ID や編集案を使うときは、最初の `overview` に `include_snapshot_sha256:true` を加え、その応答の `revision` と `snapshot_sha256` を `apply` または `deliver` に渡す。`stale_snapshot` の場合は、現在の版で編集対象と前提を確認する。 [確定版の照合](PROTOCOL.md#構造操作プロトコル)
