@@ -78,8 +78,16 @@ impl Code {
                 folds,
             })
         });
-        let (llvm, compares_views) =
-            lower::llvm(program, folds, crc32.as_ref(), crc32_builtin.as_ref());
+        let sha256 = matches!(target, Some(Host::MacArm64))
+            .then(|| super::sha256::Plan::select(program))
+            .flatten();
+        let (llvm, compares_views) = lower::llvm(
+            program,
+            folds,
+            crc32.as_ref(),
+            crc32_builtin.as_ref(),
+            sha256.as_ref(),
+        );
         Ok(Self {
             llvm,
             compares_views,

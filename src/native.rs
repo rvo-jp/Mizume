@@ -14,6 +14,7 @@ pub(crate) mod pipeline_reference;
 mod process;
 pub(crate) mod release_probe;
 mod returns;
+pub(crate) mod sha256;
 pub(crate) mod snapshot_repair;
 pub(crate) use executable::Criterion as ExecutableExample;
 pub(crate) use external_library::{LibraryFingerprint, Source as ExternalLibrary};

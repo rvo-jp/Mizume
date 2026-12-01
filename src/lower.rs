@@ -1,4 +1,5 @@
 mod file_folds;
+mod sha256;
 pub(crate) mod sums;
 mod view_bounds;
 mod view_fold;
@@ -103,6 +104,7 @@ pub fn llvm(
     folds: Option<&FoldPlan>,
     crc32: Option<&crate::native::crc32::Plan>,
     crc32_builtin: Option<&crate::native::crc32::BuiltinPlan>,
+    sha256: Option<&crate::native::sha256::Plan>,
 ) -> (String, bool) {
     let graph = program.graph();
     let mut module = String::new();
@@ -127,6 +129,7 @@ pub fn llvm(
             deferred_output: program.transactional_output().is_some(),
             crc32: crc32.map(|plan| &plan.folds),
             crc32_builtin: crc32_builtin.map(|plan| &plan.folds),
+            sha256,
         },
         lookups,
     );
@@ -304,15 +307,24 @@ pub(crate) fn functions<'a>(
         if !matches!(node, Node::Function { .. }) {
             continue;
         }
+        let acceleration = fold_code.sha256.filter(|plan| plan.function == *id);
+        let symbol = if acceleration.is_some() {
+            "mizume.sha256.portable"
+        } else {
+            "mizume.fn"
+        };
         let function = Function::emit(
             graph,
             &fields,
             probes,
             fold_code,
             node,
-            format_args!("mizume.fn.{id}"),
+            format_args!("{symbol}.{id}"),
             module,
         );
+        if let Some(plan) = acceleration {
+            sha256::emit(plan, module);
+        }
         uses_arrays |= !function.arrays.is_empty();
         checks_array_bounds |= function.checks_bounds;
         uses_buffers |= !function.buffers.is_empty();
@@ -629,6 +641,7 @@ pub(crate) struct FileFoldCode<'a> {
     deferred_output: bool,
     crc32: Option<&'a BTreeSet<Id>>,
     crc32_builtin: Option<&'a BTreeSet<Id>>,
+    sha256: Option<&'a crate::native::sha256::Plan>,
 }
 
 impl FileFoldCode<'_> {
