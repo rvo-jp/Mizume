@@ -59,3 +59,9 @@ macOSとDebianのarm64と、Rosetta・QEMUで動くx86_64で、両版の発行�
 通常の上限を保ち、展開ファイルを作らない方式を開発版に採用した。公開Mizume二版の比較では、各25 MB前後を展開する代わりに、各約5.6 MBの承認済み圧縮バイトを一時ファイルに保持した。一ファイル8 MiBの書き込み制約で公開v0.7.0は以前の報告を保って失敗し、前進展開版は1,764バイトの同じ報告を生成した。同じ実データを実行順を替えて計7回ずつ測った中央値は、macOS arm64で156.9 msから134.6 ms、Debian arm64で150.2 msから134.1 msに変わった。 [実データと測定値](https://github.com/rvo-jp/Mizume/blob/32767a61ba99305c66c7232689bf2296959ea464/docs/measurements/large-release-archives/public-upgrade.json)
 
 GNU/Linux arm64の配布用CアーカイブはDebian 12.15で二回生成し、同じ承認SHA-256を得た。このアーカイブを使った改訂版は `GLIBC_2.34` までを要求し、同一バイトでDebian 12.15と13.7の両方の採点を通った。tarの全バイトを読み終えた後のCRC破損も、比較結果を確定する前に検出した。通常の圧縮上限と索引上限を越えたときは、終了値と旧報告の保持に加えて機械可読の診断を返す。 [Debian用アーカイブと各環境の採点](../measurements/large-release-archives/ordinary-forward-bookworm.json)
+
+### 公開v0.10.0から別の大容量版を再現する
+
+公開添付を取得し、macOSとDebian 12のarm64で通常版を発行した。同じ通常SPGに入口3030と七つの保持要求を確認し、実行ファイルは環境ごとに同梱品とバイト単位で一致した。そのSPGのコピーに九操作を適用し、別の `release-diff-large` を初めて発行した。通常版の承認を基準に同じ上限緩和を試すと `release_preservation_failed` で止まり、確定済みSPGを維持した。
+
+両環境で大容量の境界21件と入力保護11件を照合した。CMake 3.31.8/9は変更11件、Git 2.52.0/1は追加5件・変更91件で、報告のバイトが独立したtar読取りと一致した。各ファイル16 MiBの制限下でも両入力組の報告は一致した。通常の配布経路は8 MiBの圧縮上限を維持し、大容量を必要とする工程には固定したソースで発行する手順を提供する。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/blob/7cc2a838f4a4595216a1f88a95fba2cee0403160/apps/release-diff/README.md#承認を分けて大容量版を発行する試作)・[両環境の照合値](https://github.com/rvo-jp/Mizume/blob/7cc2a838f4a4595216a1f88a95fba2cee0403160/docs/measurements/large-release-archives/current-preview-profiles.json)
