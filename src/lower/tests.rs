@@ -262,6 +262,7 @@ static int interrupt_read;
 static int short_read;
 static int short_write;
 static int fail_close;
+static int fail_seek;
 static int underreport_size;
 static int read_calls;
 static int expected_reads = -1;
@@ -321,12 +322,21 @@ static _Noreturn void track_exit(int status) {
     _Exit(status);
 }
 
+static off_t track_seek(int fd, off_t position, int where) {
+    if (fail_seek) {
+        errno = EIO;
+        return -1;
+    }
+    return lseek(fd, position, where);
+}
+
 #define open track_open
 #define mkstemp track_temporary
 #define close track_close
 #define write track_write
 #define fstat track_stat
 #define read track_read
+#define lseek track_seek
 #define _Exit track_exit
 "#,
             include_str!("../file_runtime.c"),
@@ -343,8 +353,44 @@ static int32_t copy_and_count(void *context, const unsigned char *input, size_t 
     return 0;
 }
 
+static int32_t tally(void *state, const unsigned char *bytes, size_t length, int32_t complete) {
+    (void)bytes;
+    (void)complete;
+    *(size_t *)state += length;
+    return 0;
+}
+
+static int32_t finalize_header(void *state, unsigned char *prefix, unsigned char *ending, size_t *length) {
+    assert(*(size_t *)state == 8);
+    assert(prefix[0] == 'x');
+    prefix[0] = 'W';
+    ending[0] = '!';
+    *length = 1;
+    return 0;
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
+    if (strncmp(argv[1], "prefix_", 7) == 0) {
+        size_t count = 0;
+        unsigned char initial[] = "xAVE";
+        struct bytes prefix = {initial, 4, 4};
+        const char *destination = "output";
+        const struct block_copy_plan plan = {
+            .finish = finalize_header, .max_output = 13, .prefix_patch_bytes = 1, .end_capacity = 1
+        };
+        fail_seek = strcmp(argv[1], "prefix_seek_failure") == 0;
+        mizume_output_begin(destination, 0);
+        int status = mizume_file_blocks("input", NULL, &count, tally, 4, 2, 0, 0,
+                                        destination, &plan, NULL, &prefix, NULL);
+        assert(descriptors == 0 && count == 8 && memcmp(initial, "xAVE", 4) == 0);
+        if (strcmp(argv[1], "prefix_late_rejection") == 0) {
+            assert(status == 0);
+            status = 65;
+        }
+        mizume_output_finish(status);
+        return status;
+    }
     if (strcmp(argv[1], "validated_transform") == 0) {
         size_t count = 0;
         struct transform_plan plan = {copy_and_count, NULL, 8, 1, 0};
@@ -397,6 +443,9 @@ int main(int argc, char **argv) {
     for (phase, expected) in [
         ("success", 0),
         ("validated_transform", 0),
+        ("prefix_patched", 0),
+        ("prefix_seek_failure", 74),
+        ("prefix_late_rejection", 65),
         ("interrupted_read", 0),
         ("short_read", 0),
         ("read_failure", 74),
@@ -426,7 +475,12 @@ int main(int argc, char **argv) {
                 "{phase}, existing={existing}"
             );
             if expected == 0 {
-                assert_eq!(fs::read(&destination).unwrap(), b"contents");
+                let wanted: &[u8] = if phase == "prefix_patched" {
+                    b"WAVEcontents!"
+                } else {
+                    b"contents"
+                };
+                assert_eq!(fs::read(&destination).unwrap(), wanted);
             } else if existing {
                 assert_eq!(fs::read(&destination).unwrap(), b"prior result");
             }

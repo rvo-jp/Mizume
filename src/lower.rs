@@ -1330,44 +1330,30 @@ copy_done_{id}:"#
         .unwrap();
     }
 
-    fn pack_bytes(&mut self, id: Id, output: Id, length: usize, fields: &[BytePackField]) {
-        let output = self.expression(output);
-        let fields: Vec<_> = fields
-            .iter()
-            .map(|field| (field, self.expression(field.value)))
-            .collect();
-        writeln!(
-            self.body,
-            "  %pack_capacity_{id} = extractvalue {{ ptr, i64 }} {output}, 1\n  %pack_valid_{id}_0 = icmp uge i64 %pack_capacity_{id}, {length}"
-        )
-        .unwrap();
-        for (ordinal, (field, value)) in fields.iter().enumerate() {
+    fn checked_pack_fields<'field>(
+        &mut self,
+        id: Id,
+        fields: &'field [BytePackField],
+        mut valid: String,
+    ) -> (Vec<(&'field BytePackField, String)>, String) {
+        let mut values = Vec::with_capacity(fields.len());
+        for (ordinal, field) in fields.iter().enumerate() {
+            let value = self.expression(field.value);
             let size = field.format.bytes() * 8;
             let max = (1u64 << size) - 1;
-            let next = ordinal + 1;
+            let next = format!("%pack_valid_{id}_{}", ordinal + 1);
             writeln!(
                 self.body,
-                "  %pack_field_fits_{id}_{ordinal} = icmp ule i64 {value}, {max}\n  %pack_valid_{id}_{next} = and i1 %pack_valid_{id}_{ordinal}, %pack_field_fits_{id}_{ordinal}"
+                "  %pack_field_fits_{id}_{ordinal} = icmp ule i64 {value}, {max}\n  {next} = and i1 {valid}, %pack_field_fits_{id}_{ordinal}"
             )
             .unwrap();
+            values.push((field, value));
+            valid = next;
         }
-        writeln!(
-            self.body,
-            "  %v_{id} = and i1 %pack_valid_{id}_{}, true",
-            fields.len()
-        )
-        .unwrap();
-        if length == 0 {
-            return;
-        }
-        writeln!(
-            self.body,
-            r#"  br i1 %v_{id}, label %pack_write_{id}, label %pack_done_{id}
-pack_write_{id}:
-  %pack_base_{id} = extractvalue {{ ptr, i64 }} {output}, 0
-  call void @llvm.memmove.p0.p0.i64(ptr align 1 %pack_base_{id}, ptr align 1 @mizume.pack.template.{id}, i64 {length}, i1 false)"#
-        )
-        .unwrap();
+        (values, valid)
+    }
+
+    fn write_packed_fields(&mut self, id: Id, base: &str, fields: &[(&BytePackField, String)]) {
         for (ordinal, (field, value)) in fields.iter().enumerate() {
             let offset = field.offset;
             let size = field.format.bytes() * 8;
@@ -1386,10 +1372,33 @@ pack_write_{id}:
             };
             writeln!(
                 self.body,
-                "  %pack_address_{id}_{ordinal} = getelementptr i8, ptr %pack_base_{id}, i64 {offset}\n  store i{size} {encoded}, ptr %pack_address_{id}_{ordinal}, align 1"
+                "  %pack_address_{id}_{ordinal} = getelementptr i8, ptr {base}, i64 {offset}\n  store i{size} {encoded}, ptr %pack_address_{id}_{ordinal}, align 1"
             )
             .unwrap();
         }
+    }
+
+    fn pack_bytes(&mut self, id: Id, output: Id, length: usize, fields: &[BytePackField]) {
+        let output = self.expression(output);
+        writeln!(
+            self.body,
+            "  %pack_capacity_{id} = extractvalue {{ ptr, i64 }} {output}, 1\n  %pack_valid_{id}_0 = icmp uge i64 %pack_capacity_{id}, {length}"
+        )
+        .unwrap();
+        let (fields, valid) = self.checked_pack_fields(id, fields, format!("%pack_valid_{id}_0"));
+        writeln!(self.body, "  %v_{id} = and i1 {valid}, true").unwrap();
+        if length == 0 {
+            return;
+        }
+        writeln!(
+            self.body,
+            r#"  br i1 %v_{id}, label %pack_write_{id}, label %pack_done_{id}
+pack_write_{id}:
+  %pack_base_{id} = extractvalue {{ ptr, i64 }} {output}, 0
+  call void @llvm.memmove.p0.p0.i64(ptr align 1 %pack_base_{id}, ptr align 1 @mizume.pack.template.{id}, i64 {length}, i1 false)"#
+        )
+        .unwrap();
+        self.write_packed_fields(id, &format!("%pack_base_{id}"), &fields);
         writeln!(self.body, "  br label %pack_done_{id}\npack_done_{id}:").unwrap();
     }
 

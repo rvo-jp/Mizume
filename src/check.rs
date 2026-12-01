@@ -3304,6 +3304,42 @@ impl Checker<'_> {
         }
     }
 
+    fn check_packed_layout(
+        &mut self,
+        id: Id,
+        length: usize,
+        fields: &[crate::model::BytePackField],
+    ) {
+        use crate::model::{BYTE_PACK_FIELD_LIMIT, BYTE_PACK_TEMPLATE_LIMIT};
+        if length > BYTE_PACK_TEMPLATE_LIMIT || fields.len() > BYTE_PACK_FIELD_LIMIT {
+            self.analysis.error(
+                "byte_pack_limit",
+                id,
+                format!(
+                    "pack up to {BYTE_PACK_TEMPLATE_LIMIT} bytes and {BYTE_PACK_FIELD_LIMIT} fields"
+                ),
+            );
+            return;
+        }
+        let mut spans: Vec<_> = fields
+            .iter()
+            .map(|field| {
+                let start = u64::from(field.offset);
+                (start, start + field.format.bytes())
+            })
+            .collect();
+        spans.sort_unstable();
+        if spans.last().is_some_and(|&(_, end)| end > length as u64)
+            || spans.windows(2).any(|pair| pair[0].1 > pair[1].0)
+        {
+            self.analysis.error(
+                "invalid_byte_pack_layout",
+                id,
+                "keep packed fields disjoint and within the byte range",
+            );
+        }
+    }
+
     fn check_line_parts(
         &mut self,
         fold: Id,
@@ -3549,36 +3585,8 @@ impl Checker<'_> {
                 template,
                 fields,
             } => {
-                use crate::model::{BYTE_PACK_FIELD_LIMIT, BYTE_PACK_TEMPLATE_LIMIT};
                 self.expect(*output, Type::ByteOutput, scope);
-                if template.len() > BYTE_PACK_TEMPLATE_LIMIT || fields.len() > BYTE_PACK_FIELD_LIMIT
-                {
-                    self.analysis.error(
-                        "byte_pack_limit",
-                        id,
-                        format!("pack up to {BYTE_PACK_TEMPLATE_LIMIT} template bytes and {BYTE_PACK_FIELD_LIMIT} fields"),
-                    );
-                } else {
-                    let mut spans: Vec<_> = fields
-                        .iter()
-                        .map(|field| {
-                            let start = u64::from(field.offset);
-                            (start, start + field.format.bytes())
-                        })
-                        .collect();
-                    spans.sort_unstable();
-                    if spans
-                        .last()
-                        .is_some_and(|&(_, end)| end > template.len() as u64)
-                        || spans.windows(2).any(|pair| pair[0].1 > pair[1].0)
-                    {
-                        self.analysis.error(
-                            "invalid_byte_pack_layout",
-                            id,
-                            "keep packed fields disjoint and within the template",
-                        );
-                    }
-                }
+                self.check_packed_layout(id, template.len(), fields);
                 for field in fields {
                     self.expect(field.value, Type::Size, scope);
                 }
@@ -3964,13 +3972,30 @@ impl Checker<'_> {
                             && (output.stdout
                                 || output.stdout_on_dash
                                 || !output.on_byte.is_empty()
-                                || !output.on_end.is_empty()
                                 || output.validation.is_some()))
                     {
                         self.analysis.error(
                             "invalid_block_copy",
                             id,
                             "for block output, copy blocks unchanged to a named path",
+                        );
+                    }
+                    if !output.prefix_patch.is_empty()
+                        && (!output.copy_input || output.copy_prefix.is_none())
+                    {
+                        self.analysis.error(
+                            "invalid_block_prefix_patch",
+                            id,
+                            "patch only an explicitly reserved block-copy prefix",
+                        );
+                    }
+                    if output.copy_input
+                        && output.on_end.len() > crate::model::BYTE_PACK_TEMPLATE_LIMIT
+                    {
+                        self.analysis.error(
+                            "byte_pack_limit",
+                            id,
+                            "a block-copy end callback must stay within the bounded emission window",
                         );
                     }
                     for buffer in [output.copy_prefix, output.copy_suffix]
@@ -4143,6 +4168,16 @@ impl Checker<'_> {
                     self.check_emissions(id, &output.on_byte, &update_scope);
                     for binding in row_bindings.iter().flatten() {
                         update_scope.bindings.remove(binding);
+                    }
+                    if !output.prefix_patch.is_empty() {
+                        self.check_packed_layout(
+                            id,
+                            crate::model::BYTE_PACK_TEMPLATE_LIMIT,
+                            &output.prefix_patch,
+                        );
+                        for field in &output.prefix_patch {
+                            self.check_output_value(field.value, Type::Size, &update_scope);
+                        }
                     }
                     self.check_emissions(id, &output.on_end, &update_scope);
                     for predicate in [output.reject_when, output.accept].into_iter().flatten() {

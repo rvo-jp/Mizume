@@ -1,0 +1,198 @@
+{
+  "format": 1,
+  "entry": 120,
+  "dependencies": [
+    {
+      "module": "cli_io",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "b69174122d7930460c665e65477a4d36b16af0f814efe8932a10c5cdb1256cc8"
+      },
+      "bindings": {
+        "1000": {
+          "kind": "function",
+          "name": "report_io_status"
+        }
+      }
+    },
+    {
+      "module": "decimal",
+      "source": {
+        "snapshot": "numeric.spg.json",
+        "scope": "module",
+        "sha256": "e19e216513685e6994af38ae0e76be74dde3bd1d2366de549df8b253b5abc5c2"
+      },
+      "bindings": {
+        "2000": {
+          "kind": "function",
+          "name": "parse_unsigned_checked"
+        },
+        "2001": {
+          "kind": "return_variant",
+          "name": "parsed",
+          "function": "parse_unsigned_checked"
+        }
+      }
+    },
+    {
+      "module": "pcm_format",
+      "source": {
+        "snapshot": "pcm.spg.json",
+        "scope": "module",
+        "sha256": "c1e2bbbb0c82e9c7008aec3a4f3332c21979c3f26dec8626e080fd10a924f461"
+      },
+      "bindings": {
+        "4001": {
+          "kind": "function",
+          "name": "check_pcm_geometry"
+        },
+        "4002": {
+          "kind": "return_record",
+          "function": "check_pcm_geometry"
+        },
+        "4003": {
+          "kind": "return_field",
+          "function": "check_pcm_geometry",
+          "name": "frame_bytes"
+        },
+        "4004": {
+          "kind": "return_field",
+          "function": "check_pcm_geometry",
+          "name": "byte_rate"
+        }
+      }
+    }
+  ],
+  "nodes": {
+    "1": {"kind":"byte_buffer","name":"diagnostic"},
+    "2": {"kind":"append_text","buffer":1,"text":"{\"error\":\"invalid_pcm_format\"}\n"},
+    "3": {"kind":"write_stream","buffer":1,"stream":"stderr"},
+    "4": {"kind":"block","statements":[1,2,3]},
+    "5": {"kind":"i32","value":65},
+    "6": {"kind":"function","name":"invalid_pcm_format","params":[],"body":4,"returns":"i32","result":5},
+    "7": {"kind":"byte_buffer","name":"diagnostic"},
+    "8": {"kind":"append_text","buffer":7,"text":"{\"error\":\"partial_frame\"}\n"},
+    "9": {"kind":"write_stream","buffer":7,"stream":"stderr"},
+    "10": {"kind":"block","statements":[7,8,9]},
+    "11": {"kind":"i32","value":65},
+    "12": {"kind":"function","name":"partial_frame","params":[],"body":10,"returns":"i32","result":11},
+    "13": {"kind":"record_field","name":"copied_bytes","ty":"size"},
+    "14": {"kind":"record_field","name":"frame_bytes","ty":"size"},
+    "15": {"kind":"record_type","name":"pcm_stream","fields":[13,14]},
+    "16": {"kind":"parameter","name":"input","ty":"path"},
+    "17": {"kind":"parameter","name":"output","ty":"path"},
+    "18": {"kind":"parameter","name":"channels","ty":"size"},
+    "19": {"kind":"parameter","name":"sample_rate","ty":"size"},
+    "20": {"kind":"parameter","name":"bits_per_sample","ty":"size"},
+    "21": {"kind":"read","binding":18},
+    "22": {"kind":"read","binding":19},
+    "23": {"kind":"read","binding":20},
+    "24": {"kind":"call","function":4001,"args":[21,22,23]},
+    "25": {"kind":"let","name":"geometry","ty":{"record":4002},"value":24},
+    "26": {"kind":"i32","value":65},
+    "27": {"kind":"let","name":"status","ty":"i32","value":26},
+    "28": {"kind":"byte_buffer","name":"header"},
+    "29": {"kind":"i32","value":0},
+    "30": {"kind":"i32","value":44},
+    "31": {"kind":"append_repeated_byte","buffer":28,"value":29,"count":30},
+    "32": {"kind":"buffer_view","buffer":28,"writable":true},
+    "33": {"kind":"read","binding":18},
+    "34": {"kind":"read","binding":19},
+    "35": {"kind":"read","binding":25},
+    "36": {"kind":"record_get","value":35,"field":4004},
+    "37": {"kind":"read","binding":25},
+    "38": {"kind":"record_get","value":37,"field":4003},
+    "39": {"kind":"read","binding":20},
+    "40": {"kind":"pack_bytes","output":32,"template":[82,73,70,70,0,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,100,97,116,97,0,0,0,0],"fields":[{"offset":22,"format":"u16_le","value":33},{"offset":24,"format":"u32_le","value":34},{"offset":28,"format":"u32_le","value":36},{"offset":32,"format":"u16_le","value":38},{"offset":34,"format":"u16_le","value":39}]},
+    "41": {"kind":"read","binding":25},
+    "42": {"kind":"record_get","value":41,"field":4003},
+    "43": {"kind":"size","value":0},
+    "44": {"kind":"binary","op":"size_less_than","left":43,"right":42},
+    "45": {"kind":"read","binding":18},
+    "46": {"kind":"size","value":3},
+    "47": {"kind":"binary","op":"size_less_than","left":45,"right":46},
+    "48": {"kind":"binary","op":"and","left":44,"right":47},
+    "49": {"kind":"parameter","name":"state","ty":{"record":15}},
+    "50": {"kind":"parameter","name":"chunk","ty":"byte_view"},
+    "51": {"kind":"size","value":0},
+    "52": {"kind":"read","binding":25},
+    "53": {"kind":"record_get","value":52,"field":4003},
+    "54": {"kind":"record_value","record":15,"fields":[{"field":13,"value":51},{"field":14,"value":53}]},
+    "55": {"kind":"size","value":18446744073709551615},
+    "56": {"kind":"size","value":0},
+    "57": {"kind":"record_value","record":15,"fields":[{"field":13,"value":55},{"field":14,"value":56}]},
+    "58": {"kind":"let","name":"rejected","ty":{"record":15},"value":57},
+    "59": {"kind":"read","binding":49},
+    "60": {"kind":"record_get","value":59,"field":13},
+    "61": {"kind":"read","binding":50},
+    "62": {"kind":"view_len","view":61},
+    "63": {"kind":"binary","op":"size_add","left":60,"right":62},
+    "64": {"kind":"read","binding":49},
+    "65": {"kind":"record_update","record":15,"base":64,"fields":[{"field":13,"value":63}]},
+    "66": {"kind":"read","binding":49},
+    "67": {"kind":"record_get","value":66,"field":13},
+    "68": {"kind":"read","binding":49},
+    "69": {"kind":"record_get","value":68,"field":14},
+    "70": {"kind":"size","value":0},
+    "71": {"kind":"integer_division","operation":"remainder","dividend":67,"divisor":69,"otherwise":70,"ty":"size"},
+    "72": {"kind":"size","value":0},
+    "73": {"kind":"binary","op":"size_equal","left":71,"right":72},
+    "74": {"kind":"size","value":36},
+    "75": {"kind":"read","binding":49},
+    "76": {"kind":"record_get","value":75,"field":13},
+    "77": {"kind":"binary","op":"size_add","left":74,"right":76},
+    "78": {"kind":"read","binding":49},
+    "79": {"kind":"record_get","value":78,"field":13},
+    "80": {"kind":"size","value":2},
+    "81": {"kind":"size","value":0},
+    "82": {"kind":"integer_division","operation":"remainder","dividend":79,"divisor":80,"otherwise":81,"ty":"size"},
+    "83": {"kind":"binary","op":"size_add","left":77,"right":82},
+    "84": {"kind":"read","binding":16},
+    "85": {"kind":"read","binding":17},
+    "86": {"kind":"read","binding":49},
+    "87": {"kind":"record_get","value":86,"field":13},
+    "88": {"kind":"i32","value":0},
+    "89": {"kind":"read","binding":49},
+    "90": {"kind":"record_get","value":89,"field":13},
+    "91": {"kind":"size","value":2},
+    "92": {"kind":"size","value":0},
+    "93": {"kind":"integer_division","operation":"remainder","dividend":90,"divisor":91,"otherwise":92,"ty":"size"},
+    "94": {"kind":"size","value":0},
+    "95": {"kind":"binary","op":"size_less_than","left":94,"right":93},
+    "96": {"kind":"fold_file","path":84,"initial":54,"state":49,"update":65,"status":27,"stdin_max_bytes":1073741780,"max_buffer_bytes":32768,"block":{"binding":50,"width":32768},"output":{"path":85,"copy_input":true,"copy_prefix":28,"max_bytes":1073741824,"prefix_patch":[{"offset":4,"format":"u32_le","value":83},{"offset":40,"format":"u32_le","value":87}],"on_end":[{"value":88,"when":95}],"accept":73,"rejected_state":58}},
+    "97": {"kind":"read","binding":58},
+    "98": {"kind":"record_get","value":97,"field":13},
+    "99": {"kind":"size","value":18446744073709551615},
+    "100": {"kind":"binary","op":"size_equal","left":98,"right":99},
+    "101": {"kind":"read","binding":27},
+    "102": {"kind":"call","function":1000,"args":[101]},
+    "103": {"kind":"set","binding":27,"value":102},
+    "104": {"kind":"block","statements":[103]},
+    "105": {"kind":"call","function":12,"args":[]},
+    "106": {"kind":"set","binding":27,"value":105},
+    "107": {"kind":"block","statements":[106]},
+    "108": {"kind":"if","condition":100,"then_block":104,"else_block":107},
+    "109": {"kind":"discard","value":96},
+    "110": {"kind":"block","statements":[58,109,108]},
+    "111": {"kind":"block","statements":[]},
+    "112": {"kind":"if","condition":40,"then_block":110,"else_block":111},
+    "113": {"kind":"block","statements":[28,31,112]},
+    "114": {"kind":"call","function":6,"args":[]},
+    "115": {"kind":"set","binding":27,"value":114},
+    "116": {"kind":"block","statements":[115]},
+    "117": {"kind":"if","condition":48,"then_block":113,"else_block":116},
+    "118": {"kind":"read","binding":27},
+    "119": {"kind":"block","statements":[27,25,117]},
+    "120": {"kind":"function","name":"wrap_pcm_after_eof","params":[16,17,18,19,20],"returns":"i32","result":118,"body":119},
+    "121": {"kind":"command_line","entry":120,"help":"Usage: wav-wrap-stream INPUT OUTPUT CHANNELS SAMPLE_RATE BITS_PER_SAMPLE\n","parsers":[{"parameter":18,"function":2000,"success":2001},{"parameter":19,"function":2000,"success":2001},{"parameter":20,"function":2000,"success":2001}]},
+    "122": {"kind":"requirement","statement":"Read through EOF and publish only the finalized output","targets":[120],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":16},{"effect":"write","parameter":17}],"file_read_limits":[{"parameter":16,"max_bytes":1073741780}],"publish_output_on_success":17},
+    "123": {"kind":"requirement","statement":"Patch both lengths and add an odd-byte pad","targets":[120],"retained":true,"argv":["source","target","1","44100","8"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"source":[97,98,99],"target":"prior"},"expect":{"target":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,68,172,0,0,68,172,0,0,1,0,8,0,100,97,116,97,3,0,0,0,97,98,99,0]}}},
+    "124": {"kind":"requirement","statement":"Preserve PCM16 stereo frames","targets":[120],"retained":true,"argv":["source","target","2","48000","16"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"source":[1,24,0,128,7,2,0,0],"target":"prior"},"expect":{"target":[82,73,70,70,44,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,100,97,116,97,8,0,0,0,1,24,0,128,7,2,0,0]}}},
+    "125": {"kind":"requirement","statement":"Finalize an empty stream","targets":[120],"retained":true,"argv":["source","target","1","8000","32"],"exit_code":0,"streams":{"stdout":"","stderr":""},"files":{"setup":{"source":[],"target":"prior"},"expect":{"target":[82,73,70,70,36,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,64,31,0,0,0,125,0,0,4,0,32,0,100,97,116,97,0,0,0,0]}}},
+    "126": {"kind":"requirement","statement":"Preserve the destination for incomplete frames","targets":[120],"retained":true,"argv":["source","target","2","44100","16"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"partial_frame\"}\n"},"files":{"setup":{"source":[97,98,99],"target":"prior"},"expect":{"target":"prior"}}},
+    "127": {"kind":"requirement","statement":"Reject an unsupported sample width","targets":[120],"retained":true,"argv":["source","target","1","44100","20"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"invalid_pcm_format\"}\n"},"files":{"setup":{"source":[97,98,99],"target":"prior"},"expect":{"target":"prior"}}},
+    "128": {"kind":"requirement","statement":"Reject an overflowing byte rate","targets":[120],"retained":true,"argv":["source","target","2","2147483648","16"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"invalid_pcm_format\"}\n"},"files":{"setup":{"source":[],"target":"prior"},"expect":{"target":"prior"}}},
+    "129": {"kind":"requirement","statement":"Publish a complete pipe input through the same staged output","targets":[120],"retained":true,"argv":["-","target","1","44100","8"],"exit_code":0,"streams":{"stdin":"ab\n","stdout":"","stderr":""},"files":{"setup":{"target":"prior"},"expect":{"target":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,68,172,0,0,68,172,0,0,1,0,8,0,100,97,116,97,3,0,0,0,97,98,10,0]}}}
+  }
+}
