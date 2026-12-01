@@ -96,8 +96,8 @@ struct gzip_input *verified_gzip_open(const uint8_t *data, size_t count, size_t 
     return archive;
 }
 
-int32_t verified_gzip_status(const struct gzip_input *archive) { return archive->status; }
-size_t verified_gzip_extent(const struct gzip_input *archive) { return archive->extent; }
+int32_t verified_gzip_status(struct gzip_input *archive) { return archive->status; }
+size_t verified_gzip_extent(struct gzip_input *archive) { return archive->extent; }
 
 int32_t verified_gzip_read_at(struct gzip_input *archive, size_t offset, uint8_t *out, size_t count) {
     if (archive->status != 0 || offset > archive->extent || count > archive->extent - offset) return invalid_data;
