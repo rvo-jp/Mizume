@@ -1,0 +1,63 @@
+{
+  "uleb128_pin": "0e0eb305d3c4f9264617dce9a176b326d6e1e44f0bc01da062fc4a8c8e490f03",
+  "prior_module_pins": {
+    "decimal": "e19e216513685e6994af38ae0e76be74dde3bd1d2366de549df8b253b5abc5c2",
+    "fixed_decimal": "495912d570bf29271437013478438bd845eb0c8d94db0a4cb749074f7c1f3220",
+    "elapsed_time": "bce29a8ff7b717f5aee70abd8489de5e9111235c506375b1f500a0816ac5b65d",
+    "civil_dates": "3a747fb4af0038e1d157b4c0a394322cfd25a4b804fc2c6fa609345f9b5fe74d"
+  },
+  "verified_library_examples": 11,
+  "declined_changed_dependency": {
+    "parquet": "module_snapshot_changed",
+    "pmtiles": "module_snapshot_changed"
+  },
+  "update_trial": {
+    "previous_pin": "0e0eb305d3c4f9264617dce9a176b326d6e1e44f0bc01da062fc4a8c8e490f03",
+    "new_pin": "4238dc72579c4c0104e93e8eaa45eeb59c8909dbc514fbb4f6a6e7b9793537ba",
+    "upgraded_consumers": {
+      "parquet": {
+        "approved_commit": "37e9b0fde897bdf3a8a2e4dfc9890b8bf876b78e",
+        "artifact": "3be22425296798534cee2de8a7fb30017d0d023460e3fd30bed501d82817f859",
+        "verified_requirements": 10,
+        "update": {
+          "exports": {
+            "decode_uleb64": 108
+          },
+          "module": 109,
+          "nodes": 104,
+          "removed_nodes": 6,
+          "reused_nodes": 103
+        }
+      },
+      "pmtiles": {
+        "approved_commit": "462efcf3470c3f4812baa098f0c87ab67696a637",
+        "artifact": "da264f622f219cf8f51ad1f86ba753918056c8f37acbe4a5ada7320a95093918",
+        "verified_requirements": 13,
+        "update": {
+          "exports": {
+            "decode_uleb64": 243
+          },
+          "module": 244,
+          "nodes": 104,
+          "removed_nodes": 6,
+          "reused_nodes": 103
+        }
+      }
+    }
+  },
+  "parquet": {
+    "macos_arm64": "3be22425296798534cee2de8a7fb30017d0d023460e3fd30bed501d82817f859",
+    "debian_arm64": "dcbd13c91549f2501dc6ffc2d18f450a61f862e4608149fdddf18253ab19bade",
+    "upgraded_macos_arm64": "3be22425296798534cee2de8a7fb30017d0d023460e3fd30bed501d82817f859",
+    "repeated_independent_oracle": true
+  },
+  "pmtiles": {
+    "macos_arm64": "da264f622f219cf8f51ad1f86ba753918056c8f37acbe4a5ada7320a95093918",
+    "debian_arm64": "019642111a054b46adc0b6e936b8ebb11eedc8582bdbbf57ad0eb6a317217a52",
+    "upgraded_macos_arm64": "da264f622f219cf8f51ad1f86ba753918056c8f37acbe4a5ada7320a95093918",
+    "repeated_independent_oracle": true
+  },
+  "research_commit": "0dac7ef1bd8de3704f804ce3b209d9c080bfd39b",
+  "compiler_source": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "module_examples_rechecked_for_candidate": true
+}
