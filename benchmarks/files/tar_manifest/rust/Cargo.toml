@@ -1,0 +1,8 @@
+[package]
+name = "tar-manifest-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tar = { version = "=0.4.46", default-features = false }
+tempfile = "=3.27.0"
