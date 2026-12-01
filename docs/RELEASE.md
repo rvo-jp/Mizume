@@ -102,7 +102,7 @@ arm64のDebian 12.15（glibc 2.36）をDebian 13仮想マシン内のchrootで�
 ## 候補の検査
 <!-- authority: agent -->
 
-候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと版番号を渡し、同梱の `release-diff` の承認アーカイブを準備する。絶対パスで指定した `MIZUME_NATIVE_ARCHIVES` は、そのアーカイブを置いたディレクトリとする。 [アーカイブの準備](../apps/release-diff/README.md#発行)
+候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと版番号を渡し、`release-diff` と `pmtiles-tile` の承認アーカイブを用意する。絶対パスで指定した `MIZUME_NATIVE_ARCHIVES` に両方を置く。 [release-diffの依存](../apps/release-diff/README.md#発行)・[pmtiles-tileの依存](../apps/pmtiles-tile/README.md#発行)
 
 ```sh
 mizume_source=$(git rev-parse '<候補のコミット>^{commit}')
@@ -125,7 +125,7 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
   python3 -m benchmarks.native.release_rehearsal "$mizume_binary" "$mizume_version"
   python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
   python3 -m benchmarks.native.portable_file_clis --components --require-app release-diff \
-    --binary "$mizume_binary" > "$mizume_release_dir/components.json"
+    --require-app pmtiles-tile --binary "$mizume_binary" > "$mizume_release_dir/components.json"
   python3 -m benchmarks.regression --binary "$mizume_binary"
 )
 ```
