@@ -50,6 +50,14 @@ macOS arm64とDebian arm64で、負の金額63,037件を含む月次3,475,226行
 
 Debian x86_64のエミュレーション環境でも、発行した数値ライブラリで同じ77,848入力とNULLの位置を照合した。Arrow C++と独立デコーダーはこの環境で起動または実行できなかったため、x86_64の確認範囲は数値のABIに限る。 [数値部分だけの再現手順](https://github.com/rvo-jp/Mizume/tree/984273566b19d6b1fc854aad27d5150a132266b2/benchmarks/native/parquet_cents)
 
+### 入力の版と集計結果を一緒に受け取る
+
+NYC TLCの2024年12月と2025年1月で、2025年から追加された `cbd_congestion_fee` があっても、選択する二列を同じ型で読めた。利用側が承認した月とSHA-256を渡し、一致した私有スナップショットから集計した。月、承認ハッシュ、集計規則のIDとCSVを一つのJSONに保存した。利用側の比較は、承認済みの月・ハッシュの組と信頼した集計器を前提にする。 [NYC TLCの配布と列追加](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
+
+macOSとDebianのarm64で、二版の計7,143,597行についてDuckDBとPythonの整数比で求めたCSVと一致した。同じ行数の別入力は読取り開始前に拒否し、承認後に元パスを差し替えても私有スナップショットから集計した。最終行が異常なら旧報告を維持し、置換前から開いていた読者は旧版を読めた。
+
+同じArrowとJSONの確定処理を使うC++集計器とPythonの照合対照でも、すべての出力と拒否条件が一致した。承認から発行までの中央値は、macOSの二版でMizume 173.5・181.6 ms、対照147.2・143.3 ms。DebianではMizume 144.1・144.8 ms、対照123.7・122.8 msだった。差には入力の照合とステージングも含まれる。既存のコンポーネントを組み合わせて成立したので、利用の再現方法とともに研究枝へ残す。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/tree/ff76f5c390a590d1749017108d417dabdd27562f/benchmarks/native/parquet_cents#hand-off-the-input-identity-and-report-together)・[測定値と成果物](../measurements/arrow-batch-lifetime/parquet-monthly-handoff.json)
+
 ## ファイルを読み続ける条件
 
 4 GiBを超える位置に内容を持つ二つのファイルを作った。第一範囲を読んだ後に入力パスを別のファイルへ置き換えても、第二範囲を最初に開いたファイルから読み、宛先を更新した。開いたファイルを途中で切り詰める対照では、第二範囲が途中で終わると終了値74で処理を止め、以前の宛先を保持した。既存の引数別、入口共通、一回ごとの上限も同じ実行で試した。名前付き入力を開くとき、閉じた標準入力をそのファイルで埋めないことを、ローダー起動後に記述子を閉じる試験で確認した。 [名前と内容を変える試験](../../benchmarks/files/test_file_input_ranges.py)・[記述子の試験](../../src/lower/tests.rs)
@@ -103,6 +111,14 @@ macOSでは公開リポジトリを認証なしで取り直し、公開添付の
 GNU/Linuxではホストと作業ディレクトリを共有しないDebian arm64を用意し、同じ公開版と両アーカイブの入力もゲストで取得した。Terrariumは三範囲104,627バイトを取得し、BostonとTerrariumのPNGおよび13件の拒否結果は前回と一致した。GCCでzlibを再構築するとアーカイブのハッシュが変わり、抽出器のSPGを前回のLinux版と比べた差は、そのハッシュだけだった。
 
 配布形態は固定した研究枝のソースと再現手順とする。現状の用途はローカルのPNG限定で、Pythonと二つのネイティブ部品を使う。技術プレビューの添付に加える費用は、その形で利用する工程が確認できた時点で評価する。 [成果物と観測](../measurements/positioned-file-input/pmtiles-coordinate-extract.json)
+
+### 同じ版からHTTPSの三範囲を取得する
+
+Terrariumの公開アーカイブを疎ファイルへ移さず、その場で座標 `9/511/0` を選択した。先頭の16 KiB、必要な一つのリーフ、選択したPNGの三範囲で、受理した本文は計104,627バイト。macOSとDebianのarm64で、公開URLから直接取得する公式Go CLIと同じPNGを発行した。座標変換・ヘッダー・索引選択は既存SPGをC ABIで発行し、取得と一時出力の確定はホスト、PNG検査は既存 `png-export` が担当した。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/tree/ecd8239abd09b9d6e3e220efef92d5a5a1d02c36/benchmarks/files/pmtiles_graph_directory#read-one-approved-https-representation-directly)・[公式CLI](https://docs.protomaps.com/pmtiles/cli)
+
+取得ごとに固定URL・強いETag・全長を使い、`If-Match` と応答の206・範囲・本文長を照合した。ローカルHTTPSで両環境とも22件を確認した。後半の版変更、サイズ不明の過量本文、期限切れ、5段目の索引、PNG検証や既知ハッシュの失敗などを含む。必要な全段階を通ったときだけ置換する。ETagは提供者の同一版を選ぶ条件で、今回のPNGは別途SHA-256も固定した。 [HTTPの条件付き要求](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match)・[応答と成果物](../measurements/positioned-file-input/pmtiles-https.json)
+
+同じ範囲取得コードをMBTAの二つのZIPの `stops.txt` の取得でも使った。各版で受理した本文は413,869バイトと412,678バイトで、どちらの停留所表も承認済みのメンバーSHA-256と一致した。ZIPの版、表の整合性、PNGの整合性はそれぞれの利用側で確認する。二つの実データに使えた範囲取得は研究ソースで共有し、言語への追加は繰り返す制約が確認されたときに判定する。 [共同利用した取得コード](https://github.com/rvo-jp/Mizume/blob/eb284543126a723bb49f80ebc40acba38607d642/benchmarks/files/https_ranges.py)・[MBTAの再現](https://github.com/rvo-jp/Mizume/blob/c295ffbe7b45ac22f1eba63aac957b26fa07af8a/benchmarks/files/gtfs_calendar/catalog_member_http.py)
 
 ## 検証した環境
 

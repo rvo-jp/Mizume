@@ -1,0 +1,108 @@
+{
+  "compiler": "8109c4aa5028855a3758cd50adf4ef527cec22fa",
+  "source": "ecd8239abd09b9d6e3e220efef92d5a5a1d02c36",
+  "shared_reader_source": "eb284543126a723bb49f80ebc40acba38607d642",
+  "catalog_source": "c295ffbe7b45ac22f1eba63aac957b26fa07af8a",
+  "library_sha256": {
+    "macos_arm64": "773011a82b319140dedd872f047114b13bb176ef228d0150c4bbd5eb3f44d796",
+    "debian_arm64": "10632457acc462124e9b57e238d4cb313cab2e99f4b141c8c169a7b05e682184"
+  },
+  "png_export_sha256": {
+    "macos_arm64": "e53493c77e3e5fefef8ca5e4bd640b96d624bc5eaf9032acdf6bde117a25cafc",
+    "debian_arm64": "ed5c257e588e1ff6ad4c70e7263c215a1a101c0f3466416b64b36972b91722a3"
+  },
+  "Go_pmtiles_version": "1.31.2 a3e4951ea6a0477b784c27c1dcbfd9c130878c5a",
+  "required_exports": 5,
+  "curl": {
+    "macos_arm64": "8.7.1",
+    "debian_arm64": "8.14.1"
+  },
+  "remote": {
+    "tile_id": 349524,
+    "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+    "windows": [
+      {
+        "offset": 0,
+        "length": 16384,
+        "sha256": "d14df30ae6989f4de46b6c054c6f5d83d5569c3b00fe941580325346926692b2"
+      },
+      {
+        "offset": 845782,
+        "length": 3328,
+        "sha256": "0147978c8273e24c2a34ca66023a834ca3ae9574256000b6e8ecaaac7b9c4f7e"
+      },
+      {
+        "offset": 30543560756,
+        "length": 84915,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+      }
+    ],
+    "downloaded": 104627
+  },
+  "independent_go_sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+  "loopback": {
+    "ok": true,
+    "stale_etag": true,
+    "missing_etag": true,
+    "weak_etag": true,
+    "duplicate_etag": true,
+    "wrong_extent": true,
+    "wrong_range": true,
+    "whole_object": true,
+    "redirect": true,
+    "precondition": true,
+    "unsupported": true,
+    "truncated": true,
+    "encoded": true,
+    "chunked": true,
+    "oversize_chunked": true,
+    "timeout": true,
+    "bad_png": true,
+    "wrong_png_pin": true,
+    "invalid_coordinates_no_request": true,
+    "unknown_length_body_is_bounded": true,
+    "fifth_directory_not_requested": true,
+    "root_outside_initial_window": true
+  },
+  "catalog_replay": [
+    {
+      "url": "https://cdn.mbtace.com/archive/20250521.zip",
+      "etag": "\"ec2c838682229da3231a6e67fc77d23a-3\"",
+      "archive_bytes": 22004282,
+      "ranges": [
+        [
+          21938724,
+          22004282
+        ],
+        [
+          21059640,
+          21407951
+        ]
+      ],
+      "body_bytes": 413869,
+      "member": "stops.txt",
+      "bytes": 1585612,
+      "sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+    },
+    {
+      "url": "https://cdn.mbtace.com/archive/20261120.zip",
+      "etag": "\"8ca5683fd947e348e51e0538809a096f-3\"",
+      "archive_bytes": 19260088,
+      "ranges": [
+        [
+          19194530,
+          19260088
+        ],
+        [
+          18399251,
+          18746371
+        ]
+      ],
+      "body_bytes": 412678,
+      "member": "stops.txt",
+      "bytes": 1585856,
+      "sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+    }
+  ],
+  "catalog_mac_wrong_member_preserved_previous": true
+}

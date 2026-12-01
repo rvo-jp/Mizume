@@ -25,6 +25,8 @@ macOSとDebian 12で配布した処理系を指定し、Rust試験104件、Pytho
 
 公開URLから四点を認証なしで取得し直した。検証済みの候補とバイトが一致し、タグの追跡ファイル2,052点と相対リンク2,446件も確認した。展開した両arm64向けのアプリで入力保護11件と、公開済み二版を含む従来の独立採点13件を確認した。v0.6.0からv0.7.0への報告は両環境で同じ1,764バイトで、追加11件と変更26件をGitと照合した。 [成果物のハッシュと検証記録](measurements/native-portability/release-build/v0.7.0.json)
 
+続く開発コミット `f9750d0b` では、確定を延期する `tar-manifest` にも入力保護を適用し、履歴の参照版から観測を得られない場合は、実行状態か実行側の診断を返す。macOSとDebianのarm64でRust試験104件、Python全回帰578件、38アプリの発行条件554件を確認した。Python回帰には対象のバイナリを `--binary` で直接指定した。 [tar-manifest](../apps/tar-manifest/README.md#確認した入力)・[回帰の起動方法](../benchmarks/README.md#実行)
+
 ## v0.6.0 の公開記録
 
 タグ `v0.6.0` に `54f2656a` を固定し、macOS arm64とGNU/Linux arm64の添付を公開した。両方に処理系、構造操作のデモ、`release-diff` と固定zlibアーカイブがある。macOS 26.6.2とDebian 13.7のarm64で確認した。macOSの同梱アプリは26.0以降向け。GNU/Linuxの処理系はglibc 2.39以降と `libgcc_s.so.1`、同梱アプリは `libstdc++.so.6` と `libm.so.6` も使う。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)

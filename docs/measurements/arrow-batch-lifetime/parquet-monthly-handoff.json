@@ -1,0 +1,193 @@
+{
+  "compiler": "8109c4aa5028855a3758cd50adf4ef527cec22fa",
+  "source": "ff76f5c390a590d1749017108d417dabdd27562f",
+  "pyarrow": "24.0.0",
+  "duckdb": "1.4.3",
+  "comparison": "Shared Arrow and atomic JSON/CSV coordinator. C++ scanner links no Mizume library. Python hashes and stages before the C++ scan.",
+  "targets": {
+    "macos_arm64": {
+      "reports": {
+        "2024-12": {
+          "input_sha256": "41ebf7db80bebde60c58e5143c14cdf38ad04a0f3e3ff44215b3e240d55f6c78",
+          "rows": 3668371,
+          "negative_rows": 70496,
+          "zones": 258,
+          "grand_total_cents": 10388978646,
+          "has_congestion_fee": false,
+          "csv_sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b",
+          "annotated_sha256": "9c6cd33d10ad635f2ae41144b99ea34767d29da61b7a4f7d34769284ae404f0f",
+          "milliseconds": {
+            "mizume": [
+              179.45175,
+              179.393333,
+              173.487625,
+              170.490834,
+              170.652833,
+              182.988667,
+              170.918083
+            ],
+            "cpp": [
+              142.86025,
+              141.935667,
+              147.457542,
+              146.565083,
+              147.209791,
+              153.231625,
+              148.109209
+            ]
+          },
+          "median_milliseconds": {
+            "mizume": 173.487625,
+            "cpp": 147.209791
+          }
+        },
+        "2025-01": {
+          "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+          "rows": 3475226,
+          "negative_rows": 63037,
+          "zones": 261,
+          "grand_total_cents": 8900502680,
+          "has_congestion_fee": true,
+          "csv_sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f",
+          "annotated_sha256": "acde3ece74dd849eb9e6eafe46da7b86f314e8fb7586cf5346d42d1b7a29ecec",
+          "milliseconds": {
+            "mizume": [
+              176.799875,
+              183.114542,
+              181.612125,
+              179.409958,
+              183.339916,
+              183.321875,
+              175.986417
+            ],
+            "cpp": [
+              177.747458,
+              141.202333,
+              141.564375,
+              144.742291,
+              145.935542,
+              143.255083,
+              136.729291
+            ]
+          },
+          "median_milliseconds": {
+            "mizume": 181.612125,
+            "cpp": 143.255083
+          }
+        }
+      },
+      "open_old_reader_observes_old_revision": true,
+      "boundary_checks": {
+        "mizume": {
+          "same_rows_wrong_input_rejected_before_decode": true,
+          "invalid_last_row_keeps_previous": true,
+          "direct_output_alias_rejected": true,
+          "path_replaced_after_approval_uses_snapshot": true
+        },
+        "cpp": {
+          "same_rows_wrong_input_rejected_before_decode": true,
+          "invalid_last_row_keeps_previous": true,
+          "direct_output_alias_rejected": true,
+          "path_replaced_after_approval_uses_snapshot": true
+        }
+      },
+      "artifacts": {
+        "mizume-parquet-cents": "95b5ba0a3216518b3871e570cf01cd8689543e56b128dbaf7c97720440c840dd",
+        "cpp-parquet-cents": "71b3fd9aaec41c30df0c0ca549e12d151241f297da4fd42d55906a5bd2193d0c",
+        "sha256-export": "fd80f95f491e51812648fd30c364437ab6ae069e4086232ee91d03471a7b564e"
+      }
+    },
+    "debian_arm64": {
+      "reports": {
+        "2024-12": {
+          "input_sha256": "41ebf7db80bebde60c58e5143c14cdf38ad04a0f3e3ff44215b3e240d55f6c78",
+          "rows": 3668371,
+          "negative_rows": 70496,
+          "zones": 258,
+          "grand_total_cents": 10388978646,
+          "has_congestion_fee": false,
+          "csv_sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b",
+          "annotated_sha256": "9c6cd33d10ad635f2ae41144b99ea34767d29da61b7a4f7d34769284ae404f0f",
+          "milliseconds": {
+            "mizume": [
+              142.670453,
+              152.240722,
+              137.404152,
+              139.777687,
+              150.390033,
+              145.784385,
+              144.093217
+            ],
+            "cpp": [
+              123.766684,
+              120.81769,
+              123.93529,
+              141.073335,
+              121.562251,
+              123.69707,
+              120.163324
+            ]
+          },
+          "median_milliseconds": {
+            "mizume": 144.093217,
+            "cpp": 123.69707
+          }
+        },
+        "2025-01": {
+          "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+          "rows": 3475226,
+          "negative_rows": 63037,
+          "zones": 261,
+          "grand_total_cents": 8900502680,
+          "has_congestion_fee": true,
+          "csv_sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f",
+          "annotated_sha256": "acde3ece74dd849eb9e6eafe46da7b86f314e8fb7586cf5346d42d1b7a29ecec",
+          "milliseconds": {
+            "mizume": [
+              142.110811,
+              152.539048,
+              143.542222,
+              149.343299,
+              143.102856,
+              144.836886,
+              158.593771
+            ],
+            "cpp": [
+              121.737714,
+              120.498157,
+              120.034289,
+              123.424909,
+              128.073755,
+              124.620089,
+              122.757717
+            ]
+          },
+          "median_milliseconds": {
+            "mizume": 144.836886,
+            "cpp": 122.757717
+          }
+        }
+      },
+      "open_old_reader_observes_old_revision": true,
+      "boundary_checks": {
+        "mizume": {
+          "same_rows_wrong_input_rejected_before_decode": true,
+          "invalid_last_row_keeps_previous": true,
+          "direct_output_alias_rejected": true,
+          "path_replaced_after_approval_uses_snapshot": true
+        },
+        "cpp": {
+          "same_rows_wrong_input_rejected_before_decode": true,
+          "invalid_last_row_keeps_previous": true,
+          "direct_output_alias_rejected": true,
+          "path_replaced_after_approval_uses_snapshot": true
+        }
+      },
+      "artifacts": {
+        "mizume-parquet-cents": "7e48a81ca9e8692e6369c32de69beefef57d878c2c245515eeff0d49ab088bdd",
+        "cpp-parquet-cents": "82f86a5f2b47fa4b12131e7636a4f8f1b091acf46fa0d1bfb6d72f8c5f3dfe41",
+        "sha256-export": "22ef21455276648016047f8a313bc048675af6d58a82150e54aaded8c4134c3a"
+      }
+    }
+  }
+}
