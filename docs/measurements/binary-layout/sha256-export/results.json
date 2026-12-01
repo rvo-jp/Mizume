@@ -1,0 +1,320 @@
+{
+  "date": "2026-12-01",
+  "application_commit": "eb6d093f72e082ad835478e540b831a2abc675f6",
+  "compiler_commit": "978538be545cacd01c553b81f7ff649841380e39",
+  "replay_commit": "4ef4ffe946b44d4b158e2e733760bddf4e40d983",
+  "host": "macOS 26.6.2, Apple M1; x86_64 under Rosetta",
+  "native_application_replays": [
+    {
+      "target": "darwin arm64",
+      "compiler_binary_sha256": "9d91b4b6a12e84c16de3b663e426337cfc5da2fda5b314203c1edbcf71b095ce",
+      "applications": 37,
+      "accepted_requirements": 547,
+      "sha256_export": {
+        "executable_sha256": "50ef8d8278144a5ceeb38bd9ee2c116aa966d1e8934c5c33ab1d7f5fb375cf4f",
+        "source_sha256": "74f8c90ccc10022d7db1027a6aa43a85f9b7c08a711b8e7c8251c1f842674e6e",
+        "spg_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+        "verified": 11
+      },
+      "tar_manifest": {
+        "executable_sha256": "91cda777e37800260f314d75d474f8698faf3c0a57c4dd3378de83b7750858cd",
+        "source_sha256": "e514466f444dda6e205fa519f29e3f02b79fb5b19b6a0360172006b913cf97f3",
+        "spg_sha256": "deebefc4e7b17e59389b3f8e7164f33b3c0b775b03dcd04fd51d6de579cde670",
+        "verified": 14
+      }
+    },
+    {
+      "target": "darwin x86_64",
+      "compiler_binary_sha256": "b3f60cc85e6656c716fe2baacf6f9f6fe76bdf3b7283228fdf7b077904b56fc3",
+      "applications": 37,
+      "accepted_requirements": 547,
+      "sha256_export": {
+        "executable_sha256": "5c22f5be8a2f060dfcfd5d1f37d8480591a1c38e826551705000d76e369c61cd",
+        "source_sha256": "74f8c90ccc10022d7db1027a6aa43a85f9b7c08a711b8e7c8251c1f842674e6e",
+        "spg_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+        "verified": 11
+      },
+      "tar_manifest": {
+        "executable_sha256": "f933ff9ae530d0de423b6f903298a679399452ad5d7801a945504a0145bb2bee",
+        "source_sha256": "e514466f444dda6e205fa519f29e3f02b79fb5b19b6a0360172006b913cf97f3",
+        "spg_sha256": "deebefc4e7b17e59389b3f8e7164f33b3c0b775b03dcd04fd51d6de579cde670",
+        "verified": 14
+      }
+    }
+  ],
+  "arm64": {
+    "compiler_binary_sha256": "9d91b4b6a12e84c16de3b663e426337cfc5da2fda5b314203c1edbcf71b095ce",
+    "graph_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+    "mizume_executable_sha256": "50ef8d8278144a5ceeb38bd9ee2c116aa966d1e8934c5c33ab1d7f5fb375cf4f",
+    "retained_examples": 11,
+    "rust_executable_sha256": "c33d251d0685d954f73b3c5bf5a2a289afbc8ce17f3446012786283f8604ce94",
+    "cases": {
+      "mizume": {
+        "official_attachments": {
+          "mizume-0.3.0-macos-arm64.tar.gz": {
+            "bytes": 4393396,
+            "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea",
+            "named_and_stdin_exact": true
+          },
+          "mizume-0.3.0-source.tar.gz": {
+            "bytes": 5486113,
+            "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+            "named_and_stdin_exact": true
+          }
+        },
+        "held_while_stdin_open": 0.126084041010472,
+        "intact_wrong_file_keeps_prior": true,
+        "input_equals_output": true,
+        "cannot_replace_directory_keeps_prior": true
+      },
+      "rust_sha2": {
+        "official_attachments": {
+          "mizume-0.3.0-macos-arm64.tar.gz": {
+            "bytes": 4393396,
+            "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea",
+            "named_and_stdin_exact": true
+          },
+          "mizume-0.3.0-source.tar.gz": {
+            "bytes": 5486113,
+            "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+            "named_and_stdin_exact": true
+          }
+        },
+        "held_while_stdin_open": 0.11545195798680652,
+        "intact_wrong_file_keeps_prior": true,
+        "input_equals_output": true,
+        "cannot_replace_directory_keeps_prior": true
+      }
+    },
+    "repeat": 7,
+    "performance": {
+      "mizume-0.3.0-macos-arm64.tar.gz": {
+        "mizume": {
+          "cpu_ms": 17.874000000000002,
+          "wall_ms": 19.918875,
+          "max_rss_bytes": 1392640,
+          "runs": [
+            {
+              "wall_ns": 19806333,
+              "user_seconds": 0.015134,
+              "system_seconds": 0.00274,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 19918875,
+              "user_seconds": 0.015132,
+              "system_seconds": 0.002753,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 21307917,
+              "user_seconds": 0.015165,
+              "system_seconds": 0.0027819999999999998,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 19090791,
+              "user_seconds": 0.01516,
+              "system_seconds": 0.002656,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 20506750,
+              "user_seconds": 0.015149999999999999,
+              "system_seconds": 0.002761,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 20251666,
+              "user_seconds": 0.015111,
+              "system_seconds": 0.002706,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 19298459,
+              "user_seconds": 0.015118999999999999,
+              "system_seconds": 0.0026219999999999998,
+              "max_rss_bytes": 1392640
+            }
+          ]
+        },
+        "rust_sha2": {
+          "cpu_ms": 5.862,
+          "wall_ms": 8.096416,
+          "max_rss_bytes": 1556480,
+          "runs": [
+            {
+              "wall_ns": 8672375,
+              "user_seconds": 0.0031379999999999997,
+              "system_seconds": 0.00268,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 9323041,
+              "user_seconds": 0.0032689999999999998,
+              "system_seconds": 0.002936,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 8096416,
+              "user_seconds": 0.003182,
+              "system_seconds": 0.00268,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 7059458,
+              "user_seconds": 0.003231,
+              "system_seconds": 0.002652,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 7700416,
+              "user_seconds": 0.003156,
+              "system_seconds": 0.002682,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 8542292,
+              "user_seconds": 0.003228,
+              "system_seconds": 0.002647,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 7867958,
+              "user_seconds": 0.0031479999999999998,
+              "system_seconds": 0.002571,
+              "max_rss_bytes": 1556480
+            }
+          ]
+        }
+      },
+      "mizume-0.3.0-source.tar.gz": {
+        "mizume": {
+          "cpu_ms": 21.826999999999998,
+          "wall_ms": 24.265334,
+          "max_rss_bytes": 1392640,
+          "runs": [
+            {
+              "wall_ns": 24529291,
+              "user_seconds": 0.018733,
+              "system_seconds": 0.003387,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 25105041,
+              "user_seconds": 0.018788,
+              "system_seconds": 0.003093,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 24265334,
+              "user_seconds": 0.018668,
+              "system_seconds": 0.00309,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 23430458,
+              "user_seconds": 0.018677,
+              "system_seconds": 0.0030589999999999997,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 25550292,
+              "user_seconds": 0.018699,
+              "system_seconds": 0.0034089999999999997,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 23347625,
+              "user_seconds": 0.018711,
+              "system_seconds": 0.00308,
+              "max_rss_bytes": 1392640
+            },
+            {
+              "wall_ns": 23499000,
+              "user_seconds": 0.018698,
+              "system_seconds": 0.003129,
+              "max_rss_bytes": 1392640
+            }
+          ]
+        },
+        "rust_sha2": {
+          "cpu_ms": 6.810999999999999,
+          "wall_ms": 8.841375,
+          "max_rss_bytes": 1556480,
+          "runs": [
+            {
+              "wall_ns": 9396209,
+              "user_seconds": 0.003727,
+              "system_seconds": 0.003208,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 10589958,
+              "user_seconds": 0.0037029999999999997,
+              "system_seconds": 0.00313,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 8841375,
+              "user_seconds": 0.003757,
+              "system_seconds": 0.00311,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 9584709,
+              "user_seconds": 0.0037099999999999998,
+              "system_seconds": 0.003101,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 8651625,
+              "user_seconds": 0.003714,
+              "system_seconds": 0.0030269999999999997,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 8425959,
+              "user_seconds": 0.0036599999999999996,
+              "system_seconds": 0.00292,
+              "max_rss_bytes": 1556480
+            },
+            {
+              "wall_ns": 8575542,
+              "user_seconds": 0.003689,
+              "system_seconds": 0.003077,
+              "max_rss_bytes": 1556480
+            }
+          ]
+        }
+      }
+    }
+  },
+  "x86_64": {
+    "compiler_binary_sha256": "b3f60cc85e6656c716fe2baacf6f9f6fe76bdf3b7283228fdf7b077904b56fc3",
+    "graph_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+    "mizume_executable_sha256": "5c22f5be8a2f060dfcfd5d1f37d8480591a1c38e826551705000d76e369c61cd",
+    "retained_examples": 11,
+    "cases": {
+      "mizume": {
+        "official_attachments": {
+          "mizume-0.3.0-macos-arm64.tar.gz": {
+            "bytes": 4393396,
+            "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea",
+            "named_and_stdin_exact": true
+          },
+          "mizume-0.3.0-source.tar.gz": {
+            "bytes": 5486113,
+            "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+            "named_and_stdin_exact": true
+          }
+        },
+        "held_while_stdin_open": 0.14787204199819826,
+        "intact_wrong_file_keeps_prior": true,
+        "input_equals_output": true,
+        "cannot_replace_directory_keeps_prior": true
+      }
+    }
+  },
+  "verified_readme_command": true
+}

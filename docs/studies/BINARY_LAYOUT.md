@@ -109,6 +109,12 @@ x86_64の測定はRosettaで行った。物理x86_64の速度とGNU/Linuxでの�
 
 同じ正常入力、累計読取り上限と成功時の置換を使うRustの `tar` 0.4.46も、一覧と9個の保存条件に一致した。macOS arm64の7回のCPU中央値はMizume 3.55 ms、Rust 5.08 ms。両方式ともペイロードを読み切らず、gzipの解凍は計時に含めていない。macOS arm64とRosettaの両方で、35アプリの516条件を照合した。 [読み取った量と各試行](../measurements/binary-layout/source-tar-manifest.json)
 
+### Gitのシンボリックリンクと64桁のコミットID
+
+Git v2.52.0のソースから `git archive` で作ったtarには、旧版が拒否したシンボリックリンク `RelNotes` があった。現行版はサイズ0の種別 `2` を一覧に加える。Git本体の4,904メンバー、libzip v1.12.1の973メンバー、Mizume公開版の2,269メンバーは、Pythonとlibarchiveの読取りと一致した。Gitのパスと実行ビットは、`export-ignore` 属性に従う範囲で照合した。Git本体のサブモジュールはtar中のディレクトリに対応した。実際にSHA-256形式で作ったGitリポジトリから、64桁のコミットIDを含むtarも生成して照合した。
+
+承認した旧SPGに構造操作を適用し、既存9例と追加5例を発行時に照合した。元の要求IDと例を維持し、ファイルの読取りと出力には既存の規則を再利用した。 [再現](https://github.com/rvo-jp/Mizume/tree/0c2303a4d623163a48b80d5930ae169cdd0c12a8/benchmarks/files/tar_git_variants)・[結果](../measurements/binary-layout/tar-git-variants/results.json)
+
 ## 公開添付物をSHA-256で確認する
 
 `sha256-file` は、FIPS 180-4のSHA-256を標準ライブラリのSPGに定義し、既存の64バイト固定幅の読取り、局所配列、不透明な状態からネイティブ生成する。v0.3.0のソースとバイナリの公開アーカイブは、ファイル・標準入力とも公開値に一致した。7バイトの物理窓でも同じ15条件が通り、入力を閉じる前に出力しない。193バイトを許し194バイトを拒む縮小条件と、ビット長の上位32ビットを使う536,870,913バイトも照合した。macOS arm64とRosettaの双方で全36アプリの531条件が通り、各アプリのSPGが一致した。 [CLI](../../apps/sha256-file/README.md)・[FIPS 180-4 §6.2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)・[公開値](../RELEASE.md#v030-の公開記録)
@@ -121,6 +127,18 @@ macOS arm64でファイルを一度ずつ読み、7回のCPU時間中央値を�
 | 公開ソースの非圧縮tar | 23,951,360 B | 91.83 ms | 14.70 ms | 84.96 ms |
 
 正しさは確認できた。CPU時間にはRustと約4.7〜6.2倍の差があり、演算・フレーム処理・CPU命令を分けて調べる価値がある。再現には固定した枝で `verify <mizume> <配布物のディレクトリ> --wide-length` と `compare <mizume> <sha256-file-rust> <圧縮tar> <非圧縮tar>` を `python3 -m benchmarks.files.sha256.<名前>` として実行する。Rust対照は同じディレクトリの `rust/Cargo.toml` を `cargo build --locked --release` でビルドする。 [固定した構築と照合](https://github.com/rvo-jp/Mizume/tree/97708bf11fde691057464877cde25341a8dd824d/benchmarks/files/sha256)・[各試行と発行の結果](../measurements/binary-layout/sha256-file/results.json)
+
+### SHA-256の演算と圧縮を分けて比較する
+
+通常の発行が生成したLLVMから、SHA-256の二つの選択演算または完全な64バイトの圧縮処理だけを差し替えた。非圧縮tarのCPU中央値は、元の生成93.17 ms、整数ANDの対照80.59 ms、ARMのSHA命令を使う圧縮22.22 ms、同じ圧縮をLTOでリンクした対照22.25 ms、Rust 14.85 ms。いずれも実ファイルと267種類の入力で独立したダイジェストに一致した。
+
+整数 `bit_and` は標準ライブラリに採用した。SHA-256の内部2関数について承認版との全入力同値性をKernelが確認し、意味を変えた負例は拒否した。変更したノードは4個、取り除いた冗長なノードは21個。ARMの圧縮置換とLTOは研究用の対照に置いた。 [固定した対照](https://github.com/rvo-jp/Mizume/tree/c20fd2a00f420ce5b1233b63835ed0377abfcae7/benchmarks/files/sha256)・[Armの命令](https://arm-software.github.io/acle/neon_intrinsics/)・[各試行](../measurements/binary-layout/sha256-native-controls/results.json)
+
+### 承認値と一致した添付物だけを保存する
+
+`sha256-export` は、一回の走査でハッシュの更新と作業ファイルへのコピーを行う。正常なEOF、入力・作業ファイルのクローズと承認値の一致後にだけ、名前付きの宛先へ設定する。v0.3.0の二つの添付物をファイルと標準入力から照合し、すべて元のバイトに一致した。標準入力を開いたままにすると以前の出力が残り、承認値に対応しない別の正常な添付物も以前の出力を維持して拒否した。入出力の同一パスと、非空ディレクトリへの置換失敗を照合した。
+
+独立したRust対照も、同じ32 KiBの窓、1 GiBの上限、SHA-256の照合と成功時置換で同じ結果になった。macOS arm64で公開ソースのgzipを保存するCPU中央値はMizume 21.83 ms、Rust 6.81 ms。macOS arm64とRosettaで全37アプリの547条件を通し、同じSPGを照合した。 [使い方](../../apps/sha256-export/README.md)・[固定した再現](https://github.com/rvo-jp/Mizume/tree/4ef4ffe946b44d4b158e2e733760bddf4e40d983/benchmarks/files/sha256_export)・[結果](../measurements/binary-layout/sha256-export/results.json)
 
 ## 再現
 
