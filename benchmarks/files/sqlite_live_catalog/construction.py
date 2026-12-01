@@ -56,6 +56,7 @@ def retained_database(library):
         with Library(library).connect(path, create=True) as connection:
             assert connection.query("PRAGMA journal_mode=WAL") == [("wal",)]
             connection.query(contract.FORMAT)
+            connection.query(contract.RECEIPT_SCHEMA)
             connection.query("INSERT INTO catalog_meta VALUES (1,'" + "a" * 64
                              + "','" + "b" * 64 + "','" + "c" * 64 + "')")
             connection.query("INSERT INTO stops VALUES (X'6F6C64',X'4F6C642073746F70')")
@@ -95,6 +96,17 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
 
     def invoke(function, *args):
         return n("call", function=function, args=list(args))
+
+    token = param("token", "byte_view")
+    token_index = param("token_index", "size")
+    canonical = let("canonical", "bool", b("size_equal", n("view_len", view=r(token)), size(64)))
+    byte = n("view_byte", view=r(token), index=r(token_index))
+    hex_class = n("i32_table", index=byte,
+                  values=[int(value in b"0123456789abcdef") for value in range(103)], default=0)
+    scan_token = n("for_range", index=token_index, start=size(0), end=size(64),
+                   body=block(change(canonical, b("and", r(canonical), equal(hex_class, i(1))))))
+    valid_token = fn("is_revision_token", [token], "bool", r(canonical),
+                     canonical, branch(r(canonical), [scan_token]))
 
     digest_type, start, absorb_block, finish, word = range(6001, 6006)
     digest_argument = {"record": digest_type}
@@ -168,6 +180,7 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
         return n("unsafe_c_call", scope=scope, args=list(args), **{"import": imported})
 
     db_path = param("database", "byte_view")
+    request = param("request_id", "byte_view")
     old = param("current_sha256", "byte_view")
     fresh = param("new_sha256", "byte_view")
     input_path = param("approved_catalog", "path")
@@ -175,6 +188,7 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
     close_database = let("close_database", "i32", i(0))
     close_transaction = let("close_transaction", "i32", i(0))
     finalize = let("finalize_statement", "i32", i(0))
+    replayed = let("replayed", "bool", n("bool", value=False))
     document = n("byte_buffer", name="approved_catalog_bytes", source=r(input_path))
 
     def doc():
@@ -191,7 +205,7 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
     txn_scope = n("with_c_resource", resource=transaction, acquire_scope=db_scope,
                   body=0, release_result=close_transaction, on_unavailable=block(fail(66)))
 
-    def prepare(label, sql, bindings, expected, status_if_done):
+    def prepare(label, sql, bindings, expected, rejected_status, on_match=()):
         scope_id = n("with_c_resource", resource=statement, acquire_scope=txn_scope,
                      args=[text(sql)], body=0, release_result=finalize, on_unavailable=block(fail(74)))
         operations = []
@@ -200,21 +214,30 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
             operations.append(branch(okay(), [branch(failed, [], [fail(74)])]))
         action = let(label + "_result", "i32", c(step, scope_id))
         if expected == 100:
-            rejected = branch(equal(r(action), i(101)), [fail(status_if_done)], [fail(74)])
+            absent = [] if rejected_status is None else [fail(rejected_status)]
+            rejected = branch(equal(r(action), i(101)), absent, [fail(74)])
         else:
-            rejected = branch(equal(r(action), i(19)), [fail(status_if_done)], [fail(74)])
-        operations.append(branch(okay(), [action, branch(equal(r(action), i(expected)), [], [rejected])]))
+            rejected = branch(equal(r(action), i(19)), [fail(rejected_status)], [fail(74)])
+        operations.append(branch(okay(), [action, branch(equal(r(action), i(expected)), on_match, [rejected])]))
         e.requests[scope_id]["node"]["body"] = block(*operations)
         close_failed = equal(r(finalize), i(0))
         return branch(okay(), [scope_id,
                                branch(okay(), [branch(close_failed, [], [fail(74)])])])
 
+    def receipt_args():
+        return [r(request), r(old), r(fresh)]
+
+    receipt = prepare("find_receipt", contract.FIND_RECEIPT, receipt_args(), 100, None,
+                      [change(replayed, n("bool", value=True))])
+    reused = prepare("find_conflict", contract.FIND_REQUEST, [r(request)], 100, None, [fail(76)])
     valid_json = prepare("inspect_document", contract.VERIFY_DOCUMENT, [doc()], 100, 65)
     current = prepare("select_current", contract.VERIFY_GENERATION, [r(old)], 100, 73)
     remove = branch(okay(), [branch(equal(c(execute, txn_scope, text(contract.REMOVE_OLD)), i(0)), [], [fail(74)])])
     insert = prepare("load_stops", contract.INSERT_ROWS, [doc()], 101, 65)
     metadata = prepare("save_revision", contract.UPDATE_GENERATION, [r(fresh), doc()], 101, 65)
+    save_receipt = prepare("save_receipt", contract.SAVE_RECEIPT, receipt_args(), 101, 74)
     checked = prepare("verify_staged", contract.VERIFY_STAGED, [r(fresh), doc()], 100, 74)
+    checked_receipt = prepare("verify_receipt", contract.FIND_RECEIPT, receipt_args(), 100, 74)
     commit = branch(okay(), [branch(equal(c(execute, txn_scope, text("COMMIT")), i(0)), [], [fail(74)])])
     before_commit = []
     if pause_before_commit:
@@ -223,11 +246,15 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
         before_commit.append(branch(okay(), [branch(equal(c(pause, txn_scope), i(0)), [], [fail(74)])]))
     begin_code = let("begin_result", "i32", c(begun, txn_scope))
     busy = branch(equal(r(begin_code), i(5)), [fail(75)], [fail(74)])
-    body = branch(equal(r(begin_code), i(0)),
-                  [valid_json, current, remove, insert, metadata, checked, *before_commit, commit], [busy])
+    pending = branch(r(replayed), [], [reused, valid_json, current, remove, insert, metadata,
+                                      save_receipt, checked, checked_receipt, *before_commit, commit])
+    body = branch(equal(r(begin_code), i(0)), [receipt, pending], [busy])
     e.requests[txn_scope]["node"]["body"] = block(begin_code, body)
     e.requests[db_scope]["node"]["body"] = block(txn_scope)
     authentic = branch(invoke(approved, doc(), r(fresh)), [db_scope], [fail(65)])
+    request_valid = b("and", invoke(valid_token, r(request)),
+                      b("and", invoke(valid_token, r(old)), invoke(valid_token, r(fresh))))
+    update = branch(request_valid, [document, authentic], [fail(64)])
 
     def output(name, contents, stream):
         buffer = n("byte_buffer", name=name)
@@ -237,17 +264,22 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
         message = json.dumps({"error": diagnostic}, separators=(",", ":")) + "\n"
         return branch(equal(r(status), i(code)), output("diagnostic", message, "stderr"), fallback)
 
-    diagnostics = reject(65, "invalid_catalog", [reject(73, "stale_catalog_revision", [
-        reject(75, "catalog_busy", output("diagnostic", '{"error":"catalog_io"}\n', "stderr"))])])
+    diagnostics = output("diagnostic", '{"error":"catalog_io"}\n', "stderr")
+    for code, diagnostic in (
+        (64, "invalid_catalog_request"), (65, "invalid_catalog"), (73, "stale_catalog_revision"),
+        (75, "catalog_busy"), (76, "catalog_request_conflict"),
+    ):
+        diagnostics = [reject(code, diagnostic, diagnostics)]
+
     def io_ok():
         return b("and", equal(r(close_database), i(0)), equal(r(close_transaction), i(0)))
 
     note = branch(io_ok(), [], output("warning", '{"warning":"committed_cleanup_issue"}\n', "stderr"))
     cleanup = [fail(74), *output("rollback_diagnostic", '{"error":"catalog_cleanup"}\n', "stderr")]
     reported = branch(okay(), [*output("success", "applied\n", "stdout"), note],
-                      [branch(io_ok(), [diagnostics], cleanup)])
-    entry = fn("update_catalog", [db_path,old,fresh,input_path], "i32", r(status),
-               status, close_database, close_transaction, finalize, document, authentic, reported)
+                      [branch(io_ok(), diagnostics, cleanup)])
+    entry = fn("update_catalog", [db_path,request,old,fresh,input_path], "i32", r(status),
+               status, close_database, close_transaction, finalize, replayed, update, reported)
     n("command_line", entry=entry, help=contract.HELP)
     n("requirement", statement="Limit the approved input before accessing the catalog.",
       targets=[entry], retained=True,
@@ -257,17 +289,21 @@ def graph_component(compiler, archive, fixture, *, pause_before_commit=False):
     source = {"archive_sha256":"d"*64,"member_sha256":"e"*64,"stops":[["new","New stop"]]}
     document_text = json.dumps(source,separators=(",",":")) + "\n"
     pin = sha256(document_text.encode()).hexdigest()
+    n("requirement", statement="Reject a noncanonical request before opening either path.",
+      targets=[entry], retained=True, argv=["missing.db","F"*64,"a"*64,pin,"missing.json"],
+      exit_code=64, streams=dict(stdout="",stderr='{"error":"invalid_catalog_request"}\n'),
+      files=dict(expect={"missing.db":None,"missing.json":None}))
     n("requirement", statement="Reject unapproved bytes before trying to open the database.",
-      targets=[entry], retained=True, argv=["missing.db","a"*64,"0"*64,"source.json"],
+      targets=[entry], retained=True, argv=["missing.db","1"*64,"a"*64,"0"*64,"source.json"],
       exit_code=65, streams=dict(stdout="",stderr='{"error":"invalid_catalog"}\n'),
       files=dict(setup={"source.json":document_text},expect={"missing.db":None}))
     n("requirement", statement="Keep the prior SQLite state on a stale generation.",
-      targets=[entry], retained=True, argv=["stored.db","0"*64,pin,"source.json"],
+      targets=[entry], retained=True, argv=["stored.db","1"*64,"0"*64,pin,"source.json"],
       exit_code=73, streams=dict(stdout="",stderr='{"error":"stale_catalog_revision"}\n'),
       files=dict(setup={"stored.db":fixture,"source.json":document_text},expect={"stored.db":fixture}))
     if not pause_before_commit:
         n("requirement", statement="Apply one approved revision before reporting success.",
-          targets=[entry], retained=True, argv=["stored.db","a"*64,pin,"source.json"],
+          targets=[entry], retained=True, argv=["stored.db","1"*64,"a"*64,pin,"source.json"],
           exit_code=0, streams=dict(stdout="applied\n",stderr=""),
           files=dict(setup={"stored.db":fixture,"source.json":document_text}))
     return dict(format=1, entry=entry, dependencies=[dependency],

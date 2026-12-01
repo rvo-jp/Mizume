@@ -13,6 +13,17 @@ CREATE TABLE stops(
 ) STRICT, WITHOUT ROWID;
 """
 MAX_DOCUMENT = 2 << 20
+RECEIPT_SCHEMA = """
+CREATE TABLE catalog_receipts(
+  request_id TEXT PRIMARY KEY,
+  expected_revision TEXT NOT NULL,
+  applied_revision TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+"""
+FIND_RECEIPT = """SELECT 1 FROM catalog_receipts
+  WHERE request_id=?1 AND expected_revision=?2 AND applied_revision=?3"""
+FIND_REQUEST = "SELECT 1 FROM catalog_receipts WHERE request_id=?1"
+SAVE_RECEIPT = "INSERT INTO catalog_receipts VALUES(?1,?2,?3)"
 VERIFY_DOCUMENT = """SELECT 1 WHERE CASE WHEN json_valid(?1) THEN
   json_type(?1)='object'
   AND json_type(?1,'$.stops')='array'
@@ -41,4 +52,4 @@ VERIFY_STAGED = """SELECT 1 FROM catalog_meta WHERE singleton=1 AND revision=?1
   AND archive_sha256=json_extract(?2,'$.archive_sha256')
   AND member_sha256=json_extract(?2,'$.member_sha256')
   AND (SELECT count(*) FROM stops)=json_array_length(?2,'$.stops')"""
-HELP = "Usage: catalog-update DATABASE CURRENT_SHA256 NEW_SHA256 APPROVED_CATALOG\n"
+HELP = "Usage: catalog-update DATABASE REQUEST_ID CURRENT_SHA256 NEW_SHA256 APPROVED_CATALOG\n"
