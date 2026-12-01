@@ -96,7 +96,11 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--components", action="store_true",
                         help="deliver current applications and verify their retained native requirements")
+    parser.add_argument("--require-app", action="append", default=[], metavar="NAME",
+                        help="fail unless the named component is delivered and verified (repeatable)")
     args = parser.parse_args()
+    if args.require_app and not args.components:
+        parser.error("--require-app requires --components")
     binary = args.binary.resolve()
     architecture = artifact_architecture(binary)
     target = f"{sys.platform} {architecture}"
@@ -108,8 +112,12 @@ def main():
         else:
             apps = {name: replay(binary, workspace / name, name, workload) for name, workload in WORKLOADS}
             failed = any(stage["failures"] for app in apps.values() for stage in app["stages"].values())
-    print(json.dumps(dict(target=target, binary_sha256=sha256(binary.read_bytes()).hexdigest(), apps=apps),
-                     indent=2, sort_keys=True))
+    report = dict(target=target, binary_sha256=sha256(binary.read_bytes()).hexdigest(), apps=apps)
+    if args.require_app:
+        missing = sorted(name for name in set(args.require_app) if not apps.get(name, {}).get("verified"))
+        report["required_unverified"] = missing
+        failed |= bool(missing)
+    print(json.dumps(report, indent=2, sort_keys=True))
     return int(failed)
 
 

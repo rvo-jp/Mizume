@@ -76,7 +76,7 @@ arm64のDebian 12.15（glibc 2.36）をDebian 13仮想マシン内のchrootで�
 ## 候補の検査
 <!-- authority: agent -->
 
-候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと対応する版番号を渡す。
+候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと版番号を渡し、同梱の `release-diff` の承認アーカイブを準備する。絶対パスで指定した `MIZUME_NATIVE_ARCHIVES` は、そのアーカイブを置いたディレクトリとする。 [アーカイブの準備](../apps/release-diff/README.md#発行)
 
 ```sh
 mizume_source=$(git rev-parse '<候補のコミット>^{commit}')
@@ -87,6 +87,7 @@ git archive --format=tar --output="$mizume_release_dir/source.tar" "$mizume_sour
 tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 (
   set -eu
+  : "${MIZUME_NATIVE_ARCHIVES:?Use the absolute path to the approved archive directory}"
   cd "$mizume_release_dir/source"
   mizume_target_dir=${CARGO_TARGET_DIR:-target}
   if [ -n "${CARGO_BUILD_TARGET:-}" ]; then
@@ -97,14 +98,17 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
   cargo test --locked -- --test-threads=1
   python3 -m benchmarks.native.release_rehearsal "$mizume_binary" "$mizume_version"
   python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
-  python3 -m benchmarks.native.portable_file_clis --components --binary "$mizume_binary"
+  python3 -m benchmarks.native.portable_file_clis --components --require-app release-diff \
+    --binary "$mizume_binary" > "$mizume_release_dir/components.json"
   python3 -m benchmarks.regression
 )
 ```
 
 リリース用の検査コードは候補と同じコミットの構造操作例と旧 SPG を使用する。Rosetta 向けでは `CARGO_BUILD_TARGET=x86_64-apple-darwin` をエクスポートして実行する。Python の回帰試験も同じ設定で処理系をビルドする。共有ライブラリを Python プロセス内で読む試験では、Rosetta 上で実行する x86_64 の Python を使う。証明を含む Python の回帰試験は Z3 を使用する。ネイティブや証明の期限が切れたときは、保存した診断と同時に実行したビルドを確認し、同じ成果物を単独で再試験する。 [依存ツールと試験](../benchmarks/README.md#実行)・[期限の校正](studies/NATIVE_DEADLINES.md)
 
-コンポーネント検査に `release-diff` を含めるには、承認アーカイブを用意し、絶対パスの `MIZUME_NATIVE_ARCHIVES` を設定する。外部依存を用意していないコンポーネントや対応外のターゲットには `skipped` が出る。このアプリを配布する場合は、候補のターゲットでアプリの発行条件が検査済みであることを確認する。同じ実行ファイルを配布候補から取り出し、`python3 -m benchmarks.files.release_diff "$release_diff_binary" --inputs "$approved_release_inputs" --maximum-profile` で独立に採点する。入力ディレクトリには、承認したv0.3.0とv0.4.0の添付物と各 `SHA256SUMS` を、タグ名ごとのサブディレクトリに置く。 [比較アプリの発行](../apps/release-diff/README.md#発行)
+外部依存を用意していないコンポーネントや対応外のターゲットには `skipped` が出る。配布するアプリはコンポーネント検査に `--require-app` で指定する。必要なアプリを検証できなければ、名前を `required_unverified` に出して失敗する。配布を伴わない検査では `--components` 単独で対応済みの範囲を確認できる。
+
+配布候補から取り出した `release-diff` のSHA-256を、検査結果 `components.json` の `apps.release-diff.executable_sha256` と照合する。同じ実行ファイルを `python3 -m benchmarks.files.release_diff "$release_diff_binary" --inputs "$approved_release_inputs" --maximum-profile` で独立に採点する。入力ディレクトリには、承認したv0.3.0とv0.4.0の添付物と各 `SHA256SUMS` を、タグ名ごとのサブディレクトリに置く。
 
 各ビルドで、完全なコミット ID、ソースアーカイブと処理系の SHA-256、Rust と Clang の版、OS と実行アーキテクチャを記録する。同じツールチェーンの再ビルドでは、Cargo キャッシュの絶対パスも揃える。別のキャッシュに展開した場合、依存の診断位置が埋め込まれたバイナリのハッシュが変わり得る。成果物の SHA-256 は実際に配布するファイルから採取する。
 
