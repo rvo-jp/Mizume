@@ -1,0 +1,256 @@
+{
+  "tag": "v0.7.0",
+  "tag_object": "f5939748e6f13bf1fa926ce6cf791a70234c8a9c",
+  "source_commit": "8109c4aa5028855a3758cd50adf4ef527cec22fa",
+  "source_tree_check": {
+    "tracked_files": 2052,
+    "repository_relative_links": 2446,
+    "missing": []
+  },
+  "assets_from_public_urls": {
+    "mizume-0.7.0-linux-arm64.tar.gz": {
+      "bytes": 4734590,
+      "sha256": "6944d30d21513e7482ef8292105d4e9afc2b8d96eb154c778a65a00d7dd1a6d2"
+    },
+    "mizume-0.7.0-macos-arm64.tar.gz": {
+      "bytes": 4488193,
+      "sha256": "617610011b7220a0dae317277f8f11d8dbea28471230ee8df7b983905ff70959"
+    },
+    "mizume-0.7.0-source.tar.gz": {
+      "bytes": 5602053,
+      "sha256": "b9d7056f101f0534ee485554515cf2770c3fe4b80af0672fa76769d2b4f3b7a6"
+    },
+    "SHA256SUMS": {
+      "bytes": 289,
+      "sha256": "71c5f6704812db0d8c5fe2050239079063cf697bdc59263b30a1c3685d3f5bb2"
+    }
+  },
+  "rust_toolchain": "1.96.1",
+  "macos_arm64": {
+    "binary_sha256": "730ac08f466d296d65528d3f8314ff180ed7281b8f36bda6b04bb8902307507a",
+    "application_sha256": "62f5b0ed3a5e5156e7f64529d3ae81916cffcb130be2eada9916f251a1064f07",
+    "linkage": {
+      "os": "macOS 26.6.2",
+      "clang": "Apple Clang 21.0.0",
+      "sdk": "26.5",
+      "compiler_minos": "11.0",
+      "release_diff_minos": "26.0"
+    },
+    "rust_tests": 104,
+    "python_tests": 576,
+    "components": 38,
+    "saved_conditions": 553,
+    "installed_rehearsal": {
+      "target": "darwin arm64",
+      "binary_sha256": "730ac08f466d296d65528d3f8314ff180ed7281b8f36bda6b04bb8902307507a",
+      "cli_version": "mizume 0.7.0",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.7.0"
+      },
+      "demo": {
+        "create": {
+          "exit": 30,
+          "intentional_diagnostics": [
+            [
+              "type_mismatch"
+            ],
+            [
+              "unfilled_hole"
+            ]
+          ]
+        },
+        "update": {
+          "exit": 56,
+          "intentional_diagnostics": [
+            [
+              "wrong_replacement_kind"
+            ],
+            [
+              "invalid_target",
+              "missing_child"
+            ]
+          ]
+        }
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    },
+    "application_checks": 13,
+    "aliases": {
+      "old_archive": true,
+      "old_manifest": true,
+      "new_archive": true,
+      "new_manifest": true,
+      "parent_symlink": true,
+      "output_symlink": true,
+      "output_hard_link": true,
+      "input_symlink": true,
+      "new_destination": true,
+      "dangling_destination": true,
+      "closed_diagnostic_pipe": true
+    },
+    "public_versions": {
+      "sha256": "984ceb6afe01009988a43c34d869fd4909ccdef076c7f995305b573fc1e44920",
+      "bytes": 2861,
+      "changes": {
+        "M": 33,
+        "A": 28
+      }
+    }
+  },
+  "linux_arm64": {
+    "binary_sha256": "2e789c7e5ac9e18ceb7bbec5f2cd89c97b3342b55190518678d87ab5deff04aa",
+    "application_sha256": "3d43e70c86038e02b800b358484adc2ad91e59ee188687891c79c15f8f95e41f",
+    "linkage": {
+      "os": "Debian 12.15 chroot on Debian 13.7 arm64 VM",
+      "clang": "16.0.6",
+      "binutils": "2.40",
+      "libc_build": "2.36-9+deb12u14",
+      "kernel": "6.12.115+deb13.1-cloud-arm64",
+      "max_glibc_symbol": "2.34",
+      "compiler_needed": [
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "release_diff_needed": [
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libc.so.6"
+      ]
+    },
+    "rust_tests": 104,
+    "python_tests": 576,
+    "components": 38,
+    "saved_conditions": 553,
+    "installed_rehearsal": {
+      "target": "linux aarch64",
+      "binary_sha256": "2e789c7e5ac9e18ceb7bbec5f2cd89c97b3342b55190518678d87ab5deff04aa",
+      "cli_version": "mizume 0.7.0",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.7.0"
+      },
+      "demo": {
+        "create": {
+          "exit": 30,
+          "intentional_diagnostics": [
+            [
+              "type_mismatch"
+            ],
+            [
+              "unfilled_hole"
+            ]
+          ]
+        },
+        "update": {
+          "exit": 56,
+          "intentional_diagnostics": [
+            [
+              "wrong_replacement_kind"
+            ],
+            [
+              "invalid_target",
+              "missing_child"
+            ]
+          ]
+        }
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    },
+    "application_checks": 13,
+    "aliases": {
+      "old_archive": true,
+      "old_manifest": true,
+      "new_archive": true,
+      "new_manifest": true,
+      "parent_symlink": true,
+      "output_symlink": true,
+      "output_hard_link": true,
+      "input_symlink": true,
+      "new_destination": true,
+      "dangling_destination": true,
+      "closed_diagnostic_pipe": true
+    },
+    "public_versions": {
+      "sha256": "984ceb6afe01009988a43c34d869fd4909ccdef076c7f995305b573fc1e44920",
+      "bytes": 2861,
+      "changes": {
+        "M": 33,
+        "A": 28
+      }
+    }
+  },
+  "same_linux_package_replay": [
+    "Debian 12.15",
+    "Debian 13.7"
+  ],
+  "compared_to_v0_6_0": {
+    "sha256": "82a66b2f92662d2060d456ec8dfa7f14c9bde924d6b620ff13b6b1a40465fa4b",
+    "bytes": 1764,
+    "changes": {
+      "M": 26,
+      "A": 11
+    }
+  },
+  "verification_environment": {
+    "python_macos": "3.13.5",
+    "python_debian_12": "3.13.18",
+    "z3_macos": "4.16.0",
+    "z3_debian_12": "4.15.4",
+    "mac_mcp_first_run": "575 of 576; one historical native observation returned no comparable result. Same executable passed a focused rerun.",
+    "mac_full_rerun_native_timeout_ms": 4500,
+    "mac_native_timeout_cause_proven": false,
+    "debian_12_default_python": "3.11 cannot read WAVE_FORMAT_EXTENSIBLE in the independent test reader. Full suite repeated with Python 3.13.18.",
+    "debian_12_build_jobs": 1
+  },
+  "minimum_rust_replay": {
+    "toolchain": "1.89.0",
+    "target": "darwin arm64",
+    "binary_sha256": "32c9b7cd532e7d93eae6df42a51856ee5d9e406b5740a8353109b8a4913701db",
+    "cli_version": "mizume 0.7.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.7.0"
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
+    "legacy_graphs": 3,
+    "demo_exit": {
+      "create": 30,
+      "update": 56
+    }
+  }
+}

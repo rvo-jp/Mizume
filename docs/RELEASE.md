@@ -15,6 +15,16 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.7.0 の公開記録
+
+タグ `v0.7.0` に `8109c4aa` を固定した。同梱の `release-diff` は報告先と四つの入力の実体を置換直前に照合する。同じファイルを指定した場合はリンクを経由した別名も含め、終了値65と `output_input_alias` を返す。v0.6.0では報告で入力を置き換える経路があり、同版のリリース本文にも修正版への案内を加えた。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.7.0)・[入力の保護](PROTOCOL.md#入力への上書きを拒否する)
+
+GNU/Linux arm64の同梱物はDebian 12.15のユーザー空間でビルドした。同一の配布物から取り出した処理系とアプリをDebian 12.15と13.7で実行した。双方のカーネルはDebian 13.7の仮想環境と共有した。処理系と同梱アプリのELFが要求する最大のglibcシンボル版は2.34。macOS arm64は26.6.2で検証し、同梱アプリの最低OSは26.0。
+
+macOSとDebian 12で配布した処理系を指定し、Rust試験104件、Python回帰576件、38アプリの発行条件553件を確認した。macOSの最初の全回帰では履歴関数から戻り値を得られず、一件が修復を拒否した。同じバイナリで単独再試験を通し、ネイティブ実行の上限を4.5秒にした全回帰も通した。最初の観測失敗の原因は確定できなかった。Debian 12の全回帰にはWAVEの拡張ヘッダーを検査できるPython 3.13.18を使った。macOS arm64では、最低対応のRust 1.89.0でも同じソースからビルドし、CLI・MCP、旧SPG三件とデモを実行した。
+
+公開URLから四点を認証なしで取得し直した。検証済みの候補とバイトが一致し、タグの追跡ファイル2,052点と相対リンク2,446件も確認した。展開した両arm64向けのアプリで入力保護11件と、公開済み二版を含む従来の独立採点13件を確認した。v0.6.0からv0.7.0への報告は両環境で同じ1,764バイトで、追加11件と変更26件をGitと照合した。 [成果物のハッシュと検証記録](measurements/native-portability/release-build/v0.7.0.json)
+
 ## v0.6.0 の公開記録
 
 タグ `v0.6.0` に `54f2656a` を固定し、macOS arm64とGNU/Linux arm64の添付を公開した。両方に処理系、構造操作のデモ、`release-diff` と固定zlibアーカイブがある。macOS 26.6.2とDebian 13.7のarm64で確認した。macOSの同梱アプリは26.0以降向け。GNU/Linuxの処理系はglibc 2.39以降と `libgcc_s.so.1`、同梱アプリは `libstdc++.so.6` と `libm.so.6` も使う。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)
