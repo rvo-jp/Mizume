@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.5.0 の公開記録
+
+タグ `v0.5.0` に `af6a8e32` を固定し、第5回技術プレビューを公開した。macOS arm64の添付に処理系、デモ、`release-diff` と再発行用の固定アーカイブを同梱した。同梱アプリの最小OSはmacOS 26.0で、26.6.2で検証した。ソース添付にはタグのGitツリー全体が含まれる。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.5.0)
+
+同梱した処理系でRust試験103件、Python回帰573件、38アプリの発行条件552件を確認した。添付ソースからRust 1.89.0でも処理系をビルドし、CLI・MCPとデモを実行した。ソース2,027点のバイトとモード、文書の相対リンク2,400件を照合した。
+
+公開後に三つの添付を認証なしで再取得し、候補とバイトが一致した。取得した `release-diff` で独立採点13件と二つの連続リリースの差分を再確認した。v0.4.0からv0.5.0への差分は追加14件・変更18件で、Gitの結果と一致した。 [配布物のハッシュと検証記録](measurements/native-portability/release-build/v0.5.0.json)
+
 ## v0.4.0 の公開記録
 
 タグ `v0.4.0` に `609750bd` を固定し、第4回技術プレビューを公開した。`sha256-file`、`sha256-export`、`tar-manifest`、`zip-store` を追加した。macOS arm64とGNU/Linux arm64でSHA-256命令を生成できる。GNU/Linux arm64の実行ファイルは起動時のCPU能力に応じてSHA-256とCRCの実装を選ぶ。添付物はmacOS arm64の処理系とデモ、タグのGitツリー全体を含むソース、SHA-256。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.4.0)

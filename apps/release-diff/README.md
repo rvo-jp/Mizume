@@ -3,6 +3,8 @@
 
 承認した二つのソース配布物を照合し、通常ファイルの追加・削除・内容変更・モード変更を一つの報告に書く。入力は版ごとの `SHA256SUMS` とソース添付物。各 `SHA256SUMS` の期待値は、確認した配布記録から用意する。実行時に必要なのはネイティブ実行ファイル、四つの入力と報告先。
 
+macOS arm64の技術プレビューv0.5.0に実行ファイルを同梱した。macOS 26.0以降向けで、26.6.2で検証した。 [取得する](https://github.com/rvo-jp/Mizume/releases/tag/v0.5.0)・[以前の添付物を照合する値](../../docs/RELEASE.md)
+
 ```sh
 release-diff \
   "$old_sums" "$approved_old_sums_sha256" mizume-0.3.0-source.tar.gz "$old_source_gzip" \
