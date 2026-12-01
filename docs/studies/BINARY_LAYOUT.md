@@ -101,7 +101,13 @@ IEEE CRCのバイト更新をPNGとZIPが共通に使う。既存のPNGコンポ
 | macOS arm64 | 285.99 ms | 39.20 ms | 33.90 ms | 31.51 ms |
 | macOS x86_64、Rosetta | 283.11 ms | 90.87 ms | 55.08 ms | 38.92 ms |
 
-x86_64の測定はRosettaで行った。物理x86_64の速度とGNU/Linuxでの追加の照合は今後の対象。ここで測ったのは生成されたプログラムの実行で、エージェントの開発費用は別の評価を使う。
+x86_64の測定はRosettaで行った。物理x86_64での速度は別に検証する対象。ここで測ったのは生成されたプログラムの実行で、エージェントの開発費用は別の評価を使う。
+
+### GNU/Linuxで命令または表を選ぶ
+
+GNU/Linux arm64は実行時のCPU機能を確認し、IEEE CRC命令または同じ8枚の表を使う。GNU/Linux x86_64は表を使う。Apple M1のDebian VMで同じ79,705,088バイトを7回ずつ処理した。CPU中央値は純SPG 298.73 ms、表86.12 ms、切替39.23 ms、承認したzlib 46.57 ms、Rust 30.11 ms。先行する同じ条件の走行では順に219.75、60.48、25.01、32.21、17.29 msだった。どちらの走行も切替は表の半分以下となり、処理全体ではRust対照に差が残った。Mizumeの複数経路で出したZIPは全バイト一致。libpngの試験用画像では、独立したCRC、書き出したPNGと報告の内容も一致した。
+
+発行時のLLVMから取り出した更新を、GNU/Linux arm64のCPU機能あり・機能ビットを除いた条件と、GNU/Linux x86_64で各498件照合した。命令経路だけを変えた対照で、マスク時に表が選ばれたことも確認した。機能なしの確認は同じ機械上の対照。macOS arm64・RosettaとDebian arm64・QEMU上のx86_64で、同じ37アプリと547条件を通した。 [再現](https://github.com/rvo-jp/Mizume/tree/3a1b50fc44fc4940a9d7e81167d220d42766049d/benchmarks/files/zip_forward)・[LinuxのCPU機能](https://docs.kernel.org/arch/arm64/elf_hwcaps.html)・[測定と四環境の結果](../measurements/binary-layout/crc-linux/results.json)
 
 ## 公開済みソースtarを照合する
 
@@ -139,6 +145,10 @@ macOS arm64でファイルを一度ずつ読み、7回のCPU時間中央値を�
 `sha256-export` は、一回の走査でハッシュの更新と作業ファイルへのコピーを行う。正常なEOF、入力・作業ファイルのクローズと承認値の一致後にだけ、名前付きの宛先へ設定する。v0.3.0の二つの添付物をファイルと標準入力から照合し、すべて元のバイトに一致した。標準入力を開いたままにすると以前の出力が残り、承認値に対応しない別の正常な添付物も以前の出力を維持して拒否した。入出力の同一パスと、非空ディレクトリへの置換失敗を照合した。
 
 独立したRust対照も、同じ32 KiBの窓、1 GiBの上限、SHA-256の照合と成功時置換で同じ結果になった。macOS arm64で公開ソースのgzipを保存するCPU中央値はMizume 21.83 ms、Rust 6.81 ms。macOS arm64とRosettaで全37アプリの547条件を通し、同じSPGを照合した。 [使い方](../../apps/sha256-export/README.md)・[固定した再現](https://github.com/rvo-jp/Mizume/tree/4ef4ffe946b44d4b158e2e733760bddf4e40d983/benchmarks/files/sha256_export)・[結果](../measurements/binary-layout/sha256-export/results.json)
+
+### SHA-256の入力窓の大きさを変える
+
+物理窓は32 KiBにそろえ、SHA更新に渡す論理窓を64バイトから32 KiBへ変えた。23,951,360バイトでランタイムからの呼出しは374,240回から731回になる。公開ソースの圧縮・非圧縮ファイル、通常ファイルと1,153バイトずつ送るパイプ、二つのCLIを照合した。各7回のCPU時間中央値の差は0.5〜1.5%。圧縮の計算量は同じで、呼出しを減らしただけの効果は小さかった。32 KiBの断片を組み立てる領域が増えるため、本体では64バイトを使う。 [固定した試作](https://github.com/rvo-jp/Mizume/tree/52a1db9df4d50cee2174d7cc0dc470392d101beb/benchmarks/files/sha_window)・[各試行](../measurements/binary-layout/sha256-file-windows/results.json)
 
 ## 再現
 

@@ -1,0 +1,833 @@
+{
+  "date": "2026-12-01",
+  "baseline_application_commit": "e7a18dbfb2732910d81ed993a3b181c7a16aa90e",
+  "compiler_commit": "978538be545cacd01c553b81f7ff649841380e39",
+  "replay_commit": "52a1db9df4d50cee2174d7cc0dc470392d101beb",
+  "host": "macOS 26.6.2 Apple M1",
+  "logical_block_count_for_23951360_bytes": {
+    "64_byte": 374240,
+    "32KiB": 731
+  },
+  "comparison": {
+    "repetitions": 7,
+    "physical_window": 32768,
+    "pipe_write_bytes": 1153,
+    "compiler_binary_sha256": "9d91b4b6a12e84c16de3b663e426337cfc5da2fda5b314203c1edbcf71b095ce",
+    "apps": {
+      "sha256-file": {
+        "boundary_input_counts": 12,
+        "executable_sha256": {
+          "64_byte": "62d143a35995f0f897a3454dfbbdd2f87d348b187fde83d61cc8f82ae3271295",
+          "32KiB": "767fffd68491ba954617eba9a565216c634c1d9dc2113c1be4190530b9733d3d"
+        },
+        "workloads": {
+          "mizume-0.3.0-source.tar.gz/file": {
+            "bytes": 5486113,
+            "cpu_ms": {
+              "64_byte": 20.377,
+              "32KiB": 20.284
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 21722584,
+                  "user_seconds": 0.018968,
+                  "system_seconds": 0.001598,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 21494792,
+                  "user_seconds": 0.018958,
+                  "system_seconds": 0.001419,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 21512625,
+                  "user_seconds": 0.018899,
+                  "system_seconds": 0.0014169999999999999,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 21376375,
+                  "user_seconds": 0.018848999999999998,
+                  "system_seconds": 0.00137,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 21749958,
+                  "user_seconds": 0.018966999999999998,
+                  "system_seconds": 0.001544,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 21506958,
+                  "user_seconds": 0.018865,
+                  "system_seconds": 0.001454,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 21767083,
+                  "user_seconds": 0.018966,
+                  "system_seconds": 0.0015409999999999998,
+                  "max_rss_bytes": 1409024
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 21819416,
+                  "user_seconds": 0.018982,
+                  "system_seconds": 0.001573,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21966375,
+                  "user_seconds": 0.01891,
+                  "system_seconds": 0.0017499999999999998,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21362375,
+                  "user_seconds": 0.018761,
+                  "system_seconds": 0.001437,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21168584,
+                  "user_seconds": 0.018677,
+                  "system_seconds": 0.001406,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21250500,
+                  "user_seconds": 0.018704,
+                  "system_seconds": 0.00158,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21397834,
+                  "user_seconds": 0.018737,
+                  "system_seconds": 0.001568,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21335834,
+                  "user_seconds": 0.018656,
+                  "system_seconds": 0.001624,
+                  "max_rss_bytes": 1425408
+                }
+              ]
+            }
+          },
+          "mizume-0.3.0-source.tar.gz/pipe": {
+            "bytes": 5486113,
+            "cpu_ms": {
+              "64_byte": 20.608,
+              "32KiB": 20.486
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 21747291,
+                  "user_seconds": 0.019391,
+                  "system_seconds": 0.0012079999999999999,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 22053917,
+                  "user_seconds": 0.019486,
+                  "system_seconds": 0.001356,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 21734417,
+                  "user_seconds": 0.019381,
+                  "system_seconds": 0.0011979999999999998,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 21752833,
+                  "user_seconds": 0.019461,
+                  "system_seconds": 0.001245,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 21517209,
+                  "user_seconds": 0.019303,
+                  "system_seconds": 0.001152,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 21868917,
+                  "user_seconds": 0.019493,
+                  "system_seconds": 0.001256,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 21706166,
+                  "user_seconds": 0.019368,
+                  "system_seconds": 0.00124,
+                  "max_rss_bytes": 1409024
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 21428500,
+                  "user_seconds": 0.019211,
+                  "system_seconds": 0.001169,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21705792,
+                  "user_seconds": 0.019253,
+                  "system_seconds": 0.001266,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21610125,
+                  "user_seconds": 0.019274,
+                  "system_seconds": 0.001219,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21540917,
+                  "user_seconds": 0.019291,
+                  "system_seconds": 0.001174,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21652292,
+                  "user_seconds": 0.019185999999999998,
+                  "system_seconds": 0.0014069999999999998,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21621875,
+                  "user_seconds": 0.019216,
+                  "system_seconds": 0.0012699999999999999,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 21483583,
+                  "user_seconds": 0.019215,
+                  "system_seconds": 0.001227,
+                  "max_rss_bytes": 1425408
+                }
+              ]
+            }
+          },
+          "source.tar/file": {
+            "bytes": 23951360,
+            "cpu_ms": {
+              "64_byte": 82.768,
+              "32KiB": 81.55599999999998
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 84227666,
+                  "user_seconds": 0.079662,
+                  "system_seconds": 0.003198,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84249750,
+                  "user_seconds": 0.079722,
+                  "system_seconds": 0.0031579999999999998,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 83551625,
+                  "user_seconds": 0.07919899999999999,
+                  "system_seconds": 0.003211,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 83781417,
+                  "user_seconds": 0.079222,
+                  "system_seconds": 0.003165,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84062792,
+                  "user_seconds": 0.079508,
+                  "system_seconds": 0.00326,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84103750,
+                  "user_seconds": 0.079717,
+                  "system_seconds": 0.003106,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 83559958,
+                  "user_seconds": 0.07929599999999999,
+                  "system_seconds": 0.003163,
+                  "max_rss_bytes": 1409024
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 82736917,
+                  "user_seconds": 0.078457,
+                  "system_seconds": 0.002917,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 83439708,
+                  "user_seconds": 0.079034,
+                  "system_seconds": 0.003136,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 83654584,
+                  "user_seconds": 0.079136,
+                  "system_seconds": 0.0033309999999999998,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 82780917,
+                  "user_seconds": 0.078549,
+                  "system_seconds": 0.0030069999999999997,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 82643958,
+                  "user_seconds": 0.078444,
+                  "system_seconds": 0.002976,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 83755792,
+                  "user_seconds": 0.07915,
+                  "system_seconds": 0.00324,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 82637625,
+                  "user_seconds": 0.078524,
+                  "system_seconds": 0.002915,
+                  "max_rss_bytes": 1441792
+                }
+              ]
+            }
+          },
+          "source.tar/pipe": {
+            "bytes": 23951360,
+            "cpu_ms": {
+              "64_byte": 83.33200000000001,
+              "32KiB": 82.66799999999999
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 84948083,
+                  "user_seconds": 0.081451,
+                  "system_seconds": 0.002192,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84570458,
+                  "user_seconds": 0.081244,
+                  "system_seconds": 0.002088,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84920958,
+                  "user_seconds": 0.08119699999999999,
+                  "system_seconds": 0.002414,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84339292,
+                  "user_seconds": 0.081064,
+                  "system_seconds": 0.002074,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84538667,
+                  "user_seconds": 0.081296,
+                  "system_seconds": 0.002035,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84823042,
+                  "user_seconds": 0.08129299999999999,
+                  "system_seconds": 0.002092,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 84373041,
+                  "user_seconds": 0.081131,
+                  "system_seconds": 0.002015,
+                  "max_rss_bytes": 1392640
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 84453125,
+                  "user_seconds": 0.080788,
+                  "system_seconds": 0.0022819999999999997,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 83982167,
+                  "user_seconds": 0.080528,
+                  "system_seconds": 0.002095,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 83718333,
+                  "user_seconds": 0.080576,
+                  "system_seconds": 0.002009,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 83612959,
+                  "user_seconds": 0.080403,
+                  "system_seconds": 0.001986,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 84101792,
+                  "user_seconds": 0.080616,
+                  "system_seconds": 0.002163,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 84530334,
+                  "user_seconds": 0.08075,
+                  "system_seconds": 0.0022619999999999997,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "wall_ns": 83882917,
+                  "user_seconds": 0.08051699999999999,
+                  "system_seconds": 0.0021509999999999997,
+                  "max_rss_bytes": 1441792
+                }
+              ]
+            }
+          }
+        }
+      },
+      "sha256-export": {
+        "boundary_input_counts": 12,
+        "executable_sha256": {
+          "64_byte": "50ef8d8278144a5ceeb38bd9ee2c116aa966d1e8934c5c33ab1d7f5fb375cf4f",
+          "32KiB": "b5a25f60ccbeacc22daf71f18c9145441ac9d425725a73f3f20ad8604e867c95"
+        },
+        "workloads": {
+          "mizume-0.3.0-source.tar.gz/file": {
+            "bytes": 5486113,
+            "cpu_ms": {
+              "64_byte": 22.548,
+              "32KiB": 22.258999999999997
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 26486250,
+                  "user_seconds": 0.019215,
+                  "system_seconds": 0.0034639999999999996,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26502708,
+                  "user_seconds": 0.019059,
+                  "system_seconds": 0.0032879999999999997,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26911500,
+                  "user_seconds": 0.019104,
+                  "system_seconds": 0.003444,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 27203375,
+                  "user_seconds": 0.019264,
+                  "system_seconds": 0.0034419999999999997,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 27579459,
+                  "user_seconds": 0.019112999999999998,
+                  "system_seconds": 0.003532,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26353083,
+                  "user_seconds": 0.019046,
+                  "system_seconds": 0.003457,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26316833,
+                  "user_seconds": 0.019001999999999998,
+                  "system_seconds": 0.0034029999999999998,
+                  "max_rss_bytes": 1392640
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 27214458,
+                  "user_seconds": 0.019053999999999998,
+                  "system_seconds": 0.00363,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 26099209,
+                  "user_seconds": 0.018782,
+                  "system_seconds": 0.003261,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 27219834,
+                  "user_seconds": 0.018971,
+                  "system_seconds": 0.003575,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 26094041,
+                  "user_seconds": 0.01882,
+                  "system_seconds": 0.003561,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 27210000,
+                  "user_seconds": 0.018864,
+                  "system_seconds": 0.003395,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 25987958,
+                  "user_seconds": 0.018758,
+                  "system_seconds": 0.0034389999999999998,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 26059917,
+                  "user_seconds": 0.018701,
+                  "system_seconds": 0.0033889999999999997,
+                  "max_rss_bytes": 1409024
+                }
+              ]
+            }
+          },
+          "mizume-0.3.0-source.tar.gz/pipe": {
+            "bytes": 5486113,
+            "cpu_ms": {
+              "64_byte": 22.839,
+              "32KiB": 22.621999999999996
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 26820459,
+                  "user_seconds": 0.019709,
+                  "system_seconds": 0.003299,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26850667,
+                  "user_seconds": 0.01961,
+                  "system_seconds": 0.003228,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 27744667,
+                  "user_seconds": 0.019677999999999998,
+                  "system_seconds": 0.003379,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 25893542,
+                  "user_seconds": 0.019500999999999998,
+                  "system_seconds": 0.003126,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26975917,
+                  "user_seconds": 0.019629999999999998,
+                  "system_seconds": 0.003326,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26195000,
+                  "user_seconds": 0.0195,
+                  "system_seconds": 0.003225,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 26881792,
+                  "user_seconds": 0.019545,
+                  "system_seconds": 0.003294,
+                  "max_rss_bytes": 1392640
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 26324750,
+                  "user_seconds": 0.01937,
+                  "system_seconds": 0.0032519999999999997,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 26581208,
+                  "user_seconds": 0.019282999999999998,
+                  "system_seconds": 0.003573,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 26042417,
+                  "user_seconds": 0.01945,
+                  "system_seconds": 0.0032549999999999996,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 25645958,
+                  "user_seconds": 0.019372999999999998,
+                  "system_seconds": 0.003231,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 25525041,
+                  "user_seconds": 0.019273,
+                  "system_seconds": 0.0033,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 25369708,
+                  "user_seconds": 0.019403,
+                  "system_seconds": 0.0032329999999999998,
+                  "max_rss_bytes": 1409024
+                },
+                {
+                  "wall_ns": 24901458,
+                  "user_seconds": 0.019325,
+                  "system_seconds": 0.0031739999999999997,
+                  "max_rss_bytes": 1409024
+                }
+              ]
+            }
+          },
+          "source.tar/file": {
+            "bytes": 23951360,
+            "cpu_ms": {
+              "64_byte": 91.387,
+              "32KiB": 90.11599999999999
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 131239208,
+                  "user_seconds": 0.07997399999999999,
+                  "system_seconds": 0.022033,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 101575917,
+                  "user_seconds": 0.079759,
+                  "system_seconds": 0.010261,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 103002333,
+                  "user_seconds": 0.080607,
+                  "system_seconds": 0.010902,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 102846875,
+                  "user_seconds": 0.080607,
+                  "system_seconds": 0.01078,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 106630375,
+                  "user_seconds": 0.080389,
+                  "system_seconds": 0.011845999999999999,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 101066750,
+                  "user_seconds": 0.079871,
+                  "system_seconds": 0.011,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 99495208,
+                  "user_seconds": 0.079958,
+                  "system_seconds": 0.010950999999999999,
+                  "max_rss_bytes": 1392640
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 100576791,
+                  "user_seconds": 0.079442,
+                  "system_seconds": 0.010959,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 103105291,
+                  "user_seconds": 0.078592,
+                  "system_seconds": 0.011184999999999999,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 97598958,
+                  "user_seconds": 0.079251,
+                  "system_seconds": 0.010768,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 100147292,
+                  "user_seconds": 0.078818,
+                  "system_seconds": 0.011127,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 103574458,
+                  "user_seconds": 0.079112,
+                  "system_seconds": 0.011694,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 100058291,
+                  "user_seconds": 0.07901699999999999,
+                  "system_seconds": 0.011099,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 99467792,
+                  "user_seconds": 0.079022,
+                  "system_seconds": 0.011132999999999999,
+                  "max_rss_bytes": 1425408
+                }
+              ]
+            }
+          },
+          "source.tar/pipe": {
+            "bytes": 23951360,
+            "cpu_ms": {
+              "64_byte": 91.131,
+              "32KiB": 90.251
+            },
+            "runs": {
+              "64_byte": [
+                {
+                  "wall_ns": 95529917,
+                  "user_seconds": 0.08113,
+                  "system_seconds": 0.00953,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 95426584,
+                  "user_seconds": 0.081898,
+                  "system_seconds": 0.009233,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 96453458,
+                  "user_seconds": 0.08173899999999999,
+                  "system_seconds": 0.009746999999999999,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 95235291,
+                  "user_seconds": 0.081745,
+                  "system_seconds": 0.009446999999999999,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 94943083,
+                  "user_seconds": 0.081677,
+                  "system_seconds": 0.009446,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 95270250,
+                  "user_seconds": 0.081791,
+                  "system_seconds": 0.009484,
+                  "max_rss_bytes": 1392640
+                },
+                {
+                  "wall_ns": 95492083,
+                  "user_seconds": 0.081769,
+                  "system_seconds": 0.009359,
+                  "max_rss_bytes": 1392640
+                }
+              ],
+              "32KiB": [
+                {
+                  "wall_ns": 93314333,
+                  "user_seconds": 0.078872,
+                  "system_seconds": 0.009084,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 95449042,
+                  "user_seconds": 0.080617,
+                  "system_seconds": 0.009609,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 94424875,
+                  "user_seconds": 0.08084,
+                  "system_seconds": 0.009411,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 97119209,
+                  "user_seconds": 0.080727,
+                  "system_seconds": 0.010111,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 96449625,
+                  "user_seconds": 0.081068,
+                  "system_seconds": 0.009458,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 93946208,
+                  "user_seconds": 0.080653,
+                  "system_seconds": 0.009262,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "wall_ns": 96829375,
+                  "user_seconds": 0.080814,
+                  "system_seconds": 0.010402,
+                  "max_rss_bytes": 1425408
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "large_window_bounds": {
+    "package_hashes_from_file_and_stdin": {
+      "mizume-0.3.0-macos-arm64.tar.gz": {
+        "bytes": 4393396,
+        "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea"
+      },
+      "mizume-0.3.0-source.tar.gz": {
+        "bytes": 5486113,
+        "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4"
+      }
+    },
+    "compiler_binary_sha256": "9d91b4b6a12e84c16de3b663e426337cfc5da2fda5b314203c1edbcf71b095ce",
+    "native_sha256": "767fffd68491ba954617eba9a565216c634c1d9dc2113c1be4190530b9733d3d",
+    "graph_sha256": "13aa3f064135be98d6b3032f66661c4b770b4e40efd3c39d05cfefcf0602ecfd",
+    "acceptance_cases": 15,
+    "acceptance_with_7_byte_window": 15,
+    "waited_for_eof": true,
+    "exact_and_shortened_budgets_verified": true
+  },
+  "decision": "keep 64-byte logical chunks in the shipped modules"
+}
