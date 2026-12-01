@@ -54,3 +54,22 @@ If built, pass the previous C selector as `--c-selector "$c_selector"`.
 The independent contrast supplies a file whose requested tile is a
 valid PNG but a later entry is outside the tile section. The previous
 selector publishes it and the candidate retains the existing result.
+
+## Verify process completion before replacing the destination
+
+```sh
+python3 -m benchmarks.files.pmtiles_graph_directory.publication \
+  "$work/select-pmtiles" "$png_export" "$pmtiles" "$sparse_terrain" "$boston"
+```
+
+The comparison holds the PMTiles selector and PNG checker fixed. It checks
+both staged and direct publication against the official PNGs. Two
+controlled processes then fail after writing a complete PNG or after
+the actual PNG checker exits successfully. A stream built from the
+official Boston PNG exercises both exit conditions with a private
+destination. It also confirms that streaming a complete PNG directly to
+the destination can replace it despite upstream failure. The parent
+replaces the final destination only after both processes report success.
+The existing selector takes a named output. The private directory keeps
+intermediate output away from the final destination for cooperating
+processes.
