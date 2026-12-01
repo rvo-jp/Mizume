@@ -203,6 +203,8 @@ Mizumeの実行ファイルに固定版zlibを含む静的アーカイブをつ�
 
 macOS arm64、Rosetta x86_64、Debian arm64で、38アプリの552条件、うち `release-diff` の5条件を発行時に照合し、3環境のSPGが一致した。独立の13条件では、公開二版の追加28件・内容変更33件、順不同の削除・モード変更、最大8,192メンバー・名前256バイト、上限超過、二版目の不成立時の旧報告保持を確認した。非圧縮版は公開二版を含む25条件で旧版と同じ標準出力・標準エラー・報告・終了値だった。 [発行物のハッシュと独立採点](../measurements/binary-layout/sha256-native-emission/release-diff-cli.json)
 
+GNU/Linux x86_64のソース発行にも対応した。Debian 13.8のamd64ユーザーランドをQEMUで動かし、固定zlibとアダプターを別の作業領域で二度ビルドして同じアーカイブSHA-256を得た。コンポーネントには対応ターゲットの承認値一件を加えた。保存条件5件、最大件数と公開二版を含む独立13件を照合した。別内容の正常な静的アーカイブはダイジェスト不一致で拒否された。x86-64 ELFは動的なzlibを要求しない。macOS arm64の再発行物は公開v0.5.0の実行ファイルとバイト単位で一致した。 [発行・照合記録](../measurements/binary-layout/sha256-native-emission/release-diff-linux-x86_64.json)
+
 Apple M1上で、同じ入出力を使い `tar`、`flate2`、`sha2` を組み合わせたRustのネイティブ対照と比較した。条件を切り替えながら各21回を採取したCPU時間の中央値は、公開二版でMizume 234.8 ms・Rust 220.5 ms、各8,192件の索引の比較でMizume 43.5 ms・Rust 69.4 ms。Mizumeの最大常駐メモリの中央値は双方で約4 MB多かった。この計測にはgzipの実装差と一時領域のI/Oが含まれる。共有化前の実行ファイルとCPU時間は同程度だった。 [実行時間の対照と再現手順](https://github.com/rvo-jp/Mizume/tree/915a7fa191b88bfe1fc7dc57c6af441337cb3f62/benchmarks/files/verified_release_cli)・[計測結果](../measurements/binary-layout/sha256-native-emission/release-diff-cli.json)
 
 ### Cから借りた入力と出力でSHA-256を使う

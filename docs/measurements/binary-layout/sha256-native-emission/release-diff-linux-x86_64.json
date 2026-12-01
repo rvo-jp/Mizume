@@ -1,0 +1,65 @@
+{
+  "compiler_source_commit": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "compiler_binary_sha256": "b7a5158828395aba5c096b50773d925c36e6760d5860cd6403b8f2016782848b",
+  "zlib_commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+  "debian": "13.8 amd64 userspace in a Debian arm64 VM",
+  "emulation": "QEMU user 10.0.13",
+  "archive_toolchain": {
+    "clang": "19.1.7 (3+b1)",
+    "ar": "GNU 2.44"
+  },
+  "archive_sha256": "54dcf81a869e1af7bb1e01f849665bf56fdffa0156c3654a3bd8acef1fa13fd8",
+  "archive_builds_in_separate_directories": 2,
+  "wrong_archive_diagnostic": "native_archive_digest_mismatch",
+  "release_diff": {
+    "format": "ELF 64-bit x86-64",
+    "needed_shared_libraries": [
+      "libstdc++.so.6",
+      "libm.so.6",
+      "libc.so.6"
+    ],
+    "verified_requirements_count": 5,
+    "artifact_sha256": "894019cd1bbf0d28f6b2b36e0727e8823ee74585f96b93c5213173618ead367d",
+    "checks": {
+      "shuffled": {
+        "sha256": "ba9fac4b83c95f8b827e8c6d8c502f26634e525e3b012af41622f647047b883d",
+        "bytes": 422,
+        "changes": {
+          "A": 2,
+          "M": 3,
+          "D": 2
+        }
+      },
+      "duplicate_first": true,
+      "duplicate_second": true,
+      "wrong_second_payload": true,
+      "unapproved_before_open": true,
+      "truncated": true,
+      "gzip_trailing": true,
+      "gzip_second_member": true,
+      "name_prefix": true,
+      "public_versions": {
+        "sha256": "984ceb6afe01009988a43c34d869fd4909ccdef076c7f995305b573fc1e44920",
+        "bytes": 2861,
+        "changes": {
+          "M": 33,
+          "A": 28
+        }
+      },
+      "expanded_limit": true,
+      "maximum_index": {
+        "sha256": "77b32f428618051afd9390fa528c434b0a448311bd70a2e12d2b1afdd10d52e1",
+        "bytes": 4161335,
+        "changes": {
+          "D": 8191,
+          "A": 8191
+        }
+      },
+      "members_limit": true
+    }
+  },
+  "macos_arm64_replay": {
+    "artifact_sha256": "0fbbee207dcf2bf8642a74f388036bf00fb8081292a93e227609eebf79111173",
+    "matches_v0.5.0_asset": true
+  }
+}

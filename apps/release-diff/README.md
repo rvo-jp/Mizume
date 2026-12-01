@@ -48,4 +48,4 @@ cp apps/release-diff/diff.component.json stdlib/sha256.spg.json stdlib/source_ta
 )
 ```
 
-アーカイブの承認値はターゲットごとに記録する。検証した環境は Apple Clang 21.0.0 での macOS arm64 および x86_64（Rosetta）、Debian 13.7 の Clang 19.1.7・GNU ar 2.44 での GNU/Linux arm64。Rosettaでは `arch -x86_64 /bin/sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用にビルドした処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)
+アーカイブの承認値はターゲットごとに記録する。検証した環境は Apple Clang 21.0.0 での macOS arm64 および x86_64（Rosetta）、Clang 19.1.7・GNU ar 2.44 での Debian 13.7 arm64とDebian 13.8 x86_64。GNU/Linux x86_64はQEMUユーザーモードでソースから発行して実行した。Rosettaでは `arch -x86_64 /bin/sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用にビルドした処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[GNU/Linux x86_64の発行記録](../../docs/measurements/binary-layout/sha256-native-emission/release-diff-linux-x86_64.json)

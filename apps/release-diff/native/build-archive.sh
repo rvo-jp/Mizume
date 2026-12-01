@@ -20,7 +20,7 @@ position_independent=
 case "$(uname -s)/$(uname -m)" in
     Darwin/arm64) ;;
     Darwin/x86_64) architecture="-arch x86_64"; cc="clang $architecture" ;;
-    Linux/aarch64) position_independent=-fPIC ;;
+    Linux/aarch64|Linux/x86_64) position_independent=-fPIC ;;
     *)
         printf '%s\n' "No approved archive build for this target." >&2
         exit 2
