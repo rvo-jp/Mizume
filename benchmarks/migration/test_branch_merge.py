@@ -69,6 +69,52 @@ class BranchMergeTests(unittest.TestCase):
     def merge(self):
         return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
 
+    def test_c_argument_binding_report_uses_approved_ids_after_relocation(self):
+        state = self.state()
+        e = GraphEdits(state["revision"], state["next_id"])
+        main_functions = [e.function(f"main_only_{number}", [], e.integer(number)) for number in range(5)]
+        e.node("module", name="main_added", functions=main_functions, exports=main_functions)
+        self.apply(*e.requests[1:])
+        self.commit("Allocate independently on main")
+
+        git(self.project, "checkout", "--quiet", "right")
+        state = self.state()
+        e = GraphEdits(state["revision"], state["next_id"])
+        first, second = e.parameters(["first", "second"])
+        chosen = e.function("ordered", [first, second], e.binary("subtract", e.read(first), e.read(second)))
+        export = e.node("c_export", symbol="ordered", function=chosen, arity=2)
+        e.node("module", name="right_added", functions=[chosen], exports=[chosen])
+        self.apply(*e.requests[1:])
+        approved = self.commit("Approve source argument order on right").decode()
+
+        git(self.project, "checkout", "--quiet", "main")
+        self.merge()
+        args = dict(base_commit=approved, section="prior_c_abi")
+        reply, before = call(self.binary, self.graph, "review", args)
+        self.assertFalse(reply["isError"], before)
+        self.assertFalse(before["items"])
+
+        nodes = self.state()["nodes"]
+        relocated, implementation = next((int(key), node) for key, node in nodes.items()
+                                        if node.get("kind") == "function" and node.get("name") == "ordered")
+        candidate_export = next(int(key) for key, node in nodes.items()
+                                if node.get("kind") == "c_export" and node.get("symbol") == "ordered")
+        new_first, new_second = implementation["params"]
+        self.assertNotEqual(new_first, first)
+        self.assertNotEqual(candidate_export, export)
+        self.apply(dict(op="replace", id=relocated, node=dict(implementation, params=[new_second, new_first])))
+
+        reply, review = call(self.binary, self.graph, "review", args)
+        self.assertFalse(reply["isError"], review)
+        change, = review["items"]
+        self.assertEqual((change["base_id"], change["id"], change["current_id"]),
+                         (export, candidate_export, candidate_export))
+        self.assertEqual(change["changed_arguments"], 2)
+        self.assertEqual(change["arguments"], [
+            dict(argument=0, part="value", base_parameter=first, current_parameter=new_second),
+            dict(argument=1, part="value", base_parameter=second, current_parameter=new_first),
+        ])
+
     def scoped_forwarders(self):
         state = self.state()
         e = GraphEdits(state["revision"], state["next_id"])

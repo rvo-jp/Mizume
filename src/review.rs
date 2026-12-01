@@ -737,7 +737,7 @@ impl Comparison {
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
             Section::PriorCAbi => {
-                let (summary, rows) = c_abi::compare(base, candidate);
+                let (summary, rows) = c_abi::compare(baseline, candidate);
                 c_abi_summary = Some(summary);
                 page(&rows, after, |_| true, |_, row| json!(row))
             }
