@@ -60,3 +60,15 @@ original binary64 values and Python's unbounded integer ratios to
 compute the expected report. The boundary cases include different
 validity offsets in the two arrays, negative and wide totals, rejected
 late rows and a damaged selected page.
+
+The native numeric ABI and the different nonzero validity offsets can
+also be checked without a Parquet decoder or C++ driver. To do so,
+publish the graph using the same construction step and run:
+
+```sh
+python3 -m benchmarks.native.parquet_cents.verify_numeric "$work/parquet-cents.so"
+```
+
+Use `parquet-cents.dylib` on macOS. This check uses the native library
+and an independent integer-rational conversion. Checking the complete
+file-to-report workflow still requires the independent decoders.
