@@ -15,6 +15,12 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.2.0 の公開記録
+
+`1394e7cb` を注釈付きタグ `v0.2.0` に固定し、第2回技術プレビューとして公開した。macOS arm64の処理系とデモ、処理系・アプリ・標準モジュールを含むビルド用ソース、SHA-256を添付した。配布したバイナリはRust 1.96.1でビルドし、macOS 26.6.2で検証した。別途、同じ添付ソースを最低対応のRust 1.89.0でビルドし、CLI・MCPとデモを確認した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.2.0)
+
+固定したソースでRustの102件、添付バイナリで発行・MCPなどのPython回帰38件に合格した。添付バイナリのSHA-256はPython全566件を通した公開開発版と一致する。アプリ33本のネイティブ保存条件470件と、新規構築・変更・復旧を含む4本の独立採点261件も確認した。旧SPG3件を開いて内容を保持し、v0.1.0添付バイナリで作ったSPGもv0.2.0で再ビルドしてから改訂できた。公開後に添付物を認証なしで取り直し、SHA-256と、取得したバイナリのデモ出力を照合した。 [成果物と検証記録](measurements/native-portability/release-build/v0.2.0.json)・[同一バイナリの全回帰](measurements/native-portability/file-components/pcm-streaming.json)
+
 ## v0.1.0 の公開記録
 
 `e2d002e` を注釈付きタグ `v0.1.0` に固定し、`rvo-jp/Mizume` でプレリリースとして公開した。添付ソースから macOS arm64 の処理系をビルドし、バイナリ、デモ、ライセンス表示を同梱した。添付ソースは Cargo の定義とロックファイル、処理系、ノード参照、デモ、取得した版を示すファイル、配布用 README を含む。バイナリには、対象環境向けに解決した Cargo 依存のライセンス・通知ファイルと Rust 標準ライブラリの通知を含む。 [GitHub リリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.1.0)

@@ -1,0 +1,122 @@
+{
+  "release": {
+    "tag": "v0.2.0",
+    "url": "https://github.com/rvo-jp/Mizume/releases/tag/v0.2.0",
+    "prerelease": true
+  },
+  "source_commit": "1394e7cbb780826dd70b5d6d943812613e80e64a",
+  "environment": {
+    "platform": "macOS arm64",
+    "version": "26.6.2",
+    "build": "25G83",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "python": "3.13.5",
+    "z3": "Z3 version 4.15.4 - 64 bit"
+  },
+  "assets": {
+    "SHA256SUMS": {
+      "bytes": 191,
+      "sha256": "d5fa209cd71c9c20ab70196f56b016e7703969143dfcc9a5c97d51a8e3b05fc8"
+    },
+    "mizume-0.2.0-macos-arm64.tar.gz": {
+      "bytes": 4385022,
+      "sha256": "2bea34f68e5dbcbaff35f81ce279f7c2e7ebe020eb92261a36312a06041c557d"
+    },
+    "mizume-0.2.0-source.tar.gz": {
+      "bytes": 738260,
+      "sha256": "bf57491f6a178e0775c226e2f74be8f0bcb12a2ecf06edef0ef2713edae08e42"
+    }
+  },
+  "binary": {
+    "binary_sha256": "9afd94e24649982c60f5ba3367509bed731a829ffbd7029c428dcd07312b4535",
+    "signature": "adhoc",
+    "locked_macos_crates_with_notices": 36,
+    "runtime_dependencies": [
+      "/usr/lib/libiconv.2.dylib",
+      "/usr/lib/libSystem.B.dylib"
+    ],
+    "includes_rust_standard_library_notices": true
+  },
+  "download_checks": {
+    "anonymous_checksum_match": true,
+    "tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "cli_and_mcp_rehearsal": {
+    "target": "darwin arm64",
+    "binary_sha256": "9afd94e24649982c60f5ba3367509bed731a829ffbd7029c428dcd07312b4535",
+    "cli_version": "mizume 0.2.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.2.0"
+    },
+    "demo": {
+      "create": {
+        "exit": 30,
+        "intentional_diagnostics": [
+          [
+            "type_mismatch"
+          ],
+          [
+            "unfilled_hole"
+          ]
+        ]
+      },
+      "update": {
+        "exit": 56,
+        "intentional_diagnostics": [
+          [
+            "wrong_replacement_kind"
+          ],
+          [
+            "invalid_target",
+            "missing_child"
+          ]
+        ]
+      }
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "v0.1.0_upgrade_example": {
+    "from_version": "0.1.0",
+    "to_version": "0.2.0",
+    "baseline_sha256": "6a4e46f818913c9c929de801956ebeb5ef086e6e943d8fd08b3f2a337ed50339",
+    "preserved_status": 30,
+    "revised_status": 56,
+    "file_preserved_during_build": true
+  },
+  "minimum_rust_source_build": {
+    "rustc": "1.89.0",
+    "binary_sha256": "fd255c55104c36c44847b5753d682c9cbf94f7fab6f8883bf601d2438b6821ac",
+    "cli_mcp_and_demos_passed": true
+  },
+  "rust_tests_from_full_source": 102,
+  "python_tests_using_packaged_binary": 38,
+  "prior_identical_binary_verification": {
+    "source_commit": "8914ed7b0a4ff521c3e77d9e39c00b74052a5f74",
+    "python_tests": 566
+  },
+  "file_clis": {
+    "replayed_applications": 4,
+    "independent_native_cases": 261,
+    "packaged_components": 33,
+    "retained_cases": 470
+  }
+}
