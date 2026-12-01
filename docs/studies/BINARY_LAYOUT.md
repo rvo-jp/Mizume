@@ -195,7 +195,7 @@ macOS arm64でCの境界だけを試した。公開二版を展開して位置�
 
 Mizumeの実行ファイルに固定版zlibを含む静的アーカイブをつないだ。承認値と一致した一覧を一度だけ保持し、選んだダイジェストでgzipの所有バッファを照合してから、その同じバイト範囲を展開に渡した。tarの走査を既存コンポーネントから派生し、公開二版の一覧が独立したPythonの結果と一致した。発行前の19条件と、位置読取り予算の超過・解放失敗で以前の出力を保つことを確認した。外部C呼び出しを含む版に `publish_output_on_success` を指定すると現行のKernelは `output_commit_unknown_effect` で拒否する。試作は解放後の成功分岐で一度だけ保存する。 [固定した実装](https://github.com/rvo-jp/Mizume/tree/c786dc53a3284008952caaac51f840a2af59ac25/benchmarks/files/verified_release_cli)・[発行と負例の記録](../measurements/binary-layout/sha256-native-emission/native-release-scan.json)
 
-同じ関数で二版を順に走査し、出力先を呼出し側の所有バッファの二区画にした。公開二版から317,321バイトと322,163バイトの一覧を収めた。二版目の一覧の承認違いと別の添付物では旧報告を保持した。この段階で観測したのは二つの一覧の格納と確定手順で、差分計算の接続は次の作業に残る。 [二版の格納の再現](https://github.com/rvo-jp/Mizume/tree/1f93d3eed518fcf36c5f620c7498630c6d163557/benchmarks/files/verified_release_cli)
+同じ関数で二版を順に走査し、出力先を呼出し側の所有バッファの二区画にした。公開二版から317,321バイトと322,163バイトの一覧を収めた。二版目の一覧の承認違いと別の添付物では旧報告を保持した。macOS arm64とRosetta x86_64で、両構成の固定アーカイブを指定した同一のSPGを発行し、同じ一覧長と失敗時保持を確認した。この段階で観測したのは二つの一覧の格納と確定手順で、差分計算の接続は次の作業に残る。 [二版の格納の再現](https://github.com/rvo-jp/Mizume/tree/1f93d3eed518fcf36c5f620c7498630c6d163557/benchmarks/files/verified_release_cli)
 
 ### Cから借りた入力と出力でSHA-256を使う
 

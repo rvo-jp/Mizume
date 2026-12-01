@@ -86,5 +86,35 @@
       "previous_report_preserved": true,
       "new_artifact_rejected_by_unchanged_retained_cases": true
     }
+  },
+  "paired_staging_both_macos_architectures": {
+    "runner_commit": "1de795699fd3645ffb97e5cec4b3669fb4701745",
+    "arm64": {
+      "binary_sha256": "3fd384e56a316be390ed33e6adf41f07860a42d23b8082f38ad41fc44c017f39",
+      "list_lengths": [
+        317321,
+        322163
+      ],
+      "kept_prior_output": [
+        "wrong_second_sums",
+        "wrong_second_payload"
+      ]
+    },
+    "rosetta": {
+      "binary_sha256": "109b6e0b0a39582bf1f0f43bd45cab0da57be857b97505a41b71730a5cb6d155",
+      "list_lengths": [
+        317321,
+        322163
+      ],
+      "kept_prior_output": [
+        "wrong_second_sums",
+        "wrong_second_payload"
+      ]
+    },
+    "identical_spg": true,
+    "pinned_archives": {
+      "aarch64-apple-darwin": "0b547a68edc9e53be6d852153275222d9e34c56ee24e9810e9465fff3c6b5e6a",
+      "x86_64-apple-darwin": "aee3186216a4437c899f9db7bcc69daa8eb2a454afdc6f5833bbeff76a089ad8"
+    }
   }
 }
