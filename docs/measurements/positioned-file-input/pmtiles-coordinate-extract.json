@@ -1,0 +1,80 @@
+{
+  "research_commit": "cca86acd5bc89d45de72c3af5c810582d5fbe972",
+  "compiler_commit": "54f2656abd9e7bf8880b93527e89de01d5970a22",
+  "baseline_selector_source": "0dac7ef1bd8de3704f804ce3b209d9c080bfd39b",
+  "official_tool_version": "1.31.2",
+  "coordinate_graph_equal": true,
+  "selector_graph_difference": {
+    "node": 1022,
+    "field": "archive"
+  },
+  "platforms": {
+    "macos": {
+      "target": "darwin arm64",
+      "os": "26.6.2",
+      "compiler_binary_sha256": "81199e5e48c7dbd123b1c5d35925c4f7f10021654f8c3acbbc8534fae3f9d344",
+      "official_tool_sha256": "9037562a73ae619c67976d50a892566caf72c0323b55e1c3e10598897f35313a",
+      "png_checker_sha256": "17f596951c4091d01bcbb68f6bb15acda53482dcdbacab4ae2acb1781ab2ab32",
+      "native_archive_sha256": "34588c4b8a1fd76d9b0f6ce1bf951f0dca62c26e25db7d66c0f42e0935f8d172",
+      "coordinates": {
+        "binary_sha256": "e2803f32bb6b3c32847ebd902938fb9a9753580872e898822ab2662fd16aee97",
+        "spg_sha256": "db41ed3b2212e34a6ef4f047806ed165951dcbb5246af653b127bf197c95875e",
+        "verified_requirements": 11,
+        "exhaustive_coordinates": 21845,
+        "sampled_coordinates": 1583
+      },
+      "selector": {
+        "spg_sha256": "fbb1ea058d0dc4136f24b9e8511da7d063d3060ce7d1b4fd7e545f49544ad169",
+        "artifact_sha256": "17dccca5acf08527b3d02f7f0415ae8aabbbb3061db9a447dfbd051db297635b",
+        "retained_cases": 16
+      }
+    },
+    "linux": {
+      "target": "linux aarch64",
+      "os": "Debian 13.7",
+      "compiler_binary_sha256": "43464fe8b64bbf84094a4b4c80b5980a0ea67dbcc1c012f2770a62735a6bbdb3",
+      "official_tool_sha256": "8cd0affde1ba5380b7cea6de0f94c674f88e4f586c77ae5820ea9652862691f4",
+      "png_checker_sha256": "4243917541d22f0dce5852af6688223864e996c845acbd71ee77c00c5c123a02",
+      "native_archive_sha256": "7cb16e69e52618dbebec1d67f37f3a773a3de1e4eb9b056da6d197f22c788de0",
+      "coordinates": {
+        "binary_sha256": "a2be0b07c237a8cb192512b05279f0d037cdbb2e0f89d892cda3d9e275c7fde4",
+        "spg_sha256": "db41ed3b2212e34a6ef4f047806ed165951dcbb5246af653b127bf197c95875e",
+        "verified_requirements": 11,
+        "exhaustive_coordinates": 21845,
+        "sampled_coordinates": 1583
+      },
+      "selector": {
+        "spg_sha256": "f11c27498a6213c054c91f475de7cf03eeea045b8c4bf7e3483422e7d17ae136",
+        "artifact_sha256": "5a941e04a7ae2e9e7af4106a23b61a0422f5dc77e6dae13b97eb24f8aecb4ad9",
+        "retained_cases": 16
+      }
+    }
+  },
+  "observations_equal_on_both_targets": {
+    "official_tiles": {
+      "root": {
+        "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484",
+        "bytes": 55598
+      },
+      "leaf": {
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+        "bytes": 84915
+      }
+    },
+    "rejected_and_preserved": {
+      "missing_tile": 67,
+      "directory_crc": 65,
+      "png_crc": 65,
+      "negative": 64,
+      "overflow": 64,
+      "outside_zoom": 64,
+      "outside_extent": 64,
+      "late_selection": 41,
+      "late_verification": 42,
+      "verification_timeout": 74,
+      "same_path": 64,
+      "same_inode": 64,
+      "symlink": 64
+    }
+  }
+}

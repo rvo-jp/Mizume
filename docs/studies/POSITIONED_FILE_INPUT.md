@@ -92,6 +92,12 @@ macOS arm64とDebian arm64でBostonのルート直結とTerrariumのリーフ経
 
 親が最終宛先を所有し、必要な工程の完了を確認して確定する方式を維持する。パイプの対照には既知のPNGを使い、現在のPMTiles抽出器は名前付き出力のまま。私有領域は協力する工程の出力を保留する。デコーダーのファイル権限を制限する用途には、ホスト関数を持たないWasmなど、別に権限を制御できる方式が必要になる。その要求を持つ製品が出た時点で、gzip展開だけを隔離した対照を実施する。
 
+### 地図座標からPNGを取り出す
+
+試作に `INPUT OUTPUT Z X Y` の入口を加えた。既存の数値パーサーで座標を読み、ファイルを開く前に関数がズームと座標範囲を検査する。Hilbert順のIDを既存のSPG演算で計算し、索引選択を再利用した。独立した逆変換と、ズーム0〜7の全21,845座標およびズーム8〜31の1,583座標をmacOS・GNU/Linux arm64で照合した。座標関数のSPGは一致し、抽出器のSPGで異なるのは対象環境の固定zlibアーカイブのハッシュだけだった。 [PMTilesのTileID規則](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md#tileid)
+
+一つのコマンドで抽出、PNG検査、最終宛先への置換を実行し、二つの実データの出力を公式ツールと照合した。座標範囲、CRC、宛先の別名、検査後の異常終了とタイムアウトを含む13件で旧出力を保持した。親コマンドはPythonと信頼した二つのネイティブ実行ファイルを使う。試作は研究枝で利用でき、公開添付への組み込みは別環境で入手から再現した結果を基に判断する。 [取得と再現方法](https://github.com/rvo-jp/Mizume/tree/cca86acd5bc89d45de72c3af5c810582d5fbe972/benchmarks/files/pmtiles_graph_directory#extract-a-tile-with-z-x-y)・[成果物と観測](../measurements/positioned-file-input/pmtiles-coordinate-extract.json)
+
 ## 検証した環境
 
 macOSとDebianのarm64・x86_64で同じ32アプリを発行し、各環境で保存条件446件を通した。x86_64はRosettaを使用した。macOS arm64でRustの100件、ほかの三環境で対象を絞ったPythonの93件が通った。位置指定読み取りの四つの試験はメモリと未定義動作の検査を有効にしたランタイムでも通った。
