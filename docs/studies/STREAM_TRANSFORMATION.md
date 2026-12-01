@@ -47,7 +47,7 @@ python3 -m benchmarks.files.stream_transducer --gnu-tr /path/to/gnu/tr
 
 macOS arm64 で各7回、ファイルの読取りから出力先の置換までの中央値。各回で三方式の出力ハッシュが一致した。Rust は32 KiB のバッファを指定した。C++ はファイル向けの入力とバッファ付き出力を使った。生成器はフィールドの配列を作らず、合成した遷移を1パスで実行する。同じ遷移表の生成は従来方式でも可能。比較できたのは、指定した入力に対する、今回の融合した実行方式と二つの既存ライブラリの差。一般的な CSV の機能、各対照の不正入力時の方針、エージェントが文法と契約を用意する費用は測定範囲外。 [入力の識別子と全試行](../measurements/csv-contract-migration/results.json)
 
-ローカル研究ブランチ `research/csv-contract-migration` の `ce3c75b` で再現する。対照に使う固定版は [C++ の csv.hpp](https://github.com/vincentlaucsb/csv-parser/releases/download/v5.8.0/csv.hpp)、[Rust の csv](https://static.crates.io/crates/csv/csv-1.4.0.crate)、[csv-core](https://static.crates.io/crates/csv-core/csv-core-0.1.13.crate)。
+[公開した固定版](https://github.com/rvo-jp/Mizume/tree/ce3c75b057db57fb600e3ae4449d593ffbd247f6) で再現する。固定した対照で許容171例の出力と不許容7例を再確認した。下記の性能計測回数は当初の記録に対応する。対照に使う固定版は [C++ の csv.hpp](https://github.com/vincentlaucsb/csv-parser/releases/download/v5.8.0/csv.hpp)、[Rust の csv](https://static.crates.io/crates/csv/csv-1.4.0.crate)、[csv-core](https://static.crates.io/crates/csv-core/csv-core-0.1.13.crate)。
 
 ```sh
 cargo build --release --locked
