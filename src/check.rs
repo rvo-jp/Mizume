@@ -1938,6 +1938,20 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             "byte view comparisons use the native memcmp symbol",
         );
     }
+    if crate::native::VIEW_COPY_SYMBOLS
+        .iter()
+        .any(|symbol| symbols.contains(symbol))
+        && let Some((&copy, _)) = graph
+            .nodes
+            .iter()
+            .find(|(_, node)| matches!(node, Node::ViewCopy { .. }))
+    {
+        analysis.error(
+            "native_runtime_symbol_conflict",
+            copy,
+            "byte view copying uses the native memmove and memcpy symbols",
+        );
+    }
     let before_traversal = analysis.diagnostics.len();
     while let Some((id, depth)) = pending.pop() {
         if !seen.insert(id) {
@@ -1996,6 +2010,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         Node::ViewEqual { left, right, .. } | Node::ViewCompare { left, right } => {
             left == child || right == child
         }
+        Node::ViewCopy { source, output, .. } => source == child || output == child,
         _ => false,
     }
 }
@@ -3516,6 +3531,16 @@ impl Checker<'_> {
                 self.expect(*view, Type::ByteOutput, scope);
                 self.expect(*index, Type::Size, scope);
                 self.expect(*value, Type::I32, scope);
+                Some(Type::Bool)
+            }
+            Node::ViewCopy {
+                source,
+                output,
+                offset,
+            } => {
+                self.expect(*source, Type::ByteView, scope);
+                self.expect(*output, Type::ByteOutput, scope);
+                self.expect(*offset, Type::Size, scope);
                 Some(Type::Bool)
             }
             Node::I32Table { index, .. } => {

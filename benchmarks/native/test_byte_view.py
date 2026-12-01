@@ -671,6 +671,90 @@ int main(void) {
                 self.assertIn(expected, [d["code"] for d in json.loads(out)["diagnostics"]], (code, out))
                 self.assertEqual(original, graph.read_bytes())
 
+    def test_checked_view_copy_handles_overlap_and_preserves_deferred_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "copy.spg.json"
+            e = GraphEdits()
+            source = e.node("parameter", name="source", ty="byte_view")
+            output = e.node("parameter", name="target", ty="byte_output")
+            offset = e.node("parameter", name="offset", ty="size")
+            copied = e.node("view_copy", source=e.read(source), output=e.read(output), offset=e.read(offset))
+            code = e.node("if_value", returns="i32", condition=copied,
+                          when_true=e.integer(0), when_false=e.integer(65))
+            copy = e.function("copy_bytes", [source, output, offset], code)
+            signature = dict(params=["const_u8_bytes", "mutable_u8_bytes", "size"], returns="i32")
+            exported = e.node("c_export", function=copy, symbol="copy_bytes", signature=signature)
+            e.node("module", name="copies", functions=[copy], exports=[copy])
+
+            path = e.node("parameter", name="file", ty="path")
+            buffer = e.node("byte_buffer", name="output")
+            seed = e.node("append_text", buffer=buffer, text="prior")
+            save = e.node("save_bytes", buffer=buffer, path=e.read(path))
+            incoming = e.node("byte_view_literal", bytes=list(b"new"))
+            owned_view = e.node("buffer_view", buffer=buffer, writable=True)
+            write_after_save = e.node("call", function=copy, args=[
+                incoming, owned_view, e.node("size", value=0),
+            ])
+            main = e.node("function", name="save_first", params=[path], returns="i32", result=write_after_save,
+                          body=e.node("block", statements=[buffer, seed, save]))
+            e.requests.append(dict(op="set_entry", entry=main))
+            e.node("requirement", statement="Copying into a buffer may not change its pending saved snapshot",
+                   targets=[main], retained=True, publish_output_on_success=path,
+                   inputs=["out.bin"], exit_code=0, files=dict(expect={"out.bin": "prior"}))
+            e.commit(self.binary, graph)
+            reply, verified = call(self.binary, graph, "verify", dict(strict=True))
+            self.assertFalse(reply["isError"], verified)
+            self.assertTrue(verified["checks"][0]["passed"], verified)
+            for artifact, destination in [("object", "copies.o"), ("c_header", "copies.h")]:
+                reply, report = call(self.binary, graph, "build", dict(artifact=artifact, output=destination))
+                self.assertFalse(reply["isError"], report)
+
+            program = root / "copy-client.c"
+            program.write_text("""
+#include "copies.h"
+#include <assert.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+int main(void) {
+    uint8_t bytes[] = "abcdef";
+    assert(!copy_bytes(bytes, 4, bytes, 6, 2) && !memcmp(bytes, "ababcd", 6));
+    memcpy(bytes, "abcdef", 6);
+    assert(!copy_bytes(bytes+2, 4, bytes, 6, 0) && !memcmp(bytes, "cdefef", 6));
+    assert(!copy_bytes(bytes, 6, bytes, 6, 0) && !memcmp(bytes, "cdefef", 6));
+    assert(copy_bytes(bytes, 6, bytes, 6, 1)==65 && !memcmp(bytes, "cdefef", 6));
+    assert(copy_bytes(bytes, 6, bytes, 6, SIZE_MAX)==65 && !memcmp(bytes, "cdefef", 6));
+    assert(!copy_bytes(NULL, 0, bytes, 6, 6) && !memcmp(bytes, "cdefef", 6));
+    assert(!copy_bytes(NULL, 0, NULL, 0, 0));
+    assert(copy_bytes(NULL, 0, NULL, 0, 1)==65);
+
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    uint8_t *mapping = mmap(NULL, 2*page, PROT_READ|PROT_WRITE, MIZUME_TEST_MAP_FLAGS, -1, 0);
+    assert(mapping != MAP_FAILED && !mprotect(mapping+page, page, PROT_NONE));
+    uint8_t *limit = mapping+page-3;
+    assert(!copy_bytes(bytes, 3, limit, 3, 0) && !memcmp(limit, "cde", 3));
+    assert(copy_bytes(bytes, 3, limit, 3, 1)==65 && !memcmp(limit, "cde", 3));
+    assert(!copy_bytes(limit, 3, bytes, 6, 3) && !memcmp(bytes, "cdecde", 6));
+    return munmap(mapping, 2*page);
+}
+""")
+            compile_client = ["clang", "-std=c17", *MMAP_OPTIONS, "-O2", "-Wall", "-Werror",
+                              program, "copies.o", "-o", "copy-client"]
+            for command in (compile_client, [root / "copy-client"]):
+                status, _, error, _ = run(command, root, 30)
+                self.assertEqual(status, 0, error)
+
+            before = graph.read_bytes()
+            for symbol in ("memmove", "memcpy"):
+                edit = dict(op="replace", id=exported,
+                            node=dict(kind="c_export", function=copy, symbol=symbol, signature=signature))
+                reply, refused = call(self.binary, graph, "apply", dict(revision=1, edits=[edit]))
+                self.assertTrue(reply["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], "native_runtime_symbol_conflict")
+                self.assertEqual(graph.read_bytes(), before)
+
     def test_guarded_loop_reads_preserve_fallbacks_and_overlapping_views(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

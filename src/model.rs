@@ -2064,6 +2064,11 @@ pub(crate) enum Node {
         index: Id,
         value: Id,
     },
+    ViewCopy {
+        source: Id,
+        output: Id,
+        offset: Id,
+    },
     SumValue {
         sum: Id,
         variant: Id,
@@ -2573,6 +2578,15 @@ macro_rules! node_edges {
                 $child!(view, Expression);
                 $child!(index, Expression);
                 $child!(value, Expression);
+            }
+            Node::ViewCopy {
+                source,
+                output,
+                offset,
+            } => {
+                $child!(source, Expression);
+                $child!(output, Expression);
+                $child!(offset, Expression);
             }
             Node::RecordValue { record, fields } => {
                 $reference!(record, Type);
@@ -3648,6 +3662,7 @@ impl Node {
             | Self::ViewEqual { .. }
             | Self::ViewCompare { .. }
             | Self::ViewWriteByte { .. }
+            | Self::ViewCopy { .. }
             | Self::SumValue { .. }
             | Self::MatchSum { .. }
             | Self::RecordValue { .. }

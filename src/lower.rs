@@ -197,6 +197,7 @@ pub(crate) fn functions<'a>(
         "declare i64 @llvm.umax.i64(i64, i64)\n",
         "declare i16 @llvm.bswap.i16(i16)\n",
         "declare i32 @llvm.bswap.i32(i32)\n",
+        "declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n",
     ));
     let fields = emit_owned_types(graph, type_nodes, module);
     let mut uses_arrays = false;
@@ -1299,6 +1300,32 @@ read_done_{id}:
         }
     }
 
+    fn copy_view(&mut self, id: Id, source: Id, output: Id, offset: Id) {
+        let source = self.expression(source);
+        let output = self.expression(output);
+        let offset = self.expression(offset);
+        writeln!(
+            self.body,
+            r#"  %copy_count_{id} = extractvalue {{ ptr, i64 }} {source}, 1
+  %copy_capacity_{id} = extractvalue {{ ptr, i64 }} {output}, 1
+  %copy_offset_valid_{id} = icmp ule i64 {offset}, %copy_capacity_{id}
+  %copy_remaining_{id} = sub i64 %copy_capacity_{id}, {offset}
+  %copy_count_valid_{id} = icmp ule i64 %copy_count_{id}, %copy_remaining_{id}
+  %v_{id} = and i1 %copy_offset_valid_{id}, %copy_count_valid_{id}
+  %copy_nonempty_{id} = icmp ne i64 %copy_count_{id}, 0
+  %copy_active_{id} = and i1 %v_{id}, %copy_nonempty_{id}
+  br i1 %copy_active_{id}, label %copy_{id}, label %copy_done_{id}
+copy_{id}:
+  %copy_from_{id} = extractvalue {{ ptr, i64 }} {source}, 0
+  %copy_base_{id} = extractvalue {{ ptr, i64 }} {output}, 0
+  %copy_to_{id} = getelementptr i8, ptr %copy_base_{id}, i64 {offset}
+  call void @llvm.memmove.p0.p0.i64(ptr align 1 %copy_to_{id}, ptr align 1 %copy_from_{id}, i64 %copy_count_{id}, i1 false)
+  br label %copy_done_{id}
+copy_done_{id}:"#
+        )
+        .unwrap();
+    }
+
     fn write_view_byte(&mut self, id: Id, view: Id, index: Id, value: Id) {
         let view = self.expression(view);
         let index = self.expression(index);
@@ -2017,6 +2044,11 @@ c_done_{id}:
             Node::ViewWriteByte { view, index, value } => {
                 self.write_view_byte(id, *view, *index, *value)
             }
+            Node::ViewCopy {
+                source,
+                output,
+                offset,
+            } => self.copy_view(id, *source, *output, *offset),
             Node::I32Table {
                 index,
                 values,

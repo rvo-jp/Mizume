@@ -696,6 +696,7 @@ finish:
         "main", "fopen", "fclose", "fprintf", "fputc", "malloc", "free", "memcmp", "_Exit",
         "strtol",
     ];
+    reserved.extend_from_slice(super::view_copy_symbols(graph));
     if !boundaries.is_empty() {
         reserved.extend(["dlopen", "dlsym"]);
     }

@@ -557,6 +557,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewEqual { .. }
             | Node::ViewCompare { .. }
             | Node::ViewWriteByte { .. }
+            | Node::ViewCopy { .. }
             | Node::SumValue { .. }
             | Node::MatchSum { .. }
             | Node::RecordValue { .. }

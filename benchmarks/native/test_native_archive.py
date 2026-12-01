@@ -271,6 +271,63 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(graph.read_bytes(), before)
                 self.assertFalse((root / "artifact").exists())
 
+    def test_view_copy_reserves_archive_symbols_in_libraries_and_observations(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            archives = root / "archives"
+            archives.mkdir()
+            provider = "int approved_value(void) { return 0; }"
+            clean = self.make_archive(root, archives, "clean", provider)
+            aliases = {}
+            for symbol in ("memmove", "memcpy"):
+                aliases[symbol] = self.make_archive(root, archives, symbol, f"""
+                    #include <stddef.h>
+                    {provider}
+                    void *{symbol}(void *output, const void *source, size_t bytes) {{ return output; }}
+                """)
+            graph = root / "copy.spg.json"
+            e = GraphEdits()
+            dependency = e.node("native_archive", name="provider", sha256=clean)
+            imported = e.node("c_import", symbol="approved_value", archive={"dependency": dependency},
+                              signature=dict(params=[], returns="i32"))
+            source = e.node("parameter", name="source", ty="byte_view")
+            output = e.node("parameter", name="output", ty="byte_output")
+            moved = e.node("view_copy", source=e.read(source), output=e.read(output), offset=e.node("size", value=0))
+            body = e.node("block", statements=[e.node("discard", value=moved)])
+            value = e.node("unsafe_c_call", args=[], **{"import": imported})
+            function = e.node("function", name="copy_with_provider", params=[source, output],
+                              returns="i32", result=value, body=body)
+            e.node("module", name="api", functions=[function], exports=[function])
+            e.node("c_export", function=function, symbol="copy_with_provider",
+                   signature=dict(params=["const_u8_bytes", "mutable_u8_bytes"], returns="i32"))
+            e.node("requirement", statement="Observe both the copy and the neighboring provider",
+                   targets=[function], retained=True, expected_result=0,
+                   inputs=[[17], dict(output=dict(initial=[123], expected=[17]))])
+            e.commit(self.binary, graph)
+
+            def check(label, expected=None):
+                name = library_name(label)
+                for tool, request in [
+                    ("build", dict(artifact="dylib", output=name)),
+                    ("verify", dict(strict=True)),
+                ]:
+                    reply, found = call(self.binary, graph, tool, request)
+                    self.assertEqual(reply["isError"], expected is not None, found)
+                    if expected is not None:
+                        issue, = found["diagnostics"]
+                        self.assertEqual(issue["code"], "native_runtime_symbol_conflict", found)
+                        self.assertIn(expected, issue["message"])
+                self.assertEqual((root / name).is_file(), expected is None)
+
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
+                check("approved")
+                for revision, (symbol, pin) in enumerate(aliases.items(), start=1):
+                    node = dict(kind="native_archive", name="provider", sha256=pin)
+                    reply, changed = call(self.binary, graph, "apply", dict(
+                        revision=revision, edits=[dict(op="replace", id=dependency, node=node)]))
+                    self.assertFalse(reply["isError"], changed)
+                    check(symbol, symbol)
+
     def test_retains_an_artifact_with_host_approved_static_archives(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

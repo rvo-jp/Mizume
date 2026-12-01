@@ -360,6 +360,20 @@ impl StagedLibrary {
     }
 }
 
+pub(crate) const VIEW_COPY_SYMBOLS: [&str; 2] = ["memmove", "memcpy"];
+
+fn view_copy_symbols(graph: &Graph) -> &'static [&'static str] {
+    if graph
+        .nodes
+        .values()
+        .any(|node| matches!(node, Node::ViewCopy { .. }))
+    {
+        &VIEW_COPY_SYMBOLS
+    } else {
+        &[]
+    }
+}
+
 fn stage_library(
     checked: &CheckedGraph<'_>,
     parent: &Path,
@@ -386,7 +400,13 @@ fn stage_library(
                 filename,
                 exports: &exports,
             },
-            archives::stage(graph, &imports, None, directory.path(), &[])?,
+            archives::stage(
+                graph,
+                &imports,
+                None,
+                directory.path(),
+                view_copy_symbols(graph),
+            )?,
         )
     } else {
         (BackendArtifact::Object { pic: archive }, Vec::new())
