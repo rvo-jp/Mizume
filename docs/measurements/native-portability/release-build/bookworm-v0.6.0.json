@@ -1,0 +1,155 @@
+{
+  "source_commit": "54f2656abd9e7bf8880b93527e89de01d5970a22",
+  "target": "aarch64-unknown-linux-gnu",
+  "environment": {
+    "userspace": "Debian 12.15 (bookworm) arm64 chroot",
+    "virtual_machine": "Debian 13.7 arm64 on Apple M1",
+    "kernel": "6.12.115+deb13.1-cloud-arm64",
+    "libc6": "2.36-9+deb12u14",
+    "libstdc++6": "12.2.0-14+deb12u1",
+    "binutils": "2.40-2",
+    "clang": "16.0.6 (15~deb12u1)",
+    "rustc": "1.96.1"
+  },
+  "rebuild": {
+    "build_command": "cargo build --release --offline --locked",
+    "rust_toolchain_and_cargo_registry": "read-only bind mounts from the Debian 13.7 VM; Rust library path used only for compilation",
+    "native_toolchain": "clang and clang++ resolve to the Debian 12 versions; procfs mounted for ELF origin resolution during C-client replay",
+    "binary_sha256": "ca85f0d4f2fe99c003ec26eb58103d92ff2aad454600151eb6c56a34c9d252b8",
+    "needed": [
+      "libgcc_s.so.1",
+      "libc.so.6"
+    ],
+    "highest_observed_glibc_symbol_version": "GLIBC_2.34",
+    "rehearsal": {
+      "target": "linux aarch64",
+      "binary_sha256": "ca85f0d4f2fe99c003ec26eb58103d92ff2aad454600151eb6c56a34c9d252b8",
+      "cli_version": "mizume 0.6.0",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.6.0"
+      },
+      "demo": {
+        "create": {
+          "exit": 30,
+          "intentional_diagnostics": [
+            [
+              "type_mismatch"
+            ],
+            [
+              "unfilled_hole"
+            ]
+          ]
+        },
+        "update": {
+          "exit": 56,
+          "intentional_diagnostics": [
+            [
+              "wrong_replacement_kind"
+            ],
+            [
+              "invalid_target",
+              "missing_child"
+            ]
+          ]
+        }
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    },
+    "abi": {
+      "spg_sha256": "72f72ae22ed4b1179c1481bab31cb67c8f61a6612fa15c4e82d14adbb6378735",
+      "targets": {
+        "aarch64": {
+          "artifacts": {
+            "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+            "libprobe.a": "c7b37a6f40099f4c44bfa972eb2ce6d2ccbfa147290dd03f9f206481467196f2",
+            "libprobe.so.1": "b16e5a7e477e968996872761c8e55f6ac45df445fa23dc4a67b76c6d939240e3",
+            "probe.o": "51635311fa156280e89de27c1eceba25a68dd77d82b1432cf46496f80a79752b",
+            "program": "cf402b1e1914d8f5889c68a1e89aa0535ebd6dc2da071aab44b6e448dbd7fe65"
+          },
+          "binary_sha256": "ca85f0d4f2fe99c003ec26eb58103d92ff2aad454600151eb6c56a34c9d252b8",
+          "checked_requirements": {
+            "dylib": [
+              19,
+              23,
+              24,
+              25,
+              26
+            ],
+            "executable": [
+              19,
+              23,
+              24,
+              25,
+              26
+            ]
+          },
+          "executable_exit": 42,
+          "native_cases_per_c_client": 4,
+          "revision": 1,
+          "verified_archive_consumer_cases": 2
+        }
+      }
+    },
+    "components": {
+      "applications": 38,
+      "saved_conditions": 552,
+      "approved_archive_sha256": "6360879de256f0595db57327524edff4a34f0f72e7d697ea55eea83fee627305",
+      "matching_debian_13_count_by_field": {
+        "source_sha256": 38,
+        "spg_sha256": 38,
+        "executable_sha256": 0,
+        "verified": 38
+      }
+    }
+  },
+  "published_compiler": {
+    "binary_sha256": "43464fe8b64bbf84094a4b4c80b5980a0ea67dbcc1c012f2770a62735a6bbdb3",
+    "result": "dynamic loader refused execution before CLI startup",
+    "loader_diagnostic": "/lib/aarch64-linux-gnu/libc.so.6: version `GLIBC_2.39' not found (required by /preview-trial/gnu-new)"
+  },
+  "static_musl_trial": {
+    "rust_target": "aarch64-unknown-linux-musl",
+    "linker": "rust-lld",
+    "rustflags": "-C target-feature=+crt-static -C link-self-contained=yes",
+    "binary_sha256": "5afda8f29e13eced4a293ec506d8c491bae70c8435ef754abf242f46c98c479d",
+    "cli_version": "mizume 0.6.0",
+    "tsv_example_emission_diagnostics": {
+      "unsupported_host": 2
+    },
+    "native_artifact": false
+  },
+  "published_release_diff": {
+    "binary_sha256": "7712d92479ef4c38e5c6c9ed7027a11c9eae602d73145737951fcf63425c0072",
+    "independent_checks": 13,
+    "public_inputs": [
+      "v0.3.0",
+      "v0.4.0"
+    ],
+    "comparison": {
+      "sha256": "984ceb6afe01009988a43c34d869fd4909ccdef076c7f995305b573fc1e44920",
+      "bytes": 2861,
+      "changes": {
+        "M": 33,
+        "A": 28
+      }
+    }
+  }
+}

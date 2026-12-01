@@ -25,6 +25,12 @@ Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来の
 
 後続の組み立て手順は、今回の実行ファイル、通知、承認済みアーカイブを使って検証した。二回の組み立てのハッシュが一致し、公開バイナリ添付は圧縮済みバイト、ソース添付は展開後の内容とモードが一致した。 [組み立て方](#添付物の組み立て)
 
+### Debian 12のユーザー空間でソースからビルドする
+
+arm64のDebian 12.15（glibc 2.36）をDebian 13仮想マシン内のchrootで用意した。同じタグのソースをRust 1.96.1でビルドし、Clang 16でCLI・MCPのデモ、旧SPG三件、38アプリの発行条件552件を確認した。38件すべてのSPGがDebian 13版と一致した。共有ライブラリ、オブジェクト、静的アーカイブは別にリンクしたCクライアントで実行した。承認済みアーカイブは同じLinux添付から取得した。カーネルはDebian 13の仮想マシンと共有する。 [Debian 12のglibc](https://packages.debian.org/bookworm/arm64/libc6)・[Debian 12のClang 16](https://packages.debian.org/bookworm/arm64/clang-16)
+
+公開添付の処理系は `GLIBC_2.39` を要求し、この環境では起動時にローダーが拒否した。公開添付の `release-diff` 単体は、二つの公開版の照合を含む独立採点13件を通した。同じソースを静的リンクしたmusl版は版番号を表示できたが、TSV例のネイティブ発行は `unsupported_host` で拒否された。GNU向けソースビルドの結果を記録し、公開済み添付はタグのまま維持する。 [環境、使用コマンド、照合結果](measurements/native-portability/release-build/bookworm-v0.6.0.json)
+
 ## v0.5.0 の公開記録
 
 タグ `v0.5.0` に `af6a8e32` を固定し、第5回技術プレビューを公開した。macOS arm64の添付に処理系、デモ、`release-diff` と再発行用の固定アーカイブを同梱した。同梱アプリの最小OSはmacOS 26.0で、26.6.2で検証した。ソース添付にはタグのGitツリー全体が含まれる。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.5.0)
