@@ -53,13 +53,24 @@ WAVEの `fmt ` 共通16 Bは、6項目の順序と整数幅から位置を計算
 
 macOSのx86_64実行でも、未知長のZIPと6チャンネルWAVEの出力ハッシュがarm64と一致した。WAVEの終端検査と固定バイト列のパック操作の回帰試験3件が通った。読取りと生成の両方で配置の入替えを拒否し、旧版に対する回帰2件を再現した。 [Rosettaでの照合](../measurements/binary-layout/layouts.json)
 
+## 公開版からの配置の改訂
+
+v0.2.0で発行した二つのSPGを起点に、配置を表示する `wav-layout` と、6チャンネルを書き出す `wav-wrap` を改訂した。後方・側方の数値マスクと6チャンネル判定は、一つの標準モジュールを両アプリから参照する。読取りと生成のバイト位置は各ファイル処理で保持する。生成は従来のモノラル・ステレオを維持し、明示した配置でのみ6チャンネルの拡張PCMを作る。 [表示](../../apps/wav-layout/README.md)・[生成](../../apps/wav-wrap/README.md)・[共通宣言](../../stdlib/README.md#wave_speakers)
+
+旧版と追加・改訂を認める条件を、実装の編集に先立って別のGit保存版へ固定した。運用上の診断とファイルの保護条件を維持し、使用法だけに新しい選択肢を加えた。旧条件と実行入口のIDを引き継いで発行し、新規組み立てでも同じ条件を満たした。
+
+| アプリ | 引き継いだ旧実行例 | 変更した使用法 | 追加した実行例 | 発行時の実行例 |
+| --- | ---: | ---: | ---: | ---: |
+| `wav-layout` | 27 | 1 | 10 | 38 |
+| `wav-wrap` | 12 | 2 | 9 | 23 |
+
+両方で旧版の静的な入出力規則も維持した。プランを適用しただけの版、配置を入れ替えた版、候補の期待値まで同時に入れ替えた版を拒否し、既存のSPGとバイナリを保持した。最後の版は候補内の例に整合していたが、固定した発行計画と一致しなかった。共有モジュール自体のマスクを変えようとすると、既存の公開型の値を変更するため、両アプリで `update_module` が `module_api_changed` を返した。 [固定した計画と編集操作](https://github.com/rvo-jp/Mizume/tree/fcf6f0e57b772fb1689c2f3ff050d9923d4195f9/benchmarks/files/wave_release)・[実行記録](../measurements/binary-layout/production-wave.json)
+
+実録音の8,640,000バイトのPCMをファイルとパイプから読み、出力を独立計算したヘッダーと全バイトで比較した。macOSの音声ツールは両配置を区別し、CPythonは元と同じサンプルを復号した。元の音源の既定の表示とピークは旧版と一致した。macOS arm64では両アプリを含む33本の489条件を検証した。 [実行記録と入力のSHA-256](../measurements/binary-layout/production-wave.json)
+
 ## 次の採用判断
 
-固定配置の共有とEOFでの再計算は別々の責務にできる。RIFFチャンク探索、拡張領域、切り詰め時の診断、発行条件は個別の規則として保持できた。共通宣言からの編集時生成でこの範囲まで実装できるため、一般のレイアウト型を処理系へ加える判断は保留する。
-
-次の採用試験は現行の長さ指定の生成と既存の固定幅読取りで行う。共通宣言の位置と幅から、読取りと書込みの操作を編集時に作る。既存SPGの安定IDと対象を保ち、生成した側だけが宣言からずれた候補を検出する。書込みには `rear` と `side` を指定でき、`unspecified` は読取り結果だけに使う。EOF後の更新は別の採用判断とする。
-
-まず現行版を発行し、候補の実装より先に `speakers` のヘルプと独立した配置条件を計画として保存する。ホスト側で基準版と計画を完全なGit IDに固定し、`revise_requirements` には既存ヘルプの条件IDだけを指定する。旧版のレイアウト・ピーク・診断を照合し、新モードを含む候補が発行されることを確認する。新しい期待値まで候補で入れ替えた対照では、固定した計画が拒否できるか調べる。Rustでも共通宣言と固定した独立条件を使い、同じ変更で必要になった観測と操作を数える。今回のノード数と容量は構造の重複を示す。開発時間、トークン、継続保守の費用を測るには、独立したセッションを使う。 [承認計画を固定する試験](../../benchmarks/migration/test_release_plan.py)・[評価方針](../EVALUATION.md)
+固定配置の共有とEOFでの再計算を別の責務にする。共有した列挙型と既存の読取り・書込みで6チャンネルを扱える。長さ未知の入力では通常のRIFF先頭と任意の末尾パディングをEOFで確定できる最小の手段を採用候補にする。ZIPの末尾だけで確定する方式と比較し、必要なシーク、失敗時の出力保持と上限を確認する。アルゴリズムの速度、構造の共有、エージェントの保守費用は、それぞれ対応する試験で評価する。 [評価方針](../EVALUATION.md)
 
 ## 再現
 
@@ -71,3 +82,4 @@ macOSのx86_64実行でも、未知長のZIPと6チャンネルWAVEの出力ハ�
 - 共通のWAVE宣言は、Rust対照を `cargo build --locked --release --manifest-path benchmarks/files/wave_layout_rust/Cargo.toml` でビルドする。`python3 -m benchmarks.files.wave_shared_layout <mizume> --rust <wave-layout-rust> --input <WAVE> <SHA256>` に同じ音声4件を渡す。
 - 未知長WAVEの比較では、`ef68571d` の `benchmarks/files/projection_rust/Cargo.toml` から `--bin wav-wrap-rust` をリリースビルドする。`1bdf7ea8` の [アプリ手順](https://github.com/rvo-jp/Mizume/tree/1bdf7ea8/apps/wav-wrap-stream) でMizume版を発行する。`python3 -m benchmarks.files.wav_unknown_length <wav-wrap-rust> --mizume <wav-wrap-stream> --input <WAVE> <SHA256> <反復数> --rounds <計測回数>` に走行音1回、飛行音1回、走行音10回を渡す。
 - 6チャンネルの試作は `ce1318c8` から `python3 -m benchmarks.files.wave_multichannel <mizume> <wav5196.wav>` で再現する。ドライバーは測定中だけ作ったGit履歴へ旧版を承認として置く。
+- 採用版の発行と拒否を再現するには [固定した再生コード](https://github.com/rvo-jp/Mizume/blob/fcf6f0e57b772fb1689c2f3ff050d9923d4195f9/benchmarks/files/wave_release_migration.py) のチェックアウトで `python3 -m benchmarks.files.wave_release_migration <v0.2.0の処理系> <候補の処理系>` を実行する。Gitタグ `v0.2.0` を取得しておく。承認用のGit保存版は試行ごとに作成し、旧SPGと採用後のSPGを記録のSHA-256と比較する。

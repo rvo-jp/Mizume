@@ -5,12 +5,11 @@
 
 ## 現在の長期研究目標
 
-Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの区間検査、PCMのピーク測定、長さ指定のWAVE生成に対応した。Parquetの末尾を必要な範囲だけ読み、Sentinel-2の分類器と座標付きGeoTIFFをそれぞれ発行前に独立検査した。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
+Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの区間検査、PCMのピーク測定、配置の表示と、長さを指定したモノラル・ステレオ・6チャンネルのWAVE生成に対応した。Parquetの末尾を必要な範囲だけ読み、Sentinel-2の分類器と座標付きGeoTIFFをそれぞれ発行前に独立検査した。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **ネイティブのバイト比較が使うシンボルを検査する。** `memcmp` とGNU/LinuxのClangが選ぶ `bcmp` を、生成経路と承認済みアーカイブの検査で同じ定義から扱う。比較を含む実行ファイル、動的ライブラリ、検証用ドライバーの経路を確認する。 [全体監査](docs/audits/2026-12-01.md#12時台に開始した監査)
-- [ ] **WAVEの共通宣言を編集・発行の経路に組み込む。** 読取りと生成で後方・側方配置を共有した試作を起点に、同じ製品の旧版から配置表示を追加する改訂を行う。改訂するヘルプと追加条件を先に承認計画に固定し、従来の出力や診断を引き継ぐ。生成した側だけの変更の検出と、共通宣言からの正しい改訂の発行を、Rustの共通宣言と独立テストを対照に確かめる。 [配置の読み書きと発行条件](docs/studies/BINARY_LAYOUT.md#6チャンネルの配置を明示する)
+- [ ] **配置の読取りと生成の共通化をRustでも検証する。** 本番Mizumeアプリの発行条件に使った独立の期待値で、Rustの共通宣言が防げる誤りと、明示的な検証が必要な誤りを確認する。成果物の正しさと保守の総コストを区別する。 [配置の改訂](docs/studies/BINARY_LAYOUT.md#公開版からの配置の改訂)
 - [ ] **長さ未指定の入力を受理できる生成処理の統合範囲を決める。** WAVE の先頭更新と、先頭更新を要しない ZIP の末尾確定を対照に、個別アプリで追加する処理、共通化する検査、入出力上限と発行の保証を明確にする。処理途中・EOF・シーク失敗の比較を使って、現行の長さ指定経路に加える操作を絞る。 [終端の確定](docs/studies/BINARY_LAYOUT.md#eofで確定する長さとcrc)
 
 ### P2

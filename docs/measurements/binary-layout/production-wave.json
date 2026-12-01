@@ -1,0 +1,207 @@
+{
+  "environment": {
+    "target": "darwin arm64",
+    "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "rust": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+  },
+  "baseline": {
+    "tag": "v0.2.0",
+    "release_binary_sha256": "9afd94e24649982c60f5ba3367509bed731a829ffbd7029c428dcd07312b4535"
+  },
+  "implementation_commit": "7276415e49a5cfbf338b6c9c3882625e8e3c7da3",
+  "compiler_commit": "839f14e435a9916da81e867a65a55e8c7392e427",
+  "compiler_sha256": "a2add0bae273c0f36b31622e6bd21a93ec6a1270e5d7c6db5f448da38357296e",
+  "replay_commit": "fcf6f0e57b772fb1689c2f3ff050d9923d4195f9",
+  "input": {
+    "url": "https://www.jensign.com/multichannel/wav5196.wav",
+    "bytes": 8640080
+  },
+  "rebuilt_applications": {
+    "count": 33,
+    "execution_examples": 489
+  },
+  "independent_decoders": [
+    "CPython wave",
+    "macOS afinfo"
+  ],
+  "results": {
+    "wav-layout": {
+      "policy": {
+        "format": 1,
+        "artifact": "executable",
+        "preserve_from": "f1de49ebfc9b60fb9bd8cf01a6fbcf87b5ae3e09",
+        "plan_from": "7e28ffa4b6553a1e333abf9eca70e4fb3c05393f",
+        "revise_requirements": [
+          899
+        ]
+      },
+      "original_execution_examples": 28,
+      "original_static_rules": 1,
+      "new_conditions": 10,
+      "verified": 38,
+      "preserved": {
+        "approved_revisions": [
+          899
+        ],
+        "base_commit": "f1de49ebfc9b60fb9bd8cf01a6fbcf87b5ae3e09",
+        "checks": {
+          "baseline_comparison": {
+            "baseline_unchecked": 0,
+            "candidate_unchecked": 0,
+            "fails_in_both": 0,
+            "passes_in_both": 27,
+            "regression": 0,
+            "resolved": 0
+          },
+          "c_abi": {
+            "added_symbols": 0,
+            "changed_signatures": 0,
+            "original": 0,
+            "preserved": 0,
+            "removed_symbols": 0
+          },
+          "changed_retained_requirements": 0,
+          "old_examples": {
+            "failed": 0,
+            "inconclusive": 0,
+            "not_run": 0,
+            "passed": 27,
+            "total": 27
+          },
+          "old_rules": {
+            "failed": 0,
+            "not_run": 0,
+            "passed": 1,
+            "pending": 0
+          },
+          "status": "passed"
+        }
+      },
+      "baseline_sha256": "66a4c0cb5bd0e5abf4ddb79c77b94adb74760c247e4771560246825017d8b9d5",
+      "old_binary_sha256": "af107e5dc434607e48b215d22134970b9d3626301d32c475c2240149498206f4",
+      "committed_graph_sha256": "fe79899c18b7aefd3223faa94c617b027fb6a5d6cc3ba68d91ce2b89c6e30fef",
+      "candidate_binary_sha256": "f833d94673ee7eafee672762df170baaba3a244d6f99fd95fb76e5d6d45cfdd7",
+      "source_sha256": "320f176771a3dfe82d852768ef1e2292bedc6e56729f9967e06ff2f3a1134e64",
+      "source_pcm_sha256": "8c3b83dc4b0b2e681768fb6c09b475240779ed184224293f01dde3e971dc1a22",
+      "independent_metadata": {
+        "channels": 6,
+        "sample_rate": 96000,
+        "bits_per_sample": 24,
+        "block_align": 18,
+        "frames": 480000,
+        "chunks": 3
+      },
+      "independent_peak": {
+        "peak": 7000000
+      },
+      "fresh_component": {
+        "executable_sha256": "0e9def59ee9de428dbb716c8fd5eeeed4d48dd7b479c9ac943a27fe7803d0d1e",
+        "source_sha256": "4d3810d75b74839b9d23de99f932674fabef6ff667fd2cedd0549a6422264b6f",
+        "spg_sha256": "14107a3248db34afaaa3186a49c761eab51d8ab6b7732d17883ed52534747230",
+        "verified": 38
+      },
+      "rejected_candidates": {
+        "unchanged": {
+          "count": 11,
+          "code": "acceptance_failed"
+        },
+        "swapped": {
+          "count": 2,
+          "code": "acceptance_failed"
+        },
+        "coherent": {
+          "count": 1,
+          "code": "planned_requirements_unmet"
+        }
+      },
+      "incompatible_module_update": "module_api_changed"
+    },
+    "wav-wrap": {
+      "policy": {
+        "format": 1,
+        "artifact": "executable",
+        "preserve_from": "5c9c65f74601b62c6477706c1ce4d0743175fc21",
+        "plan_from": "f18ab03618a67c0fa0a0c7b7494ca73e82dc4c2b",
+        "revise_requirements": [
+          483,
+          487
+        ]
+      },
+      "original_execution_examples": 14,
+      "original_static_rules": 1,
+      "new_conditions": 9,
+      "verified": 23,
+      "preserved": {
+        "approved_revisions": [
+          483,
+          487
+        ],
+        "base_commit": "5c9c65f74601b62c6477706c1ce4d0743175fc21",
+        "checks": {
+          "baseline_comparison": {
+            "baseline_unchecked": 0,
+            "candidate_unchecked": 0,
+            "fails_in_both": 0,
+            "passes_in_both": 12,
+            "regression": 0,
+            "resolved": 0
+          },
+          "c_abi": {
+            "added_symbols": 0,
+            "changed_signatures": 0,
+            "original": 0,
+            "preserved": 0,
+            "removed_symbols": 0
+          },
+          "changed_retained_requirements": 0,
+          "old_examples": {
+            "failed": 0,
+            "inconclusive": 0,
+            "not_run": 0,
+            "passed": 12,
+            "total": 12
+          },
+          "old_rules": {
+            "failed": 0,
+            "not_run": 0,
+            "passed": 1,
+            "pending": 0
+          },
+          "status": "passed"
+        }
+      },
+      "baseline_sha256": "d7b8507941d82a5069a09208ffd37bb96f0968e2c5314461db90eef81769ef94",
+      "old_binary_sha256": "2f975c5c47e73a6e51140fcce514b560ed770470d98cf33e64d7db5e6298e790",
+      "committed_graph_sha256": "aa692a27f0e70f4a0a9e938af32e8c84771ed78dd7ab6a2b3f50bb1273a146f7",
+      "candidate_binary_sha256": "3ee926e54287a3adfa4d85e538c64d76036d43aeeb44917ff133f74c47afc109",
+      "source_pcm_sha256": "8c3b83dc4b0b2e681768fb6c09b475240779ed184224293f01dde3e971dc1a22",
+      "output_sha256": {
+        "rear-file.wav": "ee64f8efd0279889c5b54d41b8a4775f7a3faba1c8af9a40caa6ab90fff9796a",
+        "rear-pipe.wav": "ee64f8efd0279889c5b54d41b8a4775f7a3faba1c8af9a40caa6ab90fff9796a",
+        "side-file.wav": "f05ba5307a26fc13f40ee8366cf0b41a1cfa0eedb34aa7cf43a4697a594dc98d",
+        "side-pipe.wav": "f05ba5307a26fc13f40ee8366cf0b41a1cfa0eedb34aa7cf43a4697a594dc98d"
+      },
+      "fresh_component": {
+        "executable_sha256": "e1e869d8dd480565f091034f81ff23289d40df272f32da39a6ca9808070bf2d0",
+        "source_sha256": "0a02ec8dfed8ce618b34c8ff2c6698012f3d22c750a0753245c9df6cd7b87d12",
+        "spg_sha256": "a56ee1e10e85210de7231e8f12f4b4a8e55135e80e88864ed9de229cfa3cd090",
+        "verified": 23
+      },
+      "rejected_candidates": {
+        "unchanged": {
+          "count": 10,
+          "code": "acceptance_failed"
+        },
+        "swapped": {
+          "count": 2,
+          "code": "acceptance_failed"
+        },
+        "coherent": {
+          "count": 1,
+          "code": "planned_requirements_unmet"
+        }
+      },
+      "incompatible_module_update": "module_api_changed"
+    }
+  }
+}

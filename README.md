@@ -73,7 +73,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [括弧の対応とバイト位置を検査する CLI](apps/bracket-check/README.md)を使う
 - [バイナリSTLのレコード数と座標の有限性を検査する CLI](apps/stl-check/README.md)を使う
 - [検査したバイナリSTLを保存する CLI](apps/stl-export/README.md)を使う
-- [PCM WAVEのレイアウトと整数サンプルのピークを調べる CLI](apps/wav-layout/README.md)を使う
+- [PCM WAVEの形式・ピーク・スピーカー配置を調べる CLI](apps/wav-layout/README.md)を使う
 - [生のPCMを検査しながらWAVEを生成する CLI](apps/wav-wrap/README.md)を使う
 - [PNGのチャンク境界・順序とCRCを検査する CLI](apps/png-chunks/README.md)を使う
 - [検査したPNGをそのまま保存する CLI](apps/png-export/README.md)を使う
