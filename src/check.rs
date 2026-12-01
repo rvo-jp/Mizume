@@ -828,12 +828,31 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             CheckMode::Validate => None,
             CheckMode::Query => Some(FunctionCandidates::collect(graph)),
         };
+        let mut release_parents = BTreeMap::new();
+        if graph.nodes.values().any(|node| {
+            matches!(
+                node,
+                Node::WithCResource {
+                    release_acquire_source: true,
+                    ..
+                }
+            )
+        }) {
+            for (&parent, node) in &graph.nodes {
+                node.children(|child, role| {
+                    if matches!(role, Role::Block | Role::Statement) {
+                        release_parents.insert(child, parent);
+                    }
+                });
+            }
+        }
         let mut checker = Checker {
             graph,
             analysis,
             functions,
             memberships,
             layouts,
+            release_parents,
         };
         checker.program();
         analysis = checker.analysis;
@@ -1500,6 +1519,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 c_tag,
                 acquire_params,
                 acquire_borrow,
+                acquire_independent,
                 release_returns,
                 require_release_result,
                 release_retry,
@@ -1542,6 +1562,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_acquire_borrow",
                         id,
                         "select a different declared parent resource and a valid logical argument position",
+                    );
+                }
+                if *acquire_independent && (acquire_borrow.is_none() || archive.is_none()) {
+                    analysis.error(
+                        "invalid_c_acquire_independence",
+                        id,
+                        "declare a borrowed acquisition source and pin the external implementation",
                     );
                 }
                 if *require_release_result && release_returns.is_none() {
@@ -2092,6 +2119,7 @@ struct Checker<'a> {
     functions: Option<FunctionCandidates>,
     memberships: Arc<BTreeMap<Id, Membership>>,
     layouts: value_layout::OwnedLayouts,
+    release_parents: BTreeMap<Id, Id>,
 }
 
 #[derive(Default)]
@@ -2663,6 +2691,7 @@ impl Checker<'_> {
                 Node::WithCResource {
                     resource,
                     acquire_scope,
+                    release_acquire_source,
                     args,
                     body,
                     on_unavailable,
@@ -2703,12 +2732,23 @@ impl Checker<'_> {
                             "select a C resource declaration",
                         ),
                     }
+                    let consumed = if *release_acquire_source {
+                        self.early_release_source(statement, *acquire_scope, scope)
+                            .and_then(|source| {
+                                scope.resources.remove(&source).map(|ty| (source, ty))
+                            })
+                    } else {
+                        None
+                    };
                     scope.resources.insert(statement, *resource);
                     self.nested_block(*body, scope);
                     if let Some(block) = on_release_retained {
                         self.nested_block(*block, scope);
                     }
                     scope.resources.remove(&statement);
+                    if let Some((source, ty)) = consumed {
+                        scope.resources.insert(source, ty);
+                    }
                     self.nested_block(*on_unavailable, scope);
                 }
                 _ => unreachable!("containment was validated"),
@@ -2739,6 +2779,111 @@ impl Checker<'_> {
                 at,
                 "capture the required release result in a mutable local",
             );
+        }
+    }
+
+    fn early_release_source(
+        &mut self,
+        statement: Id,
+        target: Option<Id>,
+        scope: &Scope,
+    ) -> Option<Id> {
+        let valid_source = target.filter(|source| {
+            let Some(resource) = scope.resources.get(source) else {
+                return false;
+            };
+            matches!(
+                &self.graph.nodes[resource],
+                Node::CResource {
+                    release_returns: None,
+                    release_retry: None,
+                    ..
+                }
+            ) && self.is_resource_tail(statement, *source)
+        });
+        let Node::WithCResource {
+            resource,
+            on_release_retained,
+            ..
+        } = self.graph.nodes[&statement]
+        else {
+            unreachable!("only a resource scope can release its acquisition source");
+        };
+        let independent = matches!(
+            self.graph.nodes.get(&resource),
+            Some(Node::CResource {
+                acquire_independent: true,
+                ..
+            })
+        );
+        let Some(source) = valid_source.filter(|_| independent && on_release_retained.is_none())
+        else {
+            self.analysis.error(
+                "invalid_early_c_release",
+                statement,
+                "acquire an independent handle at the tail of an active void-release source",
+            );
+            return None;
+        };
+        for (&active, &resource) in &scope.resources {
+            if matches!(
+                self.graph.nodes[&active],
+                Node::WithCResource {
+                    acquire_scope: Some(owner),
+                    ..
+                } if owner == source
+            ) && !matches!(
+                self.graph.nodes[&resource],
+                Node::CResource {
+                    acquire_independent: true,
+                    ..
+                }
+            ) {
+                self.analysis.error(
+                    "dependent_c_resource_live",
+                    statement,
+                    format!("scope {active} still needs source {source}"),
+                );
+                return None;
+            }
+        }
+        Some(source)
+    }
+
+    fn is_resource_tail(&self, mut statement: Id, source: Id) -> bool {
+        loop {
+            let Some(block) = self.release_parents.get(&statement) else {
+                return false;
+            };
+            let Node::Block { statements } = &self.graph.nodes[block] else {
+                return false;
+            };
+            if statements.last() != Some(&statement) {
+                return false;
+            }
+            let Some(&owner) = self.release_parents.get(block) else {
+                return false;
+            };
+            if owner == source {
+                return matches!(
+                    self.graph.nodes[&owner],
+                    Node::WithCResource { body, .. } if body == *block
+                );
+            }
+            match self.graph.nodes[&owner] {
+                Node::WithCResource {
+                    body,
+                    on_release_retained: None,
+                    ..
+                } if body == *block => {}
+                Node::If {
+                    then_block,
+                    else_block,
+                    ..
+                } if then_block == *block || else_block == *block => {}
+                _ => return false,
+            }
+            statement = owner;
         }
     }
 

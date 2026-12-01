@@ -651,6 +651,7 @@ struct Function<'a> {
     body: String,
     arrays: Vec<Id>,
     buffers: Vec<Id>,
+    early_release_sources: BTreeSet<Id>,
     checks_bounds: bool,
     view_bounds: Option<view_bounds::Loop>,
 }
@@ -699,6 +700,7 @@ impl<'a> Function<'a> {
             body: String::new(),
             arrays: Vec::new(),
             buffers: Vec::new(),
+            early_release_sources: BTreeSet::new(),
             checks_bounds: false,
             view_bounds: None,
         }
@@ -724,6 +726,7 @@ impl<'a> Function<'a> {
             unreachable!("only functions can be emitted");
         };
         let mut function = Self::new(graph, fields, probes, file_fold);
+        function.find_early_release_sources(*body);
         function.block(*body);
         let result = function.expression(*result);
         function.finish(*returns, &result);
@@ -1517,10 +1520,34 @@ index_failure_{id}:
         writeln!(self.body, "  br label %index_end_{id}\nindex_end_{id}:").unwrap();
     }
 
+    fn find_early_release_sources(&mut self, body: Id) {
+        let mut pending = vec![body];
+        while let Some(id) = pending.pop() {
+            let node = &self.graph.nodes[&id];
+            if let Node::WithCResource {
+                acquire_scope: Some(source),
+                release_acquire_source: true,
+                ..
+            } = node
+            {
+                self.early_release_sources.insert(*source);
+            }
+            node.children(|child, role| {
+                if matches!(
+                    role,
+                    crate::model::Role::Block | crate::model::Role::Statement
+                ) {
+                    pending.push(child);
+                }
+            });
+        }
+    }
+
     fn with_c_resource(&mut self, scope: Id) {
         let Node::WithCResource {
             resource,
             acquire_scope,
+            release_acquire_source,
             ref args,
             body,
             on_unavailable,
@@ -1578,9 +1605,32 @@ index_failure_{id}:
 resource_body_{scope}:"#
         )
         .unwrap();
+        let early_source = self.early_release_sources.contains(&scope);
+        if early_source {
+            writeln!(self.allocas, "  %resource_live_{scope} = alloca i1").unwrap();
+            writeln!(self.body, "  store i1 true, ptr %resource_live_{scope}").unwrap();
+        }
+        if release_acquire_source {
+            let source = acquire_scope.expect("validated early release source");
+            let Node::WithCResource { resource, .. } = self.graph.nodes[&source] else {
+                unreachable!("validated source scope");
+            };
+            let Node::CResource { release, .. } = &self.graph.nodes[&resource] else {
+                unreachable!("validated source resource");
+            };
+            self.c_release(source, release, "void", None, None);
+            writeln!(self.body, "  store i1 false, ptr %resource_live_{source}").unwrap();
+        }
         self.block(body);
         let result = release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
         let end = format!("resource_end_{scope}");
+        if early_source {
+            writeln!(
+                self.body,
+                "  %resource_still_live_{scope} = load i1, ptr %resource_live_{scope}\n  br i1 %resource_still_live_{scope}, label %resource_release_{scope}, label %{end}\nresource_release_{scope}:"
+            )
+            .unwrap();
+        }
         let first = format!("%released_{scope}");
         self.c_release(
             scope,

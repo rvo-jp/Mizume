@@ -1797,6 +1797,9 @@ pub(crate) enum Node {
         acquire_params: Vec<CAbiType>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acquire_borrow: Option<CResourceBorrow>,
+        /// The returned handle needs the acquisition source only during the call.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        acquire_independent: bool,
         #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
         release: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2016,6 +2019,8 @@ pub(crate) enum Node {
         resource: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acquire_scope: Option<Id>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        release_acquire_source: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         args: Vec<Id>,
         body: Id,
@@ -3184,6 +3189,7 @@ macro_rules! node_edges {
                 on_unavailable,
                 release_result,
                 on_release_retained,
+                ..
             } => {
                 $reference!(resource);
                 if let Some(owner) = acquire_scope {
