@@ -93,8 +93,9 @@ def notices(payload, folder, target, version):
     zlib = licenses[0].parent.name
     (notices_dir / zlib).mkdir()
     copyfile(licenses[0], notices_dir / zlib / "LICENSE")
+    bundled_apps = ", ".join(f"`{name}`" for name in APPLICATIONS)
     rows.extend(["", "See the [Rust standard library copyright notices](notices/rust-standard-library/COPYRIGHT-library.html).",
-                 "", f"`release-diff`, `pmtiles-tile`, and their approved archives include zlib v{zlib.removeprefix('zlib-')}.",
+                 "", f"The bundled applications ({bundled_apps}) and their approved archives include zlib v{zlib.removeprefix('zlib-')}.",
                  f"See `notices/{zlib}/LICENSE`.", ""])
     (folder / "THIRD_PARTY_NOTICES.md").write_text("\n".join(rows), encoding="utf-8")
 

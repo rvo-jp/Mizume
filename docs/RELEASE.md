@@ -202,13 +202,13 @@ macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰�
 
 取り出すソースを完全なコミットIDで指定し、検証に用いた実行ファイルをターゲット別の入力ディレクトリに置く。組み立てにはPython 3.11以降と次のファイルを使う。
 
-- `mizume`、`release-diff`、`pmtiles-tile` と、両アプリの固定アーカイブ `<SHA-256>.a`
-- 同じ処理系で両アプリの発行を確認した、候補検査で `--source-archive` の照合を受けた `components.json`
+- `mizume` と同梱アプリ `release-diff`、`pmtiles-tile`、`zip-member`、各アプリの固定アーカイブ `<SHA-256>.a`
+- 同じ処理系ですべての同梱アプリの発行を確認した、候補検査で `--source-archive` の照合を受けた `components.json`
 - 依存と対応環境を明記した配布用 `README.md`
 - 候補ソースから `cargo metadata --locked --format-version 1 --filter-platform <target>` で取得した `cargo-metadata.json`。組み立て環境からCargoの各ソースと通知ファイルを参照できるようにする
 - ビルドしたツールチェーンの `rust-standard-library/COPYRIGHT-library.html` と対応する配布条件、および固定したzlibの `zlib-<version>/LICENSE`
 
-組み立て時に、対象環境と固定コミット、コンポーネント、処理系と両アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。v0.7.0とv0.8.0の添付を再組み立てるときは対応するタグの手順を使う。
+組み立て時に、対象環境と固定コミット、コンポーネント、処理系と同梱アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。旧版の添付を再組み立てるときは対応するタグの手順を使う。
 
 Cargoのターゲットはそれぞれ `aarch64-apple-darwin` と `aarch64-unknown-linux-gnu`。配布するターゲットだけを指定する。組み立てはタグのソース、ターゲット別の添付、`SHA256SUMS` を新しい出力先に作る。
 
@@ -218,7 +218,7 @@ python3 tools/package_preview.py "$mizume_source" "$new_output" \
   --linux-arm64 "$verified_linux_payload"
 ```
 
-実行ファイルの作成と検証、タグ付け、公開は別の操作で行う。組み立て後は、展開した添付の両アプリをローカル入力で単独実行し、ソース添付から両方を再発行できることも確認する。 [組み立てコード](../tools/package_preview.py)
+実行ファイルの作成と検証、タグ付け、公開は別の操作で行う。組み立て後は、展開した添付の各アプリをローカル入力で単独実行し、ソース添付から同じアプリを再発行できることも確認する。 [組み立てコード](../tools/package_preview.py)
 
 ## 配布物の確認
 
