@@ -115,7 +115,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## PCM
 
-[`pcm.spg.json`](pcm.spg.json) の `pcm` は、リトルエンディアン符号付き16ビットPCMを借りて集計する。`i16_le_peak(samples)` は最大8,388,608サンプルで絶対値の最大を返す。空の範囲は0、奇数バイトや上限を超えると `-1`。ファイルの境界検査とチャンネルの意味付けは利用側が行う。 [WAVEでの使用](../apps/wav-layout/README.md)
+[`pcm.spg.json`](pcm.spg.json) の `pcm` は、最大16 MiBの整数PCMを借りる。`pcm_peak_le(samples, bits)` は `8`、`16`、`24`、`32` ビットに対応し、無音値からの差の絶対値の最大を `size` で返す。8ビットは中心128の符号なし、16〜32ビットはリトルエンディアンの符号付き。サンプルがない場合は0で、未対応の幅、端数のバイト、上限超過は `4294967296` を返す。フレームとチャンネルは利用側で扱う。 [WAVEでの使用](../apps/wav-layout/README.md)・[PCM8の中心値](https://learn.microsoft.com/en-us/windows/win32/multimedia/devices-and-data-types#pcm-waveform-audio-data-format)
 
 ## PNG
 

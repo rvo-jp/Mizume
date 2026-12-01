@@ -1,0 +1,338 @@
+{
+  "component_sha256": "016f1f34fecff845a75edafc9c1e527e6235dcde69c5374c6a093f3168144a66",
+  "pcm_module_sha256": "6a1181301e3bada8ed0017b9f67a194a9a65ddce292698cd157692fc1bfe1e67",
+  "compiler_sha256": "fd1b3c5247220af808e7c6c434c60806896f7b28218d7203a627fd2114cef020",
+  "artifact_sha256": "dd4313cf4e0ff5a339c7560b3052085964d0a5ea8f2b401a6bbafc77a4da9afb",
+  "physical_bytes": 7,
+  "verified": 24,
+  "corpus": {
+    "pluck-pcm16.wav": {
+      "sha256": "0c7b9ee51db4a46087da7530ade979f38e5de7a2e068b5a58cc9cc543aa8e394",
+      "status": 0,
+      "expected": {
+        "peak": 32768
+      }
+    },
+    "pluck-pcm24-ext.wav": {
+      "sha256": "0c7a222a2d24b2ecc8523b399aeaa3dd52b113f0ef7ffe0720f669ca21e133b9",
+      "status": 65,
+      "expected": {
+        "error": "unsupported_pcm"
+      }
+    },
+    "pluck-pcm24.wav": {
+      "sha256": "802304af89c305a0d5feb8bf6ba9c7b3abfb6d5e620ba6d4f4d69277ef315e22",
+      "status": 0,
+      "expected": {
+        "peak": 8388608
+      }
+    },
+    "pluck-pcm32.wav": {
+      "sha256": "ac87068283e5d1d92cfe4dfb2cc50d5ea5341d5ac0efadfa47db48595daafcfc",
+      "status": 0,
+      "expected": {
+        "peak": 2147483648
+      }
+    },
+    "pluck-pcm8.wav": {
+      "sha256": "5b7af05fa928568dc9dbf39845da83a48720e019214a0f250aa5e8de0ebec4bb",
+      "status": 0,
+      "expected": {
+        "peak": 128
+      }
+    }
+  },
+  "pcm16_large_file": {
+    "input_bytes": 149940044,
+    "input_sha256": "1f1a740458e039321a221ad1471b718b40c7e29a1c94a55d672385e5b9046f58",
+    "artifact_sha256": {
+      "narrow": "3874465771142619f699879a8971c3fb4b2c6420890817b15451181095e14d6f",
+      "integer": "0bfd4fa2f41f03e7d26a775ffcf4711340f9342a67e8f18ebe87962308ae7141",
+      "pcm16": "2f39083eebaef153dd1a0bee20130264f742913093a942de0737f6171fed1354",
+      "rust": "5117812b7eb95b56b4def55d4e095b832e3ae1630cccee062d9f9ff24b71c5e3"
+    },
+    "medians": {
+      "narrow": {
+        "wall_ns": 25242854.0,
+        "user_seconds": 0.009193999999999999,
+        "system_seconds": 0.01457,
+        "max_rss_bytes": 1425408.0,
+        "cpu_seconds": 0.0237635
+      },
+      "integer": {
+        "wall_ns": 37316250.0,
+        "user_seconds": 0.0213585,
+        "system_seconds": 0.014529,
+        "max_rss_bytes": 1425408.0,
+        "cpu_seconds": 0.0358855
+      },
+      "pcm16": {
+        "wall_ns": 24851333.5,
+        "user_seconds": 0.0091205,
+        "system_seconds": 0.014417,
+        "max_rss_bytes": 1417216.0,
+        "cpu_seconds": 0.02353
+      },
+      "rust": {
+        "wall_ns": 31197042.0,
+        "user_seconds": 0.0152565,
+        "system_seconds": 0.0145185,
+        "max_rss_bytes": 1589248.0,
+        "cpu_seconds": 0.02983
+      }
+    },
+    "trials": {
+      "narrow": [
+        {
+          "wall_ns": 25219833,
+          "user_seconds": 0.009203,
+          "system_seconds": 0.01458,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 25280625,
+          "user_seconds": 0.009184,
+          "system_seconds": 0.01456,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 27359084,
+          "user_seconds": 0.010043999999999999,
+          "system_seconds": 0.015889,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 24353375,
+          "user_seconds": 0.009033,
+          "system_seconds": 0.01407,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 25681959,
+          "user_seconds": 0.00921,
+          "system_seconds": 0.015007999999999999,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 25265875,
+          "user_seconds": 0.009184999999999999,
+          "system_seconds": 0.014684,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 25075167,
+          "user_seconds": 0.009222,
+          "system_seconds": 0.014324,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 24936709,
+          "user_seconds": 0.009160999999999999,
+          "system_seconds": 0.014336999999999999,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 28495709,
+          "user_seconds": 0.009287,
+          "system_seconds": 0.016117,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 24778125,
+          "user_seconds": 0.009016999999999999,
+          "system_seconds": 0.014270999999999999,
+          "max_rss_bytes": 1425408
+        }
+      ],
+      "integer": [
+        {
+          "wall_ns": 37430000,
+          "user_seconds": 0.021381999999999998,
+          "system_seconds": 0.014563999999999999,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37105500,
+          "user_seconds": 0.021286,
+          "system_seconds": 0.0144,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 42278584,
+          "user_seconds": 0.023502,
+          "system_seconds": 0.016423,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37157875,
+          "user_seconds": 0.021387,
+          "system_seconds": 0.014397,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37572666,
+          "user_seconds": 0.021303,
+          "system_seconds": 0.014917,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37202500,
+          "user_seconds": 0.021331,
+          "system_seconds": 0.014494,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37496875,
+          "user_seconds": 0.021436,
+          "system_seconds": 0.014594999999999999,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37023125,
+          "user_seconds": 0.021315,
+          "system_seconds": 0.014291,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37488125,
+          "user_seconds": 0.021396,
+          "system_seconds": 0.014653999999999999,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 37014333,
+          "user_seconds": 0.021335,
+          "system_seconds": 0.014289999999999999,
+          "max_rss_bytes": 1425408
+        }
+      ],
+      "pcm16": [
+        {
+          "wall_ns": 24711042,
+          "user_seconds": 0.009033,
+          "system_seconds": 0.014372999999999999,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 27893625,
+          "user_seconds": 0.009039,
+          "system_seconds": 0.016236,
+          "max_rss_bytes": 1409024
+        },
+        {
+          "wall_ns": 27828458,
+          "user_seconds": 0.010369999999999999,
+          "system_seconds": 0.015818,
+          "max_rss_bytes": 1409024
+        },
+        {
+          "wall_ns": 24991625,
+          "user_seconds": 0.009106,
+          "system_seconds": 0.014548,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 27483292,
+          "user_seconds": 0.0092,
+          "system_seconds": 0.01526,
+          "max_rss_bytes": 1409024
+        },
+        {
+          "wall_ns": 24507500,
+          "user_seconds": 0.009164,
+          "system_seconds": 0.013953,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 24698041,
+          "user_seconds": 0.009134999999999999,
+          "system_seconds": 0.014182,
+          "max_rss_bytes": 1409024
+        },
+        {
+          "wall_ns": 24670375,
+          "user_seconds": 0.009101999999999999,
+          "system_seconds": 0.014235,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 25146042,
+          "user_seconds": 0.009193999999999999,
+          "system_seconds": 0.014461,
+          "max_rss_bytes": 1425408
+        },
+        {
+          "wall_ns": 24530500,
+          "user_seconds": 0.009092,
+          "system_seconds": 0.014093,
+          "max_rss_bytes": 1409024
+        }
+      ],
+      "rust": [
+        {
+          "wall_ns": 33728292,
+          "user_seconds": 0.015214,
+          "system_seconds": 0.016094999999999998,
+          "max_rss_bytes": 1589248
+        },
+        {
+          "wall_ns": 31003375,
+          "user_seconds": 0.015182,
+          "system_seconds": 0.014339999999999999,
+          "max_rss_bytes": 1589248
+        },
+        {
+          "wall_ns": 34093500,
+          "user_seconds": 0.017234,
+          "system_seconds": 0.015404,
+          "max_rss_bytes": 1572864
+        },
+        {
+          "wall_ns": 31585083,
+          "user_seconds": 0.015227,
+          "system_seconds": 0.014693,
+          "max_rss_bytes": 1572864
+        },
+        {
+          "wall_ns": 31481041,
+          "user_seconds": 0.015234999999999999,
+          "system_seconds": 0.014827,
+          "max_rss_bytes": 1589248
+        },
+        {
+          "wall_ns": 31078125,
+          "user_seconds": 0.015271999999999999,
+          "system_seconds": 0.014416,
+          "max_rss_bytes": 1589248
+        },
+        {
+          "wall_ns": 31148500,
+          "user_seconds": 0.015371,
+          "system_seconds": 0.014447,
+          "max_rss_bytes": 1589248
+        },
+        {
+          "wall_ns": 30769750,
+          "user_seconds": 0.015260999999999999,
+          "system_seconds": 0.014214,
+          "max_rss_bytes": 1589248
+        },
+        {
+          "wall_ns": 30975917,
+          "user_seconds": 0.015283999999999999,
+          "system_seconds": 0.01426,
+          "max_rss_bytes": 1572864
+        },
+        {
+          "wall_ns": 31245584,
+          "user_seconds": 0.015252,
+          "system_seconds": 0.014589999999999999,
+          "max_rss_bytes": 1589248
+        }
+      ]
+    },
+    "base_source": "NASA Mars Rover Driving, copy the complete PCM16 payload ten times after a new 44-byte PCM header",
+    "base_source_sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+    "order": "two warmups, ten rounds, alternating rotation"
+  }
+}

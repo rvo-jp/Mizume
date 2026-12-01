@@ -44,7 +44,7 @@ class WaveLayoutTests(unittest.TestCase):
 
             # The maximum occurs in a non-final fragment. A later JUNK chunk contains
             # more extreme bytes, which must not be interpreted as PCM.
-            first = pack("<hh", -1247, 25) + bytes(8192 - 4)
+            first = pack("<hh", -1247, 25) + bytes(8196 - 4)
             last = pack("<hh", 71, -23)
             before_junk = chunk(b"fmt ", format_data()) + chunk(b"data", first + last)
             even_junk = chunk(b"JUNK", b"\x00\x80\x00\x80")
@@ -58,8 +58,9 @@ class WaveLayoutTests(unittest.TestCase):
             check_process(executable, [*peak, "-"], (65, {"error": "missing_padding"}), input=raw[:-1])
             partial = riff(before_junk)[:-1]
             check_process(executable, [*peak, "-"], (65, {"error": "truncated_payload"}), input=partial)
-            three = chunk(b"fmt ", format_data(channels=3, align=6, byte_rate=288000))
-            three += chunk(b"data", bytes(8190) + pack("<hhhhhh", -5432, 1, 2, 3, 4, 5))
+            three = chunk(b"fmt ", format_data(channels=3, align=9, byte_rate=432000, bits=24))
+            extremes = b"".join(value.to_bytes(3, "little", signed=True) for value in (1, -5432, 2, 3, 4, 5))
+            three += chunk(b"data", bytes(8190) + extremes)
             check_process(executable, [*peak, "-"], (0, {"peak": 5432}), input=riff(three))
             result = observe_stop_before_eof([executable, *peak, "-"], raw + b"x", timeout=8)
             self.assertEqual((result.returncode, result.stdout, json.loads(result.stderr)),
