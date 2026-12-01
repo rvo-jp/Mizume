@@ -438,5 +438,25 @@
       "direct_examples_contain_arm_sha": false,
       "changed_output_rejected_without_committing_or_publishing": true
     }
+  },
+  "post_v0_4_0_main": {
+    "source_commit": "2a6bfe7d0eeb29978c5ddd436134ce4be80723e9",
+    "compiler_sha256": "5f59335d3dda6099405b8b29f3add81500a7f186833cf23770c54e45d3ffbeff",
+    "rust_tests": 103,
+    "rehearsed_cli_and_mcp": true,
+    "unchanged_file_artifacts_and_spg_count": 37,
+    "file_retained_cases": 547,
+    "c_artifacts": {
+      "compiler_sha256": "5f59335d3dda6099405b8b29f3add81500a7f186833cf23770c54e45d3ffbeff",
+      "archive_sha256": "74cd8fdbc87976902bccb403991b7360618b9f8b96308bbdf0d28e9cb6c46949",
+      "header_sha256": "4187179faacb07534cb0bcc925dcd3016674af6d08f7def2fe544bb1405ec214",
+      "shared_sha256": "70140e052b396db59b10d2cdb396d5822197e16f5075eb6282decec47c4fc15d",
+      "shared_call_wrote_exactly_32_bytes": true,
+      "object_sha256": "8dfbd6638b435047a6f73406b48ee50f3777c07cf9d96b48a1b13b2fa5b88040",
+      "object_cpp_overlap_cases": 39,
+      "c_artifact_contains_arm_sha": true,
+      "direct_examples_contain_arm_sha": false,
+      "changed_output_rejected_without_committing_or_publishing": true
+    }
   }
 }

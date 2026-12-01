@@ -1,0 +1,74 @@
+{
+  "compiler_commit": "609750bd05ab13b27e0956402e9e32223e1a4e77",
+  "environments": {
+    "linux_arm64": {
+      "compiler": "v0.4.0 source tag, Rust 1.96.1 and Debian Clang 19.1.7",
+      "compiler_sha256": "9ef12df6478bbbb53966c2b09d02fa0dbad834b67cd6d92af02d051e64103cba",
+      "machine": "Apple M1 VM",
+      "os": "Debian 13.7",
+      "rust_sha256": "6ef63bc1b814961598ee598fcea75168ae7ce7db2ba1f0f600b37e758d88c616"
+    },
+    "macos_arm64": {
+      "compiler": "public v0.4.0 package",
+      "compiler_sha256": "4a0ee9015791da6582cc5830c81cf35e752f6fa35a3b645d4b3c42a9e682622f",
+      "machine": "Apple M1",
+      "os": "macOS 26.6.2",
+      "rust_sha256": "665579965cf5e499c90a6a08c39a31789f21ce14fc5c84dc1b543ed7b6b82025"
+    }
+  },
+  "matching_results": {
+    "approved_manifest_copy_is_hashed_before_use": true,
+    "decompressed_limit": 67108864,
+    "delta": {
+      "added_regular_files": 28,
+      "different_content": 33,
+      "different_mode": 0,
+      "removed_regular_files": 0
+    },
+    "duplicate_member_rejected": true,
+    "matches_git_diff": true,
+    "output_sha256": "9c2419c43a05e3803b13f84cff084c08902c4821faf6be7895cf39f525e382f3",
+    "previous_report_preserved_for_failed_second_archive": [
+      "wrong_digest",
+      "manifest_approval_mismatch",
+      "truncated_gzip",
+      "decompressed_limit",
+      "duplicate_member"
+    ],
+    "releases": {
+      "v0.3.0": {
+        "asset_sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+        "checksum_manifest_sha256": "771594f8f04615bf1c5f8d0984d774aa38489438dd558823513d5c9826548797",
+        "commit": "4b132ca03f1c3c657213a3c504009b3dcb55406e",
+        "crlf_paths": 0,
+        "entries_with_commit": 2270,
+        "observed_tar_modes": [
+          "0664"
+        ],
+        "regular_files": 1985,
+        "report_sha256": "a3e597b235768e6b320d093830ce80519597f000c73289dd1b25b4d11fd5aecb",
+        "tar_bytes": 23951360,
+        "tar_sha256": "bf443d5722363601a51410e42c7fa8a0d859d3601e913f8b1fc76412feffe74f"
+      },
+      "v0.4.0": {
+        "asset_sha256": "22160e2cbdd65f353c610ed2291f25d2038aca4e57d9d7f0218eabcedaa820a8",
+        "checksum_manifest_sha256": "acd65e768ac07d7a784ca89dc7cf29c81335a14f2a58f8afd1e2f944b95a0da6",
+        "commit": "609750bd05ab13b27e0956402e9e32223e1a4e77",
+        "crlf_paths": 0,
+        "entries_with_commit": 2309,
+        "observed_tar_modes": [
+          "0664"
+        ],
+        "regular_files": 2013,
+        "report_sha256": "432265f39248ceae22a9bad3a42f85988027aff6b2716c8c6ac136edddc2ff4b",
+        "tar_bytes": 24555520,
+        "tar_sha256": "ee7fd1012498b65a30a16e53d256d1a833ef7ad749c108892082c9b78e1a7c35"
+      }
+    },
+    "retained_conditions": {
+      "index": 14,
+      "select": 16
+    }
+  },
+  "runner_commit": "62da6a3ce379ac5030c1ee499bc771f17cec9ecd"
+}

@@ -1,0 +1,373 @@
+{
+  "runner_commit": "6ee2a6106be7c1965874657c29abc7ea8a74f39b",
+  "compiler_commits": {
+    "portable": "585916bbccb5cb4cb859dbebd9daef141fbcf595",
+    "lazy": "de5d3fe3c8809087d91dd27fcdd1abb1868115d8",
+    "ifunc": "49cf184aa505d72fc31ece4dd10cabf4c44508c7"
+  },
+  "environment": {
+    "host": "Apple M1, macOS 26.6.2",
+    "guest": "Debian 13.7 GNU/Linux aarch64 VM",
+    "rustc": "1.96.1",
+    "clang": "19.1.7",
+    "gnu_ld": "2.44",
+    "glibc": "2.41-12+deb13u5",
+    "bookworm_libc6_arm64": "2.36-9+deb12u14",
+    "bookworm_libc6_package_sha256": "01f4330719fd4f65580e16ea5a0527f372fca750e8f588d26deaf09f2d3b1cf4",
+    "cpu_metric": "process CPU around the C buffer call after loading data, excludes loader and file IO"
+  },
+  "ifunc_candidate_file_apps": {
+    "app_count": 37,
+    "retained_conditions": 547
+  },
+  "result": {
+    "spg_sha256": "6dd166bce3a1c891f161b27c878f2e5d6597765edfee60402067bb39af12b9e6",
+    "header_sha256": "4187179faacb07534cb0bcc925dcd3016674af6d08f7def2fe544bb1405ec214",
+    "portable_and_ifunc_archive_sha256": "500a2506091ce462c1ba8ea060ca40efde0274336cc38f7f887dfe98f8339226",
+    "portable_and_ifunc_object_sha256": "d5324c3d7f1e358d77498776715df4ed52cdce8c3a22521fa7b4b5ea0cfb37e4",
+    "verification": {
+      "portable": {
+        "compiler_sha256": "b3031b26220d448bd27ead400371ef3bf5e64ef329e6d21fd84e91aa0e44ea66",
+        "shared_sha256": "92c3fa410ad4ad3ceea0f81e43a3395876ae7170e7cfe73418a265e3951d053d",
+        "needed": [
+          "libc.so.6"
+        ],
+        "retained_examples": 13,
+        "cpp_overlap_cases": 39
+      },
+      "lazy": {
+        "compiler_sha256": "bc92c71b62e015ae8ecb3ad941baae7cb64abc6830f2a13601edc6599d3488d1",
+        "shared_sha256": "d4c9081791687093a218e43452124b964d323f7fa251708e4a0d98eb89a8de6b",
+        "needed": [
+          "libc.so.6"
+        ],
+        "retained_examples": 13,
+        "cpp_overlap_cases": 39
+      },
+      "ifunc": {
+        "compiler_sha256": "d70d9506a98155f1d57267947750a48def2a1bcf1f1876c0f92c1f4517014011",
+        "shared_sha256": "ffa74a1046b636990cd1decee8ce946f67d999b77150c89f3cc928d48656c7cf",
+        "needed": [
+          "libc.so.6"
+        ],
+        "retained_examples": 13,
+        "local_ifunc": "mizume.fn.377",
+        "loader_relocations": 1,
+        "resolver_instructions": [
+          "adrp",
+          "add",
+          "tst",
+          "adrp",
+          "add",
+          "csel",
+          "ret"
+        ],
+        "hardware_calls_normal": 4,
+        "hardware_calls_masked": 0,
+        "cpp_overlap_cases": 39
+      },
+      "rust": {
+        "archive_sha256": "c3d3169bc1c89bc99ca731b91440b41002cc08ce2429760f954b42090cb59812",
+        "shared_sha256": "77f8b5249f822d1c807de93e26472f0e49453aaa50ebaea48258690c5de67467",
+        "needed": [
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6"
+        ],
+        "cpp_overlap_cases": 39
+      }
+    },
+    "repeat": 7,
+    "linked_consumer_sha256": "3b649759cddb8a6ecfc8b668b1a96b986e9b302f9bc2ff709e798c0fa50cc881",
+    "older_glibc": {
+      "version": "ld.so (Debian GLIBC 2.36-9+deb12u14) stable release version 2.36.",
+      "dlopen_rtld_now_both_outputs_match": true
+    },
+    "workloads": {
+      "mizume-0.3.0-source.tar.gz": {
+        "bytes": 5486113,
+        "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+        "implementations": {
+          "portable": {
+            "cpu_ms": 19.281,
+            "wall_ms": 19.288222,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.01918,
+                19188354
+              ],
+              [
+                0.019452,
+                19458224
+              ],
+              [
+                0.019526,
+                19537318
+              ],
+              [
+                0.019292,
+                19298973
+              ],
+              [
+                0.019251,
+                19258468
+              ],
+              [
+                0.019252,
+                19262010
+              ],
+              [
+                0.019281,
+                19288222
+              ]
+            ]
+          },
+          "lazy": {
+            "cpu_ms": 3.2520000000000002,
+            "wall_ms": 3.255066,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.003225,
+                3231230
+              ],
+              [
+                0.003252,
+                3255066
+              ],
+              [
+                0.003231,
+                3233359
+              ],
+              [
+                0.003321,
+                3323955
+              ],
+              [
+                0.003339,
+                3347041
+              ],
+              [
+                0.003227,
+                3229984
+              ],
+              [
+                0.003267,
+                3270406
+              ]
+            ]
+          },
+          "ifunc": {
+            "cpu_ms": 3.15,
+            "wall_ms": 3.154261,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.00315,
+                3154261
+              ],
+              [
+                0.003117,
+                3119798
+              ],
+              [
+                0.003137,
+                3139846
+              ],
+              [
+                0.003247,
+                3250653
+              ],
+              [
+                0.00317,
+                3173309
+              ],
+              [
+                0.003162,
+                3165100
+              ],
+              [
+                0.00313,
+                3132387
+              ]
+            ]
+          },
+          "rust": {
+            "cpu_ms": 2.3939999999999997,
+            "wall_ms": 2.39637,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.002481,
+                2486004
+              ],
+              [
+                0.00238,
+                2383323
+              ],
+              [
+                0.002465,
+                2470043
+              ],
+              [
+                0.002371,
+                2373950
+              ],
+              [
+                0.002394,
+                2396370
+              ],
+              [
+                0.002375,
+                2377159
+              ],
+              [
+                0.002428,
+                2430124
+              ]
+            ]
+          }
+        }
+      },
+      "git-2.52.0.tar": {
+        "bytes": 50155520,
+        "sha256": "a0d3fd24689d742d7e348139672241972477d6e979f30c3fd737ce5eb9095b2d",
+        "implementations": {
+          "portable": {
+            "cpu_ms": 176.509,
+            "wall_ms": 176.541102,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.177028,
+                177088841
+              ],
+              [
+                0.185114,
+                185154126
+              ],
+              [
+                0.17912,
+                179160263
+              ],
+              [
+                0.174918,
+                174961550
+              ],
+              [
+                0.176509,
+                176541102
+              ],
+              [
+                0.175301,
+                175331046
+              ],
+              [
+                0.17527,
+                175308986
+              ]
+            ]
+          },
+          "lazy": {
+            "cpu_ms": 29.71,
+            "wall_ms": 29.71917,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.030187,
+                30196746
+              ],
+              [
+                0.031399,
+                31409351
+              ],
+              [
+                0.029511,
+                29520295
+              ],
+              [
+                0.029546,
+                29554286
+              ],
+              [
+                0.02971,
+                29719170
+              ],
+              [
+                0.02954,
+                29548673
+              ],
+              [
+                0.030124,
+                30133823
+              ]
+            ]
+          },
+          "ifunc": {
+            "cpu_ms": 28.855999999999998,
+            "wall_ms": 28.865383,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.031064,
+                31074116
+              ],
+              [
+                0.028856,
+                28865383
+              ],
+              [
+                0.027916,
+                27924307
+              ],
+              [
+                0.028767,
+                28780469
+              ],
+              [
+                0.028575,
+                28582551
+              ],
+              [
+                0.032403,
+                32415539
+              ],
+              [
+                0.029519,
+                29529696
+              ]
+            ]
+          },
+          "rust": {
+            "cpu_ms": 22.057,
+            "wall_ms": 22.066541,
+            "samples_cpu_seconds_and_wall_ns": [
+              [
+                0.022618,
+                22626785
+              ],
+              [
+                0.022129,
+                22137949
+              ],
+              [
+                0.022415,
+                22424136
+              ],
+              [
+                0.021802,
+                21809341
+              ],
+              [
+                0.021918,
+                21925107
+              ],
+              [
+                0.021737,
+                21753519
+              ],
+              [
+                0.022057,
+                22066541
+              ]
+            ]
+          }
+        }
+      }
+    }
+  }
+}

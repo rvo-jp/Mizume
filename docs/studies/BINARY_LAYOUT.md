@@ -179,13 +179,23 @@ macOSとGNU/Linuxのarm64で、v0.3.0の二つの公開添付物をファイル�
 
 Gitの二つの実リリースを、tarを展開せずに比較した。v2.51.1の通常ファイル4,617件とv2.52.0の4,680件で、各ダイジェストがGitオブジェクトから計算した値と一致した。両版で3件ずつ、エクスポート時のCRLF変換をGit属性から反映した。各一覧はRust対照とも一致した。通常ファイルの追加153件、削除90件、内容変更409件は、改名検出を無効にした `git diff` が返すパス集合と一致した。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/ac01eb2818f0633a7977c3b3a07157a1046575c3/benchmarks/files/tar_member_digests)・[照合記録](../measurements/binary-layout/sha256-native-emission/tar-content.json)
 
+### 取得した公開ソース二版を照合して差分を確定する
+
+公開v0.3.0とv0.4.0の添付物を取得し、配布版の処理系で二つの構造コンポーネントを発行した。各版で、承認済みの `SHA256SUMS` と照合した私有コピーから添付物名を選び、SHA-256が一致したgzipだけを展開した。Pythonのgzip読取りを使い、正常な終端と64 MiB以内の展開結果を確認してから、tarをディレクトリへ展開せずに通常ファイルを照合した。
+
+macOS arm64の配布バイナリと、同じタグから別にビルドしたDebian arm64の処理系で検証した。v0.3.0の1,985ファイルとv0.4.0の2,013ファイルで、Mizumeの一覧がPython・Rustの読取りとGitオブジェクトに一致し、両環境で同じ報告が得られた。差分は28件の追加と33件の内容変更。二版ともtarの通常ファイルのモードは `0664` で、Gitとの比較にはGitが記録する実行属性を使った。二版目に別の添付物、承認と異なる一覧、終端のないgzip、展開上限を超えるファイル、重複パスを指定した5条件で、以前の報告をバイト単位で保持した。試作の差分は通常ファイルを対象とし、Pythonが工程を接続する。GitとRustは独立採点に使う。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/62da6a3ce379ac5030c1ee499bc771f17cec9ecd/benchmarks/files/public_release_content)・[取得物と結果](../measurements/binary-layout/sha256-native-emission/public-release-diff.json)
+
 ### Cから借りた入力と出力でSHA-256を使う
 
 同じ標準モジュールを、Cから読み取り専用の入力と書込み可能な出力を借りる部品につないだ。全入力を吸収して確定後に32バイト書く。生成したヘッダーをC++で取り込み、静的アーカイブと単体オブジェクトで、非整列と前後の重複を含む39条件を照合した。共有ライブラリでも32バイトと後続の保存値を確認した。保持条件13件を使い、型が正しくてもダイジェストを変える候補は確定と発行を拒否した。
 
-macOS arm64ではファイルCLIと同じ命令生成を採用した。公開ソースのgzipで、同じC++クライアントにリンクした処理時間の中央値はSPGの計算18.57 ms、命令版3.31 ms、Rustの `sha2` 2.67 ms。ファイルを読んだ後の呼出しだけを計った。GNU/Linux arm64のライブラリではSPGを生成し、Debianの同じ試行は19.72 msとRust 2.49 msだった。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/3d2fb42e2dae06e11577e7872c1cf07d25b528ce/benchmarks/native/sha256_buffer)・[保存条件と各試行](../measurements/binary-layout/sha256-native-emission/c-abi.json)
+macOS arm64ではファイルCLIと同じ命令生成を、v0.4.0公開後の開発版 `2a6bfe7d` に統合した。37本のCLIは公開版と同じSPG・実行ファイルで547条件を通った。公開ソースのgzipで、同じC++クライアントにリンクした処理時間の中央値はSPGの計算18.57 ms、命令版3.31 ms、Rustの `sha2` 2.67 ms。ファイルを読んだ後の呼出しだけを計った。GNU/Linux arm64のライブラリではSPGを生成し、Debianの同じ試行は19.72 msとRust 2.49 msだった。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/3d2fb42e2dae06e11577e7872c1cf07d25b528ce/benchmarks/native/sha256_buffer)・[保存条件と各試行](../measurements/binary-layout/sha256-native-emission/c-abi.json)
 
 Debian arm64で、成果物の中にCPU機能の判定を保持する方式も試した。完全な64バイトを初めて処理するときだけ照会し、並行する最初の呼び出しは同じ結果を記録できる。公開ソースのgzipで、SPGの計算19.94 ms、試作3.35 ms、Rust 2.45 ms。共有ライブラリ、静的アーカイブ、単体オブジェクトで同じABIと結果を確認した。静的アーカイブと単体オブジェクトでは8並行の初回呼び出しを試し、後続64回に機能照会は追加されなかった。単体オブジェクトの観測用コピーで、機能ビットをマスクするとSHA命令経路への到達は72回から0回になった。この試作は、ライブラリを組み込む環境での `getauxval` のシンボル解決を考慮するため研究枝に置いた。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/ed7174c3689fcd4e43f20a165a1bae32a741afd4/benchmarks/native/sha256_linux_library)・[各試行と経路](../measurements/binary-layout/sha256-native-emission/linux-library-trial.json)
+
+GNU/Linux arm64の共有ライブラリに限り、ELFローダーから `AT_HWCAP` を受けて内部関数を選ぶIFUNCも試した。`getauxval` の参照を追加せず、外部依存とC公開名を維持できた。GNU ldの成果物はローカルIFUNCと `IRELATIVE` 再配置を一つ持つ。同じリンク済みC++実行ファイルで各共有ライブラリを差し替えて39条件を照合し、glibc 2.41と2.36の `dlopen` でも一致した。観測用に機能ビットを落とすと命令経路が4回から0回になった。静的アーカイブと単体オブジェクトは従来版と同じバイトだった。 [Arm ABI](https://github.com/ARM-software/abi-aa/blob/main/sysvabi64/sysvabi64.rst#gnu-c-library-ifunc-interface)・[固定した再現](https://github.com/rvo-jp/Mizume/tree/6ee2a6106be7c1965874657c29abc7ea8a74f39b/benchmarks/native/sha256_ifunc)
+
+同じC++実行ファイルで公開ソースのgzipを7回ずつ処理したCPU時間中央値は、SPG 19.28 ms、遅延照会3.25 ms、IFUNC 3.15 ms、Rust `sha2` 2.39 ms。IFUNCの主な利点は照会シンボルと初期化状態を持たずに済む点。試作は研究枝に置き、採用は実際の共有ライブラリ利用側と、対応するローダー・CPUの条件を確認して判断する。 [各試行と生成物](../measurements/binary-layout/sha256-native-emission/linux-ifunc-trial.json)
 
 研究版では、借用範囲を64バイトずつ吸収する49ノードを標準モジュールへ加え、Cとtarの利用側からそれぞれ42ノードを削減した。既存のCLI二本と静的ライブラリに `update_module` を適用すると、既存IDと39条件を維持し、生成された実行ファイルと静的アーカイブのSHA-256が一致した。新関数を使うCのヘッダーとアーカイブ、三つのtarの出力も一致した。任意の分割で順に渡す用途では、呼出し間の端数の保持を別に設計する。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/1616d612bb03e1dcb028ffa3d9939851a979ba96/benchmarks/native/sha256_span)・[移行記録](../measurements/binary-layout/sha256-native-emission/span-reuse.json)
 
