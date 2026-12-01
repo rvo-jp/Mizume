@@ -1,0 +1,115 @@
+{
+  "baseline_commit": "b8697291",
+  "module_from": "266bbc99b28469f5a00c5fb02cb2bb63d9dd4003f7a6671fe9edd9683f12660b",
+  "module_to": "cbec76a9d12e27ba269223ae8f458c0080a658f67a06cd4f341463e47d13ea0d",
+  "old_api_member_limit": 8192,
+  "operations": [
+    "assemble_component",
+    "deliver",
+    "update_module",
+    "deliver with preserve_from"
+  ],
+  "wrong_module_digest": "module_snapshot_changed; unchanged graph and missing candidate artifact",
+  "hosts": [
+    {
+      "environment": "macOS 26.6.2 arm64",
+      "mizume_sha256": "8928dc81819bc1c8ac209069d196f6230c2ba4b1f1223db00cbb8f01bddd6d8e",
+      "apps": [
+        {
+          "app": "release-diff",
+          "entry": 3028,
+          "retained_requirements": 7,
+          "old_public_functions_retained": 4,
+          "old_examples": {
+            "failed": 0,
+            "inconclusive": 0,
+            "not_run": 0,
+            "passed": 6,
+            "total": 6
+          },
+          "old_rules": {
+            "failed": 0,
+            "not_run": 0,
+            "passed": 1,
+            "pending": 0
+          },
+          "original_executable_sha256": "62a9dcc70249ae459028acda86e2df50dfdc93da7b9ff88b99dd1e4c66859006",
+          "updated_executable_sha256": "62a9dcc70249ae459028acda86e2df50dfdc93da7b9ff88b99dd1e4c66859006"
+        },
+        {
+          "app": "tar-manifest",
+          "entry": 728,
+          "retained_requirements": 16,
+          "old_public_functions_retained": 4,
+          "old_examples": {
+            "failed": 0,
+            "inconclusive": 0,
+            "not_run": 0,
+            "passed": 15,
+            "total": 15
+          },
+          "old_rules": {
+            "failed": 0,
+            "not_run": 0,
+            "passed": 1,
+            "pending": 0
+          },
+          "original_executable_sha256": "58f5dc8727d6a4285a740bf4eea97829c36af7aaf6550e0f1f131f7939657b4a",
+          "updated_executable_sha256": "58f5dc8727d6a4285a740bf4eea97829c36af7aaf6550e0f1f131f7939657b4a"
+        }
+      ],
+      "rebuilt_application_count": 38,
+      "rebuilt_requirements": 554
+    },
+    {
+      "environment": "Debian 13.7 arm64",
+      "mizume_sha256": "3ed16f642ca8521e41520aad71323e0c4999d44335b78c5775449f4b90dc0bde",
+      "apps": [
+        {
+          "app": "release-diff",
+          "entry": 3028,
+          "retained_requirements": 7,
+          "old_public_functions_retained": 4,
+          "old_examples": {
+            "failed": 0,
+            "inconclusive": 0,
+            "not_run": 0,
+            "passed": 6,
+            "total": 6
+          },
+          "old_rules": {
+            "failed": 0,
+            "not_run": 0,
+            "passed": 1,
+            "pending": 0
+          },
+          "original_executable_sha256": "ba23733f836a89abfc8805216e772f1b6e9d0c749f53ca1012570431d8a41db1",
+          "updated_executable_sha256": "ee85defb06dbf26ec4ae5b74603463b2260c1a40695404de0de85cb4dab4e4af"
+        },
+        {
+          "app": "tar-manifest",
+          "entry": 728,
+          "retained_requirements": 16,
+          "old_public_functions_retained": 4,
+          "old_examples": {
+            "failed": 0,
+            "inconclusive": 0,
+            "not_run": 0,
+            "passed": 15,
+            "total": 15
+          },
+          "old_rules": {
+            "failed": 0,
+            "not_run": 0,
+            "passed": 1,
+            "pending": 0
+          },
+          "original_executable_sha256": "0e334cc9838f8f79b2527aaf8fc51124e10e8f83323b3d076b2453317a854568",
+          "updated_executable_sha256": "0e334cc9838f8f79b2527aaf8fc51124e10e8f83323b3d076b2453317a854568"
+        }
+      ],
+      "rebuilt_application_count": 38,
+      "rebuilt_requirements": 554
+    }
+  ]
+}
