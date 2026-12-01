@@ -163,3 +163,49 @@ using sampled positions through zoom 31. The second runs the parent
 command on both public archive fixtures and checks that rejected
 coordinates, corrupt data, late process failures, and invalid
 destinations preserve the old output.
+
+## Read one approved HTTPS representation directly
+
+The range provider takes a URL, strong ETag and total length obtained
+by the consumer. It asks curl 8.4 or later to cap each response body and
+uses the remaining time from a single transfer deadline. Each request
+uses `If-Match` and asks for the identity representation. It accepts
+only a `206` response with one matching tag, exact `Content-Range`
+and exact `Content-Length`. The client's configured TLS trust and
+proxy settings apply. The header and root fit in the first 16 KiB.
+At most three leaf windows of 128 KiB and one PNG of 2 MiB can follow.
+The transfer budget includes prefetch bytes and reserves the requested
+length before starting a range. [PMTiles v3](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md#2-overview) · [HTTP conditional requests](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match) · [curl transfer caps](https://curl.se/docs/manpage.html#--max-filesize)
+
+Mizume produces a library for coordinates, the existing header check and
+the existing validated directory step. Python's bounded zlib reader
+checks each gzip directory. The existing `png-export` verifies the
+selected bytes in private staging. Supply a known PNG SHA-256 with
+`--expected` for end-to-end byte identity. The runner replaces the user
+destination after all required checks return successfully. HTTPS range
+requests have a 15-second default deadline, and the PNG checker has a
+separate 10-second limit.
+
+Use the published [Mizume v0.7.0](https://github.com/rvo-jp/Mizume/releases/tag/v0.7.0)
+compiler, Python 3.10 or later, and the previously built `png_export`
+and `pmtiles`. The local loopback replay uses the `openssl` command.
+Run from the repository root.
+
+```sh
+python3 -m benchmarks.files.pmtiles_graph_directory.range_exports "$mizume" "$scratch/ranges"
+range_library="$scratch/ranges/pmtiles-ranges.dylib"  # use .so on GNU/Linux
+
+python3 -m benchmarks.files.pmtiles_graph_directory.extract_https \
+  https://r2-public.protomaps.com/protomaps-sample-datasets/terrarium_z9.pmtiles \
+  '"be1fc804b09a44928671424779b251e8-114"' 30543645671 "$scratch/terrain.png" 9 511 0 \
+  --library "$range_library" --png-export "$png_export" \
+  --expected 7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46
+
+python3 -m benchmarks.files.pmtiles_graph_directory.verify_https "$range_library" "$png_export" "$pmtiles"
+```
+
+The pinned Terrarium operation transfers 104,627 body bytes in three
+ranges. The independent CLI fetches the same live coordinate. The
+loopback origin checks late version and range changes, transfer and
+directory bounds, and whether verification failures preserve the old
+destination.

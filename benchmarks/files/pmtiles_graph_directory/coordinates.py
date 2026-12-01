@@ -76,8 +76,7 @@ def coordinate_at(position, side):
     return x, y
 
 
-def exercise(compiler, root):
-    edits = Edits()
+def export_index(edits):
     function, record, fields = coordinate_index(edits)
     parameters = [edits.parameter(name, "size") for name in ("zoom", "column", "row")]
     checked = edits.local("checked", {"record": record}, edits.call(function, *map(edits.read, parameters)))
@@ -88,6 +87,12 @@ def exercise(compiler, root):
     edits.node("module", name="pmtiles", functions=[function, wrapper], exports=[wrapper])
     boundary = edits.node("c_export", function=wrapper, symbol="tile_index",
                           signature=dict(params=["size", "size", "size"], returns="size"))
+    return boundary
+
+
+def exercise(compiler, root):
+    edits = Edits()
+    boundary = export_index(edits)
     cases = [
         ((0, 0, 0), 0), ((1, 0, 1), 2), ((9, 154, 189), 121842), ((9, 511, 0), 349524),
         ((12, 3423, 1763), 19078479),
