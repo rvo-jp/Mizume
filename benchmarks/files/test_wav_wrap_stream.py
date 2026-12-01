@@ -96,3 +96,18 @@ class WavWrapStreamTests(unittest.TestCase):
             self.assertEqual(run_result.returncode, 65, run_result)
             self.assertEqual(output.read_bytes(), KEEP)
             self.assertFalse(list(directory.glob(".mizume-output.*")))
+
+            patch = fold["output"]["prefix_patch"]
+            overshoot = dict(fold, output=dict(fold["output"], prefix_patch=[patch[0], dict(patch[1], offset=41)]))
+            result, response = call(compiler, graph, "apply", dict(revision=4, edits=[
+                dict(op="replace", id=identifier, node=overshoot),
+                dict(op="replace", id=offset, node=dict(kind="size", value=36)),
+            ]))
+            self.assertFalse(result["isError"], response)
+            result, response = call(compiler, graph, "build", dict(output="short-prefix"))
+            self.assertFalse(result["isError"], response)
+            run_result = run([directory / "short-prefix", "-", output, "1", "44100", "8"], input=b"ab",
+                             timeout=8, capture_output=True)
+            self.assertEqual(run_result.returncode, 65, run_result)
+            self.assertEqual(output.read_bytes(), KEEP)
+            self.assertFalse(list(directory.glob(".mizume-output.*")))
