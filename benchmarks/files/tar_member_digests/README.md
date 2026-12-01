@@ -11,3 +11,11 @@ python3 -m benchmarks.files.tar_member_digests.compare_hw "$mizume" "$rust" "$gi
 ```
 
 The second command captures the LLVM from an ordinary delivery on macOS arm64. It builds independent variants that substitute raw full-block compression or all complete blocks in a window. The SHA padding and final digest use the portable implementation. Every timed output is compared with the one obtained from Python's tarfile reader and SHA-256. To count reads, build `pread_meter.c` with `clang -dynamiclib` and set `DYLD_INSERT_LIBRARIES` for the generated experimental executable.
+
+## Verify actual changes between Git releases
+
+Fetch Git v2.51.1 and v2.52.0 with their tags in a local clone. This replay generates the two raw tar archives with a fixed prefix and tar umask, compares the complete manifests with the Rust program, and matches every regular-file digest against the Git objects and export attributes. The detected change paths are compared with `git diff --raw --no-renames`.
+
+```sh
+python3 -m benchmarks.files.tar_member_digests.git_revision "$mizume" "$rust" "$git_checkout"
+```
