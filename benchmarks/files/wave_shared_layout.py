@@ -53,11 +53,13 @@ def reader(layout):
     return spec
 
 
-def reference(pcm, channels, rate, bits, extended):
+def reference(pcm, channels, rate, bits, extended, *, speaker_mask=0):
+    if speaker_mask and not extended:
+        raise ValueError("a speaker mask requires the extensible format")
     align = channels * (bits // 8)
     fmt = pack("<HHIIHH", 0xfffe if extended else 1, channels, rate, rate * align, align, bits)
     if extended:
-        fmt += pack("<HHI", 22, bits, 0) + PCM_GUID
+        fmt += pack("<HHI", 22, bits, speaker_mask) + PCM_GUID
     remainder = b"WAVEfmt " + pack("<I", len(fmt)) + fmt + b"data" + pack("<I", len(pcm))
     remainder += pcm + b"\0" * (len(pcm) % 2)
     return b"RIFF" + pack("<I", len(remainder)) + remainder
