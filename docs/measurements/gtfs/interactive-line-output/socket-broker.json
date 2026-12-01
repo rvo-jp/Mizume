@@ -1,0 +1,158 @@
+{
+  "runner_commit": "42d7eb0dc0d611be2398a43468bc87d1c991e19e",
+  "cli_compiler_source_commit": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "image_library_graph_commit": "d02796b5c389a871e9d2c73b4a30a370b3d0b9ec",
+  "host": "Apple M1",
+  "python": "3.13.5",
+  "elapsed_time_note": "Single localhost verification per target. The Debian measurements were taken in a VM. No process or language performance claim.",
+  "targets": {
+    "macos_arm64": {
+      "child": {
+        "stops_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+        "executable_sha256": "70fda468e3b76992821317a8a44dfeb461234505bfdc014076ce45d642b35a0c",
+        "reference_image_sha256": null,
+        "late_reply_rejected": true,
+        "catalog_rows_compared": 10332,
+        "output_at_actual_backpressure": {
+          "independent_queries_ms": [
+            14.250249994802289,
+            0.10816699068527669,
+            0.24358299560844898,
+            0.0908330111997202,
+            0.09795799269340932
+          ],
+          "malformed_or_quoted_frames": 7,
+          "a_drain_pending_before_and_after_b_reply": true,
+          "buffered_while_paused": 2052,
+          "backend_starts": 1,
+          "first_query_ms": [
+            14.041499991435558
+          ]
+        },
+        "lifetime_over_one_child_quota": {
+          "served_requests": 16384,
+          "bytes_received": 16793600,
+          "backend_starts": 2,
+          "median_ms": 0.09570799011271447,
+          "maximum_ms": 10.133250005310401,
+          "p99_ms": 0.17587500042282045,
+          "first_queries_ms": [
+            9.805000008782372,
+            9.193499994580634
+          ],
+          "single_child_exit": 65,
+          "single_child_responses": 16368
+        }
+      },
+      "c_abi": {
+        "stops_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+        "executable_sha256": "d8eb7caf94509c108d31c61486326dc2443e42c4efbf72beb0b0d5477330e8c8",
+        "reference_image_sha256": "6e21282f32c9889ea884365d2a097123a41c65a83f690234ce95557947651455",
+        "late_reply_rejected": null,
+        "catalog_rows_compared": 10332,
+        "output_at_actual_backpressure": {
+          "independent_queries_ms": [
+            0.1670829951763153,
+            0.07229100447148085,
+            0.1077499910024926,
+            0.08850000449456275,
+            0.11324998922646046
+          ],
+          "malformed_or_quoted_frames": 7,
+          "a_drain_pending_before_and_after_b_reply": true,
+          "buffered_while_paused": 2052,
+          "backend_starts": 1,
+          "first_query_ms": [
+            0.014417004422284663
+          ],
+          "load_validate_ms": 1.9172500033164397
+        },
+        "lifetime_over_one_child_quota": {
+          "served_requests": 16384,
+          "bytes_received": 16793600,
+          "backend_starts": 1,
+          "median_ms": 0.08387499838136137,
+          "maximum_ms": 0.6587079988094047,
+          "p99_ms": 0.17433399625588208,
+          "first_queries_ms": [
+            0.0272089964710176
+          ]
+        }
+      }
+    },
+    "debian_aarch64": {
+      "child": {
+        "stops_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+        "executable_sha256": "adad646ebd1dd074144e1f714a0490338ff5bd000de3aaee32a8acb2cc110995",
+        "reference_image_sha256": null,
+        "late_reply_rejected": true,
+        "catalog_rows_compared": 10332,
+        "output_at_actual_backpressure": {
+          "independent_queries_ms": [
+            19.022440000298957,
+            0.22382000042853178,
+            0.3234860005250084,
+            0.20437100010894937,
+            0.2162829996450455
+          ],
+          "malformed_or_quoted_frames": 7,
+          "a_drain_pending_before_and_after_b_reply": true,
+          "buffered_while_paused": 2052,
+          "backend_starts": 1,
+          "first_query_ms": [
+            18.559138999989955
+          ]
+        },
+        "lifetime_over_one_child_quota": {
+          "served_requests": 16384,
+          "bytes_received": 16793600,
+          "backend_starts": 2,
+          "median_ms": 0.1202020002892823,
+          "maximum_ms": 5.901139000343392,
+          "p99_ms": 0.17014300010487204,
+          "first_queries_ms": [
+            5.5958490002012695,
+            5.841703000442067
+          ],
+          "single_child_exit": 65,
+          "single_child_responses": 16368
+        }
+      },
+      "c_abi": {
+        "stops_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+        "executable_sha256": "92e8b105998c7fdfcd2b61fb2295a293e89ff1273eb9b387283633a8f01ea63c",
+        "reference_image_sha256": "6e21282f32c9889ea884365d2a097123a41c65a83f690234ce95557947651455",
+        "late_reply_rejected": null,
+        "catalog_rows_compared": 10332,
+        "output_at_actual_backpressure": {
+          "independent_queries_ms": [
+            0.14598500001739012,
+            0.03998400006821612,
+            0.09675499950390076,
+            0.03765200017369352,
+            0.04835700019611977
+          ],
+          "malformed_or_quoted_frames": 7,
+          "a_drain_pending_before_and_after_b_reply": true,
+          "buffered_while_paused": 2052,
+          "backend_starts": 1,
+          "first_query_ms": [
+            0.011828999959107023
+          ],
+          "load_validate_ms": 1.079833000403596
+        },
+        "lifetime_over_one_child_quota": {
+          "served_requests": 16384,
+          "bytes_received": 16793600,
+          "backend_starts": 1,
+          "median_ms": 0.053189000027487054,
+          "maximum_ms": 0.13990500065119704,
+          "p99_ms": 0.06022700017638272,
+          "first_queries_ms": [
+            0.012536999747680966
+          ]
+        }
+      }
+    }
+  }
+}

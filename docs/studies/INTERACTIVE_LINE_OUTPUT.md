@@ -44,6 +44,12 @@ git worktree add --detach "$client_source" c6aef9bb05a951250774e348e97fba210e3d9
 )
 ```
 
+## 二つの接続で一つのカタログを照会する
+
+既存の機能だけで、固定したMBTAカタログを二つのローカル接続から照会した。同じPythonのUnixソケット仲介で、v0.5.0の `gtfs-stop-query` 一プロセスを共有する場合と、Mizumeで発行したCライブラリを介して検査済みの画像一つを共有する場合を試した。macOS arm64とDebian arm64で、全10,332件の名前を独立CSV読取りの結果と照合した。Aが要求の改行を送る前と、Aの応答書込みが同じ箇所で止まっている間にBが応答を得た。半閉塞、切断、上限超過、CRLFと不正なCRも確認した。子プロセスとの交換が期限切れの場合はその子を廃棄し、待っていた別の要求へ遅延応答を渡さない。 [実装・再現手順](https://github.com/rvo-jp/Mizume/tree/42d7eb0dc0d611be2398a43468bc87d1c991e19e/benchmarks/files/live_stop_sockets)
+
+単体のCLIは累積上限で終了値65を返し、16,368件まで応答した。固定入力を共有する仲介で子を一度更新すると16,384件すべてに応答した。単一画像とC ABIでも、画像を一度検査して全件に応答できた。この用途でソケットの新しい言語操作は追加しない。任意の外部接続を扱う同時処理、認証、ライブ更新、運用負荷下の応答時間は別の要件になる。 [環境別の照合結果](../measurements/gtfs/interactive-line-output/socket-broker.json)
+
 ## 読取り接続を維持して同じSQLite DBを更新する
 
 同じデータベースを開き続ける利用側のために、SQLite 3.54.1のWALと既存のC資源スコープで停留所カタログの更新を試した。Mizumeは承認済みSHA-256に一致する正規化文書だけを受け入れ、書込み権を得た後に現行版を照合する。停留所の行と版の由来を書き、確定前に件数と由来を読み直して、一つのCOMMITで公開する。C側はSQLiteの接続・文・引数束縛を扱い、未確定の終了時にロールバックする。 [実装・再現手順](https://github.com/rvo-jp/Mizume/tree/010edddc4ed7f99e5ed55d2fbc9ed18985d76d05/benchmarks/files/sqlite_live_catalog)・[SQLiteの分離](https://sqlite.org/isolation.html)
