@@ -41,10 +41,15 @@ def streaming_component():
     fragment = parameter("bytes", "byte_view")
     source, target = parameter("source", "path"), parameter("destination", "path")
     status = node("let", name="status", ty="i32", value=i32(65))
-    prefix = node("byte_buffer", name="prefix")
-    reserve = node("append_repeated_byte", buffer=prefix, value=i32(0), count=i32(len(LOCAL)))
-    template = node("pack_bytes", output=node("buffer_view", buffer=prefix, writable=True),
-                    template=list(LOCAL), fields=[])
+    def output_region(name, layout):
+        buffer = node("byte_buffer", name=name)
+        reserve = node("append_repeated_byte", buffer=buffer, value=i32(0), count=i32(len(layout)))
+        initialize = node("pack_bytes", output=node("buffer_view", buffer=buffer, writable=True),
+                          template=list(layout), fields=[])
+        return buffer, reserve, initialize
+
+    prefix, reserve_prefix, initialize_prefix = output_region("prefix", LOCAL)
+    suffix, reserve_suffix, initialize_suffix = output_region("suffix", CENTRAL + END)
 
     def count_so_far():
         return node("record_get", value=read(state), field=count)
@@ -67,37 +72,28 @@ def streaming_component():
         dict(field=count, value=advanced), dict(field=crc, value=accumulated)
     ])
 
-    late_fields = [
-        (16, checksum), (20, count_so_far), (24, count_so_far),
-        (len(CENTRAL) + 16, lambda: op("size_add", count_so_far(), size(len(LOCAL)))),
-    ]
-    dynamic = {(offset + i): (field, i) for (offset, field) in late_fields for i in range(4)}
-    trailer = []
-    for offset, constant in enumerate(CENTRAL + END):
-        if offset in dynamic:
-            field, byte = dynamic[offset]
-            shifted = op("size_shift_right", field(), size(byte * 8))
-            octet = node("integer_division", operation="remainder", dividend=shifted,
-                         divisor=size(256), otherwise=size(0), ty="size")
-            value = node("size_low_i32", value=octet)
-        else:
-            value = i32(constant)
-        trailer.append(dict(value=value))
+    def patches(*offsets_and_values):
+        return [dict(offset=offset, format="u32_le", value=value)
+                for offset, value in offsets_and_values]
 
     transfer = node("fold_file", path=read(source), initial=initial, state=state, update=updated,
                     status=status, block=dict(binding=fragment, width=32768),
                     max_buffer_bytes=32768, stdin_max_bytes=MAX_INPUT, output=dict(
         path=read(target), max_bytes=MAX_INPUT + len(LOCAL + CENTRAL + END), copy_input=True,
-        copy_prefix=prefix, prefix_patch=[
-            dict(offset=offset, format="u32_le", value=field())
-            for offset, field in ((14, checksum), (18, count_so_far), (22, count_so_far))
-        ],
-        on_end=trailer,
+        copy_prefix=prefix,
+        copy_suffix=suffix,
+        prefix_patch=patches((14, checksum()), (18, count_so_far()), (22, count_so_far())),
+        suffix_patch=patches(
+            (16, checksum()), (20, count_so_far()), (24, count_so_far()),
+            (len(CENTRAL) + 16, op("size_add", count_so_far(), size(len(LOCAL)))),
+        ),
     ))
-    success = node("if", condition=template, then_block=block(node("discard", value=transfer)),
+    initialized = op("and", initialize_prefix, initialize_suffix)
+    success = node("if", condition=initialized, then_block=block(node("discard", value=transfer)),
                    else_block=block())
     entry = node("function", name="write_archive", params=[source, target], returns="i32",
-                 result=read(status), body=block(status, prefix, reserve, success))
+                 result=read(status),
+                 body=block(status, prefix, reserve_prefix, suffix, reserve_suffix, success))
     node("requirement", statement="Publish only the completely finalized archive",
          targets=[entry], retained=True, publish_output_on_success=target,
          allowed_file_effects=[dict(effect="read", parameter=source), dict(effect="write", parameter=target)],
@@ -127,9 +123,9 @@ def main():
     with TemporaryDirectory(prefix="mizume-streaming-zip-") as temporary:
         folder = Path(temporary).resolve()
         program, evidence = build(args.compiler.resolve(), folder / "program", spec)
-        result = folder / "archive.zip"
         outputs = {}
         for mode, source, data in (("file", args.feed, None), ("pipe", "-", feed)):
+            result = folder / f"archive-{mode}.zip"
             launch = run([program, source, result], input=data, capture_output=True, timeout=15)
             if (launch.returncode, launch.stdout, launch.stderr) != (0, b"", b""):
                 raise ValueError(launch)
@@ -137,9 +133,9 @@ def main():
             verify_archive(bytes_out, feed)
             outputs[mode] = sha256(bytes_out).hexdigest()
         evidence.update(output_sha256=outputs, input_sha256=args.sha256, input_bytes=len(feed))
-        evidence["dynamic_trailer_bytes"] = next(
-            len(n["output"]["on_end"]) for n in spec["nodes"].values() if n["kind"] == "fold_file"
-        )
+        final_fold = next(n["output"] for n in spec["nodes"].values() if n["kind"] == "fold_file")
+        evidence.update(fixed_trailer_bytes=len(CENTRAL + END),
+                        trailer_fields=len(final_fold["suffix_patch"]))
     print(json.dumps(evidence, indent=2))
 
 

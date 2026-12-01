@@ -111,3 +111,30 @@ class WavWrapStreamTests(unittest.TestCase):
             self.assertEqual(run_result.returncode, 65, run_result)
             self.assertEqual(output.read_bytes(), KEEP)
             self.assertFalse(list(directory.glob(".mizume-output.*")))
+
+            suffix_value = snapshot["next_id"]
+            for revision, suffix_offset, expected in ((5, 40, 0), (6, 41, 65)):
+                body = dict(fold, output=dict(
+                    fold["output"], copy_suffix=fold["output"]["copy_prefix"],
+                    suffix_patch=[dict(patch[1], offset=suffix_offset, value=suffix_value)],
+                ))
+                edits = [dict(op="insert", node=dict(kind="size", value=2))] if revision == 5 else []
+                edits.append(dict(op="replace", id=identifier, node=body))
+                result, response = call(compiler, graph, "apply", dict(revision=revision, edits=edits))
+                self.assertFalse(result["isError"], response)
+                name = f"suffix-{suffix_offset}"
+                result, response = call(compiler, graph, "build", dict(output=name))
+                self.assertFalse(result["isError"], response)
+                output.write_bytes(KEEP)
+                run_result = run([directory / name, "-", output, "1", "44100", "8"], input=b"ab",
+                                 timeout=8, capture_output=True)
+                self.assertEqual(run_result.returncode, expected, run_result)
+                if expected:
+                    self.assertEqual(output.read_bytes(), KEEP)
+                else:
+                    data = output.read_bytes()
+                    self.assertEqual(data[44:50], b"abRIFF")
+                    self.assertEqual(int.from_bytes(data[4:8], "little"), 38)
+                    self.assertEqual(int.from_bytes(data[50:54], "little"), 0)
+                    self.assertEqual(int.from_bytes(data[86:90], "little"), 2)
+                self.assertFalse(list(directory.glob(".mizume-output.*")))

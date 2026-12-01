@@ -3980,13 +3980,15 @@ impl Checker<'_> {
                             "for block output, copy blocks unchanged to a named path",
                         );
                     }
-                    if !output.prefix_patch.is_empty()
-                        && (!output.copy_input || output.copy_prefix.is_none())
+                    if (!output.prefix_patch.is_empty()
+                        && (!output.copy_input || output.copy_prefix.is_none()))
+                        || (!output.suffix_patch.is_empty()
+                            && (!output.copy_input || output.copy_suffix.is_none()))
                     {
                         self.analysis.error(
-                            "invalid_block_prefix_patch",
+                            "invalid_block_edge_patch",
                             id,
-                            "patch only an explicitly reserved block-copy prefix",
+                            "patch only an explicitly reserved block-copy prefix or suffix",
                         );
                     }
                     if output.copy_input
@@ -4169,14 +4171,16 @@ impl Checker<'_> {
                     for binding in row_bindings.iter().flatten() {
                         update_scope.bindings.remove(binding);
                     }
-                    if !output.prefix_patch.is_empty() {
-                        self.check_packed_layout(
-                            id,
-                            crate::model::BYTE_PACK_TEMPLATE_LIMIT,
-                            &output.prefix_patch,
-                        );
-                        for field in &output.prefix_patch {
-                            self.check_output_value(field.value, Type::Size, &update_scope);
+                    for patch in [&output.prefix_patch, &output.suffix_patch] {
+                        if !patch.is_empty() {
+                            self.check_packed_layout(
+                                id,
+                                crate::model::BYTE_PACK_TEMPLATE_LIMIT,
+                                patch,
+                            );
+                            for field in patch {
+                                self.check_output_value(field.value, Type::Size, &update_scope);
+                            }
                         }
                     }
                     self.check_emissions(id, &output.on_end, &update_scope);

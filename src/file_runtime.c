@@ -808,9 +808,10 @@ static int32_t scan_requested_blocks(void *context, const unsigned char *data, s
 
 struct block_copy_plan {
     int32_t (*accept)(void *);
-    int32_t (*finish)(void *, unsigned char *, unsigned char *, size_t *);
+    int32_t (*finish)(void *, unsigned char *, unsigned char *, unsigned char *, size_t *);
     uint64_t max_output;
     uint32_t prefix_patch_bytes;
+    uint32_t suffix_patch_bytes;
     uint32_t end_capacity;
     int32_t report_rejection;
 };
@@ -845,24 +846,32 @@ static int32_t scan_requested_blocks_and_copy(void *context, const unsigned char
     return scan_blocks_and_copy(context, data, length, 1);
 }
 
-static int finish_block_copy(const struct block_copy_plan *plan, void *state,
-                             int fd, const struct bytes *prefix, uint64_t remaining) {
-    const size_t patch_bytes = plan->prefix_patch_bytes;
-    unsigned char *work = malloc(patch_bytes + plan->end_capacity);
+static int finish_block_copy(const struct block_copy_plan *plan, void *state, int fd,
+                             const struct bytes *prefix, const struct bytes *suffix, uint64_t remaining) {
+    const size_t prefix_bytes = plan->prefix_patch_bytes;
+    const size_t suffix_bytes = plan->suffix_patch_bytes;
+    unsigned char *work = malloc(prefix_bytes + suffix_bytes + plan->end_capacity);
     if (work == NULL) return no_memory;
-    if (patch_bytes != 0) memcpy(work, prefix->data, patch_bytes);
-    unsigned char *ending = work + patch_bytes;
+    unsigned char *tail = work + prefix_bytes;
+    unsigned char *ending = tail + suffix_bytes;
+    if (prefix_bytes != 0) memcpy(work, prefix->data, prefix_bytes);
+    if (suffix_bytes != 0) memcpy(tail, suffix->data, suffix_bytes);
     size_t emitted = 0;
-    int status = plan->finish(state, work, ending, &emitted);
-    if (status == 0) {
-        if (emitted > plan->end_capacity || emitted > remaining) {
-            status = bad_data;
-        } else {
-            status = write_output(fd, ending, emitted);
-        }
+    int status = plan->finish(state, work, tail, ending, &emitted);
+    if (status == 0 && (emitted > plan->end_capacity || emitted > remaining)) {
+        status = bad_data;
     }
-    if (status == 0 && patch_bytes != 0) {
-        status = lseek(fd, 0, SEEK_SET) == 0 ? write_output(fd, work, patch_bytes) : io_error;
+    if (status == 0 && suffix_bytes != 0) {
+        status = write_output(fd, tail, suffix_bytes);
+    }
+    if (status == 0 && suffix != NULL && suffix->len > suffix_bytes) {
+        status = write_output(fd, suffix->data + suffix_bytes, suffix->len - suffix_bytes);
+    }
+    if (status == 0) {
+        status = write_output(fd, ending, emitted);
+    }
+    if (status == 0 && prefix_bytes != 0) {
+        status = lseek(fd, 0, SEEK_SET) == 0 ? write_output(fd, work, prefix_bytes) : io_error;
     }
     free(work);
     return status;
@@ -876,7 +885,8 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
     const size_t suffix_length = copy_suffix != NULL ? copy_suffix->len : 0;
     const uint64_t output_limit = plan != NULL ? plan->max_output : 0;
     if (prefix_length > output_limit || suffix_length > output_limit - prefix_length
-            || (plan != NULL && plan->prefix_patch_bytes > prefix_length)) {
+            || (plan != NULL && (plan->prefix_patch_bytes > prefix_length
+                                || plan->suffix_patch_bytes > suffix_length))) {
         return bad_data;
     }
     const size_t limit = available_budget(budget, UINT32_MAX);
@@ -933,11 +943,10 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
                 && (scan.stopped || (plan->accept != NULL && !plan->accept(state)))) {
             status = plan->report_rejection ? -1 : bad_data;
         }
-        if (status == 0 && suffix_length != 0) {
-            status = write_output(output.fd, copy_suffix->data, suffix_length);
-        }
         if (status == 0 && plan != NULL && plan->finish != NULL) {
-            status = finish_block_copy(plan, state, output.fd, copy_prefix, copy.remaining);
+            status = finish_block_copy(plan, state, output.fd, copy_prefix, copy_suffix, copy.remaining);
+        } else if (status == 0 && suffix_length != 0) {
+            status = write_output(output.fd, copy_suffix->data, suffix_length);
         }
     }
     free(pending);

@@ -360,10 +360,13 @@ static int32_t tally(void *state, const unsigned char *bytes, size_t length, int
     return 0;
 }
 
-static int32_t finalize_header(void *state, unsigned char *prefix, unsigned char *ending, size_t *length) {
+static int32_t finalize_header(void *state, unsigned char *prefix, unsigned char *suffix,
+                               unsigned char *ending, size_t *length) {
     assert(*(size_t *)state == 8);
     assert(prefix[0] == 'x');
     prefix[0] = 'W';
+    assert(suffix[0] == '.');
+    suffix[0] = ':';
     ending[0] = '!';
     *length = 1;
     return 0;
@@ -379,13 +382,13 @@ int main(int argc, char **argv) {
         const struct bytes suffix = {terminator, 1, 1};
         const char *destination = "output";
         const struct block_copy_plan plan = {
-            .finish = finalize_header, .max_output = 14, .prefix_patch_bytes = 1, .end_capacity = 1
+            .finish = finalize_header, .max_output = 14, .prefix_patch_bytes = 1, .suffix_patch_bytes = 1, .end_capacity = 1
         };
         fail_seek = strcmp(argv[1], "prefix_seek_failure") == 0;
         mizume_output_begin(destination, 0);
         int status = mizume_file_blocks("input", NULL, &count, tally, 4, 2, 0, 0,
                                         destination, &plan, NULL, &prefix, &suffix);
-        assert(descriptors == 0 && count == 8 && memcmp(initial, "xAVE", 4) == 0);
+        assert(descriptors == 0 && count == 8 && memcmp(initial, "xAVE", 4) == 0 && terminator[0] == '.');
         if (strcmp(argv[1], "prefix_late_rejection") == 0) {
             assert(status == 0);
             status = 65;
@@ -478,7 +481,7 @@ int main(int argc, char **argv) {
             );
             if expected == 0 {
                 let wanted: &[u8] = if phase == "prefix_patched" {
-                    b"WAVEcontents.!"
+                    b"WAVEcontents:!"
                 } else {
                     b"contents"
                 };

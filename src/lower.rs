@@ -1332,7 +1332,7 @@ copy_done_{id}:"#
 
     fn checked_pack_fields<'field>(
         &mut self,
-        id: Id,
+        label: &str,
         fields: &'field [BytePackField],
         mut valid: String,
     ) -> (Vec<(&'field BytePackField, String)>, String) {
@@ -1341,10 +1341,10 @@ copy_done_{id}:"#
             let value = self.expression(field.value);
             let size = field.format.bytes() * 8;
             let max = (1u64 << size) - 1;
-            let next = format!("%pack_valid_{id}_{}", ordinal + 1);
+            let next = format!("%pack_valid_{label}_{}", ordinal + 1);
             writeln!(
                 self.body,
-                "  %pack_field_fits_{id}_{ordinal} = icmp ule i64 {value}, {max}\n  {next} = and i1 {valid}, %pack_field_fits_{id}_{ordinal}"
+                "  %pack_field_fits_{label}_{ordinal} = icmp ule i64 {value}, {max}\n  {next} = and i1 {valid}, %pack_field_fits_{label}_{ordinal}"
             )
             .unwrap();
             values.push((field, value));
@@ -1353,14 +1353,19 @@ copy_done_{id}:"#
         (values, valid)
     }
 
-    fn write_packed_fields(&mut self, id: Id, base: &str, fields: &[(&BytePackField, String)]) {
+    fn write_packed_fields(
+        &mut self,
+        label: &str,
+        base: &str,
+        fields: &[(&BytePackField, String)],
+    ) {
         for (ordinal, (field, value)) in fields.iter().enumerate() {
             let offset = field.offset;
             let size = field.format.bytes() * 8;
-            let raw = format!("%pack_raw_{id}_{ordinal}");
+            let raw = format!("%pack_raw_{label}_{ordinal}");
             writeln!(self.body, "  {raw} = trunc i64 {value} to i{size}").unwrap();
             let encoded = if field.format.big_endian() {
-                let swapped = format!("%pack_swapped_{id}_{ordinal}");
+                let swapped = format!("%pack_swapped_{label}_{ordinal}");
                 writeln!(
                     self.body,
                     "  {swapped} = call i{size} @llvm.bswap.i{size}(i{size} {raw})"
@@ -1372,7 +1377,7 @@ copy_done_{id}:"#
             };
             writeln!(
                 self.body,
-                "  %pack_address_{id}_{ordinal} = getelementptr i8, ptr {base}, i64 {offset}\n  store i{size} {encoded}, ptr %pack_address_{id}_{ordinal}, align 1"
+                "  %pack_address_{label}_{ordinal} = getelementptr i8, ptr {base}, i64 {offset}\n  store i{size} {encoded}, ptr %pack_address_{label}_{ordinal}, align 1"
             )
             .unwrap();
         }
@@ -1385,7 +1390,8 @@ copy_done_{id}:"#
             "  %pack_capacity_{id} = extractvalue {{ ptr, i64 }} {output}, 1\n  %pack_valid_{id}_0 = icmp uge i64 %pack_capacity_{id}, {length}"
         )
         .unwrap();
-        let (fields, valid) = self.checked_pack_fields(id, fields, format!("%pack_valid_{id}_0"));
+        let (fields, valid) =
+            self.checked_pack_fields(&id.to_string(), fields, format!("%pack_valid_{id}_0"));
         writeln!(self.body, "  %v_{id} = and i1 {valid}, true").unwrap();
         if length == 0 {
             return;
@@ -1398,7 +1404,7 @@ pack_write_{id}:
   call void @llvm.memmove.p0.p0.i64(ptr align 1 %pack_base_{id}, ptr align 1 @mizume.pack.template.{id}, i64 {length}, i1 false)"#
         )
         .unwrap();
-        self.write_packed_fields(id, &format!("%pack_base_{id}"), &fields);
+        self.write_packed_fields(&id.to_string(), &format!("%pack_base_{id}"), &fields);
         writeln!(self.body, "  br label %pack_done_{id}\npack_done_{id}:").unwrap();
     }
 

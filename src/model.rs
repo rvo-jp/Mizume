@@ -682,6 +682,9 @@ pub struct FileTransform {
     #[schemars(length(max = BYTE_PACK_FIELD_LIMIT))]
     pub prefix_patch: Vec<BytePackField>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = BYTE_PACK_FIELD_LIMIT))]
+    pub suffix_patch: Vec<BytePackField>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_byte: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_line: Option<Id>,
@@ -2931,6 +2934,7 @@ macro_rules! node_edges {
                     copy_prefix,
                     copy_suffix,
                     prefix_patch,
+                    suffix_patch,
                     stdout_used,
                     on_byte,
                     keep_line,
@@ -2954,7 +2958,9 @@ macro_rules! node_edges {
                     for buffer in [copy_prefix, copy_suffix].into_iter().flatten() {
                         $reference!(buffer, Binding);
                     }
-                    for BytePackField { value, .. } in prefix_patch {
+                    for BytePackField { value, .. } in
+                        [prefix_patch, suffix_patch].into_iter().flatten()
+                    {
                         $child!(value, Expression);
                     }
                     if let Some(binding) = stdout_used {

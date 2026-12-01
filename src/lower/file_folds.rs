@@ -67,26 +67,33 @@ pub(super) fn emit_file_fold(
             } else {
                 "null".into()
             };
-            let prefix_length = output
-                .prefix_patch
-                .iter()
-                .map(|field| u64::from(field.offset) + field.format.bytes())
-                .max()
-                .unwrap_or(0);
-            let on_end = if prefix_length != 0 || !output.on_end.is_empty() {
+            let [prefix_length, suffix_length] =
+                [&output.prefix_patch, &output.suffix_patch].map(|patch| {
+                    patch
+                        .iter()
+                        .map(|field| u64::from(field.offset) + field.format.bytes())
+                        .max()
+                        .unwrap_or(0)
+                });
+            let on_end = if prefix_length != 0 || suffix_length != 0 || !output.on_end.is_empty() {
                 let mut ending = Function::new(graph, fields, None, FileFoldCode::default());
-                let (values, valid) =
-                    ending.checked_pack_fields(id, &output.prefix_patch, "true".into());
+                let before = format!("{id}_prefix");
+                let after = format!("{id}_suffix");
+                let (prefix, valid) =
+                    ending.checked_pack_fields(&before, &output.prefix_patch, "true".into());
+                let (suffix, valid) =
+                    ending.checked_pack_fields(&after, &output.suffix_patch, valid);
                 writeln!(
                     ending.body,
                     "  br i1 {valid}, label %patch, label %invalid_output\npatch:"
                 )
                 .unwrap();
-                ending.write_packed_fields(id, "%prefix", &values);
+                ending.write_packed_fields(&before, "%prefix", &prefix);
+                ending.write_packed_fields(&after, "%suffix", &suffix);
                 emit_bytes(&mut ending, &output.on_end);
                 module.push_str(&ending.constants);
                 writeln!(module,
-                    r#"define internal i32 @mizume.block.end.{id}(ptr %state_address, ptr %prefix, ptr %output, ptr %count) {{
+                    r#"define internal i32 @mizume.block.end.{id}(ptr %state_address, ptr %prefix, ptr %suffix, ptr %output, ptr %count) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
 {}  ret i32 0
@@ -99,7 +106,7 @@ invalid_output:
             };
             writeln!(
                 module,
-                "@mizume.block.copy.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32 }} {{ ptr {finish}, ptr {on_end}, i64 {}, i32 {prefix_length}, i32 {}, i32 {} }}",
+                "@mizume.block.copy.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32, i32 }} {{ ptr {finish}, ptr {on_end}, i64 {}, i32 {prefix_length}, i32 {suffix_length}, i32 {}, i32 {} }}",
                 output.max_bytes, output.on_end.len(), u8::from(output.rejected_state.is_some()),
             )
             .unwrap();
