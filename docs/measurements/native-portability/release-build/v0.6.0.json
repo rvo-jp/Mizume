@@ -1,0 +1,271 @@
+{
+  "tag": "v0.6.0",
+  "tag_object": "8990352df4326ac434ea421475cdf79b84d29d0c",
+  "source_commit": "54f2656abd9e7bf8880b93527e89de01d5970a22",
+  "source_tree_check": {
+    "commit": "54f2656abd9e7bf8880b93527e89de01d5970a22",
+    "tracked_files": 2041,
+    "repository_relative_links": 2417,
+    "missing": []
+  },
+  "assets_from_public_urls": {
+    "SHA256SUMS": {
+      "bytes": 289,
+      "sha256": "15bdf9b478a9abbd742de2fa1f000c823ff1e599c88cc59d817072a865be617f"
+    },
+    "mizume-0.6.0-linux-arm64.tar.gz": {
+      "bytes": 4715086,
+      "sha256": "8d114ee03faa6994d0a8a49399ef84755c0cdae2d74a1b910edd113515dfd4f5"
+    },
+    "mizume-0.6.0-macos-arm64.tar.gz": {
+      "bytes": 4506677,
+      "sha256": "2b0fe2ba79b1dac9ebe4c2344c8760e9ce499a2b1bb7052c2113f38eeeb6e4a3"
+    },
+    "mizume-0.6.0-source.tar.gz": {
+      "bytes": 5576660,
+      "sha256": "b86440e5fd9aa92a56c42b9710b0b04307dd1523093938ada7766fde70e51de7"
+    }
+  },
+  "macos": {
+    "target": "darwin arm64",
+    "binary_sha256": "81199e5e48c7dbd123b1c5d35925c4f7f10021654f8c3acbbc8534fae3f9d344",
+    "rust_tests": 103,
+    "python_tests": 575,
+    "components": 38,
+    "saved_conditions": 552,
+    "packaged_app_sha256": "0fbbee207dcf2bf8642a74f388036bf00fb8081292a93e227609eebf79111173",
+    "packaged_app_independent_checks": 13,
+    "package_programs": {
+      "target": "darwin arm64",
+      "binary_sha256": "81199e5e48c7dbd123b1c5d35925c4f7f10021654f8c3acbbc8534fae3f9d344",
+      "cli_version": "mizume 0.6.0",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.6.0"
+      },
+      "demo": {
+        "create": {
+          "exit": 30,
+          "intentional_diagnostics": [
+            [
+              "type_mismatch"
+            ],
+            [
+              "unfilled_hole"
+            ]
+          ]
+        },
+        "update": {
+          "exit": 56,
+          "intentional_diagnostics": [
+            [
+              "wrong_replacement_kind"
+            ],
+            [
+              "invalid_target",
+              "missing_child"
+            ]
+          ]
+        }
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    },
+    "linkage": {
+      "os": "macOS 26.6.2",
+      "clang": "21.0.0",
+      "compiler_minos": "11.0",
+      "release_diff_minos": "26.0"
+    }
+  },
+  "debian_arm64": {
+    "target": "linux aarch64",
+    "binary_sha256": "43464fe8b64bbf84094a4b4c80b5980a0ea67dbcc1c012f2770a62735a6bbdb3",
+    "rust_tests": 103,
+    "python_tests": 575,
+    "components": 38,
+    "saved_conditions": 552,
+    "packaged_app_sha256": "7712d92479ef4c38e5c6c9ed7027a11c9eae602d73145737951fcf63425c0072",
+    "packaged_app_independent_checks": 13,
+    "package_programs": {
+      "target": "linux aarch64",
+      "binary_sha256": "43464fe8b64bbf84094a4b4c80b5980a0ea67dbcc1c012f2770a62735a6bbdb3",
+      "cli_version": "mizume 0.6.0",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.6.0"
+      },
+      "demo": {
+        "create": {
+          "exit": 30,
+          "intentional_diagnostics": [
+            [
+              "type_mismatch"
+            ],
+            [
+              "unfilled_hole"
+            ]
+          ]
+        },
+        "update": {
+          "exit": 56,
+          "intentional_diagnostics": [
+            [
+              "wrong_replacement_kind"
+            ],
+            [
+              "invalid_target",
+              "missing_child"
+            ]
+          ]
+        }
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    },
+    "linkage": {
+      "os": "Debian 13.7 VM",
+      "clang": "19.1.7",
+      "compiler_glibc": "2.39",
+      "compiler_needed": [
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "release_diff_glibc": "2.34",
+      "release_diff_needed": [
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libc.so.6"
+      ]
+    }
+  },
+  "rust_1_89_source_build_and_replay": {
+    "target": "darwin arm64",
+    "binary_sha256": "6a26670def606e2e4307199523121a2353a8540b9379ebd9ffbd2630ff18700f",
+    "cli_version": "mizume 0.6.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.6.0"
+    },
+    "demo": {
+      "create": {
+        "exit": 30,
+        "intentional_diagnostics": [
+          [
+            "type_mismatch"
+          ],
+          [
+            "unfilled_hole"
+          ]
+        ]
+      },
+      "update": {
+        "exit": 56,
+        "intentional_diagnostics": [
+          [
+            "wrong_replacement_kind"
+          ],
+          [
+            "invalid_target",
+            "missing_child"
+          ]
+        ]
+      }
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "compared_to_v0_5_0": {
+    "result": {
+      "sha256": "9a3f3f1a2ae5ede0b484eb684037762138aa5d9c9cb6486823dd1d8ff13027ed",
+      "bytes": 1918,
+      "changes": {
+        "M": 18,
+        "A": 14
+      },
+      "prior_manifest_pin": "e8e55de163cee27f95b443233884c0008567e191ef0479f6c2c88cb50641c5d0",
+      "candidate_manifest_pin": "15bdf9b478a9abbd742de2fa1f000c823ff1e599c88cc59d817072a865be617f"
+    },
+    "independent_git_matches": [
+      "macOS arm64",
+      "Debian arm64"
+    ]
+  },
+  "x86_64_predecessor_rehearsal": {
+    "source": "4d55a3fd466f5dcb66f4ee8edeed563a6004b031",
+    "environment": "Debian 13.8 under QEMU-user 10.0.13",
+    "compiler_sha256": "75105c50a34c5d4b4d97ff1f5464b3a0a1f0385412f383a802e37aac3a4653bb",
+    "apps": 38,
+    "saved_conditions": 552,
+    "c_argument_binding_regression": 2
+  },
+  "rust_toolchain": "1.96.1",
+  "assembly_replay": {
+    "matches_public_members": {
+      "mizume-0.6.0-linux-arm64.tar.gz": {
+        "decoded_members": 131,
+        "compressed_hash_matches_public": true
+      },
+      "mizume-0.6.0-macos-arm64.tar.gz": {
+        "decoded_members": 126,
+        "compressed_hash_matches_public": true
+      },
+      "mizume-0.6.0-source.tar.gz": {
+        "decoded_members": 2340,
+        "compressed_hash_matches_public": false
+      }
+    },
+    "deterministic_repeat": true,
+    "rejected_unapproved_native_archive": true,
+    "rejected_non_commit_git_objects": true,
+    "preserved_same_name_licenses": true
+  }
+}

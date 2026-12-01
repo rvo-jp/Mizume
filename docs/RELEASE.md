@@ -15,6 +15,16 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.6.0 の公開記録
+
+タグ `v0.6.0` に `54f2656a` を固定し、macOS arm64とGNU/Linux arm64の添付を公開した。両方に処理系、構造操作のデモ、`release-diff` と固定zlibアーカイブがある。macOS 26.6.2とDebian 13.7のarm64で確認した。macOSの同梱アプリは26.0以降向け。GNU/Linuxの処理系はglibc 2.39以降と `libgcc_s.so.1`、同梱アプリは `libstdc++.so.6` と `libm.so.6` も使う。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)
+
+両環境の配布処理系でRust試験103件、Python回帰575件、38アプリの発行条件552件を通した。添付したソース2,041点の内容とモード、文書の相対リンク2,417件を照合した。最低対応のRust 1.89.0でも同じソースからCLI・MCPとデモを確認した。x86_64は直前の開発コミット `4d55a3fd` のGNU/Linuxソースビルドで同じ38アプリとC引数対応の回帰2件をエミュレーション下で照合した。
+
+公開URLから四点を認証なしで取り直し、ハッシュと両OSのTSVデモを確認した。両添付の `release-diff` は独立採点13件を通し、v0.5.0からの差分は追加14件・変更18件でGitと一致した。 [成果物のハッシュと照合記録](measurements/native-portability/release-build/v0.6.0.json)
+
+後続の組み立て手順は、今回の実行ファイル、通知、承認済みアーカイブを使って検証した。二回の組み立てのハッシュが一致し、公開バイナリ添付は圧縮済みバイト、ソース添付は展開後の内容とモードが一致した。 [組み立て方](#添付物の組み立て)
+
 ## v0.5.0 の公開記録
 
 タグ `v0.5.0` に `af6a8e32` を固定し、第5回技術プレビューを公開した。macOS arm64の添付に処理系、デモ、`release-diff` と再発行用の固定アーカイブを同梱した。同梱アプリの最小OSはmacOS 26.0で、26.6.2で検証した。ソース添付にはタグのGitツリー全体が含まれる。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.5.0)
