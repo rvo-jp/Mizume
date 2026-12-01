@@ -1,0 +1,324 @@
+{
+  "control_compiler_commit": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "candidate_compiler_and_runner": "221539ae0e86c55f164b1e08c094ae7eaea4f7ba",
+  "source": {
+    "url": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-01.parquet",
+    "sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+    "bytes": 59158238,
+    "column": "PULocationID",
+    "native_rows_per_batch": 4096
+  },
+  "arrow": "24.0.0",
+  "independent_reader": "DuckDB 1.4.3",
+  "nodes": {
+    "control": 166,
+    "early_release": 157
+  },
+  "targets": {
+    "macos_arm64": {
+      "control": {
+        "compiler": "641a3c846c16413a70437469d75e2052c5112eb6146a9546fd4b243ee5d84984",
+        "adapter": "5b8b2715a5a0438abe66cc5a7a732d999d77c3b1b95593b5699efc4e35e7f0c3",
+        "library": "b63ed1fceaf1ed5d84bc8ac6757960191b811cca48ec3149a5a40490202c7278",
+        "client": "e1823dff73c59ff939a0f8515e88c6f0d17b913b0ffed5613951e4f7b870a567"
+      },
+      "early_release": {
+        "compiler": "73cf3d4d66190d4f3641f53a939e2052f3f41b64eb9b5c9991f1953721bf4a85",
+        "adapter": "5b8b2715a5a0438abe66cc5a7a732d999d77c3b1b95593b5699efc4e35e7f0c3",
+        "library": "ee8fa81794d945ab256eed8465e67ebbd75479fc573c13b1b08e23caae25fff2",
+        "client": "24f0286f0f1dcbe96803300c95a7cae306f84b4621f8a066def4c97293d6f00b"
+      }
+    },
+    "debian_13_7_aarch64": {
+      "control": {
+        "compiler": "1119bfdceffb084459009e06ade85bc3282fe4a261ab0f3efbe123565f34b228",
+        "adapter": "89598878eee0fc13e22ffcd949b04146d0c21b3931de6003389e8077125f73bd",
+        "library": "2cac75a4e0fb67de19702db191425266080fc4eeb00a7ff4e02a7b539c0c28a9",
+        "client": "035ea37aef25d10301ad790a339d32e24de4ee5c388f4f477afaaa92ea188be1"
+      },
+      "early_release": {
+        "compiler": "2a52b2dee4ffcefad1b88468d9cdd78330b0d3fe80c5abedbd1fdf3295a6f5e0",
+        "adapter": "89598878eee0fc13e22ffcd949b04146d0c21b3931de6003389e8077125f73bd",
+        "library": "a11b74ed44615f838c5ff18089ff4185ff2e82bb1dd3e5842c7415a11799d2d6",
+        "client": "029cbb19dc00f8184fa1ed7a50b1337f09101eae7f1b40c31a64cf291f5ead1e"
+      }
+    }
+  },
+  "client_reports": {
+    "control": {
+      "rows": [
+        4096,
+        4096
+      ],
+      "hashes": [
+        532695084,
+        1396021452
+      ],
+      "events": [
+        1,
+        2,
+        11,
+        12,
+        3,
+        21,
+        22,
+        32,
+        31,
+        4
+      ]
+    },
+    "early_release": {
+      "rows": [
+        4096,
+        4096
+      ],
+      "hashes": [
+        532695084,
+        1396021452
+      ],
+      "events": [
+        1,
+        2,
+        11,
+        12,
+        3,
+        4,
+        21,
+        22,
+        32,
+        31
+      ]
+    }
+  },
+  "acquisition_and_cleanup_cases": {
+    "real_two": {
+      "status": 0,
+      "report_hex": "001000002c48c01f00100000cc983553",
+      "traces": {
+        "control": [
+          1,
+          2,
+          11,
+          12,
+          3,
+          21,
+          22,
+          32,
+          31,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          11,
+          12,
+          3,
+          4,
+          21,
+          22,
+          32,
+          31
+        ]
+      }
+    },
+    "offsets_and_nulls": {
+      "status": 0,
+      "report_hex": "010100001e2a09b100040000c6515459",
+      "traces": {
+        "control": [
+          1,
+          2,
+          11,
+          12,
+          3,
+          21,
+          22,
+          32,
+          31,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          11,
+          12,
+          3,
+          4,
+          21,
+          22,
+          32,
+          31
+        ]
+      }
+    },
+    "empty_batch": {
+      "status": 0,
+      "report_hex": "00000000c59d1c81050000005b33dc0d",
+      "traces": {
+        "control": [
+          1,
+          2,
+          11,
+          12,
+          3,
+          21,
+          22,
+          32,
+          31,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          11,
+          12,
+          3,
+          4,
+          21,
+          22,
+          32,
+          31
+        ]
+      }
+    },
+    "end_before_first": {
+      "status": 67,
+      "report_hex": "b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5",
+      "traces": {
+        "control": [
+          1,
+          2,
+          51,
+          3,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          51,
+          3,
+          4
+        ]
+      }
+    },
+    "end_after_first": {
+      "status": 67,
+      "report_hex": "b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5",
+      "traces": {
+        "control": [
+          1,
+          2,
+          11,
+          52,
+          31,
+          3,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          11,
+          52,
+          31,
+          3,
+          4
+        ]
+      }
+    },
+    "get_next_failed": {
+      "status": 74,
+      "report_hex": "b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5",
+      "traces": {
+        "control": [
+          1,
+          2,
+          61,
+          3,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          61,
+          3,
+          4
+        ]
+      }
+    },
+    "second_get_next_failed": {
+      "status": 74,
+      "report_hex": "b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5",
+      "traces": {
+        "control": [
+          1,
+          2,
+          11,
+          62,
+          31,
+          3,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          11,
+          62,
+          31,
+          3,
+          4
+        ]
+      }
+    },
+    "different_schema": {
+      "status": 65,
+      "report_hex": "b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5",
+      "traces": {
+        "control": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "early_release": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    },
+    "short_report": {
+      "status": 64,
+      "report_hex": "b5b5b5",
+      "traces": {
+        "control": [],
+        "early_release": []
+      }
+    }
+  },
+  "structure_rejections": {
+    "borrow_after_source_release": [
+      "invalid_c_resource_scope"
+    ],
+    "continues_after_early_release": [
+      "invalid_early_c_release"
+    ],
+    "inside_repetition": [
+      "invalid_early_c_release"
+    ],
+    "owner_returns_status": [
+      "invalid_early_c_release"
+    ],
+    "unverified_foreign_promise": [
+      "invalid_c_acquire_independence"
+    ],
+    "no_independent_acquisition": [
+      "invalid_early_c_release"
+    ],
+    "retained_sibling": [
+      "dependent_c_resource_live",
+      "invalid_c_resource_scope",
+      "invalid_c_resource_scope"
+    ]
+  }
+}

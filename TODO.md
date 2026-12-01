@@ -9,7 +9,7 @@ Research B で実データを扱うファイル処理の能力を広げる。GTF
 
 ### P1
 
-- [ ] **外部の表形式データを保持する資源が、供給元と独立に生存できるか確かめる。** 公開ParquetをArrowのC Streamで読み出し、2バッチを受け取ってから供給元を閉じる。受領先の範囲からNULL・オフセットを含む列を集計し、各バッチを一度だけ解放する。独立実装で値を照合し、取得失敗・終端・部分取得時の解放を確かめる。既存の資源範囲とC側の管理で満たせる部分を確認してから、型付きの所有移転の必要性を判断する。 [既存のParquet範囲検査](docs/studies/POSITIONED_FILE_INPUT.md)・[Arrow C Streamの結果寿命](https://arrow.apache.org/docs/format/CStreamInterface.html#result-lifetimes)
+- [ ] **実際の停留所カタログを、開いた読取り接続を維持しながら同じSQLite DBで更新する。** 承認済みのMBTA二版を使い、行と由来を一度のCOMMITで更新する。独立した旧・新接続で全行を確認し、追加・削除・改名、書込み競合、古い前提での書込み、途中失敗と再開を検証する。SQLiteの標準トランザクションと既存の資源範囲を使い、世代ファイルを切り替える既存方式との差を確かめる。 [既存の版切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md#公開ソースから稼働中のカタログを切り替える)・[SQLiteの分離](https://sqlite.org/isolation.html)
 
 ### P2
 

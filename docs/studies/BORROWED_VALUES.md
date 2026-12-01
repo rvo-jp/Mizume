@@ -130,3 +130,13 @@ cargo build --release --locked
 python3 -m benchmarks.native.borrowed_windows_keyed target/release/mizume "$MIZUME_LMDB_DIR"
 python3 -m benchmarks.native.borrowed_windows_keyed target/release/mizume "$MIZUME_LMDB_DIR" --sanitize --repetitions 1
 ```
+
+## 供給元を閉じた後も外部バッチを保持する
+
+NYC TLCの2025年1月のParquetから、Arrow C Streamで `PULocationID` の二バッチを取得した。各4,096件の整数列をMizumeで走査し、件数と値の順序を反映する指紋を返した。DuckDBで同じ8,192件を照合した。Arrow C++を供給元にしたネイティブクライアントは、Parquetを開いて結果を返すまでPythonを使わない。macOS arm64とDebian arm64で、件数、指紋、終了時の順序が一致した。 [Arrowの寿命契約](https://arrow.apache.org/docs/format/CStreamInterface.html#result-lifetimes)・[入力・成果物・実行記録](../measurements/arrow-batch-lifetime/results.json)
+
+v0.5.0の資源スコープでは、Cアダプターがストリームを先に閉じ、外殻の有効範囲の中で独立した二バッチを読み、個別に解放できた。研究版では、取得呼び出しの間だけ供給元が必要という宣言を固定アーカイブに結び付けた。二回目の取得に成功したときはKernelが親の解放を先に生成し、両バッチを読む前にストリームと親の外殻を解放した。両案は同じアダプターと同じ計算を使い、SPGは166ノードと157ノードだった。 [固定した実装と再現](https://github.com/rvo-jp/Mizume/tree/221539ae0e86c55f164b1e08c094ae7eaea4f7ba/benchmarks/native/arrow_stream_lifetime)
+
+非ゼロのオフセット、NULL、正常な空バッチ、最初・二回目のEOFと取得失敗を含む実行9条件を照合した。取得が失敗したときはまだ有効な親から理由を取り、取得済みバッチと親を各一回解放し、以前の報告を維持した。研究版では解放後の親の借用、親へ依存する子の生存、親を保持したままの反復など7種類の編集を拒否し、保存済みのSPGを保持した。 [独立採点](../measurements/arrow-batch-lifetime/results.json)
+
+現行方式で実データの利用を完結できるため、早期解放の言語拡張は研究枝に固定した。この試作の最小範囲は、親がvoidの解放を持ち、親に至る各ブロックで取得を末尾に置く形。固定アーカイブの選択と実際の外部ABIの寿命契約は利用側が確認する。採用を見直すには、同じ問題が起きる別の利用先、外部アダプターから取り除ける責務、供給元の寿命宣言の承認方法を確認する。
