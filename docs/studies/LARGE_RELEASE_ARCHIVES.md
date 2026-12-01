@@ -48,7 +48,7 @@ CMake一版あたりの最大一時ファイル量は、圧縮と展開の計約
 
 macOSとDebianのarm64と、Rosetta・QEMUで動くx86_64で、両版の発行条件を6件ずつ確認した。通常版の独立採点13件と入力保護11件も通った。大容量版が出したCMakeの差分11件とGit 2.52.0から2.52.1への差分96件は、全環境で独立したtar読取りの結果とバイト単位で一致した。Git二版は、kernel.orgの署名付きチェックサム一覧と開発者のtar署名を検証した。Git二版でも16 MiBの一時ファイル上限で同じ報告を得た。 [固定ソースと発行手順](https://github.com/rvo-jp/Mizume/blob/dcb659f60d9d7073b17c2cb0af6b336807a26931/apps/release-diff/README.md)・[環境・署名・結果](https://github.com/rvo-jp/Mizume/blob/dcb659f60d9d7073b17c2cb0af6b336807a26931/docs/measurements/large-release-archives/bounded-profiles.json)
 
-公開v0.7.0のSPGを承認基準にし、別に組み立てた通常版をそのまま使うと、入口と読み取り条件のIDが別のノードに割り当てられているため `release_preservation_needs_review` になった。旧版の実行例6件は候補で未検査だった。公開版のSPGに対する改訂として、元の入口と保持条件を残す手順を次に評価する。 [コンポーネントの由来と保持条件](COMPONENT_HISTORY.md#組み立て時の対応表を使う)・[作業計画](../../TODO.md#p1)
+公開v0.7.0のSPGを承認基準にし、別に組み立てた通常版をそのまま使うと、入口と読み取り条件のIDが別のノードに割り当てられているため `release_preservation_needs_review` になった。旧版の実行例6件は候補で未検査だった。この反例を受け、公開版SPGの入口と条件を保持する構造編集を検証した。結果を[通常入口の前進展開](#開発版の通常入口で前進展開を使う)に記す。 [コンポーネントの由来と保持条件](COMPONENT_HISTORY.md#組み立て時の対応表を使う)
 
 共有tarモジュールに件数上限を取る入口を追加した。既存の `source_tar_member` は8,192件を使う。既存SPGから `update_module` で改訂すると、macOSとDebianのarm64で旧公開関数4件の署名とID、`release-diff` の旧6例と `tar-manifest` の旧15例、両アプリの読取り条件を保持した。版のハッシュが異なるモジュールは拒否した。新規組み立ても、38アプリすべての発行条件554件を通した。 [二つのアプリのモジュール更新記録](../measurements/large-release-archives/source-tar-module-update.json)
 
