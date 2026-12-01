@@ -103,10 +103,8 @@
       "rust_test_threads": 2,
       "rust_native_timeout_ms": 7500,
       "public_fresh_checkout": true,
-      "documented_deliver_examples": [
-        "wav-layout",
-        "wav-wrap"
-      ]
+      "documented_deliver_examples": 33,
+      "documented_artifacts_match_automated_publication": true
     }
   }
 }
