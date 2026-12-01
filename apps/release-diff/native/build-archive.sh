@@ -10,7 +10,7 @@ source_revision=da607da739fa6047df13e66a2af6b8bec7c2a498
 zlib_source=$(cd "$1" && pwd)
 mkdir -p "$2"
 destination=$(cd "$2" && pwd)
-adapter=$(cd "$(dirname "$0")" && pwd)/archive.c
+native=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -36,10 +36,13 @@ make -j2 libz.a >&2
 # The optional architecture contains two separate clang arguments.
 # shellcheck disable=SC2086
 clang $architecture $position_independent -std=c17 -O2 -Wall -Wextra -Werror \
-    -I . -c "$adapter" -o adapter.o
+    -I . -c "$native/archive.c" -o adapter.o
 
 case "$(uname -s)" in
-    Darwin) libtool -static -D -o verified-gzip.a adapter.o libz.a ;;
+    Darwin)
+        libtool -static -D -o verified-gzip.a adapter.o libz.a
+        python3 "$native/normalize_darwin_archive.py" verified-gzip.a
+        ;;
     Linux) printf '%s\n' 'CREATE verified-gzip.a' 'ADDMOD adapter.o' 'ADDLIB libz.a' 'SAVE' 'END' | ar -M ;;
 esac
 

@@ -27,6 +27,12 @@ macOSとDebian 12で配布した処理系を指定し、Rust試験104件、Pytho
 
 続く開発コミット `f9750d0b` では、確定を延期する `tar-manifest` にも入力保護を適用し、履歴の参照版から観測を得られない場合は、実行状態か実行側の診断を返す。macOSとDebianのarm64でRust試験104件、Python全回帰578件、38アプリの発行条件554件を確認した。Python回帰には対象のバイナリを `--binary` で直接指定した。 [tar-manifest](../apps/tar-manifest/README.md#確認した入力)・[回帰の起動方法](../benchmarks/README.md#実行)
 
+### x86_64でのソース発行
+
+同じタグから処理系と `release-diff` を構築し、macOS 26.6.2のRosettaとDebian 13.7のQEMUユーザーモードで実行した。両者でCLI・MCP、旧SPG三件、TSVデモ、発行条件6件、独立採点13件、入力保護11件を確認した。v0.6.0からv0.7.0への報告は両arm64版とバイト単位で一致した。GNU/Linux x86_64の処理系が要求する最大glibcシンボル版は2.39、アプリは2.34。macOS x86_64のアプリの最低OSは26.0。実機の性能と他のOS版での実行はこの確認の範囲外。 [環境、発行結果、照合値](measurements/native-portability/release-build/v0.7.0-x86_64.json)
+
+当時の手順を繰り返すと、RosettaのApple `libtool` は同じ全オブジェクトに対してシンボル文字列領域の末尾パディングだけが異なるアーカイブを生成した。既存の承認SHA-256を照合し、相違するパディングを当時のバイトに戻したアーカイブで、公開タグのSPGから発行した。開発版の生成手順は未参照のパディングをゼロに揃える。Rosettaで三回生成したアーカイブは一致し、これを承認した新しいSPGから旧承認のアーカイブを使う場合と同じ実行ファイルを得た。macOS arm64で再生成したアーカイブは公開版と同じ。 [生成時の処理](../apps/release-diff/native/normalize_darwin_archive.py)・[索引の形式](https://github.com/apple-oss-distributions/cctools/blob/main/include/mach-o/ranlib.h#L46)
+
 ## v0.6.0 の公開記録
 
 タグ `v0.6.0` に `54f2656a` を固定し、macOS arm64とGNU/Linux arm64の添付を公開した。両方に処理系、構造操作のデモ、`release-diff` と固定zlibアーカイブがある。macOS 26.6.2とDebian 13.7のarm64で確認した。macOSの同梱アプリは26.0以降向け。GNU/Linuxの処理系はglibc 2.39以降と `libgcc_s.so.1`、同梱アプリは `libstdc++.so.6` と `libm.so.6` も使う。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)

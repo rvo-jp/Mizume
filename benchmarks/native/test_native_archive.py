@@ -6,12 +6,14 @@ import json
 import os
 from pathlib import Path
 from platform import machine
+from struct import pack
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from zlib import crc32
 
-from benchmarks.support import GraphEdits, git, regression_binary, run
+from benchmarks.support import GraphEdits, ROOT, git, regression_binary, run
 from benchmarks.migration.retained_preflight import confirmation, project as release_session
 from benchmarks.native.portable_artifacts import artifact_architecture
 from benchmarks.native.native_format import (
@@ -22,6 +24,34 @@ from benchmarks.support import call, exchange
 
 class NativeArchiveTests(unittest.TestCase):
     binary = regression_binary()
+
+    def test_darwin_archive_build_normalizes_only_unused_index_padding(self):
+        def member_header(name, size):
+            return f"{name:<16}{0:<12}{0:<6}{0:<6}{'644':<8}{size:<10}`\n".encode()
+
+        name = b"__.SYMDEF SORTED\0\0\0\0"
+        archive_start = b"!<arch>\n" + member_header("#1/20", 44) + name
+        index_prelude = pack("<I", 8)
+        object_offset = 112
+        strings = b"_name\0"
+        object_member = member_header("adapter.o", 2) + b"\x01\x02"
+        script = ROOT / "apps/release-diff/native/normalize_darwin_archive.py"
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "generated.a"
+            for offset in (0, 1):
+                with self.subTest(offset=offset):
+                    index = index_prelude + pack("<III", offset, object_offset, 8) + strings
+                    original = archive_start + index + b"\xff\x7f" + object_member
+                    archive.write_bytes(original)
+                    code, _, error, _ = run([sys.executable, script, archive], root, 5)
+                    if offset == 0:
+                        self.assertEqual(code, 0, error)
+                        self.assertEqual(archive.read_bytes(), archive_start + index + b"\0\0" + object_member)
+                    else:
+                        self.assertNotEqual(code, 0)
+                        self.assertEqual(archive.read_bytes(), original)
 
     def test_checked_crc_lowering_uses_the_borrowed_view_and_approved_archive(self):
         with TemporaryDirectory() as directory, patch.dict(os.environ):

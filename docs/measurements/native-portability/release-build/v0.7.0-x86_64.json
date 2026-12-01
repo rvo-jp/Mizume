@@ -1,0 +1,83 @@
+{
+  "git_commit": "8109c4aa5028855a3758cd50adf4ef527cec22fa",
+  "public_source_sha256": "b9d7056f101f0534ee485554515cf2770c3fe4b80af0672fa76769d2b4f3b7a6",
+  "rust": "1.96.1",
+  "zlib_git_commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+  "built_and_executed": [
+    {
+      "target": "x86_64-apple-darwin",
+      "host": "macOS 26.6.2 (25G83), arm64 host, Rosetta for x86_64",
+      "clang": "Apple Clang 21.0.0 (clang-2100.1.1.101), SDK 26.5",
+      "compiler_sha256": "e4e7a26f6ece33d62ba736761d0d219e35cafc7eb2bac316e765511dc26872dc",
+      "archive_sha256": "e57bdc3652538a2eac3e7f92ba794b583038f00814317eb3ff9fe4475bd18d63",
+      "executable_sha256": "9e5699b031c4c61cd427dce115a2531df66155b33da131f44e053e1d5af02220",
+      "compiler_load_command_macos_version": "10.12",
+      "executable_load_command_macos_version": "26.0",
+      "compiler_dynamic_libraries": [
+        "libiconv.2.dylib",
+        "libSystem.B.dylib"
+      ],
+      "executable_dynamic_libraries": [
+        "libc++.1.dylib",
+        "libSystem.B.dylib"
+      ]
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "host": "Debian 13.7 aarch64 guest, QEMU user 10.0.13, Debian amd64 glibc sysroot 2.41-11",
+      "clang": "Debian Clang 19.1.7 (--target=x86_64-unknown-linux-gnu), GNU ar 2.44",
+      "cross_linker": "x86_64-linux-gnu-gcc",
+      "compiler_sha256": "cefb37118810e75bf9a49d03abe7d3e6ebc03eecd52496b3c613365990ec5481",
+      "archive_sha256": "54dcf81a869e1af7bb1e01f849665bf56fdffa0156c3654a3bd8acef1fa13fd8",
+      "executable_sha256": "1f64651f0a9c8bc82cb53a348f6ab0c7ae5704ef43c03b6495480ff8cc2804e3",
+      "elf_interpreter": "/lib64/ld-linux-x86-64.so.2",
+      "compiler_max_glibc_symbol": "2.39",
+      "executable_max_glibc_symbol": "2.34",
+      "compiler_dynamic_libraries": [
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "executable_dynamic_libraries": [
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libc.so.6"
+      ]
+    }
+  ],
+  "on_both_targets": {
+    "cli_mcp_and_legacy_spg": "benchmarks.native.release_rehearsal",
+    "legacy_spg_count": 3,
+    "tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
+    "release_diff_saved_conditions": 6,
+    "release_diff_independent_checks": 13,
+    "release_diff_input_protection_checks": 11,
+    "independent_grader": "benchmarks.files.release_diff --maximum-profile --protect-inputs",
+    "public_0_6_to_0_7_report": {
+      "sha256": "82a66b2f92662d2060d456ec8dfa7f14c9bde924d6b620ff13b6b1a40465fa4b",
+      "bytes": 1764,
+      "changes": {
+        "M": 26,
+        "A": 11
+      }
+    }
+  },
+  "darwin_archive_reproduction": {
+    "old_script_two_default_builds": [
+      "239536490318b9415c11572f89cfcb59edba626c01e754a9071952ed6e978e80",
+      "f6739bb8d49801fc0236445c40cd7b2b40d4cf7258a8830a9e7896041e4808e1"
+    ],
+    "observed_difference": "The two archives differ only at offsets 2627 and 2628 in the leading index member. Every object payload, member header and referenced symbol is identical.",
+    "padding_offset": 2627,
+    "padding_length": 5,
+    "tag_padding_hex": "329b7f0000",
+    "normalized_x86_64_sha256": "fcc274e6d3f0ecd81f1dce7dc0055e3211acaf1d03ca0709876489ae3728f063",
+    "normalized_x86_64_equal_builds": 3,
+    "normalized_arm64_sha256": "0b547a68edc9e53be6d852153275222d9e34c56ee24e9810e9465fff3c6b5e6a",
+    "normalized_arm64_equal_builds": 2,
+    "normalized_arm64_matches_public_archive": true,
+    "normalized_x86_64_emits_same_executable_as_tag": true,
+    "stock_component_rejects_new_archive": "native_archive_unavailable",
+    "restoration": "From the normalized x86_64 bytes above, substitute tag_padding_hex at padding_offset, then require the exact archived SHA-256. Public tags and their approved digests are unchanged."
+  }
+}

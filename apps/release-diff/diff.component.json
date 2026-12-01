@@ -450,7 +450,7 @@
     "763": {"kind":"block","statements":[684,687,689,691,720,723,757]},
     "764": {"kind":"block","statements":[759]},
     "765": {"kind":"if","condition":762,"then_block":763,"else_block":764},
-    "766": {"kind":"native_archive","name":"verified gzip and pinned zlib","targets":{"aarch64-apple-darwin":"0b547a68edc9e53be6d852153275222d9e34c56ee24e9810e9465fff3c6b5e6a","x86_64-apple-darwin":"e57bdc3652538a2eac3e7f92ba794b583038f00814317eb3ff9fe4475bd18d63","aarch64-unknown-linux-gnu":"6360879de256f0595db57327524edff4a34f0f72e7d697ea55eea83fee627305","x86_64-unknown-linux-gnu":"54dcf81a869e1af7bb1e01f849665bf56fdffa0156c3654a3bd8acef1fa13fd8"}},
+    "766": {"kind":"native_archive","name":"verified gzip and pinned zlib","targets":{"aarch64-apple-darwin":"0b547a68edc9e53be6d852153275222d9e34c56ee24e9810e9465fff3c6b5e6a","x86_64-apple-darwin":"fcc274e6d3f0ecd81f1dce7dc0055e3211acaf1d03ca0709876489ae3728f063","aarch64-unknown-linux-gnu":"6360879de256f0595db57327524edff4a34f0f72e7d697ea55eea83fee627305","x86_64-unknown-linux-gnu":"54dcf81a869e1af7bb1e01f849665bf56fdffa0156c3654a3bd8acef1fa13fd8"}},
     "767": {"kind":"c_resource","c_tag":"gzip_input","acquire":"verified_gzip_open","acquire_params":["const_u8_bytes","size"],"release":"verified_gzip_close","release_returns":"i32","require_release_result":true,"archive":{"dependency":766}},
     "768": {"kind":"c_import","symbol":"verified_gzip_status","signature":{"params":[],"returns":"i32"},"borrow":{"resource":767,"argument":0}},
     "769": {"kind":"c_import","symbol":"verified_gzip_extent","signature":{"params":[],"returns":"size"},"borrow":{"resource":767,"argument":0}},
