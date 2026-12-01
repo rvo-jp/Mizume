@@ -31,19 +31,19 @@ exec "$MIZUME_REAL_CLANG" "$@"
 INSTRUCTION = "@llvm.aarch64.crypto.sha256h("
 
 
-def assert_codegen_route(program, expected_native):
+def assert_codegen_route(program, expected_native, libc_cache=False):
     assert (INSTRUCTION in program) == expected_native
-    assert "@getauxval" not in program
+    assert ("@getauxval" in program) == libc_cache
 
 
-def check_c_emission(paths, expected_native):
+def check_c_emission(paths, expected_native, libc_cache):
     generated = [module for path in paths if "define i32 @mizume_sha256_buffer(" in (module := path.read_text())]
     assert generated
     for module in generated:
-        assert_codegen_route(module, expected_native)
+        assert_codegen_route(module, expected_native, libc_cache)
 
 
-def capture(compiler, expected_native):
+def capture(compiler, expected_native, libc_cache):
     with TemporaryDirectory(prefix="mizume-c-archive-routes-") as folder:
         root = Path(folder).resolve()
         traces = root/"traces"
@@ -60,7 +60,7 @@ def capture(compiler, expected_native):
         }):
             graph, header, archive = publish(compiler, root/"publication")
             archive_traces = set(traces.iterdir())
-            check_c_emission(archive_traces, expected_native)
+            check_c_emission(archive_traces, expected_native, libc_cache)
 
             suffix = ".dylib" if sys.platform=="darwin" else ".so"
             checked = graph.with_name("shared"+suffix)
@@ -69,7 +69,7 @@ def capture(compiler, expected_native):
             assert publication["artifact"]["status"]=="published"
             assert len(publication["verified_requirements"])==13
             shared_traces = set(traces.iterdir())
-            check_c_emission(shared_traces - archive_traces, expected_native)
+            check_c_emission(shared_traces - archive_traces, expected_native, libc_cache)
 
             library = CDLL(str(checked))
             operation = library.mizume_sha256_buffer
@@ -84,7 +84,7 @@ def capture(compiler, expected_native):
             object_file = graph.with_name("sha.o")
             accepted(compiler,graph,"build",dict(artifact="object",output=object_file.name))
             object_traces = set(traces.iterdir())
-            check_c_emission(object_traces - shared_traces, expected_native)
+            check_c_emission(object_traces - shared_traces, expected_native, libc_cache)
             object_consumer = compile_client(root/"object-client",header,object_file)
             assert overlap(object_consumer)==39
 
@@ -131,6 +131,7 @@ def capture(compiler, expected_native):
             "shared_sha256":digest(checked),"shared_call_wrote_exactly_32_bytes":True,
             "object_sha256":digest(object_file),"object_cpp_overlap_cases":39,
             "c_artifact_contains_arm_sha":expected_native,
+            "c_artifact_uses_libc_cache":libc_cache,
             "direct_examples_contain_arm_sha":False,
             "changed_output_rejected_without_committing_or_publishing":True,
         }
@@ -140,5 +141,6 @@ if __name__=="__main__":
     parser=ArgumentParser(description=__doc__)
     parser.add_argument("compiler",type=Path)
     parser.add_argument("--expect-arm-sha",action="store_true")
+    parser.add_argument("--libc-cache",action="store_true",help="expect GNU/Linux capability caching in the C artifacts")
     args=parser.parse_args()
-    print(json.dumps(capture(args.compiler.resolve(),args.expect_arm_sha),indent=2))
+    print(json.dumps(capture(args.compiler.resolve(),args.expect_arm_sha or args.libc_cache,args.libc_cache),indent=2))
