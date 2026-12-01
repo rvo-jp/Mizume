@@ -38,6 +38,10 @@ static struct {
     struct bytes owned;
     int can_hold;
     int has_saved_bytes;
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+    const char *protected_inputs[MIZUME_PROTECTED_INPUT_LIMIT];
+    size_t protected_count;
+#endif
 } deferred_output;
 
 /* A null destination discards a named temporary file. */
@@ -65,6 +69,9 @@ static void discard_saved_bytes(void) {
     deferred_output.held = NULL;
     deferred_output.saved_length = 0;
     deferred_output.has_saved_bytes = 0;
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+    deferred_output.protected_count = 0;
+#endif
 }
 
 _Noreturn void mizume_abort(int32_t status) {
@@ -2327,14 +2334,21 @@ void mizume_output_finish(int32_t status) {
             result = *deferred_output.held;
             result.len = deferred_output.saved_length;
         }
-        replace_file(&result, destination, NULL, 0);
+        const char *const *protected_inputs = NULL;
+        size_t protected_count = 0;
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+        protected_inputs = deferred_output.protected_inputs;
+        protected_count = deferred_output.protected_count;
+#endif
+        replace_file(&result, destination, protected_inputs, protected_count);
     }
     discard_saved_bytes();
 }
 
-void mizume_bytes_save(const struct bytes *buffer, const char *path) {
+static void save_bytes(const struct bytes *buffer, const char *path,
+                       const char *const *protected_inputs, size_t protected_count) {
     if (deferred_output.path == NULL) {
-        replace_file(buffer, path, NULL, 0);
+        replace_file(buffer, path, protected_inputs, protected_count);
         return;
     }
     if (deferred_output.path != path) {
@@ -2348,15 +2362,28 @@ void mizume_bytes_save(const struct bytes *buffer, const char *path) {
     } else {
         copy_saved_bytes(buffer, buffer->len);
     }
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+    // The path values refer to process arguments. The caller's pointer array
+    // can be local to a function that returns before the file is published.
+    if (protected_count != 0) {
+        memcpy(deferred_output.protected_inputs, protected_inputs,
+               protected_count * sizeof(*protected_inputs));
+    }
+    deferred_output.protected_count = protected_count;
+#endif
     deferred_output.has_saved_bytes = 1;
+}
+
+void mizume_bytes_save(const struct bytes *buffer, const char *path) {
+    save_bytes(buffer, path, NULL, 0);
 }
 
 #ifdef MIZUME_PROTECT_OUTPUT_INPUTS
 void mizume_bytes_save_protected(const struct bytes *buffer, const char *path,
                                  const char *const *protected_inputs, size_t protected_count) {
-    if (deferred_output.path != NULL || path == NULL || protected_count == 0) {
+    if (path == NULL || protected_count == 0 || protected_count > MIZUME_PROTECTED_INPUT_LIMIT) {
         mizume_abort(bad_data);
     }
-    replace_file(buffer, path, protected_inputs, protected_count);
+    save_bytes(buffer, path, protected_inputs, protected_count);
 }
 #endif

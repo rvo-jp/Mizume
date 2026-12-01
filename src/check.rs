@@ -19,8 +19,8 @@ use crate::effects::{
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
-    FileReadLimit, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Role, Type,
-    USAGE_EXIT,
+    FileReadLimit, Graph, Id, Input, Literal, MAX_PROTECTED_INPUTS, Membership, Node, ReturnValue,
+    Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::{
@@ -854,20 +854,11 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
     let target = graph
         .entry
         .expect("a validated output condition has an entry");
-    let signals = EffectIndex::of(graph, false);
-    if signals.can_route_fold_to_stdout(target) {
+    if EffectIndex::of(graph, false).can_route_fold_to_stdout(target) {
         analysis.error(
             "incompatible_output_commit",
             requirement,
             "an entry output condition needs a file destination without a standard-output route",
-        );
-        return;
-    }
-    if let Some(save) = signals.protected_save(target) {
-        analysis.error(
-            "incompatible_output_commit",
-            save.operation,
-            "an input-protected save needs an immediate file replacement",
         );
         return;
     }
@@ -2567,11 +2558,13 @@ impl Checker<'_> {
                 } => {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*path, Type::Path, scope);
-                    if protect_inputs.len() > 16 {
+                    if protect_inputs.len() > MAX_PROTECTED_INPUTS {
                         self.analysis.error(
                             "protected_input_limit",
                             statement,
-                            "one save can protect at most 16 input paths",
+                            format!(
+                                "one save can protect at most {MAX_PROTECTED_INPUTS} input paths"
+                            ),
                         );
                     }
                     for input in protect_inputs {

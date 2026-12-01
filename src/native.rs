@@ -33,7 +33,7 @@ use crate::{
     digest::read_sha256,
     effects::PendingFileEffects,
     kernel::{Outcome, failure},
-    model::{BYTE_LIMIT, FileContents, Graph, Id, Input, Node},
+    model::{BYTE_LIMIT, FileContents, Graph, Id, Input, MAX_PROTECTED_INPUTS, Node},
     store::parent,
 };
 use serde::Serialize;
@@ -157,6 +157,18 @@ struct FileRuntimeFeature {
 }
 
 impl FileRuntime {
+    fn configure(self, command: &mut Command) {
+        command.arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"));
+        if self.protect_output_inputs {
+            command.arg(format!(
+                "-DMIZUME_PROTECTED_INPUT_LIMIT={MAX_PROTECTED_INPUTS}"
+            ));
+        }
+        for feature in self.features() {
+            command.args(feature.flags);
+        }
+    }
+
     fn features(self) -> impl Iterator<Item = FileRuntimeFeature> {
         [
             (
@@ -1474,13 +1486,8 @@ fn generate(
     if let Some(files) = files {
         let runtime = directory.join("file_runtime.c");
         fs::write(&runtime, include_str!("file_runtime.c")).map_err(output_failure)?;
-        command
-            .args(["-x", "c"])
-            .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
-            .arg(runtime);
-        for feature in files.features() {
-            command.args(feature.flags);
-        }
+        command.args(["-x", "c"]).arg(runtime);
+        files.configure(&mut command);
     }
     if !archives.is_empty() {
         command
@@ -1826,13 +1833,10 @@ mod runtime_reservation_tests {
             let mut command = clang_command();
             command
                 .args(["-c", "-O2"])
-                .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
                 .arg(&runtime)
                 .arg("-o")
                 .arg(&object);
-            for feature in configuration.features() {
-                command.args(feature.flags);
-            }
+            configuration.configure(&mut command);
             run_backend(&mut command).unwrap();
 
             let symbols = host.archive_nm().arg(&object).output().unwrap();
