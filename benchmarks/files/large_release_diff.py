@@ -2,7 +2,7 @@
 
 from argparse import ArgumentParser
 from dataclasses import replace
-from gzip import GzipFile
+from gzip import GzipFile, compress
 import json
 from pathlib import Path
 import resource
@@ -75,7 +75,7 @@ def gzip_at_size(base, target):
             + b"MZ" + pack("<H", size - 4) + bytes(size - 4) + base[10:])
 
 
-def file_limit(binary, output, left, right, max_file):
+def file_limit(binary, output, left, right, max_file, *, report=None):
     def limit():
         signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
         resource.setrlimit(resource.RLIMIT_FSIZE, (max_file, max_file))
@@ -87,20 +87,45 @@ def file_limit(binary, output, left, right, max_file):
         command.extend((side.sums, side.sums_digest, side.name, side.archive))
     reply = run([*command, output], cwd=output.parent, env={"PATH": ""}, preexec_fn=limit,
                 capture_output=True, timeout=25)
-    assert (reply.returncode, reply.stdout, json.loads(reply.stderr), output.read_bytes()) == (
-        74, b"", {"error": "invalid_source_tar"}, original,
-    ), reply
+    if report is None:
+        assert (reply.returncode, reply.stdout, json.loads(reply.stderr), output.read_bytes()) == (
+            74, b"", {"error": "invalid_source_tar"}, original,
+        ), reply
+    else:
+        assert (reply.returncode, reply.stdout, reply.stderr, output.read_bytes()) == (0, b"", b"", report), reply
     return True
 
 
-def boundary_cases(binary, work, new):
+def boundary_cases(binary, work, old, new):
     results = {}
     output = work / "report.tsv"
     tiny = fixture(work / "tiny", "tiny", [("file", 0o644, REGTYPE, b"tiny")])
     padded = gzip_at_size(tiny.archive.read_bytes(), WINDOW)
+    crossing = TarInfo("tiny/terminator-window")
+    crossing.size = WINDOW - 1024
+    raw = crossing.tobuf() + bytes(crossing.size)
+    results["zero_header_at_output_window_end"] = check(
+        binary, output, tiny, attachment(work / "end-crossover", "tiny", compress(raw + bytes(1024), mtime=0)),
+    )
+    results["single_zero_block_is_rejected"] = check(
+        binary, output, tiny, attachment(work / "short-end", "tiny", compress(raw + bytes(512), mtime=0)),
+        diagnostic="invalid_source_tar",
+    )
     results["end_at_input_window"] = check(binary, output, tiny, attachment(work / "window", "tiny", padded))
     results["trailing_in_next_window"] = check(
         binary, output, tiny, attachment(work / "trailing", "tiny", padded + b"x"),
+        diagnostic="invalid_source_tar",
+    )
+    length = int.from_bytes(padded[-4:], "little")
+    for label, false_extent in (("smaller", length - 512), ("larger", length + 512)):
+        patched = padded[:-4] + pack("<I", false_extent)
+        results[f"wrong_isize_{label}"] = check(
+            binary, output, tiny, attachment(work / label, "tiny", patched),
+            diagnostic="invalid_source_tar",
+        )
+    trailing = padded + b"x" + padded[-4:]
+    results["trailing_with_plausible_isize"] = check(
+        binary, output, tiny, attachment(work / "plausible", "tiny", trailing),
         diagnostic="invalid_source_tar",
     )
     corrupted_crc = padded[:-8] + bytes([padded[-8] ^ 1]) + padded[-7:]
@@ -146,6 +171,12 @@ def boundary_cases(binary, work, new):
                   for index in range(16_000)]
     wide = fixture(work / "wide", "wide", long_names)
     results["index_byte_limit_exceeded"] = check(binary, output, tiny, wide, diagnostic="archive_index_limit")
+    wide_bytes = wide.archive.read_bytes()
+    wide_corrupt = wide_bytes[:-8] + bytes([wide_bytes[-8] ^ 1]) + wide_bytes[-7:]
+    results["bad_gzip_precedes_large_index"] = check(
+        binary, output, tiny, attachment(work / "wide-crc", "wide", wide_corrupt),
+        diagnostic="invalid_source_tar",
+    )
     report_overflow = [
         fixture(work / label, label, [(label[0] + name, mode, kind, content)
                                       for name, mode, kind, content in long_names[:12_500]])
@@ -155,7 +186,9 @@ def boundary_cases(binary, work, new):
         binary, output, *report_overflow, diagnostic="report_limit_exceeded",
     )
     results["compressed_staging_write_failed"] = file_limit(binary, output, tiny, new, 1 << 20)
-    results["expansion_write_failed"] = file_limit(binary, output, tiny, new, 16 << 20)
+    results["real_archives_with_16_mib_file_limit"] = file_limit(
+        binary, output, old, new, 16 << 20, report=expected_report(old, new),
+    )
     return results
 
 
@@ -184,7 +217,7 @@ def validate(binary, baseline, cmake, public_inputs, limits):
         ), alias
         assert digest(duplicate.read_bytes()) == old.archive_digest
         assert not list(work.glob(".mizume-output.*"))
-        bounded = boundary_cases(binary, work, new) if limits else {}
+        bounded = boundary_cases(binary, work, old, new) if limits else {}
     return dict(baseline_rejected=True,
                 source=[dict(file=side.name, sums_sha256=side.sums_digest,
                              archive_sha256=side.archive_digest, bytes=side.archive.stat().st_size)

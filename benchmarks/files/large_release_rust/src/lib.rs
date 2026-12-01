@@ -1,6 +1,5 @@
 use std::error::Error;
-use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
@@ -8,31 +7,51 @@ use tempfile::NamedTempFile;
 
 const BLOCK: u64 = 512;
 const MAX_READ: usize = 128 << 20;
-const MAX_ARCHIVE: u64 = 1 << 30;
 const MAX_MEMBERS: usize = 32768;
 const MAX_MANIFEST: usize = (4 << 20) - 64;
 
-struct BoundedFile {
-    input: File,
-    remaining: usize,
+pub struct BoundedStream<R> {
+    input: R,
+    extent: u64,
+    position: u64,
 }
 
-impl Read for BoundedFile {
-    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        if self.remaining == 0 && !bytes.is_empty() {
-            return Err(io::Error::other("read budget exhausted"));
+impl<R> BoundedStream<R> {
+    pub fn new(input: R, extent: u64) -> Self {
+        Self {
+            input,
+            extent,
+            position: 0,
         }
-        let limit = bytes.len().min(self.remaining);
-        let read = self.input.read(&mut bytes[..limit])?;
-        self.remaining -= read;
+    }
+
+    pub fn into_inner(self) -> R {
+        self.input
+    }
+
+    pub fn at_expected_end(&self) -> bool {
+        self.position == self.extent
+    }
+}
+
+impl<R: Read> Read for BoundedStream<R> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let available = self.extent - self.position;
+        let count = bytes.len().min(available as usize + 1);
+        let read = self.input.read(&mut bytes[..count])?;
+        if read as u64 > available {
+            return Err(io::Error::other("gzip expands past the approved extent"));
+        }
+        self.position += read as u64;
         Ok(read)
     }
 }
 
-impl Seek for BoundedFile {
-    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
-        self.input.seek(position)
-    }
+fn charge(remaining: &mut usize, consumed: u64) -> io::Result<()> {
+    *remaining = remaining
+        .checked_sub(consumed as usize)
+        .ok_or_else(|| io::Error::other("read budget exhausted"))?;
+    Ok(())
 }
 
 fn octal(field: &[u8]) -> bool {
@@ -51,21 +70,19 @@ fn octal(field: &[u8]) -> bool {
         && field[end..].iter().all(|byte| matches!(byte, 0 | b' '))
 }
 
-pub fn check_tar(input: File) -> Result<Vec<u8>, Box<dyn Error>> {
-    let metadata = input.metadata()?;
-    let extent = metadata.len();
-    if !metadata.is_file() || extent > MAX_ARCHIVE || !extent.is_multiple_of(BLOCK) {
-        return Err("use a bounded regular USTAR file".into());
+pub fn check_tar(input: &mut BoundedStream<impl Read>) -> Result<Vec<u8>, Box<dyn Error>> {
+    let extent = input.extent;
+    if extent < 2 * BLOCK || !extent.is_multiple_of(BLOCK) {
+        return Err("use a bounded USTAR stream".into());
     }
-    let mut archive = tar::Archive::new(BoundedFile {
-        input,
-        remaining: MAX_READ,
-    });
+    let mut archive = tar::Archive::new(input);
+    let mut budget = MAX_READ;
     let mut manifest = Vec::new();
     let mut end = 0;
     let mut members = 0;
     let mut window = [0; 32 * 1024];
-    for item in archive.entries_with_seek()?.raw(true) {
+    for item in archive.entries()?.raw(true) {
+        charge(&mut budget, BLOCK)?;
         let mut member = item?;
         let header = member.header();
         let raw = header.as_bytes();
@@ -95,6 +112,7 @@ pub fn check_tar(input: File) -> Result<Vec<u8>, Box<dyn Error>> {
             if end != 0 {
                 return Err("unsupported global header position".into());
             }
+            charge(&mut budget, size)?;
             let mut extension = [0; 76];
             let extension = &mut extension[..size as usize];
             member.read_exact(extension)?;
@@ -144,6 +162,7 @@ pub fn check_tar(input: File) -> Result<Vec<u8>, Box<dyn Error>> {
             manifest.extend_from_slice(name);
             manifest.push(b'\t');
             if kind.is_file() {
+                charge(&mut budget, size)?;
                 let mut hash = Sha256::new();
                 let mut remaining = size;
                 while remaining > 0 {
@@ -172,9 +191,14 @@ pub fn check_tar(input: File) -> Result<Vec<u8>, Box<dyn Error>> {
     if !(2 * BLOCK..=16 * 1024).contains(&padding) {
         return Err("invalid archive padding length".into());
     }
-    let mut input = archive.into_inner();
-    input.seek(SeekFrom::Start(end))?;
-    let mut trailer = vec![0; padding as usize];
+    let input = archive.into_inner();
+    if input.position != end + BLOCK {
+        return Err("missing zero header".into());
+    }
+    // The logical read budget includes the original end-header read and the
+    // validation of the complete trailer, like the positioned reader.
+    charge(&mut budget, BLOCK + padding)?;
+    let mut trailer = vec![0; (padding - BLOCK) as usize];
     input.read_exact(&mut trailer)?;
     if trailer.iter().any(|&byte| byte != 0) {
         return Err("invalid archive padding".into());

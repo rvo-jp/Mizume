@@ -4,17 +4,28 @@
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <zlib.h>
 
+enum { gzip_window = 32 * 1024 };
+
 struct gzip_input {
     int fd;
-    size_t extent;
+    size_t compressed_extent;
     size_t compressed_limit;
     size_t expanded_limit;
+    size_t declared_extent;
+    size_t compressed_loaded;
+    size_t window_offset;
+    size_t window_length;
     int32_t status;
-    int expanded;
+    int started;
+    int ended;
+    z_stream stream;
+    uint8_t compressed[gzip_window];
+    uint8_t window[gzip_window];
 };
 
 enum { invalid_data = 65, out_of_memory = 66, io_error = 74 };
@@ -67,86 +78,110 @@ struct gzip_input *verified_gzip_open(size_t compressed_limit, size_t expanded_l
 
 int32_t verified_gzip_stage(struct gzip_input *archive, const uint8_t *data, size_t count) {
     if (archive->status != 0) return archive->status;
-    if (archive->expanded || count > archive->compressed_limit - archive->extent)
+    if (archive->started || count > archive->compressed_limit - archive->compressed_extent)
         return archive->status = invalid_data;
     archive->status = write_block(archive->fd, data, count);
-    if (archive->status == 0) archive->extent += count;
+    if (archive->status == 0) archive->compressed_extent += count;
     return archive->status;
 }
 
-int32_t verified_gzip_expand(struct gzip_input *archive) {
+int32_t verified_gzip_start(struct gzip_input *archive) {
     if (archive->status != 0) return archive->status;
-    if (archive->expanded || archive->extent == 0) return archive->status = invalid_data;
-    z_stream stream = {0};
-    int result = inflateInit2(&stream, MAX_WBITS + 16);
-    if (result != Z_OK) return archive->status = result == Z_MEM_ERROR ? out_of_memory : invalid_data;
-    const int output = private_temporary_fd();
-    if (output < 0) {
-        inflateEnd(&stream);
-        return archive->status = io_error;
-    }
+    if (archive->started || archive->compressed_extent < 18)
+        return archive->status = invalid_data;
 
-    uint8_t compressed[32768];
-    uint8_t expanded[32768];
-    size_t consumed = 0;
-    size_t written = 0;
-    archive->status = invalid_data;
-    for (;;) {
-        if (stream.avail_in == 0 && consumed < archive->extent) {
-            size_t count = archive->extent - consumed;
-            if (count > sizeof(compressed)) count = sizeof(compressed);
-            if (read_block(archive->fd, consumed, compressed, count) != 0) {
-                archive->status = io_error;
-                break;
-            }
-            stream.next_in = compressed;
-            stream.avail_in = (uInt)count;
-            consumed += count;
-        }
-        const uInt previous_input = stream.avail_in;
-        stream.next_out = expanded;
-        stream.avail_out = sizeof(expanded);
-        result = inflate(&stream, Z_NO_FLUSH);
-        const size_t size = sizeof(expanded) - stream.avail_out;
-        if (result == Z_MEM_ERROR) {
-            archive->status = out_of_memory;
-            break;
-        }
-        if ((result != Z_OK && result != Z_STREAM_END) || size > archive->expanded_limit - written) break;
-        if (write_block(output, expanded, size) != 0) {
-            archive->status = io_error;
-            break;
-        }
-        written += size;
-        if (result == Z_STREAM_END) {
-            if (stream.avail_in == 0 && consumed == archive->extent) archive->status = 0;
-            break;
-        }
-        if (size == 0 && stream.avail_in == previous_input) break;
-    }
-    if (inflateEnd(&stream) != Z_OK && archive->status == 0) archive->status = io_error;
-    if (close(archive->fd) != 0 && archive->status == 0) archive->status = io_error;
-    archive->fd = -1;
-    if (archive->status == 0) {
-        archive->fd = output;
-        archive->extent = written;
-        archive->expanded = 1;
-    } else {
-        close(output);
-    }
-    return archive->status;
+    // The verified snapshot's ISIZE is a provisional bound for the tar scan.
+    // inflate still has to reach a valid trailer and consume the exact file.
+    uint8_t trailer[4];
+    int32_t status = read_block(archive->fd, archive->compressed_extent - sizeof(trailer),
+                                trailer, sizeof(trailer));
+    if (status != 0) return archive->status = status;
+    archive->declared_extent = (size_t)trailer[0] | (size_t)trailer[1] << 8
+        | (size_t)trailer[2] << 16 | (size_t)trailer[3] << 24;
+    if (archive->declared_extent > archive->expanded_limit)
+        return archive->status = invalid_data;
+
+    const int result = inflateInit2(&archive->stream, MAX_WBITS + 16);
+    if (result != Z_OK)
+        return archive->status = result == Z_MEM_ERROR ? out_of_memory : invalid_data;
+    archive->started = 1;
+    return 0;
 }
 
-size_t verified_gzip_extent(struct gzip_input *archive) { return archive->extent; }
+static int32_t next_window(struct gzip_input *archive) {
+    archive->window_offset += archive->window_length;
+    archive->window_length = 0;
+    z_stream *stream = &archive->stream;
+    while (archive->window_length < sizeof(archive->window) && !archive->ended) {
+        if (stream->avail_in == 0 && archive->compressed_loaded < archive->compressed_extent) {
+            size_t count = archive->compressed_extent - archive->compressed_loaded;
+            if (count > sizeof(archive->compressed)) count = sizeof(archive->compressed);
+            int32_t status = read_block(archive->fd, archive->compressed_loaded,
+                                        archive->compressed, count);
+            if (status != 0) return archive->status = status;
+            stream->next_in = archive->compressed;
+            stream->avail_in = (uInt)count;
+            archive->compressed_loaded += count;
+        }
+        const uInt before_input = stream->avail_in;
+        const uInt capacity = sizeof(archive->window) - archive->window_length;
+        stream->next_out = archive->window + archive->window_length;
+        stream->avail_out = capacity;
+        int result = inflate(stream, Z_NO_FLUSH);
+        if (result == Z_MEM_ERROR) return archive->status = out_of_memory;
+        if (result != Z_OK && result != Z_STREAM_END) return archive->status = invalid_data;
+        const size_t produced = capacity - stream->avail_out;
+        const size_t position = archive->window_offset + archive->window_length;
+        if (produced > archive->declared_extent - position)
+            return archive->status = invalid_data;
+        archive->window_length += produced;
+        if (result == Z_STREAM_END) {
+            if (archive->window_offset + archive->window_length != archive->declared_extent
+                || stream->avail_in != 0 || archive->compressed_loaded != archive->compressed_extent)
+                return archive->status = invalid_data;
+            archive->ended = 1;
+        } else if (produced == 0 && stream->avail_in == before_input) {
+            return archive->status = invalid_data;
+        }
+    }
+    return 0;
+}
+
+size_t verified_gzip_extent(struct gzip_input *archive) { return archive->declared_extent; }
 
 int32_t verified_gzip_read_at(struct gzip_input *archive, size_t offset, uint8_t *out, size_t count) {
-    if (archive->status != 0 || !archive->expanded || offset > archive->extent || count > archive->extent - offset)
+    if (archive->status != 0) return archive->status;
+    if (!archive->started || offset < archive->window_offset || offset > archive->declared_extent
+        || count > archive->declared_extent - offset)
         return invalid_data;
-    return read_block(archive->fd, offset, out, count);
+    while (count != 0) {
+        const size_t window_end = archive->window_offset + archive->window_length;
+        if (offset >= window_end) {
+            if (archive->ended) return invalid_data;
+            const int32_t status = next_window(archive);
+            if (status != 0) return status;
+        } else {
+            const size_t available = window_end - offset;
+            const size_t copied = available < count ? available : count;
+            memcpy(out, archive->window + (offset - archive->window_offset), copied);
+            count -= copied;
+            offset += copied;
+            out += copied;
+        }
+    }
+    return 0;
+}
+
+int32_t verified_gzip_finish(struct gzip_input *archive) {
+    if (!archive->started) return invalid_data;
+    while (archive->status == 0 && !archive->ended) next_window(archive);
+    return archive->status;
 }
 
 int32_t verified_gzip_close(struct gzip_input *archive) {
-    int32_t status = archive->fd >= 0 && close(archive->fd) != 0 ? io_error : 0;
+    int32_t status = archive->started && !archive->ended ? invalid_data : 0;
+    if (archive->started && inflateEnd(&archive->stream) != Z_OK && status == 0) status = io_error;
+    if (archive->fd >= 0 && close(archive->fd) != 0 && status == 0) status = io_error;
     free(archive);
     return status;
 }

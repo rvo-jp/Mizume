@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Seek, Write};
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use flate2::bufread::GzDecoder;
 use sha2::{Digest, Sha256};
-use tar_digests_rust::{check_tar, publish};
+use tar_digests_rust::{BoundedStream, check_tar, publish};
 
 const MANIFEST_LIMIT: usize = 64 << 10;
 const COMPRESSED_LIMIT: u64 = 32 << 20;
@@ -51,7 +52,7 @@ fn digest_matches(digest: &[u8], expected: &str) -> bool {
             })
 }
 
-fn expand_approved(path: &Path, expected: &str) -> Result<File, Reject> {
+fn stage_approved(path: &Path, expected: &str) -> Result<(File, u64), Reject> {
     let mut input = File::open(path).map_err(file_failure)?;
     let metadata = input.metadata().map_err(file_failure)?;
     if !metadata.is_file() {
@@ -68,7 +69,9 @@ fn expand_approved(path: &Path, expected: &str) -> Result<File, Reject> {
         let length = remaining.min(WINDOW as u64) as usize;
         let window = &mut buffer[..length];
         input.read_exact(window).map_err(file_failure)?;
-        staging.write_all(window).map_err(file_failure)?;
+        staging
+            .write_all(window)
+            .map_err(|_| Reject("invalid_source_tar", 74))?;
         digest.update(window);
         remaining -= length as u64;
     }
@@ -77,33 +80,18 @@ fn expand_approved(path: &Path, expected: &str) -> Result<File, Reject> {
         return Err(invalid("sha256_mismatch"));
     }
 
-    staging.rewind().map_err(file_failure)?;
-    let mut decoder = GzDecoder::new(BufReader::with_capacity(WINDOW, staging));
-    let mut archive = tempfile::tempfile().map_err(file_failure)?;
-    let mut written = 0;
-    loop {
-        let length = decoder
-            .read(&mut buffer)
-            .map_err(|_| invalid("invalid_source_tar"))?;
-        if length == 0 {
-            break;
-        }
-        if length > EXPANSION_LIMIT - written {
-            return Err(invalid("invalid_source_tar"));
-        }
-        archive.write_all(&buffer[..length]).map_err(file_failure)?;
-        written += length;
-    }
-    if !decoder
-        .into_inner()
-        .fill_buf()
-        .map_err(file_failure)?
-        .is_empty()
-    {
+    if metadata.len() < 18 {
         return Err(invalid("invalid_source_tar"));
     }
-    archive.rewind().map_err(file_failure)?;
-    Ok(archive)
+    let mut trailer = [0; 4];
+    staging.seek(SeekFrom::End(-4)).map_err(file_failure)?;
+    staging.read_exact(&mut trailer).map_err(file_failure)?;
+    let extent = u64::from(u32::from_le_bytes(trailer));
+    if extent > EXPANSION_LIMIT as u64 {
+        return Err(invalid("invalid_source_tar"));
+    }
+    staging.rewind().map_err(file_failure)?;
+    Ok((staging, extent))
 }
 
 fn basename_valid(name: &[u8]) -> bool {
@@ -164,8 +152,24 @@ fn release(args: &[OsString]) -> Result<Release, Reject> {
         return Err(invalid("manifest_approval_mismatch"));
     }
     let compressed_digest = manifest_hash(&sums, asset.as_bytes())?;
-    let archive = expand_approved(Path::new(&args[3]), compressed_digest)?;
-    let checked = check_tar(archive).map_err(|error| {
+    let (staging, extent) = stage_approved(Path::new(&args[3]), compressed_digest)?;
+    let decoder = GzDecoder::new(BufReader::with_capacity(WINDOW, staging));
+    let mut archive = BoundedStream::new(BufReader::with_capacity(WINDOW, decoder), extent);
+    let checked = check_tar(&mut archive);
+    io::copy(&mut archive, &mut io::sink()).map_err(|_| invalid("invalid_source_tar"))?;
+    if !archive.at_expected_end() {
+        return Err(invalid("invalid_source_tar"));
+    }
+    let decoder = archive.into_inner().into_inner();
+    if !decoder
+        .into_inner()
+        .fill_buf()
+        .map_err(file_failure)?
+        .is_empty()
+    {
+        return Err(invalid("invalid_source_tar"));
+    }
+    let checked = checked.map_err(|error| {
         if error
             .downcast_ref::<io::Error>()
             .is_some_and(|io| io.kind() == io::ErrorKind::FileTooLarge)
@@ -263,6 +267,23 @@ fn report(before: &Release, after: &Release) -> Result<Vec<u8>, Reject> {
     Ok(output)
 }
 
+fn guard_inputs(output: &Path, paths: [&OsString; 4]) -> Result<(), Reject> {
+    match fs::symlink_metadata(output) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        result => {
+            result.map_err(file_failure)?;
+        }
+    }
+    let destination = fs::metadata(output).map_err(file_failure)?;
+    for input in paths {
+        let input = fs::metadata(input).map_err(file_failure)?;
+        if (input.dev(), input.ino()) == (destination.dev(), destination.ino()) {
+            return Err(invalid("output_input_alias"));
+        }
+    }
+    Ok(())
+}
+
 fn compare(args: &[OsString]) -> Result<(), Reject> {
     if args.len() != 9 {
         return Err(Reject("invalid_cli_arguments", 64));
@@ -270,7 +291,9 @@ fn compare(args: &[OsString]) -> Result<(), Reject> {
     let left = release(&args[..4])?;
     let right = release(&args[4..8])?;
     let bytes = report(&left, &right)?;
-    publish(Path::new(&args[8]), &bytes).map_err(|_| Reject("io_error", 74))
+    let output = Path::new(&args[8]);
+    guard_inputs(output, [&args[0], &args[3], &args[4], &args[7]])?;
+    publish(output, &bytes).map_err(|_| Reject("io_error", 74))
 }
 
 fn main() {
@@ -278,7 +301,7 @@ fn main() {
     if args.len() == 1 && args[0] == "--help" {
         println!("{HELP}");
     } else if let Err(Reject(code, status)) = compare(&args) {
-        eprintln!("{{\"error\":\"{code}\"}}");
+        let _ = writeln!(io::stderr().lock(), "{{\"error\":\"{code}\"}}");
         std::process::exit(status);
     }
 }
