@@ -1,6 +1,6 @@
 """Share one live Mizume query process among bounded local clients."""
 
-from asyncio import Event, Lock, create_subprocess_exec, start_unix_server, wait_for
+from asyncio import CancelledError, Event, Lock, create_subprocess_exec, start_unix_server, wait_for
 from asyncio.subprocess import PIPE
 from asyncio import IncompleteReadError, LimitOverrunError
 from socket import SOL_SOCKET, SO_SNDBUF
@@ -13,10 +13,12 @@ OUTPUT_QUOTA = 64 << 20
 
 
 class StopEngine:
-    def __init__(self, executable, stops):
+    def __init__(self, executable, stops, *, reply_timeout=5):
         self.program = executable
         self.stops = stops
         self.child = None
+        self.reply_timeout = reply_timeout
+        self.failed = False
         self._serial = Lock()
         self.received = 0
         self.sent = 0
@@ -42,30 +44,47 @@ class StopEngine:
         child, self.child = self.child, None
         if child is None:
             return
+        if self.failed:
+            await self.kill(child)
+            return
         try:
             _, error = await wait_for(child.communicate(), 5)
             if child.returncode != 0:
                 raise ValueError((child.returncode, error.decode(errors="replace")))
-        except TimeoutError:
-            child.kill()
-            await child.wait()
+        except (CancelledError, TimeoutError):
+            await self.kill(child)
             raise
+
+    @staticmethod
+    async def kill(child):
+        try:
+            child.kill()
+        except ProcessLookupError:
+            pass
+        await child.communicate()
 
     async def query(self, request):
         async with self._serial:
+            if self.failed:
+                raise ValueError("backend retired after incomplete exchange")
             began = perf_counter()
-            if self.child is not None and (
-                self.received + len(request) > INPUT_QUOTA or self.sent + REPLY_BYTES > OUTPUT_QUOTA
-            ):
+            try:
+                if self.child is not None and (
+                    self.received + len(request) > INPUT_QUOTA or self.sent + REPLY_BYTES > OUTPUT_QUOTA
+                ):
+                    await self.stop()
+                new_child = self.child is None
+                if new_child:
+                    await self.start()
+                self.child.stdin.write(request)
+                await self.child.stdin.drain()
+                reply = await wait_for(self.child.stdout.readuntil(b"\n"), self.reply_timeout)
+                if len(reply) > REPLY_BYTES:
+                    raise ValueError("unexpected backend response size")
+            except (CancelledError, Exception):
+                self.failed = True
                 await self.stop()
-            new_child = self.child is None
-            if new_child:
-                await self.start()
-            self.child.stdin.write(request)
-            await self.child.stdin.drain()
-            reply = await wait_for(self.child.stdout.readuntil(b"\n"), 5)
-            if len(reply) > REPLY_BYTES:
-                raise ValueError("unexpected backend response size")
+                raise
             self.received += len(request)
             self.sent += len(reply)
             if new_child:
@@ -138,10 +157,11 @@ class Broker:
             writer.write(reply)
             buffered = transport.get_write_buffer_size()
             self.highest_buffer_size = max(self.highest_buffer_size,buffered)
+            drain = client_id, received
             if buffered > transport.get_write_buffer_limits()[1]:
-                self.pending_drains.add(client_id)
+                self.pending_drains.add(drain)
                 self.pressure.set()
             try:
                 await writer.drain()
             finally:
-                self.pending_drains.discard(client_id)
+                self.pending_drains.discard(drain)

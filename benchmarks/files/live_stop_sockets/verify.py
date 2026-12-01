@@ -1,7 +1,7 @@
 """Grade a two-client service against an approved immutable stop catalog."""
 
 from argparse import ArgumentParser
-from asyncio import open_unix_connection, gather, run, wait_for
+from asyncio import Event, create_task, open_unix_connection, gather, run, sleep, wait_for
 from contextlib import asynccontextmanager
 import csv
 from hashlib import sha256
@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 from statistics import median
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
@@ -24,9 +25,9 @@ async def connection(address, *, limit=4096):
     try:
         yield read,write
     finally:
-        write.close()
+        write.transport.abort()
         try:
-            await write.wait_closed()
+            await wait_for(write.wait_closed(),3)
         except (BrokenPipeError,ConnectionResetError):
             pass
 
@@ -67,21 +68,23 @@ async def two_clients(address, engine, short, long, short_name, long_name):
             await a_write.drain()
             expect(await line(a_read),"found",long_name)
             expect(await line(a_read),"found",short_name)
+            a_write.transport.pause_reading()
             a_write.write(request*1400)
             await a_write.drain()
             await wait_for(broker.pressure.wait(),20)
-            assert broker.pending_drains == {1}
+            pending, = broker.pending_drains
+            assert pending[0] == 1
             while_a_backpressured=await query(b_read,b_write,short,short_name)
-            assert broker.pending_drains == {1}
+            assert broker.pending_drains == {pending}
             a_write.transport.abort()
             after_a_aborted=await query(b_read,b_write,long,long_name)
         await wait_for(broker.idle.wait(),5)
         async with connection(address) as (a_read,a_write), connection(address) as (b_read,b_write):
-            a_write.write(b'\n""\n1,2\n"nonexistent,quoted"\n\xff\n')
+            a_write.write(b'\n""\n1,2\n"nonexistent,quoted"\n\xff\n"nonexistent\rquoted"\r\ninvalid\r\r\n')
             await a_write.drain()
-            for category in ("invalid","invalid","invalid","missing","invalid"):
+            for category in ("invalid","invalid","invalid","missing","invalid","invalid","invalid"):
                 expect(await line(a_read),category,"")
-            a_write.write(encode_row(short))
+            a_write.write(encode_row(short).removesuffix(b"\n")+b"\r\n")
             a_write.write_eof()
             expect(await line(a_read),"found",short_name)
             assert not await line(a_read)
@@ -97,7 +100,7 @@ async def two_clients(address, engine, short, long, short_name, long_name):
     assert len(engine.starts)==1
     return dict(
         independent_queries_ms=[while_a_incomplete,while_a_backpressured,after_a_aborted,after_half_close,after_oversize],
-        malformed_or_quoted_frames=5,
+        malformed_or_quoted_frames=7,
         a_drain_pending_before_and_after_b_reply=True,
         buffered_while_paused=broker.highest_buffer_size,backend_starts=len(engine.starts),
     )
@@ -132,6 +135,45 @@ async def exhausted_session(address,engine):
     )
 
 
+async def rejected_late_reply(directory):
+    worker = directory / "late-worker"
+    first = directory / "first-request"
+    release = directory / "allow-reply"
+    worker.write_text(f"""#!{sys.executable}
+from pathlib import Path
+import sys, time
+directory = Path(sys.argv[1]).parent
+assert sys.stdin.readline() == "A\\n"
+(directory / "first-request").touch()
+while not (directory / "allow-reply").exists():
+    time.sleep(0.001)
+print("found,A", flush=True)
+if sys.stdin.readline() == "B\\n":
+    print("found,B", flush=True)
+""")
+    worker.chmod(0o700)
+    async def wait_for_first():
+        while not first.exists():
+            await sleep(0.001)
+    async with StopEngine(worker, directory / "unused", reply_timeout=0.5) as engine:
+        a = create_task(engine.query(b"A\n"))
+        await wait_for(wait_for_first(), 3)
+        b_started = Event()
+        async def next_request():
+            b_started.set()
+            return await engine.query(b"B\n")
+        b = create_task(next_request())
+        await b_started.wait()
+        assert not a.done() and not b.done()
+        a_result, = await gather(a, return_exceptions=True)
+        assert isinstance(a_result, TimeoutError), a_result
+        release.touch()
+        b_result, = await gather(b, return_exceptions=True)
+        assert isinstance(b_result, ValueError) and "retired" in str(b_result), b_result
+        assert len(engine.starts) == 1
+    return True
+
+
 async def verify(executable, stops, *, maximum=False, image=None):
     raw=stops.read_bytes()
     assert sha256(raw).hexdigest()==PIN
@@ -141,12 +183,17 @@ async def verify(executable, stops, *, maximum=False, image=None):
     long=max(names,key=lambda name:len(names[name].encode()))
     short=min(names)
     if image is not None:
-        from benchmarks.files.live_stop_sockets.image_engine import ImageEngine
-        engine_for = lambda: ImageEngine(executable,image)
-    else:
-        engine_for = lambda: StopEngine(executable,stops)
+        from benchmarks.files.live_stop_sockets.image_engine import IMAGE_SHA256, ImageEngine
     with TemporaryDirectory(prefix="mz-sockets-") as temporary:
-        address=Path(temporary) / "app.sock"
+        directory = Path(temporary)
+        address = directory / "app.sock"
+        snapshot = directory / "stops.txt"
+        snapshot.write_bytes(raw)
+        if image is not None:
+            engine_for = lambda: ImageEngine(executable,image)
+        else:
+            engine_for = lambda: StopEngine(executable,snapshot)
+        late_reply_rejected = await rejected_late_reply(directory) if image is None else None
         async with engine_for() as engine:
             first=await two_clients(address,engine,short,long,names[short],names[long])
             first["first_query_ms"]=engine.first_queries_ms
@@ -160,7 +207,7 @@ async def verify(executable, stops, *, maximum=False, image=None):
                 assert len(engine.starts)==(1 if image is not None else 2)
             if image is None:
                 frame=b"z"*(REQUEST_BYTES-1)+b"\n"
-                direct=subprocess.run([executable,stops,"-"],input=frame*16384,capture_output=True,
+                direct=subprocess.run([executable,snapshot,"-"],input=frame*16384,capture_output=True,
                                       timeout=30,env={"PATH":""})
                 assert direct.returncode == 65,direct
                 assert 0<len(direct.stdout.splitlines())<16384
@@ -170,8 +217,8 @@ async def verify(executable, stops, *, maximum=False, image=None):
             largest=None
     return dict(
         stops_sha256=PIN,executable_sha256=sha256(executable.read_bytes()).hexdigest(),
-        reference_image_sha256=sha256(image.read_bytes()).hexdigest() if image is not None else None,
-        output_at_actual_backpressure=first,lifetime_over_one_child_quota=largest,
+        reference_image_sha256=IMAGE_SHA256 if image is not None else None,
+        late_reply_rejected=late_reply_rejected,output_at_actual_backpressure=first,lifetime_over_one_child_quota=largest,
     )
 
 

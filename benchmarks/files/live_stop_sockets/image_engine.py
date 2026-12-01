@@ -7,6 +7,7 @@ import io
 from time import perf_counter
 from typing import NamedTuple
 
+IMAGE_BYTES = 383921
 IMAGE_SHA256 = "6e21282f32c9889ea884365d2a097123a41c65a83f690234ce95557947651455"
 MISSING = 0xFFFFFFFFFFFFFFFF
 INVALID = MISSING - 1
@@ -32,7 +33,9 @@ class ImageEngine:
 
     async def __aenter__(self):
         began = perf_counter()
-        self.bytes = self.index.read_bytes()
+        with self.index.open("rb") as index:
+            self.bytes = index.read(IMAGE_BYTES + 1)
+        assert len(self.bytes) == IMAGE_BYTES
         assert sha256(self.bytes).hexdigest() == IMAGE_SHA256
         self.raw = c.create_string_buffer(self.bytes)
         implementation = c.CDLL(str(self.library))
@@ -51,8 +54,11 @@ class ImageEngine:
 
     async def query(self, request):
         begin = perf_counter()
+        body = request.removesuffix(b"\n").removesuffix(b"\r")
+        if b"\r" in body:
+            return Result("invalid").encode()
         try:
-            key, = list(csv.reader(io.StringIO(request.decode("utf-8")), strict=True))[0]
+            key, = list(csv.reader(io.StringIO(body.decode("utf-8")), strict=True))[0]
         except (IndexError, ValueError, csv.Error):
             return Result("invalid").encode()
         code = key.encode()

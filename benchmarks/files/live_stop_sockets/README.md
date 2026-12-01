@@ -5,7 +5,8 @@ The trial uses a bounded Unix-domain socket broker with two interchangeable
 lookup engines. One engine starts the published Mizume `gtfs-stop-query`
 and keeps one request/response in flight even if its client disconnects.
 It renews the child before the cumulative session quota when serving a
-longer workload. Each socket can wait for its own output independently.
+longer workload. A failed or interrupted exchange retires the child
+before another request can use its pipe. Each socket can wait for its own output independently.
 The other engine holds one validated immutable catalog image in the
 broker and calls the established Mizume C ABI for each lookup. Both
 broker implementations are the same Python event loop.
@@ -37,5 +38,6 @@ The verifier keeps the first client's output blocked before and after the
 other client's response. It exercises split and coalesced requests,
 disconnect and half-close, oversized frames, invalid requests, and an
 aggregate workload larger than the published CLI's individual process
-quota. The recorded results concern a fixed catalog and two local
+quota. A controlled delayed reply tests that a waiting request cannot
+receive the expired query's response. The recorded results concern a fixed catalog and two local
 connections.
