@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 from shutil import copyfile
+from subprocess import run
+import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -19,11 +21,12 @@ MODULE = "wave_speakers"
 
 def approved_history(compiler, directory, fixture):
     component = ROOT / "apps" / fixture["app"] / fixture["component"]
-    historical = git(ROOT, "show", f"{BASE}:{component.relative_to(ROOT)}").stdout
+    reference = fixture.get("base", BASE)
+    historical = git(ROOT, "show", f"{reference}:{component.relative_to(ROOT)}").stdout
     (directory / component.name).write_text(historical)
     for dependency in json.loads(historical)["dependencies"]:
         name = dependency["source"]["snapshot"]
-        contents = git(ROOT, "show", f"{BASE}:stdlib/{name}").stdout
+        contents = git(ROOT, "show", f"{reference}:stdlib/{name}").stdout
         (directory / name).write_text(contents)
     graph = directory / "product.spg.json"
     baseline_name = fixture["app"]
@@ -129,10 +132,74 @@ def run_release(older, compiler, fixture, directory):
                 baseline_sha256=fixture["baseline_sha256"], candidate_sha256=fixture["candidate_sha256"])
 
 
+def check_io_faults(program, workspace):
+    library = workspace / "io_faults.dylib"
+    source = Path(__file__).with_name("wave_release") / "io_faults_macos.c"
+    run(["clang", "-Wall", "-Wextra", "-Werror", "-dynamiclib", source, "-o", library],
+        check=True, capture_output=True, timeout=20)
+    raw = workspace / "original.pcm"
+    raw.write_bytes(b"abc")
+    destination = workspace / "copy.wav"
+    args = [program, raw, destination, "1", "96000", "8"]
+    observed = {}
+    for phase in ("read", "pad", "seek", "rewrite"):
+        destination.write_bytes(b"prior output")
+        env = dict(os.environ, DYLD_INSERT_LIBRARIES=str(library), MIZUME_TEST_IO_FAULT=phase)
+        result = run([*args, "auto"], env=env, capture_output=True, timeout=8)
+        assert (result.returncode, result.stdout, result.stderr) == (74, b"", b'{"error":"io_failed"}\n')
+        assert destination.read_bytes() == b"prior output"
+        assert not list(workspace.glob(".mizume-output.*"))
+        observed[phase] = result.returncode
+    for length, payload in (("3", b"abc"), ("auto", b"")):
+        raw.write_bytes(payload)
+        env = dict(os.environ, DYLD_INSERT_LIBRARIES=str(library), MIZUME_TEST_IO_FAULT="seek")
+        result = run([*args, length], env=env, capture_output=True, timeout=8)
+        assert result.returncode == 0, result
+        assert destination.read_bytes()[44:] == payload + bytes(len(payload) % 2)
+    return observed
+
+
+def run_auto_release(older, compiler, fixture, directory):
+    graph, policy, original, revision = approved_history(older, directory, fixture)
+    baseline_binary = (directory / fixture["app"]).read_bytes()
+    observations = fixture["plan_edits"]
+    implementation = fixture["implementation"]
+    omit_pad = dict(op="replace", id=fixture["pad_value"], node=dict(kind="size", value=2))
+    coherent = deepcopy(observations)
+    for edit in (coherent[7], coherent[15]):
+        expected, = edit["node"]["files"]["expect"].values()
+        assert expected.pop() == 0
+    tests = [
+        ("unchanged", observations, ["acceptance_failed"] * 12),
+        ("bad-pad", [*observations, *implementation, omit_pad], ["acceptance_failed"] * 2),
+        ("coherent", [*coherent, *implementation, omit_pad], ["planned_requirements_unmet"]),
+        ("automatic", [*observations, *implementation], []),
+    ]
+    results = {}
+    for output, edits, expected in tests:
+        with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
+            reply, report = call(compiler, graph, "deliver", dict(revision=revision, edits=edits, output=output))
+        assert (directory / fixture["app"]).read_bytes() == baseline_binary
+        if expected:
+            assert reply["isError"] and not (directory / output).exists() and graph.read_bytes() == original, report
+            codes = [item["code"] for item in report["diagnostics"]]
+            assert codes == expected, report
+            results[output] = codes
+        else:
+            assert not reply["isError"] and (directory / output).is_file(), report
+            assert len(report["verified_requirements"]) == fixture["verified"], report
+            assert sha256(graph.read_bytes()).hexdigest() == fixture["candidate_sha256"], report
+            results[output] = report["preservation"]["checks"]
+    if sys.platform == "darwin":
+        results["io_faults"] = check_io_faults(directory / "automatic", directory)
+    return results
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("v02", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--auto-baseline", type=Path, help="Compiler with explicit WAVE layouts")
     args = parser.parse_args()
     with TemporaryDirectory() as temp, patch.dict(os.environ):
         os.environ.pop("MIZUME_RELEASE_POLICY", None)
@@ -143,6 +210,12 @@ def main():
             directory.mkdir()
             fixture = json.loads((Path(__file__).with_name("wave_release") / f"{case}.json").read_bytes())
             results[case] = run_release(args.v02.resolve(), args.candidate.resolve(), fixture, directory)
+        if args.auto_baseline:
+            directory = root / "wav-wrap-auto"
+            directory.mkdir()
+            fixture = json.loads((Path(__file__).with_name("wave_release") / "wav-wrap-auto.json").read_bytes())
+            results["wav-wrap-auto"] = run_auto_release(args.auto_baseline.resolve(),
+                args.candidate.resolve(), fixture, directory)
     print(json.dumps(results, indent=2))
 
 
