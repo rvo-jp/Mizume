@@ -24,7 +24,7 @@ pub(super) struct Code {
     pub(super) compares_views: bool,
     pub(super) imports: BTreeSet<Id>,
     pub(super) crc32: Option<crc32::Plan>,
-    crc32_builtin: Option<crc32::BuiltinPlan>,
+    pub(super) crc32_builtin: Option<crc32::BuiltinPlan>,
     archive_pins: Vec<Option<String>>,
 }
 
@@ -65,9 +65,8 @@ impl Code {
         });
         let builtin_kind = match (target, crc32.is_none()) {
             (Some(Host::MacArm64), true) => Some(crc32::Builtin::Aarch64Ieee),
-            (Some(Host::MacX86_64 | Host::LinuxAarch64Gnu), true) => {
-                Some(crc32::Builtin::SlicingBy8)
-            }
+            (Some(Host::LinuxAarch64Gnu), true) => Some(crc32::Builtin::Aarch64Dispatch),
+            (Some(Host::MacX86_64), true) => Some(crc32::Builtin::SlicingBy8),
             _ => None,
         };
         let crc32_builtin = builtin_kind.and_then(|implementation| {

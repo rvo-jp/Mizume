@@ -55,7 +55,8 @@ class NativeArchiveTests(unittest.TestCase):
             architecture = machine()
             if not LINUX or architecture == "aarch64":
                 implementation = (
-                    "aarch64_ieee" if not LINUX and architecture == "arm64" else "slicing_by_8"
+                    "aarch64_dispatch" if LINUX else
+                    {"arm64": "aarch64_ieee", "x86_64": "slicing_by_8"}[architecture]
                 )
                 self.assertEqual(pure["crc32_builtin"], dict(implementation=implementation, folds=folds))
             else:

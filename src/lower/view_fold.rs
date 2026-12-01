@@ -33,28 +33,71 @@ identity:
 
 pub(super) fn emit_crc32_helper(implementation: Builtin, module: &mut String) {
     match implementation {
-        Builtin::Aarch64Ieee => module.push_str(
-            r#"declare i32 @llvm.aarch64.crc32x(i32, i64)
-declare i32 @llvm.aarch64.crc32b(i32, i32)
-define internal i32 @mizume.crc32.word(i32 %seed, i64 %word) alwaysinline {
-  %next = call i32 @llvm.aarch64.crc32x(i32 %seed, i64 %word)
-  ret i32 %next
-}
-define internal i32 @mizume.crc32.byte(i32 %seed, i32 %octet) alwaysinline {
-  %next = call i32 @llvm.aarch64.crc32b(i32 %seed, i32 %octet)
-  ret i32 %next
+        Builtin::Aarch64Ieee => {
+            emit_crc32_arm_words(module, "", "");
+            emit_crc32_loop(module, "", "", "");
+        }
+        Builtin::SlicingBy8 => {
+            emit_crc32_tables(module);
+            emit_crc32_loop(module, "", "", "");
+        }
+        Builtin::Aarch64Dispatch => {
+            emit_crc32_tables(module);
+            emit_crc32_loop(module, ".portable", "", "");
+            emit_crc32_arm_words(module, ".hw", ARM_CRC_FEATURE);
+            emit_crc32_loop(module, ".hw", ".hw", ARM_CRC_LOOP_FEATURE);
+            // Linux arm64 defines AT_HWCAP as 16 and HWCAP_CRC32 as 1<<7.
+            module.push_str(
+                r#"declare dso_local i64 @getauxval(i64)
+define internal i32 @mizume.view.crc32({ ptr, i64 } %view, i32 %initial) {
+entry:
+  %features = call i64 @getauxval(i64 16)
+  %available = and i64 %features, 128
+  %has_crc = icmp ne i64 %available, 0
+  br i1 %has_crc, label %hardware, label %software
+hardware:
+  %fast = call i32 @mizume.view.crc32.hw({ ptr, i64 } %view, i32 %initial)
+  ret i32 %fast
+software:
+  %portable = call i32 @mizume.view.crc32.portable({ ptr, i64 } %view, i32 %initial)
+  ret i32 %portable
 }
 "#,
-        ),
-        Builtin::SlicingBy8 => emit_crc32_tables(module),
+            );
+        }
     }
+}
+
+const ARM_CRC_FEATURE: &str = r#" "target-features"="+crc""#;
+// Separate machine code at the hardware boundary even after optimizing the IR.
+const ARM_CRC_LOOP_FEATURE: &str = r#" noinline "target-features"="+crc""#;
+
+fn emit_crc32_arm_words(module: &mut String, suffix: &str, features: &str) {
+    writeln!(
+        module,
+        r#"declare i32 @llvm.aarch64.crc32x(i32, i64)
+declare i32 @llvm.aarch64.crc32b(i32, i32)
+define internal i32 @mizume.crc32.word{suffix}(i32 %seed, i64 %word) alwaysinline{features} {{
+  %next = call i32 @llvm.aarch64.crc32x(i32 %seed, i64 %word)
+  ret i32 %next
+}}
+define internal i32 @mizume.crc32.byte{suffix}(i32 %seed, i32 %octet) alwaysinline{features} {{
+  %next = call i32 @llvm.aarch64.crc32b(i32 %seed, i32 %octet)
+  ret i32 %next
+}}"#
+    )
+    .unwrap();
+}
+
+fn emit_crc32_loop(module: &mut String, loop_suffix: &str, step_suffix: &str, features: &str) {
     // On the supported little-endian targets, the lowest byte of a loaded word is
     // the first byte of the exact graph recurrence. There is no seed complement.
-    module.push_str(
-        r#"define internal i32 @mizume.view.crc32({ ptr, i64 } %view, i32 %initial) {
+    writeln!(
+        module,
+        r#"define internal i32 @mizume.view.crc32{loop_suffix}({{ ptr, i64 }} %view, i32 %initial){features} {{
 entry:
-  %data = extractvalue { ptr, i64 } %view, 0
-  %length = extractvalue { ptr, i64 } %view, 1
+  %data = extractvalue {{ ptr, i64 }} %view, 0
+  %length = extractvalue {{ ptr, i64 }} %view, 1
   br label %word_test
 word_test:
   %at = phi i64 [ 0, %entry ], [ %next_word, %word ]
@@ -65,7 +108,7 @@ word_test:
 word:
   %address = getelementptr inbounds i8, ptr %data, i64 %at
   %input = load i64, ptr %address, align 1
-  %word_crc = call i32 @mizume.crc32.word(i32 %crc, i64 %input)
+  %word_crc = call i32 @mizume.crc32.word{step_suffix}(i32 %crc, i64 %input)
   %next_word = add nuw i64 %at, 8
   br label %word_test
 tail_test:
@@ -77,14 +120,13 @@ tail:
   %next_address = getelementptr inbounds i8, ptr %data, i64 %tail_at
   %byte = load i8, ptr %next_address, align 1
   %octet = zext i8 %byte to i32
-  %tail_crc = call i32 @mizume.crc32.byte(i32 %tail_state, i32 %octet)
+  %tail_crc = call i32 @mizume.crc32.byte{step_suffix}(i32 %tail_state, i32 %octet)
   %next_tail = add nuw i64 %tail_at, 1
   br label %tail_test
 done:
   ret i32 %tail_state
-}
-"#,
-    );
+}}"#
+    ).unwrap();
 }
 
 fn emit_crc32_tables(module: &mut String) {
