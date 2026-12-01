@@ -93,13 +93,17 @@ Rosettaで最初に二つのMCP交換が30秒で止まった。同じバイナ�
 
 公開開発版 `49441422` を Rust 1.89.0 でビルドした。macOS arm64ではRust99件、Z3を含むPython全回帰524件、22アプリの323発行条件を通した。Debian aarch64ではRust99件、GTFSの12件と公開デモを確認した。macOS x86_64はRosettaで公開デモと22アプリの323件を確認した。初回のRosettaの予行はセッションの60秒で止まり、同じバイナリを単独で実行した再試行は通過した。 [コミット、環境、バイナリの記録](measurements/native-portability/release-build/minimum-rust-0.2.0.json)
 
-### 範囲読取りを含む現行32アプリ
+### 範囲読取りを含む32アプリ
 
 範囲読取りと対話出力を含む処理系 `8af9f32a` で、macOSとGNU/Linuxのarm64・x86_64それぞれで32アプリを発行し、計446件の保存条件を照合した。公開ソースの別チェックアウト `60723f95` を使うDebianでは、最低対応のRust 1.89.0で両アーキテクチャをビルドした。四環境でコンポーネントとSPGのハッシュが一致し、実行ファイルのランタイム設定8通りで、実際のオブジェクトの公開シンボルを検査した。x86_64の実行にはRosettaを使った。 [環境と成果物のハッシュ](measurements/native-portability/file-components/current-2026-12-01.json)
 
 macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰が通った。ランタイムのシンボル管理を変更した `8af9f32a` ではRust101件と関連するPython32件が通り、32アプリの実行ファイルとSPGが直前版とバイト単位で一致した。これらのmacOS回帰試験はネイティブの実行期限を4.5秒に設定した。
 
 共有・静的ライブラリのバイト定数を許可した `a99938dc` は、macOS arm64でRust101件・Python559件、Debian aarch64でRust101件・関連するPython57件を通した。四環境の32アプリは、同じSPG・実行ファイルのまま446件の発行条件を通した。二つのx86_64環境では新機能を使うカタログを静的・動的に発行し、別にリンクしたC++クライアントで各21,080件を照合した。承認付きZIP取込を追加した後は、関連する11件をDebianで、対話出力まで含む26件をmacOSで実行した。 [環境と成果物](measurements/native-portability/file-components/current-2026-12-01.json)・[ZIP取込の検証](studies/INTERACTIVE_LINE_OUTPUT.md#承認済みzipから表を一件だけ確定する)
+
+### PCM処理を含む現行33アプリ
+
+開発版のWAVE読取りと長さ指定の生成を含むアプリを、macOSとDebianのarm64・x86_64で発行した。共通のPCMモジュールを使う版からの変更も含め、各環境で同じ470件の保存条件を照合した。 [使用したコミットと成果物](studies/WAVE_FRAMING.md#読取りと生成の形式条件を共有する)
 
 ## 配布物の確認
 

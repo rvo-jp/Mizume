@@ -1,0 +1,61 @@
+# バイナリの固定領域と読み終えてから決まる値
+<!-- authority: agent -->
+
+Research B の課題は、バイナリ形式の実装に必要な幅、バイト順、位置、出力の確定時点を処理系が検査できる情報として表すこと。音声の波形を保存する WAVE と、交通データの表を格納する ZIP を使い、手続きで書いた構築と宣言から構築する試作を同じ外部の読取器で検証した。現行の `wav-wrap` では入力長を指定する。以下のパック操作と終端での数値確定は研究ブランチにある。 [現行の WAVE 処理](WAVE_FRAMING.md)
+
+## 固定領域の構築
+
+`pack_bytes` の試作では、初期バイト列と、そこに書く値の位置・幅・バイト順を同じノードに置く。フィールドのバイト範囲の重複は型検査で拒否する。出力ビューの長さまたは値が幅に収まらなければ、パック操作自身は書き込まない。値を求める式に既に発生した副作用はこの保証の範囲外になる。
+
+| 同じ出力を得る対象 | 整数を書き込む手続き | 型付きで配置する試作 |
+| --- | ---: | ---: |
+| WAVE のコンポーネント | 262 ノード、21,748 B | 171 ノード、17,345 B |
+| 長さとCRCを指定するZIPのコンポーネント | 217 ノード、16,616 B | 124 ノード、12,346 B |
+
+WAVE は NASA の二音源と CPython の8ビット・拡張24ビットPCMを通常ファイルとパイプから読み、同一の出力と復号結果を得た。サンプルレートを書き込む位置を24から23に変えると、手続き版は構造編集が通り、発行に使う保存条件を厳格検証すると6件失敗した。型付き版では重複を `apply` で拒否し、保存したSPGは元のバイト列を保った。空いた範囲への変更や仕様に照らして誤った値の検出には、引き続き独立した検査を使う。 [設計と比較コード](https://github.com/rvo-jp/Mizume/tree/ef5ce5ce)・[WAVEの入力と照合](../measurements/binary-layout/layouts.json)・[CPython音声データ](https://github.com/python/cpython/tree/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata)
+
+ZIP は実際のベルリン・ブランデンブルク交通連合（VBB）の運行日例外表1,245,392 Bを非圧縮で一件格納した。入力方式ごとに独立した出力先を使い、Pythonの `zipfile` でCRCと格納データを読み、別に組み立てた期待ZIPと全バイトを照合した。長さやCRCを指定する版では、内容を変えた入力や不足・超過のある入力で既存の出力を維持した。 [入力](https://vbb-gtfs.jannisr.de/2025-05-21/calendar_dates.csv)・[ZIPのレコード配置](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)・[比較結果](../measurements/binary-layout/layouts.json)
+
+## EOFで確定する長さとCRC
+
+未知長のPCMは途中で長さを決められない。研究版では入力を一度読み、同じディレクトリの作業ファイルに出力する。EOF後に完全なPCMフレームで終わったことを確かめて、必要なパディング、実データ長、RIFF全長を確定する。終了時の式は畳み込みの最終状態を利用する。位置の重複、出力予算、バッファの実長、値の範囲を確認し、シークや書き込みで失敗した場合も旧出力を保持する。通常終了を待つ、奇数長をパディングする、部分フレームを拒否する、前後で同じバッファを使用する試験を行った。送り手が完全なフレームの境界で停止したかどうかを識別するには、別途、外部から期待長やハッシュを受け取る必要がある。 [実装と確認手順](https://github.com/rvo-jp/Mizume/tree/1bdf7ea8/apps/wav-wrap-stream)
+
+未知長のZIPでは、CRC、サイズ二箇所、中央ディレクトリの位置の4項目が固定86 Bの末尾を決める。バイトを個別に宣言する試作は295ノード、19,617 Bだった。終端状態から固定領域の4項目を一括して設定する試作では97ノード、10,034 Bになった。入力長を指定した版を含め、上記の公開データから作ったZIPの出力ハッシュはすべて一致した。CRCは受け取ったデータから計算し、運行表の内容に関する規則はこの実験に含めていない。 [生成と検査のコード](https://github.com/rvo-jp/Mizume/blob/dbe1334d/benchmarks/files/binary_pack_zip_stream.py)・[各方式の結果](../measurements/binary-layout/layouts.json)
+
+ZIPはデータ記述子を選ぶと、先頭のCRCとサイズをゼロのまま書き、EOF後に確定した値を末尾へ出せる。追加は16 Bで、同じ1,245,392 Bの入力を復号できた。Debian arm64でパイプ入力を与え、作業出力への `lseek` は先頭更新型が1回、データ記述子型が0回だった。どちらも検査後に名前付きファイルへ配置する。作業出力へのシークにI/Oエラーを注入すると、先頭更新型は終了値74で旧出力を保ち、データ記述子型は正常に完了した。長さ未知の入力を一走査でWAVEにする今回の経路では先頭の更新が要り、ZIPでは末尾だけを確定できた。 [ZIP仕様 §4.3.9](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)・[ハッシュと呼出回数](../measurements/binary-layout/layouts.json)
+
+### Rustとの実行比較
+
+計測は、上限付きで一時ファイルにPCMを貯めて二回走査するRust、一時出力の先頭だけを最後に更新するRust、同じ更新を構造で表すMizumeの三方式で行った。転送ブロックを32 KiBに揃え、試行の順序を交替し、毎回独立した復号とバイト照合を行った。入力はNASAの二音源のサンプル部分。大入力は走行音のサンプルを10回連結した149,940,000 Bとした。親の検査処理とパイプの送り手のCPU時間は除く。 [NASA走行音](https://science.nasa.gov/resource/sounds-of-perseverance-mars-rover-driving-sol-16-90-second-highlights/)・[NASA飛行中音声](https://science.nasa.gov/resource/in-flight-perseverance-rovers-interplanetary-sound/)・[比較ドライバー](https://github.com/rvo-jp/Mizume/blob/ef68571d/benchmarks/files/wav_unknown_length.py)
+
+| 149,940,000 BのCPU時間中央値 | Rust、二走査 | Rust、先頭更新 | Mizume、先頭更新 |
+| --- | ---: | ---: | ---: |
+| macOS arm64、各9回 | 141.81 ms | 68.19 ms | 71.09 ms |
+| Debian arm64 VM、各7回 | 177.69 ms | 101.39 ms | 120.78 ms |
+
+二走査から一走査への変更でCPU時間が減った。同じ方式の比較では、MizumeのCPU時間はこの大入力でmacOS約4%、Debian VM約19%多かった。Debian VMの経過時間は逆の順序になった。この測定には実行環境ごとのI/O待ちが含まれる。各試行では既存の試行出力を測定前に除き、全バイトを照合した。 [各試行と成果物のハッシュ](../measurements/binary-layout/unknown-length.json)
+
+## 同じ固定領域の読取りと生成
+
+WAVEの `fmt ` 共通16 Bは、6項目の順序と整数幅から位置を計算し、読取りの `view_word` と生成の `pack_bytes` を一つの宣言から作った。NASAの二音源とCPythonの二音源を、通常PCMと全ビット有効な拡張PCMにそれぞれ再構成した。ファイルとパイプの出力計16件で別実装の期待バイト列とCPythonの復号結果が一致し、ピークをサンプルから独立に再計算しても一致した。既存読取り28件、各書込み7件の保存条件が通った。試作は研究ドライバーが固定IDを参照して生成した。製品の正本は現行のSPGコンポーネントにある。拡張PCMの拡張長、GUID、パディング、終端の長さ更新は固定部の外で定義した。任意のスピーカー割当てや元ファイル固有の補助チャンクの再現は今回の対象外。 [生成コード](https://github.com/rvo-jp/Mizume/blob/df3a6498/benchmarks/files/wave_shared_layout.py)・[WAVEFORMATEXTENSIBLEの定義](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ksmedia/ns-ksmedia-waveformatextensible)・[結果](../measurements/binary-layout/layouts.json)
+
+同じ32ビット幅のサンプルレートとバイトレートを宣言で入れ替えると、読取り・生成の両方に誤りが伝わる。独立した条件で読取り18件、生成2件が失敗し、どちらもグラフや実行ファイルを発行しなかった。幅や位置の構造検査と、外部仕様に対する受け入れ検査は両方必要になる。Rustの `binrw` でも同じ16 Bの読取りと生成を一つの構造体宣言で行い、全入力で一致した。この対照は固定領域だけを扱う。 [Rustの対照](https://github.com/rvo-jp/Mizume/tree/df3a6498/benchmarks/files/wave_layout_rust)・[binrwの公式文書](https://docs.rs/binrw/0.15.2/binrw/docs/attribute/index.html)
+
+## 次の採用判断
+
+固定配置の共有とEOFでの再計算は別々の責務にできる。RIFFチャンク探索、拡張領域、切り詰め時の診断、発行条件は個別の規則として保持できた。共通宣言からの編集時生成でこの範囲まで実装できるため、一般のレイアウト型を処理系へ加える判断は保留する。
+
+次の改訂候補を実ファイルで確認した。Jensignの6チャンネル、96 kHz、24ビット、480,000フレームの入力で、現行 `wav-layout` のピークは独立計算と一致した。既定の出力はマスクの異なる配置や不一致を区別せず、`wav-wrap` の6チャンネル出力は既存のモノラル・ステレオの条件で拒否された。配置を明示する経路を比較対象にできる。 [入力の作成者による説明](https://www.jensign.com/multichannel/multichannelformat.html)・[測定した既存動作](../measurements/binary-layout/layouts.json)
+
+次は、共通宣言の改訂が利用側へ伝わり、旧版の読み書きの条件が再検証される経路を試す。生成した側だけを編集したときの検出、実際の形式改訂、読み書き双方の失敗条件を扱う。比較にはRustの共通宣言・独立テストを使い、機械的な作業がどの段階で減るか測る。今回のノード数とファイルサイズは構造の重複を示す。エージェントの時間、トークン、継続保守の費用は今後測る。 [評価方針](../EVALUATION.md)
+
+
+## 再現
+
+[入力の直接取得先とSHA-256](../measurements/binary-layout/layouts.json) を使い、各コマンドの引数にファイルとそのハッシュを渡す。記録の `compiler_commit` を作業ツリーに取得し、`cargo build --locked --release` で対応する処理系を用意する。実行モジュールは `runner_commit` の作業ツリーから起動する。
+
+- 固定領域は `python3 -m benchmarks.files.binary_pack_wave <mizume> --input <WAVE> <SHA256>` に音声を4件渡す。ZIPは `python3 -m benchmarks.files.binary_pack_zip <mizume> <CSV> <SHA256>` で照合する。
+- EOF後のZIPは `python3 -m benchmarks.files.binary_pack_zip_stream <mizume> <CSV> <SHA256>` を実行し、データ記述子型には `--data-descriptor` を加える。バイト単位の対照は `git show 6daf1f30:benchmarks/files/binary_pack_zip_stream.py` から取り出し、同じ出力先の宣言を `for mode, source, data` のループ内へ移して `folder / f"archive-{mode}.zip"` に置き換える。`PYTHONPATH` を新しい実験の作業ツリーに設定し、同じ引数でそのファイルを実行する。
+- Linuxのシーク比較は、同じモジュールの `streaming_component(False)` と `streaming_component(True)` を `binary_pack_zip.build` で発行する。実行ファイルにパイプで表を渡し、`strace -qq -yy -e trace=lseek` で作業出力のシークを数える。失敗対照には `-e inject=lseek:error=EIO` を加える。
+- 共通のWAVE宣言は、Rust対照を `cargo build --locked --release --manifest-path benchmarks/files/wave_layout_rust/Cargo.toml` でビルドする。`python3 -m benchmarks.files.wave_shared_layout <mizume> --rust <wave-layout-rust> --input <WAVE> <SHA256>` に同じ音声4件を渡す。
+- 未知長WAVEの比較では、`ef68571d` の `benchmarks/files/projection_rust/Cargo.toml` から `--bin wav-wrap-rust` をリリースビルドする。`1bdf7ea8` の [アプリ手順](https://github.com/rvo-jp/Mizume/tree/1bdf7ea8/apps/wav-wrap-stream) でMizume版を発行する。`python3 -m benchmarks.files.wav_unknown_length <wav-wrap-rust> --mizume <wav-wrap-stream> --input <WAVE> <SHA256> <反復数> --rounds <計測回数>` に走行音1回、飛行音1回、走行音10回を渡す。

@@ -1,0 +1,306 @@
+{
+  "measured_on": {
+    "machine": "Apple M1",
+    "system": "macOS 26.6.2",
+    "host_rust": "1.96.1",
+    "host_clang": "Apple Clang 21.0.0",
+    "python": "3.13.5"
+  },
+  "input_sources": {
+    "rover": {
+      "url": "https://assets.science.nasa.gov/content/dam/science/psd/mars/downloadable_items/4/5/45856_FILTERED_HIGHLIGHTS_-_Sol16RoverDriveHighlights.wav",
+      "sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c"
+    },
+    "flight": {
+      "url": "https://assets.science.nasa.gov/content/dam/science/psd/mars/downloadable_items/4/5/45423_20201118_perseverance-rover-sounds.wav",
+      "sha256": "30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b"
+    },
+    "pluck-pcm8.wav": {
+      "url": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm8.wav",
+      "sha256": "5b7af05fa928568dc9dbf39845da83a48720e019214a0f250aa5e8de0ebec4bb"
+    },
+    "pluck-pcm24-ext.wav": {
+      "url": "https://raw.githubusercontent.com/python/cpython/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/test/audiodata/pluck-pcm24-ext.wav",
+      "sha256": "0c7a222a2d24b2ecc8523b399aeaa3dd52b113f0ef7ffe0720f669ca21e133b9"
+    },
+    "vbb": {
+      "url": "https://vbb-gtfs.jannisr.de/2025-05-21/calendar_dates.csv",
+      "sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f"
+    }
+  },
+  "packed_layouts": {
+    "runner_commit": "ef5ce5ce3fa376f5dd8cccec1f070d08de145aa1",
+    "compiler_commit": "a85923e5576ff9c99ceb2b13ab3ea51e5eb3fa6a",
+    "wave": {
+      "compiler_sha256": "6a81a0efcfcb5179566bf17163f1ca8f5b2b27c02b5ef404cdd09faf4601b843",
+      "variants": {
+        "scalar_helper": {
+          "component_nodes": 262,
+          "component_bytes": 21748,
+          "graph_bytes": 34632,
+          "stored": 14,
+          "artifact_sha256": "2f975c5c47e73a6e51140fcce514b560ed770470d98cf33e64d7db5e6298e790",
+          "outputs": {
+            "rover.wav": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+            "flight.wav": "a298bec4e64c22c977713f1b1ad2959129b539bb9557edc314ff24fd310f5b11",
+            "pluck-pcm8.wav": "4e0dc70ed74ea140a6dac5b40c42d707946de1b132472efcb9983d89fe070ec2",
+            "pluck-pcm24-ext.wav": "61d5730bdbe6f103307a3118753bf463a0014a2542cab0cad759d2a0e0adc73a"
+          },
+          "overlap_edit": {
+            "edit_refused": false,
+            "graph_unchanged": false,
+            "failed_native_requirements": [
+              474,
+              475,
+              476,
+              477,
+              478,
+              486
+            ]
+          }
+        },
+        "pack_bytes": {
+          "component_nodes": 171,
+          "component_bytes": 17345,
+          "graph_bytes": 30016,
+          "stored": 14,
+          "artifact_sha256": "77d8190c59c0a83f6b5acbdcfeab2b8dad5fc39d5bba785b7212eb00df6e03cb",
+          "outputs": {
+            "rover.wav": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+            "flight.wav": "a298bec4e64c22c977713f1b1ad2959129b539bb9557edc314ff24fd310f5b11",
+            "pluck-pcm8.wav": "4e0dc70ed74ea140a6dac5b40c42d707946de1b132472efcb9983d89fe070ec2",
+            "pluck-pcm24-ext.wav": "61d5730bdbe6f103307a3118753bf463a0014a2542cab0cad759d2a0e0adc73a"
+          },
+          "overlap_edit": {
+            "edit_refused": true,
+            "graph_unchanged": true,
+            "diagnostics": [
+              "invalid_byte_pack_layout"
+            ]
+          }
+        }
+      }
+    },
+    "known_crc_zip": {
+      "input_bytes": 1245392,
+      "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+      "crc32": 654204487,
+      "variants": {
+        "scalar_helper": {
+          "nodes": 217,
+          "component_bytes": 16616,
+          "artifact_sha256": "9401324008e309311ee2362f955fe859e89d0982705e1f4d563c7246f91d5d73",
+          "stored_cases": 4,
+          "archives": {
+            "file": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148",
+            "pipe": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148"
+          }
+        },
+        "pack_bytes": {
+          "nodes": 124,
+          "component_bytes": 12346,
+          "artifact_sha256": "05791737807fc9f120ef354f4c6ec4f22f6fcbd7a5033a9a79ac7985cdfaaf31",
+          "stored_cases": 4,
+          "archives": {
+            "file": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148",
+            "pipe": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148"
+          }
+        }
+      }
+    }
+  },
+  "zip_at_eof": {
+    "compiler_commit": "1bdf7ea889d69da6646c90ddb7fbc37afd1a8645",
+    "runner_commit": "dbe1334d241426549ec8e8e2a82eceee52074cb9",
+    "per_byte_runner_commit": "6daf1f30",
+    "per_byte_runner_note": "Used the parent graph and separated file and pipe outputs as in dbe1334d.",
+    "per_byte_trailer": {
+      "nodes": 295,
+      "component_bytes": 19617,
+      "artifact_sha256": "60c535b9dffdafdbca183382dcc8eeafea969e0e0f20162017dd58408c5c80e3",
+      "stored_cases": 3,
+      "output_sha256": {
+        "file": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148",
+        "pipe": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148"
+      },
+      "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+      "input_bytes": 1245392,
+      "dynamic_trailer_bytes": 86
+    },
+    "fields_with_backpatch": {
+      "nodes": 97,
+      "component_bytes": 10034,
+      "artifact_sha256": "6e79be1c91c2a785efc64382b2d7d8258ce6784fa086b0c537b715433059219c",
+      "stored_cases": 3,
+      "output_sha256": {
+        "file": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148",
+        "pipe": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148"
+      },
+      "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+      "input_bytes": 1245392,
+      "fixed_trailer_bytes": 86,
+      "trailer_fields": 4,
+      "header_fields": 3
+    },
+    "fields_with_descriptor": {
+      "nodes": 97,
+      "component_bytes": 10136,
+      "artifact_sha256": "07d353c7c8bbd4bb6e2b6cc991635f77cc5b69fad6dd38ec431ebecf9efd1778",
+      "stored_cases": 3,
+      "output_sha256": {
+        "file": "b617d252382d2cff8d4a7205fdc60bd0ef8b5213aa67591b3bbea807d035c1e2",
+        "pipe": "b617d252382d2cff8d4a7205fdc60bd0ef8b5213aa67591b3bbea807d035c1e2"
+      },
+      "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+      "input_bytes": 1245392,
+      "fixed_trailer_bytes": 102,
+      "trailer_fields": 7,
+      "header_fields": 0
+    },
+    "linux_seek_check": {
+      "system": "Debian 13.8 (aarch64)",
+      "input_transport": "pipe",
+      "compiler_sha256": "ab1194128c10392a859949c5c744fa1dd42ad63f4bd67fb68907530414fb3a93",
+      "trace_tool": "strace 6.13",
+      "output": {
+        "backpatch": {
+          "output_seek_calls": 1,
+          "injected_lseek_exit": 74,
+          "previous_output_preserved": true,
+          "output_sha256": "5488593308fdd5c13591caec0c2d63cf8c877b133724a4054c668df53b8d1148",
+          "artifact_sha256": "17943ba6b8c355fc932646260906725e22c602662a5d7cfd41c8cf14ce17f4d2"
+        },
+        "descriptor": {
+          "output_seek_calls": 0,
+          "injected_lseek_exit": 0,
+          "previous_output_preserved": false,
+          "output_sha256": "b617d252382d2cff8d4a7205fdc60bd0ef8b5213aa67591b3bbea807d035c1e2",
+          "artifact_sha256": "f315e1063cdaf42cc4fb7fd2d26d06c3b986326937a661642e9937be050e3496"
+        }
+      }
+    }
+  },
+  "shared_wave_fmt": {
+    "runner_commit": "df3a6498491524e2be75c439faf278a98a22e43d",
+    "compiler_commit": "1bdf7ea889d69da6646c90ddb7fbc37afd1a8645",
+    "rust_control_scope": "binrw 0.15.2 fixed 16-byte fmt payload only",
+    "compiler_sha256": "aee4dbbb3a89704c44fff4ba401a7d4e71cbb73fc05e88208a1e91dc900367f6",
+    "rust_comparator_sha256": "248de4e03a275af3ab085c4c54a50c2c820a939a803ba5b9b00b50aee7ad8cf7",
+    "native_artifacts": {
+      "original-reader": "99b6c19dc43ea71644f1a53f2cfc373681661f20134dac95f694422465da3153",
+      "generated-reader": "99b6c19dc43ea71644f1a53f2cfc373681661f20134dac95f694422465da3153",
+      "generated-pcm": "cb6ad69110c9e28df2793cb966745d9137d686e937f41fb933791eb1f1045678",
+      "generated-extensible": "26e4cf0ea33506f2d9d225f4e90b780c837bfe8a232dc3cc65d5dc5287048254"
+    },
+    "field_layout": {
+      "encoding": [
+        0,
+        16
+      ],
+      "channels": [
+        2,
+        16
+      ],
+      "rate": [
+        4,
+        32
+      ],
+      "byte_rate": [
+        8,
+        32
+      ],
+      "align": [
+        12,
+        16
+      ],
+      "bits": [
+        14,
+        16
+      ]
+    },
+    "retained": {
+      "reader": 28,
+      "pcm": 7,
+      "extensible": 7
+    },
+    "wrong_layout_failures": {
+      "reader": 18,
+      "writer": 2
+    },
+    "inputs": {
+      "rover.wav": {
+        "input_sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+        "pcm_bytes": 14994000,
+        "frames": 3748500,
+        "peak": 30937,
+        "output_sha256": {
+          "pcm-file": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "pcm-pipe": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "extensible-file": "d3ed79a8836bf2f7fa9e429457792a22439a1356d2b1a0d589516bf6e5c579a4",
+          "extensible-pipe": "d3ed79a8836bf2f7fa9e429457792a22439a1356d2b1a0d589516bf6e5c579a4"
+        }
+      },
+      "flight.wav": {
+        "input_sha256": "30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b",
+        "pcm_bytes": 11520000,
+        "frames": 2880000,
+        "peak": 382,
+        "output_sha256": {
+          "pcm-file": "a298bec4e64c22c977713f1b1ad2959129b539bb9557edc314ff24fd310f5b11",
+          "pcm-pipe": "a298bec4e64c22c977713f1b1ad2959129b539bb9557edc314ff24fd310f5b11",
+          "extensible-file": "0812a9ec28ff8126de439aff77440a3d3c8413ffac08c9acd7fc338fb82fa33b",
+          "extensible-pipe": "0812a9ec28ff8126de439aff77440a3d3c8413ffac08c9acd7fc338fb82fa33b"
+        }
+      },
+      "pluck-pcm8.wav": {
+        "input_sha256": "5b7af05fa928568dc9dbf39845da83a48720e019214a0f250aa5e8de0ebec4bb",
+        "pcm_bytes": 6614,
+        "frames": 3307,
+        "peak": 128,
+        "output_sha256": {
+          "pcm-file": "4e0dc70ed74ea140a6dac5b40c42d707946de1b132472efcb9983d89fe070ec2",
+          "pcm-pipe": "4e0dc70ed74ea140a6dac5b40c42d707946de1b132472efcb9983d89fe070ec2",
+          "extensible-file": "35baa7103cb7c6a9f73a9135b29c2c300e35f05510b4eb05b068febd161d35ea",
+          "extensible-pipe": "35baa7103cb7c6a9f73a9135b29c2c300e35f05510b4eb05b068febd161d35ea"
+        }
+      },
+      "pluck-pcm24-ext.wav": {
+        "input_sha256": "0c7a222a2d24b2ecc8523b399aeaa3dd52b113f0ef7ffe0720f669ca21e133b9",
+        "pcm_bytes": 19842,
+        "frames": 3307,
+        "peak": 8388608,
+        "output_sha256": {
+          "pcm-file": "61d5730bdbe6f103307a3118753bf463a0014a2542cab0cad759d2a0e0adc73a",
+          "pcm-pipe": "61d5730bdbe6f103307a3118753bf463a0014a2542cab0cad759d2a0e0adc73a",
+          "extensible-file": "bd6b23d84bd2ff6528731471f7c4747cb53fb4805fd67f28390352f7126e1d00",
+          "extensible-pipe": "bd6b23d84bd2ff6528731471f7c4747cb53fb4805fd67f28390352f7126e1d00"
+        }
+      }
+    }
+  },
+  "multichannel_baseline": {
+    "source_url": "https://www.jensign.com/multichannel/wav5196.wav",
+    "compiler_commit": "8914ed7b0a4ff521c3e77d9e39c00b74052a5f74",
+    "wave_sha256": "320f176771a3dfe82d852768ef1e2292bedc6e56729f9967e06ff2f3a1134e64",
+    "pcm_sha256": "8c3b83dc4b0b2e681768fb6c09b475240779ed184224293f01dde3e971dc1a22",
+    "layout": {
+      "channels": 6,
+      "sample_rate": 96000,
+      "bits_per_sample": 24,
+      "block_align": 18,
+      "frames": 480000,
+      "chunks": 3
+    },
+    "speaker_mask": "0x3f",
+    "peak": 7000000,
+    "baseline_known_length_writer_exit": 65,
+    "baseline_artifact_hashes": {
+      "wav-layout": "af107e5dc434607e48b215d22134970b9d3626301d32c475c2240149498206f4",
+      "wav-wrap": "2f975c5c47e73a6e51140fcce514b560ed770470d98cf33e64d7db5e6298e790"
+    },
+    "unchanged_report_when_mask_is_replaced": [
+      "0x60f",
+      "0x1f"
+    ]
+  }
+}

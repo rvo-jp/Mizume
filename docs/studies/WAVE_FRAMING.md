@@ -61,7 +61,9 @@ CPythonの通常版と拡張版の24ビット音声に対し、7バイトの物�
 
 アプリの定義は合計1,051から1,005ノードになり、共有モジュールを加えた総数は17ノード増えた。組み立てたSPGは読み手が約3.0 kB、書き手が約2.3 kB増えた。二つの式を別々に変更してフレームやバイトレートがずれる余地を減らすために採用する。 [標準モジュール](../../stdlib/README.md#pcm_format)・[照合と容量](../measurements/wave-framing/geometry.json)
 
-形式の共通化後に、macOSとDebianのarm64・x86_64でそれぞれ33アプリの保存条件470件とWAVEの回帰試験4件を照合した。x86_64ではRosettaを使用した。Debianの処理系は最低Rust版1.89.0でビルドした。ストリーム出力を統合する処理系ではmacOS arm64のPython566件、Rust102件が通った。最初のRust並列実行では、既存のC公開入口を調べる試験が一度失敗した。単独では再現せず、2スレッドかつネイティブ期限を7.5秒にした全体再試験で通った。 [コミット、環境とハッシュ](../measurements/native-portability/file-components/pcm-streaming.json)
+共通PCM処理を含む公開開発版 `8914ed7b` を、macOSとDebianのarm64・x86_64で検証した。各環境で同じ33アプリと470件の保存条件、WAVEの回帰試験4件、生成コードと静的アーカイブのシンボル衝突試験1件が通った。x86_64の実行にはRosettaを使い、Debianは最低Rust版1.89.0でビルドした。macOS arm64では同じ処理系のPython全566件とRust全102件が通った。公開GitHubから取得した新しいチェックアウトの処理系も同一ハッシュになり、両アプリの利用手順から発行できた。 [コミット、環境とハッシュ](../measurements/native-portability/file-components/pcm-streaming.json)
+
+長さが分からない入力のWAVE生成と、同じ固定領域を読み書きする試作を別に記録した。 [バイナリのレイアウト](BINARY_LAYOUT.md)
 
 ## 再現
 

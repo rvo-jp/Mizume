@@ -1,0 +1,195 @@
+{
+  "runner_commit": "ef68571d194e23e37bff458404f88a0a316bb98c",
+  "compiler_commit": "1bdf7ea889d69da6646c90ddb7fbc37afd1a8645",
+  "input_block_bytes": 32768,
+  "transport": "pipe",
+  "old_output_removed_outside_timing": true,
+  "platforms": {
+    "mac": {
+      "system": "macOS 26.6.2 arm64 on Apple M1",
+      "rust": "1.96.1",
+      "clang": "Apple Clang 21.0.0",
+      "python": "3.13.5",
+      "artifact_sha256": {
+        "spool": "2999da4a36302cfd1953ed5e50e261295e31b3ac8b6ecfc888c1148ec345d7bb",
+        "backpatch": "2999da4a36302cfd1953ed5e50e261295e31b3ac8b6ecfc888c1148ec345d7bb",
+        "mizume": "cb6ad69110c9e28df2793cb966745d9137d686e937f41fb933791eb1f1045678"
+      },
+      "rounds": 9,
+      "cases": {
+        "rover.wav × 1": {
+          "upstream_sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "repetitions": 1,
+          "payload_bytes": 14994000,
+          "sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "methods": {
+            "spool": {
+              "median_cpu_us": 17318,
+              "median_wall_us": 24276,
+              "cpu_us": [16568, 17804, 29932, 17318, 21941, 16912, 16513, 19816, 16400],
+              "wall_us": [23503, 25728, 42086, 24136, 28328, 22762, 23296, 26542, 24276]
+            },
+            "backpatch": {
+              "median_cpu_us": 9931,
+              "median_wall_us": 13567,
+              "cpu_us": [9931, 11004, 18315, 9828, 10172, 9948, 9437, 9464, 9453],
+              "wall_us": [12154, 13985, 29744, 14397, 13567, 12691, 14903, 12739, 13347]
+            },
+            "mizume": {
+              "median_cpu_us": 9664,
+              "median_wall_us": 13256,
+              "cpu_us": [10164, 9703, 10681, 9422, 9664, 9526, 9214, 10807, 8999],
+              "wall_us": [13718, 21305, 15396, 12289, 12686, 13256, 11707, 14805, 12436]
+            }
+          }
+        },
+        "flight.wav × 1": {
+          "upstream_sha256": "30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b",
+          "repetitions": 1,
+          "payload_bytes": 11520000,
+          "sha256": "a298bec4e64c22c977713f1b1ad2959129b539bb9557edc314ff24fd310f5b11",
+          "methods": {
+            "spool": {
+              "median_cpu_us": 15589,
+              "median_wall_us": 20524,
+              "cpu_us": [13725, 13939, 15589, 14484, 21359, 13361, 16573, 23182, 16098],
+              "wall_us": [18377, 20184, 21402, 18778, 32659, 17892, 21948, 32613, 20524]
+            },
+            "backpatch": {
+              "median_cpu_us": 10534,
+              "median_wall_us": 13361,
+              "cpu_us": [8303, 8861, 14259, 11495, 8984, 10433, 10534, 11759, 12024],
+              "wall_us": [11137, 12687, 21940, 14662, 12194, 12967, 13361, 15027, 15501]
+            },
+            "mizume": {
+              "median_cpu_us": 10324,
+              "median_wall_us": 12533,
+              "cpu_us": [7758, 8168, 7952, 18587, 10791, 8383, 10514, 11087, 10324],
+              "wall_us": [9769, 10306, 11174, 46743, 13997, 25296, 12533, 17964, 12246]
+            }
+          }
+        },
+        "rover.wav × 10": {
+          "upstream_sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "repetitions": 10,
+          "payload_bytes": 149940000,
+          "sha256": "1f1a740458e039321a221ad1471b718b40c7e29a1c94a55d672385e5b9046f58",
+          "methods": {
+            "spool": {
+              "median_cpu_us": 141808,
+              "median_wall_us": 168399,
+              "cpu_us": [214069, 154527, 141808, 137293, 142535, 140531, 138816, 139956, 178904],
+              "wall_us": [250713, 218363, 160038, 159752, 161444, 175258, 168399, 151693, 210290]
+            },
+            "backpatch": {
+              "median_cpu_us": 68187,
+              "median_wall_us": 72843,
+              "cpu_us": [67078, 67353, 68187, 69316, 67401, 65222, 80085, 71799, 163029],
+              "wall_us": [71505, 72527, 72843, 74078, 72390, 69721, 97779, 80411, 244048]
+            },
+            "mizume": {
+              "median_cpu_us": 71094,
+              "median_wall_us": 81334,
+              "cpu_us": [70829, 86433, 69371, 69352, 71440, 71479, 71018, 71094, 105188],
+              "wall_us": [84283, 105086, 73700, 74080, 76025, 85152, 75940, 81334, 143621]
+            }
+          }
+        }
+      }
+    },
+    "linux": {
+      "system": "Debian 13.8 aarch64 virtualized on Apple M1",
+      "rust": "1.89.0",
+      "clang": "Debian Clang 19.1.7",
+      "python": "3.13.5",
+      "artifact_sha256": {
+        "spool": "486e6b024ef5fb83cc38cfa00bc3c2922d939b6f16b5f98258779808176f00a5",
+        "backpatch": "486e6b024ef5fb83cc38cfa00bc3c2922d939b6f16b5f98258779808176f00a5",
+        "mizume": "6b741b69ecbd751daae4a969bfba4ad239ce478e6811386fe8f4c75a9489ade2"
+      },
+      "rounds": 7,
+      "cases": {
+        "rover.wav × 1": {
+          "upstream_sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "repetitions": 1,
+          "payload_bytes": 14994000,
+          "sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "methods": {
+            "spool": {
+              "median_cpu_us": 16515,
+              "median_wall_us": 27187,
+              "cpu_us": [21676, 14096, 20180, 16655, 15861, 16515, 14297],
+              "wall_us": [33718, 24101, 33473, 27187, 24309, 36011, 24498]
+            },
+            "backpatch": {
+              "median_cpu_us": 8449,
+              "median_wall_us": 18240,
+              "cpu_us": [8573, 7594, 10345, 9953, 7385, 8449, 7847],
+              "wall_us": [19561, 16696, 29780, 21781, 15712, 18240, 17972]
+            },
+            "mizume": {
+              "median_cpu_us": 8853,
+              "median_wall_us": 13341,
+              "cpu_us": [8239, 8444, 12495, 9796, 9262, 8853, 8326],
+              "wall_us": [12792, 12840, 19804, 15233, 13478, 13341, 12567]
+            }
+          }
+        },
+        "flight.wav × 1": {
+          "upstream_sha256": "30a067599bbdb31ce689d884e1ca6980e151780583d2ec323723473ee38ae31b",
+          "repetitions": 1,
+          "payload_bytes": 11520000,
+          "sha256": "a298bec4e64c22c977713f1b1ad2959129b539bb9557edc314ff24fd310f5b11",
+          "methods": {
+            "spool": {
+              "median_cpu_us": 15688,
+              "median_wall_us": 25707,
+              "cpu_us": [10362, 13385, 17546, 18127, 15137, 15697, 15688],
+              "wall_us": [16426, 20831, 28216, 29901, 25707, 25676, 26668]
+            },
+            "backpatch": {
+              "median_cpu_us": 9303,
+              "median_wall_us": 20333,
+              "cpu_us": [5659, 7018, 11361, 10933, 10422, 9167, 9303],
+              "wall_us": [11763, 15328, 24366, 22803, 21584, 19893, 20333]
+            },
+            "mizume": {
+              "median_cpu_us": 10784,
+              "median_wall_us": 16824,
+              "cpu_us": [7299, 7291, 10784, 12457, 12785, 9744, 15307],
+              "wall_us": [10752, 10542, 16824, 19207, 19074, 15614, 29815]
+            }
+          }
+        },
+        "rover.wav × 10": {
+          "upstream_sha256": "7a6642b722a031dbf5e273740dca081dea0ff2727d911c291472f28bb522400c",
+          "repetitions": 10,
+          "payload_bytes": 149940000,
+          "sha256": "1f1a740458e039321a221ad1471b718b40c7e29a1c94a55d672385e5b9046f58",
+          "methods": {
+            "spool": {
+              "median_cpu_us": 177691,
+              "median_wall_us": 326110,
+              "cpu_us": [126135, 176911, 177691, 186181, 169652, 180860, 225530],
+              "wall_us": [218035, 316471, 326110, 319972, 327913, 330585, 349714]
+            },
+            "backpatch": {
+              "median_cpu_us": 101385,
+              "median_wall_us": 244082,
+              "cpu_us": [107867, 108855, 101385, 97436, 93538, 100123, 106018],
+              "wall_us": [244082, 245425, 232247, 227092, 206848, 261108, 293621]
+            },
+            "mizume": {
+              "median_cpu_us": 120784,
+              "median_wall_us": 191874,
+              "cpu_us": [122756, 125034, 115036, 122511, 116912, 120784, 85127],
+              "wall_us": [198793, 191874, 187331, 208109, 174856, 196065, 137874]
+            }
+          }
+        }
+      }
+    }
+  },
+  "measurement_units": "microseconds",
+  "monotonic_clock_scope": "receiver launch to exit"
+}

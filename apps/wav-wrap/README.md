@@ -19,7 +19,8 @@ pcm-producer | wav-wrap - microphone.wav 2 44100 16 176400
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" "$repo/apps/wav-wrap/wrap.component.json" "$work/"
+cp "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" "$repo/stdlib/pcm.spg.json" \
+   "$repo/apps/wav-wrap/wrap.component.json" "$work/"
 (
   set -eu
   cd "$work"

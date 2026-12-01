@@ -5,11 +5,12 @@
 
 ## 現在の長期研究目標
 
-Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの可変長区間や大規模なParquetの末尾を必要な範囲だけ読める。 Sentinel-2では必要な範囲を承認し、C ABIを持つ分類器と、座標付きGeoTIFFをそれぞれ発行前に独立検査した。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
+Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの区間検査、PCMのピーク測定、長さ指定のWAVE生成に対応した。Parquetの末尾を必要な範囲だけ読み、Sentinel-2の分類器と座標付きGeoTIFFをそれぞれ発行前に独立検査した。 [GTFSの比較](docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](docs/studies/WAVE_FRAMING.md)・[範囲読取り](docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 
-- [ ] **衛星画像の分類に必要な範囲と値を、安全なネイティブ処理で扱う。** 同じ入力長をループの前に確認する既存のSPGで、各画素の境界検査を省ける条件を検証する。実画像の画素・位置、短い入力、添字の折返し、重複ビューを同じ保証の下で確認し、ClangによるC++のベクトル化と比較する。 [実画像の発行条件](docs/studies/RASTER_PUBLICATION.md)
+- [ ] **固定バイナリ形式の改訂を読取り・生成の両方へ伝える。** WAVE の拡張PCMでチャンネル配置を追加するなど、形式改訂を一つ選ぶ。旧版から維持する出力と新たに変える条件を先に固定し、共通宣言からの伝播、生成した側への直接変更の検出、両方の利用条件の再検証を一連の編集・発行で試す。Rust の共通宣言と独立テストを対照にし、変更漏れと機械的な作業を減らせるか判断する。 [固定配置の試作](docs/studies/BINARY_LAYOUT.md#同じ固定領域の読取りと生成)
+- [ ] **長さ未指定の入力を受理できる生成処理の統合範囲を決める。** WAVE の先頭更新と、先頭更新を要しない ZIP の末尾確定を対照に、個別アプリで追加する処理、共通化する検査、入出力上限と発行の保証を明確にする。処理途中・EOF・シーク失敗の比較を使って、現行の長さ指定経路に加える操作を絞る。 [終端の確定](docs/studies/BINARY_LAYOUT.md#eofで確定する長さとcrc)
 
 ### P2
 

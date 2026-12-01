@@ -1,14 +1,15 @@
 {
-  "compiler_source_commit": "438a8044d09dfc36bb122f31e1c00c129c0173a2",
-  "component_source_commit": "696b279856b38c13e519dc171551b7e43fa14f40",
+  "compiler_commit": "8914ed7b0a4ff521c3e77d9e39c00b74052a5f74",
+  "compiler_and_components_share_checkout": true,
   "platforms": {
     "linux aarch64": {
       "rust": "1.89.0",
       "architecture_translation": null,
-      "compiler_sha256": "e3967c04d56ba102ccdcb2672d8d617a41bc1543bacd231b811f28e3d3438d78",
+      "compiler_sha256": "e6f176e9636f649c2b72b4e65a61dd6d3ec0c725a580f2c0ff24578a38b896a1",
       "applications": 33,
       "stored_cases": 470,
       "native_wave_cases": 4,
+      "native_runtime_symbol_cases": 1,
       "wave_applications": {
         "wav-layout": {
           "executable_sha256": "237f6c34ffb8ac3f73c3fd593cde5ced4435df9e30282cff0d05959ea404c39d",
@@ -27,10 +28,11 @@
     "linux x86_64": {
       "rust": "1.89.0",
       "architecture_translation": "Rosetta",
-      "compiler_sha256": "7319ac9c04825a5f9ab0cad02cd3af9c7ab391d5aafe8ccbb07b87c414a2ff42",
+      "compiler_sha256": "c52d9ae058396094de7e50c2c6fab0f62319fde18b74e22e2af31f3f943ae896",
       "applications": 33,
       "stored_cases": 470,
       "native_wave_cases": 4,
+      "native_runtime_symbol_cases": 1,
       "wave_applications": {
         "wav-layout": {
           "executable_sha256": "52f21c56f4a372a816678bc259f064611d340ef5ba4ef1b2408e5d22128ff0dc",
@@ -49,10 +51,11 @@
     "darwin arm64": {
       "rust": "1.96.1",
       "architecture_translation": null,
-      "compiler_sha256": "a2cd60c2e1f76c28f9a05ea81215b0befed2c12e816f9c2a190b41ffa2725893",
+      "compiler_sha256": "9afd94e24649982c60f5ba3367509bed731a829ffbd7029c428dcd07312b4535",
       "applications": 33,
       "stored_cases": 470,
       "native_wave_cases": 4,
+      "native_runtime_symbol_cases": 1,
       "wave_applications": {
         "wav-layout": {
           "executable_sha256": "af107e5dc434607e48b215d22134970b9d3626301d32c475c2240149498206f4",
@@ -71,10 +74,11 @@
     "darwin x86_64": {
       "rust": "1.96.1",
       "architecture_translation": "Rosetta",
-      "compiler_sha256": "b65b85a6994e84971bd89dfa6a6922b218a66317abdeec75ab336605665e5bb7",
+      "compiler_sha256": "6c0570e3f5cffacdfb58df5006109310efd64d8287651de6386d4a038cc0bcba",
       "applications": 33,
       "stored_cases": 470,
       "native_wave_cases": 4,
+      "native_runtime_symbol_cases": 1,
       "wave_applications": {
         "wav-layout": {
           "executable_sha256": "261464723b2ee1761d78a5075031722ed9721b114fa76476a927510b6b53974a",
@@ -91,14 +95,18 @@
       }
     }
   },
+  "application_component_and_graph_hashes_match_across_platforms": true,
   "regressions": {
     "darwin_arm64": {
       "rust": 102,
-      "python_at_compiler_source_commit": 566,
-      "initial_rust_parallel_failure": "native_case_retargeting_tests_the_new_symbol_independently",
-      "single_replay_passed": true,
-      "rust_replay_threads": 2,
-      "rust_replay_timeout_ms": 7500
+      "python": 566,
+      "rust_test_threads": 2,
+      "rust_native_timeout_ms": 7500,
+      "public_fresh_checkout": true,
+      "documented_deliver_examples": [
+        "wav-layout",
+        "wav-wrap"
+      ]
     }
   }
 }
