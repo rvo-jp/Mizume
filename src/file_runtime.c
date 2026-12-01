@@ -808,7 +808,10 @@ static int32_t scan_requested_blocks(void *context, const unsigned char *data, s
 
 struct block_copy_plan {
     int32_t (*accept)(void *);
+    int32_t (*finalize)(void *, unsigned char *, size_t, unsigned char *, size_t *);
     uint64_t max_output;
+    uint32_t prefix_window;
+    uint32_t end_capacity;
     int32_t report_rejection;
 };
 
@@ -840,6 +843,35 @@ static int32_t scan_fixed_blocks_and_copy(void *context, const unsigned char *da
 
 static int32_t scan_requested_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
     return scan_blocks_and_copy(context, data, length, 1);
+}
+
+static int finalize_block_copy(const struct block_copy_plan *plan, void *state, int fd,
+                               const struct bytes *prefix, uint64_t remaining) {
+    size_t patch_length = prefix != NULL ? prefix->len : 0;
+    if (patch_length > plan->prefix_window) {
+        patch_length = plan->prefix_window;
+    }
+    unsigned char *workspace = malloc(patch_length + plan->end_capacity + 1);
+    if (workspace == NULL) {
+        return no_memory;
+    }
+    if (patch_length != 0) {
+        memcpy(workspace, prefix->data, patch_length);
+    }
+    unsigned char *ending = workspace + patch_length;
+    size_t emitted = 0;
+    int status = plan->finalize(state, workspace, patch_length, ending, &emitted);
+    if (status == 0 && (emitted > plan->end_capacity || emitted > remaining)) {
+        status = bad_data;
+    }
+    if (status == 0) {
+        status = write_output(fd, ending, emitted);
+    }
+    if (status == 0 && patch_length != 0 && memcmp(workspace, prefix->data, patch_length) != 0) {
+        status = lseek(fd, 0, SEEK_SET) == 0 ? write_output(fd, workspace, patch_length) : io_error;
+    }
+    free(workspace);
+    return status;
 }
 
 static int read_blocks(const char *path, struct read_budget *budget, void *state,
@@ -908,6 +940,9 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
         }
         if (status == 0 && suffix_length != 0) {
             status = write_output(output.fd, copy_suffix->data, suffix_length);
+        }
+        if (status == 0 && plan != NULL && plan->finalize != NULL) {
+            status = finalize_block_copy(plan, state, output.fd, copy_prefix, copy.remaining);
         }
     }
     free(pending);

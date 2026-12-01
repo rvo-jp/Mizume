@@ -3340,6 +3340,37 @@ impl Checker<'_> {
         }
     }
 
+    fn check_prefix_patch(
+        &mut self,
+        fold: Id,
+        patch: &[crate::model::FilePrefixWord],
+        scope: &Scope,
+    ) {
+        let mut ranges: Vec<_> = patch
+            .iter()
+            .map(|field| (u64::from(field.offset), field.end()))
+            .collect();
+        ranges.sort_unstable();
+        let mut previous_end = 0;
+        for (start, end) in ranges {
+            if start < previous_end || end > BYTE_LIMIT as u64 {
+                self.analysis.error(
+                    "invalid_block_prefix_patch",
+                    fold,
+                    "prefix word ranges must be disjoint and fit inside the byte buffer limit",
+                );
+                break;
+            }
+            previous_end = end;
+        }
+        for field in patch {
+            self.check_output_value(field.value, Type::Size, scope);
+            if let Some(when) = field.when {
+                self.check_output_value(when, Type::Bool, scope);
+            }
+        }
+    }
+
     fn check_emissions(
         &mut self,
         fold: Id,
@@ -3925,13 +3956,21 @@ impl Checker<'_> {
                             && (output.stdout
                                 || output.stdout_on_dash
                                 || !output.on_byte.is_empty()
-                                || !output.on_end.is_empty()
                                 || output.validation.is_some()))
                     {
                         self.analysis.error(
                             "invalid_block_copy",
                             id,
                             "for block output, copy blocks unchanged to a named path",
+                        );
+                    }
+                    if !output.prefix_patch.is_empty()
+                        && (!output.copy_input || output.copy_prefix.is_none())
+                    {
+                        self.analysis.error(
+                            "invalid_block_prefix_patch",
+                            id,
+                            "patch a reserved prefix of a named block copy",
                         );
                     }
                     for buffer in [output.copy_prefix, output.copy_suffix]
@@ -4105,6 +4144,7 @@ impl Checker<'_> {
                     for binding in row_bindings.iter().flatten() {
                         update_scope.bindings.remove(binding);
                     }
+                    self.check_prefix_patch(id, &output.prefix_patch, &update_scope);
                     self.check_emissions(id, &output.on_end, &update_scope);
                     for predicate in [output.reject_when, output.accept].into_iter().flatten() {
                         self.check_output_value(predicate, Type::Bool, &update_scope);

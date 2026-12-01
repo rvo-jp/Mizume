@@ -1219,10 +1219,7 @@ index_{id}:"#
     fn read_view(&mut self, id: Id, view: Id, index: Id, word: Option<(WordFormat, i32)>) {
         let (width, swap, absent) = match word {
             None => (1, false, -1),
-            Some((WordFormat::U16Le, fallback)) => (2, false, fallback),
-            Some((WordFormat::U16Be, fallback)) => (2, true, fallback),
-            Some((WordFormat::U32Le, fallback)) => (4, false, fallback),
-            Some((WordFormat::U32Be, fallback)) => (4, true, fallback),
+            Some((format, fallback)) => (format.width(), format.is_big_endian(), fallback),
         };
         let proven = self
             .view_bounds

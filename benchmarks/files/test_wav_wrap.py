@@ -11,7 +11,7 @@ import unittest
 import wave
 
 from benchmarks.files.components import publish_component
-from benchmarks.support import ROOT, call, observe_stop_before_eof, regression_binary
+from benchmarks.support import GraphEdits, ROOT, call, observe_stop_before_eof, regression_binary
 
 COMPONENT = ROOT / "apps/wav-wrap/wrap.component.json"
 KEEP = b"previous accepted content"
@@ -151,6 +151,118 @@ class WavWrapTests(unittest.TestCase):
                              (65, b"", {"error": "input_size_mismatch"}))
             self.assertEqual(output.read_bytes(), KEEP)
             self.assertFalse(list(directory.glob(".mizume-output.*")))
+
+    def test_automatic_length_waits_for_eof_and_charges_only_the_emitted_padding(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            compiler = regression_binary()
+            graph = directory / "wrap.spg.json"
+            publish_component(compiler, graph, COMPONENT, max_fold_buffer_bytes=7)
+            executable = directory / COMPONENT.parent.name
+            output = directory / "output.wav"
+            args = [executable, "-", output, "1", "44100", "8", "auto"]
+            output.write_bytes(KEEP)
+            with Popen(args, stdin=PIPE, stdout=PIPE, stderr=PIPE) as child:
+                child.stdin.write(b"abc")
+                child.stdin.flush()
+                with self.assertRaises(TimeoutExpired):
+                    child.wait(timeout=0.2)
+                self.assertEqual(output.read_bytes(), KEEP)
+                stdout, stderr = child.communicate(timeout=8)
+                self.assertEqual((child.returncode, stdout, stderr), (0, b"", b""))
+            content = output.read_bytes()
+            self.assertEqual(unpack_from("<I", content, 4), (40,))
+            self.assertEqual(unpack_from("<I", content, 40), (3,))
+            self.assertEqual(content[44:], b"abc\x00")
+
+            snapshot = json.loads(graph.read_bytes())
+            identifier, fold = next((int(i), n) for i, n in snapshot["nodes"].items()
+                                    if n["kind"] == "fold_file" and n["output"].get("prefix_patch"))
+            bounded = dict(fold, output=dict(fold["output"], max_bytes=46))
+            reply, report = call(compiler, graph, "apply", dict(revision=snapshot["revision"],
+                                 edits=[dict(op="replace", id=identifier, node=bounded)]))
+            self.assertFalse(reply["isError"], report)
+            reply, report = call(compiler, graph, "build", dict(output="small"))
+            self.assertFalse(reply["isError"], report)
+            small = directory / "small"
+            for payload, succeeds in ((b"a", True), (b"ab", True), (b"abc", False)):
+                output.write_bytes(KEEP)
+                run_result = run([small, *args[1:]], input=payload, capture_output=True, timeout=8)
+                if succeeds:
+                    self.assertEqual((run_result.returncode, run_result.stderr), (0, b""))
+                    self.assertEqual(output.read_bytes()[44:], payload + bytes(len(payload) % 2))
+                else:
+                    self.assertEqual((run_result.returncode, json.loads(run_result.stderr)),
+                                     (65, {"error": "limit_reached"}))
+                    self.assertEqual(output.read_bytes(), KEEP)
+                self.assertFalse(list(directory.glob(".mizume-output.*")))
+
+    def test_final_word_patches_check_ranges_width_and_ownership_before_publishing(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = root / "patch.spg.json"
+            compiler = regression_binary()
+            e = GraphEdits()
+            source = e.node("parameter", name="source", ty="path")
+            destination = e.node("parameter", name="destination", ty="path")
+            prefix = e.node("byte_buffer", name="prefix")
+            seed = e.node("append_text", buffer=prefix, text="______")
+            state = e.node("parameter", name="copied", ty="size")
+            piece = e.node("parameter", name="piece", ty="byte_view")
+            total = e.binary("size_add", e.read(state), e.node("view_len", view=e.read(piece)))
+            marker = e.node("size", value=0x1234)
+            patch = [
+                dict(offset=0, format="u16_be", value=marker),
+                dict(offset=2, format="u32_le", value=e.read(state)),
+                dict(offset=10, format="u16_le", when=e.node("bool", value=False),
+                     value=e.node("size", value=0)),
+            ]
+            copy = e.node("fold_file", path=e.read(source), state=state, update=total,
+                          initial=e.node("size", value=0), block=dict(binding=piece, width=4),
+                          max_buffer_bytes=3, output=dict(path=e.read(destination), copy_input=True,
+                          copy_prefix=prefix, copy_suffix=prefix, prefix_patch=patch, max_bytes=64,
+                          on_end=[dict(value=e.integer(0x5a))]))
+            body = e.node("block", statements=[prefix, seed, e.node("discard", value=copy)])
+            entry = e.node("function", name="wrap", params=[source, destination],
+                           body=body, returns="i32", result=e.integer(0))
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.commit(compiler, graph)
+            saved = graph.read_bytes()
+            fold = json.loads(saved)["nodes"][str(copy)]
+            for changed in (
+                dict(fold["output"], copy_prefix=None),
+                dict(fold["output"], prefix_patch=[dict(patch[0], offset=1), *patch[1:]]),
+                dict(fold["output"], prefix_patch=[dict(patch[0], offset=(1 << 32) - 1), *patch[1:]]),
+            ):
+                reply, report = call(compiler, graph, "apply", dict(revision=1, edits=[
+                    dict(op="replace", id=copy, node=dict(fold, output=changed))]))
+                self.assertTrue(reply["isError"], report)
+                self.assertIn("invalid_block_prefix_patch", {d["code"] for d in report["diagnostics"]})
+                self.assertEqual(graph.read_bytes(), saved)
+
+            source_file, output = root / "sample.bin", root / "out.bin"
+            source_file.write_bytes(b"abc")
+            edits = [
+                ("valid", [], 0),
+                ("overflow", [dict(op="replace", id=marker, node=dict(kind="size", value=1 << 16))], 65),
+                ("short", [
+                    dict(op="replace", id=marker, node=dict(kind="size", value=0x1234)),
+                    dict(op="replace", id=copy, node=dict(fold, output=dict(fold["output"],
+                         prefix_patch=[dict(patch[0], offset=6), *patch[1:]])))], 65),
+            ]
+            revision = 1
+            for name, change, status in edits:
+                if change:
+                    reply, report = call(compiler, graph, "apply", dict(revision=revision, edits=change))
+                    self.assertFalse(reply["isError"], report)
+                    revision = report["revision"]
+                reply, report = call(compiler, graph, "build", dict(output=name))
+                self.assertFalse(reply["isError"], report)
+                output.write_bytes(KEEP)
+                result = run([root / name, source_file, output], capture_output=True, timeout=8)
+                self.assertEqual(result.returncode, status, result)
+                self.assertEqual(output.read_bytes(), KEEP if status else b"\x12\x34\x03\0\0\0abc______Z")
+                self.assertFalse(list(root.glob(".mizume-output.*")))
 
     def test_counts_both_affixes_against_the_output_budget(self):
         with TemporaryDirectory() as temporary:

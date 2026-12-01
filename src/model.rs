@@ -660,6 +660,22 @@ pub struct FileEmission {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct FilePrefixWord {
+    pub offset: u32,
+    pub format: WordFormat,
+    pub value: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Id>,
+}
+
+impl FilePrefixWord {
+    pub(crate) fn end(&self) -> u64 {
+        u64::from(self.offset) + self.format.width()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<Id>,
@@ -678,6 +694,8 @@ pub struct FileTransform {
     pub copy_prefix: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_suffix: Option<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prefix_patch: Vec<FilePrefixWord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_byte: Vec<FileEmission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1546,6 +1564,19 @@ pub enum WordFormat {
     U16Be,
     U32Le,
     U32Be,
+}
+
+impl WordFormat {
+    pub(crate) fn width(self) -> u64 {
+        match self {
+            Self::U16Le | Self::U16Be => 2,
+            Self::U32Le | Self::U32Be => 4,
+        }
+    }
+
+    pub(crate) fn is_big_endian(self) -> bool {
+        matches!(self, Self::U16Be | Self::U32Be)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2890,6 +2921,7 @@ macro_rules! node_edges {
                     path,
                     copy_prefix,
                     copy_suffix,
+                    prefix_patch,
                     stdout_used,
                     on_byte,
                     keep_line,
@@ -2915,6 +2947,12 @@ macro_rules! node_edges {
                     }
                     if let Some(binding) = stdout_used {
                         $reference!(binding, Binding);
+                    }
+                    for FilePrefixWord { value, when, .. } in prefix_patch {
+                        if let Some(condition) = when {
+                            $child!(condition, Expression);
+                        }
+                        $child!(value, Expression);
                     }
                     for emissions in [on_byte, on_end] {
                         for FileEmission { value, when } in emissions {
