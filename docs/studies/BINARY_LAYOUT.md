@@ -109,6 +109,19 @@ x86_64の測定はRosettaで行った。物理x86_64の速度とGNU/Linuxでの�
 
 同じ正常入力、累計読取り上限と成功時の置換を使うRustの `tar` 0.4.46も、一覧と9個の保存条件に一致した。macOS arm64の7回のCPU中央値はMizume 3.55 ms、Rust 5.08 ms。両方式ともペイロードを読み切らず、gzipの解凍は計時に含めていない。macOS arm64とRosettaの両方で、35アプリの516条件を照合した。 [読み取った量と各試行](../measurements/binary-layout/source-tar-manifest.json)
 
+## 公開添付物をSHA-256で確認する
+
+`sha256-file` は、FIPS 180-4のSHA-256を標準ライブラリのSPGに定義し、既存の64バイト固定幅の読取り、局所配列、不透明な状態からネイティブ生成する。v0.3.0のソースとバイナリの公開アーカイブは、ファイル・標準入力とも公開値に一致した。7バイトの物理窓でも同じ15条件が通り、入力を閉じる前に出力しない。193バイトを許し194バイトを拒む縮小条件と、ビット長の上位32ビットを使う536,870,913バイトも照合した。macOS arm64とRosettaの双方で全36アプリの531条件が通り、各アプリのSPGが一致した。 [CLI](../../apps/sha256-file/README.md)・[FIPS 180-4 §6.2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)・[公開値](../RELEASE.md#v030-の公開記録)
+
+macOS arm64でファイルを一度ずつ読み、7回のCPU時間中央値を計った。MizumeとRust対照は同じ32 KiBの読取り窓と1 GiBの上限を使い、各出力を独立に照合した。OS付属の `shasum` は実際に利用できる参照で、同じ読取り上限や出力形式を要求していない。
+
+| ファイル | サイズ | Mizume | Rust `sha2` 0.11.0 | OS付属 `shasum` |
+| --- | ---: | ---: | ---: | ---: |
+| 公開ソースのgzip | 5,486,113 B | 22.33 ms | 4.76 ms | 27.90 ms |
+| 公開ソースの非圧縮tar | 23,951,360 B | 91.83 ms | 14.70 ms | 84.96 ms |
+
+正しさは確認できた。CPU時間にはRustと約4.7〜6.2倍の差があり、演算・フレーム処理・CPU命令を分けて調べる価値がある。再現には固定した枝で `verify <mizume> <配布物のディレクトリ> --wide-length` と `compare <mizume> <sha256-file-rust> <圧縮tar> <非圧縮tar>` を `python3 -m benchmarks.files.sha256.<名前>` として実行する。Rust対照は同じディレクトリの `rust/Cargo.toml` を `cargo build --locked --release` でビルドする。 [固定した構築と照合](https://github.com/rvo-jp/Mizume/tree/97708bf11fde691057464877cde25341a8dd824d/benchmarks/files/sha256)・[各試行と発行の結果](../measurements/binary-layout/sha256-file/results.json)
+
 ## 再現
 
 [入力の直接取得先とSHA-256](../measurements/binary-layout/layouts.json) を使い、各コマンドの引数にファイルとそのハッシュを渡す。記録の `compiler_commit` を作業ツリーに取得し、`cargo build --locked --release` で対応する処理系を用意する。実行モジュールは `runner_commit` の作業ツリーから起動する。
