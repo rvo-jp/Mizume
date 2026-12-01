@@ -5,8 +5,9 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import ZipFile
+
+from benchmarks.files.https_ranges import ApprovedObject, RangeReader
 
 from .catalog_member_pin import FIXED
 from .mbta_import import digest
@@ -19,14 +20,6 @@ ARCHIVES = (
 )
 TAIL_BYTES = 65558
 MAX_BODY_BYTES = 1024 * 1024
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-OPEN = build_opener(NoRedirect())
 
 
 class ArchiveSpans:
@@ -60,52 +53,32 @@ class ArchiveSpans:
         raise ValueError(f"no approved remote span covers {begin}..{end}")
 
 
-def fetch_window(url, etag, size, start, stop):
-    length = stop - start
-    if not 0 <= start < stop <= size or length > MAX_BODY_BYTES:
-        raise ValueError("invalid range")
-    expected = f"bytes {start}-{stop - 1}/{size}"
-    request = Request(url, headers={
-        "Range": f"bytes={start}-{stop - 1}", "If-Match": etag, "Accept-Encoding": "identity",
-    })
-    with OPEN.open(request, timeout=15) as reply:
-        if (reply.status != 206 or reply.url != url or reply.headers.get("ETag") != etag
-                or reply.headers.get("Content-Range") != expected
-                or reply.headers.get("Content-Encoding", "identity").lower() != "identity"
-                or reply.headers.get("Transfer-Encoding") is not None
-                or reply.headers.get_all("Content-Length") != [str(length)]):
-            raise ValueError("unexpected range response")
-        payload = reply.read(length + 1)
-        if len(payload) != length:
-            raise ValueError("the range was truncated")
-        return payload
-
-
 def publish_remote(source, member_sha, limit, checker, output):
     day, size, etag = source
-    url = f"https://cdn.mbtace.com/archive/{day}.zip"
-    archive = ArchiveSpans(size)
-    tail = size - TAIL_BYTES
-    archive.spans[tail] = fetch_window(url, etag, size, tail, size)
-    with ZipFile(archive) as feed:
-        info = selected_member(feed)
-        if info.file_size != limit:
-            raise ValueError("the remote member's declared size differs")
-        # Only the selected ASCII name can match. The local extra area is at most 65535 bytes.
-        start = info.header_offset
-        end = min(size, start + LOCAL_HEADER.size + len(MEMBER) + 65535 + info.compress_size)
-    if TAIL_BYTES + end - start > MAX_BODY_BYTES:
-        raise ValueError("the windows exceed the run's transfer budget")
-    archive.spans[start] = fetch_window(url, etag, size, start, end)
-
-    with TemporaryDirectory(dir=output.parent) as pending:
-        candidate = Path(pending) / MEMBER
+    approved = ApprovedObject(f"https://cdn.mbtace.com/archive/{day}.zip", etag, size)
+    if output.exists() and output.samefile(checker):
+        raise ValueError("the destination must differ from the checker")
+    with TemporaryDirectory(dir=output.parent, ignore_cleanup_errors=True) as pending:
+        work = Path(pending)
+        transport = RangeReader(approved, work, limit=MAX_BODY_BYTES, seconds=15)
+        archive = ArchiveSpans(size)
+        tail = size - TAIL_BYTES
+        archive.spans[tail] = transport.read_at(tail, TAIL_BYTES)
+        with ZipFile(archive) as feed:
+            info = selected_member(feed)
+            if info.file_size != limit:
+                raise ValueError("the remote member's declared size differs")
+            # Only the selected ASCII name can match. The local extra area is at most 65535 bytes.
+            start = info.header_offset
+            end = min(size, start + LOCAL_HEADER.size + len(MEMBER) + 65535 + info.compress_size)
+        archive.spans[start] = transport.read_at(start, end - start)
+        candidate = work / MEMBER
         report = unpack_member(archive, candidate, limit)
         if report["sha256"] != member_sha:
             raise ValueError("decoded member does not match the approved SHA-256")
         accept_candidate(checker, candidate, output)
-    return dict(url=url, etag=etag, archive_bytes=size, ranges=[[tail, size], [start, end]],
-                body_bytes=TAIL_BYTES + end - start, **report)
+    return dict(url=approved.url, etag=etag, archive_bytes=size, ranges=[[tail, size], [start, end]],
+                body_bytes=MAX_BODY_BYTES - transport.remaining, **report)
 
 
 def main():
