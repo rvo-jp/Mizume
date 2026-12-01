@@ -1,0 +1,9 @@
+[package]
+name = "sha256-export-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+libc = "=0.2.191"
+sha2 = "=0.11.0"
+tempfile = "=3.27.0"
