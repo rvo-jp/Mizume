@@ -45,17 +45,19 @@ WAVEの `fmt ` 共通16 Bは、6項目の順序と整数幅から位置を計算
 
 6チャンネルの配置を実ファイルで確認した。Jensignの6チャンネル、96 kHz、24ビット、480,000フレームの入力で、現行 `wav-layout` のピークは独立計算と一致した。既定の出力はマスクの異なる配置や不一致を区別せず、`wav-wrap` の6チャンネル出力は既存のモノラル・ステレオの条件で拒否された。[入力の作成者による説明](https://www.jensign.com/multichannel/multichannelformat.html)・[測定した既存動作](../measurements/binary-layout/layouts.json)
 
-6チャンネル出力の試作は、既存の列挙型で `rear`（マスク `0x3f`）と `side`（`0x60f`）を表し、利用者に `--layout` の指定を求める。実音源の8,640,000 BのPCMを、両配置について通常ファイルとパイプから生成できた。マスクの位置・値、メタデータ、全サンプルを独立に照合した。発行条件6件では、配置の省略や未知の指定、6チャンネル条件の違反、端数フレームを拒否して旧出力が残ることも確認した。入力の補助 `fact` チャンクは再生成せず、同じサンプルの順序で指定されたマスクを書く。 [実装](https://github.com/rvo-jp/Mizume/blob/62ad609f/benchmarks/files/wave_multichannel.py)・[出力ハッシュ](../measurements/binary-layout/layouts.json)
+6チャンネル出力の試作は、既存の列挙型で `rear`（マスク `0x3f`）と `side`（`0x60f`）を表し、利用者に `--layout` の指定を求める。実音源の8,640,000 BのPCMを、両配置について通常ファイルとパイプから生成できた。マスクの位置・値、メタデータ、全サンプルを独立に照合した。発行条件6件では、配置の省略や未知の指定、6チャンネル条件の違反、端数フレームを拒否して旧出力が残ることも確認した。入力の補助 `fact` チャンクは再生成せず、同じサンプルの順序で指定されたマスクを書く。 [実装](https://github.com/rvo-jp/Mizume/blob/ce1318c8/benchmarks/files/wave_multichannel.py)・[出力ハッシュ](../measurements/binary-layout/layouts.json)
 
-配置コードだけを入れ替えると、独立した保存条件2件で発行が止まった。次に、コードと候補側の期待バイトをいっしょに入れ替えた。候補固有の試験を満たす状態で、実験内の旧版を発行側の `preserve_from` に固定すると、Kernelは旧2例の回帰を検出し、元のSPGと実行ファイルを保った。方針を外すと同じ候補が通り、実際に `rear` 指定で `side` のマスクが出た。 [発行方針](../PROTOCOL.md#発行に使う承認を環境で固定する)・[対照結果](../measurements/binary-layout/layouts.json)
+同じ配置コードと拡張領域のバイト位置から、研究版の読取りを生成した。`--mode speakers` は `rear`、`side` のどちらかをJSONで返す。旧形式、対応する配置を持たない入力、6チャンネル以外の入力は `unspecified` を返し、破損時の診断は既存の処理に従う。元の音源と生成したファイル・パイプの両配置を照合した。既存の保存条件28件のうちヘルプだけを新モードに合わせて改訂し、新たな5件を含む33件を通した。元の音源では既定のレイアウトとピークを独立な期待値とも照合した。 [読み書きの結果](../measurements/binary-layout/layouts.json)
 
-macOSのx86_64実行でも、未知長のZIPと6チャンネルWAVEの出力ハッシュがarm64と一致した。WAVEの終端検査と固定バイト列のパック操作の回帰試験3件が通り、旧版に対する配置の回帰2件を再現した。 [Rosettaでの照合](../measurements/binary-layout/layouts.json)
+配置コードだけを入れ替えると、読み書きそれぞれの独立した保存条件2件で発行が止まった。次に、コードと候補側の期待バイトをいっしょに入れ替えた。候補固有の試験を満たす状態で、実験内の旧版を発行側の `preserve_from` に固定すると、Kernelは旧2例の回帰を検出し、元のSPGと実行ファイルを保った。方針を外すと同じ候補が通り、実際に `rear` 指定で `side` のマスクが出た。 [発行方針](../PROTOCOL.md#発行に使う承認を環境で固定する)・[対照結果](../measurements/binary-layout/layouts.json)
+
+macOSのx86_64実行でも、未知長のZIPと6チャンネルWAVEの出力ハッシュがarm64と一致した。WAVEの終端検査と固定バイト列のパック操作の回帰試験3件が通った。読取りと生成の両方で配置の入替えを拒否し、旧版に対する回帰2件を再現した。 [Rosettaでの照合](../measurements/binary-layout/layouts.json)
 
 ## 次の採用判断
 
 固定配置の共有とEOFでの再計算は別々の責務にできる。RIFFチャンク探索、拡張領域、切り詰め時の診断、発行条件は個別の規則として保持できた。共通宣言からの編集時生成でこの範囲まで実装できるため、一般のレイアウト型を処理系へ加える判断は保留する。
 
-次は、共通宣言の改訂が利用側へ伝わり、旧版の読み書きの条件が再検証される経路を試す。生成した側だけを編集したときの検出、実際の形式改訂、読み書き双方の失敗条件を扱う。比較にはRustの共通宣言・独立テストを使い、機械的な作業がどの段階で減るか測る。今回のノード数とファイルサイズは構造の重複を示す。エージェントの時間、トークン、継続保守の費用は今後測る。 [評価方針](../EVALUATION.md)
+次は、試作で用いた共通宣言を製品の編集・発行経路に移す。利用者が承認した改訂を一つ選び、変更したヘルプや出力の条件だけを計画で承認し、旧版の条件を残す。生成した側だけを編集した場合と、共通宣言から更新した場合を独立に検証する。比較にはRustの共通宣言・独立テストを使い、機械的な作業がどの段階で減るか測る。今回のノード数とファイルサイズは構造の重複を示す。エージェントの時間、トークン、継続保守の費用は今後測る。 [評価方針](../EVALUATION.md)
 
 
 ## 再現
@@ -67,4 +69,4 @@ macOSのx86_64実行でも、未知長のZIPと6チャンネルWAVEの出力ハ�
 - Linuxのシーク比較は、同じモジュールの `streaming_component(False)` と `streaming_component(True)` を `binary_pack_zip.build` で発行する。実行ファイルにパイプで表を渡し、`strace -qq -yy -e trace=lseek` で作業出力のシークを数える。失敗対照には `-e inject=lseek:error=EIO` を加える。
 - 共通のWAVE宣言は、Rust対照を `cargo build --locked --release --manifest-path benchmarks/files/wave_layout_rust/Cargo.toml` でビルドする。`python3 -m benchmarks.files.wave_shared_layout <mizume> --rust <wave-layout-rust> --input <WAVE> <SHA256>` に同じ音声4件を渡す。
 - 未知長WAVEの比較では、`ef68571d` の `benchmarks/files/projection_rust/Cargo.toml` から `--bin wav-wrap-rust` をリリースビルドする。`1bdf7ea8` の [アプリ手順](https://github.com/rvo-jp/Mizume/tree/1bdf7ea8/apps/wav-wrap-stream) でMizume版を発行する。`python3 -m benchmarks.files.wav_unknown_length <wav-wrap-rust> --mizume <wav-wrap-stream> --input <WAVE> <SHA256> <反復数> --rounds <計測回数>` に走行音1回、飛行音1回、走行音10回を渡す。
-- 6チャンネルの試作は `62ad609f` から `python3 -m benchmarks.files.wave_multichannel <mizume> <wav5196.wav>` で再現する。ドライバーは測定中だけ作ったGit履歴へ旧版を承認として置く。
+- 6チャンネルの試作は `ce1318c8` から `python3 -m benchmarks.files.wave_multichannel <mizume> <wav5196.wav>` で再現する。ドライバーは測定中だけ作ったGit履歴へ旧版を承認として置く。
