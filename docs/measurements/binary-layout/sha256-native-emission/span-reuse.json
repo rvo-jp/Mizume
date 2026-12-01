@@ -1,0 +1,50 @@
+{
+  "compiler_commit": "585916bbccb5cb4cb859dbebd9daef141fbcf595",
+  "runner_commit": "1616d612bb03e1dcb028ffa3d9939851a979ba96",
+  "compiler_sha256": "532bee995381a4a8e0893285adfadfb5728839cc6ebbf5b716a3e0f497e52fc9",
+  "stdlib_pin": "12f2feca185d9363f857ce27cd9dbd6f32b948682e9d48f024afbb04dae51b69",
+  "shared_nodes": 49,
+  "consumer_nodes_removed": 42,
+  "old_file_apps": {
+    "sha256-file": {
+      "retained_cases": 15,
+      "existing_ids_preserved": 648,
+      "added_nodes": 49,
+      "native_sha256": "a51a108dd272e2e15e319d8609499f28f219810952063f1854b1f121350f2df7"
+    },
+    "sha256-export": {
+      "retained_cases": 11,
+      "existing_ids_preserved": 825,
+      "added_nodes": 49,
+      "native_sha256": "5ab3dcb2b66ca798d0861eff00a0849e4603060c998e88b39a9a0a9b4eea03ce"
+    }
+  },
+  "old_c_library": {
+    "retained_cases": 13,
+    "existing_ids_preserved": 650,
+    "added_nodes": 49,
+    "native_sha256": "74cd8fdbc87976902bccb403991b7360618b9f8b96308bbdf0d28e9cb6c46949"
+  },
+  "new_client_cases": 39,
+  "new_phase_cases": 4,
+  "c_header_sha256": "4187179faacb07534cb0bcc925dcd3016674af6d08f7def2fe544bb1405ec214",
+  "new_archive_sha256": "74cd8fdbc87976902bccb403991b7360618b9f8b96308bbdf0d28e9cb6c46949",
+  "tar_reuse": {
+    "local_nodes_removed": 42,
+    "retained_cases": 14,
+    "manifests": {
+      "git-2.52.0.tar": {
+        "rows": 4905,
+        "sha256": "4b636af320430f60e3142dbd9756cb5efb5dcf8e5a6dcf596e45d41418ca8f19"
+      },
+      "libzip-1.12.1.tar": {
+        "rows": 974,
+        "sha256": "eea87c2337c50958e4ee94627d5e879bdeda6a035ddad384af10bb9af3f2a07a"
+      },
+      "source.tar": {
+        "rows": 2270,
+        "sha256": "a3e597b235768e6b320d093830ce80519597f000c73289dd1b25b4d11fd5aecb"
+      }
+    }
+  }
+}

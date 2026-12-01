@@ -179,6 +179,14 @@ macOSとGNU/Linuxのarm64で、v0.3.0の二つの公開添付物をファイル�
 
 Gitの二つの実リリースを、tarを展開せずに比較した。v2.51.1の通常ファイル4,617件とv2.52.0の4,680件で、各ダイジェストがGitオブジェクトから計算した値と一致した。両版で3件ずつ、エクスポート時のCRLF変換をGit属性から反映した。各一覧はRust対照とも一致した。通常ファイルの追加153件、削除90件、内容変更409件は、改名検出を無効にした `git diff` が返すパス集合と一致した。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/ac01eb2818f0633a7977c3b3a07157a1046575c3/benchmarks/files/tar_member_digests)・[照合記録](../measurements/binary-layout/sha256-native-emission/tar-content.json)
 
+### Cから借りた入力と出力でSHA-256を使う
+
+同じ標準モジュールを、Cから読み取り専用の入力と書込み可能な出力を借りる部品につないだ。全入力を吸収して確定後に32バイト書く。生成したヘッダーをC++で取り込み、静的アーカイブと単体オブジェクトで、非整列と前後の重複を含む39条件を照合した。共有ライブラリでも32バイトと後続の保存値を確認した。保持条件13件を使い、型が正しくてもダイジェストを変える候補は確定と発行を拒否した。
+
+macOS arm64ではファイルCLIと同じ命令生成を採用した。公開ソースのgzipで、同じC++クライアントにリンクした処理時間の中央値はSPGの計算18.57 ms、命令版3.31 ms、Rustの `sha2` 2.67 ms。ファイルを読んだ後の呼出しだけを計った。GNU/Linux arm64のライブラリではSPGを生成し、Debianの同じ試行は19.72 msとRust 2.49 msだった。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/3d2fb42e2dae06e11577e7872c1cf07d25b528ce/benchmarks/native/sha256_buffer)・[保存条件と各試行](../measurements/binary-layout/sha256-native-emission/c-abi.json)
+
+研究版では、借用範囲を64バイトずつ吸収する49ノードを標準モジュールへ加え、Cとtarの利用側からそれぞれ42ノードを削減した。既存のCLI二本と静的ライブラリに `update_module` を適用すると、既存IDと39条件を維持し、生成された実行ファイルと静的アーカイブのSHA-256が一致した。新関数を使うCのヘッダーとアーカイブ、三つのtarの出力も一致した。任意の分割で順に渡す用途では、呼出し間の端数の保持を別に設計する。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/1616d612bb03e1dcb028ffa3d9939851a979ba96/benchmarks/native/sha256_span)・[移行記録](../measurements/binary-layout/sha256-native-emission/span-reuse.json)
+
 ## 再現
 
 [入力の直接取得先とSHA-256](../measurements/binary-layout/layouts.json) を使い、各コマンドの引数にファイルとそのハッシュを渡す。記録の `compiler_commit` を作業ツリーに取得し、`cargo build --locked --release` で対応する処理系を用意する。実行モジュールは `runner_commit` の作業ツリーから起動する。
