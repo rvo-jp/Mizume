@@ -117,6 +117,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 [`pcm.spg.json`](pcm.spg.json) の `pcm` は、最大16 MiBの整数PCMを借りる。`pcm_peak_le(samples, bits)` は `8`、`16`、`24`、`32` ビットに対応し、無音値からの差の絶対値の最大を `size` で返す。8ビットは中心128の符号なし、16〜32ビットはリトルエンディアンの符号付き。サンプルがない場合は0で、未対応の幅、端数のバイト、上限超過は `4294967296` を返す。フレームとチャンネルは利用側で扱う。 [WAVEでの使用](../apps/wav-layout/README.md)・[PCM8の中心値](https://learn.microsoft.com/en-us/windows/win32/multimedia/devices-and-data-types#pcm-waveform-audio-data-format)
 
+### pcm_format
+
+`check_pcm_geometry(channels, sample_rate, bits_per_sample)` はWAVEの整数PCMの形式情報を返す。`sample_bytes` は8、16、24、32ビットをそれぞれ1、2、3、4バイトに対応付け、未対応の幅で0を返す。`frame_bytes` と `byte_rate` はチャンネル数とサンプルレートから導く。チャンネル数とフレーム幅は16ビット、サンプルレートとバイトレートは32ビットの符号なし整数に収まり、いずれも正の値を求める。条件を満たせない場合は `frame_bytes` と `byte_rate` がともに0になる。`sample_bytes` は幅そのものの判定を保存する。 [読取り](../apps/wav-layout/README.md)・[生成](../apps/wav-wrap/README.md)
+
 ## PNG
 
 [`png_scan.spg.json`](png_scan.spg.json) の `png` は、PNGの署名・チャンク境界・順序・CRCを検査する状態を保持する。利用側は `start_png_scan` で状態を作り、`required_png_span` が返す長さを借り、`consume_png_span` に渡す。 `png_scan_failed` は途中で確定した形式違反、`finish_png_scan` はEOF時点の診断と報告を返す。 `unobserved_png_scan` は、別に保存する拒否状態の初期値に使う。 [検査CLI](../apps/png-chunks/README.md)・[検査付き保存](../apps/png-export/README.md)
