@@ -148,6 +148,12 @@ SHA-256の承認引数については、16進変換、CLI用の成否、結果�
 
 macOS arm64ではこの出力をそのまま `gtfs-stop-query` へ渡した。両年に共通するID10件、各年にだけあるIDを3件ずつ、どちらにもないID1件をPythonのCSV読取りで独立に選んだ。両版とも17件の照会で13件の停留所と4件の不在結果が一致した。 [対象アプリ](../../apps/gtfs-stop-query/README.md)・[照会結果の照合値](../measurements/positioned-file-input/zip-member.json)
 
+### 大きな表は下流の取込先で処理する
+
+MBTA二版の `stop_times.txt` は展開すると129,803,075バイトと109,360,123バイトになる。PythonのZIP読取りから64 KiBずつDuckDB 1.4.4へ送り、停留所別の件数を保存した。下流に一ファイル64 MiBの上限を設定したmacOS・Debian arm64で、完成DBはどちらの版も536,576バイト。2,760,648件・7,731停留所と2,335,272件・7,615停留所の全出力がPythonの独立CSV集計と一致した。CRC不一致と承認SHA-256の不一致では旧DBの内容とinodeを保った。後者ではDuckDBが成功しても親が確定を拒否した。 [比較のコードと手順](https://github.com/rvo-jp/Mizume/tree/8b0bcc5e9f6450ff652b69315153e9bf29da3018/benchmarks/files/gtfs_stream_db)
+
+生の表を保持する工程では、展開後のストリームを既存の `sha256-export` で保存できる。macOS arm64で二版とも承認バイトと一致した。一ファイル64 MiBの上限下ではv0.9.0から発行した実行ファイルが `SIGXFSZ` で終了し、旧出力は残ったが一時ファイルも残った。出力する生成実行ファイルの処理を改訂し、同じ二版で終了値74、`io_failed`、旧宛先の保持と一時ファイルの破棄を確認した。macOS・Debian arm64では、既定のシグナル処理で起動する回帰試験も通した。下流が生のファイルを要求する新たな用途が出るまで、`zip-member` の2 MiBの対応範囲を維持する。 [書込み上限と確定](../DESIGN.md#バイトバッファとファイル)・[回帰試験](../../benchmarks/files/test_output_writes.py)
+
 ## 検証した環境
 
 macOSとDebianのarm64・x86_64で同じ32アプリを発行し、各環境で保存条件446件を通した。x86_64はRosettaを使用した。macOS arm64でRustの100件、ほかの三環境で対象を絞ったPythonの93件が通った。位置指定読み取りの四つの試験はメモリと未定義動作の検査を有効にしたランタイムでも通った。
