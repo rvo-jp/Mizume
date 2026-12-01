@@ -3,4 +3,4 @@
 .mizume.lock
 .DS_Store
 
-/benchmarks/**/__pycache__/
+__pycache__/
