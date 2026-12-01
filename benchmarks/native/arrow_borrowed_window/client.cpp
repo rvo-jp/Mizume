@@ -1,4 +1,5 @@
 #include "control.h"
+#include "arrow_window.h"
 #include "cells.h"
 #include "window.h"
 
@@ -14,54 +15,10 @@
 #include <bit>
 #include <chrono>
 #include <iostream>
-#include <limits>
 #include <numeric>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
-
-static_assert(std::endian::native == std::endian::little);
-
-struct Window {
-    const uint8_t* values = nullptr;
-    size_t value_bytes = 0;
-    const uint8_t* validity = nullptr;
-    size_t bitmap_bytes = 0;
-    size_t rows = 0;
-    size_t origin = 0;
-
-    template<typename Summary>
-    size_t calculate(Summary summary) const {
-        return summary(values, value_bytes, validity, bitmap_bytes, rows, origin);
-    }
-};
-
-static Window get_window(const arrow::Int32Array& array) {
-    if (array.length() == 0) return {};
-    const auto& data = *array.data();
-    if (array.length() < 0 || array.length() > 65536 || data.offset < 0 ||
-        data.offset > std::numeric_limits<int64_t>::max() - array.length()) {
-        throw std::runtime_error("invalid row range");
-    }
-    if (data.buffers.size() != 2 || data.buffers[1] == nullptr ||
-        data.offset + array.length() > data.buffers[1]->size() / 4) {
-        throw std::runtime_error("missing int32 storage");
-    }
-    Window span;
-    span.rows = size_t(array.length());
-    span.values = data.buffers[1]->data() + size_t(data.offset) * 4;
-    span.value_bytes = span.rows * 4;
-    if (data.buffers[0] != nullptr) {
-        const size_t byte_offset = size_t(data.offset) / 8;
-        span.origin = size_t(data.offset) % 8;
-        span.bitmap_bytes = (span.rows + span.origin + 7) / 8;
-        if (byte_offset + span.bitmap_bytes > size_t(data.buffers[0]->size())) {
-            throw std::runtime_error("missing validity storage");
-        }
-        span.validity = data.buffers[0]->data() + byte_offset;
-    }
-    return span;
-}
 
 static size_t reference(const arrow::Int32Array& array) {
     uint32_t hash = 2166136261u;
@@ -80,7 +37,7 @@ constexpr std::array<Consumer, 4> consumers{
 constexpr std::array<std::string_view, 4> names{"mizume", "direct_c", "per_cell_mizume", "per_cell_c"};
 
 static void compare(const arrow::Int32Array& array) {
-    const Window view = get_window(array);
+    const Window view = get_window(array, 65536);
     const size_t expected = reference(array);
     for (Consumer candidate : consumers) {
         if (view.calculate(candidate) != expected) {
@@ -124,7 +81,7 @@ static arrow::Result<std::shared_ptr<arrow::Int32Array>> open_first(const char* 
 
 static void measure(std::string_view profile, const arrow::Int32Array& array) {
     compare(array);
-    const Window view = get_window(array);
+    const Window view = get_window(array, 65536);
     const size_t expected = reference(array);
     constexpr std::size_t trials = 24;
     // Each repetition consumes about 1 Mi rows from the same resident buffers.
