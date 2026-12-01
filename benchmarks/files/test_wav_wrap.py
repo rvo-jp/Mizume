@@ -98,6 +98,60 @@ class WavWrapTests(unittest.TestCase):
                 self.assertEqual(output.read_bytes(), KEEP)
                 self.assertFalse(list(directory.glob(".mizume-output.*")))
 
+    def test_surround_writes_each_sample_width_before_publishing_the_complete_file(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            publish_component(regression_binary(), directory / "wrap.spg.json", COMPONENT,
+                              max_fold_buffer_bytes=7)
+            executable = directory / COMPONENT.parent.name
+            raw, output = directory / "surround.pcm", directory / "surround.wav"
+
+            for width, layout, mask, rate in (
+                (1, "rear", 0x3f, 96000),
+                (2, "side", 0x60f, 48000),
+                (3, "rear", 0x3f, 96000),
+                (4, "side", 0x60f, 170000000),
+            ):
+                align = 6 * width
+                payload = bytes(range(2 * align))
+                raw.write_bytes(payload)
+                for source, options in ((raw, {}), ("-", {"input": payload})):
+                    with self.subTest(width=width, source=source):
+                        result = run([executable, "--layout", layout, source, output,
+                                      "6", str(rate), str(width * 8), str(len(payload))],
+                                     capture_output=True, timeout=8, **options)
+                        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                         (0, b"", b""), result)
+                        data = output.read_bytes()
+                        self.assertEqual(unpack_from("<I4s4sI", data, 4),
+                                         (len(data)-8, b"WAVE", b"fmt ", 40))
+                        self.assertEqual(unpack_from("<HHIIHHHHI16s", data, 20),
+                                         (65534, 6, rate, rate*align, align, width*8, 22, width*8, mask,
+                                          bytes.fromhex("0100000000001000800000aa00389b71")))
+                        self.assertEqual(unpack_from("<4sI", data, 60), (b"data", len(payload)))
+                        with wave.open(str(output)) as decoder:
+                            self.assertEqual(decoder.getparams()[:4], (6, width, rate, 2))
+                            self.assertEqual(decoder.readframes(3), payload)
+
+            pipe = [executable, "--layout", "side", "-", output, "6", "96000", "24", "18"]
+            output.write_bytes(KEEP)
+            payload = bytes(18)
+            with Popen(pipe, stdin=PIPE, stdout=PIPE, stderr=PIPE) as child:
+                child.stdin.write(payload)
+                child.stdin.flush()
+                with self.assertRaises(TimeoutExpired):
+                    child.wait(timeout=0.2)
+                self.assertEqual(output.read_bytes(), KEEP)
+                stdout, stderr = child.communicate(timeout=8)
+                self.assertEqual((child.returncode, stdout, stderr), (0, b"", b""))
+                self.assertEqual(output.read_bytes()[68:], payload)
+            output.write_bytes(KEEP)
+            result = observe_stop_before_eof(pipe, payload + b"x", timeout=8)
+            self.assertEqual((result.returncode, result.stdout, json.loads(result.stderr)),
+                             (65, b"", {"error": "input_size_mismatch"}))
+            self.assertEqual(output.read_bytes(), KEEP)
+            self.assertFalse(list(directory.glob(".mizume-output.*")))
+
     def test_counts_both_affixes_against_the_output_budget(self):
         with TemporaryDirectory() as temporary:
             directory = Path(temporary).resolve()

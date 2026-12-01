@@ -123,7 +123,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ### wave_speakers
 
-[`pcm.spg.json`](pcm.spg.json) の `wave_speakers` は、6チャンネルのWAVE拡張PCMの配置名をマスクと同じ列挙型で宣言する。`decode_wave_speakers(channels, mask)` は、6チャンネルの `0x3f` を `rear`、`0x60f` を `side` とする。それ以外は `unspecified` を返す。`choice_code` で定義したマスクを取り出せる。 [読取り](../apps/wav-layout/README.md#ビルド)・[WAVEFORMATEXTENSIBLE](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ksmedia/ns-ksmedia-waveformatextensible)
+[`pcm.spg.json`](pcm.spg.json) の `wave_speakers` は、6チャンネルのWAVE拡張PCMの配置名をマスクと同じ列挙型で宣言する。`decode_wave_speakers(channels, mask)` は、6チャンネルの `0x3f` を `rear`、`0x60f` を `side` とする。それ以外は `unspecified` を返す。`choice_code` で定義したマスクを取り出せる。 [読取り](../apps/wav-layout/README.md)・[生成](../apps/wav-wrap/README.md)・[WAVEFORMATEXTENSIBLE](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ksmedia/ns-ksmedia-waveformatextensible)
 
 ## PNG
 
