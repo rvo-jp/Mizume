@@ -102,7 +102,7 @@ pub fn llvm(
     program: &Buildable<'_>,
     folds: Option<&FoldPlan>,
     crc32: Option<&crate::native::crc32::Plan>,
-) -> String {
+) -> (String, bool) {
     let graph = program.graph();
     let mut module = String::new();
     declare_imports(graph, program.imports().iter().copied(), &mut module);
@@ -111,7 +111,7 @@ pub fn llvm(
     }
     let lookups = folds.and_then(|plans| plans.lookup.as_ref());
     let parallel = folds.and_then(|plans| plans.parallel.as_ref());
-    functions(
+    let compares_views = functions(
         graph,
         program.nodes(),
         program.nodes(),
@@ -144,7 +144,7 @@ pub fn llvm(
             );
         }
     }
-    module
+    (module, compares_views)
 }
 
 pub(crate) fn byte_constant(

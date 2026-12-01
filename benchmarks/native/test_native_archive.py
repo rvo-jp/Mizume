@@ -371,6 +371,92 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(diagnostic["code"], "native_runtime_symbol_conflict")
                 self.assertIn("bzero", diagnostic["message"])
 
+    def test_view_comparison_reserves_archive_symbols_in_each_native_artifact(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            archives = root / "archives"
+            archives.mkdir()
+            provider = "int approved_value(void) { return 7; }"
+            clean = self.make_archive(root, archives, "clean", provider)
+            graph = root / "compare.spg.json"
+            e = GraphEdits()
+            dependency = e.node("native_archive", name="provider", sha256=clean)
+            imported = e.node("c_import", symbol="approved_value", archive={"dependency": dependency},
+                              signature=dict(params=[], returns="i32"))
+            left = e.node("parameter", name="left", ty="byte_view")
+            right = e.node("parameter", name="right", ty="byte_view")
+            equal = e.node("view_equal", left=e.read(left), right=e.read(right))
+            supplied = e.node("unsafe_c_call", args=[], **{"import": imported})
+            value = e.node("if_value", returns="i32", condition=equal,
+                           when_true=supplied, when_false=e.integer(1))
+            function = e.function("compare_with_provider", [left, right], value)
+            entry = e.function("invoke", [], e.node("call", function=function, args=[
+                e.node("byte_view_literal", bytes=[0, 17]), e.node("byte_view_literal", bytes=[0, 17]),
+            ]))
+            e.node("module", name="api", functions=[function, entry], exports=[function])
+            e.node("c_export", function=function, symbol="compare_with_provider",
+                   signature=dict(params=["const_u8_bytes", "const_u8_bytes"], returns="i32"))
+            e.node("requirement", statement="Observe the comparison and the unrelated provider",
+                   targets=[function], retained=True, expected_result=7, inputs=[[0, 17], [0, 17]])
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.commit(self.binary, graph)
+
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
+                for tool, request in [
+                    ("build", dict(output="run-clean")),
+                    ("build", dict(artifact="dylib", output=library_name("clean"))),
+                    ("verify", dict(strict=True)),
+                ]:
+                    reply, report = call(self.binary, graph, tool, request)
+                    self.assertFalse(reply["isError"], report)
+                result, _, error, _ = run([root / "run-clean"], root, 30)
+                self.assertEqual(result, 7, error)
+
+                for revision, symbol in enumerate(("memcmp", "bcmp"), start=1):
+                    with self.subTest(symbol=symbol):
+                        pin = self.make_archive(root, archives, symbol, f"""
+                            #include <stddef.h>
+                            {provider}
+                            int {symbol}(const void *left, const void *right, size_t n) {{
+                                const unsigned char *a = left, *b = right;
+                                for (size_t i = 0; i < n; ++i)
+                                    if (a[i] != b[i])
+                                        return (int)a[i] - (int)b[i];
+                                return 0;
+                            }}
+                        """)
+                        node = dict(kind="native_archive", name="provider", sha256=pin)
+                        reply, report = call(self.binary, graph, "apply", dict(
+                            revision=revision, edits=[dict(op="replace", id=dependency, node=node)]))
+                        self.assertFalse(reply["isError"], report)
+                        for tool, request in [
+                            ("build", dict(output=f"run-{symbol}")),
+                            ("build", dict(artifact="dylib", output=library_name(symbol))),
+                            ("verify", dict(strict=True)),
+                        ]:
+                            with self.subTest(tool=tool, request=request):
+                                reply, report = call(self.binary, graph, tool, request)
+                                self.assertTrue(reply["isError"], report)
+                                issue, = report["diagnostics"]
+                                self.assertEqual(issue["code"], "native_runtime_symbol_conflict", report)
+                                self.assertIn(symbol, issue["message"])
+                        self.assertFalse((root / f"run-{symbol}").exists())
+                        self.assertFalse((root / library_name(symbol)).exists())
+
+                        unused = root / f"no-comparison-{symbol}.spg.json"
+                        e = GraphEdits()
+                        archive = e.node("native_archive", name="provider", sha256=pin)
+                        imported = e.node("c_import", symbol="approved_value", archive={"dependency": archive},
+                                          signature=dict(params=[], returns="i32"))
+                        target = e.function("observe_provider", [], e.node("unsafe_c_call", args=[],
+                                                                          **{"import": imported}))
+                        e.node("module", name="no_comparison", functions=[target], exports=[target])
+                        e.node("requirement", statement="Observe the provider without a byte comparison",
+                               targets=[target], retained=True, expected_result=7)
+                        e.commit(self.binary, unused)
+                        reply, report = call(self.binary, unused, "verify", dict(strict=True))
+                        self.assertFalse(reply["isError"], report)
+
     def test_retains_an_artifact_with_host_approved_static_archives(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

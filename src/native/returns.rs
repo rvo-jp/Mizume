@@ -693,9 +693,11 @@ finish:
     )
     .unwrap();
     let mut reserved = vec![
-        "main", "fopen", "fclose", "fprintf", "fputc", "malloc", "free", "memcmp", "_Exit",
-        "strtol",
+        "main", "fopen", "fclose", "fprintf", "fputc", "malloc", "free", "_Exit", "strtol",
     ];
+    if compares_views || has_outputs {
+        reserved.extend(super::VIEW_COMPARISON_SYMBOLS);
+    }
     if cases
         .keys()
         .any(|(_, inputs)| output::capture_requests(inputs).any(|(_, length)| length != 0))

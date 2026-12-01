@@ -1926,7 +1926,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             _ => {}
         }
     }
-    if symbols.contains("memcmp")
+    if let Some(symbol) = crate::native::VIEW_COMPARISON_SYMBOLS
+        .iter()
+        .find(|symbol| symbols.contains(**symbol))
         && let Some((&comparison, _)) = graph
             .nodes
             .iter()
@@ -1935,7 +1937,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         analysis.error(
             "native_runtime_symbol_conflict",
             comparison,
-            "byte view comparisons use the native memcmp symbol",
+            format!("byte view comparisons can use the native {symbol} symbol"),
         );
     }
     if crate::native::VIEW_COPY_SYMBOLS

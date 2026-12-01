@@ -280,7 +280,10 @@ fn c_parameters(
     }
 }
 
-pub fn llvm(checked: &CheckedGraph<'_>, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)> {
+pub(crate) fn llvm(
+    checked: &CheckedGraph<'_>,
+    relocatable: bool,
+) -> Outcome<(String, BTreeSet<Id>, bool)> {
     let graph = checked.graph();
     let boundaries: Vec<_> = exports(graph).collect();
     if boundaries.is_empty() {
@@ -295,12 +298,12 @@ pub fn llvm(checked: &CheckedGraph<'_>, relocatable: bool) -> Outcome<(String, B
         .iter()
         .map(|&(_, _, function, _)| function)
         .collect();
-    let (imports, _) =
+    let (imports, compares_views) =
         emit_library_functions(graph, pending, None, &mut module, None, relocatable)?;
     for (_, symbol, function, signature) in boundaries {
         emit_c_export(graph, &mut module, symbol, function, signature);
     }
-    Ok((module, imports))
+    Ok((module, imports, compares_views))
 }
 
 fn emit_c_export(

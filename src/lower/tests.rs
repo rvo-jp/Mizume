@@ -160,9 +160,10 @@ fn owned_array_reuses_its_allocation_and_releases_it_on_return() {
     let ir = dir.path().join("program.ll");
     let ffi = dir.path().join("allocator.c");
     let binary = dir.path().join("program");
+    let (module, _) = llvm(&program, None, None);
     fs::write(
         &ir,
-        llvm(&program, None, None)
+        module
             .replace("@malloc(", "@mizume_test_malloc(")
             .replace("@free(", "@mizume_test_free("),
     )

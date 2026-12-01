@@ -360,6 +360,9 @@ impl StagedLibrary {
     }
 }
 
+// LLVM can lower a comparison against zero to bcmp.
+pub(crate) const VIEW_COMPARISON_SYMBOLS: [&str; 2] = ["memcmp", "bcmp"];
+
 // LLVM can turn copies of uniform constants into a fill on the native target.
 pub(crate) const VIEW_COPY_SYMBOLS: [&str; 4] = ["memmove", "memcpy", "memset", "bzero"];
 
@@ -381,7 +384,8 @@ fn stage_library(
     output: LibraryOutput<'_>,
 ) -> Outcome<StagedLibrary> {
     let graph = checked.graph();
-    let (ir, imports) = crate::library::llvm(checked, !matches!(output, LibraryOutput::Shared(_)))?;
+    let (ir, imports, compares_views) =
+        crate::library::llvm(checked, !matches!(output, LibraryOutput::Shared(_)))?;
     let archive = matches!(output, LibraryOutput::StaticArchive);
     if archive && !imports.is_empty() {
         return Err(failure(
@@ -396,18 +400,16 @@ fn stage_library(
         let names = Host::required()?
             .export_list(crate::library::exports(graph).map(|(_, symbol, _, _)| symbol));
         fs::write(&exports, names).map_err(output_failure)?;
+        let mut reserved = view_copy_symbols(graph).to_vec();
+        if compares_views {
+            reserved.extend(VIEW_COMPARISON_SYMBOLS);
+        }
         (
             BackendArtifact::Dylib {
                 filename,
                 exports: &exports,
             },
-            archives::stage(
-                graph,
-                &imports,
-                None,
-                directory.path(),
-                view_copy_symbols(graph),
-            )?,
+            archives::stage(graph, &imports, None, directory.path(), &reserved)?,
         )
     } else {
         (BackendArtifact::Object { pic: archive }, Vec::new())
@@ -517,7 +519,7 @@ impl StagedBinary {
         }
         .map_err(output_failure)?;
         let location = directory.path().canonicalize().map_err(output_failure)?;
-        let reserved = executable_reserved_symbols(code.file_runtime);
+        let reserved = executable_reserved_symbols(code.file_runtime, code.compares_views);
         let checksum = code.crc32.as_ref().map(|plan| archives::Import {
             origin: *plan.folds.first().expect("a selected CRC plan has folds"),
             digest: &plan.archive_sha256,
@@ -539,7 +541,10 @@ impl StagedBinary {
     }
 }
 
-fn executable_reserved_symbols(file_runtime: Option<FileRuntime>) -> Vec<&'static str> {
+fn executable_reserved_symbols(
+    file_runtime: Option<FileRuntime>,
+    compares_views: bool,
+) -> Vec<&'static str> {
     let mut reserved = vec![
         "main",
         "malloc",
@@ -572,6 +577,9 @@ fn executable_reserved_symbols(file_runtime: Option<FileRuntime>) -> Vec<&'stati
         "mizume_abort",
     ];
     reserved.extend(VIEW_COPY_SYMBOLS);
+    if compares_views || file_runtime.is_some() {
+        reserved.extend(VIEW_COMPARISON_SYMBOLS);
+    }
     if let Some(runtime) = file_runtime {
         reserved.extend([
             "fwrite",
@@ -591,7 +599,6 @@ fn executable_reserved_symbols(file_runtime: Option<FileRuntime>) -> Vec<&'stati
             "mizume_bytes_range",
             "mizume_path_is_dash",
             "memchr",
-            "memcmp",
             "strrchr",
             "mizume_file_fold_status",
             "mizume_file_lines",
@@ -1818,7 +1825,7 @@ mod runtime_reservation_tests {
             ] {
                 assert_eq!(runtime_exports.contains(&name), enabled, "{name} in {mask}");
             }
-            let reserved = executable_reserved_symbols(Some(configuration));
+            let reserved = executable_reserved_symbols(Some(configuration), false);
             for symbol in runtime_exports {
                 assert!(
                     reserved.contains(&symbol),

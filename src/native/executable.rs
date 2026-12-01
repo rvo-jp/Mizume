@@ -21,6 +21,7 @@ use std::{
 pub(super) struct Code {
     pub(super) llvm: String,
     pub(super) file_runtime: Option<FileRuntime>,
+    pub(super) compares_views: bool,
     pub(super) imports: BTreeSet<Id>,
     pub(super) crc32: Option<crc32::Plan>,
     archive_pins: Vec<Option<String>>,
@@ -61,8 +62,10 @@ impl Code {
             line_index,
             report_broken_pipe,
         });
+        let (llvm, compares_views) = lower::llvm(program, folds, crc32.as_ref());
         Ok(Self {
-            llvm: lower::llvm(program, folds, crc32.as_ref()),
+            llvm,
+            compares_views,
             imports: program.imports().clone(),
             crc32,
             archive_pins,
