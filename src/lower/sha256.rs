@@ -1,4 +1,4 @@
-use crate::native::sha256::Plan;
+use crate::native::sha256::{Dispatch, Plan};
 use std::fmt::Write;
 
 const WORDS: &str = "<4 x i32>";
@@ -13,7 +13,13 @@ pub(super) fn emit(plan: &Plan, module: &mut String) {
     ));
     let function = plan.function;
     let state = format!("%mizume.record.{}", plan.record);
-    let available = if plan.linux_dispatch {
+    let name = if plan.dispatch == Dispatch::SharedLibrary {
+        emit_resolver(module, &state, function);
+        format!("mizume.sha256.checked.{function}")
+    } else {
+        format!("mizume.fn.{function}")
+    };
+    let available = if plan.dispatch == Dispatch::Executable {
         // GNU/Linux arm64 exposes the SHA2 instructions through HWCAP bit 6.
         r#"  %features = load i64, ptr @mizume.arm64.hwcap
   %available = and i64 %features, 64
@@ -25,7 +31,7 @@ pub(super) fn emit(plan: &Plan, module: &mut String) {
     };
     writeln!(
         module,
-        r#"define internal {state} @mizume.fn.{function}({state} %state, {{ ptr, i64 }} %block, i32 %padding) {{
+        r#"define internal {state} @{name}({state} %state, {{ ptr, i64 }} %block, i32 %padding) {{
 entry:
   %length = extractvalue {{ ptr, i64 }} %block, 1
   %full = icmp eq i64 %length, 64
@@ -39,7 +45,7 @@ compress:
   %data = extractvalue {{ ptr, i64 }} %block, 0"#
     )
     .unwrap();
-    if plan.linux_dispatch {
+    if plan.dispatch != Dispatch::Direct {
         // Keep instructions out of the baseline functions after optimization.
         writeln!(
             module,
@@ -119,6 +125,25 @@ entry:"#
         }
     }
     writeln!(module, "  ret {state} {result}\n}}\n").unwrap();
+}
+
+fn emit_resolver(module: &mut String, state: &str, function: crate::model::Id) {
+    // The AArch64 GNU resolver receives AT_HWCAP in its first argument.
+    // Return one of two local addresses without invoking the loader or libc.
+    writeln!(
+        module,
+        r#"@mizume.fn.{function} = internal ifunc {state} ({state}, {{ ptr, i64 }}, i32), ptr @mizume.sha256.resolve.{function}
+
+define internal ptr @mizume.sha256.resolve.{function}(i64 %features) {{
+entry:
+  %available = and i64 %features, 64
+  %has_sha2 = icmp ne i64 %available, 0
+  %selected = select i1 %has_sha2, ptr @mizume.sha256.checked.{function}, ptr @mizume.sha256.portable.{function}
+  ret ptr %selected
+}}
+"#
+    )
+    .unwrap();
 }
 
 fn seed_words(module: &mut String, state: &str, name: &str, offset: usize) -> String {

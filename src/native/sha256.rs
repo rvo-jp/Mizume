@@ -13,28 +13,38 @@ const PORTABLE_COMPRESSION_SHA256: &str =
     "30322070e89c66e49a2cb4831e54d1eb09ab688e6b2a7cab25776f8d4542ec35";
 const MAX_RECIPE_NODES: usize = 512;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dispatch {
+    Direct,
+    Executable,
+    SharedLibrary,
+}
+
 pub(crate) struct Plan {
     pub(crate) function: Id,
     pub(crate) record: Id,
     pub(crate) round_constants: [i32; 64],
-    pub(crate) linux_dispatch: bool,
+    pub(crate) dispatch: Dispatch,
 }
 
 impl Plan {
     pub(crate) fn for_library<'a>(
         graph: &'a Graph,
         nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
+        shared: bool,
     ) -> Option<Self> {
-        if !matches!(Host::current(), Some(Host::MacArm64)) {
-            return None;
-        }
-        Self::select(graph, nodes, false)
+        let dispatch = match Host::current()? {
+            Host::MacArm64 => Dispatch::Direct,
+            Host::LinuxAarch64Gnu if shared => Dispatch::SharedLibrary,
+            _ => return None,
+        };
+        Self::select(graph, nodes, dispatch)
     }
 
     pub(super) fn select<'a>(
         graph: &'a Graph,
         nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
-        linux_dispatch: bool,
+        dispatch: Dispatch,
     ) -> Option<Self> {
         for (&function, node) in nodes {
             let Node::Function {
@@ -65,7 +75,7 @@ impl Plan {
                     function,
                     record: *record,
                     round_constants,
-                    linux_dispatch,
+                    dispatch,
                 });
             }
         }

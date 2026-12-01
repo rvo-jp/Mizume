@@ -588,7 +588,7 @@ pub(crate) fn emit_library_functions(
         .map(|id| (id, &graph.nodes[id]));
     // Direct observations and substitutions must use the portable emission.
     let sha256 = if c_artifact && substitute.is_none() && probes.is_none() {
-        sha256::Plan::for_library(graph, emitted.clone())
+        sha256::Plan::for_library(graph, emitted.clone(), !relocatable)
     } else {
         None
     };

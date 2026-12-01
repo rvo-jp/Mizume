@@ -1,7 +1,7 @@
 //! Native executable checks and reusable observations within one Kernel session.
 use super::{
     Acceptance, CheckRun, FileRuntime, FoldOptions, FoldPlan, Run, StagedBinary,
-    VerifiedExecutable, VerifiedFile, VerifiedStream, crc32, file_matches, host::Host, run,
+    VerifiedExecutable, VerifiedFile, VerifiedStream, crc32, file_matches, host::Host, run, sha256,
 };
 use crate::{
     check::Buildable,
@@ -79,16 +79,16 @@ impl Code {
                 folds,
             })
         });
-        let sha256 = match target {
-            Some(Host::MacArm64) => {
-                super::sha256::Plan::select(program.graph(), program.nodes(), false)
-            }
-            Some(Host::LinuxAarch64Gnu) => {
-                super::sha256::Plan::select(program.graph(), program.nodes(), true)
-            }
+        let dispatch = match target {
+            Some(Host::MacArm64) => Some(sha256::Dispatch::Direct),
+            Some(Host::LinuxAarch64Gnu) => Some(sha256::Dispatch::Executable),
             _ => None,
         };
-        let loads_arm_hwcap = sha256.as_ref().is_some_and(|plan| plan.linux_dispatch)
+        let sha256 = dispatch
+            .and_then(|dispatch| sha256::Plan::select(program.graph(), program.nodes(), dispatch));
+        let loads_arm_hwcap = sha256
+            .as_ref()
+            .is_some_and(|plan| plan.dispatch == sha256::Dispatch::Executable)
             || crc32_builtin
                 .as_ref()
                 .is_some_and(|plan| plan.implementation == crc32::Builtin::Aarch64Dispatch);
