@@ -85,7 +85,28 @@ def verified_member_bytes(source, info):
         raise BadZipFile("archive member CRC does not match")
 
 
-def check_candidate(checker, candidate, member_sha, expected_checker_sha):
+def unpack_member(snapshot, candidate, member_limit):
+    with ZipFile(snapshot) as feed:
+        info = selected_member(feed)
+        if info.file_size > member_limit:
+            raise ValueError("the member exceeds its byte limit")
+        seek_payload(snapshot, feed, info)
+        checksum = sha256()
+        with candidate.open("xb") as output:
+            for chunk in verified_member_bytes(snapshot, info):
+                output.write(chunk)
+                checksum.update(chunk)
+    return dict(member=MEMBER, bytes=info.file_size, sha256=checksum.hexdigest())
+
+
+def require_separate_destination(destination, *sources):
+    resolved = destination.resolve()
+    if any(source.resolve() == resolved or (destination.exists() and source.samefile(destination))
+           for source in sources):
+        raise ValueError("the destination must differ from all local inputs")
+
+
+def publish_verified_candidate(checker, candidate, member_sha, destination, expected_checker_sha):
     with TemporaryDirectory(prefix="mizume-catalog-checker-") as work:
         executable = Path(work) / "gtfs-stop-query"
         checksum = sha256()
@@ -112,36 +133,22 @@ def check_candidate(checker, candidate, member_sha, expected_checker_sha):
             raise ValueError(f"gtfs-stop-query refused the candidate ({checked.returncode}): {message[:300]}")
     if not S_ISREG(candidate.lstat().st_mode) or digest(candidate) != member_sha:
         raise ValueError("the checker did not preserve the verified catalog bytes")
-    return checker_sha
+    os.replace(candidate, destination)
+    return dict(checker_sha256=checker_sha, checker_matches_approval=expected_checker_sha is not None)
 
 
 def publish(archive, expected_sha256, checker, destination, *, archive_limit, member_limit,
             checker_sha256=None):
     if member_limit < 0:
         raise ValueError("the member byte limit must be nonnegative")
-    resolved = destination.resolve()
-    if any(source.resolve() == resolved or (destination.exists() and source.samefile(destination))
-           for source in (archive, checker)):
-        raise ValueError("the destination must differ from the archive and checker")
+    require_separate_destination(destination, archive, checker)
     with TemporaryDirectory(dir=destination.parent, prefix=".mizume-stop-catalog-") as work:
         candidate = Path(work) / MEMBER
-        with verified_snapshot(archive, expected_sha256, max_bytes=archive_limit) as snapshot, \
-                ZipFile(snapshot) as feed:
-            info = selected_member(feed)
-            if info.file_size > member_limit:
-                raise ValueError("the member exceeds its byte limit")
-            seek_payload(snapshot, feed, info)
-            checksum = sha256()
-            with candidate.open("xb") as output:
-                for chunk in verified_member_bytes(snapshot, info):
-                    output.write(chunk)
-                    checksum.update(chunk)
-        member_sha = checksum.hexdigest()
-        checker_sha = check_candidate(checker, candidate, member_sha, checker_sha256)
-        os.replace(candidate, destination)
-        return dict(archive_sha256=expected_sha256, member=MEMBER, bytes=info.file_size,
-                    sha256=member_sha, checker_sha256=checker_sha,
-                    checker_matches_approval=checker_sha256 is not None)
+        with verified_snapshot(archive, expected_sha256, max_bytes=archive_limit) as snapshot:
+            member = unpack_member(snapshot, candidate, member_limit)
+        acceptance = publish_verified_candidate(checker, candidate, member["sha256"],
+                                                destination, checker_sha256)
+        return dict(archive_sha256=expected_sha256, **member, **acceptance)
 
 
 def main():

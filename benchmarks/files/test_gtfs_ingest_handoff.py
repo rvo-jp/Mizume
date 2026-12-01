@@ -18,6 +18,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 from zlib import crc32
 
 from benchmarks.files.components import publish_component
+from benchmarks.files.gtfs_calendar.catalog_member_http import publish_remote
 from benchmarks.files.gtfs_calendar.mbta_import import digest, normalize_csv
 from benchmarks.files.gtfs_calendar.prepare_stop_catalog import publish as publish_catalog
 from benchmarks.files.gtfs_calendar.service_days import service_days
@@ -29,6 +30,35 @@ from benchmarks.support import ROOT, regression_binary
 
 
 class GtfsIngestHandoffTests(unittest.TestCase):
+    def test_remote_member_keeps_the_catalog_when_its_checker_changes_the_candidate(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate = root / "member"
+            candidate.write_bytes(b"stop_id,stop_name\nA,approved\n")
+            checksum = digest(candidate)
+            archive = root / "fixture.zip"
+            with ZipFile(archive, "w", compression=ZIP_STORED) as fixture:
+                fixture.write(candidate, "stops.txt")
+                fixture.writestr("untouched.txt", bytes(70_000))
+            payload = archive.read_bytes()
+            checker = root / "checker"
+            checker.write_text('#!/bin/sh\nprintf %s changed > "$1"\n')
+            checker.chmod(0o700)
+            output = root / "published"
+            prior = b"stop_id,stop_name\nA,old\n"
+            output.write_bytes(prior)
+            files = set(root.iterdir())
+
+            transport = SimpleNamespace(read_at=lambda offset, count: payload[offset:offset + count],
+                                        remaining=0)
+            with patch("benchmarks.files.gtfs_calendar.catalog_member_http.RangeReader",
+                       return_value=transport), self.assertRaisesRegex(
+                           ValueError, "did not preserve the verified catalog"):
+                publish_remote(("fake", len(payload), '"fixture"'), checksum,
+                               candidate.stat().st_size, checker, output, checker_sha256=digest(checker))
+            self.assertEqual(output.read_bytes(), prior)
+            self.assertEqual(set(root.iterdir()), files)
+
     def test_catalog_publication_keeps_the_old_bytes_on_archive_and_csv_failure(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
