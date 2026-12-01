@@ -120,6 +120,8 @@ Terrariumの公開アーカイブを疎ファイルへ移さず、その場で�
 
 同じ範囲取得コードをMBTAの二つのZIPの `stops.txt` の取得でも使った。各版で受理した本文は413,869バイトと412,678バイトで、どちらの停留所表も承認済みのメンバーSHA-256と一致した。ZIPの版、表の整合性、PNGの整合性はそれぞれの利用側で確認する。二つの実データに使えた範囲取得は研究ソースで共有し、言語への追加は繰り返す制約が確認されたときに判定する。 [共同利用した取得コード](https://github.com/rvo-jp/Mizume/blob/eb284543126a723bb49f80ebc40acba38607d642/benchmarks/files/https_ranges.py)・[MBTAの再現](https://github.com/rvo-jp/Mizume/blob/c295ffbe7b45ac22f1eba63aac957b26fa07af8a/benchmarks/files/gtfs_calendar/catalog_member_http.py)
 
+遠隔試作では、候補を書き換えて終了値0を返す検査器を使うと、実MBTAの20250521版を変更後のバイトで確定し、変更前のSHA-256を報告した。ローカルの全体検査、ローカルの選択メンバー検査、HTTPS取得で、検査器のコピーを承認値と照合し、正常終了後に候補のSHA-256を再確認してから置換する処理を共有した。macOSとDebianのarm64で実MBTA二版の結果が一致し、承認外の検査器と、承認値は合うが候補を書き換える検査器を使った場合に旧表を保持した。実行中は私有の作業領域への書き込みをこの工程が管理する。 [修正した固定ソース](https://github.com/rvo-jp/Mizume/tree/3dda0c89d7746b00ef934d88de30723eaaee6ed6)・[各環境の置換と照合](https://github.com/rvo-jp/Mizume/blob/3dda0c89d7746b00ef934d88de30723eaaee6ed6/docs/measurements/positioned-file-input/catalog-verified-publication.json)
+
 ## 検証した環境
 
 macOSとDebianのarm64・x86_64で同じ32アプリを発行し、各環境で保存条件446件を通した。x86_64はRosettaを使用した。macOS arm64でRustの100件、ほかの三環境で対象を絞ったPythonの93件が通った。位置指定読み取りの四つの試験はメモリと未定義動作の検査を有効にしたランタイムでも通った。
