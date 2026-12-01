@@ -11,10 +11,11 @@ from benchmarks.support import GraphEdits
 
 # 8192 rows times the maximum 340 bytes (256-byte path, numeric fields,
 # delimiters, SHA-256) plus the bounded optional commit line.
-SLOT_BYTES = 2_786_000
+SLOT_BYTES = 2_786_064
+DIGEST_BYTES = 64
 
 
-def collect_into_caller(source):
+def collect_into_caller(source, *, include_checksum=False):
     nodes = source["nodes"]
     first_id = max(map(int,nodes))+1
     edits = GraphEdits(next_id=first_id)
@@ -47,11 +48,32 @@ def collect_into_caller(source):
     (save_id,save), = ((key,node) for key,node in nodes.items() if node["kind"]=="save_bytes")
     owner = save["buffer"]
     del nodes[str(save["path"])]
-    to_output = n("view_copy",source=n("buffer_view",buffer=owner),output=read(output),offset=read(slot))
-    measured = n("view_len",view=n("buffer_view",buffer=owner))
-    if_good = block(set_value(width,measured))
-    if_missing = block(set_value(80,i32(65)))
-    nodes[save_id] = dict(kind="if",condition=to_output,then_block=if_good,else_block=if_missing)
+    checksum_size = DIGEST_BYTES if include_checksum else 0
+    measured = let("archive_list_bytes", "size", n("view_len", view=n("buffer_view", buffer=owner)))
+    address = b("size_add", read(slot), size(checksum_size))
+    to_output = n("view_copy", source=n("buffer_view", buffer=owner), output=read(output), offset=address)
+    if include_checksum:
+        chosen = next(int(id) for id, node in nodes.items() if node.get("name") == "chosen_offset")
+        manifest = next(int(id) for id, node in nodes.items() if node.get("name") == "approved_manifest_bytes")
+        expected = n("view_slice", view=n("buffer_view", buffer=manifest), start=read(chosen),
+                     end=b("size_add", read(chosen), size(DIGEST_BYTES)))
+        checksum = n("view_copy", source=expected, output=read(output), offset=read(slot))
+        to_output = b("and", checksum, to_output)
+    failed = block(set_value(80, i32(65)))
+    if_good = block(set_value(width, read(measured)))
+    copy = n("if", condition=to_output, then_block=if_good, else_block=failed)
+    oversized = b("size_less_than", size(SLOT_BYTES - checksum_size), read(measured))
+    fit = n("if", condition=oversized, then_block=block(set_value(80, i32(65))), else_block=block(copy))
+    assert owner == 87
+    for owner_block in nodes.values():
+        if owner_block["kind"] == "block" and int(save_id) in owner_block["statements"]:
+            statements = owner_block["statements"]
+            index = statements.index(int(save_id))
+            statements[index:index+1] = [measured, fit]
+            break
+    else:
+        raise AssertionError("save is detached")
+    del nodes[save_id]
     status_field = n("record_field",name="status",ty="i32")
     width_field = n("record_field",name="bytes",ty="size")
     descriptor = n("record_type",name="CollectedArchive",fields=[status_field,width_field])
@@ -61,6 +83,11 @@ def collect_into_caller(source):
         dict(field=status_field,value=scan["result"]), dict(field=width_field,value=read(width)),
     ])
     scan["name"] = "collect_approved_tar_manifest"
+
+    if include_checksum:
+        for id, request in enumerate(edits.requests[1:], first_id):
+            nodes[str(id)] = request["node"]
+        return source
 
     # Keep the original scanner CLI as a thin check of the reusable function.
     wrapper_args = [param(node["name"],node["ty"]) for node in original_args]
