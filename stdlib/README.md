@@ -144,3 +144,5 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 [`source_tar.spg.json`](source_tar.spg.json) はGitのソースtarに使うUSTARの検査を共有する。`source_tar_extent_valid(extent)` が全体長を検査する。`source_tar_member(header, extent, offset, members)` は512バイトのヘッダーから、種別、モード、サイズ、次の位置、名前と接頭辞の長さを返す。種別は通常ファイル・ディレクトリ・リンク・PAXの各種別バイト、形式違反は `-1`、終端候補は `-2`。PAXと終端では指定された範囲を読み、`source_tar_comment_valid` または `source_tar_padding_valid` で確認する。
 
 モジュールは借りたバイト範囲を検査する。ファイルの開閉、何を読み足すか、累計の読取り予算、結果の保存は利用側が管理する。 [非圧縮の一覧](../apps/tar-manifest/README.md)・[gzip二版の比較](../apps/release-diff/README.md)
+
+`source_tar_member_with_limit(header, extent, offset, members, member_limit)` は件数上限を利用側から受ける。同じ解析を使う `source_tar_member` は従来の8,192件を上限にする。

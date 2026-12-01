@@ -3,7 +3,7 @@
 
 承認した二つのソース配布物を照合し、通常ファイルの追加・削除・内容変更・モード変更を一つの報告に書く。入力は版ごとの `SHA256SUMS` とソース添付物。各 `SHA256SUMS` の期待値は、確認した配布記録から用意する。実行時に必要なのはネイティブ実行ファイル、四つの入力と報告先。
 
-技術プレビューv0.6.0のmacOS arm64とGNU/Linux arm64の添付に実行ファイルを同梱した。macOS 26.6.2とDebian 13.7で検証した。 [取得する](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)・[以前の添付物を照合する値](../../docs/RELEASE.md)
+この研究枝は、大きい入力向けの別のビルドを扱う。公開したv0.6.0の処理系を使い、ソースから発行できる。試作はmacOS 26.6.2とDebian 13.7のarm64で検証した。 [v0.6.0を取得する](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)
 
 ```sh
 release-diff \
@@ -22,19 +22,18 @@ release-diff \
 
 ## 入力の範囲
 
-- 一覧は各64 KiB、ソース添付は各8 MiB。期待SHA-256は64桁。名前は英数字と `.`、`_`、`-` からなり、最大255バイト。通常の `sha256sum` のテキスト・バイナリ記号に対応する。
-- 承認した一覧は全行を検査し、指定名に対応する一件を選ぶ。同じ添付物のバイトをSHA-256で照合してから開く。
-- gzipは単一メンバーで末尾まで検査する。展開後は64 MiB以下。走査時の累計範囲読取りにも、版ごとに独立した64 MiBの上限がある。
-- tarは [Git形式の検査](../tar-manifest/README.md) を共有する。各版8,192メンバー以下。接頭辞を除いた名前に重複がある場合は、通常ファイル以外が関与していても拒否する。報告は5 MiB以下。
+- 承認一覧は各64 KiB、ソース添付は各32 MiBまで。添付は処理中に内容を維持する通常ファイルを指定する。期待SHA-256は64桁。名前は英数字と `.`、`_`、`-` からなり、最大255バイト。通常の `sha256sum` のテキスト・バイナリ記号に対応する。
+- 承認一覧の全行を検査し、指定名に対応する一件を選ぶ。添付を一度開き、最大32 KiBずつ読み取る。同じ範囲を私有の一時ファイルとSHA-256に渡す。入力を閉じて承認値を照合した後に、私有ファイルを展開する。
+- gzipは単一メンバーで末尾まで検査する。展開と、走査時の累計範囲読取りは、版ごとにそれぞれ128 MiBまで。展開時の圧縮・展開用の一時ファイルは同時に最大160 MiBを使い、版ごとに閉じる。
+- tarは [Git形式の検査](../tar-manifest/README.md) を共有する。各版32,768メンバー以下かつ比較用の一時一覧が4 MiBから64バイトを引いた範囲に収まる必要がある。後者の上限では `archive_index_limit` を返す。接頭辞を除いた名前の重複を拒否する。報告は5 MiB以下。
 
 ## 発行
 
 発行時には明示的に承認したCアーカイブを用意する。固定した [zlib v1.3.2](https://github.com/madler/zlib/tree/da607da739fa6047df13e66a2af6b8bec7c2a498) と [アダプター](native/archive.c) を静的にリンクする。zlibとアダプターはgzipの検査・展開、私有の一時領域の読取りと解放を担当する。tarの規則、承認値の照合、比較、保存条件はSPGに記録される。KernelはC側の作用を未知として扱う。 [ネイティブ依存の承認](../../docs/PROTOCOL.md#外部アーカイブの版を固定する)
 
-[開発版](../../README.md#開発版の取得とビルド) をビルドする。リポジトリのルートで、固定版を含む zlib のGitリポジトリと空の作業領域を指定して実行する。
+リポジトリのルートで、公開v0.6.0の処理系と、固定版を含むzlibのGitリポジトリの絶対パスを指定して実行する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
 sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"
 cp apps/release-diff/diff.component.json stdlib/sha256.spg.json stdlib/source_tar.spg.json "$work/"
@@ -42,10 +41,29 @@ cp apps/release-diff/diff.component.json stdlib/sha256.spg.json stdlib/source_ta
   set -eu
   cd "$work"
   export MIZUME_NATIVE_ARCHIVES="$work/archives"
-  "$repo/target/release/mizume" call release-diff.spg.json deliver \
+  "$mizume" call release-diff.spg.json deliver \
     '{"revision":0,"edits":[{"op":"assemble_component","component":"diff.component.json"}],"output":"release-diff","receipt":"summary"}'
   printf '%s\n' "$work/release-diff"
 )
 ```
 
-アーカイブの承認値はターゲットごとに記録する。検証した環境は Apple Clang 21.0.0 での macOS arm64 および x86_64（Rosetta）、Clang 19.1.7・GNU ar 2.44 での Debian 13.7 arm64とDebian 13.8 x86_64。GNU/Linux x86_64はQEMUユーザーモードでソースから発行して実行した。Rosettaでは `arch -x86_64 /bin/sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用にビルドした処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[GNU/Linux x86_64の発行記録](../../docs/measurements/binary-layout/sha256-native-emission/release-diff-linux-x86_64.json)
+アーカイブの承認値はApple Clang 21.0.0のmacOS arm64と、Clang 19.1.7・GNU ar 2.44のDebian arm64に対応する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)
+
+## 実データと上限の照合
+
+KitwareのCMake 3.31.8と3.31.9から `cmake-<版>-SHA-256.txt` と `cmake-<版>.tar.gz` を同じディレクトリに取得する。既存のMizume二版を含めて照合する場合は、v0.3.0とv0.4.0から `SHA256SUMS` とソース添付を、それぞれ `v0.3.0/` と `v0.4.0/` に取得する。 [CMake 3.31.8](https://github.com/Kitware/CMake/releases/tag/v3.31.8)・[CMake 3.31.9](https://github.com/Kitware/CMake/releases/tag/v3.31.9)・[Mizumeの配布](https://github.com/rvo-jp/Mizume/releases)
+
+リポジトリのルートで、発行した実行ファイルとv0.6.0に同梱した実行ファイルの両方を渡す。採点器は配布一覧のSHA-256、添付のSHA-256と、tarの各メンバーから求めた差分を照合する。
+
+```sh
+python3 -m benchmarks.files.large_release_diff \
+  "$work/release-diff" "$released_release_diff" "$cmake_inputs" \
+  --public-inputs "$mizume_inputs" --limits
+```
+
+Rustと実行費用を比べる場合は、固定した対照をビルドし、上のコマンドに `--rust "$comparison_target/release/release-diff-rust"` を加える。対照はtar 0.4.46、SHA-256、flate2のzlib-rsを使い、同じ承認順序・入力上限と報告形式を扱う。
+
+```sh
+CARGO_TARGET_DIR="$comparison_target" cargo build --release --locked \
+  --manifest-path benchmarks/files/large_release_rust/Cargo.toml --bin release-diff-rust
+```

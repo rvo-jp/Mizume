@@ -1,0 +1,10 @@
+[package]
+name = "tar-digests-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tar = { version = "=0.4.46", default-features = false }
+tempfile = "=3.27.0"
+sha2 = "=0.11.3"
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
