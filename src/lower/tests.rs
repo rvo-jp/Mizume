@@ -60,7 +60,6 @@ fn guarded_strides_elide_only_the_reads_inside_each_frame() {
             &mut ir,
             None,
             Default::default(),
-            None,
         );
         assert!(ir.contains("load i16, ptr %addr_20, align 1"));
         assert_eq!(ir.contains("label %absent_20"), !proved_in_bounds);

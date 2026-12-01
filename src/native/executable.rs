@@ -80,8 +80,12 @@ impl Code {
             })
         });
         let sha256 = match target {
-            Some(Host::MacArm64) => super::sha256::Plan::select(program, false),
-            Some(Host::LinuxAarch64Gnu) => super::sha256::Plan::select(program, true),
+            Some(Host::MacArm64) => {
+                super::sha256::Plan::select(program.graph(), program.nodes(), false)
+            }
+            Some(Host::LinuxAarch64Gnu) => {
+                super::sha256::Plan::select(program.graph(), program.nodes(), true)
+            }
             _ => None,
         };
         let loads_arm_hwcap = sha256.as_ref().is_some_and(|plan| plan.linux_dispatch)

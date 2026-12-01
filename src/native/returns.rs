@@ -412,6 +412,7 @@ fn run_linked_batch(
         &mut ir,
         probes,
         false,
+        false,
     )?;
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
