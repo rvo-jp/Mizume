@@ -12,7 +12,7 @@ release-diff \
   report.tsv
 ```
 
-`report.tsv` は入力と別の宛先にする。成功時は、二版の検査、入力の解放、差分計算が終わってから宛先を原子的に置換する。入力や比較が不成立の場合は非ゼロで終了し、既存の報告を維持する。
+`report.tsv` は入力と別の宛先にする。入力ファイルの名前と内容は処理中に維持する。成功時は、二版の検査、入力の解放、差分計算が終わってから宛先を原子的に置換する。入力や比較が不成立の場合は非ゼロで終了し、既存の報告を維持する。
 
 v0.7.0から、置換直前に四つの入力の実体を照合する。同じファイルを報告先に指定した場合は、シンボリックリンクやハードリンクによる別名も含めて、終了値65と `output_input_alias` を返す。実行中は入力と出力の名前を安定させる。 [入力の保護](../../docs/PROTOCOL.md#入力への上書きを拒否する)
 
@@ -25,29 +25,23 @@ v0.7.0から、置換直前に四つの入力の実体を照合する。同じ�
 ## 入力の範囲
 
 - 一覧は各64 KiB、ソース添付は各8 MiB。期待SHA-256は64桁。名前は英数字と `.`、`_`、`-` からなり、最大255バイト。通常の `sha256sum` のテキスト・バイナリ記号に対応する。
-- 承認した一覧は全行を検査し、指定名に対応する一件を選ぶ。同じ添付物のバイトをSHA-256で照合してから開く。
-- gzipは単一メンバーで末尾まで検査する。展開後は64 MiB以下。走査時の累計範囲読取りにも、版ごとに独立した64 MiBの上限がある。
+- 承認した一覧は全行を検査し、指定名に対応する一件を選ぶ。開発版は添付物を最大32 KiBずつ一度読み、SHA-256と私有の一時ファイルに同じバイトを渡す。承認値と一致した一時ファイルを展開しながら走査する。私有の一時ファイルは添付物の圧縮サイズまで。展開バイトは固定長の窓で保持する。
+- gzipは単一メンバーで末尾まで展開し、CRC、長さ、圧縮バイトの全消費を確かめる。展開後は64 MiB以下。走査時の累計範囲読取りにも、版ごとに独立した64 MiBの上限がある。
 - tarは [Git形式の検査](../tar-manifest/README.md) を共有する。各版8,192メンバー以下。接頭辞を除いた名前に重複がある場合は、通常ファイル以外が関与していても拒否する。報告は5 MiB以下。
+- 開発版では、添付の圧縮サイズが上限を超えた場合は `invalid_source_tar`、比較用の索引が上限を超えた場合は `archive_index_limit` を標準エラーへ返す。どちらも終了値65で、以前の報告を維持する。
 
 ## 発行
 
-発行時には明示的に承認したCアーカイブを用意する。固定した [zlib v1.3.2](https://github.com/madler/zlib/tree/da607da739fa6047df13e66a2af6b8bec7c2a498) と [アダプター](native/archive.c) を静的にリンクする。zlibとアダプターはgzipの検査・展開、私有の一時領域の読取りと解放を担当する。tarの規則、承認値の照合、比較、保存条件はSPGに記録される。KernelはC側の作用を未知として扱う。 [ネイティブ依存の承認](../../docs/PROTOCOL.md#外部アーカイブの版を固定する)
+発行時には明示的に承認したCアーカイブを用意する。固定した [zlib v1.3.2](https://github.com/madler/zlib/tree/da607da739fa6047df13e66a2af6b8bec7c2a498) と [アダプター](native/archive.c) を静的にリンクする。zlibとアダプターはgzipの検査・展開、前進読取りと解放を担当する。tarの規則、承認値の照合、比較、保存条件はSPGに記録される。KernelはC側の作用を未知として扱う。 [ネイティブ依存の承認](../../docs/PROTOCOL.md#外部アーカイブの版を固定する)
 
 [開発版](../../README.md#開発版の取得とビルド) をビルドする。リポジトリのルートで、固定版を含む zlib のGitリポジトリと空の作業領域を指定して実行する。macOSでアーカイブを作るときはPython 3も使う。Appleのアーカイブ生成後に索引の末尾パディングをゼロで揃えてから、発行に使うSHA-256を計算する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
 sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"
-cp apps/release-diff/diff.component.json stdlib/sha256.spg.json stdlib/source_tar.spg.json "$work/"
-(
-  set -eu
-  cd "$work"
-  export MIZUME_NATIVE_ARCHIVES="$work/archives"
-  "$repo/target/release/mizume" call release-diff.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"diff.component.json"}],"output":"release-diff","receipt":"summary"}'
-  printf '%s\n' "$work/release-diff"
-)
+MIZUME_NATIVE_ARCHIVES="$work/archives" \
+  python3 tools/build_application.py release-diff --mizume ./target/release/mizume \
+  --directory "$work/application"
 ```
 
-アーカイブの承認値はターゲットごとに記録する。検証した環境は Apple Clang 21.0.0 での macOS arm64 および x86_64（Rosetta）、Clang 19.1.7・GNU ar 2.44 での Debian 13.7 arm64とDebian 13.8 x86_64。GNU/Linux x86_64はQEMUユーザーモードでソースから発行して実行した。Rosettaでは `arch -x86_64 /bin/sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用にビルドした処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[GNU/Linux x86_64の発行記録](../../docs/measurements/binary-layout/sha256-native-emission/release-diff-linux-x86_64.json)
+開発版のアーカイブは、macOSではApple Clang 21.0.0とSDK 26.5、Debian arm64では12.15のClang 16とGNU ar 2.40、Debian amd64ではClang 19.1.7とGNU ar 2.44で生成した。Rosettaでは `arch -x86_64 /bin/sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用の処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[前進読取りと通常版の検証](../../docs/studies/LARGE_RELEASE_ARCHIVES.md#通常と大容量を同じ構造から発行する)

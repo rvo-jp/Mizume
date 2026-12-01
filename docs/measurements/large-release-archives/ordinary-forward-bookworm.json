@@ -1,0 +1,93 @@
+{
+  "source_component_predecessor": "dcb659f60d9d7073b17c2cb0af6b336807a26931",
+  "retained": 6,
+  "reading_bound_retained": 1,
+  "bookworm_source_build": {
+    "clang": "16",
+    "ar": "2.40",
+    "glibc": "2.36",
+    "approved_archive_sha256": "2b5813c4dc7d16c2ed7a63dce5975cbe7751478cb709ccef7f2e16487d8dd24a",
+    "reproduced_builds": 2,
+    "executable_max_glibc_symbol": "2.34",
+    "migration": {
+      "edited_nodes": 240,
+      "retained": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 6,
+          "regression": 0,
+          "resolved": 0
+        },
+        "c_abi": {
+          "added_symbols": 0,
+          "changed_signatures": 0,
+          "original": 0,
+          "preserved": 0,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 0,
+        "old_examples": {
+          "failed": 0,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 6,
+          "total": 6
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 1,
+          "pending": 0
+        },
+        "status": "passed"
+      },
+      "stable_entry": 3028,
+      "release_sha256": "55cf4e53517ab784a7a95a0b4996954889223fef5e8e49199684c8e422973bf1",
+      "approved_profile_rejects_larger": true
+    },
+    "identical_executable_tested_on_both_debian_versions": true
+  },
+  "replay": {
+    "macos-arm64": {
+      "executable_sha256": "70c307d0c3592b3aa5790c256932560c0679ea7568398ebee96611099f3d5cb4",
+      "cases": 15,
+      "input_protection_cases": 11,
+      "valid_aligned_gzip": true,
+      "late_gzip_crc_rejected": true
+    },
+    "macos-x86_64 (Rosetta)": {
+      "executable_sha256": "6a5b2416f2b6ac8279b4752bd4620d96ccf22134852b20e7e271700b39537bb6",
+      "cases": 15,
+      "input_protection_cases": 11,
+      "valid_aligned_gzip": true,
+      "late_gzip_crc_rejected": true
+    },
+    "Debian 12.15 arm64": {
+      "executable_sha256": "55cf4e53517ab784a7a95a0b4996954889223fef5e8e49199684c8e422973bf1",
+      "cases": 15,
+      "input_protection_cases": 11,
+      "valid_aligned_gzip": true,
+      "late_gzip_crc_rejected": true
+    },
+    "Debian 13.7 arm64": {
+      "executable_sha256": "55cf4e53517ab784a7a95a0b4996954889223fef5e8e49199684c8e422973bf1",
+      "cases": 15,
+      "input_protection_cases": 11,
+      "valid_aligned_gzip": true,
+      "late_gzip_crc_rejected": true
+    },
+    "Debian 13.7 x86_64 (QEMU user)": {
+      "executable_sha256": "950ea78661d7ce8818f3d07e3cd59ff6942617ecf5ebedee2526d7c7876f5ff3",
+      "cases": 15,
+      "input_protection_cases": 11,
+      "valid_aligned_gzip": true,
+      "late_gzip_crc_rejected": true
+    }
+  },
+  "late_crc_libraries": {
+    "zlib_pin": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+    "native_adapter": "The fixed archive on macOS read both 32 KiB windows with status 0. Finishing and closing each reported 65."
+  }
+}

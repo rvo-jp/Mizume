@@ -51,3 +51,11 @@ macOSとDebianのarm64と、Rosetta・QEMUで動くx86_64で、両版の発行�
 公開v0.7.0のSPGを承認基準にし、別に組み立てた通常版をそのまま使うと、入口と読み取り条件のIDが別のノードに割り当てられているため `release_preservation_needs_review` になった。旧版の実行例6件は候補で未検査だった。公開版のSPGに対する改訂として、元の入口と保持条件を残す手順を次に評価する。 [コンポーネントの由来と保持条件](COMPONENT_HISTORY.md#組み立て時の対応表を使う)・[作業計画](../../TODO.md#p1)
 
 共有tarモジュールに件数上限を取る入口を追加した。既存の `source_tar_member` は8,192件を使う。既存SPGから `update_module` で改訂すると、macOSとDebianのarm64で旧公開関数4件の署名とID、`release-diff` の旧6例と `tar-manifest` の旧15例、両アプリの読取り条件を保持した。版のハッシュが異なるモジュールは拒否した。新規組み立ても、38アプリすべての発行条件554件を通した。 [二つのアプリのモジュール更新記録](../measurements/large-release-archives/source-tar-module-update.json)
+
+### 開発版の通常入口で前進展開を使う
+
+公開v0.7.0のSPGから、モジュール更新を含む240件の構造編集を一回の発行操作で適用した。入口3028と保持要求7件は同じIDを維持した。macOS・GNU/Linuxのarm64とx86_64で旧例6件と読取り条件1件に合格した。承認を維持したまま上限を緩める発行は拒否し、確定SPGと成果物を保持した。 [公開SPGからの再現と測定](https://github.com/rvo-jp/Mizume/blob/32767a61ba99305c66c7232689bf2296959ea464/docs/studies/LARGE_RELEASE_ARCHIVES.md#公開spgから改訂する手順)
+
+通常の上限を保ち、展開ファイルを作らない方式を開発版に採用した。公開Mizume二版の比較では、各25 MB前後を展開する代わりに、各約5.6 MBの承認済み圧縮バイトを一時ファイルに保持した。一ファイル8 MiBの書き込み制約で公開v0.7.0は以前の報告を保って失敗し、前進展開版は1,764バイトの同じ報告を生成した。同じ実データを実行順を替えて計7回ずつ測った中央値は、macOS arm64で156.9 msから134.6 ms、Debian arm64で150.2 msから134.1 msに変わった。 [実データと測定値](https://github.com/rvo-jp/Mizume/blob/32767a61ba99305c66c7232689bf2296959ea464/docs/measurements/large-release-archives/public-upgrade.json)
+
+GNU/Linux arm64の配布用CアーカイブはDebian 12.15で二回生成し、同じ承認SHA-256を得た。このアーカイブを使った改訂版は `GLIBC_2.34` までを要求し、同一バイトでDebian 12.15と13.7の両方の採点を通った。tarの全バイトを読み終えた後のCRC破損も、比較結果を確定する前に検出した。通常の圧縮上限と索引上限を越えたときは、終了値と旧報告の保持に加えて機械可読の診断を返す。 [Debian用アーカイブと各環境の採点](../measurements/large-release-archives/ordinary-forward-bookworm.json)

@@ -9,6 +9,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+from struct import pack
 from subprocess import PIPE, run
 from tarfile import DIRTYPE, REGTYPE, USTAR_FORMAT, TarInfo, open as open_tar
 from tempfile import TemporaryDirectory
@@ -225,6 +226,21 @@ def verified_cases(binary, inputs=None, *, maximum_profile=False, protect_inputs
             old, new = public_sources(inputs)
             results["public_versions"] = check(binary, output, old, new)
         if maximum_profile:
+            aligned = TarInfo("aligned/payload")
+            aligned.size = (64 << 10) - 3 * 512
+            archive = compress(aligned.tobuf() + bytes(aligned.size + 2 * 512), mtime=0)
+            # Put the CRC and ISIZE just past the first compressed input window.
+            extra = (32 << 10) + 8 - len(archive) - 2
+            archive = (archive[:3] + b"\x04" + archive[4:10] + pack("<H", extra)
+                       + b"MZ" + pack("<H", extra - 4) + bytes(extra - 4) + archive[10:])
+            results["aligned_gzip"] = check(
+                binary, output, before, attachment(work / "aligned", "aligned", archive),
+            )
+            damaged = archive[:-8] + bytes([archive[-8] ^ 1]) + archive[-7:]
+            results["late_gzip_crc"] = check(
+                binary, output, before, attachment(work / "late-crc", "aligned", damaged),
+                diagnostic="invalid_source_tar",
+            )
             expanded = attachment(work / "expanded", "expanded", compress(bytes((64 << 20) + 1), mtime=0))
             results["expanded_limit"] = check(binary, output, before, expanded, diagnostic="invalid_source_tar")
             sides = [fixture(work / side, side, [
