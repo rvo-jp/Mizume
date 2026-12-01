@@ -1,11 +1,13 @@
 """Replay a larger release comparison and its independent resource limits."""
 
 from argparse import ArgumentParser
+from dataclasses import replace
 from gzip import GzipFile
 import json
 from pathlib import Path
 import resource
 import signal
+from shutil import copyfile
 from statistics import median
 from struct import pack
 from subprocess import run
@@ -13,7 +15,8 @@ from tarfile import REGTYPE, TarInfo
 from tempfile import TemporaryDirectory
 
 from benchmarks.files.release_diff import (
-    Attachment, attachment, check, digest, expected_report, fixture, public_sources, verified_cases,
+    Attachment, attachment, check, compare as invoke_comparison, digest, expected_report, fixture,
+    public_sources, verified_cases,
 )
 from benchmarks.native.native_process import measured
 
@@ -170,12 +173,24 @@ def validate(binary, baseline, cmake, public_inputs, limits):
         assert original.returncode == 65 and report.read_bytes() == approved, original
         comparison = check(binary, report, old, new)
         assert comparison["changes"] == {"M": 11}
+        duplicate = work / old.archive.name
+        copyfile(old.archive, duplicate)
+        directory_alias = work / "alias"
+        directory_alias.symlink_to(work, target_is_directory=True)
+        alias = invoke_comparison(binary, directory_alias / duplicate.name,
+                                  replace(old, archive=duplicate), new)
+        assert (alias.returncode, alias.stdout, json.loads(alias.stderr)) == (
+            65, b"", {"error": "output_input_alias"},
+        ), alias
+        assert digest(duplicate.read_bytes()) == old.archive_digest
+        assert not list(work.glob(".mizume-output.*"))
         bounded = boundary_cases(binary, work, new) if limits else {}
     return dict(baseline_rejected=True,
                 source=[dict(file=side.name, sums_sha256=side.sums_digest,
                              archive_sha256=side.archive_digest, bytes=side.archive.stat().st_size)
                         for side in (old, new)],
-                comparison=comparison, existing=verified_cases(binary, public_inputs), new_bounds=bounded)
+                comparison=comparison, large_input_alias_rejected=True,
+                existing=verified_cases(binary, public_inputs, protect_inputs=True), new_bounds=bounded)
 
 
 def compare(candidates, sides, work):

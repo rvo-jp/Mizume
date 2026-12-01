@@ -2,13 +2,14 @@
 
 from argparse import ArgumentParser
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from gzip import compress
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
 from pathlib import Path
-from subprocess import run
+from subprocess import PIPE, run
 from tarfile import DIRTYPE, REGTYPE, USTAR_FORMAT, TarInfo, open as open_tar
 from tempfile import TemporaryDirectory
 
@@ -85,14 +86,18 @@ def expected_report(old, new):
     return "".join("\t".join(row) + "\n" for row in rows).encode()
 
 
-def check(binary, output, old, new, *, diagnostic=None):
-    prior = b"prior accepted report\n"
-    output.write_bytes(prior)
+def compare(binary, output, old, new, *, stderr=PIPE):
     command = [binary]
     for side in (old, new):
         command.extend((side.sums, side.sums_digest, side.name, side.archive))
-    reply = run([*command, output], cwd=output.parent, env={"PATH": ""},
-                capture_output=True, timeout=25)
+    return run([*command, output], cwd=output.parent, env={"PATH": ""},
+               stdout=PIPE, stderr=stderr, timeout=25)
+
+
+def check(binary, output, old, new, *, diagnostic=None):
+    prior = b"prior accepted report\n"
+    output.write_bytes(prior)
+    reply = compare(binary, output, old, new)
     actual = output.read_bytes()
     if diagnostic is not None:
         assert (reply.returncode, reply.stdout, json.loads(reply.stderr), actual) == (
@@ -106,7 +111,63 @@ def check(binary, output, old, new, *, diagnostic=None):
             "changes": dict(Counter(row.decode().split("\t", 1)[0] for row in rows))}
 
 
+def protected_input_cases(binary, folder, before, after):
+    paths = {"old_archive": before.archive, "old_manifest": before.sums,
+             "new_archive": after.archive, "new_manifest": after.sums}
+    copies = {path: path.read_bytes() for path in paths.values()}
+    linked_directory = folder / "linked-directory"
+    linked_directory.symlink_to(before.archive.parent, target_is_directory=True)
+    linked_file = folder / "linked-file"
+    linked_file.symlink_to(before.archive)
+    hard_link = folder / "hard-link"
+    hard_link.hardlink_to(before.archive)
+    cases = [
+        (name, path, before)
+        for name, path in {
+            **paths,
+            "parent_symlink": linked_directory / before.archive.name,
+            "output_symlink": linked_file,
+            "output_hard_link": hard_link,
+        }.items()
+    ]
+    cases.append(("input_symlink", before.archive, replace(before, archive=linked_file)))
+    results = {}
+    for name, path, left in cases:
+        result = compare(binary, path, left, after)
+        assert (result.returncode, result.stdout, json.loads(result.stderr)) == (
+            65, b"", {"error": "output_input_alias"},
+        ), result
+        assert all(path.read_bytes() == contents for path, contents in copies.items())
+        assert linked_file.is_symlink() and hard_link.samefile(before.archive)
+        assert not list(folder.rglob(".mizume-output.*"))
+        results[name] = True
+
+    absent = folder / "new-report.tsv"
+    result = compare(binary, absent, before, after)
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b""), result
+    assert absent.read_bytes() == expected_report(before, after)
+    results["new_destination"] = True
+
+    missing = folder / "missing-target"
+    dangling = folder / "dangling"
+    dangling.symlink_to(missing)
+    result = compare(binary, dangling, before, after)
+    assert result.returncode == 74 and dangling.is_symlink() and not missing.exists(), result
+    assert not list(folder.rglob(".mizume-output.*"))
+    results["dangling_destination"] = True
+
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as disconnected:
+        result = compare(binary, before.archive, before, after, stderr=disconnected)
+    assert result.returncode == 65 and before.archive.read_bytes() == copies[before.archive], result
+    assert not list(folder.rglob(".mizume-output.*"))
+    results["closed_diagnostic_pipe"] = True
+    return results
+
+
 def public_sources(directory):
+    directory = directory.resolve()
     approved_releases = ROOT / "docs/measurements/native-portability/release-build"
     for version in ("v0.3.0", "v0.4.0"):
         record = json.loads((approved_releases / f"{version}.json").read_text())["assets"]
@@ -120,7 +181,7 @@ def public_sources(directory):
         yield Attachment(sums, name, archive, expected_sums, expected_archive)
 
 
-def verified_cases(binary, inputs=None, *, maximum_profile=False):
+def verified_cases(binary, inputs=None, *, maximum_profile=False, protect_inputs=False):
     with TemporaryDirectory(prefix="mizume-release-diff-") as directory:
         work = Path(directory).resolve()
         output = work / "report.tsv"
@@ -175,6 +236,8 @@ def verified_cases(binary, inputs=None, *, maximum_profile=False):
                 (str(index), 0o644, REGTYPE, b"") for index in range(8192)
             ])
             results["members_limit"] = check(binary, output, before, oversized, diagnostic="invalid_source_tar")
+        if protect_inputs:
+            results["protected_inputs"] = protected_input_cases(binary, work, before, after)
     return {"artifact_sha256": digest(binary.read_bytes()), "checks": results}
 
 
@@ -183,5 +246,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=lambda value: Path(value).resolve())
     parser.add_argument("--inputs", type=Path)
     parser.add_argument("--maximum-profile", action="store_true")
+    parser.add_argument("--protect-inputs", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(verified_cases(args.binary, args.inputs, maximum_profile=args.maximum_profile), indent=2))
+    print(json.dumps(verified_cases(args.binary, args.inputs, maximum_profile=args.maximum_profile,
+                                    protect_inputs=args.protect_inputs), indent=2))

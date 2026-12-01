@@ -13,6 +13,47 @@ from benchmarks.support import ROOT, GraphEdits, call, commit, git, regression_b
 
 
 class OutputWriteTests(unittest.TestCase):
+    def test_protected_save_exposes_the_metadata_read_and_requires_immediate_output(self):
+        binary = regression_binary()
+        with tempfile.TemporaryDirectory() as temporary:
+            graph = Path(temporary) / "guarded.spg.json"
+            edits = GraphEdits()
+            source, destination = [
+                edits.node("parameter", name=name, ty="path") for name in ("source", "destination")
+            ]
+            buffer = edits.node("byte_buffer", name="report")
+            save = edits.node("save_bytes", buffer=buffer, path=edits.read(destination),
+                              protect_inputs=[edits.read(source)])
+            body = edits.node("block", statements=[buffer, save])
+            entry = edits.node("function", name="save_report", params=[source, destination],
+                               body=body, result=edits.integer(0), returns="i32")
+            edits.requests.append(dict(op="set_entry", entry=entry))
+            edits.commit(binary, graph)
+            before = graph.read_bytes()
+            for fields, expected, witness in (
+                ({"allowed_file_effects": [
+                    {"effect": "write", "parameter": destination},
+                    {"effect": "read", "parameter": destination},
+                ]},
+                 "file_path_not_allowed", source),
+                ({"publish_output_on_success": destination}, "incompatible_output_commit", None),
+            ):
+                with self.subTest(expected=expected):
+                    reply, receipt = call(binary, graph, "apply", {
+                        "revision": 1, "edits": [dict(op="insert", node=dict(
+                            kind="requirement", statement="Check publication policy",
+                            targets=[entry], retained=True, **fields,
+                        ))],
+                    })
+                    self.assertTrue(reply["isError"], reply)
+                    diagnostic = receipt["diagnostics"][0]
+                    self.assertEqual(diagnostic["code"], expected)
+                    if witness is not None:
+                        self.assertEqual(diagnostic["file_effect"]["parameter"], witness)
+                    else:
+                        self.assertEqual(diagnostic["node"], save)
+                    self.assertEqual(graph.read_bytes(), before)
+
     def test_native_decoder_preserves_destinations_under_file_limit(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

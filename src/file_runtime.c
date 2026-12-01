@@ -21,6 +21,7 @@
 
 enum { byte_limit = MIZUME_BYTE_LIMIT, bad_data = 65, no_memory = 66, io_error = 74 };
 enum { initial_capacity = 16 * 1024 };
+enum { aliases_input = -1 };
 
 struct bytes {
     unsigned char *data;
@@ -85,6 +86,8 @@ struct output_transaction {
     char *temporary;
     int fd;
     FILE *spool;
+    const char *const *protected_inputs;
+    size_t protected_count;
 };
 
 static int stdout_is_writable(void) {
@@ -171,6 +174,32 @@ static int publish_stdout(int fd) {
     }
 }
 
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+static int check_output_inputs(const struct output_transaction *output) {
+    struct stat destination;
+    const int exists = stat(output->destination, &destination) == 0;
+    if (!exists) {
+        if (errno != ENOENT) {
+            return io_error;
+        }
+        // Refuse a dangling output link or an entry we could not resolve.
+        if (lstat(output->destination, &destination) == 0 || errno != ENOENT) {
+            return io_error;
+        }
+    }
+    for (size_t i = 0; i < output->protected_count; ++i) {
+        struct stat input;
+        if (stat(output->protected_inputs[i], &input) != 0) {
+            return io_error;
+        }
+        if (exists && destination.st_dev == input.st_dev && destination.st_ino == input.st_ino) {
+            return aliases_input;
+        }
+    }
+    return 0;
+}
+#endif
+
 static int finish_output(struct output_transaction *output, int status) {
     if (output->spool != NULL) {
         if (status == 0) {
@@ -184,6 +213,11 @@ static int finish_output(struct output_transaction *output, int status) {
     if (close(output->fd) != 0 && status == 0) {
         status = io_error;
     }
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+    if (status == 0 && output->protected_count != 0) {
+        status = check_output_inputs(output);
+    }
+#endif
     if (status == 0 && deferred_output.path != NULL) {
         /* Keep the latest successful write until the entry returns. */
         finish_deferred_file(NULL);
@@ -2253,12 +2287,22 @@ invalid:
     mizume_abort(64);
 }
 
-static void replace_file(const struct bytes *buffer, const char *path) {
+static void replace_file(const struct bytes *buffer, const char *path,
+                         const char *const *protected_inputs, size_t protected_count) {
     struct output_transaction output;
     int status = prepare_output(&output, path);
     if (status == 0) {
+        output.protected_inputs = protected_inputs;
+        output.protected_count = protected_count;
         status = finish_output(&output, write_output(output.fd, buffer->data, buffer->len));
     }
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+    if (status == aliases_input) {
+        static const unsigned char message[] = "{\"error\":\"output_input_alias\"}\n";
+        (void)write_output(STDERR_FILENO, message, sizeof(message) - 1);
+        mizume_abort(bad_data);
+    }
+#endif
     if (status != 0) {
         mizume_abort(status);
     }
@@ -2283,14 +2327,14 @@ void mizume_output_finish(int32_t status) {
             result = *deferred_output.held;
             result.len = deferred_output.saved_length;
         }
-        replace_file(&result, destination);
+        replace_file(&result, destination, NULL, 0);
     }
     discard_saved_bytes();
 }
 
 void mizume_bytes_save(const struct bytes *buffer, const char *path) {
     if (deferred_output.path == NULL) {
-        replace_file(buffer, path);
+        replace_file(buffer, path, NULL, 0);
         return;
     }
     if (deferred_output.path != path) {
@@ -2306,3 +2350,13 @@ void mizume_bytes_save(const struct bytes *buffer, const char *path) {
     }
     deferred_output.has_saved_bytes = 1;
 }
+
+#ifdef MIZUME_PROTECT_OUTPUT_INPUTS
+void mizume_bytes_save_protected(const struct bytes *buffer, const char *path,
+                                 const char *const *protected_inputs, size_t protected_count) {
+    if (deferred_output.path != NULL || path == NULL || protected_count == 0) {
+        mizume_abort(bad_data);
+    }
+    replace_file(buffer, path, protected_inputs, protected_count);
+}
+#endif

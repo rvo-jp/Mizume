@@ -1,0 +1,239 @@
+{
+  "baseline": "v0.6.0",
+  "candidate": "3a4fef58db2ae9a853da35ed27f551f3bfe2af74",
+  "candidate_rust": "1.96.1",
+  "checks": {
+    "initial_candidate": {
+      "commit": "b0375d707f09194190d0c86e7b0977544f1366cd",
+      "rust_tests": 104,
+      "python_tests": 575,
+      "native_applications": 38,
+      "native_saved_conditions": 552,
+      "targets": [
+        "macos_arm64",
+        "debian_arm64"
+      ]
+    },
+    "merge_candidate": {
+      "merge_regressions_debian": 21,
+      "targets": [
+        "macos_arm64",
+        "debian_arm64"
+      ]
+    }
+  },
+  "observations": {
+    "macos_arm64": {
+      "environment": "macOS 26.6.2, Apple M1",
+      "git_version": "2.50.1",
+      "baseline_sha256": "81199e5e48c7dbd123b1c5d35925c4f7f10021654f8c3acbbc8534fae3f9d344",
+      "candidate_sha256": "1fd40329343a90fed9fcf4be3af8862c79e4668ab21112b40d930e1a510f9f35",
+      "baseline": {
+        "transport_exit": {
+          "cli": 101,
+          "mcp": 1
+        },
+        "indistinguishable_snapshot": "c02a7ef726534f06766f0fe554612554663f768de46682ef4940b828bd3d6d8a"
+      },
+      "candidate": {
+        "transport": {
+          "cli": {
+            "exit": 101,
+            "original_operation": {
+              "base_revision": 1,
+              "operation_id": "1111111111111111111111111111111111111111111111111111111111111111",
+              "request_sha256": "77608dea8d597a0bc0486b43a7e7f10ca52440a5c6197f99a79f6685f39ddfa7",
+              "revision": 2,
+              "snapshot_sha256": "67248d2b550234d0b9feadc59cbb2ec3d6d503c28421e35ba25397f91624df11"
+            }
+          },
+          "mcp": {
+            "exit": 1,
+            "original_operation": {
+              "base_revision": 1,
+              "operation_id": "1111111111111111111111111111111111111111111111111111111111111111",
+              "request_sha256": "77608dea8d597a0bc0486b43a7e7f10ca52440a5c6197f99a79f6685f39ddfa7",
+              "revision": 2,
+              "snapshot_sha256": "67248d2b550234d0b9feadc59cbb2ec3d6d503c28421e35ba25397f91624df11"
+            }
+          }
+        },
+        "retained_operation_count": 64,
+        "older_operation": "unknown",
+        "legacy_format1_and_2_match": true,
+        "format3_shared_input_verified": true
+      },
+      "merge_history": {
+        "keeps_current_outcomes": true,
+        "omits_incoming_outcomes": true,
+        "merged_graphs_agree": true,
+        "git_three_way_preserves_receiving_history": true,
+        "git_fast_forward_selects_source_history": true,
+        "symlink_input_rejected": true
+      },
+      "git_control": {
+        "same_final_snapshot": "c02a7ef726534f06766f0fe554612554663f768de46682ef4940b828bd3d6d8a",
+        "distinguishes_original_request": true
+      },
+      "measurement": {
+        "nodes": 30000,
+        "edits": 200,
+        "trials_ms": {
+          "released": [
+            47.026,
+            45.144,
+            44.169,
+            44.208,
+            44.607,
+            44.403,
+            44.231
+          ],
+          "unrecorded": [
+            50.73,
+            45.134,
+            44.221,
+            45.182,
+            44.523,
+            46.126,
+            44.165
+          ],
+          "recorded": [
+            70.029,
+            68.302,
+            70.292,
+            68.216,
+            69.133,
+            68.052,
+            68.091
+          ]
+        },
+        "median_ms": {
+          "released": 44.403,
+          "unrecorded": 45.134,
+          "recorded": 68.302
+        },
+        "snapshot_bytes": {
+          "released": 1929870,
+          "unrecorded": 1929870,
+          "recorded": 1930234
+        },
+        "catalog_bytes": {
+          "released": {
+            "--compact": 48847,
+            "--full": 197401
+          },
+          "candidate": {
+            "--compact": 49915,
+            "--full": 198469
+          }
+        }
+      }
+    },
+    "debian_arm64": {
+      "environment": "Debian 13.7, ARM64 Lima VM on Apple M1",
+      "git_version": "2.47.3",
+      "baseline_sha256": "43464fe8b64bbf84094a4b4c80b5980a0ea67dbcc1c012f2770a62735a6bbdb3",
+      "candidate_sha256": "d7bb596467087351d50e0baa52cf38da0bb686ea29e93fd8c1ac3c70867ecb86",
+      "baseline": {
+        "transport_exit": {
+          "cli": 101,
+          "mcp": 1
+        },
+        "indistinguishable_snapshot": "c02a7ef726534f06766f0fe554612554663f768de46682ef4940b828bd3d6d8a"
+      },
+      "candidate": {
+        "transport": {
+          "cli": {
+            "exit": 101,
+            "original_operation": {
+              "base_revision": 1,
+              "operation_id": "1111111111111111111111111111111111111111111111111111111111111111",
+              "request_sha256": "77608dea8d597a0bc0486b43a7e7f10ca52440a5c6197f99a79f6685f39ddfa7",
+              "revision": 2,
+              "snapshot_sha256": "67248d2b550234d0b9feadc59cbb2ec3d6d503c28421e35ba25397f91624df11"
+            }
+          },
+          "mcp": {
+            "exit": 1,
+            "original_operation": {
+              "base_revision": 1,
+              "operation_id": "1111111111111111111111111111111111111111111111111111111111111111",
+              "request_sha256": "77608dea8d597a0bc0486b43a7e7f10ca52440a5c6197f99a79f6685f39ddfa7",
+              "revision": 2,
+              "snapshot_sha256": "67248d2b550234d0b9feadc59cbb2ec3d6d503c28421e35ba25397f91624df11"
+            }
+          }
+        },
+        "retained_operation_count": 64,
+        "older_operation": "unknown",
+        "legacy_format1_and_2_match": true,
+        "format3_shared_input_verified": true
+      },
+      "merge_history": {
+        "keeps_current_outcomes": true,
+        "omits_incoming_outcomes": true,
+        "merged_graphs_agree": true,
+        "git_three_way_preserves_receiving_history": true,
+        "git_fast_forward_selects_source_history": true,
+        "symlink_input_rejected": true
+      },
+      "git_control": {
+        "same_final_snapshot": "c02a7ef726534f06766f0fe554612554663f768de46682ef4940b828bd3d6d8a",
+        "distinguishes_original_request": true
+      },
+      "measurement": {
+        "nodes": 30000,
+        "edits": 200,
+        "trials_ms": {
+          "released": [
+            36.336,
+            40.131,
+            37.194,
+            36.547,
+            37.025,
+            38.286,
+            36.373
+          ],
+          "unrecorded": [
+            36.566,
+            37.012,
+            36.563,
+            36.677,
+            36.635,
+            37.01,
+            36.465
+          ],
+          "recorded": [
+            61.498,
+            58.617,
+            59.162,
+            59.4,
+            58.899,
+            59.383,
+            59.968
+          ]
+        },
+        "median_ms": {
+          "released": 37.025,
+          "unrecorded": 36.635,
+          "recorded": 59.383
+        },
+        "snapshot_bytes": {
+          "released": 1929870,
+          "unrecorded": 1929870,
+          "recorded": 1930234
+        },
+        "catalog_bytes": {
+          "released": {
+            "--compact": 48880,
+            "--full": 197434
+          },
+          "candidate": {
+            "--compact": 49948,
+            "--full": 198502
+          }
+        }
+      }
+    }
+  }
+}

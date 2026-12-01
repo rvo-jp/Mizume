@@ -854,11 +854,20 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
     let target = graph
         .entry
         .expect("a validated output condition has an entry");
-    if EffectIndex::of(graph, false).can_route_fold_to_stdout(target) {
+    let signals = EffectIndex::of(graph, false);
+    if signals.can_route_fold_to_stdout(target) {
         analysis.error(
             "incompatible_output_commit",
             requirement,
             "an entry output condition needs a file destination without a standard-output route",
+        );
+        return;
+    }
+    if let Some(save) = signals.protected_save(target) {
+        analysis.error(
+            "incompatible_output_commit",
+            save.operation,
+            "an input-protected save needs an immediate file replacement",
         );
         return;
     }
@@ -1108,8 +1117,10 @@ impl<'a> Buildable<'a> {
     }
 
     pub(crate) fn reports_broken_pipe(&self) -> bool {
+        let effects = EffectIndex::of(self.graph, false);
         self.transactional_output.is_some()
-            || EffectIndex::of(self.graph, false).can_route_fold_to_stdout(self.entry)
+            || effects.can_route_fold_to_stdout(self.entry)
+            || effects.protected_save(self.entry).is_some()
     }
 
     pub(crate) fn transactional_output(&self) -> Option<Id> {
@@ -2549,9 +2560,23 @@ impl Checker<'_> {
                 Node::WriteStream { buffer, .. } => {
                     self.expect_buffer(statement, *buffer, scope);
                 }
-                Node::SaveBytes { buffer, path } => {
+                Node::SaveBytes {
+                    buffer,
+                    path,
+                    protect_inputs,
+                } => {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*path, Type::Path, scope);
+                    if protect_inputs.len() > 16 {
+                        self.analysis.error(
+                            "protected_input_limit",
+                            statement,
+                            "one save can protect at most 16 input paths",
+                        );
+                    }
+                    for input in protect_inputs {
+                        self.expect(*input, Type::Path, scope);
+                    }
                 }
                 Node::If {
                     condition,

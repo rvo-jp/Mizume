@@ -148,6 +148,7 @@ struct FileRuntime {
     parallel: bool,
     line_index: bool,
     report_broken_pipe: bool,
+    protect_output_inputs: bool,
 }
 
 struct FileRuntimeFeature {
@@ -189,6 +190,21 @@ impl FileRuntime {
                         "pthread_join",
                         "mizume_fold_linear",
                         "mizume_fold_copy_summary",
+                    ],
+                },
+            ),
+            (
+                self.protect_output_inputs,
+                FileRuntimeFeature {
+                    flags: &["-DMIZUME_PROTECT_OUTPUT_INPUTS"],
+                    reserved_symbols: &[
+                        "mizume_bytes_save_protected",
+                        "stat",
+                        "stat64",
+                        "stat$INODE64",
+                        "lstat",
+                        "lstat64",
+                        "lstat$INODE64",
                     ],
                 },
             ),
@@ -558,6 +574,7 @@ fn executable_reserved_symbols(
         "realloc",
         "open",
         "fstat",
+        "fstat$INODE64",
         "read",
         "write",
         "close",
@@ -1799,11 +1816,12 @@ mod runtime_reservation_tests {
         let object = work.path().join("file_runtime.o");
         fs::write(&runtime, include_str!("file_runtime.c")).unwrap();
 
-        for mask in 0..8 {
+        for mask in 0..16 {
             let configuration = FileRuntime {
                 report_broken_pipe: mask & 1 != 0,
                 line_index: mask & 2 != 0,
                 parallel: mask & 4 != 0,
+                protect_output_inputs: mask & 8 != 0,
             };
             let mut command = clang_command();
             command
@@ -1833,6 +1851,10 @@ mod runtime_reservation_tests {
                 ),
                 ("mizume_line_index_seal", configuration.line_index),
                 ("mizume_fold_linear", configuration.parallel),
+                (
+                    "mizume_bytes_save_protected",
+                    configuration.protect_output_inputs,
+                ),
             ] {
                 assert_eq!(runtime_exports.contains(&name), enabled, "{name} in {mask}");
             }

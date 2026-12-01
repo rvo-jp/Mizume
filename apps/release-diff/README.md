@@ -3,7 +3,7 @@
 
 承認した二つのソース配布物を照合し、通常ファイルの追加・削除・内容変更・モード変更を一つの報告に書く。入力は版ごとの `SHA256SUMS` とソース添付物。各 `SHA256SUMS` の期待値は、確認した配布記録から用意する。実行時に必要なのはネイティブ実行ファイル、四つの入力と報告先。
 
-この研究枝は、大きい入力向けの別のビルドを扱う。公開したv0.6.0の処理系を使い、ソースから発行できる。試作はmacOS 26.6.2とDebian 13.7のarm64で検証した。 [v0.6.0を取得する](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)
+この研究枝は、大きい入力向けの別のビルドを扱う。入力の保護を含むv0.7.0の処理系を使い、ソースから発行する。試作はmacOS 26.6.2とDebian 13.7のarm64で検証した。 [技術プレビューの取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.7.0)
 
 ```sh
 release-diff \
@@ -13,6 +13,8 @@ release-diff \
 ```
 
 `report.tsv` は入力と別の宛先にする。成功時は、二版の検査、入力の解放、差分計算が終わってから宛先を原子的に置換する。入力や比較が不成立の場合は非ゼロで終了し、既存の報告を維持する。
+
+置換直前に四つの入力の実体を照合する。同じファイルを報告先に指定した場合は、シンボリックリンクやハードリンクによる別名も含めて、終了値65と `output_input_alias` を返す。実行中は入力と出力の名前を安定させる。 [入力の保護](../../docs/PROTOCOL.md#入力への上書きを拒否する)
 
 ## 報告形式
 
@@ -31,7 +33,7 @@ release-diff \
 
 発行時には明示的に承認したCアーカイブを用意する。固定した [zlib v1.3.2](https://github.com/madler/zlib/tree/da607da739fa6047df13e66a2af6b8bec7c2a498) と [アダプター](native/archive.c) を静的にリンクする。zlibとアダプターはgzipの検査・展開、私有の一時領域の読取りと解放を担当する。tarの規則、承認値の照合、比較、保存条件はSPGに記録される。KernelはC側の作用を未知として扱う。 [ネイティブ依存の承認](../../docs/PROTOCOL.md#外部アーカイブの版を固定する)
 
-リポジトリのルートで、公開v0.6.0の処理系と、固定版を含むzlibのGitリポジトリの絶対パスを指定して実行する。
+リポジトリのルートで、v0.7.0の処理系と、固定版を含むzlibのGitリポジトリの絶対パスを指定して実行する。
 
 ```sh
 work="$(mktemp -d)"
@@ -53,7 +55,7 @@ cp apps/release-diff/diff.component.json stdlib/sha256.spg.json stdlib/source_ta
 
 KitwareのCMake 3.31.8と3.31.9から `cmake-<版>-SHA-256.txt` と `cmake-<版>.tar.gz` を同じディレクトリに取得する。既存のMizume二版を含めて照合する場合は、v0.3.0とv0.4.0から `SHA256SUMS` とソース添付を、それぞれ `v0.3.0/` と `v0.4.0/` に取得する。 [CMake 3.31.8](https://github.com/Kitware/CMake/releases/tag/v3.31.8)・[CMake 3.31.9](https://github.com/Kitware/CMake/releases/tag/v3.31.9)・[Mizumeの配布](https://github.com/rvo-jp/Mizume/releases)
 
-リポジトリのルートで、発行した実行ファイルとv0.6.0に同梱した実行ファイルの両方を渡す。採点器は配布一覧のSHA-256、添付のSHA-256と、tarの各メンバーから求めた差分を照合する。
+リポジトリのルートで、発行した実行ファイルと技術プレビューに同梱した実行ファイルの両方を渡す。採点器は配布一覧のSHA-256、添付のSHA-256と、tarの各メンバーから求めた差分を照合する。報告先を入力の別名にした場合も、比較した入力を維持することを確認する。
 
 ```sh
 python3 -m benchmarks.files.large_release_diff \

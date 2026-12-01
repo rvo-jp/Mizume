@@ -1976,6 +1976,9 @@ pub(crate) enum Node {
     SaveBytes {
         buffer: Id,
         path: Id,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(length(max = 16))]
+        protect_inputs: Vec<Id>,
     },
     If {
         condition: Id,
@@ -2735,9 +2738,16 @@ macro_rules! node_edges {
                 $reference!(buffer, Binding);
                 $child!(length, Expression);
             }
-            Node::SaveBytes { buffer, path } => {
+            Node::SaveBytes {
+                buffer,
+                path,
+                protect_inputs,
+            } => {
                 $reference!(buffer, Binding);
                 $child!(path, Expression);
+                for input in protect_inputs {
+                    $child!(input, Expression);
+                }
             }
             Node::StoreElement {
                 array,

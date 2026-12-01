@@ -12,6 +12,7 @@
 - [入力を開いたまま完全な応答を返す](INTERACTIVE_LINE_OUTPUT.md)
 - [同じC++プロセスで旧版と新版の停留所カタログを使う](NATIVE_CATALOG_IMAGE.md)
 - [大きなファイルから必要な範囲だけを読む](POSITIONED_FILE_INPUT.md)
+- [承認した二つの大きなソース配布物を比較する](LARGE_RELEASE_ARCHIVES.md)
 - [衛星画像の一部を取得し、検査済みのGeoTIFFを配置する](RASTER_PUBLICATION.md)
 - [固定幅の入力をまとめて検査する](PACKED_READS.md)
 - [コンポーネントから発行時の旧版検査を再現する](COMPONENT_HISTORY.md)
@@ -41,6 +42,7 @@
 ## 処理系と保存
 
 - [SPG の保存と発行の試作](SPG_STORAGE.md)
+- [構造編集の確定応答を取り戻す](APPLY_OUTCOMES.md)
 
 ## 変更の伝播と統合
 
