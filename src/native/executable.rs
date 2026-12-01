@@ -6,6 +6,7 @@ use super::{
 use crate::{
     check::Buildable,
     diagnostic::{CandidateExecution, Execution},
+    effects::EffectIndex,
     kernel::{Outcome, failure},
     lower,
     model::{FileCheck, FileContents, Graph, Id, Input, Node, StandardStream, StreamCheck},
@@ -47,6 +48,9 @@ impl Code {
         let line_index = program
             .nodes()
             .any(|(_, node)| matches!(node, Node::WithLineIndex { .. }));
+        let protect_output_inputs = EffectIndex::of(program.graph(), false)
+            .protected_save(program.entry())
+            .is_some();
         let file_runtime = (parallel
             || report_broken_pipe
             || program.graph().command_line().is_some()
@@ -63,6 +67,7 @@ impl Code {
             parallel,
             line_index,
             report_broken_pipe,
+            protect_output_inputs,
         });
         let builtin_kind = match (target, crc32.is_none()) {
             (Some(Host::MacArm64), true) => Some(crc32::Builtin::Aarch64Ieee),

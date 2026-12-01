@@ -342,7 +342,14 @@ pub(super) fn install_report_output(
             binding: destination,
         },
     )?;
-    output.push(insert_node(graph, Node::SaveBytes { buffer, path })?);
+    output.push(insert_node(
+        graph,
+        Node::SaveBytes {
+            buffer,
+            path,
+            protect_inputs: Vec::new(),
+        },
+    )?);
     let ok = insert_node(graph, Node::I32 { value: 0 })?;
     output.push(insert_node(
         graph,

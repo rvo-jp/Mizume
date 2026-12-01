@@ -21,6 +21,7 @@ enum Signal {
     StreamRead,
     StreamWrite,
     FoldStdout,
+    ProtectedSave,
     ExternalCall,
     ResourceInvalidation(Id),
     Hole,
@@ -216,6 +217,12 @@ impl EffectIndex {
 
     pub(crate) fn can_route_fold_to_stdout(&self, function: Id) -> bool {
         self.witnesses.contains_key(&(function, Signal::FoldStdout))
+    }
+
+    pub(crate) fn protected_save(&self, function: Id) -> Option<EffectWitness> {
+        self.witnesses
+            .get(&(function, Signal::ProtectedSave))
+            .copied()
     }
 
     pub(crate) fn writes_output(&self, function: Id) -> bool {
@@ -500,7 +507,11 @@ pub(crate) fn check_requirement(
 }
 
 fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
-    match node {
+    let protected = match node {
+        Node::SaveBytes { protect_inputs, .. } => protect_inputs.as_slice(),
+        _ => &[],
+    };
+    let direct = match node {
         Node::FoldFile {
             path,
             stdin_max_bytes,
@@ -556,7 +567,15 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         ],
     }
     .into_iter()
-    .flatten()
+    .flatten();
+    direct
+        .chain(
+            protected
+                .iter()
+                .map(|&input| (Signal::Effect(FileEffect::Read), Some(input))),
+        )
+        .chain((!protected.is_empty()).then_some((Signal::ProtectedSave, None)))
+        .chain((!protected.is_empty()).then_some((Signal::StreamWrite, None)))
 }
 
 fn fold_signals(
