@@ -83,6 +83,16 @@ class WaveLayoutTests(unittest.TestCase):
                 check_process(executable, ["-"], (status, metadata), input=raw_ext)
                 amplitudes = (0, {"peak": 5432}) if status == 0 else (status, metadata)
                 check_process(executable, [*peak, "-"], amplitudes, input=raw_ext)
+                speakers = (0, {"layout": "unspecified"}) if status == 0 else (status, metadata)
+                check_process(executable, ["--mode", "speakers", "-"], speakers, input=raw_ext)
+
+            six_channels = format_data(encoding=0xfffe, channels=6, align=18, byte_rate=864000, bits=24)
+            for mask, layout in ((0x3f, "rear"), (0x60f, "side"), (0x1f, "unspecified")):
+                extension = pack("<HHI", 22, 24, mask) + PCM_GUID
+                raw_ext = riff(chunk(b"fmt ", six_channels + extension) + chunk(b"data", bytes(18)))
+                source.write_bytes(raw_ext)
+                check_process(executable, ["--mode", "speakers", source], (0, {"layout": layout}))
+                check_process(executable, ["--mode", "speakers", "-"], (0, {"layout": layout}), input=raw_ext)
             limited = riff(chunk(b"fmt ", ext_fmt + bytes(23)) + ext_samples)
             check_process(executable, ["-"], (65, {"error": "unsupported_pcm"}), input=limited)
             extended_head = ext_fmt + pack("<HHI", 24, 24, 7) + PCM_GUID

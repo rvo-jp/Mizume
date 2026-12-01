@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "revision": 2,
-  "next_id": 335,
+  "revision": 3,
+  "next_id": 351,
   "entry": null,
   "nodes": {
     "1": {"kind":"parameter","name":"sample","ty":"i32"},
@@ -337,6 +337,22 @@
     "331": {"kind":"if_value","condition":322,"when_true":326,"when_false":330,"returns":{"record":275}},
     "332": {"kind":"block","statements":[282,295,299,303]},
     "333": {"kind":"function","name":"check_pcm_geometry","params":[276,277,278],"body":332,"returns":{"record":275},"result":331},
-    "334": {"kind":"module","name":"pcm_format","functions":[333],"exports":[333]}
+    "334": {"kind":"module","name":"pcm_format","functions":[333],"exports":[333]},
+    "335": {"kind":"choice_variant","name":"unspecified","code":0},
+    "336": {"kind":"choice_variant","name":"rear","code":63},
+    "337": {"kind":"choice_variant","name":"side","code":1551},
+    "338": {"kind":"choice_type","name":"wave_speaker_layout","variants":[335,336,337]},
+    "339": {"kind":"parameter","name":"channels","ty":"size"},
+    "340": {"kind":"parameter","name":"mask","ty":"i32"},
+    "341": {"kind":"read","binding":339},
+    "342": {"kind":"size","value":6},
+    "343": {"kind":"binary","op":"size_equal","left":341,"right":342},
+    "344": {"kind":"read","binding":340},
+    "345": {"kind":"choice_from_code","choice":338,"value":344,"fallback":335},
+    "346": {"kind":"choose","choice":338,"variant":335},
+    "347": {"kind":"if_value","returns":{"choice":338},"condition":343,"when_true":345,"when_false":346},
+    "348": {"kind":"block","statements":[]},
+    "349": {"kind":"function","name":"decode_wave_speakers","params":[339,340],"returns":{"choice":338},"body":348,"result":347},
+    "350": {"kind":"module","name":"wave_speakers","functions":[349],"exports":[349]}
   }
 }

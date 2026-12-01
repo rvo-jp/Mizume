@@ -62,6 +62,29 @@
           "name": "byte_rate"
         }
       }
+    },
+    {
+      "module": "wave_speakers",
+      "source": {
+        "snapshot": "pcm.spg.json",
+        "scope": "module",
+        "sha256": "db4672cc5610468a928a3f0411a242a72a02524c6781b90b593ed47800d89199"
+      },
+      "bindings": {
+        "4005": {
+          "kind": "return_choice",
+          "function": "decode_wave_speakers"
+        },
+        "4006": {
+          "kind": "function",
+          "name": "decode_wave_speakers"
+        },
+        "4007": {
+          "kind": "return_variant",
+          "function": "decode_wave_speakers",
+          "name": "unspecified"
+        }
+      }
     }
   ],
   "nodes": {
@@ -105,7 +128,7 @@
     "38": {"kind":"record_field","name":"block_align","ty":"size"},
     "39": {"kind":"record_field","name":"frames","ty":"size"},
     "40": {"kind":"record_field","name":"data_seen","ty":"bool"},
-    "41": {"kind":"record_type","name":"wav_scan","fields":[29,30,31,32,33,34,35,36,37,38,39,40,615,616,617]},
+    "41": {"kind":"record_type","name":"wav_scan","fields":[29,30,31,32,33,34,35,36,37,38,39,40,615,616,617,828]},
     "42": {"kind":"parameter","name":"state","ty":{"record":41}},
     "43": {"kind":"read","binding":42},
     "44": {"kind":"record_get","value":43,"field":31},
@@ -501,7 +524,7 @@
     "506": {"kind":"bool","value":false},
     "507": {"kind":"bool","value":false},
     "508": {"kind":"read","binding":491},
-    "509": {"kind":"record_value","record":41,"fields":[{"field":29,"value":504},{"field":30,"value":505},{"field":31,"value":496},{"field":32,"value":497},{"field":33,"value":506},{"field":34,"value":498},{"field":35,"value":499},{"field":36,"value":500},{"field":37,"value":501},{"field":38,"value":502},{"field":39,"value":503},{"field":40,"value":507},{"field":615,"value":619},{"field":616,"value":620},{"field":617,"value":621}]},
+    "509": {"kind":"record_value","record":41,"fields":[{"field":29,"value":504},{"field":30,"value":505},{"field":31,"value":496},{"field":32,"value":497},{"field":33,"value":506},{"field":34,"value":498},{"field":35,"value":499},{"field":36,"value":500},{"field":37,"value":501},{"field":38,"value":502},{"field":39,"value":503},{"field":40,"value":507},{"field":615,"value":619},{"field":616,"value":620},{"field":617,"value":621},{"field":828,"value":829}]},
     "510": {"kind":"read","binding":492},
     "511": {"kind":"record_get","value":510,"field":30},
     "512": {"kind":"choice_is","value":511,"choice":28,"variant":8},
@@ -587,7 +610,7 @@
     "592": {"kind":"if_value","returns":"i32","condition":585,"when_true":590,"when_false":591},
     "593": {"kind":"block","statements":[495,544,547,582]},
     "594": {"kind":"function","name":"inspect_wave_layout","params":[491,618],"returns":"i32","result":592,"body":593},
-    "595": {"kind":"command_line","entry":594,"help":"Usage: wav-layout [--mode layout|peak] INPUT\n       wav-layout [--mode layout|peak] - < audio.wav\n","choice":{"parameter":618,"option":"--mode","when_false":"layout","when_true":"peak","default":false}},
+    "595": {"kind":"command_line","entry":594,"help":"Usage: wav-layout [--mode layout|peak|speakers] INPUT\n       wav-layout [--mode layout|peak|speakers] - < audio.wav\n","choice":{"parameter":618,"option":"--mode","default_variant":836}},
     "596": {"kind":"requirement","statement":"Read only the selected stream or file up to one GiB","targets":[594],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":491}],"file_read_limits":[{"parameter":491,"max_bytes":1073741824,"scope":"per_read"},{"parameter":491,"max_bytes":1073741824,"scope":"per_invocation"}]},
     "597": {"kind":"requirement","statement":"valid","targets":[594],"retained":true,"exit_code":0,"streams":{"stdout":"{\"channels\":2,\"sample_rate\":48000,\"bits_per_sample\":16,\"block_align\":4,\"frames\":1,\"chunks\":3}\n","stderr":"","stdin":[82,73,70,70,52,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,74,85,78,75,3,0,0,0,111,100,100,0,100,97,116,97,4,0,0,0,1,0,2,0]},"argv":["-"]},
     "598": {"kind":"requirement","statement":"fmt extension","targets":[594],"retained":true,"exit_code":0,"streams":{"stdout":"{\"channels\":2,\"sample_rate\":48000,\"bits_per_sample\":16,\"block_align\":4,\"frames\":1,\"chunks\":2}\n","stderr":""},"argv":["source.wav"],"files":{"setup":{"source.wav":[82,73,70,70,42,0,0,0,87,65,86,69,102,109,116,32,18,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,0,0,100,97,116,97,4,0,0,0,1,0,2,0]},"expect":{"source.wav":[82,73,70,70,42,0,0,0,87,65,86,69,102,109,116,32,18,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,0,0,100,97,116,97,4,0,0,0,1,0,2,0]}}},
@@ -606,12 +629,12 @@
     "611": {"kind":"requirement","statement":"cut data","targets":[594],"retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"truncated_payload\"}\n"},"argv":["source.wav"],"files":{"setup":{"source.wav":[82,73,70,70,52,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,74,85,78,75,3,0,0,0,111,100,100,0,100,97,116,97,4,0,0,0,1,0,2]},"expect":{"source.wav":[82,73,70,70,52,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,74,85,78,75,3,0,0,0,111,100,100,0,100,97,116,97,4,0,0,0,1,0,2]}}},
     "612": {"kind":"requirement","statement":"data first","targets":[594],"retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"data_order\"}\n"},"argv":["source.wav"],"files":{"setup":{"source.wav":[82,73,70,70,40,0,0,0,87,65,86,69,100,97,116,97,4,0,0,0,1,0,2,0,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0]},"expect":{"source.wav":[82,73,70,70,40,0,0,0,87,65,86,69,100,97,116,97,4,0,0,0,1,0,2,0,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0]}}},
     "613": {"kind":"requirement","statement":"after riff","targets":[594],"retained":true,"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"trailing_bytes\"}\n","stdin":[82,73,70,70,52,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,74,85,78,75,3,0,0,0,111,100,100,0,100,97,116,97,4,0,0,0,1,0,2,0,120]},"argv":["-"]},
-    "614": {"kind":"requirement","statement":"CLI usage","targets":[594],"retained":true,"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: wav-layout [--mode layout|peak] INPUT\n       wav-layout [--mode layout|peak] - < audio.wav\n","stderr":""}},
+    "614": {"kind":"requirement","statement":"CLI usage","targets":[594],"retained":true,"exit_code":0,"argv":["--help"],"streams":{"stdout":"Usage: wav-layout [--mode layout|peak|speakers] INPUT\n       wav-layout [--mode layout|peak|speakers] - < audio.wav\n","stderr":""}},
     "615": {"kind":"record_field","name":"measure_peak","ty":"bool"},
     "616": {"kind":"record_field","name":"data_active","ty":"bool"},
     "617": {"kind":"record_field","name":"peak","ty":"size"},
-    "618": {"kind":"parameter","name":"peak_mode","ty":"bool"},
-    "619": {"kind":"read","binding":618},
+    "618": {"kind":"parameter","name":"mode","ty":{"choice":839}},
+    "619": {"kind":"choice_is","choice":839,"variant":837,"value":840},
     "620": {"kind":"bool","value":false},
     "621": {"kind":"size","value":0},
     "622": {"kind":"bool","value":true},
@@ -650,10 +673,10 @@
     "667": {"kind":"read","binding":544},
     "668": {"kind":"record_get","value":667,"field":617},
     "669": {"kind":"append_json_line","buffer":560,"fields":[{"name":"peak","value":668}]},
-    "670": {"kind":"read","binding":618},
+    "670": {"kind":"choice_is","choice":839,"variant":837,"value":841},
     "671": {"kind":"block","statements":[669]},
     "672": {"kind":"block","statements":[561]},
-    "673": {"kind":"if","condition":670,"then_block":671,"else_block":672},
+    "673": {"kind":"if","condition":670,"then_block":671,"else_block":849},
     "674": {"kind":"requirement","statement":"Compute the peak across both signed channels","targets":[594],"retained":true,"exit_code":0,"argv":["--mode","peak","source.wav"],"streams":{"stdout":"{\"peak\":32768}\n","stderr":""},"files":{"setup":{"source.wav":[82,73,70,70,44,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,100,97,116,97,8,0,0,0,226,255,20,0,10,0,0,128]}}},
     "675": {"kind":"requirement","statement":"A valid empty stream has no peak","targets":[594],"retained":true,"exit_code":0,"argv":["--mode","peak","source.wav"],"streams":{"stdout":"{\"peak\":0}\n","stderr":""},"files":{"setup":{"source.wav":[82,73,70,70,36,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,100,97,116,97,0,0,0,0]}}},
     "676": {"kind":"requirement","statement":"Center unsigned PCM8 at 128 and honor a final pad","targets":[594],"retained":true,"exit_code":0,"argv":["--mode","peak","source.wav"],"streams":{"stdout":"{\"peak\":127}\n","stderr":""},"files":{"setup":{"source.wav":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,128,187,0,0,128,187,0,0,1,0,8,0,100,97,116,97,3,0,0,0,128,200,255,0]}}},
@@ -765,7 +788,7 @@
     "782": {"kind":"size","value":24},
     "783": {"kind":"binary","op":"size_subtract","left":781,"right":782},
     "784": {"kind":"read","binding":741},
-    "785": {"kind":"record_update","record":41,"base":784,"fields":[{"field":32,"value":783}]},
+    "785": {"kind":"record_update","record":41,"base":784,"fields":[{"field":32,"value":783},{"field":828,"value":835}]},
     "786": {"kind":"call","function":87,"args":[785]},
     "787": {"kind":"choose","choice":28,"variant":20},
     "788": {"kind":"read","binding":741},
@@ -807,6 +830,38 @@
     "824": {"kind":"record_get","value":823,"field":4004},
     "825": {"kind":"size","value":0},
     "826": {"kind":"read","binding":817},
-    "827": {"kind":"record_get","value":826,"field":4003}
+    "827": {"kind":"record_get","value":826,"field":4003},
+    "828": {"kind":"record_field","name":"speaker_layout","ty":{"choice":4005}},
+    "829": {"kind":"choose","choice":4005,"variant":4007},
+    "830": {"kind":"read","binding":741},
+    "831": {"kind":"record_get","value":830,"field":35},
+    "832": {"kind":"read","binding":742},
+    "833": {"kind":"size","value":4},
+    "834": {"kind":"view_word","view":832,"index":833,"format":"u32_le","on_short":0},
+    "835": {"kind":"call","function":4006,"args":[831,834]},
+    "836": {"kind":"choice_variant","name":"layout","code":0},
+    "837": {"kind":"choice_variant","name":"peak","code":1},
+    "838": {"kind":"choice_variant","name":"speakers","code":2},
+    "839": {"kind":"choice_type","name":"wav_read_mode","variants":[836,837,838]},
+    "840": {"kind":"read","binding":618},
+    "841": {"kind":"read","binding":618},
+    "842": {"kind":"read","binding":618},
+    "843": {"kind":"choice_is","choice":839,"variant":838,"value":842},
+    "844": {"kind":"read","binding":544},
+    "845": {"kind":"record_get","value":844,"field":828},
+    "846": {"kind":"append_json_line","buffer":560,"fields":[{"name":"layout","value":845}]},
+    "847": {"kind":"block","statements":[846]},
+    "848": {"kind":"if","condition":843,"then_block":847,"else_block":672},
+    "849": {"kind":"block","statements":[848]},
+    "850": {"kind":"requirement","statement":"Report the independently approved speaker layout","targets":[594],"retained":true,"argv":["--mode","speakers","input.wav"],"exit_code":0,"streams":{"stdout":"{\"layout\":\"rear\"}\n","stderr":""},"files":{"setup":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,63,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"expect":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,63,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}},
+    "851": {"kind":"requirement","statement":"Report the independently approved speaker layout","targets":[594],"retained":true,"argv":["--mode","speakers","input.wav"],"exit_code":0,"streams":{"stdout":"{\"layout\":\"side\"}\n","stderr":""},"files":{"setup":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,15,6,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"expect":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,15,6,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}},
+    "852": {"kind":"requirement","statement":"Report the independently approved speaker layout","targets":[594],"retained":true,"argv":["--mode","speakers","input.wav"],"exit_code":0,"streams":{"stdout":"{\"layout\":\"unspecified\"}\n","stderr":""},"files":{"setup":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,31,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"expect":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,31,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}},
+    "853": {"kind":"requirement","statement":"Report the independently approved speaker layout","targets":[594],"retained":true,"argv":["--mode","speakers","input.wav"],"exit_code":0,"streams":{"stdout":"{\"layout\":\"unspecified\"}\n","stderr":""},"files":{"setup":{"input.wav":[82,73,70,70,66,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,2,0,0,119,1,0,0,202,8,0,6,0,24,0,22,0,24,0,63,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,6,0,0,0,0,0,0,0,0,0]},"expect":{"input.wav":[82,73,70,70,66,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,2,0,0,119,1,0,0,202,8,0,6,0,24,0,22,0,24,0,63,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,6,0,0,0,0,0,0,0,0,0]}}},
+    "854": {"kind":"requirement","statement":"Report the independently approved speaker layout","targets":[594],"retained":true,"argv":["--mode","speakers","input.wav"],"exit_code":0,"streams":{"stdout":"{\"layout\":\"unspecified\"}\n","stderr":""},"files":{"setup":{"input.wav":[82,73,70,70,42,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,0,119,1,0,0,202,8,0,6,0,24,0,100,97,116,97,6,0,0,0,0,0,0,0,0,0]},"expect":{"input.wav":[82,73,70,70,42,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,0,119,1,0,0,202,8,0,6,0,24,0,100,97,116,97,6,0,0,0,0,0,0,0,0,0]}}},
+    "855": {"kind":"requirement","statement":"Return the new usage on absent input","targets":[594],"retained":true,"argv":[],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: wav-layout [--mode layout|peak|speakers] INPUT\n       wav-layout [--mode layout|peak|speakers] - < audio.wav\n"}},
+    "856": {"kind":"requirement","statement":"Return the new usage on an unsupported report mode","targets":[594],"retained":true,"argv":["--mode","unknown","input.wav"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: wav-layout [--mode layout|peak|speakers] INPUT\n       wav-layout [--mode layout|peak|speakers] - < audio.wav\n"}},
+    "857": {"kind":"requirement","statement":"Return the new usage on a repeated report mode","targets":[594],"retained":true,"argv":["--mode","peak","--mode","speakers","input.wav"],"exit_code":64,"streams":{"stdout":"","stderr":"Usage: wav-layout [--mode layout|peak|speakers] INPUT\n       wav-layout [--mode layout|peak|speakers] - < audio.wav\n"}},
+    "858": {"kind":"requirement","statement":"Keep the established diagnostic for an unsupported PCM subtype","targets":[594],"retained":true,"argv":["--mode","speakers","input.wav"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"unsupported_pcm\"}\n"},"files":{"setup":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,63,0,0,0,3,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"expect":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,63,0,0,0,3,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}},
+    "859": {"kind":"requirement","statement":"Report zero channel mask as unspecified","targets":[594],"retained":true,"argv":["--mode","speakers","input.wav"],"exit_code":0,"streams":{"stdout":"{\"layout\":\"unspecified\"}\n","stderr":""},"files":{"setup":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,0,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"expect":{"input.wav":[82,73,70,70,78,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,6,0,0,119,1,0,0,94,26,0,18,0,24,0,22,0,24,0,0,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,18,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}}
   }
 }
