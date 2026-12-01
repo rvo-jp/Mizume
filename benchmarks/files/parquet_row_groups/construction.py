@@ -6,7 +6,7 @@ from pathlib import Path
 
 from benchmarks.files.parquet_row_groups.compact import (
     BAD_CURSOR, I32, I64, LIST, MAX_DEPTH, STOP, STRUCT, Edits,
-    collection_header, field_header, skip_value, valid_cursor, varint,
+    collection_header, field_header, skip_value, uleb_dependency, valid_cursor, varint,
 )
 from benchmarks.support import ROOT, call
 
@@ -224,9 +224,12 @@ def build(compiler, work):
     example("Reject a mismatch between file and row-group counts.",
             [*base[:6], 8, *base[7:]], "old", 65, META_ERROR)
     e.requests.append(dict(op="set_entry", entry=original["entry"]))
-    e.commit(compiler, graph)
-    reply, outcome = call(compiler, graph, "deliver",
-                          dict(revision=1, edits=[], output="parquet-row-groups"))
+    component = work/"inventory.component.json"
+    component.write_text(json.dumps(e.component(dependencies=[uleb_dependency()]),separators=(",",":"))+"\n")
+    (work/"numeric.spg.json").write_bytes((ROOT/"stdlib/numeric.spg.json").read_bytes())
+    reply, outcome = call(compiler, graph, "deliver", dict(
+        revision=0, edits=[dict(op="assemble_component", component=component.name)],
+        output="parquet-row-groups", receipt="summary"))
     if reply["isError"]:
         raise ValueError(outcome)
     return outcome

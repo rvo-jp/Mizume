@@ -144,3 +144,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 [`source_tar.spg.json`](source_tar.spg.json) はGitのソースtarに使うUSTARの検査を共有する。`source_tar_extent_valid(extent)` が全体長を検査する。`source_tar_member(header, extent, offset, members)` は512バイトのヘッダーから、種別、モード、サイズ、次の位置、名前と接頭辞の長さを返す。種別は通常ファイル・ディレクトリ・リンク・PAXの各種別バイト、形式違反は `-1`、終端候補は `-2`。PAXと終端では指定された範囲を読み、`source_tar_comment_valid` または `source_tar_padding_valid` で確認する。
 
 モジュールは借りたバイト範囲を検査する。ファイルの開閉、何を読み足すか、累計の読取り予算、結果の保存は利用側が管理する。 [非圧縮の一覧](../apps/tar-manifest/README.md)・[gzip二版の比較](../apps/release-diff/README.md)
+
+## uleb128（研究枝）
+
+[`numeric.spg.json`](numeric.spg.json) の `decode_uleb64(input: byte_view, offset: size)` は、指定位置から最大10バイトを借り、`{status, next, value}` を返す。最短の表現は `decoded`、同じ値を復号できる長い表現は `noncanonical`。どちらも次のバイト位置と符号なし64ビット値を返す。途中で入力が尽きると `truncated`、10バイト目に0または1以外があれば `overflow`。その二つでは値0と元の開始位置を返す。開始位置が範囲外の場合も元の位置を保持する。 [利用側と検証](../benchmarks/files/parquet_row_groups/README.md#共有モジュールの検証)

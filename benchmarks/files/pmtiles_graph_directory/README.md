@@ -11,8 +11,8 @@ checked against the compiler-generated declaration before final delivery.
 The selected profile is v3, gzip directories, and PNG tile bytes
 with no tile compression. Each visited directory is at most 128 KiB
 both compressed and expanded. It may point through a chain of at most
-four directories. The selector shares the Parquet trial's checked
-unsigned LEB128 implementation and accepts bounded non-shortest
+four directories. The selector imports the checked unsigned LEB128
+module also used by the Parquet trial. It accepts bounded non-shortest
 representations, as in the previous C and Go readers. The format's
 four packed columns can be relocated and scanned with a fixed number
 of cursors. No per-entry table is allocated. Tile IDs are bounded to

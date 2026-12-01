@@ -92,38 +92,68 @@ class Edits(GraphEdits):
         self.requests.append(dict(op="replace", id=target, node=node))
 
 
+    def component(self, *, dependencies, nodes=None, entry=None):
+        nodes = {} if nodes is None else dict(nodes)
+        next_id = self.next_id - sum(edit["op"] == "insert" for edit in self.requests)
+        for change in self.requests[1:]:
+            match change["op"]:
+                case "insert":
+                    assert next_id not in nodes and next_id < ULEB_FUNCTION
+                    nodes[next_id] = change["node"]
+                    next_id += 1
+                case "replace":
+                    assert change["id"] in nodes
+                    nodes[change["id"]] = change["node"]
+                case "remove":
+                    del nodes[change["id"]]
+                case "set_entry":
+                    entry = change["entry"]
+                case invalid:
+                    raise ValueError(invalid)
+        return dict(format=1,nodes=nodes,dependencies=dependencies,entry=entry)
+
+
+ULEB_FUNCTION, ULEB_WORD, ULEB_NEXT, ULEB_VALUE, ULEB_STATUS, ULEB_KIND, ULEB_SHORT, ULEB_LONG = range(20001, 20009)
+ULEB_PIN = "0e0eb305d3c4f9264617dce9a176b326d6e1e44f0bc01da062fc4a8c8e490f03"
+
+
+def uleb_dependency():
+    name = "decode_uleb64"
+    return dict(module="uleb128",
+                source=dict(snapshot="numeric.spg.json", scope="module", sha256=ULEB_PIN),
+                bindings={
+                    ULEB_FUNCTION: dict(kind="function", name=name),
+                    ULEB_WORD: dict(kind="return_record", function=name),
+                    ULEB_NEXT: dict(kind="return_field", function=name, name="next"),
+                    ULEB_VALUE: dict(kind="return_field", function=name, name="value"),
+                    ULEB_STATUS: dict(kind="return_field", function=name, name="status"),
+                    ULEB_KIND: dict(kind="return_choice", function=name, field="status"),
+                    ULEB_SHORT: dict(kind="return_variant", function=name, field="status", name="decoded"),
+                    ULEB_LONG: dict(kind="return_variant", function=name, field="status", name="noncanonical"),
+                })
+
+
 def varint(e, *, canonical=True):
-    """Read one unsigned LEB128 word, with optional shortest-form enforcement."""
-    b, z, i, r = e.binary, e.size, e.integer, e.read
-    record, fields = e.record("CompactVarint", cursor="size", word="size")
+    """Apply this format's accepted statuses to the shared typed decoder."""
+    z, r, n = e.size, e.read, e.node
+    record, fields = e.record("WireWord", cursor="size", word="size")
     data, start = e.parameter("data", "byte_view"), e.parameter("start", "size")
-    cursor = e.local("cursor", "size", r(start))
-    answer = e.local("next", "size", z(BAD_CURSOR))
-    active = e.local("active", "bool", e.boolean(True))
-    word = e.local("word", "size", z(0))
-    factor = e.local("factor", "size", z(1))
-    index = e.local("octet", "i32", i(0))
-    present = b("size_less_than", r(cursor), e.length(r(data)))
-    octet = e.local("encoded", "i32", e.read_byte(r(data), r(cursor)))
-    part = e.local("payload", "i32", b("bit_and", r(octet), i(127)))
-    final_byte = b("less_than", r(octet), i(128))
-    fit = e.either(b("less_than", r(index), i(9)), b("less_than", r(octet), i(2)))
-    shortest = e.either(b("equal", r(index), i(0)), b("less_than", i(0), r(part))) if canonical else None
-    accumulate = e.put(word, b("size_add", r(word), b("size_multiply", e.widen(r(part)), r(factor))))
-    finish = e.put(answer, r(cursor))
-    if shortest is not None:
-        finish = e.when(shortest, [finish])
-    advance = [e.put(factor, b("size_multiply", r(factor), z(128))),
-               e.put(index, b("add", r(index), i(1)))]
-    read_one = (
-        octet, part, e.put(cursor, b("size_add", r(cursor), z(1))),
-        e.when(fit, [accumulate, e.when(final_byte, [finish, e.put(active, e.boolean(False))], advance)],
-               [e.put(active, e.boolean(False))]),
-    )
-    result = e.value(record, fields, cursor=r(answer), word=r(word))
-    function = e.function("compact_varint", [data, start], {"record": record},
-                          [cursor, answer, active, word, factor, index,
-                           e.repeat(e.both(r(active), present), *read_one)], result)
+    wire = e.local("decoded", {"record": ULEB_WORD}, e.call(ULEB_FUNCTION, r(data), r(start)))
+
+    def has(variant):
+        return n("choice_is", value=e.get(r(wire), ULEB_STATUS), choice=ULEB_KIND, variant=variant)
+
+    allowed = has(ULEB_SHORT)
+    if not canonical:
+        allowed = e.either(allowed, has(ULEB_LONG))
+    accept = e.local("accepted", "bool", allowed)
+
+    def take(field, fallback):
+        return n("if_value", condition=r(accept), when_true=e.get(r(wire),field),
+                 when_false=z(fallback),returns="size")
+
+    result = e.value(record, fields, cursor=take(ULEB_NEXT,BAD_CURSOR), word=take(ULEB_VALUE,0))
+    function = e.function("read_wire_word", [data, start], {"record": record}, [wire, accept], result)
     return function, record, fields
 
 

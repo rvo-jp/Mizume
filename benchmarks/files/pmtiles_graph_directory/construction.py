@@ -12,7 +12,7 @@ import struct
 from subprocess import run
 import sys
 
-from benchmarks.files.parquet_row_groups.compact import Edits
+from benchmarks.files.parquet_row_groups.compact import Edits, uleb_dependency
 from benchmarks.files.pmtiles_graph_directory.directory import CAPACITY, header, selected_directory
 from benchmarks.support import ROOT, call
 
@@ -134,20 +134,7 @@ def compose(base, digest):
 
     for old in (old_header,old_search):
         del nodes[old]
-    next_id=max(nodes)+1
-    # IDs were reserved before dropping the two imports, which are inside the
-    # baseline. New nodes are inserted in order, including the reserved function.
-    assert e.requests[0]==dict(op="begin",revision=0)
-    for request in e.requests[1:]:
-        if request["op"]=="replace":
-            assert request["id"] in nodes
-            nodes[request["id"]]=request["node"]
-        else:
-            assert request["op"]=="insert"
-            nodes[next_id]=request["node"]
-            next_id+=1
-    assert next_id==e.next_id
-    return base
+    return e.component(dependencies=[*base["dependencies"],uleb_dependency()],nodes=nodes,entry=entry)
 
 
 def build(compiler, zlib, work):
@@ -157,7 +144,7 @@ def build(compiler, zlib, work):
     generator.write_bytes(baseline(f"{SOURCE}/tile_component.py"))
     dependency=json.loads(baseline("apps/line-slice/slice.component.json"))
     numeric=next(item for item in dependency["dependencies"] if item["module"]=="decimal")
-    (work/"numeric.spg.json").write_bytes(baseline("stdlib/numeric.spg.json"))
+    (work/"numeric.spg.json").write_bytes((ROOT/"stdlib/numeric.spg.json").read_bytes())
     original=runpy.run_path(str(generator))["component"](digest,numeric)
     candidate=compose(original,digest)
     component=work/"tile.component.json"

@@ -72,3 +72,24 @@ command. Use the [NYC TLC January and February 2025 Yellow Taxi files](https://w
 and these [Apache Parquet corpus files](https://github.com/apache/parquet-testing/tree/0e00127a431f83388d38eebb22cf644d06e86a15/data):
 `alltypes_plain.snappy.parquet`, `alltypes_tiny_pages_plain.parquet`,
 `nested_maps.snappy.parquet` and `nested_structs.rust.parquet`.
+
+## 共有モジュールの検証
+
+この枝では [型付きULEB128モジュール](../../../stdlib/README.md#uleb128研究枝)をParquetと
+[PMTiles](../pmtiles_graph_directory/README.md)で取り込む。Parquetは
+`decoded` を採用し、PMTilesは `decoded` と `noncanonical` を
+採用する。モジュールには別に検証する保存例11件がある。
+利用側の発行条件は以前と同じ。
+
+二つの試作の発行先と新しい試験作業先を指定する。
+
+```sh
+python3 -m benchmarks.files.parquet_row_groups.verify_shared_uleb \
+  "$mizume" "$parquet_work" "$pmtiles_work" --upgrade-to "$upgrade_work"
+```
+
+モジュールピンを保ったまま列挙のコードを変更した対照は、どちらも
+`module_snapshot_changed` で拒否される。正規の改訂では、既存の状態値を
+使ってループを止めるようにし、重複したフラグを削除する。候補モジュールの
+保存例を検証し、利用側の確定版と前後のピンを指定して `update_module`
+と発行を実行する。新しい実行ファイルも各CLIの独立採点で検証できる。
