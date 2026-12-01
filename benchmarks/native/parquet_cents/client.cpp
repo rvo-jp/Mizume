@@ -1,6 +1,8 @@
 #include "../arrow_borrowed_window/arrow_window.h"
 #include "../parquet_zone_count/file_report.h"
+#ifndef PARQUET_CENTS_CPP_ONLY
 #include "cents.h"
+#endif
 #include "reference.h"
 
 #include <arrow/io/file.h>
@@ -75,10 +77,15 @@ static arrow::Result<Totals> scan(const std::shared_ptr<arrow::io::ReadableFile>
         const auto amount=get_window(totals,MZ_MAX_BATCH);
         const auto& before=banks[current];
         auto& after=banks[1-current];
+#ifdef PARQUET_CENTS_CPP_ONLY
+        (void)reference;
+        const int rc=reference_batch(zone,amount,before,after);
+#else
         const int rc=reference ? reference_batch(zone,amount,before,after) :
             parquet_total_cents_batch(zone.values,zone.value_bytes,zone.validity,zone.bitmap_bytes,zone.origin,
                                       amount.values,amount.value_bytes,amount.validity,amount.bitmap_bytes,amount.origin,
                                       size_t(rows),before.data(),before.size(),after.data(),after.size());
+#endif
         if (rc>0) {
             return arrow::Status::Invalid(rc%2 ? "PULocationID outside 1–265 at row " :
                                              "total_amount cannot fit finite signed cents at row ",

@@ -72,3 +72,49 @@ python3 -m benchmarks.native.parquet_cents.verify_numeric "$work/parquet-cents.s
 Use `parquet-cents.dylib` on macOS. This check uses the native library
 and an independent integer-rational conversion. Checking the complete
 file-to-report workflow still requires the independent decoders.
+
+## Hand off the input identity and report together
+
+`monthly` wraps the same scanner in a file publication experiment. The
+consumer supplies an approved month and SHA-256. The publisher copies
+and hashes the input into a private directory on the output filesystem
+before it opens any data with Arrow. The scanner receives that private
+snapshot. The file replaced at the end includes the month, policy ID,
+approved input SHA-256, CSV SHA-256 and exact CSV text, so the reader can
+obtain all of them through one open file. Use a controlled destination
+with a single publisher. The approved tuple and scanner come from
+trusted sources. The month is an approval label supplied by the
+consumer. The test checks consistency of the local file replacement and
+does not establish persistence through a power failure.
+
+For a handoff across schema versions, obtain the December 2024 and
+January 2025 Yellow Taxi Trip Records from [the TLC data page](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
+Place them at `2024-12.parquet` and `2025-01.parquet` in the same folder.
+The independent verifier pins both inputs. Build the scanner above
+with [Mizume v0.7.0](https://github.com/rvo-jp/Mizume/releases/tag/v0.7.0)
+and build [sha256-export](../../../apps/sha256-export/README.md) with the
+same compiler. The C++ comparison uses the same build command with these
+changes.
+
+- Add `-DPARQUET_CENTS_CPP_ONLY`.
+- Remove the `parquet-cents` library from the link and name the executable
+  `parquet-zone-cents-cpp`. Both builds use the generated layout header.
+
+```sh
+python3 -m benchmarks.native.parquet_cents.verify_monthly \
+  "$inputs" "$work/parquet-zone-cents" "$work/parquet-zone-cents-cpp" "$sha256_export"
+```
+
+To publish one file with the approved January input from the example:
+
+```sh
+python3 -m benchmarks.native.parquet_cents.monthly \
+  "$work/parquet-zone-cents" "$inputs/2025-01.parquet" "$work/report.json" \
+  2025-01 9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a \
+  --sha256-export "$sha256_export"
+```
+
+The comparison stages and hashes the input in one pass with Python
+and runs the C++-only scanner. Both use Arrow 24.0.0 and the same
+publication code. The independent oracle uses DuckDB 1.4.3 and
+integer-rational rounding to check both reports.
