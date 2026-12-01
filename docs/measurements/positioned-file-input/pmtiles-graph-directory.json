@@ -1,0 +1,199 @@
+{
+  "study_commit": "c88685bb6f665f45387a4b4a1fb859b80a9e3d6f",
+  "compiler_source": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "prior_c_workflow": "9c714dee20e07400a8e425836beaf236b8d88ee2",
+  "zlib_source": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+  "external_imports": [
+    "mizume_inflate_directory"
+  ],
+  "verified_requirements": [
+    412,
+    413,
+    414,
+    415,
+    416,
+    417,
+    418,
+    419,
+    999,
+    1000,
+    1001,
+    1002,
+    1003
+  ],
+  "build_and_verify": {
+    "macos-arm64": {
+      "macos": "26.6.2",
+      "clang": "21.0.0",
+      "foreign_archive_sha256": "34588c4b8a1fd76d9b0f6ce1bf951f0dca62c26e25db7d66c0f42e0935f8d172",
+      "selector_sha256": "adc85c802c816b070c4127a80217e8880109f9f66a5cfb5cb0303d8757ed4109",
+      "validator_sha256": "17f596951c4091d01bcbb68f6bb15acda53482dcdbacab4ae2acb1781ab2ab32",
+      "official_sha256": "9037562a73ae619c67976d50a892566caf72c0323b55e1c3e10598897f35313a",
+      "previous_c_selector": [
+        0,
+        0
+      ],
+      "late_unselected_out_of_bounds": [
+        65,
+        null
+      ],
+      "late_leaf_crc": [
+        65,
+        null
+      ],
+      "file_effect_guard": [
+        "output_commit_unknown_effect"
+      ],
+      "pmtiles_version": "pmtiles 1.31.2, commit a3e4951ea6a0477b784c27c1dcbfd9c130878c5a, built at 2026-07-22T18:59:03Z",
+      "boston_archive": {
+        "bytes": 56440,
+        "sha256": "8e48cc0998f78e14419f97e97317f68e1c4c3fbe9b650471b9142271e1878821"
+      },
+      "success": {
+        "large_leaf": {
+          "bytes": 84915,
+          "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+          "tile_id": 349524,
+          "coordinates": [
+            9,
+            511,
+            0
+          ],
+          "stage_exit_codes": [
+            0,
+            0
+          ]
+        },
+        "boston_root": {
+          "bytes": 55598,
+          "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484",
+          "tile_id": 121842,
+          "coordinates": [
+            9,
+            154,
+            189
+          ],
+          "stage_exit_codes": [
+            0,
+            0
+          ]
+        }
+      },
+      "rejected": {
+        "absent_tile": {
+          "stage_exit_codes": [
+            67,
+            null
+          ],
+          "retained_previous": true
+        },
+        "invalid_directory_crc": {
+          "stage_exit_codes": [
+            65,
+            null
+          ],
+          "retained_previous": true
+        },
+        "truncated_tile_section": {
+          "stage_exit_codes": [
+            65,
+            null
+          ],
+          "retained_previous": true
+        },
+        "invalid_png_crc": {
+          "stage_exit_codes": [
+            0,
+            65
+          ],
+          "retained_previous": true
+        }
+      }
+    },
+    "linux-arm64": {
+      "debian": "13.7 VM",
+      "clang": "19.1.7",
+      "foreign_archive_sha256": "7cb16e69e52618dbebec1d67f37f3a773a3de1e4eb9b056da6d197f22c788de0",
+      "selector_sha256": "1ef65df7ff22e0f2a95bd397ee175885990a26e60f6bd6873aea49bf466f6314",
+      "validator_sha256": "4243917541d22f0dce5852af6688223864e996c845acbd71ee77c00c5c123a02",
+      "official_sha256": "8cd0affde1ba5380b7cea6de0f94c674f88e4f586c77ae5820ea9652862691f4",
+      "previous_c_selector": null,
+      "late_unselected_out_of_bounds": [
+        65,
+        null
+      ],
+      "late_leaf_crc": [
+        65,
+        null
+      ],
+      "file_effect_guard": [
+        "output_commit_unknown_effect"
+      ],
+      "pmtiles_version": "pmtiles 1.31.2, commit a3e4951ea6a0477b784c27c1dcbfd9c130878c5a, built at 2026-07-22T18:59:03Z",
+      "boston_archive": {
+        "bytes": 56440,
+        "sha256": "8e48cc0998f78e14419f97e97317f68e1c4c3fbe9b650471b9142271e1878821"
+      },
+      "success": {
+        "large_leaf": {
+          "bytes": 84915,
+          "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+          "tile_id": 349524,
+          "coordinates": [
+            9,
+            511,
+            0
+          ],
+          "stage_exit_codes": [
+            0,
+            0
+          ]
+        },
+        "boston_root": {
+          "bytes": 55598,
+          "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484",
+          "tile_id": 121842,
+          "coordinates": [
+            9,
+            154,
+            189
+          ],
+          "stage_exit_codes": [
+            0,
+            0
+          ]
+        }
+      },
+      "rejected": {
+        "absent_tile": {
+          "stage_exit_codes": [
+            67,
+            null
+          ],
+          "retained_previous": true
+        },
+        "invalid_directory_crc": {
+          "stage_exit_codes": [
+            65,
+            null
+          ],
+          "retained_previous": true
+        },
+        "truncated_tile_section": {
+          "stage_exit_codes": [
+            65,
+            null
+          ],
+          "retained_previous": true
+        },
+        "invalid_png_crc": {
+          "stage_exit_codes": [
+            0,
+            65
+          ],
+          "retained_previous": true
+        }
+      }
+    }
+  }
+}

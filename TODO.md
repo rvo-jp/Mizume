@@ -9,7 +9,7 @@ Research B で実データを扱うファイル処理の能力を広げる。GTF
 
 ### P1
 
-- [ ] **PMTilesの索引をSPGで解釈する。** Parquet試作の上限付き可変長整数読取を再利用し、既存のCアダプターから索引の選択を移す。固定したzlibによる展開後、実アーカイブ二種のルート・リーフ経路を公式ツールと照合する。後半の不正に対する出力保持も確かめる。 [既存のPMTiles試作](docs/studies/POSITIONED_FILE_INPUT.md#pngを持つpmtilesへ適用する)
+- [ ] **ParquetとPMTilesで同じ型付き数値モジュールを取り込む。** 可変長整数の成功、打切り、桁あふれ、非最短形式を型で表し、双方の異なる受理条件で発行する。旧標準モジュールの版固定と、未承認の依存を拒むことも確認する。 [二つの利用先](docs/studies/POSITIONED_FILE_INPUT.md)
 
 ### P2
 
