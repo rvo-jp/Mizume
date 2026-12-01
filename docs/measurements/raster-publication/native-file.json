@@ -1,0 +1,319 @@
+{
+  "compiler_argv": {
+    "artifact": "executable",
+    "use_view_word": true
+  },
+  "raw": {
+    "replay_commit": "46cf38377d6b699c421e07170b378c6835121a23",
+    "compiler_commit": "8e5b1504d03d463abce0fe51c0fe882069e3d309",
+    "compiler_sha256": "a47d6cb4843e0e0ee78f4a2c8f4fb89514cd7a4dc58864e07619191073b6341c",
+    "artifact_sha256": "f15b45fc965afec37a95f34e8b2a6034065b37d75cde9ee7abd2d001d0e6d289",
+    "retained_native_examples": 9,
+    "controls": {
+      "S2B_10SFH_20250712_0_L2A": {
+        "processor_sha256": "f15b45fc965afec37a95f34e8b2a6034065b37d75cde9ee7abd2d001d0e6d289",
+        "tiff_sha256": "35353b11002f705f9a144f2373ee2c8f2c700e6e41eae0bb10b10460fc58e807",
+        "mask_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+        "refused": {
+          "truncated": 65,
+          "missing": 74,
+          "oversize": 65
+        }
+      },
+      "S2A_10SFH_20250709_1_L2A": {
+        "processor_sha256": "f15b45fc965afec37a95f34e8b2a6034065b37d75cde9ee7abd2d001d0e6d289",
+        "tiff_sha256": "fb4953914c26c2b3611157475305325fa915c768bb2a1660ad55aa57e0cfbea0",
+        "mask_sha256": "fa05937ec8adb8ed790483e91685c3d45e6108629e1de6bf8518f21a624a0157",
+        "refused": {
+          "truncated": 65,
+          "missing": 74,
+          "oversize": 65
+        }
+      }
+    }
+  },
+  "uncompressed": {
+    "replay_commit": "a1d1a284310c2f2d5cf524a2f419b5fc5f483439",
+    "compiler_commit": "b77e4f268018ec964aac0194b400f39d6bdc83c3",
+    "compiler_sha256": "fd1b3c5247220af808e7c6c434c60806896f7b28218d7203a627fd2114cef020",
+    "executables": {
+      "loop": {
+        "sha256": "a633555f1fb6090de43edc535b527ca8de1874400fffab64fa566b4c2082ba1d",
+        "checks": 9
+      },
+      "copy": {
+        "sha256": "700ebdc0ddee5a2c5301709c7272228796e8cf773b4d4ea2d12e0857c30c496a",
+        "checks": 9
+      }
+    },
+    "trials": 11,
+    "scenes": {
+      "S2B_10SFH_20250712_0_L2A": {
+        "prefix_bytes": 372,
+        "prefix_sha256": "bb07580a57742bc60e5725016590bf81d8ce212c08b61d88bd5377d36c0a4126",
+        "sample_bytes": 196608,
+        "refused_changed_prefix": true,
+        "refused_shifted_grid": true,
+        "strategies": {
+          "loop": {
+            "samples": [
+              {
+                "cpu": 0.004399,
+                "wall": 0.0068935
+              },
+              {
+                "cpu": 0.004417,
+                "wall": 0.00686125
+              },
+              {
+                "cpu": 0.004197,
+                "wall": 0.006428875
+              },
+              {
+                "cpu": 0.004226,
+                "wall": 0.00655575
+              },
+              {
+                "cpu": 0.0043289999999999995,
+                "wall": 0.006639458
+              },
+              {
+                "cpu": 0.004734,
+                "wall": 0.010316334
+              },
+              {
+                "cpu": 0.004189,
+                "wall": 0.006538209
+              },
+              {
+                "cpu": 0.004099,
+                "wall": 0.006573084
+              },
+              {
+                "cpu": 0.004408,
+                "wall": 0.006820875
+              },
+              {
+                "cpu": 0.004429,
+                "wall": 0.006938333
+              },
+              {
+                "cpu": 0.004108,
+                "wall": 0.006530583
+              }
+            ],
+            "failures": {
+              "short_plane": 65
+            },
+            "artifact_sha256": "c9eaa7b21989989f7181e36bb7a005e16ff8857b794da1d36399c163198f7f8d",
+            "artifact_bytes": 196980,
+            "label_counts": {
+              "0": 33221,
+              "1": 80143,
+              "255": 83244
+            },
+            "median_seconds": {
+              "cpu": 0.0043289999999999995,
+              "wall": 0.006639458
+            }
+          },
+          "copy": {
+            "samples": [
+              {
+                "cpu": 0.003475,
+                "wall": 0.005752041
+              },
+              {
+                "cpu": 0.0034019999999999996,
+                "wall": 0.006016
+              },
+              {
+                "cpu": 0.003412,
+                "wall": 0.005729792
+              },
+              {
+                "cpu": 0.0034159999999999998,
+                "wall": 0.005795208
+              },
+              {
+                "cpu": 0.0036289999999999994,
+                "wall": 0.006164167
+              },
+              {
+                "cpu": 0.003551,
+                "wall": 0.005889833
+              },
+              {
+                "cpu": 0.003405,
+                "wall": 0.005782042
+              },
+              {
+                "cpu": 0.0034519999999999998,
+                "wall": 0.005954667
+              },
+              {
+                "cpu": 0.0034999999999999996,
+                "wall": 0.006282333
+              },
+              {
+                "cpu": 0.003785,
+                "wall": 0.00741675
+              },
+              {
+                "cpu": 0.0035009999999999998,
+                "wall": 0.006003209
+              }
+            ],
+            "failures": {
+              "short_plane": 65
+            },
+            "artifact_sha256": "c9eaa7b21989989f7181e36bb7a005e16ff8857b794da1d36399c163198f7f8d",
+            "artifact_bytes": 196980,
+            "label_counts": {
+              "0": 33221,
+              "1": 80143,
+              "255": 83244
+            },
+            "median_seconds": {
+              "cpu": 0.003475,
+              "wall": 0.005954667
+            }
+          }
+        }
+      },
+      "S2A_10SFH_20250709_1_L2A": {
+        "prefix_bytes": 372,
+        "prefix_sha256": "bb07580a57742bc60e5725016590bf81d8ce212c08b61d88bd5377d36c0a4126",
+        "sample_bytes": 196608,
+        "refused_changed_prefix": true,
+        "refused_shifted_grid": true,
+        "strategies": {
+          "loop": {
+            "samples": [
+              {
+                "cpu": 0.004188,
+                "wall": 0.006770125
+              },
+              {
+                "cpu": 0.00426,
+                "wall": 0.006791833
+              },
+              {
+                "cpu": 0.004458,
+                "wall": 0.007271875
+              },
+              {
+                "cpu": 0.004443,
+                "wall": 0.007009834
+              },
+              {
+                "cpu": 0.004439,
+                "wall": 0.008068542
+              },
+              {
+                "cpu": 0.004163999999999999,
+                "wall": 0.00656525
+              },
+              {
+                "cpu": 0.004167,
+                "wall": 0.006710791
+              },
+              {
+                "cpu": 0.004385,
+                "wall": 0.006965959
+              },
+              {
+                "cpu": 0.004392999999999999,
+                "wall": 0.006939417
+              },
+              {
+                "cpu": 0.00429,
+                "wall": 0.006677459
+              },
+              {
+                "cpu": 0.004214,
+                "wall": 0.006437458
+              }
+            ],
+            "failures": {
+              "short_plane": 65
+            },
+            "artifact_sha256": "af9b9eacd1d689ca455cfe1b75ddb7d627b419bcd9459b6132e3e28227f73925",
+            "artifact_bytes": 196980,
+            "label_counts": {
+              "0": 31479,
+              "1": 78033,
+              "255": 87096
+            },
+            "median_seconds": {
+              "cpu": 0.00429,
+              "wall": 0.006791833
+            }
+          },
+          "copy": {
+            "samples": [
+              {
+                "cpu": 0.0035619999999999996,
+                "wall": 0.006136042
+              },
+              {
+                "cpu": 0.003327,
+                "wall": 0.005795792
+              },
+              {
+                "cpu": 0.003441,
+                "wall": 0.006043291
+              },
+              {
+                "cpu": 0.0031969999999999998,
+                "wall": 0.005703083
+              },
+              {
+                "cpu": 0.003581,
+                "wall": 0.006631375
+              },
+              {
+                "cpu": 0.003482,
+                "wall": 0.006024208
+              },
+              {
+                "cpu": 0.0033169999999999996,
+                "wall": 0.006119459
+              },
+              {
+                "cpu": 0.0033619999999999995,
+                "wall": 0.005816334
+              },
+              {
+                "cpu": 0.0035989999999999998,
+                "wall": 0.006652167
+              },
+              {
+                "cpu": 0.003426,
+                "wall": 0.00596975
+              },
+              {
+                "cpu": 0.003345,
+                "wall": 0.005580084
+              }
+            ],
+            "failures": {
+              "short_plane": 65
+            },
+            "artifact_sha256": "af9b9eacd1d689ca455cfe1b75ddb7d627b419bcd9459b6132e3e28227f73925",
+            "artifact_bytes": 196980,
+            "label_counts": {
+              "0": 31479,
+              "1": 78033,
+              "255": 87096
+            },
+            "median_seconds": {
+              "cpu": 0.003426,
+              "wall": 0.006024208
+            }
+          }
+        }
+      }
+    }
+  }
+}
