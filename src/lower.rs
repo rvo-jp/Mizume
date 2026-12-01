@@ -232,7 +232,7 @@ pub(crate) fn functions<'a>(
     let mut uses_arrays = false;
     let mut checks_array_bounds = false;
     let mut uses_buffers = false;
-    let mut uses_protected_save = false;
+    let mut uses_checked_save = false;
     let mut compares_views = false;
     let mut searches_views = false;
     let mut uses_folds = false;
@@ -253,8 +253,10 @@ pub(crate) fn functions<'a>(
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
             }
-            Node::SaveBytes { protect_inputs, .. } => {
-                uses_protected_save |= !protect_inputs.is_empty();
+            Node::SaveBytes {
+                protect_inputs, regular_destination, ..
+            } => {
+                uses_checked_save |= *regular_destination || !protect_inputs.is_empty();
             }
             Node::AppendText { text, .. } => {
                 byte_constant(module, format_args!("mizume.text.{id}"), text, false);
@@ -431,8 +433,8 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_bytes_write_stream(ptr, i32)\n",
         ));
     }
-    if uses_protected_save {
-        module.push_str("declare void @mizume_bytes_save_protected(ptr, ptr, ptr, i64)\n");
+    if uses_checked_save {
+        module.push_str("declare void @mizume_bytes_save_checked(ptr, ptr, ptr, i64, i32)\n");
     }
     if uses_file_ranges {
         module.push_str(concat!(
@@ -898,8 +900,9 @@ store_done_{id}:"#
                     buffer,
                     path,
                     ref protect_inputs,
+                    regular_destination,
                 } => {
-                    self.save_bytes(id, buffer, path, protect_inputs);
+                    self.save_bytes(id, buffer, path, protect_inputs, regular_destination);
                 }
                 Node::If {
                     condition,
@@ -1123,7 +1126,14 @@ range_body_{id}:"#
         writeln!(self.body, "  %bytes_{id} = load ptr, ptr %buffer_{buffer}").unwrap();
     }
 
-    fn save_bytes(&mut self, id: Id, buffer: Id, path: Id, protect_inputs: &[Id]) {
+    fn save_bytes(
+        &mut self,
+        id: Id,
+        buffer: Id,
+        path: Id,
+        protect_inputs: &[Id],
+        regular_destination: bool,
+    ) {
         let path = self.expression(path);
         self.load_buffer(id, buffer);
         let path_ty = llvm_type(Type::Path);
@@ -1132,7 +1142,7 @@ range_body_{id}:"#
             "  %file_destination_{id} = extractvalue {path_ty} {path}, 0"
         )
         .unwrap();
-        if protect_inputs.is_empty() {
+        if protect_inputs.is_empty() && !regular_destination {
             writeln!(
                 self.body,
                 "  call void @mizume_bytes_save(ptr %bytes_{id}, ptr %file_destination_{id})"
@@ -1141,22 +1151,28 @@ range_body_{id}:"#
             return;
         }
         let count = protect_inputs.len();
-        writeln!(
-            self.allocas,
-            "  %protected_paths_{id} = alloca [{count} x ptr]"
-        )
-        .unwrap();
-        for (index, &input) in protect_inputs.iter().enumerate() {
-            let input = self.expression(input);
+        let regular_destination = i32::from(regular_destination);
+        let protected_array = if count == 0 {
+            "null".to_owned()
+        } else {
             writeln!(
-                self.body,
-                "  %protected_path_{id}_{index} = extractvalue {path_ty} {input}, 0\n  %protected_slot_{id}_{index} = getelementptr [{count} x ptr], ptr %protected_paths_{id}, i64 0, i64 {index}\n  store ptr %protected_path_{id}_{index}, ptr %protected_slot_{id}_{index}"
+                self.allocas,
+                "  %protected_paths_{id} = alloca [{count} x ptr]"
             )
             .unwrap();
-        }
+            for (index, &input) in protect_inputs.iter().enumerate() {
+                let input = self.expression(input);
+                writeln!(
+                    self.body,
+                    "  %protected_path_{id}_{index} = extractvalue {path_ty} {input}, 0\n  %protected_slot_{id}_{index} = getelementptr [{count} x ptr], ptr %protected_paths_{id}, i64 0, i64 {index}\n  store ptr %protected_path_{id}_{index}, ptr %protected_slot_{id}_{index}"
+                )
+                .unwrap();
+            }
+            format!("%protected_paths_{id}")
+        };
         writeln!(
             self.body,
-            "  call void @mizume_bytes_save_protected(ptr %bytes_{id}, ptr %file_destination_{id}, ptr %protected_paths_{id}, i64 {count})"
+            "  call void @mizume_bytes_save_checked(ptr %bytes_{id}, ptr %file_destination_{id}, ptr {protected_array}, i64 {count}, i32 {regular_destination})"
         )
         .unwrap();
     }

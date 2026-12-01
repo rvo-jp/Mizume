@@ -1,6 +1,7 @@
 """Differentiate a checked I/O error from preserving the published output."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,6 +14,82 @@ from benchmarks.support import ROOT, GraphEdits, call, commit, git, regression_b
 
 
 class OutputWriteTests(unittest.TestCase):
+    def test_save_can_require_a_regular_destination(self):
+        binary = regression_binary()
+        for deferred in (False, True):
+            with self.subTest(deferred=deferred), tempfile.TemporaryDirectory() as temporary:
+                work = Path(temporary)
+                graph = work / "report.spg.json"
+                edits = GraphEdits()
+                source = edits.node("parameter", name="source", ty="path")
+                destination = edits.node("parameter", name="destination", ty="path")
+                last_plain = edits.node("parameter", name="last_plain", ty="i32")
+                buffer = edits.node("byte_buffer", name="report")
+                append = edits.node("append_text", buffer=buffer, text="new report")
+                save = edits.node("save_bytes", buffer=buffer, path=edits.read(destination),
+                                  regular_destination=True,
+                                  protect_inputs=[edits.read(source)] if deferred else [])
+                statements = [buffer, append, save]
+                if deferred:
+                    plain = edits.node("save_bytes", buffer=buffer, path=edits.read(destination))
+                    choose = edits.binary("equal", edits.read(last_plain), edits.integer(1))
+                    statements.append(edits.node(
+                        "if", condition=choose, then_block=edits.node("block", statements=[plain]),
+                        else_block=edits.node("block", statements=[]),
+                    ))
+                body = edits.node("block", statements=statements)
+                entry = edits.node("function", name="write_report", params=[source, destination, last_plain],
+                                   body=body, result=edits.integer(0), returns="i32")
+                if deferred:
+                    edits.node("requirement", statement="Publish on successful return", targets=[entry],
+                               retained=True, publish_output_on_success=destination)
+                edits.requests.append(dict(op="set_entry", entry=entry))
+                edits.commit(binary, graph)
+                reply, artifact = call(binary, graph, "build", {"output": "write-report"})
+                self.assertFalse(reply["isError"], artifact)
+                executable = work / "write-report"
+                original = work / "input"
+                original.write_text("input bytes")
+                known_output = work / "known"
+                known_output.write_text("previous report")
+                new_file = work / "new"
+                link = work / "link"
+                link.symlink_to(known_output)
+                dangling = work / "dangling"
+                dangling.symlink_to(work / "absent")
+                fifo = work / "queue"
+                os.mkfifo(fifo)
+                directory = work / "directory"
+                directory.mkdir()
+
+                def invoke(output, last_plain="0"):
+                    return subprocess.run([executable, original, output, last_plain],
+                                          capture_output=True, timeout=5)
+
+                for output in (link, dangling, fifo, directory):
+                    child = invoke(output)
+                    self.assertEqual(child.returncode, 65, child)
+                    self.assertEqual(json.loads(child.stderr), {"error": "output_not_regular"})
+                self.assertEqual(known_output.read_text(), "previous report")
+                self.assertTrue(link.is_symlink() and dangling.is_symlink())
+                self.assertTrue(fifo.is_fifo() and directory.is_dir())
+
+                if deferred:
+                    alias = invoke(original)
+                    self.assertEqual(alias.returncode, 65, alias)
+                    self.assertEqual(json.loads(alias.stderr), {"error": "output_input_alias"})
+                    plain = invoke(link, "1")
+                    self.assertEqual(plain.returncode, 0, plain)
+                    self.assertFalse(link.is_symlink())
+                    self.assertEqual(link.read_text(), "new report")
+                    self.assertEqual(known_output.read_text(), "previous report")
+                self.assertEqual(original.read_text(), "input bytes")
+                for output in (known_output, new_file):
+                    child = invoke(output)
+                    self.assertEqual(child.returncode, 0, child)
+                    self.assertEqual(output.read_text(), "new report")
+                self.assertFalse(list(work.glob(".mizume-output.*")))
+
     def test_protected_save_exposes_the_metadata_read(self):
         binary = regression_binary()
         with tempfile.TemporaryDirectory() as temporary:

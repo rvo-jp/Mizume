@@ -108,7 +108,8 @@ pub(super) fn satisfies(
             && matches!(graph.nodes.get(&pair[1]), Some(Node::AppendByte { buffer: out, value })
                 if out == buffer && matches!(graph.nodes.get(value), Some(Node::I32 { value: 10 })))
         })
-        && matches!(graph.nodes.get(save), Some(Node::SaveBytes { buffer: out, path, protect_inputs })
+        && matches!(graph.nodes.get(save),
+            Some(Node::SaveBytes { buffer: out, path, protect_inputs, regular_destination: false })
             if protect_inputs.is_empty() && out == buffer && reads(graph, *path, destination))
         && matches!(graph.nodes.get(ok), Some(Node::Set { binding, value })
             if *binding == status && matches!(graph.nodes.get(value), Some(Node::I32 { value: 0 })))

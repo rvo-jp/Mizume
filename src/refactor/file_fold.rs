@@ -348,6 +348,7 @@ pub(super) fn install_report_output(
             buffer,
             path,
             protect_inputs: Vec::new(),
+            regular_destination: false,
         },
     )?);
     let ok = insert_node(graph, Node::I32 { value: 0 })?;

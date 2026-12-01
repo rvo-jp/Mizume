@@ -48,8 +48,8 @@ impl Code {
         let line_index = program
             .nodes()
             .any(|(_, node)| matches!(node, Node::WithLineIndex { .. }));
-        let protect_output_inputs = EffectIndex::of(program.graph(), false)
-            .protected_save(program.entry())
+        let check_output_paths = EffectIndex::of(program.graph(), false)
+            .checked_save(program.entry())
             .is_some();
         let file_runtime = (parallel
             || report_broken_pipe
@@ -67,7 +67,7 @@ impl Code {
             parallel,
             line_index,
             report_broken_pipe,
-            protect_output_inputs,
+            check_output_paths,
         });
         let builtin_kind = match (target, crc32.is_none()) {
             (Some(Host::MacArm64), true) => Some(crc32::Builtin::Aarch64Ieee),

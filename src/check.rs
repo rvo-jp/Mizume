@@ -1111,7 +1111,7 @@ impl<'a> Buildable<'a> {
         let effects = EffectIndex::of(self.graph, false);
         self.transactional_output.is_some()
             || effects.can_route_fold_to_stdout(self.entry)
-            || effects.protected_save(self.entry).is_some()
+            || effects.checked_save(self.entry).is_some()
     }
 
     pub(crate) fn transactional_output(&self) -> Option<Id> {
@@ -2555,6 +2555,7 @@ impl Checker<'_> {
                     buffer,
                     path,
                     protect_inputs,
+                    ..
                 } => {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*path, Type::Path, scope);

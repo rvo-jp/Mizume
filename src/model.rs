@@ -1980,6 +1980,8 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[schemars(length(max = MAX_PROTECTED_INPUTS))]
         protect_inputs: Vec<Id>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        regular_destination: bool,
     },
     If {
         condition: Id,
@@ -2743,6 +2745,7 @@ macro_rules! node_edges {
                 buffer,
                 path,
                 protect_inputs,
+                ..
             } => {
                 $reference!(buffer, Binding);
                 $child!(path, Expression);
