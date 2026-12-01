@@ -44,6 +44,14 @@ git worktree add --detach "$client_source" c6aef9bb05a951250774e348e97fba210e3d9
 )
 ```
 
+## 読取り接続を維持して同じSQLite DBを更新する
+
+同じデータベースを開き続ける利用側のために、SQLite 3.54.1のWALと既存のC資源スコープで停留所カタログの更新を試した。Mizumeは承認済みSHA-256に一致する正規化文書だけを受け入れ、書込み権を得た後に現行版を照合する。停留所の行と版の由来を書き、確定前に件数と由来を読み直して、一つのCOMMITで公開する。C側はSQLiteの接続・文・引数束縛を扱い、未確定の終了時にロールバックする。 [実装・再現手順](https://github.com/rvo-jp/Mizume/tree/010edddc4ed7f99e5ed55d2fbc9ed18985d76d05/benchmarks/files/sqlite_live_catalog)・[SQLiteの分離](https://sqlite.org/isolation.html)
+
+macOS arm64とDebian arm64で、MBTA二版の全10,323件と10,332件を独立したSQLite接続から照合した。同じファイルを使い、確定前に開始した読取りは旧版を、確定後の接続は追加216件・削除207件・改名454件を含む新版を返した。競合、古い版を前提にした更新、途中の重複、確定時の外部キー違反など12項目を確認した。試験用の書込み手順をWALへ420,272バイトが出た確定直前に強制終了し、旧版の全行と由来を読み出して再試行できた。 [入力・発行・検査記録](../measurements/gtfs/live-sqlite-catalog/results.json)
+
+同じDBを外部利用者が開き続ける案件が生じた時に、カタログファイルの世代切替と比較して採否を決める。既知のUTF-8スキーマに限る試作で、任意の既存DBへの移行や電源断時の耐久性は評価していない。COMMIT後に完了応答を受け取れなかった場合は、DBの版を読み直して結果を確認する。
+
 ## 承認済みZIPから表を一件だけ確定する
 
 MBTAの配布ZIPから `stops.txt` を一件だけ選び、`gtfs-stop-query` が索引を作れることを確かめてから宛先を置き換える手順を追加した。原本は通常ファイルとして一度だけ開き、取得した全バイトを私有スナップショットに収めながら承認済みSHA-256に照合する。原本取得の上限は開始時のファイル長と実読取りの両方に適用する。ZIPの索引と項目名の照合にはCPythonの `ZipFile` を使う。ASCIIの固定名 `stops.txt` が一件だけ必要で、処理するのはStoredとDeflateのZIP32ローカル項目。 [処理コード](../../benchmarks/files/gtfs_calendar/prepare_stop_catalog.py)

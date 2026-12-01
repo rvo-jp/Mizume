@@ -1,0 +1,77 @@
+{
+  "source_commit": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "runner_commit": "010edddc4ed7f99e5ed55d2fbc9ed18985d76d05",
+  "sqlite_version": "3.54.1",
+  "sqlite_amalgamation_sha3_256": "92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30",
+  "feeds": {
+    "versions": [
+      "20250521",
+      "20261120"
+    ],
+    "rows": [
+      10323,
+      10332
+    ],
+    "document_sha256": [
+      "fbe4972f4d2f2358c7912f4cb60f963341ab970c9df682675b1fc2d3d7c6d165",
+      "8da4b9ff0df95a90ea85e1544a0ff46e633bae05cd7ca515c7c4dc697d79ae4d"
+    ],
+    "archive_and_member": [
+      [
+        "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+        "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+      ],
+      [
+        "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+        "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+      ]
+    ],
+    "changes": {
+      "add": 216,
+      "remove": 207,
+      "rename": 454
+    },
+    "checks": [
+      "unapproved_document",
+      "late_duplicate",
+      "busy_writer",
+      "same_inode",
+      "old_reader_snapshot",
+      "new_reader_snapshot",
+      "stale_writer",
+      "direct_sql_control",
+      "deferred_constraint_rejects_commit",
+      "staged_metadata_disagrees",
+      "embedded_nul_in_provenance",
+      "unsupported_database_encoding"
+    ]
+  },
+  "targets": {
+    "macos_arm64": {
+      "application_sha256": "75be27c30da268d3b918f7f4523ea02ff3f622eaef3dfe6f4993b43b30c4a0cb",
+      "adapter_and_sqlite_sha256": "1ffd619e3fbc6db3256d360e280e766148ee8cc3ceaf8faf72756772fa8837ea",
+      "independent_sqlite_library_sha256": "a5721e60858a1a6f07da90b0d03e1750bd6e85f43256f4716ef5687db4699042",
+      "retained_normal": 4,
+      "retained_checkpoint": 3,
+      "checkpoint_archive_sha256": "601304cdf3359a30397ca1a3c41c5e99f584a331bc0b37cce4f2d87745f4bae4",
+      "process_loss": {
+        "binary_sha256": "41075e05b6dc368beabf3ff66d26734a1e681b4fe5f069e18fcc941d2ee6dabb",
+        "wal_file_bytes": 420272,
+        "previous_view_restored": true
+      }
+    },
+    "debian_aarch64": {
+      "application_sha256": "72490981fa827a3f8940028eba1f2348b5211e9c3529afcb3d1e13b0373fc368",
+      "adapter_and_sqlite_sha256": "b5be4db8877b6ff82f18721c92bea969a8a9bdf60b2a18765718a1495ef52ed9",
+      "independent_sqlite_library_sha256": "8e42eb079ed0abb97d30036df3d7931f57b7c083ca382753fcd810f057117294",
+      "retained_normal": 4,
+      "retained_checkpoint": 3,
+      "checkpoint_archive_sha256": "a1a568c50880267b71b273aa499efef84b803f7ad920872f2c60fbc9658ea0b5",
+      "process_loss": {
+        "binary_sha256": "f6bcfd53e508facdf8b67e90f599f1c1c4ff73e11696b77805bb0b8d0f688051",
+        "wal_file_bytes": 420272,
+        "previous_view_restored": true
+      }
+    }
+  }
+}
