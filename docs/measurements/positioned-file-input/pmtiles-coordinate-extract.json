@@ -87,5 +87,63 @@
     "rebuilt_png_checker_sha256_matches": true,
     "reused_inputs": "previously captured Boston and Terrarium archive fixtures and the same official pmtiles binary",
     "same_official_outputs_and_rejections": true
+  },
+  "fresh_linux_checkout_replay": {
+    "source": "cca86acd5bc89d45de72c3af5c810582d5fbe972",
+    "guide": "80f48a47e5fd883c7da5522bf9e89b47dc7dcfc8",
+    "environment": "Debian 13.7 arm64, glibc 2.41, no host directory mounts",
+    "zlib_compiler": "GCC 14.2.0",
+    "native_toolchain": "Clang 19.1.7, GNU ar 2.44",
+    "python": "3.13.5",
+    "compiler_binary_sha256": "43464fe8b64bbf84094a4b4c80b5980a0ea67dbcc1c012f2770a62735a6bbdb3",
+    "official_tool_sha256": "8cd0affde1ba5380b7cea6de0f94c674f88e4f586c77ae5820ea9652862691f4",
+    "zlib_source": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+    "native_archive_sha256": "1b18733f26cf0c61169fb063ace4655e00b938a6777247ff28a1eba4f167acfc",
+    "selector": {
+      "spg_sha256": "3ce2b940fe28100262d010b77727f8a8d4b7cdaf5f6c0928dfc29e0565405c7d",
+      "artifact_sha256": "4df5a73c11cbd66c0877808ffee15a3f78cc883e252a1d85685e86304eaa0492",
+      "retained_cases": 16
+    },
+    "only_selector_graph_difference_from_previous_linux": "inflate adapter archive digest",
+    "png_checker_sha256": "4243917541d22f0dce5852af6688223864e996c845acbd71ee77c00c5c123a02",
+    "from_public_data": {
+      "terrain": {
+        "url": "https://r2-public.protomaps.com/protomaps-sample-datasets/terrarium_z9.pmtiles",
+        "etag": "\"be1fc804b09a44928671424779b251e8-114\"",
+        "logical_archive_bytes": 30543645671,
+        "allocated_bytes": 110592,
+        "windows": [
+          {
+            "offset": 0,
+            "length": 16384,
+            "sha256": "d14df30ae6989f4de46b6c054c6f5d83d5569c3b00fe941580325346926692b2"
+          },
+          {
+            "offset": 845782,
+            "length": 3328,
+            "sha256": "0147978c8273e24c2a34ca66023a834ca3ae9574256000b6e8ecaaac7b9c4f7e"
+          },
+          {
+            "offset": 30543560756,
+            "length": 84915,
+            "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+          }
+        ],
+        "selected_tile": {
+          "coordinates": [
+            9,
+            511,
+            0
+          ],
+          "hilbert_id": 349524,
+          "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+        }
+      },
+      "boston": {
+        "bytes": 56440,
+        "sha256": "8e48cc0998f78e14419f97e97317f68e1c4c3fbe9b650471b9142271e1878821"
+      }
+    },
+    "same_official_outputs_and_rejections": true
   }
 }

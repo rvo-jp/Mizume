@@ -96,9 +96,13 @@ macOS arm64とDebian arm64でBostonのルート直結とTerrariumのリーフ経
 
 試作に `INPUT OUTPUT Z X Y` の入口を加えた。既存の数値パーサーで座標を読み、ファイルを開く前に関数がズームと座標範囲を検査する。Hilbert順のIDを既存のSPG演算で計算し、索引選択を再利用した。独立した逆変換と、ズーム0〜7の全21,845座標およびズーム8〜31の1,583座標をmacOS・GNU/Linux arm64で照合した。座標関数のSPGは一致し、抽出器のSPGで異なるのは対象環境の固定zlibアーカイブのハッシュだけだった。 [PMTilesのTileID規則](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md#tileid)
 
-一つのコマンドで抽出、PNG検査、最終宛先への置換を実行し、二つの実データの出力を公式ツールと照合した。座標範囲、CRC、宛先の別名、検査後の異常終了とタイムアウトを含む13件で旧出力を保持した。親コマンドはPythonと信頼した二つのネイティブ実行ファイルを使う。試作は研究枝で利用でき、公開添付への組み込みは別環境で入手から再現した結果を基に判断する。 [取得と再現方法](https://github.com/rvo-jp/Mizume/tree/cca86acd5bc89d45de72c3af5c810582d5fbe972/benchmarks/files/pmtiles_graph_directory#extract-a-tile-with-z-x-y)・[成果物と観測](../measurements/positioned-file-input/pmtiles-coordinate-extract.json)
+一つのコマンドで抽出、PNG検査、最終宛先への置換を実行し、二つの実データの出力を公式ツールと照合した。座標範囲、CRC、宛先の別名、検査後の異常終了とタイムアウトを含む13件で旧出力を保持した。親コマンドはPythonと信頼した二つのネイティブ実行ファイルを使う。 [取得と再現方法](https://github.com/rvo-jp/Mizume/tree/80f48a47e5fd883c7da5522bf9e89b47dc7dcfc8/benchmarks/files/pmtiles_graph_directory#reproduce)
 
 macOSでは公開リポジトリを認証なしで取り直し、公開添付のv0.6.0処理系と、固定コミットから新たにビルドしたzlibを使った。抽出器・PNG検査器を再発行すると、両方のハッシュが一致した。実データと公式ツールは既に取得したものを再利用し、出力と13件の結果を再照合した。
+
+GNU/Linuxではホストと作業ディレクトリを共有しないDebian arm64を用意し、同じ公開版と両アーカイブの入力もゲストで取得した。Terrariumは三範囲104,627バイトを取得し、BostonとTerrariumのPNGおよび13件の拒否結果は前回と一致した。GCCでzlibを再構築するとアーカイブのハッシュが変わり、抽出器のSPGを前回のLinux版と比べた差は、そのハッシュだけだった。
+
+配布形態は固定した研究枝のソースと再現手順とする。現状の用途はローカルのPNG限定で、Pythonと二つのネイティブ部品を使う。技術プレビューの添付に加える費用は、その形で利用する工程が確認できた時点で評価する。 [成果物と観測](../measurements/positioned-file-input/pmtiles-coordinate-extract.json)
 
 ## 検証した環境
 
