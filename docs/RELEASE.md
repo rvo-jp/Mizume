@@ -15,6 +15,12 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.3.0 の公開記録
+
+タグ `v0.3.0` に `4b132ca0` を固定し、第3回技術プレビューを公開した。WAVEのスピーカー配置、6チャンネルPCMの生成、EOFで長さを確定する `wav-wrap auto` を使える。添付物はmacOS arm64の処理系とデモ、タグのGitツリー全体を含むソース、SHA-256。展開したソースで追跡ファイル1,985点の内容とモードを照合し、Markdownのリポジトリ内相対リンク2,318件に欠落がないことを確認した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.3.0)
+
+固定ソースからRust 1.96.1でビルドした処理系で、Rust試験102件とPython回帰570件が通った。ネイティブアプリ33本の499条件と、初回構築・変更・復旧を含む4本の独立採点261件も確認した。最低対応のRust 1.89.0による別のビルドでCLI・MCPとデモが動作した。公開URLから添付物を認証なしで取得し直し、SHA-256と取得したバイナリのTSVデモ出力を照合した。 [成果物と検証記録](measurements/native-portability/release-build/v0.3.0.json)
+
 ## v0.2.0 の公開記録
 
 `1394e7cb` を注釈付きタグ `v0.2.0` に固定し、第2回技術プレビューとして公開した。macOS arm64の処理系とデモ、処理系・アプリ・標準モジュールを含むビルド用ソース、SHA-256を添付した。配布したバイナリはRust 1.96.1でビルドし、macOS 26.6.2で検証した。別途、同じ添付ソースを最低対応のRust 1.89.0でビルドし、CLI・MCPとデモを確認した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.2.0)
