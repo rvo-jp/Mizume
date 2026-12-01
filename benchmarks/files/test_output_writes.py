@@ -13,7 +13,7 @@ from benchmarks.support import ROOT, GraphEdits, call, commit, git, regression_b
 
 
 class OutputWriteTests(unittest.TestCase):
-    def test_protected_save_exposes_the_metadata_read_and_requires_immediate_output(self):
+    def test_protected_save_exposes_the_metadata_read(self):
         binary = regression_binary()
         with tempfile.TemporaryDirectory() as temporary:
             graph = Path(temporary) / "guarded.spg.json"
@@ -30,29 +30,106 @@ class OutputWriteTests(unittest.TestCase):
             edits.requests.append(dict(op="set_entry", entry=entry))
             edits.commit(binary, graph)
             before = graph.read_bytes()
-            for fields, expected, witness in (
-                ({"allowed_file_effects": [
-                    {"effect": "write", "parameter": destination},
-                    {"effect": "read", "parameter": destination},
-                ]},
-                 "file_path_not_allowed", source),
-                ({"publish_output_on_success": destination}, "incompatible_output_commit", None),
-            ):
-                with self.subTest(expected=expected):
-                    reply, receipt = call(binary, graph, "apply", {
-                        "revision": 1, "edits": [dict(op="insert", node=dict(
-                            kind="requirement", statement="Check publication policy",
-                            targets=[entry], retained=True, **fields,
-                        ))],
-                    })
-                    self.assertTrue(reply["isError"], reply)
-                    diagnostic = receipt["diagnostics"][0]
-                    self.assertEqual(diagnostic["code"], expected)
-                    if witness is not None:
-                        self.assertEqual(diagnostic["file_effect"]["parameter"], witness)
-                    else:
-                        self.assertEqual(diagnostic["node"], save)
-                    self.assertEqual(graph.read_bytes(), before)
+            requirement = dict(kind="requirement", statement="Check publication policy",
+                               targets=[entry], retained=True, allowed_file_effects=[
+                                   {"effect": "write", "parameter": destination},
+                                   {"effect": "read", "parameter": destination},
+                               ])
+            reply, receipt = call(binary, graph, "apply", {
+                "revision": 1, "edits": [dict(op="insert", node=requirement)],
+            })
+            self.assertTrue(reply["isError"], reply)
+            diagnostic = receipt["diagnostics"][0]
+            self.assertEqual(diagnostic["code"], "file_path_not_allowed")
+            self.assertEqual(diagnostic["file_effect"]["parameter"], source)
+            self.assertEqual(graph.read_bytes(), before)
+
+    def test_deferred_protection_follows_the_latest_output(self):
+        binary = regression_binary()
+        for writable in (False, True):
+            with self.subTest(writable=writable), tempfile.TemporaryDirectory() as temporary:
+                folder = Path(temporary).resolve()
+                graph = folder / "program.spg.json"
+                edits = GraphEdits()
+
+                def path(name):
+                    return edits.node("parameter", name=name, ty="path")
+
+                def block(*statements):
+                    return edits.node("block", statements=list(statements))
+
+                incoming, outgoing = path("incoming"), path("outgoing")
+                pending = edits.node("byte_buffer", name="pending")
+                append = edits.node("append_text", buffer=pending, text="protected")
+                save = edits.node("save_bytes", buffer=pending, path=edits.read(outgoing),
+                                  protect_inputs=[edits.read(incoming)])
+                helper_body = [pending, append, save]
+                if writable:
+                    changed = edits.node("view_write_byte", view=edits.node(
+                        "buffer_view", buffer=pending, writable=True,
+                    ), index=edits.node("size", value=0), value=edits.integer(ord("X")))
+                    helper_body.append(edits.node("discard", value=changed))
+                helper = edits.node("function", name="stage_report", params=[incoming, outgoing],
+                                    body=block(*helper_body), result=edits.integer(0), returns="i32")
+
+                source, destination, stream = path("source"), path("destination"), path("stream")
+                mode, = edits.parameters(("mode",))
+
+                def mode_is(value):
+                    return edits.binary("equal", edits.read(mode), edits.integer(value))
+
+                call_helper = edits.node("call", function=helper,
+                                         args=[edits.read(source), edits.read(destination)])
+                latest = edits.node("byte_buffer", name="latest")
+                overwrite = edits.node("if", condition=mode_is(2), else_block=block(),
+                                       then_block=block(latest,
+                                           edits.node("append_text", buffer=latest, text="latest"),
+                                           edits.node("save_bytes", buffer=latest, path=edits.read(destination)),
+                                       ))
+                status = edits.node("let", name="stream_status", ty="i32", value=edits.integer(0))
+                state, = edits.parameters(("state",))
+                piece = edits.node("parameter", name="piece", ty="byte_view")
+                fold = edits.node("fold_file", path=edits.read(stream), status=status,
+                                  initial=edits.integer(0), state=state, update=edits.read(state),
+                                  block=dict(binding=piece, width=4), max_buffer_bytes=16, output=dict(
+                                      path=edits.read(destination), max_bytes=128, copy_input=True,
+                                  ))
+                streamed = edits.node("if", condition=mode_is(3), else_block=block(),
+                                      then_block=block(status, edits.node("discard", value=fold)))
+                body = block(edits.node("discard", value=call_helper), overwrite, streamed)
+                result = edits.node("if_value", returns="i32", condition=mode_is(1),
+                                    when_true=edits.integer(1), when_false=edits.integer(0))
+                entry = edits.node("function", name="report", params=[source, destination, stream, mode],
+                                   body=body, result=result, returns="i32")
+                edits.requests.append(dict(op="set_entry", entry=entry))
+                edits.node("requirement", statement="Publish on successful exit", retained=True,
+                           targets=[entry], publish_output_on_success=destination)
+                edits.commit(binary, graph)
+                reply, receipt = call(binary, graph, "build", {"output": "report"})
+                self.assertFalse(reply["isError"], receipt)
+
+                source_file = folder / "source"
+                (folder / "stream").write_bytes(b"streamed")
+                (folder / "overflow").write_bytes(bytes(129))
+                for mode_value, stream_file, code, contents in (
+                    (0, "unused", 65, b"original"),
+                    (1, "unused", 1, b"original"),
+                    (2, "unused", 0, b"latest"),
+                    (3, "stream", 0, b"streamed"),
+                    (3, "missing", 65, b"original"),
+                    (3, "overflow", 65, b"original"),
+                ):
+                    source_file.write_bytes(b"original")
+                    run = subprocess.run([folder / "report", "source", "source", stream_file, str(mode_value)],
+                                         cwd=folder, capture_output=True, timeout=10)
+                    self.assertEqual(run.returncode, code, run)
+                    self.assertEqual(run.stderr, b'{"error":"output_input_alias"}\n' if code == 65 else b"")
+                    self.assertEqual(source_file.read_bytes(), contents)
+                    self.assertEqual(list(folder.glob(".mizume-output.*")), [])
+                run = subprocess.run([folder / "report", "source", "output", "unused", "0"],
+                                     cwd=folder, capture_output=True, timeout=10)
+                self.assertEqual(run.returncode, 0, run)
+                self.assertEqual((folder / "output").read_bytes(), b"protected")
 
     def test_native_decoder_preserves_destinations_under_file_limit(self):
         with tempfile.TemporaryDirectory() as tmp:

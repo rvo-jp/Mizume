@@ -16,6 +16,7 @@ use std::{
 
 pub const FORMAT: u32 = 1;
 pub const BYTE_LIMIT: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_PROTECTED_INPUTS: usize = 16;
 pub(crate) const MAX_EXACT_JSON_INTEGER: u64 = (1 << 53) - 1;
 pub const USAGE_EXIT: u8 = 64;
 
@@ -1977,7 +1978,7 @@ pub(crate) enum Node {
         buffer: Id,
         path: Id,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        #[schemars(length(max = 16))]
+        #[schemars(length(max = MAX_PROTECTED_INPUTS))]
         protect_inputs: Vec<Id>,
     },
     If {
