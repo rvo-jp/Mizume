@@ -1,5 +1,7 @@
 #include "../arrow_borrowed_window/arrow_window.h"
+#ifndef MZ_GRAPH_STREAM
 #include "zones.h"
+#endif
 #include "zones_layout.h"
 
 #include <arrow/io/file.h>
@@ -24,6 +26,12 @@
 #include <unistd.h>
 
 using Counts = std::array<uint8_t, MZ_COUNTER_BYTES>;
+
+#ifdef MZ_GRAPH_STREAM
+#include "../parquet_stream_scope/stream_host.h"
+#endif
+
+enum class Mode { Batches, Reference, Graph };
 
 static uint64_t get_count(const Counts& counts, size_t zone) {
     uint64_t count;
@@ -50,7 +58,7 @@ static int reference_batch(const arrow::Int32Array& array, const Counts& current
 }
 
 static arrow::Result<Counts> scan(const std::shared_ptr<arrow::io::ReadableFile>& source,
-                                 int64_t batch_rows, bool control) {
+                                 int64_t batch_rows, Mode mode) {
     parquet::ReaderProperties options;
     options.set_page_checksum_verification(true);
     parquet::arrow::FileReaderBuilder builder;
@@ -74,6 +82,9 @@ static arrow::Result<Counts> scan(const std::shared_ptr<arrow::io::ReadableFile>
     std::vector<int> groups(metadata->num_row_groups());
     std::iota(groups.begin(), groups.end(), 0);
     ARROW_ASSIGN_OR_RAISE(auto reader, file->GetRecordBatchReader(groups, {column}));
+#ifdef MZ_GRAPH_STREAM
+    if (mode == Mode::Graph) return consume_graph(std::move(reader), uint64_t(expected));
+#endif
 
     std::array<Counts, 2> counts{};
     size_t bank = 0;
@@ -94,7 +105,7 @@ static arrow::Result<Counts> scan(const std::shared_ptr<arrow::io::ReadableFile>
         const Window view = get_window(array, MZ_MAX_BATCH);
         auto& next = counts[1 - bank];
         const auto& previous = counts[bank];
-        const int result = control ? reference_batch(array, previous, next) :
+        const int result = mode == Mode::Reference ? reference_batch(array, previous, next) :
             parquet_count_zone_batch(view.values, view.value_bytes, view.validity, view.bitmap_bytes,
                                      view.rows, view.origin, previous.data(), previous.size(),
                                      next.data(), next.size());
@@ -163,13 +174,19 @@ static void publish(const std::filesystem::path& output, const struct stat& sour
 }
 
 int main(int argc, char** argv) {
-    bool control = false;
+    Mode mode = Mode::Batches;
     int64_t batch_rows = MZ_MAX_BATCH;
     int position = 1;
     if (position < argc && std::string_view(argv[position]) == "--reference") {
-        control = true;
+        mode = Mode::Reference;
         ++position;
     }
+#ifdef MZ_GRAPH_STREAM
+    else if (position < argc && std::string_view(argv[position]) == "--graph-stream") {
+        mode = Mode::Graph;
+        ++position;
+    }
+#endif
     if (position + 1 < argc && std::string_view(argv[position]) == "--batch-size") {
         const std::string_view size(argv[position + 1]);
         const auto result = std::from_chars(size.begin(), size.end(), batch_rows);
@@ -201,7 +218,7 @@ int main(int argc, char** argv) {
     }
     Counts result;
     try {
-        auto counts = scan(*file, batch_rows, control);
+        auto counts = scan(*file, batch_rows, mode);
         if (!counts.ok()) {
             std::cerr << counts.status() << '\n';
             return 65;

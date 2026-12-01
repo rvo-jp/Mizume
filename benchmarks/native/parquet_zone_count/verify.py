@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from ctypes import CDLL, POINTER, c_int32, c_size_t, c_uint8
 from hashlib import file_digest, sha256
+from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -44,11 +45,11 @@ def expected_report(decoder, path):
     return expected, sum(count for _, count in rows), len(rows)
 
 
-def invoke(client, source, target, *, batch=None, reference=False, **options):
-    flags = ["--reference"] if reference else []
+def invoke(client, source, target, *, batch=None, **options):
+    flags = []
     if batch is not None:
         flags += ["--batch-size", str(batch)]
-    return run([client, *flags, source, target], env={"PATH": ""}, capture_output=True, timeout=30, **options)
+    return run([*client, *flags, source, target], env={"PATH": ""}, capture_output=True, timeout=30, **options)
 
 
 def fail(client, source, target, code, diagnostic, **options):
@@ -189,7 +190,7 @@ def fault_cases(client, real, work, decoder, expected):
     cases["staging_write_fails"] = fail(client,real,target,74,b"write report",preexec_fn=limit_output)
 
     # Observe the real file across a successful process. Every view is complete.
-    with Popen([client,real,target],env={"PATH":""},stdout=-1,stderr=-1) as running:
+    with Popen([*client,real,target],env={"PATH":""},stdout=-1,stderr=-1) as running:
         observed = 0
         deadline = perf_counter() + 15
         while running.poll() is None:
@@ -206,14 +207,15 @@ def fault_cases(client, real, work, decoder, expected):
     return cases
 
 
-def measure(client, source, work, expected, rounds):
+def measure(arms, source, work, expected, rounds):
     report = work / "timed.csv"
-    results = {mode: [] for mode in ("mizume", "reference")}
-    for round in range(rounds):
-        for direct in (round%2 == 1, round%2 == 0):
+    results = {mode: [] for mode in arms}
+    order = tuple(permutations(arms))
+    for trial in range(rounds):
+        for mode in order[trial % len(order)]:
             start = perf_counter()
-            reply = invoke(client, source, report, reference=direct)
-            results["reference" if direct else "mizume"].append((perf_counter() - start) * 1000)
+            reply = invoke(arms[mode], source, report)
+            results[mode].append((perf_counter() - start) * 1000)
             assert reply.returncode == 0 and not reply.stdout and not reply.stderr, reply
             assert report.read_bytes() == expected
     return dict(elapsed_ms=results, median_ms={mode: median(samples) for mode,samples in results.items()})
@@ -227,7 +229,7 @@ def check_loaded(client, library, parquet, output, expected):
     else:
         key, mode, marker = "LD_DEBUG", "libs", "calling init: "
         foreign = [wheel / f"lib{name}.so.2400" for name in ("arrow", "parquet")]
-    completed = run([client, parquet, output], env={"PATH": "", key: mode},
+    completed = run([*client, parquet, output], env={"PATH": "", key: mode},
                     capture_output=True, text=True, check=True, timeout=30)
     assert not completed.stdout and output.read_bytes() == expected
     loaded = {Path(path).resolve() for line in completed.stderr.splitlines()
@@ -237,15 +239,19 @@ def check_loaded(client, library, parquet, output, expected):
     return {dependency.name: sha(dependency) for dependency in (library, *foreign)}
 
 
-def verify(client, library, parquet, rounds):
+def verify(client, library, parquet, rounds, graph_scope=False):
     assert sha(parquet) == PARQUET_SHA256
     with TemporaryDirectory(prefix="mz-zone-") as temporary, duckdb.connect(config={"threads": 1}) as decoder:
         work = Path(temporary)
         expected, rows, groups = expected_report(decoder, parquet)
         assert rows == 3475226 and groups == 261
-        links = check_loaded(client, library, parquet, work / "linked.csv", expected)
-        faults = fault_cases(client, parquet, work, decoder, expected)
-        metrics = measure(client, parquet, work, expected, rounds)
+        arms = {"mizume":(client,), "reference":(client,"--reference")}
+        if graph_scope:
+            arms["graph_scope"] = (client,"--graph-stream")
+        subject = arms["graph_scope" if graph_scope else "mizume"]
+        links = check_loaded(subject, library, parquet, work / "linked.csv", expected)
+        faults = fault_cases(subject, parquet, work, decoder, expected)
+        metrics = measure(arms, parquet, work, expected, rounds)
     return dict(input_sha256=PARQUET_SHA256,input_bytes=parquet.stat().st_size,rows=rows,zones=groups,
                 row_groups=pq.ParquetFile(parquet).metadata.num_row_groups,
                 report_sha256=sha256(expected).hexdigest(),report_bytes=len(expected),
@@ -259,8 +265,9 @@ if __name__ == "__main__":
     p.add_argument("library", type=Path)
     p.add_argument("parquet", type=Path)
     p.add_argument("--rounds", type=int, default=11)
+    p.add_argument("--graph-scope", action="store_true")
     args = p.parse_args()
     if args.rounds < 1:
         p.error("--rounds must be positive")
-    print(json.dumps(verify(args.client.resolve(),args.library.resolve(),args.parquet.resolve(),args.rounds),
+    print(json.dumps(verify(args.client.resolve(),args.library.resolve(),args.parquet.resolve(),args.rounds,args.graph_scope),
                      ensure_ascii=False, indent=2))

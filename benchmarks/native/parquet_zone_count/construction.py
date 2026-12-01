@@ -22,7 +22,7 @@ def counts(**numbers):
     return b"".join(count.to_bytes(8, "little") for count in state)
 
 
-def construct(compiler, graph):
+def batch_edits():
     e = GraphEdits()
     n, r, i, b = e.node, e.read, e.integer, e.binary
 
@@ -171,13 +171,13 @@ def construct(compiler, graph):
            empty[:-1], None, INVALID_SHAPE)
     sample("Reject a shortened destination before any writes.", b"", b"", 0, 0,
            empty, None, INVALID_SHAPE, capacity=COUNTER_BYTES - 1)
-    e.commit(compiler, graph)
+    return e
 
 
 def publish(compiler, work):
     work.mkdir(parents=True, exist_ok=True)
     graph = work / "zones.spg.json"
-    construct(compiler, graph)
+    batch_edits().commit(compiler, graph)
     (work / "zones_layout.h").write_text(
         "#pragma once\n"
         f"#define MZ_MAX_ZONE {MAX_ZONE}\n#define MZ_MAX_BATCH {MAX_BATCH}\n"
