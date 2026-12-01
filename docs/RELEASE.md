@@ -80,6 +80,8 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 
 リリース用の検査コードは候補と同じコミットの構造操作例と旧 SPG を使用する。Rosetta 向けでは `CARGO_BUILD_TARGET=x86_64-apple-darwin` をエクスポートして実行する。Python の回帰試験も同じ設定で処理系をビルドする。共有ライブラリを Python プロセス内で読む試験では、Rosetta 上で実行する x86_64 の Python を使う。証明を含む Python の回帰試験は Z3 を使用する。ネイティブや証明の期限が切れたときは、保存した診断と同時に実行したビルドを確認し、同じ成果物を単独で再試験する。 [依存ツールと試験](../benchmarks/README.md#実行)・[期限の校正](studies/NATIVE_DEADLINES.md)
 
+コンポーネント検査に `release-diff` を含めるには、承認アーカイブを用意し、絶対パスの `MIZUME_NATIVE_ARCHIVES` を設定する。外部依存を用意していないコンポーネントや対応外のターゲットには `skipped` が出る。このアプリを配布する場合は、候補のターゲットでアプリの発行条件が検査済みであることを確認する。同じ実行ファイルを配布候補から取り出し、`python3 -m benchmarks.files.release_diff "$release_diff_binary" --inputs "$approved_release_inputs" --maximum-profile` で独立に採点する。入力ディレクトリには、承認したv0.3.0とv0.4.0の添付物と各 `SHA256SUMS` を、タグ名ごとのサブディレクトリに置く。 [比較アプリの発行](../apps/release-diff/README.md#発行)
+
 各ビルドで、完全なコミット ID、ソースアーカイブと処理系の SHA-256、Rust と Clang の版、OS と実行アーキテクチャを記録する。同じツールチェーンの再ビルドでは、Cargo キャッシュの絶対パスも揃える。別のキャッシュに展開した場合、依存の診断位置が埋め込まれたバイナリのハッシュが変わり得る。成果物の SHA-256 は実際に配布するファイルから採取する。
 
 ## 予行の記録

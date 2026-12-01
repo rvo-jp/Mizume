@@ -18,7 +18,7 @@ tar-manifest mizume-0.3.0-source.tar manifest.tsv
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/apps/tar-manifest/manifest.component.json" "$work/"
+cp "$repo/apps/tar-manifest/manifest.component.json" "$repo/stdlib/source_tar.spg.json" "$work/"
 (
   set -eu
   cd "$work"

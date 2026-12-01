@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from hashlib import sha256
 import json
+from os import environ
 from pathlib import Path
 from subprocess import run
 import sys
@@ -43,13 +44,12 @@ def replay(binary, directory, example, grader):
     return dict(spg_sha256=sha256(graph.read_bytes()).hexdigest(), stages=cases)
 
 
-def deliver_component(binary, directory, component, architecture):
+def deliver_component(binary, directory, component, architecture, spec):
     directory.mkdir()
     graph = directory / "app.spg.json"
     program = directory / component.parent.name
     result = publish_component(binary, graph, component)
     local = directory / component.name
-    spec = json.loads(local.read_bytes())
     expected = sum(
         node["kind"] == "requirement" and node.get("retained", False)
         and (node.get("exit_code") is not None or node.get("expected_result") is not None)
@@ -69,12 +69,21 @@ def deliver_component(binary, directory, component, architecture):
 
 def check_components(binary, workspace, architecture):
     apps = {}
+    cpu = "aarch64" if architecture == "arm64" else architecture
+    triple = f"{cpu}-{'unknown-linux-gnu' if sys.platform == 'linux' else 'apple-darwin'}"
     for component in sorted(ROOT.glob("apps/*/*.component.json")):
         name = component.parent.name
         if name in apps:
             raise ValueError(f"multiple components for application {name}")
         try:
-            apps[name] = deliver_component(binary, workspace / name, component, architecture)
+            spec = json.loads(component.read_bytes())
+            archives = [node for node in spec["nodes"].values() if node["kind"] == "native_archive"]
+            if any("targets" in archive and triple not in archive["targets"] for archive in archives):
+                apps[name] = dict(skipped=f"no approved native archive for {triple}")
+            elif archives and not environ.get("MIZUME_NATIVE_ARCHIVES"):
+                apps[name] = dict(skipped="MIZUME_NATIVE_ARCHIVES was not supplied")
+            else:
+                apps[name] = deliver_component(binary, workspace / name, component, architecture, spec)
         except (OSError, ValueError) as error:
             apps[name] = dict(failure=str(error))
     if not apps:
