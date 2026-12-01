@@ -106,6 +106,26 @@ async def two_clients(address, engine, short, long, short_name, long_name):
     )
 
 
+async def all_stops(address, engine, names):
+    broker = Broker(engine)
+    server = await broker.listen(address)
+    records = sorted(names.items())
+
+    async def share(batch):
+        async with connection(address) as (reader, writer):
+            for key, name in batch:
+                writer.write(encode_row(key))
+                await writer.drain()
+                expect(await line(reader), "found" if name else "unnamed", name)
+
+    async with server:
+        await gather(share(records[::2]), share(records[1::2]))
+        await wait_for(broker.idle.wait(), 5)
+    assert not broker.backend_failed
+    assert len(engine.starts) == 1
+    return len(records)
+
+
 async def exhausted_session(address,engine):
     broker=Broker(engine)
     server=await broker.listen(address)
@@ -199,6 +219,8 @@ async def verify(executable, stops, *, maximum=False, image=None):
             first["first_query_ms"]=engine.first_queries_ms
             if image is not None:
                 first["load_validate_ms"]=engine.validate_ms
+        async with engine_for() as engine:
+            checked = await all_stops(address.with_name("all.sock"), engine, names)
         if maximum:
             address = address.with_name("max.sock")
             async with engine_for() as engine:
@@ -218,7 +240,8 @@ async def verify(executable, stops, *, maximum=False, image=None):
     return dict(
         stops_sha256=PIN,executable_sha256=sha256(executable.read_bytes()).hexdigest(),
         reference_image_sha256=IMAGE_SHA256 if image is not None else None,
-        late_reply_rejected=late_reply_rejected,output_at_actual_backpressure=first,lifetime_over_one_child_quota=largest,
+        late_reply_rejected=late_reply_rejected, catalog_rows_compared=checked,
+        output_at_actual_backpressure=first,lifetime_over_one_child_quota=largest,
     )
 
 

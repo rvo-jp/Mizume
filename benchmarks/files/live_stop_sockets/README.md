@@ -37,7 +37,8 @@ For GNU/Linux, use `clang -shared -Wl,--whole-archive "$work/libcatalog.a" -Wl,-
 The verifier keeps the first client's output blocked before and after the
 other client's response. It exercises split and coalesced requests,
 disconnect and half-close, oversized frames, invalid requests, and an
-aggregate workload larger than the published CLI's individual process
+all rows from the independent CSV reader, and an aggregate workload larger
+than the published CLI's individual process
 quota. A controlled delayed reply tests that a waiting request cannot
 receive the expired query's response. The recorded results concern a fixed catalog and two local
 connections.
