@@ -84,6 +84,14 @@ macOS arm64とDebian arm64でBostonのルート直結とTerrariumのリーフ経
 
 承認した固定値のままモジュールの宣言を変えると、双方の発行で拒否された。正規の改訂では重複した終了フラグを取り除き、モジュール単体の11例を再検証した。旧版を指定した `update_module` と発行で、両アプリの入口、呼び出し側の構造、保持条件を維持した。macOS arm64では実ファイルの出力が一致し、生成した実行ファイルも改訂前と同じだった。試作は研究枝に置き、製品側で利用が生じてから標準ライブラリへの統合を判断する。 [版固定、再発行と照合](../measurements/positioned-file-input/shared-uleb128.json)
 
+### 両工程の成功後に宛先を置き換える
+
+同じ抽出器と `png-export` で、私有領域を介す方式と検査器が宛先へ直接保存する方式を比べた。macOS・GNU/Linuxのarm64で、BostonのルートとTerrariumのリーフから得たPNGはどちらの方法も公式ツールと一致した。
+
+完全なPNGを送ってから抽出側が41で失敗した場合、パイプを最終宛先の `png-export` に直接つなぐと、検査器は0を返して旧出力を置き換えた。抽出側を待ってから検査を始めても、検査器が保存した後にその外側の工程が42で失敗すると、直接保存では旧出力を失った。現在の方式は両方で旧出力を保った。既知のPNGを使ったパイプの対照も、私有の出力先と両工程の終了値を照合すれば、双方の失敗後に旧出力を保ち、双方の成功後にだけ置き換えられた。 [対照と再現方法](https://github.com/rvo-jp/Mizume/tree/e01faeb706d0a75ed5cecea016577ca95560aaa3/benchmarks/files/pmtiles_graph_directory#verify-process-completion-before-replacing-the-destination)・[実行結果](../measurements/positioned-file-input/validated-output-handoff.json)
+
+親が最終宛先を所有し、必要な工程の完了を確認して確定する方式を維持する。パイプの対照には既知のPNGを使い、現在のPMTiles抽出器は名前付き出力のまま。私有領域は協力する工程の出力を保留する。デコーダーのファイル権限を制限する用途には、ホスト関数を持たないWasmなど、別に権限を制御できる方式が必要になる。その要求を持つ製品が出た時点で、gzip展開だけを隔離した対照を実施する。
+
 ## 検証した環境
 
 macOSとDebianのarm64・x86_64で同じ32アプリを発行し、各環境で保存条件446件を通した。x86_64はRosettaを使用した。macOS arm64でRustの100件、ほかの三環境で対象を絞ったPythonの93件が通った。位置指定読み取りの四つの試験はメモリと未定義動作の検査を有効にしたランタイムでも通った。

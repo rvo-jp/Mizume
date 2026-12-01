@@ -1,0 +1,99 @@
+{
+  "research_commit": "e01faeb706d0a75ed5cecea016577ca95560aaa3",
+  "selector_source": "0dac7ef1bd8de3704f804ce3b209d9c080bfd39b",
+  "staged_control_source": "9c714dee20e07400a8e425836beaf236b8d88ee2",
+  "environments": {
+    "macos": {
+      "target": "darwin arm64",
+      "os": "26.6.2",
+      "executables": {
+        "select-pmtiles": "da264f622f219cf8f51ad1f86ba753918056c8f37acbe4a5ada7320a95093918",
+        "png-export": "17f596951c4091d01bcbb68f6bb15acda53482dcdbacab4ae2acb1781ab2ab32",
+        "pmtiles": "9037562a73ae619c67976d50a892566caf72c0323b55e1c3e10598897f35313a"
+      }
+    },
+    "linux": {
+      "target": "linux aarch64",
+      "os": "Debian 13.7",
+      "executables": {
+        "select-pmtiles": "019642111a054b46adc0b6e936b8ebb11eedc8582bdbbf57ad0eb6a317217a52",
+        "png-export": "4243917541d22f0dce5852af6688223864e996c845acbd71ee77c00c5c123a02",
+        "pmtiles": "8cd0affde1ba5380b7cea6de0f94c674f88e4f586c77ae5820ea9652862691f4"
+      }
+    }
+  },
+  "observations_equal_on_both_targets": {
+    "real_tiles_staged_and_direct": {
+      "leaf": {
+        "bytes": 84915,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+      },
+      "root": {
+        "bytes": 55598,
+        "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484"
+      }
+    },
+    "upstream_failure": {
+      "staged": {
+        "exit_codes": [
+          41,
+          null
+        ],
+        "retained_previous": true
+      },
+      "direct": {
+        "exit_codes": [
+          41,
+          null
+        ],
+        "retained_previous": true
+      },
+      "stream_to_destination": {
+        "exit_codes": [
+          41,
+          0
+        ],
+        "retained_previous": false
+      }
+    },
+    "verifier_failure": {
+      "staged": {
+        "exit_codes": [
+          0,
+          42
+        ],
+        "retained_previous": true
+      },
+      "direct": {
+        "exit_codes": [
+          0,
+          42
+        ],
+        "retained_previous": false
+      }
+    },
+    "stream_to_private_output": {
+      "upstream_failure": {
+        "exit_codes": [
+          41,
+          0
+        ],
+        "retained_previous": true
+      },
+      "verifier_failure": {
+        "exit_codes": [
+          0,
+          42
+        ],
+        "retained_previous": true
+      },
+      "success": {
+        "exit_codes": [
+          0,
+          0
+        ],
+        "retained_previous": false
+      }
+    }
+  }
+}
