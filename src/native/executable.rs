@@ -65,7 +65,9 @@ impl Code {
         });
         let builtin_kind = match (target, crc32.is_none()) {
             (Some(Host::MacArm64), true) => Some(crc32::Builtin::Aarch64Ieee),
-            (Some(Host::MacX86_64), true) => Some(crc32::Builtin::SlicingBy8),
+            (Some(Host::MacX86_64 | Host::LinuxAarch64Gnu), true) => {
+                Some(crc32::Builtin::SlicingBy8)
+            }
             _ => None,
         };
         let crc32_builtin = builtin_kind.and_then(|implementation| {
