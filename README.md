@@ -88,6 +88,7 @@ python3 tools/build_application.py parquet-footer --mizume ./target/release/mizu
 - [PCM WAVEの形式・ピーク・スピーカー配置を調べる CLI](apps/wav-layout/README.md)を使う
 - [生のPCMを検査しながらWAVEを生成する CLI](apps/wav-wrap/README.md)を使う
 - [ファイルや標準入力を単一メンバーのZIPへ格納する CLI](apps/zip-store/README.md)を使う
+- [PMTilesから座標を指定し、検査したPNGを保存する CLI](apps/pmtiles-tile/README.md)を使う
 - [ソースtarのファイルとモードを調べる CLI](apps/tar-manifest/README.md)を使う
 - [承認済みのソース配布物を照合し、二版の差分を保存する CLI](apps/release-diff/README.md)を使う
 - [配布物や標準入力をSHA-256で照合する CLI](apps/sha256-file/README.md)を使う

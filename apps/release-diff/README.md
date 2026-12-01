@@ -38,10 +38,10 @@ v0.7.0から、置換直前に四つの入力の実体を照合する。同じ�
 
 ```sh
 work="$(mktemp -d)"
-sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"
+sh tools/build_zlib_archive.sh apps/release-diff/native/archive.c "$zlib_git" "$work/archives"
 MIZUME_NATIVE_ARCHIVES="$work/archives" \
   python3 tools/build_application.py release-diff --mizume ./target/release/mizume \
   --directory "$work/application"
 ```
 
-開発版のアーカイブは、macOSではApple Clang 21.0.0とSDK 26.5、Debian arm64では12.15のClang 16とGNU ar 2.40、Debian amd64ではClang 19.1.7とGNU ar 2.44で生成した。Rosettaでは `arch -x86_64 /bin/sh apps/release-diff/native/build-archive.sh "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用の処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[前進読取りと通常版の検証](../../docs/studies/LARGE_RELEASE_ARCHIVES.md#通常と大容量を同じ構造から発行する)
+開発版のアーカイブは、macOSではApple Clang 21.0.0とSDK 26.5、Debian arm64では12.15のClang 16とGNU ar 2.40、Debian amd64ではClang 19.1.7とGNU ar 2.44で生成した。Rosettaでは `arch -x86_64 /bin/sh tools/build_zlib_archive.sh apps/release-diff/native/archive.c "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用の処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[前進読取りと通常版の検証](../../docs/studies/LARGE_RELEASE_ARCHIVES.md#通常と大容量を同じ構造から発行する)

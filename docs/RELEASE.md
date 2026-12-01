@@ -39,7 +39,7 @@ macOSとDebian 12で配布した処理系を指定し、Rust試験104件、Pytho
 
 同じタグから処理系と `release-diff` を構築し、macOS 26.6.2のRosettaとDebian 13.7のQEMUユーザーモードで実行した。両者でCLI・MCP、旧SPG三件、TSVデモ、発行条件6件、独立採点13件、入力保護11件を確認した。v0.6.0からv0.7.0への報告は両arm64版とバイト単位で一致した。GNU/Linux x86_64の処理系が要求する最大glibcシンボル版は2.39、アプリは2.34。macOS x86_64のアプリの最低OSは26.0。実機の性能と他のOS版での実行はこの確認の範囲外。 [環境、発行結果、照合値](measurements/native-portability/release-build/v0.7.0-x86_64.json)
 
-当時の手順を繰り返すと、RosettaのApple `libtool` は同じ全オブジェクトに対してシンボル文字列領域の末尾パディングだけが異なるアーカイブを生成した。既存の承認SHA-256を照合し、相違するパディングを当時のバイトに戻したアーカイブで、公開タグのSPGから発行した。開発版の生成手順は未参照のパディングをゼロに揃える。Rosettaで三回生成したアーカイブは一致し、これを承認した新しいSPGから旧承認のアーカイブを使う場合と同じ実行ファイルを得た。macOS arm64で再生成したアーカイブは公開版と同じ。 [生成時の処理](../apps/release-diff/native/normalize_darwin_archive.py)・[索引の形式](https://github.com/apple-oss-distributions/cctools/blob/main/include/mach-o/ranlib.h#L46)
+当時の手順を繰り返すと、RosettaのApple `libtool` は同じ全オブジェクトに対してシンボル文字列領域の末尾パディングだけが異なるアーカイブを生成した。既存の承認SHA-256を照合し、相違するパディングを当時のバイトに戻したアーカイブで、公開タグのSPGから発行した。開発版の生成手順は未参照のパディングをゼロに揃える。Rosettaで三回生成したアーカイブは一致し、これを承認した新しいSPGから旧承認のアーカイブを使う場合と同じ実行ファイルを得た。macOS arm64で再生成したアーカイブは公開版と同じ。 [生成時の処理](../tools/normalize_darwin_archive.py)・[索引の形式](https://github.com/apple-oss-distributions/cctools/blob/main/include/mach-o/ranlib.h#L46)
 
 ## v0.6.0 の公開記録
 

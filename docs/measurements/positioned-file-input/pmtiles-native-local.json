@@ -1,0 +1,301 @@
+{
+  "component_sha256": "2c1354dda727d1cacac61ff320cfe29828c577188de4812732273e63204acf2e",
+  "compared_python_wrapper_commit": "80f48a47e5fd883c7da5522bf9e89b47dc7dcfc8",
+  "reference_program": "go-pmtiles 1.31.2",
+  "real_samples": {
+    "boston-z9.pmtiles": {
+      "coordinates": [
+        9,
+        154,
+        189
+      ],
+      "bytes": 55598,
+      "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484"
+    },
+    "terrarium-partial.pmtiles": {
+      "coordinates": [
+        9,
+        511,
+        0
+      ],
+      "bytes": 84915,
+      "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+    }
+  },
+  "boston_archive_sha256": "8e48cc0998f78e14419f97e97317f68e1c4c3fbe9b650471b9142271e1878821",
+  "terrarium_partial": {
+    "url": "https://r2-public.protomaps.com/protomaps-sample-datasets/terrarium_z9.pmtiles",
+    "etag": "\"be1fc804b09a44928671424779b251e8-114\"",
+    "logical_archive_bytes": 30543645671,
+    "allocated_bytes": 937984,
+    "windows": [
+      {
+        "offset": 0,
+        "length": 16384,
+        "sha256": "d14df30ae6989f4de46b6c054c6f5d83d5569c3b00fe941580325346926692b2"
+      },
+      {
+        "offset": 845782,
+        "length": 3328,
+        "sha256": "0147978c8273e24c2a34ca66023a834ca3ae9574256000b6e8ecaaac7b9c4f7e"
+      },
+      {
+        "offset": 30543560756,
+        "length": 84915,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+      }
+    ],
+    "selected_tile": {
+      "coordinates": [
+        9,
+        511,
+        0
+      ],
+      "hilbert_id": 349524,
+      "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+    }
+  },
+  "targets": {
+    "macos_arm64": {
+      "sha256": "37b80fb8f46b1c06060099b92b2587df554fb1bb49e13b6ecf1a370d466ae751",
+      "passed_saved_examples": 20
+    },
+    "macos_x86_64_rosetta": {
+      "sha256": "4288b5e14d5ddc367e5df240b5f72f618ad0f7cb4435799681bb416955486de3",
+      "passed_saved_examples": 20
+    },
+    "debian_arm64": {
+      "sha256": "cddbd02f5067593cf6eae0e7b78977fb81e3000800df8b23d0b7ddac11af68d8",
+      "passed_saved_examples": 20
+    },
+    "debian_x86_64_qemu_user": {
+      "sha256": "031b45d02b4324390a210ea5aabde907c4700a8293523fafd42c431d2b75b6c0",
+      "passed_saved_examples": 20
+    }
+  },
+  "independent_checks_passed_on_each_target": [
+    "valid_new_path",
+    "valid_replacement",
+    "same_path",
+    "hard_link",
+    "input_symlink",
+    "unrelated_symlink",
+    "dangling_symlink",
+    "fifo",
+    "directory",
+    "invalid_coordinate_and_absent_tile",
+    "late_crc",
+    "trailing_after_iend",
+    "short_crc",
+    "one_byte_above_tile_limit",
+    "tile_at_limit",
+    "failed_write_preserves_output"
+  ],
+  "selected_file_ranges_on_debian_arm64": {
+    "terrarium": {
+      "reads": [
+        {
+          "offset": 0,
+          "bytes": 127
+        },
+        {
+          "offset": 127,
+          "bytes": 215
+        },
+        {
+          "offset": 845782,
+          "bytes": 3328
+        },
+        {
+          "offset": 30543560756,
+          "bytes": 84915
+        }
+      ],
+      "total_bytes": 88585
+    },
+    "boston": {
+      "reads": [
+        {
+          "offset": 0,
+          "bytes": 127
+        },
+        {
+          "offset": 127,
+          "bytes": 34
+        },
+        {
+          "offset": 842,
+          "bytes": 55598
+        }
+      ],
+      "total_bytes": 55759
+    }
+  },
+  "close_failure_on_debian_arm64": {
+    "exit_codes": [
+      74,
+      74
+    ],
+    "previous_inode_and_bytes_preserved": true,
+    "fresh_path_and_temporary_files_absent": true
+  },
+  "elapsed_time": {
+    "method": "15 alternating pairs per input and platform, two warm-up pairs discarded. Run each case in a new process, preserve the same prior file contents before each run, and check the emitted SHA-256 after timing. Includes Python startup, the selector, the PNG checker and publication for the legacy pipeline; the native application uses one process including publication.",
+    "macos_arm64": {
+      "boston": {
+        "samples_ms": {
+          "single_native": [
+            3.511,
+            3.265,
+            3.225,
+            3.631,
+            3.579,
+            3.741,
+            3.5,
+            3.771,
+            3.121,
+            3.572,
+            3.479,
+            5.598,
+            4.243
+          ],
+          "python_and_two_native": [
+            52.396,
+            52.344,
+            50.635,
+            49.897,
+            51.201,
+            51.926,
+            51.806,
+            54.589,
+            52.112,
+            51.924,
+            51.989,
+            56.912,
+            55.677
+          ]
+        },
+        "median_ms": {
+          "single_native": 3.572,
+          "python_and_two_native": 51.989
+        }
+      },
+      "terrarium": {
+        "samples_ms": {
+          "single_native": [
+            3.111,
+            3.907,
+            3.513,
+            3.712,
+            3.791,
+            3.444,
+            3.268,
+            3.659,
+            3.302,
+            3.666,
+            3.193,
+            4.618,
+            3.532
+          ],
+          "python_and_two_native": [
+            53.253,
+            51.308,
+            51.411,
+            62.504,
+            52.555,
+            50.186,
+            51.253,
+            49.4,
+            50.81,
+            52.82,
+            51.955,
+            51.846,
+            54.308
+          ]
+        },
+        "median_ms": {
+          "single_native": 3.532,
+          "python_and_two_native": 51.846
+        }
+      }
+    },
+    "debian_arm64": {
+      "boston": {
+        "samples_ms": {
+          "single_native": [
+            1.19,
+            1.142,
+            0.859,
+            1.16,
+            0.886,
+            2.174,
+            1.198,
+            1.125,
+            0.878,
+            1.095,
+            0.823,
+            1.176,
+            0.897
+          ],
+          "python_and_two_native": [
+            33.797,
+            41.459,
+            28.157,
+            28.233,
+            27.18,
+            29.938,
+            26.352,
+            40.504,
+            27.688,
+            26.984,
+            26.824,
+            26.827,
+            26.884
+          ]
+        },
+        "median_ms": {
+          "single_native": 1.125,
+          "python_and_two_native": 27.688
+        }
+      },
+      "terrarium": {
+        "samples_ms": {
+          "single_native": [
+            1.762,
+            1.468,
+            1.174,
+            1.599,
+            2.896,
+            4.425,
+            2.057,
+            1.353,
+            1.175,
+            1.24,
+            1.024,
+            1.46,
+            1.543
+          ],
+          "python_and_two_native": [
+            27.321,
+            28.86,
+            31.04,
+            37.141,
+            50.582,
+            39.539,
+            32.684,
+            37.7,
+            35.24,
+            29.102,
+            35.153,
+            42.024,
+            42.81
+          ]
+        },
+        "median_ms": {
+          "single_native": 1.468,
+          "python_and_two_native": 35.24
+        }
+      }
+    }
+  }
+}

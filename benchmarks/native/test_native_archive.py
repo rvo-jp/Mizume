@@ -35,7 +35,7 @@ class NativeArchiveTests(unittest.TestCase):
         object_offset = 112
         strings = b"_name\0"
         object_member = member_header("adapter.o", 2) + b"\x01\x02"
-        script = ROOT / "apps/release-diff/native/normalize_darwin_archive.py"
+        script = ROOT / "tools/normalize_darwin_archive.py"
 
         with TemporaryDirectory() as directory:
             root = Path(directory)

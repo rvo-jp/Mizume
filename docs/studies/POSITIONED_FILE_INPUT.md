@@ -112,6 +112,16 @@ GNU/Linuxではホストと作業ディレクトリを共有しないDebian arm6
 
 配布形態は固定した研究枝のソースと再現手順とする。現状の用途はローカルのPNG限定で、Pythonと二つのネイティブ部品を使う。技術プレビューの添付に加える費用は、その形で利用する工程が確認できた時点で評価する。 [成果物と観測](../measurements/positioned-file-input/pmtiles-coordinate-extract.json)
 
+### 単一のネイティブCLIでローカルのタイルを保存する
+
+`pmtiles-tile` は以前の抽出器と検査器の処理を一つの実行入口で行う。最大2 MiBのタイルを所有バッファへ移し、入力のクローズ後に既存のPNGモジュールで確認する。最後の保存には、通常ファイルと新規名だけを許し、入力への上書きを拒否する構造操作を使う。この順番で、Pythonの親プロセスと二つの名前付き中間出力を省いた。gzip展開は固定zlibの一つのメモリ操作に残した。 [発行と実行](../../apps/pmtiles-tile/README.md)・[宛先の検査](../PROTOCOL.md#宛先を通常ファイルに限定する)
+
+Terrariumの部分再現とBostonの抽出片で、macOSとDebianの各arm64・x86_64向け実行ファイルのPNGが公式Go CLIと一致した。x86_64はRosettaとQEMUの利用。Debian arm64のシステムコールで、30,543,645,671バイトの位置を持つTerrariumの入力から88,585バイト、Bostonから55,759バイトだけを読んだ。最初のメモリ版は、PNG解析器の一回の要求を32 KiBで区切った後に要求長を再評価し、65,536バイトのIDATを誤って拒否した。最大2 MiBの選択済みデータから要求した区間全体を借り、ファイル版と同じ終了状態を得た。
+
+四環境で発行前に20例を検査し、別の実行で16条件を確認した。末端のリンクやFIFO、別名での入力上書き、末尾のCRC、2 MiBの境界、書込みの途中失敗を含む。Debian arm64で対象入力のクローズを失敗させた場合も、既存の宛先とそのinodeが残り、未作成の宛先は生成されなかった。
+
+同じファイルからPNGを発行する交互計測では、Bostonの中央値はmacOSで3.57 msと51.99 ms、Debianで1.13 msと27.69 msだった。TerrariumはmacOSで3.53 msと51.85 ms、Debianで1.47 msと35.24 msだった。比較は単体ネイティブ版と、Pythonが旧抽出器と `png-export` を起動する既存の工程。両側でPNGのハッシュと最終宛先への確定を照合した。結果はこの工程の起動と中間出力を減らす効果を含む。 [条件・範囲・全測定](../measurements/positioned-file-input/pmtiles-native-local.json)・[独立検査](../../benchmarks/files/pmtiles_tile.py)
+
 ### 同じ版からHTTPSの三範囲を取得する
 
 Terrariumの公開アーカイブを疎ファイルへ移さず、その場で座標 `9/511/0` を選択した。先頭の16 KiB、必要な一つのリーフ、選択したPNGの三範囲で、受理した本文は計104,627バイト。macOSとDebianのarm64で、公開URLから直接取得する公式Go CLIと同じPNGを発行した。座標変換・ヘッダー・索引選択は既存SPGをC ABIで発行し、取得と一時出力の確定はホスト、PNG検査は既存 `png-export` が担当した。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/tree/ecd8239abd09b9d6e3e220efef92d5a5a1d02c36/benchmarks/files/pmtiles_graph_directory#read-one-approved-https-representation-directly)・[公式CLI](https://docs.protomaps.com/pmtiles/cli)

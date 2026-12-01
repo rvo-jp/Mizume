@@ -1,16 +1,17 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 2 ]; then
-    printf '%s\n' "Usage: $0 ZLIB_GIT_DIRECTORY DESTINATION" >&2
+if [ "$#" -ne 3 ]; then
+    printf '%s\n' "Usage: $0 ADAPTER_C ZLIB_GIT_DIRECTORY DESTINATION" >&2
     exit 2
 fi
 
 source_revision=da607da739fa6047df13e66a2af6b8bec7c2a498
-zlib_source=$(cd "$1" && pwd)
-mkdir -p "$2"
-destination=$(cd "$2" && pwd)
-native=$(cd "$(dirname "$0")" && pwd)
+adapter=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+zlib_source=$(cd "$2" && pwd)
+mkdir -p "$3"
+destination=$(cd "$3" && pwd)
+tools=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -36,12 +37,12 @@ make -j2 libz.a >&2
 # The optional architecture contains two separate clang arguments.
 # shellcheck disable=SC2086
 clang $architecture $position_independent -std=c17 -O2 -Wall -Wextra -Werror \
-    -I . -c "$native/archive.c" -o adapter.o
+    -I . -c "$adapter" -o adapter.o
 
 case "$(uname -s)" in
     Darwin)
         libtool -static -D -o verified-gzip.a adapter.o libz.a
-        python3 "$native/normalize_darwin_archive.py" verified-gzip.a
+        python3 "$tools/normalize_darwin_archive.py" verified-gzip.a
         ;;
     Linux) printf '%s\n' 'CREATE verified-gzip.a' 'ADDMOD adapter.o' 'ADDLIB libz.a' 'SAVE' 'END' | ar -M ;;
 esac
