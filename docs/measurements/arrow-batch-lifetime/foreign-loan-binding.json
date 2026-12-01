@@ -1,0 +1,429 @@
+{
+  "compiler_source_commit": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "runner_commit": "ff450d5e88e1277098ae48502153697d7faaf977",
+  "catalog_writer_commit": "010edddc4ed7f99e5ed55d2fbc9ed18985d76d05",
+  "targets": {
+    "macos_arm64": {
+      "arrow_block": {
+        "adapter": {
+          "binding": {
+            "graph_sha256": "fdecb14811f62e262e352d1399a86bc1d17b369210e1e37446ea767ff5237f50",
+            "function": 228,
+            "parameters": [
+              {
+                "id": 1,
+                "name": "values",
+                "type": "byte_view"
+              },
+              {
+                "id": 2,
+                "name": "validity",
+                "type": "byte_view"
+              },
+              {
+                "id": 3,
+                "name": "rows",
+                "type": "size"
+              },
+              {
+                "id": 4,
+                "name": "bit_origin",
+                "type": "size"
+              },
+              {
+                "id": 5,
+                "name": "previous_counts",
+                "type": "byte_view"
+              },
+              {
+                "id": 6,
+                "name": "next_counts",
+                "type": "byte_output"
+              }
+            ],
+            "signature": {
+              "params": [
+                "const_u8_bytes",
+                "const_u8_bytes",
+                "size",
+                "size",
+                "const_u8_bytes",
+                "mutable_u8_bytes"
+              ],
+              "returns": "i32"
+            },
+            "file_effects": {}
+          },
+          "fields": 6,
+          "checks": 7,
+          "linked_binding": {
+            "graph_sha256": "0587d6d90de3bda2c8a4502f6379714e5d44eb0934d8d0121210a1e8c2670d7b",
+            "function": 228,
+            "parameters": [
+              {
+                "id": 1,
+                "name": "values",
+                "type": "byte_view"
+              },
+              {
+                "id": 2,
+                "name": "validity",
+                "type": "byte_view"
+              },
+              {
+                "id": 3,
+                "name": "rows",
+                "type": "size"
+              },
+              {
+                "id": 4,
+                "name": "bit_origin",
+                "type": "size"
+              },
+              {
+                "id": 5,
+                "name": "previous_counts",
+                "type": "byte_view"
+              },
+              {
+                "id": 6,
+                "name": "next_counts",
+                "type": "byte_output"
+              }
+            ],
+            "signature": {
+              "params": [
+                "const_u8_bytes",
+                "const_u8_bytes",
+                "size",
+                "size",
+                "const_u8_bytes",
+                "mutable_u8_bytes"
+              ],
+              "returns": "i32"
+            },
+            "file_effects": {}
+          }
+        },
+        "archive_sha256": "53db1e73a13389ceb93cc5eeeedeb2df6043d3d6eba21f2f882bd250f5d874ff",
+        "runtime_hashes": {
+          "parquet-stream.dylib": "5c4d4bfc1046b871e728f53414f33183d436a45e339e0aa3b42afdacaf2b622b",
+          "libarrow.2400.dylib": "61256d00d0e70f10d12bf2e621d62c7bc09061697c4a8d3e8d20ff00ae60a7a3",
+          "libparquet.2400.dylib": "c02de1e92ee60b2282187214cabe1f25f95ebb58e451b4551ac18ad1b5039b6c"
+        },
+        "client_sha256": "ce813b8da79cd278d1e58722a975d9ab295ac6197a3cb0448137856f21701a1e",
+        "report_sha256": "594ed32ad17bfdceef73e208888db93628ee1e1199bea5ff552414ee95e2cc59",
+        "rows": 3475226,
+        "checks": 16,
+        "range_checks": 4
+      },
+      "sqlite": {
+        "feeds": {
+          "before": {
+            "rows": 10323,
+            "csv_member_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+            "exact_row_summaries_sha256": "75bd79d0b2e9356fcd5d9c2c9fc2262eb61ad81b5de21ecb0190e2c47d7c48ab",
+            "stale_positional_call_disagreed": 10323
+          },
+          "after": {
+            "rows": 10332,
+            "csv_member_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+            "exact_row_summaries_sha256": "312dcecbdea099884e969b4e764aec6ea30d8f0dc8db0e97bf18d875bb45ce9b",
+            "stale_positional_call_disagreed": 10332
+          }
+        },
+        "sqlite_library_sha256": "a5721e60858a1a6f07da90b0d03e1750bd6e85f43256f4716ef5687db4699042",
+        "sqlite_writer_sha256": "75be27c30da268d3b918f7f4523ea02ff3f622eaef3dfe6f4993b43b30c4a0cb",
+        "originals_sha256": "8c5eb5ae3106322eabf80e9e6f6aaf9f3ed63466d1885239e990357ae3a0e7ec",
+        "reordered_sha256": "446de79a80a74d8be1e2531bc29e4a259bd0e20bb4d21f321879872d060be024",
+        "identical_c_prototypes": true,
+        "edge_cases": 4,
+        "bindings": {
+          "original": {
+            "adapter": {
+              "binding": {
+                "graph_sha256": "2b05d6d407cccf4f3968a6b8efe491551177cc4c6f48543a291a9582d7fd6e62",
+                "function": 47,
+                "parameters": [
+                  {
+                    "id": 28,
+                    "name": "stop_id",
+                    "type": "byte_view"
+                  },
+                  {
+                    "id": 29,
+                    "name": "name",
+                    "type": "byte_view"
+                  }
+                ],
+                "signature": {
+                  "params": [
+                    "const_u8_bytes",
+                    "const_u8_bytes"
+                  ],
+                  "returns": "size"
+                },
+                "file_effects": {}
+              },
+              "fields": 2,
+              "checks": 2
+            },
+            "library_sha256": "e21461cb037f072ca26d1c815c4d01ed02724b626804ada634239d302ae2f48a",
+            "verified_requirements": [
+              50,
+              51,
+              52
+            ]
+          },
+          "reordered": {
+            "adapter": {
+              "binding": {
+                "graph_sha256": "beee00a8960cf13007a8dcc541f3519b48b20ca2ff389638adb7c078a6f2ecab",
+                "function": 47,
+                "parameters": [
+                  {
+                    "id": 29,
+                    "name": "name",
+                    "type": "byte_view"
+                  },
+                  {
+                    "id": 28,
+                    "name": "stop_id",
+                    "type": "byte_view"
+                  }
+                ],
+                "signature": {
+                  "params": [
+                    "const_u8_bytes",
+                    "const_u8_bytes"
+                  ],
+                  "returns": "size"
+                },
+                "file_effects": {}
+              },
+              "fields": 2,
+              "checks": 2
+            },
+            "library_sha256": "1aa94e17c2b99d1e55cab0379de8c276719dac826ece9ba4526cc1226cf4087f",
+            "verified_requirements": [
+              50,
+              51,
+              52
+            ]
+          }
+        }
+      }
+    },
+    "debian_aarch64": {
+      "arrow_block": {
+        "adapter": {
+          "binding": {
+            "graph_sha256": "fdecb14811f62e262e352d1399a86bc1d17b369210e1e37446ea767ff5237f50",
+            "function": 228,
+            "parameters": [
+              {
+                "id": 1,
+                "name": "values",
+                "type": "byte_view"
+              },
+              {
+                "id": 2,
+                "name": "validity",
+                "type": "byte_view"
+              },
+              {
+                "id": 3,
+                "name": "rows",
+                "type": "size"
+              },
+              {
+                "id": 4,
+                "name": "bit_origin",
+                "type": "size"
+              },
+              {
+                "id": 5,
+                "name": "previous_counts",
+                "type": "byte_view"
+              },
+              {
+                "id": 6,
+                "name": "next_counts",
+                "type": "byte_output"
+              }
+            ],
+            "signature": {
+              "params": [
+                "const_u8_bytes",
+                "const_u8_bytes",
+                "size",
+                "size",
+                "const_u8_bytes",
+                "mutable_u8_bytes"
+              ],
+              "returns": "i32"
+            },
+            "file_effects": {}
+          },
+          "fields": 6,
+          "checks": 7,
+          "linked_binding": {
+            "graph_sha256": "73c0b91122e972befe56dd60e62feb896f2d98d9626da9a671dd430df232803d",
+            "function": 228,
+            "parameters": [
+              {
+                "id": 1,
+                "name": "values",
+                "type": "byte_view"
+              },
+              {
+                "id": 2,
+                "name": "validity",
+                "type": "byte_view"
+              },
+              {
+                "id": 3,
+                "name": "rows",
+                "type": "size"
+              },
+              {
+                "id": 4,
+                "name": "bit_origin",
+                "type": "size"
+              },
+              {
+                "id": 5,
+                "name": "previous_counts",
+                "type": "byte_view"
+              },
+              {
+                "id": 6,
+                "name": "next_counts",
+                "type": "byte_output"
+              }
+            ],
+            "signature": {
+              "params": [
+                "const_u8_bytes",
+                "const_u8_bytes",
+                "size",
+                "size",
+                "const_u8_bytes",
+                "mutable_u8_bytes"
+              ],
+              "returns": "i32"
+            },
+            "file_effects": {}
+          }
+        },
+        "archive_sha256": "f5621aea8c97ad070f90939713beec0e7fd57d56ab6694ad3b5acd9719769ca5",
+        "runtime_hashes": {
+          "parquet-stream.so": "d3174a1e4a52284718c56c210d877eace170682e22547366608ec2d8f23ea66f",
+          "libarrow.so.2400": "b29099a80dd154ec88602eb9f3629ed5846bfa2a2e37c73cdf5700f9d91c1e08",
+          "libparquet.so.2400": "37aad1a846ceb3edeeb47b617eca70191c7bc1a55e67295589fd38486c831a81"
+        },
+        "client_sha256": "cff7b09829edf5ad0f6dcf5433465db73eb0969fd9e5622e6bdc48e8cbb50659",
+        "report_sha256": "594ed32ad17bfdceef73e208888db93628ee1e1199bea5ff552414ee95e2cc59",
+        "rows": 3475226,
+        "checks": 16,
+        "range_checks": 4
+      },
+      "sqlite": {
+        "feeds": {
+          "before": {
+            "rows": 10323,
+            "csv_member_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+            "exact_row_summaries_sha256": "75bd79d0b2e9356fcd5d9c2c9fc2262eb61ad81b5de21ecb0190e2c47d7c48ab",
+            "stale_positional_call_disagreed": 10323
+          },
+          "after": {
+            "rows": 10332,
+            "csv_member_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+            "exact_row_summaries_sha256": "312dcecbdea099884e969b4e764aec6ea30d8f0dc8db0e97bf18d875bb45ce9b",
+            "stale_positional_call_disagreed": 10332
+          }
+        },
+        "sqlite_library_sha256": "8e42eb079ed0abb97d30036df3d7931f57b7c083ca382753fcd810f057117294",
+        "sqlite_writer_sha256": "72490981fa827a3f8940028eba1f2348b5211e9c3529afcb3d1e13b0373fc368",
+        "originals_sha256": "b7743725bc45a4e8595a7d9d67e6a925e50d72ccb46b32cba4086851bbe39644",
+        "reordered_sha256": "c22dc86e053af1ea9b03bcff91efebe1f696182f187f770236fe13b64051f197",
+        "identical_c_prototypes": true,
+        "edge_cases": 4,
+        "bindings": {
+          "original": {
+            "adapter": {
+              "binding": {
+                "graph_sha256": "2b05d6d407cccf4f3968a6b8efe491551177cc4c6f48543a291a9582d7fd6e62",
+                "function": 47,
+                "parameters": [
+                  {
+                    "id": 28,
+                    "name": "stop_id",
+                    "type": "byte_view"
+                  },
+                  {
+                    "id": 29,
+                    "name": "name",
+                    "type": "byte_view"
+                  }
+                ],
+                "signature": {
+                  "params": [
+                    "const_u8_bytes",
+                    "const_u8_bytes"
+                  ],
+                  "returns": "size"
+                },
+                "file_effects": {}
+              },
+              "fields": 2,
+              "checks": 2
+            },
+            "library_sha256": "d8283618cd5bb0350715bd9f9d61f709fa44c5e89330e5d4395a4426533fac26",
+            "verified_requirements": [
+              50,
+              51,
+              52
+            ]
+          },
+          "reordered": {
+            "adapter": {
+              "binding": {
+                "graph_sha256": "beee00a8960cf13007a8dcc541f3519b48b20ca2ff389638adb7c078a6f2ecab",
+                "function": 47,
+                "parameters": [
+                  {
+                    "id": 29,
+                    "name": "name",
+                    "type": "byte_view"
+                  },
+                  {
+                    "id": 28,
+                    "name": "stop_id",
+                    "type": "byte_view"
+                  }
+                ],
+                "signature": {
+                  "params": [
+                    "const_u8_bytes",
+                    "const_u8_bytes"
+                  ],
+                  "returns": "size"
+                },
+                "file_effects": {}
+              },
+              "fields": 2,
+              "checks": 2
+            },
+            "library_sha256": "a77a436269d7e743785d62c837cd3a2a5934bd1c7a8002466a7916d21c4ef1f2",
+            "verified_requirements": [
+              50,
+              51,
+              52
+            ]
+          }
+        }
+      }
+    }
+  }
+}
