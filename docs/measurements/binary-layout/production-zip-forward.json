@@ -1,0 +1,430 @@
+{
+  "compiler_commit": "6fc3a78f0e55e700591a854b3f9bd53fe0e212f2",
+  "runner_commit": "e185187213273656a1b61fa2497fd11aa714901e",
+  "host": "macOS 26.6.2, Apple M1, Apple Clang 21.0.0, Rust 1.96.1",
+  "input": {
+    "url": "https://vbb-gtfs.jannisr.de/2025-05-21/calendar_dates.csv",
+    "sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+    "bytes": 1245392,
+    "publisher": "VBB Verkehrsverbund Berlin-Brandenburg GmbH",
+    "publisher_info": "https://daten.berlin.de/datensaetze/vbb-fahrplandaten-via-gtfs"
+  },
+  "interoperability": {
+    "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+    "binary_sha256": "198ccd83874527194cb4c2e06fcbb029125faf73f5643fe92ca364db8563e770",
+    "expected_cases": 8,
+    "archives": {
+      "calendar_dates.csv:file": "1fca31d34b342a4a6e9112af9d70affa8d8a4eda5b2331a17be36fb492ae7e30",
+      "calendar_dates.csv:pipe": "1fca31d34b342a4a6e9112af9d70affa8d8a4eda5b2331a17be36fb492ae7e30",
+      "運行日.csv:file": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+      "運行日.csv:pipe": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+      "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn:file": "7ba939c096faecc5e17049931ee358ce8ae9c3a07a5fbb920adb4f83860c1186",
+      "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn:pipe": "7ba939c096faecc5e17049931ee358ce8ae9c3a07a5fbb920adb4f83860c1186"
+    },
+    "io": {
+      "seek": 0,
+      "read": 74,
+      "suffix": 74,
+      "end-record": 74
+    }
+  },
+  "retained_png": {
+    "png-chunks": {
+      "retained_examples": 15,
+      "preservation": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 15,
+          "regression": 0,
+          "resolved": 0
+        },
+        "c_abi": {
+          "added_symbols": 0,
+          "changed_signatures": 0,
+          "original": 0,
+          "preserved": 0,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 0,
+        "old_examples": {
+          "failed": 0,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 15,
+          "total": 15
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 1,
+          "pending": 0
+        },
+        "status": "passed"
+      },
+      "baseline_sha256": "0a694bb976221dbebc17310cf9e224e411973ea77bdf50a27572f8ff48f458e7",
+      "candidate_sha256": "5d23d6a2ed60cef2f957ca1e319fe1d588547618378813f4433459fc8ca0fe12"
+    },
+    "png-export": {
+      "retained_examples": 7,
+      "preservation": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 7,
+          "regression": 0,
+          "resolved": 0
+        },
+        "c_abi": {
+          "added_symbols": 0,
+          "changed_signatures": 0,
+          "original": 0,
+          "preserved": 0,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 0,
+        "old_examples": {
+          "failed": 0,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 7,
+          "total": 7
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 1,
+          "pending": 0
+        },
+        "status": "passed"
+      },
+      "baseline_sha256": "c87a416dc4bf30150d99d04762c26ccffaf56699928d6b758a909607578c2f2f",
+      "candidate_sha256": "70ab7f5199bc522ba04bec5229a2aac8d90acb8c21b699a37fb75ebd25a6a106"
+    }
+  },
+  "native_application_checks": {
+    "darwin arm64": {
+      "compiler_sha256": "158302e0824e4c05b21ab76c5b62e840deebaabdff2f484ad31eb8af05b1e8c4",
+      "applications": 34,
+      "verified_cases": 507,
+      "zip_store": {
+        "executable_sha256": "198ccd83874527194cb4c2e06fcbb029125faf73f5643fe92ca364db8563e770",
+        "source_sha256": "f5a76694fca8720119f75b6860607abac1cc36c01be07e8d4506e58735f83c25",
+        "spg_sha256": "b5140917d8c13145d9b725d3eaad075b0ab1eaea71837cf668de25cae4a9600e",
+        "verified": 8
+      }
+    },
+    "darwin x86_64": {
+      "compiler_sha256": "53b195936d7423213493b2f73150d5770643ef46c08020c173bd4eb5fef13205",
+      "applications": 34,
+      "verified_cases": 507,
+      "zip_store": {
+        "executable_sha256": "61a32dc3f647114115dacc112676e8b86522b0a61ddb5184d53e3386713f3a7f",
+        "source_sha256": "f5a76694fca8720119f75b6860607abac1cc36c01be07e8d4506e58735f83c25",
+        "spg_sha256": "b5140917d8c13145d9b725d3eaad075b0ab1eaea71837cf668de25cae4a9600e",
+        "verified": 8
+      }
+    }
+  },
+  "rust_regression_cases": 102,
+  "python_regression_cases": 572,
+  "comparison": {
+    "rounds": 7,
+    "snapshot_sha256": "b5140917d8c13145d9b725d3eaad075b0ab1eaea71837cf668de25cae4a9600e",
+    "crc32": {
+      "archive_sha256": "2b2ecd5ccbbbdcbfe2d7de6e4386d97b8278c752d225c2d7433af8573bad1f19",
+      "folds": [
+        301
+      ]
+    },
+    "binary_sha256": {
+      "mizume_spg": "198ccd83874527194cb4c2e06fcbb029125faf73f5643fe92ca364db8563e770",
+      "mizume_pinned_zlib": "dfb3c063f0f8a2453a8592914b3d670d10a79a2044733d6d6dd857644d91a102",
+      "rust_zip": "5009b6c35bd12855e8007d350c8f0c0438ca20c48694f11970325f389a18e52c"
+    },
+    "inputs": [
+      {
+        "label": "vbb",
+        "input_bytes": 1245392,
+        "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+        "archive_sha256": {
+          "mizume_spg": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+          "mizume_pinned_zlib": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+          "rust_zip": "67c20b64e633f6090ad6f398950852aa59dc8d05ead974d09f179f37a4aeb883"
+        },
+        "measurements": {
+          "mizume_spg": [
+            {
+              "cpu_ms": 11.566,
+              "wall_ms": 12.845666,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 8.445,
+              "wall_ms": 9.908417,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 7.693,
+              "wall_ms": 9.18225,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 6.852,
+              "wall_ms": 7.996417,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 6.439,
+              "wall_ms": 7.664,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 6.498,
+              "wall_ms": 7.673042,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 6.564,
+              "wall_ms": 7.645667,
+              "max_rss_bytes": 1441792
+            }
+          ],
+          "mizume_pinned_zlib": [
+            {
+              "cpu_ms": 2.796,
+              "wall_ms": 4.034792,
+              "max_rss_bytes": 1425408
+            },
+            {
+              "cpu_ms": 3.032,
+              "wall_ms": 4.447667,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 2.776,
+              "wall_ms": 3.976208,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 2.538,
+              "wall_ms": 4.530416,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 2.506,
+              "wall_ms": 3.706166,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 2.58,
+              "wall_ms": 3.868209,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 2.311,
+              "wall_ms": 3.43575,
+              "max_rss_bytes": 1441792
+            }
+          ],
+          "rust_zip": [
+            {
+              "cpu_ms": 3.976,
+              "wall_ms": 5.087708,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 4.056,
+              "wall_ms": 6.084416,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 2.642,
+              "wall_ms": 3.720292,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 2.595,
+              "wall_ms": 3.811375,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 2.664,
+              "wall_ms": 3.872459,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 2.517,
+              "wall_ms": 3.581583,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 2.718,
+              "wall_ms": 3.907583,
+              "max_rss_bytes": 1654784
+            }
+          ]
+        },
+        "median": {
+          "mizume_spg": {
+            "cpu_ms": 6.852,
+            "wall_ms": 7.996417,
+            "max_rss_bytes": 1441792
+          },
+          "mizume_pinned_zlib": {
+            "cpu_ms": 2.58,
+            "wall_ms": 3.976208,
+            "max_rss_bytes": 1441792
+          },
+          "rust_zip": {
+            "cpu_ms": 2.664,
+            "wall_ms": 3.872459,
+            "max_rss_bytes": 1654784
+          }
+        }
+      },
+      {
+        "label": "vbb_x64",
+        "input_bytes": 79705088,
+        "input_sha256": "aed83fed853f22df9369b878235c935c5b63e31bb092609ca3673e7657f3016a",
+        "archive_sha256": {
+          "mizume_spg": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+          "mizume_pinned_zlib": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+          "rust_zip": "8010d1caf4030f25d72e7bada5607edbbfbc39ecbf45aeb6d94bcbec50b96e27"
+        },
+        "measurements": {
+          "mizume_spg": [
+            {
+              "cpu_ms": 300.466,
+              "wall_ms": 334.710625,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 298.398,
+              "wall_ms": 314.616417,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 295.154,
+              "wall_ms": 305.483292,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 292.175,
+              "wall_ms": 304.63125,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 295.436,
+              "wall_ms": 308.915334,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 301.638,
+              "wall_ms": 342.399,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 301.29,
+              "wall_ms": 328.644667,
+              "max_rss_bytes": 1441792
+            }
+          ],
+          "mizume_pinned_zlib": [
+            {
+              "cpu_ms": 46.69,
+              "wall_ms": 99.792959,
+              "max_rss_bytes": 1425408
+            },
+            {
+              "cpu_ms": 33.753,
+              "wall_ms": 45.98575,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 38.199,
+              "wall_ms": 71.220417,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 35.022,
+              "wall_ms": 53.586875,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 37.429,
+              "wall_ms": 80.2815,
+              "max_rss_bytes": 1441792
+            },
+            {
+              "cpu_ms": 33.885,
+              "wall_ms": 44.261166,
+              "max_rss_bytes": 1425408
+            },
+            {
+              "cpu_ms": 32.542,
+              "wall_ms": 43.277459,
+              "max_rss_bytes": 1425408
+            }
+          ],
+          "rust_zip": [
+            {
+              "cpu_ms": 32.191,
+              "wall_ms": 69.129959,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 33.543,
+              "wall_ms": 43.941417,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 31.979,
+              "wall_ms": 43.880417,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 31.837,
+              "wall_ms": 47.737834,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 35.497,
+              "wall_ms": 61.71875,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 32.142,
+              "wall_ms": 44.680791,
+              "max_rss_bytes": 1654784
+            },
+            {
+              "cpu_ms": 31.192,
+              "wall_ms": 42.744,
+              "max_rss_bytes": 1654784
+            }
+          ]
+        },
+        "median": {
+          "mizume_spg": {
+            "cpu_ms": 298.398,
+            "wall_ms": 314.616417,
+            "max_rss_bytes": 1441792
+          },
+          "mizume_pinned_zlib": {
+            "cpu_ms": 35.022,
+            "wall_ms": 53.586875,
+            "max_rss_bytes": 1441792
+          },
+          "rust_zip": {
+            "cpu_ms": 32.142,
+            "wall_ms": 44.680791,
+            "max_rss_bytes": 1654784
+          }
+        }
+      }
+    ]
+  }
+}
