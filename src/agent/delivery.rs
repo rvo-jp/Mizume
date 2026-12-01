@@ -485,8 +485,8 @@ impl ReleaseArtifact {
         if let Some(crc32) = self.binary.crc32_receipt() {
             response["crc32"] = json!(crc32);
         }
-        if let Some(folds) = self.binary.crc32_builtin_folds() {
-            response["crc32_builtin"] = json!({"implementation": "aarch64_ieee", "folds": folds});
+        if let Some(plan) = self.binary.crc32_builtin() {
+            response["crc32_builtin"] = json!(plan);
         }
         if let Some(digest) = publication.policy_sha256() {
             response["release_policy_sha256"] = json!(digest);

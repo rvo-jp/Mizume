@@ -102,7 +102,7 @@ pub fn llvm(
     program: &Buildable<'_>,
     folds: Option<&FoldPlan>,
     crc32: Option<&crate::native::crc32::Plan>,
-    crc32_builtin: &BTreeSet<Id>,
+    crc32_builtin: Option<&crate::native::crc32::BuiltinPlan>,
 ) -> (String, bool) {
     let graph = program.graph();
     let mut module = String::new();
@@ -110,8 +110,8 @@ pub fn llvm(
     if crc32.is_some() {
         module.push_str("declare dso_local i64 @crc32_z(i64, ptr, i64)\n");
     }
-    if !crc32_builtin.is_empty() {
-        view_fold::emit_arm_crc32_helper(&mut module);
+    if let Some(plan) = crc32_builtin {
+        view_fold::emit_crc32_helper(plan.implementation, &mut module);
     }
     let lookups = folds.and_then(|plans| plans.lookup.as_ref());
     let parallel = folds.and_then(|plans| plans.parallel.as_ref());
@@ -126,7 +126,7 @@ pub fn llvm(
             parallel,
             deferred_output: program.transactional_output().is_some(),
             crc32: crc32.map(|plan| &plan.folds),
-            crc32_builtin: Some(crc32_builtin),
+            crc32_builtin: crc32_builtin.map(|plan| &plan.folds),
         },
         lookups,
     );
@@ -282,7 +282,7 @@ pub(crate) fn functions<'a>(
                 .crc32_builtin
                 .is_some_and(|folds| folds.contains(id))
             {
-                view_fold::emit_arm_crc32_fold(*id, module);
+                view_fold::emit_builtin_crc32_fold(*id, module);
             } else {
                 searches_views |= view_fold::emit(graph, &fields, *id, node, module);
             }

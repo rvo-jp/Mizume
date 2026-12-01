@@ -1,7 +1,10 @@
 use super::{FieldLayout, FileFoldCode, Function, fold_state_type, llvm_type, view_scan};
 use crate::{
     model::{Graph, Id, Node},
-    native::affine_fold::view::{self, Table},
+    native::{
+        affine_fold::view::{self, Table},
+        crc32::{self, Builtin},
+    },
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -28,14 +31,27 @@ identity:
     .unwrap();
 }
 
-pub(super) fn emit_arm_crc32_helper(module: &mut String) {
-    // Darwin arm64 has IEEE CRC instructions. A little-endian word applies the same
-    // byte recurrence eight times, starting from the graph's uncomplemented state.
-    module.push_str(
-        r#"declare i32 @llvm.aarch64.crc32x(i32, i64)
+pub(super) fn emit_crc32_helper(implementation: Builtin, module: &mut String) {
+    match implementation {
+        Builtin::Aarch64Ieee => module.push_str(
+            r#"declare i32 @llvm.aarch64.crc32x(i32, i64)
 declare i32 @llvm.aarch64.crc32b(i32, i32)
-
-define internal i32 @mizume.view.crc32.arm64({ ptr, i64 } %view, i32 %initial) {
+define internal i32 @mizume.crc32.word(i32 %seed, i64 %word) alwaysinline {
+  %next = call i32 @llvm.aarch64.crc32x(i32 %seed, i64 %word)
+  ret i32 %next
+}
+define internal i32 @mizume.crc32.byte(i32 %seed, i32 %octet) alwaysinline {
+  %next = call i32 @llvm.aarch64.crc32b(i32 %seed, i32 %octet)
+  ret i32 %next
+}
+"#,
+        ),
+        Builtin::SlicingBy8 => emit_crc32_tables(module),
+    }
+    // On the supported little-endian targets, the lowest byte of a loaded word is
+    // the first byte of the exact graph recurrence. There is no seed complement.
+    module.push_str(
+        r#"define internal i32 @mizume.view.crc32({ ptr, i64 } %view, i32 %initial) {
 entry:
   %data = extractvalue { ptr, i64 } %view, 0
   %length = extractvalue { ptr, i64 } %view, 1
@@ -49,7 +65,7 @@ word_test:
 word:
   %address = getelementptr inbounds i8, ptr %data, i64 %at
   %input = load i64, ptr %address, align 1
-  %word_crc = call i32 @llvm.aarch64.crc32x(i32 %crc, i64 %input)
+  %word_crc = call i32 @mizume.crc32.word(i32 %crc, i64 %input)
   %next_word = add nuw i64 %at, 8
   br label %word_test
 tail_test:
@@ -61,7 +77,7 @@ tail:
   %next_address = getelementptr inbounds i8, ptr %data, i64 %tail_at
   %byte = load i8, ptr %next_address, align 1
   %octet = zext i8 %byte to i32
-  %tail_crc = call i32 @llvm.aarch64.crc32b(i32 %tail_state, i32 %octet)
+  %tail_crc = call i32 @mizume.crc32.byte(i32 %tail_state, i32 %octet)
   %next_tail = add nuw i64 %tail_at, 1
   br label %tail_test
 done:
@@ -71,11 +87,54 @@ done:
     );
 }
 
-pub(super) fn emit_arm_crc32_fold(id: Id, module: &mut String) {
+fn emit_crc32_tables(module: &mut String) {
+    let entries = crc32::byte_tables()
+        .into_iter()
+        .flatten()
+        .map(|entry| format!("i32 {entry}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    writeln!(
+        module,
+        "@mizume.crc32.tables = private unnamed_addr constant [2048 x i32] [{entries}], align 64"
+    )
+    .unwrap();
+    module.push_str(
+        r#"define internal i32 @mizume.crc32.byte(i32 %seed, i32 %octet) alwaysinline {
+  %mixed = xor i32 %seed, %octet
+  %index = and i32 %mixed, 255
+  %position = getelementptr inbounds [2048 x i32], ptr @mizume.crc32.tables, i64 0, i32 %index
+  %table = load i32, ptr %position, align 4
+  %high = lshr i32 %seed, 8
+  %next = xor i32 %high, %table
+  ret i32 %next
+}
+define internal i32 @mizume.crc32.word(i32 %seed, i64 %word) alwaysinline {
+  %extended = zext i32 %seed to i64
+  %mixed = xor i64 %word, %extended
+"#,
+    );
+    // Older byte contributions pass through more zero-byte updates.
+    let mut prior = "0".to_owned();
+    for byte in 0..8 {
+        let shift = byte * 8;
+        let slice = (7 - byte) * 256;
+        writeln!(module, r#"  %shifted{byte} = lshr i64 %mixed, {shift}
+  %octet{byte} = and i64 %shifted{byte}, 255
+  %index{byte} = add nuw i64 %octet{byte}, {slice}
+  %position{byte} = getelementptr inbounds [2048 x i32], ptr @mizume.crc32.tables, i64 0, i64 %index{byte}
+  %lookup{byte} = load i32, ptr %position{byte}, align 4
+  %partial{byte} = xor i32 {prior}, %lookup{byte}"#).unwrap();
+        prior = format!("%partial{byte}");
+    }
+    writeln!(module, "  ret i32 {prior}\n}}").unwrap();
+}
+
+pub(super) fn emit_builtin_crc32_fold(id: Id, module: &mut String) {
     writeln!(
         module,
         r#"define internal i32 @mizume.view.fold.{id}({{ ptr, i64 }} %view, i32 %initial) {{
-  %value = call i32 @mizume.view.crc32.arm64({{ ptr, i64 }} %view, i32 %initial)
+  %value = call i32 @mizume.view.crc32({{ ptr, i64 }} %view, i32 %initial)
   ret i32 %value
 }}"#
     )

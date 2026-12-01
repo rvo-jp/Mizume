@@ -52,8 +52,9 @@ class NativeArchiveTests(unittest.TestCase):
             reply, pure = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="pure"))
             self.assertFalse(reply["isError"], pure)
             self.assertNotIn("crc32", pure)
-            if not LINUX and machine() == "arm64":
-                self.assertEqual(pure["crc32_builtin"], dict(implementation="aarch64_ieee", folds=folds))
+            if not LINUX:
+                implementation = {"arm64": "aarch64_ieee", "x86_64": "slicing_by_8"}[machine()]
+                self.assertEqual(pure["crc32_builtin"], dict(implementation=implementation, folds=folds))
             else:
                 self.assertNotIn("crc32_builtin", pure)
             os.environ[approval] = provider

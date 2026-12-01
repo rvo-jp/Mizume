@@ -12,6 +12,20 @@ const APPROVAL: &str = "MIZUME_APPROVED_CRC32_ARCHIVE";
 pub(super) const SYMBOL: &str = "crc32_z";
 const POLYNOMIAL: u32 = 0xedb8_8320;
 
+#[derive(Clone, Copy, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Builtin {
+    Aarch64Ieee,
+    #[serde(rename = "slicing_by_8")]
+    SlicingBy8,
+}
+
+#[derive(Eq, PartialEq, Serialize)]
+pub(crate) struct BuiltinPlan {
+    pub(crate) implementation: Builtin,
+    pub(crate) folds: BTreeSet<Id>,
+}
+
 #[derive(Eq, PartialEq, Serialize)]
 pub(crate) struct Plan {
     pub(super) archive_sha256: String,
@@ -144,12 +158,28 @@ fn matches_update(graph: &Graph, result: Id, seed: Id, octet: Id) -> bool {
         && integer(graph, shift_again, 8)
         && integer(graph, factor, 256)
         && values.len() == 256
-        && values.iter().enumerate().all(|(octet, &entry)| {
-            let expected = (0..8).fold(octet as u32, |crc, _| {
-                (crc >> 1) ^ ((crc & 1).wrapping_neg() & POLYNOMIAL)
-            });
-            entry as u32 == expected
-        })
+        && values
+            .iter()
+            .enumerate()
+            .all(|(octet, &entry)| entry as u32 == initial_table_entry(octet))
+}
+
+fn initial_table_entry(octet: usize) -> u32 {
+    (0..8).fold(octet as u32, |crc, _| {
+        (crc >> 1) ^ ((crc & 1).wrapping_neg() & POLYNOMIAL)
+    })
+}
+
+pub(crate) fn byte_tables() -> [[u32; 256]; 8] {
+    let mut tables = [[0; 256]; 8];
+    tables[0] = std::array::from_fn(initial_table_entry);
+    for depth in 1..tables.len() {
+        let prior = tables[depth - 1];
+        for (index, state) in prior.into_iter().enumerate() {
+            tables[depth][index] = (state >> 8) ^ tables[0][(state & 255) as usize];
+        }
+    }
+    tables
 }
 
 fn binary(graph: &Graph, id: Id, operator: Operator) -> Option<(Id, Id)> {

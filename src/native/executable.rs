@@ -24,7 +24,7 @@ pub(super) struct Code {
     pub(super) compares_views: bool,
     pub(super) imports: BTreeSet<Id>,
     pub(super) crc32: Option<crc32::Plan>,
-    crc32_builtin: BTreeSet<Id>,
+    crc32_builtin: Option<crc32::BuiltinPlan>,
     archive_pins: Vec<Option<String>>,
 }
 
@@ -63,12 +63,20 @@ impl Code {
             line_index,
             report_broken_pipe,
         });
-        let crc32_builtin = if crc32.is_none() && target == Some(Host::MacArm64) {
-            crc32::canonical_folds(program)
-        } else {
-            BTreeSet::new()
+        let builtin_kind = match (target, crc32.is_none()) {
+            (Some(Host::MacArm64), true) => Some(crc32::Builtin::Aarch64Ieee),
+            (Some(Host::MacX86_64), true) => Some(crc32::Builtin::SlicingBy8),
+            _ => None,
         };
-        let (llvm, compares_views) = lower::llvm(program, folds, crc32.as_ref(), &crc32_builtin);
+        let crc32_builtin = builtin_kind.and_then(|implementation| {
+            let folds = crc32::canonical_folds(program);
+            (!folds.is_empty()).then_some(crc32::BuiltinPlan {
+                implementation,
+                folds,
+            })
+        });
+        let (llvm, compares_views) =
+            lower::llvm(program, folds, crc32.as_ref(), crc32_builtin.as_ref());
         Ok(Self {
             llvm,
             compares_views,
@@ -126,8 +134,8 @@ impl Evidence {
         self.code.crc32.as_ref()
     }
 
-    pub(super) fn crc32_builtin_folds(&self) -> Option<&BTreeSet<Id>> {
-        (!self.code.crc32_builtin.is_empty()).then_some(&self.code.crc32_builtin)
+    pub(super) fn crc32_builtin(&self) -> Option<&crc32::BuiltinPlan> {
+        self.code.crc32_builtin.as_ref()
     }
 }
 
