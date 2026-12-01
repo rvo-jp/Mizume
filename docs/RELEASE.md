@@ -69,7 +69,7 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 
 旧版の予行記録と当時の検証資料はコミット `a0d61acb` にある。`git show a0d61acb:docs/RELEASE.md` で当時の手順と資料の位置を確認できる。
 
-### 現行ファイル処理アプリの発行
+### ファイル処理アプリ19本の発行
 
 `--components` は `apps` のコンポーネントを個別に組み立て、依存を検証してから、保存した入出力を通過した実行ファイルを発行する。確認した条件数をSPGと照合し、配置された実行ファイルのSHA-256とアーキテクチャを確認する。製品コミット `a27fd5c6` で、四環境とも19アプリ・266条件が通過した。コンポーネントと発行したSPGのSHA-256は全環境で一致した。 [macOS arm64](measurements/native-portability/file-components/macos-arm64.json)・[macOS x86_64](measurements/native-portability/file-components/macos-x86_64.json)・[GNU/Linux aarch64](measurements/native-portability/file-components/linux-aarch64.json)・[GNU/Linux x86_64](measurements/native-portability/file-components/linux-x86_64.json)
 
