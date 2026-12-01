@@ -75,7 +75,7 @@ pub(super) fn summarize(
         &comparison.current_members,
         superseded,
     ));
-    let (declarations, symbols) = c_abi::compare(base, candidate);
+    let (declarations, symbols) = c_abi::compare(&comparison.baseline, candidate);
     let changed = requirements.values().filter(|row| {
         !revisions.contains(&row.id)
             && row.change != Change::Affected
@@ -104,6 +104,8 @@ pub(super) fn summarize(
     samples.extend(
         symbols
             .values()
+            .filter(|row| row.declaration_changed())
+            .chain(symbols.values().filter(|row| !row.declaration_changed()))
             .take(SAMPLES_PER_CATEGORY)
             .map(|record| sample("c_abi", json!(record))),
     );

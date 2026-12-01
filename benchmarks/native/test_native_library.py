@@ -433,6 +433,121 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(review["baseline_comparison"]["candidate_unchecked"], 1)
             self.assertEqual(review["items"][0]["reason"], "incompatible_c_boundary")
 
+    def test_tracked_same_type_argument_reorder_is_reported_separately_from_the_abi(self):
+        for old_values in ((5, 5), (7, 2)):
+            with self.subTest(old_values=old_values), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                graph = root / "ordered.spg.json"
+                e = GraphEdits()
+                left = e.node("parameter", name="first", ty="byte_view")
+                right = e.node("parameter", name="second", ty="byte_view")
+
+                def byte(param):
+                    return e.node("view_byte", view=e.read(param), index=e.node("size", value=0))
+
+                function = e.function("ordered", [left, right], e.binary("subtract", byte(left), byte(right)))
+                boundary = e.node("c_export", symbol="ordered", function=function, signature=dict(
+                    params=["const_u8_bytes", "const_u8_bytes"], returns="i32"))
+                e.node("module", name="ordering", functions=[function], exports=[function])
+                first, second = old_values
+                example = e.node("requirement", statement="Observe the old C argument order", targets=[boundary],
+                                 retained=True, inputs=[[first], [second]], expected_result=first-second)
+                e.commit(self.binary, graph)
+                untracked = root / "untracked.spg.json"
+                untracked.write_bytes(graph.read_bytes())
+                self.assertEqual(run([self.binary, "track-ids", graph], root, 30)[0], 0)
+                git(root, "init", "--quiet")
+                git(root, "add", graph.name)
+                git(root, "commit", "--quiet", "-m", "Approve original C argument order")
+                base = git(root, "rev-parse", "HEAD").stdout.strip()
+                review_args = dict(base_commit=base, section="prior_c_abi")
+                old_library = library_name("libbilling")
+                self.assertNotIn("diagnostics", self.call(graph, "build", artifact="dylib", output=old_library))
+                self.assertNotIn("diagnostics", self.call(graph, "build", artifact="c_header", output="billing.h"))
+                old_header = (root / "billing.h").read_bytes()
+                caller = self.link(root, "old-caller", """
+                    #include "billing.h"
+                    int main(void) {
+                        const uint8_t left[] = {7};
+                        const uint8_t right[] = {2};
+                        return ordered(left, 1, right, 1) == 5 ? 0 : 1;
+                    }""")
+                self.assertEqual(run([caller], root, 5)[0], 0)
+
+                state = json.loads(graph.read_bytes())
+                renamed = dict(state["nodes"][str(left)], name="first_value")
+                changed = self.call(graph, "apply", revision=state["revision"], edits=[
+                    dict(op="replace", id=left, node=renamed)
+                ])
+                self.assertNotIn("diagnostics", changed)
+                self.assertFalse(self.call(graph, "review", **review_args)["items"])
+
+                state = json.loads(graph.read_bytes())
+                reorder = dict(state["nodes"][str(function)], params=[right, left])
+                edits = [dict(op="replace", id=function, node=reorder)]
+                if first != second:
+                    cases = dict(state["nodes"][str(example)], inputs=[[second], [first]], retained=False)
+                    edits.extend([
+                        dict(op="set_requirement_retained", id=example, retained=False),
+                        dict(op="replace", id=example, node=cases),
+                        dict(op="set_requirement_retained", id=example, retained=True),
+                    ])
+                changed = self.call(graph, "apply", revision=state["revision"], verify=True, edits=edits)
+                self.assertNotIn("diagnostics", changed)
+                review = self.call(graph, "review", **review_args)
+                summary = review["prior_c_abi"]
+                self.assertEqual(summary["preserved"], 1)
+                self.assertEqual(summary["changed_signatures"], 0)
+                self.assertEqual(summary["changed_parameter_bindings"], 1)
+                change, = review["items"]
+                self.assertEqual(change["status"], "changed_parameter_bindings")
+                self.assertEqual(change["changed_arguments"], 4)
+                self.assertEqual(change["arguments"], [
+                    dict(argument=0, part="address", base_parameter=left, current_parameter=right),
+                    dict(argument=1, part="length", base_parameter=left, current_parameter=right),
+                    dict(argument=2, part="address", base_parameter=right, current_parameter=left),
+                    dict(argument=3, part="length", base_parameter=right, current_parameter=left),
+                ])
+                legacy = self.call(graph, "review", base=untracked.name, section="prior_c_abi")
+                self.assertFalse(legacy["items"])
+                self.assertNotIn("changed_parameter_bindings", legacy["prior_c_abi"])
+                self.assertNotIn("diagnostics", self.call(graph, "build", artifact="c_header", output="after.h"))
+                self.assertEqual((root / "after.h").read_bytes(), old_header)
+
+                reviewed = self.call(graph, "review", base_commit=base, section="preservation")
+                self.assertEqual(reviewed["preservation"]["c_abi"]["changed_signatures"], 0)
+                self.assertEqual(reviewed["preservation"]["c_abi"]["changed_parameter_bindings"], 1)
+                self.assertIn("changed_parameter_bindings", [row.get("status") for row in reviewed["items"]])
+                release = self.call(graph, "deliver", revision=changed["revision"], edits=[],
+                                    artifact="dylib", output=library_name("candidate"), preserve_from=base)
+                if first != second:
+                    self.assertEqual(reviewed["preservation"]["baseline_comparison"]["regression"], 1)
+                    self.assertEqual(release["diagnostics"][0]["code"], "release_preservation_failed", release)
+                    self.assertFalse((root / library_name("candidate")).exists())
+                    continue
+                self.assertEqual(reviewed["preservation"]["status"], "passed")
+                self.assertNotIn("diagnostics", release)
+                # Rebuild at the old link name. The previously compiled C client
+                # still uses the former physical arguments and observes the change.
+                (root / old_library).unlink()
+                self.assertNotIn("diagnostics", self.call(graph, "build", artifact="dylib", output=old_library))
+                self.assertEqual(run([caller], root, 5)[0], 1)
+
+                declaration = state["nodes"][str(boundary)]
+                declaration["layout"] = dict(arguments=[
+                    dict(part=part, parameter=parameter)
+                    for parameter in (1, 0) for part in ("address", "length")
+                ])
+                explicit = self.call(graph, "apply", revision=changed["revision"],
+                                     edits=[dict(op="replace", id=boundary, node=declaration)])
+                self.assertNotIn("diagnostics", explicit)
+                layout, = self.call(graph, "review", **review_args)["items"]
+                self.assertTrue(layout["changed_layout"])
+                self.assertEqual(layout["status"], "changed_signature")
+                (root / old_library).unlink()
+                self.assertNotIn("diagnostics", self.call(graph, "build", artifact="dylib", output=old_library))
+                self.assertEqual(run([caller], root, 5)[0], 0)
+
     def test_inherit_c_examples_copies_only_relevant_retained_observations(self):
         with tempfile.TemporaryDirectory() as temp:
             graph = Path(temp) / ARTIFACTS["mizume"]
