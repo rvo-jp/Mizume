@@ -109,6 +109,13 @@ pub fn llvm(
     if crc32.is_some() {
         module.push_str("declare dso_local i64 @crc32_z(i64, ptr, i64)\n");
     }
+    if program
+        .nodes()
+        .any(|(_, node)| node.zip_line_inputs().next().is_some())
+    {
+        let [open, read, close] = crate::native::ZIP_LINE_SYMBOLS;
+        writeln!(module, "declare ptr @{open}(i64, ptr, ptr, ptr, i64, ptr)\ndeclare i32 @{read}(ptr, ptr, i64, ptr)\ndeclare i32 @{close}(ptr)").unwrap();
+    }
     let lookups = folds.and_then(|plans| plans.lookup.as_ref());
     let parallel = folds.and_then(|plans| plans.parallel.as_ref());
     let compares_views = functions(
@@ -342,7 +349,7 @@ pub(crate) fn functions<'a>(
     }
     if pairs_lines {
         module.push_str(
-            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32)\n",
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32, ptr, ptr)\n",
         );
     }
     if selects_lines {
@@ -1799,6 +1806,33 @@ c_done_{id}:
         (format!("%{label}_source"), format!("%{label}_limit"))
     }
 
+    fn zip_line_plan(
+        &mut self,
+        id: Id,
+        side: &str,
+        zip: Option<&crate::model::ZipLineInput>,
+    ) -> String {
+        let Some(zip) = zip else {
+            return "null".to_owned();
+        };
+        let [open, read, close] = crate::native::ZIP_LINE_SYMBOLS;
+        let plan = format!("mizume.line_pair.zip.{side}.{id}");
+        byte_constant(
+            &mut self.constants,
+            format_args!("{plan}.member"),
+            &zip.name,
+            true,
+        );
+        writeln!(
+            self.constants,
+            "@{plan} = private constant {{ i64, i64, i64, ptr, ptr, ptr, ptr }} {{ i64 {}, i64 {}, i64 {}, ptr @{plan}.member, ptr @{open}, ptr @{read}, ptr @{close} }}",
+            zip.max_archive_bytes,
+            zip.max_packed_read_bytes,
+            zip.max_expanded_bytes,
+        ).unwrap();
+        format!("@{plan}")
+    }
+
     fn output_path(&mut self, id: Id, path: Id, stdout_on_dash: bool) -> String {
         let path_ty = llvm_type(Type::Path);
         let destination = self.expression(path);
@@ -2419,6 +2453,8 @@ index_status_{id}:
                     &right_path,
                     right.stdin_max_bytes,
                 );
+                let left_zip = self.zip_line_plan(id, "left", left.zip_member.as_ref());
+                let right_zip = self.zip_line_plan(id, "right", right.zip_member.as_ref());
                 let (destination, output_limit) = if let Some(output) = output {
                     (
                         self.output_path(id, output.path, output.stdout_on_dash),
@@ -2429,7 +2465,7 @@ index_status_{id}:
                 };
                 context.initialize(self, id);
                 writeln!(self.body,
-                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
+                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing}, ptr {left_zip}, ptr {right_zip})"
                 ).unwrap();
                 self.read_fold_result(
                     id,

@@ -142,6 +142,12 @@ enum LibraryOutput<'a> {
     StaticArchive,
 }
 
+pub(crate) const ZIP_LINE_SYMBOLS: [&str; 3] = [
+    "mizume_zip_open_v1",
+    "mizume_zip_read_v1",
+    "mizume_zip_close_v1",
+];
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct FileRuntime {
     parallel: bool,
@@ -409,7 +415,7 @@ fn stage_library(
                 filename,
                 exports: &exports,
             },
-            archives::stage(graph, &imports, None, directory.path(), &reserved)?,
+            archives::stage(graph, &imports, [], directory.path(), &reserved)?,
         )
     } else {
         (BackendArtifact::Object { pic: archive }, Vec::new())
@@ -525,7 +531,20 @@ impl StagedBinary {
             digest: &plan.archive_sha256,
             symbol: crc32::SYMBOL,
         });
-        let libraries = archives::stage(graph, &code.imports, checksum, &location, &reserved)?;
+        let decoder = code.zip_line_archive.iter().flat_map(|(origin, digest)| {
+            ZIP_LINE_SYMBOLS.map(|symbol| archives::Import {
+                origin: *origin,
+                digest,
+                symbol,
+            })
+        });
+        let libraries = archives::stage(
+            graph,
+            &code.imports,
+            checksum.into_iter().chain(decoder),
+            &location,
+            &reserved,
+        )?;
         let binary = generate(
             &code.llvm,
             code.file_runtime,
@@ -955,6 +974,13 @@ impl VerifiedArtifact {
     pub(crate) fn crc32_receipt(&self) -> Option<&crc32::Plan> {
         match self {
             Self::Executable(executable) => executable.evidence.crc32(),
+            Self::Library(_) => None,
+        }
+    }
+
+    pub(crate) fn zip_line_archive(&self) -> Option<&str> {
+        match self {
+            Self::Executable(executable) => executable.evidence.zip_line_archive(),
             Self::Library(_) => None,
         }
     }

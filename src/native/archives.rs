@@ -55,21 +55,22 @@ pub(super) struct Import<'a> {
     pub(super) symbol: &'a str,
 }
 
-pub(super) fn stage(
-    graph: &Graph,
+pub(super) fn stage<'a>(
+    graph: &'a Graph,
     imports: &BTreeSet<Id>,
-    extra: Option<Import<'_>>,
+    extra: impl IntoIterator<Item = Import<'a>>,
     destination: &Path,
     reserved_symbols: &[&str],
 ) -> Outcome<Vec<PathBuf>> {
-    if imports.is_empty() && extra.is_none() {
+    let mut extra = extra.into_iter().peekable();
+    if imports.is_empty() && extra.peek().is_none() {
         return Ok(Vec::new());
     }
     let host = Host::required()?;
     let first = imports
         .first()
         .copied()
-        .or_else(|| extra.as_ref().map(|item| item.origin));
+        .or_else(|| extra.peek().map(|item| item.origin));
     let mut archives = BTreeMap::<&str, Vec<(Id, &str)>>::new();
     let mut wanted: BTreeSet<_> = reserved_symbols.iter().copied().collect();
     for &id in imports {
@@ -91,11 +92,11 @@ pub(super) fn stage(
             wanted.insert(symbol);
         }
     }
-    if let Some(Import {
+    for Import {
         origin,
         digest,
         symbol,
-    }) = extra
+    } in extra
     {
         archives.entry(digest).or_default().push((origin, symbol));
         wanted.insert(symbol);

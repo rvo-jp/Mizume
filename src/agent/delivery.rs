@@ -485,6 +485,9 @@ impl ReleaseArtifact {
         if let Some(crc32) = self.binary.crc32_receipt() {
             response["crc32"] = json!(crc32);
         }
+        if let Some(digest) = self.binary.zip_line_archive() {
+            response["zip_line_decoder"] = json!({"abi": 1, "archive_sha256": digest});
+        }
         if let Some(digest) = publication.policy_sha256() {
             response["release_policy_sha256"] = json!(digest);
         }
@@ -529,7 +532,8 @@ pub(super) fn stage_release(
 ) -> Outcome<StagedRelease> {
     if publication.checks.retain_preflight {
         let candidate = kernel.draft()?;
-        if (candidate.has_native_imports() && publication.checks.native_headers.is_empty())
+        if candidate.uses_zip_line_inputs()
+            || (candidate.has_native_imports() && publication.checks.native_headers.is_empty())
             || ((!publication.artifact.is_library() || publication.checks.baseline.is_some())
                 && native::crc32::may_select(candidate))
             || (native::equivalence::proof_receipt::approval().is_some()

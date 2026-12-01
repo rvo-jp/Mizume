@@ -24,6 +24,7 @@ pub(super) struct Code {
     pub(super) compares_views: bool,
     pub(super) imports: BTreeSet<Id>,
     pub(super) crc32: Option<crc32::Plan>,
+    pub(super) zip_line_archive: Option<(Id, String)>,
     archive_pins: Vec<Option<String>>,
 }
 
@@ -40,6 +41,63 @@ impl Code {
                     .map(str::to_owned)
             })
             .collect();
+        let mut zip_line_archive: Option<(Id, String)> = None;
+        for (id, node) in program.nodes() {
+            for input in node.zip_line_inputs() {
+                let digest = target
+                    .and_then(|target| {
+                        program
+                            .graph()
+                            .archive_dependency(input.archive)?
+                            .digest(target)
+                    })
+                    .ok_or_else(|| {
+                        failure(
+                            "native_archive_target_unavailable",
+                            *id,
+                            "provide a pinned ZIP decoder archive for the current target",
+                        )
+                    })?;
+                if zip_line_archive
+                    .as_ref()
+                    .is_some_and(|(_, prior)| prior != digest)
+                {
+                    return Err(failure(
+                        "conflicting_zip_line_archives",
+                        *id,
+                        "use one pinned ZIP decoder implementation per executable",
+                    ));
+                }
+                if zip_line_archive.is_none() {
+                    zip_line_archive = Some((*id, digest.to_owned()));
+                }
+            }
+        }
+        if let Some((id, digest)) = zip_line_archive.as_ref()
+            && std::env::var("MIZUME_APPROVED_ZIP_LINE_ARCHIVE")
+                .ok()
+                .as_deref()
+                != Some(digest)
+        {
+            return Err(failure(
+                "zip_line_decoder_unapproved",
+                *id,
+                "the host must approve the pinned ZIP decoder for the line-input ABI",
+            ));
+        }
+        if let Some((id, _)) = zip_line_archive.as_ref()
+            && program
+                .imports()
+                .iter()
+                .flat_map(|import| program.graph().nodes[import].native_symbols())
+                .any(|symbol| super::ZIP_LINE_SYMBOLS.contains(&symbol))
+        {
+            return Err(failure(
+                "native_runtime_symbol_conflict",
+                *id,
+                "the ZIP decoder ABI is reserved by the paired line input",
+            ));
+        }
         let parallel = folds.is_some_and(FoldPlan::uses_parallel);
         let report_broken_pipe = program.reports_broken_pipe();
         let line_index = program
@@ -68,6 +126,7 @@ impl Code {
             compares_views,
             imports: program.imports().clone(),
             crc32,
+            zip_line_archive,
             archive_pins,
             file_runtime,
         })
@@ -118,6 +177,13 @@ impl Evidence {
     pub(super) fn crc32(&self) -> Option<&crc32::Plan> {
         self.code.crc32.as_ref()
     }
+
+    pub(super) fn zip_line_archive(&self) -> Option<&str> {
+        self.code
+            .zip_line_archive
+            .as_ref()
+            .map(|(_, digest)| digest.as_str())
+    }
 }
 
 pub(super) struct Report<'a> {
@@ -152,7 +218,10 @@ pub(super) fn verify<'a>(
     let code = Code::new(program, folds.as_deref())?;
     let (previous, publication) = match reuse {
         Some(Reuse::Session(graph, evidence))
-            if code.imports.is_empty() && code.crc32.is_none() && evidence.code == code =>
+            if code.imports.is_empty()
+                && code.crc32.is_none()
+                && code.zip_line_archive.is_none()
+                && evidence.code == code =>
         {
             (Some((graph, evidence)), None)
         }

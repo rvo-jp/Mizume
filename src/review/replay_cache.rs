@@ -41,7 +41,9 @@ impl Observations {
             return (run(examples), 0);
         }
         let stored = stored.get_or_insert_with(|| Stored {
-            eligible: !graph.has_native_imports() && !crc32::may_select(graph),
+            eligible: !graph.has_native_imports()
+                && !graph.uses_zip_line_inputs()
+                && !crc32::may_select(graph),
             rows: BTreeMap::new(),
         });
         if !stored.eligible {

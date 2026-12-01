@@ -1026,7 +1026,23 @@ static struct line_view last_line(struct line_assembly *assembly) {
     return line;
 }
 
+typedef int32_t (*zip_read_at)(void *, uint64_t, void *, size_t);
+
+struct zip_line_plan {
+    uint64_t max_archive_bytes;
+    uint64_t max_packed_read_bytes;
+    uint64_t max_expanded_bytes;
+    const char *member;
+    void *(*open)(uint64_t, zip_read_at, void *, const char *, uint64_t, int32_t *);
+    int32_t (*read)(void *, void *, size_t, size_t *);
+    int32_t (*close)(void *);
+};
+
 struct line_cursor {
+    const struct zip_line_plan *zip;
+    void *decoder;
+    uint64_t packed_length;
+    uint64_t packed_remaining;
     struct line_assembly assembly;
     struct read_budget *budget;
     unsigned char *window;
@@ -1053,6 +1069,90 @@ static int init_line_cursor(struct line_cursor *cursor, int fd, struct read_budg
     return cursor->window == NULL ? no_memory : 0;
 }
 
+static int32_t read_packed_range(void *context, uint64_t offset, void *buffer, size_t capacity) {
+    struct line_cursor *cursor = context;
+    if (offset > cursor->packed_length || capacity > cursor->packed_length - offset
+        || capacity > cursor->packed_remaining
+        || capacity > available_budget(cursor->budget, UINT32_MAX)) {
+        return bad_data;
+    }
+    unsigned char *destination = buffer;
+    while (capacity != 0) {
+        const ssize_t read = pread(cursor->fd, destination, capacity, (off_t)offset);
+        if (read < 0 && errno == EINTR) {
+            continue;
+        }
+        if (read <= 0) {
+            return io_error;
+        }
+        cursor->packed_remaining -= (uint64_t)read;
+        charge_budget(cursor->budget, (size_t)read);
+        capacity -= (size_t)read;
+        offset += (uint64_t)read;
+        destination += read;
+    }
+    return 0;
+}
+
+static int decoder_status(int status) {
+    switch (status) {
+        case 0:
+        case bad_data:
+        case no_memory:
+        case io_error:
+            return status;
+        default:
+            return io_error;
+    }
+}
+
+static int read_decoded(struct line_cursor *cursor, void *buffer, size_t capacity, size_t allowed) {
+    const size_t request = allowed < capacity ? allowed + 1 : capacity;
+    size_t count = 0;
+    const int32_t status = cursor->zip->read(cursor->decoder, buffer, request, &count);
+    if (status != 0 || count > request) {
+        cursor->count = 0;
+        return status != 0 ? decoder_status(status) : io_error;
+    }
+    cursor->count = count < allowed ? count : allowed;
+    return count > allowed ? bad_data : 0;
+}
+
+static int refill_line_cursor(struct line_cursor *cursor) {
+    size_t allowed = cursor->remaining;
+    if (cursor->decoder == NULL) {
+        const size_t path_remaining = available_budget(cursor->budget, UINT32_MAX);
+        if (path_remaining < allowed) {
+            allowed = path_remaining;
+        }
+    }
+    const size_t window = cursor->stream ? fold_window(cursor->capacity, allowed) : cursor->capacity;
+    const int status = cursor->decoder != NULL
+        ? read_decoded(cursor, cursor->window, window, allowed)
+        : read_checked(cursor->fd, cursor->window, window, allowed, &cursor->count);
+    cursor->remaining -= cursor->count;
+    if (cursor->decoder == NULL) {
+        charge_budget(cursor->budget, cursor->count);
+    }
+    if (status == 0) {
+        cursor->unread = cursor->window;
+        cursor->eof = cursor->count == 0;
+    }
+    return status;
+}
+
+static int finish_decoded_input(struct line_cursor *cursor) {
+    if (cursor->decoder != NULL) {
+        while (!cursor->eof) {
+            const int status = refill_line_cursor(cursor);
+            if (status != 0) {
+                return status;
+            }
+        }
+    }
+    return 0;
+}
+
 static int advance_line_cursor(struct line_cursor *cursor, struct line_boundary boundary,
                                struct line_view *line, int32_t loaned) {
     *line = (struct line_view){0};
@@ -1069,10 +1169,6 @@ static int advance_line_cursor(struct line_cursor *cursor, struct line_boundary 
                 return status;
             }
         }
-        size_t allowed = available_budget(cursor->budget, UINT32_MAX);
-        if (allowed > cursor->remaining) {
-            allowed = cursor->remaining;
-        }
         if ((loaned & (line_present | line_assembled)) == line_present) {
             // An earlier row in the old window is still borrowed by the next step.
             if (cursor->spare_window == NULL) {
@@ -1086,16 +1182,11 @@ static int advance_line_cursor(struct line_cursor *cursor, struct line_boundary 
             cursor->spare_window = prior;
             loaned = 0;
         }
-        const size_t window = cursor->stream ? fold_window(cursor->capacity, allowed) : cursor->capacity;
-        int status = read_checked(cursor->fd, cursor->window, window, allowed, &cursor->count);
-        cursor->remaining -= cursor->count;
-        charge_budget(cursor->budget, cursor->count);
+        const int status = refill_line_cursor(cursor);
         if (status != 0) {
             return status;
         }
-        cursor->unread = cursor->window;
-        if (cursor->count == 0) {
-            cursor->eof = 1;
+        if (cursor->eof) {
             *line = last_line(&cursor->assembly);
         }
     }
@@ -1103,6 +1194,15 @@ static int advance_line_cursor(struct line_cursor *cursor, struct line_boundary 
 }
 
 static int close_line_cursor(struct line_cursor *cursor, int status) {
+    if (cursor->decoder != NULL) {
+        const int end = cursor->zip->close(cursor->decoder);
+        if (status == 0) {
+            status = decoder_status(end);
+            if (status == 0 && !cursor->eof) {
+                status = bad_data;
+            }
+        }
+    }
     if (cursor->fd >= 0 && close(cursor->fd) != 0 && status == 0) {
         status = io_error;
     }
@@ -1937,7 +2037,7 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
             return decision;
         }
         if (decision == line_pair_stop && output == NULL) {
-            return 0;
+            return line_pair_stop;
         }
         advance = decision & present;
         int32_t emit = decision >> 2;
@@ -1956,11 +2056,41 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
 }
 
 static int open_line_cursor(struct line_cursor *cursor, const char *path, struct read_budget *budget,
-                            uint32_t capacity, uint32_t maximum) {
-    size_t limit = available_budget(budget, UINT32_MAX);
+                            uint32_t capacity, uint32_t maximum, const struct zip_line_plan *zip) {
+    const size_t path_budget = available_budget(budget, UINT32_MAX);
+    const size_t limit = zip == NULL ? path_budget : (size_t)zip->max_expanded_bytes;
     int fd;
-    int status = open_fold_input(path, limit, &fd);
-    return status != 0 ? status : init_line_cursor(cursor, fd, budget, limit, capacity, maximum, path == NULL);
+    if (zip != NULL && path == NULL) {
+        return bad_data;
+    }
+    uint64_t packed_file_limit = path_budget;
+    if (zip != NULL && zip->max_archive_bytes < packed_file_limit) {
+        packed_file_limit = zip->max_archive_bytes;
+    }
+    const int opened = zip == NULL ? open_fold_input(path, limit, &fd)
+        : open_regular(path, packed_file_limit, &fd);
+    if (opened != 0) {
+        return opened;
+    }
+    const int initialized = init_line_cursor(cursor, fd, budget, limit, capacity, maximum, path == NULL || zip != NULL);
+    if (initialized != 0 || zip == NULL) {
+        return initialized;
+    }
+    struct stat info;
+    if (fstat(fd, &info) != 0 || info.st_size < 0) {
+        return io_error;
+    }
+    if ((uint64_t)info.st_size > packed_file_limit) {
+        return bad_data;
+    }
+    cursor->zip = zip;
+    cursor->packed_length = (uint64_t)info.st_size;
+    cursor->packed_remaining = zip->max_packed_read_bytes < path_budget
+        ? zip->max_packed_read_bytes : path_budget;
+    int32_t status = 0;
+    cursor->decoder = zip->open(cursor->packed_length, read_packed_range, cursor,
+                                zip->member, limit, &status);
+    return cursor->decoder == NULL && status == 0 ? io_error : decoder_status(status);
 }
 
 int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
@@ -1968,13 +2098,14 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              void *state, line_pair_step step, uint32_t capacity,
                              uint32_t maximum, int32_t exit_on_failure,
                              const char *destination, uint64_t output_limit, uint32_t history,
-                             int32_t ensure_lf, int32_t write_result) {
+                             int32_t ensure_lf, int32_t write_result,
+                             const struct zip_line_plan *left_zip, const struct zip_line_plan *right_zip) {
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
     int status = left == NULL && right == NULL
         ? io_error
-        : open_line_cursor(&cursors[0], left, left_budget, capacity, maximum);
+        : open_line_cursor(&cursors[0], left, left_budget, capacity, maximum, left_zip);
     if (status == 0) {
-        status = open_line_cursor(&cursors[1], right, right_budget, capacity, maximum);
+        status = open_line_cursor(&cursors[1], right, right_budget, capacity, maximum, right_zip);
     }
     struct output_window window;
     struct output_transaction output;
@@ -1992,6 +2123,12 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     if (status == 0) {
         status = process_line_pair(cursors, state, step, writing ? &window : NULL,
                                    (struct line_pair_options){history, ensure_lf});
+    }
+    if (status == line_pair_stop) {
+        status = finish_decoded_input(&cursors[0]);
+        if (status == 0) {
+            status = finish_decoded_input(&cursors[1]);
+        }
     }
     status = close_line_cursor(&cursors[0], status);
     status = close_line_cursor(&cursors[1], status);

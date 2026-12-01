@@ -931,6 +931,8 @@ pub struct LineProjection {
 pub struct PairedLineInput {
     pub path: Id,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zip_member: Option<ZipLineInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stdin_max_bytes: Option<u32>,
     pub binding: Id,
     pub present: Id,
@@ -942,6 +944,16 @@ pub struct PairedLineInput {
     pub previous: Option<LinePrevious>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection: Option<PairedLineProjection>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZipLineInput {
+    pub archive: Id,
+    pub name: String,
+    pub max_archive_bytes: u64,
+    pub max_packed_read_bytes: u64,
+    pub max_expanded_bytes: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3062,10 +3074,15 @@ macro_rules! node_edges {
                     advance,
                     previous,
                     projection,
+                    zip_member,
                     ..
                 } in [left, right]
                 {
                     $child!(path, Expression);
+                    if let Some(zip) = zip_member {
+                        let ZipLineInput { archive, .. } = zip;
+                        $reference!(archive);
+                    }
                     $child!(binding, Parameter);
                     $child!(present, Parameter);
                     if let Some(terminated) = terminated {
@@ -3621,6 +3638,16 @@ impl Node {
         Self::return_example(statement, vec![target], inputs, expected, None, true)
     }
 
+    pub(crate) fn zip_line_inputs(&self) -> impl Iterator<Item = &ZipLineInput> {
+        let sources = match self {
+            Self::FoldLinePair { left, right, .. } => {
+                [left.zip_member.as_ref(), right.zip_member.as_ref()]
+            }
+            _ => [None, None],
+        };
+        sources.into_iter().flatten()
+    }
+
     pub(crate) fn native_symbols(&self) -> impl Iterator<Item = &str> {
         match self {
             Self::CResource {
@@ -3909,6 +3936,12 @@ impl Graph {
         self.nodes
             .values()
             .any(|node| matches!(node, Node::CImport { .. } | Node::CResource { .. }))
+    }
+
+    pub(crate) fn uses_zip_line_inputs(&self) -> bool {
+        self.nodes
+            .values()
+            .any(|node| node.zip_line_inputs().next().is_some())
     }
 
     pub(crate) fn native_archive_pin(&self, id: Id) -> Option<&ArchivePin> {

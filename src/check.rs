@@ -4189,6 +4189,29 @@ impl Checker<'_> {
                 );
                 for input in [left, right] {
                     self.expect(input.path, Type::Path, scope);
+                    if let Some(zip) = &input.zip_member {
+                        let valid_name = !zip.name.is_empty()
+                            && zip.name.len() <= 128
+                            && !matches!(zip.name.as_str(), "." | "..")
+                            && zip.name.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-')
+                            });
+                        if !valid_name
+                            || self.graph.archive_dependency(zip.archive).is_none()
+                            || zip.max_archive_bytes == 0
+                            || zip.max_archive_bytes > u32::MAX as u64
+                            || zip.max_packed_read_bytes == 0
+                            || zip.max_packed_read_bytes > u32::MAX as u64
+                            || input.stdin_max_bytes.is_some()
+                            || zip.max_expanded_bytes == 0
+                        {
+                            self.analysis.error(
+                                "invalid_zip_line_input",
+                                id,
+                                "select a bounded ZIP file, an ASCII member name, and traversal through EOF",
+                            );
+                        }
+                    }
                     for binding in [Some(input.present), input.terminated]
                         .into_iter()
                         .flatten()
