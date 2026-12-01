@@ -1,0 +1,170 @@
+{
+  "compiler_source_commit": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "runner_commit": "ec8495f1444845fea0874cbcd727af9aab95b346",
+  "arrow_version": "24.0.0",
+  "elapsed_time_scope": "Whole trusted-input CLI with same decoder, validation and report replacement in both arms. Eleven alternated trials. Debian is an arm64 VM on the same M1.",
+  "targets": {
+    "macos_arm64": {
+      "clang": "Apple clang 21.0.0",
+      "verified_requirements": [
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241
+      ],
+      "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+      "input_bytes": 59158238,
+      "rows": 3475226,
+      "zones": 261,
+      "row_groups": 4,
+      "report_sha256": "594ed32ad17bfdceef73e208888db93628ee1e1199bea5ff552414ee95e2cc59",
+      "report_bytes": 2102,
+      "client_sha256": "f48c85e62040ab1150a330ab7ce8837c94f5acbdabdc4176cee352a7ae4432b3",
+      "linked_libraries": {
+        "parquet-zones.dylib": "e7682f037e558813ec0c28dfbeabe8044a67f92921a2538818c36355f7a6096d",
+        "libarrow.2400.dylib": "61256d00d0e70f10d12bf2e621d62c7bc09061697c4a8d3e8d20ff00ae60a7a3",
+        "libparquet.2400.dylib": "c02de1e92ee60b2282187214cabe1f25f95ebb58e451b4551ac18ad1b5039b6c"
+      },
+      "duckdb": "1.4.3",
+      "runtime_boundary_cases": 5,
+      "cases": {
+        "empty": true,
+        "tiny_batches_and_nulls": true,
+        "projected_nested_columns_and_unselected_damage": true,
+        "late_domain_rejection": "Invalid: PULocationID outside 1–265 at row 10",
+        "invalid_input_leaves_absent_output": true,
+        "late_selected_checksum_failure": "IOError: projected read after 8 rows: could not verify page integrity, CRC checksum verification failed for page_ordinal 0",
+        "wrong_type": "Invalid: expected one top-level int32 PULocationID",
+        "duplicate_column": "Invalid: expected one top-level int32 PULocationID",
+        "missing_column": "Invalid: expected a PULocationID column",
+        "zero_byte_file_invalid": "Invalid: Parquet file size is 0 bytes",
+        "nonregular_input": "input must be a regular file",
+        "refuse_source_alias": true,
+        "refuse_destination_symlink": true,
+        "refuse_destination_directory": true,
+        "staging_write_fails": "write report: File too large",
+        "complete_file_replacement": 20
+      },
+      "elapsed_ms": {
+        "mizume": [
+          31.176332995528355,
+          31.13166699768044,
+          30.959416995756328,
+          31.016084001748823,
+          31.283499993151054,
+          31.077958003152162,
+          31.161916005657986,
+          31.270209001377225,
+          31.09499999845866,
+          31.03470799396746,
+          31.22566700039897
+        ],
+        "reference": [
+          29.094166995491832,
+          29.36004199727904,
+          29.33162500266917,
+          29.19474999362137,
+          30.06495800218545,
+          29.260791998240165,
+          29.60212501056958,
+          29.20195899787359,
+          29.213415997219272,
+          29.455583993694745,
+          29.08045900403522
+        ]
+      },
+      "median_ms": {
+        "mizume": 31.13166699768044,
+        "reference": 29.260791998240165
+      }
+    },
+    "debian_aarch64": {
+      "clang": "Debian clang 19.1.7 (3+b1)",
+      "verified_requirements": [
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241
+      ],
+      "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+      "input_bytes": 59158238,
+      "rows": 3475226,
+      "zones": 261,
+      "row_groups": 4,
+      "report_sha256": "594ed32ad17bfdceef73e208888db93628ee1e1199bea5ff552414ee95e2cc59",
+      "report_bytes": 2102,
+      "client_sha256": "38d33c6b8859a1095b663be33753d5551b6a8c2985001e72f999583013732d8a",
+      "linked_libraries": {
+        "parquet-zones.so": "a8c0bb86bc7c9d484b635df2dec7145bf5381bd6ef67b51851435fa72428abb2",
+        "libarrow.so.2400": "b29099a80dd154ec88602eb9f3629ed5846bfa2a2e37c73cdf5700f9d91c1e08",
+        "libparquet.so.2400": "37aad1a846ceb3edeeb47b617eca70191c7bc1a55e67295589fd38486c831a81"
+      },
+      "duckdb": "1.4.3",
+      "runtime_boundary_cases": 5,
+      "cases": {
+        "empty": true,
+        "tiny_batches_and_nulls": true,
+        "projected_nested_columns_and_unselected_damage": true,
+        "late_domain_rejection": "Invalid: PULocationID outside 1–265 at row 10",
+        "invalid_input_leaves_absent_output": true,
+        "late_selected_checksum_failure": "IOError: projected read after 8 rows: could not verify page integrity, CRC checksum verification failed for page_ordinal 0",
+        "wrong_type": "Invalid: expected one top-level int32 PULocationID",
+        "duplicate_column": "Invalid: expected one top-level int32 PULocationID",
+        "missing_column": "Invalid: expected a PULocationID column",
+        "zero_byte_file_invalid": "Invalid: Parquet file size is 0 bytes",
+        "nonregular_input": "input must be a regular file",
+        "refuse_source_alias": true,
+        "refuse_destination_symlink": true,
+        "refuse_destination_directory": true,
+        "staging_write_fails": "write report: File too large",
+        "complete_file_replacement": 15
+      },
+      "elapsed_ms": {
+        "mizume": [
+          21.43023299959168,
+          20.62984999975015,
+          22.542720999808807,
+          20.603056000254583,
+          20.639723999920534,
+          45.69977200026187,
+          20.497675000115123,
+          20.57042799970077,
+          22.0426480000242,
+          20.61701499951596,
+          20.450462999178853
+        ],
+        "reference": [
+          18.44900299965957,
+          18.868779000513314,
+          19.126336999761406,
+          21.32014299968432,
+          56.11305700040248,
+          40.223841000624816,
+          64.21177799984434,
+          18.567176000033214,
+          47.442799000236846,
+          18.630429999575426,
+          18.582761000288883
+        ]
+      },
+      "median_ms": {
+        "mizume": 20.62984999975015,
+        "reference": 19.126336999761406
+      }
+    }
+  }
+}
