@@ -1,5 +1,8 @@
 """Check the public component build path and failed workspace ownership."""
 
+from contextlib import redirect_stdout
+from hashlib import sha256
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -123,3 +126,61 @@ class ApplicationHandoffTests(unittest.TestCase):
                         else:
                             with self.assertRaisesRegex(ValueError, "did not use the tagged source archive"):
                                 package_preview.checked_executables(payload, target, commit, expected, {})
+
+    def test_exports_only_required_apps_and_retains_no_partial_directory(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            workspace = root / "workspace"
+            apps = {}
+            for name in ("first", "second", "other"):
+                program = workspace / name / name
+                program.parent.mkdir(parents=True)
+                program.write_bytes(name.encode())
+                program.chmod(0o755)
+                apps[name] = {"executable_sha256": sha256(name.encode()).hexdigest()}
+
+            destination = root / "apps"
+            required = {"first", "second"}
+            portable_file_clis.export_verified_apps(workspace, destination, apps, required)
+            self.assertEqual({path.name for path in destination.iterdir()}, required)
+            for name in required:
+                self.assertEqual((destination / name).read_bytes(), name.encode())
+                self.assertTrue((destination / name).stat().st_mode & 0o100)
+            with self.assertRaises(FileExistsError):
+                portable_file_clis.export_verified_apps(workspace, destination, apps, {"other"})
+            self.assertEqual({path.name for path in destination.iterdir()}, required)
+
+            link = root / "link"
+            missing = root / "missing"
+            link.symlink_to(missing)
+            with self.assertRaises(FileExistsError):
+                portable_file_clis.export_verified_apps(workspace, link, apps, required)
+            self.assertTrue(link.is_symlink())
+            self.assertFalse(missing.exists())
+
+            failed = root / "failed-export"
+            program = workspace / "second" / "second"
+            program.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "differs from the verified executable"):
+                portable_file_clis.export_verified_apps(workspace, failed, apps, required)
+            self.assertFalse(failed.exists())
+            program.unlink()
+            with self.assertRaises(FileNotFoundError):
+                portable_file_clis.export_verified_apps(workspace, failed, apps, required)
+            self.assertFalse(failed.exists())
+
+    def test_missing_required_app_is_reported_without_export(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            compiler, destination = root / "compiler", root / "export"
+            compiler.write_bytes(b"test compiler")
+            args = ["portable_file_clis", "--binary", str(compiler), "--components",
+                    "--require-app", "unavailable", "--export-required-apps", str(destination)]
+            output = StringIO()
+            apps = {"present": {"verified": 1}, "unavailable": {"skipped": "missing test input"}}
+            with (patch.object(sys, "argv", args), redirect_stdout(output),
+                  patch.object(portable_file_clis, "artifact_architecture", return_value="arm64"),
+                  patch.object(portable_file_clis, "check_components", return_value=apps)):
+                self.assertEqual(portable_file_clis.main(), 1)
+            self.assertEqual(json.loads(output.getvalue())["required_unverified"], ["unavailable"])
+            self.assertFalse(destination.exists())
