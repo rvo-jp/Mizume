@@ -34,6 +34,34 @@
           "function": "parse_unsigned_checked"
         }
       }
+    },
+    {
+      "module": "pcm_format",
+      "source": {
+        "snapshot": "pcm.spg.json",
+        "scope": "module",
+        "sha256": "c1e2bbbb0c82e9c7008aec3a4f3332c21979c3f26dec8626e080fd10a924f461"
+      },
+      "bindings": {
+        "4001": {
+          "kind": "function",
+          "name": "check_pcm_geometry"
+        },
+        "4002": {
+          "kind": "return_record",
+          "function": "check_pcm_geometry"
+        },
+        "4003": {
+          "kind": "return_field",
+          "function": "check_pcm_geometry",
+          "name": "frame_bytes"
+        },
+        "4004": {
+          "kind": "return_field",
+          "function": "check_pcm_geometry",
+          "name": "byte_rate"
+        }
+      }
     }
   ],
   "nodes": {
@@ -95,7 +123,7 @@
     "56": {"kind":"parameter","name":"channels","ty":"size"},
     "57": {"kind":"parameter","name":"sample_rate","ty":"size"},
     "58": {"kind":"parameter","name":"bits_per_sample","ty":"size"},
-    "59": {"kind":"parameter","name":"block_align","ty":"size"},
+    "59": {"kind":"parameter","name":"geometry","ty":{"record":4002}},
     "60": {"kind":"parameter","name":"data_length","ty":"size"},
     "61": {"kind":"parameter","name":"padding","ty":"size"},
     "62": {"kind":"byte_view_literal","bytes":[82,73,70,70,0,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,100,97,116,97,0,0,0,0]},
@@ -109,10 +137,8 @@
     "70": {"kind":"binary","op":"size_add","left":68,"right":69},
     "71": {"kind":"read","binding":56},
     "72": {"kind":"read","binding":57},
-    "73": {"kind":"read","binding":57},
-    "74": {"kind":"read","binding":59},
-    "75": {"kind":"binary","op":"size_multiply","left":73,"right":74},
-    "76": {"kind":"read","binding":59},
+    "75": {"kind":"record_get","value":292,"field":4004},
+    "76": {"kind":"record_get","value":293,"field":4003},
     "77": {"kind":"read","binding":58},
     "78": {"kind":"read","binding":60},
     "79": {"kind":"read","binding":55},
@@ -176,53 +202,14 @@
     "137": {"kind":"parameter","name":"sample_rate","ty":"size"},
     "138": {"kind":"parameter","name":"bits_per_sample","ty":"size"},
     "139": {"kind":"parameter","name":"data_length","ty":"size"},
-    "140": {"kind":"read","binding":138},
-    "141": {"kind":"size","value":3},
-    "142": {"kind":"binary","op":"size_shift_right","left":140,"right":141},
-    "143": {"kind":"read","binding":136},
-    "144": {"kind":"binary","op":"size_multiply","left":143,"right":142},
-    "145": {"kind":"let","name":"frame_bytes","ty":"size","value":144},
-    "146": {"kind":"read","binding":137},
-    "147": {"kind":"read","binding":145},
-    "148": {"kind":"binary","op":"size_multiply","left":146,"right":147},
-    "149": {"kind":"read","binding":138},
-    "150": {"kind":"size","value":8},
-    "151": {"kind":"binary","op":"size_equal","left":149,"right":150},
-    "152": {"kind":"read","binding":138},
-    "153": {"kind":"size","value":16},
-    "154": {"kind":"binary","op":"size_equal","left":152,"right":153},
-    "155": {"kind":"read","binding":138},
-    "156": {"kind":"size","value":24},
-    "157": {"kind":"binary","op":"size_equal","left":155,"right":156},
-    "158": {"kind":"read","binding":138},
-    "159": {"kind":"size","value":32},
-    "160": {"kind":"binary","op":"size_equal","left":158,"right":159},
-    "161": {"kind":"binary","op":"or","left":151,"right":154},
-    "162": {"kind":"binary","op":"or","left":161,"right":157},
-    "163": {"kind":"binary","op":"or","left":162,"right":160},
-    "164": {"kind":"size","value":0},
-    "165": {"kind":"read","binding":136},
-    "166": {"kind":"binary","op":"size_less_than","left":164,"right":165},
+    "145": {"kind":"let","name":"geometry","ty":{"record":4002},"value":297},
     "167": {"kind":"read","binding":136},
     "168": {"kind":"size","value":3},
     "169": {"kind":"binary","op":"size_less_than","left":167,"right":168},
-    "170": {"kind":"size","value":0},
-    "171": {"kind":"read","binding":137},
-    "172": {"kind":"binary","op":"size_less_than","left":170,"right":171},
-    "173": {"kind":"read","binding":137},
-    "174": {"kind":"size","value":4294967296},
-    "175": {"kind":"binary","op":"size_less_than","left":173,"right":174},
-    "176": {"kind":"size","value":4294967296},
-    "177": {"kind":"binary","op":"size_less_than","left":148,"right":176},
     "178": {"kind":"read","binding":139},
     "179": {"kind":"size","value":1073741781},
     "180": {"kind":"binary","op":"size_less_than","left":178,"right":179},
-    "181": {"kind":"binary","op":"and","left":166,"right":169},
-    "182": {"kind":"binary","op":"and","left":181,"right":172},
-    "183": {"kind":"binary","op":"and","left":182,"right":175},
-    "184": {"kind":"binary","op":"and","left":183,"right":163},
-    "185": {"kind":"binary","op":"and","left":184,"right":177},
-    "186": {"kind":"binary","op":"and","left":185,"right":180},
+    "186": {"kind":"binary","op":"and","left":302,"right":180},
     "187": {"kind":"i32","value":65},
     "188": {"kind":"let","name":"status","ty":"i32","value":187},
     "189": {"kind":"read","binding":139},
@@ -231,7 +218,7 @@
     "192": {"kind":"integer_division","operation":"remainder","dividend":189,"divisor":190,"otherwise":191,"ty":"size"},
     "193": {"kind":"let","name":"padding","ty":"size","value":192},
     "194": {"kind":"read","binding":139},
-    "195": {"kind":"read","binding":145},
+    "195": {"kind":"record_get","value":303,"field":4003},
     "196": {"kind":"size","value":0},
     "197": {"kind":"integer_division","operation":"remainder","dividend":194,"divisor":195,"otherwise":196,"ty":"size"},
     "198": {"kind":"size","value":0},
@@ -327,6 +314,18 @@
     "288": {"kind":"requirement","statement":"Reject short input and keep the original destination","targets":[275],"retained":true,"argv":["input","output","1","48000","8","2"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"input_size_mismatch\"}\n"},"files":{"setup":{"output":"old","input":[88]},"expect":{"output":"old"}}},
     "289": {"kind":"requirement","statement":"Reject bytes beyond the exact payload and keep the original destination","targets":[275],"retained":true,"argv":["input","output","1","48000","8","1"],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"input_size_mismatch\"}\n"},"files":{"setup":{"output":"old","input":[88,89]},"expect":{"output":"old"}}},
     "290": {"kind":"requirement","statement":"Write a complete named WAVE from standard input","targets":[275],"retained":true,"argv":["-","output","1","48000","8","5"],"exit_code":0,"streams":{"stdin":"hello","stdout":"","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":[82,73,70,70,42,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,128,187,0,0,128,187,0,0,1,0,8,0,100,97,116,97,5,0,0,0,104,101,108,108,111,0]}}},
-    "291": {"kind":"requirement","statement":"Report usage without opening files","targets":[275],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: wav-wrap INPUT OUTPUT CHANNELS SAMPLE_RATE BITS_PER_SAMPLE DATA_BYTES\n","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}}
+    "291": {"kind":"requirement","statement":"Report usage without opening files","targets":[275],"retained":true,"argv":["--help"],"exit_code":0,"streams":{"stdout":"Usage: wav-wrap INPUT OUTPUT CHANNELS SAMPLE_RATE BITS_PER_SAMPLE DATA_BYTES\n","stderr":""},"files":{"setup":{"output":"old"},"expect":{"output":"old"}}},
+    "292": {"kind":"read","binding":59},
+    "293": {"kind":"read","binding":59},
+    "294": {"kind":"read","binding":136},
+    "295": {"kind":"read","binding":137},
+    "296": {"kind":"read","binding":138},
+    "297": {"kind":"call","function":4001,"args":[294,295,296]},
+    "298": {"kind":"size","value":0},
+    "299": {"kind":"read","binding":145},
+    "300": {"kind":"record_get","value":299,"field":4003},
+    "301": {"kind":"binary","op":"size_less_than","left":298,"right":300},
+    "302": {"kind":"binary","op":"and","left":169,"right":301},
+    "303": {"kind":"read","binding":145}
   }
 }

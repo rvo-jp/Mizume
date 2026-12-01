@@ -1,0 +1,45 @@
+{
+  "baseline_commit": "65243e54",
+  "compiler_sha256": "a2cd60c2e1f76c28f9a05ea81215b0befed2c12e816f9c2a190b41ffa2725893",
+  "geometry_comparison": {
+    "before": {
+      "library_nodes": 271,
+      "wav-layout": {
+        "component_nodes": 760,
+        "assembled_nodes": 1054,
+        "assembled_bytes": 76243,
+        "artifact_sha256": "41552fbef3b2afc990f1d27e4470b3808f085b0e23dc083eb7eb23eb533faf53",
+        "stored": 28
+      },
+      "wav-wrap": {
+        "component_nodes": 291,
+        "assembled_nodes": 465,
+        "assembled_bytes": 32376,
+        "artifact_sha256": "8bbfa0566a7b4630a87724ac90f68a5ba56be5f30ad2f1763e9978f2bb634c70",
+        "stored": 14
+      }
+    },
+    "after": {
+      "library_nodes": 334,
+      "wav-layout": {
+        "component_nodes": 743,
+        "assembled_nodes": 1100,
+        "assembled_bytes": 79255,
+        "artifact_sha256": "af107e5dc434607e48b215d22134970b9d3626301d32c475c2240149498206f4",
+        "stored": 28
+      },
+      "wav-wrap": {
+        "component_nodes": 262,
+        "assembled_nodes": 499,
+        "assembled_bytes": 34632,
+        "artifact_sha256": "2f975c5c47e73a6e51140fcce514b560ed770470d98cf33e64d7db5e6298e790",
+        "stored": 14
+      }
+    }
+  },
+  "matching_native_decisions": {
+    "legacy_reader": 420,
+    "writer": 294,
+    "real_reader": 20
+  }
+}

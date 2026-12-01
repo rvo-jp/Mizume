@@ -29,6 +29,39 @@
           "name": "pcm_peak_le"
         }
       }
+    },
+    {
+      "module": "pcm_format",
+      "source": {
+        "snapshot": "pcm.spg.json",
+        "scope": "module",
+        "sha256": "c1e2bbbb0c82e9c7008aec3a4f3332c21979c3f26dec8626e080fd10a924f461"
+      },
+      "bindings": {
+        "4000": {
+          "kind": "return_field",
+          "function": "check_pcm_geometry",
+          "name": "sample_bytes"
+        },
+        "4001": {
+          "kind": "function",
+          "name": "check_pcm_geometry"
+        },
+        "4002": {
+          "kind": "return_record",
+          "function": "check_pcm_geometry"
+        },
+        "4003": {
+          "kind": "return_field",
+          "function": "check_pcm_geometry",
+          "name": "frame_bytes"
+        },
+        "4004": {
+          "kind": "return_field",
+          "function": "check_pcm_geometry",
+          "name": "byte_rate"
+        }
+      }
     }
   ],
   "nodes": {
@@ -289,46 +322,14 @@
     "272": {"kind":"let","name":"sample_rate","ty":"size","value":689},
     "281": {"kind":"let","name":"block_align","ty":"size","value":693},
     "286": {"kind":"let","name":"bits","ty":"size","value":697},
-    "287": {"kind":"read","binding":286},
-    "288": {"kind":"size","value":8},
-    "289": {"kind":"binary","op":"size_equal","left":287,"right":288},
-    "290": {"kind":"read","binding":286},
-    "291": {"kind":"size","value":16},
-    "292": {"kind":"binary","op":"size_equal","left":290,"right":291},
-    "293": {"kind":"read","binding":286},
-    "294": {"kind":"size","value":24},
-    "295": {"kind":"binary","op":"size_equal","left":293,"right":294},
-    "296": {"kind":"read","binding":286},
-    "297": {"kind":"size","value":32},
-    "298": {"kind":"binary","op":"size_equal","left":296,"right":297},
-    "299": {"kind":"binary","op":"or","left":289,"right":292},
-    "300": {"kind":"binary","op":"or","left":295,"right":298},
-    "301": {"kind":"binary","op":"or","left":299,"right":300},
+    "301": {"kind":"binary","op":"size_less_than","left":818,"right":820},
     "302": {"kind":"read","binding":281},
-    "303": {"kind":"read","binding":269},
-    "304": {"kind":"read","binding":286},
-    "305": {"kind":"size","value":8},
-    "306": {"kind":"size","value":0},
-    "307": {"kind":"integer_division","operation":"quotient","dividend":304,"divisor":305,"otherwise":306,"ty":"size"},
-    "308": {"kind":"binary","op":"size_multiply","left":303,"right":307},
-    "309": {"kind":"binary","op":"size_equal","left":302,"right":308},
+    "309": {"kind":"binary","op":"size_equal","left":302,"right":822},
     "310": {"kind":"view_word","view":698,"index":699,"format":"u32_le","on_short":0},
     "311": {"kind":"size_from_u32","value":310},
-    "312": {"kind":"read","binding":272},
-    "313": {"kind":"read","binding":281},
-    "314": {"kind":"binary","op":"size_multiply","left":312,"right":313},
-    "315": {"kind":"binary","op":"size_equal","left":311,"right":314},
+    "315": {"kind":"binary","op":"size_equal","left":311,"right":824},
     "316": {"kind":"binary","op":"and","left":309,"right":315},
-    "317": {"kind":"read","binding":269},
-    "318": {"kind":"size","value":0},
-    "319": {"kind":"binary","op":"size_equal","left":317,"right":318},
-    "320": {"kind":"read","binding":272},
-    "321": {"kind":"size","value":0},
-    "322": {"kind":"binary","op":"size_equal","left":320,"right":321},
-    "323": {"kind":"binary","op":"or","left":319,"right":322},
-    "324": {"kind":"bool","value":false},
-    "325": {"kind":"bool","value":true},
-    "326": {"kind":"if_value","returns":"bool","condition":323,"when_true":324,"when_false":325},
+    "326": {"kind":"binary","op":"size_less_than","left":825,"right":827},
     "327": {"kind":"binary","op":"and","left":316,"right":326},
     "328": {"kind":"read","binding":264},
     "329": {"kind":"size","value":1},
@@ -359,7 +360,7 @@
     "354": {"kind":"call","function":739,"args":[353,740]},
     "355": {"kind":"if_value","returns":{"record":41},"condition":340,"when_true":343,"when_false":354},
     "356": {"kind":"if_value","returns":{"record":41},"condition":334,"when_true":337,"when_false":355},
-    "357": {"kind":"block","statements":[264,269,272,281,286]},
+    "357": {"kind":"block","statements":[264,269,272,281,286,817]},
     "358": {"kind":"function","name":"parse_wave_fmt","params":[251,252],"returns":{"record":41},"result":356,"body":357},
     "359": {"kind":"parameter","name":"state","ty":{"record":41}},
     "360": {"kind":"parameter","name":"value","ty":"i32"},
@@ -791,6 +792,21 @@
     "809": {"kind":"requirement","statement":"Accept the complete integer PCM subtype and preserve metadata","targets":[594],"retained":true,"exit_code":0,"argv":["source.wav"],"streams":{"stdout":"{\"channels\":2,\"sample_rate\":11025,\"bits_per_sample\":24,\"block_align\":6,\"frames\":1,\"chunks\":2}\n","stderr":""},"files":{"setup":{"source.wav":[82,73,70,70,66,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,2,0,17,43,0,0,102,2,1,0,6,0,24,0,22,0,24,0,3,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,6,0,0,0,1,0,0,0,0,128]}}},
     "810": {"kind":"requirement","statement":"Measure the peak in the full-width extensible PCM subtype","targets":[594],"retained":true,"exit_code":0,"argv":["--mode","peak","source.wav"],"streams":{"stdout":"{\"peak\":8388608}\n","stderr":""},"files":{"setup":{"source.wav":[82,73,70,70,66,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,2,0,17,43,0,0,102,2,1,0,6,0,24,0,22,0,24,0,3,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113,100,97,116,97,6,0,0,0,1,0,0,0,0,128]}}},
     "811": {"kind":"requirement","statement":"Require the entire extensible subformat GUID","targets":[594],"retained":true,"exit_code":65,"argv":["--mode","peak","source.wav"],"streams":{"stdout":"","stderr":"{\"error\":\"unsupported_pcm\"}\n"},"files":{"setup":{"source.wav":[82,73,70,70,66,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,2,0,17,43,0,0,102,2,1,0,6,0,24,0,22,0,24,0,3,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,112,100,97,116,97,6,0,0,0,1,0,0,0,0,128]}}},
-    "812": {"kind":"requirement","statement":"Reject EOF inside the extensible format header","targets":[594],"retained":true,"exit_code":65,"argv":["source.wav"],"streams":{"stdout":"","stderr":"{\"error\":\"truncated_fmt\"}\n"},"files":{"setup":{"source.wav":[82,73,70,70,66,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,2,0,17,43,0,0,102,2,1,0,6,0,24,0,22,0,24,0,3,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155]}}}
+    "812": {"kind":"requirement","statement":"Reject EOF inside the extensible format header","targets":[594],"retained":true,"exit_code":65,"argv":["source.wav"],"streams":{"stdout":"","stderr":"{\"error\":\"truncated_fmt\"}\n"},"files":{"setup":{"source.wav":[82,73,70,70,66,0,0,0,87,65,86,69,102,109,116,32,40,0,0,0,254,255,2,0,17,43,0,0,102,2,1,0,6,0,24,0,22,0,24,0,3,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155]}}},
+    "813": {"kind":"read","binding":269},
+    "814": {"kind":"read","binding":272},
+    "815": {"kind":"read","binding":286},
+    "816": {"kind":"call","function":4001,"args":[813,814,815]},
+    "817": {"kind":"let","name":"geometry","ty":{"record":4002},"value":816},
+    "818": {"kind":"size","value":0},
+    "819": {"kind":"read","binding":817},
+    "820": {"kind":"record_get","value":819,"field":4000},
+    "821": {"kind":"read","binding":817},
+    "822": {"kind":"record_get","value":821,"field":4003},
+    "823": {"kind":"read","binding":817},
+    "824": {"kind":"record_get","value":823,"field":4004},
+    "825": {"kind":"size","value":0},
+    "826": {"kind":"read","binding":817},
+    "827": {"kind":"record_get","value":826,"field":4003}
   }
 }
