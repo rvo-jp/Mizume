@@ -23,6 +23,10 @@ Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来の
 
 両環境の同梱ZIPで独立した24条件とMBTA二版の出力を照合した。公開添付四点を認証なしで取得し直し、候補と一致した。取得したmacOS添付の `zip-member` だけで停留所表を再現した。v0.9.0からv0.10.0への報告は両環境で1,258バイト。ソース2,075ファイルの内容と実行ビットをGitと照合した。 [配布物と検証のSHA-256](measurements/native-portability/release-build/v0.10.0.json)
 
+### x86_64でのソース発行
+
+同じタグのソースからRosettaとDebian 13.7のQEMU向けに処理系をビルドし、CLI・MCP、旧SPGとデモを照合した。既定のファイルサイズ上限シグナルからの回復三経路、同梱対象三アプリの発行と独立条件を検査した。別に発行した大容量プロファイルは両環境でCMake・Gitの報告と境界21件がarm64と一致した。 [照合値](measurements/native-portability/release-build/v0.10.0.json)
+
 ## v0.9.0 の公開記録
 
 タグ `v0.9.0` に `b37a9f42` を固定した。macOS・GNU/Linuxのarm64添付に単体ネイティブの `pmtiles-tile` と `release-diff` を同梱した。二本の実行ファイルと承認アーカイブは、対象コミットからの発行検査と組み立て後のバイトを照合した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.9.0)・[PMTilesの実行](../apps/pmtiles-tile/README.md)
@@ -156,7 +160,7 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 
 外部依存を用意していないコンポーネントや対応外のターゲットには `skipped` が出る。配布するアプリはコンポーネント検査に `--require-app` で指定する。必要なアプリを検証できなければ、名前を `required_unverified` に出して失敗する。配布を伴わない検査では `--components` 単独で対応済みの範囲を確認できる。
 
-`--export-required-apps` は未作成のディレクトリを指定する。検査が成功すると、同じ検査で発行した要求アプリをコピーし、実行ビットとSHA-256を照合する。配布の組み立てには、コマンドの成功後にこのディレクトリの実行ファイルと対応する `components.json` を使う。
+`--export-required-apps` は未作成のディレクトリを指定する。検査が成功すると、同じ検査で発行した要求アプリをコピーし、実行ビットとSHA-256を照合する。配布の組み立てには、コマンドの成功後にこのディレクトリの実行ファイルと対応する `components.json` を使う。 macOS・Debianのarm64で要求三本だけを取り出して組み立て、検査済みのSHA-256と一致した。
 
 配布候補から取り出した `release-diff` のSHA-256を、検査結果 `components.json` の `apps.release-diff.executable_sha256` と照合する。同じ実行ファイルを `python3 -m benchmarks.files.release_diff "$release_diff_binary" --inputs "$approved_release_inputs" --maximum-profile --protect-inputs` で独立に採点する。入力ディレクトリには、承認したv0.3.0とv0.4.0の添付物と各 `SHA256SUMS` を、タグ名ごとのサブディレクトリに置く。
 

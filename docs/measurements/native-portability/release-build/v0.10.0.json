@@ -186,5 +186,79 @@
       "A": 7
     }
   },
-  "anonymous_macos_zip_member_stop_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+  "anonymous_macos_zip_member_stop_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+  "x86_64_same_tag_source_rehearsal": {
+    "macos_rosetta": {
+      "compiler_sha256": "cff768424d62c1c2344eaf8ebafc25b85d55b41bdf4da005e9dc3e5e11e43b6d",
+      "legacy_spg_and_cli_mcp_rehearsal": true,
+      "default_file_size_signal_cases": 3,
+      "apps": {
+        "zip-member": {
+          "sha256": "ebae0c35dfecb27a75df797d62ae0cba8516d6564e80cc5912fd540f30d9155f",
+          "retained": 11,
+          "independent": 24
+        },
+        "pmtiles-tile": {
+          "sha256": "5766e6b64d859e1d4b650cacbccc0652ba08fb79859624879c33b9df57c2a87c",
+          "retained": 20,
+          "independent": 16
+        },
+        "release-diff": {
+          "sha256": "4c68f18df0db1fe1c6884f6b42b493007a7861ff7dfc1c3998abb02f917efeed",
+          "retained": 6,
+          "independent": 15,
+          "input_protection": 11
+        }
+      },
+      "large_profile": {
+        "regular_sha256": "4c68f18df0db1fe1c6884f6b42b493007a7861ff7dfc1c3998abb02f917efeed",
+        "regular_saved_checks": 6,
+        "large_sha256": "a86bbb841847a8b516c182ecd6f8fe2c99c570c1c728988b218f67bfafec64c5",
+        "large_saved_checks": 6,
+        "regular_revision": 1,
+        "large_revision": 2,
+        "profile_edits": 9,
+        "wrong_contract_rejected": [
+          "release_preservation_failed"
+        ]
+      },
+      "large_profile_boundaries": 21
+    },
+    "debian13_qemu": {
+      "compiler_sha256": "1d9cdfcb5be6243a3fd4b383bc16ad15517926fd9c6de37096d4f38e7ed5edc6",
+      "legacy_spg_and_cli_mcp_rehearsal": true,
+      "default_file_size_signal_cases": 3,
+      "apps": {
+        "zip-member": {
+          "sha256": "84cfe579f77215f161ddb130f4c16090f2add9a4611c9fde06774ef0ed4df77d",
+          "retained": 11,
+          "independent": 24
+        },
+        "pmtiles-tile": {
+          "sha256": "4b499dd65534231ed5a5fe6b0824cfdec1b7800616064ca48302bb05a57cb056",
+          "retained": 20,
+          "independent": 16
+        },
+        "release-diff": {
+          "sha256": "6bc1e2c0a751e738b8f1faddb48c9d985cc47db1f20d578e1855c07e1d609f4d",
+          "retained": 6,
+          "independent": 15,
+          "input_protection": 11
+        }
+      },
+      "large_profile": {
+        "regular_sha256": "6bc1e2c0a751e738b8f1faddb48c9d985cc47db1f20d578e1855c07e1d609f4d",
+        "regular_saved_checks": 6,
+        "large_sha256": "30a40e50486bd68ec898c5eed35f2cfb998bda66f19c53b0faad9edc1fdcf1fa",
+        "large_saved_checks": 6,
+        "regular_revision": 1,
+        "large_revision": 2,
+        "profile_edits": 9,
+        "wrong_contract_rejected": [
+          "release_preservation_failed"
+        ]
+      },
+      "large_profile_boundaries": 21
+    }
+  }
 }
