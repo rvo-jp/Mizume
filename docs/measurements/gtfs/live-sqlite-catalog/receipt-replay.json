@@ -1,0 +1,89 @@
+{
+  "research_commit": "e95050f8754877ecec1aadf9792f6a41cc9995c8",
+  "baseline_commit": "010edddc4ed7f99e5ed55d2fbc9ed18985d76d05",
+  "compiler_source": "54f2656abd9e7bf8880b93527e89de01d5970a22",
+  "sqlite_version": "3.54.1",
+  "baseline_debian_arm64": {
+    "lost_response_exit": -13,
+    "lost_response_stderr": "",
+    "database_committed": true,
+    "same_request_replay_exit": 73,
+    "same_request_replay_diagnostic": {
+      "error": "stale_catalog_revision"
+    }
+  },
+  "approved_rows": [
+    10323,
+    10332
+  ],
+  "document_sha256": [
+    "fbe4972f4d2f2358c7912f4cb60f963341ab970c9df682675b1fc2d3d7c6d165",
+    "8da4b9ff0df95a90ea85e1544a0ff46e633bae05cd7ca515c7c4dc697d79ae4d"
+  ],
+  "archive_and_member_sha256": [
+    [
+      "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+      "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+    ],
+    [
+      "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+      "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223"
+    ]
+  ],
+  "recovery_equal_on_both_targets": {
+    "lost_response_exit": -13,
+    "replay_after_intervening_update": true,
+    "migrated_existing_reader": true,
+    "replay_without_sql_changes": true,
+    "replay_requires_original_approved_document": true,
+    "receipts_retained": 2,
+    "conflicting_request_exit": 76,
+    "new_stale_request_exit": 73,
+    "ignored_receipt_rolled_back": true,
+    "same_sqlite_control_state": true
+  },
+  "existing_checks": [
+    "unapproved_document",
+    "late_duplicate",
+    "busy_writer",
+    "same_inode",
+    "old_reader_snapshot",
+    "new_reader_snapshot",
+    "stale_writer",
+    "direct_sql_control",
+    "deferred_constraint_rejects_commit",
+    "staged_metadata_disagrees",
+    "embedded_nul_in_provenance",
+    "unsupported_database_encoding"
+  ],
+  "platforms": {
+    "macos": {
+      "os": "macOS 26.6.2 arm64",
+      "compiler_binary_sha256": "81199e5e48c7dbd123b1c5d35925c4f7f10021654f8c3acbbc8534fae3f9d344",
+      "approved_native_archive_sha256": "1ffd619e3fbc6db3256d360e280e766148ee8cc3ceaf8faf72756772fa8837ea",
+      "app_binary_sha256": "12e43b14baf096a52a890313284a8c5d71dcf89783693ea95cb58104efe999c2",
+      "sqlite_shared_sha256": "1441789e488e5ee7394274e68fb95b72e6fe355d65f17579c400cbecdec43976",
+      "spg_sha256": "a0a26af9038331392d8a9819dfea23ceee87b2b997875a18193a00e6ca44eabb",
+      "retained_native_cases": 5,
+      "crash_after_cacheflush": {
+        "binary_sha256": "33222b242c63e17791f7ea5aa0f313d69c2143ffdf14f233401e7f94dff57e3e",
+        "wal_file_bytes": 424392,
+        "previous_view_restored": true
+      }
+    },
+    "linux": {
+      "os": "Debian 13.7 arm64",
+      "compiler_binary_sha256": "43464fe8b64bbf84094a4b4c80b5980a0ea67dbcc1c012f2770a62735a6bbdb3",
+      "approved_native_archive_sha256": "b5be4db8877b6ff82f18721c92bea969a8a9bdf60b2a18765718a1495ef52ed9",
+      "app_binary_sha256": "1c1fe86952d268114f0a094eb7766f214dea4f3886c8c6d66fd80e461e01f60b",
+      "sqlite_shared_sha256": "8e42eb079ed0abb97d30036df3d7931f57b7c083ca382753fcd810f057117294",
+      "spg_sha256": "1b4b0909ddfb32d13d5badf94f5086c9272cfc6799fdca416b210a922e3d84dd",
+      "retained_native_cases": 5,
+      "crash_after_cacheflush": {
+        "binary_sha256": "d57e9da7d9ca34237476b1950926e0000833272a87d18721dc68d12ffb19fe00",
+        "wal_file_bytes": 424392,
+        "previous_view_restored": true
+      }
+    }
+  }
+}
