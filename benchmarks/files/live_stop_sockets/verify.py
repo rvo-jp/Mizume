@@ -163,6 +163,7 @@ async def rejected_late_reply(directory):
 from pathlib import Path
 import sys, time
 directory = Path(sys.argv[1]).parent
+print("ready", flush=True)
 assert sys.stdin.readline() == "A\\n"
 (directory / "first-request").touch()
 while not (directory / "allow-reply").exists():
@@ -175,22 +176,31 @@ if sys.stdin.readline() == "B\\n":
     async def wait_for_first():
         while not first.exists():
             await sleep(0.001)
-    async with StopEngine(worker, directory / "unused", reply_timeout=0.5) as engine:
-        a = create_task(engine.query(b"A\n"))
-        await wait_for(wait_for_first(), 3)
-        b_started = Event()
-        async def next_request():
-            b_started.set()
-            return await engine.query(b"B\n")
-        b = create_task(next_request())
-        await b_started.wait()
-        assert not a.done() and not b.done()
-        a_result, = await gather(a, return_exceptions=True)
-        assert isinstance(a_result, TimeoutError), a_result
-        release.touch()
-        b_result, = await gather(b, return_exceptions=True)
-        assert isinstance(b_result, ValueError) and "retired" in str(b_result), b_result
-        assert len(engine.starts) == 1
+    async with StopEngine(worker, directory / "unused", reply_timeout=2) as engine:
+        await engine.start()
+        assert await wait_for(engine.child.stdout.readline(), 10) == b"ready\n"
+        requests = [create_task(engine.query(b"A\n"))]
+        try:
+            await wait_for(wait_for_first(), 2)
+            b_started = Event()
+
+            async def next_request():
+                b_started.set()
+                return await engine.query(b"B\n")
+
+            requests.append(create_task(next_request()))
+            await b_started.wait()
+            assert not any(task.done() for task in requests)
+            a_result, = await gather(requests[0], return_exceptions=True)
+            assert isinstance(a_result, TimeoutError), a_result
+            release.touch()
+            b_result, = await gather(requests[1], return_exceptions=True)
+            assert isinstance(b_result, ValueError) and "retired" in str(b_result), b_result
+            assert len(engine.starts) == 1
+        finally:
+            for task in requests:
+                task.cancel()
+            await gather(*requests, return_exceptions=True)
     return True
 
 
