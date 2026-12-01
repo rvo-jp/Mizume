@@ -17,7 +17,8 @@ cat mizume-0.3.0-source.tar.gz | sha256-file -
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/apps/sha256-file/digest.component.json" "$work/"
+cp "$repo/stdlib/sha256.spg.json" "$repo/stdlib/io.spg.json" \
+   "$repo/apps/sha256-file/digest.component.json" "$work/"
 (
   set -eu
   cd "$work"

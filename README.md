@@ -78,6 +78,7 @@ mizume_demo_dir="$(mktemp -d)"
 - [ファイルや標準入力を単一メンバーのZIPへ格納する CLI](apps/zip-store/README.md)を使う
 - [ソースtarのファイルとモードを調べる CLI](apps/tar-manifest/README.md)を使う
 - [配布物や標準入力をSHA-256で照合する CLI](apps/sha256-file/README.md)を使う
+- [SHA-256が承認値と一致した入力だけを保存する CLI](apps/sha256-export/README.md)を使う
 - [PNGのチャンク境界・順序とCRCを検査する CLI](apps/png-chunks/README.md)を使う
 - [検査したPNGをそのまま保存する CLI](apps/png-export/README.md)を使う
 - [大きなParquetファイルから末尾のメタデータだけを取り出す CLI](apps/parquet-footer/README.md)を使う
