@@ -43,10 +43,10 @@ def publish(compiler, workspace):
     return graph,header,artifact
 
 
-def compile_client(path, header, archive):
+def compile_client(path, header, archive, *, link_flags=()):
     source = Path(__file__).with_name("client.cpp")
     run(["clang++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-I",header.parent,
-         source,archive,"-o",path],check=True,timeout=45)
+         source,archive,*link_flags,"-o",path],check=True,timeout=45)
     return path
 
 
