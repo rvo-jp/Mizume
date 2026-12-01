@@ -1,6 +1,7 @@
 """Check a Mizume stereo PCM16 peak detector on independently decoded WAVE data."""
 
 from argparse import ArgumentParser
+from contextlib import ExitStack
 import ctypes
 from hashlib import sha256
 from io import BytesIO
@@ -10,12 +11,16 @@ from platform import system
 from random import Random
 from statistics import median
 import struct
+from subprocess import PIPE, Popen
+from tempfile import TemporaryFile
 from time import perf_counter_ns, process_time_ns
 import wave
 
 import numpy as np
 
 from benchmarks.support import GraphEdits, call
+from benchmarks.files.wave_layout import reference
+from benchmarks.native.native_process import measured
 
 
 MAX_FRAMES = 4 * 1024 * 1024
@@ -168,6 +173,49 @@ def compare(source, libraries, trials, iterations, block):
                 samples_ns_per_frame=observations)
 
 
+def compare_cli(source, programs, rounds):
+    source_sha, frames, rate, pcm = load_pcm(source)
+    peak = int(np.abs(np.frombuffer(pcm, "<i2").astype(np.int32)).max())
+    with source.open("rb") as stream:
+        status, layout = reference(stream)
+        assert status == 0
+    result = dict(source_sha256=source_sha, frames=frames, rate=rate, peak=peak)
+    for mode, wanted in (("layout", layout), ("peak", {"peak": peak})):
+        available = {name: program for name, program in programs.items() if name != "prior" or mode == "layout"}
+        for via_pipe in (False, True):
+            rows = {name: [] for name in available}
+            order = list(available)
+            for trial in range(rounds + 1):
+                for name in order:
+                    with ExitStack() as scope:
+                        stdout = scope.enter_context(TemporaryFile())
+                        stderr = scope.enter_context(TemporaryFile())
+                        options = dict(stdout=stdout, stderr=stderr, timeout=45)
+                        if via_pipe:
+                            writer = scope.enter_context(Popen(["cat", source], stdout=PIPE))
+                            options["stdin"] = writer.stdout
+                        flags = ["--mode", "peak"] if mode == "peak" else []
+                        command = [available[name], *flags, "-" if via_pipe else source]
+                        try:
+                            status, usage = measured(command, **options)
+                            stdout.seek(0)
+                            stderr.seek(0)
+                            assert status == 0 and not stderr.read() and json.load(stdout) == wanted, (name, mode)
+                            if via_pipe:
+                                assert writer.wait(timeout=8) == 0
+                        finally:
+                            if via_pipe and writer.poll() is None:
+                                writer.kill()
+                    if trial:
+                        rows[name].append(dict(cpu_seconds=usage["user_seconds"] + usage["system_seconds"],
+                                               wall_seconds=usage["wall_ns"] / 1e9, rss_bytes=usage["max_rss_bytes"]))
+                order = order[1:] + order[:1]
+            medians = {name: {key: median(sample[key] for sample in samples) for key in samples[0]}
+                       for name, samples in rows.items()}
+            result[f"{mode}_{'pipe' if via_pipe else 'file'}"] = dict(medians=medians, trials=rows)
+    return result
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -181,9 +229,21 @@ def main():
     measure.add_argument("--trials", type=int, default=11)
     measure.add_argument("--iterations", type=int, default=5)
     measure.add_argument("--block", type=int, default=2048)
+    cli = sub.add_parser("compare-cli")
+    cli.add_argument("input", type=Path, nargs="+")
+    for name in ("mizume", "rust", "prior"):
+        cli.add_argument("--" + name, type=lambda arg: Path(arg).resolve(strict=True), required=name != "prior")
+    cli.add_argument("--trials", type=int, default=11)
     args = parser.parse_args()
     if args.command == "build":
         result = build(args.compiler, args.directory.resolve(), signed_samples=args.signed_samples)
+    elif args.command == "compare-cli":
+        if args.trials < 1:
+            parser.error("use a positive trial count")
+        programs = {"mizume": args.mizume, "rust": args.rust}
+        if args.prior:
+            programs["prior"] = args.prior
+        result = {source.name: compare_cli(source, programs, args.trials) for source in args.input}
     else:
         if min(args.trials, args.iterations, args.block) < 1:
             parser.error("use positive numbers of trials, iterations, and frames per window")
