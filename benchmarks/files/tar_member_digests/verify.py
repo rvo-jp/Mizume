@@ -13,9 +13,10 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.files.components import publish_component
 from benchmarks.native.native_process import measured
-from benchmarks.support import ROOT, call
+from benchmarks.support import call
 
-COMPONENT = ROOT/"apps/tar-digests/digests.component.json"
+from .construction import materialize
+
 PREVIOUS = b"previous manifest\n"
 
 
@@ -109,7 +110,7 @@ def compare(compiler, rust, sources, repeat):
     with TemporaryDirectory(prefix="mizume-tar-content-") as folder:
         root = Path(folder).resolve()
         graph = root/"input.spg.json"
-        receipt=publish_component(compiler,graph,COMPONENT)
+        receipt=publish_component(compiler,graph,materialize(compiler, root / "component"))
         product=root/"tar-digests"
         target=root/"manifest.tsv"
         programs={"mizume":product}

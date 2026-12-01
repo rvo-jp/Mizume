@@ -167,12 +167,19 @@ def build(compiler, base, output):
     output.write_text(header[:-2] + ',\n  "nodes": {\n' + ",\n".join(lines) + "\n  }\n}\n")
 
 
+def materialize(compiler, directory):
+    component = directory / "tar-digests" / "digests.component.json"
+    component.parent.mkdir(parents=True, exist_ok=True)
+    build(compiler, ROOT / "apps/tar-manifest/manifest.component.json", component)
+    return component
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=Path)
+    parser.add_argument("directory", type=Path, help="directory for the generated component")
     args = parser.parse_args()
-    build(args.compiler, ROOT/"apps/tar-manifest/manifest.component.json",
-          ROOT/"apps/tar-digests/digests.component.json")
+    print(materialize(args.compiler.resolve(), args.directory.resolve()))
 
 
 if __name__ == "__main__":

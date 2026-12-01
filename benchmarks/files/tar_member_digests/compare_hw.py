@@ -15,7 +15,8 @@ from unittest.mock import patch
 from benchmarks.files.components import publish_component
 from benchmarks.native.native_process import measured
 
-from .verify import COMPONENT, native_expected
+from .construction import materialize
+from .verify import native_expected
 
 CAPTURE = """#!/bin/sh
 set -eu
@@ -43,7 +44,7 @@ def captured(compiler, workspace):
         "MIZUME_SHA_CAPTURE_DIR": str(workspace),
         "PATH": str(workspace) + os.pathsep + os.environ["PATH"],
     }):
-        receipt = publish_component(compiler,graph,COMPONENT)
+        receipt = publish_component(compiler,graph,materialize(compiler, workspace / "component"))
     assert len(receipt["verified_requirements"]) == 14
     nodes = json.loads(graph.read_bytes())["nodes"]
     symbols = {node["name"]:(int(i), node) for i,node in nodes.items() if node["kind"]=="function"}

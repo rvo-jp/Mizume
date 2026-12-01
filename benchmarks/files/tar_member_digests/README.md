@@ -1,7 +1,7 @@
 # Hash files inside a source tar
 <!-- authority: agent -->
 
-This comparison uses the existing positioned-read operations and the portable SHA-256 module. The variant app adds a digest column to a source tar manifest. It opens the source tar once, reads the content of regular files without extracting them, and publishes the complete manifest on success. The declared cumulative read cap is 64 MiB.
+This comparison uses the existing positioned-read operations and the SHA-256 module. The driver constructs a variant from the checked-in `tar-manifest` component in a temporary directory. The variant app adds a digest column to a source tar manifest. It opens the source tar once, reads the content of regular files without extracting them, and publishes the complete manifest on success. The variant has a cumulative read cap of 64 MiB.
 
 Use the fixed [Mizume v0.3.0](https://github.com/rvo-jp/Mizume/releases/tag/v0.3.0), [Git v2.52.0](https://github.com/git/git/tree/9a2fb147f2c61d0cab52c883e7e26f5b7948e3ed) and [libzip v1.12.1](https://github.com/nih-at/libzip/tree/8e037534ccd62f444abbe4ce265443ee74bbfeb3) source archives using the prefixes described in the [Git replay](https://github.com/rvo-jp/Mizume/tree/0c2303a4d623163a48b80d5930ae169cdd0c12a8/benchmarks/files/tar_git_variants). Use the compiler from `978538be545cacd01c553b81f7ff649841380e39` to replay the portable baseline. Build the Rust comparison using the Cargo.lock under `rust/`.
 
