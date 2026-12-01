@@ -138,6 +138,14 @@ Terrariumの公開アーカイブを疎ファイルへ移さず、その場で�
 
 両arm64で発行条件14件とHTTPSの独立条件23件を確認した。実Terrariumでは従来どおり3範囲104,627バイト、ローカル試料では同じ計画を127バイトのヘッダーから駆動し、Bostonは55,759バイト、Terrariumは88,585バイトを読んだ。選択したPNGが公式Go版の出力と一致した。ローカルの比較は選択バイトを対象とする。公開の単体CLIには既存のローカル実装を使う。 [固定した研究ソース](https://github.com/rvo-jp/Mizume/tree/7c3670c58640bf9363e96c12288fc6ac88cdb3b0/benchmarks/files/pmtiles_graph_directory#read-one-approved-https-representation-directly)・[読取範囲と結果](https://github.com/rvo-jp/Mizume/blob/7c3670c58640bf9363e96c12288fc6ac88cdb3b0/docs/measurements/positioned-file-input/pmtiles-typed-range-plan.json)
 
+## 同じ入力から承認したZIPメンバーを発行する
+
+`zip-member` は、ZIP32の中央ディレクトリと選択したローカルヘッダーを一つの入力から調べる。展開したバイトのCRCと承認したSHA-256は、入力のクローズ後に照合する。raw Deflateは固定zlibへ委ねる。末尾・索引・選択位置と確定の条件はSPGに記録する。ZIPの選択項目のために、行処理ごとの外部デコーダーを処理系へ追加する必要はなかった。 [実行と対応形式](../../apps/zip-member/README.md)・[既存のZIP行読取り試作](https://github.com/rvo-jp/Mizume/tree/89ffd1767f8f5650b05846b9fff6a71c2a84f90c/benchmarks/files/gtfs_zip_member)
+
+MBTAの2025年5月21日版と2026年11月20日版で、PythonのZIP読取りと承認済みの `stops.txt` にバイト単位で一致した。Debian arm64で観測したファイル読取りは、約22 MBの入力で285,557バイト、約19 MBの入力で284,366バイト。どちらも末尾、中央ディレクトリ、選択ローカルヘッダー・名前・圧縮データの五回だった。 `zip-store` が生成したUTF-8名と空のファイル、上限、重複、索引やチェックサムの不一致、出力失敗も試した。四対象で保存例11件と独立条件24件を通した。x86_64はRosettaとQEMUを使用した。 [読取り範囲・ハッシュ](../measurements/positioned-file-input/zip-member.json)・[独立したZIP試料と採点](../../benchmarks/files/zip_member.py)
+
+SHA-256の承認引数については、16進変換、CLI用の成否、結果の照合を別の標準モジュールにまとめ、既存の `sha256-export` と共有した。両アプリ内に置いた各198ノードの実装を共通化し、以前のSHA-256コアの固定値を維持した。v0.9.0から発行した既存の `sha256-export` SPGも、公開入口のIDを保つ一つの構造トランザクションで改訂し、承認版の11例と一つの規則を照合した。 [承認モジュール](../../stdlib/README.md#sha256_approval)
+
 ## 検証した環境
 
 macOSとDebianのarm64・x86_64で同じ32アプリを発行し、各環境で保存条件446件を通した。x86_64はRosettaを使用した。macOS arm64でRustの100件、ほかの三環境で対象を絞ったPythonの93件が通った。位置指定読み取りの四つの試験はメモリと未定義動作の検査を有効にしたランタイムでも通った。

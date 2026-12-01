@@ -139,6 +139,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `sha256_ready(state)` が真のとき、`sha256_word(state, index)` の添字0〜7から8個の32ビット語を得る。各語のビッグエンディアン表現を連結したものがダイジェスト。未確定、失敗、または添字範囲外では `sha256_word` は0を返す。利用側は値の取得前に状態と範囲を確認する。 [ファイルと標準入力の例](../apps/sha256-file/README.md)・[FIPS 180-4 §6.2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
 
+### sha256_approval
+
+`parse_expected_digest` は64桁の大文字・小文字の16進SHA-256を読み、不透明な `Sha256ExpectedDigest` を返す。`expected_digest_valid` で成否を調べられる。CLIの位置引数には `parse_cli_digest` と成功変種 `valid_digest` を指定し、入力を開く前に形式を検査する。`digest_matches` はSHA-256状態を確定して、承認したダイジェストと照合する。 [読みながら承認する例](../apps/sha256-export/README.md)・[展開後に承認する例](../apps/zip-member/README.md)
+
 ## PNG
 
 [`png_scan.spg.json`](png_scan.spg.json) の `png` は、PNGの署名・チャンク境界・順序・CRCを検査する状態を保持する。利用側は `start_png_scan` で状態を作り、`required_png_span` が返す長さを借り、`consume_png_span` に渡す。 `png_scan_failed` は途中で確定した形式違反、`finish_png_scan` はEOF時点の診断と報告を返す。 `unobserved_png_scan` は、別に保存する拒否状態の初期値に使う。 [検査CLI](../apps/png-chunks/README.md)・[検査付き保存](../apps/png-export/README.md)

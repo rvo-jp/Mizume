@@ -1,0 +1,136 @@
+{
+  "component_sha256": "f0a0ece2ccd420615da92d5c85803283a00456a7c57ed7c7a77c60212d68f7fc",
+  "approval_module_sha256": "a04e5900485f1cb667f0493885f3f0c658db0abe58bad92eb14e56b039e894d5",
+  "existing_sha256_module_sha256": "bce9b37b4614a60ce62c23e18c823b74be190e4989860f377433e538ce0ce54e",
+  "targets": {
+    "macos_arm64": {
+      "sha256": "88b4f175f64ee7c364e3128b6d83d8c6726438255ade6ec9be8ce98afea0d473",
+      "saved_conditions": 11,
+      "independent_conditions": 24
+    },
+    "macos_x86_64_rosetta": {
+      "sha256": "60ba9e2a31208aa1ee31c029b78ca4fd779d500f5a619830f957363918e1e8a0",
+      "saved_conditions": 11,
+      "independent_conditions": 24
+    },
+    "debian_arm64": {
+      "sha256": "d653fc3f630e4ee0d535806e5e38edcf6e532913662ad46ebc74b1121f077a91",
+      "saved_conditions": 11,
+      "independent_conditions": 24
+    },
+    "debian_x86_64_qemu": {
+      "sha256": "808db75bb5f09812e8f9baf664a0293ffee28186dba3f04cece1410b138b66eb",
+      "saved_conditions": 11,
+      "independent_conditions": 24
+    }
+  },
+  "cases": [
+    "selected_store",
+    "selected_deflate",
+    "empty_deflate",
+    "unrelated_body",
+    "exact_member_limit",
+    "zip_store_descriptor_utf8_and_empty",
+    "duplicate_name",
+    "absent_name",
+    "mismatched_local_name",
+    "mismatched_local_encoding",
+    "descriptor_mismatch",
+    "bad_crc",
+    "long_deflate",
+    "short_deflate",
+    "following_member_overlap",
+    "overlapping_local_offsets",
+    "archive_comment",
+    "multi_disk",
+    "directory_count",
+    "expanded_limit_plus_one",
+    "sha256_mismatch",
+    "invalid_sha256",
+    "protected_destination",
+    "write_failure"
+  ],
+  "actual_archives": {
+    "20250521.zip": {
+      "member_bytes": 1585612,
+      "member_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+      "archive_bytes": 22004282,
+      "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+      "pread": [
+        {
+          "offset": 22004260,
+          "bytes": 22
+        },
+        {
+          "offset": 22001501,
+          "bytes": 2759
+        },
+        {
+          "offset": 21059640,
+          "bytes": 30
+        },
+        {
+          "offset": 21059670,
+          "bytes": 9
+        },
+        {
+          "offset": 21059707,
+          "bytes": 282737
+        }
+      ],
+      "total_bytes": 285557
+    },
+    "20261120.zip": {
+      "member_bytes": 1585856,
+      "member_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+      "archive_bytes": 19260088,
+      "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+      "pread": [
+        {
+          "offset": 19260066,
+          "bytes": 22
+        },
+        {
+          "offset": 19257307,
+          "bytes": 2759
+        },
+        {
+          "offset": 18399251,
+          "bytes": 30
+        },
+        {
+          "offset": 18399281,
+          "bytes": 9
+        },
+        {
+          "offset": 18399318,
+          "bytes": 281546
+        }
+      ],
+      "total_bytes": 284366
+    }
+  },
+  "sha_export_v090_migration": {
+    "fixed_product_source": "b37a9f4225756fcb21aaff6753fae34233985c76",
+    "target": "macos arm64",
+    "old_graph_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+    "old_artifact_sha256": "a3665023621cd309272eb9e12ac4729d5b5469ad8142c7182c25ac148ef45154",
+    "new_graph_sha256": "2fa6052dd7d306a7f21f06e99f56bfda33747ab119a9a395028b730b82778a07",
+    "new_artifact_sha256": "88b358cfe2f48cad444a2ff6e5fb74ddac4ca07ce28e04651d7bc76188e1217b",
+    "entry_id": 812,
+    "edits": 203,
+    "retained_examples": {
+      "failed": 0,
+      "inconclusive": 0,
+      "not_run": 0,
+      "passed": 11,
+      "total": 11
+    },
+    "retained_rules": {
+      "failed": 0,
+      "not_run": 0,
+      "passed": 1,
+      "pending": 0
+    }
+  }
+}
