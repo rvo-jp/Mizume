@@ -113,6 +113,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `stl_scan_failed` は途中の明示的な検査エラーを、`stl_scan_accepts` はEOFまで揃ったときの成否を返す。`describe_stl_scan` は同じ判定から診断、三角形数、該当時の位置を返す。`unobserved_stl_scan()` は、明示的な不正データと入出力失敗を区別するため、拒否時の状態を受け取る変数を初期化する。 [検査](../apps/stl-check/README.md)・[保存](../apps/stl-export/README.md)
 
+## PCM
+
+[`pcm.spg.json`](pcm.spg.json) の `pcm` は、リトルエンディアン符号付き16ビットPCMを借りて集計する。`i16_le_peak(samples)` は最大8,388,608サンプルで絶対値の最大を返す。空の範囲は0、奇数バイトや上限を超えると `-1`。ファイルの境界検査とチャンネルの意味付けは利用側が行う。 [WAVEでの使用](../apps/wav-layout/README.md)
+
 ## PNG
 
 [`png_scan.spg.json`](png_scan.spg.json) の `png` は、PNGの署名・チャンク境界・順序・CRCを検査する状態を保持する。利用側は `start_png_scan` で状態を作り、`required_png_span` が返す長さを借り、`consume_png_span` に渡す。 `png_scan_failed` は途中で確定した形式違反、`finish_png_scan` はEOF時点の診断と報告を返す。 `unobserved_png_scan` は、別に保存する拒否状態の初期値に使う。 [検査CLI](../apps/png-chunks/README.md)・[検査付き保存](../apps/png-export/README.md)
