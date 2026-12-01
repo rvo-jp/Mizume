@@ -307,8 +307,12 @@ impl Store {
     }
 }
 
-pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
-    let (temp, _) = stage_snapshot(path, graph, &[])?;
+pub(crate) fn save_snapshot(
+    path: &Path,
+    graph: &Graph,
+    applied_operations: &[AppliedOperation],
+) -> io::Result<()> {
+    let (temp, _) = stage_snapshot(path, graph, applied_operations)?;
     temp.persist(path)?;
     Ok(())
 }
@@ -363,20 +367,12 @@ pub(crate) fn load_pinned_snapshot(path: &Path, expected: &str) -> io::Result<Op
 }
 
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {
-    regular_file_metadata(path)?;
-    read_snapshot(BufReader::new(File::open(path)?))
+    Ok(load_snapshot_state(path)?.graph)
 }
 
-pub(crate) fn load_merge_snapshot(path: &Path) -> io::Result<Graph> {
+pub(crate) fn load_snapshot_state(path: &Path) -> io::Result<SavedSnapshot> {
     regular_file_metadata(path)?;
-    let snapshot = snapshot::read_saved(BufReader::new(File::open(path)?))?;
-    if !snapshot.applied_operations.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Git merge does not carry durable apply outcomes",
-        ));
-    }
-    Ok(snapshot.graph)
+    snapshot::read_saved(BufReader::new(File::open(path)?))
 }
 
 pub fn parent(path: &Path) -> &Path {
@@ -417,7 +413,7 @@ mod tests {
             revision: 2,
             ..Graph::default()
         };
-        save_snapshot(&path, &expected).unwrap();
+        save_snapshot(&path, &expected, &[]).unwrap();
         let mut store = Store::open(&path).unwrap();
         let graph = store.load_initial().unwrap();
         assert!(graph == expected);

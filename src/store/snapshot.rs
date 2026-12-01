@@ -40,9 +40,9 @@ struct Snapshot<N, T = TrackedIds> {
 }
 
 #[derive(Default)]
-pub(super) struct SavedSnapshot {
-    pub(super) graph: Graph,
-    pub(super) applied_operations: Vec<AppliedOperation>,
+pub(crate) struct SavedSnapshot {
+    pub(crate) graph: Graph,
+    pub(crate) applied_operations: Vec<AppliedOperation>,
 }
 
 #[derive(Deserialize, Serialize)]

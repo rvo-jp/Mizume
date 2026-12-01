@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from select import select
+from shlex import quote
 from shutil import copyfile
 from statistics import median
 from subprocess import PIPE, Popen, run
@@ -48,8 +49,10 @@ def fingerprint(binary, graph):
     return reply(call(binary, graph, "overview", dict(include_snapshot_sha256=True)))["snapshot_sha256"]
 
 
-def edit(revision, value, operation_id=None, base=None):
-    result = dict(revision=revision, edits=[dict(op="replace", id=1, node=dict(kind="i32", value=value))])
+def edit(revision, value, operation_id=None, base=None, *, literal_id=1):
+    result = dict(revision=revision, edits=[
+        dict(op="replace", id=literal_id, node=dict(kind="i32", value=value))
+    ])
     if operation_id is not None:
         result["operation_id"] = operation_id
         if base is not None:
@@ -204,10 +207,6 @@ def candidate(binary, old, folder):
         ])))
         assert delivery["artifact"]["status"] == "published"
         assert reply(call(binary, graph, "apply_outcome", query))["operation"] == record
-        protected = graph.read_bytes()
-        merge = run([binary, "merge-driver", control, graph, control], capture_output=True, timeout=15)
-        assert merge.returncode != 0 and graph.read_bytes() == protected
-        assert b"Git merge does not carry durable apply outcomes" in merge.stdout + merge.stderr
         results[transport] = dict(exit=failed_transport, original_operation=record)
 
     retained = folder / "retention.spg.json"
@@ -244,11 +243,75 @@ def candidate(binary, old, folder):
                 legacy_format1_and_2_match=True, format3_shared_input_verified=True)
 
 
-def git_control(compiler, folder):
-    """Publish the same edits through a compare-and-swap Git reference."""
-    repo = folder / "git-control"
+def merge_history(binary, old, folder):
+    base, current, incoming, plain = (folder / f"{name}.spg.json" for name in ("base", "left", "right", "plain"))
+    setup(binary, base)
+    additional = GraphEdits(revision=1, next_id=4)
+    other_value = additional.integer(2)
+    additional.function("other", [], other_value)
+    retained = additional.function("retained", [], additional.integer(23))
+    additional.node("module", name="examples", functions=[retained], exports=[retained])
+    additional.node("requirement", statement="Retain public result", retained=True,
+                    targets=[retained], inputs=[], expected_result=23)
+    reply(call(binary, base, "apply", dict(revision=1, edits=additional.requests[1:])))
+    tracked = reply(run([binary, "track-ids", base], capture_output=True, timeout=15))
+    revision = tracked["revision"]
+    for target in (current, incoming, plain):
+        copyfile(base, target)
+    base_sha256 = fingerprint(binary, base)
+    current_id = "1" * 64
+    incoming_id = "2" * 64
+    original = reply(call(binary, current, "apply", edit(revision, 7, current_id, base_sha256)))["operation"]
+    reply(call(binary, incoming, "apply", edit(revision, 9, incoming_id, base_sha256, literal_id=other_value)))
+    reply(call(binary, plain, "apply", edit(revision, 7)))
+    for target in (current, plain):
+        reply(run([binary, "merge-driver", base, target, incoming], capture_output=True, timeout=15))
+        merged = json.loads(target.read_bytes())
+        assert merged["nodes"]["1"]["value"] == 7 and merged["nodes"][str(other_value)]["value"] == 9
+        assert merged["revision"] == revision + 2
+        assert reply(call(binary, target, "apply_outcome", dict(operation_id=incoming_id))) == {"status": "unknown"}
+    assert reply(call(binary, current, "apply_outcome", dict(operation_id=current_id)))["operation"] == original
+    assert reply(call(binary, incoming, "apply_outcome", dict(operation_id=incoming_id)))["status"] == "committed"
+    assert call(old, plain, "overview", {}).returncode == 0
+    assert fingerprint(binary, current) == fingerprint(binary, plain)
+
+    link = folder / "link.spg.json"
+    link.symlink_to(current.name)
+    before = current.read_bytes()
+    reply(run([binary, "merge-driver", base, link, incoming], capture_output=True, timeout=15),
+          status=1, code="load_failed")
+    assert link.is_symlink() and current.read_bytes() == before
+
+    repo = folder / "git-merge"
     repo.mkdir()
     graph = repo / "program.spg.json"
+    copyfile(base, graph)
+    git = git_repository(repo)
+    git("config", "merge.mizume.driver", f"{quote(str(binary))} merge-driver %O %A %B %P")
+    (repo / ".gitattributes").write_text("*.spg.json merge=mizume\n")
+    git("add", graph.name, ".gitattributes")
+    git("commit", "--quiet", "-m", "shared graph")
+    git("switch", "-q", "-c", "incoming")
+    reply(call(binary, graph, "apply", edit(revision, 9, incoming_id, base_sha256, literal_id=other_value)))
+    git("commit", "--quiet", "-am", "incoming")
+    git("switch", "-q", "-c", "receiving", "base")
+    git("branch", "fast-forward")
+    sent = reply(call(binary, graph, "apply", edit(revision, 7, current_id, base_sha256)))["operation"]
+    git("commit", "--quiet", "-am", "receiving")
+    git("merge", "--quiet", "--no-edit", "incoming")
+    assert len(git("rev-list", "--parents", "-n1", "HEAD").split()) == 3
+    assert fingerprint(binary, graph) == fingerprint(binary, current)
+    assert reply(call(binary, graph, "apply_outcome", dict(operation_id=current_id)))["operation"] == sent
+    assert reply(call(binary, graph, "apply_outcome", dict(operation_id=incoming_id))) == {"status": "unknown"}
+    git("switch", "-q", "fast-forward")
+    git("merge", "--quiet", "--ff-only", "incoming")
+    assert reply(call(binary, graph, "apply_outcome", dict(operation_id=incoming_id)))["status"] == "committed"
+    return dict(keeps_current_outcomes=True, omits_incoming_outcomes=True, merged_graphs_agree=True,
+                git_three_way_preserves_receiving_history=True, git_fast_forward_selects_source_history=True,
+                symlink_input_rejected=True)
+
+
+def git_repository(repo):
     config = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
               "GIT_AUTHOR_NAME": "Mizume comparison", "GIT_AUTHOR_EMAIL": "comparison@example.invalid",
               "GIT_COMMITTER_NAME": "Mizume comparison", "GIT_COMMITTER_EMAIL": "comparison@example.invalid"}
@@ -256,6 +319,17 @@ def git_control(compiler, folder):
     def git(*args, data=None):
         return run(["git", "-C", repo, *args], input=data, capture_output=True,
                    timeout=15, check=True, env=config).stdout
+
+    git("init", "--quiet", "--object-format=sha1", "--initial-branch=base")
+    return git
+
+
+def git_control(compiler, folder):
+    """Publish the same edits through a compare-and-swap Git reference."""
+    repo = folder / "git-control"
+    repo.mkdir()
+    graph = repo / "program.spg.json"
+    git = git_repository(repo)
 
     def publish(branch, base, operation):
         blob = git("hash-object", "-w", graph.name).strip()
@@ -265,7 +339,6 @@ def git_control(compiler, folder):
         git("update-ref", f"refs/heads/{branch}", committed, base or "0" * 40)
         return committed
 
-    git("init", "--quiet", "--object-format=sha1")
     setup(compiler, graph)
     base = publish("base", None, "setup")
     history = {}
@@ -335,6 +408,7 @@ if __name__ == "__main__":
         (work / "candidate").mkdir()
         report = dict(baseline=baseline(args.baseline, work / "baseline"),
                       candidate=candidate(args.candidate, args.baseline, work / "candidate"),
+                      merge_history=merge_history(args.candidate, args.baseline, work),
                       git_control=git_control(args.baseline, work))
         if args.measure:
             report["measurement"] = measure(args.candidate, args.baseline, work)
