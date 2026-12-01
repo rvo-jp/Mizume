@@ -7,27 +7,60 @@ MAX_U32 = (1 << 32) - 1
 EXCLUSIVE_TILE_LIMIT = ((1 << 64) - 1) // 3
 
 
-def header(e):
-    """Validate the tested PNG/gzip profile and expose six little-endian fields."""
+SECTION_FIELDS = ("root_start", "root_width", "leaf_start", "leaf_width", "tile_start", "tile_width")
+
+
+def read_word(e, view, position):
+    def part(offset):
+        return e.widen(e.node("view_u32_le", view=view(), index=e.size(offset), on_short=0))
+
+    return e.binary("size_add", part(position), e.binary("size_multiply", part(position + 4), e.size(1 << 32)))
+
+
+def store_words(e, output, values):
+    statements = []
+    for slot, value in enumerate(values):
+        index = e.parameter("byte", "size")
+        shift = e.binary("size_multiply", e.read(index), e.size(8))
+        byte = e.narrow(e.binary("size_shift_right", e.read(value), shift))
+        destination = e.binary("size_add", e.read(index), e.size(slot * 8))
+        write = e.node("view_write_byte", view=e.read(output), index=destination,
+                       value=e.binary("bit_and", byte, e.integer(255)))
+        statements.append(e.node("for_range", index=index, start=e.size(0), end=e.size(8),
+                                 body=e.block(e.node("discard", value=write))))
+    return statements
+
+
+def parsed_header(e):
     z, i, r, n, b = e.size, e.integer, e.read, e.node, e.binary
-    data, output = e.parameter("header", "byte_view"), e.parameter("sections", "byte_output")
-    status = e.local("status", "i32", i(65))
+    data = e.parameter("header", "byte_view")
+    record, fields = e.record("PmtilesSections", valid="bool", **dict.fromkeys(SECTION_FIELDS, "size"))
     magic = n("byte_view_literal", bytes=list(b"PMTiles\x03"))
     prefix = n("view_slice", view=r(data), start=z(0), end=z(8))
     shape = e.both(b("size_equal", e.length(r(data)), z(127)),
-                   b("size_equal", e.length(r(output)), z(48)),
                    n("view_equal", left=prefix, right=magic),
-                   *(b("equal", e.read_byte(r(data),z(at)),i(value))
-                     for at,value in ((97,2),(98,1),(99,2))))
-    index = e.parameter("section_byte", "size")
-    shift = n("if_value", condition=b("size_less_than", r(index),z(16)),
-              when_true=z(8), when_false=z(24), returns="size")
-    selected = e.read_byte(r(data),b("size_add", r(index),shift))
-    write = n("view_write_byte", view=r(output), index=r(index), value=selected)
-    copy = n("for_range", index=index, start=z(0), end=z(48),
-             body=e.block(n("discard", value=write)))
-    statement = e.when(shape,[copy,e.put(status,i(0))])
-    return e.function("read_pmtiles_png_header",[data,output],"i32",[status,statement],r(status))
+                   *(b("equal", e.read_byte(r(data), z(at)), i(value))
+                     for at, value in ((97, 2), (98, 1), (99, 2))))
+    offsets = (8, 16, 40, 48, 56, 64)
+    good = e.value(record, fields, valid=e.boolean(True),
+                   **{name: read_word(e, lambda: r(data), offset)
+                      for name, offset in zip(SECTION_FIELDS, offsets, strict=True)})
+    bad = e.value(record, fields, valid=e.boolean(False), **{name: z(0) for name in SECTION_FIELDS})
+    result = n("if_value", condition=shape, when_true=good, when_false=bad, returns={"record": record})
+    return e.function("parse_pmtiles_png_header", [data], {"record": record}, [], result), record, fields
+
+
+def header(e, parsed=None):
+    """Project the typed sections onto the original fixed-width C output."""
+    parse, record, fields = parsed_header(e) if parsed is None else parsed
+    data, output = e.parameter("header", "byte_view"), e.parameter("sections_output", "byte_output")
+    state = e.local("sections", {"record": record}, e.call(parse, e.read(data)))
+    status = e.local("status", "i32", e.integer(65))
+    statements = [e.local(key, "size", e.get(e.read(state), fields[key])) for key in SECTION_FIELDS]
+    publish = e.when(e.both(e.get(e.read(state), fields["valid"]),
+                            e.binary("size_equal", e.length(e.read(output)), e.size(48))),
+                     [*statements, *store_words(e, output, statements), e.put(status, e.integer(0))])
+    return e.function("read_pmtiles_png_header", [data, output], "i32", [state, status, publish], e.read(status))
 
 
 def advance_words(e, decode, var_type, member):
@@ -43,7 +76,7 @@ def advance_words(e, decode, var_type, member):
     return e.function("advance_directory_words",[data,start,count],"size",[cursor,left,skip],r(cursor))
 
 
-def selected_directory(e):
+def directory_selection(e):
     """Read all entries before exposing the selected range or reporting absence."""
     b, z, i, r, n = e.binary, e.size, e.integer, e.read, e.node
     decode, var_type, fields=varint(e,canonical=False)
@@ -52,12 +85,13 @@ def selected_directory(e):
     data=e.parameter("directory","byte_view")
     sought=e.parameter("tile_id","size")
     leaf_bound,tile_bound=e.parameter("leaf_bytes","size"),e.parameter("tile_bytes","size")
-    output=e.parameter("selected","byte_output")
+    result_ty, result_fields = e.record("PmtilesSelection", status="i32", offset="size", width="size")
     length=e.local("extent","size",e.length(r(data)))
     status=e.local("status","i32",i(65))
+    final_offset=e.local("final_offset","size",z(0))
+    final_width=e.local("final_width","size",z(0))
     shape=e.both(e.size_at_most(r(length),z(CAPACITY)),
-                 b("size_less_than",r(sought),z(EXCLUSIVE_TILE_LIMIT)),
-                 b("size_equal",e.length(r(output)),z(16)))
+                 b("size_less_than",r(sought),z(EXCLUSIVE_TILE_LIMIT)))
 
     def load(cursor, name):
         return e.local(name,{"record":var_type},e.call(decode,r(data),cursor))
@@ -139,21 +173,31 @@ def selected_directory(e):
     ]
     loop=e.repeat(e.both(r(good),b("size_less_than",r(row),r(count))),*one)
 
-    def store(word, start):
-        index=e.parameter("byte","size")
-        shift=b("size_multiply",r(index),z(8))
-        byte=e.narrow(b("size_shift_right",r(word),shift))
-        value=b("bit_and",byte,i(255))
-        position=b("size_add",r(index),z(start))
-        write=n("view_write_byte",view=r(output),index=position,value=value)
-        return n("for_range",index=index,start=z(0),end=z(8),body=e.block(n("discard",value=write)))
-
     final=e.when(e.both(r(good),b("size_equal",r(offsets),r(length))),[
         e.put(status,r(chosen)),
-        e.when(b("less_than",r(chosen),i(2)),[store(chosen_pos,0),store(chosen_size,8)]),
+        e.when(b("less_than",r(chosen),i(2)),[e.put(final_offset,r(chosen_pos)),e.put(final_width,r(chosen_size))]),
     ])
     scan=[runs,lengths,offsets,row,good,previous_id,previous_end,previous_blob_end,
           chosen,chosen_pos,chosen_size,loop,final]
-    body=[length,status,e.when(shape,[first,count,ids,e.when(possible,scan)])]
-    return e.function("select_pmtiles_directory",[data,sought,leaf_bound,tile_bound,output],
-                      "i32",body,r(status))
+    body=[length,status,final_offset,final_width,e.when(shape,[first,count,ids,e.when(possible,scan)])]
+    result=e.value(result_ty,result_fields,status=r(status),offset=r(final_offset),width=r(final_width))
+    function=e.function("read_pmtiles_directory",[data,sought,leaf_bound,tile_bound],
+                        {"record":result_ty},body,result)
+    return function,result_ty,result_fields
+
+
+def selected_directory(e, parsed=None):
+    """Project the typed selection onto the original fixed-width C output."""
+    select, record, fields = directory_selection(e) if parsed is None else parsed
+    inputs=[e.parameter("directory","byte_view"), e.parameter("tile_id","size"),
+            e.parameter("leaf_bytes","size"), e.parameter("tile_bytes","size")]
+    output=e.parameter("selected","byte_output")
+    status=e.local("status","i32",e.integer(65))
+    state=e.local("selection",{"record":record},e.call(select,*map(e.read,inputs)))
+    offset=e.local("offset","size",e.get(e.read(state),fields["offset"]))
+    width=e.local("width","size",e.get(e.read(state),fields["width"]))
+    publish=e.when(e.binary("less_than",e.read(status),e.integer(2)),
+                   [offset,width,*store_words(e,output,[offset,width])])
+    check=e.when(e.binary("size_equal",e.length(e.read(output)),e.size(16)),
+                 [state,e.put(status,e.get(e.read(state),fields["status"])),publish])
+    return e.function("select_pmtiles_directory",[*inputs,output],"i32",[status,check],e.read(status))

@@ -177,16 +177,28 @@ At most three leaf windows of 128 KiB and one PNG of 2 MiB can follow.
 The transfer budget includes prefetch bytes and reserves the requested
 length before starting a range. [PMTiles v3](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md#2-overview) · [HTTP conditional requests](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match) · [curl transfer caps](https://curl.se/docs/manpage.html#--max-filesize)
 
-Mizume produces a library for coordinates, the existing header check and
-the existing validated directory step. Python's bounded zlib reader
-checks each gzip directory. The existing `png-export` verifies the
-selected bytes in private staging. Supply a known PNG SHA-256 with
-`--expected` for end-to-end byte identity. The runner replaces the user
-destination after all required checks return successfully. HTTPS range
-requests have a 15-second default deadline, and the PNG checker has a
-separate 10-second limit.
+Mizume produces a library for coordinates and the range plan. The
+header and directory checks return typed records inside the library.
+The plan owns the next range, depth, accepted response coordinates,
+and terminal phase. Python supplies only the first-window policy,
+verified compressed bytes and bounded gzip decoding. It no longer
+interprets section fields or decides the traversal limit. The retained
+C-facing state uses 80 bytes and depends on a trusted synchronous
+caller, which binds the actual HTTPS response to the requested range.
+The compiler checks the phase, response offset and compressed width
+before applying the decoded directory. Treat the C ABI as a research
+interface on the tested 64-bit targets.
 
-Use the published [Mizume v0.7.0](https://github.com/rvo-jp/Mizume/releases/tag/v0.7.0)
+The existing `png-export` validates the selected bytes in private
+staging. The host checks the verified output against those exact bytes
+before replacing the destination, and can also match a separately
+approved PNG SHA-256 supplied through `--expected`. HTTP 412 raises a
+distinct stale-approval error in Python and the CLI returns 65. The
+consumer may retry from the first range using a newly approved
+description. HTTPS range requests have a 15-second default deadline,
+and the PNG checker has a separate 10-second limit.
+
+Use the published [Mizume v0.8.0](https://github.com/rvo-jp/Mizume/releases/tag/v0.8.0)
 compiler, Python 3.10 or later, and the previously built `png_export`
 and `pmtiles`. The local loopback replay uses the `openssl` command.
 Run from the repository root.
@@ -209,3 +221,16 @@ ranges. The independent CLI fetches the same live coordinate. The
 loopback origin checks late version and range changes, transfer and
 directory bounds, and whether verification failures preserve the old
 destination.
+
+To check the same plan on an open local file, use the archive
+coordinates and independent PNG hashes with the optional
+`--local ARCHIVE Z X Y TILE_SHA256` argument. That path reads exactly
+the 127-byte header, then uses the same absolute-range plan for the
+root, leaf and tile. Local verification compares selected bytes
+without publishing a PNG and uses a stable single input descriptor.
+
+Both arm64 libraries passed 14 retained examples and the same 23
+loopback conditions. The public Terrarium query matched Go over
+HTTPS. The local checks read 55,759 bytes for Boston and 88,585
+for Terrarium, with the same selected PNG hashes.
+[Observed ranges and hashes](../../../docs/measurements/positioned-file-input/pmtiles-typed-range-plan.json)

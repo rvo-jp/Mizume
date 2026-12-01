@@ -5,7 +5,8 @@ from ctypes import CDLL, c_int32, c_size_t, c_void_p, create_string_buffer
 from hashlib import sha256
 from pathlib import Path
 import re
-from struct import unpack
+from stat import S_ISREG
+from struct import unpack_from
 from subprocess import DEVNULL, SubprocessError, run
 from tempfile import TemporaryDirectory
 import zlib
@@ -14,10 +15,10 @@ from benchmarks.files.https_ranges import ApprovedObject, RangeError, RangeReade
 from benchmarks.files.pmtiles_graph_directory.coordinates import INVALID
 from benchmarks.files.pmtiles_graph_directory.directory import CAPACITY
 
-HEADER_BYTES = 127
-FIRST_WINDOW = 16384
-MAX_DIRECTORIES = 4
-MAX_TILE_BYTES = 2 << 20
+from benchmarks.files.pmtiles_graph_directory.range_plan import (
+    DIRECTORY_DEPTH_LIMIT, FIRST_WINDOW, MAX_DIRECTORIES, MAX_TILE_BYTES,
+    ROOT_BEYOND_WINDOW, STATE_FIELDS, STATE_SIZE,
+)
 TRANSFER_LIMIT = FIRST_WINDOW + (MAX_DIRECTORIES - 1) * CAPACITY + MAX_TILE_BYTES
 
 
@@ -27,12 +28,12 @@ class TileSteps:
         self.tile_index = native.tile_index
         self.tile_index.argtypes = [c_size_t, c_size_t, c_size_t]
         self.tile_index.restype = c_size_t
-        self.header = native.pmtiles_png_header
-        self.header.argtypes = [c_void_p, c_size_t, c_void_p, c_size_t]
-        self.header.restype = c_int32
-        self.step = native.pmtiles_directory_step
-        self.step.argtypes = [c_void_p, c_size_t, c_size_t, c_size_t, c_size_t, c_void_p, c_size_t]
-        self.step.restype = c_int32
+        self.start = native.pmtiles_plan_start
+        self.start.argtypes = [c_void_p, c_size_t, c_size_t, c_size_t, c_size_t, c_void_p, c_size_t]
+        self.start.restype = c_int32
+        self.advance = native.pmtiles_plan_advance
+        self.advance.argtypes = [c_void_p, c_size_t, c_void_p, c_size_t, c_size_t, c_size_t, c_void_p, c_size_t]
+        self.advance.restype = c_int32
 
 
 def inflate_directory(data):
@@ -43,38 +44,33 @@ def inflate_directory(data):
     return decoded
 
 
-def choose_tile(steps, reader, tile_id):
-    first = reader.read_at(0, min(reader.source.size, FIRST_WINDOW))
-    if len(first) < HEADER_BYTES:
-        raise RangeError("short PMTiles header")
-    fields = create_string_buffer(48)
-    if steps.header(first, HEADER_BYTES, fields, len(fields)) != 0:
-        raise RangeError("PMTiles header does not describe the supported PNG profile")
-    root, root_length, leaf, leaf_length, tiles, tile_length = unpack("<6Q", fields.raw)
-    for start, extent in ((root, root_length), (leaf, leaf_length), (tiles, tile_length)):
-        if start + extent > reader.source.size:
-            raise RangeError("PMTiles section exceeds the approved object extent")
-    if not HEADER_BYTES <= root < root + root_length <= len(first):
+def choose_tile(steps, reader, tile_id, *, first_window=FIRST_WINDOW):
+    offset_of_request = STATE_FIELDS.index("request_offset") * 8
+    current = create_string_buffer(STATE_SIZE)
+    next_plan = create_string_buffer(STATE_SIZE)
+    first_width = min(reader.source.size, first_window)
+    first = reader.read_at(0, first_width)
+    status = steps.start(first, len(first), reader.source.size, tile_id, first_width, current, len(current))
+    if status == ROOT_BEYOND_WINDOW:
         raise RangeError("root directory is outside the initial PMTiles window")
-
-    directory = first[root:root + root_length]
-    selection = create_string_buffer(16)
-    for depth in range(MAX_DIRECTORIES):
+    if status != 1:
+        raise RangeError("PMTiles header cannot describe a bounded root directory")
+    offset, length = unpack_from("<QQ", current, offset_of_request)
+    directory = first[offset:offset + length] if offset + length <= len(first) else reader.read_at(offset, length)
+    while True:
         decoded = inflate_directory(directory)
-        status = steps.step(decoded, len(decoded), tile_id, leaf_length, tile_length,
-                            selection, len(selection))
+        status = steps.advance(decoded, len(decoded), current, len(current), offset, len(directory),
+                               next_plan, len(next_plan))
+        if status == DIRECTORY_DEPTH_LIMIT:
+            raise RangeError("PMTiles directory depth exceeds the supported profile")
         if status not in (0, 1):
             raise RangeError(f"directory refused the tile (status {status})")
-        position, length = unpack("<2Q", selection.raw)
+        offset, length = unpack_from("<QQ", next_plan, offset_of_request)
+        response = reader.read_at(offset, length)
         if status == 0:
-            if not 0 < length <= MAX_TILE_BYTES:
-                raise RangeError("selected PNG exceeds its byte limit")
-            return reader.read_at(tiles + position, length)
-        if not 0 < length <= CAPACITY:
-            raise RangeError("leaf directory exceeds its compressed size limit")
-        if depth == MAX_DIRECTORIES - 1:
-            raise RangeError("PMTiles directory depth exceeds the supported profile")
-        directory = reader.read_at(leaf + position, length)
+            return response
+        directory = response
+        current, next_plan = next_plan, current
 
 
 def extract(library, png_export, source, destination, coords, *, expected=None, seconds=15, curl="curl"):
@@ -95,7 +91,13 @@ def extract(library, png_export, source, destination, coords, *, expected=None, 
         raw, approved = work / "raw.png", work / "approved.png"
         raw.write_bytes(image)
         run([png_export, raw, approved], stdin=DEVNULL, stdout=DEVNULL, timeout=10, check=True)
-        digest = sha256(approved.read_bytes()).hexdigest()
+        digest = sha256(image).hexdigest()
+        info = approved.lstat()
+        if not S_ISREG(info.st_mode) or info.st_size != len(image):
+            raise RangeError("PNG verifier did not preserve the selected bytes")
+        with approved.open("rb") as checked:
+            if sha256(checked.read(len(image) + 1)).hexdigest() != digest:
+                raise RangeError("PNG verifier did not preserve the selected bytes")
         if expected is not None and digest != expected:
             raise RangeError("validated PNG differs from its expected SHA-256")
         approved.replace(destination)

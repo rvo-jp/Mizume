@@ -15,11 +15,13 @@ from subprocess import CalledProcessError, DEVNULL, TimeoutExpired, check_output
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import sleep
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from benchmarks.files.https_ranges import ApprovedObject, RangeError, RangeReader
+from benchmarks.files.https_ranges import ApprovalStale, ApprovedObject, RangeError, RangeReader
 from benchmarks.files.pmtiles_graph_directory.construction import fixture
-from benchmarks.files.pmtiles_graph_directory.extract_https import extract
+from benchmarks.files.pmtiles_graph_directory.extract_https import TileSteps, choose_tile, extract
+from benchmarks.files.pmtiles_graph_directory.range_plan import HEADER_BYTES
 from benchmarks.files.png_chunks import controls
 
 TERRARIUM = ApprovedObject(
@@ -134,6 +136,8 @@ def check_loopback(library, png_export, work):
                                   expected=pin, seconds=seconds)
             except (CalledProcessError, RangeError, TimeoutExpired) as error:
                 assert case != "ok", error
+                if case == "precondition":
+                    assert isinstance(error, ApprovalStale), error
                 if case == "bad_png":
                     assert isinstance(error, CalledProcessError) and error.cmd[0] == png_export, error
                 if case == "wrong_png_pin":
@@ -201,10 +205,51 @@ def check_loopback(library, png_export, work):
         else:
             raise AssertionError("out-of-profile root reached the origin")
         conditions["root_outside_initial_window"] = True
+
+        server.requests.clear()
+        server.data = archive
+        server.mode = "ok"
+        unsafe_output = work / "changes-output"
+        unsafe_output.write_text('#!/bin/sh\ncp "$1" "$2" && printf "?" | dd of="$2" bs=1 conv=notrunc 2>/dev/null\n')
+        unsafe_output.chmod(0o700)
+        try:
+            extract(library, unsafe_output, source, destination, (0, 0, 0))
+        except RangeError as error:
+            assert str(error) == "PNG verifier did not preserve the selected bytes", error
+            assert len(server.requests) == 3 and destination.read_bytes() == BEFORE
+        else:
+            raise AssertionError("modified output was accepted without a separate expected digest")
+        conditions["checker_changes_unpinned_output"] = True
     return conditions
 
 
-def verify(library, png_export, pmtiles):
+def verify_local(library, samples):
+    steps = TileSteps(library)
+    results = {}
+    for archive, z, x, y, digest in samples:
+        windows = []
+
+        with Path(archive).open("rb") as source:
+            extent = os.fstat(source.fileno()).st_size
+
+            def read_at(offset, length):
+                assert 0 <= offset < offset + length <= extent
+                payload = os.pread(source.fileno(), length, offset)
+                assert len(payload) == length
+                windows.append([offset, length])
+                return payload
+
+            reader = SimpleNamespace(source=SimpleNamespace(size=extent), read_at=read_at)
+            index = steps.tile_index(int(z), int(x), int(y))
+            image = choose_tile(steps, reader, index, first_window=HEADER_BYTES)
+        assert sha256(image).hexdigest() == digest
+        assert windows[0] == [0, HEADER_BYTES]
+        results[Path(archive).name] = dict(bytes=len(image), sha256=digest, windows=windows,
+                                            total_read=sum(length for _, length in windows))
+    return results
+
+
+def verify(library, png_export, pmtiles, local):
     with TemporaryDirectory(prefix="mz-pmtiles-https-") as name:
         work = Path(name)
         remote = extract(library, png_export, TERRARIUM, work / "terrain.png", (9, 511, 0),
@@ -216,12 +261,15 @@ def verify(library, png_export, pmtiles):
         official = check_output([pmtiles, "tile", TERRARIUM.url, "9", "511", "0"], timeout=30)
         assert official == (work / "terrain.png").read_bytes()
         conditions = check_loopback(library, png_export, work)
-    return dict(remote=remote, independent_go_sha256=sha256(official).hexdigest(), loopback=conditions)
+    return dict(remote=remote, independent_go_sha256=sha256(official).hexdigest(), loopback=conditions,
+                local=verify_local(library, local))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for parameter in ("library", "png_export", "pmtiles"):
         parser.add_argument(parameter, type=lambda value: Path(value).resolve())
+    parser.add_argument("--local", nargs=5, action="append", default=[],
+                        metavar=("ARCHIVE", "Z", "X", "Y", "TILE_SHA256"))
     args = parser.parse_args()
     print(json.dumps(verify(**vars(args)), indent=2))

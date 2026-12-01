@@ -1,0 +1,104 @@
+{
+  "compiler": "Mizume v0.8.0 arm64 published assets",
+  "macos": "26.6.2",
+  "linux": "Debian 13.7 in an arm64 VM",
+  "native_library_sha256": {
+    "macos": "06ecce33534e3886e752df218db633c017a394593be88c8bc58781135783d335",
+    "linux": "2c626c10893ca8c298df9aee318e71641732a50f55f65b8be7fd7dcb933f7f34"
+  },
+  "retained_cases_per_platform": 14,
+  "observations": {
+    "remote": {
+      "tile_id": 349524,
+      "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+      "windows": [
+        {
+          "offset": 0,
+          "length": 16384,
+          "sha256": "d14df30ae6989f4de46b6c054c6f5d83d5569c3b00fe941580325346926692b2"
+        },
+        {
+          "offset": 845782,
+          "length": 3328,
+          "sha256": "0147978c8273e24c2a34ca66023a834ca3ae9574256000b6e8ecaaac7b9c4f7e"
+        },
+        {
+          "offset": 30543560756,
+          "length": 84915,
+          "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+        }
+      ],
+      "downloaded": 104627
+    },
+    "independent_go_sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+    "loopback": {
+      "ok": true,
+      "stale_etag": true,
+      "missing_etag": true,
+      "weak_etag": true,
+      "duplicate_etag": true,
+      "wrong_extent": true,
+      "wrong_range": true,
+      "whole_object": true,
+      "redirect": true,
+      "precondition": true,
+      "unsupported": true,
+      "truncated": true,
+      "encoded": true,
+      "chunked": true,
+      "oversize_chunked": true,
+      "timeout": true,
+      "bad_png": true,
+      "wrong_png_pin": true,
+      "invalid_coordinates_no_request": true,
+      "unknown_length_body_is_bounded": true,
+      "fifth_directory_not_requested": true,
+      "root_outside_initial_window": true,
+      "checker_changes_unpinned_output": true
+    },
+    "local": {
+      "boston-z9.pmtiles": {
+        "bytes": 55598,
+        "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484",
+        "windows": [
+          [
+            0,
+            127
+          ],
+          [
+            127,
+            34
+          ],
+          [
+            842,
+            55598
+          ]
+        ],
+        "total_read": 55759
+      },
+      "terrarium-partial.pmtiles": {
+        "bytes": 84915,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46",
+        "windows": [
+          [
+            0,
+            127
+          ],
+          [
+            127,
+            215
+          ],
+          [
+            845782,
+            3328
+          ],
+          [
+            30543560756,
+            84915
+          ]
+        ],
+        "total_read": 88585
+      }
+    }
+  }
+}

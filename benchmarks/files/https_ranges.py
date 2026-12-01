@@ -14,6 +14,10 @@ class RangeError(ValueError):
     pass
 
 
+class ApprovalStale(RangeError):
+    pass
+
+
 @dataclass(frozen=True)
 class ApprovedObject:
     url: str
@@ -63,9 +67,11 @@ class RangeReader:
             "--range", selection, "--output", self.body, "--write-out", "%{response_code}\n%{header_json}",
             "--url", self.source.url,
         ], stdin=DEVNULL, capture_output=True, timeout=seconds)
+        code, _, raw_headers = result.stdout.partition(b"\n")
+        if result.returncode == 22 and code == b"412":
+            raise ApprovalStale("approved HTTPS representation is no longer available")
         if result.returncode != 0:
             raise RangeError(f"HTTPS range transfer failed (curl {result.returncode})")
-        code, _, raw_headers = result.stdout.partition(b"\n")
         headers = json.loads(raw_headers)
         if (code != b"206" or headers.get("etag") != [self.source.etag]
                 or headers.get("content-range") != [f"bytes {selection}/{self.source.size}"]
