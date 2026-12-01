@@ -50,6 +50,18 @@ mizume_demo_dir="$(mktemp -d)"
 
 出力は `A` が7、`B` が5、`C` と `D` が0です。作業先に `aggregate.spg.json`、実行ファイル、構造操作の応答ログが残ります。
 
+### ソースに含まれるアプリを発行する
+
+Python 3.11 以降と、ソースに対応する Mizume の実行ファイルを用意します。リポジトリまたはソース配布物のルートから実行します。
+
+```sh
+python3 tools/build_application.py parquet-footer --mizume ./target/release/mizume
+```
+
+アプリ名には `apps/` のディレクトリ名を指定します。指定したアプリを依存モジュールとともに組み立て、保存条件を確認して発行します。結果には実行ファイルと SPG の絶対パス、実行ファイルの SHA-256、確認した条件の数が含まれます。出力は新しい一時ディレクトリに残ります。場所を選ぶ場合は `--directory` に未作成のディレクトリを指定します。発行に失敗した場合、そのディレクトリには発行に使った入力が残ります。
+
+このスクリプトを含むソースと対応する配布済みの処理系を使う場合は、`--mizume` に展開した `mizume` を指定します。`release-diff` の発行に必要な承認済みアーカイブは配布済み処理系に隣接する `native-archives/` から読み込みます。自分で用意した場合は `MIZUME_NATIVE_ARCHIVES` で指定します。 [外部アーカイブの準備](apps/release-diff/README.md#発行)
+
 ### 次に試す
 
 - [Codex CLI・Claude Code から編集する](docs/AGENT_INTEGRATION.md#接続の設定)
