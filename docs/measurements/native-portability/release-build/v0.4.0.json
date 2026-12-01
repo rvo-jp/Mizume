@@ -1,0 +1,150 @@
+{
+  "release": {
+    "tag": "v0.4.0",
+    "url": "https://github.com/rvo-jp/Mizume/releases/tag/v0.4.0",
+    "prerelease": true,
+    "published_at": "2026-12-01T08:27:44Z"
+  },
+  "source_commit": "609750bd05ab13b27e0956402e9e32223e1a4e77",
+  "tag_object": "354fcdca52f5e62c77ce6d0b8daa6b796aacee22",
+  "environment": {
+    "platform": "macOS arm64",
+    "version": "26.6.2",
+    "build": "25G83",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "python": "3.13.5",
+    "z3": "Z3 4.15.4",
+    "native_timeout_ms": 12000
+  },
+  "assets": {
+    "mizume-0.4.0-macos-arm64.tar.gz": {
+      "bytes": 4386216,
+      "sha256": "fce8c7dbc21062ac45f8dd36a804a6a5e2134f8a9118ac8646244d899ca8e28c"
+    },
+    "mizume-0.4.0-source.tar.gz": {
+      "bytes": 5574219,
+      "sha256": "22160e2cbdd65f353c610ed2291f25d2038aca4e57d9d7f0218eabcedaa820a8"
+    },
+    "SHA256SUMS": {
+      "bytes": 191,
+      "sha256": "acd65e768ac07d7a784ca89dc7cf29c81335a14f2a58f8afd1e2f944b95a0da6"
+    }
+  },
+  "source": {
+    "tracked_files_matched_by_content_and_mode": 2013,
+    "checked_repository_relative_markdown_targets": 2369,
+    "source_archive_members": 2308,
+    "missing": 0
+  },
+  "binary": {
+    "binary_sha256": "4a0ee9015791da6582cc5830c81cf35e752f6fa35a3b645d4b3c42a9e682622f",
+    "signature": "adhoc",
+    "locked_macos_crates_with_notices": 36,
+    "runtime_dependencies": [
+      "/usr/lib/libiconv.2.dylib",
+      "/usr/lib/libSystem.B.dylib"
+    ],
+    "includes_rust_standard_library_notices": true
+  },
+  "download_checks": {
+    "anonymous_assets_byte_identical": true,
+    "archive_sha256_match": true,
+    "codesign_verified": true,
+    "cli_version": "mizume 0.4.0",
+    "tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "cli_and_mcp_rehearsal": {
+    "target": "darwin arm64",
+    "binary_sha256": "4a0ee9015791da6582cc5830c81cf35e752f6fa35a3b645d4b3c42a9e682622f",
+    "cli_version": "mizume 0.4.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.4.0"
+    },
+    "demo": {
+      "create": {
+        "exit": 30,
+        "intentional_diagnostics": [
+          [
+            "type_mismatch"
+          ],
+          [
+            "unfilled_hole"
+          ]
+        ]
+      },
+      "update": {
+        "exit": 56,
+        "intentional_diagnostics": [
+          [
+            "wrong_replacement_kind"
+          ],
+          [
+            "invalid_target",
+            "missing_child"
+          ]
+        ]
+      }
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "minimum_rust_source_build": {
+    "rustc": "1.89.0",
+    "binary_sha256": "a97e6d05a0c85f9f6ef45f546eaefdba66956ef4c73eb87d1edf4397be4339b1",
+    "cli_mcp_and_demos_passed": true
+  },
+  "rust_tests_from_full_source": 103,
+  "python_tests_with_same_packaged_binary": 573,
+  "python_test_seconds": 1513.287,
+  "file_clis": {
+    "replayed_applications": 4,
+    "independent_native_cases": 249,
+    "independent_output_retention_cases": 12,
+    "packaged_components": 37,
+    "retained_cases": 547
+  },
+  "package_verified_with_generated_mizume_apps": {
+    "compiler_sha256": "4a0ee9015791da6582cc5830c81cf35e752f6fa35a3b645d4b3c42a9e682622f",
+    "attachments_validated_from_file_and_pipe": {
+      "mizume-0.4.0-macos-arm64.tar.gz": "fce8c7dbc21062ac45f8dd36a804a6a5e2134f8a9118ac8646244d899ca8e28c",
+      "mizume-0.4.0-source.tar.gz": "22160e2cbdd65f353c610ed2291f25d2038aca4e57d9d7f0218eabcedaa820a8"
+    },
+    "rejected_wrong_attachment_keeps_destination": true,
+    "source_archive_members": 2308,
+    "source_archive_commit": "609750bd05ab13b27e0956402e9e32223e1a4e77",
+    "zip_matches_independent_python": true,
+    "generated_apps": [
+      "tar-manifest",
+      "zip-store",
+      "sha256-file",
+      "sha256-export"
+    ]
+  },
+  "wave_edit_from_public_v0_3_0": {
+    "prior_compiler_sha256": "90a58b45fd908587b3204bb8c1b8b8dc5dcdc3d9e9399c9b7682bebbece89c9e",
+    "current_compiler_sha256": "4a0ee9015791da6582cc5830c81cf35e752f6fa35a3b645d4b3c42a9e682622f",
+    "same_entry_and_node_ids": true,
+    "preserved_native_conditions": 33,
+    "raw_pcm_sha256": "8c3b83dc4b0b2e681768fb6c09b475240779ed184224293f01dde3e971dc1a22",
+    "wave_sha256": "f05ba5307a26fc13f40ee8366cf0b41a1cfa0eedb34aa7cf43a4697a594dc98d",
+    "wave_bytes": 8640068
+  }
+}

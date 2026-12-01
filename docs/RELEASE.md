@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.4.0 の公開記録
+
+タグ `v0.4.0` に `609750bd` を固定し、第4回技術プレビューを公開した。`sha256-file`、`sha256-export`、`tar-manifest`、`zip-store` を追加した。macOS arm64とGNU/Linux arm64でSHA-256命令を生成できる。GNU/Linux arm64の実行ファイルは起動時のCPU能力に応じてSHA-256とCRCの実装を選ぶ。添付物はmacOS arm64の処理系とデモ、タグのGitツリー全体を含むソース、SHA-256。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.4.0)
+
+固定した処理系でRust試験103件、Python回帰573件、アプリ37本の発行条件547件と、別の4本の構築・改訂・復旧を独立に採点した261条件を確認した。最低対応のRust 1.89.0で添付ソースをビルドし、CLI・MCPとデモを実行した。公開v0.3.0で作成したWAVEのSPGを開き、入口と既存ノードのID、保存した33条件を引き継いで改訂した。
+
+配布した3点を認証なしで取得し直し、候補とバイト単位で一致することを確認した。取得した処理系でTSVの実行ファイルを発行し、集計結果を照合した。この版で発行した4本を使い、二つの添付アーカイブの検査と保存、ソースtarの2,308要素の一覧、アーカイブを1要素にしたZIPも独立に照合した。 [成果物と検証記録](measurements/native-portability/release-build/v0.4.0.json)
+
 ## v0.3.0 の公開記録
 
 タグ `v0.3.0` に `4b132ca0` を固定し、第3回技術プレビューを公開した。WAVEのスピーカー配置、6チャンネルPCMの生成、EOFで長さを確定する `wav-wrap auto` を使える。添付物はmacOS arm64の処理系とデモ、タグのGitツリー全体を含むソース、SHA-256。展開したソースで追跡ファイル1,985点の内容とモードを照合し、Markdownのリポジトリ内相対リンク2,318件に欠落がないことを確認した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.3.0)
