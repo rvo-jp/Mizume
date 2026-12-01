@@ -1,7 +1,7 @@
 //! Select an exact portable SHA-256 compression recipe for a native replacement.
 
+use super::Host;
 use crate::{
-    check::Buildable,
     digest::{Sha256Io, encode_sha256},
     model::{Graph, Id, Node, Type},
 };
@@ -21,9 +21,22 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
-    pub(super) fn select(program: &Buildable<'_>, linux_dispatch: bool) -> Option<Self> {
-        let graph = program.graph();
-        for (&function, node) in program.nodes() {
+    pub(crate) fn for_library<'a>(
+        graph: &'a Graph,
+        nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
+    ) -> Option<Self> {
+        if !matches!(Host::current(), Some(Host::MacArm64)) {
+            return None;
+        }
+        Self::select(graph, nodes, false)
+    }
+
+    pub(super) fn select<'a>(
+        graph: &'a Graph,
+        nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
+        linux_dispatch: bool,
+    ) -> Option<Self> {
+        for (&function, node) in nodes {
             let Node::Function {
                 params,
                 returns: Type::Record(record),

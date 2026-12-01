@@ -7,6 +7,7 @@ use crate::{
         C_VOID_RESOURCE_TAG, CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node,
         Substitution, c_resource_pointer,
     },
+    native::sha256,
 };
 use std::{
     borrow::Cow,
@@ -299,7 +300,7 @@ pub(crate) fn llvm(
         .map(|&(_, _, function, _)| function)
         .collect();
     let (imports, compares_views) =
-        emit_library_functions(graph, pending, None, &mut module, None, relocatable)?;
+        emit_library_functions(graph, pending, None, &mut module, None, relocatable, true)?;
     for (_, symbol, function, signature) in boundaries {
         emit_c_export(graph, &mut module, symbol, function, signature);
     }
@@ -464,6 +465,7 @@ pub(crate) fn emit_library_functions(
     module: &mut String,
     probes: Option<&BTreeMap<Id, u64>>,
     relocatable: bool,
+    c_artifact: bool,
 ) -> Outcome<(BTreeSet<Id>, bool)> {
     let mut seen = BTreeSet::new();
     let mut imports = BTreeSet::new();
@@ -584,14 +586,22 @@ pub(crate) fn emit_library_functions(
         .iter()
         .filter(|&&id| substitute.is_none_or(|alias| id != alias.function))
         .map(|id| (id, &graph.nodes[id]));
+    // Direct observations and substitutions must use the portable emission.
+    let sha256 = if c_artifact && substitute.is_none() && probes.is_none() {
+        sha256::Plan::for_library(graph, emitted.clone())
+    } else {
+        None
+    };
     let compares_views = lower::functions(
         graph,
         emitted,
         graph.nodes.iter(),
         module,
         probes,
-        lower::FileFoldCode::default(),
-        None,
+        lower::FunctionLowering {
+            sha256: sha256.as_ref(),
+            ..Default::default()
+        },
     );
     Ok((imports, compares_views))
 }

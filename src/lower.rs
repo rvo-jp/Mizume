@@ -127,15 +127,17 @@ pub fn llvm(
         program.nodes(),
         &mut module,
         None,
-        FileFoldCode {
-            buffer_cap: program.fold_buffer_cap(),
-            parallel,
-            deferred_output: program.transactional_output().is_some(),
-            crc32: crc32.map(|plan| &plan.folds),
-            crc32_builtin: crc32_builtin.map(|plan| &plan.folds),
+        FunctionLowering {
+            folds: FileFoldCode {
+                buffer_cap: program.fold_buffer_cap(),
+                parallel,
+                deferred_output: program.transactional_output().is_some(),
+                crc32: crc32.map(|plan| &plan.folds),
+                crc32_builtin: crc32_builtin.map(|plan| &plan.folds),
+            },
+            lookups,
             sha256,
         },
-        lookups,
     );
     // The native entry may extract payloads from program-defined aggregate types.
     entry::emit(&mut module, program, loads_arm_hwcap);
@@ -212,9 +214,13 @@ pub(crate) fn functions<'a>(
     type_nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
     probes: Option<&'a BTreeMap<Id, u64>>,
-    fold_code: FileFoldCode<'_>,
-    lookups: Option<&fold_lookup::Plan>,
+    lowering: FunctionLowering<'_>,
 ) -> bool {
+    let FunctionLowering {
+        folds: fold_code,
+        lookups,
+        sha256: sha256_plan,
+    } = lowering;
     module.push_str(concat!(
         "declare i32 @llvm.fshl.i32(i32, i32, i32)\n",
         "declare i64 @llvm.umax.i64(i64, i64)\n",
@@ -322,7 +328,7 @@ pub(crate) fn functions<'a>(
         if !matches!(node, Node::Function { .. }) {
             continue;
         }
-        let acceleration = fold_code.sha256.filter(|plan| plan.function == *id);
+        let acceleration = sha256_plan.filter(|plan| plan.function == *id);
         let symbol = if acceleration.is_some() {
             "mizume.sha256.portable"
         } else {
@@ -650,13 +656,19 @@ struct Function<'a> {
 }
 
 #[derive(Clone, Copy, Default)]
+pub(crate) struct FunctionLowering<'a> {
+    pub(crate) folds: FileFoldCode<'a>,
+    pub(crate) lookups: Option<&'a fold_lookup::Plan>,
+    pub(crate) sha256: Option<&'a crate::native::sha256::Plan>,
+}
+
+#[derive(Clone, Copy, Default)]
 pub(crate) struct FileFoldCode<'a> {
     buffer_cap: Option<u32>,
     parallel: Option<&'a fold_parallel::Plan>,
     deferred_output: bool,
     crc32: Option<&'a BTreeSet<Id>>,
     crc32_builtin: Option<&'a BTreeSet<Id>>,
-    sha256: Option<&'a crate::native::sha256::Plan>,
 }
 
 impl FileFoldCode<'_> {
