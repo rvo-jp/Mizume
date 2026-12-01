@@ -21,7 +21,9 @@ struct Window {
     }
 };
 
-inline Window get_window(const arrow::Int32Array& array, int64_t max_rows) {
+template<typename Field>
+inline Window get_window(const arrow::NumericArray<Field>& array, int64_t max_rows) {
+    constexpr size_t cell_bytes = sizeof(typename Field::c_type);
     if (array.length() == 0) return {};
     const auto& data = *array.data();
     if (array.length() < 0 || array.length() > max_rows || data.offset < 0 ||
@@ -29,14 +31,14 @@ inline Window get_window(const arrow::Int32Array& array, int64_t max_rows) {
         throw std::runtime_error("invalid row range");
     }
     if (data.buffers.size() != 2 || data.buffers[1] == nullptr ||
-        !data.buffers[1]->is_cpu() || data.buffers[1]->data() == nullptr ||
-        data.offset + array.length() > data.buffers[1]->size() / 4) {
-        throw std::runtime_error("missing int32 storage");
+        !data.buffers[1]->is_cpu() || data.buffers[1]->data() == nullptr || data.buffers[1]->size() < 0 ||
+        size_t(data.offset + array.length()) > size_t(data.buffers[1]->size()) / cell_bytes) {
+        throw std::runtime_error("missing primitive storage");
     }
     Window span;
     span.rows = size_t(array.length());
-    span.values = data.buffers[1]->data() + size_t(data.offset) * 4;
-    span.value_bytes = span.rows * 4;
+    span.values = data.buffers[1]->data() + size_t(data.offset) * cell_bytes;
+    span.value_bytes = span.rows * cell_bytes;
     if (data.buffers[0] != nullptr) {
         if (!data.buffers[0]->is_cpu() || data.buffers[0]->data() == nullptr ||
             data.buffers[0]->size() < 0) throw std::runtime_error("missing CPU validity storage");
