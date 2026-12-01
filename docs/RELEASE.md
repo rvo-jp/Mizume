@@ -37,6 +37,8 @@ Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来の
 
 公開添付の `v0.1.0` を再取得してSHA-256を照合した。添付ソースの範囲は上記のとおり。現行のGTFS用コンポーネントを渡すと、配布バイナリは構造操作 `assemble_component` を `invalid_arguments` で拒否した。GTFSの再現には公開開発コミットで固定した処理系、コンポーネント、標準モジュール、取込手順を一組で使う。MBTAのアーカイブとNode.js、固定したnpm依存から初回配置と更新を再現できる。 [公開ソースからの再現手順](studies/GTFS_CALENDAR_INGEST.md#公開ソースから発行と更新を再現する)
 
+展開したソースtarのパスとモード一覧は、現行の `tar-manifest` で確認できる。公開したv0.3.0のアーカイブを対象に、独立した読取りとGitのタグを照合した。 [ソースtarの照合](studies/BINARY_LAYOUT.md#公開済みソースtarを照合する)
+
 ## 候補の検査
 <!-- authority: agent -->
 

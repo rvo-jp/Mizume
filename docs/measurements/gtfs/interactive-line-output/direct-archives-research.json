@@ -1,0 +1,172 @@
+{
+  "research_compiler_commit": "89ffd1767f8f5650b05846b9fff6a71c2a84f90c",
+  "observation": {
+    "graph_sha256": "615ee5b6323bb8d1331eba446831a1ad071b39129e46b77268bf743e9eb6fa3e",
+    "binary_sha256": "17bbf1e0df040e86dab20220f246a8f8e898545cc358fc4f6bbdc9714a19e7ea",
+    "decoder": {
+      "abi": 1,
+      "archive_sha256": "53289ccaa32685832490ff6b32606bc4cdd8c4a099c10c24d36f8163d4b78c98"
+    },
+    "verified_requirements": 23,
+    "real_archives": {
+      "inputs": [
+        {
+          "bytes": 22004282,
+          "sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8"
+        },
+        {
+          "bytes": 22026223,
+          "sha256": "6274c0d95514c32972b075b1c1123821a40df19d6c74f132f4ff90af9ca53820"
+        }
+      ],
+      "counts": {
+        "matched": 2760170,
+        "changed": 0,
+        "left_only": 478,
+        "right_only": 3484
+      }
+    }
+  },
+  "controls": {
+    "archive_failures_each_side": [
+      "missing_member",
+      "duplicate_member",
+      "truncated_archive",
+      "late_crc"
+    ],
+    "late_crc_after_controlled_stop": true,
+    "mixed_zip_and_raw": true,
+    "exact_and_short_limits": [
+      "archive_length",
+      "expanded"
+    ],
+    "packed_read_cap": true,
+    "path_read_cap": true,
+    "output": {
+      "late_crc_did_not_replace_output": true,
+      "joint_physical_read_cap_refused": true
+    },
+    "unapproved_and_retained_preflight_refused": true
+  },
+  "performance": {
+    "input_sha256": [
+      "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+      "6274c0d95514c32972b075b1c1123821a40df19d6c74f132f4ff90af9ca53820"
+    ],
+    "expanded_bytes": [
+      129803075,
+      129985578
+    ],
+    "file_cap_bytes": 67108864,
+    "counts": {
+      "matched": 2760170,
+      "changed": 0,
+      "left_only": 478,
+      "right_only": 3484
+    },
+    "decoder": {
+      "abi": 1,
+      "archive_sha256": "53289ccaa32685832490ff6b32606bc4cdd8c4a099c10c24d36f8163d4b78c98"
+    },
+    "graph_sha256": "615ee5b6323bb8d1331eba446831a1ad071b39129e46b77268bf743e9eb6fa3e",
+    "runs": {
+      "mizume": {
+        "binary_sha256": "17bbf1e0df040e86dab20220f246a8f8e898545cc358fc4f6bbdc9714a19e7ea",
+        "runs": [
+          {
+            "cpu_ms": 1367.5389999999998,
+            "wall_ms": 1370.127375,
+            "peak_rss_bytes": 2293760
+          },
+          {
+            "cpu_ms": 1365.6160000000002,
+            "wall_ms": 1368.324125,
+            "peak_rss_bytes": 2293760
+          },
+          {
+            "cpu_ms": 1406.262,
+            "wall_ms": 1419.561792,
+            "peak_rss_bytes": 2277376
+          },
+          {
+            "cpu_ms": 1434.049,
+            "wall_ms": 1488.387709,
+            "peak_rss_bytes": 2277376
+          },
+          {
+            "cpu_ms": 1367.299,
+            "wall_ms": 1369.807625,
+            "peak_rss_bytes": 2260992
+          },
+          {
+            "cpu_ms": 1466.776,
+            "wall_ms": 1491.002417,
+            "peak_rss_bytes": 2293760
+          },
+          {
+            "cpu_ms": 1376.842,
+            "wall_ms": 1382.909625,
+            "peak_rss_bytes": 2293760
+          }
+        ],
+        "median": {
+          "cpu_ms": 1376.842,
+          "wall_ms": 1382.909625,
+          "peak_rss_bytes": 2293760
+        }
+      },
+      "rust_rawzip": {
+        "binary_sha256": "0a3ba9e68509278370f24a1ff856ffd2f23051c9446fd6ba14bebf9fe0050072",
+        "runs": [
+          {
+            "cpu_ms": 1129.473,
+            "wall_ms": 1131.8865,
+            "peak_rss_bytes": 1933312
+          },
+          {
+            "cpu_ms": 1125.771,
+            "wall_ms": 1127.88075,
+            "peak_rss_bytes": 1933312
+          },
+          {
+            "cpu_ms": 1127.922,
+            "wall_ms": 1130.121708,
+            "peak_rss_bytes": 1933312
+          },
+          {
+            "cpu_ms": 1148.141,
+            "wall_ms": 1154.770541,
+            "peak_rss_bytes": 1933312
+          },
+          {
+            "cpu_ms": 1148.9989999999998,
+            "wall_ms": 1157.146583,
+            "peak_rss_bytes": 1933312
+          },
+          {
+            "cpu_ms": 1131.478,
+            "wall_ms": 1135.592458,
+            "peak_rss_bytes": 1933312
+          },
+          {
+            "cpu_ms": 1132.757,
+            "wall_ms": 1135.1715,
+            "peak_rss_bytes": 1933312
+          }
+        ],
+        "median": {
+          "cpu_ms": 1131.478,
+          "wall_ms": 1135.1715,
+          "peak_rss_bytes": 1933312
+        }
+      }
+    }
+  },
+  "retained_raw_regression_cases": 19,
+  "host": "macOS 26.6.2, Apple M1, Apple Clang 21.0.0, Rust 1.96.1",
+  "rust_control": {
+    "snapshot": "543a3e763deed62a999fa5e0dd6d1dd453a7809a",
+    "patch": "0512d2337a2a53fa8a9a1590c492655a9b6ac90f",
+    "compression": "flate2 1.1.10, macOS libz"
+  }
+}

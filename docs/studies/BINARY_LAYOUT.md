@@ -90,6 +90,25 @@ IEEE CRCのバイト更新をPNGとZIPが共通に使う。既存のPNGコンポ
 
 32 KiBの読取り窓と成功時の置換をそろえ、元の表を64回連結した79,705,088バイトを処理した。macOS arm64の7回のCPU時間中央値は純SPG生成298.40 ms、ホストが承認したzlibを使う生成35.02 ms、Rustの `zip` 9.0.0の生成32.14 ms。Mizumeの二方式は同じSPG・同じZIPを生成し、Rustも同じ格納内容を再現した。ファイル一件とこの環境での測定で、ビルド時間とエージェントの作業量は含めていない。 [固定した比較手順](https://github.com/rvo-jp/Mizume/tree/e185187213273656a1b61fa2497fd11aa714901e/benchmarks/files/zip_forward)・[試行別の結果](../measurements/binary-layout/production-zip-forward.json)
 
+## 同じCRCの意味から外部依存のない実行を生成する
+
+コンパイラは、8ビットずつ処理する式と256個の表の値がIEEE CRC-32に一致した場合に、macOS arm64ではCRC命令、x86_64では導出した8枚の表を使う。ZIPとPNGのコンポーネントは同じSPGを維持した。明示した承認済みアーカイブは引き続き選べる。実際の発行で生成した二つのヘルパーを取り出し、任意の初期値と8バイトの基底、非整列、分割、保護ページ直前の境界を両方式で498件ずつ照合した。 [生成の規則](../PROTOCOL.md#承認した静的アーカイブで-crc-32-を高速化する)・[再生と独立採点](https://github.com/rvo-jp/Mizume/tree/f267b51afad4be004b40fa1d0852a4a24e46a7c5/benchmarks/files/zip_forward)
+
+同じ79,705,088バイトのCPU時間中央値を7回の計測から求めた。すべての出力を独立したデコーダーで確認した。各Mizume版のZIPは全バイトが一致した。 [各試行](../measurements/binary-layout/production-crc-builtin.json)
+
+| 環境 | 従来のSPG生成 | 組み込み | 承認したzlib | Rustの `zip` |
+| --- | ---: | ---: | ---: | ---: |
+| macOS arm64 | 285.99 ms | 39.20 ms | 33.90 ms | 31.51 ms |
+| macOS x86_64、Rosetta | 283.11 ms | 90.87 ms | 55.08 ms | 38.92 ms |
+
+x86_64の測定はRosettaで行った。物理x86_64の速度とGNU/Linuxでの追加の照合は今後の対象。ここで測ったのは生成されたプログラムの実行で、エージェントの開発費用は別の評価を使う。
+
+## 公開済みソースtarを照合する
+
+`tar-manifest` は通常ファイルを一度開き、512バイトのヘッダー、先頭のGitコメント、終端を範囲で読む。読み込んだ量は1,173,556バイト。元の非圧縮tarは23,951,360バイトだった。Pythonの `tarfile` と全2,269件のパス・種別・モード・サイズが一致し、libarchiveとも順序が一致した。通常ファイル1,985点のパスと実行ビットを公開タグのGitツリーと照合した。出力を確定するまでに新しい処理系の操作は必要なかった。 [ツール](../../apps/tar-manifest/README.md)・[固定した再現手順](https://github.com/rvo-jp/Mizume/tree/4aeaa7552e59c44c1298e89d001a297465b66c86/benchmarks/files/tar_manifest)
+
+同じ正常入力、累計読取り上限と成功時の置換を使うRustの `tar` 0.4.46も、一覧と9個の保存条件に一致した。macOS arm64の7回のCPU中央値はMizume 3.55 ms、Rust 5.08 ms。両方式ともペイロードを読み切らず、gzipの解凍は計時に含めていない。macOS arm64とRosettaの両方で、35アプリの516条件を照合した。 [読み取った量と各試行](../measurements/binary-layout/source-tar-manifest.json)
+
 ## 再現
 
 [入力の直接取得先とSHA-256](../measurements/binary-layout/layouts.json) を使い、各コマンドの引数にファイルとそのハッシュを渡す。記録の `compiler_commit` を作業ツリーに取得し、`cargo build --locked --release` で対応する処理系を用意する。実行モジュールは `runner_commit` の作業ツリーから起動する。

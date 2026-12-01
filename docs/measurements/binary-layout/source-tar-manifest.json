@@ -1,0 +1,144 @@
+{
+  "application_commit": "9c211639609382b8b6acba80f0960c1dad0256ac",
+  "compiler_commit": "530a01191f60034c5a4cfc8ccf5ea502b8829f29",
+  "runner_commit": "4aeaa7552e59c44c1298e89d001a297465b66c86",
+  "archive": {
+    "release": "https://github.com/rvo-jp/Mizume/releases/tag/v0.3.0",
+    "compressed_sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4"
+  },
+  "darwin_arm64": {
+    "tar_sha256": "bf443d5722363601a51410e42c7fa8a0d859d3601e913f8b1fc76412feffe74f",
+    "tar_bytes": 23951360,
+    "tag_commit": "4b132ca03f1c3c657213a3c504009b3dcb55406e",
+    "manifest_sha256": "1bab03730675577b153b129605909840a7751a459ee4ce13aa936a98e3ac311a",
+    "archive_members": 2269,
+    "tracked_files_with_matching_executable_bit": 1985,
+    "graph_sha256": "4c824ee7302fc4cad2c2ee8ec5c2e37ae76d228dd75073b7389fe7f6dc0bbaff",
+    "verified_requirements": 9,
+    "native": {
+      "mizume": {
+        "runs": [
+          {
+            "cpu_ms": 4.531,
+            "wall_ms": 5.622917,
+            "peak_rss_bytes": 1884160
+          },
+          {
+            "cpu_ms": 4.465,
+            "wall_ms": 5.618083,
+            "peak_rss_bytes": 1916928
+          },
+          {
+            "cpu_ms": 3.794,
+            "wall_ms": 4.706,
+            "peak_rss_bytes": 1900544
+          },
+          {
+            "cpu_ms": 3.546,
+            "wall_ms": 4.390125,
+            "peak_rss_bytes": 1900544
+          },
+          {
+            "cpu_ms": 3.4009999999999994,
+            "wall_ms": 4.1945,
+            "peak_rss_bytes": 1900544
+          },
+          {
+            "cpu_ms": 3.4029999999999996,
+            "wall_ms": 4.232541,
+            "peak_rss_bytes": 1916928
+          },
+          {
+            "cpu_ms": 3.372,
+            "wall_ms": 4.161208,
+            "peak_rss_bytes": 1867776
+          }
+        ],
+        "sha256": "17e8bead45152a15de45418a506a16761af3776de2663bf7e195a6133b6bc73f",
+        "median": {
+          "cpu_ms": 3.546,
+          "wall_ms": 4.390125,
+          "peak_rss_bytes": 1900544
+        }
+      },
+      "rust_tar": {
+        "runs": [
+          {
+            "cpu_ms": 6.994,
+            "wall_ms": 8.117292,
+            "peak_rss_bytes": 2015232
+          },
+          {
+            "cpu_ms": 5.890999999999999,
+            "wall_ms": 6.882125,
+            "peak_rss_bytes": 2015232
+          },
+          {
+            "cpu_ms": 5.558999999999999,
+            "wall_ms": 6.454083,
+            "peak_rss_bytes": 2015232
+          },
+          {
+            "cpu_ms": 4.9479999999999995,
+            "wall_ms": 5.791167,
+            "peak_rss_bytes": 2015232
+          },
+          {
+            "cpu_ms": 4.770999999999999,
+            "wall_ms": 5.6005,
+            "peak_rss_bytes": 2015232
+          },
+          {
+            "cpu_ms": 5.0809999999999995,
+            "wall_ms": 6.169916,
+            "peak_rss_bytes": 1998848
+          },
+          {
+            "cpu_ms": 4.635999999999999,
+            "wall_ms": 5.48175,
+            "peak_rss_bytes": 1998848
+          }
+        ],
+        "sha256": "a7eaa571a175a9e9e7646c7c46df4b6b91b4474927765a64ea291266d9e9d3fa",
+        "median": {
+          "cpu_ms": 5.0809999999999995,
+          "wall_ms": 6.169916,
+          "peak_rss_bytes": 2015232
+        }
+      }
+    }
+  },
+  "rosetta_x86_64": {
+    "tar_sha256": "bf443d5722363601a51410e42c7fa8a0d859d3601e913f8b1fc76412feffe74f",
+    "tar_bytes": 23951360,
+    "tag_commit": "4b132ca03f1c3c657213a3c504009b3dcb55406e",
+    "manifest_sha256": "1bab03730675577b153b129605909840a7751a459ee4ce13aa936a98e3ac311a",
+    "archive_members": 2269,
+    "tracked_files_with_matching_executable_bit": 1985,
+    "graph_sha256": "4c824ee7302fc4cad2c2ee8ec5c2e37ae76d228dd75073b7389fe7f6dc0bbaff",
+    "verified_requirements": 9,
+    "native": {
+      "mizume": {
+        "runs": [
+          {
+            "cpu_ms": 10.407,
+            "wall_ms": 11.928792,
+            "peak_rss_bytes": 3510272
+          }
+        ],
+        "sha256": "b57e67478b97ab949d59be3fa089ec8f9aacfb3ac0fe86d8cb9900d9d3c0003e",
+        "median": {
+          "cpu_ms": 10.407,
+          "wall_ms": 11.928792,
+          "peak_rss_bytes": 3510272
+        }
+      }
+    }
+  },
+  "native_arm64_read_counts": {
+    "pread_calls": 2273,
+    "pread_bytes": 1173556
+  },
+  "applications": 35,
+  "per_target_saved_cases": 516
+}

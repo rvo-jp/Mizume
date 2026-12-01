@@ -1,0 +1,825 @@
+{
+  "compiler_commit": "530a01191f60034c5a4cfc8ccf5ea502b8829f29",
+  "runner_commit": "f267b51afad4be004b40fa1d0852a4a24e46a7c5",
+  "host": "macOS 26.6.2, Apple M1, Apple Clang 21.0.0, Rosetta for x86_64",
+  "comparison_baseline": {
+    "arm64": "6fc3a78f0e55e700591a854b3f9bd53fe0e212f2",
+    "x86_64": "4c3ba31c1f29226acd396fd78da7f515325634c4"
+  },
+  "rust_tests": 102,
+  "prior_arm64_commit_with_all_python_572": "4c3ba31c1f29226acd396fd78da7f515325634c4",
+  "targets": {
+    "macos_arm64": {
+      "comparison": {
+        "rounds": 7,
+        "snapshot_sha256": "b5140917d8c13145d9b725d3eaad075b0ab1eaea71837cf668de25cae4a9600e",
+        "crc32": {
+          "archive_sha256": "2b2ecd5ccbbbdcbfe2d7de6e4386d97b8278c752d225c2d7433af8573bad1f19",
+          "folds": [
+            301
+          ]
+        },
+        "builtin": {
+          "folds": [
+            301
+          ],
+          "implementation": "aarch64_ieee"
+        },
+        "binary_sha256": {
+          "mizume_spg": "198ccd83874527194cb4c2e06fcbb029125faf73f5643fe92ca364db8563e770",
+          "mizume_builtin": "5dcc6df80ee65f623bf49d8c49353f31e9036bcc5e428995668a203cf0ccbcce",
+          "mizume_pinned_zlib": "dfb3c063f0f8a2453a8592914b3d670d10a79a2044733d6d6dd857644d91a102",
+          "rust_zip": "5009b6c35bd12855e8007d350c8f0c0438ca20c48694f11970325f389a18e52c"
+        },
+        "inputs": [
+          {
+            "label": "vbb",
+            "input_bytes": 1245392,
+            "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+            "archive_sha256": {
+              "mizume_spg": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+              "mizume_builtin": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+              "mizume_pinned_zlib": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+              "rust_zip": "67c20b64e633f6090ad6f398950852aa59dc8d05ead974d09f179f37a4aeb883"
+            },
+            "measurements": {
+              "mizume_spg": [
+                {
+                  "cpu_ms": 7.105,
+                  "wall_ms": 8.2725,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 6.589,
+                  "wall_ms": 7.898375,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 6.495,
+                  "wall_ms": 7.736167,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 6.215,
+                  "wall_ms": 7.419125,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 6.463,
+                  "wall_ms": 7.569292,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 6.458,
+                  "wall_ms": 7.694834,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 6.259,
+                  "wall_ms": 7.400292,
+                  "max_rss_bytes": 1441792
+                }
+              ],
+              "mizume_builtin": [
+                {
+                  "cpu_ms": 3.327,
+                  "wall_ms": 4.918666,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.511,
+                  "wall_ms": 3.593583,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.39,
+                  "wall_ms": 3.697666,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.366,
+                  "wall_ms": 3.483917,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.425,
+                  "wall_ms": 3.701208,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.348,
+                  "wall_ms": 3.374583,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.977,
+                  "wall_ms": 4.327708,
+                  "max_rss_bytes": 1441792
+                }
+              ],
+              "mizume_pinned_zlib": [
+                {
+                  "cpu_ms": 3.231,
+                  "wall_ms": 4.727875,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.578,
+                  "wall_ms": 3.710084,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.53,
+                  "wall_ms": 3.797875,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "cpu_ms": 2.467,
+                  "wall_ms": 3.734417,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.415,
+                  "wall_ms": 3.527084,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.451,
+                  "wall_ms": 3.707667,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 2.52,
+                  "wall_ms": 3.812792,
+                  "max_rss_bytes": 1425408
+                }
+              ],
+              "rust_zip": [
+                {
+                  "cpu_ms": 3.132,
+                  "wall_ms": 4.598708,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 2.468,
+                  "wall_ms": 3.413625,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 2.476,
+                  "wall_ms": 3.611167,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 2.399,
+                  "wall_ms": 3.425625,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 2.44,
+                  "wall_ms": 3.63525,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 2.579,
+                  "wall_ms": 3.592167,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 2.431,
+                  "wall_ms": 3.697667,
+                  "max_rss_bytes": 1654784
+                }
+              ]
+            },
+            "median": {
+              "mizume_spg": {
+                "cpu_ms": 6.463,
+                "wall_ms": 7.694834,
+                "max_rss_bytes": 1441792
+              },
+              "mizume_builtin": {
+                "cpu_ms": 2.425,
+                "wall_ms": 3.697666,
+                "max_rss_bytes": 1441792
+              },
+              "mizume_pinned_zlib": {
+                "cpu_ms": 2.52,
+                "wall_ms": 3.734417,
+                "max_rss_bytes": 1441792
+              },
+              "rust_zip": {
+                "cpu_ms": 2.468,
+                "wall_ms": 3.611167,
+                "max_rss_bytes": 1654784
+              }
+            }
+          },
+          {
+            "label": "vbb_x64",
+            "input_bytes": 79705088,
+            "input_sha256": "aed83fed853f22df9369b878235c935c5b63e31bb092609ca3673e7657f3016a",
+            "archive_sha256": {
+              "mizume_spg": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+              "mizume_builtin": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+              "mizume_pinned_zlib": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+              "rust_zip": "8010d1caf4030f25d72e7bada5607edbbfbc39ecbf45aeb6d94bcbec50b96e27"
+            },
+            "measurements": {
+              "mizume_spg": [
+                {
+                  "cpu_ms": 288.231,
+                  "wall_ms": 359.2475,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 285.987,
+                  "wall_ms": 346.669917,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 287.898,
+                  "wall_ms": 294.21025,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 283.578,
+                  "wall_ms": 291.330166,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 282.674,
+                  "wall_ms": 290.465792,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 283.73,
+                  "wall_ms": 289.855417,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 288.292,
+                  "wall_ms": 339.951291,
+                  "max_rss_bytes": 1441792
+                }
+              ],
+              "mizume_builtin": [
+                {
+                  "cpu_ms": 39.162,
+                  "wall_ms": 132.29625,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 39.369,
+                  "wall_ms": 130.588875,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 37.883,
+                  "wall_ms": 45.115084,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 38.059,
+                  "wall_ms": 44.920959,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 40.122,
+                  "wall_ms": 158.71725,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 41.049,
+                  "wall_ms": 78.208042,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 39.195,
+                  "wall_ms": 115.2135,
+                  "max_rss_bytes": 1441792
+                }
+              ],
+              "mizume_pinned_zlib": [
+                {
+                  "cpu_ms": 36.218,
+                  "wall_ms": 148.662291,
+                  "max_rss_bytes": 1425408
+                },
+                {
+                  "cpu_ms": 34.621,
+                  "wall_ms": 131.350709,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 33.899,
+                  "wall_ms": 40.603209,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 31.88,
+                  "wall_ms": 39.509333,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 35.811,
+                  "wall_ms": 41.835833,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 33.722,
+                  "wall_ms": 55.693584,
+                  "max_rss_bytes": 1441792
+                },
+                {
+                  "cpu_ms": 32.679,
+                  "wall_ms": 91.854542,
+                  "max_rss_bytes": 1425408
+                }
+              ],
+              "rust_zip": [
+                {
+                  "cpu_ms": 30.767,
+                  "wall_ms": 131.51925,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 51.076,
+                  "wall_ms": 185.07875,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 31.511,
+                  "wall_ms": 141.952375,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 36.577,
+                  "wall_ms": 120.063375,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 29.451,
+                  "wall_ms": 36.7225,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 29.581,
+                  "wall_ms": 36.328541,
+                  "max_rss_bytes": 1654784
+                },
+                {
+                  "cpu_ms": 34.672,
+                  "wall_ms": 150.887334,
+                  "max_rss_bytes": 1654784
+                }
+              ]
+            },
+            "median": {
+              "mizume_spg": {
+                "cpu_ms": 285.987,
+                "wall_ms": 294.21025,
+                "max_rss_bytes": 1441792
+              },
+              "mizume_builtin": {
+                "cpu_ms": 39.195,
+                "wall_ms": 115.2135,
+                "max_rss_bytes": 1441792
+              },
+              "mizume_pinned_zlib": {
+                "cpu_ms": 33.899,
+                "wall_ms": 55.693584,
+                "max_rss_bytes": 1441792
+              },
+              "rust_zip": {
+                "cpu_ms": 31.511,
+                "wall_ms": 131.51925,
+                "max_rss_bytes": 1654784
+              }
+            }
+          }
+        ]
+      },
+      "native_crc_checks": {
+        "crc": {
+          "folds": [
+            301
+          ],
+          "implementation": "aarch64_ieee"
+        },
+        "helper_sha256": "07155f095c9caca7a50adb8f393412cdb56261a946ceff569296043c33b645a2",
+        "native_cases": 498,
+        "basis_vectors": 97,
+        "page_edge_lengths": 17
+      },
+      "applications": 34,
+      "saved_cases": 507
+    },
+    "macos_rosetta_x86_64": {
+      "comparison": {
+        "rounds": 7,
+        "snapshot_sha256": "b5140917d8c13145d9b725d3eaad075b0ab1eaea71837cf668de25cae4a9600e",
+        "crc32": {
+          "archive_sha256": "cdceb44046df13e30af9da0206b8343da4380a6dd4374513f38fbfea2f594234",
+          "folds": [
+            301
+          ]
+        },
+        "builtin": {
+          "folds": [
+            301
+          ],
+          "implementation": "slicing_by_8"
+        },
+        "binary_sha256": {
+          "mizume_spg": "61a32dc3f647114115dacc112676e8b86522b0a61ddb5184d53e3386713f3a7f",
+          "mizume_builtin": "f38468c9815dfb3bdc6727eca1708e841b09478ea50d7ac34fc2d458cd3b4f8b",
+          "mizume_pinned_zlib": "bcf934c31eaf2f7a4b4a376e2bd1da92b0786bcdb166a977a366c56098e9bf3f",
+          "rust_zip": "e4f89399b2af3cf4d4f614a3305b4292567ab2ac58187ac4c62ce082e178915c"
+        },
+        "inputs": [
+          {
+            "label": "vbb",
+            "input_bytes": 1245392,
+            "input_sha256": "2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f",
+            "archive_sha256": {
+              "mizume_spg": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+              "mizume_builtin": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+              "mizume_pinned_zlib": "78ce3cf15457aa8b84989995d7456fab6a35b18856fbe619f9110f3cc7bf360c",
+              "rust_zip": "67c20b64e633f6090ad6f398950852aa59dc8d05ead974d09f179f37a4aeb883"
+            },
+            "measurements": {
+              "mizume_spg": [
+                {
+                  "cpu_ms": 11.771,
+                  "wall_ms": 13.954166,
+                  "max_rss_bytes": 3145728
+                },
+                {
+                  "cpu_ms": 11.831,
+                  "wall_ms": 14.285416,
+                  "max_rss_bytes": 3133440
+                },
+                {
+                  "cpu_ms": 11.608,
+                  "wall_ms": 13.846291,
+                  "max_rss_bytes": 3145728
+                },
+                {
+                  "cpu_ms": 11.697,
+                  "wall_ms": 14.02075,
+                  "max_rss_bytes": 3133440
+                },
+                {
+                  "cpu_ms": 11.637,
+                  "wall_ms": 13.798958,
+                  "max_rss_bytes": 3133440
+                },
+                {
+                  "cpu_ms": 11.744,
+                  "wall_ms": 13.923667,
+                  "max_rss_bytes": 3133440
+                },
+                {
+                  "cpu_ms": 11.729,
+                  "wall_ms": 13.964583,
+                  "max_rss_bytes": 3133440
+                }
+              ],
+              "mizume_builtin": [
+                {
+                  "cpu_ms": 8.72,
+                  "wall_ms": 10.978416,
+                  "max_rss_bytes": 3141632
+                },
+                {
+                  "cpu_ms": 8.676,
+                  "wall_ms": 11.058208,
+                  "max_rss_bytes": 3141632
+                },
+                {
+                  "cpu_ms": 9.209,
+                  "wall_ms": 11.528416,
+                  "max_rss_bytes": 3141632
+                },
+                {
+                  "cpu_ms": 8.995,
+                  "wall_ms": 11.249791,
+                  "max_rss_bytes": 3141632
+                },
+                {
+                  "cpu_ms": 8.609,
+                  "wall_ms": 10.791625,
+                  "max_rss_bytes": 3141632
+                },
+                {
+                  "cpu_ms": 8.803,
+                  "wall_ms": 10.995584,
+                  "max_rss_bytes": 3141632
+                },
+                {
+                  "cpu_ms": 8.49,
+                  "wall_ms": 10.674625,
+                  "max_rss_bytes": 3141632
+                }
+              ],
+              "mizume_pinned_zlib": [
+                {
+                  "cpu_ms": 8.012,
+                  "wall_ms": 10.183708,
+                  "max_rss_bytes": 3153920
+                },
+                {
+                  "cpu_ms": 8.138,
+                  "wall_ms": 10.363458,
+                  "max_rss_bytes": 3153920
+                },
+                {
+                  "cpu_ms": 8.099,
+                  "wall_ms": 10.330916,
+                  "max_rss_bytes": 3153920
+                },
+                {
+                  "cpu_ms": 8.259,
+                  "wall_ms": 10.640292,
+                  "max_rss_bytes": 3153920
+                },
+                {
+                  "cpu_ms": 8.29,
+                  "wall_ms": 10.586208,
+                  "max_rss_bytes": 3153920
+                },
+                {
+                  "cpu_ms": 7.966,
+                  "wall_ms": 10.147,
+                  "max_rss_bytes": 3153920
+                },
+                {
+                  "cpu_ms": 8.137,
+                  "wall_ms": 10.344042,
+                  "max_rss_bytes": 3153920
+                }
+              ],
+              "rust_zip": [
+                {
+                  "cpu_ms": 8.222,
+                  "wall_ms": 10.602583,
+                  "max_rss_bytes": 3371008
+                },
+                {
+                  "cpu_ms": 8.294,
+                  "wall_ms": 10.483083,
+                  "max_rss_bytes": 3371008
+                },
+                {
+                  "cpu_ms": 8.438,
+                  "wall_ms": 10.658709,
+                  "max_rss_bytes": 3371008
+                },
+                {
+                  "cpu_ms": 8.079,
+                  "wall_ms": 10.325292,
+                  "max_rss_bytes": 3371008
+                },
+                {
+                  "cpu_ms": 8.284,
+                  "wall_ms": 10.455834,
+                  "max_rss_bytes": 3383296
+                },
+                {
+                  "cpu_ms": 8.086,
+                  "wall_ms": 10.245333,
+                  "max_rss_bytes": 3371008
+                },
+                {
+                  "cpu_ms": 8.145,
+                  "wall_ms": 10.30975,
+                  "max_rss_bytes": 3371008
+                }
+              ]
+            },
+            "median": {
+              "mizume_spg": {
+                "cpu_ms": 11.729,
+                "wall_ms": 13.954166,
+                "max_rss_bytes": 3133440
+              },
+              "mizume_builtin": {
+                "cpu_ms": 8.72,
+                "wall_ms": 10.995584,
+                "max_rss_bytes": 3141632
+              },
+              "mizume_pinned_zlib": {
+                "cpu_ms": 8.137,
+                "wall_ms": 10.344042,
+                "max_rss_bytes": 3153920
+              },
+              "rust_zip": {
+                "cpu_ms": 8.222,
+                "wall_ms": 10.455834,
+                "max_rss_bytes": 3371008
+              }
+            }
+          },
+          {
+            "label": "vbb_x64",
+            "input_bytes": 79705088,
+            "input_sha256": "aed83fed853f22df9369b878235c935c5b63e31bb092609ca3673e7657f3016a",
+            "archive_sha256": {
+              "mizume_spg": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+              "mizume_builtin": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+              "mizume_pinned_zlib": "8720861ab58a8e172a004377c3756028bdaabe5bcfc4d8a5bc887fb620f4e389",
+              "rust_zip": "8010d1caf4030f25d72e7bada5607edbbfbc39ecbf45aeb6d94bcbec50b96e27"
+            },
+            "measurements": {
+              "mizume_spg": [
+                {
+                  "cpu_ms": 278.912,
+                  "wall_ms": 302.630459,
+                  "max_rss_bytes": 3145728
+                },
+                {
+                  "cpu_ms": 280.128,
+                  "wall_ms": 306.682458,
+                  "max_rss_bytes": 3145728
+                },
+                {
+                  "cpu_ms": 283.109,
+                  "wall_ms": 291.709792,
+                  "max_rss_bytes": 3158016
+                },
+                {
+                  "cpu_ms": 278.7,
+                  "wall_ms": 286.744792,
+                  "max_rss_bytes": 3158016
+                },
+                {
+                  "cpu_ms": 285.004,
+                  "wall_ms": 299.14175,
+                  "max_rss_bytes": 3158016
+                },
+                {
+                  "cpu_ms": 311.019,
+                  "wall_ms": 335.980666,
+                  "max_rss_bytes": 3158016
+                },
+                {
+                  "cpu_ms": 284.508,
+                  "wall_ms": 293.039958,
+                  "max_rss_bytes": 3158016
+                }
+              ],
+              "mizume_builtin": [
+                {
+                  "cpu_ms": 88.902,
+                  "wall_ms": 97.172791,
+                  "max_rss_bytes": 3166208
+                },
+                {
+                  "cpu_ms": 90.869,
+                  "wall_ms": 150.57125,
+                  "max_rss_bytes": 3166208
+                },
+                {
+                  "cpu_ms": 89.479,
+                  "wall_ms": 97.74275,
+                  "max_rss_bytes": 3170304
+                },
+                {
+                  "cpu_ms": 89.352,
+                  "wall_ms": 97.9185,
+                  "max_rss_bytes": 3166208
+                },
+                {
+                  "cpu_ms": 91.279,
+                  "wall_ms": 128.2125,
+                  "max_rss_bytes": 3166208
+                },
+                {
+                  "cpu_ms": 97.449,
+                  "wall_ms": 115.997042,
+                  "max_rss_bytes": 3153920
+                },
+                {
+                  "cpu_ms": 92.209,
+                  "wall_ms": 100.947584,
+                  "max_rss_bytes": 3166208
+                }
+              ],
+              "mizume_pinned_zlib": [
+                {
+                  "cpu_ms": 54.983,
+                  "wall_ms": 96.392292,
+                  "max_rss_bytes": 3166208
+                },
+                {
+                  "cpu_ms": 54.374,
+                  "wall_ms": 102.790458,
+                  "max_rss_bytes": 3178496
+                },
+                {
+                  "cpu_ms": 53.737,
+                  "wall_ms": 62.675,
+                  "max_rss_bytes": 3166208
+                },
+                {
+                  "cpu_ms": 55.894,
+                  "wall_ms": 64.919583,
+                  "max_rss_bytes": 3178496
+                },
+                {
+                  "cpu_ms": 60.805,
+                  "wall_ms": 142.889333,
+                  "max_rss_bytes": 3178496
+                },
+                {
+                  "cpu_ms": 64.22,
+                  "wall_ms": 79.487875,
+                  "max_rss_bytes": 3166208
+                },
+                {
+                  "cpu_ms": 55.083,
+                  "wall_ms": 63.514333,
+                  "max_rss_bytes": 3178496
+                }
+              ],
+              "rust_zip": [
+                {
+                  "cpu_ms": 39.825,
+                  "wall_ms": 96.198167,
+                  "max_rss_bytes": 3399680
+                },
+                {
+                  "cpu_ms": 38.741,
+                  "wall_ms": 92.173875,
+                  "max_rss_bytes": 3383296
+                },
+                {
+                  "cpu_ms": 38.382,
+                  "wall_ms": 83.379291,
+                  "max_rss_bytes": 3395584
+                },
+                {
+                  "cpu_ms": 39.306,
+                  "wall_ms": 76.783875,
+                  "max_rss_bytes": 3371008
+                },
+                {
+                  "cpu_ms": 38.921,
+                  "wall_ms": 49.433083,
+                  "max_rss_bytes": 3371008
+                },
+                {
+                  "cpu_ms": 38.714,
+                  "wall_ms": 48.341125,
+                  "max_rss_bytes": 3383296
+                },
+                {
+                  "cpu_ms": 40.451,
+                  "wall_ms": 48.918042,
+                  "max_rss_bytes": 3371008
+                }
+              ]
+            },
+            "median": {
+              "mizume_spg": {
+                "cpu_ms": 283.109,
+                "wall_ms": 299.14175,
+                "max_rss_bytes": 3158016
+              },
+              "mizume_builtin": {
+                "cpu_ms": 90.869,
+                "wall_ms": 100.947584,
+                "max_rss_bytes": 3166208
+              },
+              "mizume_pinned_zlib": {
+                "cpu_ms": 55.083,
+                "wall_ms": 79.487875,
+                "max_rss_bytes": 3178496
+              },
+              "rust_zip": {
+                "cpu_ms": 38.921,
+                "wall_ms": 76.783875,
+                "max_rss_bytes": 3383296
+              }
+            }
+          }
+        ]
+      },
+      "native_crc_checks": {
+        "crc": {
+          "folds": [
+            301
+          ],
+          "implementation": "slicing_by_8"
+        },
+        "helper_sha256": "b2920a37b74ced9581070dae41d72cd28f550e4d3972c720b484e22761b31bf3",
+        "native_cases": 498,
+        "basis_vectors": 97,
+        "page_edge_lengths": 17
+      },
+      "applications": 34,
+      "saved_cases": 507
+    }
+  }
+}

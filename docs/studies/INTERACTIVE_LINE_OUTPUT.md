@@ -97,3 +97,11 @@ python3 -m benchmarks.files.gtfs_calendar.catalog_member_pin \
   "$query_binary" "$mbta_20250521" "$mbta_20261120"
 python3 -m benchmarks.files.gtfs_calendar.catalog_member_http "$query_binary"
 ```
+
+## 二つの配布ZIPから表を直接比較する試作
+
+MBTAの2025年5月21日・22日の配布物を一度ずつ開き、各 `stop_times.txt` を展開用ファイルなしで比較した。通常の発行でデコーダーのABIと承認済みハッシュを固定し、23条件を照合した。比較の6例は入力形式をZIPへ改訂し、期待する集計と各条件のIDを引き継いだ。公開ZIP自体のSHA-256は再生側で照合した。 [試作と再現手順](https://github.com/rvo-jp/Mizume/tree/89ffd1767f8f5650b05846b9fff6a71c2a84f90c/benchmarks/files/gtfs_zip_member)
+
+展開後の二表は129,803,075バイトと129,985,578バイト。作成ファイルごとの上限を64 MiBにした実行でも、独立したCSV照合と同じ2,760,170件の一致を得た。圧縮されたファイルの長さ、圧縮側の実読取り、展開量は別々に制限した。早期に行処理を終了する場合もZIPを検証済みの終端まで確認する。片側のCRC不一致で以前の出力が残り、単独で収まるZIPと通常ファイルを一緒に読むと共通の累計上限で拒否した。 [観測と異常系](../measurements/gtfs/interactive-line-output/direct-archives-research.json)
+
+macOS arm64の7回のCPU中央値はMizume 1.377秒、Rust対照1.131秒。対照で測った範囲は同じ集計結果と個別ファイルの上限。Mizume試作は圧縮側の累計とDEFLATEの終端も検査する。導入は研究枝に保留する。採用を判断するには、デコーダーの対応範囲と維持費と、もう一つの実案件で必要となる入出力とを確かめる。 [実行条件と対照](../measurements/gtfs/interactive-line-output/direct-archives-research.json)
