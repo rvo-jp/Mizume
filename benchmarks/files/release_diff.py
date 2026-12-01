@@ -107,13 +107,14 @@ def check(binary, output, old, new, *, diagnostic=None):
 
 
 def public_sources(directory):
-    evidence = ROOT / "docs/measurements/binary-layout/sha256-native-emission/public-release-diff.json"
-    for version, record in json.loads(evidence.read_text())["matching_results"]["releases"].items():
+    approved_releases = ROOT / "docs/measurements/native-portability/release-build"
+    for version in ("v0.3.0", "v0.4.0"):
+        record = json.loads((approved_releases / f"{version}.json").read_text())["assets"]
         sums = directory / version / "SHA256SUMS"
         name = f"mizume-{version[1:]}-source.tar.gz"
         archive = directory / version / name
-        expected_sums = record["checksum_manifest_sha256"]
-        expected_archive = record["asset_sha256"]
+        expected_sums = record["SHA256SUMS"]["sha256"]
+        expected_archive = record[name]["sha256"]
         assert digest(sums.read_bytes()) == expected_sums
         assert digest(archive.read_bytes()) == expected_archive
         yield Attachment(sums, name, archive, expected_sums, expected_archive)

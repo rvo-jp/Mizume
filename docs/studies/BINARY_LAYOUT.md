@@ -195,7 +195,15 @@ macOS arm64でCの境界だけを試した。公開二版を展開して位置�
 
 Mizumeの実行ファイルに固定版zlibを含む静的アーカイブをつないだ。承認値と一致した一覧を一度だけ保持し、選んだダイジェストでgzipの所有バッファを照合してから、その同じバイト範囲を展開に渡した。tarの走査を既存コンポーネントから派生し、公開二版の一覧が独立したPythonの結果と一致した。発行前の19条件と、位置読取り予算の超過・解放失敗で以前の出力を保つことを確認した。外部C呼び出しを含む版に `publish_output_on_success` を指定すると現行のKernelは `output_commit_unknown_effect` で拒否する。試作は解放後の成功分岐で一度だけ保存する。 [固定した実装](https://github.com/rvo-jp/Mizume/tree/c786dc53a3284008952caaac51f840a2af59ac25/benchmarks/files/verified_release_cli)・[発行と負例の記録](../measurements/binary-layout/sha256-native-emission/native-release-scan.json)
 
-同じ関数で二版を順に走査し、出力先を呼出し側の所有バッファの二区画にした。公開二版から317,321バイトと322,163バイトの一覧を収めた。二版目の一覧の承認違いと別の添付物では旧報告を保持した。macOS arm64とRosetta x86_64で、両構成の固定アーカイブを指定した同一のSPGを発行し、同じ一覧長と失敗時保持を確認した。この段階で観測したのは二つの一覧の格納と確定手順で、差分計算の接続は次の作業に残る。 [二版の格納の再現](https://github.com/rvo-jp/Mizume/tree/1f93d3eed518fcf36c5f620c7498630c6d163557/benchmarks/files/verified_release_cli)
+同じ関数で二版を順に走査し、出力先を呼出し側の所有バッファの二区画にした。公開二版から317,321バイトと322,163バイトの一覧を収めた。二版目の一覧の承認違いと別の添付物では旧報告を保持した。macOS arm64とRosetta x86_64で、両構成の固定アーカイブを指定した同一のSPGを発行し、同じ一覧長と失敗時保持を確認した。 [二版の格納の再現](https://github.com/rvo-jp/Mizume/tree/1f93d3eed518fcf36c5f620c7498630c6d163557/benchmarks/files/verified_release_cli)
+
+### ネイティブCLIで照合から差分保存まで行う
+
+試作に各版の索引と差分計算をつないだ。統合版の `release-diff` では、tarのヘッダー、Git PAX、終端と次の位置の計算を標準モジュール `source_tar` にまとめた。非圧縮の `tar-manifest` とgzip二版の比較が同じモジュールを取り込む。既存の借用バイトと所有レコードで表せるため、コンパイラの型や資源モデルの変更は不要だった。アプリは一つの共有SPGを指定し、それぞれの読取り予算を使う。Cアーカイブは固定gzip展開と位置指定の私有資源に使う。発行後のCLIを構築ディレクトリの外に移し、実行ファイルの探索パスを空にして採点した。 [製品の発行と制約](../../apps/release-diff/README.md)・[共有モジュール](../../stdlib/README.md#source_tar)
+
+macOS arm64、Rosetta x86_64、Debian arm64で、38アプリの552条件、うち `release-diff` の5条件を発行時に照合し、3環境のSPGが一致した。独立の13条件では、公開二版の追加28件・内容変更33件、順不同の削除・モード変更、最大8,192メンバー・名前256バイト、上限超過、二版目の不成立時の旧報告保持を確認した。非圧縮版は公開二版を含む25条件で旧版と同じ標準出力・標準エラー・報告・終了値だった。 [発行物のハッシュと独立採点](../measurements/binary-layout/sha256-native-emission/release-diff-cli.json)
+
+Apple M1上で、同じ入出力を使い `tar`、`flate2`、`sha2` を組み合わせたRustのネイティブ対照と比較した。条件を切り替えながら各21回を採取したCPU時間の中央値は、公開二版でMizume 234.8 ms・Rust 220.5 ms、各8,192件の索引の比較でMizume 43.5 ms・Rust 69.4 ms。Mizumeの最大常駐メモリの中央値は双方で約4 MB多かった。この計測にはgzipの実装差と一時領域のI/Oが含まれる。共有化前の実行ファイルとCPU時間は同程度だった。 [実行時間の対照と再現手順](https://github.com/rvo-jp/Mizume/tree/915a7fa191b88bfe1fc7dc57c6af441337cb3f62/benchmarks/files/verified_release_cli)・[計測結果](../measurements/binary-layout/sha256-native-emission/release-diff-cli.json)
 
 ### Cから借りた入力と出力でSHA-256を使う
 
