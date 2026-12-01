@@ -2,7 +2,7 @@
 
 import argparse
 from gzip import GzipFile
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import re
@@ -14,11 +14,15 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
-    "macos-arm64": "aarch64-apple-darwin",
-    "linux-arm64": "aarch64-unknown-linux-gnu",
+    "macos-arm64": {"triple": "aarch64-apple-darwin", "receipt": "darwin arm64"},
+    "linux-arm64": {"triple": "aarch64-unknown-linux-gnu", "receipt": "linux aarch64"},
 }
 NOTICE_NAMES = ("license", "licence", "copying", "copyright", "notice")
 EXAMPLES = ("create.jsonl", "tsv.jsonl", "update.jsonl")
+APPLICATIONS = {
+    "release-diff": "apps/release-diff/diff.component.json",
+    "pmtiles-tile": "apps/pmtiles-tile/tile.component.json",
+}
 
 
 def git(*args):
@@ -89,7 +93,7 @@ def notices(payload, folder, target, version):
     (notices_dir / zlib).mkdir()
     copyfile(licenses[0], notices_dir / zlib / "LICENSE")
     rows.extend(["", "See the [Rust standard library copyright notices](notices/rust-standard-library/COPYRIGHT-library.html).",
-                 "", f"`release-diff` and its approved static native archive include zlib v{zlib.removeprefix('zlib-')}.",
+                 "", f"`release-diff`, `pmtiles-tile`, and their approved archives include zlib v{zlib.removeprefix('zlib-')}.",
                  f"See `notices/{zlib}/LICENSE`.", ""])
     (folder / "THIRD_PARTY_NOTICES.md").write_text("\n".join(rows), encoding="utf-8")
 
@@ -101,15 +105,44 @@ def tar_header(info):
     return info
 
 
-def binary_archive(output, payload, target, version, commit, approved):
+def checked_executables(payload, target, components):
+    receipt = json.loads((payload / "components.json").read_bytes())
+    if receipt.get("target") != TARGETS[target]["receipt"] or receipt.get("required_unverified") != []:
+        raise ValueError(f"Component verification did not complete for {target}")
+    executables = {"mizume": receipt["binary_sha256"]}
+    for name, component in components.items():
+        check = receipt.get("apps", {}).get(name, {})
+        count = check.get("verified")
+        if type(count) is not int or count < 1 or check.get("source_sha256") != sha256(component).hexdigest():
+            raise ValueError(f"Verification for {name} does not match the tagged component on {target}")
+        executables[name] = check["executable_sha256"]
+    return executables
+
+
+def approved_archives(components, target):
+    pins = set()
+    for name, component in components.items():
+        dependency, = (node for node in json.loads(component)["nodes"].values()
+                       if node["kind"] == "native_archive")
+        pin = dependency["targets"].get(TARGETS[target]["triple"])
+        if not isinstance(pin, str) or not re.fullmatch(r"[a-f0-9]{64}", pin):
+            raise ValueError(f"Missing or malformed native archive pin for {name} on {target}")
+        pins.add(pin)
+    return sorted(pins)
+
+
+def binary_archive(output, payload, target, version, commit, executables, approved):
     name = f"mizume-{version}-{target}"
     destination = output / f"{name}.tar.gz"
     with TemporaryDirectory(dir=output) as temporary:
         folder = Path(temporary) / name
         folder.mkdir()
-        for executable in ("mizume", "release-diff"):
-            copyfile(payload / executable, folder / executable)
-            (folder / executable).chmod(0o755)
+        for executable, expected in executables.items():
+            staged = folder / executable
+            copyfile(payload / executable, staged)
+            if digest(staged) != expected:
+                raise ValueError(f"Staged {executable} does not match verified executable for {target}")
+            staged.chmod(0o755)
         copyfile(payload / "README.md", folder / "README.md")
         (folder / "LICENSE").write_bytes(git("show", f"{commit}:LICENSE"))
         (folder / "SOURCE_COMMIT").write_text(commit + "\n", encoding="utf-8")
@@ -117,11 +150,12 @@ def binary_archive(output, payload, target, version, commit, approved):
         for example in EXAMPLES:
             (folder / "examples" / example).write_bytes(git("show", f"{commit}:examples/{example}"))
         (folder / "native-archives").mkdir()
-        archive = payload / f"{approved}.a"
-        staged = folder / "native-archives" / archive.name
-        copyfile(archive, staged)
-        if digest(staged) != approved:
-            raise ValueError(f"Native archive does not match the tagged approval for {target}")
+        for pin in approved:
+            archive = payload / f"{pin}.a"
+            staged = folder / "native-archives" / archive.name
+            copyfile(archive, staged)
+            if digest(staged) != pin:
+                raise ValueError(f"Native archive {archive.name} does not match the tagged approval for {target}")
         notices(payload, folder, target, version)
         with destination.open("xb") as archive_stream:
             with GzipFile(filename="", fileobj=archive_stream, mode="wb", mtime=0) as compressed:
@@ -135,8 +169,9 @@ def assemble(commit, output, payloads):
         raise ValueError("Use the full Git commit ID of the distribution candidate")
     version = tomllib.loads(git("show", f"{commit}:Cargo.toml").decode())["package"]["version"]
     prefix = f"mizume-{version}-source"
-    component = json.loads(git("show", f"{commit}:apps/release-diff/diff.component.json"))
-    dependency, = (node for node in component["nodes"].values() if node["kind"] == "native_archive")
+    components = {name: git("show", f"{commit}:{source}") for name, source in APPLICATIONS.items()}
+    checked = {target: (checked_executables(payload, target, components), approved_archives(components, target))
+               for target, payload in payloads.items()}
     output.mkdir(parents=True)
     source_archive = output / f"{prefix}.tar.gz"
     with source_archive.open("xb") as destination:
@@ -149,7 +184,7 @@ def assemble(commit, output, payloads):
                     raise ValueError("git archive did not complete")
     archives = [source_archive]
     for target, payload in payloads.items():
-        path = binary_archive(output, payload, target, version, commit, dependency["targets"][TARGETS[target]])
+        path = binary_archive(output, payload, target, version, commit, *checked[target])
         archives.append(path)
     manifest = "".join(f"{digest(path)}  {path.name}\n" for path in sorted(archives))
     (output / "SHA256SUMS").write_text(manifest, encoding="utf-8")
