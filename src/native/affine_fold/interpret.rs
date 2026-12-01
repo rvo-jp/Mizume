@@ -320,11 +320,13 @@ impl<'a> Interpreter<'a> {
                 }
             }
             Operator::LessThan
+            | Operator::BitAnd
             | Operator::BitXor
             | Operator::LogicalShiftRight
             | Operator::RotateLeft => match (left.literal(), right.literal()) {
                 (Some(a), Some(b)) => match op {
                     Operator::LessThan => Flag((a as i32) < (b as i32)),
+                    Operator::BitAnd => Word(Affine::constant(self.words, a & b)),
                     Operator::BitXor => Word(Affine::constant(self.words, a ^ b)),
                     Operator::LogicalShiftRight => {
                         Word(Affine::constant(self.words, a.wrapping_shr(b)))

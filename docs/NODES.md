@@ -14,7 +14,7 @@
 - `function` が `byte_view` を返すときは `borrows_from` に起点の読み取り専用引数 ID を指定する。公開 API の投影は、その位置をゼロ始まりの `result_borrows_argument` として返す。 [借用の規則](DESIGN.md#バイトバッファとファイル)
 - `size` は符号なし 64 ビット整数で、十進文字列でも入力できる。`size_low_i32` は下位 32 ビットを `i32` として返す。 `size_from_u32` は `i32` のビットを符号なしの値として `size` に広げる。
 - `f64` は十進文字列または正確なビット列から倍精度の値を作る。 [リテラルの形](PROTOCOL.md#浮動小数点の値と保存例を指定する)
-- `binary` の `i32` 加減乗算は折り返す。論理演算の両オペランドは `bool`、`size` と `f64` の演算は専用の操作名で指定する。 [型と演算](DESIGN.md)
+- `binary` の `i32` 加減乗算は折り返す。`and` と `or` の両オペランドは `bool`、`bit_and` と `bit_xor` は `i32`、`size` と `f64` の演算は専用の操作名で指定する。 [型と演算](DESIGN.md)
 - `if_value` の `condition` は `bool`。真なら `when_true`、偽なら `when_false` の式だけを評価する。両方は指定した `returns` と同じ所有型の値を返す。 [評価と検証](DESIGN.md#値を返す分岐)
 - `i32_table` は添字を一度だけ評価する。負数、表の末尾以降、空表では指定した既定値を返す。
 - `record_type` では指定順がフィールドのレイアウトになる。レコードや直和型の値をフィールドに持てる。直和型のペイロードを経由する場合も値型の循環は `cyclic_record_type`、入れ子の深さや展開したフィールド数が上限を超える場合は `record_layout_limit` を返す。`module.opaque_records` に属する型は、外部から型付きの値として渡せる。構築とフィールドの操作は所有モジュールで行う。`record_value` では各フィールドに一つずつ式を対応付け、`record_get` では型に属するフィールドを選ぶ。`record_update` は `base` の一部を `fields` で差し替えた値を返す。 [レコード型とフィールドの同一性](DESIGN.md#レコード型とフィールドの同一性)

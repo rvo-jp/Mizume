@@ -1587,6 +1587,7 @@ pub enum Operator {
     Add,
     Subtract,
     Multiply,
+    BitAnd,
     BitXor,
     LogicalShiftRight,
     RotateLeft,
@@ -1611,6 +1612,7 @@ impl Operator {
             Self::Add
             | Self::Subtract
             | Self::Multiply
+            | Self::BitAnd
             | Self::BitXor
             | Self::LogicalShiftRight
             | Self::RotateLeft => Type::I32,

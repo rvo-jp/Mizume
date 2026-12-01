@@ -21,6 +21,62 @@ from benchmarks.support import GraphEdits, call, regression_binary
 class RetainedEquivalenceTests(unittest.TestCase):
     binary = regression_binary()
 
+    def test_bit_and_preserves_widened_carry_with_full_width_inputs(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "mask.spg.json"
+            edits = GraphEdits()
+            value, mask = edits.parameters(["value", "mask"])
+            low, high = edits.read(value), edits.read(mask)
+            expanded_reads = [edits.read(parameter) for parameter in (value, mask)]
+            expanded = [edits.node("size_from_u32", value=read) for read in expanded_reads]
+            total = edits.binary("size_add", *expanded)
+            different = edits.binary("bit_xor", low, high)
+            widened = edits.node("size_from_u32", value=different)
+            carry = edits.binary("size_subtract", total, widened)
+            shift = edits.node("size", value=1)
+            shifted = edits.binary("size_shift_right", carry, shift)
+            result = edits.node("size_low_i32", value=shifted)
+            function = edits.function("mask", [value, mask], result)
+            edits.node("module", name="words", functions=[function], exports=[function])
+            for left, right, expected in ((-1, -(1 << 31), -(1 << 31)),
+                                          (-(1 << 31), 0x7fffffff, 0),
+                                          (0x1ff, 0x0f0, 0x0f0)):
+                edits.node("requirement", statement="Mask all 32 input bits",
+                           targets=[function], retained=True,
+                           inputs=[left, right], expected_result=expected)
+            edits.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Keep the widened carry")
+            reference = git(root, "rev-parse", "HEAD").decode().strip()
+
+            proof = dict(op="insert", node=dict(kind="requirement", statement="Keep the mask result",
+                                               targets=[function], retained=True,
+                                               preserve_result_from=reference))
+            mask_node = dict(kind="binary", op="bit_and", left=low, right=high)
+            replace = dict(op="replace", id=result, node=mask_node)
+            remove = [
+                dict(op="remove", id=identifier) for identifier in
+                (*expanded_reads, *expanded, total, different, widened, carry, shift, shifted)
+            ]
+            reply, accepted = call(self.binary, graph, "apply", dict(
+                revision=1, edits=[replace, *remove, proof], verify=True))
+            self.assertFalse(reply["isError"], accepted)
+            self.assertEqual(accepted["verified_result_equivalence"], [edits.next_id])
+
+            baseline = graph.read_bytes()
+            candidate = GraphEdits(revision=2, next_id=edits.next_id + 1)
+            previous = candidate.node(**mask_node)
+            observed_bits = candidate.integer(-2)
+            changed = dict(op="replace", id=result, node=dict(
+                kind="binary", op="bit_and", left=previous, right=observed_bits))
+            reply, refused = call(self.binary, graph, "apply", dict(
+                revision=2, edits=[*candidate.requests[1:], changed], verify=True))
+            self.assertTrue(reply["isError"], refused)
+            self.assertIn("result_equivalence_failed", [item["code"] for item in refused["diagnostics"]])
+            self.assertEqual(graph.read_bytes(), baseline)
+
     def test_nested_record_equivalence_replays_the_same_field_path(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

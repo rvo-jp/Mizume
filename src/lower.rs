@@ -2542,7 +2542,7 @@ index_status_{id}:
                     Operator::F64Add => "fadd",
                     Operator::F64Multiply => "fmul",
                     Operator::F64Equal => "fcmp oeq",
-                    Operator::And => "and",
+                    Operator::BitAnd | Operator::And => "and",
                     Operator::Or => "or",
                 };
                 writeln!(

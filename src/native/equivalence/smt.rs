@@ -584,6 +584,7 @@ impl<'a> Lower<'a> {
                             | Operator::SizeAdd
                             | Operator::SizeMultiply
                             | Operator::Multiply
+                            | Operator::BitAnd
                             | Operator::BitXor
                             | Operator::Equal
                             | Operator::SizeEqual
@@ -653,6 +654,7 @@ fn binary(operator: Operator, left: &str, right: &str) -> String {
         Operator::Add | Operator::SizeAdd => "bvadd",
         Operator::Subtract | Operator::SizeSubtract => "bvsub",
         Operator::Multiply | Operator::SizeMultiply => "bvmul",
+        Operator::BitAnd => "bvand",
         Operator::BitXor => "bvxor",
         Operator::LessThan => "bvslt",
         Operator::SizeLessThan => "bvult",
