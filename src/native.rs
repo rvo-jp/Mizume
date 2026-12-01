@@ -360,7 +360,8 @@ impl StagedLibrary {
     }
 }
 
-pub(crate) const VIEW_COPY_SYMBOLS: [&str; 2] = ["memmove", "memcpy"];
+// LLVM can turn copies of uniform constants into a fill on the native target.
+pub(crate) const VIEW_COPY_SYMBOLS: [&str; 4] = ["memmove", "memcpy", "memset", "bzero"];
 
 fn view_copy_symbols(graph: &Graph) -> &'static [&'static str] {
     if graph
@@ -546,9 +547,6 @@ fn executable_reserved_symbols(file_runtime: Option<FileRuntime>) -> Vec<&'stati
         "_Exit",
         "calloc",
         "realloc",
-        "memcpy",
-        "memset",
-        "memmove",
         "open",
         "fstat",
         "read",
@@ -573,6 +571,7 @@ fn executable_reserved_symbols(file_runtime: Option<FileRuntime>) -> Vec<&'stati
         "mizume_output_finish",
         "mizume_abort",
     ];
+    reserved.extend(VIEW_COPY_SYMBOLS);
     if let Some(runtime) = file_runtime {
         reserved.extend([
             "fwrite",

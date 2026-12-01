@@ -1949,7 +1949,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         analysis.error(
             "native_runtime_symbol_conflict",
             copy,
-            "byte view copying uses the native memmove and memcpy symbols",
+            "byte view copying can use native memmove, memcpy, memset, and bzero",
         );
     }
     let before_traversal = analysis.diagnostics.len();

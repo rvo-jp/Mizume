@@ -278,13 +278,15 @@ class NativeArchiveTests(unittest.TestCase):
             archives.mkdir()
             provider = "int approved_value(void) { return 0; }"
             clean = self.make_archive(root, archives, "clean", provider)
-            aliases = {}
-            for symbol in ("memmove", "memcpy"):
-                aliases[symbol] = self.make_archive(root, archives, symbol, f"""
-                    #include <stddef.h>
-                    {provider}
-                    void *{symbol}(void *output, const void *source, size_t bytes) {{ return output; }}
-                """)
+            definitions = {
+                "memmove": "void *memmove(void *p, const void *q, size_t n) { return p; }",
+                "memcpy": "void *memcpy(void *p, const void *q, size_t n) { return p; }",
+                "memset": "void *memset(void *p, int byte, size_t n) { return p; }",
+                "bzero": "void bzero(void *p, size_t n) {}",
+            }
+            aliases = {symbol: self.make_archive(root, archives, symbol,
+                       f"#include <stddef.h>\n{provider}\n{definition}")
+                       for symbol, definition in definitions.items()}
             graph = root / "copy.spg.json"
             e = GraphEdits()
             dependency = e.node("native_archive", name="provider", sha256=clean)
@@ -303,12 +305,22 @@ class NativeArchiveTests(unittest.TestCase):
             e.node("requirement", statement="Observe both the copy and the neighboring provider",
                    targets=[function], retained=True, expected_result=0,
                    inputs=[[17], dict(output=dict(initial=[123], expected=[17]))])
+            target = e.node("byte_buffer", name="target")
+            reserve = e.node("append_repeated_byte", buffer=target, count=e.integer(4096), value=e.integer(7))
+            literal = e.node("byte_view_literal", bytes=[0] * 4096)
+            destination = e.node("buffer_view", buffer=target, writable=True)
+            invoke = e.node("call", function=function, args=[literal, destination])
+            entry = e.node("function", name="use_copied_literal", params=[], returns="i32", result=invoke,
+                           body=e.node("block", statements=[target, reserve]))
+            e.requests.append(dict(op="set_entry", entry=entry))
             e.commit(self.binary, graph)
 
             def check(label, expected=None):
                 name = library_name(label)
+                executable = f"run-{label}"
                 for tool, request in [
                     ("build", dict(artifact="dylib", output=name)),
+                    ("build", dict(output=executable)),
                     ("verify", dict(strict=True)),
                 ]:
                     reply, found = call(self.binary, graph, tool, request)
@@ -318,6 +330,7 @@ class NativeArchiveTests(unittest.TestCase):
                         self.assertEqual(issue["code"], "native_runtime_symbol_conflict", found)
                         self.assertIn(expected, issue["message"])
                 self.assertEqual((root / name).is_file(), expected is None)
+                self.assertEqual((root / executable).is_file(), expected is None)
 
             with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
                 check("approved")

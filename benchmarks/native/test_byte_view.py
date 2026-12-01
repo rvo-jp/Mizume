@@ -747,7 +747,7 @@ int main(void) {
                 self.assertEqual(status, 0, error)
 
             before = graph.read_bytes()
-            for symbol in ("memmove", "memcpy"):
+            for symbol in ("memmove", "memcpy", "memset", "bzero"):
                 edit = dict(op="replace", id=exported,
                             node=dict(kind="c_export", function=copy, symbol=symbol, signature=signature))
                 reply, refused = call(self.binary, graph, "apply", dict(revision=1, edits=[edit]))
