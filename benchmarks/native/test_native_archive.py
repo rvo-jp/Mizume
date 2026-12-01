@@ -276,7 +276,11 @@ class NativeArchiveTests(unittest.TestCase):
             root = Path(directory).resolve()
             archives = root / "archives"
             archives.mkdir()
-            provider = "int approved_value(void) { return 0; }"
+            provider = """int approved_value(void) { return 0; }
+                int inspect_output(unsigned char *p, unsigned long n) {
+                    return n && p[0] == 0 ? 0 : 1;
+                }
+            """
             clean = self.make_archive(root, archives, "clean", provider)
             definitions = {
                 "memmove": "void *memmove(void *p, const void *q, size_t n) { return p; }",
@@ -340,6 +344,32 @@ class NativeArchiveTests(unittest.TestCase):
                         revision=revision, edits=[dict(op="replace", id=dependency, node=node)]))
                     self.assertFalse(reply["isError"], changed)
                     check(symbol, symbol)
+
+                fixture_graph = root / "fixture.spg.json"
+                fixture = GraphEdits()
+                provider = fixture.node("native_archive", name="fixture_provider", sha256=clean)
+                observe = fixture.node("c_import", symbol="inspect_output", archive={"dependency": provider},
+                                       signature=dict(params=["mutable_u8_bytes"], returns="i32"))
+                destination = fixture.node("parameter", name="destination", ty="byte_output")
+                result = fixture.node("unsafe_c_call", args=[fixture.read(destination)], **{"import": observe})
+                function = fixture.function("inspect_fixture", [destination], result)
+                fixture.node("module", name="fixture", functions=[function], exports=[function])
+                fixture.node("requirement", statement="Protect language-generated output fixture initialization",
+                             targets=[function], retained=True, expected_result=0,
+                             inputs=[dict(output=dict(initial=[0] * 4096, expected=[0] * 4096))])
+                fixture.commit(self.binary, fixture_graph)
+                result, evidence = call(self.binary, fixture_graph, "verify", dict(strict=True))
+                self.assertFalse(result["isError"], evidence)
+
+                pin = dict(kind="native_archive", name="fixture_provider", sha256=aliases["bzero"])
+                result, evidence = call(self.binary, fixture_graph, "apply", dict(revision=1,
+                    edits=[dict(op="replace", id=provider, node=pin)]))
+                self.assertFalse(result["isError"], evidence)
+                result, evidence = call(self.binary, fixture_graph, "verify", dict(strict=True))
+                self.assertTrue(result["isError"], evidence)
+                diagnostic, = evidence["diagnostics"]
+                self.assertEqual(diagnostic["code"], "native_runtime_symbol_conflict")
+                self.assertIn("bzero", diagnostic["message"])
 
     def test_retains_an_artifact_with_host_approved_static_archives(self):
         with TemporaryDirectory() as directory:
