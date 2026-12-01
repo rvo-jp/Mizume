@@ -1,0 +1,201 @@
+{
+  "published_mizume": "v0.7.0",
+  "research_base": "1b2e889c789a14c1a13de5f8047c9e69db6caf20",
+  "component_sha256": "ac1b407c38c61aa2f68ab2a43803a2320d0bdec78a4ac107a2b6f8b3968fed2b",
+  "git_inputs": {
+    "origin": "https://mirrors.edge.kernel.org/pub/software/scm/git/",
+    "mirror_manifest_signer": "B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1",
+    "upstream_tar_signing_subkey": "E1F036B1FEE7221FC778ECEFB0B5E88696AFE6CB",
+    "upstream_tar_primary_key": "96E07AF25771955980DAD10020D04E5A713660A7",
+    "verified_using": "gpgv with the published kernel.org keyring; developer detached signatures verify uncompressed tar",
+    "versions": [
+      {
+        "version": "2.52.0",
+        "compressed_bytes": 11877745,
+        "expanded_bytes": 50432000,
+        "tar_members": 4907,
+        "compressed_sha256": "6880cb1e737e26f81cf7db9957ab2b5bb2aa1490d87619480b860816e0c10c32",
+        "one_line_manifest_sha256": "7e264e0e6c04c41bf9db79d5e6800447bb0d4ef5919e9c51b9e1baa1fca38922"
+      },
+      {
+        "version": "2.52.1",
+        "compressed_bytes": 11886031,
+        "expanded_bytes": 50462720,
+        "tar_members": 4912,
+        "compressed_sha256": "9323dbe63df2aa0da1c0d0b5450cdbdae5021257bd150bad91f74ca9a372a46d",
+        "one_line_manifest_sha256": "7c45ff193703b20383b34673fe3424b6b549b4ed80ca24c13a66a2100b3bf4e3"
+      }
+    ]
+  },
+  "pipeline": [
+    {
+      "host": "macOS 26.6.2 arm64",
+      "regular_sha256": "8ed2ccfd68a9259df10a756c74f4d96df9c12612455ba945ede14c5757b59fb2",
+      "regular_saved_checks": 6,
+      "large_sha256": "3d38b5b826a0acdc1032af8859e813c6d3f403441836641d7937e0eaacd59fe7",
+      "large_saved_checks": 6,
+      "regular_revision": 1,
+      "large_revision": 2,
+      "profile_edits": 9,
+      "wrong_contract_rejected": [
+        "release_preservation_failed"
+      ],
+      "regular_independent_conditions": 13,
+      "regular_input_protection_cases": 11,
+      "cmake_report": {
+        "sha256": "cdf982d2020d7c2dded26f596221111d56c48e963be4a846206da57853feaca7",
+        "bytes": 779,
+        "changes": {
+          "M": 11
+        }
+      },
+      "git_report": {
+        "sha256": "8dd4f357a4e27548dc1df830c581b5462bcd90228e68c91610c6750be1dc7944",
+        "bytes": 2814,
+        "changes": {
+          "M": 91,
+          "A": 5
+        },
+        "regular_profile_rejected": true,
+        "same_report_under_16_mib_file_limit": true
+      },
+      "large_additional_boundaries": 21
+    },
+    {
+      "host": "macOS 26.6.2, Rosetta x86_64",
+      "regular_sha256": "bc7bbe26bc97eaa920a718d717b82e7a226df4a307d7801dbcf7732cb2b2d06a",
+      "regular_saved_checks": 6,
+      "large_sha256": "492a3de029ab5101cbc677f5a22b67fcf93bfafada526e8d24220c3cff7e98a6",
+      "large_saved_checks": 6,
+      "regular_revision": 1,
+      "large_revision": 2,
+      "profile_edits": 9,
+      "wrong_contract_rejected": [
+        "release_preservation_failed"
+      ],
+      "regular_independent_conditions": 13,
+      "regular_input_protection_cases": 11,
+      "cmake_report": {
+        "sha256": "cdf982d2020d7c2dded26f596221111d56c48e963be4a846206da57853feaca7",
+        "bytes": 779,
+        "changes": {
+          "M": 11
+        }
+      },
+      "git_report": {
+        "sha256": "8dd4f357a4e27548dc1df830c581b5462bcd90228e68c91610c6750be1dc7944",
+        "bytes": 2814,
+        "changes": {
+          "M": 91,
+          "A": 5
+        },
+        "regular_profile_rejected": true,
+        "same_report_under_16_mib_file_limit": true
+      },
+      "large_additional_boundaries": 0
+    },
+    {
+      "host": "Debian 13.7 arm64",
+      "regular_sha256": "e9d3aa6e5d8a0e2f647106f532fe6394a1710c25134ab0b7089b716cd3a179c0",
+      "regular_saved_checks": 6,
+      "large_sha256": "05e2f12a9239724428559d0d92c4266e1cfd2391c05d2584a24273881d0af0c0",
+      "large_saved_checks": 6,
+      "regular_revision": 1,
+      "large_revision": 2,
+      "profile_edits": 9,
+      "wrong_contract_rejected": [
+        "release_preservation_failed"
+      ],
+      "regular_independent_conditions": 13,
+      "regular_input_protection_cases": 11,
+      "cmake_report": {
+        "sha256": "cdf982d2020d7c2dded26f596221111d56c48e963be4a846206da57853feaca7",
+        "bytes": 779,
+        "changes": {
+          "M": 11
+        }
+      },
+      "git_report": {
+        "sha256": "8dd4f357a4e27548dc1df830c581b5462bcd90228e68c91610c6750be1dc7944",
+        "bytes": 2814,
+        "changes": {
+          "M": 91,
+          "A": 5
+        },
+        "regular_profile_rejected": true,
+        "same_report_under_16_mib_file_limit": true
+      },
+      "large_additional_boundaries": 21
+    },
+    {
+      "host": "Debian 13.7, QEMU x86_64 user mode",
+      "regular_sha256": "dc7cef071fcb66ba53eb769f52dee55399a1b57b065bf411819ef66a3e7a377d",
+      "regular_saved_checks": 6,
+      "large_sha256": "977a6776649f12e7ec19af9211a500f76d1c9f56a2fbaeba5354b23fe95f940b",
+      "large_saved_checks": 6,
+      "regular_revision": 1,
+      "large_revision": 2,
+      "profile_edits": 9,
+      "wrong_contract_rejected": [
+        "release_preservation_failed"
+      ],
+      "regular_independent_conditions": 13,
+      "regular_input_protection_cases": 11,
+      "cmake_report": {
+        "sha256": "cdf982d2020d7c2dded26f596221111d56c48e963be4a846206da57853feaca7",
+        "bytes": 779,
+        "changes": {
+          "M": 11
+        }
+      },
+      "git_report": {
+        "sha256": "8dd4f357a4e27548dc1df830c581b5462bcd90228e68c91610c6750be1dc7944",
+        "bytes": 2814,
+        "changes": {
+          "M": 91,
+          "A": 5
+        },
+        "regular_profile_rejected": true,
+        "same_report_under_16_mib_file_limit": true
+      },
+      "large_additional_boundaries": 0
+    }
+  ],
+  "exact_prior_public_snapshot_control": {
+    "outcome": "release_preservation_needs_review",
+    "checks": {
+      "baseline_comparison": {
+        "baseline_unchecked": 0,
+        "candidate_unchecked": 6,
+        "fails_in_both": 0,
+        "passes_in_both": 0,
+        "regression": 0,
+        "resolved": 0
+      },
+      "c_abi": {
+        "added_symbols": 0,
+        "changed_signatures": 0,
+        "original": 0,
+        "preserved": 0,
+        "removed_symbols": 0
+      },
+      "changed_retained_requirements": 7,
+      "old_examples": {
+        "failed": 0,
+        "inconclusive": 0,
+        "not_run": 6,
+        "passed": 0,
+        "total": 6
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 1,
+        "passed": 0,
+        "pending": 0
+      },
+      "status": "needs_review"
+    },
+    "reason": "Independent assembly allocated the v0.7.0 entry and its read-limit requirement IDs to other nodes.",
+    "original_snapshot_not_published_over": true
+  }
+}

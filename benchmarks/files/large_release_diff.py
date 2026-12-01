@@ -29,12 +29,18 @@ CMAKE_SUMS = {
     "3.31.8": "8d08ce0586bf40ff6b80e46fffe2db8855bab5b030db8b3782f11f68b6274ad8",
     "3.31.9": "b043a3866c72dcb65dfa896dd40aa72e03841b7491558486360de723a22d8d17",
 }
+GIT_SUMS = {
+    "2.52.0": "7e264e0e6c04c41bf9db79d5e6800447bb0d4ef5919e9c51b9e1baa1fca38922",
+    "2.52.1": "7c45ff193703b20383b34673fe3424b6b549b4ed80ca24c13a66a2100b3bf4e3",
+}
 
 
-def sources(directory):
-    for version, sums_sha256 in CMAKE_SUMS.items():
-        name = f"cmake-{version}"
-        sums_file = directory / f"{name}-SHA-256.txt"
+def sources(directory, project="cmake"):
+    versions, checksum_suffix = ((CMAKE_SUMS, "-SHA-256.txt") if project == "cmake"
+                                 else (GIT_SUMS, ".SHA256SUMS"))
+    for version, sums_sha256 in versions.items():
+        name = f"{project}-{version}"
+        sums_file = directory / f"{name}{checksum_suffix}"
         archive = directory / f"{name}.tar.gz"
         sums = sums_file.read_bytes()
         assert digest(sums) == sums_sha256
@@ -192,7 +198,7 @@ def boundary_cases(binary, work, old, new):
     return results
 
 
-def validate(binary, baseline, cmake, public_inputs, limits):
+def validate(binary, baseline, cmake, public_inputs, limits, git_inputs=None):
     old, new = tuple(sources(cmake))
     with TemporaryDirectory(prefix="mizume-large-archive-") as directory:
         work = Path(directory).resolve()
@@ -218,11 +224,23 @@ def validate(binary, baseline, cmake, public_inputs, limits):
         assert digest(duplicate.read_bytes()) == old.archive_digest
         assert not list(work.glob(".mizume-output.*"))
         bounded = boundary_cases(binary, work, old, new) if limits else {}
+        git_comparison = None
+        if git_inputs is not None:
+            git_old, git_new = tuple(sources(git_inputs, project="git"))
+            git_comparison = check(binary, report, git_old, git_new)
+            assert git_comparison["changes"] == {"M": 91, "A": 5}
+            prior = report.read_bytes()
+            rejected = invoke_comparison(baseline, report, git_old, git_new)
+            assert (rejected.returncode, report.read_bytes()) == (65, prior), rejected
+            git_comparison["regular_profile_rejected"] = True
+            git_comparison["same_report_under_16_mib_file_limit"] = file_limit(
+                binary, report, git_old, git_new, 16 << 20, report=prior,
+            )
     return dict(baseline_rejected=True,
                 source=[dict(file=side.name, sums_sha256=side.sums_digest,
                              archive_sha256=side.archive_digest, bytes=side.archive.stat().st_size)
                         for side in (old, new)],
-                comparison=comparison, large_input_alias_rejected=True,
+                comparison=comparison, git_comparison=git_comparison, large_input_alias_rejected=True,
                 existing=verified_cases(binary, public_inputs, protect_inputs=True), new_bounds=bounded)
 
 
@@ -258,10 +276,11 @@ if __name__ == "__main__":
     for name in ("binary", "baseline", "cmake"):
         parser.add_argument(name, type=lambda name: Path(name).resolve())
     parser.add_argument("--public-inputs", type=lambda name: Path(name).resolve())
+    parser.add_argument("--git-inputs", type=lambda name: Path(name).resolve())
     parser.add_argument("--limits", action="store_true")
     parser.add_argument("--rust", type=lambda name: Path(name).resolve())
     args = parser.parse_args()
-    report = validate(args.binary, args.baseline, args.cmake, args.public_inputs, args.limits)
+    report = validate(args.binary, args.baseline, args.cmake, args.public_inputs, args.limits, args.git_inputs)
     if args.rust:
         with TemporaryDirectory(prefix="mizume-large-comparison-") as directory:
             work = Path(directory).resolve()
@@ -270,7 +289,7 @@ if __name__ == "__main__":
             report["cmake_comparison"] = compare(share, tuple(sources(args.cmake)), work)
             if args.public_inputs:
                 report["small_comparison"] = compare(
-                    [("released", args.baseline), *share],
+                    [("baseline", args.baseline), *share],
                     tuple(public_sources(args.public_inputs)),
                     work,
                 )
