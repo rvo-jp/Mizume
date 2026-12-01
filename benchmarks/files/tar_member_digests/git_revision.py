@@ -57,7 +57,7 @@ def check_objects(repository, commit, reader, cache):
     return values, len(crlf)
 
 
-def listed_regulars(report, commit):
+def listed_regulars(report, commit, prefix=PREFIX):
     header, *rows = report.decode("ascii").splitlines()
     assert header == "commit\t" + commit
     entries = {}
@@ -65,8 +65,8 @@ def listed_regulars(report, commit):
         role, mode, size, path, digest = line.split("\t")
         if role != "0":
             continue
-        assert path.startswith(PREFIX)
-        name = path.removeprefix(PREFIX)
+        assert path.startswith(prefix)
+        name = path.removeprefix(prefix)
         assert name not in entries
         entries[name] = (int(mode), int(size), digest)
     return entries
@@ -82,8 +82,8 @@ def changes(before, after):
     }
 
 
-def git_changes(repository):
-    before, after = TAGS.values()
+def git_changes(repository, tags=TAGS):
+    before, after = tags.values()
     raw = git(repository,"diff","--raw","-z","--no-renames",before,after,
               capture_output=True).stdout
     records = iter(raw.split(b"\0")[:-1])
