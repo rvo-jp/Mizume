@@ -1,0 +1,169 @@
+"""Assemble a preview from a fixed Git commit and verified native inputs."""
+
+import argparse
+from gzip import GzipFile
+from hashlib import file_digest
+import json
+from pathlib import Path
+import re
+from shutil import copyfile, copytree
+from subprocess import Popen, PIPE, run
+from tarfile import open as tar_open
+from tempfile import TemporaryDirectory
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGETS = {
+    "macos-arm64": "aarch64-apple-darwin",
+    "linux-arm64": "aarch64-unknown-linux-gnu",
+}
+NOTICE_NAMES = ("license", "licence", "copying", "copyright", "notice")
+EXAMPLES = ("create.jsonl", "tsv.jsonl", "update.jsonl")
+
+
+def git(*args):
+    return run(["git", *args], cwd=ROOT, stdout=PIPE, check=True).stdout
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def cargo_packages(payload, version):
+    metadata = json.loads((payload / "cargo-metadata.json").read_bytes())
+    packages = {entry["id"]: entry for entry in metadata["packages"]}
+    resolve = metadata["resolve"]
+    root = resolve["root"]
+    if (packages[root]["name"], packages[root]["version"]) != ("mizume", version):
+        raise ValueError("Cargo metadata must come from the preview source")
+    dependencies = {entry["id"]: entry["dependencies"] for entry in resolve["nodes"]}
+    pending = list(dependencies[root])
+    seen = {root}
+    resolved = []
+    while pending:
+        identifier = pending.pop()
+        if identifier in seen:
+            continue
+        seen.add(identifier)
+        resolved.append(packages[identifier])
+        pending.extend(dependencies[identifier])
+    return sorted(resolved, key=lambda entry: (entry["name"], entry["version"]))
+
+
+def notices(payload, folder, target, version):
+    notices_dir = folder / "notices"
+    rows = [f"# Third-party notices for the {target} preview", "",
+            "Packages resolved for this build, including build-time dependencies.", "",
+            "| Package | Version | License |", "| --- | --- | --- |"]
+    for package in cargo_packages(payload, version):
+        name, crate_version = package["name"], package["version"]
+        slug = f"{name}-{crate_version}"
+        source = Path(package["manifest_path"]).parent
+        files = {path for path in source.iterdir()
+                 if path.is_file() and path.name.lower().startswith(NOTICE_NAMES)}
+        declared = source / package["license_file"] if package["license_file"] else None
+        if not files and declared is None:
+            raise ValueError(f"Cannot find license or notice files for {slug}")
+        crate_dir = notices_dir / slug
+        crate_dir.mkdir(parents=True)
+        for path in sorted(files):
+            copyfile(path, crate_dir / path.name)
+        if declared is not None and declared not in files:
+            destination = crate_dir / declared.name
+            if destination.exists():
+                destination = crate_dir / "declared" / declared.name
+                destination.parent.mkdir()
+            copyfile(declared, destination)
+        license = package["license"] or package["license_file"]
+        rows.append(f"| [{name}](notices/{slug}/) | {crate_version} | {license} |")
+
+    rust = payload / "rust-standard-library"
+    if not (rust / "COPYRIGHT-library.html").is_file():
+        raise ValueError("Use the notice files from the compiler's Rust toolchain")
+    copytree(rust, notices_dir / rust.name)
+    licenses = sorted(payload.glob("zlib-*/LICENSE"))
+    if len(licenses) != 1:
+        raise ValueError("Provide the approved zlib checkout's license in one zlib-<version> directory")
+    zlib = licenses[0].parent.name
+    (notices_dir / zlib).mkdir()
+    copyfile(licenses[0], notices_dir / zlib / "LICENSE")
+    rows.extend(["", "See the [Rust standard library copyright notices](notices/rust-standard-library/COPYRIGHT-library.html).",
+                 "", f"`release-diff` and its approved static native archive include zlib v{zlib.removeprefix('zlib-')}.",
+                 f"See `notices/{zlib}/LICENSE`.", ""])
+    (folder / "THIRD_PARTY_NOTICES.md").write_text("\n".join(rows), encoding="utf-8")
+
+
+def tar_header(info):
+    info.uid = info.gid = info.mtime = 0
+    info.uname = info.gname = "root"
+    info.mode = 0o755 if info.isdir() or info.mode & 0o111 else 0o644
+    return info
+
+
+def binary_archive(output, payload, target, version, commit, approved):
+    name = f"mizume-{version}-{target}"
+    destination = output / f"{name}.tar.gz"
+    with TemporaryDirectory(dir=output) as temporary:
+        folder = Path(temporary) / name
+        folder.mkdir()
+        for executable in ("mizume", "release-diff"):
+            copyfile(payload / executable, folder / executable)
+            (folder / executable).chmod(0o755)
+        copyfile(payload / "README.md", folder / "README.md")
+        (folder / "LICENSE").write_bytes(git("show", f"{commit}:LICENSE"))
+        (folder / "SOURCE_COMMIT").write_text(commit + "\n", encoding="utf-8")
+        (folder / "examples").mkdir()
+        for example in EXAMPLES:
+            (folder / "examples" / example).write_bytes(git("show", f"{commit}:examples/{example}"))
+        (folder / "native-archives").mkdir()
+        archive = payload / f"{approved}.a"
+        staged = folder / "native-archives" / archive.name
+        copyfile(archive, staged)
+        if digest(staged) != approved:
+            raise ValueError(f"Native archive does not match the tagged approval for {target}")
+        notices(payload, folder, target, version)
+        with destination.open("xb") as archive_stream:
+            with GzipFile(filename="", fileobj=archive_stream, mode="wb", mtime=0) as compressed:
+                with tar_open(fileobj=compressed, mode="w") as tar:
+                    tar.add(folder, arcname=name, filter=tar_header)
+    return destination
+
+
+def assemble(commit, output, payloads):
+    if not re.fullmatch(r"[a-f0-9]{40}", commit) or git("cat-file", "-t", commit) != b"commit\n":
+        raise ValueError("Use the full Git commit ID of the distribution candidate")
+    version = tomllib.loads(git("show", f"{commit}:Cargo.toml").decode())["package"]["version"]
+    prefix = f"mizume-{version}-source"
+    component = json.loads(git("show", f"{commit}:apps/release-diff/diff.component.json"))
+    dependency, = (node for node in component["nodes"].values() if node["kind"] == "native_archive")
+    output.mkdir(parents=True)
+    source_archive = output / f"{prefix}.tar.gz"
+    with source_archive.open("xb") as destination:
+        with GzipFile(filename="", fileobj=destination, mode="wb", mtime=0) as compressed:
+            with Popen(["git", "archive", "--format=tar", f"--prefix={prefix}/", commit],
+                       cwd=ROOT, stdout=PIPE) as source:
+                while contents := source.stdout.read(1024 * 1024):
+                    compressed.write(contents)
+                if source.wait() != 0:
+                    raise ValueError("git archive did not complete")
+    archives = [source_archive]
+    for target, payload in payloads.items():
+        path = binary_archive(output, payload, target, version, commit, dependency["targets"][TARGETS[target]])
+        archives.append(path)
+    manifest = "".join(f"{digest(path)}  {path.name}\n" for path in sorted(archives))
+    (output / "SHA256SUMS").write_text(manifest, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("commit")
+    parser.add_argument("output", type=Path)
+    for target in TARGETS:
+        parser.add_argument("--" + target, type=Path)
+    args = parser.parse_args()
+    payloads = {target: getattr(args, target.replace("-", "_")) for target in TARGETS}
+    payloads = {target: path for target, path in payloads.items() if path is not None}
+    if not payloads:
+        parser.error("supply at least one verified native payload")
+    assemble(args.commit, args.output, payloads)

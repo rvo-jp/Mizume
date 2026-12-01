@@ -24,6 +24,7 @@ TODOの優先度は、現在の目標、依存関係、作業の影響で決め�
 | [`apps/`](../README.md#次に試す) | 実用候補のアプリの構造コンポーネント、依存指定、利用手順 |
 | [`examples/`](../examples/README.md) | 操作から成果物までを学べる小さな再生例 |
 | [`tests/session/`](../tests/session/) | CLI、MCP、保存・発行など、処理系の Rust 統合試験 |
+| [`tools/`](../tools/) | 配布物の組み立てなど、開発用の操作 |
 | [`benchmarks/`](../benchmarks/README.md) | 独立した採点器、製品の回帰試験、比較の実行コード・固定入力・対照実装 |
 | [`docs/`](README.md) | 現行仕様、利用手順、ビジョン、評価方法 |
 | [`docs/studies/`](studies/README.md)、[`docs/benchmarks/`](benchmarks/README.md) | 研究の仮説・結果と比較の再現手順 |

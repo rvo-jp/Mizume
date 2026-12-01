@@ -139,6 +139,25 @@ macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰�
 
 開発版のWAVE読取りと長さ指定の生成を含むアプリを、macOSとDebianのarm64・x86_64で発行した。共通のPCMモジュールを使う版からの変更も含め、各環境で同じ470件の保存条件を照合した。 [使用したコミットと成果物](studies/WAVE_FRAMING.md#読取りと生成の形式条件を共有する)
 
+## 添付物の組み立て
+
+取り出すソースを完全なコミットIDで指定し、検証に用いた実行ファイルをターゲット別の入力ディレクトリに置く。組み立てにはPython 3.11以降と次のファイルを使う。
+
+- `mizume`、`release-diff`、固定アーカイブ `<SHA-256>.a`
+- 依存と対応環境を明記した配布用 `README.md`
+- 候補ソースから `cargo metadata --locked --format-version 1 --filter-platform <target>` で取得した `cargo-metadata.json`。組み立て環境からCargoの各ソースと通知ファイルを参照できるようにする
+- ビルドしたツールチェーンの `rust-standard-library/COPYRIGHT-library.html` と対応する配布条件、および固定したzlibの `zlib-<version>/LICENSE`
+
+Cargoのターゲットはそれぞれ `aarch64-apple-darwin` と `aarch64-unknown-linux-gnu`。配布するターゲットだけを指定する。組み立てはタグのソース、ターゲット別の添付、`SHA256SUMS` を新しい出力先に作る。
+
+```sh
+python3 tools/package_preview.py "$mizume_source" "$new_output" \
+  --macos-arm64 "$verified_macos_payload" \
+  --linux-arm64 "$verified_linux_payload"
+```
+
+実行ファイルの作成と検証、タグ付け、公開は別の操作で行う。組み立て後は展開した添付で動作を確認する。 [組み立てコード](../tools/package_preview.py)
+
 ## 配布物の確認
 
-配布に含める依存関係のメタデータは `cargo metadata --locked --format-version 1` で確認する。配布コミットと実際に配布するバイナリで、各対象のビルド、CLI・MCP、デモを確認する。検証したコミットに注釈付きタグを付け、成果物と SHA-256、互換性の範囲と制約を含むリリースノートを公開する。Git 履歴を参照するデモでは、承認版まで取得する手順を示す。
+ターゲット別のCargo依存と通知を照合する。配布コミットと実際に配布するバイナリで、各対象のビルド、CLI・MCP、デモを確認する。検証したコミットに注釈付きタグを付け、成果物と SHA-256、互換性の範囲と制約を含むリリースノートを公開する。Git 履歴を参照するデモでは、承認版まで取得する手順を示す。
