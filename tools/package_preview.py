@@ -107,10 +107,20 @@ def tar_header(info):
     return info
 
 
-def checked_executables(payload, target, commit, components):
+def source_archive_digest(commit):
+    with Popen(["git", "archive", "--format=tar", commit], cwd=ROOT, stdout=PIPE) as process:
+        result = file_digest(process.stdout, "sha256").hexdigest()
+        if process.wait() != 0:
+            raise ValueError("git archive did not complete")
+    return result
+
+
+def checked_executables(payload, target, commit, source_sha256, components):
     receipt = json.loads((payload / "components.json").read_bytes())
     if receipt.get("source_commit") != commit:
         raise ValueError(f"Component verification used a different source commit on {target}")
+    if receipt.get("source_archive_sha256") != source_sha256:
+        raise ValueError(f"Component verification did not use the tagged source archive on {target}")
     if receipt.get("target") != TARGETS[target]["receipt"] or receipt.get("required_unverified") != []:
         raise ValueError(f"Component verification did not complete for {target}")
     executables = {"mizume": receipt["binary_sha256"]}
@@ -177,7 +187,9 @@ def assemble(commit, output, payloads):
     version = tomllib.loads(git("show", f"{commit}:Cargo.toml").decode())["package"]["version"]
     prefix = f"mizume-{version}-source"
     components = {name: git("show", f"{commit}:{source}") for name, source in APPLICATIONS.items()}
-    checked = {target: (checked_executables(payload, target, commit, components), approved_archives(components, target))
+    source_sha256 = source_archive_digest(commit)
+    checked = {target: (checked_executables(payload, target, commit, source_sha256, components),
+                       approved_archives(components, target))
                for target, payload in payloads.items()}
     output.mkdir(parents=True)
     source_archive = output / f"{prefix}.tar.gz"

@@ -5,11 +5,15 @@ import os
 from pathlib import Path
 from subprocess import run
 import sys
+from tarfile import open as open_tar
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from benchmarks.files.components import publish_component
-from benchmarks.support import ROOT, regression_binary
+from benchmarks.native import portable_file_clis
+from benchmarks.support import ROOT, git, regression_binary
+from tools import package_preview
 from tools.build_application import application
 
 
@@ -72,3 +76,50 @@ class ApplicationHandoffTests(unittest.TestCase):
             self.assertNotEqual(outcome.returncode, 0, outcome)
             self.assertIn("archive", outcome.stderr)
             self.assertEqual(list(temporary.iterdir()), [])
+
+    def test_package_requires_the_complete_tagged_source_archive(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            tracked = ("README.md", "runner.sh")
+            for name in (*tracked, "extra"):
+                (root / name).write_text(name + "\n")
+            (root / tracked[1]).chmod(0o755)
+            git(root, "init", "--quiet")
+            git(root, "add", *tracked)
+            git(root, "commit", "--quiet", "-m", "Package candidate")
+            commit = git(root, "rev-parse", "HEAD").stdout.strip()
+            canonical = root / "canonical.tar"
+            git(root, "archive", "--format=tar", "-o", str(canonical), commit)
+            payload = root / "payload"
+            payload.mkdir()
+            target = "macos-arm64"
+            artifacts = {"mizume": "verified compiler"}
+
+            with (patch.object(portable_file_clis, "ROOT", root),
+                  patch.object(package_preview, "ROOT", root),
+                  patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})):
+                expected = package_preview.source_archive_digest(commit)
+                for label, names in (
+                    ("complete", tracked),
+                    ("missing", tracked[:1]),
+                    ("extra", (*tracked, "extra")),
+                ):
+                    with self.subTest(label=label):
+                        candidate = canonical
+                        if label != "complete":
+                            candidate = root / f"{label}.tar"
+                            with open_tar(candidate, "w:", pax_headers={"comment": commit}) as archive:
+                                for name in names:
+                                    archive.add(root / name, arcname=name)
+                        observed_commit, observed_digest = portable_file_clis.verified_source(candidate)
+                        self.assertEqual(observed_commit, commit)
+                        receipt = dict(source_commit=observed_commit, source_archive_sha256=observed_digest,
+                                       target=package_preview.TARGETS[target]["receipt"], required_unverified=[],
+                                       binary_sha256=artifacts["mizume"])
+                        (payload / "components.json").write_text(json.dumps(receipt))
+                        if label == "complete":
+                            self.assertEqual(package_preview.checked_executables(
+                                payload, target, commit, expected, {}), artifacts)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "did not use the tagged source archive"):
+                                package_preview.checked_executables(payload, target, commit, expected, {})
