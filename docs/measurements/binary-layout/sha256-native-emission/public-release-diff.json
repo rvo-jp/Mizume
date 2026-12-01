@@ -1,4 +1,26 @@
 {
+  "c_adapter_trial": {
+    "active_handle_preserved_closed_stdin": true,
+    "adapter_sha256": "938edb4213f598ca4d34da80393a8330fb36cdc7c65933f62a57d3b601a26d55",
+    "compressed_limit": 8388608,
+    "decompressed_limit": 67108864,
+    "environment": "macOS 26.6.2 arm64, Apple Clang 21.0.0, system libz.1.dylib",
+    "results": {
+      "mizume-0.3.0-source.tar.gz": {
+        "expanded_bytes": 23951360,
+        "expanded_sha256": "bf443d5722363601a51410e42c7fa8a0d859d3601e913f8b1fc76412feffe74f",
+        "read_bounds_also_checked": true,
+        "rejection_cases": 6
+      },
+      "mizume-0.4.0-source.tar.gz": {
+        "expanded_bytes": 24555520,
+        "expanded_sha256": "ee7fd1012498b65a30a16e53d256d1a833ef7ad749c108892082c9b78e1a7c35",
+        "read_bounds_also_checked": true,
+        "rejection_cases": 6
+      }
+    },
+    "runner_commit": "a0d95fd646daa1db0b4eac5b4e8ae0060824c838"
+  },
   "compiler_commit": "609750bd05ab13b27e0956402e9e32223e1a4e77",
   "environments": {
     "linux_arm64": {
