@@ -23,6 +23,10 @@ macOS 26.6.2とDebian 12.15のarm64で、Rust試験104件、Python回帰582件�
 
 両環境で展開した添付から二本を再発行し、PMTilesの独立検査16件と、Boston・Terrariumの出力を公式Go CLIと照合した。v0.8.0からv0.9.0へのソース差分は両環境で同じ1,539バイト。公開URLから四点を認証なしで取得して候補と照合し、macOSで取得したPMTiles実行ファイルでもBostonのPNGを再現した。ソース2,068ファイルと相対リンク2,477件、組み立ての拒否例9件を確認した。 [固定ハッシュと検証結果](measurements/native-portability/release-build/v0.9.0.json)
 
+### x86_64でのソース発行
+
+同じタグからmacOS 26.6.2のRosetta向けとDebian 13.7のQEMU向けに処理系をビルドした。CLI・MCP、旧SPG三件、TSVデモを確認し、`release-diff` の保存条件6件と独立検査15件・入力保護11件、`pmtiles-tile` の保存条件20件と独立検査16件を通した。開発版の `zip-member` も同じ処理系で発行し、保存条件11件と独立検査24件を通した。GNU/Linux x86_64では処理系が要求するglibcシンボル版は最大2.39、三アプリは2.34。 [ZIPの照合値](measurements/positioned-file-input/zip-member.json)
+
 ## v0.8.0 の公開記録
 
 タグ `v0.8.0` に `2324c7c4` を固定した。同梱の `release-diff` は承認した圧縮バイトからtarを前進方向に検査する。展開後の全体を一時ファイルに書き出さない。ソース添付の `tools/build_application.py` で、アプリ名と処理系を指定し、依存の組み立てと保存条件を含む発行を一度に行える。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.8.0)・[アプリの発行](../README.md#ソースに含まれるアプリを発行する)

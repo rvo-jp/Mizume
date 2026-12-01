@@ -132,5 +132,20 @@
       "passed": 1,
       "pending": 0
     }
+  },
+  "compiler_source": "b37a9f4225756fcb21aaff6753fae34233985c76",
+  "native_catalog_lookup_macos_arm64": {
+    "20250521.zip": {
+      "queries": 17,
+      "results_sha256": "23c36bdac57139c4aa3fd3e90686ce03cba8e60f26c85512435cd36c2a3c582f",
+      "found": 13,
+      "missing": 4
+    },
+    "20261120.zip": {
+      "queries": 17,
+      "results_sha256": "d6dbe08c4f12a99f1622e7ca658dc3f0248af94d5d1cc5be4fb47d842600e881",
+      "found": 13,
+      "missing": 4
+    }
   }
 }
