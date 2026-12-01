@@ -1,0 +1,190 @@
+{
+  "tag": "v0.10.0",
+  "commit": "9220d147283be39b2f44a4409a59416b24fb2397",
+  "published_at": "2026-12-01T23:18:23Z",
+  "url": "https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0",
+  "assets": {
+    "mizume-0.10.0-linux-arm64.tar.gz": {
+      "bytes": 4979218,
+      "sha256": "33a8977b938dce8c910fe333c0af357a4400aefcdf40f9fc8f6e0df1b2da5702"
+    },
+    "mizume-0.10.0-macos-arm64.tar.gz": {
+      "bytes": 4685962,
+      "sha256": "8a8722f31b78ebed97696239b4c619e1ca63a06528ddc20d2bdbc0b3d45b3af6"
+    },
+    "mizume-0.10.0-source.tar.gz": {
+      "bytes": 5678441,
+      "sha256": "d88a89c2622deca19d614fd49e931fa570bc420d35f50c814d33d03164d691a4"
+    },
+    "SHA256SUMS": {
+      "bytes": 292,
+      "sha256": "f9bf0c9e8be1dfd91adb67cebd96a89790f3b6d6d04e05267ad1f272545c7fa8"
+    }
+  },
+  "anonymous_download_matched_all_assets": true,
+  "git_source_files": 2075,
+  "raw_unprefixed_git_tar_sha256": "61468616645ee456bc23b44ed6d53d5e21e5b35d5de16beccf39580595b32c0c",
+  "initial_qa_source": "6792f9e95e5eacb286868b814ac10120c2b7d5e7",
+  "final_packaging_changes": [
+    "docs/RELEASE.md",
+    "tools/package_preview.py"
+  ],
+  "final_component_checks_match_initial_qa_binaries": true,
+  "macos_arm64": {
+    "environment": "macOS 26.6.2; generated apps target macOS 26.0",
+    "compiler_sha256": "3c2e4442affd6e7eb0de1c2f8983e4126a59561691558af04b1164fad21c002e",
+    "rust_checks": 104,
+    "python_regressions": 583,
+    "native_apps": 40,
+    "retained_conditions": 585,
+    "bundled_apps": {
+      "release-diff": {
+        "executable_sha256": "51ebd982fb2f3b46352a537cd7e9f61220ac208182975a8e44058648b698a582",
+        "source_sha256": "20e78b2dd885371452c5034c77df7abe0fbf9f256197e106bb4e16c6efb3b7d7",
+        "spg_sha256": "76e037515c0c256b27f466a49b9513a3238e2cc2b80fc76ae7fdea531d06b37b",
+        "verified": 6
+      },
+      "pmtiles-tile": {
+        "executable_sha256": "af1a58cff48ccec55208ce8d387206b3a55a745cd5f19f3127a8b9e37bbb2f32",
+        "source_sha256": "2c1354dda727d1cacac61ff320cfe29828c577188de4812732273e63204acf2e",
+        "spg_sha256": "1579245a16a0d0d347e2a5e24ec4f467df3158d36221b80bfc085fbc49ffc7d2",
+        "verified": 20
+      },
+      "zip-member": {
+        "executable_sha256": "8fab2163a4f872682263f92670e940a5da1e0c1fc149072f0bb97d49da301610",
+        "source_sha256": "f0a0ece2ccd420615da92d5c85803283a00456a7c57ed7c7a77c60212d68f7fc",
+        "spg_sha256": "aa4e4d169fb3138ec22763100fc4a74c650d6e4745accfc3ffb44daafbd5fae9",
+        "verified": 11
+      }
+    },
+    "independent_cases": {
+      "zip": 24,
+      "pmtiles": 16,
+      "release_diff": 15,
+      "release_diff_input_protection": 11
+    },
+    "mbta": {
+      "20250521.zip": {
+        "member_bytes": 1585612,
+        "member_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+        "archive_bytes": 22004282
+      },
+      "20261120.zip": {
+        "member_bytes": 1585856,
+        "member_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+        "archive_bytes": 19260088
+      }
+    }
+  },
+  "linux_arm64": {
+    "environment": "Debian 12.15 userspace; same attached ELF rechecked on Debian 13.7; GLIBC_2.34",
+    "compiler_sha256": "aa08ebd8b3221ef1b96c2cbf19226c2b686151bf98d878f59f6b7e8c86160683",
+    "rust_checks": 104,
+    "python_regressions": 583,
+    "native_apps": 40,
+    "retained_conditions": 585,
+    "bundled_apps": {
+      "release-diff": {
+        "executable_sha256": "dd950abb206d285e17658641c057ffbdaa1e18698b8880d9cc8795507287d154",
+        "source_sha256": "20e78b2dd885371452c5034c77df7abe0fbf9f256197e106bb4e16c6efb3b7d7",
+        "spg_sha256": "76e037515c0c256b27f466a49b9513a3238e2cc2b80fc76ae7fdea531d06b37b",
+        "verified": 6
+      },
+      "pmtiles-tile": {
+        "executable_sha256": "cefa9eab712a688b4e1b193c0c869e0ccd1eb8732cae09985c62965acd3dc71d",
+        "source_sha256": "2c1354dda727d1cacac61ff320cfe29828c577188de4812732273e63204acf2e",
+        "spg_sha256": "1579245a16a0d0d347e2a5e24ec4f467df3158d36221b80bfc085fbc49ffc7d2",
+        "verified": 20
+      },
+      "zip-member": {
+        "executable_sha256": "af284d0f517211ec345848a60ab994e12c6a51779b2243debea68569f675e4fd",
+        "source_sha256": "f0a0ece2ccd420615da92d5c85803283a00456a7c57ed7c7a77c60212d68f7fc",
+        "spg_sha256": "aa4e4d169fb3138ec22763100fc4a74c650d6e4745accfc3ffb44daafbd5fae9",
+        "verified": 11
+      }
+    },
+    "independent_cases": {
+      "zip": 24,
+      "pmtiles": 16,
+      "release_diff": 15,
+      "release_diff_input_protection": 11
+    },
+    "mbta": {
+      "20250521.zip": {
+        "member_bytes": 1585612,
+        "member_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+        "archive_bytes": 22004282
+      },
+      "20261120.zip": {
+        "member_bytes": 1585856,
+        "member_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+        "archive_bytes": 19260088
+      }
+    }
+  },
+  "minimum_rust_1_89_0_macos_arm64": {
+    "target": "darwin arm64",
+    "binary_sha256": "14ccb6830c0d4b8158422f39408c110401719d2ac2ae3e47f48afb3a81159b27",
+    "cli_version": "mizume 0.10.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.10.0"
+    },
+    "demo": {
+      "create": {
+        "exit": 30,
+        "intentional_diagnostics": [
+          [
+            "type_mismatch"
+          ],
+          [
+            "unfilled_hole"
+          ]
+        ]
+      },
+      "update": {
+        "exit": 56,
+        "intentional_diagnostics": [
+          [
+            "wrong_replacement_kind"
+          ],
+          [
+            "invalid_target",
+            "missing_child"
+          ]
+        ]
+      }
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "packaging_rejections": {
+    "macos": 9,
+    "linux": 9
+  },
+  "source_comparison_v0_9_0_to_v0_10_0": {
+    "bytes": 1258,
+    "sha256": "9082a546d487491f74ec4b2e2d503c979763a2e300438c5e0f87eb30bc56b30f",
+    "changes": {
+      "M": 20,
+      "A": 7
+    }
+  },
+  "anonymous_macos_zip_member_stop_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62"
+}

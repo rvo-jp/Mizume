@@ -15,7 +15,7 @@ zip-member MBTA_GTFS.zip stops.txt stops.txt "$approved_member_sha256"
 
 ## 発行
 
-`v0.9.0` の処理系と、固定zlibをリンクした小さな展開アダプターで開発版アプリを発行できる。固定したアーカイブの値は[コンポーネント](extract.component.json)にある。 [プラットフォーム別のzlib生成環境](../pmtiles-tile/README.md#発行)
+`v0.10.0` の両arm64添付に、実行ファイルと承認した展開アーカイブを含む。ソースからは、`v0.9.0` 以降の処理系と固定zlibをリンクした展開アダプターで発行できる。 [技術プレビューの取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0)固定したアーカイブの値は[コンポーネント](extract.component.json)にある。 [プラットフォーム別のzlib生成環境](../pmtiles-tile/README.md#発行)
 
 ```sh
 work=$(mktemp -d)

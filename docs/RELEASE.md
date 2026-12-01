@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.10.0 の公開記録
+
+タグ `v0.10.0` に `9220d147` を固定した。両arm64添付に `release-diff`、`pmtiles-tile`、`zip-member` を同梱した。ファイルサイズ上限で書込みが失敗する生成実行ファイルは終了値74を返し、名前付きの一時ファイルを破棄する。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0)・[ZIPの利用条件](../apps/zip-member/README.md)・[出力失敗の扱い](DESIGN.md#バイトバッファとファイル)
+
+両arm64でRust試験104件、Python回帰583件、40アプリの発行条件585件を確認した。全回帰を開始した候補とタグの差は組み立て通知と配布文書。タグの完全なソースから組み立てを照合し、同じ処理系で全40アプリの発行結果とSHA-256が一致した。macOS同梱アプリの対象は26.0以降。GNU/Linuxの添付をDebian 12.15と13.7で実行し、ELFのglibcシンボル版は最大2.34。最低対応Rust 1.89.0では同じタグをmacOS arm64でビルドし、CLI・MCP、旧SPG三点とTSVデモを確認した。
+
+両環境の同梱ZIPで独立した24条件とMBTA二版の出力を照合した。公開添付四点を認証なしで取得し直し、候補と一致した。取得したmacOS添付の `zip-member` だけで停留所表を再現した。v0.9.0からv0.10.0への報告は両環境で1,258バイト。ソース2,075ファイルの内容と実行ビットをGitと照合した。 [配布物と検証のSHA-256](measurements/native-portability/release-build/v0.10.0.json)
+
 ## v0.9.0 の公開記録
 
 タグ `v0.9.0` に `b37a9f42` を固定した。macOS・GNU/Linuxのarm64添付に単体ネイティブの `pmtiles-tile` と `release-diff` を同梱した。二本の実行ファイルと承認アーカイブは、対象コミットからの発行検査と組み立て後のバイトを照合した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.9.0)・[PMTilesの実行](../apps/pmtiles-tile/README.md)
