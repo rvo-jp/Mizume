@@ -73,3 +73,46 @@ replaces the final destination only after both processes report success.
 The existing selector takes a named output. The private directory keeps
 intermediate output away from the final destination for cooperating
 processes.
+
+## Extract a tile with Z X Y
+
+Use the selector built in [Reproduce](#reproduce), `png-export` and
+Mizume v0.6.0. The coordinate selector changes only the CLI entry and
+keeps the same archive, directory, and PNG rules. It uses the standard
+unsigned decimal parser and checks `0 <= Z <= 31` and `X,Y < 2^Z` before
+opening the archive. The SPG function computes the Hilbert index by
+turning the remaining part of each quadrant, using integer comparisons,
+addition, multiplication, subtraction and logical right shift.
+[TileID rules](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md#tileid)
+
+```sh
+MIZUME_NATIVE_ARCHIVES="$work/archives" \
+python3 -m benchmarks.files.pmtiles_graph_directory.coordinate_selector \
+  "$mizume" "$work" "$coordinate_work"
+
+python3 -m benchmarks.files.pmtiles_graph_directory.extract_png \
+  --selector "$coordinate_work/select-pmtiles" --png-export "$png_export" \
+  "$boston" "$destination" 9 154 189
+```
+
+The parent command requires Python 3 and the two trusted native
+executables. Use a writable destination directory and a different file
+for the output. An existing output must be a regular file and must
+not be a symlink or share the input's inode. The workflow uses private
+intermediates in the destination directory and replaces the output only
+after both native processes succeed. Use stable input and destination
+paths during execution. This check does not lock files against other
+writers or provide power-loss durability.
+
+```sh
+python3 -m benchmarks.files.pmtiles_graph_directory.coordinates "$mizume"
+python3 -m benchmarks.files.pmtiles_graph_directory.verify_extract \
+  "$coordinate_work/select-pmtiles" "$png_export" "$pmtiles" "$sparse_terrain" "$boston"
+```
+
+The first comparison calls the published native function using an
+inverse traversal as the reference, exhaustively through zoom 7 and
+using sampled positions through zoom 31. The second runs the parent
+command on both public archive fixtures and checks that rejected
+coordinates, corrupt data, late process failures, and invalid
+destinations preserve the old output.
