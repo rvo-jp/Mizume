@@ -1,7 +1,7 @@
 # バイナリの固定領域と読み終えてから決まる値
 <!-- authority: agent -->
 
-Research B の課題は、バイナリ形式の実装に必要な幅、バイト順、位置、出力の確定時点を処理系が検査できる情報として表すこと。音声の波形を保存する WAVE と、交通データの表を格納する ZIP を使い、手続きで書いた構築と宣言から構築する試作を同じ外部の読取器で検証した。現行の `wav-wrap` では入力長を指定する。以下のパック操作と終端での数値確定は研究ブランチにある。 [現行の WAVE 処理](WAVE_FRAMING.md)
+Research B の課題は、バイナリ形式の実装に必要な幅、バイト順、位置、出力の確定時点を処理系が検査できる情報として表すこと。音声の波形を保存する WAVE と、交通データの表を格納する ZIP を使い、手続きで書いた構築と宣言から構築する試作を同じ外部の読取器で検証した。現行の `wav-wrap` は入力長を指定でき、EOFでも確定できる。`zip-store` は末尾にCRCと長さを記録する。先行試作と採用版の照合を以下に記録する。 [現行の WAVE 処理](WAVE_FRAMING.md)・[現行のZIP生成](../../apps/zip-store/README.md)
 
 ## 固定領域の構築
 
@@ -79,6 +79,16 @@ Rustの `binrw` で `fmt ` の共通部と拡張部を宣言し、配置と数�
 長さ指定の版を起点に、旧実行例20件と静的な入出力規則1件を維持した。使用法を表示する3例を改訂し、追加の10例を含む33実行例を発行前に照合した。パディングを省いた候補は保存条件で拒否し、その候補に合わせて期待値を変えても独立した発行計画が拒否した。6チャンネルの実録音では、両配置とも通常ファイルとパイプの出力が長さ指定の版と全バイトで一致した。
 
 macOS arm64では読取り、末尾の書込み、先頭へのシーク、直後の書き戻しをそれぞれ失敗させ、終了値74と既存ファイルの保持を確認した。macOSのarm64とRosettaの両方で、アプリ33本の499個の実行例を発行時に照合し、SPGのハッシュが一致した。 [再生コード](https://github.com/rvo-jp/Mizume/tree/80a2cb6e38af80a28347f6bc6e69ed0efaf3d510/benchmarks/files/wave_release)・[観測記録](../measurements/binary-layout/production-wave-eof.json)
+
+## 先頭に戻らないZIPを発行する
+
+`zip-store` は通常ファイルか標準入力を一度読み、非圧縮の単一メンバーを持つZIP32を生成する。閉じた入力から得たCRCとサイズをデータ記述子と中央ディレクトリに記録し、出力が完成してから宛先を置き換える。WAVEと同じ固定幅の更新を、先頭の書き戻しに加えて末尾のバッファにも適用できるようにした。名前はUTF-8の一ファイル名、出力上限は1 GiB。中央ディレクトリを使う展開器を対象とする。OpenJDKの `ZipInputStream` には非圧縮メンバーとデータ記述子の組み合わせを受け付けない入口がある。 [アプリの使い方](../../apps/zip-store/README.md)・[OpenJDKの読取り実装](https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/java/util/zip/ZipInputStream.java)
+
+VBB Verkehrsverbund Berlin-Brandenburg GmbHの運行日例外表1,245,392バイトを、三つの名前で通常ファイルと標準入力から格納した。CPython、Info-ZIP、libarchiveで展開を照合し、独立した生成器と出力の全バイトが一致した。作業出力のシークを失敗扱いにしても生成できた。読取り、末尾領域、最後のレコードの書込みを失敗させると、それぞれ終了値74で旧出力を保った。 [配布者と表示条件](https://daten.berlin.de/datensaetze/vbb-fahrplandaten-via-gtfs)・[使用した入力と出力の識別子](../measurements/binary-layout/production-zip-forward.json)
+
+IEEE CRCのバイト更新をPNGとZIPが共通に使う。既存のPNGコンポーネント二本は、発行済みのSPGから共通モジュールを取り込み、測定した22条件と安定IDを維持して改訂した。macOS arm64とRosettaで、アプリ34本の507条件を発行時に照合し、アプリのSPGハッシュは両環境で一致した。 [共通モジュール](../../stdlib/README.md#crc32)・[構造操作の仕様](../PROTOCOL.md#eofで先頭と末尾を確定する)
+
+32 KiBの読取り窓と成功時の置換をそろえ、元の表を64回連結した79,705,088バイトを処理した。macOS arm64の7回のCPU時間中央値は純SPG生成298.40 ms、ホストが承認したzlibを使う生成35.02 ms、Rustの `zip` 9.0.0の生成32.14 ms。Mizumeの二方式は同じSPG・同じZIPを生成し、Rustも同じ格納内容を再現した。ファイル一件とこの環境での測定で、ビルド時間とエージェントの作業量は含めていない。 [固定した比較手順](https://github.com/rvo-jp/Mizume/tree/e185187213273656a1b61fa2497fd11aa714901e/benchmarks/files/zip_forward)・[試行別の結果](../measurements/binary-layout/production-zip-forward.json)
 
 ## 再現
 

@@ -959,6 +959,13 @@ impl VerifiedArtifact {
         }
     }
 
+    pub(crate) fn crc32_builtin(&self) -> Option<&crc32::BuiltinPlan> {
+        match self {
+            Self::Executable(executable) => executable.evidence.crc32_builtin(),
+            Self::Library(_) => None,
+        }
+    }
+
     pub(crate) fn fold_lookup_receipt(&self) -> Option<&fold_lookup::Receipt> {
         let Self::Executable(executable) = self else {
             return None;
