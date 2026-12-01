@@ -45,3 +45,19 @@ MIZUME_NATIVE_ARCHIVES="$work/archives" \
 ```
 
 開発版のアーカイブは、macOSではApple Clang 21.0.0とSDK 26.5、Debian arm64では12.15のClang 16とGNU ar 2.40、Debian amd64ではClang 19.1.7とGNU ar 2.44で生成した。Rosettaでは `arch -x86_64 /bin/sh tools/build_zlib_archive.sh apps/release-diff/native/archive.c "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用の処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[前進読取りと通常版の検証](../../docs/studies/LARGE_RELEASE_ARCHIVES.md#通常と大容量を同じ構造から発行する)
+
+## 承認を分けて大容量版を発行する試作
+
+この研究コミットから、公開v0.10.0の処理系と添付に含まれる固定アーカイブを使う。通常版のSPGを発行し、その大きさの契約を保ったまま、別SPGに九つの構造編集を適用して `release-diff-large` を発行する。通常版を承認元に指定した上限緩和をKernelが拒否することも確認する。通常版と大容量版は同じコンポーネントを使う。 [v0.10.0の取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0)
+
+```sh
+package=/absolute/path/to/unpacked-mizume-0.10.0
+work=$(mktemp -d)
+MIZUME_NATIVE_ARCHIVES="$package/native-archives" \
+  python3 -m benchmarks.files.release_profiles "$package/mizume" "$work/variants"
+python3 -m benchmarks.files.large_release_diff \
+  "$work/variants/release-diff-large" "$work/variants/release-diff" "$cmake_inputs" \
+  --git-inputs "$git_inputs" --public-inputs "$mizume_inputs" --limits
+```
+
+通常版は圧縮8 MiB、展開64 MiB、8,192メンバーを維持する。大容量版の上限は一版ごとに圧縮32 MiB、展開と累計読取りがそれぞれ128 MiB、32,768メンバー、比較一覧が4 MiBから64バイトを引いた量。報告は5 MiBまで。すべての上限を満たした入力を処理し、私有の一時ファイルには承認済み圧縮バイトを保持する。通常版と同じ入力保護を適用する。macOSとDebian 12のarm64で通常SPGは同一で、各環境で再発行した通常実行ファイルは対応する同梱品とバイト単位で一致した。 [結果と照合値](../../docs/measurements/large-release-archives/current-preview-profiles.json)・[CMake、Gitの入手と承認方法](https://github.com/rvo-jp/Mizume/blob/dcb659f60d9d7073b17c2cb0af6b336807a26931/apps/release-diff/README.md#実データと上限の照合)

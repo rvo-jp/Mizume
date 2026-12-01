@@ -1,0 +1,111 @@
+{
+  "compiler_release": "v0.10.0",
+  "compiler_source": "9220d147283be39b2f44a4409a59416b24fb2397",
+  "reused_profile_builder_and_grader_source": "dcb659f60d9d7073b17c2cb0af6b336807a26931",
+  "regular_graph": {
+    "sha256": "76e037515c0c256b27f466a49b9513a3238e2cc2b80fc76ae7fdea531d06b37b",
+    "entry": 3030,
+    "retained_requirement_ids": [
+      3031,
+      3032,
+      3033,
+      3034,
+      3035,
+      3036,
+      3159
+    ]
+  },
+  "large_graph": {
+    "sha256": "df15511c652a4cfb0413d3f03664d0bb4e2403c427561d923dc3016b019b0c22",
+    "entry": 3030,
+    "retained_requirement_ids": [
+      3031,
+      3032,
+      3033,
+      3034,
+      3035,
+      3036,
+      3159
+    ]
+  },
+  "macos_arm64": {
+    "regular_sha256": "51ebd982fb2f3b46352a537cd7e9f61220ac208182975a8e44058648b698a582",
+    "regular_saved_checks": 6,
+    "large_sha256": "a9a791a03ffcd413770797e7a93ef78449600e022cad652bdb55281fb0de2728",
+    "large_saved_checks": 6,
+    "regular_revision": 1,
+    "large_revision": 2,
+    "profile_edits": 9,
+    "wrong_contract_rejected": [
+      "release_preservation_failed"
+    ]
+  },
+  "debian12_arm64": {
+    "regular_sha256": "dd950abb206d285e17658641c057ffbdaa1e18698b8880d9cc8795507287d154",
+    "regular_saved_checks": 6,
+    "large_sha256": "c638283d679fe61f6f6b52217bfa0bd363f0680b5e7b00d4147952f5daec1b94",
+    "large_saved_checks": 6,
+    "regular_revision": 1,
+    "large_revision": 2,
+    "profile_edits": 9,
+    "wrong_contract_rejected": [
+      "release_preservation_failed"
+    ]
+  },
+  "both_regular_binaries_match_downloaded_bundle": true,
+  "batch_input_alias_rejected": true,
+  "published_small_profile_rejects_large": true,
+  "cmake_comparison": {
+    "sha256": "cdf982d2020d7c2dded26f596221111d56c48e963be4a846206da57853feaca7",
+    "bytes": 779,
+    "changes": {
+      "M": 11
+    }
+  },
+  "git_comparison": {
+    "sha256": "8dd4f357a4e27548dc1df830c581b5462bcd90228e68c91610c6750be1dc7944",
+    "bytes": 2814,
+    "changes": {
+      "M": 91,
+      "A": 5
+    },
+    "regular_profile_rejected": true,
+    "same_report_under_16_mib_file_limit": true
+  },
+  "independent_boundary_cases": [
+    "zero_header_at_output_window_end",
+    "single_zero_block_is_rejected",
+    "end_at_input_window",
+    "trailing_in_next_window",
+    "wrong_isize_smaller",
+    "wrong_isize_larger",
+    "trailing_with_plausible_isize",
+    "approved_but_invalid_crc",
+    "wrong_hash_before_decoding",
+    "compressed_byte_limit_exact",
+    "compressed_byte_limit_exceeded",
+    "expanded_limit_exact",
+    "expanded_read_budget_exceeded",
+    "expanded_limit_exceeded",
+    "member_limit_both_archives",
+    "member_limit_exceeded",
+    "index_byte_limit_exceeded",
+    "bad_gzip_precedes_large_index",
+    "combined_report_limit_exceeded",
+    "compressed_staging_write_failed",
+    "real_archives_with_16_mib_file_limit"
+  ],
+  "independent_input_protection_cases": [
+    "old_archive",
+    "old_manifest",
+    "new_archive",
+    "new_manifest",
+    "parent_symlink",
+    "output_symlink",
+    "output_hard_link",
+    "input_symlink",
+    "new_destination",
+    "dangling_destination",
+    "closed_diagnostic_pipe"
+  ]
+}
