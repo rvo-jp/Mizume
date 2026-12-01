@@ -45,7 +45,8 @@ def use_gzip_resource(component, archive_pin):
     input_path = nodes[str(scope_id)]["path"]
     old_body = nodes[str(scope_id)]["body"]
     assert nodes[str(scope_id)]["extent"] == extent
-    archive = n("native_archive", name="verified gzip and pinned zlib", sha256=archive_pin)
+    pins = {"targets": archive_pin} if isinstance(archive_pin, dict) else {"sha256": archive_pin}
+    archive = n("native_archive", name="verified gzip and pinned zlib", **pins)
     resource = n("c_resource", c_tag="gzip_input", acquire="verified_gzip_open",
                  acquire_params=["const_u8_bytes", "size"], release="verified_gzip_close",
                  release_returns="i32", require_release_result=True, archive={"dependency":archive})
