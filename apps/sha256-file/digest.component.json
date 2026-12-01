@@ -6,7 +6,7 @@
       "source": {
         "snapshot": "sha256.spg.json",
         "scope": "module",
-        "sha256": "bce9b37b4614a60ce62c23e18c823b74be190e4989860f377433e538ce0ce54e"
+        "sha256": "35cc74bc9179439ffae25a66648da1ccc042d107571736598ae797fccac8e598"
       },
       "bindings": {
         "4000": {
@@ -19,7 +19,7 @@
         },
         "4002": {
           "kind": "function",
-          "name": "sha256_absorb_block"
+          "name": "sha256_absorb_window"
         },
         "4003": {
           "kind": "function",
@@ -62,7 +62,7 @@
     "8": {"kind":"read","binding":4},
     "9": {"kind":"read","binding":5},
     "10": {"kind":"call","function":4002,"args":[8,9]},
-    "11": {"kind":"fold_file","path":6,"stdin_max_bytes":1073741824,"initial":7,"state":4,"block":{"binding":5,"width":64},"update":10,"status":3,"max_buffer_bytes":32768},
+    "11": {"kind":"fold_file","path":6,"stdin_max_bytes":1073741824,"initial":7,"state":4,"block":{"binding":5,"width":32768},"update":10,"status":3,"max_buffer_bytes":32768},
     "12": {"kind":"let","name":"blocks","ty":{"record":4000},"value":11},
     "13": {"kind":"read","binding":12},
     "14": {"kind":"call","function":4003,"args":[13]},

@@ -6,7 +6,7 @@
       "source": {
         "snapshot": "sha256.spg.json",
         "scope": "module",
-        "sha256": "bce9b37b4614a60ce62c23e18c823b74be190e4989860f377433e538ce0ce54e"
+        "sha256": "35cc74bc9179439ffae25a66648da1ccc042d107571736598ae797fccac8e598"
       },
       "bindings": {
         "4000": {
@@ -19,7 +19,7 @@
         },
         "4002": {
           "kind": "function",
-          "name": "sha256_absorb_block"
+          "name": "sha256_absorb_window"
         },
         "4003": {
           "kind": "function",
@@ -283,7 +283,7 @@
     "229": {"kind":"let","name":"io_status","ty":"i32","value":228},
     "230": {"kind":"read","binding":199},
     "231": {"kind":"read","binding":200},
-    "232": {"kind":"fold_file","path":230,"stdin_max_bytes":1073741824,"initial":211,"state":206,"block":{"binding":207,"width":64},"update":222,"status":229,"max_buffer_bytes":32768,"output":{"path":231,"copy_input":true,"max_bytes":1073741824,"accept":227,"rejected_state":216}},
+    "232": {"kind":"fold_file","path":230,"stdin_max_bytes":1073741824,"initial":211,"state":206,"block":{"binding":207,"width":32768},"update":222,"status":229,"max_buffer_bytes":32768,"output":{"path":231,"copy_input":true,"max_bytes":1073741824,"accept":227,"rejected_state":216}},
     "233": {"kind":"discard","value":232},
     "234": {"kind":"byte_buffer","name":"diagnostic"},
     "235": {"kind":"append_text","buffer":234,"text":"{\"error\":\"sha256_mismatch\"}\n"},
