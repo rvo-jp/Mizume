@@ -170,19 +170,29 @@ fn observe(
         ));
     }
     let case = (function, targets.as_slice(), inputs, &example.observed);
-    let actual = returns::run_group(reference, example.substitute, &[case], None)
-        .ok()
-        .and_then(|checks| checks.into_iter().next())
-        .and_then(|check| match check.result.execution {
-            Execution::Exited { code: 0 } => check.result.actual,
-            _ => None,
-        });
-    actual.ok_or_else(|| {
-        unavailable(
-            function,
-            "the historical function did not return a comparable result",
-        )
-    })
+    let check = match returns::run_group(reference, example.substitute, &[case], None) {
+        Ok(mut checks) => checks.pop(),
+        Err(mut details) => {
+            let mut reason = unavailable(function, "the historical function could not be observed");
+            reason.append(&mut details);
+            return Err(reason);
+        }
+    };
+    let mut reason = Diagnostic::new(
+        "reference_repair_unavailable",
+        function,
+        "the historical function did not return a comparable result",
+    );
+    if let Some(check) = check {
+        let result = check.result;
+        if matches!(result.execution, Execution::Exited { code: 0 })
+            && let Some(actual) = result.actual
+        {
+            return Ok(actual);
+        }
+        reason.function_result = Some(result);
+    }
+    Err(vec![reason])
 }
 
 fn inputs(
