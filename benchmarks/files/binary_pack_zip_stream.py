@@ -13,7 +13,7 @@ from benchmarks.files.binary_pack_zip import (
 from benchmarks.support import GraphEdits
 
 
-def streaming_component():
+def streaming_component(data_descriptor=False):
     original = component(True)
     source = original["nodes"]
     crc_function, = (i for i, n in source.items() if n.get("name") == "crc32_byte")
@@ -48,8 +48,13 @@ def streaming_component():
                           template=list(layout), fields=[])
         return buffer, reserve, initialize
 
-    prefix, reserve_prefix, initialize_prefix = output_region("prefix", LOCAL)
-    suffix, reserve_suffix, initialize_suffix = output_region("suffix", CENTRAL + END)
+    descriptor = b"PK\x07\x08" + bytes(12) if data_descriptor else b""
+    local = bytearray(LOCAL)
+    central = bytearray(CENTRAL)
+    if data_descriptor:
+        local[6] = central[8] = 8
+    prefix, reserve_prefix, initialize_prefix = output_region("prefix", local)
+    suffix, reserve_suffix, initialize_suffix = output_region("suffix", descriptor + central + END)
 
     def count_so_far():
         return node("record_get", value=read(state), field=count)
@@ -76,17 +81,23 @@ def streaming_component():
         return [dict(offset=offset, format="u32_le", value=value)
                 for offset, value in offsets_and_values]
 
+    central_start = len(descriptor)
+    archive_fields = patches(
+        (central_start + 16, checksum()), (central_start + 20, count_so_far()),
+        (central_start + 24, count_so_far()),
+        (central_start + len(CENTRAL) + 16,
+         op("size_add", count_so_far(), size(len(LOCAL) + central_start))),
+    )
+    member_fields = patches((4, checksum()), (8, count_so_far()), (12, count_so_far())) if data_descriptor else []
+    head_fields = [] if data_descriptor else patches(
+        (14, checksum()), (18, count_so_far()), (22, count_so_far()),
+    )
     transfer = node("fold_file", path=read(source), initial=initial, state=state, update=updated,
                     status=status, block=dict(binding=fragment, width=32768),
                     max_buffer_bytes=32768, stdin_max_bytes=MAX_INPUT, output=dict(
-        path=read(target), max_bytes=MAX_INPUT + len(LOCAL + CENTRAL + END), copy_input=True,
-        copy_prefix=prefix,
-        copy_suffix=suffix,
-        prefix_patch=patches((14, checksum()), (18, count_so_far()), (22, count_so_far())),
-        suffix_patch=patches(
-            (16, checksum()), (20, count_so_far()), (24, count_so_far()),
-            (len(CENTRAL) + 16, op("size_add", count_so_far(), size(len(LOCAL)))),
-        ),
+        path=read(target), max_bytes=MAX_INPUT + len(LOCAL + CENTRAL + END) + central_start,
+        copy_input=True, copy_prefix=prefix, copy_suffix=suffix,
+        prefix_patch=head_fields, suffix_patch=member_fields + archive_fields,
     ))
     initialized = op("and", initialize_prefix, initialize_suffix)
     success = node("if", condition=initialized, then_block=block(node("discard", value=transfer)),
@@ -102,7 +113,7 @@ def streaming_component():
         node("requirement", statement="Store CRC, size and central directory with the actual member",
              targets=[entry], retained=True, exit_code=0, argv=["feed", "result"],
              streams=dict(stdout="", stderr=""),
-             files=dict(setup={"feed": list(payload)}, expect={"result": list(reference(payload))}))
+             files=dict(setup={"feed": list(payload)}, expect={"result": list(reference(payload, data_descriptor=data_descriptor))}))
     node("requirement", statement="Preserve old output if the input is unavailable", targets=[entry],
          retained=True, argv=["feed", "result"], exit_code=74, streams=dict(stdout="", stderr=""),
          files=dict(setup={"result": "prior"}, expect={"result": "prior"}))
@@ -115,11 +126,12 @@ def main():
     parser.add_argument("compiler", type=Path)
     parser.add_argument("feed", type=Path)
     parser.add_argument("sha256")
+    parser.add_argument("--data-descriptor", action="store_true")
     args = parser.parse_args()
     feed = args.feed.read_bytes()
     if sha256(feed).hexdigest() != args.sha256:
         raise ValueError("the feed must match the pinned SHA-256")
-    spec = streaming_component()
+    spec = streaming_component(args.data_descriptor)
     with TemporaryDirectory(prefix="mizume-streaming-zip-") as temporary:
         folder = Path(temporary).resolve()
         program, evidence = build(args.compiler.resolve(), folder / "program", spec)
@@ -130,12 +142,13 @@ def main():
             if (launch.returncode, launch.stdout, launch.stderr) != (0, b"", b""):
                 raise ValueError(launch)
             bytes_out = result.read_bytes()
-            verify_archive(bytes_out, feed)
+            verify_archive(bytes_out, feed, data_descriptor=args.data_descriptor)
             outputs[mode] = sha256(bytes_out).hexdigest()
         evidence.update(output_sha256=outputs, input_sha256=args.sha256, input_bytes=len(feed))
         final_fold = next(n["output"] for n in spec["nodes"].values() if n["kind"] == "fold_file")
-        evidence.update(fixed_trailer_bytes=len(CENTRAL + END),
-                        trailer_fields=len(final_fold["suffix_patch"]))
+        evidence.update(fixed_trailer_bytes=len(CENTRAL + END) + (16 if args.data_descriptor else 0),
+                        trailer_fields=len(final_fold["suffix_patch"]),
+                        header_fields=len(final_fold["prefix_patch"]))
     print(json.dumps(evidence, indent=2))
 
 

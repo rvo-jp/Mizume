@@ -24,23 +24,29 @@ END = pack("<4s4H2IH", b"PK\x05\x06", 0, 0, 1, 1, len(CENTRAL), 0, 0)
 USAGE = "Usage: zip-store-one INPUT OUTPUT DATA_BYTES CRC32\n"
 
 
-def reference(data):
+def reference(data, *, data_descriptor=False):
     head = bytearray(LOCAL)
     tail = bytearray(CENTRAL + END)
     crc, size = crc32(data), len(data)
-    head[14:26] = pack("<III", crc, size, size)
+    descriptor = b""
+    if data_descriptor:
+        head[6:8] = pack("<H", 8)
+        tail[8:10] = pack("<H", 8)
+        descriptor = pack("<4sIII", b"PK\x07\x08", crc, size, size)
+    else:
+        head[14:26] = pack("<III", crc, size, size)
     tail[16:28] = pack("<III", crc, size, size)
-    tail[len(CENTRAL) + 16:len(CENTRAL) + 20] = pack("<I", len(head) + size)
-    return bytes(head) + data + bytes(tail)
+    tail[len(CENTRAL) + 16:len(CENTRAL) + 20] = pack("<I", len(head) + size + len(descriptor))
+    return bytes(head) + data + descriptor + bytes(tail)
 
 
-def verify_archive(output, source):
-    if output != reference(source):
+def verify_archive(output, source, *, data_descriptor=False):
+    if output != reference(source, data_descriptor=data_descriptor):
         raise ValueError("archive bytes differ")
     with ZipFile(io.BytesIO(output)) as archive:
         entry, = archive.infolist()
-        if (entry.filename, entry.compress_type, entry.file_size, entry.CRC) != (
-            MEMBER.decode("ascii"), ZIP_STORED, len(source), crc32(source)
+        if (entry.filename, entry.compress_type, entry.file_size, entry.CRC, entry.flag_bits) != (
+            MEMBER.decode("ascii"), ZIP_STORED, len(source), crc32(source), 8 if data_descriptor else 0
         ) or archive.testzip() is not None or archive.read(entry) != source:
             raise ValueError("archive CRC, name, size, or recovered bytes differ")
 
