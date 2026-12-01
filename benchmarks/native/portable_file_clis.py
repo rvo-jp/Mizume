@@ -6,6 +6,7 @@ import json
 from os import environ, readlink
 from pathlib import Path
 import re
+from shutil import copy, rmtree
 from subprocess import run
 import sys
 from tarfile import open as open_tar
@@ -93,6 +94,21 @@ def check_components(binary, workspace, architecture):
     return apps
 
 
+def export_verified_apps(workspace, destination, apps, required):
+    destination.mkdir(mode=0o700)
+    try:
+        for name in sorted(required):
+            program = destination / name
+            copy(workspace / name / name, program)
+            with program.open("rb") as stream:
+                digest = file_digest(stream, "sha256").hexdigest()
+            if digest != apps[name]["executable_sha256"] or not (program.stat().st_mode & 0o111):
+                raise ValueError(f"Exported application differs from the verified executable: {name}")
+    except BaseException:
+        rmtree(destination, ignore_errors=True)
+        raise
+
+
 def verified_source(source_archive):
     with source_archive.open("rb") as stream:
         archive_sha256 = file_digest(stream, "sha256").hexdigest()
@@ -135,15 +151,20 @@ def main():
                         help="deliver current applications and verify their retained native requirements")
     parser.add_argument("--require-app", action="append", default=[], metavar="NAME",
                         help="fail unless the named component is delivered and verified (repeatable)")
+    parser.add_argument("--export-required-apps", type=Path, metavar="DIRECTORY",
+                        help="copy verified required executables to a new directory after a successful check")
     parser.add_argument("--source-archive", type=Path,
                         help="verify the unpacked source and record its Git commit and archive SHA-256")
     args = parser.parse_args()
     if (args.require_app or args.source_archive) and not args.components:
         parser.error("--require-app and --source-archive require --components")
+    if args.export_required_apps and not args.require_app:
+        parser.error("--export-required-apps requires --components and --require-app")
     source = verified_source(args.source_archive) if args.source_archive else None
     binary = args.binary.resolve()
     architecture = artifact_architecture(binary)
     target = f"{sys.platform} {architecture}"
+    required = set(args.require_app)
     with TemporaryDirectory(prefix="mizume-portable-file-clis-") as temp:
         workspace = Path(temp)
         if args.components:
@@ -152,13 +173,19 @@ def main():
         else:
             apps = {name: replay(binary, workspace / name, name, workload) for name, workload in WORKLOADS}
             failed = any(stage["failures"] for app in apps.values() for stage in app["stages"].values())
+        missing = sorted(name for name in required if not apps.get(name, {}).get("verified"))
+        failed |= bool(missing)
+        if args.export_required_apps and not failed:
+            try:
+                export_verified_apps(workspace, args.export_required_apps, apps, required)
+            except (OSError, ValueError) as error:
+                print(f"Could not export required applications: {error}", file=sys.stderr)
+                failed = True
     report = dict(target=target, binary_sha256=sha256(binary.read_bytes()).hexdigest(), apps=apps)
     if source is not None:
         report["source_commit"], report["source_archive_sha256"] = source
-    if args.require_app:
-        missing = sorted(name for name in set(args.require_app) if not apps.get(name, {}).get("verified"))
+    if required:
         report["required_unverified"] = missing
-        failed |= bool(missing)
     print(json.dumps(report, indent=2, sort_keys=True))
     return int(failed)
 

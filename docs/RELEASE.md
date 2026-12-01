@@ -146,7 +146,8 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
   python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
   python3 -m benchmarks.native.portable_file_clis --components --require-app release-diff \
     --require-app pmtiles-tile --require-app zip-member --binary "$mizume_binary" \
-    --source-archive "$mizume_release_dir/source.tar" > "$mizume_release_dir/components.json"
+    --source-archive "$mizume_release_dir/source.tar" \
+    --export-required-apps "$mizume_release_dir/verified-apps" > "$mizume_release_dir/components.json"
   python3 -m benchmarks.regression --binary "$mizume_binary"
 )
 ```
@@ -154,6 +155,8 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 リリース用の検査コードは候補と同じコミットの構造操作例と旧 SPG を使用する。Rosetta 向けでは `CARGO_BUILD_TARGET=x86_64-apple-darwin` をエクスポートして実行する。Python の回帰試験には、配布候補の処理系を `--binary` で直接指定する。共有ライブラリを Python プロセス内で読む試験では、Rosetta 上で実行する x86_64 の Python を使う。証明を含む Python の回帰試験は Z3 を使用する。ネイティブや証明の期限が切れたときは、保存した診断と同時に実行したビルドを確認し、同じ成果物を単独で再試験する。 [依存ツールと試験](../benchmarks/README.md#実行)・[期限の校正](studies/NATIVE_DEADLINES.md)
 
 外部依存を用意していないコンポーネントや対応外のターゲットには `skipped` が出る。配布するアプリはコンポーネント検査に `--require-app` で指定する。必要なアプリを検証できなければ、名前を `required_unverified` に出して失敗する。配布を伴わない検査では `--components` 単独で対応済みの範囲を確認できる。
+
+`--export-required-apps` は未作成のディレクトリを指定する。検査が成功すると、同じ検査で発行した要求アプリをコピーし、実行ビットとSHA-256を照合する。配布の組み立てには、コマンドの成功後にこのディレクトリの実行ファイルと対応する `components.json` を使う。
 
 配布候補から取り出した `release-diff` のSHA-256を、検査結果 `components.json` の `apps.release-diff.executable_sha256` と照合する。同じ実行ファイルを `python3 -m benchmarks.files.release_diff "$release_diff_binary" --inputs "$approved_release_inputs" --maximum-profile --protect-inputs` で独立に採点する。入力ディレクトリには、承認したv0.3.0とv0.4.0の添付物と各 `SHA256SUMS` を、タグ名ごとのサブディレクトリに置く。
 
