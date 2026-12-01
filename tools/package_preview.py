@@ -22,6 +22,7 @@ EXAMPLES = ("create.jsonl", "tsv.jsonl", "update.jsonl")
 APPLICATIONS = {
     "release-diff": "apps/release-diff/diff.component.json",
     "pmtiles-tile": "apps/pmtiles-tile/tile.component.json",
+    "zip-member": "apps/zip-member/extract.component.json",
 }
 
 
