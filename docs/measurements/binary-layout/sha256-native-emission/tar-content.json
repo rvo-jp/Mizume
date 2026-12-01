@@ -1,0 +1,80 @@
+{
+  "variant_commit": "d6fb80222e97721debd837ab5b50ccfa2cda7434",
+  "initial_comparison_commit": "72af95fd4ad1c9c5e3f2d84f10413f83b35a99d6",
+  "native_compiler_commit": "ac8d74ee0259b23397e562b4b9bdc7e257cef43b",
+  "retained_examples": 14,
+  "boundary_input_shapes": 11,
+  "payload_mutation": {
+    "changed_rows": 1,
+    "payload_name": "git-2.52.0/.cirrus.yml"
+  },
+  "retains_output_on_narrowed_read_budget": true,
+  "measured_positioned_reads_on_git_source": {
+    "pread_calls": 10353,
+    "pread_bytes": 48902857
+  },
+  "read_budget_bytes": 67108864,
+  "maximum_borrowed_chunk_bytes": 32768,
+  "workloads": {
+    "git-2.52.0.tar": {
+      "archive_bytes": 50155520,
+      "archive_sha256": "a0d3fd24689d742d7e348139672241972477d6e979f30c3fd737ce5eb9095b2d",
+      "manifest_sha256": "4b636af320430f60e3142dbd9756cb5efb5dcf8e5a6dcf596e45d41418ca8f19",
+      "manifest_bytes": 545500,
+      "regular_files": 4680,
+      "empty_files": 7,
+      "payload_bytes": 46383765
+    },
+    "libzip-1.12.1.tar": {
+      "archive_bytes": 7157760,
+      "archive_sha256": "5e225d93a0d3f129edbe994d66202c985ca48a75c7dc041aaee60079a51cfa1e",
+      "manifest_sha256": "eea87c2337c50958e4ee94627d5e879bdeda6a035ddad384af10bb9af3f2a07a",
+      "manifest_bytes": 114472,
+      "regular_files": 953,
+      "empty_files": 1,
+      "payload_bytes": 6398910
+    },
+    "source.tar": {
+      "archive_bytes": 23951360,
+      "archive_sha256": "bf443d5722363601a51410e42c7fa8a0d859d3601e913f8b1fc76412feffe74f",
+      "manifest_sha256": "a3e597b235768e6b320d093830ce80519597f000c73289dd1b25b4d11fd5aecb",
+      "manifest_bytes": 317321,
+      "regular_files": 1985,
+      "empty_files": 17,
+      "payload_bytes": 22266943
+    }
+  },
+  "git_release_comparison": {
+    "runner_commit": "ac01eb2818f0633a7977c3b3a07157a1046575c3",
+    "native_compiler_commit": "f0b34a093996c8e3bbd73ae6314ecff2e73eb211",
+    "compiler_sha256": "a6e22c4bade42ba336bd92b93a1ceea99c70adc91bf553050fd37ef30df82ea9",
+    "retained_examples": 14,
+    "rust_artifact_sha256": "665579965cf5e499c90a6a08c39a31789f21ce14fc5c84dc1b543ed7b6b82025",
+    "mizume_artifact_sha256": "c4fcb673bfce27cf39b4ff20f2f5e06bedcfa3b0a05a2e4fb0628922abe110ac",
+    "blob_presentations_hashed": 5077,
+    "releases": {
+      "v2.51.1": {
+        "commit": "81f86aacc4eb74cdb9c2c8082d36d2070c666045",
+        "archive_sha256": "2d70368b30f1720d76b91bb88ebbbc3fa10c6aad0dc5b47ac1ceeb976db2b5e3",
+        "archive_bytes": 49643520,
+        "manifest_sha256": "8dd9fa7503db1879ac0626db50754ef45e0d1dce81b134427c104bdd07633659",
+        "regular_files_matched": 4617,
+        "regular_files_exported_with_crlf": 3
+      },
+      "v2.52.0": {
+        "commit": "9a2fb147f2c61d0cab52c883e7e26f5b7948e3ed",
+        "archive_sha256": "593cac9f087a0e23cbdf073d7869dac4414628111089e22155683e9d0a7257e8",
+        "archive_bytes": 50155520,
+        "manifest_sha256": "18e723d759cc0770f395600ef071e84e00fa7f521dd8f11cb95b14edeac71ab1",
+        "regular_files_matched": 4680,
+        "regular_files_exported_with_crlf": 3
+      }
+    },
+    "changes": {
+      "added_regular_files": 153,
+      "removed_regular_files": 90,
+      "different_content": 409,
+      "different_mode": 0
+    }
+  }
+}

@@ -146,9 +146,38 @@ macOS arm64でファイルを一度ずつ読み、7回のCPU時間中央値を�
 
 独立したRust対照も、同じ32 KiBの窓、1 GiBの上限、SHA-256の照合と成功時置換で同じ結果になった。macOS arm64で公開ソースのgzipを保存するCPU中央値はMizume 21.83 ms、Rust 6.81 ms。macOS arm64とRosettaで全37アプリの547条件を通し、同じSPGを照合した。 [使い方](../../apps/sha256-export/README.md)・[固定した再現](https://github.com/rvo-jp/Mizume/tree/4ef4ffe946b44d4b158e2e733760bddf4e40d983/benchmarks/files/sha256_export)・[結果](../measurements/binary-layout/sha256-export/results.json)
 
+### 配布一覧から対象のSHA-256を選ぶ
+
+研究版では、名前付きの `SHA256SUMS` から指定名と完全一致する行を一件選び、既存の照合・保存関数に渡す。持ち越すダイジェストは所有レコード、各行は処理中だけ借りる。一覧に64 KiB、バイナリに1 GiBの上限を指定し、バイナリのパスは利用者の引数から取る。通常ファイルと標準入力の上限は個別に設定する。対象行の後で構文違反や対象名の重複が見つかった場合も、出力を変更せずに終える。
+
+macOSとGNU/Linuxのarm64で、v0.3.0の二つの公開添付物をファイルと標準入力の双方から照合し、各16の保持例に合格した。別の正常な添付物を指定すると、以前の出力を保持し、出力がない場合は作らなかった。Linuxでファイルを開くシステムコールを観測し、一致を確定した後に一度だけペイロードを開くことと、不正な一覧ではその入力を開かないことを確認した。研究版は既存コンポーネントから生成する。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/98b87b831af95229527b33dc870b1de659a05026/benchmarks/files/release_manifest)・[実行結果](../measurements/binary-layout/sha256-export/manifest-selection.json)
+
 ### SHA-256の入力窓の大きさを変える
 
 物理窓は32 KiBにそろえ、SHA更新に渡す論理窓を64バイトから32 KiBへ変えた。23,951,360バイトでランタイムからの呼出しは374,240回から731回になる。公開ソースの圧縮・非圧縮ファイル、通常ファイルと1,153バイトずつ送るパイプ、二つのCLIを照合した。各7回のCPU時間中央値の差は0.5〜1.5%。圧縮の計算量は同じで、呼出しを減らしただけの効果は小さかった。32 KiBの断片を組み立てる領域が増えるため、本体では64バイトを使う。 [固定した試作](https://github.com/rvo-jp/Mizume/tree/52a1db9df4d50cee2174d7cc0dc470392d101beb/benchmarks/files/sha_window)・[各試行](../measurements/binary-layout/sha256-file-windows/results.json)
+
+### 同じSPGからSHA-256命令を生成する
+
+公開添付物の照合と保存を、同じ構造から通常の発行操作でやり直した。処理系は型と圧縮処理全体を正準形と照合し、借りた64バイトの完全なブロックにだけ命令を使う。SHAの標準SPG、発行操作、外部ライブラリは従来の条件で使える。表示名を変えても命令を選び、定数を一つ変えるとSPGを生成した。任意の初期状態4,096件と境界198件で、命令経路の状態全体がSPGと一致した。GNU/Linux arm64では機能ビットを落とした実行でも同じ4,294件を照合した。 [生成の仕様](../PROTOCOL.md#sha-256の完全なブロックをarm64の命令で処理する)・[固定した再現](https://github.com/rvo-jp/Mizume/tree/278c8c158cb87f92d61e837548125fd0a32cef2a/benchmarks/files/sha256_acceleration)
+
+公開ソースのgzip 5,486,113バイトを使い、同じ出力と入出力条件で各7回のCPU時間中央値を測った。
+
+| 環境 | 操作 | SPGの計算 | arm64命令 | Rust対照 |
+| --- | --- | ---: | ---: | ---: |
+| Apple M1、macOS | SHA-256を出力 | 19.76 ms | 5.12 ms | 4.80 ms |
+| Apple M1、macOS | 一致したファイルを保存 | 21.86 ms | 7.15 ms | 6.78 ms |
+| Apple M1、Debian arm64 VM | SHA-256を出力 | 20.80 ms | 3.88 ms | 3.23 ms |
+| Apple M1、Debian arm64 VM | 一致したファイルを保存 | 21.53 ms | 4.77 ms | 4.24 ms |
+
+同じアプリの公開条件、実際のv0.3.0添付物、7バイトの読取り窓と536,870,913バイトの入力を確認した。Debian arm64ではSHAとCRCを同じ実行ファイルに入れ、CPU機能を照会する回数が起動時の一度であることと、機能ビットが選ぶ経路を確認した。変更後のCRCも命令と表で各498件を照合した。macOS arm64、Rosetta x86_64、Debian arm64、QEMUユーザーモードのGNU/Linux x86_64で、同じ37アプリ・547条件を発行前に照合した。 [macOSの各試行](../measurements/binary-layout/sha256-native-emission/macos.json)・[Debianの各試行](../measurements/binary-layout/sha256-native-emission/debian.json)・[発行と経路の確認](../measurements/binary-layout/sha256-native-emission/validation.json)
+
+### tarを展開せずに各ファイルの内容を照合する
+
+位置指定で読むtar一覧に、通常ファイルのSHA-256列を加えた。Git v2.52.0の通常ファイル4,680件、libzip v1.12.1の953件、Mizume v0.3.0の1,985件でPythonの `tarfile` とダイジェストが一致した。Gitのペイロードを一箇所変えると対象の一行だけが変わり、読取り予算を狭めると以前の一覧が残った。Apple M1でGitのtarを処理したCPU中央値はSPGの計算160.61 ms、命令を生成した版38.22 ms、Rustの `tar` と `sha2` 36.92 ms。
+
+実験ドライバーが現行の一覧コンポーネントから内容検査版を派生する。既存一覧はヘッダー中心の5 MiBの上限、派生版はペイロードも読む64 MiBの上限を使う。二つの運用を採用するときは、一覧と内容検査の両方から同じ走査規則を使い、それぞれの上限を保証できる構成にする。 [派生と照合](https://github.com/rvo-jp/Mizume/tree/d6fb80222e97721debd837ab5b50ccfa2cda7434/benchmarks/files/tar_member_digests)・[実行と出力の記録](../measurements/binary-layout/sha256-native-emission/tar-content.json)
+
+Gitの二つの実リリースを、tarを展開せずに比較した。v2.51.1の通常ファイル4,617件とv2.52.0の4,680件で、各ダイジェストがGitオブジェクトから計算した値と一致した。両版で3件ずつ、エクスポート時のCRLF変換をGit属性から反映した。各一覧はRust対照とも一致した。通常ファイルの追加153件、削除90件、内容変更409件は、改名検出を無効にした `git diff` が返すパス集合と一致した。 [固定した再現](https://github.com/rvo-jp/Mizume/tree/ac01eb2818f0633a7977c3b3a07157a1046575c3/benchmarks/files/tar_member_digests)・[照合記録](../measurements/binary-layout/sha256-native-emission/tar-content.json)
 
 ## 再現
 

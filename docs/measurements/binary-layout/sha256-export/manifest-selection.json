@@ -1,0 +1,65 @@
+{
+  "compiler_commit": "f0b34a093996c8e3bbd73ae6314ecff2e73eb211",
+  "runner_commit": "98b87b831af95229527b33dc870b1de659a05026",
+  "macos_arm64": {
+    "compiler_sha256": "a6e22c4bade42ba336bd92b93a1ceea99c70adc91bf553050fd37ef30df82ea9",
+    "component_sha256": "3616ae8a4fc03cd890dfa21d564b08d8dd13cb47768450acf3be796ebea10856",
+    "native_sha256": "f44e12de37c9708d6d5add82a53c3e27c072f5f9cc51601f768a4236c5a97e5e",
+    "manifest_sha256": "771594f8f04615bf1c5f8d0984d774aa38489438dd558823513d5c9826548797",
+    "retained_examples": 16,
+    "public_attachments_from_file_and_stdin": {
+      "mizume-0.3.0-macos-arm64.tar.gz": {
+        "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea",
+        "bytes": 4393396
+      },
+      "mizume-0.3.0-source.tar.gz": {
+        "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+        "bytes": 5486113
+      }
+    },
+    "additional": {
+      "wrong_valid_asset_keeps_destination_or_leaves_it_absent": true,
+      "invalid_duplicate_and_missing_keys_take_diagnostic_priority": true,
+      "manifest_bytes_allowed_then_refused": [
+        65536,
+        65537
+      ],
+      "open_stdin_keeps_destination_until_eof": true,
+      "payload_boundary_file_and_stdin": [
+        513,
+        514
+      ]
+    }
+  },
+  "debian_arm64": {
+    "compiler_sha256": "0395f3ba144a49d65d5f0259828502426db47e044f2ab24c754633dee81cafb8",
+    "component_sha256": "3616ae8a4fc03cd890dfa21d564b08d8dd13cb47768450acf3be796ebea10856",
+    "native_sha256": "a5284314bdb1a290782b225db3cd68f834b026eb7a16378497d011cbfd3d2915",
+    "manifest_sha256": "771594f8f04615bf1c5f8d0984d774aa38489438dd558823513d5c9826548797",
+    "retained_examples": 16,
+    "public_attachments_from_file_and_stdin": {
+      "mizume-0.3.0-macos-arm64.tar.gz": {
+        "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea",
+        "bytes": 4393396
+      },
+      "mizume-0.3.0-source.tar.gz": {
+        "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+        "bytes": 5486113
+      }
+    },
+    "additional": {
+      "wrong_valid_asset_keeps_destination_or_leaves_it_absent": true,
+      "invalid_duplicate_and_missing_keys_take_diagnostic_priority": true,
+      "system_calls_verify_manifest_precedes_payload_open": true,
+      "manifest_bytes_allowed_then_refused": [
+        65536,
+        65537
+      ],
+      "open_stdin_keeps_destination_until_eof": true,
+      "payload_boundary_file_and_stdin": [
+        513,
+        514
+      ]
+    }
+  }
+}

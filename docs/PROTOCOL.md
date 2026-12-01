@@ -338,7 +338,13 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 アーカイブの承認を指定していない実行ファイルでは、同じ照合に合格した更新を8バイトごとに処理する。macOS arm64はIEEEのCRC命令を、x86_64はmacOSとGNU/Linuxの双方で1バイトの更新式から導出した8枚の表を使う。GNU/Linux arm64では実行時のCPU機能に応じてCRC命令か表を選ぶ。初期値はグラフの内部状態のまま使い、空の範囲では初期値を返す。末尾は1バイトごとに更新する。外部アーカイブの追加は不要。共有ライブラリはSPGの更新を生成する。
 
-`deliver` は `crc32_builtin` に実装名 `aarch64_ieee`、`slicing_by_8`、または `aarch64_dispatch` と、対象の `folds` を返す。`aarch64_dispatch` は一つの実行ファイルにCPU命令と表の両方が含まれることを示す。GNU/Linux arm64の切替に使う `getauxval` は、この切替を生成する実行ファイルで外部アーカイブが定義できない。
+`deliver` は `crc32_builtin` に実装名 `aarch64_ieee`、`slicing_by_8`、または `aarch64_dispatch` と、対象の `folds` を返す。`aarch64_dispatch` は一つの実行ファイルにCPU命令と表の両方が含まれることを示す。
+
+### SHA-256の完全なブロックをarm64の命令で処理する
+
+macOSとGNU/Linuxのarm64では、実行入口から到達するSHA-256圧縮関数を、参照先の型・関数本体・定数を含めて既知のSPG構造と照合する。表示名と割当IDを除いた構造が一致すると、パディング前の64バイト全体を処理する呼出しにCPU命令を使える。短い断片、パディング、異なる構造はSPGの計算を生成する。x86_64やライブラリ生成にもSPGの計算を使う。アプリと標準モジュールは同じ構造で発行する。 [独立照合と実測](studies/BINARY_LAYOUT.md#同じspgからsha-256命令を生成する)
+
+GNU/Linux arm64の実行ファイルでは、SHAとCRCが起動時に一度取得したCPU機能を共有し、各命令の可否を個別に判定する。機能が得られない場合はSHAのSPGの計算とCRCの表を使う。この判定を生成する実行ファイルでは `getauxval` を外部アーカイブから定義できない。 [LinuxのCPU機能](https://docs.kernel.org/arch/arm64/elf_hwcaps.html)
 
 ### 確定版の C 公開関数を静的アーカイブにする
 

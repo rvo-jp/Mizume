@@ -1,0 +1,494 @@
+{
+  "compiler_commit": "f0b34a093996c8e3bbd73ae6314ecff2e73eb211",
+  "runner_commit": "278c8c158cb87f92d61e837548125fd0a32cef2a",
+  "native_compilers_sha256": {
+    "macos_arm64": "a6e22c4bade42ba336bd92b93a1ceea99c70adc91bf553050fd37ef30df82ea9",
+    "macos_x86_64_rosetta": "8237ae0ca2b6eb2fc4b83db2f38299727b632cea5e7a6d09684ddc94568937c0",
+    "debian_arm64_vm": "0395f3ba144a49d65d5f0259828502426db47e044f2ab24c754633dee81cafb8",
+    "debian_x86_64_qemu_user": "b2792d552cf708da3ca16d954d8ae1df38b98fd6b17692fb1bec8c720dac0644"
+  },
+  "checks_per_target": 547,
+  "shared_source_and_spg": {
+    "bracket-check": {
+      "source_sha256": "e335416ce1bf4bb14ced0a26d834964b0d7b0eee9fb50b3ac02db993c2ad8680",
+      "spg_sha256": "bb84c114eb39841704ac7a9be616abe570864d017dad2687c2b0f42ff8df58d6",
+      "verified": 9
+    },
+    "csv-key-count": {
+      "source_sha256": "82cbdb30e4b70a74d399a921a1605a9377c9b627f54f77feb7886f67e3bd966c",
+      "spg_sha256": "2b9beecaa3bef97b9b78bbbced23dbe376b78b357d74c50675268a0282e43653",
+      "verified": 5
+    },
+    "csv-redact": {
+      "source_sha256": "1e87e9395e73757685ac1fde488e6959284766bbb8d7e49a13fc5dc8d330313d",
+      "spg_sha256": "e9ed624883b4014996879cf4db176563b2de5ac7474473d1467f2b94db01f5ce",
+      "verified": 24
+    },
+    "delimited-check": {
+      "source_sha256": "3bae628983081ac599f165dfbffc94387cbf1e60bfd862153f72c63fe1b6aa15",
+      "spg_sha256": "6975b8a4ae773299df3b16d18308670355c9ef213e03e29b321c7d506c0489dd",
+      "verified": 10
+    },
+    "gtfs-calendar-check": {
+      "source_sha256": "5e78ca4e55e5dd6a41dc4e9d17fc404bf3bab5b914ad6d6e353778cb0e5ef214",
+      "spg_sha256": "0a7016282b7148509159fc5eb917e0ea7a61a19e84f5aee94900651e4a9eeacc",
+      "verified": 26
+    },
+    "gtfs-fare-check": {
+      "source_sha256": "3c97f5dd92b18a4ae4517810a4ad94a21eca829bc01e0a8f53135163cb518a62",
+      "spg_sha256": "644451657bc9f4f5e13c043cf72fce6a227e51083b1f009a9fd2f6e31e495df5",
+      "verified": 14
+    },
+    "gtfs-route-count": {
+      "source_sha256": "920562fd7558bf764a57d0d72ebe17c91da1d3606f7986b61d7460c832d5d7aa",
+      "spg_sha256": "30da99cedfd0cfa7fc99055d4f616fee667c20ea65472ef389130ae963caf0a6",
+      "verified": 27
+    },
+    "gtfs-stop-names": {
+      "source_sha256": "e8ec92fbddb36540ba510498cd24f450fb9e426ffa9e28975a8934ffce7e7eaf",
+      "spg_sha256": "56f08c6391deedc575db3669b7cdeaad5128194248c2f501cea967e951845ccb",
+      "verified": 11
+    },
+    "gtfs-stop-query": {
+      "source_sha256": "79f6a398748a318f533df04cfe8bf413af08c81df11ba76ff8590bef29853d53",
+      "spg_sha256": "b87599faa0cd962076ad5eaecf2c9f2ac23f6450fdc80102535f1a67b6ffd571",
+      "verified": 5
+    },
+    "gtfs-stop-times": {
+      "source_sha256": "fe66ec9336c36f15e3edb4e3a5caa3aa7984fc215caf6e3e71b19ae7a1d912b5",
+      "spg_sha256": "6b40a4b783780ce9ebfb5e0ec67579a7741df9a664cc9d2890eb8e78dd02a20c",
+      "verified": 23
+    },
+    "jsonl-check": {
+      "source_sha256": "79596bd65c56d5bb22ca5e44998f2c83077963d5702f74ee807968ff42413850",
+      "spg_sha256": "e8b4cd6fea2a8e76531ff237d129465b33463f56113b561fbce9e3eb7649a2f5",
+      "verified": 13
+    },
+    "jsonl-envelope": {
+      "source_sha256": "4751fab8ea62f8e77174d964b9a0b8f635691058058c24630c21f886024248ef",
+      "spg_sha256": "8b403e6308b2fdf369112ccd9c08752ef4a11899260d657d57c33a78bb1261b2",
+      "verified": 9
+    },
+    "jsonl-get": {
+      "source_sha256": "3779595413e61d6ed4f266c8063229b954a2e753dad693d87edbc06fa4ce28cd",
+      "spg_sha256": "61702a8956d781abb97deb6908bed869777d131665d31e04852d593e387d9846",
+      "verified": 15
+    },
+    "jsonl-redact": {
+      "source_sha256": "0af78386095eee2603cbecc6d324e8aef420d5d92fa0d0e0eca9be8caeb91442",
+      "spg_sha256": "59a3ccefd37aab181305d2ba201a7d8d9f46b1e49e3f21f3a416cddc091686d0",
+      "verified": 19
+    },
+    "jsonl-salvage": {
+      "source_sha256": "40ff89e767276fecf0dd9385b530951347a89d63934acb3d5a8c590b1810de73",
+      "spg_sha256": "129b5938762b681d85471f92a2461abddaa7006be6a8a3616a888a18f0f015f3",
+      "verified": 11
+    },
+    "jsonl-sum": {
+      "source_sha256": "d0c7f109858b5ef39764cad63bb44bb360368355e05fe293fc83c2a6ae65f771",
+      "spg_sha256": "a9d67458ac0a5e512a84da7494ad4106a62a8e0c8e95147ef0b3b96a5cb1e39c",
+      "verified": 19
+    },
+    "lf-copy": {
+      "source_sha256": "db6d1820ce994532dedea457813468434c901c103c3701abe2f7882c9f8c82b0",
+      "spg_sha256": "194b423ef77af8ecde68eb5e80ff56110bbf8dfb5df9351daa7d6fd943edbb3e",
+      "verified": 16
+    },
+    "line-compare": {
+      "source_sha256": "b67534184a1b51ec4b6ce876f199e85914a00b0a3af6249b2ee161031c2cf70b",
+      "spg_sha256": "1027c8e089b8cff571bde57407df512f967437973a8c749cf18394081e3f1521",
+      "verified": 16
+    },
+    "line-mask": {
+      "source_sha256": "b7fe9b841be1c230b151a155cbc9d5ed630a820d301463eadecefc82b9abdbc1",
+      "spg_sha256": "e036372f6f820efa98b5ec860653a10aaa2f6d72d4e3c8e11613869a37f0e95c",
+      "verified": 18
+    },
+    "line-number": {
+      "source_sha256": "6cf14d3124709f8737111688ac361d774ef0fa912d6dfa0519b869796de25394",
+      "spg_sha256": "139223343e3adcc4d31ab207c473402123fe429ac04ea8385ac11fefa7676dc3",
+      "verified": 9
+    },
+    "line-select": {
+      "source_sha256": "9ed6bd47a67da0f9e9119b7797be738f80392523b40981bfe7e3598fd090d3ad",
+      "spg_sha256": "f501631ae6d4fbabf9e9e526dbbd496e73ffe046954e814e2ae5b83668fd861a",
+      "verified": 12
+    },
+    "line-slice": {
+      "source_sha256": "5bed9cb9b07138984e71e0b72667a29c9e8e6ecd2470bd129171bb3b728d1bb9",
+      "spg_sha256": "5ebe5cb79807b05676a6d7ae36b670d0e54d5f8b545063c49b468785c3dacda5",
+      "verified": 12
+    },
+    "line-trim": {
+      "source_sha256": "5bf4b786b940ac3e40e030969170c26b0ad596bf638576011806b58d680aedb3",
+      "spg_sha256": "dc588c22706cbac9ce68b46b18292f369c475ad95572b3fc09d86b517149616c",
+      "verified": 10
+    },
+    "line-uniq": {
+      "source_sha256": "e95013af4154fe48ad26783934ac31ab0b8cb121eb6f07c022ce1e70216e0c5c",
+      "spg_sha256": "3cd2845c56935dd869e403d140ef6b3bf0738aca200af170170fbd20264a2356",
+      "verified": 14
+    },
+    "merge-lines": {
+      "source_sha256": "7056c9eac31dccdb46e5bd77f44c3402d08f7297a61ec7ed70e3f5de2a2dfeb3",
+      "spg_sha256": "856e5c86604add7faae2adb27ed349df472dcae40556cf6b1edc8700c0329e84",
+      "verified": 17
+    },
+    "parquet-footer": {
+      "source_sha256": "1a7ae0db8bc00a48c54882f233bd756743f99d625d5ed704f51d9ef0484a4b62",
+      "spg_sha256": "69de3099f3f39b66ecfc0dd9c78f5ad900538dcb9638bcd953e6597bbe30df30",
+      "verified": 9
+    },
+    "png-chunks": {
+      "source_sha256": "6ce9724a6b744a872f678e4ccaf3db95e09354cfbddf90933b078276b56fdf5d",
+      "spg_sha256": "213d0f982008a5eed4810b45724fe012c218994ea5c757a2301d18b8cda9ac0e",
+      "verified": 15
+    },
+    "png-export": {
+      "source_sha256": "77ea855fc46a921fb6c7b50ae4d2d928db5ca85d3cbdb986511d873328053de4",
+      "spg_sha256": "ea6367d18736be6f61c60206b37992ba02c61f4e257ee9b49c647295a4610fa6",
+      "verified": 7
+    },
+    "sha256-export": {
+      "source_sha256": "74f8c90ccc10022d7db1027a6aa43a85f9b7c08a711b8e7c8251c1f842674e6e",
+      "spg_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+      "verified": 11
+    },
+    "sha256-file": {
+      "source_sha256": "4262134b04bebc910c6c88c02926f935b54679655402143f55cd6a2488e66936",
+      "spg_sha256": "0b3fb8c260dadf5377b83c861b0c74a14b563744e1ec8b77bf8bbe390292fdb5",
+      "verified": 15
+    },
+    "stl-check": {
+      "source_sha256": "fd07f9d3238a83d8405a11d49b4bbd7673098b2ca13e9b439bf1ab0ea6722bab",
+      "spg_sha256": "1952e34f225c70015cd578bf3e5045275a40fe3413f1c2e36c2a55745108e3a8",
+      "verified": 10
+    },
+    "stl-export": {
+      "source_sha256": "b23f79f003c9c1124523a265a9d4ec313f299870776144006c65f1f984e8d377",
+      "spg_sha256": "e1ff1daf5dc5c4fc051f53215cee961d2170efa788b44a697fcf9934a56dcfd6",
+      "verified": 10
+    },
+    "tar-manifest": {
+      "source_sha256": "e514466f444dda6e205fa519f29e3f02b79fb5b19b6a0360172006b913cf97f3",
+      "spg_sha256": "deebefc4e7b17e59389b3f8e7164f33b3c0b775b03dcd04fd51d6de579cde670",
+      "verified": 14
+    },
+    "utf8-check": {
+      "source_sha256": "0cf6495620ac8418f24bd3bd3d2d85bb3b48b43b8f24fd514be18bc2f2a49c62",
+      "spg_sha256": "879d0e1f69240f2aa5146d6b76b5ab1775fb9f807e115e1b1c03626677e2b1b4",
+      "verified": 13
+    },
+    "wav-layout": {
+      "source_sha256": "4d3810d75b74839b9d23de99f932674fabef6ff667fd2cedd0549a6422264b6f",
+      "spg_sha256": "14107a3248db34afaaa3186a49c761eab51d8ab6b7732d17883ed52534747230",
+      "verified": 38
+    },
+    "wav-wrap": {
+      "source_sha256": "20fc25ea84f9b8f1bcf5b93731bc3d62e17f1289862181eb0e04ed1a490638b9",
+      "spg_sha256": "9738d15544f031181eb2705369a8b78995010fe663cf34c9f022fe38b704453f",
+      "verified": 33
+    },
+    "zip-store": {
+      "source_sha256": "f5a76694fca8720119f75b6860607abac1cc36c01be07e8d4506e58735f83c25",
+      "spg_sha256": "b5140917d8c13145d9b725d3eaad075b0ab1eaea71837cf668de25cae4a9600e",
+      "verified": 8
+    }
+  },
+  "checks_for_unchanged_x86_binaries": [
+    "macos_x86_64_rosetta",
+    "debian_x86_64_qemu_user"
+  ],
+  "lowered_state_checks": {
+    "macos_arm64": {
+      "native_comparisons": 4294,
+      "arbitrary_seed_cases": 4096,
+      "end_of_page_cases": 198,
+      "original_release_ir_sha256": "7b075e65a83f5743085d0b651ab1eb60397805588e09ffab10b76a7cfd3bc290",
+      "compiler_sha256": "0860b12af6a91bbcf07c1825d505727c457d853623e7dbc0d02544b776433629",
+      "selected_after_structured_rename": true,
+      "rejected_after_round_constant_change": true
+    },
+    "debian_arm64_vm": {
+      "compiler_sha256": "0395f3ba144a49d65d5f0259828502426db47e044f2ab24c754633dee81cafb8",
+      "sha_boundary_cases_per_route": 4294,
+      "query_sha_crc_counts": {
+        "raw_state": {
+          "64": [
+            1,
+            4097,
+            0
+          ],
+          "0": [
+            1,
+            0,
+            0
+          ]
+        },
+        "argument_entry": {
+          "64": [
+            1,
+            2,
+            0
+          ],
+          "0": [
+            1,
+            0,
+            0
+          ]
+        },
+        "no_argument_mixed_entry": {
+          "0": [
+            1,
+            0,
+            0
+          ],
+          "64": [
+            1,
+            1,
+            0
+          ],
+          "128": [
+            1,
+            0,
+            1
+          ],
+          "192": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "crc_boundary_cases_per_route": 498,
+      "crc_queries_and_routes": {
+        "128": [
+          1,
+          0,
+          498
+        ],
+        "64": [
+          1,
+          0,
+          0
+        ]
+      },
+      "sha_only_link_collision": true,
+      "actual_emitted_ir_sha256": "0512898c1557b463c7df638066c7ad23a6e68bb159fdf81b2516cb7212fe1715"
+    }
+  },
+  "sha256_file": {
+    "macos_arm64": {
+      "package_hashes_from_file_and_stdin": {
+        "mizume-0.3.0-macos-arm64.tar.gz": {
+          "bytes": 4393396,
+          "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea"
+        },
+        "mizume-0.3.0-source.tar.gz": {
+          "bytes": 5486113,
+          "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4"
+        }
+      },
+      "compiler_binary_sha256": "0860b12af6a91bbcf07c1825d505727c457d853623e7dbc0d02544b776433629",
+      "native_sha256": "a51a108dd272e2e15e319d8609499f28f219810952063f1854b1f121350f2df7",
+      "graph_sha256": "0b3fb8c260dadf5377b83c861b0c74a14b563744e1ec8b77bf8bbe390292fdb5",
+      "acceptance_cases": 15,
+      "acceptance_with_7_byte_window": 15,
+      "waited_for_eof": true,
+      "exact_and_shortened_budgets_verified": true,
+      "wide_bit_length": {
+        "bytes": 536870913,
+        "sha256": "7c40fe5ce847740d0f0d0cdde3949d6585804cdec3ae61a15b923165699c8137"
+      }
+    },
+    "debian_arm64_vm": {
+      "package_hashes_from_file_and_stdin": {
+        "mizume-0.3.0-macos-arm64.tar.gz": {
+          "bytes": 4393396,
+          "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea"
+        },
+        "mizume-0.3.0-source.tar.gz": {
+          "bytes": 5486113,
+          "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4"
+        }
+      },
+      "compiler_binary_sha256": "0395f3ba144a49d65d5f0259828502426db47e044f2ab24c754633dee81cafb8",
+      "native_sha256": "9374558a060550dcc0d95b29a3d6dfc73f3e8e76db3795522acde0eef888fbce",
+      "graph_sha256": "0b3fb8c260dadf5377b83c861b0c74a14b563744e1ec8b77bf8bbe390292fdb5",
+      "acceptance_cases": 15,
+      "acceptance_with_7_byte_window": 15,
+      "waited_for_eof": true,
+      "exact_and_shortened_budgets_verified": true,
+      "wide_bit_length": {
+        "bytes": 536870913,
+        "sha256": "7c40fe5ce847740d0f0d0cdde3949d6585804cdec3ae61a15b923165699c8137"
+      }
+    }
+  },
+  "sha256_export": {
+    "macos_arm64": {
+      "compiler_binary_sha256": "0860b12af6a91bbcf07c1825d505727c457d853623e7dbc0d02544b776433629",
+      "graph_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+      "mizume_executable_sha256": "5ab3dcb2b66ca798d0861eff00a0849e4603060c998e88b39a9a0a9b4eea03ce",
+      "retained_examples": 11,
+      "cases": {
+        "mizume": {
+          "official_attachments": {
+            "mizume-0.3.0-macos-arm64.tar.gz": {
+              "bytes": 4393396,
+              "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea",
+              "named_and_stdin_exact": true
+            },
+            "mizume-0.3.0-source.tar.gz": {
+              "bytes": 5486113,
+              "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+              "named_and_stdin_exact": true
+            }
+          },
+          "held_while_stdin_open": 0.11449595799786039,
+          "intact_wrong_file_keeps_prior": true,
+          "input_equals_output": true,
+          "cannot_replace_directory_keeps_prior": true
+        }
+      }
+    },
+    "debian_arm64_vm": {
+      "compiler_binary_sha256": "0395f3ba144a49d65d5f0259828502426db47e044f2ab24c754633dee81cafb8",
+      "graph_sha256": "539a3cb46f99e1dd59a6bce74118ecb709bbd06e2ccd548daa923a7460b7f041",
+      "mizume_executable_sha256": "838f11c9c5fc9a9e1805cd167cce4149863df986a25a44031720853e1186ff2c",
+      "retained_examples": 11,
+      "cases": {
+        "mizume": {
+          "official_attachments": {
+            "mizume-0.3.0-macos-arm64.tar.gz": {
+              "bytes": 4393396,
+              "sha256": "314d1314567a62df6d71c34b9c62e1a036a1e65da48921e233f0e42535efc2ea",
+              "named_and_stdin_exact": true
+            },
+            "mizume-0.3.0-source.tar.gz": {
+              "bytes": 5486113,
+              "sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+              "named_and_stdin_exact": true
+            }
+          },
+          "held_while_stdin_open": 0.11168807200010633,
+          "intact_wrong_file_keeps_prior": true,
+          "input_equals_output": true,
+          "cannot_replace_directory_keeps_prior": true
+        }
+      }
+    }
+  },
+  "bootstrap_lock_maintenance": {
+    "compiler_commit": "2bfc194150775bb2a83c39aed9eca3ba358b440c",
+    "prior_sha2_version": "0.11.2",
+    "current_sha2_version": "0.11.3",
+    "macos_arm64_rust_tests": 102,
+    "macos_arm64_python_regressions": 573,
+    "debian_arm64_rust": "1.89.0",
+    "debian_arm64_build_rehearsal": {
+      "target": "linux aarch64",
+      "binary_sha256": "b9e5a49668c700576cedd355d5d48a28e9989393d13a9cf1abbeeac6b6017018",
+      "cli_version": "mizume 0.3.0",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.3.0"
+      },
+      "demo": {
+        "create": {
+          "exit": 30,
+          "intentional_diagnostics": [
+            [
+              "type_mismatch"
+            ],
+            [
+              "unfilled_hole"
+            ]
+          ]
+        },
+        "update": {
+          "exit": 56,
+          "intentional_diagnostics": [
+            [
+              "wrong_replacement_kind"
+            ],
+            [
+              "invalid_target",
+              "missing_child"
+            ]
+          ]
+        }
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+    }
+  },
+  "macos_arm64_compiler_rehearsal": {
+    "target": "darwin arm64",
+    "binary_sha256": "a6e22c4bade42ba336bd92b93a1ceea99c70adc91bf553050fd37ef30df82ea9",
+    "cli_version": "mizume 0.3.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.3.0"
+    },
+    "demo": {
+      "create": {
+        "exit": 30,
+        "intentional_diagnostics": [
+          [
+            "type_mismatch"
+          ],
+          [
+            "unfilled_hole"
+          ]
+        ]
+      },
+      "update": {
+        "exit": 56,
+        "intentional_diagnostics": [
+          [
+            "wrong_replacement_kind"
+          ],
+          [
+            "invalid_target",
+            "missing_child"
+          ]
+        ]
+      }
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  }
+}
