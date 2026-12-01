@@ -37,3 +37,16 @@ python3 -m benchmarks.files.zip_forward.probe_crc "$candidate" arm64
 ```
 
 x86_64では `--implementation slicing_by_8` と `x86_64` を指定する。照合器は正常な発行で処理系がClangへ渡したIRから共通CRC関数を取り出し、初期値32ビットと入力64ビットの基底、0〜7バイトの非整列、窓の境界、分割した初期値、保護ページ直前の短い範囲を独立したzlibと照合する。
+
+## GNU/Linuxの組込み版
+
+同じ公開入力とRust対照を使う。以前の純SPGの処理系は `2e377543`、GNU/Linux arm64で8枚の表を使う対照は `2f66935547d27b7fdbac6f0abc0b691b83261d68`。最終版は `f0fe2ecf9fd02eae844a4bcca682bd2f7036a60d`。それぞれ別の出力先でリリースビルドする。システムの `libz.a` をSHA-256の名前で承認用ディレクトリへ複製する。環境のCリンカーでそのターゲット向けのファイルを選ぶ。
+
+```sh
+python3 -m benchmarks.files.zip_forward.compare "$final" "$rust_zip" "$vbb" "$vbb_digest" \
+  "$archives" "$zlib_digest" --implementation aarch64_dispatch --prior "$pure" --portable "$table"
+python3 -m benchmarks.files.zip_forward.probe_crc "$final" arm64
+python3 -m benchmarks.files.zip_forward.png_compare "$pure" "$table" "$final" "$png"
+```
+
+PNG入力は [libpng v1.6.52のpngtest.png](https://raw.githubusercontent.com/pnggroup/libpng/fbed16182b92eeb3a06d96e49f0836d450318098/pngtest.png) を使う。Linux x86_64では `probe_crc` の引数を `x86_64` に変え、対応するCリンカー、zlibと実行環境を用意する。CPU機能の分岐はLinux arm64の `probe_crc` が対応ビットをマスクして検査する。同じビットで命令経路が選ばれたことも、命令経路だけを変えた別の対照で確かめる。

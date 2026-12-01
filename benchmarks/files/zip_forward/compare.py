@@ -61,7 +61,8 @@ def main():
     parser.add_argument("archive_pin")
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--prior", type=Path)
-    parser.add_argument("--implementation", choices=["aarch64_ieee", "slicing_by_8"])
+    parser.add_argument("--portable", type=Path)
+    parser.add_argument("--implementation", choices=["aarch64_ieee", "slicing_by_8", "aarch64_dispatch"])
     args = parser.parse_args()
     assert args.rounds >= 3
     assert digest(args.source) == args.source_sha256
@@ -82,6 +83,11 @@ def main():
             prior, prior_snapshot, prior_receipt = publish(args.prior, root / "prior", None)
             assert prior_snapshot == snapshot and builtin and "crc32_builtin" not in prior_receipt
             programs["mizume_spg"] = prior
+        if args.portable:
+            portable, portable_snapshot, portable_receipt = publish(args.portable, root / "portable", None)
+            assert portable_snapshot == snapshot
+            assert portable_receipt["crc32_builtin"]["implementation"] == "slicing_by_8"
+            programs["mizume_portable_table"] = portable
         programs["mizume_builtin" if builtin else "mizume_spg"] = pure
         executables = dict(programs, mizume_pinned_zlib=fast, rust_zip=args.rust)
         destination = root / "result.zip"
