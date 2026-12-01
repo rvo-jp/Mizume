@@ -10,7 +10,6 @@ use std::{collections::BTreeSet, env};
 
 const APPROVAL: &str = "MIZUME_APPROVED_CRC32_ARCHIVE";
 pub(super) const SYMBOL: &str = "crc32_z";
-pub(super) const CPU_FEATURE_SYMBOL: &str = "getauxval";
 const POLYNOMIAL: u32 = 0xedb8_8320;
 
 #[derive(Clone, Copy, Eq, PartialEq, Serialize)]

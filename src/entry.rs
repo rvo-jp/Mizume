@@ -9,12 +9,17 @@ use crate::{
 };
 use std::{collections::BTreeMap, fmt::Write};
 
-pub fn emit(ir: &mut String, program: &Buildable<'_>) {
+pub fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
     let entry = program.entry();
     let types = program.entry_types();
     let graph = program.graph();
     let command_line = graph.command_line();
     let report_broken_pipe = program.reports_broken_pipe();
+    let load_hwcap = if loads_arm_hwcap {
+        "  call void @mizume.arm64.load_hwcap()\n"
+    } else {
+        ""
+    };
     if report_broken_pipe {
         ir.push_str("declare void @mizume_report_broken_pipe()\n");
     }
@@ -26,7 +31,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         };
         writeln!(
             ir,
-            "define i32 @main() {{\nentry:\n{startup}  %exit = call i32 @mizume.fn.{entry}()\n  ret i32 %exit\n}}\n"
+            "define i32 @main() {{\nentry:\n{load_hwcap}{startup}  %exit = call i32 @mizume.fn.{entry}()\n  ret i32 %exit\n}}\n"
         )
         .unwrap();
         return;
@@ -52,6 +57,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     };
     let read_limits = ReadBudgets::from_graph(program.graph());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
+    ir.push_str(load_hwcap);
     let shared_remaining = if let Some(total) = read_limits.limit(None).per_invocation {
         writeln!(
             ir,

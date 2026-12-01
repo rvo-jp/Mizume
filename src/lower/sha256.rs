@@ -13,6 +13,16 @@ pub(super) fn emit(plan: &Plan, module: &mut String) {
     ));
     let function = plan.function;
     let state = format!("%mizume.record.{}", plan.record);
+    let available = if plan.linux_dispatch {
+        // GNU/Linux arm64 exposes the SHA2 instructions through HWCAP bit 6.
+        r#"  %features = load i64, ptr @mizume.arm64.hwcap
+  %available = and i64 %features, 64
+  %has_sha2 = icmp ne i64 %available, 0
+  %raw_block = and i1 %full, %raw
+  %valid = and i1 %has_sha2, %raw_block"#
+    } else {
+        "  %valid = and i1 %full, %raw"
+    };
     writeln!(
         module,
         r#"define internal {state} @mizume.fn.{function}({state} %state, {{ ptr, i64 }} %block, i32 %padding) {{
@@ -20,7 +30,7 @@ entry:
   %length = extractvalue {{ ptr, i64 }} %block, 1
   %full = icmp eq i64 %length, 64
   %raw = icmp eq i32 %padding, 0
-  %valid = and i1 %full, %raw
+{available}
   br i1 %valid, label %compress, label %portable
 portable:
   %reference = call {state} @mizume.sha256.portable.{function}({state} %state, {{ ptr, i64 }} %block, i32 %padding)
@@ -29,6 +39,18 @@ compress:
   %data = extractvalue {{ ptr, i64 }} %block, 0"#
     )
     .unwrap();
+    if plan.linux_dispatch {
+        // Keep instructions out of the baseline functions after optimization.
+        writeln!(
+            module,
+            r#"  %hardware = call {state} @mizume.sha256.hw.{function}({state} %state, ptr %data)
+  ret {state} %hardware
+}}
+define internal {state} @mizume.sha256.hw.{function}({state} %state, ptr %data) noinline "target-features"="+sha2" {{
+entry:"#
+        )
+        .unwrap();
+    }
 
     let mut schedule: [String; 4] = std::array::from_fn(|index| format!("%message{index}"));
     for (index, word) in schedule.iter().enumerate() {

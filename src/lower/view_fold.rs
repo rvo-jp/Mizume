@@ -48,10 +48,9 @@ pub(super) fn emit_crc32_helper(implementation: Builtin, module: &mut String) {
             emit_crc32_loop(module, ".hw", ".hw", ARM_CRC_LOOP_FEATURE);
             // Linux arm64 defines AT_HWCAP as 16 and HWCAP_CRC32 as 1<<7.
             module.push_str(
-                r#"declare dso_local i64 @getauxval(i64)
-define internal i32 @mizume.view.crc32({ ptr, i64 } %view, i32 %initial) {
+                r#"define internal i32 @mizume.view.crc32({ ptr, i64 } %view, i32 %initial) {
 entry:
-  %features = call i64 @getauxval(i64 16)
+  %features = load i64, ptr @mizume.arm64.hwcap
   %available = and i64 %features, 128
   %has_crc = icmp ne i64 %available, 0
   br i1 %has_crc, label %hardware, label %software

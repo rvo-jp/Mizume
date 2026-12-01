@@ -25,6 +25,7 @@ pub(super) struct Code {
     pub(super) imports: BTreeSet<Id>,
     pub(super) crc32: Option<crc32::Plan>,
     pub(super) crc32_builtin: Option<crc32::BuiltinPlan>,
+    pub(super) loads_arm_hwcap: bool,
     archive_pins: Vec<Option<String>>,
 }
 
@@ -78,15 +79,22 @@ impl Code {
                 folds,
             })
         });
-        let sha256 = matches!(target, Some(Host::MacArm64))
-            .then(|| super::sha256::Plan::select(program))
-            .flatten();
+        let sha256 = match target {
+            Some(Host::MacArm64) => super::sha256::Plan::select(program, false),
+            Some(Host::LinuxAarch64Gnu) => super::sha256::Plan::select(program, true),
+            _ => None,
+        };
+        let loads_arm_hwcap = sha256.as_ref().is_some_and(|plan| plan.linux_dispatch)
+            || crc32_builtin
+                .as_ref()
+                .is_some_and(|plan| plan.implementation == crc32::Builtin::Aarch64Dispatch);
         let (llvm, compares_views) = lower::llvm(
             program,
             folds,
             crc32.as_ref(),
             crc32_builtin.as_ref(),
             sha256.as_ref(),
+            loads_arm_hwcap,
         );
         Ok(Self {
             llvm,
@@ -94,6 +102,7 @@ impl Code {
             imports: program.imports().clone(),
             crc32,
             crc32_builtin,
+            loads_arm_hwcap,
             archive_pins,
             file_runtime,
         })

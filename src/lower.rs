@@ -105,6 +105,7 @@ pub fn llvm(
     crc32: Option<&crate::native::crc32::Plan>,
     crc32_builtin: Option<&crate::native::crc32::BuiltinPlan>,
     sha256: Option<&crate::native::sha256::Plan>,
+    loads_arm_hwcap: bool,
 ) -> (String, bool) {
     let graph = program.graph();
     let mut module = String::new();
@@ -114,6 +115,9 @@ pub fn llvm(
     }
     if let Some(plan) = crc32_builtin {
         view_fold::emit_crc32_helper(plan.implementation, &mut module);
+    }
+    if loads_arm_hwcap {
+        module.push_str(ARM_HWCAP);
     }
     let lookups = folds.and_then(|plans| plans.lookup.as_ref());
     let parallel = folds.and_then(|plans| plans.parallel.as_ref());
@@ -134,7 +138,7 @@ pub fn llvm(
         lookups,
     );
     // The native entry may extract payloads from program-defined aggregate types.
-    entry::emit(&mut module, program);
+    entry::emit(&mut module, program, loads_arm_hwcap);
     if let Some(plan) = lookups {
         let fields = BTreeMap::new();
         for (function, node) in &plan.graph.nodes {
@@ -154,6 +158,17 @@ pub fn llvm(
     }
     (module, compares_views)
 }
+
+// GNU/Linux arm64 reports available instructions in the AT_HWCAP (16) entry.
+const ARM_HWCAP: &str = r#"@mizume.arm64.hwcap = internal global i64 0
+declare dso_local i64 @getauxval(i64)
+define internal void @mizume.arm64.load_hwcap() {
+entry:
+  %features = call i64 @getauxval(i64 16)
+  store i64 %features, ptr @mizume.arm64.hwcap
+  ret void
+}
+"#;
 
 pub(crate) fn byte_constant(
     module: &mut String,

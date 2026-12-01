@@ -17,10 +17,11 @@ pub(crate) struct Plan {
     pub(crate) function: Id,
     pub(crate) record: Id,
     pub(crate) round_constants: [i32; 64],
+    pub(crate) linux_dispatch: bool,
 }
 
 impl Plan {
-    pub(super) fn select(program: &Buildable<'_>) -> Option<Self> {
+    pub(super) fn select(program: &Buildable<'_>, linux_dispatch: bool) -> Option<Self> {
         let graph = program.graph();
         for (&function, node) in program.nodes() {
             let Node::Function {
@@ -51,6 +52,7 @@ impl Plan {
                     function,
                     record: *record,
                     round_constants,
+                    linux_dispatch,
                 });
             }
         }

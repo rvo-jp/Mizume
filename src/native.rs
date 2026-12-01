@@ -521,12 +521,8 @@ impl StagedBinary {
         .map_err(output_failure)?;
         let location = directory.path().canonicalize().map_err(output_failure)?;
         let mut reserved = executable_reserved_symbols(code.file_runtime, code.compares_views);
-        if code
-            .crc32_builtin
-            .as_ref()
-            .is_some_and(|plan| plan.implementation == crc32::Builtin::Aarch64Dispatch)
-        {
-            reserved.push(crc32::CPU_FEATURE_SYMBOL);
+        if code.loads_arm_hwcap {
+            reserved.push("getauxval");
         }
         let checksum = code.crc32.as_ref().map(|plan| archives::Import {
             origin: *plan.folds.first().expect("a selected CRC plan has folds"),
