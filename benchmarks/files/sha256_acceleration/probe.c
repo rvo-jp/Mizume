@@ -80,4 +80,3 @@ int main(void) {
     }
     printf("%zu\n", cases);
 }
-
