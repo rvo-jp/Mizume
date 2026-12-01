@@ -129,6 +129,19 @@ class NativeArchiveTests(unittest.TestCase):
             self.assertEqual(refused["diagnostics"][0]["code"], "ambiguous_native_symbol")
             self.assertFalse((root / "ambiguous").exists())
 
+            if implementation == "aarch64_dispatch":
+                os.environ.pop(approval)
+                extra = self.make_archive(root, root, "simulate_cpu_detection_symbol", """
+                    unsigned long getauxval(unsigned long type) { return type; }
+                    int other(void) { return 0; }
+                """)
+                intercepted = root / "cpu-symbol.spg.json"
+                self.crc_project(intercepted, other_archive=extra)
+                reply, refused = call(self.binary, intercepted, "build", dict(output="cpu-symbol"))
+                self.assertTrue(reply["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], "native_runtime_symbol_conflict")
+                self.assertFalse((root / "cpu-symbol").exists())
+
     def test_retained_library_preflight_cannot_cache_an_optimized_executable_comparison(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
