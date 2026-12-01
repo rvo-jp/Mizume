@@ -156,14 +156,16 @@ def expected_mask(bands):
     return result
 
 
-def write_mask(path, window, mask, *, pixel_origin_shift=0, nodata=NODATA):
+def write_mask(path, window, mask, *, pixel_origin_shift=0, nodata=NODATA, contiguous=False):
     transform = Affine(*window.transform)
     if pixel_origin_shift:
         transform = transform * Affine.translation(pixel_origin_shift, 0)
+    options = (dict(compress="none", blockysize=window.height, bigtiff="NO", endianness="LITTLE")
+               if contiguous else dict(compress="deflate"))
     with rasterio.Env(GDAL_PAM_ENABLED=False):
         with rasterio.open(path, "w", driver="GTiff", width=window.width, height=window.height,
                            count=1, dtype="uint8", crs=f"EPSG:{EPSG}", transform=transform,
-                           nodata=nodata, compress="deflate") as dst:
+                           nodata=nodata, **options) as dst:
             dst.write(mask, 1)
 
 

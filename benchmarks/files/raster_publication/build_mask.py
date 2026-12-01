@@ -11,6 +11,8 @@ from benchmarks.support import GraphEdits, call
 
 from .source import APPROVED_CLASSES, DN_OFFSET, MAX_PIXELS, NODATA
 
+MAX_HEADER_BYTES = 16384
+
 
 def program(*, use_view_word=False):
     g = GraphEdits()
@@ -127,7 +129,27 @@ def program(*, use_view_word=False):
     return g, nir_minimum
 
 
-def add_file_entry(graph):
+def assemble_output(graph, packet, mask, count, strategy):
+    node, read = graph.node, graph.read
+    start = node("size_from_u32", value=node("byte_len", buffer=packet))
+    offset = node("let", name="pixel_offset", ty="size", value=start)
+    reserve = node("append_repeated_byte", buffer=packet, value=graph.integer(0), count=read(count))
+    if strategy == "copy":
+        copied = node("view_copy", source=node("buffer_view", buffer=mask),
+                      output=node("buffer_view", buffer=packet, writable=True), offset=read(offset))
+        return [offset, reserve], copied
+    pixel = node("parameter", name="pixel", ty="size")
+    value = node("view_byte", view=node("buffer_view", buffer=mask), index=read(pixel))
+    position = graph.binary("size_add", read(offset), read(pixel))
+    write = node("view_write_byte", view=node("buffer_view", buffer=packet, writable=True),
+                 index=position, value=value)
+    body = node("block", statements=[node("discard", value=write)])
+    length = node("view_len", view=node("buffer_view", buffer=mask))
+    visit = node("for_range", index=pixel, start=node("size", value=0), end=length, body=body)
+    return [offset, reserve, visit], node("bool", value=True)
+
+
+def add_file_entry(graph, container=None):
     node, read, integer = graph.node, graph.read, graph.integer
     classifier, = (request["node"]["function"] for request in graph.requests
                     if request.get("node", {}).get("kind") == "c_export")
@@ -136,23 +158,38 @@ def add_file_entry(graph):
     buffers = [node("byte_buffer", name=name, source=read(path))
                for name, path in zip(("red_samples", "nir_samples", "quality"), (red, nir, quality))]
     destination = node("byte_buffer", name="mask")
-    count = node("byte_len", buffer=buffers[2])
-    reserve = node("append_repeated_byte", buffer=destination, value=integer(165), count=count)
+    count = node("let", name="cell_count", ty="i32", value=node("byte_len", buffer=buffers[2]))
+    reserve = node("append_repeated_byte", buffer=destination, value=integer(165), count=read(count))
     args = [node("buffer_view", buffer=buffer) for buffer in buffers]
     args.append(node("buffer_view", buffer=destination, writable=True))
     status = node("let", name="status", ty="i32", value=node("call", function=classifier, args=args))
     passed = graph.binary("equal", read(status), integer(0))
-    save = node("save_bytes", buffer=destination, path=read(output))
-    place = node("if", condition=passed, then_block=node("block", statements=[save]),
-                 else_block=node("block", statements=[]))
-    body = node("block", statements=[*buffers, destination, reserve, status, place])
-    entry = node("function", name="process_planes", params=[red, nir, quality, output],
-                 body=body, returns="i32", result=read(status))
-    graph.requests.append(dict(op="set_entry", entry=entry))
+    paths = [red, nir, quality]
     limits = [dict(parameter=path, max_bytes=width * MAX_PIXELS)
               for path, width in ((red, 2), (nir, 2), (quality, 1))]
-    limits.append(dict(max_bytes=5 * MAX_PIXELS, scope="per_invocation"))
-    effects = [dict(effect="read", parameter=path) for path in (red, nir, quality)]
+    maximum_reads = 5 * MAX_PIXELS
+    if container is None:
+        operations = [node("save_bytes", buffer=destination, path=read(output))]
+    else:
+        header = node("parameter", name="tiff_header", ty="path")
+        paths.append(header)
+        limits.append(dict(parameter=header, max_bytes=MAX_HEADER_BYTES))
+        maximum_reads += MAX_HEADER_BYTES
+        packet = node("byte_buffer", name="tiff", source=read(header))
+        fill, copied = assemble_output(graph, packet, destination, count, container)
+        save = node("save_bytes", buffer=packet, path=read(output))
+        fail = node("set", binding=status, value=integer(65))
+        placement = node("if", condition=copied, then_block=node("block", statements=[save]),
+                         else_block=node("block", statements=[fail]))
+        operations = [packet, *fill, placement]
+    place = node("if", condition=passed, then_block=node("block", statements=operations),
+                 else_block=node("block", statements=[]))
+    body = node("block", statements=[*buffers, destination, count, reserve, status, place])
+    entry = node("function", name="process_planes", params=[*paths, output],
+                 body=body, returns="i32", result=read(status))
+    graph.requests.append(dict(op="set_entry", entry=entry))
+    limits.append(dict(max_bytes=maximum_reads, scope="per_invocation"))
+    effects = [dict(effect="read", parameter=path) for path in paths]
     effects.append(dict(effect="write", parameter=output))
     node("requirement", statement="Read only the bounded input planes and place the mask on success",
          targets=[entry], retained=True, file_read_limits=limits, allowed_file_effects=effects,
@@ -160,20 +197,26 @@ def add_file_entry(graph):
     inputs = ["red.bin", "nir.bin", "scl.bin", "mask.bin"]
     initial = {"red.bin": [164, 6, 164, 6], "nir.bin": [251, 8, 252, 8], "scl.bin": [4, 6],
                "mask.bin": "previous"}
+    expected_bytes = [0, 1]
+    if container is not None:
+        prefix = list(b"header")
+        initial["prefix.bin"] = prefix
+        inputs.insert(3, "prefix.bin")
+        expected_bytes = prefix + expected_bytes
     for statement, files, expected, result in [
-        ("Place every output cell", initial, [0, 1], 0),
+        ("Place every output cell", initial, expected_bytes, 0),
         ("Keep the previous output for a truncated band", initial | {"red.bin": [164, 6, 164]}, "previous", 65),
     ]:
         node("requirement", statement=statement, targets=[entry], retained=True, inputs=inputs,
              exit_code=result, files=dict(setup=files, expect={"mask.bin": expected}))
 
 
-def build(compiler, directory, artifact, **program_options):
+def build(compiler, directory, artifact, *, container=None, **program_options):
     directory.mkdir()
     graph = directory / "mask.spg.json"
     g, _ = program(**program_options)
     if artifact == "executable":
-        add_file_entry(g)
+        add_file_entry(g, container)
     g.commit(compiler, graph)
     filename = {"executable": "raster-mask", "static_archive": "libmask.a",
                 "dylib": "libmask.dylib" if system() == "Darwin" else "libmask.so"}[artifact]
@@ -201,8 +244,12 @@ def main():
     parser.add_argument("directory", type=lambda v: Path(v).resolve())
     parser.add_argument("--artifact", choices=("dylib", "static_archive", "executable"), default="dylib")
     parser.add_argument("--use-view-word", action="store_true")
+    parser.add_argument("--container", choices=("loop", "copy"), help="prefix the pixels with a staged TIFF header")
     args = parser.parse_args()
-    print(json.dumps(build(args.compiler, args.directory, args.artifact, use_view_word=args.use_view_word), indent=2))
+    if args.container and args.artifact != "executable":
+        parser.error("a staged container requires the executable artifact")
+    print(json.dumps(build(args.compiler, args.directory, args.artifact, container=args.container,
+                           use_view_word=args.use_view_word), indent=2))
 
 
 if __name__ == "__main__":

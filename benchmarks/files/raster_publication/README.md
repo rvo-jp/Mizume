@@ -68,3 +68,14 @@ python -m benchmarks.files.raster_publication.publish publish \
 ```
 
 `publish --native-cli` は承認された共有ライブラリの代わりに、同じ引数の位置で実行ファイルとそのSHA-256を受け取る。展開された三面を専用の一時領域に保存し、実行後のマスクを同じ画素と格子の条件で独立に照合する。オンライン取得・GeoTIFFの符号化は、この経路でも利用側の処理。
+
+## 承認済みの接頭部からGeoTIFFを組み立てる
+
+`view_word` と `view_copy` を備えた処理系を指定する。準備側が非圧縮・単一ストリップの空画像を作り、格子と末尾の画素領域を独立検査して接頭部を固定する。二つのネイティブ実行ファイルは同じ入力を使い、片方はバイトごとの既存操作、もう一方は一括コピーで接頭部に画素を続ける。毎試行で出力の全バイトと独立に読んだ画素・格子を照合する。
+
+```sh
+python -m benchmarks.files.raster_publication.envelope \
+    "$compiler" "$root/data" --trials 11 > "$root/envelope.json"
+```
+
+短い入力面はネイティブ実行ファイルが拒否する。接頭部の変更は起動前、別の位置を示す接頭部を渡した場合は最終配置前に拒否する。 [実験条件と処理系の版](https://github.com/rvo-jp/Mizume/blob/main/docs/studies/RASTER_PUBLICATION.md)
