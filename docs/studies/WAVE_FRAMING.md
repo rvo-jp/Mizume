@@ -61,6 +61,8 @@ CPythonの通常版と拡張版の24ビット音声に対し、7バイトの物�
 
 アプリの定義は合計1,051から1,005ノードになり、共有モジュールを加えた総数は17ノード増えた。組み立てたSPGは読み手が約3.0 kB、書き手が約2.3 kB増えた。二つの式を別々に変更してフレームやバイトレートがずれる余地を減らすために採用する。 [標準モジュール](../../stdlib/README.md#pcm_format)・[照合と容量](../measurements/wave-framing/geometry.json)
 
+形式の共通化後に、macOSとDebianのarm64・x86_64でそれぞれ33アプリの保存条件470件とWAVEの回帰試験4件を照合した。x86_64ではRosettaを使用した。Debianの処理系は最低Rust版1.89.0でビルドした。ストリーム出力を統合する処理系ではmacOS arm64のPython566件、Rust102件が通った。最初のRust並列実行では、既存のC公開入口を調べる試験が一度失敗した。単独では再現せず、2スレッドかつネイティブ期限を7.5秒にした全体再試験で通った。 [コミット、環境とハッシュ](../measurements/native-portability/file-components/pcm-streaming.json)
+
 ## 再現
 
 [対照の実装を保存した研究ブランチ](https://github.com/rvo-jp/Mizume/tree/4da490cf)で `benchmarks/files/projection_rust/Cargo.toml` の `wav-layout-rust` をリリースビルドし、同じ研究ブランチのリポジトリ直下から比較コマンドを実行する。統合後の動作を再現するには、公開検証済みの `ea7d0406` から別に処理系をビルドし、`--binary` にその絶対パスを渡す。採用前の性能測定に使った版は `1a6ce4a3` の実装に対応する。CPythonの音声ファイルとNASAの入力は [測定値](../measurements/wave-framing/results.json) にある取得先とSHA-256で照合する。

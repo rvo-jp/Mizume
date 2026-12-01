@@ -1,0 +1,104 @@
+{
+  "compiler_source_commit": "438a8044d09dfc36bb122f31e1c00c129c0173a2",
+  "component_source_commit": "696b279856b38c13e519dc171551b7e43fa14f40",
+  "platforms": {
+    "linux aarch64": {
+      "rust": "1.89.0",
+      "architecture_translation": null,
+      "compiler_sha256": "e3967c04d56ba102ccdcb2672d8d617a41bc1543bacd231b811f28e3d3438d78",
+      "applications": 33,
+      "stored_cases": 470,
+      "native_wave_cases": 4,
+      "wave_applications": {
+        "wav-layout": {
+          "executable_sha256": "237f6c34ffb8ac3f73c3fd593cde5ced4435df9e30282cff0d05959ea404c39d",
+          "source_sha256": "fae052c484bc551840b7ca1ed1a34c06bd756d0bbd8df3c5b733a26063bf4e4b",
+          "spg_sha256": "66a4c0cb5bd0e5abf4ddb79c77b94adb74760c247e4771560246825017d8b9d5",
+          "verified": 28
+        },
+        "wav-wrap": {
+          "executable_sha256": "d30d9da9a13d6cff234106b48672e290230f5bcc53a1687fc25af6c3715e4984",
+          "source_sha256": "03dc946af423a529285d9166eabfb4cb36de21f4719901006a0b23142895fdfc",
+          "spg_sha256": "d7b8507941d82a5069a09208ffd37bb96f0968e2c5314461db90eef81769ef94",
+          "verified": 14
+        }
+      }
+    },
+    "linux x86_64": {
+      "rust": "1.89.0",
+      "architecture_translation": "Rosetta",
+      "compiler_sha256": "7319ac9c04825a5f9ab0cad02cd3af9c7ab391d5aafe8ccbb07b87c414a2ff42",
+      "applications": 33,
+      "stored_cases": 470,
+      "native_wave_cases": 4,
+      "wave_applications": {
+        "wav-layout": {
+          "executable_sha256": "52f21c56f4a372a816678bc259f064611d340ef5ba4ef1b2408e5d22128ff0dc",
+          "source_sha256": "fae052c484bc551840b7ca1ed1a34c06bd756d0bbd8df3c5b733a26063bf4e4b",
+          "spg_sha256": "66a4c0cb5bd0e5abf4ddb79c77b94adb74760c247e4771560246825017d8b9d5",
+          "verified": 28
+        },
+        "wav-wrap": {
+          "executable_sha256": "131044d7e0a35b0e00acc439ddffd8762b648f3bfbdc3b9f25f540d72d774143",
+          "source_sha256": "03dc946af423a529285d9166eabfb4cb36de21f4719901006a0b23142895fdfc",
+          "spg_sha256": "d7b8507941d82a5069a09208ffd37bb96f0968e2c5314461db90eef81769ef94",
+          "verified": 14
+        }
+      }
+    },
+    "darwin arm64": {
+      "rust": "1.96.1",
+      "architecture_translation": null,
+      "compiler_sha256": "a2cd60c2e1f76c28f9a05ea81215b0befed2c12e816f9c2a190b41ffa2725893",
+      "applications": 33,
+      "stored_cases": 470,
+      "native_wave_cases": 4,
+      "wave_applications": {
+        "wav-layout": {
+          "executable_sha256": "af107e5dc434607e48b215d22134970b9d3626301d32c475c2240149498206f4",
+          "source_sha256": "fae052c484bc551840b7ca1ed1a34c06bd756d0bbd8df3c5b733a26063bf4e4b",
+          "spg_sha256": "66a4c0cb5bd0e5abf4ddb79c77b94adb74760c247e4771560246825017d8b9d5",
+          "verified": 28
+        },
+        "wav-wrap": {
+          "executable_sha256": "2f975c5c47e73a6e51140fcce514b560ed770470d98cf33e64d7db5e6298e790",
+          "source_sha256": "03dc946af423a529285d9166eabfb4cb36de21f4719901006a0b23142895fdfc",
+          "spg_sha256": "d7b8507941d82a5069a09208ffd37bb96f0968e2c5314461db90eef81769ef94",
+          "verified": 14
+        }
+      }
+    },
+    "darwin x86_64": {
+      "rust": "1.96.1",
+      "architecture_translation": "Rosetta",
+      "compiler_sha256": "b65b85a6994e84971bd89dfa6a6922b218a66317abdeec75ab336605665e5bb7",
+      "applications": 33,
+      "stored_cases": 470,
+      "native_wave_cases": 4,
+      "wave_applications": {
+        "wav-layout": {
+          "executable_sha256": "261464723b2ee1761d78a5075031722ed9721b114fa76476a927510b6b53974a",
+          "source_sha256": "fae052c484bc551840b7ca1ed1a34c06bd756d0bbd8df3c5b733a26063bf4e4b",
+          "spg_sha256": "66a4c0cb5bd0e5abf4ddb79c77b94adb74760c247e4771560246825017d8b9d5",
+          "verified": 28
+        },
+        "wav-wrap": {
+          "executable_sha256": "fa895ab3c9197dd7bcdce151cb11ffc8218e4fc6ad43e9956966e630fcf2414a",
+          "source_sha256": "03dc946af423a529285d9166eabfb4cb36de21f4719901006a0b23142895fdfc",
+          "spg_sha256": "d7b8507941d82a5069a09208ffd37bb96f0968e2c5314461db90eef81769ef94",
+          "verified": 14
+        }
+      }
+    }
+  },
+  "regressions": {
+    "darwin_arm64": {
+      "rust": 102,
+      "python_at_compiler_source_commit": 566,
+      "initial_rust_parallel_failure": "native_case_retargeting_tests_the_new_symbol_independently",
+      "single_replay_passed": true,
+      "rust_replay_threads": 2,
+      "rust_replay_timeout_ms": 7500
+    }
+  }
+}
