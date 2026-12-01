@@ -13,6 +13,7 @@
 - [同じC++プロセスで旧版と新版の停留所カタログを使う](NATIVE_CATALOG_IMAGE.md)
 - [大きなファイルから必要な範囲だけを読む](POSITIONED_FILE_INPUT.md)
 - [衛星画像の一部を取得し、検査済みのGeoTIFFを配置する](RASTER_PUBLICATION.md)
+- [固定幅の入力をまとめて検査する](PACKED_READS.md)
 - [コンポーネントから発行時の旧版検査を再現する](COMPONENT_HISTORY.md)
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
 - [CSV 統計の型を表示と後続処理に引き継ぐ](QSV_STATS_CONTRACT.md)

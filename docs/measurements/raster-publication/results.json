@@ -402,5 +402,107 @@
         }
       }
     }
+  },
+  "additional_target": {
+    "platform": "Debian 13.8 arm64",
+    "rust": "1.89.0",
+    "gdal": "3.12.2",
+    "clang": "Debian clang 19.1.7 (3+b1)",
+    "compiler_commit": "be5fea449301a1f30b4d75068320bf0290d1890b",
+    "compiler_sha256": "10a3e28c054dcf4db569447e23258bf60333ff1ee68b46e2f499b07bd23d4e25",
+    "scenes": {
+      "S2A_10SFH_20250709_1_L2A": {
+        "expected_mask_sha256": "fa05937ec8adb8ed790483e91685c3d45e6108629e1de6bf8518f21a624a0157",
+        "processor_sha256": "51b15ceb3f1f45a93096110344e8b97c5e4ba9318a36f35f9d3049349169c984",
+        "artifact_sha256": "f94e8d8fd397b6ab3fdfd57774ec0e1a00f8ee05d81cae7926d545e0fdc34cc8",
+        "artifact_bytes": 29686,
+        "label_counts": {
+          "0": 31479,
+          "1": 78033,
+          "255": 87096
+        },
+        "control": {
+          "geometry_cells": 196608,
+          "placement": {
+            "previous_sha256": "35353b11002f705f9a144f2373ee2c8f2c700e6e41eae0bb10b10460fc58e807",
+            "updated_sha256": "f94e8d8fd397b6ab3fdfd57774ec0e1a00f8ee05d81cae7926d545e0fdc34cc8",
+            "refusals": {
+              "neighboring_cells": "published cells differ",
+              "shifted_origin": "wrong TIFF coordinate system",
+              "wrong_nodata": "wrong TIFF NoData",
+              "wrong_library": "approved publication SHA-256",
+              "changed_stac": "STAC Item differs",
+              "snapshot_as_output": "output is inside the approved input snapshot",
+              "corrupted_range": "approved range differs",
+              "missing_range": "0-16384.bin",
+              "changed_buffer_and_tiff": "published cells differ"
+            }
+          },
+          "delivery": {
+            "cells": 196608,
+            "changed_cells": 6,
+            "rejection": {
+              "code": "release_probe_failed",
+              "message": "the approved acceptance executable rejected the staged artifact",
+              "release_probe_execution": {
+                "code": 23,
+                "status": "exited"
+              }
+            },
+            "accepted": {
+              "artifact_sha256": "80ba562ea054b7342fafaf9856122335922e5d4446d00010fd94203b4a2d1b83",
+              "probe_sha256": "9a8499c2c1a66eaaa0564ae3a0de59bd47e10d5080c33e01d33cdf77c52babf4"
+            },
+            "retained_examples_with_fault": 7
+          }
+        }
+      },
+      "S2B_10SFH_20250712_0_L2A": {
+        "expected_mask_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+        "processor_sha256": "51b15ceb3f1f45a93096110344e8b97c5e4ba9318a36f35f9d3049349169c984",
+        "artifact_sha256": "f62b96f3d8002472e2aea3896141deab9335e4759333e5371a89f93879192d4d",
+        "artifact_bytes": 29123,
+        "label_counts": {
+          "0": 33221,
+          "1": 80143,
+          "255": 83244
+        },
+        "control": {
+          "geometry_cells": 196608,
+          "placement": {
+            "previous_sha256": "fb4953914c26c2b3611157475305325fa915c768bb2a1660ad55aa57e0cfbea0",
+            "updated_sha256": "f62b96f3d8002472e2aea3896141deab9335e4759333e5371a89f93879192d4d",
+            "refusals": {
+              "neighboring_cells": "published cells differ",
+              "shifted_origin": "wrong TIFF coordinate system",
+              "wrong_nodata": "wrong TIFF NoData",
+              "wrong_library": "approved publication SHA-256",
+              "changed_stac": "STAC Item differs",
+              "snapshot_as_output": "output is inside the approved input snapshot",
+              "corrupted_range": "approved range differs",
+              "missing_range": "0-16384.bin",
+              "changed_buffer_and_tiff": "published cells differ"
+            }
+          },
+          "delivery": {
+            "cells": 196608,
+            "changed_cells": 5,
+            "rejection": {
+              "code": "release_probe_failed",
+              "message": "the approved acceptance executable rejected the staged artifact",
+              "release_probe_execution": {
+                "code": 23,
+                "status": "exited"
+              }
+            },
+            "accepted": {
+              "artifact_sha256": "80ba562ea054b7342fafaf9856122335922e5d4446d00010fd94203b4a2d1b83",
+              "probe_sha256": "8d6e93933db40e6cd413896fe298ef41511aaf73f3f31442c21b61bd4fee46c2"
+            },
+            "retained_examples_with_fault": 7
+          }
+        }
+      }
+    }
   }
 }
