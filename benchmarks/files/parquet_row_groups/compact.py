@@ -92,8 +92,8 @@ class Edits(GraphEdits):
         self.requests.append(dict(op="replace", id=target, node=node))
 
 
-def varint(e):
-    """Return the unsigned wire word and next byte. Reject overlong encodings."""
+def varint(e, *, canonical=True):
+    """Read one unsigned LEB128 word, with optional shortest-form enforcement."""
     b, z, i, r = e.binary, e.size, e.integer, e.read
     record, fields = e.record("CompactVarint", cursor="size", word="size")
     data, start = e.parameter("data", "byte_view"), e.parameter("start", "size")
@@ -108,9 +108,11 @@ def varint(e):
     part = e.local("payload", "i32", b("bit_and", r(octet), i(127)))
     final_byte = b("less_than", r(octet), i(128))
     fit = e.either(b("less_than", r(index), i(9)), b("less_than", r(octet), i(2)))
-    shortest = e.either(b("equal", r(index), i(0)), b("less_than", i(0), r(part)))
+    shortest = e.either(b("equal", r(index), i(0)), b("less_than", i(0), r(part))) if canonical else None
     accumulate = e.put(word, b("size_add", r(word), b("size_multiply", e.widen(r(part)), r(factor))))
-    finish = e.when(shortest, [e.put(answer, r(cursor))])
+    finish = e.put(answer, r(cursor))
+    if shortest is not None:
+        finish = e.when(shortest, [finish])
     advance = [e.put(factor, b("size_multiply", r(factor), z(128))),
                e.put(index, b("add", r(index), i(1)))]
     read_one = (
