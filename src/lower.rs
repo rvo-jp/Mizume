@@ -11,9 +11,9 @@ use crate::{
     check::Buildable,
     entry,
     model::{
-        CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
-        FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
-        Type, WordFormat,
+        BytePackField, CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef,
+        FieldValue, FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal,
+        Node, Operator, Type, WordFormat,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -231,6 +231,14 @@ pub(crate) fn functions<'a>(
                     module,
                     format_args!("mizume.bytes.literal.{id}"),
                     bytes,
+                    false,
+                );
+            }
+            Node::PackBytes { template, .. } if !template.is_empty() => {
+                byte_constant(
+                    module,
+                    format_args!("mizume.pack.template.{id}"),
+                    template,
                     false,
                 );
             }
@@ -1217,13 +1225,9 @@ index_{id}:"#
     }
 
     fn read_view(&mut self, id: Id, view: Id, index: Id, word: Option<(WordFormat, i32)>) {
-        let (width, swap, absent) = match word {
-            None => (1, false, -1),
-            Some((WordFormat::U16Le, fallback)) => (2, false, fallback),
-            Some((WordFormat::U16Be, fallback)) => (2, true, fallback),
-            Some((WordFormat::U32Le, fallback)) => (4, false, fallback),
-            Some((WordFormat::U32Be, fallback)) => (4, true, fallback),
-        };
+        let (width, swap, absent) = word.map_or((1, false, -1), |(format, fallback)| {
+            (format.bytes(), format.big_endian(), fallback)
+        });
         let proven = self
             .view_bounds
             .as_ref()
@@ -1324,6 +1328,69 @@ copy_{id}:
 copy_done_{id}:"#
         )
         .unwrap();
+    }
+
+    fn pack_bytes(&mut self, id: Id, output: Id, length: usize, fields: &[BytePackField]) {
+        let output = self.expression(output);
+        let fields: Vec<_> = fields
+            .iter()
+            .map(|field| (field, self.expression(field.value)))
+            .collect();
+        writeln!(
+            self.body,
+            "  %pack_capacity_{id} = extractvalue {{ ptr, i64 }} {output}, 1\n  %pack_valid_{id}_0 = icmp uge i64 %pack_capacity_{id}, {length}"
+        )
+        .unwrap();
+        for (ordinal, (field, value)) in fields.iter().enumerate() {
+            let size = field.format.bytes() * 8;
+            let max = (1u64 << size) - 1;
+            let next = ordinal + 1;
+            writeln!(
+                self.body,
+                "  %pack_field_fits_{id}_{ordinal} = icmp ule i64 {value}, {max}\n  %pack_valid_{id}_{next} = and i1 %pack_valid_{id}_{ordinal}, %pack_field_fits_{id}_{ordinal}"
+            )
+            .unwrap();
+        }
+        writeln!(
+            self.body,
+            "  %v_{id} = and i1 %pack_valid_{id}_{}, true",
+            fields.len()
+        )
+        .unwrap();
+        if length == 0 {
+            return;
+        }
+        writeln!(
+            self.body,
+            r#"  br i1 %v_{id}, label %pack_write_{id}, label %pack_done_{id}
+pack_write_{id}:
+  %pack_base_{id} = extractvalue {{ ptr, i64 }} {output}, 0
+  call void @llvm.memmove.p0.p0.i64(ptr align 1 %pack_base_{id}, ptr align 1 @mizume.pack.template.{id}, i64 {length}, i1 false)"#
+        )
+        .unwrap();
+        for (ordinal, (field, value)) in fields.iter().enumerate() {
+            let offset = field.offset;
+            let size = field.format.bytes() * 8;
+            let raw = format!("%pack_raw_{id}_{ordinal}");
+            writeln!(self.body, "  {raw} = trunc i64 {value} to i{size}").unwrap();
+            let encoded = if field.format.big_endian() {
+                let swapped = format!("%pack_swapped_{id}_{ordinal}");
+                writeln!(
+                    self.body,
+                    "  {swapped} = call i{size} @llvm.bswap.i{size}(i{size} {raw})"
+                )
+                .unwrap();
+                swapped
+            } else {
+                raw
+            };
+            writeln!(
+                self.body,
+                "  %pack_address_{id}_{ordinal} = getelementptr i8, ptr %pack_base_{id}, i64 {offset}\n  store i{size} {encoded}, ptr %pack_address_{id}_{ordinal}, align 1"
+            )
+            .unwrap();
+        }
+        writeln!(self.body, "  br label %pack_done_{id}\npack_done_{id}:").unwrap();
     }
 
     fn write_view_byte(&mut self, id: Id, view: Id, index: Id, value: Id) {
@@ -2049,6 +2116,11 @@ c_done_{id}:
                 output,
                 offset,
             } => self.copy_view(id, *source, *output, *offset),
+            Node::PackBytes {
+                output,
+                template,
+                fields,
+            } => self.pack_bytes(id, *output, template.len(), fields),
             Node::I32Table {
                 index,
                 values,

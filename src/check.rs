@@ -1944,12 +1944,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         && let Some((&copy, _)) = graph
             .nodes
             .iter()
-            .find(|(_, node)| matches!(node, Node::ViewCopy { .. }))
+            .find(|(_, node)| matches!(node, Node::ViewCopy { .. } | Node::PackBytes { .. }))
     {
         analysis.error(
             "native_runtime_symbol_conflict",
             copy,
-            "byte view copying uses the native memmove and memcpy symbols",
+            "byte view copying can use native memmove, memcpy, memset, and bzero",
         );
     }
     let before_traversal = analysis.diagnostics.len();
@@ -2011,6 +2011,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
             left == child || right == child
         }
         Node::ViewCopy { source, output, .. } => source == child || output == child,
+        Node::PackBytes { output, .. } => output == child,
         _ => false,
     }
 }
@@ -3541,6 +3542,46 @@ impl Checker<'_> {
                 self.expect(*source, Type::ByteView, scope);
                 self.expect(*output, Type::ByteOutput, scope);
                 self.expect(*offset, Type::Size, scope);
+                Some(Type::Bool)
+            }
+            Node::PackBytes {
+                output,
+                template,
+                fields,
+            } => {
+                use crate::model::{BYTE_PACK_FIELD_LIMIT, BYTE_PACK_TEMPLATE_LIMIT};
+                self.expect(*output, Type::ByteOutput, scope);
+                if template.len() > BYTE_PACK_TEMPLATE_LIMIT || fields.len() > BYTE_PACK_FIELD_LIMIT
+                {
+                    self.analysis.error(
+                        "byte_pack_limit",
+                        id,
+                        format!("pack up to {BYTE_PACK_TEMPLATE_LIMIT} template bytes and {BYTE_PACK_FIELD_LIMIT} fields"),
+                    );
+                } else {
+                    let mut spans: Vec<_> = fields
+                        .iter()
+                        .map(|field| {
+                            let start = u64::from(field.offset);
+                            (start, start + field.format.bytes())
+                        })
+                        .collect();
+                    spans.sort_unstable();
+                    if spans
+                        .last()
+                        .is_some_and(|&(_, end)| end > template.len() as u64)
+                        || spans.windows(2).any(|pair| pair[0].1 > pair[1].0)
+                    {
+                        self.analysis.error(
+                            "invalid_byte_pack_layout",
+                            id,
+                            "keep packed fields disjoint and within the template",
+                        );
+                    }
+                }
+                for field in fields {
+                    self.expect(field.value, Type::Size, scope);
+                }
                 Some(Type::Bool)
             }
             Node::I32Table { index, .. } => {

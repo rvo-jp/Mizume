@@ -558,6 +558,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewCompare { .. }
             | Node::ViewWriteByte { .. }
             | Node::ViewCopy { .. }
+            | Node::PackBytes { .. }
             | Node::SumValue { .. }
             | Node::MatchSum { .. }
             | Node::RecordValue { .. }

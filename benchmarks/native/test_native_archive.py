@@ -276,15 +276,21 @@ class NativeArchiveTests(unittest.TestCase):
             root = Path(directory).resolve()
             archives = root / "archives"
             archives.mkdir()
-            provider = "int approved_value(void) { return 0; }"
+            provider = """int approved_value(void) { return 0; }
+                int inspect_output(unsigned char *p, unsigned long n) {
+                    return n && p[0] == 0 ? 0 : 1;
+                }
+            """
             clean = self.make_archive(root, archives, "clean", provider)
-            aliases = {}
-            for symbol in ("memmove", "memcpy"):
-                aliases[symbol] = self.make_archive(root, archives, symbol, f"""
-                    #include <stddef.h>
-                    {provider}
-                    void *{symbol}(void *output, const void *source, size_t bytes) {{ return output; }}
-                """)
+            definitions = {
+                "memmove": "void *memmove(void *p, const void *q, size_t n) { return p; }",
+                "memcpy": "void *memcpy(void *p, const void *q, size_t n) { return p; }",
+                "memset": "void *memset(void *p, int byte, size_t n) { return p; }",
+                "bzero": "void bzero(void *p, size_t n) {}",
+            }
+            aliases = {symbol: self.make_archive(root, archives, symbol,
+                       f"#include <stddef.h>\n{provider}\n{definition}")
+                       for symbol, definition in definitions.items()}
             graph = root / "copy.spg.json"
             e = GraphEdits()
             dependency = e.node("native_archive", name="provider", sha256=clean)
@@ -303,12 +309,22 @@ class NativeArchiveTests(unittest.TestCase):
             e.node("requirement", statement="Observe both the copy and the neighboring provider",
                    targets=[function], retained=True, expected_result=0,
                    inputs=[[17], dict(output=dict(initial=[123], expected=[17]))])
+            target = e.node("byte_buffer", name="target")
+            reserve = e.node("append_repeated_byte", buffer=target, count=e.integer(4096), value=e.integer(7))
+            literal = e.node("byte_view_literal", bytes=[0] * 4096)
+            destination = e.node("buffer_view", buffer=target, writable=True)
+            invoke = e.node("call", function=function, args=[literal, destination])
+            entry = e.node("function", name="use_copied_literal", params=[], returns="i32", result=invoke,
+                           body=e.node("block", statements=[target, reserve]))
+            e.requests.append(dict(op="set_entry", entry=entry))
             e.commit(self.binary, graph)
 
             def check(label, expected=None):
                 name = library_name(label)
+                executable = f"run-{label}"
                 for tool, request in [
                     ("build", dict(artifact="dylib", output=name)),
+                    ("build", dict(output=executable)),
                     ("verify", dict(strict=True)),
                 ]:
                     reply, found = call(self.binary, graph, tool, request)
@@ -318,6 +334,7 @@ class NativeArchiveTests(unittest.TestCase):
                         self.assertEqual(issue["code"], "native_runtime_symbol_conflict", found)
                         self.assertIn(expected, issue["message"])
                 self.assertEqual((root / name).is_file(), expected is None)
+                self.assertEqual((root / executable).is_file(), expected is None)
 
             with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
                 check("approved")
@@ -327,6 +344,32 @@ class NativeArchiveTests(unittest.TestCase):
                         revision=revision, edits=[dict(op="replace", id=dependency, node=node)]))
                     self.assertFalse(reply["isError"], changed)
                     check(symbol, symbol)
+
+                fixture_graph = root / "fixture.spg.json"
+                fixture = GraphEdits()
+                provider = fixture.node("native_archive", name="fixture_provider", sha256=clean)
+                observe = fixture.node("c_import", symbol="inspect_output", archive={"dependency": provider},
+                                       signature=dict(params=["mutable_u8_bytes"], returns="i32"))
+                destination = fixture.node("parameter", name="destination", ty="byte_output")
+                result = fixture.node("unsafe_c_call", args=[fixture.read(destination)], **{"import": observe})
+                function = fixture.function("inspect_fixture", [destination], result)
+                fixture.node("module", name="fixture", functions=[function], exports=[function])
+                fixture.node("requirement", statement="Protect language-generated output fixture initialization",
+                             targets=[function], retained=True, expected_result=0,
+                             inputs=[dict(output=dict(initial=[0] * 4096, expected=[0] * 4096))])
+                fixture.commit(self.binary, fixture_graph)
+                result, evidence = call(self.binary, fixture_graph, "verify", dict(strict=True))
+                self.assertFalse(result["isError"], evidence)
+
+                pin = dict(kind="native_archive", name="fixture_provider", sha256=aliases["bzero"])
+                result, evidence = call(self.binary, fixture_graph, "apply", dict(revision=1,
+                    edits=[dict(op="replace", id=provider, node=pin)]))
+                self.assertFalse(result["isError"], evidence)
+                result, evidence = call(self.binary, fixture_graph, "verify", dict(strict=True))
+                self.assertTrue(result["isError"], evidence)
+                diagnostic, = evidence["diagnostics"]
+                self.assertEqual(diagnostic["code"], "native_runtime_symbol_conflict")
+                self.assertIn("bzero", diagnostic["message"])
 
     def test_retains_an_artifact_with_host_approved_static_archives(self):
         with TemporaryDirectory() as directory:

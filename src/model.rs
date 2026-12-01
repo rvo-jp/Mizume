@@ -1548,6 +1548,30 @@ pub enum WordFormat {
     U32Be,
 }
 
+impl WordFormat {
+    pub(crate) fn bytes(self) -> u64 {
+        match self {
+            Self::U16Le | Self::U16Be => 2,
+            Self::U32Le | Self::U32Be => 4,
+        }
+    }
+
+    pub(crate) fn big_endian(self) -> bool {
+        matches!(self, Self::U16Be | Self::U32Be)
+    }
+}
+
+pub(crate) const BYTE_PACK_TEMPLATE_LIMIT: usize = 4096;
+pub(crate) const BYTE_PACK_FIELD_LIMIT: usize = 64;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BytePackField {
+    pub offset: u32,
+    pub format: WordFormat,
+    pub value: Id,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Operator {
@@ -2073,6 +2097,13 @@ pub(crate) enum Node {
         output: Id,
         offset: Id,
     },
+    PackBytes {
+        output: Id,
+        #[schemars(length(max = BYTE_PACK_TEMPLATE_LIMIT))]
+        template: Vec<u8>,
+        #[schemars(length(max = BYTE_PACK_FIELD_LIMIT))]
+        fields: Vec<BytePackField>,
+    },
     SumValue {
         sum: Id,
         variant: Id,
@@ -2591,6 +2622,12 @@ macro_rules! node_edges {
                 $child!(source, Expression);
                 $child!(output, Expression);
                 $child!(offset, Expression);
+            }
+            Node::PackBytes { output, fields, .. } => {
+                $child!(output, Expression);
+                for BytePackField { value, .. } in fields {
+                    $child!(value, Expression);
+                }
             }
             Node::RecordValue { record, fields } => {
                 $reference!(record, Type);
@@ -3672,6 +3709,7 @@ impl Node {
             | Self::ViewCompare { .. }
             | Self::ViewWriteByte { .. }
             | Self::ViewCopy { .. }
+            | Self::PackBytes { .. }
             | Self::SumValue { .. }
             | Self::MatchSum { .. }
             | Self::RecordValue { .. }

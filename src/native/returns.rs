@@ -696,7 +696,16 @@ finish:
         "main", "fopen", "fclose", "fprintf", "fputc", "malloc", "free", "memcmp", "_Exit",
         "strtol",
     ];
-    reserved.extend_from_slice(super::view_copy_symbols(graph));
+    if cases
+        .keys()
+        .any(|(_, inputs)| output::capture_requests(inputs).any(|(_, length)| length != 0))
+    {
+        // Clang can lower the driver's own allocation and copy to a fill or calloc.
+        reserved.extend(super::VIEW_COPY_SYMBOLS);
+        reserved.push("calloc");
+    } else {
+        reserved.extend_from_slice(super::view_copy_symbols(graph));
+    }
     if !boundaries.is_empty() {
         reserved.extend(["dlopen", "dlsym"]);
     }

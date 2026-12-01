@@ -538,7 +538,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 Node::SaveBytes { path, .. } => {
                     Some((Signal::Effect(FileEffect::Write), Some(*path)))
                 }
-                Node::ViewWriteByte { .. } | Node::ViewCopy { .. } => {
+                Node::ViewWriteByte { .. } | Node::ViewCopy { .. } | Node::PackBytes { .. } => {
                     Some((Signal::OutputWrite, None))
                 }
                 Node::WriteStream { .. } => Some((Signal::StreamWrite, None)),
