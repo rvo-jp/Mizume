@@ -206,5 +206,18 @@
         745
       ]
     }
+  },
+  "numeric_only_x86_64": {
+    "runner_commit": "984273566b19d6b1fc854aad27d5150a132266b2",
+    "runtime": "Debian 13.8 userland under QEMU-user 10.0.13",
+    "compiler_sha256": "b7a5158828395aba5c096b50773d925c36e6760d5860cd6403b8f2016782848b",
+    "verified_requirements": 36,
+    "library_sha256": "cfeaaa4bb71bf1f46366b332e323c6cbcac2b0c7ce612a1e8965a040176e8aef",
+    "rounding_patterns": {
+      "accepted": 41045,
+      "rejected": 36803
+    },
+    "distinct_nonzero_validity_offsets": true,
+    "full_workflow": "Unavailable in this emulator. Both independent Python decoder imports and the Arrow C++ driver ended with SIGSEGV."
   }
 }
