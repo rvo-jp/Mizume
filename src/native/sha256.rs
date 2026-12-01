@@ -13,11 +13,18 @@ const PORTABLE_COMPRESSION_SHA256: &str =
     "30322070e89c66e49a2cb4831e54d1eb09ab688e6b2a7cab25776f8d4542ec35";
 const MAX_RECIPE_NODES: usize = 512;
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Target {
+    MacArm64,
+    LinuxExecutable,
+    LinuxLibrary,
+}
+
 pub(crate) struct Plan {
     pub(crate) function: Id,
     pub(crate) record: Id,
     pub(crate) round_constants: [i32; 64],
-    pub(crate) linux_dispatch: bool,
+    pub(crate) target: Target,
 }
 
 impl Plan {
@@ -25,16 +32,18 @@ impl Plan {
         graph: &'a Graph,
         nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     ) -> Option<Self> {
-        if !matches!(Host::current(), Some(Host::MacArm64)) {
-            return None;
-        }
-        Self::select(graph, nodes, false)
+        let target = match Host::current() {
+            Some(Host::MacArm64) => Target::MacArm64,
+            Some(Host::LinuxAarch64Gnu) => Target::LinuxLibrary,
+            _ => return None,
+        };
+        Self::select(graph, nodes, target)
     }
 
     pub(super) fn select<'a>(
         graph: &'a Graph,
         nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
-        linux_dispatch: bool,
+        target: Target,
     ) -> Option<Self> {
         for (&function, node) in nodes {
             let Node::Function {
@@ -65,7 +74,7 @@ impl Plan {
                     function,
                     record: *record,
                     round_constants,
-                    linux_dispatch,
+                    target,
                 });
             }
         }

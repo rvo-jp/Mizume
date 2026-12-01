@@ -80,15 +80,21 @@ impl Code {
             })
         });
         let sha256 = match target {
-            Some(Host::MacArm64) => {
-                super::sha256::Plan::select(program.graph(), program.nodes(), false)
-            }
-            Some(Host::LinuxAarch64Gnu) => {
-                super::sha256::Plan::select(program.graph(), program.nodes(), true)
-            }
+            Some(Host::MacArm64) => super::sha256::Plan::select(
+                program.graph(),
+                program.nodes(),
+                super::sha256::Target::MacArm64,
+            ),
+            Some(Host::LinuxAarch64Gnu) => super::sha256::Plan::select(
+                program.graph(),
+                program.nodes(),
+                super::sha256::Target::LinuxExecutable,
+            ),
             _ => None,
         };
-        let loads_arm_hwcap = sha256.as_ref().is_some_and(|plan| plan.linux_dispatch)
+        let loads_arm_hwcap = sha256
+            .as_ref()
+            .is_some_and(|plan| plan.target == super::sha256::Target::LinuxExecutable)
             || crc32_builtin
                 .as_ref()
                 .is_some_and(|plan| plan.implementation == crc32::Builtin::Aarch64Dispatch);

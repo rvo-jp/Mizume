@@ -1,4 +1,4 @@
-use crate::native::sha256::Plan;
+use crate::native::sha256::{Plan, Target};
 use std::fmt::Write;
 
 const WORDS: &str = "<4 x i32>";
@@ -13,15 +13,22 @@ pub(super) fn emit(plan: &Plan, module: &mut String) {
     ));
     let function = plan.function;
     let state = format!("%mizume.record.{}", plan.record);
-    let available = if plan.linux_dispatch {
-        // GNU/Linux arm64 exposes the SHA2 instructions through HWCAP bit 6.
-        r#"  %features = load i64, ptr @mizume.arm64.hwcap
+    let available = match plan.target {
+        Target::MacArm64 => "  %valid = and i1 %full, %raw",
+        Target::LinuxExecutable => {
+            r#"  %features = load i64, ptr @mizume.arm64.hwcap
   %available = and i64 %features, 64
   %has_sha2 = icmp ne i64 %available, 0
   %raw_block = and i1 %full, %raw
   %valid = and i1 %has_sha2, %raw_block"#
-    } else {
-        "  %valid = and i1 %full, %raw"
+        }
+        Target::LinuxLibrary => {
+            module.push_str(LIBRARY_CAPABILITY);
+            r#"  %raw_block = and i1 %full, %raw
+  br i1 %raw_block, label %check_capability, label %portable
+check_capability:
+  %valid = call i1 @mizume.arm64.has_sha2()"#
+        }
     };
     writeln!(
         module,
@@ -39,7 +46,7 @@ compress:
   %data = extractvalue {{ ptr, i64 }} %block, 0"#
     )
     .unwrap();
-    if plan.linux_dispatch {
+    if plan.target != Target::MacArm64 {
         // Keep instructions out of the baseline functions after optimization.
         writeln!(
             module,
@@ -120,6 +127,28 @@ entry:"#
     }
     writeln!(module, "  ret {state} {result}\n}}\n").unwrap();
 }
+
+// The process's Linux arm64 SHA2 flag is stable. During the first call,
+// simultaneous callers may ask libc independently and publish the same value.
+const LIBRARY_CAPABILITY: &str = r#"@mizume.arm64.sha2 = internal global i32 0, align 4
+declare i64 @getauxval(i64)
+define internal i1 @mizume.arm64.has_sha2() {
+entry:
+  %known = load atomic i32, ptr @mizume.arm64.sha2 monotonic, align 4
+  %unknown = icmp eq i32 %known, 0
+  br i1 %unknown, label %lookup, label %ready
+lookup:
+  %caps = call i64 @getauxval(i64 16)
+  %bit = and i64 %caps, 64
+  %allowed = icmp ne i64 %bit, 0
+  %choice = select i1 %allowed, i32 2, i32 1
+  store atomic i32 %choice, ptr @mizume.arm64.sha2 monotonic, align 4
+  ret i1 %allowed
+ready:
+  %available = icmp eq i32 %known, 2
+  ret i1 %available
+}
+"#;
 
 fn seed_words(module: &mut String, state: &str, name: &str, offset: usize) -> String {
     let mut words = "poison".to_owned();
