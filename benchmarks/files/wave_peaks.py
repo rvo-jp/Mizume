@@ -21,7 +21,7 @@ from benchmarks.support import GraphEdits, call
 MAX_FRAMES = 4 * 1024 * 1024
 
 
-def construct():
+def construct(*, signed_samples=False):
     graph = GraphEdits()
     node, read, binary = graph.node, graph.read, graph.binary
     signed = graph.integer
@@ -52,10 +52,19 @@ def construct():
             offset = binary("size_add", offset, size(lane))
         raw = node("view_word", view=read(audio), index=offset, format="u16_le", on_short=0)
         stored = node("let", name=name + "_bits", ty="i32", value=raw)
-        low = binary("less_than", read(stored), signed(32768))
-        magnitude = choose(low, read(stored), binary("subtract", signed(65536), read(stored)))
+        if signed_samples:
+            biased = binary("bit_xor", read(stored), signed(32768))
+            sample = node("let", name=name + "_sample", ty="i32",
+                          value=binary("subtract", biased, signed(32768)))
+            negative = binary("less_than", read(sample), signed(0))
+            magnitude = choose(negative, binary("subtract", signed(0), read(sample)), read(sample))
+            locals = (stored, sample)
+        else:
+            low = binary("less_than", read(stored), signed(32768))
+            magnitude = choose(low, read(stored), binary("subtract", signed(65536), read(stored)))
+            locals = (stored,)
         value = node("let", name=name + "_amplitude", ty="i32", value=magnitude)
-        return stored, value
+        return locals, value
 
     left_bits, left = amplitude("left", 0)
     right_bits, right = amplitude("right", 2)
@@ -63,7 +72,7 @@ def construct():
     strongest = node("let", name="frame_peak", ty="i32", value=choose(stronger, read(right), read(left)))
     increase = binary("less_than", read(peak), read(strongest))
     update = node("set", binding=peak, value=choose(increase, read(strongest), read(peak)))
-    each = block(left_bits, left, right_bits, right, strongest, update)
+    each = block(*left_bits, left, *right_bits, right, strongest, update)
     visit = node("for_range", index=index, start=size(0), end=read(frames), body=each)
     start = node("set", binding=peak, value=signed(0))
     check = node("if", condition=shape, then_block=block(start, visit), else_block=block())
@@ -87,10 +96,10 @@ def construct():
     return graph
 
 
-def build(compiler, directory):
+def build(compiler, directory, *, signed_samples=False):
     directory.mkdir()
     source = directory / "peaks.spg.json"
-    construct().commit(compiler, source)
+    construct(signed_samples=signed_samples).commit(compiler, source)
     name = "libpeaks.dylib" if system() == "Darwin" else "libpeaks.so"
     reply, receipt = call(compiler, source, "deliver",
                           dict(revision=1, edits=[], artifact="dylib", output=name, receipt="summary"))
@@ -165,6 +174,7 @@ def main():
     compile = sub.add_parser("build")
     compile.add_argument("compiler", type=lambda arg: Path(arg).resolve(strict=True))
     compile.add_argument("directory", type=Path)
+    compile.add_argument("--signed-samples", action="store_true")
     measure = sub.add_parser("compare")
     measure.add_argument("input", type=Path, nargs="+")
     measure.add_argument("--library", action="append", required=True, metavar="NAME=LIBRARY")
@@ -173,7 +183,7 @@ def main():
     measure.add_argument("--block", type=int, default=2048)
     args = parser.parse_args()
     if args.command == "build":
-        result = build(args.compiler, args.directory.resolve())
+        result = build(args.compiler, args.directory.resolve(), signed_samples=args.signed_samples)
     else:
         if min(args.trials, args.iterations, args.block) < 1:
             parser.error("use positive numbers of trials, iterations, and frames per window")
