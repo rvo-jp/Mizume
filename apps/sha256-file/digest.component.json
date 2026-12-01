@@ -1,0 +1,141 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "sha256",
+      "source": {
+        "snapshot": "sha256.spg.json",
+        "scope": "module",
+        "sha256": "5f5ae10acbf73a183b54f39b182cf7814f2a0d0b2f268573463c6475135811a4"
+      },
+      "bindings": {
+        "4000": {
+          "kind": "return_record",
+          "function": "sha256_start"
+        },
+        "4001": {
+          "kind": "function",
+          "name": "sha256_start"
+        },
+        "4002": {
+          "kind": "function",
+          "name": "sha256_absorb_block"
+        },
+        "4003": {
+          "kind": "function",
+          "name": "sha256_finish"
+        },
+        "4004": {
+          "kind": "function",
+          "name": "sha256_ready"
+        },
+        "4005": {
+          "kind": "function",
+          "name": "sha256_word"
+        }
+      }
+    },
+    {
+      "module": "cli_io",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "b69174122d7930460c665e65477a4d36b16af0f814efe8932a10c5cdb1256cc8"
+      },
+      "bindings": {
+        "4006": {
+          "kind": "function",
+          "name": "report_io_status"
+        }
+      }
+    }
+  ],
+  "entry": 68,
+  "nodes": {
+    "1": {"kind":"parameter","name":"input","ty":"path"},
+    "2": {"kind":"i32","value":0},
+    "3": {"kind":"let","name":"status","ty":"i32","value":2},
+    "4": {"kind":"parameter","name":"state","ty":{"record":4000}},
+    "5": {"kind":"parameter","name":"block","ty":"byte_view"},
+    "6": {"kind":"read","binding":1},
+    "7": {"kind":"call","function":4001,"args":[]},
+    "8": {"kind":"read","binding":4},
+    "9": {"kind":"read","binding":5},
+    "10": {"kind":"call","function":4002,"args":[8,9]},
+    "11": {"kind":"fold_file","path":6,"stdin_max_bytes":1073741824,"initial":7,"state":4,"block":{"binding":5,"width":64},"update":10,"status":3,"max_buffer_bytes":32768},
+    "12": {"kind":"let","name":"blocks","ty":{"record":4000},"value":11},
+    "13": {"kind":"read","binding":12},
+    "14": {"kind":"call","function":4003,"args":[13]},
+    "15": {"kind":"let","name":"digest","ty":{"record":4000},"value":14},
+    "16": {"kind":"byte_buffer","name":"hexadecimal_digest"},
+    "17": {"kind":"parameter","name":"word_index","ty":"size"},
+    "18": {"kind":"read","binding":15},
+    "19": {"kind":"read","binding":17},
+    "20": {"kind":"size_low_i32","value":19},
+    "21": {"kind":"call","function":4005,"args":[18,20]},
+    "22": {"kind":"let","name":"digest_word","ty":"i32","value":21},
+    "23": {"kind":"parameter","name":"nibble_index","ty":"size"},
+    "24": {"kind":"read","binding":23},
+    "25": {"kind":"size_low_i32","value":24},
+    "26": {"kind":"i32","value":7},
+    "27": {"kind":"binary","op":"subtract","left":26,"right":25},
+    "28": {"kind":"i32","value":4},
+    "29": {"kind":"binary","op":"multiply","left":27,"right":28},
+    "30": {"kind":"read","binding":22},
+    "31": {"kind":"binary","op":"logical_shift_right","left":30,"right":29},
+    "32": {"kind":"let","name":"shifted","ty":"i32","value":31},
+    "33": {"kind":"read","binding":32},
+    "34": {"kind":"read","binding":32},
+    "35": {"kind":"i32","value":4},
+    "36": {"kind":"binary","op":"logical_shift_right","left":34,"right":35},
+    "37": {"kind":"i32","value":16},
+    "38": {"kind":"binary","op":"multiply","left":36,"right":37},
+    "39": {"kind":"binary","op":"subtract","left":33,"right":38},
+    "40": {"kind":"i32_table","index":39,"values":[48,49,50,51,52,53,54,55,56,57,97,98,99,100,101,102],"default":0},
+    "41": {"kind":"append_byte","buffer":16,"value":40},
+    "42": {"kind":"size","value":0},
+    "43": {"kind":"size","value":8},
+    "44": {"kind":"block","statements":[32,41]},
+    "45": {"kind":"for_range","index":23,"start":42,"end":43,"body":44},
+    "46": {"kind":"size","value":0},
+    "47": {"kind":"size","value":8},
+    "48": {"kind":"block","statements":[22,45]},
+    "49": {"kind":"for_range","index":17,"start":46,"end":47,"body":48},
+    "50": {"kind":"append_text","buffer":16,"text":"\n"},
+    "51": {"kind":"write_stream","buffer":16,"stream":"stdout"},
+    "52": {"kind":"block","statements":[16,49,50,51]},
+    "53": {"kind":"read","binding":15},
+    "54": {"kind":"call","function":4004,"args":[53]},
+    "55": {"kind":"i32","value":65},
+    "56": {"kind":"set","binding":3,"value":55},
+    "57": {"kind":"block","statements":[56]},
+    "58": {"kind":"if","condition":54,"then_block":52,"else_block":57},
+    "59": {"kind":"read","binding":3},
+    "60": {"kind":"i32","value":0},
+    "61": {"kind":"binary","op":"equal","left":59,"right":60},
+    "62": {"kind":"block","statements":[15,58]},
+    "63": {"kind":"block","statements":[]},
+    "64": {"kind":"if","condition":61,"then_block":62,"else_block":63},
+    "65": {"kind":"read","binding":3},
+    "66": {"kind":"call","function":4006,"args":[65]},
+    "67": {"kind":"block","statements":[3,12,64]},
+    "68": {"kind":"function","name":"sha256_file","params":[1],"returns":"i32","body":67,"result":66},
+    "69": {"kind":"command_line","entry":68,"help":"Usage: sha256-file INPUT\n"},
+    "70": {"kind":"requirement","statement":"Read only the explicit input with a bounded budget.","targets":[68],"retained":true,"allowed_file_effects":[{"parameter":1,"effect":"read"}],"file_read_limits":[{"parameter":1,"max_bytes":1073741824,"scope":"per_read"},{"parameter":1,"max_bytes":1073741824,"scope":"per_invocation"}]},
+    "71": {"kind":"requirement","statement":"Hash a 0-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[]}},"streams":{"stdout":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n","stderr":""}},
+    "72": {"kind":"requirement","statement":"Hash a 3-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[97,98,99]}},"streams":{"stdout":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n","stderr":""}},
+    "73": {"kind":"requirement","statement":"Hash a 1-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5]}},"streams":{"stdout":"e77b9a9ae9e30b0dbdb6f510a264ef9de781501d7b6b92ae89eb059c5ab743db\n","stderr":""}},
+    "74": {"kind":"requirement","statement":"Hash a 55-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155]}},"streams":{"stdout":"ce5d9b9ca7317721674dabeb3cc62daecc16283f98429adf2a66b1fc1a8250bb\n","stderr":""}},
+    "75": {"kind":"requirement","statement":"Hash a 56-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172]}},"streams":{"stdout":"36f8064fef6fa3a3743d7866efbbf5878339e25de25f53942cfc0e3eb3269b60\n","stderr":""}},
+    "76": {"kind":"requirement","statement":"Hash a 63-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35]}},"streams":{"stdout":"c4e0e179dd2499e171ac3bc7d70c6f12ca018e4a5c46ef369ea59c680625db1a\n","stderr":""}},
+    "77": {"kind":"requirement","statement":"Hash a 64-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35,52]}},"streams":{"stdout":"cc78432f81444b1d8f0b919d679003257c381c9eafccf285fcc6e62f6d5a9cda\n","stderr":""}},
+    "78": {"kind":"requirement","statement":"Hash a 65-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35,52,69]}},"streams":{"stdout":"9174f6d2721d44c55682843474a28eb216cff992e015a248fadc09ed6ad68e7e\n","stderr":""}},
+    "79": {"kind":"requirement","statement":"Hash a 119-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35,52,69,86,103,120,137,154,171,188,205,222,239,0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255,16,33,50,67,84,101,118,135,152,169,186,203,220,237,254,15,32,49,66,83,100,117,134,151,168,185,202,219]}},"streams":{"stdout":"8a44517acea82bad7e3a9ea18662cdadc70be06baae5cbeab0ecdf006c745e8d\n","stderr":""}},
+    "80": {"kind":"requirement","statement":"Hash a 120-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35,52,69,86,103,120,137,154,171,188,205,222,239,0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255,16,33,50,67,84,101,118,135,152,169,186,203,220,237,254,15,32,49,66,83,100,117,134,151,168,185,202,219,236]}},"streams":{"stdout":"84f8fc7c98037227c4d546459092764aa08c6fcc5e3282d2762809ae1fe01861\n","stderr":""}},
+    "81": {"kind":"requirement","statement":"Hash a 128-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35,52,69,86,103,120,137,154,171,188,205,222,239,0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255,16,33,50,67,84,101,118,135,152,169,186,203,220,237,254,15,32,49,66,83,100,117,134,151,168,185,202,219,236,253,14,31,48,65,82,99,116]}},"streams":{"stdout":"000c2918102c94213b388802e8f1d911adf6d6ed9a892bcd775ab26ca57b0cce\n","stderr":""}},
+    "82": {"kind":"requirement","statement":"Hash a 193-byte file with standard padding.","targets":[68],"retained":true,"argv":["input"],"exit_code":0,"files":{"setup":{"input":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35,52,69,86,103,120,137,154,171,188,205,222,239,0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255,16,33,50,67,84,101,118,135,152,169,186,203,220,237,254,15,32,49,66,83,100,117,134,151,168,185,202,219,236,253,14,31,48,65,82,99,116,133,150,167,184,201,218,235,252,13,30,47,64,81,98,115,132,149,166,183,200,217,234,251,12,29,46,63,80,97,114,131,148,165,182,199,216,233,250,11,28,45,62,79,96,113,130,147,164,181,198,215,232,249,10,27,44,61,78,95,112,129,146,163,180,197]}},"streams":{"stdout":"e7fc9470a035d1c1c8ead31ecb03d0445d1808a33775d52ea9ed46382c96af25\n","stderr":""}},
+    "83": {"kind":"requirement","statement":"Hash a 0-byte stream through EOF.","targets":[68],"retained":true,"argv":["-"],"exit_code":0,"streams":{"stdout":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n","stderr":"","stdin":[]}},
+    "84": {"kind":"requirement","statement":"Hash a 193-byte stream through EOF.","targets":[68],"retained":true,"argv":["-"],"exit_code":0,"streams":{"stdout":"e7fc9470a035d1c1c8ead31ecb03d0445d1808a33775d52ea9ed46382c96af25\n","stderr":"","stdin":[5,22,39,56,73,90,107,124,141,158,175,192,209,226,243,4,21,38,55,72,89,106,123,140,157,174,191,208,225,242,3,20,37,54,71,88,105,122,139,156,173,190,207,224,241,2,19,36,53,70,87,104,121,138,155,172,189,206,223,240,1,18,35,52,69,86,103,120,137,154,171,188,205,222,239,0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255,16,33,50,67,84,101,118,135,152,169,186,203,220,237,254,15,32,49,66,83,100,117,134,151,168,185,202,219,236,253,14,31,48,65,82,99,116,133,150,167,184,201,218,235,252,13,30,47,64,81,98,115,132,149,166,183,200,217,234,251,12,29,46,63,80,97,114,131,148,165,182,199,216,233,250,11,28,45,62,79,96,113,130,147,164,181,198,215,232,249,10,27,44,61,78,95,112,129,146,163,180,197]}},
+    "85": {"kind":"requirement","statement":"Return no hash if the input could not be opened.","targets":[68],"retained":true,"argv":["missing"],"exit_code":74,"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n"}}
+  }
+}

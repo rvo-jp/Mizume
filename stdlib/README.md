@@ -129,6 +129,12 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 [`png_scan.spg.json`](png_scan.spg.json) の `crc32` は、PNGとZIPが使うIEEE CRC-32の更新を共有する。`update_crc32_byte(state, octet)` は内部の32ビット状態と1バイトを受け取る。初期状態と末尾の排他的論理和には全ビットが立った値を使う。 [PNGの検査](../apps/png-chunks/README.md)・[ZIPの生成](../apps/zip-store/README.md)
 
+## sha256
+
+[`sha256.spg.json`](sha256.spg.json) の `sha256_start()` は不透明な初期状態を返す。`sha256_absorb_block(state, block)` は64バイトを吸収する。正常なEOFで64バイト未満の末尾を渡すと確定する。末尾がなければ最後に `sha256_finish(state)` を呼ぶ。確定後の `sha256_finish` は同じ状態を返す。64バイトより長いブロック、確定後のブロック、または合計が2⁶¹バイトに達する入力は失敗状態にする。
+
+`sha256_ready(state)` が真のとき、`sha256_word(state, index)` の添字0〜7から8個の32ビット語を得る。各語のビッグエンディアン表現を連結したものがダイジェスト。未確定、失敗、または添字範囲外では `sha256_word` は0を返す。利用側は値の取得前に状態と範囲を確認する。 [ファイルと標準入力の例](../apps/sha256-file/README.md)・[FIPS 180-4 §6.2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
+
 ## PNG
 
 [`png_scan.spg.json`](png_scan.spg.json) の `png` は、PNGの署名・チャンク境界・順序・CRCを検査する状態を保持する。利用側は `start_png_scan` で状態を作り、`required_png_span` が返す長さを借り、`consume_png_span` に渡す。 `png_scan_failed` は途中で確定した形式違反、`finish_png_scan` はEOF時点の診断と報告を返す。 `unobserved_png_scan` は、別に保存する拒否状態の初期値に使う。 [検査CLI](../apps/png-chunks/README.md)・[検査付き保存](../apps/png-export/README.md)
