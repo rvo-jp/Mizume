@@ -1,0 +1,212 @@
+{
+  "compiler_source_commit": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "runner_commit": "7a2077e1a006076381f409429c305e1f4a6b638c",
+  "arrow_version": "24.0.0",
+  "comparison_scope": "Native CLI with the same projected input, library, C++ decoder, output format, fsync and rename. Six invocation orders repeated twice. Debian ran in an arm64 VM on the same M1.",
+  "targets": {
+    "macos_arm64": {
+      "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+      "input_bytes": 59158238,
+      "rows": 3475226,
+      "zones": 261,
+      "row_groups": 4,
+      "report_sha256": "594ed32ad17bfdceef73e208888db93628ee1e1199bea5ff552414ee95e2cc59",
+      "report_bytes": 2102,
+      "client_sha256": "f0df1611d675442ca0c62a80c2a09d80faa06bbc86c266857b034eaccaa36853",
+      "linked_libraries": {
+        "parquet-stream.dylib": "848713a22d1bb4be10dafdbfe930d1dcff9b864c06b83f459c1218df61be7d16",
+        "libarrow.2400.dylib": "61256d00d0e70f10d12bf2e621d62c7bc09061697c4a8d3e8d20ff00ae60a7a3",
+        "libparquet.2400.dylib": "c02de1e92ee60b2282187214cabe1f25f95ebb58e451b4551ac18ad1b5039b6c"
+      },
+      "duckdb": "1.4.3",
+      "runtime_boundary_cases": 5,
+      "cases": {
+        "empty": true,
+        "tiny_batches_and_nulls": true,
+        "projected_nested_columns_and_unselected_damage": true,
+        "late_domain_rejection": "Invalid: PULocationID outside 1–265 at row 10",
+        "invalid_input_leaves_absent_output": true,
+        "late_selected_checksum_failure": "IOError: projected read after 8 rows: IOError: could not verify page integrity, CRC checksum verification failed for page_ordinal 0",
+        "wrong_type": "Invalid: expected one top-level int32 PULocationID",
+        "duplicate_column": "Invalid: expected one top-level int32 PULocationID",
+        "missing_column": "Invalid: expected a PULocationID column",
+        "zero_byte_file_invalid": "Invalid: Parquet file size is 0 bytes",
+        "nonregular_input": "input must be a regular file",
+        "refuse_source_alias": true,
+        "refuse_destination_symlink": true,
+        "refuse_destination_directory": true,
+        "staging_write_fails": "write report: File too large",
+        "complete_file_replacement": 25
+      },
+      "elapsed_ms": {
+        "mizume": [
+          33.54770899750292,
+          33.723500004271045,
+          31.264624994946644,
+          108.3058750082273,
+          32.54916600417346,
+          32.57691599719692,
+          33.44562499842141,
+          31.088999996427447,
+          32.13112500088755,
+          33.16458400513511,
+          31.75145799468737,
+          31.740875012474135
+        ],
+        "reference": [
+          31.943750000209548,
+          30.525292007951066,
+          29.202916004578583,
+          30.84004200354684,
+          30.706083998666145,
+          32.231334000243805,
+          30.182167000020854,
+          29.552833002526313,
+          30.08179100288544,
+          29.90074999979697,
+          30.144833988742903,
+          29.922334011644125
+        ],
+        "graph_scope": [
+          33.523000005516224,
+          34.37320899683982,
+          31.840000010561198,
+          31.784457998583093,
+          114.1249579959549,
+          32.68583300814498,
+          31.581917006406,
+          30.994041997473687,
+          32.16879100364167,
+          31.41808400687296,
+          32.166457996936515,
+          32.026457993197255
+        ]
+      },
+      "median_ms": {
+        "mizume": 32.56304100068519,
+        "reference": 30.16350049438188,
+        "graph_scope": 32.096457995066885
+      },
+      "bridge_archive_sha256": "f7c45e52cc60f18ef16a5b6ebb2506d27bcfb7d6351119acd436b5f36ed2227e",
+      "stream_probe_sha256": "7c53bee3f715c9d39388b15f92fc8ab6754c7cb864e885ffa0c79ef68a4d1d8e",
+      "verified_requirements": [
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241,
+        432,
+        433
+      ],
+      "stream_checks": 7
+    },
+    "debian_aarch64": {
+      "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+      "input_bytes": 59158238,
+      "rows": 3475226,
+      "zones": 261,
+      "row_groups": 4,
+      "report_sha256": "594ed32ad17bfdceef73e208888db93628ee1e1199bea5ff552414ee95e2cc59",
+      "report_bytes": 2102,
+      "client_sha256": "d21326363e6b820374e36818de8dd697c92e36031ba4c7a8328aeffc56b27bf6",
+      "linked_libraries": {
+        "parquet-stream.so": "8eb13935940c4812f5119260e9d14084be9966992887269e70ff317b1630d821",
+        "libarrow.so.2400": "b29099a80dd154ec88602eb9f3629ed5846bfa2a2e37c73cdf5700f9d91c1e08",
+        "libparquet.so.2400": "37aad1a846ceb3edeeb47b617eca70191c7bc1a55e67295589fd38486c831a81"
+      },
+      "duckdb": "1.4.3",
+      "runtime_boundary_cases": 5,
+      "cases": {
+        "empty": true,
+        "tiny_batches_and_nulls": true,
+        "projected_nested_columns_and_unselected_damage": true,
+        "late_domain_rejection": "Invalid: PULocationID outside 1–265 at row 10",
+        "invalid_input_leaves_absent_output": true,
+        "late_selected_checksum_failure": "IOError: projected read after 8 rows: IOError: could not verify page integrity, CRC checksum verification failed for page_ordinal 0",
+        "wrong_type": "Invalid: expected one top-level int32 PULocationID",
+        "duplicate_column": "Invalid: expected one top-level int32 PULocationID",
+        "missing_column": "Invalid: expected a PULocationID column",
+        "zero_byte_file_invalid": "Invalid: Parquet file size is 0 bytes",
+        "nonregular_input": "input must be a regular file",
+        "refuse_source_alias": true,
+        "refuse_destination_symlink": true,
+        "refuse_destination_directory": true,
+        "staging_write_fails": "write report: File too large",
+        "complete_file_replacement": 20
+      },
+      "elapsed_ms": {
+        "mizume": [
+          20.610129000488087,
+          20.608462000382133,
+          22.02466499966249,
+          21.17000099951838,
+          21.06861799984472,
+          21.66720700006408,
+          51.84551500042289,
+          20.533710000563588,
+          20.5017879998195,
+          29.949568000120053,
+          20.713527999760117,
+          20.54987900010019
+        ],
+        "reference": [
+          19.267060999482055,
+          20.173191000139923,
+          18.919635999736784,
+          23.28255399970658,
+          18.3409359997313,
+          18.499750000046333,
+          49.27172800034896,
+          18.66789899941068,
+          49.842434999845864,
+          20.55825499974162,
+          18.54325600015727,
+          18.716948000474076
+        ],
+        "graph_scope": [
+          20.579124000505544,
+          21.27405800001725,
+          20.727687000544393,
+          21.7201630002819,
+          20.66876200024126,
+          26.35450799971295,
+          20.996610000111104,
+          20.562089000122796,
+          20.72907099955046,
+          29.99061399987113,
+          21.09775000008085,
+          20.800832000531955
+        ]
+      },
+      "median_ms": {
+        "mizume": 20.891072999802418,
+        "reference": 19.09334849960942,
+        "graph_scope": 20.89872100032153
+      },
+      "bridge_archive_sha256": "99446ff9806b7b602b10fe31f154447f86ce3aeb0b10c93a0fa26f6c55b744ce",
+      "stream_probe_sha256": "7a693ab927eebf81ceecdca3d3b4d1610e23a6bf155feb5b163a4eb2771c8a63",
+      "verified_requirements": [
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241,
+        432,
+        433
+      ],
+      "stream_checks": 7
+    }
+  }
+}
