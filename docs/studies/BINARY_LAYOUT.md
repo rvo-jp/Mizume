@@ -68,9 +68,17 @@ v0.2.0で発行した二つのSPGを起点に、配置を表示する `wav-layou
 
 実録音の8,640,000バイトのPCMをファイルとパイプから読み、出力を独立計算したヘッダーと全バイトで比較した。macOSの音声ツールは両配置を区別し、CPythonは元と同じサンプルを復号した。元の音源の既定の表示とピークは旧版と一致した。macOS arm64では両アプリを含む33本の489条件を検証した。 [実行記録と入力のSHA-256](../measurements/binary-layout/production-wave.json)
 
-## 次の採用判断
+### Rustの共通宣言でも照合する
 
-固定配置の共有とEOFでの再計算を別の責務にする。共有した列挙型と既存の読取り・書込みで6チャンネルを扱える。長さ未知の入力では通常のRIFF先頭と任意の末尾パディングをEOFで確定できる最小の手段を採用候補にする。ZIPの末尾だけで確定する方式と比較し、必要なシーク、失敗時の出力保持と上限を確認する。アルゴリズムの速度、構造の共有、エージェントの保守費用は、それぞれ対応する試験で評価する。 [評価方針](../EVALUATION.md)
+Rustの `binrw` で `fmt ` の共通部と拡張部を宣言し、配置と数値を一つの列挙型で管理した。Mizumeの発行計画から固定領域の期待バイトと配置を取り出して照合し、Rustも10件すべてを満たした。判別値を交換した版はコンパイルでき、読み書きの往復も2件とも通った。独立した期待値は読取り2件と生成2件の誤りを検出した。Mizumeでは対応を変える既存依存の更新を公開型の整合性検査でも拒否した。同様の条件をRustのCIに固定して検査できるため、ここで確認した分担から開発の総コスト差は判断できない。 [対照コード](https://github.com/rvo-jp/Mizume/tree/84c6550b48107b797fa47ee1b7bd862556f480e5/benchmarks/files/wave_layout_rust)・[観測記録](../measurements/binary-layout/production-wave-eof.json)
+
+## 長さ未定の生成を組み込む
+
+`wav-wrap auto` はPCMを一度読み、正常なEOFの後にフレーム境界、末尾のパディング、RIFFとデータの長さを確定する。名前付きのブロックコピーの先頭に、最終状態から固定幅整数を書き戻す指定を加えた。末尾は既存のバイト発行式を使う。値は一時ファイルに反映し、読取りバッファの所有や書込み先を公開しない。既知長は従来の走査を使う。ZIPの末尾で確定する方式には先頭の書き戻しが不要で、末尾だけの計算も同じ境界で指定できる。 [操作の意味](../PROTOCOL.md#eofで先頭と末尾を確定する)・[アプリの使い方](../../apps/wav-wrap/README.md)
+
+長さ指定の版を起点に、旧実行例20件と静的な入出力規則1件を維持した。使用法を表示する3例を改訂し、追加の10例を含む33実行例を発行前に照合した。パディングを省いた候補は保存条件で拒否し、その候補に合わせて期待値を変えても独立した発行計画が拒否した。6チャンネルの実録音では、両配置とも通常ファイルとパイプの出力が長さ指定の版と全バイトで一致した。
+
+macOS arm64では読取り、末尾の書込み、先頭へのシーク、直後の書き戻しをそれぞれ失敗させ、終了値74と既存ファイルの保持を確認した。macOSのarm64とRosettaの両方で、アプリ33本の499個の実行例を発行時に照合し、SPGのハッシュが一致した。 [再生コード](https://github.com/rvo-jp/Mizume/tree/80a2cb6e38af80a28347f6bc6e69ed0efaf3d510/benchmarks/files/wave_release)・[観測記録](../measurements/binary-layout/production-wave-eof.json)
 
 ## 再現
 
@@ -83,3 +91,5 @@ v0.2.0で発行した二つのSPGを起点に、配置を表示する `wav-layou
 - 未知長WAVEの比較では、`ef68571d` の `benchmarks/files/projection_rust/Cargo.toml` から `--bin wav-wrap-rust` をリリースビルドする。`1bdf7ea8` の [アプリ手順](https://github.com/rvo-jp/Mizume/tree/1bdf7ea8/apps/wav-wrap-stream) でMizume版を発行する。`python3 -m benchmarks.files.wav_unknown_length <wav-wrap-rust> --mizume <wav-wrap-stream> --input <WAVE> <SHA256> <反復数> --rounds <計測回数>` に走行音1回、飛行音1回、走行音10回を渡す。
 - 6チャンネルの試作は `ce1318c8` から `python3 -m benchmarks.files.wave_multichannel <mizume> <wav5196.wav>` で再現する。ドライバーは測定中だけ作ったGit履歴へ旧版を承認として置く。
 - 採用版の発行と拒否を再現するには [固定した再生コード](https://github.com/rvo-jp/Mizume/blob/fcf6f0e57b772fb1689c2f3ff050d9923d4195f9/benchmarks/files/wave_release_migration.py) のチェックアウトで `python3 -m benchmarks.files.wave_release_migration <v0.2.0の処理系> <候補の処理系>` を実行する。Gitタグ `v0.2.0` を取得しておく。承認用のGit保存版は試行ごとに作成し、旧SPGと採用後のSPGを記録のSHA-256と比較する。
+- `auto` の改訂は、同じ再生コードの [終端処理を含む版](https://github.com/rvo-jp/Mizume/blob/80a2cb6e38af80a28347f6bc6e69ed0efaf3d510/benchmarks/files/wave_release_migration.py) で前のコマンドに `--auto-baseline <長さ指定の処理系>` を追加する。`--auto-baseline` は観測記録の `prior_toolchain_commit` の処理系。対応する以前の製品版をGit履歴から取得する。
+- Rustの対照は `84c6550b` で `cargo build --locked --release --manifest-path benchmarks/files/wave_layout_rust/Cargo.toml` を実行し、`python3 -m benchmarks.files.wave_layout_control <wave-layout-rust>` で確認する。対照の負例は別のディレクトリでRearとSideの定義値を交換してビルドし、`--swapped <別の実行ファイル>` で渡す。

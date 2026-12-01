@@ -1,0 +1,123 @@
+{
+  "policy": {
+    "format": 1,
+    "artifact": "executable",
+    "preserve_from": "d2456d02a4868380354bdd1b14841f2e451b05a8",
+    "plan_from": "7a01601f39580b2d4a4b2cfee5637d5e91f464f0",
+    "revise_requirements": [
+      499,
+      503,
+      593
+    ]
+  },
+  "old_examples": 23,
+  "new_examples": 10,
+  "new_verified": 33,
+  "preservation": {
+    "approved_revisions": [
+      499,
+      503,
+      593
+    ],
+    "base_commit": "d2456d02a4868380354bdd1b14841f2e451b05a8",
+    "checks": {
+      "baseline_comparison": {
+        "baseline_unchecked": 0,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 20,
+        "regression": 0,
+        "resolved": 0
+      },
+      "changed_retained_requirements": 0,
+      "old_examples": {
+        "failed": 0,
+        "inconclusive": 0,
+        "not_run": 0,
+        "passed": 20,
+        "total": 20
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 0,
+        "passed": 1,
+        "pending": 0
+      },
+      "status": "passed"
+    }
+  },
+  "baseline_graph_sha256": "a56ee1e10e85210de7231e8f12f4b4a8e55135e80e88864ed9de229cfa3cd090",
+  "candidate_graph_sha256": "bae65c29a911e91ab4baa44d81081b0694fdec898304d068185a6345d2812baf",
+  "compiler_sha256": "bc1bd2aa2fd48fe53757fd61881f378ddf448cd3ca12a34f4b016145834e70c1",
+  "real_audio_output_sha256": {
+    "rear": "ee64f8efd0279889c5b54d41b8a4775f7a3faba1c8af9a40caa6ab90fff9796a",
+    "side": "f05ba5307a26fc13f40ee8366cf0b41a1cfa0eedb34aa7cf43a4697a594dc98d"
+  },
+  "io_faults": {
+    "read": 74,
+    "pad": 74,
+    "seek": 74,
+    "rewrite": 74
+  },
+  "source_commit": "dc5e22f82c8bbb70593a388ea1d1b815c1f90ddf",
+  "prior_app_commit": "7276415e49a5cfbf338b6c9c3882625e8e3c7da3",
+  "prior_toolchain_commit": "839f14e435a9916da81e867a65a55e8c7392e427",
+  "replay_commit": "80a2cb6e38af80a28347f6bc6e69ed0efaf3d510",
+  "input_wav_sha256": "320f176771a3dfe82d852768ef1e2292bedc6e56729f9967e06ff2f3a1134e64",
+  "path_and_pipe_examples_per_layout": 2,
+  "retained_artifact_on_io_failure": true,
+  "release_control": {
+    "no-feature-control": {
+      "count": 12,
+      "code": "acceptance_failed"
+    },
+    "bad-padding": {
+      "count": 2,
+      "code": "acceptance_failed"
+    },
+    "bad-padding-and-expectations": {
+      "count": 1,
+      "code": "planned_requirements_unmet"
+    }
+  },
+  "targets": [
+    {
+      "target": "darwin arm64",
+      "count": 33,
+      "executable_examples": 499,
+      "binary_sha256": "bc1bd2aa2fd48fe53757fd61881f378ddf448cd3ca12a34f4b016145834e70c1",
+      "wav_wrap": {
+        "executable_sha256": "a9d69018161f64b789b2978d5e6d5fc516a113debb6d0fef6eae84920498ed6c",
+        "source_sha256": "20fc25ea84f9b8f1bcf5b93731bc3d62e17f1289862181eb0e04ed1a490638b9",
+        "spg_sha256": "9738d15544f031181eb2705369a8b78995010fe663cf34c9f022fe38b704453f",
+        "verified": 33
+      }
+    },
+    {
+      "target": "darwin x86_64",
+      "count": 33,
+      "executable_examples": 499,
+      "binary_sha256": "ab2d83fa7adbc64b202dbf4a533702285095647c21742a13edb3cd7dd7528d28",
+      "wav_wrap": {
+        "executable_sha256": "9da461065f5a09fa120cefceba330e43d9ef052dc20e841bd0eec87a8e4a3bcd",
+        "source_sha256": "20fc25ea84f9b8f1bcf5b93731bc3d62e17f1289862181eb0e04ed1a490638b9",
+        "spg_sha256": "9738d15544f031181eb2705369a8b78995010fe663cf34c9f022fe38b704453f",
+        "verified": 33
+      }
+    }
+  ],
+  "rust_contrast": {
+    "commit": "84c6550b48107b797fa47ee1b7bd862556f480e5",
+    "binrw_version": "0.15.2",
+    "checks": 10,
+    "rust_sha256": "8c1ef33cc28b2272c803a000a94b64993677e358273d087d4909da300ded04a5",
+    "swapped_sha256": "b1d92e93980ca763455fb6596a4052b15c705214608898f0b21d589d2e440d2b",
+    "rejected_by_independent_test": [
+      "decode",
+      "decode",
+      "encode",
+      "encode"
+    ],
+    "mutually_consistent_round_trips": 2
+  }
+}
