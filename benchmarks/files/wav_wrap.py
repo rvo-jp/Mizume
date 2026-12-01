@@ -69,6 +69,7 @@ def run_trial(tool, source, destination, layout, mode, diagnostic):
     channels, rate, width, *_ = layout
     size = source.stat().st_size
     args = [destination, str(channels), str(rate), str(width * 8), str(size)]
+    destination.unlink(missing_ok=True)
     with diagnostic.open("wb") as errors:
         if mode == "file":
             code, metrics = measured([*tool, source, *args], stderr=errors)
