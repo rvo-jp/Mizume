@@ -9,7 +9,7 @@ import unittest
 
 from benchmarks.files.components import publish_component
 from benchmarks.files.stl_check import check_process
-from benchmarks.files.wave_layout import chunk, controls, format_data, reference, riff
+from benchmarks.files.wave_layout import PCM_GUID, chunk, controls, format_data, reference, riff
 from benchmarks.support import ROOT, observe_stop_before_eof, regression_binary
 
 
@@ -62,6 +62,33 @@ class WaveLayoutTests(unittest.TestCase):
             extremes = b"".join(value.to_bytes(3, "little", signed=True) for value in (1, -5432, 2, 3, 4, 5))
             three += chunk(b"data", bytes(8190) + extremes)
             check_process(executable, [*peak, "-"], (0, {"peak": 5432}), input=riff(three))
+            ext_fmt = format_data(encoding=0xfffe, channels=3, align=9, byte_rate=432000, bits=24)
+            ext_samples = chunk(b"data", extremes[:9])
+            for declared, valid, mask, subtype, extra in (
+                (22, 24, 0, PCM_GUID, b""),                      # unspecified speaker positions
+                (23, 24, 7, PCM_GUID, b"x"),                     # extra extension byte and pad
+                (22, 24, 5, PCM_GUID, b"xy"),                    # trailing format bytes beyond cbSize
+                (21, 24, 7, PCM_GUID, b""),
+                (23, 24, 7, PCM_GUID, b""),                      # declaration outside the chunk
+                (22, 0, 7, PCM_GUID, b""),
+                (22, 20, 7, PCM_GUID, b""),
+                (22, 25, 7, PCM_GUID, b""),
+                (22, 24, 7, PCM_GUID[:-1] + b"\x70", b""),
+            ):
+                extension = pack("<HHI", declared, valid, mask) + subtype + extra
+                raw_ext = riff(chunk(b"fmt ", ext_fmt + extension) + ext_samples)
+                status, metadata = reference(BytesIO(raw_ext))
+                source.write_bytes(raw_ext)
+                check_process(executable, [source], (status, metadata))
+                check_process(executable, ["-"], (status, metadata), input=raw_ext)
+                amplitudes = (0, {"peak": 5432}) if status == 0 else (status, metadata)
+                check_process(executable, [*peak, "-"], amplitudes, input=raw_ext)
+            limited = riff(chunk(b"fmt ", ext_fmt + bytes(23)) + ext_samples)
+            check_process(executable, ["-"], (65, {"error": "unsupported_pcm"}), input=limited)
+            extended_head = ext_fmt + pack("<HHI", 24, 24, 7) + PCM_GUID
+            ext_tail = riff(chunk(b"fmt ", extended_head + b"xy") + ext_samples)
+            truncated = ext_tail[:12 + 8 + len(extended_head) + 1]
+            check_process(executable, [*peak, "-"], (65, {"error": "truncated_payload"}), input=truncated)
             result = observe_stop_before_eof([executable, *peak, "-"], raw + b"x", timeout=8)
             self.assertEqual((result.returncode, result.stdout, json.loads(result.stderr)),
                              (65, b"", {"error": "trailing_bytes"}))

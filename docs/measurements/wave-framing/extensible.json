@@ -1,0 +1,74 @@
+{
+  "component_sha256": "4381c015db015f15a4eea74bb278f393d3e0f4c80794987e9f92241e0b3ef83f",
+  "compiler_sha256": "a2cd60c2e1f76c28f9a05ea81215b0befed2c12e816f9c2a190b41ffa2725893",
+  "artifact_sha256": "13d7c013c8abdb684a00c8d20f317307567057d023498213bb66052f723935de",
+  "physical_bytes": 7,
+  "verified": 28,
+  "corpus": {
+    "pluck-pcm16.wav": {
+      "sha256": "0c7b9ee51db4a46087da7530ade979f38e5de7a2e068b5a58cc9cc543aa8e394",
+      "sample_sha256": "65ec0e77ab753cacc20f37a6c6b9987ca159044c0fddfc6053ceb8ce1d8ec31f",
+      "layout": {
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 16,
+        "block_align": 4,
+        "frames": 3307,
+        "chunks": 3
+      },
+      "peak": 32768
+    },
+    "pluck-pcm24-ext.wav": {
+      "sha256": "0c7a222a2d24b2ecc8523b399aeaa3dd52b113f0ef7ffe0720f669ca21e133b9",
+      "sample_sha256": "9401afe3b8beeecbfaaf1ed9db62f189749c330ed3bbec641888c4b258f0a224",
+      "layout": {
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 24,
+        "block_align": 6,
+        "frames": 3307,
+        "chunks": 3
+      },
+      "peak": 8388608
+    },
+    "pluck-pcm24.wav": {
+      "sha256": "802304af89c305a0d5feb8bf6ba9c7b3abfb6d5e620ba6d4f4d69277ef315e22",
+      "sample_sha256": "9401afe3b8beeecbfaaf1ed9db62f189749c330ed3bbec641888c4b258f0a224",
+      "layout": {
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 24,
+        "block_align": 6,
+        "frames": 3307,
+        "chunks": 3
+      },
+      "peak": 8388608
+    },
+    "pluck-pcm32.wav": {
+      "sha256": "ac87068283e5d1d92cfe4dfb2cc50d5ea5341d5ac0efadfa47db48595daafcfc",
+      "sample_sha256": "8a30d44345727c4342bdcecc3f4868858473821790e36498be41accc7b6906b1",
+      "layout": {
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 32,
+        "block_align": 8,
+        "frames": 3307,
+        "chunks": 3
+      },
+      "peak": 2147483648
+    },
+    "pluck-pcm8.wav": {
+      "sha256": "5b7af05fa928568dc9dbf39845da83a48720e019214a0f250aa5e8de0ebec4bb",
+      "sample_sha256": "c4980c0e37a042166807c41a9fe5a2b796d8a4a1cde275b75ff0658a01a0b042",
+      "layout": {
+        "channels": 2,
+        "sample_rate": 11025,
+        "bits_per_sample": 8,
+        "block_align": 2,
+        "frames": 3307,
+        "chunks": 3
+      },
+      "peak": 128
+    }
+  }
+}

@@ -5,6 +5,7 @@ from struct import pack, unpack
 
 LIMIT = 1 << 30
 WINDOW = 32768
+PCM_GUID = bytes.fromhex("0100000000001000800000aa00389b71")
 
 
 def rejected(reason):
@@ -44,12 +45,22 @@ def reference(source):
             if len(pcm) != 16:
                 return rejected("truncated_fmt")
             encoding, channels, rate, byte_rate, align, bits = unpack("<HHIIHH", pcm)
-            if encoding != 1 or bits not in (8, 16, 24, 32):
+            if encoding not in (1, 0xfffe) or bits not in (8, 16, 24, 32):
                 return rejected("unsupported_pcm")
             if not channels or not rate or align != channels * (bits // 8) or byte_rate != rate * align:
                 return rejected("invalid_pcm_layout")
             description = dict(channels=channels, sample_rate=rate, bits_per_sample=bits, block_align=align)
             remaining -= 16
+            if encoding == 0xfffe:
+                if length < 40:
+                    return rejected("unsupported_pcm")
+                extension = source.read(24)
+                if len(extension) < 24:
+                    return rejected("truncated_fmt")
+                extra_bytes, valid_bits, _, subtype = unpack("<HHI16s", extension)
+                if not 22 <= extra_bytes <= length - 18 or valid_bits != bits or subtype != PCM_GUID:
+                    return rejected("unsupported_pcm")
+                remaining -= 24
         elif kind == b"data":
             if not description or frames is not None:
                 return rejected("data_order")
