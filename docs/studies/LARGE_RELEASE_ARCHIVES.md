@@ -41,3 +41,11 @@ CMake一版あたりの最大一時ファイル量は、圧縮と展開の計約
 | Debian | 504.9 ms | 455.6 ms | 354.5 ms | 348.7 ms |
 
 同じ入力を各方式で7回、実行順を交替して測った経過時間の中央値。Rustでも同じ一時ファイル制約を満たせた。Rustのファイルは標準の解放で閉じ、Mizumeはクローズの成否まで確定条件にする。通常配布の資源上限と調整する費用を考え、この方式は利用条件を揃えた研究ソースとして提供する。 [固定ソース](https://github.com/rvo-jp/Mizume/tree/1b2e889c789a14c1a13de5f8047c9e69db6caf20)・[読取り、採点、実行時間](../measurements/large-release-archives/forward-only.json)
+
+## 通常と大容量を同じ構造から発行する
+
+通常の8 MiB・64 MiB・8,192件と、その索引バッファ・配列の設定を保った一つのコンポーネントから、通常と大容量の実行ファイルを発行した。大容量側は、圧縮、展開、件数、索引容量を指定した構造編集を別のSPGに適用する。通常版を承認済み基準に指定した発行では、同じ変更をKernelが拒否し、通常版のSPGと成果物を保持した。
+
+macOSとDebianのarm64と、Rosetta・QEMUで動くx86_64で、両版の発行条件を6件ずつ確認した。通常版の独立採点13件と入力保護11件も通った。大容量版が出したCMakeの差分11件とGit 2.52.0から2.52.1への差分96件は、全環境で独立したtar読取りの結果とバイト単位で一致した。Git二版は、kernel.orgの署名付きチェックサム一覧と開発者のtar署名を検証した。Git二版でも16 MiBの一時ファイル上限で同じ報告を得た。 [固定ソースと発行手順](https://github.com/rvo-jp/Mizume/blob/dcb659f60d9d7073b17c2cb0af6b336807a26931/apps/release-diff/README.md)・[環境・署名・結果](https://github.com/rvo-jp/Mizume/blob/dcb659f60d9d7073b17c2cb0af6b336807a26931/docs/measurements/large-release-archives/bounded-profiles.json)
+
+公開v0.7.0のSPGを承認基準にし、別に組み立てた通常版をそのまま使うと、入口と読み取り条件のIDが別のノードに割り当てられているため `release_preservation_needs_review` になった。旧版の実行例6件は候補で未検査だった。公開版のSPGに対する改訂として、元の入口と保持条件を残す手順を次に評価する。 [コンポーネントの由来と保持条件](COMPONENT_HISTORY.md#組み立て時の対応表を使う)・[作業計画](../../TODO.md#p1)
