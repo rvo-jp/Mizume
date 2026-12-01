@@ -21,6 +21,7 @@ def compare(commands, folder, raw, layout, rounds):
     for turn in range(-len(base), rounds):
         position = turn % len(base)
         for mode in base[position:] + base[:position]:
+            destination.unlink(missing_ok=True)
             with Popen(["cat", raw], stdout=PIPE) as producer:
                 try:
                     code, sample = measured([*commands[mode], "-", *options], stdin=producer.stdout)
