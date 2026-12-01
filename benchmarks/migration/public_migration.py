@@ -8,7 +8,7 @@ import shutil
 import tempfile
 
 from benchmarks.migration.api_migration import ARTIFACTS, INPUTS, expected_calls, write_project
-from benchmarks.support import GraphEdits, ROOT, inspect_solution, run, submit
+from benchmarks.support import GraphEdits, ROOT, build_rust_binary, inspect_solution, run, submit
 
 LEGACY = "fee"
 ADJUSTABLE = "fee_with_delta"
@@ -265,20 +265,18 @@ def text_client(arm, root, selected, variant):
                 "let [n,d,old_want,new_want,route_want]=std::array::from_fn(|_|args.next().unwrap());"
                 "let mut ok:bool; let mut status=16;\n")
         client.write_text(main + "\n".join(lines) + "\nstd::process::exit(status);}\n")
-        command = ["cargo", "build", "--offline", "--target-dir", "target", "--release", "--bin", "public-client"]
-        output = client_dir / "target/release/public-client"
-    else:
-        client = client_dir / "public-client.cpp"
-        main = ('#include "rates.hpp"\n#include "routes.hpp"\n#include <cstdlib>\n'
-                'std::int32_t legacy_client(std::int32_t);\n'
-                'int main(int argc,char** argv){if(argc!=6)return 64;\n')
-        for i, var in enumerate(("n", "d", "old_want", "new_want", "route_want"), start=1):
-            main += f"std::int32_t {var}=std::strtol(argv[{i}],nullptr,10);\n"
-        client.write_text(main + "bool ok; int status=16;\n" + "\n".join(lines) + "\nreturn status;}\n")
-        output = client_dir / "public-client"
-        units = cpp_library_units(root)
-        command = ["clang++", "-std=c++20", "-fwrapv", "-O2", "-I", root, "-include", "rates.hpp", "-include", "routes.hpp",
-                   *units, client_dir / "old-consumer.cpp", client, "-o", output]
+        return build_rust_binary(client_dir, "public-client", "--offline", "--target-dir", "target", timeout=60)
+    client = client_dir / "public-client.cpp"
+    main = ('#include "rates.hpp"\n#include "routes.hpp"\n#include <cstdlib>\n'
+            'std::int32_t legacy_client(std::int32_t);\n'
+            'int main(int argc,char** argv){if(argc!=6)return 64;\n')
+    for i, var in enumerate(("n", "d", "old_want", "new_want", "route_want"), start=1):
+        main += f"std::int32_t {var}=std::strtol(argv[{i}],nullptr,10);\n"
+    client.write_text(main + "bool ok; int status=16;\n" + "\n".join(lines) + "\nreturn status;}\n")
+    output = client_dir / "public-client"
+    units = cpp_library_units(root)
+    command = ["clang++", "-std=c++20", "-fwrapv", "-O2", "-I", root, "-include", "rates.hpp", "-include", "routes.hpp",
+               *units, client_dir / "old-consumer.cpp", client, "-o", output]
     code, _, error, _ = run(command, client_dir, 60)
     if code != 0:
         raise ValueError(f"{arm} external client failed to build: {error[-1200:]}")

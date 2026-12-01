@@ -52,6 +52,31 @@ def run(command, cwd, timeout, input_text=None):
     return capture_process(command, cwd, timeout, data=input_text, encoding="utf-8")
 
 
+def build_rust_binary(root, name, *options, timeout=None):
+    command = ["cargo", "build", "--release", "--bin", name,
+               "--message-format=json-render-diagnostics", *options]
+    code, output, error, _ = run(command, root, timeout)
+    if code is None:
+        raise ValueError(f"Cargo build for {name} timed out: {error[-1200:]}")
+    messages = []
+    executable = None
+    for line in output.splitlines():
+        event = json.loads(line)
+        if event["reason"] == "compiler-message":
+            message = event["message"].get("rendered")
+            if message:
+                messages.append(message)
+        if event["reason"] == "compiler-artifact" and event.get("executable"):
+            if event["target"]["name"] == name and "bin" in event["target"]["kind"]:
+                executable = Path(event["executable"]).resolve()
+    if code != 0:
+        diagnostics = "".join([error, *messages]).strip()
+        raise ValueError(f"Cargo build for {name} failed with status {code}: {diagnostics[-1200:]}")
+    if executable is None or not executable.is_file():
+        raise ValueError(f"Cargo did not report an executable for {name}")
+    return executable
+
+
 def observe_stop_before_eof(command, data, timeout=5):
     """Feed a short prefix and wait with the pipe open for a short diagnostic."""
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
