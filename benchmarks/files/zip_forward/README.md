@@ -23,3 +23,17 @@ clang -dynamiclib benchmarks/files/zip_forward/output_faults.c -o "$work/output_
 python3 -m benchmarks.files.zip_forward.interoperability \
   target/release/mizume "$calendar_dates" --io-fault-library "$work/output_faults.dylib"
 ```
+
+## 組み込みCRCの照合
+
+同じコンポーネントを古い処理系で生成した比較も使う。古い処理系は `6fc3a78f`、この枝の処理系は対象のアーキテクチャでリリースビルドする。Rustの対照と承認したzlibも同じアーキテクチャ向けにビルドする。
+
+```sh
+python3 -m benchmarks.files.zip_forward.compare \
+  "$candidate" "$rust" "$calendar_dates" \
+  2dfc070e85c1ca4acc0200097f6a1ca6a34b42ba7d50e5b5e1006dd53afdad4f \
+  "$archives" "$pin" --prior "$prior" --implementation aarch64_ieee
+python3 -m benchmarks.files.zip_forward.probe_crc "$candidate" arm64
+```
+
+x86_64では `--implementation slicing_by_8` と `x86_64` を指定する。照合器は正常な発行で処理系がClangへ渡したIRから共通CRC関数を取り出し、初期値32ビットと入力64ビットの基底、0〜7バイトの非整列、窓の境界、分割した初期値、保護ページ直前の短い範囲を独立したzlibと照合する。

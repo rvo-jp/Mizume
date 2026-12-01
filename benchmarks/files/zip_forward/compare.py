@@ -60,6 +60,8 @@ def main():
     parser.add_argument("archives", type=Path)
     parser.add_argument("archive_pin")
     parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--prior", type=Path)
+    parser.add_argument("--implementation", choices=["aarch64_ieee", "slicing_by_8"])
     args = parser.parse_args()
     assert args.rounds >= 3
     assert digest(args.source) == args.source_sha256
@@ -72,7 +74,16 @@ def main():
         assert fast_snapshot == snapshot
         assert "crc32" not in pure_receipt
         assert fast_receipt["crc32"]["archive_sha256"] == args.archive_pin
-        executables = {"mizume_spg": pure, "mizume_pinned_zlib": fast, "rust_zip": args.rust}
+        builtin = pure_receipt.get("crc32_builtin")
+        programs = {}
+        if args.implementation:
+            assert builtin and builtin["implementation"] == args.implementation, pure_receipt
+        if args.prior:
+            prior, prior_snapshot, prior_receipt = publish(args.prior, root / "prior", None)
+            assert prior_snapshot == snapshot and builtin and "crc32_builtin" not in prior_receipt
+            programs["mizume_spg"] = prior
+        programs["mizume_builtin" if builtin else "mizume_spg"] = pure
+        executables = dict(programs, mizume_pinned_zlib=fast, rust_zip=args.rust)
         destination = root / "result.zip"
         member = "運行日.csv"
         rows = []
@@ -97,7 +108,7 @@ def main():
                             "wall_ms": usage["wall_ns"] / 1_000_000,
                             "max_rss_bytes": usage["max_rss_bytes"],
                         })
-            assert archives["mizume_spg"] == archives["mizume_pinned_zlib"]
+            assert all(archives[name] == archives["mizume_pinned_zlib"] for name in programs)
             for hashes in archives.values():
                 assert len(hashes) == 1, hashes
             rows.append(dict(label=label, input_bytes=size, input_sha256=expected,
@@ -106,6 +117,7 @@ def main():
                              median={name: {key: median(item[key] for item in values) for key in values[0]}
                                      for name, values in measurements.items()}))
         print(json.dumps(dict(rounds=args.rounds, snapshot_sha256=snapshot, crc32=fast_receipt["crc32"],
+                              builtin=builtin,
                               binary_sha256={name: digest(binary) for name, binary in executables.items()},
                               inputs=rows), ensure_ascii=False, indent=2))
 
