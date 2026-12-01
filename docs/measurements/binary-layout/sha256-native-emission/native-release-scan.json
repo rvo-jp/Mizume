@@ -1,0 +1,90 @@
+{
+  "compiler_commit": "90ede5fb9c763f705c06d3bdc4a42c3b10561b75",
+  "compiler_sha256": "5f59335d3dda6099405b8b29f3add81500a7f186833cf23770c54e45d3ffbeff",
+  "single_scanner_commit": "c786dc53a3284008952caaac51f840a2af59ac25",
+  "paired_staging_commit": "1f93d3eed518fcf36c5f620c7498630c6d163557",
+  "target": "macOS 26.6.2 arm64",
+  "zlib_commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+  "linked_dependency_sha256": "0b547a68edc9e53be6d852153275222d9e34c56ee24e9810e9465fff3c6b5e6a",
+  "static_zlib_link": true,
+  "generated_c_header_checked_against_adapter": true,
+  "native_retained_examples": {
+    "direct": 15,
+    "manifest": 19,
+    "collect": 19,
+    "pair": 2
+  },
+  "direct_scan": {
+    "binary_sha256": "aacf690373b56060d3a5c82df7128afce58c585d18576fe38fa51df7763ce180",
+    "archives": {
+      "mizume-0.3.0-source.tar.gz": {
+        "regular_files": 1985,
+        "empty_files": 17,
+        "payload_bytes": 22266943,
+        "compressed_sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+        "manifest_sha256": "a3e597b235768e6b320d093830ce80519597f000c73289dd1b25b4d11fd5aecb",
+        "list_entries": 2270,
+        "failed_cases_retaining_prior": 3
+      },
+      "mizume-0.4.0-source.tar.gz": {
+        "regular_files": 2013,
+        "empty_files": 17,
+        "payload_bytes": 22849810,
+        "compressed_sha256": "22160e2cbdd65f353c610ed2291f25d2038aca4e57d9d7f0218eabcedaa820a8",
+        "manifest_sha256": "432265f39248ceae22a9bad3a42f85988027aff6b2716c8c6ac136edddc2ff4b",
+        "list_entries": 2309,
+        "failed_cases_retaining_prior": 3
+      }
+    }
+  },
+  "manifest_scan": {
+    "binary_sha256": "bc2279a0c48a707713fa4530af989a80412b4011637bb1e1b5a2a11a2f87c141",
+    "archives": {
+      "mizume-0.3.0-source.tar.gz": {
+        "regular_files": 1985,
+        "empty_files": 17,
+        "payload_bytes": 22266943,
+        "compressed_sha256": "b6d82d52c7aa078dddd2f6851c66dfe72f7fae78bc9200e391c91da95d1d99d4",
+        "manifest_sha256": "a3e597b235768e6b320d093830ce80519597f000c73289dd1b25b4d11fd5aecb",
+        "list_entries": 2270,
+        "failed_cases_retaining_prior": 3
+      },
+      "mizume-0.4.0-source.tar.gz": {
+        "regular_files": 2013,
+        "empty_files": 17,
+        "payload_bytes": 22849810,
+        "compressed_sha256": "22160e2cbdd65f353c610ed2291f25d2038aca4e57d9d7f0218eabcedaa820a8",
+        "manifest_sha256": "432265f39248ceae22a9bad3a42f85988027aff6b2716c8c6ac136edddc2ff4b",
+        "list_entries": 2309,
+        "failed_cases_retaining_prior": 3
+      }
+    }
+  },
+  "paired_staging": {
+    "binary_sha256": "3fd384e56a316be390ed33e6adf41f07860a42d23b8082f38ad41fc44c017f39",
+    "list_lengths": [
+      317321,
+      322163
+    ],
+    "kept_prior_output": [
+      "wrong_second_sums",
+      "wrong_second_payload"
+    ]
+  },
+  "static_output_commit_attempt": {
+    "identical_snapshot": true,
+    "diagnostic": "output_commit_unknown_effect"
+  },
+  "fault_tests": {
+    "close_error": {
+      "exit": 74,
+      "previous_report_preserved": true,
+      "new_artifact_rejected_by_unchanged_retained_cases": true
+    },
+    "read_budget": {
+      "exit": 65,
+      "previous_report_preserved": true,
+      "new_artifact_rejected_by_unchanged_retained_cases": true
+    }
+  }
+}
