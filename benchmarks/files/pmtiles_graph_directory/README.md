@@ -32,24 +32,72 @@ across levels, unvisited data or the full archive.
 
 ## Reproduce
 
-Use v0.5.0 Mizume, Clang, the pinned prior research commit (fetch
-`research/pmtiles-directory-provider` locally), and the official zlib
-1.3.2 checkout at `da607da739fa6047df13e66a2af6b8bec7c2a498` with
-a position-independent static `libz.a`. Use a new work directory.
+Use a checkout of `research/pmtiles-native-coordinate`, Python 3.10 or
+later, Clang, a C/C++ linker, and the platform's static archive tool.
+For validation, set `mizume` and `pmtiles` to the absolute paths of the
+programs from the verified [Mizume v0.6.0 release](https://github.com/rvo-jp/Mizume/releases/tag/v0.6.0)
+and [go-pmtiles v1.31.2 release](https://github.com/protomaps/go-pmtiles/releases/tag/v1.31.2).
+The GNU/Linux replay used GCC 14.2.0 for zlib, Clang 19.1.7 for the
+adapter and native programs, and GNU ar 2.44. macOS uses Apple Clang
+and libtool.
 
 ```sh
+git fetch origin research/pmtiles-directory-provider research/file-range-controls
+scratch=$(mktemp -d)
+zlib_source="$scratch/zlib"
+work="$scratch/selector"
+coordinate_work="$scratch/coordinate"
+png_work="$scratch/png"
+mkdir "$zlib_source" "$png_work" "$scratch/fixtures"
+curl -fLsS https://codeload.github.com/madler/zlib/tar.gz/da607da739fa6047df13e66a2af6b8bec7c2a498 \
+  | tar -xz --strip-components 1 -C "$zlib_source"
+(
+  cd "$zlib_source"
+  CFLAGS='-O2 -fPIC' ./configure --static
+  make libz.a
+)
 python3 -m benchmarks.files.pmtiles_graph_directory.construction \
   "$mizume" "$zlib_source" "$work"
+
+cp apps/png-export/export.component.json stdlib/io.spg.json stdlib/png_scan.spg.json "$png_work/"
+(
+  cd "$png_work"
+  "$mizume" call export.spg.json deliver \
+    '{"revision":0,"edits":[{"op":"assemble_component","component":"export.component.json"}],"output":"png-export","receipt":"summary"}'
+)
+png_export="$png_work/png-export"
+```
+
+For comparison, obtain the Boston crop and the sparse Terrarium fixture
+from the same public source. The capture checks three ranges totalling
+104,627 bytes at one ETag and leaves the rest sparse.
+
+```sh
+git show d3e124cca6ba9c01966280cc4ad6335edb305bd9:benchmarks/files/positioned/capture_sparse_pmtiles.py \
+  > "$scratch/capture.py"
+(
+  cd "$scratch/fixtures"
+  python3 "$scratch/capture.py" > terrain.json
+  "$pmtiles" extract \
+    https://r2-public.protomaps.com/protomaps-sample-datasets/terrarium_z9.pmtiles \
+    boston-z9.pmtiles --minzoom=9 --maxzoom=9 \
+    --bbox=-71.12,42.31,-71.03,42.39 --download-threads=1 --overfetch=0
+)
+sparse_terrain="$scratch/fixtures/terrarium-partial.pmtiles"
+range_manifest="$scratch/fixtures/terrain.json"
+boston="$scratch/fixtures/boston-z9.pmtiles"
+```
+
+The Boston archive SHA-256 is
+`8e48cc0998f78e14419f97e97317f68e1c4c3fbe9b650471b9142271e1878821`.
+
+```sh
 MIZUME_NATIVE_ARCHIVES="$work/archives" \
 python3 -m benchmarks.files.pmtiles_graph_directory.verify \
   "$mizume" "$work/select-pmtiles" "$png_export" "$pmtiles" \
   "$sparse_terrain" "$boston" "$range_manifest"
 ```
 
-Use the [earlier Terrarium capture](https://github.com/rvo-jp/Mizume/tree/d3e124cca6ba9c01966280cc4ad6335edb305bd9/benchmarks/files/positioned#pmtiles)
-and its manifest. Build [png-export](../../../apps/png-export/README.md)
-with the same compiler. The Boston crop and the official
-`pmtiles` v1.31.2 version are specified by the earlier PMTiles workflow.
 If built, pass the previous C selector as `--c-selector "$c_selector"`.
 The independent contrast supplies a file whose requested tile is a
 valid PNG but a later entry is outside the tile section. The previous
@@ -76,8 +124,7 @@ processes.
 
 ## Extract a tile with Z X Y
 
-Use the selector built in [Reproduce](#reproduce), `png-export` and
-Mizume v0.6.0. The coordinate selector changes only the CLI entry and
+Use the programs built in [Reproduce](#reproduce). The coordinate entry
 keeps the same archive, directory, and PNG rules. It uses the standard
 unsigned decimal parser and checks `0 <= Z <= 31` and `X,Y < 2^Z` before
 opening the archive. The SPG function computes the Hilbert index by
@@ -92,10 +139,10 @@ python3 -m benchmarks.files.pmtiles_graph_directory.coordinate_selector \
 
 python3 -m benchmarks.files.pmtiles_graph_directory.extract_png \
   --selector "$coordinate_work/select-pmtiles" --png-export "$png_export" \
-  "$boston" "$destination" 9 154 189
+  "$boston" "$scratch/tile.png" 9 154 189
 ```
 
-The parent command requires Python 3 and the two trusted native
+The parent command requires Python 3.10 or later and the two trusted native
 executables. Use a writable destination directory and a different file
 for the output. An existing output must be a regular file and must
 not be a symlink or share the input's inode. The workflow uses private
