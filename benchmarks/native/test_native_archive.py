@@ -13,6 +13,7 @@ from zlib import crc32
 
 from benchmarks.support import GraphEdits, git, regression_binary, run
 from benchmarks.migration.retained_preflight import confirmation, project as release_session
+from benchmarks.native.portable_artifacts import artifact_architecture
 from benchmarks.native.native_format import (
     DYNAMIC_RPATH, LINUX, MMAP_OPTIONS, exported_symbols, installed_names, library_name, loader_name,
 )
@@ -52,15 +53,11 @@ class NativeArchiveTests(unittest.TestCase):
             reply, pure = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="pure"))
             self.assertFalse(reply["isError"], pure)
             self.assertNotIn("crc32", pure)
-            architecture = machine()
-            if not LINUX or architecture == "aarch64":
-                implementation = (
-                    "aarch64_dispatch" if LINUX else
-                    {"arm64": "aarch64_ieee", "x86_64": "slicing_by_8"}[architecture]
-                )
-                self.assertEqual(pure["crc32_builtin"], dict(implementation=implementation, folds=folds))
-            else:
-                self.assertNotIn("crc32_builtin", pure)
+            architecture = artifact_architecture(self.binary)
+            implementation = {
+                "aarch64": "aarch64_dispatch", "arm64": "aarch64_ieee", "x86_64": "slicing_by_8",
+            }[architecture]
+            self.assertEqual(pure["crc32_builtin"], dict(implementation=implementation, folds=folds))
             os.environ[approval] = provider
             reply, selected = call(self.binary, graph, "deliver", dict(
                 revision=pure["revision"], edits=[], output="selected"))
