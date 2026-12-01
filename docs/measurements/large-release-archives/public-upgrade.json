@@ -1,0 +1,108 @@
+{
+  "sources": {
+    "approved_release": "8109c4aa5028855a3758cd50adf4ef527cec22fa",
+    "forward_candidate": "dcb659f60d9d7073b17c2cb0af6b336807a26931"
+  },
+  "approved_snapshot_sha256": "a8a4ffa561ab92ebcf0566a6dc20a576b0d42315a5d7088162303b64bc10c63e",
+  "stable_entry": 3028,
+  "unchanged_retained_rule_and_example_nodes": 7,
+  "ordinary_edits": 240,
+  "ordinary_edit_json_bytes": 16364,
+  "ordinary_edit_sha256": "20a6c0256bea3756362dc63d36fd07a9b3e2afd7f310907b8d4ad64e58d8a6e8",
+  "confirmed_old_examples": 6,
+  "confirmed_old_rules": 1,
+  "unchecked": 0,
+  "same_approval_rejects_larger_profile": true,
+  "platforms": [
+    {
+      "platform": "macos-arm64",
+      "sha256": "70c307d0c3592b3aa5790c256932560c0679ea7568398ebee96611099f3d5cb4",
+      "independent_behavior_conditions": 13,
+      "input_protection_checks": 11
+    },
+    {
+      "platform": "macos-x86_64",
+      "sha256": "6a5b2416f2b6ac8279b4752bd4620d96ccf22134852b20e7e271700b39537bb6",
+      "independent_behavior_conditions": 13,
+      "input_protection_checks": 11
+    },
+    {
+      "platform": "linux-arm64",
+      "sha256": "a05ee914eba5b04cab30752062275791eab1e3812262b2dd5e88770e4042ae60",
+      "independent_behavior_conditions": 13,
+      "input_protection_checks": 11
+    },
+    {
+      "platform": "linux-x86_64",
+      "sha256": "950ea78661d7ce8818f3d07e3cd59ff6942617ecf5ebedee2526d7c7876f5ff3",
+      "independent_behavior_conditions": 13,
+      "input_protection_checks": 11
+    }
+  ],
+  "public_source_comparison": {
+    "macos": {
+      "inputs": [
+        {
+          "name": "mizume-0.6.0-source.tar.gz",
+          "compressed_bytes": 5576660,
+          "expanded_bytes": 24965120
+        },
+        {
+          "name": "mizume-0.7.0-source.tar.gz",
+          "compressed_bytes": 5602053,
+          "expanded_bytes": 25088000
+        }
+      ],
+      "old_executable": "62f5b0ed3a5e5156e7f64529d3ae81916cffcb130be2eada9916f251a1064f07",
+      "forward_executable": "70c307d0c3592b3aa5790c256932560c0679ea7568398ebee96611099f3d5cb4",
+      "maximum_single_temporary_file_bytes": 8388608,
+      "old_refused": true,
+      "forward_succeeded": true,
+      "report_sha256": "82a66b2f92662d2060d456ec8dfa7f14c9bde924d6b620ff13b6b1a40465fa4b",
+      "median": {
+        "released_v0_7": {
+          "wall_ms": 156.859542,
+          "cpu_ms": 144.24599999999998,
+          "max_rss_bytes": 20611072
+        },
+        "forward": {
+          "wall_ms": 134.5695,
+          "cpu_ms": 128.476,
+          "max_rss_bytes": 13107200
+        }
+      }
+    },
+    "linux": {
+      "inputs": [
+        {
+          "name": "mizume-0.6.0-source.tar.gz",
+          "compressed_bytes": 5576660,
+          "expanded_bytes": 24965120
+        },
+        {
+          "name": "mizume-0.7.0-source.tar.gz",
+          "compressed_bytes": 5602053,
+          "expanded_bytes": 25088000
+        }
+      ],
+      "old_executable": "3d43e70c86038e02b800b358484adc2ad91e59ee188687891c79c15f8f95e41f",
+      "forward_executable": "a05ee914eba5b04cab30752062275791eab1e3812262b2dd5e88770e4042ae60",
+      "maximum_single_temporary_file_bytes": 8388608,
+      "old_refused": true,
+      "forward_succeeded": true,
+      "report_sha256": "82a66b2f92662d2060d456ec8dfa7f14c9bde924d6b620ff13b6b1a40465fa4b",
+      "median": {
+        "released_v0_7": {
+          "wall_ms": 150.247612,
+          "cpu_ms": 150.1,
+          "max_rss_bytes": 24612864
+        },
+        "forward": {
+          "wall_ms": 134.12825,
+          "cpu_ms": 133.994,
+          "max_rss_bytes": 24612864
+        }
+      }
+    }
+  }
+}

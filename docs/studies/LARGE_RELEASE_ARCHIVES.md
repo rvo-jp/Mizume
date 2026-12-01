@@ -51,3 +51,16 @@ macOSとDebianのarm64と、Rosetta・QEMUで動くx86_64で、両版の発行�
 公開v0.7.0のSPGを承認基準にし、別に組み立てた通常版をそのまま使うと、入口と読み取り条件のIDが別のノードに割り当てられているため `release_preservation_needs_review` になった。旧版の実行例6件は候補で未検査だった。公開版のSPGに対する改訂として、元の入口と保持条件を残す手順を次に評価する。 [コンポーネントの由来と保持条件](COMPONENT_HISTORY.md#組み立て時の対応表を使う)・[作業計画](../../TODO.md#p1)
 
 共有tarモジュールに件数上限を取る入口を追加した。既存の `source_tar_member` は8,192件を使う。既存SPGから `update_module` で改訂すると、macOSとDebianのarm64で旧公開関数4件の署名とID、`release-diff` の旧6例と `tar-manifest` の旧15例、両アプリの読取り条件を保持した。版のハッシュが異なるモジュールは拒否した。新規組み立ても、38アプリすべての発行条件554件を通した。 [二つのアプリのモジュール更新記録](../measurements/large-release-archives/source-tar-module-update.json)
+
+### 公開SPGから改訂する手順
+
+公開v0.7.0の構造から始め、共有tarモジュールの更新と、前進展開へ差し替える編集を一つの発行操作に送った。ソースの二つの版を展開したノード内容と照合し、公開入口3028、引数、保持済みの7ノードを維持する編集を作った。240件のうち、旧例・読取り条件の削除や変更はゼロ。四環境の発行で、旧実行例6件と読取り条件1件に合格し、上限を緩めた候補は発行を拒否した。この対応付けは、同じ公開コンポーネントから分かれた今回の版と、明示した入力保護の要求の移動に限る。 [発行・保持・性能の実測](../measurements/large-release-archives/public-upgrade.json)
+
+この研究枝をチェックアウトし、公開タグと `research/bounded-release-profiles` を取得する。公開v0.7.0と前進展開のそれぞれの承認Cアーカイブを同じディレクトリに置く。対象アーキテクチャに合うv0.7.0の処理系を指定する。RustとPython 3.11以降が必要。
+
+```sh
+MIZUME_NATIVE_ARCHIVES="$approved_archives" CARGO_TARGET_DIR="$proof_target" \
+  python3 -m benchmarks.files.release_upgrade "$mizume_v070" "$new_workspace"
+```
+
+この手順は公開タグのコンポーネントを組み立て直し、既に公開した内容に対応するSPGのSHA-256を照合する。承認時のSPGをGitに記録し、スナップショットのSHA-256を指定して通常版を発行する。読取り上限の緩和では発行物とSPGが保たれることを確認する。

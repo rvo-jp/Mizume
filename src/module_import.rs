@@ -80,6 +80,13 @@ pub(crate) fn link(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<Imp
     Ok(source.receipt(&source.pinned_copy(draft, local)?))
 }
 
+#[cfg(test)]
+pub(crate) fn rehearsed_copies(source: &Graph, name: &str, draft: &Graph) -> BTreeMap<Id, Id> {
+    let source = Module::from_snapshot(source, name).expect("the expected module exists");
+    let local = lookup(draft, name).expect("the module exists in the project");
+    source.pinned_copy(draft, local).expect("the module matches the approved source")
+}
+
 pub(crate) fn update(
     from: &Graph,
     to: &Graph,
