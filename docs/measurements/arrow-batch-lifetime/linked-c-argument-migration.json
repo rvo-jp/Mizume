@@ -1,0 +1,117 @@
+{
+  "research_commit": "86976bfc355df42f9a475ee9b7358b16454ceb03",
+  "compiler_source": "af6a8e32cee904460178e214b31877c2ea6aa45b",
+  "inputs": "MBTA 20250521 and 20261120, pinned by the SQLite writer trial",
+  "build_and_replay": {
+    "macos-arm64": {
+      "macos": "26.6.2",
+      "clang": "21.0.0",
+      "compiler_sha256": "641a3c846c16413a70437469d75e2052c5112eb6146a9546fd4b243ee5d84984",
+      "approved_graph_commit": "684623b05f4a19c88a72c5e7a259c7a90f3f3106",
+      "source_writer_commit": "010edddc4ed7f99e5ed55d2fbc9ed18985d76d05",
+      "client_sha256": "0a3b5a5cc973a6ef41284814e40f56302ed52eb5ef6bc91274c59098d715b129",
+      "old_library_sha256": "1f7683671b85d7ffc3ab268a9d1579dd4dc21a42b468e7b537cf02be82bc1ff1",
+      "new_library_sha256": "af3b8e72605e5a8c16cf09eca8a7d820611f445e3188dd4e494468314d848a7e",
+      "old_rows": [
+        [
+          10323,
+          "75bd79d0b2e9356fcd5d9c2c9fc2262eb61ad81b5de21ecb0190e2c47d7c48ab"
+        ],
+        [
+          10332,
+          "312dcecbdea099884e969b4e764aec6ea30d8f0dc8db0e97bf18d875bb45ce9b"
+        ]
+      ],
+      "new_rows": [
+        [
+          10323,
+          "75bd79d0b2e9356fcd5d9c2c9fc2262eb61ad81b5de21ecb0190e2c47d7c48ab"
+        ],
+        [
+          10332,
+          "312dcecbdea099884e969b4e764aec6ea30d8f0dc8db0e97bf18d875bb45ce9b"
+        ]
+      ],
+      "wrong_mapping": [
+        "function_example_failed",
+        "function_example_failed",
+        "function_example_failed"
+      ],
+      "stale_guard": "stale_snapshot",
+      "edited_refs": {
+        "wrapper": 68,
+        "export": 48,
+        "implementation": 47,
+        "internal_calls": 1
+      },
+      "verified_requirements": [
+        50,
+        51,
+        52,
+        61
+      ],
+      "published_c_abi": {
+        "added_symbols": 1,
+        "changed_signatures": 0,
+        "original": 2,
+        "preserved": 2,
+        "removed_symbols": 0
+      }
+    },
+    "linux-arm64": {
+      "debian": "13.7 VM",
+      "clang": "19.1.7",
+      "compiler_sha256": "1119bfdceffb084459009e06ade85bc3282fe4a261ab0f3efbe123565f34b228",
+      "approved_graph_commit": "42bd54f1e0cae5f72f92e15b62be3541372484a3",
+      "source_writer_commit": "010edddc4ed7f99e5ed55d2fbc9ed18985d76d05",
+      "client_sha256": "1e651b2d0636c8f4230814d98f017f25b0bec6f52413ffac0305dd00abda6c81",
+      "old_library_sha256": "443a1716e5cb1a8dbb00e72dd3169d9cf7eb7b11906239b5b1e38ff241c1847f",
+      "new_library_sha256": "fe9703e67a934621a169a1f7b4a2e2b93cd1b5e62710ae107b11209d656cf06d",
+      "old_rows": [
+        [
+          10323,
+          "75bd79d0b2e9356fcd5d9c2c9fc2262eb61ad81b5de21ecb0190e2c47d7c48ab"
+        ],
+        [
+          10332,
+          "312dcecbdea099884e969b4e764aec6ea30d8f0dc8db0e97bf18d875bb45ce9b"
+        ]
+      ],
+      "new_rows": [
+        [
+          10323,
+          "75bd79d0b2e9356fcd5d9c2c9fc2262eb61ad81b5de21ecb0190e2c47d7c48ab"
+        ],
+        [
+          10332,
+          "312dcecbdea099884e969b4e764aec6ea30d8f0dc8db0e97bf18d875bb45ce9b"
+        ]
+      ],
+      "wrong_mapping": [
+        "function_example_failed",
+        "function_example_failed",
+        "function_example_failed"
+      ],
+      "stale_guard": "stale_snapshot",
+      "edited_refs": {
+        "wrapper": 68,
+        "export": 48,
+        "implementation": 47,
+        "internal_calls": 1
+      },
+      "verified_requirements": [
+        50,
+        51,
+        52,
+        61
+      ],
+      "published_c_abi": {
+        "added_symbols": 1,
+        "changed_signatures": 0,
+        "original": 2,
+        "preserved": 2,
+        "removed_symbols": 0
+      }
+    }
+  }
+}
