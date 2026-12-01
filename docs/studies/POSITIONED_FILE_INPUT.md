@@ -98,6 +98,8 @@ macOS arm64とDebian arm64でBostonのルート直結とTerrariumのリーフ経
 
 一つのコマンドで抽出、PNG検査、最終宛先への置換を実行し、二つの実データの出力を公式ツールと照合した。座標範囲、CRC、宛先の別名、検査後の異常終了とタイムアウトを含む13件で旧出力を保持した。親コマンドはPythonと信頼した二つのネイティブ実行ファイルを使う。試作は研究枝で利用でき、公開添付への組み込みは別環境で入手から再現した結果を基に判断する。 [取得と再現方法](https://github.com/rvo-jp/Mizume/tree/cca86acd5bc89d45de72c3af5c810582d5fbe972/benchmarks/files/pmtiles_graph_directory#extract-a-tile-with-z-x-y)・[成果物と観測](../measurements/positioned-file-input/pmtiles-coordinate-extract.json)
 
+macOSでは公開リポジトリを認証なしで取り直し、公開添付のv0.6.0処理系と、固定コミットから新たにビルドしたzlibを使った。抽出器・PNG検査器を再発行すると、両方のハッシュが一致した。実データと公式ツールは既に取得したものを再利用し、出力と13件の結果を再照合した。
+
 ## 検証した環境
 
 macOSとDebianのarm64・x86_64で同じ32アプリを発行し、各環境で保存条件446件を通した。x86_64はRosettaを使用した。macOS arm64でRustの100件、ほかの三環境で対象を絞ったPythonの93件が通った。位置指定読み取りの四つの試験はメモリと未定義動作の検査を有効にしたランタイムでも通った。

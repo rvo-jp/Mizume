@@ -76,5 +76,16 @@
       "same_inode": 64,
       "symlink": 64
     }
+  },
+  "fresh_checkout_replay": {
+    "os": "26.6.2",
+    "clone": "anonymous clone of the research branch from the public repository, plus its prior research branch",
+    "compiler": "v0.6.0 from the public macOS attachment",
+    "zlib_commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+    "zlib_build": "CFLAGS='-O2 -fPIC' ./configure --static and make -j 4 libz.a",
+    "rebuilt_selector_sha256_matches": true,
+    "rebuilt_png_checker_sha256_matches": true,
+    "reused_inputs": "previously captured Boston and Terrarium archive fixtures and the same official pmtiles binary",
+    "same_official_outputs_and_rejections": true
   }
 }
