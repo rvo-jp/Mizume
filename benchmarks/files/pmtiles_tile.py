@@ -23,15 +23,14 @@ def word(value):
     return result
 
 
-def wrapped(tile):
-    # A single root entry for zoom 0, column 0, row 0.
-    directory = gzip.compress(b"\x01\x00\x01" + word(len(tile)) + b"\x01", mtime=0)
+def wrapped(tile, tile_id=0, zoom=0):
+    directory = gzip.compress(b"\x01" + word(tile_id) + b"\x01" + word(len(tile)) + b"\x01", mtime=0)
     payload = 127 + len(directory)
     header = bytearray(127)
     header[:8] = b"PMTiles\x03"
     struct.pack_into("<8Q", header, 8, 127, len(directory), payload, 0, payload, 0, payload, len(tile))
     struct.pack_into("<3Q", header, 72, 1, 1, 1)
-    header[96:102] = bytes([1, 2, 1, 2, 0, 0])
+    header[96:102] = bytes([1, 2, 1, 2, zoom, zoom])
     return header + directory + tile
 
 
@@ -119,6 +118,14 @@ def compare(binary, working):
     checks["invalid_coordinate_and_absent_tile"] = True
 
     fresh = working / "fresh.png"
+    # The Hilbert curve ends at the upper-right grid index (x=max, y=0).
+    largest_id = (4**32 - 1) // 3 - 1
+    source.write_bytes(wrapped(reference, largest_id, 31))
+    extract(fresh, 0, coords=("31", str(2**31 - 1), "0"))
+    assert fresh.read_bytes() == reference
+    fresh.unlink()
+    checks["valid_at_largest_tile_id"] = True
+
     for name, payload in (
         ("late_crc", reference[:-1] + bytes([reference[-1] ^ 1])),
         ("trailing_after_iend", reference + b"x"),

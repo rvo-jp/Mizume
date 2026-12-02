@@ -161,6 +161,6 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## PMTilesのベクトルタイル
 
-[`pmtiles_mvt.spg.json`](pmtiles_mvt.spg.json) は、座標、読み取る範囲、圧縮タイルの承認とUTF-8検査を提供する。ローカルの属性CLIは `pmtiles`、`pmtiles_ranges`、`approved_mvt_payload` を名前とモジュールのSHA-256で取り込む。Cのホストは同じSPGからCヘッダーと静的ライブラリを発行できる。どちらも供給側の同じ範囲計画を使う。対応形式と容量は [属性CLIの契約](../apps/pmtiles-vector-properties/README.md#対応する入力と保存) を参照する。
+[`pmtiles_mvt.spg.json`](pmtiles_mvt.spg.json) は、座標、読み取る範囲、圧縮タイルの承認とUTF-8検査を提供する。PNG抽出と属性CLIは同じ `pmtiles.tile_index` をモジュールのSHA-256で固定する。属性CLIは `pmtiles_ranges` と `approved_mvt_payload` も取り込む。Cのホストは同じSPGからCヘッダーと静的ライブラリを発行でき、属性CLIと同じ範囲計画を使う。対応形式と容量は [属性CLIの契約](../apps/pmtiles-vector-properties/README.md#対応する入力と保存) を参照する。
 
 提供側SPGは、発行時に取り込んだ数値・SHA-256・UTF-8の実装も固定している。それらの更新は [数値](numeric.spg.json)、[SHA-256](sha256.spg.json)、[テキスト](text.spg.json) の各標準モジュールから行う。ベクトル用の計画を改訂する場合は提供側SPGを構造操作で編集し、保持条件を検証してから、利用側のモジュール承認値を更新する。最初のSPGを構築した手順は履歴から再現できる。 [実測と初期構築](../docs/studies/POSITIONED_FILE_INPUT.md#一つのspgからローカル版とhttps版を発行する)
