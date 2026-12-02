@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.11.0 の公開記録
+
+タグ `v0.11.0` に `0c5cff2e` を固定した。macOSとGNU/Linuxのarm64添付に、ローカルPMTilesから承認したMVTを選んで属性を保存する `pmtiles-vector-properties` を加えた。共有zlibと属性アーカイブを含む承認済みの依存四点と、対応する第三者通知を同梱した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.11.0)・[属性CLIの利用条件](../apps/pmtiles-vector-properties/README.md)
+
+macOS 26.6.2とDebian 12.15のarm64で、Rust試験104件、Python回帰589件、41アプリの発行条件594件を確認した。従来40アプリのSPGと実行ファイルは各環境のv0.10.1と一致した。公開添付の四点を認証なしで取得し直し、候補とのバイト一致、添付の実行ファイルによるZCTA報告79行、Git履歴のない配布ソースからの発行を照合した。依存二点のいずれかを欠落・改変した場合は、アプリ発行とバイナリ添付の組み立てを拒否した。 [添付のSHA-256と検証記録](measurements/native-portability/release-build/v0.11.0.json)
+
+macOSの添付は26.0以降を対象とする。LinuxはDebian 12.15と13.7で同じ添付を実行し、要求するglibcシンボル版は最大2.34。ベクトル版はシステムC++ライブラリも使う。最低対応のRust 1.89.0、macOSのRosetta、GNU/LinuxのQEMUでタグの処理系をビルドしてCLI・MCP、旧SPG三件とTSVデモを確認した。ベクトルCLIの承認アーカイブはarm64を対象とする。
+
 ## v0.10.1 の公開記録
 
 タグ `v0.10.1` に `0bf6dc55` を固定した。引数をレコードにまとめるとき、保持例のbinary64と選択型の値を引き継ぐ。借用元を取り込む変更は診断を返し、保存済みSPGを保持する。両arm64添付には `release-diff`、`pmtiles-tile`、`zip-member` がある。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.1)・[引数をまとめる操作](PROTOCOL.md#連続する引数をレコードにまとめる)

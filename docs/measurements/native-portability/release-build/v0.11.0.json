@@ -1,0 +1,264 @@
+{
+  "source_commit": "0c5cff2e3976fe3d81f6033984ce3b07376fcc84",
+  "release": "https://github.com/rvo-jp/Mizume/releases/tag/v0.11.0",
+  "published_at": "2026-12-02T02:44:47Z",
+  "git_source_tar_sha256": "f3269828ead1f80cb91390ed68c6c1e17344afdd844d3e95e70e70781de9a0ac",
+  "archive_source_entries": 2096,
+  "assets_downloaded_without_authentication": {
+    "mizume-0.11.0-linux-arm64.tar.gz": {
+      "bytes": 5041705,
+      "sha256": "85829e3684f04675d970e8628123dc938ae25033fa0df34978956eabcd589110"
+    },
+    "mizume-0.11.0-macos-arm64.tar.gz": {
+      "bytes": 4729666,
+      "sha256": "43a122748f88526e67769ec8a9af64f92d095fa1742f6bc98bf300cd39736561"
+    },
+    "mizume-0.11.0-source.tar.gz": {
+      "bytes": 5751270,
+      "sha256": "a4b508c9a2075e062c172ceb5e43ec4b450a78deabd7040d938f8ba0664f5d51"
+    },
+    "SHA256SUMS": {
+      "bytes": 292,
+      "sha256": "46011bad075d791d1683ce5cc911935065a63c218179fe0afb3bb9eee840a1b8"
+    }
+  },
+  "macos_26_6_2_arm64": {
+    "compiler_sha256": "ec6c718df96f5d6ac3b98eab13bad06b542a9c131c6254f196090b23999562f5",
+    "rust_cases": 104,
+    "python_cases": 589,
+    "application_components": 41,
+    "retained_native_cases": 594,
+    "required_unverified": [],
+    "vector_application": {
+      "executable_sha256": "ffc42fd1c7c8dec4ff0993637a906abdeb782bb627ddb9a4d5a3f48addd02741",
+      "source_sha256": "a3d56c98d173fec485fdbbc0062606c1f10b49a6caaac59b72c5e9dfef2ecf42",
+      "spg_sha256": "126b92a5ad95d3e07727976f03e36989e7bc61876a6d7a4d7a539256a472a86c",
+      "verified": 9
+    },
+    "native_symbol_versions": {
+      "minimum_macos": "26.0"
+    },
+    "application_dependency_refusals": [
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "missing",
+        "expected_diagnostic": "native_archive_unavailable",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "modified",
+        "expected_diagnostic": "native_archive_digest_mismatch",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "missing",
+        "expected_diagnostic": "native_archive_unavailable",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "modified",
+        "expected_diagnostic": "native_archive_digest_mismatch",
+        "previous_executable_unchanged": true
+      }
+    ],
+    "package_dependency_refusals": [
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "missing",
+        "expected_diagnostic": "d0358d669f19c8847be812aecd538499888cc372bdc92e6dc9da3adb534fac17.a",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "modified",
+        "expected_diagnostic": "does not match the tagged approval",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "missing",
+        "expected_diagnostic": "3d73d6a0fbd35bd06b1b0d60a7b3b733ade92b9c649d3e72d63375105dc973d2.a",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "modified",
+        "expected_diagnostic": "does not match the tagged approval",
+        "previous_executable_unchanged": true
+      }
+    ],
+    "legacy_components_identical_to_v0_10_1": 40,
+    "architecture_demo_sha256": "ec6c718df96f5d6ac3b98eab13bad06b542a9c131c6254f196090b23999562f5"
+  },
+  "debian_12_15_arm64": {
+    "compiler_sha256": "0446c02967880df9be2a6f9bc2e7f534ed9631e5c366d9a0ff1ffcf8bbf155df",
+    "rust_cases": 104,
+    "python_cases": 589,
+    "application_components": 41,
+    "retained_native_cases": 594,
+    "required_unverified": [],
+    "vector_application": {
+      "executable_sha256": "501fa13a3acf5805a4fa0661b5d20db97b1d65d07daf54f3134bc666bf27e969",
+      "source_sha256": "a3d56c98d173fec485fdbbc0062606c1f10b49a6caaac59b72c5e9dfef2ecf42",
+      "spg_sha256": "126b92a5ad95d3e07727976f03e36989e7bc61876a6d7a4d7a539256a472a86c",
+      "verified": 9
+    },
+    "native_symbol_versions": {
+      "mizume": {
+        "glibc": "2.34"
+      },
+      "release-diff": {
+        "glibc": "2.34"
+      },
+      "pmtiles-tile": {
+        "glibc": "2.34"
+      },
+      "pmtiles-vector-properties": {
+        "glibc": "2.34",
+        "libstdcxx": "3.4.21"
+      },
+      "zip-member": {
+        "glibc": "2.34"
+      }
+    },
+    "application_dependency_refusals": [
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "missing",
+        "expected_diagnostic": "native_archive_unavailable",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "modified",
+        "expected_diagnostic": "native_archive_digest_mismatch",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "missing",
+        "expected_diagnostic": "native_archive_unavailable",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "modified",
+        "expected_diagnostic": "native_archive_digest_mismatch",
+        "previous_executable_unchanged": true
+      }
+    ],
+    "package_dependency_refusals": [
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "missing",
+        "expected_diagnostic": "26224d666fc92579c7235958ce9ca54732d04bef35767e8a5a1afed3b0530518.a",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded gzip directory decoder and pinned zlib",
+        "case": "modified",
+        "expected_diagnostic": "does not match the tagged approval",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "missing",
+        "expected_diagnostic": "94f6b6e56fba9295147302bc6cf4d69c45c735b628ca14115e30154ec4303060.a",
+        "previous_executable_unchanged": true
+      },
+      {
+        "dependency": "bounded vtzero attribute parser",
+        "case": "modified",
+        "expected_diagnostic": "does not match the tagged approval",
+        "previous_executable_unchanged": true
+      }
+    ],
+    "legacy_components_identical_to_v0_10_1": 40,
+    "architecture_demo_sha256": "0446c02967880df9be2a6f9bc2e7f534ed9631e5c366d9a0ff1ffcf8bbf155df"
+  },
+  "debian_13_7_replay": {
+    "compiler_sha256": "0446c02967880df9be2a6f9bc2e7f534ed9631e5c366d9a0ff1ffcf8bbf155df",
+    "rebuilt_vector_sha256": "140b466fda433bcd48c730fa46a5b6ef43b242ee2fd0accfd15585139aeb2c11",
+    "independent_file_reads": {
+      "ranges": [
+        {
+          "offset": 0,
+          "bytes": 127
+        },
+        {
+          "offset": 127,
+          "bytes": 15563
+        },
+        {
+          "offset": 139633802606,
+          "bytes": 124702
+        },
+        {
+          "offset": 8772734867,
+          "bytes": 99075
+        }
+      ],
+      "total_read": 239467,
+      "archive_bytes": 139983903117
+    }
+  },
+  "source_rehearsal": {
+    "macos_arm64_rust1_89": "cc3747d5fe179d3a73f58e212f731c5da155f554ba88b5155b5782bf0d33d6bc",
+    "macos_x86_64_rosetta": "ac20f231875146b4662b0122b8d12d04479b255a5d2857f6d12ebe9ea888d1fb",
+    "linux_x86_64_qemu": "c76326b0a772d3103481987c4db0a304964a232acb10894e6ad3e97b4e703008"
+  },
+  "vector_public_replay": {
+    "zcta_rows": 79,
+    "zcta_report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4",
+    "real_inputs": {
+      "boston_zcta": {
+        "rows": 79,
+        "missing": 0,
+        "types": {
+          "string": 79
+        },
+        "report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+      },
+      "world_zcta": {
+        "rows": 6527,
+        "missing": 0,
+        "types": {
+          "int": 6527
+        },
+        "report_sha256": "d89018c7ab3dbb105e9bfed0f01f2fe64e708e642262686cc7d093740dd82ea7"
+      },
+      "boston_pois_elevation": {
+        "rows": 84,
+        "missing": 77,
+        "types": {
+          "sint": 7
+        },
+        "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+      },
+      "boston_buildings_height": {
+        "rows": 8,
+        "missing": 1,
+        "types": {
+          "double": 7
+        },
+        "report_sha256": "a05406ec966b1eea96db38065f7eba92741a3901072515da82cf02c4ef186b81"
+      },
+      "boston_roads_is_tunnel": {
+        "rows": 386,
+        "missing": 367,
+        "types": {
+          "bool": 19
+        },
+        "report_sha256": "648f322bf8f55ca0b54397a3119876f540a2265a4a2bd9602a2bc4115b35f744"
+      }
+    },
+    "file_preservation_cases": 18,
+    "module_change_diagnostic": "module_snapshot_changed",
+    "provider_verified_examples": 19,
+    "provider_c_header_sha256": "f1f44f30269a7d7efd940a70dcf4988b3d306b629443a073bdc89e528bef1bcf",
+    "provider_c_archive_sha256_macos": "0c8ef722a7c246a2a126cf8f08317965fea6e5fd17966d90417f8440437a8ae0"
+  }
+}
