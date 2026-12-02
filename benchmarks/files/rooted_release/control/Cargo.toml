@@ -1,0 +1,10 @@
+[package]
+name = "rooted-tree-control"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+libc = "=0.2.191"
+rustix = { version = "=1.1.6", features = ["fs"] }
+sha2 = "=0.11.3"
