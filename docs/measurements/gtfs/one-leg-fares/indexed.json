@@ -1,0 +1,247 @@
+{
+  "source_commit": "452ede774391f33569e63ddde2e5c0688c2fb7d9",
+  "compiler": "v0.10.1",
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "static_library": {
+        "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+        "library": "fare.a",
+        "library_sha256": "a248a5f5fe541ee54c10ab1cb88d68e4981a8f610d744867acc005e0e7230852",
+        "spg_sha256": "2cd00a2024a110a423d8a56b68fe18b1b12edf99eb16f384ec78b7dee0bdecb2",
+        "verified": 10,
+        "header_sha256": "26d88cfaff5bf6b48ef6d45a629511b22e3c8c63ee37d3a550b98b82baa71d42"
+      },
+      "consumer_sha256": "e5aa5f280a63aab9b7a3027413f2c495f5cf28f0d001192ee2b9be104458dfd7",
+      "wrong_feed_and_day_refused": true,
+      "existing_catalog_preserved": true,
+      "catalogs": {
+        "20250521": {
+          "catalog": {
+            "source_archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+            "service_day": "2025-05-21",
+            "catalog_sha256": "2034edd2a98b1e32ca3d2f99a143477a768b5944ef125fd870998bceb82e32a7",
+            "bytes": 188416,
+            "rows": {
+              "trip": 116,
+              "boarding": 741,
+              "rule": 169,
+              "offer": 96,
+              "membership": 856
+            },
+            "prepare_seconds": 5.4850625000253785
+          },
+          "latency": {
+            "Mizume": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 4530.687,
+                "p95_us": 5033.042
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 37.646,
+                "p95_us": 52.5
+              }
+            },
+            "SQLite": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 4788.478999999999,
+                "p95_us": 4853.875
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 59.8755,
+                "p95_us": 80.916
+              }
+            }
+          }
+        },
+        "20261120": {
+          "catalog": {
+            "source_archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+            "service_day": "2026-11-20",
+            "catalog_sha256": "c9f87c19d4d97948db2327cd2c061cfbe82e6fb99b2b78ef7e45741acb8bfbd7",
+            "bytes": 204800,
+            "rows": {
+              "trip": 116,
+              "boarding": 733,
+              "rule": 169,
+              "offer": 119,
+              "membership": 1226
+            },
+            "prepare_seconds": 4.648182040982647
+          },
+          "latency": {
+            "Mizume": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 4325.166499999999,
+                "p95_us": 4922.291
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 25.375,
+                "p95_us": 74.916
+              }
+            },
+            "SQLite": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 4187.2919999999995,
+                "p95_us": 4271.958
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 39.8125,
+                "p95_us": 88.25
+              }
+            }
+          }
+        }
+      }
+    },
+    "debian_13_7_arm64": {
+      "static_library": {
+        "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+        "library": "fare.a",
+        "library_sha256": "a06d8213bbb54e2313112e8b9f664ab5fa61a82a20d3e205794da1163fc4214f",
+        "spg_sha256": "2cd00a2024a110a423d8a56b68fe18b1b12edf99eb16f384ec78b7dee0bdecb2",
+        "verified": 10,
+        "header_sha256": "26d88cfaff5bf6b48ef6d45a629511b22e3c8c63ee37d3a550b98b82baa71d42"
+      },
+      "consumer_sha256": "8da4ee4e867cb7a05e496eea256147e64f5d43deb75e7383fe7529ce606229c9",
+      "wrong_feed_and_day_refused": true,
+      "existing_catalog_preserved": true,
+      "catalogs": {
+        "20250521": {
+          "catalog": {
+            "source_archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+            "service_day": "2025-05-21",
+            "catalog_sha256": "31faff60cdb3813932f49301c1f8bd65a969c9ab91747d0ba05b68506f538b60",
+            "bytes": 188416,
+            "rows": {
+              "trip": 116,
+              "boarding": 741,
+              "rule": 169,
+              "offer": 96,
+              "membership": 856
+            },
+            "prepare_seconds": 4.786706769999
+          },
+          "latency": {
+            "Mizume": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 1091.0185000000001,
+                "p95_us": 1579.588
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 47.3775,
+                "p95_us": 60.712
+              }
+            },
+            "SQLite": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 1019.4105000000001,
+                "p95_us": 1061.559
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 62.4405,
+                "p95_us": 81.213
+              }
+            }
+          }
+        },
+        "20261120": {
+          "catalog": {
+            "source_archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+            "service_day": "2026-11-20",
+            "catalog_sha256": "f8baf5615307350d8f1ec7c48830e3d1b24d6fd75ee3a457b3ccf017d617cb99",
+            "bytes": 204800,
+            "rows": {
+              "trip": 116,
+              "boarding": 733,
+              "rule": 169,
+              "offer": 119,
+              "membership": 1226
+            },
+            "prepare_seconds": 4.130209849998209
+          },
+          "latency": {
+            "Mizume": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 1011.2470000000001,
+                "p95_us": 1373.622
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 51.169,
+                "p95_us": 63.087
+              }
+            },
+            "SQLite": {
+              "fresh_process": {
+                "samples": 4,
+                "p50_us": 986.1205,
+                "p95_us": 1031.102
+              },
+              "warm_round_trip": {
+                "samples": 160,
+                "p50_us": 63.7745,
+                "p95_us": 77.63
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "agreed_independent_results": {
+    "20250521": {
+      "independent_answers": [
+        "fare\tprod_ferry_f4\tleg_ferry_f4_cash\t370",
+        "fare\tprod_cr_zone_8\tleg_commuter_rail_cash\t1225",
+        "fare\tprod_cr_zone_1\tleg_commuter_rail_cash\t650"
+      ],
+      "new_leg_discovered_after_indexing": {
+        "route": "CR-Fitchburg",
+        "trip": "SPRING2025V2-728445-1427",
+        "origin": "BNT-0000",
+        "destination": "FR-0074-01",
+        "day": "2025-05-21"
+      },
+      "new_leg_stop_order": [
+        0,
+        30
+      ]
+    },
+    "20261120": {
+      "independent_answers": [
+        "fare\tprod_ferry_f4\tleg_ferry_f4_cash\t240",
+        "fare\tprod_cr_zone_8\tleg_commuter_rail_cash\t1225",
+        "fare\tprod_cr_zone_1\tleg_commuter_rail_cash\t650"
+      ],
+      "new_leg_discovered_after_indexing": {
+        "route": "CR-Fitchburg",
+        "trip": "NorthFall26WKDYBase-881944-4013",
+        "origin": "BNT-0000",
+        "destination": "FR-0074-01",
+        "day": "2026-11-20"
+      },
+      "new_leg_stop_order": [
+        0,
+        30
+      ]
+    }
+  },
+  "linux_trace": {
+    "queries": 2,
+    "program_launches_including_entry": 1,
+    "opened_archives": 0
+  }
+}

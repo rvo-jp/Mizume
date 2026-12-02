@@ -261,6 +261,13 @@ python3 -m benchmarks.files.gtfs_calendar.feed_update \
 
 Charlestown Ferryの現金は370セントから240セントへ変わり、North StationからFitchburgは両版とも1,225セントだった。規則の接続を変えると、商品表が同じまま鉄道が650セントになった。新版の船を同額の鉄道商品へ結び直すと240セントのまま商品IDだけが変わった。利用側の検査では、金額と商品・レググループを照合する。対象はこの二路線の単一レグと現金で、乗継、時間枠、優先度の評価は別の条件を要する。 [GTFSの規則](https://gtfs.org/documentation/schedule/reference/#fare_leg_rulestxt)・[MBTAの規則拡張](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs.md#fare_leg_rulestxt)
 
+
+#### 運行日と運賃を同じ索引から照会する
+
+二版をそれぞれ一日分のSQLiteに索引化し、C++からMizumeで発行した静的ライブラリを呼んだ。それぞれ116便で、停車順・乗降・区域・規則・媒体別商品を同じDBの読取りトランザクションで確認した。索引には個々の運賃を保存しない。既知四区間のほかに、索引を作ったあとでNorth StationからWaverleyへ向かう便を選び、両版とも650セントを得た。旧版のSHAや別の運行日を指定すると接続開始時に拒否し、索引の再作成は旧ファイルを置き換えなかった。 [再現コード](https://github.com/rvo-jp/Mizume/tree/452ede774391f33569e63ddde2e5c0688c2fb7d9/benchmarks/files/gtfs_one_leg_fare#版別の索引を作りネイティブの利用側で連続照会する)
+
+両arm64で、二版の索引は188,416バイトと204,800バイト、作成は4.1〜5.5秒。GNU/Linuxの実行追跡で照会プロセスはZIPを開かず、別の実行ファイルを起動しなかった。同じDBとC++入口を使うSQLite結合の対照も、原本から得た六件と一致した。接続を保持した往復の中央値はMizumeが25〜51 µs、SQLiteが40〜64 µs。起動を含む初回の中央値は両方式とも対象環境によって約1〜5 ms。繰り返しの全表走査を避けた効果は索引の効果であり、開発費用の比較は行っていない。 [環境、測定と成果物](../measurements/gtfs/one-leg-fares/indexed.json)
+
 ## 停車時刻の経過秒を照合する
 
 GTFSの停車時刻は運行日の基準点からの経過時間を表す。24時以降の値があり、基準点は運行日の現地正午から12時間を引いた時刻になる。DuckDBの `INTERVAL` は月、日、マイクロ秒を別々に保存する。 `1 day` と `24:00:00` の `epoch` は同じでも、ニューヨークで夏時間が始まる前日の正午に加えると、前者は翌日の12時、後者は13時になった。この取込では月・日の成分を許さず、到着・出発の経過秒を整数で照合する。 [GTFSの時刻の定義](https://gtfs.org/documentation/schedule/reference/#field-types)・[DuckDBの間隔の表現](https://duckdb.org/docs/lts/sql/data_types/interval)
