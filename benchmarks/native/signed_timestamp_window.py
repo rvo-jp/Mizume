@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.native.native_format import library_name
 from benchmarks.support import GraphEdits, call, commit, git
+from tools.build_application import ROOT, prepare_component, publish
 
 MINIMUM, MAXIMUM = -(1 << 63), (1 << 63) - 1
 WINDOW = -189388800000, 31536000001
@@ -164,6 +165,58 @@ def verify_order_proof(compiler, root):
             "unsigned_counterexample_as_signed": list(map(str, interprets_signed))}
 
 
+def verify_cli_control(root, signed_compiler, control_compiler, rows, signed_report):
+    source = ROOT / "apps" / "epoch-window" / "window.component.json"
+    control = json.loads(source.read_text())
+    nodes = control["nodes"]
+    next_id = max(map(int, nodes)) + 1
+    for node in list(nodes.values()):
+        for field in ("ty", "payload", "returns"):
+            if node.get(field) == "i64":
+                node[field] = "size"
+        if node.get("op") == "i64_less_than":
+            node["op"] = "size_less_than"
+        if node["kind"] == "i64_from_bits":
+            raw = node["value"]
+            nodes[str(next_id)] = {"kind": "size", "value": str(1 << 63)}
+            node.clear()
+            node.update(kind="binary", op="size_add", left=raw, right=next_id)
+            next_id += 1
+    folder = root / "epoch-window"
+    folder.mkdir()
+    component = folder / "window.component.json"
+    component.write_text(json.dumps(control))
+    issued = publish(control_compiler, component, root / "issued-control")
+    report = verify_cli(Path(issued["executable"]), folder, rows)
+    assert report == signed_report
+    report["retained"] = issued["verified_requirements"]
+    report["executable_sha256"] = issued["sha256"]
+
+    for label, path, compiler in (("i64", source, signed_compiler), ("size", component, control_compiler)):
+        altered = json.loads(path.read_text())
+        program = altered["nodes"]
+        entry = program[str(altered["entry"])]
+        _, branch = program[str(entry["body"])]["statements"]
+        comparison = program[str(program[str(branch)]["condition"])]
+        # Change the lower timestamp in the entry to a byte budget at the same position.
+        program[str(comparison["left"])] = {"kind": "size", "value": 16 * 1024 * 1024}
+        target = root / f"mix-{label}"
+        target.mkdir()
+        changed = target / "changed.component.json"
+        changed.write_text(json.dumps(altered))
+        request = prepare_component(changed, target)
+        del request["output"]
+        reply, checked = call(compiler, target / "change.spg.json", "apply", request)
+        mismatch = [item["mismatch"] for item in checked.get("diagnostics", [])
+                    if item["code"] == "type_mismatch"]
+        if label == "i64":
+            assert reply["isError"] and {"expected": "i64", "actual": "size"} in mismatch, checked
+        else:
+            assert not reply["isError"] and checked["revision"] == 1, checked
+        report[f"{label}_rejects_confused_quantity"] = bool(reply["isError"])
+    return report
+
+
 def verify(signed_compiler, control_compiler, input_path, cli_binary=None, prove=False):
     with input_path.open("rb") as data:
         digest = file_digest(data, "sha256").hexdigest()
@@ -184,10 +237,11 @@ def verify(signed_compiler, control_compiler, input_path, cli_binary=None, prove
         alternate = [row for row in rows if control(row["time"], *WINDOW) == 1]
         assert actual == alternate == expected
         native_cli = verify_cli(cli_binary, Path(root), rows) if cli_binary else None
+        control_cli = verify_cli_control(Path(root), signed_compiler, control_compiler, rows, native_cli) if cli_binary else None
         proof = verify_order_proof(signed_compiler, Path(root)) if prove else None
     return {"input_sha256": digest, "rows": len(rows), "selected": len(expected), "window": WINDOW,
             "selected_ids": [row["id"] for row in expected], "integer_boundary_cases": len(edges) ** 3,
-            "approaches": check, "native_cli": native_cli, "order_proof": proof}
+            "approaches": check, "native_cli": native_cli, "control_cli": control_cli, "order_proof": proof}
 
 
 if __name__ == "__main__":
