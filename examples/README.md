@@ -82,7 +82,7 @@ python3 -m benchmarks.files.tsv "$mizume_demo_dir/aggregate" --task tsv-sum --st
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.native.portable_file_clis
+python3 -m benchmarks.native.portable_file_clis --binary ./target/release/mizume
 ```
 
-別の対象用にビルドした処理系を使う場合は、その実行ファイルを `--binary` で指定する。
+検証する処理系の実行ファイルを `--binary` で指定する。

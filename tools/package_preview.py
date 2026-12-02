@@ -4,6 +4,7 @@ import argparse
 from gzip import GzipFile
 from hashlib import file_digest, sha256
 import json
+from os.path import lexists
 from pathlib import Path
 import re
 from shutil import copyfile, copytree
@@ -194,6 +195,9 @@ def binary_archive(output, payload, target, version, commit, executables, approv
 
 
 def assemble(commit, output, payloads):
+    output = output.parent.resolve() / output.name
+    if lexists(output):
+        raise FileExistsError(f"Choose a new preview output directory: {output}")
     if not re.fullmatch(r"[a-f0-9]{40}", commit) or git("cat-file", "-t", commit) != b"commit\n":
         raise ValueError("Use the full Git commit ID of the distribution candidate")
     version = tomllib.loads(git("show", f"{commit}:Cargo.toml").decode())["package"]["version"]
@@ -203,22 +207,28 @@ def assemble(commit, output, payloads):
     checked = {target: (checked_executables(payload, target, commit, source_sha256, components),
                        approved_archives(components, target))
                for target, payload in payloads.items()}
-    output.mkdir(parents=True)
-    source_archive = output / f"{prefix}.tar.gz"
-    with source_archive.open("xb") as destination:
-        with GzipFile(filename="", fileobj=destination, mode="wb", mtime=0) as compressed:
-            with Popen(["git", "archive", "--format=tar", f"--prefix={prefix}/", commit],
-                       cwd=ROOT, stdout=PIPE) as source:
-                while contents := source.stdout.read(1024 * 1024):
-                    compressed.write(contents)
-                if source.wait() != 0:
-                    raise ValueError("git archive did not complete")
-    archives = [source_archive]
-    for target, payload in payloads.items():
-        path = binary_archive(output, payload, target, version, commit, *checked[target])
-        archives.append(path)
-    manifest = "".join(f"{digest(path)}  {path.name}\n" for path in sorted(archives))
-    (output / "SHA256SUMS").write_text(manifest, encoding="utf-8")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent, prefix=".mizume-preview-") as temporary:
+        complete = Path(temporary) / "complete"
+        complete.mkdir()
+        source_archive = complete / f"{prefix}.tar.gz"
+        with source_archive.open("xb") as destination:
+            with GzipFile(filename="", fileobj=destination, mode="wb", mtime=0) as compressed:
+                with Popen(["git", "archive", "--format=tar", f"--prefix={prefix}/", commit],
+                           cwd=ROOT, stdout=PIPE) as source:
+                    while contents := source.stdout.read(1024 * 1024):
+                        compressed.write(contents)
+                    if source.wait() != 0:
+                        raise ValueError("git archive did not complete")
+        archives = [source_archive]
+        for target, payload in payloads.items():
+            path = binary_archive(complete, payload, target, version, commit, *checked[target])
+            archives.append(path)
+        manifest = "".join(f"{digest(path)}  {path.name}\n" for path in sorted(archives))
+        (complete / "SHA256SUMS").write_text(manifest, encoding="utf-8")
+        if lexists(output):
+            raise FileExistsError(f"Choose a new preview output directory: {output}")
+        complete.rename(output)
 
 
 if __name__ == "__main__":

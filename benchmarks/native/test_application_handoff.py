@@ -1,8 +1,10 @@
 """Check the public component build path and failed workspace ownership."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from hashlib import sha256
 from io import StringIO
+import errno
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,7 @@ from subprocess import run
 import sys
 from tarfile import open as open_tar
 from tempfile import TemporaryDirectory
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 
@@ -145,6 +148,92 @@ class ApplicationHandoffTests(unittest.TestCase):
         components["mvt"] = component()
         with self.assertRaisesRegex(ValueError, "No native archives declared for mvt"):
             package_preview.approved_archives(components, "macos-arm64")
+
+    def test_preview_publishes_complete_set_and_allows_retry_at_same_path(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            candidate = root / "candidate"
+            candidate.mkdir()
+            (candidate / "Cargo.toml").write_text('[package]\nname = "mizume"\nversion = "0.1.0"\n')
+            (candidate / "LICENSE").write_text("test only")
+            (candidate / "examples").mkdir()
+            for example in package_preview.EXAMPLES:
+                (candidate / "examples" / example).write_bytes(b"test")
+            targets = package_preview.TARGETS
+            archives = {target: target.encode() + b" fixed archive" for target in targets}
+            pins = {spec["triple"]: sha256(archives[target]).hexdigest() for target, spec in targets.items()}
+            component = json.dumps({"nodes": {"1": {"kind": "native_archive", "targets": pins}}}).encode()
+            (candidate / "demo.json").write_bytes(component)
+            git(candidate, "init", "--quiet")
+            git(candidate, "add", ".")
+            git(candidate, "commit", "--quiet", "-m", "Complete test candidate")
+            commit = git(candidate, "rev-parse", "HEAD").stdout.strip()
+
+            with (patch.object(package_preview, "ROOT", candidate),
+                  patch.object(package_preview, "APPLICATIONS", {"demo": "demo.json"}),
+                  patch.object(package_preview, "notices")):
+                source = package_preview.source_archive_digest(commit)
+                payloads = {}
+                for target, spec in targets.items():
+                    payload = payloads[target] = root / target
+                    payload.mkdir()
+                    for name in ("mizume", "demo", "README.md"):
+                        (payload / name).write_text(name)
+                    receipt = {
+                        "source_commit": commit, "source_archive_sha256": source, "target": spec["receipt"],
+                        "required_unverified": [], "binary_sha256": sha256(b"mizume").hexdigest(),
+                        "apps": {"demo": {"verified": 1, "source_sha256": sha256(component).hexdigest(),
+                                          "executable_sha256": sha256(b"demo").hexdigest()}},
+                    }
+                    (payload / "components.json").write_text(json.dumps(receipt))
+                    if target == "macos-arm64":
+                        (payload / (pins[spec["triple"]] + ".a")).write_bytes(archives[target])
+
+                output = root / "nested" / "candidate"
+                with self.assertRaises(FileNotFoundError):
+                    package_preview.assemble(commit, output, payloads)
+                self.assertEqual(list(output.parent.iterdir()), [])
+                missing = payloads["linux-arm64"] / (pins[targets["linux-arm64"]["triple"]] + ".a")
+                missing.write_bytes(b"incorrect archive")
+                with self.assertRaisesRegex(ValueError, "does not match the tagged approval"):
+                    package_preview.assemble(commit, output, payloads)
+                self.assertEqual(list(output.parent.iterdir()), [])
+                missing.write_bytes(archives["linux-arm64"])
+
+                occupied = output.parent / "empty"
+                occupied.mkdir()
+                link = output.parent / "dangling"
+                link.symlink_to(output.parent / "nonexistent")
+                for reserved in (occupied, link):
+                    with self.assertRaises(FileExistsError):
+                        package_preview.assemble(commit, reserved, payloads)
+                self.assertTrue(occupied.is_dir())
+                self.assertTrue(link.is_symlink())
+
+                ready = Barrier(2, timeout=10)
+                rename = Path.rename
+
+                def race(path, target):
+                    if target == output:
+                        ready.wait()
+                    return rename(path, target)
+
+                with patch.object(Path, "rename", race), ThreadPoolExecutor(max_workers=2) as pool:
+                    jobs = [pool.submit(package_preview.assemble, commit, output, payloads) for _ in range(2)]
+                    failures = [job.exception(timeout=20) for job in jobs]
+                self.assertEqual(sum(error is None for error in failures), 1)
+                error, = [error for error in failures if error is not None]
+                self.assertIsInstance(error, OSError)
+                self.assertIn(error.errno, (errno.ENOTEMPTY, errno.EEXIST))
+                self.assertEqual({entry.name for entry in output.parent.iterdir()},
+                                 {output.name, occupied.name, link.name})
+                manifest = dict((name, digest) for digest, name in (
+                    line.split() for line in (output / "SHA256SUMS").read_text().splitlines()))
+                self.assertEqual(set(manifest),
+                                 {"mizume-0.1.0-source.tar.gz", "mizume-0.1.0-macos-arm64.tar.gz",
+                                  "mizume-0.1.0-linux-arm64.tar.gz"})
+                for name, digest in manifest.items():
+                    self.assertEqual(sha256((output / name).read_bytes()).hexdigest(), digest)
 
     def test_exports_only_required_apps_and_retains_no_partial_directory(self):
         with TemporaryDirectory() as folder:

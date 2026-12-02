@@ -146,7 +146,7 @@ def checked_source_members(archive):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--binary", type=Path, required=True, help="exact Mizume executable to verify")
     parser.add_argument("--components", action="store_true",
                         help="deliver current applications and verify their retained native requirements")
     parser.add_argument("--require-app", action="append", default=[], metavar="NAME",
