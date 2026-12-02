@@ -1,0 +1,305 @@
+{
+  "source_commit": "299c17c97cb80c8c79aded68ba02c9bcc8f46edf",
+  "planner_parent": "7c3670c58640bf9363e96c12288fc6ac88cdb3b0",
+  "compiler_release": "v0.10.0",
+  "compiler_commit": "9220d147283be39b2f44a4409a59416b24fb2397",
+  "decoders": {
+    "vtzero": "c86e378d466950337f203e2dd5ee6aa743cabb3c",
+    "protozero": "f379578a3f7c8162aac0ac31c2696de09a5b5f93",
+    "reference_pmtiles_python": "3.7.0",
+    "reference_mapbox_vector_tile": "2.2.0",
+    "reference_protobuf": "6.33.6"
+  },
+  "zcta": {
+    "url": "https://r2-public.protomaps.com/protomaps-sample-datasets/cb_2018_us_zcta510_500k.pmtiles",
+    "bytes": 20926494,
+    "sha256": "a23e4ab05fa7cfa6fc6902c256e94051ed436e85fb3e1682f8ad09ebc9ee82cd"
+  },
+  "basemap": {
+    "url": "https://build.protomaps.com/20261201.pmtiles",
+    "bytes": 139983903117,
+    "etag": "\"11a359f29ed5fb9358116b2814bc81dc-522\"",
+    "directory": {
+      "compressed_bytes": 124702,
+      "expanded_bytes": 337534,
+      "entries": 61374,
+      "expanded_sha256": "15f503cc011cf6c9dce2b0e173854a7cd10456f3f369d6118a864cfb65c5e140"
+    }
+  },
+  "approved_limits": {
+    "compressed_directory_bytes": 131072,
+    "expanded_mvt_directory_bytes": 524288,
+    "tile_bytes": 2097152,
+    "report_bytes": 4194304
+  },
+  "retained_examples": {
+    "mvt": 15,
+    "png": 14
+  },
+  "artifacts": {
+    "mvt_graph_sha256": "ad546399802c9ef0dec1271c5ad28ca34d3b9e276845f37d9d2c5cd3dbf1a74a",
+    "png_graph_sha256": "46ab41b34a3298ee2860df1583f7c8af142a663b3eccfba89c7c3d390c6fa109",
+    "macOS arm64": {
+      "mvt_library_sha256": "55e75c0bd8f64306c63e14b782321fc3c3eedb71d2393ef229443deaff04e2d9",
+      "png_library_sha256": "06ecce33534e3886e752df218db633c017a394593be88c8bc58781135783d335",
+      "decoder_sha256": "f9a62afa5f4c5db58ab355ab91f539850e1c6d63bf312dd4b6510c53b16db5e9"
+    },
+    "Debian 13 arm64": {
+      "mvt_library_sha256": "e6bbad092ca2f8a3eed1787fc5b7d73c99170b73b387d78958bb7a267ebf1db2",
+      "png_library_sha256": "2c626c10893ca8c298df9aee318e71641732a50f55f65b8be7fd7dcb933f7f34",
+      "decoder_sha256": "f96931dd4e86f7c8de1e116b4709686767e80aa756fd2e4d70017b1334106d35"
+    }
+  },
+  "same_outputs_on_both_arm64": {
+    "real": {
+      "boston_zcta": {
+        "coordinate": [
+          7,
+          38,
+          48
+        ],
+        "layer": "zcta",
+        "attribute": "ZCTA5CE10",
+        "tile_sha256": "c90cb1467c6ae6298a90c87f7fede591f986b7d9fc607e740651f8c379056734",
+        "compressed_tile_bytes": 8003,
+        "extraction": {
+          "rows": 79,
+          "report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4",
+          "expanded_bytes": 12274,
+          "tile_id": 8427,
+          "ranges": [
+            {
+              "offset": 0,
+              "length": 127,
+              "sha256": "e6ab3af8e504be37a1cc27dc8567a80fb990842bd32cd5fc2316569d0593b4ca"
+            },
+            {
+              "offset": 127,
+              "length": 1433,
+              "sha256": "b83ec0dd9b454e658bd086b859f9b146a96bc010eabd6a25487f29123a606d9c"
+            },
+            {
+              "offset": 14470133,
+              "length": 8003,
+              "sha256": "c90cb1467c6ae6298a90c87f7fede591f986b7d9fc607e740651f8c379056734"
+            }
+          ],
+          "read_bytes": 9563
+        },
+        "independent_score": {
+          "rows": 79,
+          "missing": 0,
+          "types": {
+            "string": 79
+          },
+          "report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+        }
+      },
+      "world_zcta": {
+        "coordinate": [
+          0,
+          0,
+          0
+        ],
+        "layer": "zcta",
+        "attribute": "ALAND10",
+        "tile_sha256": "9a80b6e130360370e81d5df2379e98fae76a2d603d36f340bcfda5151df0153c",
+        "compressed_tile_bytes": 215502,
+        "extraction": {
+          "rows": 6527,
+          "report_sha256": "d89018c7ab3dbb105e9bfed0f01f2fe64e708e642262686cc7d093740dd82ea7",
+          "expanded_bytes": 514865,
+          "tile_id": 0,
+          "ranges": [
+            {
+              "offset": 0,
+              "length": 127,
+              "sha256": "e6ab3af8e504be37a1cc27dc8567a80fb990842bd32cd5fc2316569d0593b4ca"
+            },
+            {
+              "offset": 127,
+              "length": 1433,
+              "sha256": "b83ec0dd9b454e658bd086b859f9b146a96bc010eabd6a25487f29123a606d9c"
+            },
+            {
+              "offset": 3396,
+              "length": 215502,
+              "sha256": "9a80b6e130360370e81d5df2379e98fae76a2d603d36f340bcfda5151df0153c"
+            }
+          ],
+          "read_bytes": 217062
+        },
+        "independent_score": {
+          "rows": 6527,
+          "missing": 0,
+          "types": {
+            "int": 6527
+          },
+          "report_sha256": "d89018c7ab3dbb105e9bfed0f01f2fe64e708e642262686cc7d093740dd82ea7"
+        }
+      },
+      "boston_pois_elevation": {
+        "coordinate": [
+          12,
+          1239,
+          1514
+        ],
+        "layer": "pois",
+        "attribute": "elevation",
+        "tile_sha256": "a458d2c5e4b6ef1733fbd9cc51651958a7d6f7d3af3472b315432046a672884f",
+        "compressed_tile_bytes": 99075,
+        "extraction": {
+          "rows": 84,
+          "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601",
+          "expanded_bytes": 139600,
+          "tile_id": 7797968,
+          "ranges": [
+            {
+              "offset": 0,
+              "length": 16384,
+              "sha256": "e664f5e67a977780974813e76d1f9a7fbd1cf006a52993920327863735d1cfbd"
+            },
+            {
+              "offset": 139633802606,
+              "length": 124702,
+              "sha256": "e58143c8f41bc062a772874b75893957948f11d47abb54f79147cafe2238a34e"
+            },
+            {
+              "offset": 8772734867,
+              "length": 99075,
+              "sha256": "a458d2c5e4b6ef1733fbd9cc51651958a7d6f7d3af3472b315432046a672884f"
+            }
+          ],
+          "read_bytes": 240161
+        },
+        "independent_score": {
+          "rows": 84,
+          "missing": 77,
+          "types": {
+            "sint": 7
+          },
+          "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+        }
+      },
+      "boston_buildings_height": {
+        "coordinate": [
+          12,
+          1239,
+          1514
+        ],
+        "layer": "buildings",
+        "attribute": "height",
+        "tile_sha256": "a458d2c5e4b6ef1733fbd9cc51651958a7d6f7d3af3472b315432046a672884f",
+        "compressed_tile_bytes": 99075,
+        "extraction": {
+          "rows": 8,
+          "report_sha256": "a05406ec966b1eea96db38065f7eba92741a3901072515da82cf02c4ef186b81",
+          "expanded_bytes": 139600,
+          "tile_id": 7797968,
+          "ranges": [
+            {
+              "offset": 0,
+              "length": 16384,
+              "sha256": "e664f5e67a977780974813e76d1f9a7fbd1cf006a52993920327863735d1cfbd"
+            },
+            {
+              "offset": 139633802606,
+              "length": 124702,
+              "sha256": "e58143c8f41bc062a772874b75893957948f11d47abb54f79147cafe2238a34e"
+            },
+            {
+              "offset": 8772734867,
+              "length": 99075,
+              "sha256": "a458d2c5e4b6ef1733fbd9cc51651958a7d6f7d3af3472b315432046a672884f"
+            }
+          ],
+          "read_bytes": 240161
+        },
+        "independent_score": {
+          "rows": 8,
+          "missing": 1,
+          "types": {
+            "double": 7
+          },
+          "report_sha256": "a05406ec966b1eea96db38065f7eba92741a3901072515da82cf02c4ef186b81"
+        }
+      },
+      "boston_roads_is_tunnel": {
+        "coordinate": [
+          12,
+          1239,
+          1514
+        ],
+        "layer": "roads",
+        "attribute": "is_tunnel",
+        "tile_sha256": "a458d2c5e4b6ef1733fbd9cc51651958a7d6f7d3af3472b315432046a672884f",
+        "compressed_tile_bytes": 99075,
+        "extraction": {
+          "rows": 386,
+          "report_sha256": "648f322bf8f55ca0b54397a3119876f540a2265a4a2bd9602a2bc4115b35f744",
+          "expanded_bytes": 139600,
+          "tile_id": 7797968,
+          "ranges": [
+            {
+              "offset": 0,
+              "length": 16384,
+              "sha256": "e664f5e67a977780974813e76d1f9a7fbd1cf006a52993920327863735d1cfbd"
+            },
+            {
+              "offset": 139633802606,
+              "length": 124702,
+              "sha256": "e58143c8f41bc062a772874b75893957948f11d47abb54f79147cafe2238a34e"
+            },
+            {
+              "offset": 8772734867,
+              "length": 99075,
+              "sha256": "a458d2c5e4b6ef1733fbd9cc51651958a7d6f7d3af3472b315432046a672884f"
+            }
+          ],
+          "read_bytes": 240161
+        },
+        "independent_score": {
+          "rows": 386,
+          "missing": 367,
+          "types": {
+            "bool": 19
+          },
+          "report_sha256": "648f322bf8f55ca0b54397a3119876f540a2265a4a2bd9602a2bc4115b35f744"
+        }
+      }
+    },
+    "synthetic": {
+      "synthetic_projections": {
+        "north.value": {
+          "rows": 3,
+          "missing": 1,
+          "types": {
+            "string": 2
+          },
+          "report_sha256": "70e8e86c491564027fa34ea33540957def59040b7015cb5c6fb6ce3795c35bad"
+        },
+        "south.value": {
+          "rows": 5,
+          "missing": 0,
+          "types": {
+            "sint": 1,
+            "uint": 1,
+            "bool": 1,
+            "float": 1,
+            "double": 1
+          },
+          "report_sha256": "3d38477fe6b57dc4efc5a89fd4f119c5467365a6d50bb4d3d639abaab4282138"
+        },
+        "south.unknown": {
+          "rows": 5,
+          "missing": 5,
+          "types": {},
+          "report_sha256": "d7f80de002d00f18f029124103bcdfb0de81cf26070fb5d9bf6886096dbcc2fd"
+        }
+      },
+      "rejected_and_preserved": 21,
+      "accepted_generated_directory_expanded_bytes": 163843,
+      "direct_native_directory_limit_checked": true
+    }
+  }
+}

@@ -148,6 +148,14 @@ Terrariumの公開アーカイブを疎ファイルへ移さず、その場で�
 
 両arm64で発行条件14件とHTTPSの独立条件23件を確認した。実Terrariumでは従来どおり3範囲104,627バイト、ローカル試料では同じ計画を127バイトのヘッダーから駆動し、Bostonは55,759バイト、Terrariumは88,585バイトを読んだ。選択したPNGが公式Go版の出力と一致した。ローカルの比較は選択バイトを対象とする。公開の単体CLIには既存のローカル実装を使う。 [固定した研究ソース](https://github.com/rvo-jp/Mizume/tree/7c3670c58640bf9363e96c12288fc6ac88cdb3b0/benchmarks/files/pmtiles_graph_directory#read-one-approved-https-representation-directly)・[読取範囲と結果](https://github.com/rvo-jp/Mizume/blob/7c3670c58640bf9363e96c12288fc6ac88cdb3b0/docs/measurements/positioned-file-input/pmtiles-typed-range-plan.json)
 
+### ベクトルタイルの辞書から属性を発行する
+
+実際のPMTiles v3で、gzip圧縮されたMVTの選択と属性の照合を試した。既存の範囲計画をMVT用に発行すると、全米郵便番号タイルは読めた。BostonのOpenStreetMap由来ベースマップでは、124,702バイトの索引が337,534バイト、61,374項目に展開され、従来の128 KiB上限を超えた。圧縮の上限と区間検査を維持し、MVT用の展開上限を512 KiBとした。配布済みのPNGと、研究枝の既存PNG計画の条件は変えず、後者は両arm64で同一のSPG・同一のライブラリを再発行できた。 [PMTilesの仕様](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md)・[試作と再現方法](https://github.com/rvo-jp/Mizume/tree/299c17c97cb80c8c79aded68ba02c9bcc8f46edf/benchmarks/files/pmtiles_vector_properties)
+
+約140 GBのベースマップから受理したのは三範囲240,161バイト。C++のvtzeroに同じレイヤー内の辞書照合を委ね、出力では属性の型、欠落、64ビット値を区別した。macOSとDebianのarm64で、全米郵便番号の面積6,527行、Boston近辺の郵便番号79行、Bostonベースマップの標高84行、建物高さ8行、道路のトンネル属性386行がProtobufの独立採点と一致した。実値のある標高は7行で、欠落は77行。全米の面積には32ビットを超える値があった。 [実データ、範囲、出力](../measurements/positioned-file-input/mvt-properties/results.json)
+
+辞書の範囲外、値型やレイヤーの曖昧さ、必須項目の欠落、gzipの不整合や上限超過、異常終了など21件で旧出力を保持した。単一のpacked属性列に限定し、Protobufで有効な別の反復符号化も診断付きで拒否した。形状の検査やMVT全形式の対応は今回の範囲に含めていない。同じレイヤーの辞書を使う保証は既存ライブラリの境界で得られたため、新しい借用型を追加しなかった。 [MVTの属性仕様](https://github.com/mapbox/vector-tile-spec/blob/master/2.1/README.md#44-feature-attributes)
+
 ## 同じ入力から承認したZIPメンバーを発行する
 
 `zip-member` は、ZIP32の中央ディレクトリと選択したローカルヘッダーを一つの入力から調べる。展開したバイトのCRCと承認したSHA-256は、入力のクローズ後に照合する。raw Deflateは固定zlibへ委ねる。末尾・索引・選択位置と確定の条件はSPGに記録する。ZIPの選択項目のために、行処理ごとの外部デコーダーを処理系へ追加する必要はなかった。 [実行と対応形式](../../apps/zip-member/README.md)・[既存のZIP行読取り試作](https://github.com/rvo-jp/Mizume/tree/89ffd1767f8f5650b05846b9fff6a71c2a84f90c/benchmarks/files/gtfs_zip_member)
