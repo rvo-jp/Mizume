@@ -1103,6 +1103,9 @@ impl ArgumentPack {
     }
 
     pub(crate) fn matches(&self, graph: &Graph, inputs: impl Iterator<Item = Type>) -> bool {
+        if graph.record_value_type(self.record) != Some(Type::Record(self.record)) {
+            return false;
+        }
         let Some(declared) = graph.record_fields(self.record) else {
             return false;
         };

@@ -158,13 +158,13 @@ impl ReferenceRecordExamples {
         let mut trial = graph.clone();
         let inherited_examples =
             copy_retained_examples(base, &mut trial, &output_targets, |example| {
-                expected.get(&example.id).map(|result| {
+                Ok(expected.get(&example.id).map(|result| {
                     (
                         self.statement.clone(),
                         example.inputs.to_vec(),
                         result.clone(),
                     )
-                })
+                }))
             })?;
         validate(&trial)?;
         *graph = trial;

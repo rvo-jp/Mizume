@@ -40,7 +40,7 @@ impl PackSelection {
             failure(
                 "invalid_parameter_pack",
                 function,
-                "map at least two consecutive parameters to every same-typed field of the record",
+                "map at least two consecutive parameters to every same-typed field of an owned record",
             )
         };
         let declared = graph.record_fields(self.record).ok_or_else(invalid)?;
@@ -221,16 +221,17 @@ impl PackParameters {
         let inherited_examples = inherit_examples
             .then(|| {
                 copy_retained_examples(graph, &mut candidate, &[packed], |example| {
-                    (example.target == legacy).then(|| {
-                        (
-                            format!(
-                                "Check packed parameters using retained example {}",
-                                example.id
-                            ),
-                            pack_inputs(&pack, example.inputs),
-                            example.expected.clone(),
-                        )
-                    })
+                    if example.target != legacy {
+                        return Ok(None);
+                    }
+                    Ok(Some((
+                        format!(
+                            "Check packed parameters using retained example {}",
+                            example.id
+                        ),
+                        pack_inputs(&pack, example.id, example.inputs)?,
+                        example.expected.clone(),
+                    )))
                 })
             })
             .transpose()?;
@@ -313,29 +314,42 @@ pub(super) fn pack_arguments(
     Ok(())
 }
 
-fn pack_inputs(pack: &ArgumentPack, inputs: &[Input]) -> Vec<Input> {
-    let range = pack
-        .range(inputs.len())
-        .expect("validated example input signature");
+fn pack_inputs(pack: &ArgumentPack, example: Id, inputs: &[Input]) -> Outcome<Vec<Input>> {
+    let range = pack.range(inputs.len()).ok_or_else(|| {
+        failure(
+            "invalid_packed_example",
+            example,
+            "the packed arguments do not fit the retained example",
+        )
+    })?;
     let fields = pack
         .fields
         .iter()
         .zip(&inputs[range.clone()])
-        .map(|(&field, input)| {
+        .enumerate()
+        .map(|(index, (&field, input))| {
             let value = match input {
                 Input::I32(value) => Literal::Integer(*value).into(),
                 Input::Bool(value) => Literal::Boolean(*value).into(),
                 Input::Choice(value) => Literal::Choice(*value).into(),
                 Input::Size { size } => Literal::Size { size: *size }.into(),
+                Input::F64 { f64 } => Literal::F64 { f64: *f64 }.into(),
+                Input::Sum(value) => ReturnValue::Sum(value.clone()),
                 Input::Record { record, fields } => ReturnValue::Record {
                     record: *record,
                     fields: fields.clone(),
                 },
-                _ => unreachable!("record field inputs have value types"),
+                Input::Path(_) | Input::Bytes(_) | Input::Output { .. } => {
+                    return Err(failure(
+                        "invalid_packed_example",
+                        example,
+                        format!("argument {} is not an owned record value", range.start + index),
+                    ));
+                }
             };
-            (field, value)
+            Ok((field, value))
         })
-        .collect();
+        .collect::<Outcome<_>>()?;
     let mut inputs = inputs.to_vec();
     inputs.splice(
         range,
@@ -344,5 +358,5 @@ fn pack_inputs(pack: &ArgumentPack, inputs: &[Input]) -> Vec<Input> {
             fields,
         }],
     );
-    inputs
+    Ok(inputs)
 }
