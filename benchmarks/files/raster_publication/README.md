@@ -79,3 +79,43 @@ python -m benchmarks.files.raster_publication.envelope \
 ```
 
 短い入力面はネイティブ実行ファイルが拒否する。接頭部の変更は起動前、別の位置を示す接頭部を渡した場合は最終配置前に拒否する。 [実験条件と処理系の版](https://github.com/rvo-jp/Mizume/blob/main/docs/studies/RASTER_PUBLICATION.md)
+
+## 利用側が読むGeoTIFFを版に固定する
+
+配布先を管理する書き手が一つで、利用側が最新版を一度読む方式を試す。完了したTIFFは別々の版ディレクトリに置き、`current` に記録したSHA-256から具体パスを選ぶ。利用者に版のパスを直接渡せる場合は、既存の発行を新しい宛先で使える。版選択を行う利用側では、処理開始時にパスを解決し、その版を開き続ける。
+
+```sh
+mkdir "$root/editions-replay"
+python -m benchmarks.files.raster_publication.editions \
+  "$root/editions-replay" "$input/item-api.json" "$input/approved.json" \
+  "$library" "$sha" --snapshot "$input/ranges"
+version=$(cat "$root/editions-replay/current")
+gdalinfo "$root/editions-replay/editions/$version/mask.tif"
+```
+
+旧版の読み取り中に参照を更新しても、旧版のファイルは残る。試作は同一OS利用者で動かし、ディレクトリを管理する書き手と、読取りだけを行う利用側が協調する。別のOS利用者に配る場合は、候補を選ぶ前にディレクトリと参照の読取り権限を配置側で設定する。補助ファイルの保存を必要としない管理下のGDAL利用側は、`GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` を指定する選択肢もある。 [GDALの設定](https://gdal.org/en/stable/user/configoptions.html#performance-and-caching)
+
+固定ファイル名の対照では、旧GeoTIFFにGDALで統計PAM、座標を移したPAM、外部マスクを用意する。利用側の確認コードには、保存した二版の承認、TIFF、範囲、生成した分類器を渡す。入力ディレクトリには、各シーンの `item.json`、`approved-mask.tif`、`ranges/` を置く。
+
+```sh
+mkdir "$auxiliary"
+for name in statistics shifted mask; do
+  cp "$old_tiff" "$auxiliary/$name.tif"
+done
+gdalinfo -stats "$auxiliary/statistics.tif" > /dev/null
+gdal_edit -ro -a_ullr 610010 4270020 615130 4266180 "$auxiliary/shifted.tif"
+GDAL_TIFF_INTERNAL_MASK=NO /usr/bin/python3 - "$auxiliary/mask.tif" <<'PY'
+from osgeo import gdal
+import numpy as np
+import sys
+gdal.UseExceptions()
+with gdal.Open(sys.argv[1], gdal.GA_Update) as dataset:
+    dataset.CreateMaskBand(gdal.GMF_PER_DATASET)
+    band = dataset.GetRasterBand(1)
+    band.GetMaskBand().WriteArray(np.where(band.ReadAsArray() == 255, 0, 255).astype(np.uint8))
+PY
+python -m benchmarks.files.raster_publication.check_editions \
+  "$approved_results_json" "$inputs" "$new_proof_dir" "$library" "$auxiliary"
+```
+
+GDAL 3.10.3のCLIとPythonバインディングで補助ファイルを作った。採点ではRasterio 1.5.2のGDAL 3.12.2が観測した値を記録する。出力画像の画素、座標、統計、マスクを比べるため、圧縮済みTIFFのSHA-256は、発行を担当した版のファイルとだけ照合する。
