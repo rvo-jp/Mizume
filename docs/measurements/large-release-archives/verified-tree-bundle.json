@@ -1,0 +1,74 @@
+{
+  "source_commit": "1629f43b5e8abd8aecb86d3b402768d68e1430e9",
+  "environments": [
+    "macOS arm64",
+    "Debian arm64"
+  ],
+  "verification": "Independent system tar and Python tarfile; contents, order and metadata compared with the approved manifest",
+  "real_cmake_help_archives": {
+    "3.31.8": {
+      "files": 2316,
+      "archive_bytes": 5437440,
+      "archive_sha256": "a947f54e5ff17c82cc4d6a6a96cee25ae2eb08aef3deccb557b830e558126ccc",
+      "payload_bytes": 3613723
+    },
+    "3.31.9": {
+      "files": 2316,
+      "archive_bytes": 5437440,
+      "archive_sha256": "57fc7a74c434c5734e258be98017aea6abbcda7dadd989ef6bd433e917a46496",
+      "payload_bytes": 3613739
+    }
+  },
+  "generated_v0_13_0_handoff": {
+    "bytes": 152576,
+    "files": 5,
+    "sha256": "defe7e4a2a50ce939a8b99e938b1c8d7069116e96b334b01603f4790135f149f",
+    "payload_bytes": 147942,
+    "manifest_sha256": "fbd867a643d5aefe23efe6f9fffa6db392d7197616332d84ab42372c84ff0b12",
+    "source_field_sha256": "dc238c10e98aa946ac33b7b4b8525398dbd92eea3beeb4e40a0c8634784d27e7",
+    "files_in_path_order": [
+      {
+        "relative_name": "gtfs/downtown-route.tsv",
+        "bytes": 660,
+        "sha256": "930c533d85f6137a9fddb102e0a3d77aa3a9c67cdda5c72ccffc336d38fa08c2"
+      },
+      {
+        "relative_name": "maps/boston.png",
+        "bytes": 55598,
+        "sha256": "f0440bd31e54874fb53d1bcbb91e7201128a8e1135f6ef5aeb4b535a9cf26484"
+      },
+      {
+        "relative_name": "maps/terrarium.png",
+        "bytes": 84915,
+        "sha256": "7209e9e1ac306e14ea9d172e5cd13306b794d779d4c1c5dfbe3d505c7cf40d46"
+      },
+      {
+        "relative_name": "maps/zcta-properties.jsonl",
+        "bytes": 5362,
+        "sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+      },
+      {
+        "relative_name": "release/source-diff.tsv",
+        "bytes": 1407,
+        "sha256": "62407e84aba9aa6f96b824cf428d6e2455fbf8e586a1c66f3119245f1f90105a"
+      }
+    ]
+  },
+  "boundaries_both_environments": {
+    "late_invalid_payload_withholds_archive": true,
+    "name_over_100_withholds_archive": true,
+    "name_at_100": true,
+    "archive_at_8_mib": true,
+    "archive_limit_diagnosed_before_output": true
+  },
+  "linux_mutation_after_successful_leaf_close": {
+    "retained_original_bytes": {
+      "files": 2,
+      "archive_bytes": 3072,
+      "archive_sha256": "a3764bc92324c22b09781d3232b9be9974e51b620eb5b5071c1b14b35f28f41c",
+      "payload_bytes": 7
+    },
+    "a_second_audit_rejected_the_replaced_file": true
+  },
+  "adoption": "Research only. Recipient observes successful exit; transport failures during stdout publication can leave a partial stream."
+}
