@@ -54,7 +54,7 @@ Debian x86_64のエミュレーション環境でも、発行した数値ライ�
 
 公開v0.11.0で発行した既存の集計ライブラリに、PyArrowが持つCPU上の値とNULLビットマップを同期呼出しで直接渡した。macOSとDebianのarm64で、NYC二か月の報告が独立採点に一致した。NULLを含む二つの配列をオフセット9と13で切り出し、PyCapsule経由でPyArrowへ渡し直した。バッファのアドレスを保ったまま集計でき、同じカプセルの再利用は拒否された。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/tree/60474a56a7ad04bac6bc4a0ced9ed732aadb71a1/benchmarks/native/parquet_cents#borrow-the-columns-directly-from-pyarrow)・[成果物と各月の報告](../measurements/arrow-batch-lifetime/python-borrowed-cents.json)
 
-元のNULLビットマップ全体を渡した初回試作は、切り出した行数に対応する範囲が合わず拒否された。ポインタを必要なバイトまで進め、残りのビット位置と正確な長さを渡すと、同じメモリを借りたまま処理できた。現在はPython側がその範囲と所有者の寿命を組み立てる。Arrow C Data Interfaceではバッファをポインタで渡し、実際の容量は提供者が保証する。次の接続では、型・長さ・オフセットの照合と、提供者の解放コールバックを扱う。 [Arrowのカプセル](https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html)・[バッファの契約](https://arrow.apache.org/docs/format/CDataInterface.html#c-arrowarray-buffers)
+元のNULLビットマップ全体を渡した初回試作は、切り出した行数に対応する範囲が合わず拒否された。ポインタを必要なバイトまで進め、残りのビット位置と正確な長さを渡すと、同じメモリを借りたまま処理できた。現在はPython側がその範囲と所有者の寿命を組み立てる。Arrow C Data Interfaceではバッファをポインタで渡し、実際の容量は提供者が保証する。次の接続では、型・長さ・オフセットの照合と、提供者の解放コールバックを扱う。 [Arrowのカプセル](https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html)・[バッファの契約](https://arrow.apache.org/docs/format/CDataInterface.html#c.ArrowArray.buffers)
 
 ### 入力の版と集計結果を一緒に受け取る
 
