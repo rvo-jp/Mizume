@@ -7,7 +7,9 @@
 zip-member MBTA_GTFS.zip stops.txt stops.txt "$approved_member_sha256"
 ```
 
-対応するのは単一ディスク・アーカイブ末尾コメントなしのZIP32。選択するメンバーはStoredまたはDeflateで、圧縮・展開とも各2 MiBまで。中央ディレクトリは64 KiBまで。データ記述子を持つ場合は署名付きのZIP32形式を使う。Mizumeの `zip-store` が生成したUTF-8名と空のメンバーを扱える。 [PKWARE ZIP仕様](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)・[zip-store](../zip-store/README.md)
+単一ディスク・末尾コメントなしのZIP32と、固定長のZIP64終端・ロケーターを持つアーカイブを扱う。ZIP64では中央ディレクトリのローカルヘッダー位置を64ビットから解決する。各エントリの圧縮長・展開長・ディスク番号は従来欄を使う。選択するメンバーはStoredまたはDeflateで、圧縮・展開とも各2 MiBまで。中央ディレクトリは64 KiB、入力から読む合計は2,228,291バイトまで。 [PKWARE ZIP仕様 §4.3、§4.5.3](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+
+署名付きのデータ記述子は、選択項目がZIP64でローカル位置を指定する場合に24バイト、その他の場合に16バイトを使う。前者の局所ヘッダーにZIP64追加欄があれば、PyTorchで観測した自身の位置と一致する8バイト欄を受理する。両形式の記述子が一つのアーカイブに混在できる。Mizumeの `zip-store` が生成したUTF-8名と空のメンバーも扱える。 [PyTorchのZIP保存形式](https://docs.pytorch.org/docs/2.15/notes/serialization.html)・[zip-store](../zip-store/README.md)
 
 同じファイルを開いたまま末尾・中央索引・選択された項目を読む。索引内の指定名とローカルヘッダーを照合し、次のローカルヘッダーまでの範囲に収める。選択項目のCRCとSHA-256は、入力を閉じた後に保存予定のバイトから計算する。整合性検査の範囲は中央ディレクトリと選択した項目。承認の対象は選択項目の展開バイト。入力の名前と内容、出力の名前は実行中に保つ。 [位置指定読取り](../../docs/PROTOCOL.md#同じファイルから指定範囲を読む)・[出力先の検査](../../docs/PROTOCOL.md#宛先を通常ファイルに限定する)
 
@@ -15,7 +17,7 @@ zip-member MBTA_GTFS.zip stops.txt stops.txt "$approved_member_sha256"
 
 ## 発行
 
-`v0.10.0` の両arm64添付に、実行ファイルと承認した展開アーカイブを含む。ソースからは、`v0.9.0` 以降の処理系と固定zlibをリンクした展開アダプターで発行できる。 [技術プレビューの取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0)固定したアーカイブの値は[コンポーネント](extract.component.json)にある。 [プラットフォーム別のzlib生成環境](../pmtiles-tile/README.md#発行)
+ZIP32版の実行ファイルと承認した展開アーカイブは、`v0.11.0` の両arm64添付にある。現行ソースのZIP64対応版も、同じ処理系と固定zlibをリンクした展開アダプターで発行できる。固定したアーカイブの値はコンポーネントで確認できる。 [技術プレビューの取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.11.0)・[コンポーネント](extract.component.json)・[プラットフォーム別のzlib生成環境](../pmtiles-tile/README.md#発行)
 
 ```sh
 work=$(mktemp -d)

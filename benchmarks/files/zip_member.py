@@ -56,6 +56,101 @@ def wrong_packed_extent(data, change):
     return output
 
 
+def zip64_stream(path, *, local_extra, offset=(1 << 32) + 16):
+    """Produce a small streamed member beyond 4 GiB using bounded sparse writes."""
+    name = MEMBER.encode("ascii")
+    extra = struct.pack("<HHQ", 1, 8, offset) if local_extra else b""
+    local = struct.pack("<IHHHHHIIIHH", 0x04034B50, 45, 8, 0, 0, 0, 0, 0, 0,
+                        len(name), len(extra)) + name + extra
+    descriptor = struct.pack("<IIQQ", 0x08074B50, 0, 0, 0)
+    central_offset = offset + len(local) + len(descriptor)
+    fields = struct.pack("<HHQ", 1, 8, offset)
+    directory = struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 45, 45, 8, 0, 0, 0, 0, 0, 0,
+                            len(name), len(fields), 0, 0, 0, 0, 0xFFFFFFFF) + name + fields
+    end = central_offset + len(directory)
+    zip64 = struct.pack("<IQHHIIQQQQ", 0x06064B50, 44, 45, 45, 0, 0,
+                        1, 1, len(directory), central_offset)
+    locator = struct.pack("<IIQI", 0x07064B50, 0, end, 1)
+    classic = struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 1, 1, len(directory), 0xFFFFFFFF, 0)
+    with path.open("wb") as stream:
+        stream.seek(offset)
+        stream.write(local + descriptor + directory + zip64 + locator + classic)
+    return offset, offset + len(local), central_offset, end
+
+
+def verify_zip64(binary, root, samples):
+    source, output = root / "wide.zip", root / "wide-output"
+    observed = {}
+
+    def invoke(archive, name, expected, status=0):
+        before = {path.name for path in root.iterdir()}
+        result = run([binary, archive, output, name, expected], capture_output=True, timeout=20)
+        assert result.returncode == status and not result.stdout, result
+        assert {path.name for path in root.iterdir()} == before | {output.name}, result
+
+    signed = sha256(PAYLOAD).hexdigest()
+    for distance in ((1 << 32) - 1, (1 << 32) + 16):
+        with source.open("wb") as stream:
+            stream.seek(distance)
+            with ZipFile(stream, "w", compression=ZIP_DEFLATED) as archive:
+                archive.writestr(MEMBER, PAYLOAD)
+        with ZipFile(source) as reference:
+            assert reference.getinfo(MEMBER).header_offset == distance
+            assert reference.read(MEMBER) == PAYLOAD
+        invoke(source, MEMBER, signed)
+        assert output.read_bytes() == PAYLOAD
+    observed["exact_32_bit_sentinel_and_beyond"] = True
+
+    empty = sha256(b"").hexdigest()
+    for with_extra in (False, True):
+        zip64_stream(source, local_extra=with_extra)
+        with ZipFile(source) as reference:
+            assert reference.read(MEMBER) == b""
+        invoke(source, MEMBER, empty)
+        assert output.read_bytes() == b""
+    observed["wide_descriptors_with_and_without_local_offsets"] = True
+
+    output.write_bytes(b"old bytes")
+    inode = output.stat().st_ino
+    start, descriptor, central, tail = zip64_stream(source, local_extra=True)
+    for label, at, data in (
+        ("wide_descriptor_final_size", descriptor + 16, struct.pack("<Q", 1)),
+        ("local_zip64_offset_disagrees", start + 30 + len(MEMBER) + 4, struct.pack("<Q", start + 1)),
+        ("central_extra_has_wrong_width", central + 46 + len(MEMBER) + 2, struct.pack("<H", 7)),
+        ("central_offset_beyond_directory", central + 46 + len(MEMBER) + 4, struct.pack("<Q", central + 1)),
+        ("zip64_format_extension_size", tail + 4, struct.pack("<Q", 45)),
+        ("zip64_multidisk", tail + 20, struct.pack("<I", 1)),
+        ("zip64_locator_points_elsewhere", tail + 64, struct.pack("<Q", tail - 1)),
+        ("zip64_classic_count_disagrees", tail + 76 + 10, struct.pack("<H", 2)),
+    ):
+        zip64_stream(source, local_extra=True)
+        with source.open("r+b") as stream:
+            stream.seek(at)
+            stream.write(data)
+        invoke(source, MEMBER, empty, status=65)
+        assert output.stat().st_ino == inode and output.read_bytes() == b"old bytes", label
+        observed[label] = True
+    _, descriptor, _, _ = zip64_stream(source, local_extra=False)
+    with source.open("r+b") as stream:
+        stream.seek(descriptor + 16)
+        stream.write(struct.pack("<Q", 1))
+    invoke(source, MEMBER, empty, status=65)
+    assert output.stat().st_ino == inode and output.read_bytes() == b"old bytes"
+    observed["wide_descriptor_rejected_even_without_local_extra"] = True
+
+    actual = {}
+    for path, name, pin in samples:
+        archive = Path(path).resolve()
+        with ZipFile(archive) as reference:
+            member = reference.getinfo(name)
+            expected = reference.read(member)
+            assert sha256(expected).hexdigest() == pin
+        invoke(archive, name, pin)
+        assert output.read_bytes() == expected
+        actual[name] = {"local_header": member.header_offset, "bytes": len(expected), "sha256": pin}
+    return observed, actual
+
+
 def verify(binary, writer, root, samples):
     source, output = root / "source.zip", root / "selected"
     expected = sha256(PAYLOAD).hexdigest()
@@ -180,10 +275,14 @@ def main():
     parser.add_argument("binary", type=absolute)
     parser.add_argument("zip_store", type=absolute)
     parser.add_argument("--mbta", nargs=2, action="append", default=[])
+    parser.add_argument("--zip64", nargs=3, action="append", default=[])
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-zip-independent-") as name:
-        tests, inputs = verify(args.binary, args.zip_store, Path(name), args.mbta)
-        print(json.dumps(dict(executable_sha256=digest(args.binary), conditions=tests, actual_archives=inputs), indent=2))
+        root = Path(name)
+        tests, inputs = verify(args.binary, args.zip_store, root, args.mbta)
+        large, large_inputs = verify_zip64(args.binary, root, args.zip64)
+        print(json.dumps(dict(executable_sha256=digest(args.binary), conditions=tests, actual_archives=inputs,
+                              zip64_conditions=large, zip64_members=large_inputs), indent=2))
 
 
 if __name__ == "__main__":
