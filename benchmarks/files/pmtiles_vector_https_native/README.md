@@ -5,7 +5,7 @@ The client uses Mizume for the bounded PMTiles range plan, the compressed tile a
 
 The caller approves the HTTPS URL, strong ETag, object size and compressed tile SHA-256. Each request carries `If-Match`. The client accepts one HTTP/1.1 or HTTP/1.0 206 response with matching representation fields and exact body length. It uses one transfer deadline and a cumulative accepted-body budget. Use libcurl 7.85 or later built with asynchronous name resolution. The published file is the report from a fully checked response. Use a regular destination or a new name in a directory held stable during the run. [libcurl connection accounting](https://curl.se/libcurl/c/CURLINFO_NUM_CONNECTS.html) · [Asynchronous name resolution](https://curl.se/libcurl/c/curl_version_info.html#features)
 
-Build the fixed attribute archive using the [local vector instructions](../pmtiles_vector_properties/README.md#standalone-native-executable). Fetch the `v0.10.0` Git tag for the approved standard modules. Use the v0.10.1 compiler, Clang, the libcurl and zlib development files, and the independent Python readers listed in the local vector instructions.
+Build the fixed attribute archive using the [local vector instructions](../pmtiles_vector_properties/README.md#standalone-native-executable). Fetch the `v0.10.0` Git tag for the approved standard modules. Use the v0.10.1 compiler, Clang, and the libcurl and zlib development files. The planner emits a saved graph and three module pins used by the local CLI. The checks use the independent Python readers listed in the local vector instructions.
 
 ```sh
 python3 -m benchmarks.files.pmtiles_vector_https_native.build "$mizume" "$plan"

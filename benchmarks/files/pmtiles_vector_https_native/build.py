@@ -8,8 +8,11 @@ from benchmarks.files.parquet_row_groups.compact import Edits
 from benchmarks.files.pmtiles_graph_directory.directory import CAPACITY, MVT_DECODED_CAPACITY, read_word
 from benchmarks.files.pmtiles_graph_directory.range_exports import component
 from benchmarks.files.pmtiles_graph_directory.range_plan import FIRST_WINDOW, MAX_DIRECTORIES, MAX_TILE_BYTES, STATE_FIELDS, STATE_SIZE
-from benchmarks.files.pmtiles_vector_properties.native import dependency, digest_check, source
+from benchmarks.files.pmtiles_vector_properties.native_support import dependency, digest_check, source
 from benchmarks.support import call
+
+
+MODULES = ("pmtiles", "pmtiles_ranges", "approved_mvt_payload")
 
 
 def spec():
@@ -90,10 +93,16 @@ def publish(compiler, work):
     }
     (work / "pmtiles-constants.h").write_text("#pragma once\n#include <cstddef>\n"
         + "".join(f"inline constexpr std::size_t {name} = {value};\n" for name, value in values.items()))
+    pins = {}
+    for module in MODULES:
+        reply, pin = call(compiler, graph, "overview", {"view": "module_pin", "module": module})
+        assert not reply["isError"] and pin["module"] == module and pin["scope"] == "module", pin
+        pins[module] = pin["sha256"]
+    (work / "module-pins.json").write_text(json.dumps(pins, indent=2, sort_keys=True) + "\n")
     archive_sha = sha256((work / "pmtiles-http.a").read_bytes()).hexdigest()
     assert archive_sha == receipt["artifact"]["sha256"]
     return {"archive_sha256": archive_sha, "verified": len(receipt["verified_requirements"]),
-            "spg_sha256": sha256(graph.read_bytes()).hexdigest(),
+            "spg_sha256": sha256(graph.read_bytes()).hexdigest(), "module_pins": pins,
             "header_sha256": sha256((work / "pmtiles-http.h").read_bytes()).hexdigest()}
 
 

@@ -28,14 +28,17 @@ def export(e, name, function, params):
 def component(*, vector=False):
     edits = Edits()
     coordinate = export_index(edits)
+    first_helper = edits.next_id
     sections = parsed_header(edits, vector=vector)
     selection = directory_selection(edits, decoded_capacity=MVT_DECODED_CAPACITY) if vector else directory_selection(edits)
     read_header = header(edits, sections, vector=vector)
     find_range = selected_directory(edits, selection)
     start = start_plan(edits, sections)
     advance = advance_plan(edits, selection)
-    functions = [read_header, find_range, start, advance]
-    edits.node("module", name="pmtiles_ranges", functions=functions, exports=functions)
+    exports = [read_header, find_range, start, advance]
+    functions = [identifier for identifier, node in edits.component(dependencies=[])["nodes"].items()
+                 if identifier >= first_helper and node["kind"] == "function"]
+    edits.node("module", name="pmtiles_ranges", functions=functions, exports=exports)
     open_plan = export(edits, "pmtiles_plan_start", start, ["const_u8_bytes", "size", "size", "size", "mutable_u8_bytes"])
     continue_plan = export(edits, "pmtiles_plan_advance", advance,
                            ["const_u8_bytes", "const_u8_bytes", "size", "size", "mutable_u8_bytes"])

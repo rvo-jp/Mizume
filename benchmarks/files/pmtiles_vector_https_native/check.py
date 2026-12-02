@@ -42,6 +42,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         offset, body = self.server.payload[requested]
+        if requested == RANGES[0] and self.server.mode == "outside_tile_section":
+            # Leave the directory contents intact and narrow the declared tile section.
+            body = body[:64] + (1).to_bytes(8, "little") + body[72:]
         length = len(body)
         mode = self.server.mode if requested == RANGES[-1] or self.server.mode == "cumulative_delay" else "ok"
         try:
@@ -155,6 +158,12 @@ def check(binary, captures, work):
                 assert (target.read_bytes(), target.stat().st_ino) == preserved
                 assert [item[0] for item in server.observed] == RANGES
                 failures[mode] = refused.stderr.decode().strip()
+            server.mode = "outside_tile_section"
+            refused = invoke()
+            assert refused.returncode == 65 and not refused.stdout, refused
+            assert [item[0] for item in server.observed] == RANGES[:2]
+            assert (target.read_bytes(), target.stat().st_ino) == preserved
+            failures["outside_tile_section"] = refused.stderr.decode().strip()
             server.mode = "ok"
             for mode, params, status in (
                 ("wrong_sha", {"approved": "0" * 64}, 65),

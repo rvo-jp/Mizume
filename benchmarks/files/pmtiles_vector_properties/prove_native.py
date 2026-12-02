@@ -104,6 +104,9 @@ def test_failures(binary, work):
     incomplete = work / "incomplete.pmtiles"
     incomplete.write_bytes(wrap(encoded)[:-1])
     retained["short_archive"] = reject(binary, output, incomplete, encoded)
+    outside = work / "outside-section.pmtiles"
+    outside.write_bytes(wrap(encoded, directory=b"\x01\x00\x01" + uleb(len(encoded)) + b"\x02"))
+    retained["outside_tile_section"] = reject(binary, output, outside, encoded)
     alias = work / "alias.jsonl"
     os.link(source, alias)
     retained["hardlink_alias"] = reject(binary, alias, source, encoded)
