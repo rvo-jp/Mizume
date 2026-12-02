@@ -150,6 +150,7 @@ struct FileRuntime {
     report_broken_pipe: bool,
     report_file_limit: bool,
     check_output_paths: bool,
+    directory_input: bool,
 }
 
 struct FileRuntimeFeature {
@@ -210,6 +211,21 @@ impl FileRuntime {
                         "pthread_join",
                         "mizume_fold_linear",
                         "mizume_fold_copy_summary",
+                    ],
+                },
+            ),
+            (
+                self.directory_input,
+                FileRuntimeFeature {
+                    flags: &["-DMIZUME_DIRECTORY_INPUT"],
+                    reserved_symbols: &[
+                        "mizume_directory_open",
+                        "mizume_directory_close",
+                        "mizume_bytes_relative",
+                        "openat",
+                        "openat64",
+                        "openat$NOCANCEL",
+                        "syscall",
                     ],
                 },
             ),
@@ -1832,13 +1848,15 @@ mod runtime_reservation_tests {
         let object = work.path().join("file_runtime.o");
         fs::write(&runtime, include_str!("file_runtime.c")).unwrap();
 
-        for mask in 0..32 {
+        // Exercise the new directory path on its own and alongside all existing features.
+        for mask in (0..32).chain([32, 63]) {
             let configuration = FileRuntime {
                 report_broken_pipe: mask & 1 != 0,
                 line_index: mask & 2 != 0,
                 parallel: mask & 4 != 0,
                 check_output_paths: mask & 8 != 0,
                 report_file_limit: mask & 16 != 0,
+                directory_input: mask & 32 != 0,
             };
             let mut command = clang_command();
             command
@@ -1865,6 +1883,7 @@ mod runtime_reservation_tests {
                 ),
                 ("mizume_report_file_limit", configuration.report_file_limit),
                 ("mizume_line_index_seal", configuration.line_index),
+                ("mizume_bytes_relative", configuration.directory_input),
                 ("mizume_fold_linear", configuration.parallel),
                 (
                     "mizume_bytes_save_checked",

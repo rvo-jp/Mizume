@@ -174,21 +174,20 @@ fn route_calls(
         if *returns == Type::Path
             || effects.pending.is_some()
             || effects.external_call.is_some()
-            || paths.has_use(callee, FileEffect::Read, None)
-            || paths.has_use(callee, FileEffect::Write, None)
+            || FileEffect::ALL
+                .iter()
+                .any(|&effect| paths.has_use(callee, effect, None))
         {
             continue;
         }
         // Path cannot be compared or passed to a native C import.
         // A parameter that only flows to one kind of file operation has no other observable use.
         for (position, &parameter) in params.iter().enumerate() {
-            let effect = match (
-                paths.has_use(callee, FileEffect::Read, Some(parameter)),
-                paths.has_use(callee, FileEffect::Write, Some(parameter)),
-            ) {
-                (true, false) => FileEffect::Read,
-                (false, true) => FileEffect::Write,
-                _ => continue,
+            let mut kinds = FileEffect::ALL
+                .into_iter()
+                .filter(|&effect| paths.has_use(callee, effect, Some(parameter)));
+            let (Some(effect), None) = (kinds.next(), kinds.next()) else {
+                continue;
             };
             for &(caller, call) in calls {
                 let Some(allowed) = permissions.get(&caller) else {

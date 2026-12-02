@@ -864,6 +864,7 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
     }
     let allowed = BTreeSet::from([
         FilePermission::Any(FileEffect::Read),
+        FilePermission::Any(FileEffect::ReadRelative),
         FilePermission::Parameter {
             effect: FileEffect::Write,
             parameter,
@@ -1894,9 +1895,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if let Some(argv) = argv {
                     if exit_code.is_none()
                         || !inputs.is_empty()
-                        || argv.iter().any(|arg| {
-                            arg.contains(['/', '\\', '\0']) || matches!(arg.as_str(), "." | "..")
-                        })
+                        || argv.iter().any(|arg| arg.contains(['/', '\\', '\0']) || arg == "..")
                     {
                         analysis.error(
                             "invalid_executable_argv",
@@ -2004,6 +2003,10 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
     match *parent {
         Node::Call { .. } | Node::UnsafeCCall { .. } => true,
         Node::WithCResource { ref args, .. } => args.contains(&child),
+        Node::ByteBuffer {
+            relative: Some(ref relative),
+            ..
+        } => relative.name == child,
         Node::AppendView { view, .. }
         | Node::ViewLen { view }
         | Node::ViewSlice { view, .. }
@@ -2052,6 +2055,7 @@ enum Binding {
     Array { ty: Type },
     Bytes,
     FileInput,
+    DirectoryInput,
     LineIndex(LineIndexKind),
 }
 
@@ -2448,24 +2452,49 @@ impl Checker<'_> {
                     name,
                     source,
                     range,
+                    relative,
                 } => {
                     self.name(statement, name);
+                    let input_count = [source.is_some(), range.is_some(), relative.is_some()]
+                        .into_iter()
+                        .filter(|&present| present)
+                        .count();
+                    if input_count > 1 {
+                        self.analysis.error(
+                            "conflicting_file_inputs",
+                            statement,
+                            "choose a whole file, a range, or a file relative to an opened directory",
+                        );
+                    }
                     if let Some(source) = source {
                         self.expect(*source, Type::Path, scope);
                     }
                     if let Some(range) = range {
-                        if source.is_some() {
-                            self.analysis.error(
-                                "conflicting_file_inputs",
-                                statement,
-                                "choose either a whole file or a range within one opened input",
-                            );
-                        }
                         if !matches!(scope.bindings.get(&range.input), Some(Binding::FileInput)) {
                             self.out_of_scope(statement, range.input);
                         }
                         self.expect(range.offset, Type::Size, scope);
                         self.expect(range.length, Type::Size, scope);
+                    }
+                    if let Some(relative) = relative {
+                        if !matches!(
+                            scope.bindings.get(&relative.directory),
+                            Some(Binding::DirectoryInput)
+                        ) {
+                            self.out_of_scope(statement, relative.directory);
+                        }
+                        self.expect(relative.name, Type::ByteView, scope);
+                        self.expect(relative.length, Type::Size, scope);
+                        if !matches!(
+                            scope.bindings.get(&relative.status),
+                            Some(Binding::Scalar { ty: Type::I32, mutable: true })
+                        ) {
+                            self.analysis.error(
+                                "invalid_relative_read_status",
+                                statement,
+                                "a relative file read needs an in-scope mutable i32 status",
+                            );
+                        }
                     }
                     scope.bindings.insert(statement, Binding::Bytes);
                     scope.locals.push(statement);
@@ -2650,6 +2679,30 @@ impl Checker<'_> {
                     self.nested_block(*body, scope);
                     scope.bindings.remove(extent);
                     scope.bindings.remove(&statement);
+                }
+                Node::WithDirectoryInput {
+                    path,
+                    body,
+                    on_unavailable,
+                    close_status,
+                } => {
+                    self.expect(*path, Type::Path, scope);
+                    if let Some(status) = close_status
+                        && !matches!(
+                            scope.bindings.get(status),
+                            Some(Binding::Scalar { ty: Type::I32, mutable: true })
+                        )
+                    {
+                        self.analysis.error(
+                            "invalid_directory_close_status",
+                            statement,
+                            "the directory close result needs an in-scope mutable i32 status",
+                        );
+                    }
+                    scope.bindings.insert(statement, Binding::DirectoryInput);
+                    self.nested_block(*body, scope);
+                    scope.bindings.remove(&statement);
+                    self.nested_block(*on_unavailable, scope);
                 }
                 Node::WithLineIndex {
                     binding,

@@ -40,6 +40,8 @@ pub(crate) struct FunctionEffects {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_relative: Option<EffectWitness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub write: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending: Option<EffectWitness>,
@@ -201,6 +203,7 @@ impl EffectIndex {
     pub(crate) fn report(&self, function: Id) -> FunctionEffects {
         FunctionEffects {
             read: self.effect(function, FileEffect::Read),
+            read_relative: self.effect(function, FileEffect::ReadRelative),
             write: self.effect(function, FileEffect::Write),
             pending: self.witnesses.get(&(function, Signal::Hole)).copied(),
             stream_read: self.witnesses.get(&(function, Signal::StreamRead)).copied(),
@@ -233,6 +236,7 @@ impl EffectIndex {
     pub(crate) fn is_pure(&self, function: Id) -> bool {
         let report = self.report(function);
         report.read.is_none()
+            && report.read_relative.is_none()
             && report.write.is_none()
             && report.pending.is_none()
             && report.external_call.is_none()
@@ -392,7 +396,7 @@ pub(crate) fn assess_file_policy(
 ) -> FilePolicyResult {
     use FilePolicyResult::*;
     let mut unresolved = None;
-    for effect in [FileEffect::Read, FileEffect::Write] {
+    for effect in FileEffect::ALL {
         let Some(witness) = index.effect(target, effect) else {
             continue;
         };
@@ -548,6 +552,9 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 }
                 | Node::WithFileInput { path, .. } => {
                     Some((Signal::Effect(FileEffect::Read), Some(*path)))
+                }
+                Node::WithDirectoryInput { path, .. } => {
+                    Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
                 }
                 Node::SaveBytes { path, .. } => {
                     Some((Signal::Effect(FileEffect::Write), Some(*path)))

@@ -39,6 +39,11 @@ impl fmt::Display for Id {
 pub(crate) enum FileEffect {
     Read,
     Write,
+    ReadRelative,
+}
+
+impl FileEffect {
+    pub(crate) const ALL: [Self; 3] = [Self::Read, Self::Write, Self::ReadRelative];
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -125,6 +130,15 @@ pub struct FileInputRange {
     pub input: Id,
     pub offset: Id,
     pub length: Id,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RelativeFileRead {
+    pub directory: Id,
+    pub name: Id,
+    pub length: Id,
+    pub status: Id,
 }
 
 #[derive(
@@ -1937,6 +1951,8 @@ pub(crate) enum Node {
         source: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         range: Option<FileInputRange>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relative: Option<Box<RelativeFileRead>>,
     },
     AppendByte {
         buffer: Id,
@@ -2011,6 +2027,13 @@ pub(crate) enum Node {
         path: Id,
         extent: Id,
         body: Id,
+    },
+    WithDirectoryInput {
+        path: Id,
+        body: Id,
+        on_unavailable: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        close_status: Option<Id>,
     },
     WithLineIndex {
         binding: Id,
@@ -2691,7 +2714,7 @@ macro_rules! node_edges {
                 }
                 type_reference!(ty, $reference);
             }
-            Node::ByteBuffer { source, range, .. } => {
+            Node::ByteBuffer { source, range, relative, .. } => {
                 if let Some(source) = source {
                     $child!(source, Expression);
                 }
@@ -2704,6 +2727,18 @@ macro_rules! node_edges {
                     $reference!(input);
                     $child!(offset, Expression);
                     $child!(length, Expression);
+                }
+                if let Some(RelativeFileRead {
+                    directory,
+                    name,
+                    length,
+                    status,
+                }) = relative.$borrow()
+                {
+                    $reference!(directory);
+                    $child!(name, Expression);
+                    $child!(length, Expression);
+                    $reference!(status, Binding);
                 }
             }
             Node::AppendByte { buffer, value }
@@ -3185,6 +3220,19 @@ macro_rules! node_edges {
                 $child!(path, Expression);
                 $child!(extent, Parameter);
                 $child!(body, Block);
+            }
+            Node::WithDirectoryInput {
+                path,
+                body,
+                on_unavailable,
+                close_status,
+            } => {
+                $child!(path, Expression);
+                $child!(body, Block);
+                $child!(on_unavailable, Block);
+                if let Some(status) = close_status {
+                    $reference!(status, Binding);
+                }
             }
             Node::WithLineIndex {
                 binding,
@@ -3726,6 +3774,7 @@ impl Node {
             | Self::While { .. }
             | Self::ForRange { .. }
             | Self::WithFileInput { .. }
+            | Self::WithDirectoryInput { .. }
             | Self::WithLineIndex { .. }
             | Self::WithCResource { .. } => Role::Statement,
             Self::Size { .. }

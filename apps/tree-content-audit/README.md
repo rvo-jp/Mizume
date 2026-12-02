@@ -7,24 +7,12 @@
 
 ## 準備と発行
 
-作業ディレクトリを作り、承認済みのCアダプターをアーカイブにする。Macの検証ではApple Clangと `libtool -static -D`、Debian 13の検証ではGCC 14.2と `ar crD` を使用した。アーカイブ名を検査されたSHA-256に合わせ、SPGに保存した対象別の値に照合して発行する。
+新しい相対読取りを含む開発版の処理系から発行する。OSごとの相対解決は処理系から生成した実行ファイルに含まれる。
 
 ```sh
 work=$(mktemp -d)
-mkdir "$work/archives"
-input=benchmarks/files/rooted_release/rooted_input.c
-cc -std=c17 -O2 -Wall -Wextra -Werror -c "$input" -o "$work/rooted-input.o"
-case $(uname -s) in
-  Darwin) xcrun libtool -static -D -o "$work/rooted.a" "$work/rooted-input.o" ;;
-  Linux) ar crD "$work/rooted.a" "$work/rooted-input.o" ;;
-esac
-digest=$(shasum -a 256 "$work/rooted.a" | cut -d' ' -f1)
-cp "$work/rooted.a" "$work/archives/$digest.a"
-MIZUME_NATIVE_ARCHIVES="$work/archives" python3 tools/build_application.py tree-content-audit \
-  --mizume "$mizume" --directory "$work/bin"
+python3 tools/build_application.py tree-content-audit --mizume "$mizume" --directory "$work/bin"
 ```
-
-コンパイラの版や対象が変わるとアーカイブの内容も変わり得る。SPGにないアーカイブは発行時に拒否する。変更する場合は、新しい版を確認してから、対象別の承認を構造操作で更新する。
 
 次の例はCMake 3.31.9のソース添付から `Help/` の一覧を作成する。原本側の既知のSHA-256を指定する。返された一覧のSHA-256を、日常の照会で使う承認値として受け渡す。 [CMake 3.31.9の公開原本とチェックサム](https://github.com/Kitware/CMake/releases/tag/v3.31.9)
 
@@ -42,7 +30,7 @@ python3 -m benchmarks.files.rooted_release.prepare "$source_archive" \
 
 出力は `tree-audit`、版 `1`、原本と一覧のSHA-256、件数、照合したファイルの総バイト数の順。形式違反と内容違いは65、引数のSHA-256形式違反は64、読取りや出力の失敗は74。照合失敗の際には、成功のTSVを出さず、照合済み件数を標準エラーに出す。原本のSHA-256は承認済み一覧から転記する。実行時に原本は不要。
 
-ルートの下でシンボリックリンクを辿らず、開いた記述子で通常ファイル・同じデバイス・リンク数1・期待長を確認する。その記述子から読み、EOFとSHA-256を検査する。Linuxではマウント越えも制限する。macOSはルートと末端のデバイスを照合する。特殊ファイルの通常読取りは拒否するが、型を確認するためのopenは先に行う。現行の静的な読取り予算は一覧にかかり、動的な葉の予算とOSへのアクセス制約は承認したC境界が担う。 [Linuxの相対解決](https://man7.org/linux/man-pages/man2/openat2.2.html)・[Appleの相対解決](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/open.2)
+ルートの下でシンボリックリンクを辿らず、開いた記述子で通常ファイル・同じデバイス・リンク数1・期待長を確認する。その記述子から読み、EOFとSHA-256を検査する。Linuxではマウント越えも制限する。macOSはルートと末端のデバイスを照合する。特殊ファイルの通常読取りは拒否するが、型を確認するためのopenは先に行う。保存した作用条件は一覧の通常読取りと、第一引数に由来する根の相対読取りを許可する。一覧と根に異なる読取り予算を保存する。 [言語の作用と予算](../../docs/PROTOCOL.md#指定された根から相対名で読む) [Linuxの相対解決](https://man7.org/linux/man-pages/man2/openat2.2.html)・[Appleの相対解決](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/open.2)
 
 独立検査では、システム `tar` が展開したファイルごとのサイズとSHA-256から、Pythonで作った一覧を再構成する。 `python3 -m benchmarks.files.rooted_release.verify "$binary" "$source_archives"` で実二版と境界条件を確認できる。 `--compare-with` には `benchmarks/files/rooted_release/control/Cargo.toml` を `cargo build --release --locked` でビルドしたRust実装を指定できる。
 

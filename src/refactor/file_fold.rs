@@ -321,6 +321,7 @@ pub(super) fn install_report_output(
             name: "output".into(),
             source: None,
             range: None,
+            relative: None,
         },
     )?;
     let mut output = vec![buffer];
