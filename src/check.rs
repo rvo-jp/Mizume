@@ -1777,6 +1777,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         input,
                         Input::Bytes(_)
                             | Input::Output { .. }
+                            | Input::I64 { .. }
                             | Input::Size { .. }
                             | Input::F64 { .. }
                             | Input::Record { .. }
@@ -1786,7 +1787,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         analysis.error(
                             "invalid_library_input",
                             id,
-                            "byte, size, f64 and record inputs require a function return example",
+                            "byte, i64, size, f64 and record inputs require a function return example",
                         );
                         break;
                     }
@@ -2512,7 +2513,7 @@ impl Checker<'_> {
                         if let Some(value) = field.value
                             && let Some(ty) = self.expression(value, scope)
                         {
-                            if ty.is_native_scalar() && ty != Type::F64 {
+                            if ty.is_native_scalar() && !matches!(ty, Type::I64 | Type::F64) {
                                 self.analysis.json_types.insert(value, ty);
                             } else {
                                 self.analysis.error(
@@ -3480,6 +3481,7 @@ impl Checker<'_> {
             }
             Node::Size { .. } => Some(Type::Size),
             Node::F64 { .. } => Some(Type::F64),
+            Node::I64 { .. } => Some(Type::I64),
             Node::ByteViewLiteral { bytes } => {
                 if bytes.len() > BYTE_LIMIT {
                     self.analysis.error(
@@ -3497,6 +3499,10 @@ impl Checker<'_> {
             Node::SizeFromU32 { value } => {
                 self.expect(*value, Type::I32, scope);
                 Some(Type::Size)
+            }
+            Node::I64FromBits { value } => {
+                self.expect(*value, Type::Size, scope);
+                Some(Type::I64)
             }
             Node::ViewLen { view } => {
                 if let Some(actual) = self.expression(*view, scope)

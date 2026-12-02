@@ -131,7 +131,8 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
         let parser = match ty {
             Type::I32 => "mizume_arg_i32",
             Type::Bool => "mizume_arg_bool",
-            Type::Size
+            Type::I64
+            | Type::Size
             | Type::F64
             | Type::ByteOutput
             | Type::Record(_)

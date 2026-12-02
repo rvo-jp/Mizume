@@ -305,7 +305,7 @@ fn entry(
             "false" => Literal::Boolean(false),
             _ => return None,
         },
-        Type::I32 | Type::Size | Type::Choice(_) => {
+        Type::I32 | Type::I64 | Type::Size | Type::Choice(_) => {
             if tokens.next()? != "(" || tokens.next()? != "_" {
                 return None;
             }
@@ -316,6 +316,9 @@ fn entry(
             }
             match (ty, width) {
                 (Type::I32, "32") => Literal::Integer(bits.parse::<u32>().ok()? as i32),
+                (Type::I64, "64") => Literal::I64 {
+                    i64: bits.parse::<u64>().ok()? as i64,
+                },
                 (Type::Choice(choice), "32") => Literal::Choice(ChoiceLiteral {
                     choice,
                     variant: *signature

@@ -330,6 +330,7 @@ fn pack_inputs(pack: &ArgumentPack, example: Id, inputs: &[Input]) -> Outcome<Ve
         .map(|(index, (&field, input))| {
             let value = match input {
                 Input::I32(value) => Literal::Integer(*value).into(),
+                Input::I64 { i64 } => Literal::I64 { i64: *i64 }.into(),
                 Input::Bool(value) => Literal::Boolean(*value).into(),
                 Input::Choice(value) => Literal::Choice(*value).into(),
                 Input::Size { size } => Literal::Size { size: *size }.into(),

@@ -141,6 +141,7 @@ pub(super) fn install(
     forwarded.retain(|&parameter| parameter != flag);
     let initial = match returns {
         Type::I32 => Literal::Integer(0),
+        Type::I64 => Literal::I64 { i64: 0 },
         Type::Bool => Literal::Boolean(false),
         Type::Size => Literal::Size { size: 0 },
         Type::Choice(choice) => Literal::Choice(crate::model::ChoiceLiteral {

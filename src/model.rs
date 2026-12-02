@@ -185,6 +185,7 @@ impl ReadLimitScope {
 #[serde(rename_all = "snake_case")]
 pub enum Type {
     I32,
+    I64,
     F64,
     Bool,
     Path,
@@ -201,7 +202,7 @@ impl Type {
     pub(crate) fn is_native_scalar(self) -> bool {
         matches!(
             self,
-            Self::I32 | Self::F64 | Self::Bool | Self::Size | Self::Choice(_)
+            Self::I32 | Self::I64 | Self::F64 | Self::Bool | Self::Size | Self::Choice(_)
         )
     }
 
@@ -221,6 +222,7 @@ impl Type {
 #[serde(rename_all = "snake_case")]
 pub enum CAbiType {
     I32,
+    I64,
     U32,
     Size,
     F64,
@@ -240,6 +242,7 @@ impl CAbiType {
     pub(crate) fn c_spelling(self) -> &'static str {
         match self {
             Self::I32 => "int32_t",
+            Self::I64 => "int64_t",
             Self::U32 => "uint32_t",
             Self::Size => "size_t",
             Self::F64 => "double",
@@ -260,6 +263,7 @@ impl CAbiType {
     pub fn graph_type(self) -> Type {
         match self {
             Self::I32 | Self::U32 => Type::I32,
+            Self::I64 => Type::I64,
             Self::Size => Type::Size,
             Self::F64 => Type::F64,
             Self::ConstBytes | Self::ConstU8Bytes | Self::ConstCharBytes => Type::ByteView,
@@ -609,6 +613,11 @@ pub struct FieldValue {
 #[serde(untagged, deny_unknown_fields)]
 pub enum Literal {
     Integer(i32),
+    I64 {
+        #[serde(with = "i64_value")]
+        #[schemars(with = "i64_value::Wire")]
+        i64: i64,
+    },
     Boolean(bool),
     Choice(ChoiceLiteral),
     Size {
@@ -1137,6 +1146,7 @@ impl Literal {
     pub fn from_node(node: &Node) -> Option<Self> {
         match node {
             Node::I32 { value } => Some(Self::Integer(*value)),
+            Node::I64 { value } => Some(Self::I64 { i64: *value }),
             Node::Bool { value } => Some(Self::Boolean(*value)),
             Node::Choose { choice, variant } => Some(Self::Choice(ChoiceLiteral {
                 choice: *choice,
@@ -1151,6 +1161,7 @@ impl Literal {
     pub fn node(self) -> Node {
         match self {
             Self::Integer(value) => Node::I32 { value },
+            Self::I64 { i64 } => Node::I64 { value: i64 },
             Self::Boolean(value) => Node::Bool { value },
             Self::Choice(ChoiceLiteral { choice, variant }) => Node::Choose { choice, variant },
             Self::Size { size } => Node::Size { value: size },
@@ -1161,6 +1172,7 @@ impl Literal {
     pub fn ty(self) -> Type {
         match self {
             Self::Integer(_) => Type::I32,
+            Self::I64 { .. } => Type::I64,
             Self::Boolean(_) => Type::Bool,
             Self::Choice(literal) => Type::Choice(literal.choice),
             Self::Size { .. } => Type::Size,
@@ -1350,6 +1362,11 @@ impl From<Literal> for ReturnValue {
 #[serde(untagged, deny_unknown_fields)]
 pub enum Input {
     I32(i32),
+    I64 {
+        #[serde(with = "i64_value")]
+        #[schemars(with = "i64_value::Wire")]
+        i64: i64,
+    },
     Bool(bool),
     Choice(ChoiceLiteral),
     Path(String),
@@ -1377,6 +1394,7 @@ impl From<ReturnValue> for Input {
     fn from(value: ReturnValue) -> Self {
         match value {
             ReturnValue::Scalar(Literal::Integer(value)) => Self::I32(value),
+            ReturnValue::Scalar(Literal::I64 { i64 }) => Self::I64 { i64 },
             ReturnValue::Scalar(Literal::Boolean(value)) => Self::Bool(value),
             ReturnValue::Scalar(Literal::Choice(value)) => Self::Choice(value),
             ReturnValue::Scalar(Literal::Size { size }) => Self::Size { size },
@@ -1391,6 +1409,7 @@ impl Input {
     pub fn ty(&self) -> Type {
         match self {
             Self::I32(_) => Type::I32,
+            Self::I64 { .. } => Type::I64,
             Self::Sum(value) => Type::Sum(value.sum),
             Self::Bool(_) => Type::Bool,
             Self::Choice(literal) => Type::Choice(literal.choice),
@@ -1409,6 +1428,7 @@ impl Input {
             Self::Bool(b) => Some(b.to_string()),
             Self::Path(path) => Some(path.clone()),
             Self::Bytes(_)
+            | Self::I64 { .. }
             | Self::Output { .. }
             | Self::Size { .. }
             | Self::F64 { .. }
@@ -1603,6 +1623,8 @@ pub enum Operator {
     SizeEqual,
     LessThan,
     Equal,
+    I64LessThan,
+    I64Equal,
     F64Add,
     F64Multiply,
     F64Equal,
@@ -1628,6 +1650,8 @@ impl Operator {
             | Self::SizeEqual
             | Self::LessThan
             | Self::Equal
+            | Self::I64LessThan
+            | Self::I64Equal
             | Self::F64Equal
             | Self::And
             | Self::Or => Type::Bool,
@@ -1637,6 +1661,7 @@ impl Operator {
     pub fn operand(self) -> Type {
         match self {
             Self::And | Self::Or => Type::Bool,
+            Self::I64LessThan | Self::I64Equal => Type::I64,
             Self::F64Add | Self::F64Multiply | Self::F64Equal => Type::F64,
             Self::SizeAdd
             | Self::SizeSubtract
@@ -2048,6 +2073,9 @@ pub(crate) enum Node {
     SizeFromU32 {
         value: Id,
     },
+    I64FromBits {
+        value: Id,
+    },
     ByteViewLiteral {
         #[schemars(length(max = BYTE_LIMIT))]
         bytes: Arc<[u8]>,
@@ -2146,6 +2174,11 @@ pub(crate) enum Node {
     },
     I32 {
         value: i32,
+    },
+    I64 {
+        #[serde(with = "i64_value")]
+        #[schemars(with = "i64_value::Wire")]
+        value: i64,
     },
     Choose {
         choice: Id,
@@ -2341,6 +2374,30 @@ mod size_value {
             }
             Wire::Decimal(_) => Err(D::Error::custom("size needs unsigned decimal digits")),
         }
+    }
+}
+
+mod i64_value {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    #[derive(Deserialize, schemars::JsonSchema)]
+    pub(super) struct Wire(#[schemars(regex(pattern = "^(0|-?[1-9][0-9]{0,18})$"))] String);
+
+    pub(super) fn serialize<S: Serializer>(value: &i64, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&value.to_string())
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+        let Wire(text) = Wire::deserialize(deserializer)?;
+        let value: i64 = text
+            .parse()
+            .map_err(|_| D::Error::custom("i64 must fit signed 64 bits"))?;
+        if value.to_string() != text {
+            return Err(D::Error::custom(
+                "i64 needs canonical signed decimal digits",
+            ));
+        }
+        Ok(value)
     }
 }
 
@@ -2667,7 +2724,9 @@ macro_rules! node_edges {
                 $child!(start, Expression);
                 $child!(end, Expression);
             }
-            Node::SizeLowI32 { value } | Node::SizeFromU32 { value } => {
+            Node::SizeLowI32 { value }
+            | Node::SizeFromU32 { value }
+            | Node::I64FromBits { value } => {
                 $child!(value, Expression);
             }
             Node::Let { value, ty, .. } => {
@@ -3521,6 +3580,7 @@ macro_rules! node_edges {
             | Node::Size { .. }
             | Node::F64 { .. }
             | Node::I32 { .. }
+            | Node::I64 { .. }
             | Node::ByteViewLiteral { .. }
             | Node::Bool { .. } => {}
         }
@@ -3723,6 +3783,7 @@ impl Node {
             | Self::F64 { .. }
             | Self::SizeLowI32 { .. }
             | Self::SizeFromU32 { .. }
+            | Self::I64FromBits { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
             | Self::ViewWord { .. }
@@ -3744,6 +3805,7 @@ impl Node {
             | Self::ViewSlice { .. }
             | Self::BufferView { .. }
             | Self::I32 { .. }
+            | Self::I64 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }
             | Self::I32Table { .. }

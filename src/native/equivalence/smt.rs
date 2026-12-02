@@ -111,7 +111,7 @@ fn sort(ty: Type) -> Option<&'static str> {
     match ty {
         Type::Bool => Some("Bool"),
         Type::I32 | Type::Choice(_) => Some("(_ BitVec 32)"),
-        Type::Size => Some("(_ BitVec 64)"),
+        Type::I64 | Type::Size => Some("(_ BitVec 64)"),
         _ => None,
     }
 }
@@ -123,6 +123,7 @@ pub(super) fn bit_vector(value: u64, width: u32) -> String {
 fn literal(value: Literal) -> String {
     match value {
         Literal::Integer(i) => bit_vector(u64::from(i as u32), 32),
+        Literal::I64 { i64 } => bit_vector(i64 as u64, 64),
         Literal::Boolean(b) => b.to_string(),
         Literal::Size { size } => bit_vector(size, 64),
         Literal::Choice(_) => unreachable!("choice constants use the module declaration"),
@@ -246,7 +247,7 @@ impl<'a> Lower<'a> {
             let width = match ty {
                 Type::I32 | Type::Choice(_) => 32,
                 Type::Bool => 1,
-                Type::Size => 64,
+                Type::I64 | Type::Size => 64,
                 Type::Record(inner) => self.record_width(inner)?,
                 Type::F64 | Type::Sum(_) => {
                     return Unsupported::at(field, "unsupported_value_type");
@@ -431,6 +432,7 @@ impl<'a> Lower<'a> {
             }
             Node::ChoiceCode { value } => return self.expression(*value, env, values, depth + 1),
             Node::I32 { value } => return Ok(literal(Literal::Integer(*value))),
+            Node::I64 { value } => return Ok(literal(Literal::I64 { i64: *value })),
             Node::Bool { value } => return Ok(literal(Literal::Boolean(*value))),
             Node::Size { value } => return Ok(literal(Literal::Size { size: *value })),
             Node::Hole { ty: Type::I32 } => {
@@ -453,6 +455,7 @@ impl<'a> Lower<'a> {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 format!("((_ zero_extend 32) {term})")
             }
+            Node::I64FromBits { value } => return self.expression(*value, env, values, depth + 1),
             Node::I32Table {
                 index,
                 values: table,
@@ -588,6 +591,7 @@ impl<'a> Lower<'a> {
                             | Operator::BitXor
                             | Operator::Equal
                             | Operator::SizeEqual
+                            | Operator::I64Equal
                             | Operator::And
                             | Operator::Or
                     ) {
@@ -656,9 +660,9 @@ fn binary(operator: Operator, left: &str, right: &str) -> String {
         Operator::Multiply | Operator::SizeMultiply => "bvmul",
         Operator::BitAnd => "bvand",
         Operator::BitXor => "bvxor",
-        Operator::LessThan => "bvslt",
+        Operator::LessThan | Operator::I64LessThan => "bvslt",
         Operator::SizeLessThan => "bvult",
-        Operator::Equal | Operator::SizeEqual => "=",
+        Operator::Equal | Operator::I64Equal | Operator::SizeEqual => "=",
         Operator::And => "and",
         Operator::Or => "or",
         Operator::LogicalShiftRight => {

@@ -72,6 +72,8 @@ impl CType {
     fn scalar(&self) -> Option<CAbiType> {
         Some(match self.canonical.as_deref()? {
             "int" => CAbiType::I32,
+            "long long" if cfg!(target_os = "macos") => CAbiType::I64,
+            "long" if cfg!(target_os = "linux") => CAbiType::I64,
             "unsigned int" => CAbiType::U32,
             "unsigned long" => CAbiType::Size,
             "double" => CAbiType::F64,
