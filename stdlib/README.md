@@ -154,3 +154,9 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 モジュールは借りたバイト範囲を検査する。ファイルの開閉、何を読み足すか、累計の読取り予算、結果の保存は利用側が管理する。 [非圧縮の一覧](../apps/tar-manifest/README.md)・[gzip二版の比較](../apps/release-diff/README.md)
 
 `source_tar_member_with_limit(header, extent, offset, members, member_limit)` は利用側が `size` 型で件数上限を指定する入口。メンバーを認めるには、それまでに数えた件数が上限未満であることを求める。上限0ではメンバーを拒否する。Gitの先頭PAXと終端候補には同じ規則を使う。`source_tar_member` は8,192件を指定する。 [異なる上限での比較](../docs/studies/LARGE_RELEASE_ARCHIVES.md#通常と大容量を同じ構造から発行する)
+
+## PMTilesのベクトルタイル
+
+[`pmtiles_mvt.spg.json`](pmtiles_mvt.spg.json) は、座標、読み取る範囲、圧縮タイルの承認とUTF-8検査を提供する。ローカルの属性CLIは `pmtiles`、`pmtiles_ranges`、`approved_mvt_payload` を名前とモジュールのSHA-256で取り込む。Cのホストは同じSPGからCヘッダーと静的ライブラリを発行できる。どちらも供給側の同じ範囲計画を使う。対応形式と容量は [属性CLIの契約](../apps/pmtiles-vector-properties/README.md#対応する入力と保存) を参照する。
+
+提供側SPGは、発行時に取り込んだ数値・SHA-256・UTF-8の実装も固定している。それらの更新は [数値](numeric.spg.json)、[SHA-256](sha256.spg.json)、[テキスト](text.spg.json) の各標準モジュールから行う。ベクトル用の計画を改訂する場合は提供側SPGを構造操作で編集し、保持条件を検証してから、利用側のモジュール承認値を更新する。最初のSPGを構築した手順は履歴から再現できる。 [実測と初期構築](../docs/studies/POSITIONED_FILE_INPUT.md#一つのspgからローカル版とhttps版を発行する)

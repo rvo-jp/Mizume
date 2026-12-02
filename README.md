@@ -90,6 +90,7 @@ python3 tools/build_application.py parquet-footer --mizume ./target/release/mizu
 - [ファイルや標準入力を単一メンバーのZIPへ格納する CLI](apps/zip-store/README.md)を使う
 - [ZIPから承認したメンバーだけを保存する CLI](apps/zip-member/README.md)を使う
 - [PMTilesから座標を指定し、検査したPNGを保存する CLI](apps/pmtiles-tile/README.md)を使う
+- [PMTilesから承認したベクトルタイルを選び、属性を保存する CLI](apps/pmtiles-vector-properties/README.md)を使う
 - [ソースtarのファイルとモードを調べる CLI](apps/tar-manifest/README.md)を使う
 - [承認済みのソース配布物を照合し、二版の差分を保存する CLI](apps/release-diff/README.md)を使う
 - [配布物や標準入力をSHA-256で照合する CLI](apps/sha256-file/README.md)を使う
