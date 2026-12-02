@@ -78,10 +78,32 @@ def run(source, convert):
 
 
 
+
+def through_capsule(array):
+    capsules = array.__arrow_c_array__()
+
+    class Offer:
+        def __arrow_c_array__(self, requested_schema=None):
+            return capsules
+
+    offer = Offer()
+    transferred = arrow.array(offer)
+    assert transferred.equals(array) and transferred.offset == array.offset
+    assert [buffer.address for buffer in transferred.buffers()] == [buffer.address for buffer in array.buffers()]
+    try:
+        arrow.array(offer)
+    except ValueError as error:
+        assert "released" in str(error), error
+    else:
+        raise AssertionError("the same capsule was consumed twice")
+    return transferred
+
+
 def check_nullable_slices(convert):
     zones = arrow.array([None] * 9 + [1, None, 2, None], type=arrow.int32()).slice(9)
     amounts = arrow.array([None] * 13 + [2.675, -2.675, None, 0.125], type=arrow.float64()).slice(13)
     old, new = (ctypes.create_string_buffer(STATE_BYTES) for _ in range(2))
+    zones, amounts = through_capsule(zones), through_capsule(amounts)
     one = column(zones, arrow.int32(), 4)
     two = column(amounts, arrow.float64(), 8)
     assert one[-2:] == (1, 1) and two[-2:] == (2, 5)
@@ -91,7 +113,8 @@ def check_nullable_slices(convert):
 
 def check(library, data):
     convert = native(library)
-    output = {"synthetic_nullable_offsets": check_nullable_slices(convert), "months": {}}
+    output = {"synthetic_nullable_offsets": check_nullable_slices(convert),
+              "same_capsule_buffers_and_single_consumption": True, "months": {}}
     with duckdb.connect(config={"threads": 1}) as oracle:
         for month, approved in MONTHS.items():
             source = data / f"{month}.parquet"

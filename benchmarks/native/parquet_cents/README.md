@@ -137,7 +137,9 @@ python3 -m benchmarks.native.parquet_cents.python_buffers \
 Use `.so` on GNU/Linux. DuckDB independently reads the original two
 columns and Python integer ratios reproduce the report. The nullable
 boundary test slices the two parent arrays at offsets 9 and 13 and
-verifies the state produced with those different bit windows. The
+passes them through the standard PyCapsule handoff once. It checks that the
+buffer addresses stay identical, rejects another use of the same capsules,
+and verifies the native state produced with those different bit windows. The
 copy observation applies to the C call boundary. Parquet decoding
 still runs in PyArrow, and the trusted Python program owns the buffers
 and the input file.
