@@ -134,7 +134,7 @@ arm64のDebian 12.15（glibc 2.36）をDebian 13仮想マシン内のchrootで�
 ## 候補の検査
 <!-- authority: agent -->
 
-候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと版番号を渡し、`release-diff`、`pmtiles-tile`、`zip-member` の承認アーカイブを用意する。絶対パスで指定した `MIZUME_NATIVE_ARCHIVES` に三点を置く。 [比較の依存](../apps/release-diff/README.md#発行)・[タイルの依存](../apps/pmtiles-tile/README.md#発行)・[ZIPの依存](../apps/zip-member/README.md#発行)
+候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと版番号を渡し、`release-diff`、`pmtiles-tile`、`zip-member`、`pmtiles-vector-properties` の承認アーカイブを用意する。絶対パスで指定した `MIZUME_NATIVE_ARCHIVES` に四点を置く。 [比較の依存](../apps/release-diff/README.md#発行)・[タイルの依存](../apps/pmtiles-tile/README.md#発行)・[ZIPの依存](../apps/zip-member/README.md#発行)・[属性の依存](../apps/pmtiles-vector-properties/README.md#ソースから発行)
 
 ```sh
 mizume_source=$(git rev-parse '<候補のコミット>^{commit}')
@@ -156,8 +156,16 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
   cargo test --locked -- --test-threads=1
   python3 -m benchmarks.native.release_rehearsal "$mizume_binary" "$mizume_version"
   python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
-  python3 -m benchmarks.native.portable_file_clis --components --require-app release-diff \
-    --require-app pmtiles-tile --require-app zip-member --binary "$mizume_binary" \
+  set -- --require-app release-diff --require-app pmtiles-tile --require-app zip-member
+  case "$(uname -m)" in
+    arm64|aarch64)
+      case "${CARGO_BUILD_TARGET:-}" in
+        x86_64-*) ;;
+        *) set -- "$@" --require-app pmtiles-vector-properties ;;
+      esac
+      ;;
+  esac
+  python3 -m benchmarks.native.portable_file_clis --components "$@" --binary "$mizume_binary" \
     --source-archive "$mizume_release_dir/source.tar" \
     --export-required-apps "$mizume_release_dir/verified-apps" > "$mizume_release_dir/components.json"
   python3 -m benchmarks.regression --binary "$mizume_binary"
@@ -166,9 +174,9 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 
 リリース用の検査コードは候補と同じコミットの構造操作例と旧 SPG を使用する。Rosetta 向けでは `CARGO_BUILD_TARGET=x86_64-apple-darwin` をエクスポートして実行する。Python の回帰試験には、配布候補の処理系を `--binary` で直接指定する。共有ライブラリを Python プロセス内で読む試験では、Rosetta 上で実行する x86_64 の Python を使う。証明を含む Python の回帰試験は Z3 を使用する。ネイティブや証明の期限が切れたときは、保存した診断と同時に実行したビルドを確認し、同じ成果物を単独で再試験する。 [依存ツールと試験](../benchmarks/README.md#実行)・[期限の校正](studies/NATIVE_DEADLINES.md)
 
-外部依存を用意していないコンポーネントや対応外のターゲットには `skipped` が出る。配布するアプリはコンポーネント検査に `--require-app` で指定する。必要なアプリを検証できなければ、名前を `required_unverified` に出して失敗する。配布を伴わない検査では `--components` 単独で対応済みの範囲を確認できる。
+対応外のターゲットや承認アーカイブのディレクトリ自体を指定していない場合には `skipped` が出る。指定ディレクトリに対応するアーカイブが欠けるか、SHA-256が不一致の場合は発行に失敗する。配布するアプリはコンポーネント検査に `--require-app` で指定する。必要なアプリを検証できなければ、名前を `required_unverified` に出して失敗する。配布を伴わない検査では `--components` 単独で対応済みの範囲を確認できる。
 
-`--export-required-apps` は未作成のディレクトリを指定する。検査が成功すると、同じ検査で発行した要求アプリをコピーし、実行ビットとSHA-256を照合する。配布の組み立てには、コマンドの成功後にこのディレクトリの実行ファイルと対応する `components.json` を使う。 macOS・Debianのarm64で要求三本だけを取り出して組み立て、検査済みのSHA-256と一致した。
+`--export-required-apps` は未作成のディレクトリを指定する。検査が成功すると、同じ検査で発行した要求アプリをコピーし、実行ビットとSHA-256を照合する。配布の組み立てには、コマンドの成功後にこのディレクトリの実行ファイルと対応する `components.json` を使う。 検査済みの実行ファイルだけを配布物に含める。
 
 配布候補から取り出した `release-diff` のSHA-256を、検査結果 `components.json` の `apps.release-diff.executable_sha256` と照合する。同じ実行ファイルを `python3 -m benchmarks.files.release_diff "$release_diff_binary" --inputs "$approved_release_inputs" --maximum-profile --protect-inputs` で独立に採点する。入力ディレクトリには、承認したv0.3.0とv0.4.0の添付物と各 `SHA256SUMS` を、タグ名ごとのサブディレクトリに置く。
 
@@ -225,13 +233,15 @@ macOS arm64では直前の `c40a7484` でRust100件とPython558件の全回帰�
 
 取り出すソースを完全なコミットIDで指定し、検証に用いた実行ファイルをターゲット別の入力ディレクトリに置く。組み立てにはPython 3.11以降と次のファイルを使う。
 
-- `mizume` と同梱アプリ `release-diff`、`pmtiles-tile`、`zip-member`、各アプリの固定アーカイブ `<SHA-256>.a`
+- `mizume` と [配布対象のアプリ](../tools/package_preview.py)、それぞれの固定アーカイブ `<SHA-256>.a`
 - 同じ処理系ですべての同梱アプリの発行を確認した、候補検査で `--source-archive` の照合を受けた `components.json`
 - 依存と対応環境を明記した配布用 `README.md`
 - 候補ソースから `cargo metadata --locked --format-version 1 --filter-platform <target>` で取得した `cargo-metadata.json`。組み立て環境からCargoの各ソースと通知ファイルを参照できるようにする
 - ビルドしたツールチェーンの `rust-standard-library/COPYRIGHT-library.html` と対応する配布条件、および固定したzlibの `zlib-<version>/LICENSE`
 
-組み立て時に、対象環境と固定コミット、コンポーネント、処理系と同梱アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取る。次に `git archive --format=tar` で候補の非圧縮tarを作り、全バイトのSHA-256を各環境の `components.json` と照合する。Gitの版や設定でtarが異なる場合は、組み立て側で作った同じtarを各環境に配り、新規の作業領域へ展開して候補検査に使う。入力tarと実行ファイルの照合に加え、同じ固定ソースから処理系をビルドした手順を記録する。旧版の添付を再組み立てるときは対応するタグの手順を使う。 macOSとDebianのarm64で正規tarから組み立てを再現し、SHA-256を欠く旧形式の応答や一致しない応答では出力ディレクトリが作られないことを確認した。 [完全・不足・追加tarの試験](../benchmarks/native/test_application_handoff.py)
+組み立て時に、対象環境と固定コミット、コンポーネント、処理系と同梱アプリのコピーを発行検査のSHA-256と照合する。固定アーカイブのSHA-256は候補コミットのSPGから読み取り、アプリ間で共有するものは一点だけ収録する。属性アーカイブの通知は同じコミットのアプリから取得する。 [属性の通知](../apps/pmtiles-vector-properties/notices/)
+
+次に `git archive --format=tar` で候補の非圧縮tarを作り、全バイトのSHA-256を各環境の `components.json` と照合する。Gitの版や設定でtarが異なる場合は、組み立て側で作った同じtarを各環境に配り、新規の作業領域へ展開して候補検査に使う。入力tarと実行ファイルの照合に加え、同じ固定ソースから処理系をビルドした手順を記録する。旧版の添付を再組み立てるときは対応するタグの手順を使う。 macOSとDebianのarm64で正規tarから組み立てを再現し、SHA-256を欠く旧形式の応答や一致しない応答では出力ディレクトリが作られないことを確認した。 [完全・不足・追加tarの試験](../benchmarks/native/test_application_handoff.py)
 
 Cargoのターゲットはそれぞれ `aarch64-apple-darwin` と `aarch64-unknown-linux-gnu`。配布するターゲットだけを指定する。組み立てはタグのソース、ターゲット別の添付、`SHA256SUMS` を新しい出力先に作る。
 

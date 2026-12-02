@@ -22,6 +22,7 @@ EXAMPLES = ("create.jsonl", "tsv.jsonl", "update.jsonl")
 APPLICATIONS = {
     "release-diff": "apps/release-diff/diff.component.json",
     "pmtiles-tile": "apps/pmtiles-tile/tile.component.json",
+    "pmtiles-vector-properties": "apps/pmtiles-vector-properties/vector.component.json",
     "zip-member": "apps/zip-member/extract.component.json",
 }
 
@@ -56,7 +57,7 @@ def cargo_packages(payload, version):
     return sorted(resolved, key=lambda entry: (entry["name"], entry["version"]))
 
 
-def notices(payload, folder, target, version):
+def notices(payload, folder, target, version, commit):
     notices_dir = folder / "notices"
     rows = [f"# Third-party notices for the {target} preview", "",
             "Packages resolved for this build, including build-time dependencies.", "",
@@ -97,6 +98,13 @@ def notices(payload, folder, target, version):
     rows.extend(["", "See the [Rust standard library copyright notices](notices/rust-standard-library/COPYRIGHT-library.html).",
                  "", f"The bundled applications ({bundled_apps}) and their approved archives include zlib v{zlib.removeprefix('zlib-')}.",
                  f"See `notices/{zlib}/LICENSE`.", ""])
+    vector_notices = Path("apps/pmtiles-vector-properties/notices")
+    vector_dir = notices_dir / "pmtiles-vector-properties"
+    vector_dir.mkdir()
+    for name in ("vtzero-LICENSE", "protozero-LICENSE", "protozero-LICENSE.from_folly"):
+        (vector_dir / name).write_bytes(git("show", f"{commit}:{(vector_notices / name).as_posix()}"))
+    rows.extend(["`pmtiles-vector-properties` also includes vtzero and protozero, including material from Folly.",
+                 "See [their notices](notices/pmtiles-vector-properties/).", ""])
     (folder / "THIRD_PARTY_NOTICES.md").write_text("\n".join(rows), encoding="utf-8")
 
 
@@ -137,14 +145,16 @@ def checked_executables(payload, target, commit, source_sha256, components):
 
 
 def approved_archives(components, target):
+    triple = TARGETS[target]["triple"]
     pins = set()
     for name, component in components.items():
-        dependency, = (node for node in json.loads(component)["nodes"].values()
-                       if node["kind"] == "native_archive")
-        pin = dependency["targets"].get(TARGETS[target]["triple"])
-        if not isinstance(pin, str) or not re.fullmatch(r"[a-f0-9]{64}", pin):
-            raise ValueError(f"Missing or malformed native archive pin for {name} on {target}")
-        pins.add(pin)
+        for dependency in json.loads(component)["nodes"].values():
+            if dependency["kind"] != "native_archive":
+                continue
+            pin = dependency.get("targets", {}).get(triple)
+            if not isinstance(pin, str) or not re.fullmatch(r"[a-f0-9]{64}", pin):
+                raise ValueError(f"Missing or malformed native archive pin for {name} on {target}")
+            pins.add(pin)
     return sorted(pins)
 
 
@@ -173,7 +183,7 @@ def binary_archive(output, payload, target, version, commit, executables, approv
             copyfile(archive, staged)
             if digest(staged) != pin:
                 raise ValueError(f"Native archive {archive.name} does not match the tagged approval for {target}")
-        notices(payload, folder, target, version)
+        notices(payload, folder, target, version, commit)
         with destination.open("xb") as archive_stream:
             with GzipFile(filename="", fileobj=archive_stream, mode="wb", mtime=0) as compressed:
                 with tar_open(fileobj=compressed, mode="w") as tar:

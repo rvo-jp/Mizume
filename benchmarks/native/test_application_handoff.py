@@ -127,6 +127,22 @@ class ApplicationHandoffTests(unittest.TestCase):
                             with self.assertRaisesRegex(ValueError, "did not use the tagged source archive"):
                                 package_preview.checked_executables(payload, target, commit, expected, {})
 
+    def test_preview_collects_and_checks_every_archive(self):
+        triple = package_preview.TARGETS["macos-arm64"]["triple"]
+
+        def component(*pins):
+            nodes = {str(i): dict(kind="native_archive", targets={triple: pin})
+                     for i, pin in enumerate(pins)}
+            return json.dumps(dict(nodes=nodes)).encode()
+
+        gzip = "a" * 64
+        vector = "b" * 64
+        components = {"png": component(gzip), "mvt": component(gzip, vector)}
+        self.assertEqual(package_preview.approved_archives(components, "macos-arm64"), [gzip, vector])
+        components["mvt"] = component(gzip, "invalid")
+        with self.assertRaisesRegex(ValueError, "native archive pin for mvt"):
+            package_preview.approved_archives(components, "macos-arm64")
+
     def test_exports_only_required_apps_and_retains_no_partial_directory(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
