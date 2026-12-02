@@ -1,0 +1,135 @@
+{
+  "source_commit": "a9c765f0c0a4f23953f2ed862f9216c6c1e27c5a",
+  "compiler": "v0.10.1",
+  "observations_on_both_arm64": {
+    "same_c_signature_and_record_widths": true,
+    "mixed": [
+      {
+        "host": "original",
+        "library": "reordered",
+        "link_failed_on_missing_export": true,
+        "dynamic_lookup_refused": true
+      },
+      {
+        "host": "reordered",
+        "library": "original",
+        "link_failed_on_missing_export": true,
+        "dynamic_lookup_refused": true
+      }
+    ],
+    "directional_rules": {
+      "compatible": {
+        "product": "prod_cr_zone_1a",
+        "leg_group": "leg_commuter_rail_cash",
+        "media": "cash",
+        "currency": "USD",
+        "cents": 240
+      },
+      "without_identity_guard": {
+        "product": "prod_cr_zone_1a",
+        "leg_group": "leg_fairmount_line_cash",
+        "media": "cash",
+        "currency": "USD",
+        "cents": 240
+      }
+    }
+  },
+  "artifacts": {
+    "macos_26_6_2_arm64": {
+      "original": {
+        "static": {
+          "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+          "library": "fare.a",
+          "library_sha256": "4dac6ded385fa7732a20db90e5ac05561ddc9e66df2face01eb4b5f5c596e4eb",
+          "spg_sha256": "b082037f38219f4b709a8b290dc8ab2dbb68b15295c50adea822be2e566b75a6",
+          "verified": 10,
+          "wire_sha256": "ca6697ef5228c5465d9f7fb0607c34ed26c690a2d625dc74bb1cbe402a926a26",
+          "symbol": "quote_fare_ca6697ef5228c5465d9f7fb0607c34ed",
+          "header_sha256": "1806dc2055985277e8ae45b1d06fa5348e2ada7080e0242c5a9a94fb68620329"
+        },
+        "shared": {
+          "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+          "library": "fare.dylib",
+          "library_sha256": "5f81dd7a09cc0d56264867221a25edbe60bdcd5ce5bd839d473c99c73983b3cd",
+          "spg_sha256": "b082037f38219f4b709a8b290dc8ab2dbb68b15295c50adea822be2e566b75a6",
+          "verified": 10,
+          "wire_sha256": "ca6697ef5228c5465d9f7fb0607c34ed26c690a2d625dc74bb1cbe402a926a26",
+          "symbol": "quote_fare_ca6697ef5228c5465d9f7fb0607c34ed"
+        },
+        "client_sha256": "b905037b55f8820b00ceefddebfd5950018ba5994778e3a55e0bd1fae9604101",
+        "indexed_queries": 4
+      },
+      "reordered": {
+        "static": {
+          "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+          "library": "fare.a",
+          "library_sha256": "5d1a552599bd5073215dfe94ab2333c17ee0d6bf1c53718629ac08907fb94d2b",
+          "spg_sha256": "622336050efdd2818311a48d932cf78268453159a7d25f85acfab0d50e88d278",
+          "verified": 10,
+          "wire_sha256": "11edf08893f15731564136452e4f53daad4b4f1aacd2bf03f033b6f2f7e63b0f",
+          "symbol": "quote_fare_11edf08893f15731564136452e4f53da",
+          "header_sha256": "fbf50686c2501e08e05aa78219042d55817c8e2ae54b773aa94f03e8346f5dfd"
+        },
+        "shared": {
+          "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+          "library": "fare.dylib",
+          "library_sha256": "2a5eede6bddd0d47156d3634ee99c32d84fde5ecfa9a01b142b3a017fe7ff38e",
+          "spg_sha256": "622336050efdd2818311a48d932cf78268453159a7d25f85acfab0d50e88d278",
+          "verified": 10,
+          "wire_sha256": "11edf08893f15731564136452e4f53daad4b4f1aacd2bf03f033b6f2f7e63b0f",
+          "symbol": "quote_fare_11edf08893f15731564136452e4f53da"
+        },
+        "client_sha256": "d9e7ceeaabad3a03e16432837bf53a452461f48963d859fb731d3156eb6fd8d7",
+        "indexed_queries": 4
+      }
+    },
+    "debian_13_7_arm64": {
+      "original": {
+        "static": {
+          "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+          "library": "fare.a",
+          "library_sha256": "3ea4a60e0ce212bd1b89d4af5809d06b299494a8e872b202744f590c6aebd395",
+          "spg_sha256": "b082037f38219f4b709a8b290dc8ab2dbb68b15295c50adea822be2e566b75a6",
+          "verified": 10,
+          "wire_sha256": "ca6697ef5228c5465d9f7fb0607c34ed26c690a2d625dc74bb1cbe402a926a26",
+          "symbol": "quote_fare_ca6697ef5228c5465d9f7fb0607c34ed",
+          "header_sha256": "1806dc2055985277e8ae45b1d06fa5348e2ada7080e0242c5a9a94fb68620329"
+        },
+        "shared": {
+          "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+          "library": "fare.so",
+          "library_sha256": "3ff98faca5399e49a53783053de4d5314154b43657bf8980534781472a1287ba",
+          "spg_sha256": "b082037f38219f4b709a8b290dc8ab2dbb68b15295c50adea822be2e566b75a6",
+          "verified": 10,
+          "wire_sha256": "ca6697ef5228c5465d9f7fb0607c34ed26c690a2d625dc74bb1cbe402a926a26",
+          "symbol": "quote_fare_ca6697ef5228c5465d9f7fb0607c34ed"
+        },
+        "client_sha256": "c487cc3b40916a472e257f34f320be83d29301d9b9c25fc8b87e6e099fec99d6",
+        "indexed_queries": 4
+      },
+      "reordered": {
+        "static": {
+          "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+          "library": "fare.a",
+          "library_sha256": "c4aa396e73c8739611896f289f00f35378a2774c9b7b2f72a08cec9fffe5ba61",
+          "spg_sha256": "622336050efdd2818311a48d932cf78268453159a7d25f85acfab0d50e88d278",
+          "verified": 10,
+          "wire_sha256": "11edf08893f15731564136452e4f53daad4b4f1aacd2bf03f033b6f2f7e63b0f",
+          "symbol": "quote_fare_11edf08893f15731564136452e4f53da",
+          "header_sha256": "fbf50686c2501e08e05aa78219042d55817c8e2ae54b773aa94f03e8346f5dfd"
+        },
+        "shared": {
+          "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+          "library": "fare.so",
+          "library_sha256": "ce511b8a13aba1868f11ae02db2829699abfda7d563773b89dfee07fde86c041",
+          "spg_sha256": "622336050efdd2818311a48d932cf78268453159a7d25f85acfab0d50e88d278",
+          "verified": 10,
+          "wire_sha256": "11edf08893f15731564136452e4f53daad4b4f1aacd2bf03f033b6f2f7e63b0f",
+          "symbol": "quote_fare_11edf08893f15731564136452e4f53da"
+        },
+        "client_sha256": "a682fd65e469f30781c31533e8aa12e063d419a3b3dd1fb1bafc65e1807a120a",
+        "indexed_queries": 4
+      }
+    }
+  }
+}
