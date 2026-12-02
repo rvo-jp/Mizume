@@ -176,5 +176,10 @@ static struct PyModuleDef module = {
 };
 
 PyMODINIT_FUNC PyInit__mizume_arrow_cents(void) {
-    return PyModule_Create(&module);
+    PyObject *result = PyModule_Create(&module);
+    if (result && PyModule_AddIntConstant(result, "MAX_BATCH", MZ_MAX_BATCH) < 0) {
+        Py_DECREF(result);
+        return NULL;
+    }
+    return result;
 }

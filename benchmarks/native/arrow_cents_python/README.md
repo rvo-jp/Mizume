@@ -32,3 +32,49 @@ PYTHONPATH="$build${PYTHONPATH:+:$PYTHONPATH}" \
 ```
 
 The verifier compares the reports with independent DuckDB and Python integer arithmetic, exercises the ownership and error paths, and confirms that failure in a later batch preserves a previously published report.
+
+## Install a wheel in an existing application
+
+The wheel supports regular CPython 3.11+ on the tested arm64 platforms. The
+consumer installs it with pip and supplies its Arrow producer. The wheel has
+no Python runtime dependencies and includes the already linked extension.
+
+Run the build from this source checkout in an environment with
+`setuptools==80.9.0`, pip, and the same compiler and headers as above.
+A fixed source timestamp removes wheel ZIP timestamp variation.
+
+```sh
+export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+python3 -m benchmarks.native.arrow_cents_python.build_wheel \
+  "$mizume_binary" "$wheel_dir" "$arrow_include"
+```
+
+On macOS the tag is `macosx_26_0_arm64`. On arm64 Linux the build emits
+a local `linux_aarch64` wheel. On Debian 12 with `auditwheel==6.8.1` and
+`patchelf==0.17.2.4`, check the dependencies and prepare the tagged wheel.
+
+```sh
+auditwheel show "$wheel_dir"/*.whl
+auditwheel repair --plat manylinux_2_34_aarch64 --only-plat \
+  -w "$checked_wheel_dir" "$wheel_dir"/*.whl
+```
+
+In the consumer environment, pass the resulting wheel path to
+`python3 -m pip install --no-index "$wheel"`. For example, with nanoarrow
+0.9.0 installed by the caller:
+
+```python
+import nanoarrow as arrow
+from mizume_arrow_cents import aggregate
+
+zones = arrow.c_array([1, 1, None], arrow.int32())
+amounts = arrow.c_array([1.25, -0.25, 3.0], arrow.float64())
+print(aggregate([(zones, amounts)]))
+```
+
+The result is an immutable tuple of `ZoneTotal(zone, trips, known_totals,
+total_cents)` values. Numeric zones are in ascending order, with the
+NULL zone (`None`) last. Every value in `total_cents` is an exact Python
+integer. Limit each input batch to `mizume_arrow_cents.MAX_BATCH` rows.
+The consumer can run [wheel_client.py](wheel_client.py) with only
+nanoarrow and the installed package to verify this boundary.
