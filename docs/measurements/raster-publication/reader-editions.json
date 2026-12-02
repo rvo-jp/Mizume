@@ -1,0 +1,217 @@
+{
+  "source_commit": "67f135c17b96e42de19c2e2a18525a167ef4b502",
+  "compiler": "v0.10.1",
+  "inputs": {
+    "source": "results.json",
+    "tiffs_recreated_byte_for_byte_on_macos": true,
+    "all_downloaded_ranges_match_approved_sha256": true
+  },
+  "gdals": {
+    "sidecar_generation_and_cli_control": "GDAL 3.10.3 on Debian 13.7",
+    "reader_replay": {
+      "rasterio": "1.5.2",
+      "gdal": "3.12.2"
+    }
+  },
+  "identical_host_observations": {
+    "readers": {
+      "rasterio": "1.5.2",
+      "gdal": "3.12.2"
+    },
+    "old_tiff_sha256": "fb4953914c26c2b3611157475305325fa915c768bb2a1660ad55aa57e0cfbea0",
+    "new_tiff_sha256": "35353b11002f705f9a144f2373ee2c8f2c700e6e41eae0bb10b10460fc58e807",
+    "expected_means": {
+      "old": 0.7125520490905106,
+      "new": 0.7069528245298331
+    },
+    "fixed_name": {
+      "statistics": {
+        "sidecar_sha256": "cbcc32a08cc1595ad9a293a6d09d06b4fc4a1175bc72aa9738997401dcfb0659",
+        "default": {
+          "pixels_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+          "transform": [
+            610000.0,
+            10.0,
+            0.0,
+            4270020.0,
+            0.0,
+            -10.0
+          ],
+          "epsg": 32610,
+          "nodata": 255.0,
+          "mean": 0.7069528245298331,
+          "cached_mean": 0.71255204909051,
+          "mask_disagrees": 0,
+          "files": [
+            "statistics.tif",
+            "statistics.tif.aux.xml"
+          ]
+        },
+        "internal": {
+          "pixels_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+          "transform": [
+            610000.0,
+            10.0,
+            0.0,
+            4270020.0,
+            0.0,
+            -10.0
+          ],
+          "epsg": 32610,
+          "nodata": 255.0,
+          "mean": 0.7069528245298331,
+          "cached_mean": null,
+          "mask_disagrees": 0,
+          "files": [
+            "statistics.tif"
+          ]
+        }
+      },
+      "shifted": {
+        "sidecar_sha256": "58649f82066ba882cdbbba3e5f48c84da6e92fce476e14a175f8bbf156c14c13",
+        "default": {
+          "pixels_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+          "transform": [
+            610010.0,
+            10.0,
+            0.0,
+            4270020.0,
+            0.0,
+            -10.0
+          ],
+          "epsg": 32610,
+          "nodata": 255.0,
+          "mean": 0.7069528245298331,
+          "cached_mean": null,
+          "mask_disagrees": 0,
+          "files": [
+            "shifted.tif",
+            "shifted.tif.aux.xml"
+          ]
+        },
+        "internal": {
+          "pixels_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+          "transform": [
+            610000.0,
+            10.0,
+            0.0,
+            4270020.0,
+            0.0,
+            -10.0
+          ],
+          "epsg": 32610,
+          "nodata": 255.0,
+          "mean": 0.7069528245298331,
+          "cached_mean": null,
+          "mask_disagrees": 0,
+          "files": [
+            "shifted.tif"
+          ]
+        }
+      },
+      "mask": {
+        "sidecar_sha256": "14c87376f2e46b8bce975dd6a626db05e50d27927bccae2a3b09e9a5b38e8eb0",
+        "default": {
+          "pixels_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+          "transform": [
+            610000.0,
+            10.0,
+            0.0,
+            4270020.0,
+            0.0,
+            -10.0
+          ],
+          "epsg": 32610,
+          "nodata": 255.0,
+          "mean": 0.7069528245298331,
+          "cached_mean": null,
+          "mask_disagrees": 9896,
+          "files": [
+            "mask.tif",
+            "mask.tif.msk"
+          ]
+        },
+        "internal": {
+          "pixels_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+          "transform": [
+            610000.0,
+            10.0,
+            0.0,
+            4270020.0,
+            0.0,
+            -10.0
+          ],
+          "epsg": 32610,
+          "nodata": 255.0,
+          "mean": 0.7069528245298331,
+          "cached_mean": null,
+          "mask_disagrees": 9896,
+          "files": [
+            "mask.tif",
+            "mask.tif.msk"
+          ]
+        }
+      }
+    },
+    "empty_directory_control": true,
+    "edition_control": {
+      "old": {
+        "pixels_sha256": "fa05937ec8adb8ed790483e91685c3d45e6108629e1de6bf8518f21a624a0157",
+        "transform": [
+          610000.0,
+          10.0,
+          0.0,
+          4270020.0,
+          0.0,
+          -10.0
+        ],
+        "epsg": 32610,
+        "nodata": 255.0,
+        "mean": 0.7125520490905106,
+        "cached_mean": null,
+        "mask_disagrees": 0,
+        "files": [
+          "mask.tif"
+        ]
+      },
+      "new": {
+        "pixels_sha256": "1ce67f797513129b8ef46ba99762229b2322ce71704501402e5e73dd8fc0ff1c",
+        "transform": [
+          610000.0,
+          10.0,
+          0.0,
+          4270020.0,
+          0.0,
+          -10.0
+        ],
+        "epsg": 32610,
+        "nodata": 255.0,
+        "mean": 0.7069528245298331,
+        "cached_mean": null,
+        "mask_disagrees": 0,
+        "files": [
+          "mask.tif"
+        ]
+      },
+      "old_selector_survives_exit": 23,
+      "old_open_handle_survives": true,
+      "unexpected_sibling_refused": true
+    }
+  },
+  "edition_publication": {
+    "macos_26_6_2_arm64": {
+      "classifier_sha256": "ea6d89b25c127b5c1bd1538e3a4d98f4142c55c4d94719aeb5a55455fd6e11e6",
+      "edition_sha256": [
+        "fb4953914c26c2b3611157475305325fa915c768bb2a1660ad55aa57e0cfbea0",
+        "35353b11002f705f9a144f2373ee2c8f2c700e6e41eae0bb10b10460fc58e807"
+      ]
+    },
+    "debian_13_7_arm64": {
+      "classifier_sha256": "8597a258a08461e6e4cd422f185469ee62202ce9c3703f58e26d7ba38a612576",
+      "edition_sha256": [
+        "f94e8d8fd397b6ab3fdfd57774ec0e1a00f8ee05d81cae7926d545e0fdc34cc8",
+        "f62b96f3d8002472e2aea3896141deab9335e4759333e5371a89f93879192d4d"
+      ]
+    }
+  }
+}
