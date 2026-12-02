@@ -6,6 +6,8 @@ from hashlib import sha256
 import io
 import json
 from pathlib import Path
+import resource
+import signal
 from statistics import median
 import struct
 import subprocess
@@ -91,6 +93,66 @@ def check_report(report, raw, origin, destination, closed):
             "facilities": [edge["facility"] for edge in path if edge["facility"] is not None]}
 
 
+def read_report(path):
+    payload = path.read_bytes()
+    assert payload.endswith(b"\n") and b"\r" not in payload and b"\0" not in payload
+    first, *witnesses = payload[:-1].decode().split("\n")
+    kind, version, scope, policy, feed, approved, station, origin, destination, closed, boundary, result = first.split("\t")
+    assert (kind, version, scope, policy) == ("audit", "1", "station-induced", "walk-elevator-fare-gates-v1")
+    details = {"feed_sha256": feed, "graph_sha256": approved, "station": station, "from": origin, "to": destination,
+               "closed": closed or None, "cross_boundary_rows_excluded": int(boundary), "result": result}
+    if result == "reachable":
+        rows = []
+        for witness in witnesses:
+            marker, pathway, start, end, facility, direction = witness.split("\t")
+            assert marker == "edge" and direction in ("forward", "reverse")
+            rows.append({"pathway": pathway, "from": start, "to": end, "facility": facility or None,
+                         "reverse": direction == "reverse"})
+        details["pathways"] = rows
+    else:
+        assert result == "unreachable"
+        stops = []
+        for witness in witnesses:
+            marker, stop = witness.split("\t")
+            assert marker == "stop"
+            stops.append(stop)
+        details["reachable_stops"] = stops
+    return details
+
+
+def check_projection(path, raw, station, digest):
+    data = path.read_bytes()
+    kind, vertices, edges, facilities, pathways, _, text_size, stamp = struct.unpack_from("<4s6I64s", data)
+    assert kind == b"MZP2" and stamp.decode() == digest
+    entries = 1 + vertices + facilities + pathways
+    positions = struct.unpack_from(f"<{entries + 1}I", data, 92 + 24 * edges)
+    assert positions[0] == 0 and positions[-1] == text_size > 0
+    text = data[-text_size:]
+    labels = [text[a:b].decode() for a, b in zip(positions, positions[1:])]
+    stops = labels[1:1 + vertices]
+    equipment = [None, *labels[1 + vertices:1 + vertices + facilities]]
+    ids = labels[1 + vertices + facilities:]
+    assert labels[0] == station
+    assert set(stops) == {endpoint for a, b, _, _ in raw.values() for endpoint in (a, b)}
+    assert set(equipment[1:]) == {facility for _, _, facility, _ in raw.values() if facility is not None}
+    assert set(ids) == {pathway for pathway, _ in raw}
+    unpacked = {}
+    for start, end, facility, mode, route, reverse in struct.iter_unpack("<6I", data[92:92 + 24 * edges]):
+        assert reverse in (0, 1)
+        key = (ids[route], bool(reverse))
+        assert key not in unpacked
+        unpacked[key] = stops[start], stops[end], equipment[facility], mode
+    assert unpacked == raw
+
+
+def native_run(binary, source, output, digest, origin, destination, closed=None, expected=(0, b""), preexec=None):
+    outcome = subprocess.run([binary, source, output, digest, origin, destination, closed or ""],
+                             capture_output=True, timeout=15, preexec_fn=preexec)
+    assert (outcome.returncode, outcome.stdout, outcome.stderr) == (expected[0], b"", expected[1]), outcome
+    if expected[0] == 0:
+        return read_report(output)
+
+
 def run_real(binary, inputs, destination):
     observed = {}
     old_digest = {}
@@ -102,36 +164,35 @@ def run_real(binary, inputs, destination):
             ("sstat", ("door-sstat-atlantic", "70079"), (None,)),
         ):
             name = f"{edition}-{site}"
-            prepared = destination / name
+            graph = destination / f"{name}.mzp"
             station = f"place-{site}"
-            artifact = projected("prepare", feed, digest, station, prepared)
+            artifact = projected(feed, digest, station, graph)
             graph_hash = artifact["graph_sha256"]
-            assert sha256((prepared / "graph.bin").read_bytes()).hexdigest() == graph_hash
+            assert sha256(graph.read_bytes()).hexdigest() == graph_hash
             raw = raw_station(feed, station)
             assert artifact["arcs"] == len(raw)
+            check_projection(graph, raw, station, digest)
+            selected = destination / f"{name}.tsv"
             matches = {}
             for closed in outages:
-                args = ["query", binary, prepared, graph_hash, *endpoints]
-                if closed is not None:
-                    args += ["--closed", closed]
-                response = projected(*args)
+                response = native_run(binary, graph, selected, graph_hash, *endpoints, closed)
                 assert (response["feed_sha256"], response["graph_sha256"], response["station"]) == (digest, graph_hash, station)
-                assert response["scope"] == "station-induced" and response["policy"] == "walk-elevator-fare-gates-v1"
+                assert (response["from"], response["to"], response["closed"]) == (*endpoints, closed)
                 assert response["cross_boundary_rows_excluded"] == (2 if site == "dwnxg" else 0)
                 matches[closed or "ordinary"] = check_report(response, raw, *endpoints, closed)
-            reverse = projected("query", binary, prepared, graph_hash, *reversed(endpoints))
+            reverse = native_run(binary, graph, selected, graph_hash, *reversed(endpoints))
             matches["reverse"] = check_report(reverse, raw, *reversed(endpoints), None)
-            assert projected("query", binary, prepared, graph_hash, "absent", endpoints[1], success=False) == "stop_not_covered"
-            assert projected("query", binary, prepared, graph_hash, *endpoints, "--closed", "absent", success=False) == "facility_not_covered"
+            old = selected.stat().st_ino, selected.read_bytes()
+            absent = (64, b'{"error":"id_not_covered"}\n')
+            native_run(binary, graph, selected, graph_hash, "absent", endpoints[1], expected=absent)
+            native_run(binary, graph, selected, graph_hash, *endpoints, "absent", expected=absent)
             if site in old_digest:
-                assert projected("query", binary, prepared, old_digest[site], *endpoints, success=False) == "sha256_mismatch"
+                assert old_digest[site] != graph_hash
+                mismatch = (65, b'{"error":"sha256_mismatch"}\n')
+                native_run(binary, graph, selected, old_digest[site], *endpoints, expected=mismatch)
             old_digest[site] = graph_hash
-            labels = prepared / "labels.json"
-            content = labels.read_bytes()
-            labels.write_bytes(content + b" ")
-            assert projected("query", binary, prepared, graph_hash, *endpoints, success=False) == "labels_sha256_mismatch"
-            labels.write_bytes(content)
-            report[site] = {"prepared": artifact, "outcomes": matches}
+            assert old == (selected.stat().st_ino, selected.read_bytes())
+            report[site] = {"prepared": artifact, "input_bytes": graph.stat().st_size, "outcomes": matches}
         observed[edition] = report
     for report in observed.values():
         downtown = report["dwnxg"]["outcomes"]
@@ -144,57 +205,106 @@ def run_real(binary, inputs, destination):
     return observed
 
 
+def bundle(vertices=("a", "b"), facilities=(), pathways=("p",), arcs=((0, 1, 0, 1, 0, 0),), *,
+           station="s", stamp=b"1"*64):
+    positions = [0]
+    payload = bytearray()
+    for value in (station, *vertices, *facilities, *pathways):
+        payload.extend(value if isinstance(value, bytes) else value.encode())
+        positions.append(len(payload))
+    head = struct.pack("<4s6I64s", b"MZP2", len(vertices), len(arcs), len(facilities), len(pathways),
+                       0, len(payload), stamp)
+    edges = b"".join(struct.pack("<6I", *row) for row in arcs)
+    return head + edges + struct.pack(f"<{len(positions)}I", *positions) + payload
+
+
 def check_native_bounds(binary, working):
-    def graph(vertices, facilities, arcs):
-        return struct.pack("<4sIII32s", b"MZPA", vertices, len(arcs), facilities, bytes(32)) + b"".join(
-            struct.pack("<IIII", *row) for row in arcs)
+    source = working / "synthetic.mzp"
+    output = working / "report.tsv"
 
-    data_file = working / "graph"
-    output = working / "report"
-    def run(data, args=(0, 1, 0), *, source_as_destination=False):
-        data_file.write_bytes(data)
-        output.write_bytes(b"previous\n")
-        previous = output.stat().st_ino
-        call = subprocess.run([binary, data_file, data_file if source_as_destination else output,
-                               sha256(data).hexdigest(), *map(str, args)], capture_output=True, timeout=10)
-        assert not call.stdout and data_file.read_bytes() == data, call
-        if call.returncode:
-            assert output.stat().st_ino == previous and output.read_bytes() == b"previous\n", call
-        return call
+    def run(data, args=("a", "b", None), diagnostic=None, same=False):
+        source.write_bytes(data)
+        output.write_bytes(b"old\n")
+        before = output.stat().st_ino
+        expected = (65, b'{"error":"' + diagnostic.encode() + b'"}\n') if diagnostic else (0, b"")
+        result = native_run(binary, source, source if same else output, sha256(data).hexdigest(), *args, expected=expected)
+        assert source.read_bytes() == data
+        if diagnostic:
+            assert output.stat().st_ino == before and output.read_bytes() == b"old\n"
+        return result
 
-    inputs = {
-        "trailer": (graph(2, 0, [(0,1,0,1)]) + b"q", b"invalid_graph"),
-        "short_header": (graph(2, 0, [])[:-1], b"invalid_graph"),
-        "257_vertices": (graph(257, 0, []), b"invalid_graph"),
-        "negative_source": (graph(2, 0, [(0xffffffff,1,0,1)]), b"invalid_arcs"),
-        "target_at_vertex_count": (graph(2, 0, [(0,2,0,1)]), b"invalid_arcs"),
-        "facility_at_count_plus_one": (graph(2, 0, [(0,1,1,1)]), b"invalid_arcs"),
-        "unknown_mode": (graph(2, 0, [(0,1,0,8)]), b"invalid_arcs"),
-        "decreasing_sources": (graph(2, 0, [(1,0,0,1),(0,1,0,1)]), b"invalid_arcs"),
-        "8193_edges": (graph(2, 0, [(0,1,0,1)] * 8193), b"invalid_graph"),
+    valid = bundle()
+    offset_byte = 92 + 24
+    offset_zero = valid[:offset_byte] + b"\x01" + valid[offset_byte+1:]
+    offset_order = bytearray(valid)
+    struct.pack_into("<I", offset_order, offset_byte + 8, 0xffffffff)
+    tests = {
+        "ordinal_format_rejected": (b"MZPA" + bytes(180), "invalid_graph"),
+        "trailing_data": (valid + b"q", "invalid_graph"),
+        "short_header": (valid[:91], "invalid_graph"),
+        "257_vertices": (bundle(vertices=tuple(f"v{i:03}" for i in range(257))), "invalid_graph"),
+        "malformed_feed_sha": (bundle(stamp=b"?"*64), "invalid_labels"),
+        "nonzero_initial_offset": (offset_zero, "invalid_labels"),
+        "out_of_bounds_offset": (bytes(offset_order), "invalid_labels"),
+        "empty_label": (bundle(station=""), "invalid_labels"),
+        "unsupported_utf8": (bundle(station=b"\xc0\x80"), "invalid_labels"),
+        "separator_in_pathway": (bundle(pathways=("p\tpath",)), "invalid_labels"),
+        "overlong_id": (bundle(station="s"*513), "invalid_labels"),
+        "unsorted_ids": (bundle(vertices=("b", "a")), "invalid_labels"),
+        "duplicate_ids": (bundle(vertices=("a", "a")), "invalid_labels"),
+        "target_at_stop_count": (bundle(arcs=((0, 2, 0, 1, 0, 0),)), "invalid_arcs"),
+        "bad_pathway_index": (bundle(arcs=((0, 1, 0, 1, 1, 0),)), "invalid_arcs"),
+        "invalid_direction": (bundle(arcs=((0, 1, 0, 1, 0, 2),)), "invalid_arcs"),
+        "reverse_exit_gate": (bundle(arcs=((0, 1, 0, 7, 0, 1),)), "invalid_arcs"),
+        "unsorted_sources": (bundle(arcs=((1, 0, 0, 1, 0, 0), (0, 1, 0, 1, 0, 0))), "invalid_arcs"),
+        "8193_arcs": (bundle(arcs=((0,1,0,1,0,0),)*8193), "invalid_graph"),
     }
     result = {}
-    for name, (data, diagnostic) in inputs.items():
-        outcome = run(data)
-        assert (outcome.returncode, outcome.stderr) == (65, b'{"error":"' + diagnostic + b'"}\n'), outcome
+    for name, (data, diagnostic) in tests.items():
+        run(data, diagnostic=diagnostic)
         result[name] = True
+    run(valid, diagnostic="output_input_alias", same=True)
+    result["input_alias"] = True
+    previous = output.stat().st_ino
+    native_run(binary, working / "nonexistent.mzp", output, "wrong-format", "a", "b",
+               expected=(64, b'{"error":"invalid_sha256"}\n'))
+    assert output.stat().st_ino == previous and output.read_bytes() == b"old\n"
+    result["invalid_approval_before_open"] = True
 
-    payload = graph(2, 0, [(0,1,0,1)])
-    outcome = run(payload, source_as_destination=True)
-    assert (outcome.returncode, outcome.stderr) == (65, b'{"error":"output_input_alias"}\n'), outcome
-    result["protect_input_alias"] = True
-    fanout = [(source, source + 1, 0, 1) for source in range(255) for _ in range(32)]
-    fanout.extend([(255,255,0,1)] * 32)
-    outcome = run(graph(256,0,fanout), (0,255,0))
-    assert (outcome.returncode, outcome.stderr) == (0, b""), outcome
-    assert output.read_text().splitlines() == ["reachable", *map(str, range(0, 255*32, 32))]
+    def fail_write():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64))
+
+    files = sorted(path.name for path in working.iterdir())
+    native_run(binary, source, output, sha256(valid).hexdigest(), "a", "b", expected=(74, b""), preexec=fail_write)
+    assert output.stat().st_ino == previous and output.read_bytes() == b"old\n"
+    assert files == sorted(path.name for path in working.iterdir())
+    result["late_write_failure_keeps_output"] = True
+
+    payload = bundle(vertices=("a", "駅"), facilities=("e",), pathways=("乗換",),
+                     arcs=((0,1,1,5,0,0),(1,0,1,5,0,1)), station="停車場")
+    for start, finish, reverse in (("a", "駅", False), ("駅", "a", True)):
+        trip = run(payload, (start, finish, None))
+        assert trip["station"] == "停車場" and trip["pathways"] == [
+            {"pathway": "乗換", "from": start, "to": finish, "facility": "e", "reverse": reverse}]
+        outage = run(payload, (start, finish, "e"))
+        assert outage["result"] == "unreachable" and outage["reachable_stops"] == [start]
+    result["utf8_ids_and_both_directions"] = True
+
+    vertices = tuple(f"v{i:03}" for i in range(256))
+    pathways = tuple(f"p{i:04}" for i in range(8192))
+    arcs = tuple((i//32, (i//32 + 1) % 256, 0, 1, i, 0) for i in range(8192))
+    maximum = bundle(vertices=vertices, pathways=pathways, arcs=arcs)
+    trip = run(maximum, ("v000", "v255", None))
+    assert [edge["pathway"] for edge in trip["pathways"]] == [pathways[i * 32] for i in range(255)]
     result["256_vertices_8192_arcs"] = True
+    (working / "maximum.mzp").write_bytes(maximum)
     return result
 
 
-def check_projection_bounds(binary, working):
+def check_prepare(binary, working):
     feed = working / "synthetic.zip"
-    station = working / "synthetic-station"
+    graph = working / "prepared.mzp"
 
     def write_feed(pathways):
         with zipfile.ZipFile(feed, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -204,59 +314,43 @@ def check_projection_bounds(binary, working):
                 "pathway_id,from_stop_id,to_stop_id,facility_id,pathway_mode,is_bidirectional\n" + pathways)
         return sha256(feed.read_bytes()).hexdigest()
 
-    report = {}
+    checked = {}
     for condition, rows, expected in (
         ("station_as_endpoint", "bad,s,b,,1,0\n", "invalid pathway endpoints: bad"),
         ("bidirectional_exit_gate", "bad,a,b,,7,1\n", "bidirectional exit gate: bad"),
-        ("expanded_labels_above_limit",
-         "".join(f"{index:04d}{'x'*400},a,b,f,5,1\n" for index in range(4096)),
-         "station_labels_capacity_exceeded"),
+        ("overlong_original_id", f"{'x'*513},a,b,f,5,1\n", "id_incompatible_with_station_report"),
     ):
         digest = write_feed(rows)
-        assert projected("prepare", feed, digest, "s", station, success=False) == expected
-        assert not station.exists()
-        report[condition] = True
-
-    digest = write_feed("lift,a,b,f,5,1\n")
-    artifact = projected("prepare", feed, digest, "s", station)
-    graph = artifact["graph_sha256"]
-    for start, finish, reverse in (("a", "b", False), ("b", "a", True)):
-        trip = projected("query", binary, station, graph, start, finish)
-        assert trip["result"] == "reachable" and trip["pathways"] == [
-            {"pathway": "lift", "from": start, "to": finish, "reverse": reverse, "facility": "f"}]
-        outage = projected("query", binary, station, graph, start, finish, "--closed", "f")
-        assert outage["result"] == "unreachable" and outage["reachable_stops"] == [start]
-    report["bidirectional_facility_closure"] = True
-
-    incompatible = working / "negative-ordinal"
-    incompatible.write_text('#!/bin/sh\nprintf "reachable\\n-1\\n" > "$2"\n')
-    incompatible.chmod(0o700)
-    assert projected("query", incompatible, station, graph, "a", "b", success=False) == "invalid_native_report"
-    report["negative_report_ordinal"] = True
-    return report
+        assert projected(feed, digest, "s", graph, success=False) == expected
+        assert not graph.exists()
+        checked[condition] = True
+    digest = write_feed("".join(f"{index:04d}{'x'*400},a,b,f,5,1\n" for index in range(4096)))
+    artifact = projected(feed, digest, "s", graph)
+    before = graph.stat().st_ino, graph.read_bytes()
+    assert artifact["arcs"] == 8192 and artifact["pathways"] == 4096
+    report = native_run(binary, graph, working / "large-label-report.tsv", artifact["graph_sha256"], "b", "a")
+    assert report["result"] == "reachable" and report["pathways"] == [
+        {"pathway": "0000" + "x"*400, "from": "b", "to": "a", "facility": "f", "reverse": True}]
+    assert projected(feed, digest, "s", graph, success=False)
+    assert before == (graph.stat().st_ino, graph.read_bytes())
+    checked["same_path_label_shared_for_two_arcs"] = True
+    checked["prepare_does_not_replace_existing_graph"] = True
+    return checked
 
 
 def compare_time(mizume, control, working):
-    prepared = working / "20261120-dwnxg"
-    downtown = json.loads((prepared / "labels.json").read_bytes())
-    prepared_south = working / "20261120-sstat"
-    south = json.loads((prepared_south / "labels.json").read_bytes())
-    output = working / "timed-report"
-    maximum = working / "graph"
-    assert struct.unpack_from("<II", maximum.read_bytes(), 4) == (256, 8192)
+    output = working / "timed-report.tsv"
     cases = {
-        "downtown": (prepared / "graph.bin", downtown["stops"].index("door-dwnxg-101arch"),
-                     downtown["stops"].index("70021"), 0),
-        "downtown_closed": (prepared / "graph.bin", downtown["stops"].index("door-dwnxg-101arch"),
-                            downtown["stops"].index("70021"), downtown["facilities"].index("869") + 1),
-        "south_station": (prepared_south / "graph.bin", south["stops"].index("door-sstat-atlantic"),
-                          south["stops"].index("70079"), 0),
-        "maximum_bounds": (maximum, 0, 255, 0),
+        "downtown": ("20261120-dwnxg", "door-dwnxg-101arch", "70021", ""),
+        "downtown_closed": ("20261120-dwnxg", "door-dwnxg-101arch", "70021", "869"),
+        "south_station": ("20261120-sstat", "door-sstat-atlantic", "70079", ""),
+        "maximum_bounds": ("maximum", "v000", "v255", ""),
     }
     report = {}
-    for name, (path, first, last, closed) in cases.items():
+    for name, (key, *query) in cases.items():
+        path = working / f"{key}.mzp"
         digest = sha256(path.read_bytes()).hexdigest()
-        args = [path, output, digest, *map(str, (first, last, closed))]
+        args = [path, output, digest, *query]
         times = {"mizume": [], "rust_control": []}
         expected = None
         for repeat in range(45):
@@ -275,9 +369,7 @@ def compare_time(mizume, control, working):
                 if repeat >= 4:
                     times[label].append(duration)
         report[name] = {
-            "input_bytes": path.stat().st_size,
-            "input_sha256": digest,
-            "ordinals": [first, last, closed],
+            "input_bytes": path.stat().st_size, "input_sha256": digest, "query": query,
             "report_sha256": sha256(expected).hexdigest(),
             "median_ms": {label: round(median(samples) / 1e6, 6) for label, samples in times.items()},
             "paired_mizume_to_rust_ratio": round(
@@ -297,14 +389,13 @@ def main():
         working = Path(temp)
         real = run_real(binary, args.feeds, working)
         bounds = check_native_bounds(binary, working)
-        projection = check_projection_bounds(binary, working)
-        report = {"real": real, "native_edge_conditions": bounds, "projection_conditions": projection}
+        report = {"real": real, "native_edge_conditions": bounds, "projection_conditions": check_prepare(binary, working)}
         if args.compare_with:
             control = args.compare_with.resolve()
             independent = working / "rust-control"
             independent.mkdir()
             assert real == run_real(control, args.feeds, independent)
-            assert bounds == check_native_bounds(control, working)
+            assert bounds == check_native_bounds(control, independent)
             report["comparison"] = compare_time(binary, control, working)
     print(json.dumps(report, indent=2))
 
