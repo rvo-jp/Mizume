@@ -229,6 +229,17 @@ SHA-256の承認引数については、16進変換、CLI用の成否、結果�
 
 macOS arm64ではこの出力をそのまま `gtfs-stop-query` へ渡した。両年に共通するID10件、各年にだけあるIDを3件ずつ、どちらにもないID1件をPythonのCSV読取りで独立に選んだ。両版とも17件の照会で13件の停留所と4件の不在結果が一致した。 [対象アプリ](../../apps/gtfs-stop-query/README.md)・[照会結果の照合値](../measurements/positioned-file-input/zip-member.json)
 
+
+### 4 GiBを超えるZIPの位置を解決する
+
+既存の選択・展開・確定経路の前段で、ZIP64終端とロケーターを照合し、中央ディレクトリのローカル位置を64ビットで解決するようにした。位置の加算と比較には既存の `size` を使う。メンバーのZIP64追加欄で位置を指定した場合は、署名付き記述子にある二つの64ビット長まで照合する。圧縮・展開各2 MiB、中央ディレクトリ64 KiB、累積2,228,291バイトの上限を維持した。 [対応範囲と発行](../../apps/zip-member/README.md)・[PKWARE仕様](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+
+Metaの公開DINOv2アーカイブは4,546,108,579バイトで、索引に569件がある。強いETagで同じ版の四範囲を取得し、元の位置に置く疎ファイルを作った。取得した範囲だけが原本と同じ。4 GiBを超える位置の `version` の2バイトと、位置ゼロのもう一つのメンバーのバイトがPythonのZIP読取りとmacOSのInfo-ZIPに一致した。二つの記述子は24バイトと16バイトで、メンバーの内容はバイトとして比較した。Debian arm64の `version` には同じ記述子から7回、計40,331バイトを読んだ。 [Metaの公開データ](https://github.com/facebookresearch/dinov2)・[元バイトの範囲、ETag、SHA-256](../measurements/positioned-file-input/zip64-member.json)
+
+macOSとDebianのarm64で発行時の13条件、従来の独立条件24件とMBTA二版、ZIP64の独立条件11件を照合した。読み込んだ末尾の不一致、範囲外の位置、空メンバーでの記述子の末尾の不一致では既存の宛先とinodeを保った。改訂はSPGとその検査に収まった。 [独立した採点](../../benchmarks/files/zip_member.py)
+
+再現では記録中の `ranges` ごとに `Range: bytes=開始-終了` と指定ETagで `If-Match` を送る。206の範囲・全長・ETag、各SHA-256を照合し、論理長 `logical_size` の新しいファイルへ `seek` して書く。そのファイルを独立採点の `--zip64 ファイル メンバー SHA-256` に渡す。
+
 ### 大きな表は下流の取込先で処理する
 
 MBTA二版の `stop_times.txt` は展開すると129,803,075バイトと109,360,123バイトになる。PythonのZIP読取りから64 KiBずつDuckDB 1.4.4へ送り、停留所別の件数を保存した。下流に一ファイル64 MiBの上限を設定したmacOS・Debian arm64で、完成DBはどちらの版も536,576バイト。2,760,648件・7,731停留所と2,335,272件・7,615停留所の全出力がPythonの独立CSV集計と一致した。CRC不一致と承認SHA-256の不一致では旧DBの内容とinodeを保った。後者ではDuckDBが成功しても親が確定を拒否した。 [比較のコードと手順](https://github.com/rvo-jp/Mizume/tree/8b0bcc5e9f6450ff652b69315153e9bf29da3018/benchmarks/files/gtfs_stream_db)

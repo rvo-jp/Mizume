@@ -1,0 +1,179 @@
+{
+  "application_source": "63dcd7b3efc273614199021a93650864058078a0",
+  "compiler": "v0.11.0",
+  "assembled_spg_sha256": "082c9187b11ca6f29c961701b1cbe78a21cc4359da65e9a500c8338a70250d56",
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "compiler_sha256": "ec6c718df96f5d6ac3b98eab13bad06b542a9c131c6254f196090b23999562f5",
+      "archive_sha256": "4c714e2ea625719e610424bc8928a197aeecea4f925bd18c74cafc5e356a1408",
+      "binary_sha256": "3720ec02a0380ed977ef6c6a3bfb2c45cf74d728810254ca95033b1785d83e1f",
+      "verified_requirements": 13,
+      "independent_zip_readers": [
+        "Python 3.13.5 zipfile",
+        "Apple Info-ZIP 6.00"
+      ]
+    },
+    "debian_13_7_arm64": {
+      "compiler_sha256": "0446c02967880df9be2a6f9bc2e7f534ed9631e5c366d9a0ff1ffcf8bbf155df",
+      "archive_sha256": "75f63ef1395977992d1a2d040f9a09d50642e114d688d4f0a25c09b472b92608",
+      "binary_sha256": "945b2768c917df9baf8bf3c6deb7285e0700906894d73e2239d8aca5521d723b",
+      "verified_requirements": 13,
+      "version_pread64": {
+        "ranges": [
+          {
+            "offset": 4546108557,
+            "bytes": 22
+          },
+          {
+            "offset": 4546108481,
+            "bytes": 76
+          },
+          {
+            "offset": 4546068378,
+            "bytes": 40103
+          },
+          {
+            "offset": 4546068248,
+            "bytes": 30
+          },
+          {
+            "offset": 4546068278,
+            "bytes": 74
+          },
+          {
+            "offset": 4546068354,
+            "bytes": 24
+          },
+          {
+            "offset": 4546068352,
+            "bytes": 2
+          }
+        ],
+        "total_bytes": 40331
+      },
+      "opaque_member_pread64": {
+        "ranges": [
+          {
+            "offset": 4546108557,
+            "bytes": 22
+          },
+          {
+            "offset": 4546108481,
+            "bytes": 76
+          },
+          {
+            "offset": 4546068378,
+            "bytes": 40103
+          },
+          {
+            "offset": 0,
+            "bytes": 30
+          },
+          {
+            "offset": 30,
+            "bytes": 24
+          },
+          {
+            "offset": 72605,
+            "bytes": 16
+          },
+          {
+            "offset": 64,
+            "bytes": 72541
+          }
+        ],
+        "total_bytes": 112812
+      }
+    }
+  },
+  "zip32_independent_conditions": [
+    "absent_name",
+    "archive_comment",
+    "bad_crc",
+    "descriptor_mismatch",
+    "directory_count",
+    "duplicate_name",
+    "empty_deflate",
+    "exact_member_limit",
+    "expanded_limit_plus_one",
+    "following_member_overlap",
+    "invalid_sha256",
+    "long_deflate",
+    "mismatched_local_encoding",
+    "mismatched_local_name",
+    "multi_disk",
+    "overlapping_local_offsets",
+    "protected_destination",
+    "selected_deflate",
+    "selected_store",
+    "sha256_mismatch",
+    "short_deflate",
+    "unrelated_body",
+    "write_failure",
+    "zip_store_descriptor_utf8_and_empty"
+  ],
+  "zip32_actual_archives": {
+    "20250521.zip": {
+      "member_bytes": 1585612,
+      "member_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+      "archive_bytes": 22004282
+    },
+    "20261120.zip": {
+      "member_bytes": 1585856,
+      "member_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+      "archive_bytes": 19260088
+    }
+  },
+  "zip64_independent_conditions": [
+    "central_extra_has_wrong_width",
+    "central_offset_beyond_directory",
+    "exact_32_bit_sentinel_and_beyond",
+    "local_zip64_offset_disagrees",
+    "wide_descriptor_final_size",
+    "wide_descriptor_rejected_even_without_local_extra",
+    "wide_descriptors_with_and_without_local_offsets",
+    "zip64_classic_count_disagrees",
+    "zip64_format_extension_size",
+    "zip64_locator_points_elsewhere",
+    "zip64_multidisk"
+  ],
+  "zip64_sparse_replica": {
+    "source": "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitg14/dinov2_vitg14_pretrain.pth",
+    "etag": "\"d4649ad58e41f329aea632ecbc41c810-542\"",
+    "logical_size": 4546108579,
+    "ranges": [
+      {
+        "start": 4546108481,
+        "length": 98,
+        "sha256": "a4213389f9d80add4964cc1235112ac227f51e75b5eaa59326f5723a76179136"
+      },
+      {
+        "start": 4546068378,
+        "length": 40103,
+        "sha256": "94643493d33f53f632c3c0b190f9edbc3a300700b25405dbc9a8294631316011"
+      },
+      {
+        "start": 4546068248,
+        "length": 130,
+        "sha256": "144e3b1844e9b8f3a45a370400d835b5b7be9e82b7c906e406c7082d4bc2fa3b"
+      },
+      {
+        "start": 0,
+        "length": 73000,
+        "sha256": "2194cb230881c39e41fb77ff4ee1366f328e610e0cd6bbfa10f5bbf127cd12be"
+      }
+    ],
+    "members": {
+      "vitg14_pretrain/version": {
+        "local_header": 4546068248,
+        "bytes": 2,
+        "sha256": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2"
+      },
+      "vitg14_pretrain/data.pkl": {
+        "local_header": 0,
+        "bytes": 72541,
+        "sha256": "74c16aa0964ebfad88d878decb5f32527ca890badb6048c7e7ff1e9c4adc9d73"
+      }
+    }
+  }
+}
