@@ -24,3 +24,41 @@ python3 -m benchmarks.files.pmtiles_vector_properties.real \
 \`\`\`
 
 On Linux use \`.so\` instead of \`.dylib\`. Each working directory must be new. The synthetic cases include two layers sharing dictionary indices, incomplete and unsupported encodings, exact integer endpoints, and failure after partial processing. The local real input is the public ZCTA demo. The optional remote test selects three attributes from an OpenStreetMap-derived Boston tile in Protomaps's 2026-12-01 build. Daily builds expire, so the portable synthetic checks and local ZCTA checks can be replayed independently of that URL. [ZCTA download](https://r2-public.protomaps.com/protomaps-sample-datasets/cb_2018_us_zcta510_500k.pmtiles) · [Protomaps basemap and attribution](https://docs.protomaps.com/basemaps/downloads) · [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
+## Standalone native executable
+
+Use the v0.10.0 compiler and fetch its Git tag into this checkout. The build assembles the fixed PNG component with a separate MVT profile through MCP, imports the published numeric, SHA-256 and UTF-8 modules, and checks the C header and nine retained executable examples before issuing the binary. The original PNG component stays in the tagged release. The local executable reads only the selected header, up to four compressed directories and the selected tile, with a 2,621,567-byte total limit. It validates the approved compressed tile SHA-256 before decompression and uses the existing checked save operation once, after the input is closed and the report has passed UTF-8 validation.
+
+Create an approved archive with the same pinned vtzero and protozero headers. The recorded arm64 archives use Apple Clang 21 with SDK 26.5 and Debian 12.15 Clang 16 with GNU ar 2.40. For the corresponding operating system, run the indicated archive command.
+
+```sh
+clang++ -std=c++20 -O2 -Wall -Wextra -Werror -fPIC -DMIZUME_ATTRIBUTE_ARCHIVE \
+  -I"$vtzero/include" -I"$protozero/include" -c \
+  benchmarks/files/pmtiles_vector_properties/attributes.cpp -o "$work/attributes.o"
+# macOS
+xcrun libtool -static -D -o "$work/attributes.a" "$work/attributes.o"
+# GNU/Linux
+ar rcsD "$work/attributes.a" "$work/attributes.o"
+```
+
+Use the approved target-to-SHA-256 mapping in the [experiment record](https://github.com/rvo-jp/Mizume/blob/main/docs/measurements/positioned-file-input/mvt-native/results.json), copy the matching archive to `<sha256>.a`, and place it with the pinned zlib archive bundled with `pmtiles-tile`. Set `MIZUME_NATIVE_ARCHIVES` to that directory. Use a new build and test directory for each command and the Python dependencies above.
+
+```sh
+python3 -m benchmarks.files.pmtiles_vector_properties.native \
+  "$mizume" "$pins_json" benchmarks/files/pmtiles_vector_properties/attributes.h "$application"
+"$application/pmtiles-vector-properties" "$zcta_archive" report.jsonl \
+  7 38 48 "$approved_compressed_tile_sha256" zcta ZCTA5CE10 string
+python3 -m benchmarks.files.pmtiles_vector_properties.prove_native \
+  "$application/pmtiles-vector-properties" "$zcta_archive" "$proof"
+```
+
+Use `any` to accept every supported property kind. The executable uses system C++ libraries at run time. The C++ archive receives only memory ranges and writes to the supplied report buffer. The SPG controls the file reads and the output path. This is a trusted foreign call. Keep names and contents of local inputs stable during a run. Output replacement is atomic in the destination directory.
+
+Pass `--basemap-capture` to grade the additional Boston attributes using the three saved ranges named in `prove_native.py`. With the same ranges and archive, `prove_embedded` checks a C++ caller that links either a Mizume object or a static archive, with the associated C header from the same graph snapshot.
+
+```sh
+python3 -m benchmarks.files.pmtiles_vector_properties.prove_embedded \
+  "$mizume" "$work/attributes.a" "$basemap_capture" "$embedded_proof"
+```
+
+The embedding comparison grades the planner and decoder separately with already prepared bytes. The selected range is checked against the PMTiles reader. The caller supplies the matching tile bytes for the decoder. End-to-end file validation and publication are covered by the standalone and separate-process applications.

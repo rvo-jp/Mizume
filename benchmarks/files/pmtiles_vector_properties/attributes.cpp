@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <fstream>
@@ -6,7 +7,7 @@
 #include <iostream>
 #include <optional>
 #include <set>
-#include <sstream>
+#include <streambuf>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -132,7 +133,8 @@ static void check_layer_profile(vtzero::data_view layer, bool selected) {
     }
 }
 
-static void read_layer(vtzero::layer &layer, std::string_view key, std::ostream &out) {
+static void read_layer(vtzero::layer &layer, std::string_view key, std::string_view expected,
+                       std::ostream &out) {
     std::size_t index = 0;
     while (auto feature = layer.next_feature()) {
         std::optional<vtzero::property_value> selected;
@@ -153,17 +155,88 @@ static void read_layer(vtzero::layer &layer, std::string_view key, std::ostream 
         }
         out << ",\"property\":";
         if (selected) {
+            if (expected != "any" && expected != vtzero::property_value_type_name(selected->type())) {
+                throw std::runtime_error("unexpected property kind");
+            }
             scalar(out, *selected);
         } else {
             out << "null";
         }
         out << "}\n";
-        if (out.tellp() > static_cast<std::streamoff>(output_limit)) {
-            throw std::runtime_error("the result exceeds 4 MiB");
-        }
     }
 }
 
+class report_buffer : public std::streambuf {
+public:
+    report_buffer(char *output, std::size_t capacity) {
+        setp(output, output + capacity);
+    }
+
+    std::size_t size() const {
+        return static_cast<std::size_t>(pptr() - pbase());
+    }
+};
+
+static std::size_t property_report(std::string_view data, std::string_view layer_name,
+                                   std::string_view key, std::string_view expected,
+                                   char *output, std::size_t capacity) {
+    if (data.size() > input_limit || layer_name.empty() || layer_name.size() > 128
+            || key.empty() || key.size() > 128) {
+        throw std::runtime_error("property bounds exceeded");
+    }
+    if (expected != "any" && expected != "string" && expected != "float" && expected != "double"
+            && expected != "int" && expected != "uint" && expected != "sint" && expected != "bool") {
+        throw std::runtime_error("unknown property kind");
+    }
+    vtzero::vector_tile tile{data.data(), data.size()};
+    std::set<std::string> seen;
+    report_buffer buffer(output, std::min(capacity, output_limit));
+    std::ostream report(&buffer);
+    report.exceptions(std::ios::badbit | std::ios::failbit);
+    while (auto layer = tile.next_layer()) {
+        const auto name = layer.name();
+        auto [iter, inserted] = seen.emplace(name.data(), name.size());
+        if (!inserted) {
+            throw std::runtime_error("duplicate layer name");
+        }
+        const bool selected = *iter == layer_name;
+        check_layer_profile(layer.data(), selected);
+        if (selected) {
+            read_layer(layer, key, expected, report);
+        }
+    }
+    if (!seen.contains(std::string(layer_name))) {
+        throw std::runtime_error("the requested layer is missing");
+    }
+    return buffer.size();
+}
+
+#ifdef MIZUME_ATTRIBUTE_ARCHIVE
+#include "attributes.h"
+
+extern "C" int32_t mizume_mvt_properties(const uint8_t *data, size_t length,
+    const uint8_t *layer, size_t layer_length, const uint8_t *key, size_t key_length,
+    const uint8_t *kind, size_t kind_length, uint8_t *output, size_t *output_length) {
+    const size_t capacity = *output_length;
+    *output_length = 0;
+    if (!length || !layer_length || !key_length || !kind_length || !output || !capacity) {
+        return 65;
+    }
+    try {
+        const auto bytes = [](const uint8_t *value, size_t size) -> std::string_view {
+            return {reinterpret_cast<const char *>(value), size};
+        };
+        *output_length = property_report(bytes(data, length), bytes(layer, layer_length),
+                                         bytes(key, key_length), bytes(kind, kind_length),
+                                         reinterpret_cast<char *>(output), capacity);
+        return 0;
+    } catch (const std::bad_alloc &) {
+        return 66;
+    } catch (const std::exception &) {
+        return 65;
+    }
+}
+#else
 int main(int argc, char **argv) {
     if (argc != 4) {
         std::cerr << "usage: vt-attributes TILE LAYER ATTRIBUTE\n";
@@ -179,28 +252,14 @@ int main(int argc, char **argv) {
         if (!input.eof() || input.bad() || input.gcount() > static_cast<std::streamsize>(input_limit)) {
             throw std::runtime_error("incomplete or oversized vector tile");
         }
-        vtzero::vector_tile tile{buffer.data(), static_cast<std::size_t>(input.gcount())};
-        std::set<std::string> seen;
-        std::ostringstream report;
-        while (auto layer = tile.next_layer()) {
-            const auto layer_name = layer.name();
-            auto [iter, inserted] = seen.emplace(layer_name.data(), layer_name.size());
-            if (!inserted) {
-                throw std::runtime_error("duplicate layer name");
-            }
-            const bool selected = *iter == argv[2];
-            check_layer_profile(layer.data(), selected);
-            if (selected) {
-                read_layer(layer, argv[3], report);
-            }
-        }
-        if (!seen.contains(argv[2])) {
-            throw std::runtime_error("the requested layer is missing");
-        }
-        std::cout << report.view();
+        std::vector<char> report(output_limit);
+        const auto length = property_report({buffer.data(), static_cast<std::size_t>(input.gcount())},
+                                            argv[2], argv[3], "any", report.data(), report.size());
+        std::cout.write(report.data(), static_cast<std::streamsize>(length));
         return std::cout ? 0 : 74;
     } catch (const std::exception &issue) {
         std::cerr << "vt-attributes: " << issue.what() << '\n';
         return 65;
     }
 }
+#endif
