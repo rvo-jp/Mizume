@@ -2004,7 +2004,8 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
     match *parent {
         Node::Call { .. } | Node::UnsafeCCall { .. } => true,
         Node::WithCResource { ref args, .. } => args.contains(&child),
-        Node::ViewLen { view }
+        Node::AppendView { view, .. }
+        | Node::ViewLen { view }
         | Node::ViewSlice { view, .. }
         | Node::ViewByte { view, .. }
         | Node::ViewU32Le { view, .. }
@@ -2533,6 +2534,10 @@ impl Checker<'_> {
                             format!("use a text literal of at most {BYTE_LIMIT} UTF-8 bytes"),
                         );
                     }
+                }
+                Node::AppendView { buffer, view } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect(*view, Type::ByteView, scope);
                 }
                 Node::AppendSize { buffer, value } => {
                     self.expect_buffer(statement, *buffer, scope);
