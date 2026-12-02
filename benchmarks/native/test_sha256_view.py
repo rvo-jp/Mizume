@@ -55,7 +55,29 @@ class Sha256ViewTests(unittest.TestCase):
                     e.node("requirement", statement="Approve exactly the borrowed subrange",
                            targets=[verify], retained=True, expected_result=expected,
                            inputs=[list(b"\xff" + sample + b"\xfe"), list(comparison)])
+            for split in (63, 64):
+                source, digest = [e.node("parameter", name=name, ty="byte_view") for name in ("source", "digest")]
+                length = e.node("view_len", view=e.read(source))
+                first = e.node("view_slice", view=e.read(source), start=e.node("size", value=0),
+                               end=e.node("size", value=split))
+                second = e.node("view_slice", view=e.read(source), start=e.node("size", value=split), end=length)
+                absorb = ids["sha256_absorb_view"]
+                first_state = e.node("call", function=absorb, args=[e.node("call", function=ids["sha256_start"], args=[]), first])
+                unchanged = e.node("call", function=absorb,
+                                   args=[first_state, e.node("byte_view_literal", bytes=[])])
+                combined = e.node("call", function=absorb, args=[unchanged, second])
+                reference = e.node("call", function=ids["parse_expected_digest"], args=[e.read(digest)])
+                compared = e.node("call", function=ids["digest_matches"], args=[combined, reference])
+                verify = e.node("function", name=f"verify_split_{split}", params=[source, digest],
+                                returns="bool", body=e.node("block", statements=[]), result=compared)
+                e.node("module", name=f"digest_split_{split}", functions=[verify], exports=[verify])
+                for count in (64, 65, 128, 129):
+                    sample = bytes(range(count))
+                    approved = sha256(sample).hexdigest().encode("ascii")
+                    e.node("requirement", statement="Check a digest separated by an empty input view",
+                           targets=[verify], retained=True, expected_result=split == 64,
+                           inputs=[list(sample), list(approved)])
             e.commit(binary, graph)
             reply, verified = call(binary, graph, "verify", {"strict": True, "summary": True})
             self.assertFalse(reply["isError"], verified)
-            self.assertEqual(verified["native_checks"], 18)
+            self.assertEqual(verified["native_checks"], 26)

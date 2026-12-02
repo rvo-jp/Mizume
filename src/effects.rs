@@ -512,9 +512,15 @@ pub(crate) fn check_requirement(
 
 fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
     let (protected, regular_destination) = match node {
-        Node::SaveBytes { path, protect_inputs, regular_destination, .. } => {
-            (protect_inputs.as_slice(), regular_destination.then_some(*path))
-        }
+        Node::SaveBytes {
+            path,
+            protect_inputs,
+            regular_destination,
+            ..
+        } => (
+            protect_inputs.as_slice(),
+            regular_destination.then_some(*path),
+        ),
         _ => (&[][..], None),
     };
     let checked = !protected.is_empty() || regular_destination.is_some();
@@ -550,9 +556,9 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 Node::ByteBuffer {
                     source: Some(path), ..
                 }
-                | Node::WithFileInput { path, .. } => {
-                    Some((Signal::Effect(FileEffect::Read), Some(*path)))
-                }
+                | Node::WithFileInput {
+                    path: Some(path), ..
+                } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
                 }

@@ -625,8 +625,8 @@ static int open_relative(int root, const char *name) {
 #endif
 }
 
-static int read_relative_file(struct bytes *buffer, const struct directory_input *directory,
-                              struct read_budget *budget, const char *path, size_t length) {
+static int open_scoped_regular(const struct directory_input *directory, const char *path,
+                               uint64_t length, int *opened) {
     int fd;
     do {
         fd = open_relative(directory->fd, path);
@@ -638,34 +638,48 @@ static int read_relative_file(struct bytes *buffer, const struct directory_input
 #endif
                 ) ? bad_data : io_error;
     }
-    int status = 0;
     struct stat info;
+    int status = 0;
     if (fstat(fd, &info) != 0) {
         status = io_error;
     } else if (!S_ISREG(info.st_mode) || info.st_dev != directory->device || info.st_nlink != 1 ||
                info.st_size < 0 || (uint64_t)info.st_size != length) {
         status = bad_data;
+    }
+    if (status != 0) {
+        close(fd);
     } else {
-        status = reserve_extra(buffer, length);
-        if (status == 0) {
-            // Charge the exact-length attempt and its one-byte EOF check.
-            charge_budget(budget, length + 1);
-            size_t done = 0;
-            while (done < length) {
-                size_t count;
-                status = read_checked(fd, buffer->data + done, length - done, length - done, &count);
-                if (status != 0 || count == 0) {
-                    status = status == 0 ? bad_data : status;
-                    break;
-                }
-                done += count;
+        *opened = fd;
+    }
+    return status;
+}
+
+static int read_relative_file(struct bytes *buffer, const struct directory_input *directory,
+                              struct read_budget *budget, const char *path, size_t length) {
+    int fd;
+    int status = open_scoped_regular(directory, path, length, &fd);
+    if (status != 0) {
+        return status;
+    }
+    status = reserve_extra(buffer, length);
+    if (status == 0) {
+        // Charge the exact-length attempt and its one-byte EOF check.
+        charge_budget(budget, length + 1);
+        size_t done = 0;
+        while (done < length) {
+            size_t count;
+            status = read_checked(fd, buffer->data + done, length - done, length - done, &count);
+            if (status != 0 || count == 0) {
+                status = status == 0 ? bad_data : status;
+                break;
             }
+            done += count;
         }
-        if (status == 0) {
-            unsigned char extra;
-            size_t ignored;
-            status = read_checked(fd, &extra, 1, 0, &ignored);
-        }
+    }
+    if (status == 0) {
+        unsigned char extra;
+        size_t ignored;
+        status = read_checked(fd, &extra, 1, 0, &ignored);
     }
     if (close(fd) != 0 && status == 0) {
         status = io_error;
@@ -674,6 +688,60 @@ static int read_relative_file(struct bytes *buffer, const struct directory_input
         buffer->len = length;
     }
     return status;
+}
+
+int32_t mizume_relative_range_open(const struct directory_input *directory, const unsigned char *name,
+                                    size_t name_length, uint64_t length, int32_t *result) {
+    char path[relative_name_capacity];
+    if (length > INT64_MAX || !copy_relative_name(name, name_length, path)) {
+        *result = bad_data;
+        return -1;
+    }
+    int fd;
+    *result = open_scoped_regular(directory, path, length, &fd);
+    if (*result != 0) {
+        return -1;
+    }
+    if (fd <= STDERR_FILENO) {
+        int private_fd = duplicate_private(fd);
+        const int closed = close(fd);
+        if (private_fd < 0 || closed != 0) {
+            if (private_fd >= 0) {
+                close(private_fd);
+            }
+            *result = io_error;
+            return -1;
+        }
+        fd = private_fd;
+    }
+    return fd;
+}
+
+void mizume_relative_range_close(int fd, struct read_budget *budget, uint64_t length, int32_t *result) {
+    struct stat info;
+    int status = 0;
+    if (fstat(fd, &info) != 0) {
+        status = io_error;
+    } else if (info.st_size < 0 || (uint64_t)info.st_size != length ||
+               available_budget(budget, 1) == 0) {
+        status = bad_data;
+    } else {
+        charge_budget(budget, 1);
+        unsigned char extra;
+        ssize_t count;
+        do {
+            count = pread(fd, &extra, 1, (off_t)length);
+        } while (count < 0 && errno == EINTR);
+        if (count != 0) {
+            status = count < 0 ? io_error : bad_data;
+        }
+    }
+    if (close(fd) != 0 && status == 0) {
+        status = io_error;
+    }
+    if (*result == 0) {
+        *result = status;
+    }
 }
 
 struct bytes *mizume_bytes_relative(struct bytes *buffer, const struct directory_input *directory,

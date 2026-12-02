@@ -222,6 +222,8 @@ impl FileRuntime {
                         "mizume_directory_open",
                         "mizume_directory_close",
                         "mizume_bytes_relative",
+                        "mizume_relative_range_open",
+                        "mizume_relative_range_close",
                         "openat",
                         "openat64",
                         "openat$NOCANCEL",

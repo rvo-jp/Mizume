@@ -1895,7 +1895,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if let Some(argv) = argv {
                     if exit_code.is_none()
                         || !inputs.is_empty()
-                        || argv.iter().any(|arg| arg.contains(['/', '\\', '\0']) || arg == "..")
+                        || argv
+                            .iter()
+                            .any(|arg| arg.contains(['/', '\\', '\0']) || arg == "..")
                     {
                         analysis.error(
                             "invalid_executable_argv",
@@ -2004,6 +2006,10 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         Node::Call { .. } | Node::UnsafeCCall { .. } => true,
         Node::WithCResource { ref args, .. } => args.contains(&child),
         Node::ByteBuffer {
+            relative: Some(ref relative),
+            ..
+        }
+        | Node::WithFileInput {
             relative: Some(ref relative),
             ..
         } => relative.name == child,
@@ -2477,24 +2483,7 @@ impl Checker<'_> {
                         self.expect(range.length, Type::Size, scope);
                     }
                     if let Some(relative) = relative {
-                        if !matches!(
-                            scope.bindings.get(&relative.directory),
-                            Some(Binding::DirectoryInput)
-                        ) {
-                            self.out_of_scope(statement, relative.directory);
-                        }
-                        self.expect(relative.name, Type::ByteView, scope);
-                        self.expect(relative.length, Type::Size, scope);
-                        if !matches!(
-                            scope.bindings.get(&relative.status),
-                            Some(Binding::Scalar { ty: Type::I32, mutable: true })
-                        ) {
-                            self.analysis.error(
-                                "invalid_relative_read_status",
-                                statement,
-                                "a relative file read needs an in-scope mutable i32 status",
-                            );
-                        }
+                        self.check_relative_source(statement, relative, scope);
                     }
                     scope.bindings.insert(statement, Binding::Bytes);
                     scope.locals.push(statement);
@@ -2655,8 +2644,23 @@ impl Checker<'_> {
                     }
                     scope.bindings.remove(index);
                 }
-                Node::WithFileInput { path, extent, body } => {
-                    self.expect(*path, Type::Path, scope);
+                Node::WithFileInput {
+                    path,
+                    relative,
+                    extent,
+                    body,
+                } => {
+                    match (path, relative) {
+                        (Some(path), None) => self.expect(*path, Type::Path, scope),
+                        (None, Some(relative)) => {
+                            self.check_relative_source(statement, relative, scope);
+                        }
+                        _ => self.analysis.error(
+                            "conflicting_file_inputs",
+                            statement,
+                            "choose either a path or an approved directory-relative file",
+                        ),
+                    }
                     let Node::Parameter { name, ty } = &self.graph.nodes[extent] else {
                         unreachable!("the input extent has the parameter role");
                     };
@@ -2690,7 +2694,10 @@ impl Checker<'_> {
                     if let Some(status) = close_status
                         && !matches!(
                             scope.bindings.get(status),
-                            Some(Binding::Scalar { ty: Type::I32, mutable: true })
+                            Some(Binding::Scalar {
+                                ty: Type::I32,
+                                mutable: true
+                            })
                         )
                     {
                         self.analysis.error(
@@ -2853,6 +2860,35 @@ impl Checker<'_> {
                 self.out_of_scope(at, array);
                 None
             }
+        }
+    }
+
+    fn check_relative_source(
+        &mut self,
+        statement: Id,
+        source: &crate::model::RelativeFileRead,
+        scope: &Scope,
+    ) {
+        if !matches!(
+            scope.bindings.get(&source.directory),
+            Some(Binding::DirectoryInput)
+        ) {
+            self.out_of_scope(statement, source.directory);
+        }
+        self.expect(source.name, Type::ByteView, scope);
+        self.expect(source.length, Type::Size, scope);
+        if !matches!(
+            scope.bindings.get(&source.status),
+            Some(Binding::Scalar {
+                ty: Type::I32,
+                mutable: true
+            })
+        ) {
+            self.analysis.error(
+                "invalid_relative_read_status",
+                statement,
+                "a relative file read needs an in-scope mutable i32 status",
+            );
         }
     }
 

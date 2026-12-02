@@ -6,12 +6,16 @@
       "source": {
         "snapshot": "sha256.spg.json",
         "scope": "module",
-        "sha256": "6a01c16e35ed8c269041434aacad1af1104c3bf8b00b21fba4267a0c56640099"
+        "sha256": "2c9b0f375db76d339a4fe3ec27e4859536a65ad93ba57d71f84413f6805314f4"
       },
       "bindings": {
         "573": {
           "kind": "function",
           "name": "sha256_hash_view"
+        },
+        "574": {
+          "kind": "function",
+          "name": "sha256_absorb_view"
         }
       }
     },
@@ -73,6 +77,28 @@
           "name": "size_overflow"
         }
       }
+    },
+    {
+      "module": "sha256",
+      "source": {
+        "snapshot": "sha256.spg.json",
+        "scope": "module",
+        "sha256": "bce9b37b4614a60ce62c23e18c823b74be190e4989860f377433e538ce0ce54e"
+      },
+      "bindings": {
+        "6000": {
+          "kind": "return_record",
+          "function": "sha256_start"
+        },
+        "6001": {
+          "kind": "function",
+          "name": "sha256_start"
+        },
+        "6003": {
+          "kind": "function",
+          "name": "sha256_finish"
+        }
+      }
     }
   ],
   "entry": 1257,
@@ -125,8 +151,8 @@
     "979": {"kind":"parameter","name":"declared_bytes","ty":"size"},
     "980": {"kind":"call","function":912,"args":[978]},
     "981": {"kind":"read","binding":979},
-    "982": {"kind":"size","value":131073},
-    "983": {"kind":"size","value":131073},
+    "982": {"kind":"size","value":16777217},
+    "983": {"kind":"size","value":16777217},
     "984": {"kind":"match_sum","sum":892,"value":980,"returns":"size","arms":[{"variant":889,"binding":979,"result":981},{"variant":890,"result":982},{"variant":891,"result":983}]},
     "985": {"kind":"let","name":"expected_size","ty":"size","value":984},
     "986": {"kind":"read","binding":931},
@@ -164,7 +190,7 @@
     "1023": {"kind":"set","binding":935,"value":1022},
     "1024": {"kind":"block","statements":[1009,1013,1017,1021]},
     "1025": {"kind":"block","statements":[1023]},
-    "1026": {"kind":"if","condition":1004,"then_block":1024,"else_block":1025},
+    "1026": {"kind":"if","condition":1359,"then_block":1024,"else_block":1025},
     "1027": {"kind":"block","statements":[1026]},
     "1028": {"kind":"block","statements":[]},
     "1029": {"kind":"if","condition":1007,"then_block":1027,"else_block":1028},
@@ -174,7 +200,7 @@
     "1033": {"kind":"i32","value":0},
     "1034": {"kind":"binary","op":"less_than","left":1032,"right":1033},
     "1035": {"kind":"read","binding":985},
-    "1036": {"kind":"size","value":131073},
+    "1036": {"kind":"binary","op":"size_add","left":1317,"right":1318},
     "1037": {"kind":"binary","op":"size_less_than","left":1035,"right":1036},
     "1038": {"kind":"read","binding":993},
     "1039": {"kind":"call","function":772,"args":[1038]},
@@ -182,7 +208,7 @@
     "1041": {"kind":"binary","op":"and","left":1034,"right":1040},
     "1043": {"kind":"i32","value":65},
     "1044": {"kind":"set","binding":935,"value":1043},
-    "1045": {"kind":"block","statements":[952,1029]},
+    "1045": {"kind":"block","statements":[1379,1029]},
     "1046": {"kind":"block","statements":[1044]},
     "1047": {"kind":"if","condition":1041,"then_block":1045,"else_block":1046},
     "1048": {"kind":"read","binding":967},
@@ -365,9 +391,9 @@
     "1225": {"kind":"block","statements":[1191,1193,1198,1199,1201,1202,1204,1205,1207,1208,1192]},
     "1226": {"kind":"block","statements":[1209,1217,1219,1220,1221]},
     "1227": {"kind":"if","condition":1224,"then_block":1225,"else_block":1226},
-    "1228": {"kind":"block","statements":[935,937,939,941,943,945,1175,1190,1227]},
+    "1228": {"kind":"block","statements":[1314,1316,935,937,939,941,943,945,1175,1190,1227]},
     "1229": {"kind":"read","binding":935},
-    "1230": {"kind":"function","name":"audit_approved_tree","params":[930,931,932,933],"body":1228,"returns":"i32","result":1229},
+    "1230": {"kind":"function","name":"audit_approved_tree","params":[930,931,932,933,1308],"body":1228,"returns":"i32","result":1229},
     "1231": {"kind":"parameter","name":"root","ty":"path"},
     "1232": {"kind":"parameter","name":"manifest","ty":"path"},
     "1233": {"kind":"parameter","name":"expected_sha256","ty":"byte_view"},
@@ -385,7 +411,7 @@
     "1245": {"kind":"buffer_view","buffer":1240},
     "1246": {"kind":"read","binding":1233},
     "1247": {"kind":"read","binding":1236},
-    "1248": {"kind":"call","function":1230,"args":[1244,1245,1246,1247]},
+    "1248": {"kind":"call","function":1230,"args":[1244,1245,1246,1247,1309]},
     "1249": {"kind":"set","binding":1238,"value":1248},
     "1250": {"kind":"append_text","buffer":1241,"text":"{\"error\":\"invalid_manifest_approval\"}\n"},
     "1251": {"kind":"write_stream","buffer":1241,"stream":"stderr"},
@@ -394,14 +420,89 @@
     "1254": {"kind":"if","condition":1243,"then_block":1252,"else_block":1253},
     "1255": {"kind":"block","statements":[1236,1238,1254]},
     "1256": {"kind":"read","binding":1238},
-    "1257": {"kind":"function","name":"audit_tree","params":[1231,1232,1233],"body":1255,"returns":"i32","result":1256},
-    "1258": {"kind":"command_line","entry":1257,"help":"Usage: tree-content-audit ROOT MANIFEST EXPECTED_SHA256\n"},
+    "1257": {"kind":"function","name":"audit_tree","params":[1231,1232,1233,1307],"body":1255,"returns":"i32","result":1256},
+    "1258": {"kind":"command_line","entry":1257,"help":"Usage: tree-content-audit [--profile compact|large] ROOT MANIFEST EXPECTED_SHA256\n","choice":{"option":"--profile","parameter":1307,"when_false":"compact","when_true":"large","default":false}},
     "1259": {"kind":"requirement","retained":true,"file_read_limits":[{"parameter":1232,"max_bytes":1048576,"scope":"per_invocation"},{"parameter":1231,"max_bytes":131073},{"parameter":1231,"max_bytes":33554432,"scope":"per_invocation"}],"statement":"Bound the approved list and leaf reads including the end probe","targets":[1257],"exit_code":null},
     "1260": {"kind":"requirement","retained":true,"statement":"Refuse an invalid approval value","targets":[1257],"exit_code":64,"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n434728a410a78f56fc1b5899c3593436e61ab0c731e9072d95e96db290205e53\t8\tz one\n","report":"previous report\n","unrelated":"content\n"},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n434728a410a78f56fc1b5899c3593436e61ab0c731e9072d95e96db290205e53\t8\tz one\n","report":"previous report\n","unrelated":"content\n"}},"streams":{"stdout":"","stderr":"{\"error\":\"invalid_manifest_approval\"}\n"},"argv":["review_directory","checklist","x"]},
     "1261": {"kind":"requirement","retained":true,"statement":"Refuse a different approved list","targets":[1257],"exit_code":65,"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n434728a410a78f56fc1b5899c3593436e61ab0c731e9072d95e96db290205e53\t8\tz one\n","report":"previous report\n","unrelated":"content\n"},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n434728a410a78f56fc1b5899c3593436e61ab0c731e9072d95e96db290205e53\t8\tz one\n","report":"previous report\n","unrelated":"content\n"}},"streams":{"stdout":"","stderr":"{\"error\":\"tree_mismatch\",\"matched\":0}\n"},"argv":["review_directory","checklist","1111111111111111111111111111111111111111111111111111111111111111"]},
     "1262": {"kind":"requirement","retained":true,"statement":"Refuse an unavailable directory","targets":[1257],"exit_code":74,"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n434728a410a78f56fc1b5899c3593436e61ab0c731e9072d95e96db290205e53\t8\tz one\n","report":"previous report\n","unrelated":"content\n"},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n434728a410a78f56fc1b5899c3593436e61ab0c731e9072d95e96db290205e53\t8\tz one\n","report":"previous report\n","unrelated":"content\n"}},"streams":{"stdout":"","stderr":"{\"error\":\"read_failed\",\"matched\":0}\n"},"argv":["review_directory","checklist","3da8732172d3d902072ce79d7e56848de34c838e21fd5961394d5c1a7553c919"]},
     "1263": {"kind":"requirement","statement":"Read only the list and files relative to the first input","retained":true,"targets":[1257],"allowed_file_effects":[{"effect":"read","parameter":1232},{"effect":"read_relative","parameter":1231}]},
     "1264": {"kind":"requirement","retained":true,"statement":"Issue a receipt after a complete scoped read","targets":[1257],"exit_code":0,"streams":{"stdout":"tree-audit\t1\t0000000000000000000000000000000000000000000000000000000000000000\t9c7ede1fa5ff94b93ac1f3c75ad67fbb7d396a960498a78995ff9a925dfd2649\t1\t3\n","stderr":""},"argv":[".","checklist","9c7ede1fa5ff94b93ac1f3c75ad67fbb7d396a960498a78995ff9a925dfd2649"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\tclip\n","clip":"abc"},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\tclip\n","clip":"abc"}}},
-    "1265": {"kind":"requirement","retained":true,"statement":"Refuse changed bytes in an otherwise valid scoped listing","targets":[1257],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"tree_mismatch\",\"matched\":1}\n"},"argv":[".","checklist","359ed97d86517f8e2f65c80bbc25f344b7878f3442a6fdb1494053b4c13c6b1f"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\tclip\ncb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34\t3\tpiece\n","clip":"abc","piece":"dex"},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\tclip\ncb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34\t3\tpiece\n","clip":"abc","piece":"dex"}}}
+    "1265": {"kind":"requirement","retained":true,"statement":"Refuse changed bytes in an otherwise valid scoped listing","targets":[1257],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"tree_mismatch\",\"matched\":1}\n"},"argv":[".","checklist","359ed97d86517f8e2f65c80bbc25f344b7878f3442a6fdb1494053b4c13c6b1f"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\tclip\ncb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34\t3\tpiece\n","clip":"abc","piece":"dex"},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\tclip\ncb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34\t3\tpiece\n","clip":"abc","piece":"dex"}}},
+    "1307": {"kind":"parameter","name":"allow_large","ty":"bool"},
+    "1308": {"kind":"parameter","name":"allow_large","ty":"bool"},
+    "1309": {"kind":"read","binding":1307},
+    "1310": {"kind":"read","binding":1308},
+    "1311": {"kind":"size","value":16777216},
+    "1312": {"kind":"size","value":131072},
+    "1313": {"kind":"if_value","condition":1310,"when_true":1311,"when_false":1312,"returns":"size"},
+    "1314": {"kind":"let","name":"maximum_leaf","ty":"size","value":1313},
+    "1315": {"kind":"bool","value":false},
+    "1316": {"kind":"let","name":"file_matches","ty":"bool","value":1315},
+    "1317": {"kind":"read","binding":1314},
+    "1318": {"kind":"size","value":1},
+    "1319": {"kind":"size","value":0},
+    "1320": {"kind":"let","name":"offset_in_file","ty":"size","value":1319},
+    "1321": {"kind":"call","function":6001,"args":[]},
+    "1322": {"kind":"let","name":"content_hash","ty":{"record":6000},"value":1321},
+    "1323": {"kind":"parameter","name":"file_length","ty":"size"},
+    "1324": {"kind":"read","binding":974},
+    "1325": {"kind":"read","binding":985},
+    "1326": {"kind":"block","statements":[1354]},
+    "1327": {"kind":"with_file_input","relative":{"directory":951,"name":1324,"length":1325,"status":935},"extent":1323,"body":1326},
+    "1328": {"kind":"read","binding":1323},
+    "1329": {"kind":"read","binding":1320},
+    "1330": {"kind":"binary","op":"size_subtract","left":1328,"right":1329},
+    "1331": {"kind":"let","name":"unread","ty":"size","value":1330},
+    "1332": {"kind":"read","binding":1331},
+    "1333": {"kind":"size","value":65536},
+    "1334": {"kind":"binary","op":"size_less_than","left":1332,"right":1333},
+    "1335": {"kind":"read","binding":1331},
+    "1336": {"kind":"size","value":65536},
+    "1337": {"kind":"if_value","condition":1334,"when_true":1335,"when_false":1336,"returns":"size"},
+    "1338": {"kind":"let","name":"window","ty":"size","value":1337},
+    "1339": {"kind":"read","binding":1320},
+    "1340": {"kind":"read","binding":1338},
+    "1341": {"kind":"byte_buffer","name":"window_contents","range":{"input":1327,"offset":1339,"length":1340}},
+    "1342": {"kind":"buffer_view","buffer":1341},
+    "1343": {"kind":"read","binding":1320},
+    "1344": {"kind":"read","binding":1338},
+    "1345": {"kind":"binary","op":"size_add","left":1343,"right":1344},
+    "1346": {"kind":"set","binding":1320,"value":1345},
+    "1347": {"kind":"read","binding":1322},
+    "1348": {"kind":"call","function":574,"args":[1347,1342]},
+    "1349": {"kind":"set","binding":1322,"value":1348},
+    "1350": {"kind":"read","binding":1320},
+    "1351": {"kind":"read","binding":1323},
+    "1352": {"kind":"binary","op":"size_less_than","left":1350,"right":1351},
+    "1353": {"kind":"block","statements":[1331,1338,1341,1349,1346]},
+    "1354": {"kind":"while","condition":1352,"body":1353},
+    "1355": {"kind":"read","binding":1322},
+    "1356": {"kind":"call","function":6003,"args":[1355]},
+    "1357": {"kind":"read","binding":993},
+    "1358": {"kind":"call","function":766,"args":[1356,1357]},
+    "1359": {"kind":"read","binding":1316},
+    "1360": {"kind":"read","binding":935},
+    "1361": {"kind":"i32","value":0},
+    "1362": {"kind":"binary","op":"equal","left":1360,"right":1361},
+    "1363": {"kind":"set","binding":1316,"value":1358},
+    "1364": {"kind":"block","statements":[1363]},
+    "1365": {"kind":"block","statements":[]},
+    "1366": {"kind":"if","condition":1362,"then_block":1364,"else_block":1365},
+    "1367": {"kind":"read","binding":935},
+    "1368": {"kind":"i32","value":0},
+    "1369": {"kind":"binary","op":"equal","left":1367,"right":1368},
+    "1370": {"kind":"set","binding":1316,"value":1004},
+    "1371": {"kind":"block","statements":[1370]},
+    "1372": {"kind":"block","statements":[]},
+    "1373": {"kind":"if","condition":1369,"then_block":1371,"else_block":1372},
+    "1374": {"kind":"size","value":131072},
+    "1375": {"kind":"read","binding":985},
+    "1376": {"kind":"binary","op":"size_less_than","left":1374,"right":1375},
+    "1377": {"kind":"block","statements":[1320,1322,1327,1366]},
+    "1378": {"kind":"block","statements":[952,1373]},
+    "1379": {"kind":"if","condition":1376,"then_block":1377,"else_block":1378},
+    "1380": {"kind":"requirement","retained":true,"statement":"Read more than two windows and confirm the short last window","targets":[1257],"exit_code":0,"streams":{"stdout":"tree-audit\t1\t0000000000000000000000000000000000000000000000000000000000000000\t2bb161eb5cc90b68675a39834a0d52b1514eaa1d1dfcd569056ef06b36f63da1\t1\t131073\n","stderr":""},"argv":["--profile","large",".","checklist","2bb161eb5cc90b68675a39834a0d52b1514eaa1d1dfcd569056ef06b36f63da1"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":97,"count":131073}},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":97,"count":131073}}}},
+    "1381": {"kind":"requirement","retained":true,"statement":"Withhold the receipt for changed bytes in a large leaf","targets":[1257],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"tree_mismatch\",\"matched\":0}\n"},"argv":["--profile","large",".","checklist","2bb161eb5cc90b68675a39834a0d52b1514eaa1d1dfcd569056ef06b36f63da1"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":98,"count":131073}},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":98,"count":131073}}}}
   }
 }

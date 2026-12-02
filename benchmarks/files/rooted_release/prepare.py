@@ -13,6 +13,7 @@ ARCHIVE_CAPACITY = 32 << 20
 EXPANDED_CAPACITY = 128 << 20
 MEMBER_CAPACITY = 35000
 FILE_CAPACITY = 128 << 10
+LARGE_FILE_CAPACITY = 16 << 20
 ENTRY_CAPACITY = 4096
 READ_BUDGET = 32 << 20
 
@@ -39,7 +40,7 @@ def canonical_name(name):
     return data
 
 
-def project(source, expected, prefix):
+def project(source, expected, prefix, *, allow_large=False):
     if len(expected) != 64 or any(char not in "0123456789abcdef" for char in expected):
         raise ValueError("expected a canonical SHA-256 for the source archive")
     prefix = canonical_name(prefix).decode("ascii") + "/"
@@ -50,6 +51,7 @@ def project(source, expected, prefix):
 
     rows = {}
     total = 0
+    file_capacity = LARGE_FILE_CAPACITY if allow_large else FILE_CAPACITY
     with GzipFile(fileobj=BytesIO(payload)) as expanded, \
             tarfile.open(fileobj=BoundedArchive(expanded), mode="r|") as archive:
         for index, member in enumerate(archive, start=1):
@@ -60,7 +62,7 @@ def project(source, expected, prefix):
             name = canonical_name(member.name[len(prefix):])
             if member.isdir():
                 continue
-            if (not member.isreg() or not 0 <= member.size <= FILE_CAPACITY
+            if (not member.isreg() or not 0 <= member.size <= file_capacity
                     or name in rows or len(rows) == ENTRY_CAPACITY):
                 raise ValueError(f"unsupported archive entry: {member.name!r}")
             stream = archive.extractfile(member)
@@ -89,9 +91,12 @@ def main():
     parser.add_argument("approval")
     parser.add_argument("archive_prefix")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--profile", choices=("compact", "large"), default="compact")
     args = parser.parse_args()
     try:
-        manifest, entries, size = project(args.archive, args.approval, args.archive_prefix)
+        manifest, entries, size = project(
+            args.archive, args.approval, args.archive_prefix, allow_large=args.profile == "large",
+        )
         with args.output.open("xb") as destination:
             destination.write(manifest)
     except (OSError, UnicodeError, ValueError, tarfile.TarError) as error:

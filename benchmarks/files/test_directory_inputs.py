@@ -110,3 +110,67 @@ class DirectoryInputTests(unittest.TestCase):
                     self.assertTrue(reply["isError"], value)
                     self.assertIn(expected, [diagnostic["code"] for diagnostic in value["diagnostics"]])
                     self.assertEqual(graph.read_bytes(), before)
+
+    def test_relative_file_scope_preserves_a_nested_failure(self):
+        compiler = regression_binary()
+        with TemporaryDirectory() as directory:
+            work = Path(directory).resolve()
+            root_dir = work / "inputs"
+            root_dir.mkdir()
+            (root_dir / "outer").write_bytes(b"a")
+            graph = work / "relative-ranges.spg.json"
+            e = GraphEdits()
+            root = e.node("parameter", name="root", ty="path")
+            status = e.node("let", name="status", ty="i32", value=e.integer(0))
+            fallback = e.node("set", binding=status, value=e.integer(74))
+            unavailable = e.node("block", statements=[fallback])
+            rooted = e.node("with_directory_input", path=e.read(root), body=0, on_unavailable=unavailable)
+            outer_size = e.node("parameter", name="outer_size", ty="size")
+            inner_size = e.node("parameter", name="inner_size", ty="size")
+
+            def relative(name):
+                return dict(directory=rooted,
+                            name=e.node("byte_view_literal", bytes=list(name)),
+                            length=e.node("size", value=1),
+                            status=status)
+
+            inner_spec = relative(b"missing")
+            inner = e.node("with_file_input", relative=inner_spec, extent=inner_size,
+                           body=e.node("block", statements=[]))
+            outer = e.node("with_file_input", relative=relative(b"outer"), extent=outer_size,
+                           body=e.node("block", statements=[inner]))
+            scope = e.node("block", statements=[outer])
+            e.requests[rooted]["node"]["body"] = scope
+            top = e.node("block", statements=[status, rooted])
+            entry = e.node("function", name="check_nested_file", params=[root], returns="i32",
+                           body=top, result=e.read(status))
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("requirement", statement="Open only files under the argument",
+                   targets=[entry], retained=True,
+                   allowed_file_effects=[dict(effect="read_relative", parameter=root)])
+            e.commit(compiler, graph)
+
+            launched, build = call(compiler, graph, "build", {"output": "relative-ranges"})
+            self.assertFalse(launched["isError"], build)
+            completed = subprocess.run([work / "relative-ranges", root_dir], capture_output=True, timeout=5)
+            self.assertEqual((completed.returncode, completed.stdout, completed.stderr), (65, b"", b""))
+            (root_dir / "missing").write_bytes(b"b")
+            completed = subprocess.run([work / "relative-ranges", root_dir], capture_output=True, timeout=5)
+            self.assertEqual((completed.returncode, completed.stdout, completed.stderr), (0, b"", b""))
+
+            good = graph.read_bytes()
+            snapshot = json.loads(good)
+            for edits, expected in (
+                ([dict(op="insert", node=dict(kind="read", binding=root)),
+                  dict(op="replace", id=inner, node={
+                      **snapshot["nodes"][str(inner)], "path": snapshot["next_id"],
+                  })], "conflicting_file_inputs"),
+                ([dict(op="replace", id=scope, node=dict(kind="block", statements=[])),
+                  dict(op="replace", id=top, node=dict(kind="block", statements=[status, rooted, outer]))],
+                 "binding_out_of_scope"),
+            ):
+                with self.subTest(expected=expected):
+                    reply, result = call(compiler, graph, "apply", dict(revision=snapshot["revision"], edits=edits))
+                    self.assertTrue(reply["isError"], result)
+                    self.assertIn(expected, [diagnostic["code"] for diagnostic in result["diagnostics"]])
+                    self.assertEqual(graph.read_bytes(), good)
