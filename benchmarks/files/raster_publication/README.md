@@ -93,7 +93,7 @@ version=$(cat "$root/editions-replay/current")
 gdalinfo "$root/editions-replay/editions/$version/mask.tif"
 ```
 
-旧版の読み取り中に参照を更新しても、旧版のファイルは残る。試作は同一OS利用者で動かし、ディレクトリを管理する書き手と、読取りだけを行う利用側が協調する。別のOS利用者に配る場合は、候補を選ぶ前にディレクトリと参照の読取り権限を配置側で設定する。補助ファイルの保存を必要としない管理下のGDAL利用側は、`GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` を指定する選択肢もある。 [GDALの設定](https://gdal.org/en/stable/user/configoptions.html#performance-and-caching)
+旧版の読み取り中に参照を更新しても、旧版のファイルは残る。試作は同一OS利用者で動かし、ディレクトリを管理する書き手と、読取りだけを行う利用側が協調する。別のOS利用者に配る場合は、選択の確定前に読者へディレクトリと参照の読取り権限を付与できる発行手順が必要になる。補助ファイルの保存を必要としない管理下のGDAL利用側は、`GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` を指定する選択肢もある。 [GDALの設定](https://gdal.org/en/stable/user/configoptions.html#performance-and-caching)
 
 固定ファイル名の対照では、旧GeoTIFFにGDALで統計PAM、座標を移したPAM、外部マスクを用意する。利用側の確認コードには、保存した二版の承認、TIFF、範囲、生成した分類器を渡す。入力ディレクトリには、各シーンの `item.json`、`approved-mask.tif`、`ranges/` を置く。
 
