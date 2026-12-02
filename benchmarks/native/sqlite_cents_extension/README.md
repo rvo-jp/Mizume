@@ -79,3 +79,20 @@ that explicitly load it.
 python3 -m benchmarks.native.sqlite_cents_extension.revisions \
   "$old_work/auditcents-mizume.dylib" "$work/auditcents-mizume.dylib"
 ```
+
+## Compare direct reading with an indexed cache
+
+```sh
+python3 -m benchmarks.native.sqlite_cents_extension.scan_cost \
+  "$work/auditcents-mizume.dylib" "$parquet_inputs"
+```
+
+The comparison measures an approved source hash, Arrow import into a private
+SQLite database, two covering indexes, and repeated queries separately.
+DuckDB reads and filters each Parquet input directly, and the independent
+Python reference computes exact cents from the selected amounts. Both paths
+return the same row counts and cents for the refund query and one selected
+hour. Each query gets a warm-up followed by seven alternating runs with
+the connections already open. The metadata totals describe projected
+compressed columns and the groups the filters can exclude. They do not
+measure transport reads or the cost of a native DuckDB rounding extension.
