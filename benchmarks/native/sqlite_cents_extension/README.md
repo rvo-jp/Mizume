@@ -65,3 +65,17 @@ independent existing control for the exact result. The report output
 operation is in the trusted host's verifier.
 [SQLite aggregate state](https://www.sqlite.org/c3ref/aggregate_context.html) ·
 [SQLite aggregate functions](https://www.sqlite.org/lang_aggfunc.html)
+
+## Read through two revisions at the same time
+
+Build the [scalar-only revision](https://github.com/rvo-jp/Mizume/tree/2a1b3661/benchmarks/native/sqlite_cents_extension)
+in a separate work directory. Use the same SQLite engine to continue an open
+query on its connection while a second connection loads the aggregate
+revision. The test compares the original SQL on both connections and after
+reopening the database. The new aggregate is visible only on connections
+that explicitly load it.
+
+```sh
+python3 -m benchmarks.native.sqlite_cents_extension.revisions \
+  "$old_work/auditcents-mizume.dylib" "$work/auditcents-mizume.dylib"
+```
