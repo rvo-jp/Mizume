@@ -18,13 +18,13 @@ from benchmarks.native.parquet_cents.verify_monthly import MONTHS
 
 AUDIT = """
 SELECT zone AS location_id, count(*) AS trips, count(amount) AS known_totals,
-       coalesce(sum(audit_cents(amount)), 0) AS total_cents
+       coalesce(audit_sum_cents(audit_cents(amount)), 0) AS total_cents
 FROM trips
 GROUP BY zone
 ORDER BY zone IS NULL, zone;
 """
 AD_HOC = """
-SELECT count(*) AS refunds, sum(audit_cents(amount)) AS cents FROM trips
+SELECT count(*) AS refunds, audit_sum_cents(audit_cents(amount)) AS cents FROM trips
 WHERE zone IN (132, 138) AND amount < 0;
 """
 
@@ -82,6 +82,10 @@ def preserved(shell, extension, work, target):
             b"integer overflow",
         ),
         "schema_view": ("SELECT * FROM saved_query;", b"unsafe use of audit_cents"),
+        "aggregate_wrong_type": (
+            "SELECT audit_sum_cents(column1) FROM (VALUES (1), (2.5), (3));",
+            b"audit_sum_cents requires INTEGER or NULL",
+        ),
         "late_infinity": ("SELECT audit_cents(value) FROM values_to_check;", b"nonfinite or out-of-range"),
     }
     old = target.read_bytes()
@@ -100,6 +104,66 @@ def preserved(shell, extension, work, target):
         assert target.read_bytes() == old and target.stat().st_ino == inode
         assert not list(work.glob(".audit-cents-*"))
     return list(failed)
+
+
+
+def wide_checks(shell, extension, work, target):
+    database = work / "faults.sqlite"
+    bound = (1 << 63) - 1
+    large = (1 << 62) + 257
+
+    def ordered(values, expression):
+        table = ", ".join(f"({index},{value})" for index, value in enumerate(values))
+        return f"WITH parts(seq,n) AS (VALUES {table}) SELECT {expression}(n ORDER BY seq) AS cents FROM parts;"
+
+    controls = {}
+    for label, term in (("positive", large), ("negative", -large)):
+        both = {}
+        for order, terms in (("crosses_first", [term, term, -term]),
+                             ("cancels_first", [term, -term, term])):
+            result = sqlite(shell, extension, database, ordered(terms, "audit_sum_cents"))
+            assert result.returncode == 0 and result.stdout == f"cents\n{sum(terms)}\n".encode(), result
+            builtin = sqlite(shell, extension, database, ordered(terms, "sum"))
+            decimal = sqlite(shell, extension, database, ordered(terms, "decimal_sum"))
+            if decimal.returncode == 0:
+                assert decimal.stdout == result.stdout
+            else:
+                assert b"no such function: decimal_sum" in decimal.stderr, decimal
+            if order == "crosses_first":
+                assert builtin.returncode and b"integer overflow" in builtin.stderr, builtin
+            else:
+                assert builtin.returncode == 0 and builtin.stdout == result.stdout, builtin
+            both[order] = {"cents": sum(terms), "builtin_succeeded": builtin.returncode == 0,
+                           "decimal_sum_available": decimal.returncode == 0}
+        controls[label] = both
+
+    for terms in ([bound], [-bound-1]):
+        fit = sqlite(shell, extension, database, ordered(terms, "audit_sum_cents"))
+        assert fit.returncode == 0 and fit.stdout == f"cents\n{sum(terms)}\n".encode(), fit
+    groups = sqlite(shell, extension, database, """
+        WITH samples(g,n) AS (VALUES (1,14), (2,100), (1,7), (2,-4), (1,NULL), (3,NULL))
+        SELECT g, audit_sum_cents(n) AS cents FROM samples GROUP BY g ORDER BY g;
+    """)
+    assert groups.returncode == 0 and groups.stdout == b"g,cents\n1,21\n2,96\n3,NULL\n", groups
+    empty = sqlite(shell, extension, database, "SELECT audit_sum_cents(1) AS cents WHERE 0;")
+    assert empty.returncode == 0 and empty.stdout == b"cents\nNULL\n", empty
+
+    old = target.read_bytes()
+    inode = target.stat().st_ino
+    for value in (large, -large):
+        query = f"""SELECT audit_sum_cents(4) AS cents UNION ALL
+                    SELECT audit_sum_cents(column1) FROM (VALUES ({value}), ({value}));"""
+        rejected = sqlite(shell, extension, database, query)
+        assert rejected.stdout == b"cents\n4\n", rejected
+        assert rejected.returncode and b"final result exceeds signed64" in rejected.stderr, rejected
+        try:
+            publish(rejected, target)
+        except CalledProcessError:
+            pass
+        else:
+            raise AssertionError("published an overflowing aggregate")
+        assert target.read_bytes() == old and target.stat().st_ino == inode
+    return dict(order=controls, endpoints_and_groups=True, late_overflow_retained=2)
 
 
 def check(shell, mizume, cpp, data):
@@ -130,7 +194,8 @@ def check(shell, mizume, cpp, data):
                                  rows=rows, negatives=negatives, groups=zones, cents=cents,
                                  filtered_refunds=dict(rows=len(refunds), cents=refunded_cents))
         refusals = {mode: preserved(shell, ext, work, target) for mode, ext in (("mizume", mizume), ("cpp", cpp))}
-    return dict(months=checks, preservation=refusals)
+        aggregate = {mode: wide_checks(shell, ext, work, target) for mode, ext in (("mizume", mizume), ("cpp", cpp))}
+    return dict(months=checks, preservation=refusals, aggregate=aggregate)
 
 
 if __name__ == "__main__":

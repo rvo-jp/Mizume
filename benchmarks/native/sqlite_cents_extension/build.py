@@ -8,12 +8,15 @@ import sys
 from benchmarks.native.parquet_cents.numeric import Edits, build_numeric
 from benchmarks.support import call
 
+from .sum import sum_exports
+
 
 def build(compiler, work, sqlite_headers):
     work.mkdir()
     graph = work / "cents.spg.json"
     edits = Edits()
-    build_numeric(edits)
+    _, accumulate, write = build_numeric(edits)
+    sum_exports(edits, accumulate, write)
     edits.commit(compiler, graph)
     for mode, name in (("c_header", "cents.h"), ("static_archive", "cents.a")):
         tool = "build" if mode == "c_header" else "deliver"
@@ -23,7 +26,7 @@ def build(compiler, work, sqlite_headers):
         reply, result = call(compiler, graph, tool, options)
         if reply["isError"]:
             raise ValueError(result)
-    assert len(result["verified_requirements"]) == 31, result
+    assert len(result["verified_requirements"]) == 41, result
     suffix = "dylib" if sys.platform == "darwin" else "so"
     wrappers = Path(__file__).parent
     flags = ["-O3", "-Wall", "-Wextra", "-Werror", "-fPIC", "-fvisibility=hidden", "-I", work]

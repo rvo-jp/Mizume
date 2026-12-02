@@ -18,9 +18,9 @@ the query from the application, outside persisted schema expressions.
 [SQL function definition](https://www.sqlite.org/c3ref/create_function.html) ·
 [SQLite types and value extraction](https://www.sqlite.org/c3ref/value_blob.html)
 
-Use the public Mizume v0.11.0 compiler, Clang, a SQLite shell and matching
-development headers. The builder verifies 31 retained conditions in the
-existing numeric graph before linking. The C++ control uses the same
+Use the public Mizume v0.11.0 compiler, Clang, SQLite 3.44 or later for
+the verifier's ordered aggregate tests, and matching SQLite development headers. The builder verifies 41 retained conditions in the
+numeric graph before linking. The C++ control uses the same
 rounding rule as the previous Parquet comparison. The SQLite host is
 separate from the compiler and both implementations.
 
@@ -33,7 +33,7 @@ sqlite3 -batch -bail :memory: \
 ```
 
 Use the `.so` extension on GNU/Linux. The example returns `267|-267|12`.
-The two filenames use the same function name on separate connections.
+The two filenames expose the same SQL names on separate connections.
 The test does not install an extension or alter the host SQLite shell.
 
 To verify the two approved NYC TLC months, use Python 3.13, PyArrow 24.0.0
@@ -52,4 +52,16 @@ integer ratios. Both extensions produce a grouped report and answer an
 ad hoc refund query that uses the same database. The publication test keeps
 the old report if SQLite fails after returning rows. It also exercises
 type errors, a direct-only schema use and SQLite's signed64 SUM overflow.
-The report output operation is in the trusted host's verifier.
+`audit_sum_cents(INTEGER)` accumulates in signed128 and narrows only on
+completion. SQLite owns the per-group state during the query. At most
+`INT64_MAX` non-NULL terms are accepted per group, so every partial sum is
+within signed128. NULL inputs are skipped, and an empty or all-NULL group
+returns NULL. A final value outside signed64 is a SQL error. Both
+implementations exercise positive and negative partial sums outside signed64,
+permutations, endpoints, separate groups, and a late failing aggregate after
+a prior row has reached the shell. The built-in SQLite `sum` demonstrates
+order-dependent intermediate overflow. When available, `decimal_sum` is an
+independent existing control for the exact result. The report output
+operation is in the trusted host's verifier.
+[SQLite aggregate state](https://www.sqlite.org/c3ref/aggregate_context.html) ·
+[SQLite aggregate functions](https://www.sqlite.org/lang_aggfunc.html)
