@@ -7,6 +7,7 @@
 - [GTFS の運行日例外を取込前に検査する](GTFS_CALENDAR_INGEST.md)
 - [二つの停車時刻表を一走査で比較する](GTFS_STOP_TIME_DIFF.md)
 - [順不同の停車時刻表を検査済みの射影から比較する](UNSORTED_STOP_TIME_DIFF.md)
+- [設備の停止を指定して駅構内を点検する](GTFS_PATHWAY_AUDIT.md)
 - [同じ入力を借りた値を一回の解析から共有する](ROW_BOUND_COLUMNS.md)
 - [別のファイルを読む間に行のキーを所有する](OWNED_ROW_INDEX.md)
 - [入力を開いたまま完全な応答を返す](INTERACTIVE_LINE_OUTPUT.md)

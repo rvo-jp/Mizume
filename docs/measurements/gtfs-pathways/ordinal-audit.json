@@ -1,0 +1,421 @@
+{
+  "source_commit": "5526a91fa6a19d3598e0be9249965d6cdb87c0b9",
+  "mizume_compiler_commit": "8b5a4e1f11dc547b92059606b3ac0a88dbdb4b81",
+  "provider_spg_sha256": "140cdcd5b26dc055ab8d6c27813824c4b306cf2c51eda8d6125c8317a6c23b51",
+  "native_retained_cases_per_platform": 7,
+  "independent": {
+    "real": {
+      "20250521": {
+        "dwnxg": {
+          "prepared": {
+            "graph_sha256": "a095df14f073b179d670fc17d3f58ed3efbbeea11e0ef187538889fc515989b5",
+            "vertices": 79,
+            "arcs": 385,
+            "facilities": 12,
+            "cross_boundary_rows_excluded": 2
+          },
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-279",
+                "dwnxg-381",
+                "dwnxg-048"
+              ],
+              "facilities": [
+                "869",
+                "998"
+              ]
+            },
+            "998": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-287",
+                "dwnxg-382",
+                "dwnxg-049"
+              ],
+              "facilities": [
+                "869",
+                "999"
+              ]
+            },
+            "869": {
+              "status": "unreachable",
+              "reachable_stops": 27
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-040",
+                "dwnxg-383",
+                "dwnxg-275",
+                "dwnxg-365",
+                "dwnxg-161",
+                "dwnxg-153",
+                "dwnxg-139"
+              ],
+              "facilities": [
+                "998",
+                "869"
+              ]
+            }
+          }
+        },
+        "sstat": {
+          "prepared": {
+            "graph_sha256": "dddbc23a539ce99c7f493337dab23a1b5779927b1b80b020b7d43c7c1f4f1b79",
+            "vertices": 112,
+            "arcs": 947,
+            "facilities": 20,
+            "cross_boundary_rows_excluded": 0
+          },
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 8,
+              "pathways": [
+                "sstat-1248",
+                "sstat-1254",
+                "sstat-001",
+                "sstat-032",
+                "sstat-021",
+                "sstat-263",
+                "sstat-430",
+                "sstat-400"
+              ],
+              "facilities": [
+                "949",
+                "901"
+              ]
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 8,
+              "pathways": [
+                "sstat-393",
+                "sstat-424",
+                "sstat-274",
+                "sstat-022",
+                "sstat-056",
+                "sstat-017",
+                "sstat-603",
+                "sstat-628"
+              ],
+              "facilities": [
+                "901",
+                "6476"
+              ]
+            }
+          }
+        }
+      },
+      "20261120": {
+        "dwnxg": {
+          "prepared": {
+            "graph_sha256": "6de0ab36e0a37170b9be29c9011b0fb613d5339abb9c93fd9fa90f25d964b417",
+            "vertices": 80,
+            "arcs": 385,
+            "facilities": 12,
+            "cross_boundary_rows_excluded": 2
+          },
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-279",
+                "dwnxg-381",
+                "dwnxg-048"
+              ],
+              "facilities": [
+                "869",
+                "998"
+              ]
+            },
+            "998": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-287",
+                "dwnxg-382",
+                "dwnxg-049"
+              ],
+              "facilities": [
+                "869",
+                "999"
+              ]
+            },
+            "869": {
+              "status": "unreachable",
+              "reachable_stops": 27
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-040",
+                "dwnxg-383",
+                "dwnxg-275",
+                "dwnxg-365",
+                "dwnxg-161",
+                "dwnxg-153",
+                "dwnxg-139"
+              ],
+              "facilities": [
+                "998",
+                "869"
+              ]
+            }
+          }
+        },
+        "sstat": {
+          "prepared": {
+            "graph_sha256": "82d7eafdb0d45d6afc91e1a7c15c56fb5d4aec47013e2c220e43ca49c72b4d27",
+            "vertices": 166,
+            "arcs": 1186,
+            "facilities": 22,
+            "cross_boundary_rows_excluded": 0
+          },
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 9,
+              "pathways": [
+                "sstat-1248",
+                "sstat-1245",
+                "sstat-648",
+                "sstat-020",
+                "sstat-043",
+                "sstat-021",
+                "sstat-263",
+                "sstat-430",
+                "sstat-400"
+              ],
+              "facilities": [
+                "6476",
+                "901"
+              ]
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 9,
+              "pathways": [
+                "sstat-393",
+                "sstat-424",
+                "sstat-274",
+                "sstat-022",
+                "sstat-056",
+                "sstat-017",
+                "sstat-652",
+                "sstat-1246",
+                "sstat-1247"
+              ],
+              "facilities": [
+                "901",
+                "6476"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "native_edge_conditions": {
+      "trailer": true,
+      "short_header": true,
+      "257_vertices": true,
+      "negative_source": true,
+      "target_at_vertex_count": true,
+      "facility_at_count_plus_one": true,
+      "unknown_mode": true,
+      "decreasing_sources": true,
+      "8193_edges": true,
+      "protect_input_alias": true,
+      "256_vertices_8192_arcs": true
+    },
+    "projection_conditions": {
+      "station_as_endpoint": true,
+      "bidirectional_exit_gate": true,
+      "expanded_labels_above_limit": true,
+      "bidirectional_facility_closure": true,
+      "negative_report_ordinal": true
+    }
+  },
+  "timing_scope": {
+    "input": "same prepared graph and SHA-256, stable regular input and destination paths",
+    "included": [
+      "process start",
+      "native file read",
+      "SHA-256",
+      "exploration",
+      "atomic report replacement"
+    ],
+    "excluded": [
+      "source projection",
+      "Python subprocess wrapper",
+      "GTFS label resolution",
+      "development"
+    ],
+    "rustc": "1.96.1",
+    "rust_sha2": "0.11.3",
+    "warm_repeated_replacement": true,
+    "platforms": {
+      "macos_26_6_2_arm64_apple_m1": {
+        "mizume_application_sha256": "3cd45ae4a7e8c91357e7dad9f952ef7725cfbc29ee816c285864a43f7adc51ff",
+        "rust_control_sha256": "c99e566fdbc4a357a88c1a7f94658c7c18bf48c8d2394322a153425edcf6ba35",
+        "sha256_arm_instruction_lines_in_each_executable": 56,
+        "warmup_pairs": 4,
+        "measured_pairs": 41,
+        "cases": {
+          "downtown": {
+            "input_bytes": 6208,
+            "input_sha256": "6de0ab36e0a37170b9be29c9011b0fb613d5339abb9c93fd9fa90f25d964b417",
+            "ordinals": [
+              4,
+              1,
+              0
+            ],
+            "report_sha256": "e35531aee3364d6e1e4b6f6c26a4c34695485c6c50917f045dcff0ae5b4e1aa3",
+            "median_ms": {
+              "mizume": 2.728875,
+              "rust_control": 2.923333
+            },
+            "paired_mizume_to_rust_ratio": 0.9361
+          },
+          "downtown_closed": {
+            "input_bytes": 6208,
+            "input_sha256": "6de0ab36e0a37170b9be29c9011b0fb613d5339abb9c93fd9fa90f25d964b417",
+            "ordinals": [
+              4,
+              1,
+              7
+            ],
+            "report_sha256": "3f5733c79d80e0197c265e4306bf367231e6d729bdd37f5dee684c4bca16e1d9",
+            "median_ms": {
+              "mizume": 2.714,
+              "rust_control": 2.797292
+            },
+            "paired_mizume_to_rust_ratio": 0.9525
+          },
+          "south_station": {
+            "input_bytes": 19024,
+            "input_sha256": "82d7eafdb0d45d6afc91e1a7c15c56fb5d4aec47013e2c220e43ca49c72b4d27",
+            "ordinals": [
+              24,
+              0,
+              0
+            ],
+            "report_sha256": "cbc8fe9d0350909ca5a55d0e900b8efdd69ffb64cc157af9d3b0ea8730d971d9",
+            "median_ms": {
+              "mizume": 2.725833,
+              "rust_control": 2.855042
+            },
+            "paired_mizume_to_rust_ratio": 0.9479
+          },
+          "maximum_bounds": {
+            "input_bytes": 131120,
+            "input_sha256": "5bb71cf6750abd3a5d0a7bf288a63787eaa0eb07b2b89b23232a75428574dc18",
+            "ordinals": [
+              0,
+              255,
+              0
+            ],
+            "report_sha256": "c43a88b472c786b066ab86ac2cd266730ebb423874c4587cfb268e9d93c301d9",
+            "median_ms": {
+              "mizume": 2.797375,
+              "rust_control": 3.00075
+            },
+            "paired_mizume_to_rust_ratio": 0.9492
+          }
+        }
+      },
+      "debian_13_7_arm64_lima_apple_m1": {
+        "mizume_application_sha256": "9a5862b3958f620a770a39501653fc458a0d833d28a3e879df42157bd3a9d902",
+        "rust_control_sha256": "fb10855109aa7373db82805eb7594e45d6addc4caeddc7539a19ece64f234751",
+        "sha256_arm_instruction_lines_in_each_executable": 56,
+        "warmup_pairs": 4,
+        "measured_pairs": 41,
+        "cases": {
+          "downtown": {
+            "input_bytes": 6208,
+            "input_sha256": "6de0ab36e0a37170b9be29c9011b0fb613d5339abb9c93fd9fa90f25d964b417",
+            "ordinals": [
+              4,
+              1,
+              0
+            ],
+            "report_sha256": "e35531aee3364d6e1e4b6f6c26a4c34695485c6c50917f045dcff0ae5b4e1aa3",
+            "median_ms": {
+              "mizume": 0.26846,
+              "rust_control": 0.356974
+            },
+            "paired_mizume_to_rust_ratio": 0.7708
+          },
+          "downtown_closed": {
+            "input_bytes": 6208,
+            "input_sha256": "6de0ab36e0a37170b9be29c9011b0fb613d5339abb9c93fd9fa90f25d964b417",
+            "ordinals": [
+              4,
+              1,
+              7
+            ],
+            "report_sha256": "3f5733c79d80e0197c265e4306bf367231e6d729bdd37f5dee684c4bca16e1d9",
+            "median_ms": {
+              "mizume": 0.247956,
+              "rust_control": 0.312176
+            },
+            "paired_mizume_to_rust_ratio": 0.78
+          },
+          "south_station": {
+            "input_bytes": 19024,
+            "input_sha256": "82d7eafdb0d45d6afc91e1a7c15c56fb5d4aec47013e2c220e43ca49c72b4d27",
+            "ordinals": [
+              24,
+              0,
+              0
+            ],
+            "report_sha256": "cbc8fe9d0350909ca5a55d0e900b8efdd69ffb64cc157af9d3b0ea8730d971d9",
+            "median_ms": {
+              "mizume": 0.258125,
+              "rust_control": 0.345598
+            },
+            "paired_mizume_to_rust_ratio": 0.7726
+          },
+          "maximum_bounds": {
+            "input_bytes": 131120,
+            "input_sha256": "5bb71cf6750abd3a5d0a7bf288a63787eaa0eb07b2b89b23232a75428574dc18",
+            "ordinals": [
+              0,
+              255,
+              0
+            ],
+            "report_sha256": "c43a88b472c786b066ab86ac2cd266730ebb423874c4587cfb268e9d93c301d9",
+            "median_ms": {
+              "mizume": 0.373602,
+              "rust_control": 0.461241
+            },
+            "paired_mizume_to_rust_ratio": 0.8083
+          }
+        }
+      }
+    }
+  }
+}
