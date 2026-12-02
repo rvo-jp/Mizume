@@ -63,8 +63,9 @@ def raw_station(feed, station):
 
 
 def check_report(report, raw, origin, destination, closed):
+    closed_ids = {closed} if isinstance(closed, str) else set(closed or ())
     usable = {key: (a, b, facility) for key, (a, b, facility, mode) in raw.items()
-              if mode in (1, 5, 6, 7) and (closed is None or facility != closed)}
+              if mode in (1, 5, 6, 7) and facility not in closed_ids}
     distance = {origin: 0}
     fresh = {origin}
     step = 0
@@ -101,6 +102,10 @@ def read_report(path):
     assert (kind, version, scope, policy) == ("audit", "1", "station-induced", "walk-elevator-fare-gates-v1")
     details = {"feed_sha256": feed, "graph_sha256": approved, "station": station, "from": origin, "to": destination,
                "closed": closed or None, "cross_boundary_rows_excluded": int(boundary), "result": result}
+    return {**details, **read_witnesses(result, witnesses)}
+
+
+def read_witnesses(result, witnesses):
     if result == "reachable":
         rows = []
         for witness in witnesses:
@@ -108,16 +113,14 @@ def read_report(path):
             assert marker == "edge" and direction in ("forward", "reverse")
             rows.append({"pathway": pathway, "from": start, "to": end, "facility": facility or None,
                          "reverse": direction == "reverse"})
-        details["pathways"] = rows
-    else:
-        assert result == "unreachable"
-        stops = []
-        for witness in witnesses:
-            marker, stop = witness.split("\t")
-            assert marker == "stop"
-            stops.append(stop)
-        details["reachable_stops"] = stops
-    return details
+        return {"pathways": rows}
+    assert result == "unreachable"
+    stops = []
+    for witness in witnesses:
+        marker, stop = witness.split("\t")
+        assert marker == "stop"
+        stops.append(stop)
+    return {"reachable_stops": stops}
 
 
 def check_projection(path, raw, station, digest):
