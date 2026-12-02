@@ -11,6 +11,7 @@ import sqlite3
 
 from .quote import quote
 from .source import Leg, approved_archive, prepare
+from .wire import DEFAULT_SCHEMA, read_schema
 
 
 FEEDS = {
@@ -70,9 +71,9 @@ def oracle(archive, approved, db):
                            (tuple(row[column] for _, column in fields) for row in csv_rows))
 
 
-def check_one(binary, archive, approved, db, leg, exact_cents):
+def check_one(binary, archive, approved, db, leg, exact_cents, schema):
     inputs = prepare(archive, approved, leg)
-    result = quote(binary, inputs)
+    result = quote(binary, inputs, schema)
     expected, = db.execute(FIND, asdict(leg))
     product, group, amount = expected
     cents = Decimal(amount) * 100
@@ -90,7 +91,7 @@ def check_one(binary, archive, approved, db, leg, exact_cents):
         candidate[match] = candidate[match] | {"fare_product_id": new_product}
         revised = replace(inputs, rules=tuple(candidate))
         assert revised.products == inputs.products and len(revised.rules) == len(inputs.rules)
-        actual = quote(binary, revised)
+        actual = quote(binary, revised, schema)
         assert actual["product"] == new_product and actual["cents"] == new_cents
         assert actual != result
         return {"same_number_of_rules": True, "identical_product_rows": len(revised.products),
@@ -108,13 +109,13 @@ def check_one(binary, archive, approved, db, leg, exact_cents):
             "rules_for_network": len(inputs.rules), "fare": result, "changed_rule_control": changed}
 
 
-def check(binary, archives):
+def check(binary, archives, schema=DEFAULT_SCHEMA):
     results = {}
     for edition, (approved, legs, prices) in FEEDS.items():
         archive = archives / (edition + ".zip")
         with sqlite3.connect(":memory:") as db:
             oracle(archive, approved, db)
-            observed = [check_one(binary, archive, approved, db, leg, cost)
+            observed = [check_one(binary, archive, approved, db, leg, cost, schema)
                         for leg, cost in zip(legs, prices, strict=True)]
         refusals = {}
         boat = legs[0]
@@ -138,4 +139,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("binary", "archives"):
         parser.add_argument(key, type=lambda name: Path(name).resolve())
-    print(json.dumps(check(**vars(parser.parse_args())), indent=2))
+    parser.add_argument("--wire", type=Path)
+    args = parser.parse_args()
+    schema = read_schema(args.wire) if args.wire else DEFAULT_SCHEMA
+    print(json.dumps(check(args.binary, args.archives, schema), indent=2))

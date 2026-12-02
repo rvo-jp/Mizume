@@ -11,12 +11,13 @@ from time import perf_counter
 
 from .kernel import MAX_AMOUNT_BYTES, MAX_PRICE_BYTES, MAX_ROWS
 from .quote import symbols
+from .wire import DEFAULT_SCHEMA
 from .source import (
     NETWORKS, active_services, approved_archive, assert_feed_day, fare_products, fare_rules, keyed, rows,
 )
 
 
-SCHEMA = """
+SCHEMA = f"""
 PRAGMA foreign_keys = ON;
 PRAGMA user_version = 1;
 CREATE TABLE feed (archive_sha TEXT NOT NULL, service_day TEXT NOT NULL, cash INTEGER NOT NULL) STRICT;
@@ -30,7 +31,7 @@ CREATE TABLE boarding (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX boarding_stop ON boarding(trip, stop);
 CREATE TABLE membership (
-    stop TEXT NOT NULL, area INTEGER NOT NULL CHECK(area BETWEEN 1 AND 63), PRIMARY KEY(stop, area)
+    stop TEXT NOT NULL, area INTEGER NOT NULL CHECK(area BETWEEN 1 AND {DEFAULT_SCHEMA["highest_area_bit"]}), PRIMARY KEY(stop, area)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE product (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE) STRICT;
 CREATE TABLE leg_group (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE) STRICT;
@@ -60,7 +61,7 @@ def add_feed(db, source, approval, day):
     ).items()}
     all_areas = {key[0] for key in keyed(rows(source, "areas"), "area_id")}
     areas = symbols(all_areas)
-    if len(areas) > 63:
+    if len(areas) > DEFAULT_SCHEMA["highest_area_bit"]:
         raise ValueError("too many area identifiers for this catalog")
     rules_by_network = [fare_rules(source, network, all_areas) for network in routes.values()]
     all_rules = [row for rules in rules_by_network for row in rules]
@@ -84,7 +85,8 @@ def add_feed(db, source, approval, day):
         db.executemany("INSERT INTO product VALUES (?,?)", ((number, name) for name, number in products.items()))
         db.executemany("INSERT INTO leg_group VALUES (?,?)", ((number, name) for name, number in groups.items()))
         db.executemany("INSERT INTO rule VALUES (?,?,?,?,?)",
-                       ((row["network_id"], areas.get(row["from_area_id"], 0), areas.get(row["to_area_id"], 0),
+                       ((row["network_id"], areas.get(row["from_area_id"], DEFAULT_SCHEMA["unclassified_area"]),
+                         areas.get(row["to_area_id"], DEFAULT_SCHEMA["unclassified_area"]),
                          products[row["fare_product_id"]], groups[row["leg_group_id"]]) for row in all_rules))
         db.executemany("INSERT INTO offer VALUES (?,?,?)",
                        ((products[offer["fare_product_id"]], media.get(offer["fare_media_id"], 0), offer["amount"])

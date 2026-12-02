@@ -1,4 +1,4 @@
-#include "fare.h"
+#include "fare_wire.hpp"
 #include <sqlite3.h>
 
 #include <array>
@@ -76,6 +76,17 @@ public:
         return sqlite3_column_int64(statement.get(), column);
     }
 
+    int64_t integer(std::string_view field) const {
+        const int columns = sqlite3_column_count(statement.get());
+        for (int column = 0; column < columns; ++column) {
+            const char *name = sqlite3_column_name(statement.get(), column);
+            if (name && field == name) {
+                return integer(column);
+            }
+        }
+        throw std::runtime_error("the catalog query lacks a named wire field");
+    }
+
     std::string text(int column) const {
         const unsigned char *value = sqlite3_column_text(statement.get(), column);
         if (!value) {
@@ -105,21 +116,11 @@ FROM trip JOIN route ON route.id=trip.route, a, b
 WHERE trip.id=?1 AND a.sequence<b.sequence
 )";
 
-static void word(Bytes &data, uint64_t value) {
-    if (value > std::numeric_limits<uint32_t>::max()) {
+static uint32_t checked_word(int64_t value) {
+    if (value < 0 || value > std::numeric_limits<uint32_t>::max()) {
         throw std::runtime_error("catalog word is outside the wire format");
     }
-    for (unsigned index = 0; index < 4; ++index) {
-        data.push_back(static_cast<uint8_t>(value >> (8 * index)));
-    }
-}
-
-static uint64_t word(const uint8_t *data) {
-    uint64_t number = 0;
-    for (unsigned index = 0; index < 8; ++index) {
-        number |= uint64_t{data[index]} << (8 * index);
-    }
-    return number;
+    return static_cast<uint32_t>(value);
 }
 
 static Names names(sqlite3 *db, const char *sql) {
@@ -213,20 +214,24 @@ static int serve(sqlite3 *db, std::string_view expected_sha, std::string_view ex
     if (!sql_control) {
         products = names(db, "SELECT id,name FROM product");
         groups = names(db, "SELECT id,name FROM leg_group");
-        Query rules(db, "SELECT network,origin,destination,product,leg_group FROM rule");
+        Query rules(db, "SELECT network,origin AS from_area,destination AS to_area,product AS fare_product,leg_group FROM rule");
         while (rules.next()) {
-            auto &data = networks[rules.text(0)];
-            for (int column = 1; column < 5; ++column) {
-                word(data, rules.integer(column));
-            }
+            fare_wire::Rule row{};
+            row.from_area = checked_word(rules.integer("from_area"));
+            row.to_area = checked_word(rules.integer("to_area"));
+            row.fare_product = checked_word(rules.integer("fare_product"));
+            row.leg_group = checked_word(rules.integer("leg_group"));
+            fare_wire::encode(networks[rules.text(0)], row);
         }
-        Query offers(db, "SELECT product,medium,amount FROM offer");
+        Query offers(db, "SELECT amount,medium AS offer_media,product AS offer_product FROM offer");
         while (offers.next()) {
-            const auto amount = offers.text(2);
-            word(offer_rows, offers.integer(0));
-            word(offer_rows, offers.integer(1));
-            word(offer_rows, amounts.size());
-            word(offer_rows, amount.size());
+            const auto amount = offers.text(0);
+            fare_wire::Offer row{};
+            row.offer_product = checked_word(offers.integer("offer_product"));
+            row.offer_media = checked_word(offers.integer("offer_media"));
+            row.amount_start = checked_word(amounts.size());
+            row.amount_length = checked_word(amount.size());
+            fare_wire::encode(offer_rows, row);
             amounts.insert(amounts.end(), amount.begin(), amount.end());
         }
     }
@@ -262,14 +267,15 @@ static int serve(sqlite3 *db, std::string_view expected_sha, std::string_view ex
             continue;
         }
         const auto &data = networks.at(network);
-        std::array<uint8_t, 24> result{};
-        int status = quote_fare(data.data(), data.size(), offer_rows.data(), offer_rows.size(),
-                               amounts.data(), amounts.size(), origin, destination, cash,
-                               result.data(), result.size());
+        std::array<uint8_t, fare_wire::quote_bytes> result{};
+        int status = fare_wire::quote(data.data(), data.size(), offer_rows.data(), offer_rows.size(),
+                                      amounts.data(), amounts.size(), origin, destination, cash,
+                                      result.data(), result.size());
         if (status == 0) {
-            const auto &product = products.at(word(result.data()));
-            const auto &group = groups.at(word(result.data() + 8));
-            std::cout << "fare\t" << product << '\t' << group << '\t' << word(result.data() + 16) << '\n';
+            const auto resolved = fare_wire::decode(result.data());
+            const auto &product = products.at(resolved.product);
+            const auto &group = groups.at(resolved.leg_group);
+            std::cout << "fare\t" << product << '\t' << group << '\t' << resolved.cents << '\n';
         } else {
             std::cout << "error\t" << status << '\n';
         }
