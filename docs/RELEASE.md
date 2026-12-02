@@ -172,7 +172,7 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
   cargo test --locked -- --test-threads=1
   python3 -m benchmarks.native.release_rehearsal "$mizume_binary" "$mizume_version"
   python3 -m benchmarks.native.portable_file_clis --binary "$mizume_binary"
-  set -- --require-app release-diff --require-app pmtiles-tile --require-app zip-member
+  set -- --require-app release-diff --require-app pmtiles-tile --require-app zip-member --require-app gtfs-pathway-audit
   case "$(uname -m)" in
     arm64|aarch64)
       case "${CARGO_BUILD_TARGET:-}" in
@@ -195,6 +195,8 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 `--export-required-apps` は未作成のディレクトリを指定する。検査が成功すると、同じ検査で発行した要求アプリをコピーし、実行ビットとSHA-256を照合する。配布の組み立てには、コマンドの成功後にこのディレクトリの実行ファイルと対応する `components.json` を使う。 検査済みの実行ファイルだけを配布物に含める。
 
 配布候補から取り出した `release-diff` のSHA-256を、検査結果 `components.json` の `apps.release-diff.executable_sha256` と照合する。同じ実行ファイルを `python3 -m benchmarks.files.release_diff "$release_diff_binary" --inputs "$approved_release_inputs" --maximum-profile --protect-inputs` で独立に採点する。入力ディレクトリには、承認したv0.3.0とv0.4.0の添付物と各 `SHA256SUMS` を、タグ名ごとのサブディレクトリに置く。
+
+駅構内点検の同梱版も検査結果で固定する。ソース添付の `python3 -m benchmarks.files.gtfs_calendar.station_pathways "$pathway_binary" "$mbta_feeds"` で元データと報告を照合する。入力ディレクトリに、試験が承認するMBTA二版のZIPを置く。集約済みのグラフはソース添付の準備コードで作り、実行ファイルだけで照会できることを確認する。 [入力と実測](studies/GTFS_PATHWAY_AUDIT.md)
 
 各ビルドで、完全なコミット ID、ソースアーカイブと処理系の SHA-256、Rust と Clang の版、OS と実行アーキテクチャを記録する。同じツールチェーンの再ビルドでは、Cargo キャッシュの絶対パスも揃える。別のキャッシュに展開した場合、依存の診断位置が埋め込まれたバイナリのハッシュが変わり得る。成果物の SHA-256 は実際に配布するファイルから採取する。
 

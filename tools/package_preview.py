@@ -25,7 +25,9 @@ APPLICATIONS = {
     "pmtiles-tile": "apps/pmtiles-tile/tile.component.json",
     "pmtiles-vector-properties": "apps/pmtiles-vector-properties/vector.component.json",
     "zip-member": "apps/zip-member/extract.component.json",
+    "gtfs-pathway-audit": "apps/gtfs-pathway-audit/audit.component.json",
 }
+APPLICATIONS_WITHOUT_ARCHIVES = {"gtfs-pathway-audit"}
 
 
 def git(*args):
@@ -95,9 +97,9 @@ def notices(payload, folder, target, version, commit):
     zlib = licenses[0].parent.name
     (notices_dir / zlib).mkdir()
     copyfile(licenses[0], notices_dir / zlib / "LICENSE")
-    bundled_apps = ", ".join(f"`{name}`" for name in APPLICATIONS)
+    zlib_apps = ", ".join(f"`{name}`" for name in APPLICATIONS if name not in APPLICATIONS_WITHOUT_ARCHIVES)
     rows.extend(["", "See the [Rust standard library copyright notices](notices/rust-standard-library/COPYRIGHT-library.html).",
-                 "", f"The bundled applications ({bundled_apps}) and their approved archives include zlib v{zlib.removeprefix('zlib-')}.",
+                 "", f"The bundled applications ({zlib_apps}) and their approved archives include zlib v{zlib.removeprefix('zlib-')}.",
                  f"See `notices/{zlib}/LICENSE`.", ""])
     vector_notices = Path("apps/pmtiles-vector-properties/notices")
     vector_dir = notices_dir / "pmtiles-vector-properties"
@@ -151,6 +153,10 @@ def approved_archives(components, target):
     for name, component in components.items():
         dependencies = [node for node in json.loads(component)["nodes"].values()
                         if node["kind"] == "native_archive"]
+        if name in APPLICATIONS_WITHOUT_ARCHIVES:
+            if dependencies:
+                raise ValueError(f"Unexpected native archives declared for {name} on {target}")
+            continue
         if not dependencies:
             raise ValueError(f"No native archives declared for {name} on {target}")
         for dependency in dependencies:

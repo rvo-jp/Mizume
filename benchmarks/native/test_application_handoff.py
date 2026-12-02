@@ -140,8 +140,12 @@ class ApplicationHandoffTests(unittest.TestCase):
 
         gzip = "a" * 64
         vector = "b" * 64
-        components = {"png": component(gzip), "mvt": component(gzip, vector)}
+        components = {"png": component(gzip), "mvt": component(gzip, vector), "gtfs-pathway-audit": component()}
         self.assertEqual(package_preview.approved_archives(components, "macos-arm64"), [gzip, vector])
+        components["gtfs-pathway-audit"] = component(gzip)
+        with self.assertRaisesRegex(ValueError, "Unexpected native archives declared for gtfs-pathway-audit"):
+            package_preview.approved_archives(components, "macos-arm64")
+        components["gtfs-pathway-audit"] = component()
         components["mvt"] = component(gzip, "invalid")
         with self.assertRaisesRegex(ValueError, "native archive pin for mvt"):
             package_preview.approved_archives(components, "macos-arm64")
