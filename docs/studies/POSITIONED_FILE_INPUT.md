@@ -56,6 +56,22 @@ Debian x86_64のエミュレーション環境でも、発行した数値ライ�
 
 元のNULLビットマップ全体を渡した初回試作は、切り出した行数に対応する範囲が合わず拒否された。ポインタを必要なバイトまで進め、残りのビット位置と正確な長さを渡すと、同じメモリを借りたまま処理できた。現在はPython側がその範囲と所有者の寿命を組み立てる。Arrow C Data Interfaceではバッファをポインタで渡し、実際の容量は提供者が保証する。 [Arrowのカプセル](https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html)・[バッファの契約](https://arrow.apache.org/docs/format/CDataInterface.html#c.ArrowArray.buffers)
 
+
+#### Arrowの所有権をPython拡張で受け取る
+
+CPython拡張にMizumeの検証済み集計アーカイブを静的にリンクし、提供元の `__arrow_c_array__` から型と配列を受け取った。配列ごとの値・NULLの位置を照合し、提供元の解放処理を呼ぶ。Python側は信頼する提供元の2列を渡せばよく、ポインタや各バッファの長さを組み立てない。提供元が宣言した実容量とCPUメモリの寿命は、引き続きArrowの契約による。 [構造と再現手順](https://github.com/rvo-jp/Mizume/tree/09f87a57ec3791a9c346f085d816dd2d0acd5275/benchmarks/native/arrow_cents_python)
+
+macOSとDebianのarm64で、NYC二か月計7,143,597行の報告がDuckDBとPythonで独立に求めた報告とバイト単位で一致した。所有者の取得後に別の列が失敗する場合、独立したNULLオフセット、取得済みカプセルの再利用、反復中断を含む12条件を照合した。65,536行を受理した後、次のバッチで非有限値が出る場合は発行済み報告を保った。macOSでは同じABI3拡張をCPython 3.11の独立した提供元でも読み込み、集計値と解放回数を確認した。どちらの対象でも拡張自体はArrowライブラリを動的リンクしない。 [成果物、照合条件、報告のハッシュ](../measurements/arrow-batch-lifetime/owned-arrow-python.json)
+
+
+#### Python工程に導入し、旧利用側を維持して更新する
+
+Mizumeの集計を静的に組み込んだ `mizume-arrow-cents` を、macOSとGNU/Linuxのarm64向けのCPython wheelにした。CPython 3.11と3.13のそれぞれで、ローカルのwheelを `pip` で導入した。利用側にはコンパイラ・開発ヘッダー・リポジトリが不要。PyArrow未導入の環境でもnanoarrow 0.9.0から標準のArrowカプセルで入力でき、金額は正確なPython整数で返る。 [初版の固定ソース](https://github.com/rvo-jp/Mizume/tree/a7524667e9efbf457e80979af0a6436749421ae7/benchmarks/native/arrow_cents_python)
+
+0.2.0では名前付きのArrowレコードバッチをそのまま反復できる入口を追加した。利用側の列検索・並べ替え・二列の組み立てを省き、必須列をバッチごとに照合する。初版と同じ集計SPGから各環境で36条件を再確認し、4環境で0.1.0から順に導入して、同じ旧クライアントと新入口を確認した。macOSとDebianでは導入済みのwheelに実二か月の表全体を渡し、7,143,597行の報告が独立採点と一致した。途中の型違い、必須列の欠落、解放なども確認した。既存のParquetドライバーは通常メタデータ付きの列を従来の経路で扱う。 [改訂版の固定ソースと再現手順](https://github.com/rvo-jp/Mizume/tree/81830342d6113397297eeb13c3033d0dd867f7db/benchmarks/native/arrow_cents_python)・[両版の成果物と確認範囲](../measurements/arrow-batch-lifetime/arrow-python-wheel.json)
+
+組み込み先の標準手段で部品を導入・更新できることを確認した。名前付き入口はCPU上の特定二列とデータ所有権の契約に限る。ソースは研究枝に固定し、共通の配布工程は別部品でも同じ手順が必要になったときに評価する。
+
 ### 入力の版と集計結果を一緒に受け取る
 
 NYC TLCの2024年12月と2025年1月で、2025年から追加された `cbd_congestion_fee` があっても、選択する二列を同じ型で読めた。利用側が承認した月とSHA-256を渡し、一致した私有スナップショットから集計した。月、承認ハッシュ、集計規則のIDとCSVを一つのJSONに保存した。利用側の比較は、承認済みの月・ハッシュの組と信頼した集計器を前提にする。 [NYC TLCの配布と列追加](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
@@ -74,12 +90,6 @@ macOSとDebianのarm64で、二版の計7,143,597行についてDuckDBとPython�
 
 表示だけであれば公開版と共通C実装で成立した。符号付きの値を複数の処理に渡して検査できる利点と、型を導入するとFFI・保存例・構造変換に対応が必要になる費用を確認した。今回は研究枝へ記録し、Mizume内で値を組み合わせる用途が増えた時点で採用を再評価する。ノード数は表現量の差で、開発費や実行性能は計測していない。
 
-
-#### Arrowの所有権をPython拡張で受け取る
-
-CPython拡張にMizumeの検証済み集計アーカイブを静的にリンクし、提供元の `__arrow_c_array__` から型と配列を受け取った。配列ごとの値・NULLの位置を照合し、提供元の解放処理を呼ぶ。Python側は信頼する提供元の2列を渡せばよく、ポインタや各バッファの長さを組み立てない。提供元が宣言した実容量とCPUメモリの寿命は、引き続きArrowの契約による。 [構造と再現手順](https://github.com/rvo-jp/Mizume/tree/09f87a57ec3791a9c346f085d816dd2d0acd5275/benchmarks/native/arrow_cents_python)
-
-macOSとDebianのarm64で、NYC二か月計7,143,597行の報告がDuckDBとPythonで独立に求めた報告とバイト単位で一致した。所有者の取得後に別の列が失敗する場合、独立したNULLオフセット、取得済みカプセルの再利用、反復中断を含む12条件を照合した。65,536行を受理した後、次のバッチで非有限値が出る場合は発行済み報告を保った。macOSでは同じABI3拡張をCPython 3.11の独立した提供元でも読み込み、集計値と解放回数を確認した。どちらの対象でも拡張自体はArrowライブラリを動的リンクしない。 [成果物、照合条件、報告のハッシュ](../measurements/arrow-batch-lifetime/owned-arrow-python.json)
 
 #### SQLiteのSQLから精度を保って集計する
 

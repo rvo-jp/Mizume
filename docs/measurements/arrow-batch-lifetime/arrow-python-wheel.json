@@ -1,0 +1,255 @@
+{
+  "distribution": "mizume-arrow-cents",
+  "baseline_source": "a7524667e9efbf457e80979af0a6436749421ae7",
+  "named_batch_source": "81830342d6113397297eeb13c3033d0dd867f7db",
+  "compiler": "v0.11.0",
+  "builder": {
+    "setuptools": "80.9.0",
+    "pyarrow_headers": "24.0.0",
+    "auditwheel": "6.8.1",
+    "patchelf": "0.17.2.4"
+  },
+  "first_release_then_upgrade": {
+    "macos_26_6_2_arm64": {
+      "compiler_sha256": "ec6c718df96f5d6ac3b98eab13bad06b542a9c131c6254f196090b23999562f5",
+      "macos_extension_minos": "26.0",
+      "linked_system_libraries": [
+        "libSystem.B.dylib"
+      ],
+      "0.1.0": {
+        "wheel_sha256": "d890e49ee94ebb817f9911a035e34dff43c7b78b3e375a1f68312de2c9be0b9a",
+        "spg_sha256": "ade43369375c2b07868e108d6448cd9ca1d9ccbb9011ede844405c3141d1e678",
+        "numeric_archive_sha256": "b888004b18e40be45810b42149278fe9b97d340ff2aa0ee14072790aad82a056",
+        "verified": 36,
+        "extension_sha256": "a18caf37011ef9f82cab4ed69b8c50af6ebb049542794c805ae86e4ee47bb8fb",
+        "wheel": "mizume_arrow_cents-0.1.0-cp311-abi3-macosx_26_0_arm64.whl",
+        "wheel_bytes": 11341
+      },
+      "0.2.0": {
+        "wheel_sha256": "fe83a14979f540277211fbe544c6b4f66f592a4fc893472db7f928cd80e2004d",
+        "spg_sha256": "ade43369375c2b07868e108d6448cd9ca1d9ccbb9011ede844405c3141d1e678",
+        "numeric_archive_sha256": "b888004b18e40be45810b42149278fe9b97d340ff2aa0ee14072790aad82a056",
+        "verified": 36,
+        "extension_sha256": "61626a4768e63c9a3545870b054690027f46a7c4d2f71dcbeeca872be0248cf2",
+        "wheel": "mizume_arrow_cents-0.2.0-cp311-abi3-macosx_26_0_arm64.whl",
+        "wheel_bytes": 12188
+      },
+      "consumer_checks": [
+        {
+          "python": "3.11.6",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.11.6",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.11.6",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "named_batches",
+            "extra_field",
+            "late_missing_field"
+          ]
+        },
+        {
+          "python": "3.13.5",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.13.5",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.13.5",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "named_batches",
+            "extra_field",
+            "late_missing_field"
+          ]
+        }
+      ]
+    },
+    "debian_12_15_arm64": {
+      "compiler_sha256": "0446c02967880df9be2a6f9bc2e7f534ed9631e5c366d9a0ff1ffcf8bbf155df",
+      "glibc_versioned_symbols": [
+        "GLIBC_2.17"
+      ],
+      "linked_system_libraries": [
+        "libc.so.6"
+      ],
+      "0.1.0": {
+        "spg_sha256": "ade43369375c2b07868e108d6448cd9ca1d9ccbb9011ede844405c3141d1e678",
+        "numeric_archive_sha256": "8b23a93c51be97f642d81ccb44f5eb704c64936add2ea153cf6f22bb93c9e9c4",
+        "verified": 36,
+        "extension_sha256": "89de9668416aa5ae34d8e0277727d03b85304d127cae95d0588683ac77b9aea2",
+        "raw_wheel_sha256": "79b49c6dd192d6095ccc6f6beb3a0634a7c9adad84125bf99040579427308f8b",
+        "wheel": "mizume_arrow_cents-0.1.0-cp311-abi3-manylinux_2_34_aarch64.whl",
+        "wheel_bytes": 13530,
+        "wheel_sha256": "b2aefbd133def6ebebbfc7073ba5b2cd7682194c0e87e8d90e6f7e44d2f67a73"
+      },
+      "0.2.0": {
+        "spg_sha256": "ade43369375c2b07868e108d6448cd9ca1d9ccbb9011ede844405c3141d1e678",
+        "numeric_archive_sha256": "8b23a93c51be97f642d81ccb44f5eb704c64936add2ea153cf6f22bb93c9e9c4",
+        "verified": 36,
+        "extension_sha256": "cb2802778090b016b1dab78c5d6543c52b1f210924ac840394bdfe955a10aec4",
+        "raw_wheel_sha256": "a8e7cf8f4ccffb7c97047ecade7bd8997f944a5cbcaa28a15f382d19da26dd23",
+        "wheel": "mizume_arrow_cents-0.2.0-cp311-abi3-manylinux_2_34_aarch64.whl",
+        "wheel_bytes": 14405,
+        "wheel_sha256": "5ad42b1a4442a46a2efffaa6e79da73d01087716af0972fc0541ee2a0993cb8d"
+      },
+      "consumer_checks": [
+        {
+          "python": "3.11.2",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.11.2",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.11.2",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "named_batches",
+            "extra_field",
+            "late_missing_field"
+          ]
+        },
+        {
+          "python": "3.13.18",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.13.18",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "empty",
+            "nullable_and_negative",
+            "type_error",
+            "late_failure"
+          ]
+        },
+        {
+          "python": "3.13.18",
+          "nanoarrow": "0.9.0",
+          "checks": [
+            "named_batches",
+            "extra_field",
+            "late_missing_field"
+          ]
+        }
+      ]
+    }
+  },
+  "consumer_pip_no_index": true,
+  "same_old_consumer_before_and_after": true,
+  "nanoarrow_consumer_no_pyarrow": true,
+  "raw_wheel_same_bytes_on_repeat": true,
+  "record_hashes_and_apache_license_verified": true,
+  "real_parquet_in_installed_wheel": {
+    "macos_26_6_2_arm64": {
+      "2024-12": {
+        "rows": 3668371,
+        "report_sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b"
+      },
+      "2025-01": {
+        "rows": 3475226,
+        "report_sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f"
+      }
+    },
+    "debian_13_7_arm64": {
+      "2024-12": {
+        "rows": 3668371,
+        "report_sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b"
+      },
+      "2025-01": {
+        "rows": 3475226,
+        "report_sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f"
+      }
+    }
+  },
+  "checks_with_pyarrow_duckdb": {
+    "ownership": [
+      "independent_nullable_bit_windows_and_release",
+      "repeated_capsule",
+      "second_column_export_failure",
+      "wrong_schema",
+      "different_row_count",
+      "late_nonfinite",
+      "late_invalid_zone",
+      "empty",
+      "range_overflow",
+      "oversized_batch",
+      "iterator_failure",
+      "early_interrupt"
+    ],
+    "named_ownership": [
+      "name_order_and_independent_offsets",
+      "empty",
+      "repeated_export",
+      "duplicate_field",
+      "missing_field",
+      "wrong_field_type",
+      "nullable_parent"
+    ],
+    "months": {
+      "2024-12": {
+        "rows": 3668371,
+        "negative": 70496,
+        "report_sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b"
+      },
+      "2025-01": {
+        "rows": 3475226,
+        "negative": 63037,
+        "report_sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f"
+      }
+    },
+    "named_columns_and_empty_schema": true,
+    "ordinary_parquet_metadata": true,
+    "late_failure_preserved_report": true
+  }
+}
