@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from benchmarks.files.rooted_release.prepare import project
-from benchmarks.files.rooted_release.verify import digest, evidence
+from benchmarks.files.rooted_release.verify import HEADER, digest, evidence, row
 
 VERSION = "0.13.0"
 TARGETS = {
@@ -76,13 +76,43 @@ def verify(binary, assets, work):
     return checks
 
 
+
+def root_budget(binary, work):
+    root = work / "root-budget"
+    root.mkdir()
+    accepted = work / "boundary.tsv"
+    limit = 32 << 20
+    first_length = (16 << 20)
+    for extra, status in ((0, 0), (1, 65)):
+        second_length = limit - first_length - 2 + extra
+        rows = []
+        for name, length in (("a", first_length), ("b", second_length)):
+            with (root / name).open("wb") as leaf:
+                leaf.truncate(length)
+            rows.append(row(name, b"", size=length, checksum=digest(bytes(length))))
+        manifest = HEADER + b"".join(rows)
+        accepted.write_bytes(manifest)
+        approved = digest(manifest)
+        result = subprocess.run([binary, "--profile", "large", root, accepted, approved],
+                                capture_output=True, timeout=20)
+        assert result.returncode == status, result
+        if status == 0:
+            expected = evidence(HEADER[:-1].split(b"\t")[1].decode(), approved, 2, limit - 2)
+            assert (result.stdout, result.stderr) == (expected, b""), result
+        else:
+            assert (result.stdout, result.stderr) == (b"", b'{"error":"tree_mismatch","matched":1}\n'), result
+    return {"exact_budget_including_eof_checks": limit, "one_byte_over_reports_one_matched_leaf": True}
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("program", type=Path)
     parser.add_argument("public_assets", type=Path)
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-directory-ranges-") as scratch:
-        checks = verify(args.program.resolve(), args.public_assets.resolve(), Path(scratch).resolve())
+        work = Path(scratch).resolve()
+        binary = args.program.resolve()
+        checks = {"releases": verify(binary, args.public_assets.resolve(), work),
+                  "read_budget": root_budget(binary, work)}
         print(json.dumps(checks, indent=2))
 
 

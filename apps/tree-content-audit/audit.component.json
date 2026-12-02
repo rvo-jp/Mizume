@@ -210,7 +210,7 @@
     "1044": {"kind":"set","binding":935,"value":1043},
     "1045": {"kind":"block","statements":[1379,1029]},
     "1046": {"kind":"block","statements":[1044]},
-    "1047": {"kind":"if","condition":1041,"then_block":1045,"else_block":1046},
+    "1047": {"kind":"if","condition":1389,"then_block":1045,"else_block":1046},
     "1048": {"kind":"read","binding":967},
     "1049": {"kind":"read","binding":963},
     "1050": {"kind":"size","value":1},
@@ -503,6 +503,14 @@
     "1378": {"kind":"block","statements":[952,1373]},
     "1379": {"kind":"if","condition":1376,"then_block":1377,"else_block":1378},
     "1380": {"kind":"requirement","retained":true,"statement":"Read more than two windows and confirm the short last window","targets":[1257],"exit_code":0,"streams":{"stdout":"tree-audit\t1\t0000000000000000000000000000000000000000000000000000000000000000\t2bb161eb5cc90b68675a39834a0d52b1514eaa1d1dfcd569056ef06b36f63da1\t1\t131073\n","stderr":""},"argv":["--profile","large",".","checklist","2bb161eb5cc90b68675a39834a0d52b1514eaa1d1dfcd569056ef06b36f63da1"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":97,"count":131073}},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":97,"count":131073}}}},
-    "1381": {"kind":"requirement","retained":true,"statement":"Withhold the receipt for changed bytes in a large leaf","targets":[1257],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"tree_mismatch\",\"matched\":0}\n"},"argv":["--profile","large",".","checklist","2bb161eb5cc90b68675a39834a0d52b1514eaa1d1dfcd569056ef06b36f63da1"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":98,"count":131073}},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":98,"count":131073}}}}
+    "1381": {"kind":"requirement","retained":true,"statement":"Withhold the receipt for changed bytes in a large leaf","targets":[1257],"exit_code":65,"streams":{"stdout":"","stderr":"{\"error\":\"tree_mismatch\",\"matched\":0}\n"},"argv":["--profile","large",".","checklist","2bb161eb5cc90b68675a39834a0d52b1514eaa1d1dfcd569056ef06b36f63da1"],"files":{"setup":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":98,"count":131073}},"expect":{"checklist":"tree-v1\t0000000000000000000000000000000000000000000000000000000000000000\n7e009ea4ef882e385b3c0bcbbfa8d009bb0a633bdd764415c09182ee0e75da73\t131073\tleaf\n","leaf":{"byte":98,"count":131073}}}},
+    "1382": {"kind":"read","binding":943},
+    "1383": {"kind":"read","binding":985},
+    "1384": {"kind":"binary","op":"size_add","left":1382,"right":1385},
+    "1385": {"kind":"read","binding":941},
+    "1386": {"kind":"binary","op":"size_subtract","left":1387,"right":1384},
+    "1387": {"kind":"size","value":33554432},
+    "1388": {"kind":"binary","op":"size_less_than","left":1383,"right":1386},
+    "1389": {"kind":"binary","op":"and","left":1041,"right":1388}
   }
 }
