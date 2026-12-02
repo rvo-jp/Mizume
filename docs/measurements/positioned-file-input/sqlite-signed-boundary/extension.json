@@ -101,5 +101,15 @@
         "database_preserved": true
       }
     }
+  },
+  "macos_x86_64_rosetta": {
+    "sqlite_shell_distribution": "SQLite upstream 3.50.1 amalgamation",
+    "sqlite_source_zip_sha256": "41716b44ac8777188c4c3f1f370f01c9cb9e3b6428eb5c981d086c35de2d9d3f",
+    "policy_static_archive_sha256": "e3d454b88548592dd24cfde41d98b2b17a73938f67863831462023efd603a059",
+    "extension_sha256": {
+      "mizume": "bea4f534eeabc0a83933a2b14893fd556eb0d6ffbfd28349b0f97e96614fe1cb",
+      "cpp": "438d190d38862856827c6b9883bb50f0a8b3576a4d4c8c309173d5d09c010be3"
+    },
+    "same_observations_as_arm64": true
   }
 }

@@ -260,5 +260,16 @@
     "provider_verified_examples": 19,
     "provider_c_header_sha256": "f1f44f30269a7d7efd940a70dcf4988b3d306b629443a073bdc89e528bef1bcf",
     "provider_c_archive_sha256_macos": "0c8ef722a7c246a2a126cf8f08317965fea6e5fd17966d90417f8440437a8ae0"
+  },
+  "compared_to_previous_source_attachment": {
+    "from": "v0.10.1",
+    "to": "v0.11.0",
+    "bytes": 1592,
+    "sha256": "742b505c8efa7eddf7b08352db95e7bd2c85fd15a1eb746e7a0f8cd39c59a0b5",
+    "changes": {
+      "M": 11,
+      "A": 16
+    },
+    "matches_git_paths": true
   }
 }

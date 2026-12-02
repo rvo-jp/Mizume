@@ -76,6 +76,12 @@ macOSとDebianのarm64で、同じSQLite、Cアダプター、SQLを使うC++対
 
 同じDBを読み取り専用で開いた二接続に、スカラー版と集計版を別々に読み込ませた。集計版の追加中も旧版の照会を継続でき、同じ問い合わせは新しい接続でも一致した。既存ホストの中で二つの版を使えることを確認し、集計の標準化と総コストの比較は、実際の利用先に固有の要件がある段階で判断する。 [環境、成果物、出力の照合](../measurements/positioned-file-input/sqlite-signed-boundary/extension.json)
 
+#### Parquetの直接読取りとSQLiteの事前取込を比較する
+
+同じ月の三列をSQLiteへ取り込み、返金と一時間の照会向けに索引を作ると、最初の準備にmacOS・Debianで5.4〜7.9秒、保管に191〜201 MBを要した。二か月の元Parquetは59〜62 MB。接続を開いた後の七回の照会では、索引付きSQLiteで0.26〜0.92 ms、DuckDBで直接読み、選択行をPythonの整数比で換算する経路で30.8〜48.1 msだった。この比較ではデータの読取り方と換算の実装が異なる。入力量の承認SHA-256と索引作成は照会時間から別に記録した。 [実測と対照](../measurements/positioned-file-input/sqlite-signed-boundary/scan-cache.json)・[再現手順](https://github.com/rvo-jp/Mizume/tree/98d30b20407a0d2d93aeb1cfe27fbc635914784a/benchmarks/native/sqlite_cents_extension#compare-direct-reading-with-an-indexed-cache)
+
+Parquetのメタデータでは返金の条件で除外できる行グループは二か月計0/8。必要な二列の圧縮サイズはそれぞれ約8.8 MB、8.4 MBだった。1月10日の一時間の条件では4群のうち2群を除外できる。これは列の圧縮サイズと統計による見積もり。SQLiteの既存利用者が事前取込を避ける必要が生じたときに、仮想表が既存の直接読取りや索引付きキャッシュより適するかを確かめる。 [SQLiteの仮想表](https://www.sqlite.org/vtab.html)
+
 ## ファイルを読み続ける条件
 
 4 GiBを超える位置に内容を持つ二つのファイルを作った。第一範囲を読んだ後に入力パスを別のファイルへ置き換えても、第二範囲を最初に開いたファイルから読み、宛先を更新した。開いたファイルを途中で切り詰める対照では、第二範囲が途中で終わると終了値74で処理を止め、以前の宛先を保持した。既存の引数別、入口共通、一回ごとの上限も同じ実行で試した。名前付き入力を開くとき、閉じた標準入力をそのファイルで埋めないことを、ローダー起動後に記述子を閉じる試験で確認した。 [名前と内容を変える試験](../../benchmarks/files/test_file_input_ranges.py)・[記述子の試験](../../src/lower/tests.rs)

@@ -1,0 +1,170 @@
+{
+  "source_commit": "98d30b20407a0d2d93aeb1cfe27fbc635914784a",
+  "repetitions": 7,
+  "query_environment": "already-open connections after a warm-up, alternating order",
+  "direct_reader": "DuckDB 1.4.3 and Python integer-rational conversion of the selected amounts",
+  "macos_26_6_2_arm64": {
+    "2024-12": {
+      "parquet_bytes": 61524085,
+      "base_sqlite_bytes": 104218624,
+      "indexed_sqlite_bytes": 201400320,
+      "ms": {
+        "approval_sha256": 37.51,
+        "prepare": 4199.74,
+        "create_indexes": 1663.4
+      },
+      "parquet_row_groups": 4,
+      "row_groups_excluded_by_metadata": {
+        "refunds": 0,
+        "one_hour": 0
+      },
+      "refund_projected_column_bytes_from_metadata": 8771360,
+      "queries": {
+        "refunds": {
+          "rows": 11157,
+          "cents": -65164794,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX refunds_by_zone (zone=? AND amount<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.571,
+            "direct_duckdb_python_cents": 42.03
+          }
+        },
+        "one_hour": {
+          "rows": 6775,
+          "cents": 20704790,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX by_pickup (pickup>? AND pickup<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.332,
+            "direct_duckdb_python_cents": 46.908
+          }
+        }
+      }
+    },
+    "2025-01": {
+      "parquet_bytes": 59158238,
+      "base_sqlite_bytes": 98623488,
+      "indexed_sqlite_bytes": 190619648,
+      "ms": {
+        "approval_sha256": 32.48,
+        "prepare": 3864.95,
+        "create_indexes": 1496.57
+      },
+      "parquet_row_groups": 4,
+      "row_groups_excluded_by_metadata": {
+        "refunds": 0,
+        "one_hour": 2
+      },
+      "refund_projected_column_bytes_from_metadata": 8421535,
+      "queries": {
+        "refunds": {
+          "rows": 10869,
+          "cents": -59998685,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX refunds_by_zone (zone=? AND amount<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.555,
+            "direct_duckdb_python_cents": 39.155
+          }
+        },
+        "one_hour": {
+          "rows": 5472,
+          "cents": 13542568,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX by_pickup (pickup>? AND pickup<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.259,
+            "direct_duckdb_python_cents": 31.903
+          }
+        }
+      }
+    }
+  },
+  "debian_13_7_arm64": {
+    "2024-12": {
+      "parquet_bytes": 61524085,
+      "base_sqlite_bytes": 104218624,
+      "indexed_sqlite_bytes": 201400320,
+      "ms": {
+        "approval_sha256": 85.22,
+        "prepare": 6194.82,
+        "create_indexes": 1690.0
+      },
+      "parquet_row_groups": 4,
+      "row_groups_excluded_by_metadata": {
+        "refunds": 0,
+        "one_hour": 0
+      },
+      "refund_projected_column_bytes_from_metadata": 8771360,
+      "queries": {
+        "refunds": {
+          "rows": 11157,
+          "cents": -65164794,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX refunds_by_zone (zone=? AND amount<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.924,
+            "direct_duckdb_python_cents": 41.713
+          }
+        },
+        "one_hour": {
+          "rows": 6775,
+          "cents": 20704790,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX by_pickup (pickup>? AND pickup<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.456,
+            "direct_duckdb_python_cents": 48.08
+          }
+        }
+      }
+    },
+    "2025-01": {
+      "parquet_bytes": 59158238,
+      "base_sqlite_bytes": 98623488,
+      "indexed_sqlite_bytes": 190619648,
+      "ms": {
+        "approval_sha256": 50.35,
+        "prepare": 5572.16,
+        "create_indexes": 1410.28
+      },
+      "parquet_row_groups": 4,
+      "row_groups_excluded_by_metadata": {
+        "refunds": 0,
+        "one_hour": 2
+      },
+      "refund_projected_column_bytes_from_metadata": 8421535,
+      "queries": {
+        "refunds": {
+          "rows": 10869,
+          "cents": -59998685,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX refunds_by_zone (zone=? AND amount<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.873,
+            "direct_duckdb_python_cents": 38.698
+          }
+        },
+        "one_hour": {
+          "rows": 5472,
+          "cents": 13542568,
+          "cache_plan": [
+            "SEARCH trips USING COVERING INDEX by_pickup (pickup>? AND pickup<?)"
+          ],
+          "median_ms": {
+            "indexed_sqlite": 0.367,
+            "direct_duckdb_python_cents": 30.839
+          }
+        }
+      }
+    }
+  }
+}
