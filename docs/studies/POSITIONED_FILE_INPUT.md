@@ -172,6 +172,14 @@ macOSとDebian 12.15・13.7のarm64で、実データ5件、165,003バイトに�
 
 応答を固定した両arm64の対照では、同じ実行ファイルで接続の再利用を切ると接続が1本から3本になり、受理した本文と84行の標高報告は同じだった。相手の証明書、不一致のETag・範囲・長さ、重複や非正規のヘッダー、転送の合計期限、CRC、SHAと出力失敗を含む19件で既存の報告を保った。Debian 12のlibcurl 7.88.1でも、確保した受信領域とコールバックによる制限で同じ結果を得た。ネットワーク相手の検証と取得はホストライブラリが担う。接続管理の効果を確認した測定で、処理系間の性能比較は行っていない。 [libcurlの接続数](https://curl.se/libcurl/c/CURLINFO_NUM_CONNECTS.html)
 
+#### 一つのSPGからローカル版とHTTPS版を発行する
+
+ローカル版は固定したPNGのノード配置への依存を除き、範囲計画、座標、SHA-256とUTF-8を一つの提供側SPGから、名前とモジュールの承認値で取り込んだ。HTTPS版は同じSPGから発行したCヘッダーと静的アーカイブにリンクする。まだ既存の承認済みzlibと数値パーサーの指定を取得するためにv0.10.0のタグを使う。 [発行手順と固定ソース](https://github.com/rvo-jp/Mizume/tree/3624dba6f997614bcfd3149e6a375d011005dda3/benchmarks/files/pmtiles_vector_properties#standalone-native-executable)
+
+macOS・Debianのarm64で、ローカル側の構造編集に割り当てる開始IDを1から1001に変えても、組み立てたSPGと実行ファイルが一致した。提供側の19条件、ローカル側の9条件をそれぞれ発行前に確認し、実データ5件と旧出力保持18件が一致した。承認値を固定したまま範囲計画の内部関数を改変すると、macOSで `module_snapshot_changed` が返り、新しいSPGと実行ファイルは発行されなかった。ローカル側のID再割当てと、提供側のモジュール承認は別の境界にある。
+
+同じSPGから発行した静的ライブラリとCヘッダーは既存のHTTPS版とバイト単位で一致した。両arm64の固定応答を使った検査では、宣言したタイル区画の外を指す索引を加え、ヘッダーと索引の二範囲で拒否して旧出力を保持した。通常は三範囲を受け取り、接続の再利用を切っても84行の報告は一致した。 [発行と独立した照合](../measurements/positioned-file-input/mvt-native/shared-planner.json)
+
 ## 同じ入力から承認したZIPメンバーを発行する
 
 `zip-member` は、ZIP32の中央ディレクトリと選択したローカルヘッダーを一つの入力から調べる。展開したバイトのCRCと承認したSHA-256は、入力のクローズ後に照合する。raw Deflateは固定zlibへ委ねる。末尾・索引・選択位置と確定の条件はSPGに記録する。ZIPの選択項目のために、行処理ごとの外部デコーダーを処理系へ追加する必要はなかった。 [実行と対応形式](../../apps/zip-member/README.md)・[既存のZIP行読取り試作](https://github.com/rvo-jp/Mizume/tree/89ffd1767f8f5650b05846b9fff6a71c2a84f90c/benchmarks/files/gtfs_zip_member)

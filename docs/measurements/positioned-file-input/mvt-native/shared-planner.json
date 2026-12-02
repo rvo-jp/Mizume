@@ -1,0 +1,153 @@
+{
+  "source_commit": "3624dba6f997614bcfd3149e6a375d011005dda3",
+  "compiler": "v0.10.1",
+  "planner": {
+    "spg_sha256": "47edbe865266358696bb704243837210a649a9bf3fde3230c67b5899f616b634",
+    "module_pins": {
+      "approved_mvt_payload": "e45b292da3d2b093dbf12b6ec6a48d76e1a2ce960ef29897547280053a42f6c2",
+      "pmtiles": "c5a99cc9a0ceca2d427c6c8038617483c396d92db68930858172f117f10b5a9c",
+      "pmtiles_ranges": "3cde959ea4b826e7d70782f1670d7b9b1b26ecf25927c2e4751983bb059f7b82"
+    },
+    "verified": 19,
+    "c_header_sha256": "f1f44f30269a7d7efd940a70dcf4988b3d306b629443a073bdc89e528bef1bcf",
+    "c_artifacts_match_previous_planner": true
+  },
+  "local": {
+    "spg_sha256": "91562d30ec33daadefba6f1c197a4babeae578c3e1cd370d6289f01eeaf73762",
+    "consumer_first_ids": [
+      1,
+      1001
+    ],
+    "same_consumer_spg_and_executable_for_both_id_allocations_by_target": true,
+    "verified": 9,
+    "file_read_limit": 2621567,
+    "real": {
+      "boston_zcta": {
+        "rows": 79,
+        "missing": 0,
+        "types": {
+          "string": 79
+        },
+        "report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+      },
+      "world_zcta": {
+        "rows": 6527,
+        "missing": 0,
+        "types": {
+          "int": 6527
+        },
+        "report_sha256": "d89018c7ab3dbb105e9bfed0f01f2fe64e708e642262686cc7d093740dd82ea7"
+      },
+      "boston_pois_elevation": {
+        "rows": 84,
+        "missing": 77,
+        "types": {
+          "sint": 7
+        },
+        "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+      },
+      "boston_buildings_height": {
+        "rows": 8,
+        "missing": 1,
+        "types": {
+          "double": 7
+        },
+        "report_sha256": "a05406ec966b1eea96db38065f7eba92741a3901072515da82cf02c4ef186b81"
+      },
+      "boston_roads_is_tunnel": {
+        "rows": 386,
+        "missing": 367,
+        "types": {
+          "bool": 19
+        },
+        "report_sha256": "648f322bf8f55ca0b54397a3119876f540a2265a4a2bd9602a2bc4115b35f744"
+      }
+    },
+    "expanded_directory": {
+      "rows": 3,
+      "missing": 1,
+      "types": {
+        "string": 2
+      },
+      "report_sha256": "70e8e86c491564027fa34ea33540957def59040b7015cb5c6fb6ce3795c35bad",
+      "decoded_bytes": 165003
+    },
+    "preservation_cases": 18,
+    "unapproved_owned_module_change_on_macos": {
+      "diagnostic": "module_snapshot_changed",
+      "preserved_previous_executable_sha256": "ffc42fd1c7c8dec4ff0993637a906abdeb782bb627ddb9a4d5a3f48addd02741",
+      "new_spg_absent": true,
+      "new_artifact_absent": true,
+      "changed_owned_helper": "read_pmtiles_directory"
+    }
+  },
+  "https_loopback": {
+    "range_offsets_and_lengths": [
+      [
+        0,
+        16384
+      ],
+      [
+        139633802606,
+        124702
+      ],
+      [
+        8772734867,
+        99075
+      ]
+    ],
+    "controls": {
+      "reuse": {
+        "requests": 3,
+        "connections": 1,
+        "received_bytes": 240161,
+        "accepted_connections_as_seen_by_server": 1,
+        "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+      },
+      "fresh": {
+        "requests": 3,
+        "connections": 3,
+        "received_bytes": 240161,
+        "accepted_connections_as_seen_by_server": 3,
+        "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+      }
+    },
+    "preservation_cases": [
+      "different_tag",
+      "duplicate_tag",
+      "different_range",
+      "different_extent",
+      "malformed_name",
+      "no_length",
+      "bigger_length",
+      "wrong_encoding",
+      "transfer_encoding",
+      "truncated",
+      "redirect",
+      "precondition",
+      "bad_crc",
+      "stall",
+      "cumulative_delay",
+      "outside_tile_section",
+      "wrong_sha",
+      "tls_trust",
+      "invalid_query_utf8",
+      "output_write_limit"
+    ],
+    "requests_at_out_of_section": 2
+  },
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+      "planner_archive_sha256": "0c8ef722a7c246a2a126cf8f08317965fea6e5fd17966d90417f8440437a8ae0",
+      "local_executable_sha256": "ffc42fd1c7c8dec4ff0993637a906abdeb782bb627ddb9a4d5a3f48addd02741",
+      "https_executable_sha256": "5271fe947a294ec996099500f394ea9e99cbe18727e5adcb08c91b01725a4fed"
+    },
+    "debian_13_7_arm64": {
+      "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+      "planner_archive_sha256": "b7a5d1112199ccb7673c85e5d4170845b2f3084a6ab373e7ad6986f74d52e1e2",
+      "local_executable_sha256": "4753e3bbac110dc23db0e90e0cf2eff577c0de74ba4c4f4ec5c3b14ba1c3fc66",
+      "https_executable_sha256": "46f0566ac98d22a8699f3eaeb2ee3f71f8322f4a8fff96ecbb056600f68cc676"
+    }
+  }
+}

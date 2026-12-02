@@ -9,7 +9,7 @@ Research B で実データを扱うファイル処理の能力を広げる。GTF
 
 ### P1
 
-- [ ] ローカルMVTとHTTPSの範囲計画を一つのSPGから組み立てる。固定したPNGのノード配置への依存を除き、別のID割当と区画外の索引を含めて発行と旧出力保持を照合する。 [遠隔の属性出力](docs/studies/POSITIONED_FILE_INPUT.md#同じtls接続から必要な範囲だけを受け取る)
+- [ ] ローカルMVTを配布用ソースから再発行できるか確認する。共有プランナーの承認と属性アーカイブを通常のアプリ組み立てへ渡し、Git履歴なしの環境で実データを照合する。 [同じSPGからの発行](docs/studies/POSITIONED_FILE_INPUT.md#一つのspgからローカル版とhttps版を発行する)
 
 ### P2
 
