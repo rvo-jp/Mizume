@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.10.1 の公開記録
+
+タグ `v0.10.1` に `0bf6dc55` を固定した。引数をレコードにまとめるとき、保持例のbinary64と選択型の値を引き継ぐ。借用元を取り込む変更は診断を返し、保存済みSPGを保持する。両arm64添付には `release-diff`、`pmtiles-tile`、`zip-member` がある。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.1)・[引数をまとめる操作](PROTOCOL.md#連続する引数をレコードにまとめる)
+
+両arm64でRust試験104件、Python回帰588件、40アプリの発行条件585件を通した。40アプリのSPG・実行ファイルは前版と一致した。匿名で取得した添付四点を候補と照合し、取得した両OSの処理系で新規回帰2件を実行した。ソース2,080ファイルはGitと一致し、v0.10.0からのソース差分報告は両環境で1,385バイトだった。GNU/Linuxの同じ添付をDebian 12.15と13.7で実行し、glibcシンボル版は最大2.34だった。macOS同梱アプリは26.0以降を対象とする。
+
+macOS arm64の最低対応Rust 1.89.0で同じソースをビルドし、CLI・MCP、旧SPG3件、TSVデモと新規回帰2件を確認した。RosettaとDebian 13.7のQEMUでも同じタグをビルドし、CLI・MCP、旧SPGとデモ、引数とレコードの回帰13件を確認した。Rosettaの最初の予行は60秒で止まり、同じ実行ファイルで再実行して通った。 [配布物と検証のSHA-256](measurements/native-portability/release-build/v0.10.1.json)
+
 ## v0.10.0 の公開記録
 
 タグ `v0.10.0` に `9220d147` を固定した。両arm64添付に `release-diff`、`pmtiles-tile`、`zip-member` を同梱した。既定のシグナル処理を使う生成実行ファイルでは、OSのファイルサイズ上限で書込みが失敗すると終了値74を返し、名前付きの一時ファイルを破棄する。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.10.0)・[ZIPの利用条件](../apps/zip-member/README.md)・[出力失敗の扱い](DESIGN.md#バイトバッファとファイル)

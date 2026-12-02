@@ -1,0 +1,258 @@
+{
+  "tag": "v0.10.1",
+  "commit": "0bf6dc55463373521c9f813febb06f7c27560269",
+  "published_at": "2026-12-02T01:02:04Z",
+  "url": "https://github.com/rvo-jp/Mizume/releases/tag/v0.10.1",
+  "assets": {
+    "mizume-0.10.1-linux-arm64.tar.gz": {
+      "bytes": 4956271,
+      "sha256": "119b9c506e5d6084cf687948dafc6d8402c31918fef765a72333adbc05daf190"
+    },
+    "mizume-0.10.1-macos-arm64.tar.gz": {
+      "bytes": 4657740,
+      "sha256": "964fef4710339a592af46f073dd292a9bd10f7f9b6e4d88cae8ffa168fe73bf8"
+    },
+    "mizume-0.10.1-source.tar.gz": {
+      "bytes": 5691718,
+      "sha256": "8e03e0a074a23ddfa4c59fdd0f472baeb46f068e5bc0aa84d0922cdd00543018"
+    },
+    "SHA256SUMS": {
+      "bytes": 292,
+      "sha256": "8a632b0686597b93077a6b21495d820e1e6f9ccf6d3988e7372c96eae201231c"
+    }
+  },
+  "anonymous_download_matches": [
+    "SHA256SUMS",
+    "mizume-0.10.1-linux-arm64.tar.gz",
+    "mizume-0.10.1-macos-arm64.tar.gz",
+    "mizume-0.10.1-source.tar.gz"
+  ],
+  "source_files": 2080,
+  "relative_link_destinations_checked": 2523,
+  "verification_git_archive_sha256": "5e5b1c9793f2e1b9c1bde1fbd19d914d9c07e65a2cab536adca99a31d7947bbe",
+  "expanded_source_attachment_sha256": "52a48001118ddf48c547eb344be9a3578b31e18655fc66642cac9d018a03cbd8",
+  "compared_to_v0_10_0": {
+    "bytes": 1385,
+    "sha256": "0166425a5bc14869fed4d42e24ab7c4e0e47c4c1e31f35455f242d5d80bab09d",
+    "changes": {
+      "M": 20,
+      "A": 5
+    }
+  },
+  "platforms": {
+    "macos_arm64": {
+      "environment": "macOS 26.6.2 and Apple Clang 21.0.0 with SDK 26.5",
+      "rust": "1.96.1",
+      "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+      "rust_cases": 104,
+      "python_regressions": 588,
+      "applications": 40,
+      "publication_conditions": 585,
+      "standalone_app_sha256": {
+        "release-diff": "51ebd982fb2f3b46352a537cd7e9f61220ac208182975a8e44058648b698a582",
+        "pmtiles-tile": "af1a58cff48ccec55208ce8d387206b3a55a745cd5f19f3127a8b9e37bbb2f32",
+        "zip-member": "8fab2163a4f872682263f92670e940a5da1e0c1fc149072f0bb97d49da301610"
+      },
+      "applications_match_v0_10_0": [
+        "bracket-check",
+        "csv-key-count",
+        "csv-redact",
+        "delimited-check",
+        "gtfs-calendar-check",
+        "gtfs-fare-check",
+        "gtfs-route-count",
+        "gtfs-stop-names",
+        "gtfs-stop-query",
+        "gtfs-stop-times",
+        "jsonl-check",
+        "jsonl-envelope",
+        "jsonl-get",
+        "jsonl-redact",
+        "jsonl-salvage",
+        "jsonl-sum",
+        "lf-copy",
+        "line-compare",
+        "line-mask",
+        "line-number",
+        "line-select",
+        "line-slice",
+        "line-trim",
+        "line-uniq",
+        "merge-lines",
+        "parquet-footer",
+        "pmtiles-tile",
+        "png-chunks",
+        "png-export",
+        "release-diff",
+        "sha256-export",
+        "sha256-file",
+        "stl-check",
+        "stl-export",
+        "tar-manifest",
+        "utf8-check",
+        "wav-layout",
+        "wav-wrap",
+        "zip-member",
+        "zip-store"
+      ],
+      "downloaded_binary_parameter_pack_cases": 2
+    },
+    "linux_arm64": {
+      "environment": "Debian 12.15 and Clang 16.0.6",
+      "rust": "1.96.1",
+      "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+      "rust_cases": 104,
+      "python_regressions": 588,
+      "applications": 40,
+      "publication_conditions": 585,
+      "standalone_app_sha256": {
+        "release-diff": "dd950abb206d285e17658641c057ffbdaa1e18698b8880d9cc8795507287d154",
+        "pmtiles-tile": "cefa9eab712a688b4e1b193c0c869e0ccd1eb8732cae09985c62965acd3dc71d",
+        "zip-member": "af284d0f517211ec345848a60ab994e12c6a51779b2243debea68569f675e4fd"
+      },
+      "applications_match_v0_10_0": [
+        "bracket-check",
+        "csv-key-count",
+        "csv-redact",
+        "delimited-check",
+        "gtfs-calendar-check",
+        "gtfs-fare-check",
+        "gtfs-route-count",
+        "gtfs-stop-names",
+        "gtfs-stop-query",
+        "gtfs-stop-times",
+        "jsonl-check",
+        "jsonl-envelope",
+        "jsonl-get",
+        "jsonl-redact",
+        "jsonl-salvage",
+        "jsonl-sum",
+        "lf-copy",
+        "line-compare",
+        "line-mask",
+        "line-number",
+        "line-select",
+        "line-slice",
+        "line-trim",
+        "line-uniq",
+        "merge-lines",
+        "parquet-footer",
+        "pmtiles-tile",
+        "png-chunks",
+        "png-export",
+        "release-diff",
+        "sha256-export",
+        "sha256-file",
+        "stl-check",
+        "stl-export",
+        "tar-manifest",
+        "utf8-check",
+        "wav-layout",
+        "wav-wrap",
+        "zip-member",
+        "zip-store"
+      ],
+      "downloaded_binary_parameter_pack_cases": 2
+    }
+  },
+  "bundled_compatibility": {
+    "macos_app_minimum": "26.0",
+    "linux_maximum_glibc_symbol": "2.34",
+    "same_linux_attachment_rehearsed_on": [
+      "Debian 12.15",
+      "Debian 13.7"
+    ]
+  },
+  "independent_cases_per_arm64_target": {
+    "pmtiles_tile": 16,
+    "zip_member": 24,
+    "release_diff": 16
+  },
+  "minimum_mac_rust_1_89_0": {
+    "target": "darwin arm64",
+    "binary_sha256": "66b715b4cca4101ce7a4160da85f744b2eb97151c6e1c1995582fc6d31560a6d",
+    "cli_version": "mizume 0.10.1",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.10.1"
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
+    "parameter_pack_cases": 2
+  },
+  "x86_64_from_source": {
+    "rosetta": {
+      "target": "darwin x86_64",
+      "binary_sha256": "9cb96bfacedbef2a2408d39c60f61a663da688ff54440fd80de661ff6fb61e62",
+      "cli_version": "mizume 0.10.1",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.10.1"
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
+      "parameter_pack_and_record_cases": 13,
+      "initial_rehearsal_timeout_seconds": 60
+    },
+    "qemu_arm64_debian_13_7": {
+      "target": "linux x86_64",
+      "binary_sha256": "c1070fc5cc4a933c1d1f4026ece7a6727a1e91f166b9ceb1d1fb4a7299c050c3",
+      "cli_version": "mizume 0.10.1",
+      "mcp_server_info": {
+        "name": "mizume",
+        "version": "0.10.1"
+      },
+      "legacy_snapshots": {
+        "hex-handoff-504aeb6d.spg.json": {
+          "format": 1,
+          "revision": 2,
+          "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+        },
+        "rle-bulk-c8ebeb30.spg.json": {
+          "format": 1,
+          "revision": 6,
+          "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+        },
+        "rle-handoff-cffcfd5f.spg.json": {
+          "format": 1,
+          "revision": 5,
+          "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+        }
+      },
+      "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n",
+      "parameter_pack_and_record_cases": 13
+    }
+  }
+}
