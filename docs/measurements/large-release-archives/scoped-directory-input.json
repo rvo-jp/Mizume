@@ -1,0 +1,100 @@
+{
+  "source_commit": "3af656d72d8c043135c786bbfb532191e881943a",
+  "previous_external_boundary_commit": "4a717ea55cb8ea373cdd851b989bcdc00e8a8eb7",
+  "real_cmake_help_inputs": {
+    "3.31.8": {
+      "archive_sha256": "e3cde3ca83dc2d3212105326b8f1b565116be808394384007e7ef1c253af6caa",
+      "accepted_files": 2316,
+      "file_bytes": 3613723,
+      "manifest_bytes": 238156,
+      "manifest_sha256": "26efcdc888cf813133a575d3ab67dbba07b2737b896f98266eec56a34f499386",
+      "report_sha256": "ab8c60239f42dd5f8078833b5359b963b28935a1de8c1671192ac068f89a2e80"
+    },
+    "3.31.9": {
+      "archive_sha256": "5d4fdec04247ca8a8e8f63692f0d0f1e9d6d082a2bdd008dff8ab3ba7215aa83",
+      "accepted_files": 2316,
+      "file_bytes": 3613739,
+      "manifest_bytes": 238156,
+      "manifest_sha256": "a036163efdffea7aeb7c6ac212465fd2399ba98ad99ce12cd514829f26ebb1d8",
+      "report_sha256": "d14f34331ed2280f6a287bfb7e99d60d73ffacf57f220c1ad7cc1caa8b983ec1"
+    }
+  },
+  "executable_sha256": {
+    "macos-arm64": "0d7ead56e2445595d0652cb92ce393e037b1d561a8ae4e08d81e64f3c48e9aac",
+    "linux-arm64": "95f33dde5e6416aede8bd2ad0f66eadd43ecfe45834429e759c10c61ad13039b",
+    "macos-x86_64-rosetta": "9993fcd9acbb6cc120ba3d97bc8f85e3a7b589d2121fdbdc56b5c249ce81b2a3",
+    "linux-x86_64-qemu": "ac1a98cd52d3a285a231683e2e5d4f8730be86eba245cafa0dea167721b82f57"
+  },
+  "spg_sha256_all_four_environments": "d44442e66802f159b8a260aedcde668e2d7155a57fdd84ad1ada2f5caf8884a9",
+  "passed_boundaries": {
+    "boundaries": [
+      "128_kib_file",
+      "4096_entries",
+      "directory_at_leaf",
+      "duplicate_name",
+      "empty_entries",
+      "empty_file_contents",
+      "external_directory_symlink",
+      "external_leaf_symlink",
+      "hard_link_outside",
+      "ignored_unlisted_fifo",
+      "internal_leaf_symlink",
+      "invalid_approval",
+      "invalid_leaf_sha",
+      "invalid_relative_name_0",
+      "invalid_relative_name_1",
+      "invalid_relative_name_2",
+      "invalid_relative_name_3",
+      "invalid_relative_name_4",
+      "invalid_relative_name_5",
+      "invalid_relative_name_6",
+      "listed_fifo",
+      "manifest_mismatch_precedes_root_open",
+      "missing_at_last",
+      "missing_final_lf",
+      "no_ambient_root",
+      "no_file_destination_argument",
+      "noncanonical_decimal",
+      "overflowing_size",
+      "oversize_leaf",
+      "oversize_manifest",
+      "positive_size_sign",
+      "read_budget_including_end_checks",
+      "read_budget_one_byte_over",
+      "same_size_changed_last",
+      "spaces_and_nested",
+      "symlink_root",
+      "too_many_entries",
+      "unapproved_header",
+      "unsorted_names",
+      "wrong_size"
+    ],
+    "named_publication": [
+      "ancestor_alias_to_input",
+      "auditor_is_report",
+      "cleanup_does_not_report_a_completed_replacement_as_failed",
+      "existing_input_is_report",
+      "failed_audit_keeps_report",
+      "hard_link_to_manifest",
+      "manifest_is_report",
+      "new_report_in_output_directory",
+      "new_report_inside_input",
+      "output_symlink",
+      "partial_save_keeps_report",
+      "replace_old_report"
+    ],
+    "preparation_limits": [
+      "expanded_bytes_outside_prefix",
+      "member_count_outside_prefix"
+    ]
+  },
+  "retained_requirements_for_tree_content_audit": 5,
+  "arm64_regression_per_environment": {
+    "rust_tests": 104,
+    "python_tests": 593,
+    "all_apps": 43,
+    "retained_requirements": 611,
+    "previous_apps_with_identical_graph_and_executable_bytes": 42
+  },
+  "x86_64_scope": "Retained requirements, actual outputs and boundary behavior under emulation. No timing comparison."
+}

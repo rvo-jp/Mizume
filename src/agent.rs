@@ -674,10 +674,15 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             if args.include_file_paths
                 && let Some(paths) = index.paths()
             {
-                summary["file_paths"] = json!({
+                let mut file_paths = json!({
                     "read":paths.page(function, FileEffect::Read),
                     "write":paths.page(function, FileEffect::Write),
                 });
+                if index.effect(function, FileEffect::ReadRelative).is_some() {
+                    file_paths["read_relative"] =
+                        json!(paths.page(function, FileEffect::ReadRelative));
+                }
+                summary["file_paths"] = file_paths;
             }
         }
     };

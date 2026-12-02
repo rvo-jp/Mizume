@@ -98,6 +98,7 @@ pub(super) fn satisfies(
         Some(Node::ByteBuffer {
             source: None,
             range: None,
+            relative: None,
             ..
         })
     )

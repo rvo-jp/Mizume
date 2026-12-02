@@ -20,6 +20,7 @@ enum Uncertainty {
     Hole,
     ExternalCall,
     ReadOrigin,
+    ReadRelativeOrigin,
     WriteOrigin,
 }
 
@@ -43,7 +44,7 @@ impl Observed {
             observed.unknown.insert(Uncertainty::ExternalCall);
         }
         let paths = index.paths().expect("the comparison indexes file paths");
-        for kind in [FileEffect::Read, FileEffect::Write] {
+        for kind in FileEffect::ALL {
             for site in paths.uses(function, kind) {
                 let argument = site.parameter.map(|parameter| {
                     params
@@ -54,6 +55,7 @@ impl Observed {
                 if argument.is_none() {
                     observed.unknown.insert(match kind {
                         FileEffect::Read => Uncertainty::ReadOrigin,
+                        FileEffect::ReadRelative => Uncertainty::ReadRelativeOrigin,
                         FileEffect::Write => Uncertainty::WriteOrigin,
                     });
                 }

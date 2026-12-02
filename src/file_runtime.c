@@ -1,4 +1,11 @@
 /* Host operations used by generated code. Buffer and file handles stay private. */
+#ifdef MIZUME_DIRECTORY_INPUT
+#if defined(__linux__)
+#define _GNU_SOURCE
+#elif defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#endif
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
@@ -15,6 +22,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(MIZUME_DIRECTORY_INPUT) && defined(__linux__)
+#include <linux/openat2.h>
+#include <sys/syscall.h>
+#endif
 #ifdef MIZUME_FILE_PARALLEL
 #include <pthread.h>
 #endif
@@ -525,6 +536,163 @@ struct bytes *mizume_bytes_range(struct bytes *old, int fd, struct read_budget *
     }
     return buffer;
 }
+
+#ifdef MIZUME_DIRECTORY_INPUT
+struct directory_input {
+    int fd;
+    dev_t device;
+};
+
+enum { relative_name_capacity = 1024 };
+
+struct directory_input *mizume_directory_open(const char *path) {
+    struct directory_input *input = malloc(sizeof *input);
+    if (input == NULL) {
+        mizume_abort(no_memory);
+    }
+    int fd;
+    do {
+        fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    } while (fd < 0 && errno == EINTR);
+    if (fd >= 0 && fd <= STDERR_FILENO) {
+        const int private_fd = duplicate_private(fd);
+        if (close(fd) != 0) {
+            if (private_fd >= 0) {
+                close(private_fd);
+            }
+            free(input);
+            return NULL;
+        }
+        fd = private_fd;
+    }
+    struct stat info;
+    if (fd < 0 || fstat(fd, &info) != 0) {
+        if (fd >= 0) {
+            close(fd);
+        }
+        free(input);
+        return NULL;
+    }
+    *input = (struct directory_input){fd, info.st_dev};
+    return input;
+}
+
+void mizume_directory_close(struct directory_input *input, int32_t *result) {
+    const int status = close(input->fd) == 0 ? 0 : io_error;
+    free(input);
+    if (result != NULL) {
+        *result = status;
+    } else if (status != 0) {
+        mizume_abort(status);
+    }
+}
+
+static int copy_relative_name(const unsigned char *name, size_t length,
+                              char path[static relative_name_capacity]) {
+    if (length == 0 || length >= relative_name_capacity) {
+        return 0;
+    }
+    size_t start = 0;
+    for (size_t i = 0; i <= length; ++i) {
+        if (i == length || name[i] == '/') {
+            const size_t count = i - start;
+            if (count == 0 || (count == 1 && name[start] == '.') ||
+                (count == 2 && name[start] == '.' && name[start + 1] == '.')) {
+                return 0;
+            }
+            start = i + 1;
+        } else if (name[i] < ' ' || name[i] > '~' || name[i] == '\\') {
+            return 0;
+        }
+    }
+    memcpy(path, name, length);
+    path[length] = '\0';
+    return 1;
+}
+
+static int open_relative(int root, const char *name) {
+    const int flags = O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY;
+#if defined(__linux__)
+    const struct open_how how = {
+        .flags = flags,
+        .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_XDEV,
+    };
+    return (int)syscall(SYS_openat2, root, name, &how, sizeof how);
+#elif defined(__APPLE__)
+    return openat(root, name, flags | O_RESOLVE_BENEATH | O_NOFOLLOW_ANY | O_UNIQUE);
+#else
+#error "Directory input requires scoped file lookup"
+#endif
+}
+
+static int read_relative_file(struct bytes *buffer, const struct directory_input *directory,
+                              struct read_budget *budget, const char *path, size_t length) {
+    int fd;
+    do {
+        fd = open_relative(directory->fd, path);
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) {
+        return (errno == ENOENT || errno == ENOTDIR || errno == ELOOP || errno == EXDEV
+#if defined(__APPLE__)
+                || errno == ENOTCAPABLE
+#endif
+                ) ? bad_data : io_error;
+    }
+    int status = 0;
+    struct stat info;
+    if (fstat(fd, &info) != 0) {
+        status = io_error;
+    } else if (!S_ISREG(info.st_mode) || info.st_dev != directory->device || info.st_nlink != 1 ||
+               info.st_size < 0 || (uint64_t)info.st_size != length) {
+        status = bad_data;
+    } else {
+        status = reserve_extra(buffer, length);
+        if (status == 0) {
+            // Charge the exact-length attempt and its one-byte EOF check.
+            charge_budget(budget, length + 1);
+            size_t done = 0;
+            while (done < length) {
+                size_t count;
+                status = read_checked(fd, buffer->data + done, length - done, length - done, &count);
+                if (status != 0 || count == 0) {
+                    status = status == 0 ? bad_data : status;
+                    break;
+                }
+                done += count;
+            }
+        }
+        if (status == 0) {
+            unsigned char extra;
+            size_t ignored;
+            status = read_checked(fd, &extra, 1, 0, &ignored);
+        }
+    }
+    if (close(fd) != 0 && status == 0) {
+        status = io_error;
+    }
+    if (status == 0) {
+        buffer->len = length;
+    }
+    return status;
+}
+
+struct bytes *mizume_bytes_relative(struct bytes *buffer, const struct directory_input *directory,
+                                    struct read_budget *budget, const unsigned char *name, size_t name_length,
+                                    size_t length, int32_t *status) {
+    if (buffer == NULL || buffer == deferred_output.held) {
+        buffer = mizume_bytes_new(buffer, NULL, NULL);
+    }
+    buffer->len = 0;
+    char path[relative_name_capacity];
+    if (length > byte_limit || (budget != NULL && length >= available_budget(budget, byte_limit + 1)) ||
+        !copy_relative_name(name, name_length, path)) {
+        *status = bad_data;
+    } else {
+        *status = read_relative_file(buffer, directory, budget, path, length);
+    }
+    return buffer;
+}
+#endif
 
 typedef void (*fold_chunk)(void *, const unsigned char *, size_t);
 typedef int32_t (*fold_update)(void *, const unsigned char *, size_t);

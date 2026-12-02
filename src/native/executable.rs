@@ -50,7 +50,11 @@ impl Code {
             .nodes()
             .any(|(_, node)| matches!(node, Node::WithLineIndex { .. }));
         let check_output_paths = effects.checked_save(program.entry()).is_some();
+        let directory_input = program
+            .nodes()
+            .any(|(_, node)| matches!(node, Node::WithDirectoryInput { .. }));
         let file_runtime = (parallel
+            || directory_input
             || report_broken_pipe
             || report_file_limit
             || program.graph().command_line().is_some()
@@ -69,6 +73,7 @@ impl Code {
             report_broken_pipe,
             report_file_limit,
             check_output_paths,
+            directory_input,
         });
         let builtin_kind = match (target, crc32.is_none()) {
             (Some(Host::MacArm64), true) => Some(crc32::Builtin::Aarch64Ieee),

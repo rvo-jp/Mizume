@@ -14,7 +14,7 @@ use crate::{
     model::{
         CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
         FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
-        Type, WordFormat,
+        RelativeFileRead, Type, WordFormat,
     },
     native::{FoldPlan, fold_lookup, fold_parallel},
 };
@@ -240,6 +240,7 @@ pub(crate) fn functions<'a>(
     let mut uses_lines = false;
     let mut uses_line_index = false;
     let mut uses_file_ranges = false;
+    let mut uses_directory_input = false;
     let mut uses_blocks = false;
     let mut uses_dash_paths = false;
     let mut pairs_lines = false;
@@ -252,6 +253,9 @@ pub(crate) fn functions<'a>(
             }
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
+            }
+            Node::WithDirectoryInput { .. } => {
+                uses_directory_input = true;
             }
             Node::SaveBytes {
                 protect_inputs, regular_destination, ..
@@ -442,6 +446,13 @@ pub(crate) fn functions<'a>(
             "declare i32 @mizume_range_open(ptr, ptr)\n",
             "declare void @mizume_range_close(i32)\n",
             "declare ptr @mizume_bytes_range(ptr, i32, ptr, i64, i64, i64)\n",
+        ));
+    }
+    if uses_directory_input {
+        module.push_str(concat!(
+            "declare ptr @mizume_directory_open(ptr)\n",
+            "declare void @mizume_directory_close(ptr, ptr)\n",
+            "declare ptr @mizume_bytes_relative(ptr, ptr, ptr, ptr, i64, i64, ptr)\n",
         ));
     }
     if compares_views {
@@ -813,8 +824,11 @@ store_done_{id}:"#
                     }
                 }
                 Node::ByteBuffer {
-                    source, ref range, ..
-                } => self.declare_buffer(id, source, range.as_ref()),
+                    source,
+                    ref range,
+                    ref relative,
+                    ..
+                } => self.declare_buffer(id, source, range.as_ref(), relative.as_deref()),
                 Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
                     let operation = if matches!(self.graph.nodes[&id], Node::AppendByte { .. }) {
                         "mizume_bytes_append"
@@ -1009,6 +1023,12 @@ range_body_{id}:"#
                     )
                     .unwrap();
                 }
+                Node::WithDirectoryInput {
+                    path,
+                    body,
+                    on_unavailable,
+                    close_status,
+                } => self.with_directory_input(id, path, body, on_unavailable, close_status),
                 Node::WithLineIndex { .. } => self.with_line_index(id),
                 Node::WithCResource { .. } => self.with_c_resource(id),
                 _ => unreachable!("containment was validated"),
@@ -1092,7 +1112,47 @@ range_body_{id}:"#
         .unwrap();
     }
 
-    fn declare_buffer(&mut self, id: Id, source: Option<Id>, range: Option<&FileInputRange>) {
+    fn with_directory_input(
+        &mut self,
+        id: Id,
+        path: Id,
+        body: Id,
+        on_unavailable: Id,
+        close_status: Option<Id>,
+    ) {
+        let path = self.expression(path);
+        let ty = llvm_type(Type::Path);
+        writeln!(
+            self.body,
+            r#"  %directory_path_{id} = extractvalue {ty} {path}, 0
+  %directory_budget_{id} = extractvalue {ty} {path}, 1
+  %directory_{id} = call ptr @mizume_directory_open(ptr %directory_path_{id})
+  %directory_open_{id} = icmp ne ptr %directory_{id}, null
+  br i1 %directory_open_{id}, label %directory_body_{id}, label %directory_unavailable_{id}
+directory_body_{id}:"#
+        )
+        .unwrap();
+        self.block(body);
+        let status = close_status
+            .map_or_else(|| "null".to_owned(), |status| format!("%slot_{status}"));
+        writeln!(
+            self.body,
+            r#"  call void @mizume_directory_close(ptr %directory_{id}, ptr {status})
+  br label %directory_done_{id}
+directory_unavailable_{id}:"#
+        )
+        .unwrap();
+        self.block(on_unavailable);
+        writeln!(self.body, "  br label %directory_done_{id}\ndirectory_done_{id}:").unwrap();
+    }
+
+    fn declare_buffer(
+        &mut self,
+        id: Id,
+        source: Option<Id>,
+        range: Option<&FileInputRange>,
+        relative: Option<&RelativeFileRead>,
+    ) {
         self.buffers.push(id);
         writeln!(
             self.allocas,
@@ -1114,6 +1174,26 @@ range_body_{id}:"#
             writeln!(
                 self.body,
                 r#"  %new_bytes_{id} = call ptr @mizume_bytes_range(ptr %bytes_{id}, i32 %range_fd_{input}, ptr %range_budget_{input}, i64 %param_{extent}, i64 {offset}, i64 {length})
+  store ptr %new_bytes_{id}, ptr %buffer_{id}"#
+            )
+            .unwrap();
+            return;
+        }
+        if let Some(RelativeFileRead {
+            directory,
+            name,
+            length,
+            status,
+        }) = relative
+        {
+            let name = self.expression(*name);
+            let length = self.expression(*length);
+            self.load_buffer(id, id);
+            writeln!(
+                self.body,
+                r#"  %relative_name_{id} = extractvalue {{ ptr, i64 }} {name}, 0
+  %relative_name_len_{id} = extractvalue {{ ptr, i64 }} {name}, 1
+  %new_bytes_{id} = call ptr @mizume_bytes_relative(ptr %bytes_{id}, ptr %directory_{directory}, ptr %directory_budget_{directory}, ptr %relative_name_{id}, i64 %relative_name_len_{id}, i64 {length}, ptr %slot_{status})
   store ptr %new_bytes_{id}, ptr %buffer_{id}"#
             )
             .unwrap();
