@@ -1,0 +1,120 @@
+{
+  "source_commit": "12015f2513d142dc76de26ae698d57b9b6855f19",
+  "annotated_tag_sha1": "205d65c2e37e65eb4eadc0f0c94c7f044e5e3d97",
+  "release": "https://github.com/rvo-jp/Mizume/releases/tag/v0.13.0",
+  "published_at": "2026-12-02T17:23:43Z",
+  "git_source_tar_sha256": "578d8d9d5abdd9ed2c4f25d317ca25efaec870b2be09780c37cc8426b7fb45db",
+  "archive_source_entries": 2113,
+  "assets_downloaded_without_authentication": {
+    "mizume-0.13.0-linux-arm64.tar.gz": {
+      "bytes": 5076250,
+      "sha256": "1a33d60ec451fe01508e382e27a4c418dcf9eed3fb60c38c51bc04dfceb97767"
+    },
+    "mizume-0.13.0-macos-arm64.tar.gz": {
+      "bytes": 4770489,
+      "sha256": "a3af2c2c9d6a70f2190ff50632c4a77e17782e0014769738ec8c5989d8c64d3d"
+    },
+    "mizume-0.13.0-source.tar.gz": {
+      "bytes": 5808774,
+      "sha256": "fb85173b29e5df602499af7fde4ddb41b3a1f26172cc314dbcbaaf290cf69247"
+    },
+    "SHA256SUMS": {
+      "bytes": 292,
+      "sha256": "b1f924acc5ecd9be5b88f4e78f2071597e8934c00e886541716900de9caad3f0"
+    }
+  },
+  "macos_26_6_2_arm64": {
+    "compiler_sha256": "ec1c06a9a94fc1c5062c2a0a1d0ec171508f20577320e889c28d4db29d5611e0",
+    "rust_cases": 104,
+    "python_cases": 590,
+    "application_components": 42,
+    "retained_native_cases": 604,
+    "required_unverified": [],
+    "station_pathway_application": {
+      "executable_sha256": "0184f81709196aa8c2a9c0050180973ae372a542a861d79a371ba2b218449464",
+      "source_sha256": "e449017acf05176a7a60119b30374f1d839a4b9049ce973a619cb7fb8109f1c7",
+      "spg_sha256": "4fcad17d1f2e86abcc8d3fa1bd452f2fd7b15e19bebb3c21ef2057b0e548d435",
+      "verified": 8
+    },
+    "legacy_components_identical_to_v0_12_0": 38,
+    "minimum_macos": "26.0"
+  },
+  "debian_12_15_arm64": {
+    "compiler_sha256": "abc43f178244ab72709c9ca285fc74e47ec690133526d4447e55e153ac768823",
+    "rust_cases": 104,
+    "python_cases": 590,
+    "application_components": 42,
+    "retained_native_cases": 604,
+    "required_unverified": [],
+    "station_pathway_application": {
+      "executable_sha256": "0737140b56d52654305364e85548fa63978d11b0c68888afc1240af0cbe9e666",
+      "source_sha256": "e449017acf05176a7a60119b30374f1d839a4b9049ce973a619cb7fb8109f1c7",
+      "spg_sha256": "4fcad17d1f2e86abcc8d3fa1bd452f2fd7b15e19bebb3c21ef2057b0e548d435",
+      "verified": 8
+    },
+    "legacy_components_identical_to_v0_12_0": 38,
+    "maximum_glibc_symbol_version": "2.34",
+    "vector_maximum_glibcxx_symbol_version": "3.4.21"
+  },
+  "source_rehearsal": {
+    "macos_arm64_rust1_89": "5fdef1cb135698c5b34bceb3929e827ac400d9123b14af2213b98bf05614ae92",
+    "native_applications_reemitted_from_gitless_source_on_both_targets": true,
+    "debian_13_7_arm64_replayed_linux_attachment": true
+  },
+  "station_pathway_public_replay": {
+    "independent_real_queries": 2,
+    "independent_native_boundary_conditions": {
+      "ordinal_format_rejected": true,
+      "trailing_data": true,
+      "short_header": true,
+      "257_vertices": true,
+      "malformed_feed_sha": true,
+      "nonzero_initial_offset": true,
+      "out_of_bounds_offset": true,
+      "empty_label": true,
+      "unsupported_utf8": true,
+      "separator_in_pathway": true,
+      "overlong_id": true,
+      "unsorted_ids": true,
+      "duplicate_ids": true,
+      "target_at_stop_count": true,
+      "bad_pathway_index": true,
+      "invalid_direction": true,
+      "reverse_exit_gate": true,
+      "unsorted_sources": true,
+      "8193_arcs": true,
+      "input_alias": true,
+      "invalid_approval_before_open": true,
+      "late_write_failure_keeps_output": true,
+      "utf8_ids_and_both_directions": true,
+      "256_vertices_8192_arcs": true
+    },
+    "independent_projection_conditions": {
+      "station_as_endpoint": true,
+      "bidirectional_exit_gate": true,
+      "overlong_original_id": true,
+      "same_path_label_shared_for_two_arcs": true,
+      "prepare_does_not_replace_existing_graph": true
+    },
+    "downtown_crossing_20261120_graph_sha256": "325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e",
+    "downtown_crossing_facility_998_closed_report_sha256": "930c533d85f6137a9fddb102e0a3d77aa3a9c67cdda5c72ccffc336d38fa08c2",
+    "anonymous_downloads_produced_same_report_macos_and_linux": true
+  },
+  "zip_and_pmtiles_public_candidate_replay": {
+    "zip_mbta_editions_and_sparse_dinov2": true,
+    "png_real_boston_and_terrarium": true,
+    "vector_zcta_rows": 79,
+    "vector_zcta_report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+  },
+  "compared_to_previous_source_attachment": {
+    "from": "v0.12.0",
+    "to": "v0.13.0",
+    "bytes": 1407,
+    "sha256": "62407e84aba9aa6f96b824cf428d6e2455fbf8e586a1c66f3119245f1f90105a",
+    "changes": {
+      "M": 17,
+      "A": 9
+    },
+    "matched_across_targets_and_against_independent_archive_comparison": true
+  }
+}

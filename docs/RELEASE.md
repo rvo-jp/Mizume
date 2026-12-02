@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.13.0 の公開記録
+
+タグ `v0.13.0` に `12015f25` を固定した。両arm64添付に `gtfs-pathway-audit` を加えた。承認した駅構内データに対し、元のGTFS IDで発着点と停止設備を指定し、経路または到達できる停留所をTSVに保存する。照会の実行ファイルに外部ライブラリの承認アーカイブは不要。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.13.0)・[点検の利用条件](../apps/gtfs-pathway-audit/README.md)
+
+macOS 26.6.2とDebian 12.15で、それぞれRust試験104件、Python回帰590件、42アプリの発行条件604件を確認した。従来38アプリのSPGと実行ファイルは各環境のv0.12.0と一致した。ZIPとPMTilesの変更対象は、両環境で実データの出力を照合した。Macで最低Rust版1.89.0のデモを、Linux添付をDebian 13.7でも確認した。タグの配布ソースをGitなしで展開し、同梱した5アプリを両環境で再発行できた。
+
+公開添付四点を認証なしで取得し直し、検証済みの候補とのバイト一致を確認した。取得した両OSの実行ファイルで、MBTA 2026-11-20版のDowntown Crossingで設備998が止まった際の迂回を照会し、同じTSVを得た。両環境で前版からの公開ソース差分は1,407バイトだった。 [添付のSHA-256と検証記録](measurements/native-portability/release-build/v0.13.0.json)
+
 ## v0.12.0 の公開記録
 
 タグ `v0.12.0` に `8b5a4e1f` を固定した。両arm64添付の `zip-member` はZIP64で4 GiBを超える位置の小さなメンバーを扱う。配布物の組み立ては全添付とチェックサムを揃えてから宛先を確定する。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.12.0)・[ZIPの利用条件](../apps/zip-member/README.md)
