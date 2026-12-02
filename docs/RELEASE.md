@@ -15,6 +15,14 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.12.0 の公開記録
+
+タグ `v0.12.0` に `8b5a4e1f` を固定した。両arm64添付の `zip-member` はZIP64で4 GiBを超える位置の小さなメンバーを扱う。配布物の組み立ては全添付とチェックサムを揃えてから宛先を確定する。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.12.0)・[ZIPの利用条件](../apps/zip-member/README.md)
+
+macOS 26.6.2とDebian 12.15で、各104件のRust試験、590件のPython回帰、41アプリの596件の発行条件を確認した。従来40アプリのSPGと実行ファイルは各環境のv0.11.0と一致した。macOSでRust 1.89.0によるCLI・MCP・旧SPGとデモを確認した。同じLinux添付をDebian 13.7でも実行した。バイナリの要件はmacOS 26.0以降またはglibc 2.34以降で、LinuxのベクトルCLIはシステムC++ライブラリも使う。
+
+公開添付四点を認証なしで取得し直し、検証済みの候補との一致を確認した。取得した両OSの `zip-member` で4,546,108,579バイトのDINOv2の疎ファイルから `version` を取り出した。検証済みの候補でMBTA二版と独立したZIP32・ZIP64の35条件を確認した。前版からの公開ソース差分は、両環境で1,287バイトだった。 [添付のSHA-256と検証記録](measurements/native-portability/release-build/v0.12.0.json)
+
 ## v0.11.0 の公開記録
 
 タグ `v0.11.0` に `0c5cff2e` を固定した。macOSとGNU/Linuxのarm64添付に、ローカルPMTilesから承認したMVTを選んで属性を保存する `pmtiles-vector-properties` を加えた。共有zlibと属性アーカイブを含む承認済みの依存四点と、対応する第三者通知を同梱した。 [GitHubリリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.11.0)・[属性CLIの利用条件](../apps/pmtiles-vector-properties/README.md)

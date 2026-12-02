@@ -17,7 +17,7 @@ zip-member MBTA_GTFS.zip stops.txt stops.txt "$approved_member_sha256"
 
 ## 発行
 
-ZIP32版の実行ファイルと承認した展開アーカイブは、`v0.11.0` の両arm64添付にある。現行ソースのZIP64対応版も、同じ処理系と固定zlibをリンクした展開アダプターで発行できる。固定したアーカイブの値はコンポーネントで確認できる。 [技術プレビューの取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.11.0)・[コンポーネント](extract.component.json)・[プラットフォーム別のzlib生成環境](../pmtiles-tile/README.md#発行)
+ZIP64対応の実行ファイルと承認した展開アーカイブは、`v0.12.0` の両arm64添付にある。ソースからは同じ処理系と固定zlibをリンクした展開アダプターで発行できる。固定したアーカイブの値はコンポーネントで確認できる。 [技術プレビューの取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.12.0)・[コンポーネント](extract.component.json)・[プラットフォーム別のzlib生成環境](../pmtiles-tile/README.md#発行)
 
 ```sh
 work=$(mktemp -d)

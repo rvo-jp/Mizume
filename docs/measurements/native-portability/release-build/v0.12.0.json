@@ -1,0 +1,107 @@
+{
+  "source_commit": "8b5a4e1f11dc547b92059606b3ac0a88dbdb4b81",
+  "annotated_tag_sha1": "81272849ceddeb211cb460b0699ab8dc2f58b358",
+  "release": "https://github.com/rvo-jp/Mizume/releases/tag/v0.12.0",
+  "published_at": "2026-12-02T16:05:44Z",
+  "git_source_tar_sha256": "2098780b1f6553e09264686825ecad4a41e4078ae11439b72bea26642fe7d26c",
+  "archive_source_entries": 2104,
+  "assets_downloaded_without_authentication": {
+    "mizume-0.12.0-linux-arm64.tar.gz": {
+      "bytes": 5058942,
+      "sha256": "d41dfca73535f22f4bf0c51a1408361ee899d28d0f409c97eaab9937d49f4a6f"
+    },
+    "mizume-0.12.0-macos-arm64.tar.gz": {
+      "bytes": 4731160,
+      "sha256": "ae508b39826ea46a6aee9342ebd1e668cfc51ea163f85a5f9e9487c079a1b7eb"
+    },
+    "mizume-0.12.0-source.tar.gz": {
+      "bytes": 5771764,
+      "sha256": "863c939f2eb0c185ff9b698691b0e87dc16bff33eef81dfda18fb58652b94cc5"
+    },
+    "SHA256SUMS": {
+      "bytes": 292,
+      "sha256": "dda9debd20c5520846173375689998a4096919363b87cacb4ec1c05529124b78"
+    }
+  },
+  "macos_26_6_2_arm64": {
+    "compiler_sha256": "5d1230d994b138356d9de671a29d9dce1398e389c837e0b52c235ec3d380fdd1",
+    "rust_cases": 104,
+    "python_cases": 590,
+    "application_components": 41,
+    "retained_native_cases": 596,
+    "required_unverified": [],
+    "zip_application": {
+      "executable_sha256": "3720ec02a0380ed977ef6c6a3bfb2c45cf74d728810254ca95033b1785d83e1f",
+      "source_sha256": "ec78b84498052499cae3d670c1e6a283a4c75f63fc49b5bb11d5970d99e00ebe",
+      "spg_sha256": "082c9187b11ca6f29c961701b1cbe78a21cc4359da65e9a500c8338a70250d56",
+      "verified": 13
+    },
+    "legacy_components_identical_to_v0_11_0": 40,
+    "minimum_macos": "26.0"
+  },
+  "debian_12_15_arm64": {
+    "compiler_sha256": "783a3c9cdac0975a6da7760dc34c6b34ce61a81afed18cee5b71613e0a510f87",
+    "rust_cases": 104,
+    "python_cases": 590,
+    "application_components": 41,
+    "retained_native_cases": 596,
+    "required_unverified": [],
+    "zip_application": {
+      "executable_sha256": "783f921003196a0900d5d1d0756b765d7bf406299d153a9a9fdf4f540d32ac98",
+      "source_sha256": "ec78b84498052499cae3d670c1e6a283a4c75f63fc49b5bb11d5970d99e00ebe",
+      "spg_sha256": "082c9187b11ca6f29c961701b1cbe78a21cc4359da65e9a500c8338a70250d56",
+      "verified": 13
+    },
+    "legacy_components_identical_to_v0_11_0": 40,
+    "maximum_glibc_symbol_version": "2.34",
+    "vector_maximum_glibcxx_symbol_version": "3.4.21"
+  },
+  "source_rehearsal": {
+    "macos_arm64_rust1_89": "0989f38d4319901363e82b43ed8e1628ad14e155b637033131ed14193b79a680",
+    "debian_13_7_arm64_replayed_linux_attachment": true
+  },
+  "zip_public_replay": {
+    "independent_zip32_conditions": 24,
+    "independent_zip64_conditions": 11,
+    "mbta_members": {
+      "20250521.zip": {
+        "member_bytes": 1585612,
+        "member_sha256": "b9ef0d0630a7e7be75224b2ea807f8649717aa7482228a5b549dbb887e3f6c62",
+        "archive_bytes": 22004282
+      },
+      "20261120.zip": {
+        "member_bytes": 1585856,
+        "member_sha256": "56527d91bf5a4ce20cc5f1c05f4e6b77cf6f9aa4b95548305bc3c33564d06223",
+        "archive_bytes": 19260088
+      }
+    },
+    "dinov2_members": {
+      "vitg14_pretrain/version": {
+        "local_header": 4546068248,
+        "bytes": 2,
+        "sha256": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2"
+      },
+      "vitg14_pretrain/data.pkl": {
+        "local_header": 0,
+        "bytes": 72541,
+        "sha256": "74c16aa0964ebfad88d878decb5f32527ca890badb6048c7e7ff1e9c4adc9d73"
+      }
+    },
+    "anonymous_downloads_extracted_dinov2_version_macos_and_linux": true
+  },
+  "vector_zcta": {
+    "rows": 79,
+    "report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+  },
+  "compared_to_previous_source_attachment": {
+    "from": "v0.11.0",
+    "to": "v0.12.0",
+    "bytes": 1287,
+    "sha256": "86df3e2a1135aace24948eb2ed536ab21f4e4141f639cd2c2e44bb008defbfb6",
+    "changes": {
+      "M": 12,
+      "A": 8
+    },
+    "matched_across_targets_and_against_independent_archive_comparison": true
+  }
+}
