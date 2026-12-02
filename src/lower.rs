@@ -425,6 +425,7 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_bytes_truncate(ptr, i64)\n",
             "declare i32 @mizume_bytes_at(ptr, i32)\n",
             "declare void @mizume_bytes_append(ptr, i32)\n",
+            "declare void @mizume_bytes_append_view(ptr, ptr, i64)\n",
             "declare void @mizume_bytes_repeat(ptr, i32, i32)\n",
             "declare void @mizume_bytes_append_i32(ptr, i32)\n",
             "declare void @mizume_bytes_append_size(ptr, i64)\n",
@@ -850,6 +851,17 @@ store_done_{id}:"#
                         self.body,
                         "  call void @mizume_bytes_append_text(ptr %bytes_{id}, ptr @mizume.text.{id}, i64 {})",
                         text.len(),
+                    )
+                    .unwrap();
+                }
+                Node::AppendView { buffer, view } => {
+                    let source = self.expression(view);
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        r#"  %append_data_{id} = extractvalue {{ ptr, i64 }} {source}, 0
+  %append_length_{id} = extractvalue {{ ptr, i64 }} {source}, 1
+  call void @mizume_bytes_append_view(ptr %bytes_{id}, ptr %append_data_{id}, i64 %append_length_{id})"#
                     )
                     .unwrap();
                 }

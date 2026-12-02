@@ -2247,6 +2247,29 @@ void mizume_bytes_append_text(struct bytes *buffer, const char *data, uint64_t l
     }
 }
 
+void mizume_bytes_append_view(struct bytes *buffer, const unsigned char *data, size_t length) {
+    if (length == 0) {
+        return;
+    }
+    const uintptr_t base = (uintptr_t)buffer->data;
+    const uintptr_t address = (uintptr_t)data;
+    const int from_buffer = buffer->data != NULL && address >= base && address - base < buffer->capacity;
+    const size_t offset = from_buffer ? address - base : 0;
+    if (from_buffer && (offset >= buffer->len || length > buffer->len - offset)) {
+        mizume_abort(bad_data);
+    }
+    const int status = reserve_extra(buffer, length);
+    if (status != 0) {
+        mizume_abort(status);
+    }
+    if (from_buffer) {
+        data = buffer->data + offset;
+    }
+    // A self-append reads only from the old initialized prefix.
+    memcpy(buffer->data + buffer->len, data, length);
+    buffer->len += length;
+}
+
 void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
     char decimal[12];
     int length = snprintf(decimal, sizeof decimal, "%" PRId32, value);

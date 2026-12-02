@@ -586,6 +586,55 @@ class OutputWriteTests(unittest.TestCase):
                 self.assertEqual(execution.returncode, 0, execution)
                 self.assertEqual((root / "output").read_bytes(), data)
 
+    def test_append_view_uses_a_snapshot_of_self_and_keeps_a_staged_save(self):
+        binary = regression_binary()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "append.spg.json"
+            e = GraphEdits()
+            source, destination = [e.node("parameter", name=name, ty="path")
+                                   for name in ("source", "destination")]
+            buffer = e.node("byte_buffer", name="contents", source=e.read(source))
+            saved = e.node("save_bytes", buffer=buffer, path=e.read(destination))
+            owned = e.node("buffer_view", buffer=buffer)
+            tail = e.node("view_slice", view=owned, start=e.node("size", value=16382),
+                          end=e.node("size", value=16384))
+            copied = e.node("append_view", buffer=buffer, view=tail)
+            empty = e.node("append_view", buffer=buffer, view=e.node("byte_view_literal", bytes=[]))
+            external = e.node("append_view", buffer=buffer,
+                              view=e.node("byte_view_literal", bytes=[0, 255]))
+            written = e.node("write_stream", buffer=buffer, stream="stdout")
+            entry = e.node("function", name="publish", params=[source, destination], returns="i32",
+                           body=e.node("block", statements=[buffer, saved, copied, empty, external, written]),
+                           result=e.integer(0))
+            e.requests.append(dict(op="set_entry", entry=entry))
+            e.node("requirement", statement="Publish the requested saved prefix only on success",
+                   targets=[entry], retained=True, publish_output_on_success=destination)
+            e.commit(binary, graph)
+            reply, report = call(binary, graph, "build", dict(output="program"))
+            self.assertFalse(reply["isError"], report)
+
+            data = b"A" * 16382 + b"YZ"
+            (root / "input").write_bytes(data)
+            outcome = subprocess.run([root / "program", "input", "output"], cwd=root,
+                                     capture_output=True, timeout=5)
+            self.assertEqual((outcome.returncode, outcome.stdout, outcome.stderr), (0, data + b"YZ\0\xff", b""))
+            output = root / "output"
+            self.assertEqual(output.read_bytes(), data)
+
+            previous = output.stat().st_ino
+            (root / "input").write_bytes(b"A" * (8 * 1024 * 1024))
+            outcome = subprocess.run([root / "program", "input", "output"], cwd=root,
+                                     capture_output=True, timeout=5)
+            self.assertEqual((outcome.returncode, outcome.stdout), (65, b""))
+            self.assertEqual((output.stat().st_ino, output.read_bytes()), (previous, data))
+
+            original = graph.read_bytes()
+            edit = dict(op="replace", id=owned, node=dict(kind="buffer_view", buffer=buffer, writable=True))
+            reply, rejected = call(binary, graph, "apply", dict(revision=1, edits=[edit]))
+            self.assertTrue(reply["isError"], rejected)
+            self.assertEqual(graph.read_bytes(), original)
+
     def test_reserved_output_is_invisible_to_later_reads_until_exit(self):
         binary = regression_binary()
         with tempfile.TemporaryDirectory() as tmp:

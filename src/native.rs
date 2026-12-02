@@ -610,6 +610,7 @@ fn executable_reserved_symbols(
         "mizume_bytes_truncate",
         "mizume_bytes_at",
         "mizume_bytes_append",
+        "mizume_bytes_append_view",
         "mizume_bytes_repeat",
         "mizume_bytes_append_i32",
         "mizume_bytes_save",

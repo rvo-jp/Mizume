@@ -1942,6 +1942,10 @@ pub(crate) enum Node {
         buffer: Id,
         value: Id,
     },
+    AppendView {
+        buffer: Id,
+        view: Id,
+    },
     AppendRepeatedByte {
         buffer: Id,
         value: Id,
@@ -2703,6 +2707,10 @@ macro_rules! node_edges {
                 }
             }
             Node::AppendByte { buffer, value }
+            | Node::AppendView {
+                buffer,
+                view: value,
+            }
             | Node::AppendI32 { buffer, value }
             | Node::AppendSize { buffer, value } => {
                 $reference!(buffer, Binding);
@@ -3704,6 +3712,7 @@ impl Node {
             | Self::StoreElement { .. }
             | Self::ByteBuffer { .. }
             | Self::AppendByte { .. }
+            | Self::AppendView { .. }
             | Self::AppendRepeatedByte { .. }
             | Self::AppendI32 { .. }
             | Self::AppendSize { .. }
