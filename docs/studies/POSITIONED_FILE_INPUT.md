@@ -50,6 +50,12 @@ macOS arm64とDebian arm64で、負の金額63,037件を含む月次3,475,226行
 
 Debian x86_64のエミュレーション環境でも、発行した数値ライブラリで同じ77,848入力とNULLの位置を照合した。Arrow C++と独立デコーダーはこの環境で起動または実行できなかったため、x86_64の確認範囲は数値のABIに限る。 [数値部分だけの再現手順](https://github.com/rvo-jp/Mizume/tree/984273566b19d6b1fc854aad27d5150a132266b2/benchmarks/native/parquet_cents)
 
+#### PyArrowが所有する列を直接渡す
+
+公開v0.11.0で発行した既存の集計ライブラリに、PyArrowが持つCPU上の値とNULLビットマップを同期呼出しで直接渡した。macOSとDebianのarm64で、NYC二か月の報告が独立採点に一致した。NULLを含む二つの配列をそれぞれ9行目と13行目から切り出す対照では、別々のビット開始位置を照合した。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/tree/997aaddee5ef224c32e183dd94e16d9a32c2c910/benchmarks/native/parquet_cents#borrow-the-columns-directly-from-pyarrow)・[成果物と各月の報告](../measurements/arrow-batch-lifetime/python-borrowed-cents.json)
+
+元のNULLビットマップ全体を渡した初回試作は、切り出した行数に対応する範囲が合わず拒否された。ポインタを必要なバイトまで進め、残りのビット位置と正確な長さを渡すと、同じメモリを借りたまま処理できた。現在はPython側がその範囲と所有者の寿命を組み立てる。次はArrowの受渡し規約を使い、型・範囲・解放を固定した接続から行えるかを検証する。 [Arrow PyCapsule Interface](https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html)
+
 ### 入力の版と集計結果を一緒に受け取る
 
 NYC TLCの2024年12月と2025年1月で、2025年から追加された `cbd_congestion_fee` があっても、選択する二列を同じ型で読めた。利用側が承認した月とSHA-256を渡し、一致した私有スナップショットから集計した。月、承認ハッシュ、集計規則のIDとCSVを一つのJSONに保存した。利用側の比較は、承認済みの月・ハッシュの組と信頼した集計器を前提にする。 [NYC TLCの配布と列追加](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)

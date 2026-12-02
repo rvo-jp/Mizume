@@ -1,0 +1,26 @@
+{
+  "source_commit": "997aaddee5ef224c32e183dd94e16d9a32c2c910",
+  "compiler": "v0.11.0",
+  "boundary": "synchronous CPU PyArrow arrays through C ABI",
+  "same_named_abi": "parquet_total_cents_batch",
+  "macos_26_6_2_arm64": "4567168f2cd26fa263487fe08ec9da432b19052fa0527600e6d09c9fdce5d5d7",
+  "debian_13_7_arm64": "4345ad235529c82582b6f55ebbdd2f7283050dedc98d656637a6f46b779b1cb4",
+  "synthetic_nullable_offsets": [
+    9,
+    13
+  ],
+  "months": {
+    "2024-12": {
+      "rows": 3668371,
+      "negative": 70496,
+      "sliced_batches": 56,
+      "sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b"
+    },
+    "2025-01": {
+      "rows": 3475226,
+      "negative": 63037,
+      "sliced_batches": 54,
+      "sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f"
+    }
+  }
+}
