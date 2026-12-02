@@ -1,0 +1,357 @@
+{
+  "baseline_commit": "c721e4f324d8c3273ee719cf58f6f22b40704e63",
+  "comparison_commit": "799315f51acd531e8055ed00c1efed5c5a2bc1d9",
+  "feeds": {
+    "20250521": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+    "20261120": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2"
+  },
+  "assembled_spg_sha256": "62fea6519c21eaa22c8b32cec521703154d3ccd2557abe4d0f66e8e24ca7a3cf",
+  "retained_cases": 10,
+  "macos_26_6_2_arm64": {
+    "executable_sha256": "fc97e52bbfb92160c4292541a903ac468acdf25b2d5c3fe5806046f7827b06f0",
+    "paired_elapsed": {
+      "warmup": 4,
+      "measured": 30,
+      "median_ms": {
+        "dwnxg": {
+          "one_batch": 4.068625,
+          "four_invocations": 17.430854,
+          "rust_batch": 4.71077
+        },
+        "sstat": {
+          "one_batch": 3.6145,
+          "four_invocations": 14.179167,
+          "rust_batch": 3.841562
+        }
+      }
+    }
+  },
+  "debian_13_7_arm64_vm": {
+    "executable_sha256": "2541f924d74df14d83a53efdc00a6ab5e17fbacefdcf4abac3d176d1bf8608ec",
+    "paired_elapsed": {
+      "warmup": 4,
+      "measured": 30,
+      "median_ms": {
+        "dwnxg": {
+          "one_batch": 0.349984,
+          "four_invocations": 1.414623,
+          "rust_batch": 0.461736
+        },
+        "sstat": {
+          "one_batch": 0.431964,
+          "four_invocations": 1.634939,
+          "rust_batch": 0.561216
+        }
+      }
+    },
+    "downtown_four_scenarios": {
+      "total_graph_open": 1,
+      "graph_pread64_calls": 1,
+      "graph_read_bytes": 16396
+    }
+  },
+  "real_cases_both_targets": {
+    "20250521-dwnxg": {
+      "graph_sha256": "88db55e6585254ba36352fbe00f923194f3b0db127fb81d96eac276c402c76f0",
+      "input_bytes": 16369,
+      "results": {
+        "ordinary": {
+          "status": "reachable",
+          "steps": 7,
+          "pathways": [
+            "dwnxg-146",
+            "dwnxg-152",
+            "dwnxg-157",
+            "dwnxg-366",
+            "dwnxg-279",
+            "dwnxg-381",
+            "dwnxg-048"
+          ],
+          "facilities": [
+            "869",
+            "998"
+          ]
+        },
+        "998": {
+          "status": "reachable",
+          "steps": 7,
+          "pathways": [
+            "dwnxg-146",
+            "dwnxg-152",
+            "dwnxg-157",
+            "dwnxg-366",
+            "dwnxg-287",
+            "dwnxg-382",
+            "dwnxg-049"
+          ],
+          "facilities": [
+            "869",
+            "999"
+          ]
+        },
+        "999": {
+          "status": "reachable",
+          "steps": 7,
+          "pathways": [
+            "dwnxg-146",
+            "dwnxg-152",
+            "dwnxg-157",
+            "dwnxg-366",
+            "dwnxg-279",
+            "dwnxg-381",
+            "dwnxg-048"
+          ],
+          "facilities": [
+            "869",
+            "998"
+          ]
+        },
+        "998+999": {
+          "status": "unreachable",
+          "reachable_stops": 39
+        }
+      }
+    },
+    "20250521-sstat": {
+      "graph_sha256": "44a9a0d3a68194faf4c7358688e7665248df28e9b3fbdc0de87c30a2bd1860b3",
+      "input_bytes": 37961,
+      "results": {
+        "ordinary": {
+          "status": "reachable",
+          "steps": 8,
+          "pathways": [
+            "sstat-1248",
+            "sstat-1254",
+            "sstat-001",
+            "sstat-032",
+            "sstat-021",
+            "sstat-263",
+            "sstat-430",
+            "sstat-400"
+          ],
+          "facilities": [
+            "949",
+            "901"
+          ]
+        },
+        "901": {
+          "status": "reachable",
+          "steps": 8,
+          "pathways": [
+            "sstat-1248",
+            "sstat-1254",
+            "sstat-001",
+            "sstat-032",
+            "sstat-021",
+            "sstat-267",
+            "sstat-427",
+            "sstat-397"
+          ],
+          "facilities": [
+            "949",
+            "918"
+          ]
+        },
+        "918": {
+          "status": "reachable",
+          "steps": 8,
+          "pathways": [
+            "sstat-1248",
+            "sstat-1254",
+            "sstat-001",
+            "sstat-032",
+            "sstat-021",
+            "sstat-263",
+            "sstat-430",
+            "sstat-400"
+          ],
+          "facilities": [
+            "949",
+            "901"
+          ]
+        },
+        "901+918": {
+          "status": "unreachable",
+          "reachable_stops": 61
+        }
+      }
+    },
+    "20261120-dwnxg": {
+      "graph_sha256": "325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e",
+      "input_bytes": 16396,
+      "results": {
+        "ordinary": {
+          "status": "reachable",
+          "steps": 7,
+          "pathways": [
+            "dwnxg-146",
+            "dwnxg-152",
+            "dwnxg-157",
+            "dwnxg-366",
+            "dwnxg-279",
+            "dwnxg-381",
+            "dwnxg-048"
+          ],
+          "facilities": [
+            "869",
+            "998"
+          ]
+        },
+        "998": {
+          "status": "reachable",
+          "steps": 7,
+          "pathways": [
+            "dwnxg-146",
+            "dwnxg-152",
+            "dwnxg-157",
+            "dwnxg-366",
+            "dwnxg-287",
+            "dwnxg-382",
+            "dwnxg-049"
+          ],
+          "facilities": [
+            "869",
+            "999"
+          ]
+        },
+        "999": {
+          "status": "reachable",
+          "steps": 7,
+          "pathways": [
+            "dwnxg-146",
+            "dwnxg-152",
+            "dwnxg-157",
+            "dwnxg-366",
+            "dwnxg-279",
+            "dwnxg-381",
+            "dwnxg-048"
+          ],
+          "facilities": [
+            "869",
+            "998"
+          ]
+        },
+        "998+999": {
+          "status": "unreachable",
+          "reachable_stops": 39
+        }
+      }
+    },
+    "20261120-sstat": {
+      "graph_sha256": "388034be07cbdfab0a6fd3ff0d63ba8f10075ddd2b001a40ac707e248c8eb843",
+      "input_bytes": 48797,
+      "results": {
+        "ordinary": {
+          "status": "reachable",
+          "steps": 9,
+          "pathways": [
+            "sstat-1248",
+            "sstat-1245",
+            "sstat-648",
+            "sstat-020",
+            "sstat-043",
+            "sstat-021",
+            "sstat-263",
+            "sstat-430",
+            "sstat-400"
+          ],
+          "facilities": [
+            "6476",
+            "901"
+          ]
+        },
+        "901": {
+          "status": "reachable",
+          "steps": 9,
+          "pathways": [
+            "sstat-1248",
+            "sstat-1245",
+            "sstat-648",
+            "sstat-020",
+            "sstat-043",
+            "sstat-021",
+            "sstat-267",
+            "sstat-427",
+            "sstat-397"
+          ],
+          "facilities": [
+            "6476",
+            "918"
+          ]
+        },
+        "918": {
+          "status": "reachable",
+          "steps": 9,
+          "pathways": [
+            "sstat-1248",
+            "sstat-1245",
+            "sstat-648",
+            "sstat-020",
+            "sstat-043",
+            "sstat-021",
+            "sstat-263",
+            "sstat-430",
+            "sstat-400"
+          ],
+          "facilities": [
+            "6476",
+            "901"
+          ]
+        },
+        "901+918": {
+          "status": "unreachable",
+          "reachable_stops": 112
+        }
+      }
+    }
+  },
+  "batch_native_boundaries_both_targets": {
+    "eight_scenarios_input_order": true,
+    "reversed_pair_same_reachability": true,
+    "empty": true,
+    "empty_row": true,
+    "no_separator": true,
+    "second_only": true,
+    "duplicate_facility": true,
+    "more_than_two": true,
+    "unknown_last_facility": true,
+    "more_than_eight": true,
+    "too_many_bytes": true,
+    "late_write_preserves_report": true,
+    "maximum_utf8_scenario_text": true
+  },
+  "single_entry_real_cases_retained": 12,
+  "single_entry_native_boundaries_retained": {
+    "ordinal_format_rejected": true,
+    "trailing_data": true,
+    "short_header": true,
+    "257_vertices": true,
+    "malformed_feed_sha": true,
+    "nonzero_initial_offset": true,
+    "out_of_bounds_offset": true,
+    "empty_label": true,
+    "unsupported_utf8": true,
+    "separator_in_pathway": true,
+    "overlong_id": true,
+    "unsorted_ids": true,
+    "duplicate_ids": true,
+    "target_at_stop_count": true,
+    "bad_pathway_index": true,
+    "invalid_direction": true,
+    "reverse_exit_gate": true,
+    "unsorted_sources": true,
+    "8193_arcs": true,
+    "input_alias": true,
+    "invalid_approval_before_open": true,
+    "late_write_failure_keeps_output": true,
+    "utf8_ids_and_both_directions": true,
+    "256_vertices_8192_arcs": true
+  },
+  "projection_conditions_retained": {
+    "station_as_endpoint": true,
+    "bidirectional_exit_gate": true,
+    "overlong_original_id": true,
+    "same_path_label_shared_for_two_arcs": true,
+    "prepare_does_not_replace_existing_graph": true
+  }
+}

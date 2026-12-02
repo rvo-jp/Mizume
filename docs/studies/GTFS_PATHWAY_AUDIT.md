@@ -31,3 +31,16 @@ Research B の対象を、承認した入力から有向グラフを探索し、
 2026-11-20版の二駅で、照会の入力は52,331→16,396バイトと162,191→48,797バイト。準備を除き、旧版でPythonが序数の実行ファイルを呼んでJSONを返す工程から、元ID付きTSVを保存する単体CLIに置き換えた。同じ経路を返すことを確認した25対の経過時間比は、旧工程を1とするとmacOSで0.058〜0.060、Debianの仮想マシンで0.015〜0.019。起動するプロセスと入力を減らした効果を含む。 [測定手順](https://github.com/rvo-jp/Mizume/blob/ee8d279c22bd8067131d2f69d6270161e6dd5eae/benchmarks/files/gtfs_calendar/station_pathway_handoff.py)
 
 同じ入力と名前付きTSVの出力を実装したRust対照に対して、Mizumeの経過時間比は各41対でmacOS 0.93〜0.95、Debianの仮想マシン0.76〜0.90。起動、読み込み、承認、探索と保存を含む。RustもSHA-256命令を使う構成で実行した。利用手順の簡略化と、この固定された実装の経過時間を別々に評価する。 [実装と対照](https://github.com/rvo-jp/Mizume/tree/ee8d279c22bd8067131d2f69d6270161e6dd5eae)・[測定値](../measurements/gtfs-pathways/native-audit.json)
+
+## 同時停止の影響を一括で点検する
+
+同じ駅と起終点について、最大8件、各2設備までを一つの承認済みグラフで点検する。グラフの読取り、承認、隣接範囲の構築は一度。条件ごとに探索の状態を初期化し、全部の報告を一度に確定する。単独点検の入口と保持条件は引き継いだ。 [一括入口と再現手順](../../apps/gtfs-pathway-audit/README.md#停止条件を一括で点検する)
+
+| 対象 | 個別停止 | 同時停止 |
+| --- | --- | --- |
+| Downtown Crossingの998と999 | 両版とも片方だけなら7辺で到達 | 両版とも到達不能。起点から39停留所に到達 |
+| South Stationの901と918 | 片方だけなら旧版8辺、新版9辺で到達 | 到達不能。起点から旧版61、新版112停留所に到達 |
+
+二駅、二版で通常・個別二件・同時の計16件を元CSVから作った独立グラフと照合した。両arm64で発行条件10件と一括入口の境界13件を確認した。末尾に未知の設備がある場合でも既存報告を保持した。LinuxでDowntown Crossingの四条件を実行すると、グラフのopenとpreadが各1回で計16,396バイトだった。 [各条件の経路・到達集合と検査記録](../measurements/gtfs-pathways/outage-scenarios.json)
+
+新しい版の二駅で同じ四条件を使い、起動から保存までを30回ずつ測った。一括処理の経過時間中央値は、同じCLIを各条件で4回起動した場合のmacOSで23〜25%、Debian仮想マシンで25〜26%だった。同じ一括処理を実装したRust対照に対してはmacOSで86〜94%、Debian仮想マシンで76〜77%だった。両方でハードウェアのSHA-256命令を使った。準備工程と開発費用は計測外。 [測定値](../measurements/gtfs-pathways/outage-scenarios.json)・[固定した対照と測定ソース](https://github.com/rvo-jp/Mizume/tree/799315f51acd531e8055ed00c1efed5c5a2bc1d9)

@@ -22,6 +22,21 @@ python3 apps/gtfs-pathway-audit/prepare.py "$feed" \
 
 成功時には指定した通常ファイルへUTF-8のTSVを発行する。既存の報告は成功時だけ置換する。入力と同じ実体、出力先のシンボリックリンク、ディレクトリ等は拒否する。無効なSHA-256引数または入力にないIDは64、ハッシュ違いと形式違反は65、メモリ確保の失敗は66、入出力の失敗は74。実行中は入力の名前・内容と出力の名前を安定させる。 [保存と宛先検査](../../docs/PROTOCOL.md#成功時に出力ファイルを置換する)
 
+## 停止条件を一括で点検する
+
+以下は開発版から発行した実行ファイルで使える。v0.13.0の添付では単独点検を使う。
+
+`--check scenarios` では、同じ駅・起終点について最大8件を一つの承認入力から点検する。末尾の一引数にLFで区切った行を渡す。各行は二列を一つのタブで区切る。両列が空なら停止なし、第一列だけなら一設備、両列があれば二設備を閉鎖する。行末のLFは省ける。空の一覧、余分な区切り、未知の設備、同じ行で同一設備を二度指定した場合は64で拒否する。全条件を検査し、報告は一度だけ確定する。
+
+```sh
+checks=$(printf '\t\n998\t\n999\t\n998\t999')
+"$work/bin/gtfs-pathway-audit" --check scenarios "$work/downtown.mzp" "$work/scenarios.tsv" \
+  325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e \
+  door-dwnxg-101arch 70021 "$checks"
+```
+
+グラフの読取り・承認・隣接範囲の構築は一度。各条件で探索状態を初期化する。先頭行は `audit-batch`、版 `1`、対象範囲、方針、両SHA-256、駅、起点、終点、境界で除外した件数、条件数の順。その後は入力順に `scenario`、1始まりの行番号、二つの停止設備欄、判定を一行書き、下記の `edge` または `stop` の行を続ける。オプションを省いたときは `--check single` と同じ従来の入口と出力を使う。
+
 ## 報告の項目
 
 - 先頭行は `audit`、版 `1`、対象範囲 `station-induced`、方針 `walk-elevator-fare-gates-v1`、元ZIPのSHA-256、点検用ファイルのSHA-256、駅、起点、終点、閉鎖設備、駅境界で除外した通路の件数、判定の順。閉鎖設備の空欄は指定なしを示す。
@@ -37,3 +52,5 @@ python3 apps/gtfs-pathway-audit/prepare.py "$feed" \
 ネイティブ入口は、同じファイルから読んだ同じバイトのSHA-256とレイアウトを検査してからIDを照合する。局所配列で各頂点の隣接範囲を組み立て、前駆の辺を保存して探索する。1駅あたり256頂点、8,192有向辺、ID域2 MiB、ファイル全体2,360,420バイトまで。準備のZIPは64 MiB、各表は2 MiBまで。元の表とID・移動種別の意味対応は、使用する投影器とその成果物の承認に依存する。
 
 独立照合は `python3 -m benchmarks.files.gtfs_calendar.station_pathways "$bin" "$feeds"`。元CSVと点検用ファイルの全辺を照合し、実際の照会の経路・到達集合・報告、旧ファイルを保持する境界を検査する。 `--compare-with` には、同じ入力・出力契約を使う [Rust対照](https://github.com/rvo-jp/Mizume/tree/ee8d279c22bd8067131d2f69d6270161e6dd5eae/benchmarks/files/pathway_rust) のリリースビルドを指定できる。
+
+一括点検の独立照合は `python3 -m benchmarks.files.gtfs_calendar.station_outages "$bin" "$feeds"`。計測する場合は `--measure`、同一の入力と出力を使う対照も計測するときはさらに `--compare-with` に [一括対応のRust対照](https://github.com/rvo-jp/Mizume/tree/799315f51acd531e8055ed00c1efed5c5a2bc1d9/benchmarks/files/pathway_rust) のリリースビルドを指定する。
