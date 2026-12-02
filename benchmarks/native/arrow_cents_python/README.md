@@ -78,3 +78,33 @@ NULL zone (`None`) last. Every value in `total_cents` is an exact Python
 integer. Limit each input batch to `mizume_arrow_cents.MAX_BATCH` rows.
 The consumer can run [wheel_client.py](wheel_client.py) with only
 nanoarrow and the installed package to verify this boundary.
+
+### Pass record batches directly
+
+Wheel 0.2.0 adds `aggregate_batches` for iterables of record batches.
+Each batch exports its Arrow schema and array as capsules. It must have
+one field named `PULocationID` (`int32`) and one named `total_amount`
+(`float64`). Other fields and the order of the fields are immaterial.
+The projection is checked again for each batch. An error yields no
+aggregate state.
+
+```python
+import pyarrow.parquet as parquet
+from mizume_arrow_cents import MAX_BATCH, aggregate_batches
+
+with parquet.ParquetFile("2025-01.parquet", page_checksum_verification=True) as file:
+    totals = aggregate_batches(file.iter_batches(batch_size=MAX_BATCH))
+```
+
+Record batches must have offset zero and no null parent rows. The two
+selected children may have separate offsets and validity bitmaps.
+Primitive selected fields and the parent must have no schema metadata.
+The producer owns the buffers until the extension releases their parent.
+For a stream with no emitted batches, check a separate declared schema
+when it is part of the input contract. The Parquet command above in
+[Build and run](#build-and-run) checks its declared schema even when empty.
+
+The existing `aggregate` entry point retains its pair-of-arrays interface.
+Install the new wheel in the same environment and rerun
+[wheel_client.py](wheel_client.py). Run [wheel_batch_client.py](wheel_batch_client.py)
+there to check the added entry point with nanoarrow and without PyArrow.

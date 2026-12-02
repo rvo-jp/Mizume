@@ -13,7 +13,7 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from _mizume_arrow_cents import aggregate
+from _mizume_arrow_cents import aggregate, aggregate_batches
 from benchmarks.native.parquet_cents.construction import MAX_BATCH, state_for
 from benchmarks.native.parquet_cents.monthly import publish
 from benchmarks.native.parquet_cents.verify import expected, sha
@@ -72,9 +72,9 @@ def tracked_columns(zones=(1, 2), amounts=(2.675, -0.375)):
     return Tracked(pa.array(zones, type=pa.int32())), Tracked(pa.array(amounts, type=pa.float64()))
 
 
-def rejects(error, source, owners):
+def rejects(error, source, owners, operation=aggregate):
     try:
-        aggregate(source)
+        operation(source)
     except error:
         pass
     else:
@@ -135,8 +135,39 @@ def ownership():
     return completed
 
 
+def named_ownership():
+    zones = pa.array([None] * 9 + [1, None, 2, None], type=pa.int32()).slice(9)
+    amounts = pa.array([None] * 13 + [2.675, -2.675, None, 0.125], type=pa.float64()).slice(13)
+    names = ["total_amount", "other", "PULocationID"]
+    columns = [amounts, pa.array(["ignored"] * 4), zones]
+
+    valid = Tracked(pa.record_batch(columns, names=names))
+    expected = state_for({0: (2, 2, -255), 1: (1, 1, 267), 2: (1, 0, 0)})
+    assert aggregate_batches([valid]) == expected and valid.released == [1, 1]
+    assert aggregate_batches([]) == state_for({})
+    rejects(ValueError, [valid], [valid], aggregate_batches)
+    complete = ["name_order_and_independent_offsets", "empty", "repeated_export"]
+
+    def batch(fields, values=columns):
+        return Tracked(pa.record_batch(values, names=fields))
+
+    bad_parent = Tracked(pa.StructArray.from_arrays(columns, names=names,
+                                                   mask=pa.array([True, False, False, False])))
+    wrong_type = batch(names, [amounts, columns[1], pa.array([1] * 4, type=pa.int64())])
+    for label, kind, invalid in (
+        ("duplicate_field", ValueError, batch(["total_amount", "PULocationID", "PULocationID"])),
+        ("missing_field", ValueError, batch(["total_amount", "other", "zone"])),
+        ("wrong_field_type", TypeError, wrong_type),
+        ("nullable_parent", ValueError, bad_parent),
+    ):
+        accepted = batch(names)
+        rejects(kind, [accepted, invalid], [accepted, invalid], aggregate_batches)
+        complete.append(label)
+    return complete
+
+
 def check(data):
-    observed = {"ownership": ownership(), "months": {}}
+    observed = {"ownership": ownership(), "named_ownership": named_ownership(), "months": {}}
     with TemporaryDirectory(prefix="arrow-cents-independent-") as raw, duckdb.connect(config={"threads": 1}) as oracle:
         root = Path(raw)
         launcher = root / "projector"

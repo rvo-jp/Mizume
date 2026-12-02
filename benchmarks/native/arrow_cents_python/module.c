@@ -17,6 +17,14 @@ struct Column {
     struct ArrowArray array;
 };
 
+struct ColumnView {
+    const struct ArrowSchema *schema;
+    const struct ArrowArray *array;
+};
+
+static const char zone_field[] = "PULocationID";
+static const char amount_field[] = "total_amount";
+
 struct Span {
     const uint8_t *values;
     size_t bytes;
@@ -54,9 +62,9 @@ static void release_column(struct Column *column) {
     Py_XDECREF(column->capsules);
 }
 
-static int span(const struct Column *column, const char *format, size_t width, struct Span *out) {
-    const struct ArrowSchema *schema = &column->schema;
-    const struct ArrowArray *array = &column->array;
+static int span(struct ColumnView column, const char *format, size_t width, struct Span *out) {
+    const struct ArrowSchema *schema = column.schema;
+    const struct ArrowArray *array = column.array;
     if (!schema->format || strcmp(schema->format, format) || schema->n_children || schema->metadata ||
             schema->dictionary || array->n_children || array->dictionary) {
         PyErr_SetString(PyExc_TypeError, "expected primitive Arrow int32 zones and float64 amounts");
@@ -96,25 +104,73 @@ static int span(const struct Column *column, const char *format, size_t width, s
     return 1;
 }
 
-static int append(PyObject *pair, const uint8_t *old, uint8_t *next, uint64_t *total) {
-    PyObject *zones;
-    PyObject *amounts;
-    if (!PyTuple_Check(pair)) {
-        PyErr_SetString(PyExc_TypeError, "each batch must contain two Arrow columns in a tuple");
+static int select_record_columns(const struct Column *batch,
+                                 struct ColumnView *zones, struct ColumnView *amounts) {
+    const struct ArrowSchema *schema = &batch->schema;
+    const struct ArrowArray *array = &batch->array;
+    if (!schema->format || strcmp(schema->format, "+s") || schema->metadata ||
+            schema->dictionary || array->dictionary) {
+        PyErr_SetString(PyExc_TypeError, "expected a plain Arrow record batch");
         return 0;
     }
-    if (!PyArg_ParseTuple(pair, "OO:aggregate batch", &zones, &amounts)) return 0;
-    struct Column zone = {0}, amount = {0};
+    if (array->offset || array->null_count || array->length < 0 || array->length > MZ_MAX_BATCH ||
+            array->n_buffers != 1 || !array->buffers || schema->n_children < 0 ||
+            schema->n_children > PTRDIFF_MAX / (int64_t)sizeof(void *) ||
+            array->n_children != schema->n_children ||
+            (schema->n_children && (!schema->children || !array->children))) {
+        PyErr_SetString(PyExc_ValueError, "invalid or unsupported Arrow record batch shape");
+        return 0;
+    }
+    for (int64_t i = 0; i < schema->n_children; ++i) {
+        const struct ArrowSchema *child = schema->children[i];
+        if (!child || !child->name) {
+            PyErr_SetString(PyExc_ValueError, "invalid Arrow record field");
+            return 0;
+        }
+        struct ColumnView *selected = NULL;
+        if (!strcmp(child->name, zone_field)) selected = zones;
+        if (!strcmp(child->name, amount_field)) selected = amounts;
+        if (!selected) continue;
+        const struct ArrowArray *column = array->children[i];
+        if (selected->schema || !column || column->length != array->length) {
+            PyErr_Format(PyExc_ValueError, "duplicate or invalid Arrow field %.100s", child->name);
+            return 0;
+        }
+        *selected = (struct ColumnView){child, column};
+    }
+    if (!zones->schema || !amounts->schema) {
+        PyErr_Format(PyExc_ValueError, "expected exactly one %s and one %s field",
+                     zone_field, amount_field);
+        return 0;
+    }
+    return 1;
+}
+
+static int append(PyObject *item, int named_fields, const uint8_t *old, uint8_t *next, uint64_t *total) {
+    struct Column first = {0}, second = {0};
+    struct ColumnView zones = {0}, amounts = {0};
     struct Span a = {0}, b = {0};
     int accepted = 0;
     PyObject *type, *value, *traceback;
-    if (!take_column(zones, &zone) || !take_column(amounts, &amount)) goto done;
-    if (!span(&zone, "i", 4, &a) || !span(&amount, "g", 8, &b)) goto done;
-    if (zone.array.length != amount.array.length) {
+    if (named_fields) {
+        if (!take_column(item, &first) || !select_record_columns(&first, &zones, &amounts)) goto done;
+    } else {
+        PyObject *left, *right;
+        if (!PyTuple_Check(item)) {
+            PyErr_SetString(PyExc_TypeError, "each batch must contain two Arrow columns in a tuple");
+            return 0;
+        }
+        if (!PyArg_ParseTuple(item, "OO:aggregate batch", &left, &right)) return 0;
+        if (!take_column(left, &first) || !take_column(right, &second)) goto done;
+        zones = (struct ColumnView){&first.schema, &first.array};
+        amounts = (struct ColumnView){&second.schema, &second.array};
+    }
+    if (!span(zones, "i", 4, &a) || !span(amounts, "g", 8, &b)) goto done;
+    if (zones.array->length != amounts.array->length) {
         PyErr_SetString(PyExc_ValueError, "Arrow columns have different row counts");
         goto done;
     }
-    uint64_t rows = (uint64_t)zone.array.length;
+    uint64_t rows = (uint64_t)zones.array->length;
     if (rows > INT64_MAX - *total) {
         PyErr_SetString(PyExc_OverflowError, "row count exceeds signed64");
         goto done;
@@ -132,14 +188,13 @@ static int append(PyObject *pair, const uint8_t *old, uint8_t *next, uint64_t *t
 done:
     // Producer callbacks may run Python. Save the original error until all owners are released.
     PyErr_Fetch(&type, &value, &traceback);
-    release_column(&amount);
-    release_column(&zone);
+    release_column(&second);
+    release_column(&first);
     if (type) PyErr_Restore(type, value, traceback);
     return accepted && !PyErr_Occurred();
 }
 
-static PyObject *aggregate(PyObject *self, PyObject *batches) {
-    (void)self;
+static PyObject *fold(PyObject *batches, int named_fields) {
     PyObject *iterator = PyObject_GetIter(batches);
     if (!iterator) return NULL;
     uint8_t first[MZ_CENT_STATE_BYTES] = {0};
@@ -148,7 +203,7 @@ static PyObject *aggregate(PyObject *self, PyObject *batches) {
     uint64_t total = 0;
     PyObject *item;
     while ((item = PyIter_Next(iterator))) {
-        int accepted = PyErr_CheckSignals() == 0 && append(item, old, next, &total);
+        int accepted = PyErr_CheckSignals() == 0 && append(item, named_fields, old, next, &total);
         Py_DECREF(item);
         if (!accepted) {
             Py_DECREF(iterator);
@@ -163,8 +218,19 @@ static PyObject *aggregate(PyObject *self, PyObject *batches) {
     return PyBytes_FromStringAndSize((const char *)old, MZ_CENT_STATE_BYTES);
 }
 
+static PyObject *aggregate(PyObject *self, PyObject *pairs) {
+    (void)self;
+    return fold(pairs, 0);
+}
+
+static PyObject *aggregate_batches(PyObject *self, PyObject *batches) {
+    (void)self;
+    return fold(batches, 1);
+}
+
 static PyMethodDef methods[] = {
     {"aggregate", aggregate, METH_O, "Aggregate pairs of CPU Arrow zone and amount columns."},
+    {"aggregate_batches", aggregate_batches, METH_O, "Aggregate named CPU Arrow record batches."},
     {NULL, NULL, 0, NULL}
 };
 
@@ -177,7 +243,11 @@ static struct PyModuleDef module = {
 
 PyMODINIT_FUNC PyInit__mizume_arrow_cents(void) {
     PyObject *result = PyModule_Create(&module);
-    if (result && PyModule_AddIntConstant(result, "MAX_BATCH", MZ_MAX_BATCH) < 0) {
+    if (!result) return NULL;
+    PyObject *fields = Py_BuildValue("(ss)", zone_field, amount_field);
+    if (!fields || PyModule_AddIntConstant(result, "MAX_BATCH", MZ_MAX_BATCH) < 0 ||
+            PyModule_AddObject(result, "INPUT_FIELDS", fields) < 0) {
+        Py_XDECREF(fields);
         Py_DECREF(result);
         return NULL;
     }

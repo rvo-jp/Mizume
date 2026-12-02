@@ -6,15 +6,13 @@ import sys
 import pyarrow as arrow
 import pyarrow.parquet as parquet
 
-from _mizume_arrow_cents import aggregate
-from benchmarks.native.parquet_cents.construction import MAX_BATCH
+from _mizume_arrow_cents import INPUT_FIELDS, MAX_BATCH, aggregate_batches
 from benchmarks.native.parquet_cents.report import csv_report
 
 
 def compute(source):
     with parquet.ParquetFile(source, page_checksum_verification=True) as file:
-        required = {"PULocationID": arrow.int32(), "total_amount": arrow.float64()}
-        for name, field_type in required.items():
+        for name, field_type in zip(INPUT_FIELDS, (arrow.int32(), arrow.float64()), strict=True):
             index = file.schema_arrow.get_field_index(name)
             if index < 0 or file.schema_arrow.field(index).type != field_type:
                 raise ValueError(f"expected one {name} column of type {field_type}")
@@ -23,14 +21,13 @@ def compute(source):
 
         def batches():
             nonlocal observed
-            for batch in file.iter_batches(batch_size=min(MAX_BATCH, 65536),
-                                           columns=list(required)):
+            for batch in file.iter_batches(batch_size=MAX_BATCH, columns=list(INPUT_FIELDS)):
                 observed += batch.num_rows
-                yield batch.column("PULocationID"), batch.column("total_amount")
+                yield batch
             if observed != expected:
                 raise ValueError("incomplete Parquet input")
 
-        return csv_report(aggregate(batches()))
+        return csv_report(aggregate_batches(batches()))
 
 
 def main():
