@@ -65,3 +65,11 @@ GNU/Linux arm64の配布用CアーカイブはDebian 12.15で二回生成し、�
 公開添付を取得し、macOSとDebian 12のarm64で通常版を発行した。同じ通常SPGに入口3030と七つの保持要求を確認し、実行ファイルは環境ごとに同梱品とバイト単位で一致した。そのSPGのコピーに九操作を適用し、別の `release-diff-large` を初めて発行した。通常版の承認を基準に同じ上限緩和を試すと `release_preservation_failed` で止まり、確定済みSPGを維持した。
 
 両環境で大容量の境界21件と入力保護11件を照合した。CMake 3.31.8/9は変更11件、Git 2.52.0/1は追加5件・変更91件で、報告のバイトが独立したtar読取りと一致した。各ファイル16 MiBの制限下でも両入力組の報告は一致した。通常の配布経路は8 MiBの圧縮上限を維持し、大容量を必要とする工程には固定したソースで発行する手順を提供する。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/blob/7cc2a838f4a4595216a1f88a95fba2cee0403160/apps/release-diff/README.md#承認を分けて大容量版を発行する試作)・[両環境の照合値](https://github.com/rvo-jp/Mizume/blob/7cc2a838f4a4595216a1f88a95fba2cee0403160/docs/measurements/large-release-archives/current-preview-profiles.json)
+
+## 展開済みのファイルを利用側で照合する
+
+CMake 3.31.8と3.31.9の承認済みソースから、`Help/` にある相対名・長さ・内容SHA-256を一覧にした。独立にシステムtarで展開した両版から一覧を再構成し、各2,316件、計7,227,462バイトが一致した。試作ではプログラムの構造で一覧の承認、解析、長さとハッシュの判定を行い、OS別に承認したCアダプターから読取り用のFDを借りる。Linuxの新版で、一覧の各葉に対応する `openat2` が2,316回だった。 [アプリと再現手順](https://github.com/rvo-jp/Mizume/tree/4a717ea55cb8ea373cdd851b989bcdc00e8a8eb7/apps/tree-content-audit)・[入力と報告の照合値](../measurements/large-release-archives/rooted-file-audit.json)
+
+照合本体は成功時だけ標準出力へ報告する。名前付き出力を本体に任せた最初の試作では、照合した葉を宛先に指定すると合格直後に置換できた。別の補助コマンドは入力の外にある親をFDで確認し、そのFDから一時ファイルを作成して置換する。入力・一覧・本体との別名、部分書込み、古い報告を保持する条件を検査した。安定した名前空間を前提とする。両arm64で本体の境界40件、名前付き保存12件、投影の上限2件を確認した。 [保存の利用条件](https://github.com/rvo-jp/Mizume/tree/4a717ea55cb8ea373cdd851b989bcdc00e8a8eb7/apps/tree-content-audit#名前付きの報告を保存する)
+
+同じディレクトリ相対解決、読取り上限、SHA-256命令と標準出力を使うRust対照と二版で各21対を比較した。経過時間の対ごとの中央値はmacOSでRustの1.04倍、Debian仮想マシンで1.13〜1.17倍だった。範囲にはCLIの起動、一覧と葉の読取り、ハッシュ、報告を含む。準備と名前付き保存は別工程。試作の葉の制約は承認したC境界が担当する。今後は領域の読取りを構造に表し、承認された根を迂回する改訂や無関係なパスの読取りを、保持条件で拒否できるかを試す。 [対照の実装](https://github.com/rvo-jp/Mizume/tree/4a717ea55cb8ea373cdd851b989bcdc00e8a8eb7/benchmarks/files/rooted_release/control)

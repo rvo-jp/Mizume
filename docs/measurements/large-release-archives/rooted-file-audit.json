@@ -1,0 +1,138 @@
+{
+  "baseline_commit": "5941525f4e8e4438c6103cd8b9e9565276022bbf",
+  "comparison_commit": "4a717ea55cb8ea373cdd851b989bcdc00e8a8eb7",
+  "subtree": "Help/",
+  "real_inputs_both_arm64": {
+    "3.31.8": {
+      "archive_sha256": "e3cde3ca83dc2d3212105326b8f1b565116be808394384007e7ef1c253af6caa",
+      "accepted_files": 2316,
+      "file_bytes": 3613723,
+      "manifest_bytes": 238156,
+      "manifest_sha256": "26efcdc888cf813133a575d3ab67dbba07b2737b896f98266eec56a34f499386",
+      "report_sha256": "ab8c60239f42dd5f8078833b5359b963b28935a1de8c1671192ac068f89a2e80"
+    },
+    "3.31.9": {
+      "archive_sha256": "5d4fdec04247ca8a8e8f63692f0d0f1e9d6d082a2bdd008dff8ab3ba7215aa83",
+      "accepted_files": 2316,
+      "file_bytes": 3613739,
+      "manifest_bytes": 238156,
+      "manifest_sha256": "a036163efdffea7aeb7c6ac212465fd2399ba98ad99ce12cd514829f26ebb1d8",
+      "report_sha256": "d14f34331ed2280f6a287bfb7e99d60d73ffacf57f220c1ad7cc1caa8b983ec1"
+    }
+  },
+  "native_boundaries_mizume_and_rust_both_arm64": {
+    "spaces_and_nested": true,
+    "ignored_unlisted_fifo": true,
+    "invalid_approval": true,
+    "manifest_mismatch_precedes_root_open": true,
+    "no_ambient_root": true,
+    "symlink_root": true,
+    "empty_entries": true,
+    "unapproved_header": true,
+    "missing_final_lf": true,
+    "duplicate_name": true,
+    "unsorted_names": true,
+    "invalid_leaf_sha": true,
+    "overflowing_size": true,
+    "positive_size_sign": true,
+    "noncanonical_decimal": true,
+    "invalid_relative_name_0": true,
+    "invalid_relative_name_1": true,
+    "invalid_relative_name_2": true,
+    "invalid_relative_name_3": true,
+    "invalid_relative_name_4": true,
+    "invalid_relative_name_5": true,
+    "invalid_relative_name_6": true,
+    "missing_at_last": true,
+    "same_size_changed_last": true,
+    "wrong_size": true,
+    "external_leaf_symlink": true,
+    "internal_leaf_symlink": true,
+    "hard_link_outside": true,
+    "listed_fifo": true,
+    "external_directory_symlink": true,
+    "directory_at_leaf": true,
+    "no_file_destination_argument": true,
+    "empty_file_contents": true,
+    "128_kib_file": true,
+    "oversize_leaf": true,
+    "oversize_manifest": true,
+    "4096_entries": true,
+    "too_many_entries": true,
+    "read_budget_including_end_checks": true,
+    "read_budget_one_byte_over": true
+  },
+  "named_publication_boundaries_both_arm64": {
+    "failed_audit_keeps_report": true,
+    "partial_save_keeps_report": true,
+    "existing_input_is_report": true,
+    "new_report_inside_input": true,
+    "ancestor_alias_to_input": true,
+    "manifest_is_report": true,
+    "hard_link_to_manifest": true,
+    "output_symlink": true,
+    "auditor_is_report": true,
+    "replace_old_report": true,
+    "new_report_in_output_directory": true,
+    "cleanup_does_not_report_a_completed_replacement_as_failed": true
+  },
+  "reference_preparation_limits_both_arm64": {
+    "expanded_bytes_outside_prefix": true,
+    "member_count_outside_prefix": true
+  },
+  "retained_native_conditions": 3,
+  "same_assembled_spg_sha256": "79a0d1cae240f658c7cb2cd51b43017e012804ff802b4e50bbeeedcffd48d10e",
+  "macos_26_6_2_arm64": {
+    "issued_sha256": "f8ed4f712b464a6c3f5c8f16a4fa941fedf1b35592b08cb7bdaad0a53b1f49ae",
+    "control_sha256": "362a4354bcb30b17bc7d5df1b641b2ca462310f21ad24643bb400cfa4a4a5071",
+    "pinned_adapter_sha256": "79ba6d10b30eb81d805cc1d65376e0b1b68d8228ae42f5f980ea5fe5f6b28422",
+    "timing": {
+      "3.31.8": {
+        "warmup": 4,
+        "paired_observations": 21,
+        "median_ms": {
+          "mizume": 40.283625,
+          "rust": 38.881375
+        },
+        "median_paired_mizume_over_rust": 1.035205915396816
+      },
+      "3.31.9": {
+        "warmup": 4,
+        "paired_observations": 21,
+        "median_ms": {
+          "mizume": 40.37425,
+          "rust": 38.967084
+        },
+        "median_paired_mizume_over_rust": 1.0384777957600442
+      }
+    }
+  },
+  "debian_13_7_arm64_vm": {
+    "issued_sha256": "bfd5f64cb7feca4015f4a27326ae41e497838388887c73da739a7f58af77b790",
+    "control_sha256": "396b9c630743794900dd02c745f3898832593ee650a05da7fe7462fac22d6aef",
+    "pinned_adapter_sha256": "6dc39285f50dde45dd1cabdbea93ed17e7cc4b21ca647934a9c13f03d049f28e",
+    "relative_leaf_open_calls_for_cmake_3_31_9": 2316,
+    "timing": {
+      "3.31.8": {
+        "warmup": 4,
+        "paired_observations": 21,
+        "median_ms": {
+          "mizume": 8.864695,
+          "rust": 7.816616
+        },
+        "median_paired_mizume_over_rust": 1.1268119866952058
+      },
+      "3.31.9": {
+        "warmup": 4,
+        "paired_observations": 21,
+        "median_ms": {
+          "mizume": 8.742,
+          "rust": 7.386882
+        },
+        "median_paired_mizume_over_rust": 1.169799789155186
+      }
+    }
+  },
+  "native_arms_include_sha256_instructions": true,
+  "timing_scope": "CLI start, approved checklist, OS-confined lookup, size and SHA-256, single TSV stdout receipt. Excludes preparation and separate named-output helper."
+}
