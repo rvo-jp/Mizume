@@ -148,6 +148,8 @@ macOS arm64とDebian arm64でBostonのルート直結とTerrariumのリーフ経
 
 承認した固定値のままモジュールの宣言を変えると、双方の発行で拒否された。正規の改訂では重複した終了フラグを取り除き、モジュール単体の11例を再検証した。旧版を指定した `update_module` と発行で、両アプリの入口、呼び出し側の構造、保持条件を維持した。macOS arm64では実ファイルの出力が一致し、生成した実行ファイルも改訂前と同じだった。試作は研究枝に置き、製品側で利用が生じてから標準ライブラリへの統合を判断する。 [版固定、再発行と照合](../measurements/positioned-file-input/shared-uleb128.json)
 
+ZIP64とPNG・MVT両版のPMTilesは、固定幅の読取りを標準モジュールの `little_endian` に集約した。既存の4バイト読取り二回を使い、形式固有の位置と上限の検査は利用側に残した。保存上のノード数は四ファイルの合計で104減った。両arm64でMBTAとDINOv2のZIP、BostonとTerrariumのPNG、ZCTAの属性報告を再現した。MVTがCへ公開する二つの位置読取りも、非整列の80バイト入力と不足する全長0〜79を照合した。 [8バイト読取りの契約](../../stdlib/README.md#little_endian)
+
 ### 両工程の成功後に宛先を置き換える
 
 同じ抽出器と `png-export` で、私有領域を介す方式と検査器が宛先へ直接保存する方式を比べた。macOS・GNU/Linuxのarm64で、BostonのルートとTerrariumのリーフから得たPNGはどちらの方法も公式ツールと一致した。

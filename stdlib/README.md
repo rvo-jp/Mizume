@@ -93,6 +93,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `decode_uleb64(bytes: byte_view, offset: size) -> uleb128_word` は、指定位置から10バイト以内の符号なしLEB128を読む。結果の `status` で最短形式 `decoded`、同じ値を表す非最短形式 `noncanonical`、打切り `truncated`、桁あふれ `overflow` を区別する。復号できた場合は `next` と `value` が次の位置と整数値。受理する形式は利用側が選ぶ。 [標準モジュール](numeric.spg.json)・[PMTilesでの利用](../apps/pmtiles-tile/README.md)
 
+## little_endian
+
+[`numeric.spg.json`](numeric.spg.json) の `read_u64_le(bytes: byte_view, offset: size, on_short: size) -> size` は、借りたビューの指定位置から8バイトの符号なしリトルエンディアン整数を読む。任意のバイト境界から読める。位置が範囲外か、末尾までに8バイト揃わなければ `on_short` を返す。 [ZIPでの利用](../apps/zip-member/README.md)・[PMTilesでの利用](../apps/pmtiles-vector-properties/README.md)
+
 ## fixed_decimal
 
 [`numeric.spg.json`](numeric.spg.json) の `parse_fixed_unsigned(bytes: byte_view, fractional_places: size) -> decimal_result` は、非負のASCII十進値を指定した小数桁の整数へ変換する。整数部には1桁以上の数字が必要。小数点を使うときは小数部にも1桁以上を指定し、指定の小数桁を超える場合は `invalid_decimal` を返す。たとえば2桁指定で `2.4` と `2.40` はどちらも240になる。`fractional_places` は0〜19。符号、空白、指数を含む入力を拒否し、64ビットで表現できる値を超える場合は `size_overflow` を返す。
