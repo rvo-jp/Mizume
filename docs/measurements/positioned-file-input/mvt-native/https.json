@@ -1,0 +1,158 @@
+{
+  "source_commit": "2de518ba4250f5c163cf293393def70beaf0c230",
+  "compiler": "v0.10.1",
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "libcurl": "8.7.1",
+      "zlib": "1.2.12",
+      "planner": {
+        "archive_sha256": "0c8ef722a7c246a2a126cf8f08317965fea6e5fd17966d90417f8440437a8ae0",
+        "verified": 19,
+        "spg_sha256": "490024ae01ff1dbb0d7115d8623a2ed1279dca54fd0872180a1a016448da1633",
+        "header_sha256": "f1f44f30269a7d7efd940a70dcf4988b3d306b629443a073bdc89e528bef1bcf"
+      },
+      "client_sha256": "5d481a046cd495209541ca66c896d7bd352ce74d35bc09656ad85193451f8ea0",
+      "preservation_cases": {
+        "different_tag": "ETag differs from the approval",
+        "duplicate_tag": "duplicate representation header",
+        "different_range": "Content-Range differs from the request",
+        "different_extent": "Content-Range differs from the request",
+        "malformed_name": "invalid header field name",
+        "no_length": "missing representation header",
+        "bigger_length": "Content-Length differs from the request",
+        "wrong_encoding": "unexpected Content-Encoding",
+        "transfer_encoding": "unexpected Transfer-Encoding",
+        "truncated": "range transfer rejected: Transferred a partial file",
+        "redirect": "expected one HTTP 206 response",
+        "precondition": "the server no longer accepts the approved representation",
+        "bad_crc": "invalid or oversized gzip stream",
+        "stall": "range transfer rejected: Timeout was reached",
+        "cumulative_delay": "range transfer rejected: Timeout was reached",
+        "wrong_sha": "tile hash mismatch",
+        "tls_trust": "range transfer rejected: SSL peer certificate or SSH remote key was not OK",
+        "invalid_query_utf8": "invalid query UTF-8",
+        "output_write_limit": "cannot publish the checked report"
+      }
+    },
+    "debian_13_7_arm64": {
+      "libcurl": "8.14.1",
+      "zlib": "1.3.1",
+      "planner": {
+        "archive_sha256": "b7a5d1112199ccb7673c85e5d4170845b2f3084a6ab373e7ad6986f74d52e1e2",
+        "verified": 19,
+        "spg_sha256": "490024ae01ff1dbb0d7115d8623a2ed1279dca54fd0872180a1a016448da1633",
+        "header_sha256": "f1f44f30269a7d7efd940a70dcf4988b3d306b629443a073bdc89e528bef1bcf"
+      },
+      "client_sha256": "46f0566ac98d22a8699f3eaeb2ee3f71f8322f4a8fff96ecbb056600f68cc676",
+      "preservation_cases": {
+        "different_tag": "ETag differs from the approval",
+        "duplicate_tag": "duplicate representation header",
+        "different_range": "Content-Range differs from the request",
+        "different_extent": "Content-Range differs from the request",
+        "malformed_name": "invalid header field name",
+        "no_length": "missing representation header",
+        "bigger_length": "Content-Length differs from the request",
+        "wrong_encoding": "unexpected Content-Encoding",
+        "transfer_encoding": "unexpected Transfer-Encoding",
+        "truncated": "range transfer rejected: Failure when receiving data from the peer",
+        "redirect": "expected one HTTP 206 response",
+        "precondition": "the server no longer accepts the approved representation",
+        "bad_crc": "invalid or oversized gzip stream",
+        "stall": "range transfer rejected: Timeout was reached",
+        "cumulative_delay": "range transfer rejected: Timeout was reached",
+        "wrong_sha": "tile hash mismatch",
+        "tls_trust": "range transfer rejected: SSL peer certificate or SSH remote key was not OK",
+        "invalid_query_utf8": "invalid query UTF-8",
+        "output_write_limit": "cannot publish the checked report"
+      }
+    },
+    "debian_12_15_arm64": {
+      "libcurl": "7.88.1",
+      "zlib": "1.2.13",
+      "planner": {
+        "archive_sha256": "fe057170f88cded772df71eea054349e97c8b4a12b8b4a8d0d1d31ea53739f96",
+        "verified": 19,
+        "spg_sha256": "490024ae01ff1dbb0d7115d8623a2ed1279dca54fd0872180a1a016448da1633",
+        "header_sha256": "f1f44f30269a7d7efd940a70dcf4988b3d306b629443a073bdc89e528bef1bcf"
+      },
+      "client_sha256": "49e00db5895f9b649e91020d082fdfe81975908368117851188340bf9146e50a",
+      "preservation_cases": {
+        "different_tag": "ETag differs from the approval",
+        "duplicate_tag": "duplicate representation header",
+        "different_range": "Content-Range differs from the request",
+        "different_extent": "Content-Range differs from the request",
+        "malformed_name": "invalid header field name",
+        "no_length": "missing representation header",
+        "bigger_length": "Content-Length differs from the request",
+        "wrong_encoding": "unexpected Content-Encoding",
+        "transfer_encoding": "unexpected Transfer-Encoding",
+        "truncated": "range transfer rejected: Transferred a partial file",
+        "redirect": "expected one HTTP 206 response",
+        "precondition": "the server no longer accepts the approved representation",
+        "bad_crc": "invalid or oversized gzip stream",
+        "stall": "range transfer rejected: Timeout was reached",
+        "cumulative_delay": "range transfer rejected: Timeout was reached",
+        "wrong_sha": "tile hash mismatch",
+        "tls_trust": "range transfer rejected: SSL peer certificate or SSH remote key was not OK",
+        "invalid_query_utf8": "invalid query UTF-8",
+        "output_write_limit": "cannot publish the checked report"
+      }
+    }
+  },
+  "loopback": {
+    "range_offsets_and_lengths": [
+      [
+        0,
+        16384
+      ],
+      [
+        139633802606,
+        124702
+      ],
+      [
+        8772734867,
+        99075
+      ]
+    ],
+    "controls": {
+      "reuse": {
+        "requests": 3,
+        "connections": 1,
+        "received_bytes": 240161,
+        "accepted_connections_as_seen_by_server": 1,
+        "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+      },
+      "fresh": {
+        "requests": 3,
+        "connections": 3,
+        "received_bytes": 240161,
+        "accepted_connections_as_seen_by_server": 3,
+        "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+      }
+    },
+    "independent_report": {
+      "rows": 84,
+      "missing": 77,
+      "types": {
+        "sint": 7
+      },
+      "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+    }
+  },
+  "public_request_controls_on_each_target": {
+    "Boston_ZCTA": {
+      "requests": 2,
+      "connections": 1,
+      "received_bytes": 24387,
+      "report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+    },
+    "Boston_OSM": {
+      "requests": 3,
+      "connections": 1,
+      "received_bytes": 240161,
+      "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601",
+      "debian_13_first_run_transfer_deadline_ms": 15000,
+      "debian_13_successful_retry_deadline_ms": 30000
+    }
+  }
+}
