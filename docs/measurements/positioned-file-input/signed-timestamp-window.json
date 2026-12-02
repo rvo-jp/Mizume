@@ -1,0 +1,135 @@
+{
+  "source_commit": "2951244d8e245bcca8617cde3e6928dffd862508",
+  "compiler_base": "8b5a4e1f11dc547b92059606b3ac0a88dbdb4b81",
+  "input": {
+    "url": "https://earthquake.usgs.gov/fdsnws/event/1/query?starttime=1900-01-01&endtime=1972-01-01&minmagnitude=7.5&eventtype=earthquake&format=geojson&orderby=time-asc&limit=5000",
+    "count_url": "https://earthquake.usgs.gov/fdsnws/event/1/count?starttime=1900-01-01&endtime=1972-01-01&minmagnitude=7.5&eventtype=earthquake",
+    "raw_sha256": "086fb609f0e33b90e1acc88c7e4695fa1008f04cb9f09993f8b1e7cdc14d664f",
+    "events_sha256": "37ea83b56579d9a89d273aee1dbae954f91896ee373b4e78ea2bea039cd478cb",
+    "rows": 269,
+    "pre_epoch": 262,
+    "first": {
+      "id": "cent19000131192200000",
+      "time": -2206327080000
+    },
+    "last": {
+      "id": "iscgem777750",
+      "time": 61633795870
+    },
+    "window": [
+      -189388800000,
+      31536000001
+    ],
+    "window_rows": 26
+  },
+  "scope": "checked decimal parse and signed comparison; biased size control uses public v0.11.0",
+  "assembled_cli_graph": "25848d767f967815e917f187987e7c906a4dca059cc3158491ed6106aa20b4e6",
+  "verification": {
+    "integer_boundary_cases": 729,
+    "selected_ids": [
+      "official19640328033616_30",
+      "iscgem868048",
+      "iscgem866844",
+      "iscgem861299",
+      "official19650204050122_30",
+      "iscgem858982",
+      "iscgem857011",
+      "iscgem855112",
+      "iscgem854473",
+      "iscgem849160",
+      "iscgemsup843229",
+      "iscgem842581",
+      "iscgem841046",
+      "iscgem841173",
+      "iscgem823387",
+      "iscgem821946",
+      "iscgem822083",
+      "iscgem823104",
+      "iscgem817557",
+      "iscgem817844",
+      "iscgem813688",
+      "iscgem812637",
+      "iscgem805430",
+      "iscgem802491",
+      "iscgem796163",
+      "iscgem794176"
+    ],
+    "native_cli": {
+      "rows": 26,
+      "sha256": "12ae2cef686e0a4914e2b538126e72a4f34a76784064e52f52498701d87954bc",
+      "late_bad_line_protects_existing_output": true,
+      "bad_window_protects_existing_output": true
+    },
+    "typed_structure_check": {
+      "i64": {
+        "rejected_during_structure_check": true,
+        "diagnostics": [
+          {
+            "code": "type_mismatch",
+            "message": "expression has a different type than required",
+            "mismatch": {
+              "actual": "size",
+              "expected": "i64"
+            },
+            "node": 252
+          }
+        ]
+      },
+      "size": {
+        "rejected_during_structure_check": false,
+        "diagnostics": []
+      }
+    },
+    "order_proof": {
+      "signed_order_matches_biased_words": true,
+      "unsigned_counterexample_as_signed": [
+        "0",
+        "-9223372036854775807"
+      ]
+    }
+  },
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "compiler_sha256": "7e8331aa116c801ff86c8c8e34cb38b3da1537297ecd2c6f52912eab9937697f",
+      "cli_issued": "32dbd97df899dacb20201e49d86920f43d8c4e67fb40ae1db3a1fb3581683405",
+      "retained": 4,
+      "c_interfaces": {
+        "i64": {
+          "spg_sha256": "30731b2babe23771bb77bee0e147594a5413a025b640bf174f15fdce951d22b9",
+          "artifact_sha256": "ec3e4e1c4f5058c53a9329a43c81daf46b0a8344dd36c706266d04cd7dab76f5",
+          "retained": 5,
+          "c_input": "int64_t"
+        },
+        "size": {
+          "spg_sha256": "23acaf613e9b17af624cb52f419146f094bb0828cec37308cff06676e3531aa7",
+          "artifact_sha256": "70654eae2fd3107c50d23fa63d7d232018ebca01cf4dfe776e48559ef29371fc",
+          "retained": 5,
+          "c_input": "size_t"
+        }
+      },
+      "control_cli": "2f21f68ce4adf37204eaa147157b35b86f6e1db8601f30ba8a02a905520e8f3e"
+    },
+    "debian_13_7_arm64": {
+      "compiler_sha256": "6e061d0ce76dd6d23416dae82c59a7a3cc7c09a8236ee6f5fa58dc3459fe69b4",
+      "cli_issued": "8eed890df6d0acafcc65343e4ba8f8f6964e38a05ab661a037ccc6de78fd6e37",
+      "retained": 4,
+      "c_interfaces": {
+        "i64": {
+          "spg_sha256": "30731b2babe23771bb77bee0e147594a5413a025b640bf174f15fdce951d22b9",
+          "artifact_sha256": "9b24afd0f1436c89bd8c033bf5090d6822d4be1aa75d6e221610034f355e4f2e",
+          "retained": 5,
+          "c_input": "int64_t"
+        },
+        "size": {
+          "spg_sha256": "23acaf613e9b17af624cb52f419146f094bb0828cec37308cff06676e3531aa7",
+          "artifact_sha256": "a2ebd164d498c13cece8fa0147b976cccb27fee6d9ae56eaea69407b4a11eaea",
+          "retained": 5,
+          "c_input": "size_t"
+        }
+      },
+      "control_cli": "0e6b737c1e9c5c46236c1fa05654d3dc5330c3a658a84df7590a3f5c883a6c70",
+      "rust_passed": 104,
+      "old_spg_rehearsal": true
+    }
+  }
+}
