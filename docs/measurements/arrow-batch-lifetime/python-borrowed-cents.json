@@ -1,5 +1,5 @@
 {
-  "source_commit": "997aaddee5ef224c32e183dd94e16d9a32c2c910",
+  "source_commit": "60474a56a7ad04bac6bc4a0ced9ed732aadb71a1",
   "compiler": "v0.11.0",
   "boundary": "synchronous CPU PyArrow arrays through C ABI",
   "same_named_abi": "parquet_total_cents_batch",
@@ -22,5 +22,10 @@
       "sliced_batches": 54,
       "sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f"
     }
+  },
+  "pyarrow_capsule_control": {
+    "version": "24.0.0",
+    "same_buffer_addresses": true,
+    "repeated_import_rejected": true
   }
 }
