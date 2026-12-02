@@ -188,12 +188,20 @@ def check(data):
                                  "PULocationID": pa.array([1], type=pa.int32())}), reordered)
         reordered_report = run([launcher, reordered], capture_output=True, check=True, timeout=30)
         assert reordered_report.stdout.endswith(b"1,1,1,-38\n")
+        described = root / "ordinary-metadata.parquet"
+        schema = pa.schema([pa.field("PULocationID", pa.int32(), metadata={b"note": b"zone"}),
+                            pa.field("total_amount", pa.float64())], metadata={b"note": b"file"})
+        pq.write_table(pa.Table.from_arrays([pa.array([1], type=pa.int32()), pa.array([1.25])],
+                                           schema=schema), described)
+        described_report = run([launcher, described], capture_output=True, check=True, timeout=30)
+        assert described_report.stdout.endswith(b"1,1,1,125\n")
         invalid_empty = root / "wrong-empty-schema.parquet"
         pq.write_table(pa.table({"total_amount": pa.array([], type=pa.float64()),
                                  "PULocationID": pa.array([], type=pa.int64())}), invalid_empty)
         wrong_type = run([launcher, invalid_empty], capture_output=True, timeout=30)
         assert wrong_type.returncode and not wrong_type.stdout and b"PULocationID" in wrong_type.stderr
         observed["named_columns_and_empty_schema"] = True
+        observed["ordinary_parquet_metadata"] = True
 
         before = output.read_bytes()
         damaged = root / "late-invalid.parquet"

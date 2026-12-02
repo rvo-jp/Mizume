@@ -6,7 +6,7 @@ import sys
 import pyarrow as arrow
 import pyarrow.parquet as parquet
 
-from _mizume_arrow_cents import INPUT_FIELDS, MAX_BATCH, aggregate_batches
+from _mizume_arrow_cents import INPUT_FIELDS, MAX_BATCH, aggregate
 from benchmarks.native.parquet_cents.report import csv_report
 
 
@@ -23,11 +23,11 @@ def compute(source):
             nonlocal observed
             for batch in file.iter_batches(batch_size=MAX_BATCH, columns=list(INPUT_FIELDS)):
                 observed += batch.num_rows
-                yield batch
+                yield tuple(batch.column(name) for name in INPUT_FIELDS)
             if observed != expected:
                 raise ValueError("incomplete Parquet input")
 
-        return csv_report(aggregate_batches(batches()))
+        return csv_report(aggregate(batches()))
 
 
 def main():

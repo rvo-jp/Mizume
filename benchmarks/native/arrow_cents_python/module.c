@@ -123,10 +123,11 @@ static int select_record_columns(const struct Column *batch,
     }
     for (int64_t i = 0; i < schema->n_children; ++i) {
         const struct ArrowSchema *child = schema->children[i];
-        if (!child || !child->name) {
+        if (!child) {
             PyErr_SetString(PyExc_ValueError, "invalid Arrow record field");
             return 0;
         }
+        if (!child->name) continue;
         struct ColumnView *selected = NULL;
         if (!strcmp(child->name, zone_field)) selected = zones;
         if (!strcmp(child->name, amount_field)) selected = amounts;
