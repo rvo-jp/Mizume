@@ -3,6 +3,7 @@
 from benchmarks.files.parquet_row_groups.compact import BAD_CURSOR, valid_cursor, varint
 
 CAPACITY = 128 * 1024
+MVT_DECODED_CAPACITY = 512 * 1024
 MAX_U32 = (1 << 32) - 1
 EXCLUSIVE_TILE_LIMIT = ((1 << 64) - 1) // 3
 
@@ -31,28 +32,30 @@ def store_words(e, output, values):
     return statements
 
 
-def parsed_header(e):
+def parsed_header(e, *, vector=False):
     z, i, r, n, b = e.size, e.integer, e.read, e.node, e.binary
     data = e.parameter("header", "byte_view")
     record, fields = e.record("PmtilesSections", valid="bool", **dict.fromkeys(SECTION_FIELDS, "size"))
     magic = n("byte_view_literal", bytes=list(b"PMTiles\x03"))
     prefix = n("view_slice", view=r(data), start=z(0), end=z(8))
+    tile_encoding = ((98, 2), (99, 1)) if vector else ((98, 1), (99, 2))
     shape = e.both(b("size_equal", e.length(r(data)), z(127)),
                    n("view_equal", left=prefix, right=magic),
                    *(b("equal", e.read_byte(r(data), z(at)), i(value))
-                     for at, value in ((97, 2), (98, 1), (99, 2))))
+                     for at, value in ((97, 2), *tile_encoding)))
     offsets = (8, 16, 40, 48, 56, 64)
     good = e.value(record, fields, valid=e.boolean(True),
                    **{name: read_word(e, lambda: r(data), offset)
                       for name, offset in zip(SECTION_FIELDS, offsets, strict=True)})
     bad = e.value(record, fields, valid=e.boolean(False), **{name: z(0) for name in SECTION_FIELDS})
     result = n("if_value", condition=shape, when_true=good, when_false=bad, returns={"record": record})
-    return e.function("parse_pmtiles_png_header", [data], {"record": record}, [], result), record, fields
+    name = "parse_pmtiles_mvt_gzip_header" if vector else "parse_pmtiles_png_header"
+    return e.function(name, [data], {"record": record}, [], result), record, fields
 
 
-def header(e, parsed=None):
+def header(e, parsed=None, *, vector=False):
     """Project the typed sections onto the original fixed-width C output."""
-    parse, record, fields = parsed_header(e) if parsed is None else parsed
+    parse, record, fields = parsed_header(e, vector=vector) if parsed is None else parsed
     data, output = e.parameter("header", "byte_view"), e.parameter("sections_output", "byte_output")
     state = e.local("sections", {"record": record}, e.call(parse, e.read(data)))
     status = e.local("status", "i32", e.integer(65))
@@ -60,7 +63,8 @@ def header(e, parsed=None):
     publish = e.when(e.both(e.get(e.read(state), fields["valid"]),
                             e.binary("size_equal", e.length(e.read(output)), e.size(48))),
                      [*statements, *store_words(e, output, statements), e.put(status, e.integer(0))])
-    return e.function("read_pmtiles_png_header", [data, output], "i32", [state, status, publish], e.read(status))
+    name = "read_pmtiles_mvt_gzip_header" if vector else "read_pmtiles_png_header"
+    return e.function(name, [data, output], "i32", [state, status, publish], e.read(status))
 
 
 def advance_words(e, decode, var_type, member):
@@ -76,7 +80,7 @@ def advance_words(e, decode, var_type, member):
     return e.function("advance_directory_words",[data,start,count],"size",[cursor,left,skip],r(cursor))
 
 
-def directory_selection(e):
+def directory_selection(e, *, decoded_capacity=CAPACITY):
     """Read all entries before exposing the selected range or reporting absence."""
     b, z, i, r, n = e.binary, e.size, e.integer, e.read, e.node
     decode, var_type, fields=varint(e,canonical=False)
@@ -90,7 +94,7 @@ def directory_selection(e):
     status=e.local("status","i32",i(65))
     final_offset=e.local("final_offset","size",z(0))
     final_width=e.local("final_width","size",z(0))
-    shape=e.both(e.size_at_most(r(length),z(CAPACITY)),
+    shape=e.both(e.size_at_most(r(length),z(decoded_capacity)),
                  b("size_less_than",r(sought),z(EXCLUSIVE_TILE_LIMIT)))
 
     def load(cursor, name):

@@ -23,8 +23,10 @@ TRANSFER_LIMIT = FIRST_WINDOW + (MAX_DIRECTORIES - 1) * CAPACITY + MAX_TILE_BYTE
 
 
 class TileSteps:
-    def __init__(self, library):
+    def __init__(self, library, *, required_header=None):
         native = CDLL(str(library))
+        if required_header is not None and not hasattr(native, required_header):
+            raise RangeError("the library does not support the requested PMTiles profile")
         self.tile_index = native.tile_index
         self.tile_index.argtypes = [c_size_t, c_size_t, c_size_t]
         self.tile_index.restype = c_size_t
@@ -36,15 +38,15 @@ class TileSteps:
         self.advance.restype = c_int32
 
 
-def inflate_directory(data):
+def inflate_directory(data, limit=CAPACITY):
     stream = zlib.decompressobj(wbits=31)
-    decoded = stream.decompress(data, CAPACITY + 1)
-    if len(decoded) > CAPACITY or not stream.eof or stream.unused_data or stream.unconsumed_tail:
+    decoded = stream.decompress(data, limit + 1)
+    if len(decoded) > limit or not stream.eof or stream.unused_data or stream.unconsumed_tail:
         raise RangeError("directory gzip does not fit the supported profile")
     return decoded
 
 
-def choose_tile(steps, reader, tile_id, *, first_window=FIRST_WINDOW):
+def choose_tile(steps, reader, tile_id, *, first_window=FIRST_WINDOW, decoded_directory_limit=CAPACITY):
     offset_of_request = STATE_FIELDS.index("request_offset") * 8
     current = create_string_buffer(STATE_SIZE)
     next_plan = create_string_buffer(STATE_SIZE)
@@ -58,7 +60,7 @@ def choose_tile(steps, reader, tile_id, *, first_window=FIRST_WINDOW):
     offset, length = unpack_from("<QQ", current, offset_of_request)
     directory = first[offset:offset + length] if offset + length <= len(first) else reader.read_at(offset, length)
     while True:
-        decoded = inflate_directory(directory)
+        decoded = inflate_directory(directory, decoded_directory_limit)
         status = steps.advance(decoded, len(decoded), current, len(current), offset, len(directory),
                                next_plan, len(next_plan))
         if status == DIRECTORY_DEPTH_LIMIT:
