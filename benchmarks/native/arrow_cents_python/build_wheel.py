@@ -5,11 +5,10 @@ import json
 import os
 from pathlib import Path
 from shutil import copyfile
-from subprocess import run
+from subprocess import PIPE, run
 import sys
 from tempfile import TemporaryDirectory
 
-from benchmarks.native.arrow_cents_python.build import build
 from benchmarks.support import ROOT
 
 
@@ -19,6 +18,9 @@ def sha(path):
 
 
 def wheel(compiler, output, arrow_include):
+    env = os.environ.copy()
+    if sys.platform == "darwin":
+        env["MACOSX_DEPLOYMENT_TARGET"] = "26.0"
     output.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=output, prefix=".arrow-wheel-") as temporary:
         stage = Path(temporary)
@@ -28,13 +30,13 @@ def wheel(compiler, output, arrow_include):
         package.mkdir(parents=True)
         for path in ("pyproject.toml", "setup.cfg", "setup.py", "mizume_arrow_cents/__init__.py"):
             copyfile(source / path, project / path)
-        receipt = build(compiler, project / "native", arrow_include)
+        issued = run([sys.executable, "-m", "benchmarks.native.arrow_cents_python.build",
+                      compiler, project / "native", arrow_include],
+                     env=env, check=True, stdout=PIPE)
+        receipt = json.loads(issued.stdout)
         copyfile(ROOT / "LICENSE", project / "LICENSE")
         copyfile(source.parent.parent / "parquet_cents" / "report.py",
                  package / "_report.py")
-        env = os.environ.copy()
-        if sys.platform == "darwin":
-            env["MACOSX_DEPLOYMENT_TARGET"] = "26.0"
         run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
              "--no-index", "--wheel-dir", stage, project], env=env, check=True, stdout=sys.stderr)
         [archive] = stage.glob("*.whl")
