@@ -58,6 +58,16 @@ macOSとDebianのarm64で、二版の計7,143,597行についてDuckDBとPython�
 
 同じArrowとJSONの確定処理を使うC++集計器とPythonの照合対照でも、すべての出力と拒否条件が一致した。承認から発行までの中央値は、macOSの二版でMizume 173.5・181.6 ms、対照147.2・143.3 ms。DebianではMizume 144.1・144.8 ms、対照123.7・122.8 msだった。差には入力の照合とステージングも含まれる。既存のコンポーネントを組み合わせて成立したので、利用の再現方法とともに研究枝へ残す。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/tree/ff76f5c390a590d1749017108d417dabdd27562f/benchmarks/native/parquet_cents#hand-off-the-input-identity-and-report-together)・[測定値と成果物](../measurements/arrow-batch-lifetime/parquet-monthly-handoff.json)
 
+### SQLiteをまたぐ符号付き64ビットの値
+
+承認済みの二か月のParquetから求めた合計と、それぞれの最初の負額をSQLiteへ格納した。整数の取得に32ビットAPIを使うと、10,388,978,646セントが1,799,044,054に、8,900,502,680セントが310,568,088に変わった。SQLiteは取得時に型を変換できるため、取得前に格納クラスを検査した。 [SQLiteの取得時の規則](https://www.sqlite.org/c3ref/column_blob.html)
+
+公開v0.10.0のバイト受け渡し、Cに表示を委ねる版、符号付きの値を保持する試作をmacOSとDebianのarm64で比較した。三方式とも月次値、負値、符号付き64ビットの両端、正負の `2^53 + 1`、NULL・REAL・TEXT・BLOBの拒否で一致した。CLIのグラフは順に92、74、66ノードだった。 [入力と観測値](../measurements/positioned-file-input/sqlite-signed-boundary.json)
+
+試作では値をMizume内で比較し、Cを通じてSQLiteのバインドと取得を往復できた。外部のC利用側から11整数の121組を照合し、引数をレコードにまとめて保存例を継承した。GNU/Linuxの標準C `int64_t` とSQLiteの既定の `sqlite3_int64` はCの宣言型が異なり得るため、接続には薄いCアダプターを使った。 [SQLiteの型定義](https://www.sqlite.org/c3ref/int64.html)・[試作と再現](https://github.com/rvo-jp/Mizume/tree/ba6c4523942523068d6f86b1c4df88f4602e217d/benchmarks/native/sqlite_signed_boundary)
+
+表示だけであれば公開版と共通C実装で成立した。符号付きの値を複数の処理に渡して検査できる利点と、型を導入するとFFI・保存例・構造変換に対応が必要になる費用を確認した。今回は研究枝へ記録し、Mizume内で値を組み合わせる用途が増えた時点で採用を再評価する。ノード数は表現量の差で、開発費や実行性能は計測していない。
+
 ## ファイルを読み続ける条件
 
 4 GiBを超える位置に内容を持つ二つのファイルを作った。第一範囲を読んだ後に入力パスを別のファイルへ置き換えても、第二範囲を最初に開いたファイルから読み、宛先を更新した。開いたファイルを途中で切り詰める対照では、第二範囲が途中で終わると終了値74で処理を止め、以前の宛先を保持した。既存の引数別、入口共通、一回ごとの上限も同じ実行で試した。名前付き入力を開くとき、閉じた標準入力をそのファイルで埋めないことを、ローダー起動後に記述子を閉じる試験で確認した。 [名前と内容を変える試験](../../benchmarks/files/test_file_input_ranges.py)・[記述子の試験](../../src/lower/tests.rs)

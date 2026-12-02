@@ -1,0 +1,136 @@
+{
+  "base_release": "v0.10.0",
+  "base_commit": "9220d147283be39b2f44a4409a59416b24fb2397",
+  "experiment_commit": "ba6c4523942523068d6f86b1c4df88f4602e217d",
+  "sqlite_version": "3.54.1",
+  "inputs": {
+    "parquet_sha256": {
+      "2024-12": "41ebf7db80bebde60c58e5143c14cdf38ad04a0f3e3ff44215b3e240d55f6c78",
+      "2025-01": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a"
+    },
+    "sqlite_source_sha256": {
+      "sqlite3.c": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52",
+      "sqlite3.h": "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c"
+    }
+  },
+  "independent_integer_reads": {
+    "2024-12_total": {
+      "int64": "10388978646",
+      "int32": 1799044054
+    },
+    "2024-12_refund": {
+      "int64": "-800",
+      "int32": -800
+    },
+    "2025-01_total": {
+      "int64": "8900502680",
+      "int32": 310568088
+    },
+    "2025-01_refund": {
+      "int64": "-854",
+      "int32": -854
+    },
+    "min": {
+      "int64": "-9223372036854775808",
+      "int32": 0
+    },
+    "max": {
+      "int64": "9223372036854775807",
+      "int32": -1
+    },
+    "above_js": {
+      "int64": "9007199254740993",
+      "int32": 1
+    },
+    "below_js": {
+      "int64": "-9007199254740993",
+      "int32": -1
+    }
+  },
+  "same_cli_observations": {
+    "2024-12_total": {
+      "status": 0,
+      "stdout": "10388978646"
+    },
+    "2024-12_refund": {
+      "status": 0,
+      "stdout": "-800"
+    },
+    "2025-01_total": {
+      "status": 0,
+      "stdout": "8900502680"
+    },
+    "2025-01_refund": {
+      "status": 0,
+      "stdout": "-854"
+    },
+    "min": {
+      "status": 0,
+      "stdout": "-9223372036854775808"
+    },
+    "max": {
+      "status": 0,
+      "stdout": "9223372036854775807"
+    },
+    "above_js": {
+      "status": 0,
+      "stdout": "9007199254740993"
+    },
+    "below_js": {
+      "status": 0,
+      "stdout": "-9007199254740993"
+    },
+    "null": {
+      "status": 65,
+      "stdout": ""
+    },
+    "float": {
+      "status": 65,
+      "stdout": ""
+    },
+    "text": {
+      "status": 65,
+      "stdout": ""
+    },
+    "blob": {
+      "status": 65,
+      "stdout": ""
+    }
+  },
+  "graph_nodes": {
+    "byte_transport": 92,
+    "opaque_c_renderer": 74,
+    "signed_graph_value": 66
+  },
+  "retained_cli_examples_each": 3,
+  "c_boundary_retained_examples": 16,
+  "independent_c_host_ordered_pairs": 121,
+  "rejected_noncanonical_or_out_of_range_literals": 7,
+  "rejected_implicit_type_conversion": {
+    "actual": "i64",
+    "expected": "size"
+  },
+  "inherited_signed_value_examples": 1,
+  "environments": {
+    "macOS arm64": {
+      "compiler_sha256": {
+        "published": "3c2e4442affd6e7eb0de1c2f8983e4126a59561691558af04b1164fad21c002e",
+        "experimental": "c65d807957d71cdc54a44b9b7fbe07333a88d64e7ff695ce8f9d3f11442c870c"
+      },
+      "ledger_sha256": "f69f8adb9ac5741f6fb4d478cbe83045f2cea10906f9a49315efd467513bd8d3",
+      "archive_sha256": "774e0b543e329af92fe0f0e95ee68aff98463861db032814e3ec4baf3c9ad2d5",
+      "bridge_sha256": "87d02ae1afdd9885189c97120d05af7d1a9e7329d5d05cb6fc2879099321d64b",
+      "rust_tests_passed": 104
+    },
+    "Debian 12 arm64": {
+      "compiler_sha256": {
+        "published": "aa08ebd8b3221ef1b96c2cbf19226c2b686151bf98d878f59f6b7e8c86160683",
+        "experimental": "cf9e994fed6f808268d99e375024067ba2f613fbad65a19213e2e67dbde7b402"
+      },
+      "ledger_sha256": "c28f32ac5e44db39cf43101214a15120659e2d36873a6ae67fdee9c9f26ab569",
+      "archive_sha256": "f025de7d468342fce7ad5079d297ec2324b687918f522c40922c64fce75c5124",
+      "bridge_sha256": "471dd80d37f6e6bf05b7272658b0e2ab7a170c14d85bf084eaa2f2f26968f303",
+      "rust_tests_passed": 104
+    }
+  }
+}
