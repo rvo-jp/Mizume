@@ -142,6 +142,9 @@ class ApplicationHandoffTests(unittest.TestCase):
         components["mvt"] = component(gzip, "invalid")
         with self.assertRaisesRegex(ValueError, "native archive pin for mvt"):
             package_preview.approved_archives(components, "macos-arm64")
+        components["mvt"] = component()
+        with self.assertRaisesRegex(ValueError, "No native archives declared for mvt"):
+            package_preview.approved_archives(components, "macos-arm64")
 
     def test_exports_only_required_apps_and_retains_no_partial_directory(self):
         with TemporaryDirectory() as folder:

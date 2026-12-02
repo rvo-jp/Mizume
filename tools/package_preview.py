@@ -148,10 +148,12 @@ def approved_archives(components, target):
     triple = TARGETS[target]["triple"]
     pins = set()
     for name, component in components.items():
-        for dependency in json.loads(component)["nodes"].values():
-            if dependency["kind"] != "native_archive":
-                continue
-            pin = dependency.get("targets", {}).get(triple)
+        dependencies = [node for node in json.loads(component)["nodes"].values()
+                        if node["kind"] == "native_archive"]
+        if not dependencies:
+            raise ValueError(f"No native archives declared for {name} on {target}")
+        for dependency in dependencies:
+            pin = (dependency.get("targets") or {}).get(triple)
             if not isinstance(pin, str) or not re.fullmatch(r"[a-f0-9]{64}", pin):
                 raise ValueError(f"Missing or malformed native archive pin for {name} on {target}")
             pins.add(pin)

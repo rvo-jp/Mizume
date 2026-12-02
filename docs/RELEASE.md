@@ -134,7 +134,7 @@ arm64のDebian 12.15（glibc 2.36）をDebian 13仮想マシン内のchrootで�
 ## 候補の検査
 <!-- authority: agent -->
 
-候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと版番号を渡し、`release-diff`、`pmtiles-tile`、`zip-member`、`pmtiles-vector-properties` の承認アーカイブを用意する。絶対パスで指定した `MIZUME_NATIVE_ARCHIVES` に四点を置く。 [比較の依存](../apps/release-diff/README.md#発行)・[タイルの依存](../apps/pmtiles-tile/README.md#発行)・[ZIPの依存](../apps/zip-member/README.md#発行)・[属性の依存](../apps/pmtiles-vector-properties/README.md#ソースから発行)
+候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。arm64の配布候補ではコミットと版番号を渡し、`release-diff`、`pmtiles-tile`、`zip-member`、`pmtiles-vector-properties` の承認アーカイブを用意する。絶対パスで指定した `MIZUME_NATIVE_ARCHIVES` に四点を置く。x86_64のソース予行では属性アーカイブを使わず、ほかの三点を対象環境に合わせて用意する。 [比較の依存](../apps/release-diff/README.md#発行)・[タイルの依存](../apps/pmtiles-tile/README.md#発行)・[ZIPの依存](../apps/zip-member/README.md#発行)・[属性の依存](../apps/pmtiles-vector-properties/README.md#ソースから発行)
 
 ```sh
 mizume_source=$(git rev-parse '<候補のコミット>^{commit}')
