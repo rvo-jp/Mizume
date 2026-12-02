@@ -13,6 +13,8 @@ from benchmarks.support import ROOT, call
 
 ROW_BYTES = 16
 MAX_ROWS = 256
+MAX_AMOUNT_BYTES = 8192
+MAX_PRICE_BYTES = 24
 RESULT_BYTES = 24
 BAD_DATA, NO_OFFER, AMBIGUOUS = 65, 67, 68
 DECIMAL_FUNCTION, DECIMAL_RESULT, DECIMAL_PARSED, DECIMAL_INVALID, DECIMAL_OVERFLOW = range(3000, 3005)
@@ -68,7 +70,7 @@ def price_lookup(e):
     parse_price = [price, checked, e.put(status, e.get(r(checked), result_fields["status"])),
                    e.put(cents, e.get(r(checked), result_fields["cents"]))]
     good = e.both(b("equal", r(status), e.integer(NO_OFFER)),
-                  e.size_at_most(r(end), e.length(r(amounts))), e.size_at_most(r(length), z(24)))
+                  e.size_at_most(r(end), e.length(r(amounts))), e.size_at_most(r(length), z(MAX_PRICE_BYTES)))
     visit = e.when(selected, [end, e.when(good, parse_price, [e.put(status, e.integer(BAD_DATA))])])
     loop = n("for_range", index=index, start=z(0), end=row_count(e, products),
              body=e.block(offset, *columns, visit))
@@ -118,7 +120,7 @@ def rule_quote(e):
     loop = n("for_range", index=index, start=z(0), end=row_count(e, rules),
              body=e.block(offset, *columns, visit))
     emit = e.when(b("equal", r(status), e.integer(0)), store_words(e, output, (chosen_product, chosen_group, cents)))
-    ready = e.both(bounded(e, rules), bounded(e, products), e.size_at_most(e.length(r(amounts)), z(8192)),
+    ready = e.both(bounded(e, rules), bounded(e, products), e.size_at_most(e.length(r(amounts)), z(MAX_AMOUNT_BYTES)),
                    b("size_less_than", z(0), r(media)), b("size_equal", e.length(r(output)), z(RESULT_BYTES)))
     checked = e.when(ready, [loop, emit], [e.put(status, e.integer(BAD_DATA))])
     entry = e.function("select_cash_fare", [rules, products, amounts, origin, destination, media, output],
@@ -167,25 +169,34 @@ def component():
     return edits.component(dependencies=[decimal])
 
 
-def build(compiler, work):
+def build(compiler, work, *, static=False):
     work.mkdir()
     copyfile(ROOT / "stdlib/numeric.spg.json", work / "numeric.spg.json")
     (work / "fare.component.json").write_text(json.dumps(component(), separators=(",", ":")) + "\n")
     graph = work / "fare.spg.json"
-    library = work / library_name("fare")
+    library = work / ("fare.a" if static else library_name("fare"))
     reply, receipt = call(compiler, graph, "deliver", {
         "revision": 0, "edits": [{"op": "assemble_component", "component": "fare.component.json"}],
-        "artifact": "dylib", "output": library.name,
+        "artifact": "static_archive" if static else "dylib", "output": library.name,
     })
     assert not reply["isError"] and len(receipt["verified_requirements"]) == 10, receipt
     assert sha256(library.read_bytes()).hexdigest() == receipt["artifact"]["sha256"]
-    return {"compiler_sha256": sha256(compiler.read_bytes()).hexdigest(), "library": library.name,
-            "library_sha256": receipt["artifact"]["sha256"], "spg_sha256": sha256(graph.read_bytes()).hexdigest(),
-            "verified": len(receipt["verified_requirements"])}
+    result = {"compiler_sha256": sha256(compiler.read_bytes()).hexdigest(), "library": library.name,
+              "library_sha256": receipt["artifact"]["sha256"], "spg_sha256": sha256(graph.read_bytes()).hexdigest(),
+              "verified": len(receipt["verified_requirements"])}
+    if static:
+        reply, overview = call(compiler, graph, "overview", {"include_snapshot_sha256": True})
+        assert not reply["isError"], overview
+        snapshot = {key: overview[key] for key in ("revision", "snapshot_sha256")}
+        reply, header = call(compiler, graph, "build", snapshot | {"artifact": "c_header", "output": "fare.h"})
+        assert not reply["isError"] and header["revision"] == receipt["revision"], header
+        result["header_sha256"] = sha256((work / "fare.h").read_bytes()).hexdigest()
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("compiler", "work"):
         parser.add_argument(key, type=lambda name: Path(name).resolve())
+    parser.add_argument("--static", action="store_true")
     print(json.dumps(build(**vars(parser.parse_args())), indent=2))

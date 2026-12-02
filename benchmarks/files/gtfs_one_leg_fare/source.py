@@ -54,17 +54,28 @@ def keyed(records, *fields):
     return result
 
 
-def operating(archive, service, day):
+def active_services(archive, day):
     weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[
         datetime.strptime(day, "%Y%m%d").weekday()]
-    exceptions = [row["exception_type"] for row in rows(archive, "calendar_dates")
-                  if (row["service_id"], row["date"]) == (service, day)]
-    if exceptions:
-        if len(exceptions) != 1 or exceptions[0] not in ("1", "2"):
-            raise ValueError("invalid calendar exception")
-        return exceptions[0] == "1"
-    return any(row[weekday] == "1" and row["start_date"] <= day <= row["end_date"]
-               for row in rows(archive, "calendar") if row["service_id"] == service)
+    active = {row["service_id"] for row in rows(archive, "calendar")
+              if row[weekday] == "1" and row["start_date"] <= day <= row["end_date"]}
+    exceptions = keyed((r for r in rows(archive, "calendar_dates") if r["date"] == day),
+                       "service_id")
+    for (service,), exception in exceptions.items():
+        match exception["exception_type"]:
+            case "1":
+                active.add(service)
+            case "2":
+                active.discard(service)
+            case _:
+                raise ValueError("invalid calendar exception")
+    return active
+
+
+def assert_feed_day(archive, day):
+    info, = rows(archive, "feed_info")
+    if not info["feed_start_date"] <= day <= info["feed_end_date"]:
+        raise ValueError("the leg is outside this feed edition")
 
 
 @dataclass(frozen=True)
@@ -87,16 +98,59 @@ class FeedQuoteInputs:
     media: dict[str, dict]
 
 
+def fare_rules(archive, network, all_areas):
+    supported = []
+    for row in rows(archive, "fare_leg_rules"):
+        if not row["network_id"]:
+            raise ValueError("network fallback rules are outside this archive profile")
+        if row["network_id"] != network:
+            continue
+        if row.get("transfer_only", "") == "1":
+            continue
+        if "rule_priority" in row or row.get("transfer_only", "") not in ("", "0") or any(
+            row.get(field) for field in ("from_timeframe_group_id", "to_timeframe_group_id")
+        ):
+            raise ValueError("conditional rules for this network require a wider fare model")
+        supported.append(row)
+    if network == "ferry_f4":
+        if len(supported) != 1 or any(
+            supported[0][column] for column in ("from_area_id", "to_area_id")
+        ):
+            raise ValueError("expected a single area-free ferry rule")
+    elif not supported or not all(row["from_area_id"] and row["to_area_id"] for row in supported):
+        raise ValueError("expected explicit commuter-rail area pairs")
+    rule_key = ("network_id", "from_area_id", "to_area_id", "fare_product_id", "leg_group_id")
+    keyed(supported, *rule_key)
+    if any(
+        row[column] and row[column] not in all_areas
+        for row in supported for column in ("from_area_id", "to_area_id")
+    ):
+        raise ValueError("unknown area identifier")
+    return tuple(supported)
+
+
+def fare_products(archive, needed):
+    products = tuple(keyed(rows(archive, "fare_products"), "fare_product_id", "fare_media_id").values())
+    media = {key[0]: row for key, row in keyed(rows(archive, "fare_media"), "fare_media_id").items()}
+    if "cash" not in media or media["cash"]["fare_media_type"] != "0":
+        raise ValueError("the approved cash medium is missing")
+    if not needed <= {p["fare_product_id"] for p in products}:
+        raise ValueError("a fare rule has an unknown product")
+    if any((product["fare_media_id"] and product["fare_media_id"] not in media)
+           or product["currency"] != "USD" or product.get("rider_category_id")
+           for product in products):
+        raise ValueError("unsupported media, currency or rider category")
+    return products, media
+
+
 def prepare(path, expected_digest, leg):
     if date.fromisoformat(leg.day).isoformat() != leg.day or leg.origin == leg.destination:
         raise ValueError("invalid day or stop pair")
     day = leg.day.replace("-", "")
     with approved_archive(path, expected_digest) as archive:
-        info, = rows(archive, "feed_info")
-        if not info["feed_start_date"] <= day <= info["feed_end_date"]:
-            raise ValueError("the leg is outside this feed edition")
+        assert_feed_day(archive, day)
         trip, = (row for row in rows(archive, "trips") if row["trip_id"] == leg.trip)
-        if trip["route_id"] != leg.route or not operating(archive, trip["service_id"], day):
+        if trip["route_id"] != leg.route or trip["service_id"] not in active_services(archive, day):
             raise ValueError("the trip does not run on this route and day")
         route, = (row for row in rows(archive, "routes") if row["route_id"] == leg.route)
         network = route["network_id"]
@@ -114,43 +168,13 @@ def prepare(path, expected_digest, leg):
         for row in rows(archive, "stop_areas"):
             if row["stop_id"] in members:
                 members[row["stop_id"]].add(row["area_id"])
-        supported = []
-        for row in rows(archive, "fare_leg_rules"):
-            if not row["network_id"]:
-                raise ValueError("network fallback rules are outside this archive profile")
-            if row["network_id"] != network:
-                continue
-            if row.get("transfer_only", "") == "1":
-                continue
-            if "rule_priority" in row or row.get("transfer_only", "") not in ("", "0") or any(
-                row.get(field) for field in ("from_timeframe_group_id", "to_timeframe_group_id")
-            ):
-                raise ValueError("conditional rules for this network require a wider fare model")
-            supported.append(row)
-        if network == "ferry_f4":
-            if len(supported) != 1 or any(members.values()) or any(
-                supported[0][column] for column in ("from_area_id", "to_area_id")
-            ):
-                raise ValueError("expected a single area-free ferry rule")
-        elif not supported or not all(row["from_area_id"] and row["to_area_id"] for row in supported):
-            raise ValueError("expected explicit commuter-rail area pairs")
-        rule_key = ("network_id", "from_area_id", "to_area_id", "fare_product_id", "leg_group_id")
-        keyed(supported, *rule_key)
         all_areas = {row["area_id"] for row in rows(archive, "areas")}
-        if any(not areas <= all_areas for areas in members.values()) or any(
-            row[column] and row[column] not in all_areas
-            for row in supported for column in ("from_area_id", "to_area_id")
-        ):
-            raise ValueError("unknown area identifier")
-        products = tuple(keyed(rows(archive, "fare_products"), "fare_product_id", "fare_media_id").values())
-        media = {key[0]: row for key, row in keyed(rows(archive, "fare_media"), "fare_media_id").items()}
-        if "cash" not in media or media["cash"]["fare_media_type"] != "0":
-            raise ValueError("the approved cash medium is missing")
-        if not {row["fare_product_id"] for row in supported} <= {p["fare_product_id"] for p in products}:
-            raise ValueError("a fare rule has an unknown product")
-        if any((product["fare_media_id"] and product["fare_media_id"] not in media)
-               or product["currency"] != "USD" or product.get("rider_category_id")
-               for product in products):
-            raise ValueError("unsupported media, currency or rider category")
+        if any(not areas <= all_areas for areas in members.values()):
+            raise ValueError("unknown stop area identifier")
+        supported = fare_rules(archive, network, all_areas)
+        if network == "ferry_f4" and any(members.values()):
+            raise ValueError("expected area-free ferry stops")
+        products, media = fare_products(archive, {row["fare_product_id"] for row in supported})
+
     return FeedQuoteInputs(leg, network, order, {key: frozenset(value) for key, value in members.items()},
                            tuple(supported), products, media)

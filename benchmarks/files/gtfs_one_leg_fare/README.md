@@ -18,3 +18,25 @@ python3 -m benchmarks.files.gtfs_one_leg_fare.check "$library" "$archives"
 ```
 
 `archives` に `20250521.zip` と `20261120.zip` を置く。取得元と承認値は [MBTAの入力記録](https://github.com/rvo-jp/Mizume/blob/main/docs/measurements/gtfs/fixed-fare-amounts/results.json) にある。比較側は原本の規則、路線、停留所所属、商品をSQLiteで結合し、Pythonの十進型で価格を照合する。同じ商品表を使いながら、規則一行の接続先を別商品に変えた対照も検査する。
+
+## 版別の索引を作り、ネイティブの利用側で連続照会する
+
+圧縮済み時刻表を照会のたびに調べると、対象の便を取るまで全行に触れる。一日分の二路線の実便、停車順、区域、規則と媒体別商品を一回読み、版と運行日を持つSQLiteへ収める。新しいDBだけを作り、完了した読み取り用の具体パスを利用側へ渡す。索引には運賃の答えを保存しない。
+
+C++の利用側は同じSQLiteの読み取りトランザクション内で版・運行日を確認し、問い合わせの便と停車順を調べる。規則と価格は同じDBからC ABIへ渡し、Mizumeで区域照合と金額決定を行う。実行時の依存はシステムのSQLiteとC++ライブラリ。索引の入力に使ったZIPやPythonは繰り返しの照会に必要ない。事前に照合したローカルDBを変更されないパスで使う。入力元SHAと運行日の照合は、同じ入力元を名乗る別のDBの内容を検査する仕組みでないため、配布先では索引作成時の `catalog_sha256` も照合する。
+
+```sh
+python3 -m benchmarks.files.gtfs_one_leg_fare.kernel "$mizume" "$archive_build" --static
+clang++ -std=c++20 -O2 -I"$archive_build" \
+  benchmarks/files/gtfs_one_leg_fare/indexed_consumer.cpp "$archive_build/fare.a" \
+  -lsqlite3 -o "$client"
+python3 -m benchmarks.files.gtfs_one_leg_fare.indexed \
+  "$old_mbta" "$old_sha" 2025-05-21 "$catalogs/20250521.sqlite" > "$catalogs/20250521.json"
+python3 -m benchmarks.files.gtfs_one_leg_fare.indexed \
+  "$new_mbta" "$new_sha" 2026-11-20 "$catalogs/20261120.sqlite" > "$catalogs/20261120.json"
+printf 'Boat-F4-0630-Long-B-01-Weekday-Summer-25\tBoat-Long-South\tBoat-Charlestown\n' |
+  "$client" "$catalogs/20250521.sqlite" "$old_sha" 20250521
+python3 -m benchmarks.files.gtfs_one_leg_fare.check_indexed "$client" "$catalogs" "$archives"
+```
+
+各問い合わせは便、乗車停留所、降車停留所をタブと改行で区切る。異なる版・日は開始時に拒否し、逆方向や乗降できない便は `error<TAB>no_leg`。同じC++入口とDBで `--sqlite-control` を指定すると、SQLiteの結合で運賃を求める。採点は両方式を原本の別のSQLite・Decimal計算と照合し、索引を作った後で選んだ区間を確認する。測定には起動・初回の応答と、接続を再利用したパイプ往復を用いる。
