@@ -54,7 +54,7 @@ Debian x86_64のエミュレーション環境でも、発行した数値ライ�
 
 公開v0.11.0で発行した既存の集計ライブラリに、PyArrowが持つCPU上の値とNULLビットマップを同期呼出しで直接渡した。macOSとDebianのarm64で、NYC二か月の報告が独立採点に一致した。NULLを含む二つの配列をオフセット9と13で切り出し、PyCapsule経由でPyArrowへ渡し直した。バッファのアドレスを保ったまま集計でき、同じカプセルの再利用は拒否された。 [固定ソースと手順](https://github.com/rvo-jp/Mizume/tree/60474a56a7ad04bac6bc4a0ced9ed732aadb71a1/benchmarks/native/parquet_cents#borrow-the-columns-directly-from-pyarrow)・[成果物と各月の報告](../measurements/arrow-batch-lifetime/python-borrowed-cents.json)
 
-元のNULLビットマップ全体を渡した初回試作は、切り出した行数に対応する範囲が合わず拒否された。ポインタを必要なバイトまで進め、残りのビット位置と正確な長さを渡すと、同じメモリを借りたまま処理できた。現在はPython側がその範囲と所有者の寿命を組み立てる。Arrow C Data Interfaceではバッファをポインタで渡し、実際の容量は提供者が保証する。次の接続では、型・長さ・オフセットの照合と、提供者の解放コールバックを扱う。 [Arrowのカプセル](https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html)・[バッファの契約](https://arrow.apache.org/docs/format/CDataInterface.html#c.ArrowArray.buffers)
+元のNULLビットマップ全体を渡した初回試作は、切り出した行数に対応する範囲が合わず拒否された。ポインタを必要なバイトまで進め、残りのビット位置と正確な長さを渡すと、同じメモリを借りたまま処理できた。現在はPython側がその範囲と所有者の寿命を組み立てる。Arrow C Data Interfaceではバッファをポインタで渡し、実際の容量は提供者が保証する。 [Arrowのカプセル](https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html)・[バッファの契約](https://arrow.apache.org/docs/format/CDataInterface.html#c.ArrowArray.buffers)
 
 ### 入力の版と集計結果を一緒に受け取る
 
@@ -73,6 +73,13 @@ macOSとDebianのarm64で、二版の計7,143,597行についてDuckDBとPython�
 試作では値をMizume内で比較し、Cを通じてSQLiteのバインドと取得を往復できた。外部のC利用側から11整数の121組を照合し、引数をレコードにまとめて保存例を継承した。GNU/Linuxの標準C `int64_t` とSQLiteの既定の `sqlite3_int64` はCの宣言型が異なり得るため、接続には薄いCアダプターを使った。 [SQLiteの型定義](https://www.sqlite.org/c3ref/int64.html)・[試作と再現](https://github.com/rvo-jp/Mizume/tree/ba6c4523942523068d6f86b1c4df88f4602e217d/benchmarks/native/sqlite_signed_boundary)
 
 表示だけであれば公開版と共通C実装で成立した。符号付きの値を複数の処理に渡して検査できる利点と、型を導入するとFFI・保存例・構造変換に対応が必要になる費用を確認した。今回は研究枝へ記録し、Mizume内で値を組み合わせる用途が増えた時点で採用を再評価する。ノード数は表現量の差で、開発費や実行性能は計測していない。
+
+
+#### Arrowの所有権をPython拡張で受け取る
+
+CPython拡張にMizumeの検証済み集計アーカイブを静的にリンクし、提供元の `__arrow_c_array__` から型と配列を受け取った。配列ごとの値・NULLの位置を照合し、提供元の解放処理を呼ぶ。Python側は信頼する提供元の2列を渡せばよく、ポインタや各バッファの長さを組み立てない。提供元が宣言した実容量とCPUメモリの寿命は、引き続きArrowの契約による。 [構造と再現手順](https://github.com/rvo-jp/Mizume/tree/09f87a57ec3791a9c346f085d816dd2d0acd5275/benchmarks/native/arrow_cents_python)
+
+macOSとDebianのarm64で、NYC二か月計7,143,597行の報告がDuckDBとPythonで独立に求めた報告とバイト単位で一致した。所有者の取得後に別の列が失敗する場合、独立したNULLオフセット、取得済みカプセルの再利用、反復中断を含む12条件を照合した。65,536行を受理した後、次のバッチで非有限値が出る場合は発行済み報告を保った。macOSでは同じABI3拡張をCPython 3.11の独立した提供元でも読み込み、集計値と解放回数を確認した。どちらの対象でも拡張自体はArrowライブラリを動的リンクしない。 [成果物、照合条件、報告のハッシュ](../measurements/arrow-batch-lifetime/owned-arrow-python.json)
 
 #### SQLiteのSQLから精度を保って集計する
 

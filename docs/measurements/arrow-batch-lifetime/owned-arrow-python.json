@@ -1,0 +1,57 @@
+{
+  "source_commit": "09f87a57ec3791a9c346f085d816dd2d0acd5275",
+  "compiler": "v0.11.0",
+  "verified_numeric_conditions_per_build": 36,
+  "pyarrow": "24.0.0",
+  "duckdb": "1.4.3",
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "compiler_sha256": "ec6c718df96f5d6ac3b98eab13bad06b542a9c131c6254f196090b23999562f5",
+      "numeric_archive_sha256": "b888004b18e40be45810b42149278fe9b97d340ff2aa0ee14072790aad82a056",
+      "python_3_13_extension_sha256": "a38bb0e38b463c62e66b338642052fdc437b03ad1a1560af4e723c9b5a9ddcd0",
+      "python_3_11_extension_sha256": "39865a3be4087ab17678bc95a201f8c82cb7750124c9274a58a443a07f45e449",
+      "python_3_11": "independent Arrow producer smoke and import; suite also run on 3.13 with this file",
+      "linked_libraries": [
+        "libSystem.B.dylib"
+      ]
+    },
+    "debian_13_7_arm64": {
+      "compiler_sha256": "0446c02967880df9be2a6f9bc2e7f534ed9631e5c366d9a0ff1ffcf8bbf155df",
+      "numeric_archive_sha256": "907baf73c0d4cdc815055625b9308865bfd1ab4499a15b0d03274965056f1b6f",
+      "python_3_13_extension_sha256": "0259f311770006a18f3c644e125955ada87fdc2f09784df43b052cc288f94e7e",
+      "linked_libraries": [
+        "libc.so.6"
+      ]
+    }
+  },
+  "verification": {
+    "ownership": [
+      "independent_nullable_bit_windows_and_release",
+      "repeated_capsule",
+      "second_column_export_failure",
+      "wrong_schema",
+      "different_row_count",
+      "late_nonfinite",
+      "late_invalid_zone",
+      "empty",
+      "range_overflow",
+      "oversized_batch",
+      "iterator_failure",
+      "early_interrupt"
+    ],
+    "months": {
+      "2024-12": {
+        "rows": 3668371,
+        "negative": 70496,
+        "report_sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b"
+      },
+      "2025-01": {
+        "rows": 3475226,
+        "negative": 63037,
+        "report_sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f"
+      }
+    },
+    "named_columns_and_empty_schema": true,
+    "late_failure_preserved_report": true
+  }
+}
