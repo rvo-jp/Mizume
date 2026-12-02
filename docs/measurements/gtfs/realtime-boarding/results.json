@@ -1,0 +1,110 @@
+{
+  "source_commit": "fb7ea020bdd7557e0bb5dbe51c5c8eb6937ebeee",
+  "compiler_release": "v0.10.0",
+  "compiler_commit": "9220d147283be39b2f44a4409a59416b24fb2397",
+  "retained_examples": 18,
+  "compiler_artifact": {
+    "macOS arm64": "3c2e4442affd6e7eb0de1c2f8983e4126a59561691558af04b1164fad21c002e",
+    "Debian 12 arm64": "aa08ebd8b3221ef1b96c2cbf19226c2b686151bf98d878f59f6b7e8c86160683"
+  },
+  "source_graph_sha256": "05ecb01d19e87474191f2150fb40ff46e1eb65d3378a46de9c5889904624d22b",
+  "libraries_sha256": {
+    "macOS arm64": "1bb87084d719caf24114ed513a16221524891b28ed8cfd0830bd3d013a3cbd88",
+    "Debian 12 arm64": "beb6c197b78202a6a880fca4d6d23a3c0d273903d60d1212bf162539f1ccee74"
+  },
+  "static": {
+    "url": "https://cdn.mbta.com/MBTA_GTFS.zip",
+    "sha256": "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af",
+    "bytes": 19845551,
+    "version": "Fall 2026, 2026-12-01T18:48:13+00:00, version D"
+  },
+  "realtime": {
+    "url": "https://cdn.mbta.com/realtime/TripUpdates.pb",
+    "snapshots": [
+      {
+        "name": "a",
+        "captured_utc": "2026-12-01T23:49:31Z",
+        "header_epoch": 1796168970,
+        "bytes": 903506,
+        "sha256": "e3a6ddfbae4a2dbbe8e40aee9d340fa4c30c1f6b7993703ca54445b66a33ec4b"
+      },
+      {
+        "name": "b",
+        "captured_utc": "2026-12-01T23:49:45Z",
+        "header_epoch": 1796168983,
+        "bytes": 900686,
+        "sha256": "b8609899aacfcd280bfea1ce46cc37d5b3fb73c9559e1e1961357c08332d0403"
+      }
+    ],
+    "query": {
+      "as_of": 1796168983,
+      "service_day": "20261201",
+      "window": [
+        1796168083,
+        1796174383
+      ],
+      "stop_ids": [
+        "1148",
+        "50021"
+      ]
+    }
+  },
+  "results": {
+    "fixture": [
+      {
+        "sha256": "d0d61572ba9ba52626161faaa8379f090ba8f5d824eea554690307c2e6697150",
+        "rows": 9,
+        "states": {
+          "canceled": 1,
+          "skipped": 1,
+          "no_data": 1,
+          "estimated": 2,
+          "reassigned": 1,
+          "no_stop_update": 1,
+          "no_departure": 1,
+          "no_trip_update": 1
+        }
+      },
+      {
+        "sha256": "08ea3afb6a77729222e500caffd974f350a73cfdba7ba234d2d0130f31ff7b2c",
+        "rows": 9,
+        "states": {
+          "canceled": 1,
+          "skipped": 1,
+          "no_data": 1,
+          "estimated": 2,
+          "reassigned": 1,
+          "no_stop_update": 1,
+          "no_departure": 1,
+          "no_trip_update": 1
+        }
+      }
+    ],
+    "live": [
+      {
+        "sha256": "c85cc60e8917ed4911160dbf4c75bbd28cf8206aa48123f2f05a12814bf4869a",
+        "rows": 65,
+        "states": {
+          "no_stop_update": 4,
+          "estimated": 38,
+          "canceled": 2,
+          "no_trip_update": 9,
+          "skipped": 12
+        }
+      },
+      {
+        "sha256": "a465fe98f4322577a84331a3f71f80c96d5c2f644cc561a1d378fa2b4e3e4b48",
+        "rows": 65,
+        "states": {
+          "no_stop_update": 6,
+          "estimated": 36,
+          "canceled": 2,
+          "no_trip_update": 9,
+          "skipped": 12
+        }
+      }
+    ],
+    "additional_rejections": 11,
+    "concurrent_newest_wins": true
+  }
+}

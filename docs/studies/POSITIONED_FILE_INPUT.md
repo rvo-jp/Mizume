@@ -62,7 +62,7 @@ macOSとDebianのarm64で、二版の計7,143,597行についてDuckDBとPython�
 
 承認済みの二か月のParquetから求めた合計と、それぞれの最初の負額をSQLiteへ格納した。整数の取得に32ビットAPIを使うと、10,388,978,646セントが1,799,044,054に、8,900,502,680セントが310,568,088に変わった。SQLiteは取得時に型を変換できるため、取得前に格納クラスを検査した。 [SQLiteの取得時の規則](https://www.sqlite.org/c3ref/column_blob.html)
 
-公開v0.10.0のバイト受け渡し、Cに表示を委ねる版、符号付きの値を保持する試作をmacOSとDebianのarm64で比較した。三方式とも月次値、負値、符号付き64ビットの両端、正負の `2^53 + 1`、NULL・REAL・TEXT・BLOBの拒否で一致した。CLIのグラフは順に92、74、66ノードだった。 [入力と観測値](../measurements/positioned-file-input/sqlite-signed-boundary.json)
+公開v0.10.0のバイト受け渡し、Cに表示を委ねる版、符号付きの値を保持する試作をmacOSとDebianのarm64で比較した。三方式とも月次値、負値、符号付き64ビットの両端、正負の `2^53 + 1`、NULL・REAL・TEXT・BLOBの拒否で一致した。CLIのグラフは順に92、74、66ノードだった。 [入力と観測値](../measurements/positioned-file-input/sqlite-signed-boundary/results.json)
 
 試作では値をMizume内で比較し、Cを通じてSQLiteのバインドと取得を往復できた。外部のC利用側から11整数の121組を照合し、引数をレコードにまとめて保存例を継承した。GNU/Linuxの標準C `int64_t` とSQLiteの既定の `sqlite3_int64` はCの宣言型が異なり得るため、接続には薄いCアダプターを使った。 [SQLiteの型定義](https://www.sqlite.org/c3ref/int64.html)・[試作と再現](https://github.com/rvo-jp/Mizume/tree/ba6c4523942523068d6f86b1c4df88f4602e217d/benchmarks/native/sqlite_signed_boundary)
 

@@ -419,3 +419,13 @@ python3 -m benchmarks.files.gtfs_calendar.civil_date_runtime --binary "$mizume" 
   --archive "$mbta_archive" "$mbta_sha256" \
   --archive "$revision_archive" "$revision_sha256"
 ```
+
+## 実際の運行予測を固定時刻表に重ねる
+
+2026年12月1日のMBTA時刻表と、13秒間隔の公式TripUpdatesを用いて、停留所二か所の予約不要の出発を照合した。対象は固定した運行日と予定時刻の範囲。入力のSHA-256を承認し、運行日・便・停車順・停留所・初発時刻を確認する。実際の二版に時刻表の版宣言がなく、入力の組は利用側の承認に基づく。 [MBTAの取得先](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs-realtime.md#standard-feeds)・[時刻表と予測の仕様](https://gtfs.org/documentation/realtime/reference/)
+
+判定は直和型で表し、予定便の取消、停車省略、便または停車の更新なし、明示的な `NO_DATA`、停留所の振替、出発予測を区別する。予測時刻を持つのは対応する状態だけ。PythonにZIP・CSV・Protobufの読取りと報告の確定を任せ、判定のCライブラリを公開v0.10.0から構造操作で発行した。保存例は18件。 [試作と再現方法](https://github.com/rvo-jp/Mizume/tree/fb7ea020bdd7557e0bb5dbe51c5c8eb6937ebeee/benchmarks/files/gtfs_realtime_board)
+
+macOS・Debianのarm64で、実データ各65件が独立したSQLiteの照合と一致した。直接の予測がある出発は38件と36件、便取消2件と停車省略12件は両版で同じだった。両版にバスの不確実性301の予測が一件あった。合成した二版では、明示的な遅延ゼロ、`NO_DATA`、振替も各9行で確認した。古い版の再送、11件の異常条件、二つの発行プロセス、置換前に開いた読者を確認した。 [入力・採点・成果物のSHA-256](../measurements/gtfs/realtime-boarding/results.json)
+
+この試作は、対象停車に直接届いた時刻と遅延を扱う観測用のファイル処理。追加便、頻度運行、前の停車からの遅延伝播、乗客向け表示は対象外とした。現行の型と既存の時刻表・Protobuf処理で成立したため、言語を拡張する根拠には使わない。 [MBTAの予測の不確実性](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs-realtime.md#uncertainty-values)
