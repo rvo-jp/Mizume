@@ -1,0 +1,105 @@
+{
+  "source_commit": "8de813b94fc8217b2e8a18a20457d8ce6ee7a274",
+  "compiler": "v0.11.0",
+  "native_retained_cases": 41,
+  "shared_observations": {
+    "months": {
+      "2024-12": {
+        "input_sha256": "41ebf7db80bebde60c58e5143c14cdf38ad04a0f3e3ff44215b3e240d55f6c78",
+        "report_sha256": "b4daf258b81c87221a75890f9fec44d375268955828c3aefe5b8a26000890a4b",
+        "rows": 3668371,
+        "negatives": 70496,
+        "groups": 258,
+        "cents": 10388978646,
+        "filtered_refunds": {
+          "rows": 11157,
+          "cents": -65164794
+        }
+      },
+      "2025-01": {
+        "input_sha256": "9af277e4c0d3f9deb30644da822981e1e7df6af58313170fd3aa8a474485488a",
+        "report_sha256": "058d16b535604f95bff2e1bc598d01aed75c5098706d33ab8068cd532166f13f",
+        "rows": 3475226,
+        "negatives": 63037,
+        "groups": 261,
+        "cents": 8900502680,
+        "filtered_refunds": {
+          "rows": 10869,
+          "cents": -59998685
+        }
+      }
+    },
+    "preserved_on_sql_failure": [
+      "integer",
+      "text",
+      "blob",
+      "too_large",
+      "sum_overflow",
+      "schema_view",
+      "aggregate_wrong_type",
+      "late_infinity"
+    ],
+    "wide_aggregate": {
+      "order": {
+        "positive": {
+          "crosses_first": {
+            "cents": 4611686018427388161,
+            "builtin_succeeded": false,
+            "decimal_sum_available": true
+          },
+          "cancels_first": {
+            "cents": 4611686018427388161,
+            "builtin_succeeded": true,
+            "decimal_sum_available": true
+          }
+        },
+        "negative": {
+          "crosses_first": {
+            "cents": -4611686018427388161,
+            "builtin_succeeded": false,
+            "decimal_sum_available": true
+          },
+          "cancels_first": {
+            "cents": -4611686018427388161,
+            "builtin_succeeded": true,
+            "decimal_sum_available": true
+          }
+        }
+      },
+      "endpoints_and_groups": true,
+      "late_overflow_retained": 2
+    }
+  },
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "sqlite_shell": "3.50.1 2025-06-06 14:52:32 b77dc5e0f596d2140d9ac682b2893ff65d3a4140aa86067a3efebe29dc914c95 (64-bit)",
+      "static_archive_sha256": "a9940a34a3a1584f971fd830f639362cec8b94adc0f1c19f764079bb49388bce",
+      "extension_sha256": {
+        "mizume": "110813c4c1df9dcc3f50044393a0af06096d55a30115cf1c8a3204d3629caf5e",
+        "cpp": "9515cb75a71805b7c334cfd7fc95bf5a64012a299effb4457d7b0d8cfb477222"
+      },
+      "parallel_revisions": {
+        "sqlite_version": "3.50.1",
+        "old_active_result_preserved": true,
+        "new_aggregate_isolated_to_its_connection": true,
+        "unchanged_sql_reopened_with_new_library": true,
+        "database_preserved": true
+      }
+    },
+    "debian_13_7_arm64": {
+      "sqlite_shell": "3.46.1 2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 (64-bit)",
+      "static_archive_sha256": "eb21eb3a41fc8a23abc84f5324f4ca11e110e20e37212952f49118d65b794fe4",
+      "extension_sha256": {
+        "cpp": "0383b8c978cdf69ef5d2f4d2b5a34c148a19a487b1dcb23a2c034988a35cabca",
+        "mizume": "7cfe74fbbb436ba3e30ec8b48720de93bcea63718c88f817fa12b42f61c6640f"
+      },
+      "parallel_revisions": {
+        "sqlite_version": "3.46.1",
+        "old_active_result_preserved": true,
+        "new_aggregate_isolated_to_its_connection": true,
+        "unchanged_sql_reopened_with_new_library": true,
+        "database_preserved": true
+      }
+    }
+  }
+}
