@@ -143,6 +143,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `sha256_ready(state)` が真のとき、`sha256_word(state, index)` の添字0〜7から8個の32ビット語を得る。各語のビッグエンディアン表現を連結したものがダイジェスト。未確定、失敗、または添字範囲外では `sha256_word` は0を返す。利用側は値の取得前に状態と範囲を確認する。 [ファイルと標準入力の例](../apps/sha256-file/README.md)・[FIPS 180-4 §6.2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
 
+### sha256_view
+
+`sha256_hash_view(bytes: byte_view)` は渡された範囲のバイトを借り、確定したSHA-256状態を返す。空の範囲も確定し、2⁶¹バイト以上では失敗状態を返す。GTFSのグラフ、ZIPの展開済みメンバー、PMTilesの圧縮タイルと配布マニフェストの照合に使う。元のファイルや記憶領域の所有権は呼出し側にある。 [借用ビューの規則](../docs/DESIGN.md#借りたバイト列の操作)
+
 ### sha256_approval
 
 `parse_expected_digest` は64桁の大文字・小文字の16進SHA-256を読み、不透明な `Sha256ExpectedDigest` を返す。`expected_digest_valid` で成否を調べられる。CLIの位置引数には `parse_cli_digest` と成功変種 `valid_digest` を指定し、入力を開く前に形式を検査する。`digest_matches` はSHA-256状態を確定して、承認したダイジェストと照合する。 [読みながら承認する例](../apps/sha256-export/README.md)・[展開後に承認する例](../apps/zip-member/README.md)

@@ -3,24 +3,16 @@
   "entry": 1241,
   "dependencies": [
     {
-      "module": "sha256",
+      "module": "sha256_view",
       "source": {
         "snapshot": "sha256.spg.json",
         "scope": "module",
-        "sha256": "bce9b37b4614a60ce62c23e18c823b74be190e4989860f377433e538ce0ce54e"
+        "sha256": "6a01c16e35ed8c269041434aacad1af1104c3bf8b00b21fba4267a0c56640099"
       },
       "bindings": {
-        "4000": {
-          "kind": "return_record",
-          "function": "sha256_start"
-        },
         "4001": {
           "kind": "function",
-          "name": "sha256_start"
-        },
-        "4002": {
-          "kind": "function",
-          "name": "sha256_absorb_block"
+          "name": "sha256_hash_view"
         }
       }
     },
@@ -125,42 +117,10 @@
     "57": {"kind": "function", "name": "label_view", "params": [36, 37, 38, 39], "body": 56, "returns": "byte_view", "result": 55, "borrows_from": 36},
     "58": {"kind": "parameter", "name": "data", "ty": "byte_view"},
     "59": {"kind": "parameter", "name": "expected", "ty": {"record": 4100}},
-    "60": {"kind": "read", "binding": 58},
-    "61": {"kind": "view_len", "view": 60},
-    "62": {"kind": "let", "name": "length", "ty": "size", "value": 61},
-    "63": {"kind": "call", "function": 4001, "args": []},
-    "64": {"kind": "let", "name": "digest", "ty": {"record": 4000}, "value": 63},
-    "65": {"kind": "size", "value": 0},
-    "66": {"kind": "let", "name": "offset", "ty": "size", "value": 65},
-    "67": {"kind": "read", "binding": 66},
-    "68": {"kind": "size", "value": 64},
-    "69": {"kind": "binary", "op": "size_add", "left": 67, "right": 68},
-    "70": {"kind": "let", "name": "end_of_block", "ty": "size", "value": 69},
-    "71": {"kind": "read", "binding": 70},
-    "72": {"kind": "read", "binding": 62},
-    "73": {"kind": "binary", "op": "size_less_than", "left": 71, "right": 72},
-    "74": {"kind": "read", "binding": 70},
-    "75": {"kind": "read", "binding": 62},
-    "76": {"kind": "if_value", "condition": 73, "when_true": 74, "when_false": 75, "returns": "size"},
-    "77": {"kind": "let", "name": "end", "ty": "size", "value": 76},
-    "78": {"kind": "read", "binding": 58},
-    "79": {"kind": "read", "binding": 66},
-    "80": {"kind": "read", "binding": 77},
-    "81": {"kind": "view_slice", "view": 78, "start": 79, "end": 80},
-    "82": {"kind": "read", "binding": 64},
-    "83": {"kind": "call", "function": 4002, "args": [82, 81]},
-    "84": {"kind": "set", "binding": 64, "value": 83},
-    "85": {"kind": "read", "binding": 66},
-    "86": {"kind": "read", "binding": 62},
-    "87": {"kind": "binary", "op": "size_less_than", "left": 85, "right": 86},
-    "88": {"kind": "read", "binding": 77},
-    "89": {"kind": "set", "binding": 66, "value": 88},
-    "90": {"kind": "block", "statements": [70, 77, 84, 89]},
-    "91": {"kind": "while", "condition": 87, "body": 90},
-    "92": {"kind": "read", "binding": 64},
+    "92": {"kind": "call", "function": 4001, "args": [1597]},
     "93": {"kind": "read", "binding": 59},
     "94": {"kind": "call", "function": 4103, "args": [92, 93]},
-    "95": {"kind": "block", "statements": [62, 64, 66, 91]},
+    "95": {"kind": "block", "statements": []},
     "96": {"kind": "function", "name": "approved_input", "params": [58, 59], "body": 95, "returns": "bool", "result": 94},
     "97": {"kind": "parameter", "name": "data", "ty": "byte_view"},
     "98": {"kind": "parameter", "name": "vertices", "ty": "i32"},
@@ -1492,6 +1452,7 @@
     "1593": {"kind": "block", "statements": [1586, 1587, 1588, 1590]},
     "1594": {"kind": "if", "condition": 1591, "then_block": 1592, "else_block": 1593},
     "1595": {"kind": "requirement", "targets": [1241], "retained": true, "statement": "A single approved graph reports normal, one and two closed facilities in order.", "argv": ["--check", "scenarios", "input", "output", "2b98b2ace95ad1fc6917130cc38d6f7c159ad41f0e94956caeae26110c5b1dce", "a", "d", "\t\nh\t\nh\ti\n"], "exit_code": 0, "streams": {"stdout": "", "stderr": ""}, "files": {"setup": {"input": [77, 90, 80, 50, 4, 0, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 17, 0, 0, 0, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0, 9, 0, 0, 0, 11, 0, 0, 0, 13, 0, 0, 0, 15, 0, 0, 0, 17, 0, 0, 0, 115, 97, 98, 99, 100, 104, 105, 97, 98, 97, 99, 98, 100, 99, 100, 100, 98], "output": "previous\n"}, "expect": {"output": "audit-batch\t1\tstation-induced\twalk-elevator-fare-gates-v1\t1111111111111111111111111111111111111111111111111111111111111111\t2b98b2ace95ad1fc6917130cc38d6f7c159ad41f0e94956caeae26110c5b1dce\ts\ta\td\t0\t3\nscenario\t1\t\t\treachable\nedge\tab\ta\tb\th\tforward\nedge\tbd\tb\td\t\tforward\nscenario\t2\th\t\treachable\nedge\tac\ta\tc\ti\tforward\nedge\tcd\tc\td\t\tforward\nscenario\t3\th\ti\tunreachable\nstop\ta\n"}}},
-    "1596": {"kind": "requirement", "targets": [1241], "retained": true, "statement": "An unrecognized final scenario keeps the previous report.", "argv": ["--check", "scenarios", "input", "output", "2b98b2ace95ad1fc6917130cc38d6f7c159ad41f0e94956caeae26110c5b1dce", "a", "d", "\t\nh\tmissing"], "exit_code": 64, "streams": {"stdout": "", "stderr": "{\"error\":\"invalid_scenarios\"}\n"}, "files": {"setup": {"input": [77, 90, 80, 50, 4, 0, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 17, 0, 0, 0, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0, 9, 0, 0, 0, 11, 0, 0, 0, 13, 0, 0, 0, 15, 0, 0, 0, 17, 0, 0, 0, 115, 97, 98, 99, 100, 104, 105, 97, 98, 97, 99, 98, 100, 99, 100, 100, 98], "output": "previous\n"}, "expect": {"output": "previous\n"}}}
+    "1596": {"kind": "requirement", "targets": [1241], "retained": true, "statement": "An unrecognized final scenario keeps the previous report.", "argv": ["--check", "scenarios", "input", "output", "2b98b2ace95ad1fc6917130cc38d6f7c159ad41f0e94956caeae26110c5b1dce", "a", "d", "\t\nh\tmissing"], "exit_code": 64, "streams": {"stdout": "", "stderr": "{\"error\":\"invalid_scenarios\"}\n"}, "files": {"setup": {"input": [77, 90, 80, 50, 4, 0, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 17, 0, 0, 0, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0, 9, 0, 0, 0, 11, 0, 0, 0, 13, 0, 0, 0, 15, 0, 0, 0, 17, 0, 0, 0, 115, 97, 98, 99, 100, 104, 105, 97, 98, 97, 99, 98, 100, 99, 100, 100, 98], "output": "previous\n"}, "expect": {"output": "previous\n"}}},
+    "1597": {"kind":"read","binding":58}
   }
 }

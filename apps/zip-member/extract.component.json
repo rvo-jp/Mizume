@@ -2,24 +2,16 @@
   "format": 1,
   "dependencies": [
     {
-      "module": "sha256",
+      "module": "sha256_view",
       "source": {
         "snapshot": "sha256.spg.json",
         "scope": "module",
-        "sha256": "bce9b37b4614a60ce62c23e18c823b74be190e4989860f377433e538ce0ce54e"
+        "sha256": "6a01c16e35ed8c269041434aacad1af1104c3bf8b00b21fba4267a0c56640099"
       },
       "bindings": {
-        "4000": {
-          "kind": "return_record",
-          "function": "sha256_start"
-        },
         "4001": {
           "kind": "function",
-          "name": "sha256_start"
-        },
-        "4002": {
-          "kind": "function",
-          "name": "sha256_absorb_block"
+          "name": "sha256_hash_view"
         }
       }
     },
@@ -523,54 +515,10 @@
     "644": {"kind": "function", "name": "select_zip_member", "params": [448, 449, 450, 451], "returns": {"record": 460}, "body": 643, "result": 642},
     "645": {"kind": "parameter", "name": "payload", "ty": "byte_view"},
     "646": {"kind": "parameter", "name": "expected", "ty": {"record": 12}},
-    "647": {"kind": "call", "function": 4001, "args": []},
-    "648": {"kind": "let", "name": "sha", "ty": {"record": 4000}, "value": 647},
-    "649": {"kind": "read", "binding": 645},
-    "650": {"kind": "view_len", "view": 649},
-    "651": {"kind": "let", "name": "payload_size", "ty": "size", "value": 650},
-    "652": {"kind": "read", "binding": 651},
-    "653": {"kind": "size", "value": 6},
-    "654": {"kind": "binary", "op": "size_shift_right", "left": 652, "right": 653},
-    "655": {"kind": "let", "name": "whole_blocks", "ty": "size", "value": 654},
-    "656": {"kind": "parameter", "name": "block", "ty": "size"},
-    "657": {"kind": "read", "binding": 656},
-    "658": {"kind": "size", "value": 64},
-    "659": {"kind": "binary", "op": "size_multiply", "left": 657, "right": 658},
-    "660": {"kind": "let", "name": "block_offset", "ty": "size", "value": 659},
-    "661": {"kind": "read", "binding": 645},
-    "662": {"kind": "read", "binding": 660},
-    "663": {"kind": "read", "binding": 660},
-    "664": {"kind": "size", "value": 64},
-    "665": {"kind": "binary", "op": "size_add", "left": 663, "right": 664},
-    "666": {"kind": "view_slice", "view": 661, "start": 662, "end": 665},
-    "667": {"kind": "read", "binding": 648},
-    "668": {"kind": "call", "function": 4002, "args": [667, 666]},
-    "669": {"kind": "set", "binding": 648, "value": 668},
-    "670": {"kind": "size", "value": 0},
-    "671": {"kind": "read", "binding": 655},
-    "672": {"kind": "block", "statements": [660, 669]},
-    "673": {"kind": "for_range", "index": 656, "start": 670, "end": 671, "body": 672},
-    "674": {"kind": "read", "binding": 655},
-    "675": {"kind": "size", "value": 64},
-    "676": {"kind": "binary", "op": "size_multiply", "left": 674, "right": 675},
-    "677": {"kind": "let", "name": "tail", "ty": "size", "value": 676},
-    "678": {"kind": "read", "binding": 645},
-    "679": {"kind": "read", "binding": 677},
-    "680": {"kind": "read", "binding": 651},
-    "681": {"kind": "view_slice", "view": 678, "start": 679, "end": 680},
-    "682": {"kind": "read", "binding": 677},
-    "683": {"kind": "read", "binding": 651},
-    "684": {"kind": "binary", "op": "size_less_than", "left": 682, "right": 683},
-    "685": {"kind": "read", "binding": 648},
-    "686": {"kind": "call", "function": 4002, "args": [685, 681]},
-    "687": {"kind": "set", "binding": 648, "value": 686},
-    "688": {"kind": "block", "statements": [687]},
-    "689": {"kind": "block", "statements": []},
-    "690": {"kind": "if", "condition": 684, "then_block": 688, "else_block": 689},
-    "696": {"kind": "read", "binding": 648},
+    "696": {"kind": "call", "function": 4001, "args": [5534]},
     "697": {"kind": "read", "binding": 646},
     "698": {"kind": "call", "function": 198, "args": [696, 697]},
-    "700": {"kind": "block", "statements": [648, 651, 655, 673, 677, 690]},
+    "700": {"kind": "block", "statements": []},
     "701": {"kind": "function", "name": "approved_payload", "params": [645, 646], "returns": "bool", "body": 700, "result": 698},
     "702": {"kind": "record_field", "name": "code", "ty": "i32"},
     "703": {"kind": "record_field", "name": "written", "ty": "size"},
@@ -1513,6 +1461,7 @@
     "5530": {"kind": "size", "value": 0},
     "5531": {"kind": "size", "value": 0},
     "5532": {"kind": "size", "value": 0},
-    "5533": {"kind": "size", "value": 0}
+    "5533": {"kind": "size", "value": 0},
+    "5534": {"kind":"read","binding":645}
   }
 }
