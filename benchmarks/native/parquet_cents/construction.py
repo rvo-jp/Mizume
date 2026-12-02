@@ -182,7 +182,7 @@ def batch(e, transform, accumulate, write):
     sample("Reject a shortened destination.",[],[],-1,capacity=STATE_BYTES-1)
 
 
-def publish(compiler, work):
+def publish(compiler, work, *, static=False):
     work.mkdir(parents=True,exist_ok=True)
     graph=work/"cents.spg.json"
     edits=Edits()
@@ -193,9 +193,10 @@ def publish(compiler, work):
         f"#define MZ_MAX_ZONE {MAX_ZONE}\n#define MZ_MAX_BATCH {MAX_BATCH}\n"
         f"#define MZ_CENT_STATE_BYTES {STATE_BYTES}\n"
     )
+    artifact, output = ("static_archive", "parquet-cents.a") if static else ("dylib", library_name("parquet-cents"))
     for action,request in (
         ("build",dict(artifact="c_header",output="cents.h")),
-        ("deliver",dict(revision=1,edits=[],artifact="dylib",output=library_name("parquet-cents"))),
+        ("deliver",dict(revision=1,edits=[],artifact=artifact,output=output)),
     ):
         reply,body=call(compiler,graph,action,request)
         if reply["isError"]:

@@ -4,14 +4,14 @@ import ctypes
 from hashlib import sha256
 import json
 from pathlib import Path
-from struct import iter_unpack
 
 import duckdb
 import pyarrow as arrow
 import pyarrow.parquet as parquet
 
 from .construction import MAX_BATCH, STATE_BYTES, state_for
-from .verify import HEADER, expected, sha
+from .report import csv_report
+from .verify import expected, sha
 from .verify_monthly import MONTHS
 
 
@@ -64,17 +64,7 @@ def run(source, convert):
             old, new = new, old
     if observed != total:
         raise ValueError("incomplete input")
-    slots = list(iter_unpack("<QQQQ", old))
-    slots.append(slots.pop(0))
-    csv = bytearray(HEADER)
-    for index, (trips, known, lo, hi) in enumerate(slots, 1):
-        if trips:
-            signed = (hi << 64) | lo
-            if hi >> 63:
-                signed -= 1 << 128
-            zone = "NULL" if index == len(slots) else str(index)
-            csv.extend(f"{zone},{trips},{known},{signed}\n".encode())
-    return bytes(csv), sliced_batches
+    return csv_report(old), sliced_batches
 
 
 

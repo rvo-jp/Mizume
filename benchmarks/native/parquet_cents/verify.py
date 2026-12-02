@@ -17,7 +17,7 @@ from benchmarks.native.parquet_zone_count.verify import (
     check_loaded, corrupt_page, fail, invoke, limit_output, measure, sha,
 )
 
-HEADER = b"location_id,trips,known_totals,total_cents\n"
+from benchmarks.native.parquet_cents.report import HEADER
 
 
 def expected(connection, source):
