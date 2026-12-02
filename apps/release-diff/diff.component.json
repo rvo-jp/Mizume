@@ -94,6 +94,20 @@
           "name": "prefix_bytes"
         }
       }
+    },
+    {
+      "module": "sha256_view",
+      "source": {
+        "snapshot": "sha256.spg.json",
+        "scope": "module",
+        "sha256": "6a01c16e35ed8c269041434aacad1af1104c3bf8b00b21fba4267a0c56640099"
+      },
+      "bindings": {
+        "4100": {
+          "kind": "function",
+          "name": "sha256_hash_view"
+        }
+      }
     }
   ],
   "entry": 2405,
@@ -2112,9 +2126,7 @@
     "2453": {"kind":"record_get","value":2452,"field":2419},
     "2454": {"kind":"read","binding":88},
     "2455": {"kind":"call","function":2413,"args":[2454]},
-    "2456": {"kind":"call","function":4001,"args":[]},
-    "2457": {"kind":"call","function":680,"args":[2456,1193]},
-    "2458": {"kind":"call","function":4003,"args":[2457]},
+    "2458": {"kind":"call","function":4100,"args":[1193]},
     "2459": {"kind":"call","function":2559,"args":[]},
     "2460": {"kind":"bool","value":false},
     "2461": {"kind":"let","name":"checksum_refused","ty":"bool","value":2460},
