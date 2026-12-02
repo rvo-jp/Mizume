@@ -1,0 +1,503 @@
+{
+  "research_source_commit": "ee8d279c22bd8067131d2f69d6270161e6dd5eae",
+  "previous_ordinal_source_commit": "5526a91fa6a19d3598e0be9249965d6cdb87c0b9",
+  "mizume_compiler_commit": "8b5a4e1f11dc547b92059606b3ac0a88dbdb4b81",
+  "provider_spg_sha256": "4fcad17d1f2e86abcc8d3fa1bd452f2fd7b15e19bebb3c21ef2057b0e548d435",
+  "native_retained_cases_per_platform": 8,
+  "independent_projection_edges": 2903,
+  "checks": {
+    "real": {
+      "20250521": {
+        "dwnxg": {
+          "prepared": {
+            "graph_sha256": "88db55e6585254ba36352fbe00f923194f3b0db127fb81d96eac276c402c76f0",
+            "feed_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+            "vertices": 79,
+            "arcs": 385,
+            "facilities": 12,
+            "pathways": 385,
+            "cross_boundary_rows_excluded": 2
+          },
+          "input_bytes": 16369,
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-279",
+                "dwnxg-381",
+                "dwnxg-048"
+              ],
+              "facilities": [
+                "869",
+                "998"
+              ]
+            },
+            "998": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-287",
+                "dwnxg-382",
+                "dwnxg-049"
+              ],
+              "facilities": [
+                "869",
+                "999"
+              ]
+            },
+            "869": {
+              "status": "unreachable",
+              "reachable_stops": 27
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-040",
+                "dwnxg-383",
+                "dwnxg-275",
+                "dwnxg-365",
+                "dwnxg-161",
+                "dwnxg-153",
+                "dwnxg-139"
+              ],
+              "facilities": [
+                "998",
+                "869"
+              ]
+            }
+          }
+        },
+        "sstat": {
+          "prepared": {
+            "graph_sha256": "44a9a0d3a68194faf4c7358688e7665248df28e9b3fbdc0de87c30a2bd1860b3",
+            "feed_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+            "vertices": 112,
+            "arcs": 947,
+            "facilities": 20,
+            "pathways": 947,
+            "cross_boundary_rows_excluded": 0
+          },
+          "input_bytes": 37961,
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 8,
+              "pathways": [
+                "sstat-1248",
+                "sstat-1254",
+                "sstat-001",
+                "sstat-032",
+                "sstat-021",
+                "sstat-263",
+                "sstat-430",
+                "sstat-400"
+              ],
+              "facilities": [
+                "949",
+                "901"
+              ]
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 8,
+              "pathways": [
+                "sstat-393",
+                "sstat-424",
+                "sstat-274",
+                "sstat-022",
+                "sstat-056",
+                "sstat-017",
+                "sstat-603",
+                "sstat-628"
+              ],
+              "facilities": [
+                "901",
+                "6476"
+              ]
+            }
+          }
+        }
+      },
+      "20261120": {
+        "dwnxg": {
+          "prepared": {
+            "graph_sha256": "325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e",
+            "feed_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+            "vertices": 80,
+            "arcs": 385,
+            "facilities": 12,
+            "pathways": 385,
+            "cross_boundary_rows_excluded": 2
+          },
+          "input_bytes": 16396,
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-279",
+                "dwnxg-381",
+                "dwnxg-048"
+              ],
+              "facilities": [
+                "869",
+                "998"
+              ]
+            },
+            "998": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-146",
+                "dwnxg-152",
+                "dwnxg-157",
+                "dwnxg-366",
+                "dwnxg-287",
+                "dwnxg-382",
+                "dwnxg-049"
+              ],
+              "facilities": [
+                "869",
+                "999"
+              ]
+            },
+            "869": {
+              "status": "unreachable",
+              "reachable_stops": 27
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 7,
+              "pathways": [
+                "dwnxg-040",
+                "dwnxg-383",
+                "dwnxg-275",
+                "dwnxg-365",
+                "dwnxg-161",
+                "dwnxg-153",
+                "dwnxg-139"
+              ],
+              "facilities": [
+                "998",
+                "869"
+              ]
+            }
+          }
+        },
+        "sstat": {
+          "prepared": {
+            "graph_sha256": "388034be07cbdfab0a6fd3ff0d63ba8f10075ddd2b001a40ac707e248c8eb843",
+            "feed_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+            "vertices": 166,
+            "arcs": 1186,
+            "facilities": 22,
+            "pathways": 1186,
+            "cross_boundary_rows_excluded": 0
+          },
+          "input_bytes": 48797,
+          "outcomes": {
+            "ordinary": {
+              "status": "reachable",
+              "steps": 9,
+              "pathways": [
+                "sstat-1248",
+                "sstat-1245",
+                "sstat-648",
+                "sstat-020",
+                "sstat-043",
+                "sstat-021",
+                "sstat-263",
+                "sstat-430",
+                "sstat-400"
+              ],
+              "facilities": [
+                "6476",
+                "901"
+              ]
+            },
+            "reverse": {
+              "status": "reachable",
+              "steps": 9,
+              "pathways": [
+                "sstat-393",
+                "sstat-424",
+                "sstat-274",
+                "sstat-022",
+                "sstat-056",
+                "sstat-017",
+                "sstat-652",
+                "sstat-1246",
+                "sstat-1247"
+              ],
+              "facilities": [
+                "901",
+                "6476"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "native_edge_conditions": {
+      "ordinal_format_rejected": true,
+      "trailing_data": true,
+      "short_header": true,
+      "257_vertices": true,
+      "malformed_feed_sha": true,
+      "nonzero_initial_offset": true,
+      "out_of_bounds_offset": true,
+      "empty_label": true,
+      "unsupported_utf8": true,
+      "separator_in_pathway": true,
+      "overlong_id": true,
+      "unsorted_ids": true,
+      "duplicate_ids": true,
+      "target_at_stop_count": true,
+      "bad_pathway_index": true,
+      "invalid_direction": true,
+      "reverse_exit_gate": true,
+      "unsorted_sources": true,
+      "8193_arcs": true,
+      "input_alias": true,
+      "invalid_approval_before_open": true,
+      "late_write_failure_keeps_output": true,
+      "utf8_ids_and_both_directions": true,
+      "256_vertices_8192_arcs": true
+    },
+    "projection_conditions": {
+      "station_as_endpoint": true,
+      "bidirectional_exit_gate": true,
+      "overlong_original_id": true,
+      "same_path_label_shared_for_two_arcs": true,
+      "prepare_does_not_replace_existing_graph": true
+    }
+  },
+  "comparison_scope": "MZP2 approved input, normal files, process start/read/SHA-256/search/named report replacement",
+  "ordinal_handoff_scope": "Same original feed and response evidence. Original path uses Python and emits JSON to stdout. Standalone path writes a named TSV. Preparation excluded.",
+  "rust": {
+    "compiler": "1.96.1",
+    "sha2": "0.11.3"
+  },
+  "platforms": {
+    "macos_26_6_2_arm64_apple_m1": {
+      "mizume_app_sha256": "0184f81709196aa8c2a9c0050180973ae372a542a861d79a371ba2b218449464",
+      "rust_control_sha256": "e35ca33afdb102b2f311c7aaf461c63b5a1d5b51a5b4b0e825b5ded67e875072",
+      "arm_sha256_instruction_lines_each": 56,
+      "direct_cli_against_rust": {
+        "warmup_pairs": 4,
+        "measured_pairs": 41,
+        "cases": {
+          "downtown": {
+            "input_bytes": 16396,
+            "input_sha256": "325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e",
+            "query": [
+              "door-dwnxg-101arch",
+              "70021",
+              ""
+            ],
+            "report_sha256": "83f4de13da9f3a07c56abbe0311db8e47423e48667e0a02582e63ce6f224c49d",
+            "median_ms": {
+              "mizume": 2.522875,
+              "rust_control": 2.702333
+            },
+            "paired_mizume_to_rust_ratio": 0.9323
+          },
+          "downtown_closed": {
+            "input_bytes": 16396,
+            "input_sha256": "325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e",
+            "query": [
+              "door-dwnxg-101arch",
+              "70021",
+              "869"
+            ],
+            "report_sha256": "e9a891af31580297355a0e3374790378f4e8314007f1d634d552b0654ee907a4",
+            "median_ms": {
+              "mizume": 2.536625,
+              "rust_control": 2.696833
+            },
+            "paired_mizume_to_rust_ratio": 0.9414
+          },
+          "south_station": {
+            "input_bytes": 48797,
+            "input_sha256": "388034be07cbdfab0a6fd3ff0d63ba8f10075ddd2b001a40ac707e248c8eb843",
+            "query": [
+              "door-sstat-atlantic",
+              "70079",
+              ""
+            ],
+            "report_sha256": "4702a5754c6d22c2ae62be981abbdc8b7d97baf8747e62e6f227fea0c576252f",
+            "median_ms": {
+              "mizume": 2.586666,
+              "rust_control": 2.725167
+            },
+            "paired_mizume_to_rust_ratio": 0.9399
+          },
+          "maximum_bounds": {
+            "input_bytes": 272485,
+            "input_sha256": "41822bc71e3defe0765e77007f84998122918536b002c50f1ffb8b79a0a74ef7",
+            "query": [
+              "v000",
+              "v255",
+              ""
+            ],
+            "report_sha256": "1f4266fd572d195518a25d6412374cfebd0139d1a4a136e93670caf6c692152c",
+            "median_ms": {
+              "mizume": 2.920375,
+              "rust_control": 3.064542
+            },
+            "paired_mizume_to_rust_ratio": 0.9516
+          }
+        }
+      },
+      "ordinal_workflow_against_direct_cli": {
+        "startup_and_report_included": true,
+        "preparation_excluded": true,
+        "warmup_pairs": 3,
+        "measured_pairs": 25,
+        "cases": {
+          "dwnxg": {
+            "read_inputs": {
+              "ordinal_graph_bytes": 6208,
+              "ordinal_label_bytes": 46123,
+              "standalone_prepared_bytes": 16396
+            },
+            "command_elapsed_median_ms": {
+              "ordinal_with_python": 46.668916,
+              "standalone": 3.03425
+            },
+            "standalone_to_ordinal_elapsed_median_ratio": 0.0602
+          },
+          "sstat": {
+            "read_inputs": {
+              "ordinal_graph_bytes": 19024,
+              "ordinal_label_bytes": 143167,
+              "standalone_prepared_bytes": 48797
+            },
+            "command_elapsed_median_ms": {
+              "ordinal_with_python": 46.985042,
+              "standalone": 2.714667
+            },
+            "standalone_to_ordinal_elapsed_median_ratio": 0.0579
+          }
+        }
+      }
+    },
+    "debian_13_7_arm64_lima_apple_m1": {
+      "mizume_app_sha256": "fb2edee40d4356dc32bf0652c0a55eca910c65206f6dc853294774a63f578af4",
+      "rust_control_sha256": "147f19fbfb9bd257a5b32e27890726a8e38ae5100c503bb6f9dee071645a74b9",
+      "arm_sha256_instruction_lines_each": 56,
+      "direct_cli_against_rust": {
+        "warmup_pairs": 4,
+        "measured_pairs": 41,
+        "cases": {
+          "downtown": {
+            "input_bytes": 16396,
+            "input_sha256": "325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e",
+            "query": [
+              "door-dwnxg-101arch",
+              "70021",
+              ""
+            ],
+            "report_sha256": "83f4de13da9f3a07c56abbe0311db8e47423e48667e0a02582e63ce6f224c49d",
+            "median_ms": {
+              "mizume": 0.264455,
+              "rust_control": 0.354245
+            },
+            "paired_mizume_to_rust_ratio": 0.7598
+          },
+          "downtown_closed": {
+            "input_bytes": 16396,
+            "input_sha256": "325130fa1c77c799fbb434a94f85342246d81f39e864d4fa444b951c62e0b81e",
+            "query": [
+              "door-dwnxg-101arch",
+              "70021",
+              "869"
+            ],
+            "report_sha256": "e9a891af31580297355a0e3374790378f4e8314007f1d634d552b0654ee907a4",
+            "median_ms": {
+              "mizume": 0.259871,
+              "rust_control": 0.33387
+            },
+            "paired_mizume_to_rust_ratio": 0.7871
+          },
+          "south_station": {
+            "input_bytes": 48797,
+            "input_sha256": "388034be07cbdfab0a6fd3ff0d63ba8f10075ddd2b001a40ac707e248c8eb843",
+            "query": [
+              "door-sstat-atlantic",
+              "70079",
+              ""
+            ],
+            "report_sha256": "4702a5754c6d22c2ae62be981abbdc8b7d97baf8747e62e6f227fea0c576252f",
+            "median_ms": {
+              "mizume": 0.284412,
+              "rust_control": 0.354578
+            },
+            "paired_mizume_to_rust_ratio": 0.7959
+          },
+          "maximum_bounds": {
+            "input_bytes": 272485,
+            "input_sha256": "41822bc71e3defe0765e77007f84998122918536b002c50f1ffb8b79a0a74ef7",
+            "query": [
+              "v000",
+              "v255",
+              ""
+            ],
+            "report_sha256": "1f4266fd572d195518a25d6412374cfebd0139d1a4a136e93670caf6c692152c",
+            "median_ms": {
+              "mizume": 0.6032,
+              "rust_control": 0.684698
+            },
+            "paired_mizume_to_rust_ratio": 0.8977
+          }
+        }
+      },
+      "ordinal_workflow_against_direct_cli": {
+        "startup_and_report_included": true,
+        "preparation_excluded": true,
+        "warmup_pairs": 3,
+        "measured_pairs": 25,
+        "cases": {
+          "dwnxg": {
+            "read_inputs": {
+              "ordinal_graph_bytes": 6208,
+              "ordinal_label_bytes": 46123,
+              "standalone_prepared_bytes": 16396
+            },
+            "command_elapsed_median_ms": {
+              "ordinal_with_python": 24.223997,
+              "standalone": 0.382328
+            },
+            "standalone_to_ordinal_elapsed_median_ratio": 0.0147
+          },
+          "sstat": {
+            "read_inputs": {
+              "ordinal_graph_bytes": 19024,
+              "ordinal_label_bytes": 143167,
+              "standalone_prepared_bytes": 48797
+            },
+            "command_elapsed_median_ms": {
+              "ordinal_with_python": 24.770788,
+              "standalone": 0.476661
+            },
+            "standalone_to_ordinal_elapsed_median_ratio": 0.019
+          }
+        }
+      }
+    }
+  }
+}
