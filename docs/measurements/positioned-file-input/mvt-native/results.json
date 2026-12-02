@@ -1,0 +1,206 @@
+{
+  "source_commit": "f55e63de1b54239296f98c19c61eda418825009a",
+  "compiler": {
+    "release": "v0.10.0",
+    "commit": "9220d147283be39b2f44a4409a59416b24fb2397",
+    "macos_sha256": "3c2e4442affd6e7eb0de1c2f8983e4126a59561691558af04b1164fad21c002e",
+    "linux_sha256": "aa08ebd8b3221ef1b96c2cbf19226c2b686151bf98d878f59f6b7e8c86160683"
+  },
+  "decoder_source": {
+    "vtzero": "c86e378d466950337f203e2dd5ee6aa743cabb3c",
+    "protozero": "f379578a3f7c8162aac0ac31c2696de09a5b5f93"
+  },
+  "attribute_archive_pins": {
+    "aarch64-apple-darwin": "3d73d6a0fbd35bd06b1b0d60a7b3b733ade92b9c649d3e72d63375105dc973d2",
+    "aarch64-unknown-linux-gnu": "f53f99220fe623c9063c468662959be69bf30d58269a29b886979af6c7b448db"
+  },
+  "spg_sha256": "c48f7f2aacd3efedd78c124051c72d4e21cb16340c1bb671cfec72c1b3ed408c",
+  "standalone_saved_examples": 9,
+  "static_read_budget_bytes": 2621567,
+  "standalone": {
+    "macos_26_6_2_arm64": "ef4b2f85ac5466e7fc17a1d2b3f79aa7757350cbf0e3a67111ca8eedd0b3f5df",
+    "debian_12_15_and_13_7_arm64": "2fa271081274ad9336e90530db7614b5fff023ec8050676260bd1d41c6cd0a65",
+    "linux_runtime_versions": {
+      "GLIBC": "2.34",
+      "GLIBCXX": "3.4.21",
+      "CXXABI": "1.3"
+    }
+  },
+  "observed_linux_boston_reads": {
+    "ranges_offset_length": [
+      [
+        0,
+        127
+      ],
+      [
+        127,
+        15563
+      ],
+      [
+        139633802606,
+        124702
+      ],
+      [
+        8772734867,
+        99075
+      ]
+    ],
+    "total_read_bytes": 239467,
+    "archive_logical_size": 139983903117
+  },
+  "identical_independent_results": {
+    "real": {
+      "boston_zcta": {
+        "rows": 79,
+        "missing": 0,
+        "types": {
+          "string": 79
+        },
+        "report_sha256": "121754593de9a826ff997874472786211d4c390736dab1345df98b3dc7c2c7c4"
+      },
+      "world_zcta": {
+        "rows": 6527,
+        "missing": 0,
+        "types": {
+          "int": 6527
+        },
+        "report_sha256": "d89018c7ab3dbb105e9bfed0f01f2fe64e708e642262686cc7d093740dd82ea7"
+      },
+      "boston_pois_elevation": {
+        "rows": 84,
+        "missing": 77,
+        "types": {
+          "sint": 7
+        },
+        "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+      },
+      "boston_buildings_height": {
+        "rows": 8,
+        "missing": 1,
+        "types": {
+          "double": 7
+        },
+        "report_sha256": "a05406ec966b1eea96db38065f7eba92741a3901072515da82cf02c4ef186b81"
+      },
+      "boston_roads_is_tunnel": {
+        "rows": 386,
+        "missing": 367,
+        "types": {
+          "bool": 19
+        },
+        "report_sha256": "648f322bf8f55ca0b54397a3119876f540a2265a4a2bd9602a2bc4115b35f744"
+      }
+    },
+    "expanded_directory": {
+      "rows": 3,
+      "missing": 1,
+      "types": {
+        "string": 2
+      },
+      "report_sha256": "70e8e86c491564027fa34ea33540957def59040b7015cb5c6fb6ce3795c35bad",
+      "decoded_bytes": 165003
+    },
+    "preservation_conditions": 17,
+    "diagnostics": {
+      "wrong_approval": "{\"error\":\"tile_hash_mismatch\"}\n",
+      "wrong_kind": "{\"error\":\"invalid_mvt_properties\"}\n",
+      "missing_layer": "{\"error\":\"invalid_mvt_properties\"}\n",
+      "late_dictionary_index": "{\"error\":\"invalid_mvt_properties\"}\n",
+      "mixed_property_types": "{\"error\":\"invalid_mvt_properties\"}\n",
+      "non_utf8_property": "{\"error\":\"invalid_report_utf8\"}\n",
+      "gzip_crc": "{\"error\":\"invalid_mvt_gzip\"}\n",
+      "gzip_concat": "{\"error\":\"invalid_mvt_gzip\"}\n",
+      "expanded_limit": "{\"error\":\"invalid_mvt_gzip\"}\n",
+      "report_capacity": "{\"error\":\"invalid_mvt_properties\"}\n",
+      "short_archive": "",
+      "hardlink_alias": "{\"error\":\"output_input_alias\"}\n",
+      "file_size_limit": "",
+      "output_symlink": "{\"error\":\"output_not_regular\"}\n",
+      "output_fifo": "{\"error\":\"output_not_regular\"}\n",
+      "output_directory": "{\"error\":\"output_not_regular\"}\n",
+      "directory_capacity": ""
+    }
+  },
+  "embedded_comparison": {
+    "macos_26_6_2_arm64": {
+      "snapshot": {
+        "revision": 1,
+        "snapshot_sha256": "b04ccad6c0e1d9e46eca97d8e77af0dec5ca234e5fa056518a98ac2ef9014576"
+      },
+      "header_sha256": "a7e74ba4d54e03f4b04a8d4a0cbb4178e3714392eb5a1c525e302ddb3630185e",
+      "static_archive_retained_examples": 15,
+      "archive_sha256": "3d73d6a0fbd35bd06b1b0d60a7b3b733ade92b9c649d3e72d63375105dc973d2",
+      "tile_id": 7797968,
+      "selected_absolute_range": [
+        8772734867,
+        99075
+      ],
+      "artifacts": {
+        "ranges.o": {
+          "artifact_sha256": "ec3bdd49e91df4331a0a131dff113ea181d07b3fdec3fc06763e842cd1d1fed9",
+          "client_sha256": "61216a5591d8c542f0c7bf0c7d1297132f429f90be2585df145095ec28aaa54d",
+          "report": {
+            "rows": 84,
+            "missing": 77,
+            "types": {
+              "sint": 7
+            },
+            "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+          }
+        },
+        "ranges.a": {
+          "artifact_sha256": "dd2a3c19dbeb2a2e351a74b677366e3ade78cd4521017ac55e8076f851214c01",
+          "client_sha256": "71a9e179b59e5ec633687fab5744354e01bc57fc85c39023896ca0222d88a89f",
+          "report": {
+            "rows": 84,
+            "missing": 77,
+            "types": {
+              "sint": 7
+            },
+            "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+          }
+        }
+      }
+    },
+    "debian_12_15_arm64": {
+      "snapshot": {
+        "revision": 1,
+        "snapshot_sha256": "b04ccad6c0e1d9e46eca97d8e77af0dec5ca234e5fa056518a98ac2ef9014576"
+      },
+      "header_sha256": "a7e74ba4d54e03f4b04a8d4a0cbb4178e3714392eb5a1c525e302ddb3630185e",
+      "static_archive_retained_examples": 15,
+      "archive_sha256": "f53f99220fe623c9063c468662959be69bf30d58269a29b886979af6c7b448db",
+      "tile_id": 7797968,
+      "selected_absolute_range": [
+        8772734867,
+        99075
+      ],
+      "artifacts": {
+        "ranges.o": {
+          "artifact_sha256": "bea6831e3ccd8a7c6c67f9fd24bd80612d27eb26bfb158c8e1bc35e43abc17a6",
+          "client_sha256": "ce168eb35b1ef168f7f1a6910603ed86282ac6dfb0579dbe957cdf6c61690be1",
+          "report": {
+            "rows": 84,
+            "missing": 77,
+            "types": {
+              "sint": 7
+            },
+            "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+          }
+        },
+        "ranges.a": {
+          "artifact_sha256": "10da568abe95fa0d566809fd0dfd8e9f2fc9600c3c25f5b5231c5d0d8bb966df",
+          "client_sha256": "ce168eb35b1ef168f7f1a6910603ed86282ac6dfb0579dbe957cdf6c61690be1",
+          "report": {
+            "rows": 84,
+            "missing": 77,
+            "types": {
+              "sint": 7
+            },
+            "report_sha256": "5fcec56a2b293cafbb3f21f7da6ba005704477fef7ba766c88c16153e82b0601"
+          }
+        }
+      }
+    }
+  }
+}
