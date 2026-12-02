@@ -254,6 +254,13 @@ python3 -m benchmarks.files.gtfs_calendar.feed_update \
   --fare-checker "$gtfs_fare_check" --output "$research_dir/checked.duckdb"
 ```
 
+
+### 実便の区域と現金媒体から一レグの運賃を求める
+
+承認したMBTA二版で、実便の日付、停車順、乗降、区域とネットワークを確認した。Mizumeの共有ライブラリに運賃規則、媒体別商品、価格文字列を別々に渡す。SPGで区域と商品・媒体を照合し、標準の固定小数点変換でセントを求める。新しい版ではFitchburg Lineの両停留所が鉄道全域にも属し、複数所属のまま該当規則を選べた。macOSとGNU/Linuxのarm64で同じSPGを発行し、保存条件10件、実便の結果4件、旧値を区別する規則変更3件がSQLiteとDecimalの対照条件に一致した。 [実便と照合値](../measurements/gtfs/one-leg-fares/results.json)・[再現手順](https://github.com/rvo-jp/Mizume/tree/fc6bd1115b524dbd058fe29f9e98bdb9e842e91b/benchmarks/files/gtfs_one_leg_fare)
+
+Charlestown Ferryの現金は370セントから240セントへ変わり、North StationからFitchburgは両版とも1,225セントだった。規則の接続を変えると、商品表が同じまま鉄道が650セントになった。新版の船を同額の鉄道商品へ結び直すと240セントのまま商品IDだけが変わった。利用側の検査では、金額と商品・レググループを照合する。対象はこの二路線の単一レグと現金で、乗継、時間枠、優先度の評価は別の条件を要する。 [GTFSの規則](https://gtfs.org/documentation/schedule/reference/#fare_leg_rulestxt)・[MBTAの規則拡張](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs.md#fare_leg_rulestxt)
+
 ## 停車時刻の経過秒を照合する
 
 GTFSの停車時刻は運行日の基準点からの経過時間を表す。24時以降の値があり、基準点は運行日の現地正午から12時間を引いた時刻になる。DuckDBの `INTERVAL` は月、日、マイクロ秒を別々に保存する。 `1 day` と `24:00:00` の `epoch` は同じでも、ニューヨークで夏時間が始まる前日の正午に加えると、前者は翌日の12時、後者は13時になった。この取込では月・日の成分を許さず、到着・出発の経過秒を整数で照合する。 [GTFSの時刻の定義](https://gtfs.org/documentation/schedule/reference/#field-types)・[DuckDBの間隔の表現](https://duckdb.org/docs/lts/sql/data_types/interval)

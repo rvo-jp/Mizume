@@ -1,0 +1,198 @@
+{
+  "source_commit": "fc6bd1115b524dbd058fe29f9e98bdb9e842e91b",
+  "compiler": "v0.10.1",
+  "targets": {
+    "macos_26_6_2_arm64": {
+      "compiler_sha256": "7c8e9fbcc1cc44dba3a3969d18d0296e14ecfb73b0cdb0c11cc879f4befc30d8",
+      "library": "fare.dylib",
+      "library_sha256": "81ecbba6048928614b8161a8de48d4f18758b6f3be971e9a96bce554f844e714",
+      "spg_sha256": "2cd00a2024a110a423d8a56b68fe18b1b12edf99eb16f384ec78b7dee0bdecb2",
+      "verified": 10,
+      "sql_reference_version": "3.50.1"
+    },
+    "debian_13_7_arm64": {
+      "compiler_sha256": "e90eb23ef0f4b9152071f09ebc6d3b5b3a42340bc8a25bf6481d6e9f6f468c60",
+      "library": "fare.so",
+      "library_sha256": "2e3244863cc90ffa9ab399f0f8292047dd8fb275c78089944ed3060787e456f0",
+      "spg_sha256": "2cd00a2024a110a423d8a56b68fe18b1b12edf99eb16f384ec78b7dee0bdecb2",
+      "verified": 10,
+      "sql_reference_version": "3.46.1"
+    }
+  },
+  "identical_feed_results": {
+    "20250521": {
+      "archive_sha256": "0080c5e7b934984d11c077e80a7f9e4fd1e69fa26436de70ac9051b3897b94a8",
+      "observed": [
+        {
+          "leg": {
+            "route": "Boat-F4",
+            "trip": "Boat-F4-0630-Long-B-01-Weekday-Summer-25",
+            "origin": "Boat-Long-South",
+            "destination": "Boat-Charlestown",
+            "day": "2025-05-21"
+          },
+          "stop_order": [
+            0,
+            1
+          ],
+          "network": "ferry_f4",
+          "area_memberships": {
+            "Boat-Long-South": [],
+            "Boat-Charlestown": []
+          },
+          "rules_for_network": 1,
+          "fare": {
+            "product": "prod_ferry_f4",
+            "leg_group": "leg_ferry_f4_cash",
+            "media": "cash",
+            "currency": "USD",
+            "cents": 370
+          },
+          "changed_rule_control": null
+        },
+        {
+          "leg": {
+            "route": "CR-Fitchburg",
+            "trip": "SPRING2025V2-728490-431",
+            "origin": "BNT-0000",
+            "destination": "FR-0494-CS",
+            "day": "2025-05-21"
+          },
+          "stop_order": [
+            0,
+            160
+          ],
+          "network": "commuter_rail",
+          "area_memberships": {
+            "BNT-0000": [
+              "area_commuter_rail_zone_1a"
+            ],
+            "FR-0494-CS": [
+              "area_commuter_rail_zone_8"
+            ]
+          },
+          "rules_for_network": 168,
+          "fare": {
+            "product": "prod_cr_zone_8",
+            "leg_group": "leg_commuter_rail_cash",
+            "media": "cash",
+            "currency": "USD",
+            "cents": 1225
+          },
+          "changed_rule_control": {
+            "same_number_of_rules": true,
+            "identical_product_rows": 96,
+            "actual": {
+              "product": "prod_cr_zone_1",
+              "leg_group": "leg_commuter_rail_cash",
+              "media": "cash",
+              "currency": "USD",
+              "cents": 650
+            },
+            "approved_cents": 1225,
+            "changes_amount": true
+          }
+        }
+      ],
+      "refusals": {
+        "unapproved_bytes": "the archive differs from the approved GTFS input",
+        "day_outside_the_feed": "the leg is outside this feed edition",
+        "reverse_trip_order": "the trip does not permit this one-leg pickup and alighting"
+      }
+    },
+    "20261120": {
+      "archive_sha256": "10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2",
+      "observed": [
+        {
+          "leg": {
+            "route": "Boat-F4",
+            "trip": "Boat-F4-0630-Long-F4-A-Weekday-Fall-26",
+            "origin": "Boat-Long-South",
+            "destination": "Boat-Charlestown",
+            "day": "2026-11-20"
+          },
+          "stop_order": [
+            0,
+            1
+          ],
+          "network": "ferry_f4",
+          "area_memberships": {
+            "Boat-Long-South": [],
+            "Boat-Charlestown": []
+          },
+          "rules_for_network": 1,
+          "fare": {
+            "product": "prod_ferry_f4",
+            "leg_group": "leg_ferry_f4_cash",
+            "media": "cash",
+            "currency": "USD",
+            "cents": 240
+          },
+          "changed_rule_control": {
+            "same_number_of_rules": true,
+            "identical_product_rows": 119,
+            "actual": {
+              "product": "prod_cr_zone_1a",
+              "leg_group": "leg_ferry_f4_cash",
+              "media": "cash",
+              "currency": "USD",
+              "cents": 240
+            },
+            "approved_cents": 240,
+            "changes_amount": false
+          }
+        },
+        {
+          "leg": {
+            "route": "CR-Fitchburg",
+            "trip": "NorthFall26WKDYBase-882012-4019",
+            "origin": "BNT-0000",
+            "destination": "FR-0494-CS",
+            "day": "2026-11-20"
+          },
+          "stop_order": [
+            0,
+            160
+          ],
+          "network": "commuter_rail",
+          "area_memberships": {
+            "BNT-0000": [
+              "area_commuter_rail_all",
+              "area_commuter_rail_zone_1a"
+            ],
+            "FR-0494-CS": [
+              "area_commuter_rail_all",
+              "area_commuter_rail_zone_8"
+            ]
+          },
+          "rules_for_network": 168,
+          "fare": {
+            "product": "prod_cr_zone_8",
+            "leg_group": "leg_commuter_rail_cash",
+            "media": "cash",
+            "currency": "USD",
+            "cents": 1225
+          },
+          "changed_rule_control": {
+            "same_number_of_rules": true,
+            "identical_product_rows": 119,
+            "actual": {
+              "product": "prod_cr_zone_1",
+              "leg_group": "leg_commuter_rail_cash",
+              "media": "cash",
+              "currency": "USD",
+              "cents": 650
+            },
+            "approved_cents": 1225,
+            "changes_amount": true
+          }
+        }
+      ],
+      "refusals": {
+        "unapproved_bytes": "the archive differs from the approved GTFS input",
+        "day_outside_the_feed": "the leg is outside this feed edition",
+        "reverse_trip_order": "the trip does not permit this one-leg pickup and alighting"
+      }
+    }
+  }
+}
