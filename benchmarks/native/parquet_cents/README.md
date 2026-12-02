@@ -118,3 +118,26 @@ The comparison stages and hashes the input in one pass with Python
 and runs the C++-only scanner. Both use Arrow 24.0.0 and the same
 publication code. The independent oracle uses DuckDB 1.4.3 and
 integer-rational rounding to check both reports.
+
+## Borrow the columns directly from PyArrow
+
+Build the existing numeric library with Mizume v0.11.0 and use the same
+approved two months. This verifier runs on little-endian 64-bit hosts.
+It keeps each PyArrow array alive through the synchronous C call and
+passes the existing values and validity buffers, with exact byte spans
+for each slice. The output states are separate Python-owned memory.
+The verifier commits the new state after the native call succeeds.
+
+```sh
+python3 -m benchmarks.native.parquet_cents.construction "$mizume" "$work"
+python3 -m benchmarks.native.parquet_cents.python_buffers \
+  "$work/parquet-cents.dylib" "$parquet_inputs"
+```
+
+Use `.so` on GNU/Linux. DuckDB independently reads the original two
+columns and Python integer ratios reproduce the report. The nullable
+boundary test slices the two parent arrays at offsets 9 and 13 and
+verifies the state produced with those different bit windows. The
+copy observation applies to the C call boundary. Parquet decoding
+still runs in PyArrow, and the trusted Python program owns the buffers
+and the input file.
