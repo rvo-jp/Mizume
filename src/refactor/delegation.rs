@@ -170,17 +170,18 @@ fn inherit_field_examples(
 ) -> Outcome<usize> {
     super::copy_retained_examples(base, trial, targets, |example| {
         if example.target != source {
-            return None;
+            return Ok(None);
         }
         let ReturnValue::Record { fields, .. } = example.expected else {
-            return None;
+            return Ok(None);
         };
-        let expected = fields.get(&field)?.clone();
-        Some((
-            format!("Check field {field} from retained example {}", example.id),
-            example.inputs.to_vec(),
-            expected,
-        ))
+        Ok(fields.get(&field).map(|expected| {
+            (
+                format!("Check field {field} from retained example {}", example.id),
+                example.inputs.to_vec(),
+                expected.clone(),
+            )
+        }))
     })
 }
 

@@ -308,15 +308,15 @@ fn inherit_bound_examples(
         if !sources.contains(&example.target)
             || example.inputs.get(argument) != Some(&Input::I32(value))
         {
-            return None;
+            return Ok(None);
         }
         let mut inputs = example.inputs.to_vec();
         inputs.remove(argument);
-        Some((
+        Ok(Some((
             example.statement.to_owned(),
             inputs,
             example.expected.clone(),
-        ))
+        )))
     })
 }
 
@@ -372,13 +372,13 @@ pub(crate) fn inherit_c_examples(
     let mut trial = graph.clone();
     let inherited_examples =
         copy_retained_examples(source_graph, &mut trial, &[export], |example| {
-            (example.target == source_target).then(|| {
+            Ok((example.target == source_target).then(|| {
                 (
                     format!("Check C entry point using retained example {}", example.id),
                     example.inputs.to_vec(),
                     example.expected.clone(),
                 )
-            })
+            }))
         })?;
     validate(&trial)?;
     *graph = trial;
@@ -464,7 +464,7 @@ fn copy_retained_examples(
     base: &Graph,
     candidate: &mut Graph,
     targets: &[Id],
-    project: impl Fn(SavedExample<'_>) -> Option<(String, Vec<Input>, ReturnValue)>,
+    project: impl Fn(SavedExample<'_>) -> Outcome<Option<(String, Vec<Input>, ReturnValue)>>,
 ) -> Outcome<usize> {
     let mut cases = BTreeMap::<(Id, Vec<Input>), Vec<ReturnValue>>::new();
     for example in retained_examples(candidate).filter(|example| targets.contains(&example.target))
@@ -475,7 +475,10 @@ fn copy_retained_examples(
             .push(example.expected.clone());
     }
     let mut count = 0;
-    for (statement, inputs, expected) in retained_examples(base).filter_map(project) {
+    for example in retained_examples(base) {
+        let Some((statement, inputs, expected)) = project(example)? else {
+            continue;
+        };
         for &target in targets {
             let seen = cases.entry((target, inputs.clone())).or_default();
             if seen.contains(&expected) {

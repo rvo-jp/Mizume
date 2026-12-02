@@ -11,6 +11,90 @@ from benchmarks.support import GraphEdits, call, regression_binary
 class RecordTests(unittest.TestCase):
     binary = regression_binary()
 
+    def test_pack_parameters_keeps_binary64_and_sum_examples(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "owned.spg.json"
+            e = GraphEdits()
+            absent = e.node("sum_variant", name="missing")
+            known = e.node("sum_variant", name="known", payload="size")
+            amount = e.node("sum_type", name="OptionalAmount", variants=[absent, known])
+            rate_type = "f64"
+            amount_type = {"sum": amount}
+            rate_field = e.node("record_field", name="rate", ty=rate_type)
+            amount_field = e.node("record_field", name="amount", ty=amount_type)
+            report = e.node("record_type", name="Report", fields=[amount_field, rate_field])
+            rate = e.node("parameter", name="rate", ty=rate_type)
+            value = e.node("parameter", name="amount", ty=amount_type)
+            output = e.node("record_value", record=report, fields=[
+                {"field": rate_field, "value": e.read(rate)},
+                {"field": amount_field, "value": e.read(value)},
+            ])
+            function = e.node("function", name="report", params=[rate, value], returns={"record": report},
+                              body=e.node("block", statements=[]), result=output)
+            e.node("module", name="billing", functions=[function], exports=[function])
+            fields = [
+                ({"f64": {"bits": "9223372036854775808"}},
+                 {"sum": amount, "variant": known, "payload": {"size": "18446744073709551615"}}),
+                ({"f64": {"bits": 0}}, {"sum": amount, "variant": absent}),
+            ]
+            expected_records = []
+            for rate_value, amount_value in fields:
+                expected = {"record": report, "fields": {
+                    str(rate_field): rate_value, str(amount_field): amount_value,
+                }}
+                expected_records.append(expected)
+                e.node("requirement", targets=[function], retained=True,
+                       statement="Keep the exact report values", inputs=[rate_value, amount_value],
+                       expected_result=expected)
+            e.commit(self.binary, graph)
+            reply, result = call(self.binary, graph, "apply", {"revision": 1, "verify": True, "edits": [{
+                "op": "pack_parameters", "function": {"module": "billing", "name": "report"},
+                "variant": "report_packed", "name": "values", "caller_modules": [],
+                "pack": {"start": 0, "record": report}, "inherit_examples": True,
+            }]})
+            self.assertFalse(reply["isError"], result)
+            packed, = result["refactorings"]
+            self.assertEqual(packed["inherited_examples"], 2)
+            self.assertEqual(len(result["verified_requirements"]), 4)
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            copied = [node for node in nodes.values() if node["kind"] == "requirement"
+                      and node["targets"] == [packed["variant"]]]
+            self.assertCountEqual([node["inputs"][0] for node in copied], expected_records)
+            self.assertCountEqual([node["expected_result"] for node in copied], expected_records)
+
+    def test_pack_parameters_rejects_collapsing_the_borrow_source(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "borrow.spg.json"
+            e = GraphEdits()
+            start, count = e.parameters(("start", "count"))
+            data = e.node("parameter", name="data", ty="byte_view")
+            start_field = e.node("record_field", name="start", ty="i32")
+            count_field = e.node("record_field", name="count", ty="i32")
+            borrowed_count = e.node("record_field", name="count", ty="i32")
+            data_field = e.node("record_field", name="data", ty="byte_view")
+            owned = e.node("record_type", name="Window", fields=[start_field, count_field])
+            borrowed = e.node("record_type", name="BorrowedWindow", fields=[borrowed_count, data_field])
+            function = e.node("function", name="source", params=[start, count, data], returns="byte_view",
+                              borrows_from=data, body=e.node("block", statements=[]), result=e.read(data))
+            e.node("module", name="sources", functions=[function], exports=[function])
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            pack = {"op": "pack_parameters", "function": {"module": "sources", "name": "source"},
+                    "variant": "source_packed", "name": "window", "caller_modules": []}
+            reply, failure = call(self.binary, graph, "apply", {"revision": 1, "edits": [
+                dict(pack, pack={"start": 1, "record": borrowed}),
+            ]})
+            self.assertTrue(reply["isError"], failure)
+            self.assertEqual(failure["diagnostics"][0]["code"], "invalid_parameter_pack")
+            self.assertEqual(graph.read_bytes(), before)
+            reply, success = call(self.binary, graph, "apply", {"revision": 1, "edits": [
+                dict(pack, pack={"start": 0, "record": owned}),
+            ]})
+            self.assertFalse(reply["isError"], success)
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            variant = nodes[str(success["refactorings"][0]["variant"])]
+            self.assertEqual(variant["borrows_from"], variant["params"][1])
+
     def test_nested_record_examples_relocate_and_observe_only_selected_fields(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

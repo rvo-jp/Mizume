@@ -299,7 +299,7 @@ fn observe_and_retain(
         );
     }
     let retained_examples = copy_retained_examples(base, draft, &targets, |example| {
-        expected.get(&example.id).map(|result| {
+        Ok(expected.get(&example.id).map(|result| {
             (
                 format!(
                     "Preserve details observed from retained example {}",
@@ -308,7 +308,7 @@ fn observe_and_retain(
                 example.inputs.to_vec(),
                 result.clone(),
             )
-        })
+        }))
     })?;
     Ok(ObservedExamples {
         source_revision: base.revision,
