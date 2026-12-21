@@ -1,0 +1,10 @@
+[package]
+name = "verified-wave-control"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+tempfile = "=3.27.0"
