@@ -582,7 +582,11 @@ fn with_args<T: serde::de::DeserializeOwned>(
 
 fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     if args.option_value.is_some() && args.view != Some(OverviewView::EntryContract) {
-        return Err(failure("invalid_arguments", None, "option_value applies to entry_contract"));
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "option_value applies to entry_contract",
+        ));
     }
     if args.view == Some(OverviewView::EntryContract) {
         if !args.names.is_empty()
@@ -881,11 +885,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     Ok(result)
 }
 
-fn project_file_effects(
-    scope: &EffectScope<'_>,
-    include_paths: bool,
-    summary: &mut Value,
-) {
+fn project_file_effects(scope: &EffectScope<'_>, include_paths: bool, summary: &mut Value) {
     let effects = scope.report();
     if include_paths {
         let mut file_paths = json!({

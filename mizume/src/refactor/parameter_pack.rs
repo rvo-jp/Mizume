@@ -343,7 +343,10 @@ fn pack_inputs(pack: &ArgumentPack, example: Id, inputs: &[Input]) -> Outcome<Ve
                     return Err(failure(
                         "invalid_packed_example",
                         example,
-                        format!("argument {} is not an owned record value", range.start + index),
+                        format!(
+                            "argument {} is not an owned record value",
+                            range.start + index
+                        ),
                     ));
                 }
             };
