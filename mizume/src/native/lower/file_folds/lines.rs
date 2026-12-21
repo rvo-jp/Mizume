@@ -600,7 +600,23 @@ fn emit_selection(
     } else {
         &output.line_parts
     };
-    if !parts.is_empty() {
+    if let Some(group_by) = output
+        .count_keys
+        .as_ref()
+        .and_then(|counts| counts.group_by)
+    {
+        writeln!(
+            code.body,
+            "  br i1 {keep}, label %project_key, label %skip_line\nproject_key:"
+        )
+        .unwrap();
+        let key = code.expression(group_by);
+        writeln!(
+            code.body,
+            "  store {view} {key}, ptr %range\n  ret i32 4\nskip_line:\n  ret i32 0"
+        )
+        .unwrap();
+    } else if !parts.is_empty() {
         emit_parts(&mut code, id, Some(&keep), parts, 3);
     } else if let Some(range) = range {
         writeln!(

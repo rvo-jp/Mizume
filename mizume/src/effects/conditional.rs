@@ -3,7 +3,8 @@ use super::{EffectIndex, EffectWitness, FilePolicyResult, Signal, assess_file_po
 use crate::{
     diagnostic::FileEffectEvidence,
     model::{
-        BooleanCondition, ConditionalFileEffects, FilePermission, Graph, Id, Node, Operator, Type,
+        BooleanCondition, ConditionalFileEffects, FileEffect, FilePermission, Graph, Id, Node,
+        Operator, Type,
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,6 +50,19 @@ pub(super) fn assess(
     target: Id,
     rule: &ConditionalFileEffects,
 ) -> FilePolicyResult {
+    if !rule.allow.contains(&FileEffect::Read)
+        && let Some(&witness) = index.entry_path_checks.get(&target)
+        && matches!(&graph.nodes[&witness.operation],
+            Node::Requirement { publish_output_on_success: Some(publication), .. }
+            if publication.path_checks().is_some_and(|(inputs, _)| !inputs.is_empty()))
+    {
+        return FilePolicyResult::Violated(FileEffectEvidence {
+            target,
+            effect: FileEffect::Read,
+            witness,
+            parameter: None,
+        });
+    }
     // A linked library can have a constructor independent of the runtime branch.
     let mut unknown = (graph.entry == Some(target))
         .then(|| index.report(target).external_call)

@@ -41,7 +41,9 @@ impl EffectIndex {
         };
         // A linked archive can execute initialization before a CLI arm is
         // selected. Effects from the whole entry remain authoritative there.
-        if self.report(entry.entry).external_call.is_some() {
+        if self.report(entry.entry).external_call.is_some()
+            || self.entry_path_checks.contains_key(&entry.entry)
+        {
             return None;
         }
         let Node::Function { body, result, .. } = &graph.nodes[&entry.entry] else {

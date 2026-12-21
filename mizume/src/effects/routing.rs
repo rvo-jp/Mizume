@@ -47,6 +47,9 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     let mut routed = 0;
     for use_ in &paths.direct {
         let operation = use_.operation;
+        if operation.entry_only {
+            continue;
+        }
         let function = operation.witness.function;
         let Some(allowed) = permissions.get(&function) else {
             continue;
@@ -158,6 +161,7 @@ fn route_calls(
     let mut replacements = Vec::new();
     for (&callee, calls) in &index.callers {
         if affected.contains(&callee)
+            || index.entry_path_checks.contains_key(&callee)
             || !calls
                 .iter()
                 .any(|(caller, _)| permissions.contains_key(caller))

@@ -20,7 +20,7 @@ use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
     FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
-    Node, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
+    Node, OutputPublication, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
 };
 use serde::Serialize;
 use std::{
@@ -681,7 +681,7 @@ pub struct Analysis {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_delegations: Vec<PendingDelegation>,
     #[serde(skip)]
-    output_commit: Option<(Id, Id)>,
+    output_commit: Option<Id>,
     #[serde(skip)]
     json_types: BTreeMap<Id, Type>,
 }
@@ -846,8 +846,15 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
-            if let Some((requirement, parameter)) = analysis.output_commit {
-                check_output_commit(graph, requirement, parameter, &mut analysis);
+            if let Some(requirement) = analysis.output_commit {
+                let Node::Requirement {
+                    publish_output_on_success: Some(publication),
+                    ..
+                } = &graph.nodes[&requirement]
+                else {
+                    unreachable!("validated output publication")
+                };
+                check_output_commit(graph, requirement, publication.destination(), &mut analysis);
             }
         }
     }
@@ -1021,7 +1028,7 @@ pub struct Buildable<'a> {
     reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
     max_fold_buffer_bytes: Option<u32>,
-    transactional_output: Option<Id>,
+    transactional_output: Option<&'a OutputPublication>,
 }
 
 impl<'a> Buildable<'a> {
@@ -1046,7 +1053,7 @@ impl<'a> Buildable<'a> {
         graph: &'a Graph,
         holes: &[Hole],
         mut diagnostics: Vec<Diagnostic>,
-        output_commit: Option<(Id, Id)>,
+        output_commit: Option<Id>,
     ) -> Result<Self, Vec<Diagnostic>> {
         let reachable = graph
             .entry
@@ -1100,7 +1107,16 @@ impl<'a> Buildable<'a> {
             reachable,
             imports,
             max_fold_buffer_bytes: None,
-            transactional_output: output_commit.map(|(_, parameter)| parameter),
+            transactional_output: output_commit.map(|requirement| {
+                let Node::Requirement {
+                    publish_output_on_success: Some(publication),
+                    ..
+                } = &graph.nodes[&requirement]
+                else {
+                    unreachable!("validated output publication")
+                };
+                publication.as_ref()
+            }),
         })
     }
 
@@ -1122,7 +1138,7 @@ impl<'a> Buildable<'a> {
         (report_broken_pipe, report_file_limit)
     }
 
-    pub(crate) fn transactional_output(&self) -> Option<Id> {
+    pub(crate) fn transactional_output(&self) -> Option<&'a OutputPublication> {
         self.transactional_output
     }
 
@@ -1712,19 +1728,38 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "give one valid size per scope for the executable entry or one of its path parameters",
                     );
                 }
-                if let Some(parameter) = publish_output_on_success {
-                    let valid = graph.entry.is_some_and(|entry| {
-                        targets.as_slice() == [entry]
-                            && matches!(graph.nodes.get(&entry), Some(Node::Function { params, .. }) if params.contains(parameter))
-                            && matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
-                    });
-                    if !valid {
+                if let Some(publication) = publish_output_on_success {
+                    let destination = publication.destination();
+                    let interface = graph
+                        .entry_interface()
+                        .filter(|entry| targets.as_slice() == [entry.entry]);
+                    let is_path = |id| {
+                        interface.is_some_and(|entry| {
+                            entry.params.contains(&id)
+                                && matches!(entry.parameter(id), Some((_, Type::Path)))
+                        })
+                    };
+                    if !is_path(destination) {
                         analysis.error(
                             "invalid_output_commit",
                             id,
                             "select a path parameter of the executable entry",
                         );
-                    } else if analysis.output_commit.replace((id, *parameter)).is_some() {
+                    } else if let Some((inputs, regular)) = publication.path_checks()
+                        && ((!regular && inputs.is_empty())
+                            || inputs.len() > MAX_PROTECTED_INPUTS
+                            || inputs.iter().copied().collect::<BTreeSet<_>>().len()
+                                != inputs.len()
+                            || inputs
+                                .iter()
+                                .any(|&path| path == destination || !is_path(path)))
+                    {
+                        analysis.error(
+                            "invalid_output_path_checks",
+                            id,
+                            "protect distinct input path parameters or require a regular destination",
+                        );
+                    } else if analysis.output_commit.replace(id).is_some() {
                         analysis.error(
                             "duplicate_output_commit",
                             id,
@@ -4238,7 +4273,7 @@ impl Checker<'_> {
                     }
                     if let Some(counts) = &output.count_keys {
                         if line.is_none()
-                            || output.line_range.is_none()
+                            || output.line_range.is_some() == counts.group_by.is_some()
                             || output.line_splice.is_some()
                             || output.line_view.is_some()
                             || !output.line_parts.is_empty()
@@ -4251,8 +4286,11 @@ impl Checker<'_> {
                             self.analysis.error(
                                 "invalid_line_key_counts",
                                 id,
-                                "count keys from a bounded line range and render each group with a key and count",
+                                "count keys from a line range or a read-only byte view and render a key and count",
                             );
+                        }
+                        if let Some(group_by) = counts.group_by {
+                            self.check_output_value(group_by, Type::ByteView, &update_scope);
                         }
                         let mut render_scope = Scope::new(scope.module);
                         self.check_read_parameter(

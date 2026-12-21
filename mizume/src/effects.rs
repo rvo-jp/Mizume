@@ -4,8 +4,8 @@ mod paths;
 mod read_budgets;
 pub(crate) mod routing;
 
-pub(crate) use read_budgets::ReadBudgets;
 pub(crate) use entry::EffectScope;
+pub(crate) use read_budgets::ReadBudgets;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
@@ -63,6 +63,7 @@ pub(crate) struct EffectIndex {
     witnesses: BTreeMap<(Id, Signal), EffectWitness>,
     callers: BTreeMap<Id, Vec<(Id, Id)>>,
     operations: Vec<Operation>,
+    entry_path_checks: BTreeMap<Id, EffectWitness>,
     paths: OnceLock<PathIndex>,
     assigned: OnceLock<BTreeSet<Id>>,
 }
@@ -148,6 +149,7 @@ impl EffectIndex {
                                     kind,
                                     path,
                                     witness,
+                                    entry_only: false,
                                 });
                             }
                         }
@@ -170,10 +172,48 @@ impl EffectIndex {
                 }
             }
         }
+        let mut entry_path_checks = BTreeMap::new();
+        for (&requirement, node) in &graph.nodes {
+            let Node::Requirement {
+                targets,
+                publish_output_on_success: Some(publication),
+                ..
+            } = node
+            else {
+                continue;
+            };
+            let ([function], Some((inputs, _))) = (targets.as_slice(), publication.path_checks())
+            else {
+                continue;
+            };
+            let witness = EffectWitness {
+                function: *function,
+                operation: requirement,
+                first_call: None,
+            };
+            entry_path_checks.insert(*function, witness);
+            // The executable wrapper performs these checks after the entry
+            // function returns. Internal calls do not have these effects.
+            for signal in [Signal::CheckedSave, Signal::StreamWrite] {
+                witnesses.entry((*function, signal)).or_insert(witness);
+            }
+            if !inputs.is_empty() {
+                witnesses
+                    .entry((*function, Signal::Effect(FileEffect::Read)))
+                    .or_insert(witness);
+            }
+            operations.extend(inputs.iter().copied().map(|path| Operation {
+                kind: FileEffect::Read,
+                path,
+                witness,
+                entry_only: true,
+            }));
+        }
         Self {
             witnesses,
             callers,
             operations,
+            entry_path_checks,
             paths: OnceLock::new(),
             assigned: OnceLock::new(),
         }
@@ -517,9 +557,15 @@ pub(crate) fn check_requirement(
 
 fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
     let (protected, regular_destination) = match node {
-        Node::SaveBytes { path, protect_inputs, regular_destination, .. } => {
-            (protect_inputs.as_slice(), regular_destination.then_some(*path))
-        }
+        Node::SaveBytes {
+            path,
+            protect_inputs,
+            regular_destination,
+            ..
+        } => (
+            protect_inputs.as_slice(),
+            regular_destination.then_some(*path),
+        ),
         _ => (&[][..], None),
     };
     let checked = !protected.is_empty() || regular_destination.is_some();

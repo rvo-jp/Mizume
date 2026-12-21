@@ -7,7 +7,7 @@ Gitで作った非圧縮のUSTARから、メンバーのパス・種別・モー
 tar-manifest mizume-0.3.0-source.tar manifest.tsv
 ```
 
-入力とは別の宛先を指定する。入力と同じファイルへの置換は、リンクを経由した別名も含め、終了値65と `output_input_alias` で拒否する。入力と宛先の名前は処理中に安定させる。 [入力の保護](../../docs/reference/FILE_IO.md#入力への上書きを拒否する)
+入力とは別の宛先を指定する。入力と同じファイルへの置換は、リンクを経由した別名も含め、終了値65と `output_input_alias` で拒否する。入力と宛先の名前は処理中に安定させる。 [入力の保護](../../docs/reference/FILE_IO.md#成功時に出力ファイルを置換する)
 
 一覧はアーカイブ順のタブ区切り。各行は種別、モード、サイズ、パスの順で、モードとサイズは十進数。種別 `0` は通常ファイル、`2` はシンボリックリンク、`5` はディレクトリ。シンボリックリンクはサイズ0で、リンク自身の種別・モード・パスを記録する。パスは印字可能なASCIIで、USTARの `prefix` を連結し、ディレクトリの末尾のスラッシュ一つを省く。先頭にGitの40桁または64桁のコミットIDを含むPAXコメントがある場合は、最初に `commit` とIDの行を出す。 [Gitのtar形式](https://git-scm.com/docs/git-archive)・[tarのヘッダー](https://man.freebsd.org/cgi/man.cgi?query=tar&sektion=5)
 

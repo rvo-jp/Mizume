@@ -162,15 +162,17 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         .unwrap();
         operands.push(format!("{llvm_ty} %argument_{index}"));
     }
-    let deferred = program.transactional_output().map(|id| {
+    let deferred = program.transactional_output();
+    let path_index = |id| {
         params
             .iter()
             .position(|param| *param == id)
-            .expect("the checked output is an entry parameter")
-    });
+            .expect("checked publication paths are entry parameters")
+    };
     ir.push_str("invoke:\n");
     ir.push_str(&startup);
-    if let Some(index) = deferred {
+    if let Some(publication) = deferred {
+        let index = path_index(publication.destination());
         let can_hold = !effects.writes_output(entry);
         let hold = u8::from(can_hold);
         writeln!(
@@ -185,8 +187,21 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         operands.join(", ")
     )
     .unwrap();
-    if deferred.is_some() {
-        ir.push_str("  call void @mizume_output_finish(i32 %exit)\n");
+    if let Some(publication) = deferred {
+        let (inputs, regular) = publication.path_checks().unwrap_or_default();
+        let count = inputs.len();
+        let pointer = if inputs.is_empty() {
+            "null"
+        } else {
+            writeln!(ir, "  %protected_output_inputs = alloca [{count} x ptr]").unwrap();
+            for (slot, &input) in inputs.iter().enumerate() {
+                let index = path_index(input);
+                writeln!(ir, "  %protected_output_path_{slot} = getelementptr ptr, ptr %protected_output_inputs, i64 {slot}\n  store ptr %text_{index}, ptr %protected_output_path_{slot}").unwrap();
+            }
+            "%protected_output_inputs"
+        };
+        let regular = u8::from(regular);
+        writeln!(ir, "  call void @mizume_output_finish(i32 %exit, ptr {pointer}, i64 {count}, i32 {regular})").unwrap();
     }
     ir.push_str("  ret i32 %exit\ninvalid:\n");
     if command_line.is_some() {
@@ -198,7 +213,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     if deferred.is_some() {
         ir.push_str(
-            "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32)\n",
+            "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32, ptr, i64, i32)\n",
         );
     }
 }

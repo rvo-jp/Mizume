@@ -135,6 +135,42 @@ pub(crate) struct FileReadLimit {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum OutputPublication {
+    Destination(Id),
+    Checked {
+        destination: Id,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(length(max = MAX_PROTECTED_INPUTS))]
+        protect_inputs: Vec<Id>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        regular_destination: bool,
+    },
+}
+
+impl OutputPublication {
+    pub(crate) fn destination(&self) -> Id {
+        match self {
+            Self::Destination(id)
+            | Self::Checked {
+                destination: id, ..
+            } => *id,
+        }
+    }
+
+    pub(crate) fn path_checks(&self) -> Option<(&[Id], bool)> {
+        match self {
+            Self::Destination(_) => None,
+            Self::Checked {
+                protect_inputs,
+                regular_destination,
+                ..
+            } => Some((protect_inputs, *regular_destination)),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileInputRange {
     pub input: Id,
@@ -849,6 +885,8 @@ pub(crate) const LINE_KEY_LIMIT: u32 = 16_384;
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LineKeyCounts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<Id>,
     #[schemars(range(min = 1, max = LINE_KEY_LIMIT))]
     pub max_keys: u32,
     #[schemars(range(min = 1, max = BYTE_LIMIT))]
@@ -2279,7 +2317,7 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_read_limits: Option<Vec<FileReadLimit>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        publish_output_on_success: Option<Id>,
+        publish_output_on_success: Option<Box<OutputPublication>>,
         // Sparse requirements keep their larger fields out of line. The
         // largest inline variant determines the allocation size of every Node.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3046,8 +3084,15 @@ macro_rules! node_edges {
                     }
                     let grouped_parts = count_keys.$borrow().map(
                         |LineKeyCounts {
-                             key, count, parts, ..
+                             group_by,
+                             key,
+                             count,
+                             parts,
+                             ..
                          }| {
+                            if let Some(group_by) = group_by {
+                                $child!(group_by, Expression);
+                            }
                             $child!(key, Parameter);
                             $child!(count, Parameter);
                             parts
@@ -3525,8 +3570,21 @@ macro_rules! node_edges {
                         }
                     }
                 }
-                if let Some(parameter) = publish_output_on_success {
-                    $reference!(parameter);
+                match publish_output_on_success.$borrow() {
+                    Some(OutputPublication::Destination(destination)) => {
+                        $reference!(destination);
+                    }
+                    Some(OutputPublication::Checked {
+                        destination,
+                        protect_inputs,
+                        ..
+                    }) => {
+                        $reference!(destination);
+                        for path in protect_inputs {
+                            $reference!(path);
+                        }
+                    }
+                    None => {}
                 }
                 if let Some(limits) = file_read_limits {
                     for limit in limits {

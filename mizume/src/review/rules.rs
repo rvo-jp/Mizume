@@ -5,10 +5,10 @@ use crate::{
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, Type},
+    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, OutputPublication, Type},
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
 pub(super) struct Row {
@@ -86,6 +86,24 @@ impl<'a> EntryArguments<'a> {
     fn paths(self) -> impl Iterator<Item = Id> + 'a {
         self.0.positionals().filter(move |id| self.is_path(*id))
     }
+
+    fn publication(self, rule: &OutputPublication) -> Option<PublishedOutput> {
+        let (inputs, regular_destination) = rule.path_checks().unwrap_or_default();
+        Some(PublishedOutput {
+            destination: self.slot(rule.destination())?,
+            protected: inputs
+                .iter()
+                .map(|&input| self.slot(input))
+                .collect::<Option<_>>()?,
+            regular_destination,
+        })
+    }
+}
+
+struct PublishedOutput {
+    destination: usize,
+    protected: BTreeSet<usize>,
+    regular_destination: bool,
 }
 
 struct ReadPolicy<'a> {
@@ -238,14 +256,14 @@ pub(super) fn run(
             )
         })
         .then(|| CallIndex::new(candidate));
-    let runtime_output = output_condition.map(|parameter| {
-        let prior = before.and_then(|entry| entry.slot(parameter));
+    let runtime_output = output_condition.map(|publication| {
+        let prior = before.and_then(|entry| entry.publication(publication));
         let current = after.and_then(|entry| {
             candidate
                 .nodes
                 .values()
                 .find_map(|node| output_commit(Some(node)))
-                .and_then(|parameter| entry.slot(parameter))
+                .and_then(|publication| entry.publication(publication))
         });
         (prior, current)
     });
@@ -266,7 +284,7 @@ struct RuleIndexes<'a> {
     effects: Option<&'a EffectIndex>,
     calls: Option<&'a ScopeIndex>,
     read_limits: Option<&'a ReadPolicy<'a>>,
-    runtime_output: Option<(Option<usize>, Option<usize>)>,
+    runtime_output: Option<(Option<PublishedOutput>, Option<PublishedOutput>)>,
     flows: Option<&'a CallIndex>,
 }
 
@@ -345,22 +363,30 @@ fn check_one(
     if publish_output_on_success.is_some() {
         let (before, after) = indexes
             .runtime_output
+            .as_ref()
             .expect("found a retained output condition");
         let same_entry = candidate
             .entry
             .is_some_and(|entry| targets.as_slice() == [entry]);
-        let violation = if !same_entry || after.is_none() {
-            Some((
-                "output_commit_removed",
-                "retain successful publication for this output parameter",
-            ))
-        } else if before != after {
-            Some((
+        let violation = match (same_entry, before, after) {
+            (true, Some(before), Some(after)) if before.destination != after.destination => Some((
                 "output_commit_moved",
                 "keep the protected output at the same executable argument position",
-            ))
-        } else {
-            None
+            )),
+            (true, Some(before), Some(after))
+                if !before.protected.is_subset(&after.protected)
+                    || (before.regular_destination && !after.regular_destination) =>
+            {
+                Some((
+                    "output_path_checks_weakened",
+                    "retain the approved input positions and regular-destination condition",
+                ))
+            }
+            (true, Some(_), Some(_)) => None,
+            _ => Some((
+                "output_commit_removed",
+                "retain successful publication for this output parameter",
+            )),
         };
         if let Some((code, message)) = violation {
             row.status = Status::Failed;

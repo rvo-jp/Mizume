@@ -115,6 +115,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `ordinal(day)` は0001年1月1日を1とする日番号、`weekday_monday_zero(day)` は月曜を0とする曜日を返す。変換は整数演算で行う。日付に時刻やタイムゾーンが必要な場合は、利用側で運行地域と経過時間を指定する。 [日付の検査に使うCLI](../../apps/gtfs-calendar-check/README.md)
 
+## gtfs_route_rows
+
+`prepare_csv` は現在行の識別子、バイト列、列の配置を借用レコードへ投影し、`next_row` は前の状態と索引照会の結果からヘッダー・列数・便参照を検査する。`route_flag` で一路線との一致を調べ、`route_group_key` で集計や索引に使う路線IDを借りる。 [行解析コンポーネント](gtfs_route_rows.component.json)・[一つの路線](../../apps/gtfs-route-count/README.md)・[全路線](../../apps/gtfs-route-tally/README.md)
+
 ## gtfs_stop_time_rows
 
 初期状態を `initial_stop_time_projection()` から得て、`scan_stop_time_line` に前の状態、借りた行、レコード番号、行終端の有無を渡す。ヘッダーから列を解決し、停車順、到着・出発時刻、識別子の範囲と診断を返す。後続の処理は `schedule_time` の値から、経過秒を持つ時刻と欠落を扱える。 [行解析コンポーネント](gtfs_stop_time_rows.component.json)・[比較と変換](../../apps/gtfs-stop-times/README.md)・[出発時刻で抽出](../../apps/gtfs-departure-window/README.md)

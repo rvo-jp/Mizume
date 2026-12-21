@@ -22,6 +22,7 @@ pub(super) struct Operation {
     pub kind: FileEffect,
     pub path: Id,
     pub witness: EffectWitness,
+    pub entry_only: bool,
 }
 
 #[derive(Debug)]
@@ -202,10 +203,16 @@ impl PathIndex {
         let values = solve(graph, &param_index);
 
         let mut uses = BTreeMap::new();
+        let mut entry_uses = BTreeMap::new();
         let mut direct = Vec::new();
         for operation in operations {
             let witness = operation.witness;
             let origins: Origins = origins(&values, operation.path).collect();
+            let uses = if operation.entry_only {
+                &mut entry_uses
+            } else {
+                &mut uses
+            };
             for &parameter in &origins {
                 uses.entry((witness.function, operation.kind, parameter))
                     .and_modify(|prior: &mut EffectWitness| {
@@ -242,6 +249,9 @@ impl PathIndex {
                     }
                 }
             }
+        }
+        for (key, witness) in entry_uses {
+            uses.entry(key).or_insert(witness);
         }
         Self {
             uses,

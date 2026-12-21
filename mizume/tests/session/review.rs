@@ -887,10 +887,15 @@ fn review_preserves_file_policies_at_public_argument_positions() {
     let reads = seed.insert(json!({"kind":"requirement","statement":"Bound input reads",
         "targets":[entry],"retained":true,
         "file_read_limits":[{"parameter":input,"max_bytes":4,"scope":"per_invocation"}]}));
-    let writes = seed.insert(
-        json!({"kind":"requirement","statement":"Commit output on success",
-        "targets":[entry],"retained":true,"publish_output_on_success":output}),
-    );
+    let approval = |publication| {
+        json!({
+            "kind":"requirement","statement":"Commit output on success without replacing the input",
+            "targets":[entry],"retained":true,"publish_output_on_success":publication
+        })
+    };
+    let writes = seed.insert(approval(json!({
+        "destination":output,"protect_inputs":[input],"regular_destination":true
+    })));
     seed.ok(json!({"op":"set_entry","entry":entry}));
     seed.ok(json!({"op":"commit"}));
     seed.close();
@@ -926,7 +931,7 @@ fn review_preserves_file_policies_at_public_argument_positions() {
         ]}),
     );
     assert!(!error, "{applied}");
-    let (error, moved) = tool(&mut agent, "review", prior_rules);
+    let (error, moved) = tool(&mut agent, "review", prior_rules.clone());
     assert!(!error, "{moved}");
     assert_eq!(moved["items"][0]["id"], reads);
     assert_eq!(
@@ -938,6 +943,39 @@ fn review_preserves_file_policies_at_public_argument_positions() {
     assert_eq!(
         moved["items"][1]["diagnostics"][0]["code"],
         "output_commit_moved"
+    );
+
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":3,"edits":[
+            {"op":"replace","id":cli,"node":command([&input, &output])},
+            {"op":"set_requirement_retained","id":writes,"retained":false},
+            {"op":"replace","id":writes,"node":approval(json!(output))}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, weakened) = tool(&mut agent, "review", prior_rules);
+    assert!(!error, "{weakened}");
+    assert_eq!(weakened["items"][1]["id"], writes);
+    assert_eq!(
+        weakened["items"][1]["diagnostics"][0]["code"],
+        "output_path_checks_weakened"
+    );
+
+    let (error, invalid) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":4,"edits":[
+            {"op":"set_requirement_retained","id":writes,"retained":false},
+            {"op":"replace","id":writes,"node":approval(json!({
+                "destination":output,"protect_inputs":[output]
+            }))}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&invalid, "invalid_output_path_checks"),
+        "{invalid}"
     );
 }
 

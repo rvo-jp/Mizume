@@ -218,27 +218,26 @@ static int publish_stdout(int fd) {
 }
 
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
-static int check_output_path(const struct output_transaction *output) {
+static int check_output_path(const char *path, const char *const *inputs,
+                             size_t input_count, int regular_destination) {
     struct stat destination;
-    const int exists = (output->regular_destination
-        ? lstat(output->destination, &destination)
-        : stat(output->destination, &destination)) == 0;
+    const int exists = (regular_destination ? lstat(path, &destination)
+                                            : stat(path, &destination)) == 0;
     if (!exists) {
         if (errno != ENOENT) {
             return io_error;
         }
         // Refuse a dangling output link or an entry we could not resolve.
-        if (!output->regular_destination
-            && (lstat(output->destination, &destination) == 0 || errno != ENOENT)) {
+        if (!regular_destination && (lstat(path, &destination) == 0 || errno != ENOENT)) {
             return io_error;
         }
     }
-    if (exists && output->regular_destination && !S_ISREG(destination.st_mode)) {
+    if (exists && regular_destination && !S_ISREG(destination.st_mode)) {
         return destination_not_regular;
     }
-    for (size_t i = 0; i < output->protected_count; ++i) {
+    for (size_t i = 0; i < input_count; ++i) {
         struct stat input;
-        if (stat(output->protected_inputs[i], &input) != 0) {
+        if (stat(inputs[i], &input) != 0) {
             return io_error;
         }
         if (exists && destination.st_dev == input.st_dev && destination.st_ino == input.st_ino) {
@@ -264,7 +263,8 @@ static int finish_output(struct output_transaction *output, int status) {
     }
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     if (status == 0 && (output->protected_count != 0 || output->regular_destination)) {
-        status = check_output_path(output);
+        status = check_output_path(output->destination, output->protected_inputs,
+                                   output->protected_count, output->regular_destination);
     }
 #endif
     if (status == 0 && deferred_output.path != NULL) {
@@ -1539,8 +1539,13 @@ struct line_fragment {
     size_t length;
 };
 
+union line_selection_result {
+    struct line_range range;
+    struct line_fragment key;
+};
+
 struct line_selection_plan {
-    int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, struct line_range *,
+    int32_t (*apply)(void *, const unsigned char *, size_t, int32_t, union line_selection_result *,
                      struct output_window *, const struct line_observation *);
     int32_t (*finish)(const void *);
     uint64_t max_output;
@@ -1551,7 +1556,7 @@ struct line_selection_plan {
     uint32_t stdout_frame_max;
 };
 
-enum line_action { skip_line, select_range, keep_whole_line, parts_written };
+enum line_action { skip_line, select_range, keep_whole_line, parts_written, select_key };
 
 struct line_counts {
     uint64_t kept;
@@ -1679,9 +1684,9 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
                            const struct line_observation *observation) {
     struct line_selection *selection = context;
     const struct line_selection_plan *plan = selection->plan;
-    struct line_range range;
+    union line_selection_result result;
     struct output_window *output = &selection->output;
-    int32_t action = plan->apply(selection->state, data, length, terminated, &range,
+    int32_t action = plan->apply(selection->state, data, length, terminated, &result,
                                  selection->writes_output ? output : NULL, observation);
     if (action == skip_line) {
         if (output->counts != NULL) {
@@ -1698,6 +1703,7 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     size_t suffix_length = 0;
     size_t replacement_length = 0;
     if (action == select_range && plan->has_range != 0) {
+        const struct line_range range = result.range;
         if (range.start > range.end || range.end > length) {
             return bad_data;
         }
@@ -2145,17 +2151,26 @@ static int increment_line_key(struct line_key *key) {
 static int32_t count_line_key(void *context, const unsigned char *data, size_t length,
                               int32_t terminated, const struct line_observation *observation) {
     struct line_key_counts *counts = context;
-    struct line_range range;
+    union line_selection_result result;
     const int32_t action = counts->plan->apply(counts->state, data, length, terminated,
-                                              &range, NULL, observation);
-    if (action != select_range) {
+                                              &result, NULL, observation);
+    struct line_fragment group;
+    if (action == select_key) {
+        group = result.key;
+    } else if (action == select_range) {
+        const struct line_range range = result.range;
+        if (range.start > range.end || range.end > length) {
+            return bad_data;
+        }
+        group = (struct line_fragment){
+            range.start == 0 ? data : data + (size_t)range.start,
+            (size_t)(range.end - range.start),
+        };
+    } else {
         return action;
     }
-    if (range.start > range.end || range.end > length) {
-        return bad_data;
-    }
-    const size_t key_length = (size_t)(range.end - range.start);
-    const unsigned char *key_bytes = range.start == 0 ? data : data + (size_t)range.start;
+    const size_t key_length = group.length;
+    const unsigned char *key_bytes = group.data;
     struct line_key_cache *cached = &counts->cache[line_key_cache_index(key_bytes, key_length)];
     if (cached->generation != 0 && cached->generation == counts->keys_used) {
         struct line_key *key = &counts->keys[cached->position];
@@ -2629,17 +2644,7 @@ invalid:
     mizume_abort(64);
 }
 
-static void replace_file(const struct bytes *buffer, const char *path,
-                         const char *const *protected_inputs, size_t protected_count,
-                         int regular_destination) {
-    struct output_transaction output;
-    int status = prepare_output(&output, path);
-    if (status == 0) {
-        output.protected_inputs = protected_inputs;
-        output.protected_count = protected_count;
-        output.regular_destination = regular_destination;
-        status = finish_output(&output, write_output(output.fd, buffer->data, buffer->len));
-    }
+static void require_published(int status) {
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     if (status == aliases_input) {
         static const unsigned char message[] = "{\"error\":\"output_input_alias\"}\n";
@@ -2657,19 +2662,42 @@ static void replace_file(const struct bytes *buffer, const char *path,
     }
 }
 
+static void replace_file(const struct bytes *buffer, const char *path,
+                         const char *const *protected_inputs, size_t protected_count,
+                         int regular_destination) {
+    struct output_transaction output;
+    int status = prepare_output(&output, path);
+    if (status == 0) {
+        output.protected_inputs = protected_inputs;
+        output.protected_count = protected_count;
+        output.regular_destination = regular_destination;
+        status = finish_output(&output, write_output(output.fd, buffer->data, buffer->len));
+    }
+    require_published(status);
+}
+
 void mizume_output_begin(const char *path, int32_t can_hold) {
     deferred_output.path = path;
     deferred_output.can_hold = can_hold;
 }
 
-void mizume_output_finish(int32_t status) {
+void mizume_output_finish(int32_t status, const char *const *entry_inputs,
+                          size_t entry_input_count, int32_t regular_destination) {
     const char *destination = (uint8_t)status == 0 ? deferred_output.path : NULL;
     deferred_output.path = NULL;
+#ifndef MIZUME_CHECK_OUTPUT_PATHS
+    (void)entry_inputs;
+#endif
     if (deferred_output.staged_file != NULL) {
-        const int published = finish_deferred_file(destination);
-        if (published != 0) {
-            mizume_abort(published);
+        int checked = 0;
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+        if (destination != NULL && (entry_input_count != 0 || regular_destination)) {
+            checked = check_output_path(destination, entry_inputs, entry_input_count,
+                                        regular_destination);
         }
+#endif
+        const int published = finish_deferred_file(checked == 0 ? destination : NULL);
+        require_published(checked == 0 ? published : checked);
     } else if (destination != NULL && deferred_output.has_saved_bytes) {
         struct bytes result = deferred_output.owned;
         if (deferred_output.held != NULL) {
@@ -2677,14 +2705,19 @@ void mizume_output_finish(int32_t status) {
             result.len = deferred_output.saved_length;
         }
         const char *const *protected_inputs = NULL;
-        size_t protected_count = 0;
-        int regular_destination = 0;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
-        protected_inputs = deferred_output.protected_inputs;
-        protected_count = deferred_output.protected_count;
-        regular_destination = deferred_output.regular_destination;
+        const char *merged_inputs[2 * MIZUME_PROTECTED_INPUT_LIMIT];
+        for (size_t i = 0; i < entry_input_count; ++i) {
+            merged_inputs[i] = entry_inputs[i];
+        }
+        for (size_t i = 0; i < deferred_output.protected_count; ++i) {
+            merged_inputs[entry_input_count + i] = deferred_output.protected_inputs[i];
+        }
+        protected_inputs = merged_inputs;
+        entry_input_count += deferred_output.protected_count;
+        regular_destination |= deferred_output.regular_destination;
 #endif
-        replace_file(&result, destination, protected_inputs, protected_count, regular_destination);
+        replace_file(&result, destination, protected_inputs, entry_input_count, regular_destination);
     }
     discard_saved_bytes();
 }
