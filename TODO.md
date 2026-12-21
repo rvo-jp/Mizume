@@ -5,7 +5,7 @@
 
 ## 現在の長期研究目標
 
-Research B で実データを扱うファイル処理の能力を広げる。GTFSでは検査・集計・照会に加え、順不同の比較を容量を制限した領域で行い、承認済みの配布ZIPから表だけを検査し、旧版の利用中に切り替えた。同じC++プロセスで両版を照会する静的ライブラリも発行した。バイナリではSTL・PNGを検査して保存でき、WAVEの区間検査、PCMのピーク測定、配置の表示と、指定長またはEOFで確定するモノラル・ステレオ・6チャンネルのWAVE生成に対応した。Parquetの末尾を必要な範囲だけ読み、Sentinel-2の分類器と座標付きGeoTIFFをそれぞれ発行前に独立検査した。 [GTFSの比較](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/UNSORTED_STOP_TIME_DIFF.md)・[CLIでの切替](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/INTERACTIVE_LINE_OUTPUT.md)・[C++からの照会](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/NATIVE_CATALOG_IMAGE.md)・[検査済みバイナリの保存](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/VERIFIED_BINARY_EXPORT.md)・[WAVE](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/WAVE_FRAMING.md)・[範囲読取り](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/POSITIONED_FILE_INPUT.md)・[到達条件](docs/VISION.md#実現の段階)
+Research B で、承認した配布物と大きい通常ファイルを、限られた読取り範囲で検査できるようにする。Research A の対比較は、有力な自動化の候補が実際の保守変更で見つかった段階で行う。 [到達条件](docs/VISION.md#実現の段階)
 
 ### P1
 

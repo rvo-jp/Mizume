@@ -18,6 +18,7 @@ pub(super) fn mizume_package<'a>(source: &Path, metadata: &'a Value) -> Result<&
     } else {
         source.join("Cargo.toml")
     };
+    let manifest = manifest.canonicalize()?;
     metadata["packages"]
         .as_array()
         .context("missing Cargo packages")?
@@ -101,27 +102,21 @@ pub(super) fn write(
                 files.insert(entry.path());
             }
         }
-        if let Some(declared) = package["license_file"].as_str() {
-            let declared = directory.join(declared);
-            if !files.contains(&declared) {
-                let unique = output.join("declared");
-                fs::create_dir(&unique)?;
-                fs::copy(
-                    &declared,
-                    unique.join(declared.file_name().context("invalid declared license")?),
-                )?;
-                files.insert(declared);
-            }
-        }
+        let declared = package["license_file"]
+            .as_str()
+            .map(|file| directory.join(file));
         ensure!(
-            !files.is_empty(),
+            !files.is_empty() || declared.is_some(),
             "cannot find license or notice files for {slug}"
         );
+        if let Some(declared) = declared.filter(|file| !files.contains(file)) {
+            let name = declared.file_name().context("invalid declared license")?;
+            let separate = output.join("declared");
+            fs::create_dir(&separate)?;
+            fs::copy(&declared, separate.join(name))?;
+        }
         for file in files {
-            let destination = output.join(file.file_name().unwrap());
-            if !destination.exists() {
-                fs::copy(file, destination)?;
-            }
+            fs::copy(&file, output.join(file.file_name().unwrap()))?;
         }
         let terms = package["license"]
             .as_str()

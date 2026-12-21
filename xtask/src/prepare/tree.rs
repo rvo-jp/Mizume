@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use flate2::read::MultiGzDecoder;
 use rustix::{
     fd::{AsFd, OwnedFd},
-    fs::{self, AtFlags, FileType, Mode, OFlags, Stat},
+    fs::{self, AtFlags, Dev, FileType, Mode, OFlags, Stat},
 };
 use std::{
     collections::BTreeMap,
@@ -64,7 +64,7 @@ pub fn tree(archive: &Path, approval: &str, prefix: &str, output: &Path) -> Resu
         ensure!(data.len() == size, "incomplete archive entry: {relative}");
         total += size;
         ensure!(
-            total + rows.len() + 1 <= 32 << 20,
+            total + rows.len() < 32 << 20,
             "checklist exceeds its total read budget"
         );
         rows.insert(relative, (size, digest(&data)));
@@ -109,11 +109,13 @@ fn name(value: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn identity(stat: Stat) -> (u64, u64) {
-    (stat.st_dev as u64, stat.st_ino as u64)
+type FileIdentity = (Dev, u64);
+
+fn identity(stat: Stat) -> FileIdentity {
+    (stat.st_dev, stat.st_ino)
 }
 
-fn ancestry(directory: &OwnedFd, excluded: (u64, u64)) -> Result<()> {
+fn ancestry(directory: &OwnedFd, excluded: FileIdentity) -> Result<()> {
     let mut current = rustix::io::dup(directory)?;
     for _ in 0..1024 {
         let here = identity(fs::fstat(&current)?);
@@ -129,7 +131,7 @@ fn ancestry(directory: &OwnedFd, excluded: (u64, u64)) -> Result<()> {
     anyhow::bail!("report ancestry exceeds its traversal limit");
 }
 
-fn destination(dir: impl AsFd, path: &Path, inputs: &[(u64, u64)]) -> Result<()> {
+fn destination(dir: impl AsFd, path: &Path, inputs: &[FileIdentity]) -> Result<()> {
     match fs::statat(dir, path, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(info) => ensure!(
             FileType::from_raw_mode(info.st_mode) == FileType::RegularFile
