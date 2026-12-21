@@ -205,16 +205,19 @@ echo build >> "$DELIVERY_TEST_DIR/compiles"
 if test -f "$DELIVERY_TEST_DIR/trigger"; then
     echo contender > "$DELIVERY_TEST_DIR/racing-output"
 fi
-exec /usr/bin/clang "$@"
+PATH="$DELIVERY_TEST_CLANG_PATH"
+exec clang "$@"
 "#,
     )
     .unwrap();
     fs::set_permissions(&compiler, fs::Permissions::from_mode(0o755)).unwrap();
+    let compiler_path = std::env::var_os("PATH").unwrap();
     let mut paths = vec![root.to_owned()];
-    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    paths.extend(std::env::split_paths(&compiler_path));
     let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"));
     process
         .env("PATH", std::env::join_paths(paths).unwrap())
+        .env("DELIVERY_TEST_CLANG_PATH", compiler_path)
         .env("DELIVERY_TEST_DIR", root);
     let mut session = Session::start(&mut process, &["mcp"], &snapshot);
     initialize(&mut session, "2025-11-25");
