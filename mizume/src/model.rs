@@ -4,6 +4,7 @@ mod command_line;
 mod dependencies;
 mod incoming;
 mod node_table;
+mod stream_check;
 
 pub use binary64::Binary64;
 pub(crate) use command_line::{
@@ -12,6 +13,7 @@ pub(crate) use command_line::{
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
+pub(crate) use stream_check::StreamCheck;
 
 use crate::check::Analysis;
 use serde::{Deserialize, Serialize};
@@ -1560,32 +1562,6 @@ pub struct FileCheck {
     pub setup: BTreeMap<String, FileContents>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub expect: BTreeMap<String, Option<FileContents>>,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct StreamCheck {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) stdin: Option<FileContents>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    stdout: Option<FileContents>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    stderr: Option<FileContents>,
-}
-
-impl StreamCheck {
-    pub(crate) fn expected(&self, stream: StandardStream) -> Option<&FileContents> {
-        match stream {
-            StandardStream::Stdout => self.stdout.as_ref(),
-            StandardStream::Stderr => self.stderr.as_ref(),
-        }
-    }
-
-    pub(crate) fn channels(&self) -> impl Iterator<Item = (StandardStream, &FileContents)> {
-        StandardStream::ALL
-            .into_iter()
-            .filter_map(|stream| self.expected(stream).map(|expected| (stream, expected)))
-    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]

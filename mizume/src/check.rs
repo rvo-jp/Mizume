@@ -1876,9 +1876,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     }
                     if streams
                         .channels()
-                        .map(|(_, expected)| expected)
-                        .chain(streams.stdin.as_ref())
-                        .any(|contents| contents.len() > BYTE_LIMIT)
+                        .map(|(_, expected)| expected.expected_bytes())
+                        .chain(streams.stdin.as_ref().map(crate::model::FileContents::len))
+                        .any(|length| length > BYTE_LIMIT)
                     {
                         analysis.error(
                             "fixture_too_large",

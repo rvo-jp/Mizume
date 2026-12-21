@@ -337,7 +337,7 @@ pub(super) fn verify<'a>(
                 group
                     .iter()
                     .filter_map(|criterion| criterion.streams?.expected(stream))
-                    .map(|expected| expected.len())
+                    .map(|expected| expected.capture_limit())
                     .max()
             });
             let (execution, captured) = run(

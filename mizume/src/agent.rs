@@ -1017,7 +1017,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     if let Some(streams) = streams {
         let sizes: BTreeMap<_, _> = streams
             .channels()
-            .map(|(stream, contents)| (stream.name(), contents.len()))
+            .map(|(stream, expected)| (stream.name(), expected.expected_bytes()))
             .chain(
                 streams
                     .stdin
@@ -1026,6 +1026,14 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
             )
             .collect();
         view["stream_sizes"] = json!(sizes);
+        let projected: Vec<_> = streams
+            .channels()
+            .filter(|(_, expected)| expected.is_json())
+            .map(|(stream, _)| stream.name())
+            .collect();
+        if !projected.is_empty() {
+            view["json_streams"] = json!(projected);
+        }
     }
     if !inputs.is_empty() {
         view["inputs"] = json!(
