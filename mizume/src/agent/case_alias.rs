@@ -5,13 +5,12 @@ use super::{
         EXAMPLE_QUERY_DESCRIPTION, ExampleQuery, MatchingExamples, compare_cases, select_case,
     },
     edits::apply_checked,
-    resolve_module,
 };
 use crate::{
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
     native::RetargetedCExamples,
-    refactor::IdOrName,
+    refactor::{IdOrName, resolve_module},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};

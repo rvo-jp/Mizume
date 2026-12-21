@@ -1,6 +1,5 @@
 mod file_proofs;
 
-use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
 use crate::{
     check::{example_target_matches, return_value_compatible},
     effects::{EffectIndex, FilePolicyResult, assess_file_policy},
@@ -14,6 +13,40 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) struct ParameterBudget(usize);
+
+impl Default for ParameterBudget {
+    fn default() -> Self {
+        Self(2 * 1024)
+    }
+}
+
+impl ParameterBudget {
+    pub(super) fn project(&mut self, graph: &Graph, params: &[Id]) -> Option<Vec<Value>> {
+        let mut bytes = b",\"parameters\":[]".len();
+        if bytes > self.0 {
+            return None;
+        }
+        let mut parameters = Vec::new();
+        for id in params {
+            let Node::Parameter { name, ty } = &graph.nodes[id] else {
+                unreachable!("a committed function has only parameter nodes in params");
+            };
+            if name.len() > self.0 - bytes {
+                return None;
+            }
+            let parameter = json!({"name":name,"type":ty});
+            bytes += parameter.to_string().len() + usize::from(!parameters.is_empty());
+            if bytes > self.0 {
+                return None;
+            }
+            parameters.push(parameter);
+        }
+        self.0 -= bytes;
+        Some(parameters)
+    }
+}
 
 const MAX_REQUIREMENTS: usize = 4;
 const STATEMENT_LIMIT: usize = 480;
@@ -135,7 +168,7 @@ impl CallContext {
         id: Id,
         module: Id,
         file_policy: Option<file_proofs::Scope>,
-        parameter_budget: &mut usize,
+        parameter_budget: &mut ParameterBudget,
     ) -> Value {
         let Node::Function {
             name,
@@ -159,10 +192,8 @@ impl CallContext {
             entry["result_borrows_argument"] = json!(index);
         }
         if self.parameters.is_none() {
-            if let Some((parameters, bytes)) = overview_parameters(graph, params, *parameter_budget)
-            {
+            if let Some(parameters) = parameter_budget.project(graph, params) {
                 entry["parameters"] = json!(parameters);
-                *parameter_budget -= bytes;
             } else {
                 entry["parameter_count"] = json!(params.len());
             }
@@ -214,7 +245,7 @@ pub(super) fn call_compatibility(
     let mut compatible = Vec::new();
     let mut forbidden = Vec::new();
     let mut unknown = Vec::new();
-    let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
+    let mut parameter_budget = ParameterBudget::default();
     for id in entries {
         let Node::Function {
             params, returns, ..
@@ -730,7 +761,7 @@ pub(super) fn decision(
     }
     let mut result = match select_case(&comparisons) {
         Ok((id, _)) => {
-            let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
+            let mut parameter_budget = ParameterBudget::default();
             let mut entry =
                 project_entry(graph, memberships, id, summary(id), &mut parameter_budget);
             entry["saved_example"] = json!(comparisons[&id]);
@@ -1050,18 +1081,16 @@ fn project_entry(
     memberships: &BTreeMap<Id, Membership>,
     id: Id,
     mut summary: Value,
-    parameter_budget: &mut usize,
+    parameter_budget: &mut ParameterBudget,
 ) -> Value {
     let object = summary.as_object_mut().expect("summary is an object");
     object.remove("kind");
     let function = match &graph.nodes[&id] {
         Node::Function { params, .. } => {
             object.remove("exported");
-            if let Some((parameters, bytes)) = overview_parameters(graph, params, *parameter_budget)
-            {
+            if let Some(parameters) = parameter_budget.project(graph, params) {
                 object.remove("parameter_count");
                 object.insert("parameters".into(), json!(parameters));
-                *parameter_budget -= bytes;
             }
             id
         }
@@ -1100,7 +1129,7 @@ pub(super) fn project(
         collect_requirements(graph, entries(), file_scope.as_ref())
     };
 
-    let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
+    let mut parameter_budget = ParameterBudget::default();
     let mut statement_budget = STATEMENT_BUDGET;
     let entries: Vec<_> = roots
         .into_iter()
