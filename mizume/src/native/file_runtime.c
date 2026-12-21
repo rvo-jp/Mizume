@@ -1558,8 +1558,14 @@ struct line_counts {
     uint64_t skipped;
 };
 
+enum line_fallback_phase { fallback_pending, fallback_provisional, fallback_disabled };
+
 struct output_window {
     int fd;
+    struct line_counts *counts;
+    enum line_fallback_phase fallback_phase;
+    off_t fallback_start;
+    uint64_t fallback_kept;
     uint64_t remaining;
     size_t used;
     size_t frame_max;
@@ -1570,6 +1576,39 @@ static int flush_output_window(struct output_window *output) {
     int status = write_output(output->fd, output->buffer, output->used);
     output->used = 0;
     return status;
+}
+
+int32_t mizume_line_fallback(struct output_window *output, int32_t disabled) {
+    if (output->fallback_phase == fallback_disabled) {
+        return 0;
+    }
+    if (disabled) {
+        if (output->fallback_phase == fallback_provisional) {
+            output->used = 0;
+            const off_t start = output->fallback_start;
+            if (ftruncate(output->fd, start) != 0 || lseek(output->fd, start, SEEK_SET) != start) {
+                return io_error;
+            }
+            if (output->counts != NULL) {
+                output->counts->kept -= output->fallback_kept;
+                output->counts->skipped += output->fallback_kept;
+            }
+        }
+        output->fallback_phase = fallback_disabled;
+        return 0;
+    }
+    if (output->fallback_phase == fallback_pending) {
+        const int status = flush_output_window(output);
+        if (status != 0) {
+            return status;
+        }
+        output->fallback_start = lseek(output->fd, 0, SEEK_CUR);
+        if (output->fallback_start < 0) {
+            return io_error;
+        }
+        output->fallback_phase = fallback_provisional;
+    }
+    return 1;
 }
 
 static int append_output_window(struct output_window *output, const unsigned char *data, size_t count) {
@@ -1630,7 +1669,6 @@ static int append_output_lf(struct output_window *output) {
 struct line_selection {
     void *state;
     const struct line_selection_plan *plan;
-    struct line_counts *counts;
     unsigned char digits[max_size_digits];
     size_t digit_length;
     struct output_window output;
@@ -1641,10 +1679,11 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     struct line_selection *selection = context;
     const struct line_selection_plan *plan = selection->plan;
     struct line_range range;
-    int32_t action = plan->apply(selection->state, data, length, terminated, &range, &selection->output, observation);
+    struct output_window *output = &selection->output;
+    int32_t action = plan->apply(selection->state, data, length, terminated, &range, output, observation);
     if (action == skip_line) {
-        if (selection->counts != NULL) {
-            ++selection->counts->skipped;
+        if (output->counts != NULL) {
+            ++output->counts->skipped;
         }
         return 0;
     }
@@ -1671,7 +1710,6 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
         }
     }
     const size_t count = length + replacement_length + suffix_length + (size_t)terminated;
-    struct output_window *output = &selection->output;
     int status = reserve_output_window(output, count);
     if (status == 0) {
         status = append_output_window(output, data, length);
@@ -1685,8 +1723,11 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     if (status == 0 && terminated != 0) {
         status = append_output_lf(output);
     }
-    if (status == 0 && selection->counts != NULL) {
-        ++selection->counts->kept;
+    if (status == 0 && output->counts != NULL) {
+        ++output->counts->kept;
+        if (output->fallback_phase == fallback_provisional) {
+            ++output->fallback_kept;
+        }
     }
     return status;
 }
@@ -1809,8 +1850,10 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     selection.plan = plan;
     selection.output.remaining = plan->max_output;
     selection.output.frame_max = plan->stdout_frame_max;
-    selection.counts = counts == NULL ? NULL : &observations;
+    selection.output.counts = counts == NULL ? NULL : &observations;
     selection.output.used = 0;
+    selection.output.fallback_phase = fallback_pending;
+    selection.output.fallback_kept = 0;
     selection.digit_length = 0;
     line_visitor visit = plan->ordinal == NULL ? select_line : select_ordinal_line;
     if (framed) {

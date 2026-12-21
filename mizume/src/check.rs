@@ -4068,6 +4068,27 @@ impl Checker<'_> {
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
+                    if let Some(fallback) = &output.line_fallback {
+                        if line.is_none()
+                            || output.keep_line.is_none()
+                            || output.path.is_none()
+                            || output.stdout
+                            || output.stdout_on_dash
+                            || output.stdout_frame_max_bytes.is_some()
+                            || output.line_extent().is_some()
+                            || output.line_view.is_some()
+                            || !output.line_parts.is_empty()
+                            || output.count_keys.is_some()
+                        {
+                            self.analysis.error(
+                                "invalid_line_fallback",
+                                id,
+                                "use whole-line selection to a staged named path",
+                            );
+                        }
+                        self.check_output_value(fallback.disabled_by, Type::Bool, &update_scope);
+                        self.check_output_value(fallback.keep, Type::Bool, &update_scope);
+                    }
                     if let Some(limit) = output.stdout_frame_max_bytes
                         && (!(1..=crate::model::STDOUT_FRAME_LIMIT).contains(&limit)
                             || !line.as_ref().is_some_and(|line| line.boundary.is_none())

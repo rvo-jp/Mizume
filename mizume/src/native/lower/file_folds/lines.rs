@@ -1,8 +1,8 @@
 use super::fold_state_type;
 use crate::{
     model::{
-        FileTransform, Graph, Id, LineBoundary, LineIndexCollection, LineInput, LinePart, Node,
-        Type,
+        FileTransform, Graph, Id, LineBoundary, LineFallback, LineIndexCollection, LineInput,
+        LinePart, Node, Type,
     },
     native::lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, byte_constant, llvm_type},
 };
@@ -391,6 +391,7 @@ fn ordinal_output(
 ) -> Option<[Vec<u8>; 3]> {
     let ordinal = line.ordinal?;
     if output.stdout_frame_max_bytes.is_some()
+        || output.line_fallback.is_some()
         || line.projection.is_some()
         || line
             .index_capture
@@ -577,6 +578,9 @@ fn emit_selection(
         )
         .unwrap();
     }
+    if let Some(fallback) = &output.line_fallback {
+        emit_fallback(&mut code, fallback);
+    }
     let keep = code.expression(output.keep_line.expect("checked line condition"));
     let range = output.line_extent();
     let single_view = output
@@ -662,6 +666,25 @@ skip_line:
         output.max_bytes,
         u8::from(range.is_some()),
         output.stdout_frame_max_bytes.unwrap_or(0),
+    )
+    .unwrap();
+}
+
+fn emit_fallback(code: &mut Function<'_>, fallback: &LineFallback) {
+    if fallback.prefix_lines > 0 {
+        writeln!(code.body,
+            "  %prefix_position = getelementptr {{ ptr, i64 }}, ptr %observation, i32 0, i32 1\n  %prefix_ordinal = load i64, ptr %prefix_position\n  %is_prefix = icmp ule i64 %prefix_ordinal, {}\n  br i1 %is_prefix, label %keep_prefix, label %observe_fallback\nkeep_prefix:\n  ret i32 2\nobserve_fallback:",
+            fallback.prefix_lines,
+        ).unwrap();
+    }
+    let observed = code.expression(fallback.disabled_by);
+    writeln!(code.body,
+        "  %disable_fallback = zext i1 {observed} to i32\n  %fallback_status = call i32 @mizume_line_fallback(ptr %output, i32 %disable_fallback)\n  switch i32 %fallback_status, label %fallback_io_error [ i32 0, label %preferred_line i32 1, label %provisional_line ]\nfallback_io_error:\n  ret i32 %fallback_status\nprovisional_line:"
+    ).unwrap();
+    let keep = code.expression(fallback.keep);
+    writeln!(
+        code.body,
+        "  %keep_provisional = zext i1 {keep} to i32\n  ret i32 %keep_provisional\npreferred_line:"
     )
     .unwrap();
 }

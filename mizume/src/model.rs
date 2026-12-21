@@ -726,6 +726,8 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_line: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_fallback: Option<LineFallback>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1, max = STDOUT_FRAME_LIMIT))]
     pub stdout_frame_max_bytes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -759,6 +761,14 @@ impl FileTransform {
             .as_ref()
             .or_else(|| self.line_splice.as_ref().map(|splice| &splice.range))
     }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LineFallback {
+    pub prefix_lines: u32,
+    pub disabled_by: Id,
+    pub keep: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2975,6 +2985,7 @@ macro_rules! node_edges {
                     stdout_used,
                     on_byte,
                     keep_line,
+                    line_fallback,
                     line_range,
                     line_view,
                     line_parts,
@@ -3015,6 +3026,13 @@ macro_rules! node_edges {
                         }
                     }
                     if let Some(keep) = keep_line {
+                        $child!(keep, Expression);
+                    }
+                    if let Some(LineFallback {
+                        disabled_by, keep, ..
+                    }) = line_fallback
+                    {
+                        $child!(disabled_by, Expression);
                         $child!(keep, Expression);
                     }
                     if let Some(LineRange { start, end }) = line_range {

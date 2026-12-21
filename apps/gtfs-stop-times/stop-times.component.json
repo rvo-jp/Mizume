@@ -19,7 +19,7 @@
       "module": "gtfs_stop_time_rows",
       "source": {
         "component": "gtfs_stop_time_rows.component.json",
-        "sha256": "c0ebe4ef682995f80f609c2f578ed9ce03738e6dbf2406bb162c0f26e532e252"
+        "sha256": "e3a6462f62c32c6011d65c537ec2f7bc52d062ad364385c4285fa35127090e43"
       },
       "bindings": {
         "1": {

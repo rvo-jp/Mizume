@@ -1939,3 +1939,86 @@ fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
     ));
     session.close();
 }
+
+#[test]
+fn late_line_selection_discards_written_bytes_without_refunding_the_output_budget() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("selection.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let destination = session.insert(json!({"kind":"parameter","name":"destination","ty":"path"}));
+    let path = session.insert(json!({"kind":"read","binding":source}));
+    let sink = session.insert(json!({"kind":"read","binding":destination}));
+    let row = session.insert(json!({"kind":"parameter","name":"row","ty":"byte_view"}));
+    let state = session.insert(json!({"kind":"parameter","name":"state","ty":"bool"}));
+    let initial = session.insert(json!({"kind":"bool","value":false}));
+    let update = session.insert(json!({"kind":"read","binding":state}));
+    let data = session.insert(json!({"kind":"read","binding":row}));
+    let start = session.insert(json!({"kind":"size","value":0}));
+    let octet = session.insert(json!({"kind":"view_byte","view":data,"index":start}));
+    let marker = session.insert(json!({"kind":"i32","value":33}));
+    let observed =
+        session.insert(json!({"kind":"binary","op":"equal","left":octet,"right":marker}));
+    let preferred = session.insert(json!({"kind":"bool","value":true}));
+    let fallback = session.insert(json!({"kind":"bool","value":true}));
+    let mut fold = json!({
+        "kind":"fold_file","path":path,"initial":initial,"state":state,"update":update,
+        "line":{"binding":row,"max_bytes":32768},"max_buffer_bytes":4096,
+        "output":{"path":sink,"max_bytes":32768,"keep_line":preferred,
+                  "line_fallback":{"prefix_lines":1,"disabled_by":observed,"keep":fallback}}
+    });
+    let operation = session.insert(fold.clone());
+    let discard = session.insert(json!({"kind":"discard","value":operation}));
+    let body = session.insert(json!({"kind":"block","statements":[discard]}));
+    let success = session.insert(json!({"kind":"i32","value":0}));
+    let main = session.insert(
+        json!({"kind":"function","name":"entry","params":[source,destination],
+        "returns":"i32","body":body,"result":success}),
+    );
+    session.insert(
+        json!({"kind":"command_line","entry":main,"positionals":[source,destination],
+        "help":"Usage: selection SOURCE DESTINATION\n"}),
+    );
+    session.ok(json!({"op":"set_entry","entry":main}));
+    session.ok(json!({"op":"commit"}));
+
+    let input = temp.path().join("input");
+    let output = temp.path().join("output");
+    let mut data = b"header\n".to_vec();
+    data.extend(std::iter::repeat_n(b'x', 20480));
+    data.extend_from_slice(b"\n!\n");
+    fs::write(&input, data).unwrap();
+    let run = |binary: &std::path::Path| {
+        Command::new(binary)
+            .args([&input, &output])
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    let allowed = temp.path().join("allowed");
+    session.ok(json!({"op":"compile","output":allowed}));
+    assert_eq!(run(&allowed), Some(0));
+    assert_eq!(fs::read(&output).unwrap(), b"header\n!\n");
+
+    // Enough space for the final file, with insufficient space for speculative work.
+    session.ok(json!({"op":"begin","revision":1}));
+    fold["output"]["max_bytes"] = json!(4096);
+    session.ok(json!({"op":"replace","id":operation,"node":fold}));
+    session.ok(json!({"op":"commit"}));
+    let bounded = temp.path().join("bounded");
+    session.ok(json!({"op":"compile","output":bounded}));
+    fs::write(&output, b"previous").unwrap();
+    assert_eq!(run(&bounded), Some(65));
+    assert_eq!(fs::read(&output).unwrap(), b"previous");
+    assert!(fs::read_dir(temp.path()).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".mizume-output.")
+    }));
+
+    session.close();
+}

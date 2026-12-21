@@ -404,6 +404,7 @@ pub(crate) fn functions<'a>(
             "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32)\n",
             "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
             "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
+            "declare i32 @mizume_line_fallback(ptr, i32)\n",
             "declare i32 @mizume_line_append_size(ptr, i64)\n",
         ));
     }
