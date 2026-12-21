@@ -116,6 +116,8 @@ macOS arm64 の CLI 起動から両出力までを各12回測った。各回で�
 
 この計測では同じ走査を重ねた費用を削減できた。一回走査の Mizume は Rust より約13〜14%遅かった。今後比較するのは、成果と検査の独立した宣言を維持しながら、同じ入力を処理する計算を Kernel が共有できる範囲。独立に生成物を検査する関数は、生成側が保持している予定値から結果を推定すると検査の意味が変わる。WAVE の実ファイルをデコーダーで照合する条件はその例。
 
+WAVE のレイアウト・ピーク・スピーカー配置は、既存の三つの公開モードから出す項目とピーク計算の条件を構造上で選び、同じ走査から出せるようにした。形式・終端の検査は一回の走査に残し、切れた WAVE では出力を拒否した。NASA の録音と180,000フレームの入力を使い、既存の三モードと独立したデコーダーで結果を照合した。macOS arm64 の各31対で、NASA の14,994,044バイトの入力は三回の起動で17.45 ms、一回で6.26 ms。16ビット PCM を一回で読む Rust の対照は7.11 msだった。測定したのは実行時の費用。構造操作の生成は WAVE の走査と出力の形に制限した試作。 [WAVE の結合出力](../../apps/wav-layout/README.md)・[固定の録音](https://assets.science.nasa.gov/content/dam/science/psd/mars/downloadable_items/4/5/45856_FILTERED_HIGHLIGHTS_-_Sol16RoverDriveHighlights.wav)・[Rust の対照の基準版](https://github.com/rvo-jp/Mizume/blob/cc1e056b88a370932817d0f37c6928077ca6c312/benchmarks/files/projection_rust/src/bin/wav-peak-rust.rs)
+
 ### CLI の位置引数を仮引数 ID に結び付ける
 
 GTFS の名前付けと WAVE 生成で、型が同じ二つのパス仮引数の内部順を入れ替えた。従来の暗黙の位置付けでは型検査を通っても外部引数を誤った用途に解釈し、保存例の検証が失敗した。意図して公開順を改訂する対照では、呼び出し元と保存例の引数を移し、WAVE ではヘルプの期待出力も更新すると合格した。
