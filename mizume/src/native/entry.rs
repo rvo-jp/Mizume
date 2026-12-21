@@ -4,7 +4,7 @@ use crate::{
     effects::{EffectIndex, ReadBudgets},
     model::{CliArgumentParser, CliChoice, Graph, Id, Node, Type, USAGE_EXIT},
 };
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
     let entry = program.entry();
@@ -55,6 +55,14 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
         unreachable!("validated executable entry");
     };
+    let argv_positions: BTreeMap<_, _> = command_line
+        .and_then(|cli| cli.positionals)
+        .unwrap_or(params)
+        .iter()
+        .copied()
+        .filter(|&parameter| choice.is_none_or(|choice| choice.parameter() != parameter))
+        .zip(1..)
+        .collect();
     let read_limits = ReadBudgets::from_graph(program.graph());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
     ir.push_str(load_hwcap);
@@ -95,7 +103,6 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         ).unwrap();
     }
     let mut operands = Vec::new();
-    let mut argv_index = 0;
     for (index, &ty) in types.iter().enumerate() {
         let llvm_ty = llvm_type(ty);
         let next = if index + 1 == types.len() {
@@ -113,7 +120,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             writeln!(ir, "  br label %{next}").unwrap();
             continue;
         }
-        argv_index += 1;
+        let argv_index = argv_positions[&params[index]];
         writeln!(
             ir,
             "  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}"

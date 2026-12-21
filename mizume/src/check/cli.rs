@@ -15,6 +15,7 @@ pub(super) fn check(
         entry,
         choice,
         parsers,
+        positionals,
         help,
     } = declaration
     else {
@@ -45,6 +46,21 @@ pub(super) fn check(
             "declare one command line for the entry with help text and a selector matching its parameter type");
     }
     let mut selected: BTreeSet<_> = choice.iter().map(CliChoice::parameter).collect();
+    if let Some(positionals) = positionals {
+        let expected: BTreeSet<_> = params
+            .iter()
+            .copied()
+            .filter(|parameter| !selected.contains(parameter))
+            .collect();
+        let actual: BTreeSet<_> = positionals.iter().copied().collect();
+        if actual != expected || actual.len() != positionals.len() {
+            analysis.error(
+                "invalid_command_line_positionals",
+                id,
+                "list every positional parameter of the entry exactly once, excluding the named option",
+            );
+        }
+    }
     let module = memberships.get(entry).map(|member| member.module);
     for parser in parsers {
         let parameter_type = graph

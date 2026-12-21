@@ -1790,6 +1790,7 @@ pub(crate) struct CliArgumentParser {
 pub(crate) struct CommandLineRef<'a> {
     pub choice: Option<&'a CliChoice>,
     pub parsers: &'a [CliArgumentParser],
+    pub positionals: Option<&'a [Id]>,
     pub help: &'a str,
 }
 
@@ -1868,6 +1869,8 @@ pub(crate) enum Node {
         choice: Option<CliChoice>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         parsers: Vec<CliArgumentParser>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        positionals: Option<Vec<Id>>,
         help: String,
     },
     Module {
@@ -2518,9 +2521,15 @@ macro_rules! node_edges {
                 entry,
                 choice,
                 parsers,
+                positionals,
                 ..
             } => {
                 $reference!(entry);
+                if let Some(positionals) = positionals {
+                    for parameter in positionals {
+                        $reference!(parameter, Binding);
+                    }
+                }
                 match choice {
                     Some(CliChoice::Boolean { parameter, .. }) => {
                         $reference!(parameter);
@@ -3976,11 +3985,13 @@ impl Graph {
             Node::CommandLine {
                 choice,
                 parsers,
+                positionals,
                 help,
                 ..
             } => Some(CommandLineRef {
                 choice: choice.as_ref(),
                 parsers,
+                positionals: positionals.as_deref(),
                 help,
             }),
             _ => None,

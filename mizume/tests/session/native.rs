@@ -1071,6 +1071,84 @@ fn native_named_choices_use_signed_variant_codes_and_check_the_default() {
 }
 
 #[test]
+fn native_cli_positions_follow_the_declared_bindings_across_entry_edits() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let graph = temp.path().join("positions.spg.json");
+    let mut session = Session::open(&graph);
+    session.ok(json!({"op":"begin","revision":0}));
+    let left = session.insert(json!({"kind":"parameter","name":"left","ty":"i32"}));
+    let right = session.insert(json!({"kind":"parameter","name":"right","ty":"i32"}));
+    let enabled = session.insert(json!({"kind":"parameter","name":"enabled","ty":"bool"}));
+    let left_value = session.insert(json!({"kind":"read","binding":left}));
+    let right_value = session.insert(json!({"kind":"read","binding":right}));
+    let selection = session.insert(json!({"kind":"read","binding":enabled}));
+    let difference = session.insert(json!({
+        "kind":"binary","op":"subtract","left":left_value,"right":right_value,
+    }));
+    let disabled = session.insert(json!({"kind":"i32","value":42}));
+    let result = session.insert(json!({
+        "kind":"if_value","condition":selection,"when_true":difference,
+        "when_false":disabled,"returns":"i32",
+    }));
+    let body = empty_block(&mut session);
+    let function = |params: [&Value; 3]| {
+        json!({"kind":"function","name":"main","params":params,
+        "body":body,"returns":"i32","result":result})
+    };
+    let entry = session.insert(function([&left, &enabled, &right]));
+    let command = |positionals: &[&Value]| {
+        json!({"kind":"command_line","entry":entry,"positionals":positionals,
+        "choice":{"parameter":enabled,"option":"--mode","when_true":"on",
+        "when_false":"off","default":true},"help":"compute LEFT RIGHT\n"})
+    };
+    let cli = session.insert(command(&[&left, &right]));
+    session.insert(
+        json!({"kind":"requirement","statement":"keep public LEFT RIGHT order",
+        "targets":[entry],"argv":["7","2"],"exit_code":5,"retained":true}),
+    );
+    session.insert(
+        json!({"kind":"requirement","statement":"keep named option independent",
+        "targets":[entry],"argv":["--mode","off","7","2"],"exit_code":42,"retained":true}),
+    );
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let new_order = function([&right, &left, &enabled]);
+    session.ok(json!({"op":"replace","id":entry,"node":new_order}));
+    for invalid_positions in [
+        vec![&left],
+        vec![&left, &left],
+        vec![&left, &right, &enabled],
+    ] {
+        session.ok(json!({"op":"replace","id":cli,"node":command(&invalid_positions)}));
+        assert!(diagnostic(
+            &session.ask(json!({"op":"commit"})),
+            "invalid_command_line_positionals"
+        ));
+    }
+    session.ok(json!({"op":"replace","id":cli,"node":command(&[&left, &right])}));
+    session.ok(json!({"op":"commit"}));
+    drop(session);
+
+    let report = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .args([
+            "call",
+            graph.to_str().unwrap(),
+            "verify",
+            r#"{"strict":true,"summary":true}"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        report.status.success(),
+        "{}",
+        String::from_utf8_lossy(&report.stdout)
+    );
+}
+
+#[test]
 fn native_byte_literals_are_read_only_views_including_empty_and_non_utf8() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
