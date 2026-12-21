@@ -117,7 +117,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## gtfs_stop_metadata
 
-`initial_metadata_scan` が停留所の行検査を初期化する。`prepare_metadata_row` は現在行から比較用のIDと元のCSV欄を借り、`check_metadata_row` は現在の表の列配置と入力条件や名前の照合結果を使って状態を更新する。読み取る表、索引の所有、診断の出力は利用側が指定する。 [解析コンポーネント](gtfs_stop_metadata.component.json)・[CSVへの名前の付加](../../apps/gtfs-stop-names/README.md)・[個別照会](../../apps/gtfs-stop-query/README.md)
+`initial_metadata_scan` が停留所の行検査を初期化する。`prepare_metadata_row` は現在行から比較用のIDと元のCSV欄を借り、`check_metadata_row` は現在の表の列配置と入力条件や名前の照合結果を使って状態を更新する。読み取る表と索引の所有は利用側が指定する。`diagnose_stops`、`diagnose_stop_times`、`diagnose_stop_requests` がそれぞれの表の診断と終了値を組み立てる。 [解析コンポーネント](gtfs_stop_metadata.component.json)・[CSVへの名前の付加](../../apps/gtfs-stop-names/README.md)・[個別照会](../../apps/gtfs-stop-query/README.md)
 
 ## gtfs_route_rows
 
