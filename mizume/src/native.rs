@@ -158,6 +158,7 @@ struct FileRuntime {
     report_file_limit: bool,
     check_output_paths: bool,
     directory_input: bool,
+    checked_input_diagnostics: bool,
 }
 
 struct FileRuntimeFeature {
@@ -192,6 +193,13 @@ impl FileRuntime {
                 FileRuntimeFeature {
                     flags: &["-DMIZUME_HANDLE_SIGXFSZ"],
                     reserved_symbols: &["mizume_report_file_limit", "sigaction", "sigemptyset"],
+                },
+            ),
+            (
+                self.checked_input_diagnostics,
+                FileRuntimeFeature {
+                    flags: &["-DMIZUME_CHECKED_INPUT_DIAGNOSTICS"],
+                    reserved_symbols: &["signal"],
                 },
             ),
             (
@@ -1865,8 +1873,8 @@ mod runtime_reservation_tests {
         let object = work.path().join("file_runtime.o");
         fs::write(&runtime, FILE_RUNTIME_SOURCE).unwrap();
 
-        // Exercise the new directory path on its own and alongside all existing features.
-        for mask in (0..32).chain([32, 63]) {
+        // Exercise directory reads and checked-input diagnostics in isolation and together.
+        for mask in (0..32).chain([32, 63, 64, 127]) {
             let configuration = FileRuntime {
                 report_broken_pipe: mask & 1 != 0,
                 line_index: mask & 2 != 0,
@@ -1874,6 +1882,7 @@ mod runtime_reservation_tests {
                 check_output_paths: mask & 8 != 0,
                 report_file_limit: mask & 16 != 0,
                 directory_input: mask & 32 != 0,
+                checked_input_diagnostics: mask & 64 != 0,
             };
             let mut command = clang_command();
             command

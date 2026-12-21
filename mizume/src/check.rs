@@ -1254,8 +1254,7 @@ impl<'a> Buildable<'a> {
         let fold_stdout = effects.can_route_fold_to_stdout(self.entry);
         let report_broken_pipe = self.transactional_output.is_some()
             || fold_stdout
-            || effects.checked_save(self.entry).is_some()
-            || effects.checks_file_contents(self.entry);
+            || effects.checked_save(self.entry).is_some();
         let report_file_limit =
             fold_stdout || effects.effect(self.entry, FileEffect::Write).is_some();
         (report_broken_pipe, report_file_limit)

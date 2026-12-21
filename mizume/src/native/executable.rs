@@ -56,6 +56,15 @@ impl Code {
         let directory_input = program
             .nodes()
             .any(|(_, node)| matches!(node, Node::WithDirectoryInput { .. }));
+        let checked_input_diagnostics = program.nodes().any(|(_, node)| {
+            matches!(
+                node,
+                Node::ByteBuffer {
+                    expected_contents: Some(_),
+                    ..
+                }
+            )
+        });
         let file_runtime = (parallel
             || directory_input
             || report_broken_pipe
@@ -77,6 +86,7 @@ impl Code {
             report_file_limit,
             check_output_paths,
             directory_input,
+            checked_input_diagnostics,
         });
         let builtin_kind = match (target, crc32.is_none()) {
             (Some(Host::MacArm64), true) => Some(crc32::Builtin::Aarch64Ieee),

@@ -2,6 +2,7 @@ use super::{Session, diagnostic, fs, git, initialize, native_process_guard, tool
 use serde_json::json;
 use std::{
     io,
+    os::unix::process::ExitStatusExt,
     process::{Command, Stdio},
 };
 
@@ -12,15 +13,24 @@ fn an_input_mismatch_exits_with_bad_data_even_when_stderr_is_unavailable() {
     let mut session = Session::open(&temp.path().join("input.spg.json"));
     session.ok(json!({"op":"begin","revision":0}));
     let file = session.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let inspect = session.insert(json!({"kind":"parameter","name":"inspect","ty":"bool"}));
     let path = session.insert(json!({"kind":"read","binding":file}));
     let empty = session.insert(json!({"kind":"byte_buffer","name":"empty"}));
     let expectation = session.insert(json!({"kind":"buffer_view","buffer":empty}));
     let captured = session.insert(json!({"kind":"byte_buffer","name":"captured","source":path,
                                         "expected_contents":expectation}));
-    let body = session.insert(json!({"kind":"block","statements":[empty,captured]}));
+    let examine = session.insert(json!({"kind":"block","statements":[captured]}));
+    let text = session.insert(json!({"kind":"append_text","buffer":empty,"text":"hello\n"}));
+    let write = session.insert(json!({"kind":"write_stream","buffer":empty,"stream":"stdout"}));
+    let display = session.insert(json!({"kind":"block","statements":[text,write]}));
+    let condition = session.insert(json!({"kind":"read","binding":inspect}));
+    let mode = session.insert(
+        json!({"kind":"if","condition":condition,"then_block":examine,"else_block":display}),
+    );
+    let body = session.insert(json!({"kind":"block","statements":[empty,mode]}));
     let result = session.insert(json!({"kind":"i32","value":0}));
     let entry = session.insert(
-        json!({"kind":"function","name":"check_input","params":[file],
+        json!({"kind":"function","name":"check_input","params":[file,inspect],
                                      "body":body,"result":result,"returns":"i32"}),
     );
     session.ok(json!({"op":"set_entry","entry":entry}));
@@ -34,17 +44,22 @@ fn an_input_mismatch_exits_with_bad_data_even_when_stderr_is_unavailable() {
     assert!(
         Command::new(&program)
             .arg(&input)
+            .arg("true")
             .status()
             .unwrap()
             .success()
     );
 
     fs::write(&input, b"x").unwrap();
-    let (read_end, write_end) = io::pipe().unwrap();
-    drop(read_end);
+    let pipe_without_reader = || {
+        let (read_end, write_end) = io::pipe().unwrap();
+        drop(read_end);
+        Stdio::from(write_end)
+    };
     let status = Command::new(&program)
         .arg(&input)
-        .stderr(Stdio::from(write_end))
+        .arg("true")
+        .stderr(pipe_without_reader())
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(65), "{status}");
@@ -54,10 +69,19 @@ fn an_input_mismatch_exits_with_bad_data_even_when_stderr_is_unavailable() {
         .args(["-c", "ulimit -f 0 && exec \"$@\"", "mizume-test"])
         .arg(&program)
         .arg(&input)
+        .arg("true")
         .stderr(stderr)
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(65), "{status}");
+
+    let status = Command::new(&program)
+        .arg(&input)
+        .arg("false")
+        .stdout(pipe_without_reader())
+        .status()
+        .unwrap();
+    assert_eq!(status.signal(), Some(nix::libc::SIGPIPE), "{status}");
 }
 
 #[test]

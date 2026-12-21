@@ -10,7 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
-#if defined(MIZUME_HANDLE_SIGPIPE) || defined(MIZUME_HANDLE_SIGXFSZ)
+#if defined(MIZUME_HANDLE_SIGPIPE) || defined(MIZUME_HANDLE_SIGXFSZ) || defined(MIZUME_CHECKED_INPUT_DIAGNOSTICS)
 #include <signal.h>
 #endif
 #ifdef MIZUME_FILE_INDEX
@@ -210,7 +210,7 @@ static int write_output(int fd, const unsigned char *data, size_t count) {
 }
 
 static _Noreturn void report_bad_data(const char *diagnostic) {
-#ifdef MIZUME_HANDLE_SIGPIPE
+#if defined(MIZUME_HANDLE_SIGPIPE) || defined(MIZUME_CHECKED_INPUT_DIAGNOSTICS)
     /* This process is about to exit. A rejected write must preserve the data error. */
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR || signal(SIGXFSZ, SIG_IGN) == SIG_ERR) {
         mizume_abort(bad_data);
