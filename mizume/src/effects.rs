@@ -28,6 +28,7 @@ enum Signal {
     StandardOutputWrite,
     FoldStdout,
     CheckedSave,
+    CheckedFileContents,
     ExternalCall,
     ResourceInvalidation(Id),
     Hole,
@@ -278,6 +279,11 @@ impl EffectIndex {
         self.witnesses
             .get(&(function, Signal::CheckedSave))
             .copied()
+    }
+
+    pub(crate) fn checks_file_contents(&self, function: Id) -> bool {
+        self.witnesses
+            .contains_key(&(function, Signal::CheckedFileContents))
     }
 
     pub(crate) fn writes_output(&self, function: Id) -> bool {
@@ -661,6 +667,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         )
         .chain(regular_destination.map(|path| (Signal::Effect(FileEffect::Read), Some(path))))
         .chain(checked.then_some((Signal::CheckedSave, None)))
+        .chain(checked_contents.then_some((Signal::CheckedFileContents, None)))
         .chain((checked || checked_contents).then_some((Signal::StreamWrite, None)))
 }
 

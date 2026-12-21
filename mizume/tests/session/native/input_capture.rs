@@ -1,5 +1,54 @@
 use super::{Session, diagnostic, fs, git, initialize, native_process_guard, tool};
 use serde_json::json;
+use std::{
+    io,
+    process::{Command, Stdio},
+};
+
+#[test]
+fn an_input_mismatch_exits_with_bad_data_even_when_stderr_is_unavailable() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("input.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let file = session.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let path = session.insert(json!({"kind":"read","binding":file}));
+    let empty = session.insert(json!({"kind":"byte_buffer","name":"empty"}));
+    let expectation = session.insert(json!({"kind":"buffer_view","buffer":empty}));
+    let captured = session.insert(json!({"kind":"byte_buffer","name":"captured","source":path,
+                                        "expected_contents":expectation}));
+    let body = session.insert(json!({"kind":"block","statements":[empty,captured]}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let entry = session.insert(
+        json!({"kind":"function","name":"check_input","params":[file],
+                                     "body":body,"result":result,"returns":"i32"}),
+    );
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+    let program = temp.path().join("check-input");
+    session.ok(json!({"op":"compile","output":program}));
+    session.close();
+
+    let input = temp.path().join("data");
+    fs::write(&input, b"").unwrap();
+    assert!(
+        Command::new(&program)
+            .arg(&input)
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    fs::write(&input, b"x").unwrap();
+    let (read_end, write_end) = io::pipe().unwrap();
+    drop(read_end);
+    let status = Command::new(&program)
+        .arg(&input)
+        .stderr(Stdio::from(write_end))
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(65), "{status}");
+}
 
 #[test]
 fn a_report_can_use_only_the_input_bytes_it_checked() {
@@ -11,6 +60,8 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
 
     let input = session.insert(json!({"kind":"parameter","name":"orders","ty":"path"}));
     let output = session.insert(json!({"kind":"parameter","name":"report","ty":"path"}));
+    let include_report =
+        session.insert(json!({"kind":"parameter","name":"include_report","ty":"bool"}));
     let source = session.insert(json!({"kind":"read","binding":input}));
     let expected = session.insert(json!({"kind":"byte_view_literal","bytes":b"A,2\n"}));
     let captured = session.insert(json!({
@@ -20,13 +71,17 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     let heading = session.insert(json!({"kind":"append_text","buffer":report,"text":"orders\n"}));
     let view = session.insert(json!({"kind":"buffer_view","buffer":captured}));
     let append = session.insert(json!({"kind":"append_view","buffer":report,"view":view}));
+    let format = session.insert(json!({"kind":"block","statements":[heading,append]}));
+    let empty = session.insert(json!({"kind":"block","statements":[]}));
+    let condition = session.insert(json!({"kind":"read","binding":include_report}));
+    let choose = session.insert(json!({"kind":"if","condition":condition,
+        "then_block":format,"else_block":empty}));
     let destination = session.insert(json!({"kind":"read","binding":output}));
     let save = session.insert(json!({"kind":"save_bytes","buffer":report,"path":destination}));
-    let body =
-        session.insert(json!({"kind":"block","statements":[captured,report,heading,append,save]}));
+    let body = session.insert(json!({"kind":"block","statements":[captured,report,choose,save]}));
     let success = session.insert(json!({"kind":"i32","value":0}));
     let entry = session.insert(
-        json!({"kind":"function","name":"report_orders","params":[input,output],
+        json!({"kind":"function","name":"report_orders","params":[input,output,include_report],
         "body":body,"result":success,"returns":"i32"}),
     );
     session.ok(json!({"op":"set_entry","entry":entry}));
@@ -57,14 +112,18 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     let accepted = session.insert(
         json!({"kind":"requirement","targets":[entry],"retained":true,
         "statement":"Use the approved order bytes and add a heading",
-        "exit_code":0,"argv":["input.csv","report.csv"],"streams":{"stdout":"","stderr":""},
+        "exit_code":0,"argv":["input.csv","report.csv","true"],"streams":{"stdout":"","stderr":""},
         "files":{"setup":{"input.csv":"A,2\n"},"expect":{"report.csv":"orders\nA,2\n"}}}),
     );
     let rejected = session.insert(json!({"kind":"requirement","targets":[entry],"retained":true,
         "statement":"Keep the old report when the input contents differ",
-        "exit_code":65,"argv":["input.csv","report.csv"],
+        "exit_code":65,"argv":["input.csv","report.csv","true"],
         "streams":{"stdout":"","stderr":"{\"error\":\"input_contents_mismatch\"}\n"},
         "files":{"setup":{"input.csv":"A,9\n","report.csv":"previous\n"},"expect":{"report.csv":"previous\n"}}}));
+    let refused_candidate = session.insert(json!({"kind":"requirement","targets":[entry],"retained":true,
+        "statement":"Keep the old report when the completed candidate is empty",
+        "exit_code":65,"argv":["input.csv","report.csv","false"],"streams":{"stdout":"","stderr":""},
+        "files":{"setup":{"input.csv":"A,2\n","report.csv":"previous\n"},"expect":{"report.csv":"previous\n"}}}));
     session.ok(json!({"op":"commit"}));
     session.close();
     git(temp.path(), &["init", "--quiet"]);
@@ -96,7 +155,7 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     assert!(!error, "{release}");
     assert_eq!(
         release["verified_requirements"],
-        json!([accepted, rejected])
+        json!([accepted, rejected, refused_candidate])
     );
     assert_eq!(release["artifact"]["status"], "published");
     assert!(fs::metadata(temp.path().join("report")).unwrap().is_file());
@@ -110,6 +169,10 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
         ]}),
     );
     assert!(!error, "{edit}");
+    assert_eq!(
+        edit["verified_requirements"],
+        json!([accepted, rejected, refused_candidate])
+    );
     let (error, blocked) = tool(
         &mut session,
         "deliver",
@@ -117,6 +180,11 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     );
     assert!(
         error && diagnostic(&blocked, "release_preservation_needs_review"),
+        "{blocked}"
+    );
+    assert_eq!(
+        blocked["diagnostics"][0]["release_preservation"]["checks"]["output_verifier_revision"]["approved"],
+        false,
         "{blocked}"
     );
     assert!(!temp.path().join("changed").exists());

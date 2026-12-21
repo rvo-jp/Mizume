@@ -209,6 +209,11 @@ static int write_output(int fd, const unsigned char *data, size_t count) {
     return 0;
 }
 
+static _Noreturn void report_bad_data(const char *diagnostic) {
+    (void)write_output(STDERR_FILENO, (const unsigned char *)diagnostic, strlen(diagnostic));
+    mizume_abort(bad_data);
+}
+
 static int publish_stdout(int fd) {
     if (lseek(fd, 0, SEEK_SET) < 0) {
         return io_error;
@@ -503,7 +508,13 @@ static int read_file(struct bytes *buffer, const char *path, size_t limit) {
     return status;
 }
 
-struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_budget *budget) {
+struct expected_file_contents {
+    const unsigned char *data;
+    uint64_t len;
+};
+
+struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_budget *budget,
+                               const struct expected_file_contents *expected) {
     mizume_bytes_drop(old);
     struct bytes *buffer = calloc(1, sizeof *buffer);
     if (buffer == NULL) {
@@ -514,17 +525,13 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
         mizume_bytes_drop(buffer);
         mizume_abort(status);
     }
+    if (expected != NULL && (expected->len != buffer->len ||
+                            (buffer->len != 0 && memcmp(buffer->data, expected->data, buffer->len) != 0))) {
+        mizume_bytes_drop(buffer);
+        report_bad_data("{\"error\":\"input_contents_mismatch\"}\n");
+    }
     charge_budget(budget, buffer->len);
     return buffer;
-}
-
-void mizume_bytes_require_contents(const struct bytes *buffer, const unsigned char *expected,
-                                   uint64_t length) {
-    if (length != buffer->len || (length != 0 && memcmp(buffer->data, expected, buffer->len) != 0)) {
-        static const unsigned char message[] = "{\"error\":\"input_contents_mismatch\"}\n";
-        (void)write_output(STDERR_FILENO, message, sizeof message - 1);
-        mizume_abort(bad_data);
-    }
 }
 
 int32_t mizume_range_open(const char *path, uint64_t *extent) {
@@ -548,7 +555,7 @@ struct bytes *mizume_bytes_range(struct bytes *old, int fd, struct read_budget *
         || length > available_budget(budget, byte_limit)) {
         mizume_abort(bad_data);
     }
-    struct bytes *buffer = mizume_bytes_new(old, NULL, NULL);
+    struct bytes *buffer = mizume_bytes_new(old, NULL, NULL, NULL);
     const int status = reserve_extra(buffer, (size_t)length);
     if (status != 0) {
         mizume_abort(status);
@@ -779,7 +786,7 @@ struct bytes *mizume_bytes_relative(struct bytes *buffer, const struct directory
                                     struct read_budget *budget, const unsigned char *name, size_t name_length,
                                     size_t length, int32_t *status) {
     if (buffer == NULL || buffer == deferred_output.held) {
-        buffer = mizume_bytes_new(buffer, NULL, NULL);
+        buffer = mizume_bytes_new(buffer, NULL, NULL, NULL);
     }
     buffer->len = 0;
     char path[relative_name_capacity];
@@ -2748,14 +2755,10 @@ invalid:
 static void require_published(int status) {
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     if (status == aliases_input) {
-        static const unsigned char message[] = "{\"error\":\"output_input_alias\"}\n";
-        (void)write_output(STDERR_FILENO, message, sizeof(message) - 1);
-        mizume_abort(bad_data);
+        report_bad_data("{\"error\":\"output_input_alias\"}\n");
     }
     if (status == destination_not_regular) {
-        static const unsigned char message[] = "{\"error\":\"output_not_regular\"}\n";
-        (void)write_output(STDERR_FILENO, message, sizeof(message) - 1);
-        mizume_abort(bad_data);
+        report_bad_data("{\"error\":\"output_not_regular\"}\n");
     }
 #endif
     if (status != 0) {
@@ -2798,9 +2801,7 @@ static struct bytes saved_output_bytes(void) {
 const char *mizume_output_candidate(void) {
     if (deferred_output.staged_file == NULL) {
         if (!deferred_output.has_saved_bytes) {
-            static const unsigned char missing[] = "{\"error\":\"output_candidate_missing\"}\n";
-            (void)write_output(STDERR_FILENO, missing, sizeof(missing) - 1);
-            mizume_abort(bad_data);
+            report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
         }
         struct output_transaction output;
         int status = prepare_output(&output, deferred_output.path);

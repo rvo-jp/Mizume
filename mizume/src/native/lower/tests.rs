@@ -359,12 +359,12 @@ int main(int argc, char **argv) {
     if (underreport_size || strcmp(argv[1], "oversize") == 0) {
         expected_reads = underreport_size ? 1 : 0;
         struct read_budget budget = {.per_read = 2};
-        mizume_bytes_drop(mizume_bytes_new(NULL, "input", &budget));
+        mizume_bytes_drop(mizume_bytes_new(NULL, "input", &budget, NULL));
         return 1;
     }
     struct bytes *buffer = NULL;
     for (int i = 0; i != 1024; ++i) {
-        buffer = mizume_bytes_new(buffer, "input", NULL);
+        buffer = mizume_bytes_new(buffer, "input", NULL, NULL);
         assert(descriptors == 0);
     }
     fail_write = strcmp(argv[1], "write_failure") == 0;

@@ -443,8 +443,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_buffers {
         module.push_str(concat!(
-            "declare ptr @mizume_bytes_new(ptr, ptr, ptr)\n",
-            "declare void @mizume_bytes_require_contents(ptr, ptr, i64)\n",
+            "declare ptr @mizume_bytes_new(ptr, ptr, ptr, ptr)\n",
             "declare void @mizume_bytes_drop(ptr)\n",
             "declare i32 @mizume_bytes_len(ptr)\n",
             "declare ptr @mizume_bytes_data(ptr)\n",
@@ -856,8 +855,7 @@ store_done_{id}:"#
                     ..
                 } => self.declare_buffer(
                     id,
-                    source,
-                    expected_contents,
+                    source.map(|path| (path, expected_contents)),
                     range.as_ref(),
                     relative.as_deref(),
                 ),
@@ -1301,8 +1299,7 @@ relative_file_done_{id}:"#
     fn declare_buffer(
         &mut self,
         id: Id,
-        source: Option<Id>,
-        expected_contents: Option<Id>,
+        source: Option<(Id, Option<Id>)>,
         range: Option<&FileInputRange>,
         relative: Option<&RelativeFileRead>,
     ) {
@@ -1352,26 +1349,33 @@ relative_file_done_{id}:"#
             .unwrap();
             return;
         }
-        let (source, budget) = if let Some(path) = source {
+        let (source, budget, expected) = if let Some((path, expected_contents)) = source {
             let path = self.expression(path);
             let path_ty = llvm_type(Type::Path);
             writeln!(
                 self.body,
                 "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1"
             ).unwrap();
-            (format!("%file_source_{id}"), format!("%file_budget_{id}"))
+            let expected = if let Some(contents) = expected_contents {
+                let contents = self.expression(contents);
+                let view = llvm_type(Type::ByteView);
+                writeln!(self.allocas, "  %expected_{id} = alloca {view}").unwrap();
+                writeln!(self.body, "  store {view} {contents}, ptr %expected_{id}").unwrap();
+                format!("%expected_{id}")
+            } else {
+                "null".to_owned()
+            };
+            (
+                format!("%file_source_{id}"),
+                format!("%file_budget_{id}"),
+                expected,
+            )
         } else {
-            ("null".to_owned(), "null".to_owned())
+            ("null".to_owned(), "null".to_owned(), "null".to_owned())
         };
-        let expected_contents = expected_contents.map(|contents| self.expression(contents));
         self.load_buffer(id, id);
-        writeln!(self.body, "  %new_bytes_{id} = call ptr @mizume_bytes_new(ptr %bytes_{id}, ptr {source}, ptr {budget})").unwrap();
-        if let Some(expected) = expected_contents {
-            writeln!(self.body, r#"  %expected_data_{id} = extractvalue {{ ptr, i64 }} {expected}, 0
-  %expected_len_{id} = extractvalue {{ ptr, i64 }} {expected}, 1
-  call void @mizume_bytes_require_contents(ptr %new_bytes_{id}, ptr %expected_data_{id}, i64 %expected_len_{id})"#).unwrap();
-        }
-        writeln!(self.body, "  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
+        writeln!(self.body, r#"  %new_bytes_{id} = call ptr @mizume_bytes_new(ptr %bytes_{id}, ptr {source}, ptr {budget}, ptr {expected})
+  store ptr %new_bytes_{id}, ptr %buffer_{id}"#).unwrap();
     }
 
     fn load_buffer(&mut self, id: Id, buffer: Id) {
