@@ -1,0 +1,200 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "file_status",
+      "source": {
+        "snapshot": "io.spg.json",
+        "scope": "module",
+        "sha256": "e1393be98f365f7d4c8827d88aa4171906452232acc9697156c463d496726106"
+      },
+      "bindings": {
+        "878": {
+          "kind": "function",
+          "name": "io_kind"
+        }
+      }
+    },
+    {
+      "module": "decimal",
+      "source": {
+        "snapshot": "numeric.spg.json",
+        "scope": "module",
+        "sha256": "e19e216513685e6994af38ae0e76be74dde3bd1d2366de549df8b253b5abc5c2"
+      },
+      "bindings": {
+        "999": {
+          "kind": "function",
+          "name": "parse_unsigned_checked"
+        },
+        "976": {
+          "kind": "return_variant",
+          "function": "parse_unsigned_checked",
+          "name": "parsed"
+        }
+      }
+    },
+    {
+      "module": "gtfs_stop_time_rows",
+      "source": {
+        "component": "gtfs_stop_time_rows.component.json",
+        "sha256": "c0ebe4ef682995f80f609c2f578ed9ce03738e6dbf2406bb162c0f26e532e252"
+      },
+      "bindings": {
+        "1155": {
+          "kind": "return_variant",
+          "function": "parse_stop_time",
+          "name": "missing"
+        },
+        "1156": {
+          "kind": "return_variant",
+          "function": "parse_stop_time",
+          "name": "present"
+        },
+        "1157": {
+          "kind": "return_variant",
+          "function": "parse_stop_time",
+          "name": "invalid"
+        },
+        "1158": {
+          "kind": "return_sum",
+          "function": "parse_stop_time"
+        },
+        "1310": {
+          "kind": "return_variant",
+          "function": "scan_stop_time_line",
+          "name": "ok",
+          "field": "error"
+        },
+        "1318": {
+          "kind": "return_choice",
+          "function": "scan_stop_time_line",
+          "field": "error"
+        },
+        "1331": {
+          "kind": "return_field",
+          "function": "scan_stop_time_line",
+          "name": "departure"
+        },
+        "1332": {
+          "kind": "return_field",
+          "function": "scan_stop_time_line",
+          "name": "error"
+        },
+        "1333": {
+          "kind": "return_field",
+          "function": "scan_stop_time_line",
+          "name": "record"
+        },
+        "1334": {
+          "kind": "return_record",
+          "function": "scan_stop_time_line"
+        },
+        "1605": {
+          "kind": "function",
+          "name": "scan_stop_time_line"
+        },
+        "1793": {
+          "kind": "function",
+          "name": "initial_stop_time_projection"
+        }
+      }
+    }
+  ],
+  "entry": 2256,
+  "nodes": {
+    "1606": {"kind":"parameter","name":"input","ty":"path"},
+    "1607": {"kind":"parameter","name":"output","ty":"path"},
+    "1608": {"kind":"i32","value":0},
+    "1609": {"kind":"let","name":"status","ty":"i32","value":1608},
+    "1625": {"kind":"call","function":1793,"args":[]},
+    "1626": {"kind":"let","name":"rejected","ty":{"record":1334},"value":1625},
+    "1627": {"kind":"parameter","name":"current","ty":{"record":1334}},
+    "1628": {"kind":"parameter","name":"line","ty":"byte_view"},
+    "1629": {"kind":"parameter","name":"record","ty":"size"},
+    "1630": {"kind":"parameter","name":"terminated","ty":"bool"},
+    "1703": {"kind":"read","binding":1606},
+    "1720": {"kind":"read","binding":1627},
+    "1721": {"kind":"read","binding":1628},
+    "1722": {"kind":"read","binding":1629},
+    "1723": {"kind":"read","binding":1630},
+    "1724": {"kind":"call","function":1605,"args":[1720,1721,1722,1723]},
+    "1725": {"kind":"read","binding":1607},
+    "1729": {"kind":"read","binding":1627},
+    "1730": {"kind":"record_get","value":1729,"field":1332},
+    "1731": {"kind":"choice_is","value":1730,"choice":1318,"variant":1310},
+    "1732": {"kind":"read","binding":1627},
+    "1733": {"kind":"record_get","value":1732,"field":1332},
+    "1734": {"kind":"choice_is","value":1733,"choice":1318,"variant":1310},
+    "1735": {"kind":"bool","value":false},
+    "1736": {"kind":"bool","value":true},
+    "1737": {"kind":"if_value","condition":1734,"when_true":1735,"when_false":1736,"returns":"bool"},
+    "1738": {"kind":"fold_file","path":1703,"stdin_max_bytes":1073741824,"initial":1794,"state":1627,"line":{"binding":1628,"max_bytes":1048576,"captures":[{"binding":2421,"from":2420}],"terminated":1630,"ordinal":1629},"update":1724,"max_buffer_bytes":32768,"status":1609,"output":{"path":1725,"max_bytes":4294967296,"keep_line":2436,"line_counts":{"kept":2438,"skipped":2440},"reject_when":1737,"rejected_state":1626,"accept":1731}},
+    "1739": {"kind":"discard","value":1738},
+    "1740": {"kind":"read","binding":1626},
+    "1741": {"kind":"record_get","value":1740,"field":1332},
+    "1742": {"kind":"read","binding":1626},
+    "1743": {"kind":"record_get","value":1742,"field":1333},
+    "1744": {"kind":"size","value":0},
+    "1745": {"kind":"read","binding":1626},
+    "1746": {"kind":"record_get","value":1745,"field":1333},
+    "1747": {"kind":"binary","op":"size_less_than","left":1744,"right":1746},
+    "1748": {"kind":"byte_buffer","name":"diagnostic"},
+    "1749": {"kind":"append_json_line","buffer":1748,"fields":[{"name":"error","value":1741},{"name":"record","value":1743,"when":1747}]},
+    "1750": {"kind":"write_stream","buffer":1748,"stream":"stderr"},
+    "1751": {"kind":"block","statements":[1748,1749,1750]},
+    "1752": {"kind":"read","binding":1609},
+    "1753": {"kind":"call","function":878,"args":[1752]},
+    "1754": {"kind":"byte_buffer","name":"diagnostic"},
+    "1755": {"kind":"append_json_line","buffer":1754,"fields":[{"name":"error","value":1753},{"name":"record"}]},
+    "1756": {"kind":"write_stream","buffer":1754,"stream":"stderr"},
+    "1757": {"kind":"block","statements":[1754,1755,1756]},
+    "1758": {"kind":"read","binding":1609},
+    "1759": {"kind":"i32","value":0},
+    "1760": {"kind":"binary","op":"equal","left":1758,"right":1759},
+    "1761": {"kind":"block","statements":[2441,2446,2447]},
+    "1762": {"kind":"read","binding":1626},
+    "1763": {"kind":"record_get","value":1762,"field":1332},
+    "1764": {"kind":"choice_is","value":1763,"choice":1318,"variant":1310},
+    "1765": {"kind":"if","condition":1764,"then_block":1757,"else_block":1751},
+    "1766": {"kind":"block","statements":[1765]},
+    "1767": {"kind":"if","condition":1760,"then_block":1761,"else_block":1766},
+    "1768": {"kind":"read","binding":1609},
+    "1769": {"kind":"block","statements":[1609,1626,2438,2440,1739,1767]},
+    "1771": {"kind":"command_line","entry":2256,"parsers":[{"parameter":2420,"function":999,"success":976}],"positionals":[1606,1607,2420],"help":"Usage: gtfs-departure-window INPUT OUTPUT START_SECONDS\n"},
+    "1794": {"kind":"call","function":1793,"args":[]},
+    "2256": {"kind":"function","name":"gtfs_departure_window","params":[1606,1607,2420],"body":1769,"returns":"i32","result":1768},
+    "2269": {"kind":"requirement","retained":true,"allowed_file_effects":[{"effect":"read","parameter":1606},{"effect":"write","parameter":1607}],"statement":"Project from the original input and only write the designated output.","targets":[2256],"exit_code":null},
+    "2420": {"kind":"parameter","name":"after_seconds","ty":"size"},
+    "2421": {"kind":"parameter","name":"after_seconds","ty":"size"},
+    "2422": {"kind":"parameter","name":"departure_seconds","ty":"size"},
+    "2423": {"kind":"read","binding":2422},
+    "2424": {"kind":"read","binding":2421},
+    "2425": {"kind":"binary","op":"size_less_than","left":2423,"right":2424},
+    "2426": {"kind":"bool","value":false},
+    "2427": {"kind":"bool","value":true},
+    "2428": {"kind":"if_value","condition":2425,"when_true":2426,"when_false":2427,"returns":"bool"},
+    "2429": {"kind":"read","binding":1627},
+    "2430": {"kind":"record_get","value":2429,"field":1331},
+    "2431": {"kind":"bool","value":false},
+    "2432": {"kind":"match_sum","sum":1158,"value":2430,"returns":"bool","arms":[{"variant":1156,"binding":2422,"result":2428},{"variant":1155,"alternatives":[1157],"result":2431}]},
+    "2433": {"kind":"read","binding":1629},
+    "2434": {"kind":"size","value":1},
+    "2435": {"kind":"binary","op":"size_equal","left":2433,"right":2434},
+    "2436": {"kind":"binary","op":"or","left":2435,"right":2432},
+    "2437": {"kind":"size","value":0},
+    "2438": {"kind":"let","name":"kept_with_header","ty":"size","value":2437},
+    "2439": {"kind":"size","value":0},
+    "2440": {"kind":"let","name":"skipped","ty":"size","value":2439},
+    "2441": {"kind":"byte_buffer","name":"selection_report"},
+    "2442": {"kind":"read","binding":2438},
+    "2443": {"kind":"size","value":1},
+    "2444": {"kind":"binary","op":"size_subtract","left":2442,"right":2443},
+    "2445": {"kind":"read","binding":2440},
+    "2446": {"kind":"append_json_line","buffer":2441,"fields":[{"name":"selected","value":2444},{"name":"omitted","value":2445}]},
+    "2447": {"kind":"write_stream","buffer":2441,"stream":"stdout"},
+    "2449": {"kind":"requirement","retained":true,"file_read_limits":[{"parameter":1606,"max_bytes":1073741824}],"publish_output_on_success":1607,"statement":"Bound and retain the selected table until the whole command succeeds","targets":[2256],"exit_code":null},
+    "2450": {"kind":"requirement","retained":true,"statement":"Keep the cutoff inclusively and preserve departures after midnight","targets":[2256],"exit_code":0,"files":{"setup":{"input":"trip_id,arrival_time,departure_time,stop_id,stop_sequence\none,07:59:59,07:59:59,A,1\ntwo,,,B,1\nthree,08:00:00,08:00:00,C,1\nfour,25:15:00,25:15:00,D,1\n","output":"old"},"expect":{"output":"trip_id,arrival_time,departure_time,stop_id,stop_sequence\nthree,08:00:00,08:00:00,C,1\nfour,25:15:00,25:15:00,D,1\n"}},"streams":{"stdout":"{\"selected\":2,\"omitted\":2}\n","stderr":""},"arguments":[{"parameter":1606,"value":"input"},{"parameter":1607,"value":"output"},{"parameter":2420,"value":"28800"}]},
+    "2451": {"kind":"requirement","retained":true,"statement":"Invalid late time preserves the previous table","targets":[2256],"exit_code":65,"files":{"setup":{"input":"trip_id,arrival_time,departure_time,stop_id,stop_sequence\none,07:59:59,07:59:59,A,1\ntwo,,,B,1\nthree,08:00:00,08:00:00,C,1\nfour,25:15:00,25:15:00,D,1\nfive,08:50:00,9:70:00,D,2\n","output":"old"},"expect":{"output":"old"}},"streams":{"stdout":"","stderr":"{\"error\":\"invalid_service_time\",\"record\":6}\n"},"arguments":[{"parameter":1606,"value":"input"},{"parameter":1607,"value":"output"},{"parameter":2420,"value":"28800"}]}
+  }
+}

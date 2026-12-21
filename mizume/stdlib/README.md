@@ -113,6 +113,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 [`numeric.spg.json`](numeric.spg.json) の `parse_yyyymmdd(input: byte_view)` は、8桁のASCII入力を先発グレゴリオ暦の0001年から9999年として検査する。戻り値は、値のある `calendar_day` と `invalid_day` の直和型。日付はモジュールが構築する `civil_day` で、内部の値を直接変更できない。
 
+## gtfs_stop_time_rows
+
+初期状態を `initial_stop_time_projection()` から得て、`scan_stop_time_line` に前の状態、借りた行、レコード番号、行終端の有無を渡す。ヘッダーから列を解決し、停車順、到着・出発時刻、識別子の範囲と診断を返す。後続の処理は `schedule_time` の値から、経過秒を持つ時刻と欠落を扱える。 [行解析コンポーネント](gtfs_stop_time_rows.component.json)・[比較と変換](../../apps/gtfs-stop-times/README.md)・[出発時刻で抽出](../../apps/gtfs-departure-window/README.md)
+
 `ordinal(day)` は0001年1月1日を1とする日番号、`weekday_monday_zero(day)` は月曜を0とする曜日を返す。変換は整数演算で行う。日付に時刻やタイムゾーンが必要な場合は、利用側で運行地域と経過時間を指定する。 [日付の検査に使うCLI](../../apps/gtfs-calendar-check/README.md)
 
 ## binary_stl

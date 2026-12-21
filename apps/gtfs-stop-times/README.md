@@ -35,4 +35,4 @@ work="$(mktemp -d)"
 cargo xtask app build gtfs-stop-times "$work/bin"
 ```
 
-[構造コンポーネントと発行条件](stop-times.component.json)
+[構造コンポーネントと発行条件](stop-times.component.json)・[共通の行解析](../../mizume/stdlib/README.md#gtfs_stop_time_rows)
