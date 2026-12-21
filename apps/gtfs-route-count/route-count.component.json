@@ -19,7 +19,7 @@
       "module": "gtfs_route_rows",
       "source": {
         "component": "gtfs_route_rows.component.json",
-        "sha256": "c038d38d32c0d151f2a4dbb46df8c7ae14bd7617a28b90e025dfab59999c4613"
+        "sha256": "8f38c96b7c0d525e3fa98ae23df689f73c9cc914b63696e7718d13b0fd1f99de"
       },
       "bindings": {
         "90": {
@@ -91,26 +91,16 @@
           "kind": "return_field",
           "function": "prepare_csv",
           "name": "valid"
+        },
+        "750": {
+          "kind": "function",
+          "name": "trip_scan_diagnostic"
         }
       }
     }
   ],
   "entry": 529,
   "nodes": {
-    "9": {"kind":"choice_variant","name":"ok","code":0},
-    "10": {"kind":"choice_variant","name":"invalid_csv","code":1},
-    "11": {"kind":"choice_variant","name":"invalid_header","code":2},
-    "12": {"kind":"choice_variant","name":"inconsistent_column_count","code":3},
-    "13": {"kind":"choice_variant","name":"empty_trip_id","code":4},
-    "14": {"kind":"choice_variant","name":"unknown_trip_id","code":5},
-    "15": {"kind":"choice_variant","name":"empty_route_id","code":6},
-    "16": {"kind":"choice_variant","name":"duplicate_trip_id","code":7},
-    "17": {"kind":"choice_variant","name":"missing_header","code":8},
-    "18": {"kind":"choice_variant","name":"limit_reached","code":9},
-    "19": {"kind":"choice_variant","name":"io_failed","code":10},
-    "20": {"kind":"choice_variant","name":"out_of_memory","code":11},
-    "21": {"kind":"choice_variant","name":"invalid_route_id","code":12},
-    "22": {"kind":"choice_type","name":"issue","variants":[9,10,11,12,13,14,15,16,17,18,19,20,21]},
     "23": {"kind":"choice_variant","name":"trips","code":0},
     "24": {"kind":"choice_variant","name":"stop_times","code":1},
     "25": {"kind":"choice_variant","name":"arguments","code":2},
@@ -122,7 +112,7 @@
     "275": {"kind":"byte_buffer","name":"diagnostic"},
     "276": {"kind":"read","binding":274},
     "277": {"kind":"read","binding":272},
-    "278": {"kind":"choice_from_code","choice":22,"value":277,"fallback":19},
+    "278": {"kind":"call","function":750,"args":[277]},
     "279": {"kind":"read","binding":271},
     "280": {"kind":"read","binding":273},
     "281": {"kind":"size","value":0},

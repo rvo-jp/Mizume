@@ -1372,12 +1372,17 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         && (name.trim().is_empty()
                             || !names.insert(name)
                             || !(ty.is_native_scalar()
-                                || matches!(ty, Type::Record(_) | Type::Sum(_) | Type::ByteView)))
+                                || matches!(ty, Type::Sum(_))
+                                || ty.is_read_only_borrow()
+                                || matches!(ty, Type::Record(_)))
+                            || ty
+                                .record_id()
+                                .is_some_and(|child| graph.record_value_type(child) != Some(*ty)))
                     {
                         analysis.error(
                             "invalid_record_field",
                             field,
-                            "a record field needs a distinct name and an owned value or a read-only byte view",
+                            "a record field needs a distinct name and its declared owned or read-only borrowed type",
                         );
                     }
                 }
@@ -2239,14 +2244,14 @@ impl Checker<'_> {
             (Type::ByteView | Type::BorrowedRecord(_), Some(source))
                 if params.contains(&source)
                     && matches!(self.graph.nodes.get(&source),
-                        Some(Node::Parameter { ty: Type::ByteView, .. })) =>
+                        Some(Node::Parameter { ty, .. }) if ty.is_read_only_borrow()) =>
             {
                 if let (Type::BorrowedRecord(_), Node::RecordValue { fields, .. }) =
                     (ty, &self.graph.nodes[&result])
                 {
                     for field in fields {
                         if matches!(self.graph.nodes.get(&field.field),
-                            Some(Node::RecordField { ty: Type::ByteView, .. }))
+                            Some(Node::RecordField { ty, .. }) if ty.is_read_only_borrow())
                         {
                             self.check_view_source(field.value, source);
                         }
@@ -2260,7 +2265,7 @@ impl Checker<'_> {
                     "return a read-only borrowed value only with a declared input lifetime");
             }
             (_, Some(_)) => self.analysis.error("invalid_borrowed_return", function,
-                "borrows_from needs a read-only borrowed return and a read-only byte parameter of this function"),
+                "borrows_from needs a read-only borrowed return and a borrowed parameter of this function"),
             _ => {}
         }
     }
@@ -2279,85 +2284,104 @@ impl Checker<'_> {
         let mut values = vec![view];
         let mut visited = BTreeSet::new();
         while let Some(value) = values.pop() {
-            let Some(origin) = self.view_origin(value) else {
-                return false;
-            };
-            let binding = match self.graph.nodes[&origin] {
-                Node::Read { binding } if binding == source => continue,
-                Node::Read { binding } => binding,
-                Node::Hole { .. } => continue,
-                _ => return false,
-            };
-            let value = match self.graph.nodes.get(&binding) {
-                Some(Node::Let {
-                    ty: Type::ByteView | Type::BorrowedRecord(_),
-                    value,
-                    ..
-                }) => Some(*value),
-                Some(Node::Parameter {
-                    ty: Type::BorrowedRecord(_),
-                    ..
-                }) => self.graph.incoming().to(binding).iter().find_map(|edge| {
-                    let Node::FoldFile {
-                        line: Some(line), ..
-                    } = self.graph.nodes.get(&edge.source)?
-                    else {
-                        return None;
-                    };
-                    let projection = line.projection.as_ref()?;
-                    (projection.binding == binding).then_some(projection.value)
-                }),
-                _ => None,
-            };
-            let Some(value) = value else {
-                return false;
-            };
-            if !visited.insert(binding) {
-                continue;
-            }
-            // Scope checking proves that every reachable read follows initialization.
-            // All values that could reach a read of this local must use the same origin.
-            values.push(value);
-            for use_edge in self.graph.incoming().to(binding) {
-                if let Node::Set {
-                    binding: written,
-                    value,
-                } = self.graph.nodes[&use_edge.source]
-                    && written == binding
-                {
-                    values.push(value);
+            for origin in self.view_origins(value) {
+                let Some(origin) = origin else {
+                    return false;
+                };
+                let binding = match self.graph.nodes[&origin] {
+                    Node::Read { binding } if binding == source => continue,
+                    Node::Read { binding } => binding,
+                    Node::Hole { .. } => continue,
+                    _ => return false,
+                };
+                if !visited.insert(binding) {
+                    continue;
+                }
+                let value = match self.graph.nodes.get(&binding) {
+                    Some(Node::Let {
+                        ty: Type::ByteView | Type::BorrowedRecord(_),
+                        value,
+                        ..
+                    }) => Some(*value),
+                    Some(Node::Parameter {
+                        ty: Type::BorrowedRecord(_),
+                        ..
+                    }) => self.graph.incoming().to(binding).iter().find_map(|edge| {
+                        let Node::FoldFile {
+                            line: Some(line), ..
+                        } = self.graph.nodes.get(&edge.source)?
+                        else {
+                            return None;
+                        };
+                        let projection = line.projection.as_ref()?;
+                        (projection.binding == binding).then_some(projection.value)
+                    }),
+                    _ => None,
+                };
+                let Some(value) = value else {
+                    return false;
+                };
+                // Scope checking proves that every reachable read follows initialization.
+                // All values that could reach a read of this local must use the same origin.
+                values.push(value);
+                for use_edge in self.graph.incoming().to(binding) {
+                    if let Node::Set {
+                        binding: written,
+                        value,
+                    } = &self.graph.nodes[&use_edge.source]
+                        && *written == binding
+                    {
+                        values.push(*value);
+                    }
                 }
             }
         }
         true
     }
 
-    fn view_origin(&self, mut view: Id) -> Option<Id> {
-        loop {
-            match self.graph.nodes.get(&view)? {
-                Node::ViewSlice { view: source, .. } | Node::ViewTrimWhere { view: source, .. } => {
-                    view = *source;
+    fn view_origins(&self, view: Id) -> impl Iterator<Item = Option<Id>> + '_ {
+        let mut pending = vec![view];
+        std::iter::from_fn(move || {
+            while let Some(view) = pending.pop() {
+                match self.graph.nodes.get(&view) {
+                    Some(
+                        Node::ViewSlice { view: source, .. }
+                        | Node::ViewTrimWhere { view: source, .. },
+                    ) => {
+                        pending.push(*source);
+                    }
+                    Some(Node::RecordGet { value, field })
+                        if matches!(self.graph.nodes.get(field),
+                            Some(Node::RecordField { ty, .. }) if ty.is_read_only_borrow()) =>
+                    {
+                        pending.push(*value);
+                    }
+                    Some(Node::Call { function, args }) => {
+                        let source = self
+                            .graph
+                            .result_borrow_parameter(*function)
+                            .and_then(|parameter| args.get(parameter));
+                        let Some(source) = source else {
+                            return Some(None);
+                        };
+                        pending.push(*source);
+                    }
+                    Some(Node::IfValue {
+                        when_true,
+                        when_false,
+                        returns,
+                        ..
+                    }) if returns.is_read_only_borrow() => {
+                        pending.extend([*when_false, *when_true]);
+                    }
+                    Some(Node::Read { .. } | Node::BufferView { .. } | Node::Hole { .. }) => {
+                        return Some(Some(view));
+                    }
+                    _ => return Some(None),
                 }
-                Node::RecordGet { value, field }
-                    if matches!(
-                        self.graph.nodes.get(field),
-                        Some(Node::RecordField {
-                            ty: Type::ByteView,
-                            ..
-                        })
-                    ) =>
-                {
-                    view = *value;
-                }
-                Node::Call { function, args } => {
-                    view = *args.get(self.graph.result_borrow_parameter(*function)?)?;
-                }
-                Node::Read { .. } | Node::BufferView { .. } | Node::Hole { .. } => {
-                    return Some(view);
-                }
-                _ => return None,
             }
-        }
+            None
+        })
     }
 
     fn stored_value(&mut self, id: Id, ty: Type, scope: &Scope) {
@@ -2365,9 +2389,11 @@ impl Checker<'_> {
         if !ty.is_borrowed_bytes() && !matches!(ty, Type::BorrowedRecord(_)) {
             return;
         }
-        if let Some(origin) = self.view_origin(id)
-            && matches!(self.graph.nodes[&origin], Node::BufferView { .. })
-        {
+        let escaping = self
+            .view_origins(id)
+            .flatten()
+            .find(|origin| matches!(self.graph.nodes[origin], Node::BufferView { .. }));
+        if let Some(origin) = escaping {
             self.analysis.error(
                 "escaping_buffer_view",
                 origin,
@@ -3288,23 +3314,30 @@ impl Checker<'_> {
             };
             self.name(capture.binding, name);
             let allowed = ty.is_native_scalar() || matches!(ty, Type::Record(_) | Type::ByteView);
-            if allowed
-                && matches!(scope.bindings.get(&capture.from), Some(Binding::Scalar { ty: actual, .. }) if actual == ty)
-            {
-                update_scope.bindings.insert(
-                    capture.binding,
+            let borrowed = match (*ty, scope.bindings.get(&capture.from)) {
+                (Type::LineIndexView(expected), Some(Binding::LineIndex(actual)))
+                    if expected == *actual =>
+                {
+                    Binding::LineIndex(expected)
+                }
+                (expected, Some(Binding::Scalar { ty: actual, .. }))
+                    if allowed && expected == *actual =>
+                {
                     Binding::Scalar {
-                        ty: *ty,
+                        ty: expected,
                         mutable: false,
-                    },
-                );
-            } else {
-                self.analysis.error(
-                    "invalid_line_capture",
-                    capture.binding,
-                    "capture an in-scope scalar, record, or read-only byte view of the same type",
-                );
-            }
+                    }
+                }
+                _ => {
+                    self.analysis.error(
+                        "invalid_line_capture",
+                        capture.binding,
+                        "capture an in-scope scalar, record, byte view, or line index of the same type",
+                    );
+                    continue;
+                }
+            };
+            update_scope.bindings.insert(capture.binding, borrowed);
         }
     }
 
@@ -3984,9 +4017,6 @@ impl Checker<'_> {
                 let mut update_scope = self.fold_scope(*state, state_ty, input, input_ty, scope);
                 if let Some(line) = line {
                     self.check_line_captures(&line.captures, scope, &mut update_scope);
-                    if let Some(projection) = &line.projection {
-                        self.check_line_projection(input, projection, &mut update_scope);
-                    }
                     if let Some(binding) = line.terminated {
                         self.check_read_parameter(
                             binding,
@@ -3994,6 +4024,9 @@ impl Checker<'_> {
                             "invalid_line_binding",
                             &mut update_scope,
                         );
+                    }
+                    if let Some(projection) = &line.projection {
+                        self.check_line_projection(input, projection, &mut update_scope);
                     }
                     if let Some(ordinal) = line.ordinal {
                         self.check_read_parameter(
@@ -4025,6 +4058,9 @@ impl Checker<'_> {
                                     probe.key,
                                     "borrow a copied value from a byte payload index",
                                 );
+                            }
+                            if let Some(when) = probe.when {
+                                self.check_output_value(when, Type::Bool, &update_scope);
                             }
                             self.check_output_value(probe.key, Type::ByteView, &update_scope);
                             self.check_read_parameter(
@@ -4541,12 +4577,13 @@ impl Checker<'_> {
                 returns,
             } => {
                 if !(returns.is_native_scalar()
+                    || returns.is_read_only_borrow()
                     || matches!(returns, Type::Record(_) | Type::Sum(_)))
                 {
                     self.analysis.error(
                         "invalid_branch_result",
                         id,
-                        "return an owned scalar, record or sum from both branches",
+                        "return an owned value or a read-only borrow of the same type from both branches",
                     );
                 }
                 self.expect(*condition, Type::Bool, scope);

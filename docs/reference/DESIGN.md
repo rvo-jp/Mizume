@@ -65,7 +65,7 @@ C の入出力、レコード、直和型、局所変数と範囲付きの走査
 
 ### 値を返す分岐
 
-`if_value` は条件を一回評価し、選んだ枝の結果を値として返す。両枝の型を確定前に検査する。利用できる結果型は数値、真偽値、列挙型、レコード、直和型。条件付きのファイル作用の検査は、条件と到達し得る枝を調べる。全入力の等価性の検査では、作用を伴わず型を扱える式を条件付きの値として比較する。 [ノード](NODES.md#式と局所状態)・[ファイル作用の検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_file_effects.py)・[等価性の照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/review/test_result_proofs.py)
+`if_value` は条件を一回評価し、選んだ枝の結果を値として返す。両枝の型を確定前に検査する。利用できる結果型は数値、真偽値、列挙型、レコード、直和型、読み取り専用のビューと借用レコード。条件付きのファイル作用の検査は、条件と到達し得る枝を調べる。全入力の等価性の検査では、作用を伴わず型を扱える式を条件付きの値として比較する。 [ノード](NODES.md#式と局所状態)・[ファイル作用の検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_file_effects.py)・[等価性の照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/review/test_result_proofs.py)
 
 ### 整数の商と余り
 
@@ -216,9 +216,9 @@ Mizume 内部の関数は、指定した一つの読み取り専用引数から�
 
 ### 同じ入力を借りるレコード
 
-一つの入力から得た複数の `byte_view` と所有値は、`borrowed_record` で一緒に渡せる。レコードの宣言に直下の `byte_view` 欄が一つ以上ある場合、その型は `{"borrowed_record": 宣言ID}` と表す。通常の `{"record": 宣言ID}` は所有する欄で構成する。借用欄は読み取り専用で、`byte_output` は格納できない。
+一つの入力から得た複数の `byte_view` と所有値は、`borrowed_record` で一緒に渡せる。宣言に `byte_view` または別の `borrowed_record` の欄がある場合、そのレコードの型は `{"borrowed_record": 宣言ID}` と表す。通常の `{"record": 宣言ID}` は所有する欄で構成する。借用欄は読み取り専用で、`byte_output` は格納できない。
 
-借用レコードの構築は関数の直接の戻り式に置き、`borrows_from` で一つの `byte_view` 引数を指定する。Kernel は借用欄すべての参照元を同じ引数まで追う。関数から取り出した借用欄、局所束縛、呼び出しを通じて由来を引き継ぐ。借用レコードの局所束縛は不変。通常のレコード、配列、直和型、畳み込み状態へ入れることはできない。Cの公開シグネチャとネイティブの入力・出力例には、借用レコードを直接使わない。所有する欄は単独の値として取り出せる。
+借用レコードの構築は関数の直接の戻り式に置き、`borrows_from` で一つの `byte_view` または `borrowed_record` 引数を指定する。Kernel は入れ子の各借用欄と、`if_value` で選べる両方の値の参照元を同じ引数まで追う。関数から取り出した借用欄、局所束縛、呼び出しを通じて由来を引き継ぐ。借用レコードの局所束縛は不変。通常のレコード、配列、直和型、畳み込み状態へ入れることはできない。Cの公開シグネチャとネイティブの入力・出力例には、借用レコードを直接使わない。所有する欄は単独の値として取り出せる。
 
 この規則は各ビューが借りる入力を確認する。パーサが計算する開始・終端の妥当性は、パーサの規則と保存する条件で検証する。範囲の整数を公開せず、ビューを返すAPIを使うと、利用側が別の入力へ範囲を適用する必要がなくなる。 [行ごとに一度解析する](FILE_IO.md#解析した行を更新と出力で共有する)・[実装と比較](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ROW_BOUND_COLUMNS.md)
 

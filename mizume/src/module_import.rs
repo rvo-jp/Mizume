@@ -509,7 +509,7 @@ impl<'a> Module<'a> {
                                 ..
                             }) => self.same_choice(to, *choice),
                             Some(Node::RecordField {
-                                ty: Type::Record(nested),
+                                ty: Type::Record(nested) | Type::BorrowedRecord(nested),
                                 ..
                             }) => self.same_layout(to, *nested),
                             Some(Node::RecordField {

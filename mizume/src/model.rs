@@ -279,6 +279,10 @@ impl Type {
         matches!(self, Self::ByteView | Self::ByteOutput)
     }
 
+    pub(crate) fn is_read_only_borrow(self) -> bool {
+        matches!(self, Self::ByteView | Self::BorrowedRecord(_))
+    }
+
     pub(crate) fn record_id(self) -> Option<Id> {
         match self {
             Self::Record(record) | Self::BorrowedRecord(record) => Some(record),
@@ -970,6 +974,8 @@ pub struct LineIndexCapture {
 #[serde(deny_unknown_fields)]
 pub struct LineIndexProbe {
     pub key: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Id>,
     pub present: Id,
     pub value: Id,
 }
@@ -2951,11 +2957,15 @@ macro_rules! node_edges {
                         $reference!(from, Binding);
                         if let Some(LineIndexProbe {
                             key,
+                            when,
                             present,
                             value,
                         }) = probe
                         {
                             $child!(key, Expression);
+                            if let Some(when) = when {
+                                $child!(when, Expression);
+                            }
                             $child!(present, Parameter);
                             $child!(value, Parameter);
                         }
@@ -4127,13 +4137,7 @@ impl Graph {
     pub(crate) fn record_value_type(&self, record: Id) -> Option<Type> {
         let fields = self.record_fields(record)?;
         let borrowed = fields.iter().any(|field| {
-            matches!(
-                self.nodes.get(field),
-                Some(Node::RecordField {
-                    ty: Type::ByteView,
-                    ..
-                })
-            )
+            matches!(self.nodes.get(field), Some(Node::RecordField { ty, .. }) if ty.is_read_only_borrow())
         });
         Some(if borrowed {
             Type::BorrowedRecord(record)

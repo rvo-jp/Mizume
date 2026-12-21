@@ -121,7 +121,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## gtfs_route_rows
 
-`prepare_csv` は現在行の識別子、バイト列、列の配置を借用レコードへ投影し、`next_row` は前の状態と索引照会の結果からヘッダー・列数・便参照を検査する。`route_flag` で一路線との一致を調べ、`route_group_key` で集計や索引に使う路線IDを借りる。 [行解析コンポーネント](gtfs_route_rows.component.json)・[一つの路線](../../apps/gtfs-route-count/README.md)・[全路線](../../apps/gtfs-route-tally/README.md)
+`prepare_csv` は現在行の識別子、バイト列、列の配置を借用レコードへ投影し、`next_row` は前の状態と索引照会の結果からヘッダー・列数・便参照を検査する。`route_flag` で一路線との一致を調べ、`route_group_key` は検査済みの行から指定列の識別子を借りる。入力に対する診断の名前は `trip_scan_diagnostic` で取得する。 [行解析コンポーネント](gtfs_route_rows.component.json)・[一つの路線](../../apps/gtfs-route-count/README.md)・[全路線](../../apps/gtfs-route-tally/README.md)
 
 ## gtfs_stop_time_rows
 

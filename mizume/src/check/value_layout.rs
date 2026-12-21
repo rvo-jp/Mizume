@@ -88,7 +88,7 @@ fn layout(
     };
     for ty in graph.owned_children(id) {
         result.fields += 1;
-        if let Type::Record(child) | Type::Sum(child) = ty {
+        if let Type::Record(child) | Type::BorrowedRecord(child) | Type::Sum(child) = ty {
             let inner = layout(graph, child, path, layouts)?;
             result.depth = result.depth.max(inner.depth + record_level);
             result.fields += inner.fields;

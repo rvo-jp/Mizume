@@ -1,8 +1,8 @@
 use super::fold_state_type;
 use crate::{
     model::{
-        FileTransform, Graph, Id, LineBoundary, LineFallback, LineIndexCollection, LineInput,
-        LinePart, Node, Type,
+        FileTransform, Graph, Id, LineBoundary, LineFallback, LineIndexCollection, LineIndexProbe,
+        LineInput, LinePart, Node, Type,
     },
     native::lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, byte_constant, llvm_type},
 };
@@ -209,23 +209,13 @@ pub(super) fn emit(
     if let Some(capture) = &line.index_capture
         && let Some(probe) = &capture.probe
     {
-        let key = code.expression(probe.key);
-        let owner = capture.binding;
-        let present = probe.present;
-        let value = probe.value;
-        writeln!(
-            code.body,
-            r#"  %index_key = extractvalue {view} {key}, 0
-  %index_key_length = extractvalue {view} {key}, 1
-  %index_payload_address = alloca ptr
-  %index_lookup_result = call i64 @mizume_line_index_payload(ptr %line_index_{owner}, ptr %index_key, i64 %index_key_length, ptr %index_payload_address)
-  %param_{present} = icmp sge i64 %index_lookup_result, 0
-  %index_payload_length = select i1 %param_{present}, i64 %index_lookup_result, i64 0
-  %index_payload_data = load ptr, ptr %index_payload_address
-  %index_payload = insertvalue {view} poison, ptr %index_payload_data, 0
-  %param_{value} = insertvalue {view} %index_payload, i64 %index_payload_length, 1"#
-        ).unwrap();
-        write!(projected, ", i1 %param_{present}, {view} %param_{value}").unwrap();
+        emit_index_probe(&mut code, capture.binding, probe, &view);
+        write!(
+            projected,
+            ", i1 %param_{}, {view} %param_{}",
+            probe.present, probe.value
+        )
+        .unwrap();
     }
     let value = code.expression(*update);
     module.push_str(&code.constants);
@@ -291,6 +281,45 @@ entry:
         body = code.body
     )
     .unwrap();
+}
+
+fn emit_index_probe(code: &mut Function<'_>, owner: Id, probe: &LineIndexProbe, view: &str) {
+    let LineIndexProbe {
+        key,
+        when,
+        present,
+        value,
+    } = *probe;
+    if let Some(when) = when {
+        let condition = code.expression(when);
+        writeln!(
+            code.body,
+            "  br i1 {condition}, label %index_lookup, label %index_skipped\nindex_lookup:"
+        )
+        .unwrap();
+    }
+    let key = code.expression(key);
+    writeln!(
+        code.body,
+        r#"  %index_key = extractvalue {view} {key}, 0
+  %index_key_length = extractvalue {view} {key}, 1
+  %index_payload_address = alloca ptr
+  %index_lookup_result = call i64 @mizume_line_index_payload(ptr %line_index_{owner}, ptr %index_key, i64 %index_key_length, ptr %index_payload_address)
+  %index_present = icmp sge i64 %index_lookup_result, 0
+  %index_payload_length = select i1 %index_present, i64 %index_lookup_result, i64 0
+  %index_payload_data = load ptr, ptr %index_payload_address
+  %index_payload = insertvalue {view} poison, ptr %index_payload_data, 0
+  %index_view = insertvalue {view} %index_payload, i64 %index_payload_length, 1"#
+    ).unwrap();
+    if when.is_some() {
+        code.body.push_str(concat!(
+            "  br label %index_looked_up\nindex_looked_up:\n  br label %index_ready\n",
+            "index_skipped:\n  br label %index_ready\nindex_ready:\n",
+        ));
+        writeln!(code.body, "  %param_{present} = phi i1 [ %index_present, %index_looked_up ], [ false, %index_skipped ]\n  %param_{value} = phi {view} [ %index_view, %index_looked_up ], [ zeroinitializer, %index_skipped ]").unwrap();
+    } else {
+        writeln!(code.body, "  %param_{present} = freeze i1 %index_present\n  %param_{value} = freeze {view} %index_view").unwrap();
+    }
 }
 
 fn emit_index_collection(

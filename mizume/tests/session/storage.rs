@@ -335,3 +335,53 @@ fn module_visibility_is_persisted_and_enforced_at_the_call_site() {
     raw.ok(json!({"op":"rollback"}));
     raw.close();
 }
+
+#[test]
+fn nested_borrowed_records_keep_one_origin_across_both_branches() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&directory.path().join("borrowed.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let leaf = session.insert(json!({"kind":"record_field","name":"bytes","ty":"byte_view"}));
+    let view = session.insert(json!({"kind":"record_type","name":"view","fields":[leaf]}));
+    let argument = session.insert(json!({"kind":"parameter","name":"source","ty":"byte_view"}));
+    let bytes = session.insert(json!({"kind":"read","binding":argument}));
+    let borrowed = session.insert(json!({
+        "kind":"record_value","record":view,"fields":[{"field":leaf,"value":bytes}]
+    }));
+    let body = session.insert(json!({"kind":"block","statements":[]}));
+    let prepare = session.insert(json!({
+        "kind":"function","name":"prepare","params":[argument],"returns":{"borrowed_record":view},
+        "body":body,"result":borrowed,"borrows_from":argument
+    }));
+    let inner = session.insert(json!({
+        "kind":"record_field","name":"inner","ty":{"borrowed_record":view}
+    }));
+    let record = session.insert(json!({"kind":"record_type","name":"nested","fields":[inner]}));
+    let left = session.insert(json!({"kind":"parameter","name":"left","ty":"byte_view"}));
+    let right = session.insert(json!({"kind":"parameter","name":"right","ty":"byte_view"}));
+    let select = session.insert(json!({"kind":"parameter","name":"select","ty":"bool"}));
+    let test = session.insert(json!({"kind":"read","binding":select}));
+    let a = session.insert(json!({"kind":"read","binding":left}));
+    let b = session.insert(json!({"kind":"read","binding":right}));
+    let on_true = session.insert(json!({"kind":"call","function":prepare,"args":[a]}));
+    let on_false = session.insert(json!({"kind":"call","function":prepare,"args":[b]}));
+    let branch = session.insert(json!({
+        "kind":"if_value","condition":test,"when_true":on_true,"when_false":on_false,
+        "returns":{"borrowed_record":view}
+    }));
+    let nested = session.insert(json!({
+        "kind":"record_value","record":record,"fields":[{"field":inner,"value":branch}]
+    }));
+    let body = session.insert(json!({"kind":"block","statements":[]}));
+    session.insert(json!({
+        "kind":"function","name":"select_view","params":[left,right,select],
+        "returns":{"borrowed_record":record},"body":body,"result":nested,"borrows_from":left
+    }));
+    let invalid = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&invalid, "borrowed_return_origin"), "{invalid}");
+    session.ok(json!({
+        "op":"replace","id":b,"node":{"kind":"read","binding":left}
+    }));
+    session.ok(json!({"op":"commit"}));
+    session.close();
+}

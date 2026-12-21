@@ -9,17 +9,9 @@
         "sha256": "3eedc0d78b3bfa0b1f06b3d74b61d5850e939e07af601fd1d1f37bf735b7f842"
       },
       "bindings": {
-        "1000": {
-          "kind": "function",
-          "name": "initial_csv_cursor"
-        },
         "1001": {
           "kind": "function",
           "name": "scan_csv_boundary"
-        },
-        "1002": {
-          "kind": "function",
-          "name": "csv_record_status"
         },
         "1003": {
           "kind": "function",
@@ -49,15 +41,6 @@
           "name": "end",
           "function": "scan_csv_boundary"
         },
-        "1009": {
-          "kind": "return_choice",
-          "function": "csv_record_status"
-        },
-        "1010": {
-          "kind": "return_variant",
-          "name": "ok",
-          "function": "csv_record_status"
-        },
         "1012": {
           "kind": "return_record",
           "function": "csv_header_column"
@@ -83,16 +66,40 @@
       }
     },
     {
-      "module": "utf8",
+      "module": "physical_csv",
       "source": {
         "snapshot": "text.spg.json",
         "scope": "module",
-        "sha256": "39026f1e029dd4cbce68622165898ad33cc89b38a5b2e6032eb11babec6ac3ba"
+        "sha256": "2cb78b1cc31496d405a026301bd67c82e86e22e8723e6e658964a8667be00fac"
       },
       "bindings": {
-        "1100": {
+        "1200": {
           "kind": "function",
-          "name": "valid_utf8"
+          "name": "project_physical_csv"
+        },
+        "1202": {
+          "kind": "return_record",
+          "function": "project_physical_csv"
+        },
+        "1203": {
+          "kind": "return_field",
+          "function": "project_physical_csv",
+          "name": "key"
+        },
+        "1204": {
+          "kind": "return_field",
+          "function": "project_physical_csv",
+          "name": "content"
+        },
+        "1206": {
+          "kind": "return_field",
+          "function": "project_physical_csv",
+          "name": "layout"
+        },
+        "1207": {
+          "kind": "return_field",
+          "function": "project_physical_csv",
+          "name": "valid"
         }
       }
     }
@@ -173,57 +180,7 @@
     "90": {"kind":"function","name":"route_flag","params":[63,64,65],"body":89,"returns":"i32","result":88},
     "91": {"kind":"parameter","name":"raw","ty":"byte_view"},
     "92": {"kind":"parameter","name":"prior","ty":{"record":8}},
-    "93": {"kind":"read","binding":91},
-    "94": {"kind":"view_len","view":93},
-    "95": {"kind":"let","name":"byte_length","ty":"size","value":94},
-    "96": {"kind":"read","binding":95},
-    "97": {"kind":"size","value":1},
-    "98": {"kind":"binary","op":"size_subtract","left":96,"right":97},
-    "99": {"kind":"let","name":"last_position","ty":"size","value":98},
-    "100": {"kind":"read","binding":99},
-    "101": {"kind":"read","binding":91},
-    "102": {"kind":"view_byte","view":101,"index":100},
-    "103": {"kind":"i32","value":13},
-    "104": {"kind":"binary","op":"equal","left":102,"right":103},
-    "105": {"kind":"read","binding":99},
-    "106": {"kind":"read","binding":95},
-    "107": {"kind":"if_value","returns":"size","condition":104,"when_true":105,"when_false":106},
-    "108": {"kind":"read","binding":91},
-    "109": {"kind":"size","value":0},
-    "110": {"kind":"view_slice","view":108,"start":109,"end":107},
-    "111": {"kind":"let","name":"csv_content","ty":"byte_view","value":110},
-    "112": {"kind":"read","binding":92},
-    "113": {"kind":"record_get","value":112,"field":1},
-    "114": {"kind":"size","value":0},
-    "115": {"kind":"binary","op":"size_equal","left":113,"right":114},
-    "116": {"kind":"call","function":1000,"args":[]},
-    "117": {"kind":"call","function":1016,"args":[]},
-    "118": {"kind":"if_value","returns":{"record":1004},"condition":115,"when_true":116,"when_false":117},
-    "119": {"kind":"read","binding":111},
-    "120": {"kind":"read","binding":92},
-    "121": {"kind":"record_get","value":120,"field":3},
-    "122": {"kind":"call","function":1001,"args":[118,119,121]},
-    "123": {"kind":"let","name":"cursor","ty":{"record":1004},"value":122},
-    "124": {"kind":"read","binding":111},
-    "125": {"kind":"size","value":0},
-    "126": {"kind":"view_find","view":124,"start":125,"ranges":[[9,10],[13,13]]},
-    "127": {"kind":"read","binding":111},
-    "128": {"kind":"view_len","view":127},
-    "129": {"kind":"binary","op":"size_equal","left":126,"right":128},
-    "130": {"kind":"read","binding":123},
-    "131": {"kind":"read","binding":111},
-    "132": {"kind":"bool","value":false},
-    "133": {"kind":"call","function":1002,"args":[130,131,132]},
-    "134": {"kind":"choice_is","value":133,"choice":1009,"variant":1010},
-    "135": {"kind":"read","binding":111},
-    "136": {"kind":"read","binding":123},
-    "137": {"kind":"call","function":62,"args":[135,136]},
-    "138": {"kind":"read","binding":111},
-    "139": {"kind":"read","binding":123},
-    "140": {"kind":"binary","op":"and","left":129,"right":134},
-    "141": {"kind":"record_value","record":31,"fields":[{"field":27,"value":137},{"field":28,"value":138},{"field":29,"value":139},{"field":30,"value":140}]},
-    "142": {"kind":"block","statements":[95,99,111,123]},
-    "143": {"kind":"function","name":"prepare_csv","params":[91,92],"body":142,"returns":{"borrowed_record":31},"result":141,"borrows_from":91},
+    "143": {"kind":"function","name":"prepare_csv","params":[91,92],"body":750,"returns":{"borrowed_record":31},"result":749,"borrows_from":91},
     "144": {"kind":"parameter","name":"prior","ty":{"record":8}},
     "145": {"kind":"parameter","name":"row","ty":"byte_view"},
     "146": {"kind":"parameter","name":"parsed","ty":{"borrowed_record":31}},
@@ -361,6 +318,45 @@
     "707": {"kind":"read","binding":701},
     "708": {"kind":"call","function":62,"args":[707,706]},
     "709": {"kind":"block","statements":[]},
-    "711": {"kind":"module","name":"gtfs_route_rows","functions":[62,90,143,270,700],"exports":[90,143,270,700]}
+    "711": {"kind":"module","name":"gtfs_route_rows","functions":[62,90,143,270,700,730],"exports":[90,143,270,700,730]},
+    "712": {"kind":"choice_variant","name":"ok","code":0},
+    "713": {"kind":"choice_variant","name":"invalid_csv","code":1},
+    "714": {"kind":"choice_variant","name":"invalid_header","code":2},
+    "715": {"kind":"choice_variant","name":"inconsistent_column_count","code":3},
+    "716": {"kind":"choice_variant","name":"empty_trip_id","code":4},
+    "717": {"kind":"choice_variant","name":"unknown_trip_id","code":5},
+    "718": {"kind":"choice_variant","name":"empty_route_id","code":6},
+    "719": {"kind":"choice_variant","name":"duplicate_trip_id","code":7},
+    "720": {"kind":"choice_variant","name":"missing_header","code":8},
+    "721": {"kind":"choice_variant","name":"limit_reached","code":9},
+    "722": {"kind":"choice_variant","name":"io_failed","code":10},
+    "723": {"kind":"choice_variant","name":"out_of_memory","code":11},
+    "724": {"kind":"choice_variant","name":"invalid_route_id","code":12},
+    "725": {"kind":"choice_type","name":"trip_scan_diagnostic","variants":[712,713,714,715,716,717,718,719,720,721,722,723,724]},
+    "726": {"kind":"parameter","name":"code","ty":"i32"},
+    "727": {"kind":"read","binding":726},
+    "728": {"kind":"choice_from_code","value":727,"choice":725,"fallback":722},
+    "729": {"kind":"block","statements":[]},
+    "730": {"kind":"function","name":"trip_scan_diagnostic","params":[726],"returns":{"choice":725},"result":728,"body":729},
+    "731": {"kind":"read","binding":91},
+    "732": {"kind":"read","binding":92},
+    "733": {"kind":"record_get","value":732,"field":1},
+    "734": {"kind":"size","value":0},
+    "735": {"kind":"binary","op":"size_equal","left":733,"right":734},
+    "736": {"kind":"read","binding":92},
+    "737": {"kind":"record_get","value":736,"field":3},
+    "738": {"kind":"size","value":0},
+    "739": {"kind":"call","function":1200,"args":[731,735,737,738]},
+    "740": {"kind":"let","name":"physical_row","ty":{"borrowed_record":1202},"value":739},
+    "741": {"kind":"read","binding":740},
+    "742": {"kind":"record_get","value":741,"field":1203},
+    "743": {"kind":"read","binding":740},
+    "744": {"kind":"record_get","value":743,"field":1204},
+    "745": {"kind":"read","binding":740},
+    "746": {"kind":"record_get","value":745,"field":1206},
+    "747": {"kind":"read","binding":740},
+    "748": {"kind":"record_get","value":747,"field":1207},
+    "749": {"kind":"record_value","record":31,"fields":[{"field":27,"value":742},{"field":28,"value":744},{"field":29,"value":746},{"field":30,"value":748}]},
+    "750": {"kind":"block","statements":[740]}
   }
 }
