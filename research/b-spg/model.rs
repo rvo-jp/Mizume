@@ -40,11 +40,6 @@ mod kernel {
             }
         }
 
-        #[cfg(test)]
-        pub fn input(&self) -> Input {
-            self.input
-        }
-
         fn contents(
             &mut self,
             proofs: &[Obligation],
@@ -349,7 +344,7 @@ mod tests {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("category\n");
         let dest = sandbox.path("detail");
-        let categories = authority.categories.input();
+        let categories = Input(Role::Categories, 5);
         let capture_categories = Obligation::CaptureCategories(categories);
         authority.proofs = vec![Obligation::UseCategories(categories, 1)];
         let blocked = execute(Output::Detail, &mut authority, &dest);
@@ -366,7 +361,7 @@ mod tests {
     fn selected_runs_share_the_captured_version_without_reopening_its_source() {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("category\n");
-        let categories = authority.categories.input();
+        let categories = Input(Role::Categories, 5);
         authority.proofs = vec![
             Obligation::CaptureCategories(categories),
             Obligation::UseCategories(categories, 1),
@@ -455,15 +450,16 @@ mod tests {
             ]
         );
 
+        let opaque_mode = Input(Role::DetailMode, 9);
         authority.detail_mode = sandbox.pin(Role::DetailMode, 9, "mode", "opaque\n");
         let blocked = execute(Output::Detail, &mut authority, &dest);
         assert_eq!(blocked.result, Err(Refusal::UnresolvedDependencies));
         assert_eq!(
             blocked.events,
             [
-                Event::Open(authority.detail_mode.input()),
-                Event::Captured(authority.detail_mode.input()),
-                Event::Consume(authority.detail_mode.input()),
+                Event::Open(opaque_mode),
+                Event::Captured(opaque_mode),
+                Event::Consume(opaque_mode),
             ]
         );
         assert_eq!(fs::read(&dest).unwrap(), b"1\n");
@@ -474,7 +470,7 @@ mod tests {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("category\n");
         let dest = sandbox.path("detail");
-        let categories = authority.categories.input();
+        let categories = Input(Role::Categories, 5);
         let use_categories = Obligation::UseCategories(categories, 1);
         fs::remove_file(sandbox.path("categories.csv")).unwrap();
         for wrong in [
@@ -507,9 +503,10 @@ mod tests {
         ]));
         assert_eq!(fs::read(&dest).unwrap(), b"7,general,120\n");
         authority.categories = sandbox.pin(Role::Categories, 6, "categories.csv", "9,business\n");
+        let revised = Input(Role::Categories, 6);
         authority.proofs = vec![
-            Obligation::CaptureCategories(authority.categories.input()),
-            Obligation::UseCategories(authority.categories.input(), 1),
+            Obligation::CaptureCategories(revised),
+            Obligation::UseCategories(revised, 1),
         ];
         assert_eq!(
             execute(Output::Detail, &mut authority, &dest).result,
@@ -523,7 +520,7 @@ mod tests {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("category\n");
         let dest = sandbox.path("ledger");
-        let input = authority.categories.input();
+        let input = Input(Role::Categories, 5);
         authority.proofs = vec![
             Obligation::CaptureCategories(input),
             Obligation::UseCategories(input, 1),
@@ -551,7 +548,7 @@ mod tests {
 
         authority.categories = sandbox.pin(Role::Categories, 6, "categories.csv", "7,business\n");
         authority.ledger_publication_version = 3;
-        let revised = authority.categories.input();
+        let revised = Input(Role::Categories, 6);
         let use_revised = Obligation::UseCategories(revised, 1);
         let publish_revised = Obligation::PublishLedger(revised, 3);
         for wrong in [
