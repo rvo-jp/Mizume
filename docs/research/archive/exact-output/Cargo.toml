@@ -1,0 +1,9 @@
+[package]
+name = "exact-wave-control"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+tempfile = "=3.27.0"
+sha2 = "=0.11.3"

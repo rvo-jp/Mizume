@@ -1,0 +1,261 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "wave_write",
+      "source": {
+        "component": "wave_write.component.json",
+        "sha256": "5037441cfcbdae20e883c31d3d54fa51aa2bc27c93afa2d2c94199d3216a953b"
+      },
+      "bindings": {
+        "5010": {
+          "kind": "function",
+          "name": "wrap_pcm_wave"
+        },
+        "5011": {
+          "kind": "function",
+          "name": "automatic_pcm_length"
+        },
+        "5012": {
+          "kind": "function",
+          "name": "default_wave_layout"
+        }
+      }
+    },
+    {
+      "module": "wave_audit",
+      "source": {
+        "component": "wave_audit.component.json",
+        "sha256": "72e1769a5143dddce656601d0b639a35e26c133f8117e5126cb7a913ae96c04a"
+      },
+      "bindings": {
+        "3000": {
+          "kind": "function",
+          "name": "inspect_wave_source"
+        },
+        "3001": {
+          "kind": "return_record",
+          "function": "inspect_wave_source"
+        },
+        "3002": {
+          "kind": "return_field",
+          "function": "inspect_wave_source",
+          "name": "status"
+        },
+        "3003": {
+          "kind": "return_field",
+          "function": "inspect_wave_source",
+          "name": "wave_report"
+        }
+      }
+    },
+    {
+      "module": "decimal",
+      "source": {
+        "snapshot": "numeric.spg.json",
+        "scope": "module",
+        "sha256": "e19e216513685e6994af38ae0e76be74dde3bd1d2366de549df8b253b5abc5c2"
+      },
+      "bindings": {
+        "1406": {
+          "kind": "function",
+          "name": "parse_unsigned_checked"
+        },
+        "1407": {
+          "kind": "return_variant",
+          "function": "parse_unsigned_checked",
+          "name": "parsed"
+        }
+      }
+    },
+    {
+      "module": "wave_scan",
+      "source": {
+        "component": "wave_scan.component.json",
+        "sha256": "f10040bdacf249f8666bccf23eb4715dbf4440ad1fb051fc4138f53b916be2ed"
+      },
+      "bindings": {
+        "1404": {
+          "kind": "return_record",
+          "function": "wave_scan_report"
+        },
+        "3010": {
+          "kind": "return_field",
+          "function": "wave_scan_report",
+          "name": "channels"
+        },
+        "3011": {
+          "kind": "return_field",
+          "function": "wave_scan_report",
+          "name": "sample_rate"
+        },
+        "3012": {
+          "kind": "return_field",
+          "function": "wave_scan_report",
+          "name": "bits_per_sample"
+        }
+      }
+    },
+    {
+      "module": "sha256",
+      "source": {
+        "snapshot": "sha256.spg.json",
+        "scope": "module",
+        "sha256": "bce9b37b4614a60ce62c23e18c823b74be190e4989860f377433e538ce0ce54e"
+      },
+      "bindings": {
+        "4000": {
+          "kind": "return_record",
+          "function": "sha256_start"
+        },
+        "4001": {
+          "kind": "function",
+          "name": "sha256_start"
+        },
+        "4002": {
+          "kind": "function",
+          "name": "sha256_absorb_block"
+        }
+      }
+    },
+    {
+      "module": "sha256_approval",
+      "source": {
+        "snapshot": "sha256.spg.json",
+        "scope": "module",
+        "sha256": "a04e5900485f1cb667f0493885f3f0c658db0abe58bad92eb14e56b039e894d5"
+      },
+      "bindings": {
+        "6012": {
+          "kind": "return_record",
+          "function": "parse_expected_digest"
+        },
+        "6049": {
+          "kind": "return_variant",
+          "function": "parse_cli_digest",
+          "name": "valid_digest"
+        },
+        "6133": {
+          "kind": "function",
+          "name": "parse_cli_digest"
+        },
+        "6198": {
+          "kind": "function",
+          "name": "digest_matches"
+        }
+      }
+    }
+  ],
+  "entry": 63,
+  "nodes": {
+    "1": {"kind":"parameter","name":"candidate","ty":"path"},
+    "2": {"kind":"parameter","name":"approved_pcm","ty":"path"},
+    "3": {"kind":"parameter","name":"maximum_peak","ty":"size"},
+    "4": {"kind":"read","binding":1},
+    "5": {"kind":"read","binding":2},
+    "6": {"kind":"read","binding":3},
+    "7": {"kind":"call","function":3000,"args":[4,5,6]},
+    "8": {"kind":"let","name":"audit_result","ty":{"record":3001},"value":7},
+    "9": {"kind":"read","binding":8},
+    "10": {"kind":"record_get","value":9,"field":3003},
+    "11": {"kind":"let","name":"wave_report","ty":{"record":1404},"value":10},
+    "12": {"kind":"read","binding":8},
+    "13": {"kind":"record_get","value":12,"field":3002},
+    "14": {"kind":"i32","value":0},
+    "15": {"kind":"binary","op":"equal","left":13,"right":14},
+    "16": {"kind":"read","binding":11},
+    "17": {"kind":"record_get","value":16,"field":3010},
+    "18": {"kind":"size","value":2},
+    "19": {"kind":"binary","op":"size_equal","left":17,"right":84},
+    "20": {"kind":"read","binding":11},
+    "21": {"kind":"record_get","value":20,"field":3011},
+    "22": {"kind":"size","value":44100},
+    "23": {"kind":"binary","op":"size_equal","left":21,"right":86},
+    "24": {"kind":"binary","op":"and","left":19,"right":23},
+    "25": {"kind":"read","binding":11},
+    "26": {"kind":"record_get","value":25,"field":3012},
+    "27": {"kind":"size","value":16},
+    "28": {"kind":"binary","op":"size_equal","left":26,"right":88},
+    "29": {"kind":"binary","op":"and","left":24,"right":28},
+    "30": {"kind":"byte_buffer","name":"diagnostic"},
+    "31": {"kind":"append_text","buffer":30,"text":"{\"error\":\"wave_geometry_mismatch\"}\n"},
+    "32": {"kind":"write_stream","buffer":30,"stream":"stderr"},
+    "33": {"kind":"let","name":"confirmed_geometry","ty":"bool","value":29},
+    "34": {"kind":"read","binding":33},
+    "35": {"kind":"bool","value":false},
+    "36": {"kind":"bool","value":true},
+    "37": {"kind":"if_value","returns":"bool","condition":34,"when_true":35,"when_false":36},
+    "38": {"kind":"binary","op":"and","left":93,"right":37},
+    "39": {"kind":"block","statements":[30,31,32]},
+    "40": {"kind":"block","statements":[]},
+    "41": {"kind":"if","condition":38,"then_block":39,"else_block":40},
+    "46": {"kind":"read","binding":33},
+    "47": {"kind":"binary","op":"and","left":94,"right":46},
+    "48": {"kind":"block","statements":[8,92,11,80,33,41]},
+    "49": {"kind":"function","name":"verify_wave_candidate","params":[1,2,3],"returns":"bool","result":47,"body":48},
+    "50": {"kind":"parameter","name":"input","ty":"path"},
+    "51": {"kind":"parameter","name":"approved_wave_digest","ty":{"record":6012}},
+    "52": {"kind":"parameter","name":"output","ty":"path"},
+    "54": {"kind":"read","binding":50},
+    "55": {"kind":"read","binding":52},
+    "56": {"kind":"record_get","value":89,"field":72},
+    "57": {"kind":"record_get","value":90,"field":73},
+    "58": {"kind":"record_get","value":91,"field":74},
+    "59": {"kind":"call","function":5011,"args":[]},
+    "60": {"kind":"call","function":5012,"args":[]},
+    "61": {"kind":"call","function":5010,"args":[54,55,56,57,58,59,60]},
+    "62": {"kind":"block","statements":[82]},
+    "63": {"kind":"function","name":"wrap_checked_wave","params":[50,51,52],"returns":"i32","result":61,"body":62},
+    "64": {"kind":"command_line","entry":63,"positionals":[50,51,52],"help":"Usage: exact-wave INPUT EXPECTED_WAVE_SHA256 OUTPUT\n","parsers":[{"parameter":51,"function":6133,"success":6049}]},
+    "65": {"kind":"requirement","statement":"Publish the exact independently approved WAVE","targets":[63],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":50},{"effect":"write","parameter":52}],"file_read_limits":[{"parameter":50,"max_bytes":1073741780},{"parameter":52,"max_bytes":1073741824}],"publish_output_on_success":{"from_file_effects":true,"regular_destination":true,"verify_candidate":{"function":1025,"arguments":[51]}}},
+    "72": {"kind":"record_field","name":"channels","ty":"size"},
+    "73": {"kind":"record_field","name":"sample_rate","ty":"size"},
+    "74": {"kind":"record_field","name":"bits_per_sample","ty":"size"},
+    "75": {"kind":"record_type","name":"required_wave_geometry","fields":[72,73,74]},
+    "76": {"kind":"record_value","record":75,"fields":[{"field":72,"value":18},{"field":73,"value":22},{"field":74,"value":27}]},
+    "77": {"kind":"block","statements":[]},
+    "78": {"kind":"function","name":"required_wave_geometry","params":[],"returns":{"record":75},"result":76,"body":77},
+    "79": {"kind":"call","function":78,"args":[]},
+    "80": {"kind":"let","name":"expected_geometry","ty":{"record":75},"value":79},
+    "81": {"kind":"call","function":78,"args":[]},
+    "82": {"kind":"let","name":"output_geometry","ty":{"record":75},"value":81},
+    "83": {"kind":"read","binding":80},
+    "84": {"kind":"record_get","value":83,"field":72},
+    "85": {"kind":"read","binding":80},
+    "86": {"kind":"record_get","value":85,"field":73},
+    "87": {"kind":"read","binding":80},
+    "88": {"kind":"record_get","value":87,"field":74},
+    "89": {"kind":"read","binding":82},
+    "90": {"kind":"read","binding":82},
+    "91": {"kind":"read","binding":82},
+    "92": {"kind":"let","name":"audit_passed","ty":"bool","value":15},
+    "93": {"kind":"read","binding":92},
+    "94": {"kind":"read","binding":92},
+    "1000": {"kind":"parameter","name":"candidate","ty":"path"},
+    "1001": {"kind":"parameter","name":"expected_digest","ty":{"record":6012}},
+    "1002": {"kind":"parameter","name":"sha256_state","ty":{"record":4000}},
+    "1003": {"kind":"parameter","name":"block","ty":"byte_view"},
+    "1004": {"kind":"read","binding":1000},
+    "1005": {"kind":"call","function":4001,"args":[]},
+    "1006": {"kind":"read","binding":1002},
+    "1007": {"kind":"read","binding":1003},
+    "1008": {"kind":"call","function":4002,"args":[1006,1007]},
+    "1009": {"kind":"fold_file","path":1004,"initial":1005,"state":1002,"block":{"binding":1003,"width":64},"update":1008,"max_buffer_bytes":32768},
+    "1010": {"kind":"read","binding":1001},
+    "1011": {"kind":"call","function":6198,"args":[1009,1010]},
+    "1012": {"kind":"let","name":"digest_matches","ty":"bool","value":1011},
+    "1013": {"kind":"byte_buffer","name":"diagnostic"},
+    "1014": {"kind":"append_text","buffer":1013,"text":"{\"error\":\"sha256_mismatch\"}\n"},
+    "1015": {"kind":"write_stream","buffer":1013,"stream":"stderr"},
+    "1016": {"kind":"read","binding":1012},
+    "1017": {"kind":"bool","value":false},
+    "1018": {"kind":"bool","value":true},
+    "1019": {"kind":"if_value","returns":"bool","condition":1016,"when_true":1017,"when_false":1018},
+    "1020": {"kind":"block","statements":[1013,1014,1015]},
+    "1021": {"kind":"block","statements":[]},
+    "1022": {"kind":"if","condition":1019,"then_block":1020,"else_block":1021},
+    "1023": {"kind":"read","binding":1012},
+    "1024": {"kind":"block","statements":[1012,1022]},
+    "1025": {"kind":"function","name":"validate_exact_wave","params":[1000,1001],"returns":"bool","result":1023,"body":1024}
+  }
+}
