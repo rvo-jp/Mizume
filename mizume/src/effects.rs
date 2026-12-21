@@ -174,18 +174,17 @@ impl EffectIndex {
         }
         let mut entry_path_checks = BTreeMap::new();
         for (&requirement, node) in &graph.nodes {
-            let Node::Requirement {
-                targets,
-                publish_output_on_success: Some(publication),
-                ..
-            } = node
+            let Node::Requirement { targets, .. } = node else {
+                continue;
+            };
+            let ([function], Some(Ok(publication))) = (targets.as_slice(), node.output_paths())
             else {
                 continue;
             };
-            let ([function], Some((inputs, _))) = (targets.as_slice(), publication.path_checks())
-            else {
+            if !publication.has_path_checks() {
                 continue;
-            };
+            }
+            let inputs = &publication.protect_inputs;
             let witness = EffectWitness {
                 function: *function,
                 operation: requirement,

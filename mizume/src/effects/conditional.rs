@@ -52,9 +52,9 @@ pub(super) fn assess(
 ) -> FilePolicyResult {
     if !rule.allow.contains(&FileEffect::Read)
         && let Some(&witness) = index.entry_path_checks.get(&target)
-        && matches!(&graph.nodes[&witness.operation],
-            Node::Requirement { publish_output_on_success: Some(publication), .. }
-            if publication.path_checks().is_some_and(|(inputs, _)| !inputs.is_empty()))
+        && graph.nodes[&witness.operation]
+            .output_paths()
+            .is_some_and(|paths| paths.is_ok_and(|paths| !paths.protect_inputs.is_empty()))
     {
         return FilePolicyResult::Violated(FileEffectEvidence {
             target,

@@ -1361,3 +1361,77 @@ fn review_selects_unchanged_examples_when_a_branch_gains_code() {
     assert_eq!(page["items"][1]["id"], changed_answer);
     assert_eq!(page["items"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn changing_file_roles_rechecks_the_derived_publication() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let input = seed.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let other = seed.insert(json!({"kind":"parameter","name":"other","ty":"path"}));
+    let output = seed.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let result = seed.insert(json!({"kind":"i32","value":0}));
+    let body = empty_block(&mut seed);
+    let entry = seed.insert(
+        json!({"kind":"function","name":"write","params":[input,other,output],
+        "body":body,"result":result,"returns":"i32"}),
+    );
+    let mut publication = json!({
+        "kind":"requirement","targets":[entry],"statement":"Protect both inputs",
+        "retained":true,"allowed_file_effects":[
+            {"effect":"read","parameter":input},
+            {"effect":"read","parameter":other},
+            {"effect":"write","parameter":output}
+        ],
+        "publish_output_on_success":{"from_file_effects":true,"regular_destination":true}
+    });
+    let rule = seed.insert(publication.clone());
+    let example = seed.insert(
+        json!({"kind":"requirement","targets":[entry],"argv":["a","b","out"],
+        "statement":"Return zero for three paths","retained":true,"exit_code":0}),
+    );
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, dir.path().join("base.spg.json")).unwrap();
+
+    let mut agent = Session::open_as("mcp", &path);
+    initialize(&mut agent, "2025-06-18");
+    publication["allowed_file_effects"]
+        .as_array_mut()
+        .unwrap()
+        .remove(1);
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"set_requirement_retained","id":rule,"retained":false},
+            {"op":"replace","id":rule,"node":publication},
+            {"op":"enforce_file_policy","requirement":rule}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, reviewed) = tool(
+        &mut agent,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_rules"}),
+    );
+    assert!(!error, "{reviewed}");
+    assert!(
+        reviewed["items"].as_array().unwrap().iter().any(|row| {
+            row["id"] == rule && row["diagnostics"][0]["code"] == "output_path_checks_weakened"
+        }),
+        "{reviewed}"
+    );
+    let (error, evidence) = tool(
+        &mut agent,
+        "review",
+        json!({"base":"base.spg.json","section":"impact_path","target":example}),
+    );
+    assert!(!error, "{evidence}");
+    assert_eq!(
+        evidence["items"][0]["after"]["relation"], "executable_output_policy",
+        "{evidence}"
+    );
+}

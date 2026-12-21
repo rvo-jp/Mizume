@@ -270,7 +270,7 @@
     "528": {"kind":"block","statements":[311,313,322,503]},
     "529": {"kind":"function","name":"gtfs_route_tally","params":[307,308,800],"body":528,"returns":"i32","result":524},
     "530": {"kind":"command_line","entry":529,"help":"Usage: gtfs-route-tally TRIPS STOP_TIMES OUTPUT\n"},
-    "531": {"kind":"requirement","statement":"Read the supplied tables and publish only a complete tally without replacing either input.","retained":true,"targets":[529],"allowed_file_effects":[{"parameter":307,"effect":"read"},{"parameter":308,"effect":"read"},{"parameter":800,"effect":"write"}],"file_read_limits":[{"parameter":307,"max_bytes":1073741824},{"parameter":308,"max_bytes":1073741824}],"publish_output_on_success":{"destination":800,"protect_inputs":[307,308],"regular_destination":true}},
+    "531": {"kind":"requirement","statement":"Read the supplied tables and publish only a complete tally without replacing either input.","retained":true,"targets":[529],"allowed_file_effects":[{"parameter":307,"effect":"read"},{"parameter":308,"effect":"read"},{"parameter":800,"effect":"write"}],"file_read_limits":[{"parameter":307,"max_bytes":1073741824},{"parameter":308,"max_bytes":1073741824}],"publish_output_on_success":{"from_file_effects":true,"regular_destination":true}},
     "553": {"kind":"parameter","name":"prior_scan","ty":{"record":8}},
     "554": {"kind":"parameter","name":"row","ty":"byte_view"},
     "555": {"kind":"parameter","name":"terminated","ty":"bool"},

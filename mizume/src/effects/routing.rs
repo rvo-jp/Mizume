@@ -25,6 +25,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     // Temporarily omit that policy while checking structural preconditions.
     let Some(Node::Requirement {
         allowed_file_effects,
+        publish_output_on_success,
         targets,
         ..
     }) = trial.nodes.get_mut(&requirement)
@@ -34,6 +35,9 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     let Some(FileEffectPolicy::Always(allowed)) = allowed_file_effects.take() else {
         return Err(expected_policy(requirement));
     };
+    // The output check also constrains the write path before it is routed.
+    // Restore the declaration before validating and installing the result.
+    let publication = publish_output_on_success.take();
     let targets = targets.clone();
     validate(&trial)?;
     let permissions: BTreeMap<_, _> = scoped_permissions(&trial, &targets, &allowed)
@@ -69,6 +73,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     let call_arguments = route_calls(&mut trial, &index, &permissions)?;
     let Some(Node::Requirement {
         allowed_file_effects,
+        publish_output_on_success,
         ..
     }) = trial.nodes.get_mut(&requirement)
     else {
@@ -76,6 +81,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     };
     drop(permissions);
     *allowed_file_effects = Some(FileEffectPolicy::Always(allowed));
+    *publish_output_on_success = publication;
     let checked = CheckedGraph::new(&trial)?;
     if let Some(pending) = checked
         .analysis()

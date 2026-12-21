@@ -968,14 +968,8 @@ fn read_limits(node: Option<&Node>) -> Option<&[crate::model::FileReadLimit]> {
     }
 }
 
-fn output_commit(node: Option<&Node>) -> Option<&crate::model::OutputPublication> {
-    match node {
-        Some(Node::Requirement {
-            publish_output_on_success,
-            ..
-        }) => publish_output_on_success.as_deref(),
-        _ => None,
-    }
+fn output_commit(node: Option<&Node>) -> Option<crate::model::OutputPaths> {
+    node?.output_paths()?.ok()
 }
 
 fn boundary(

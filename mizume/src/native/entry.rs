@@ -172,7 +172,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     ir.push_str("invoke:\n");
     ir.push_str(&startup);
     if let Some(publication) = deferred {
-        let index = path_index(publication.destination());
+        let index = path_index(publication.destination);
         let can_hold = !effects.writes_output(entry);
         let hold = u8::from(can_hold);
         writeln!(
@@ -188,7 +188,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     )
     .unwrap();
     if let Some(publication) = deferred {
-        let (inputs, regular) = publication.path_checks().unwrap_or_default();
+        let inputs = &publication.protect_inputs;
         let count = inputs.len();
         let pointer = if inputs.is_empty() {
             "null"
@@ -200,7 +200,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             }
             "%protected_output_inputs"
         };
-        let regular = u8::from(regular);
+        let regular = u8::from(publication.regular_destination);
         writeln!(ir, "  call void @mizume_output_finish(i32 %exit, ptr {pointer}, i64 {count}, i32 {regular})").unwrap();
     }
     ir.push_str("  ret i32 %exit\ninvalid:\n");

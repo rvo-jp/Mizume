@@ -5,7 +5,7 @@ use crate::{
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, OutputPublication, Type},
+    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, OutputPaths, Type},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,15 +87,15 @@ impl<'a> EntryArguments<'a> {
         self.0.positionals().filter(move |id| self.is_path(*id))
     }
 
-    fn publication(self, rule: &OutputPublication) -> Option<PublishedOutput> {
-        let (inputs, regular_destination) = rule.path_checks().unwrap_or_default();
+    fn publication(self, rule: OutputPaths) -> Option<PublishedOutput> {
         Some(PublishedOutput {
-            destination: self.slot(rule.destination())?,
-            protected: inputs
-                .iter()
-                .map(|&input| self.slot(input))
+            destination: self.slot(rule.destination)?,
+            protected: rule
+                .protect_inputs
+                .into_iter()
+                .map(|input| self.slot(input))
                 .collect::<Option<_>>()?,
-            regular_destination,
+            regular_destination: rule.regular_destination,
         })
     }
 }

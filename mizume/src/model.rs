@@ -4,6 +4,7 @@ mod command_line;
 mod dependencies;
 mod incoming;
 mod node_table;
+mod publication;
 mod stream_check;
 
 pub use binary64::Binary64;
@@ -13,6 +14,7 @@ pub(crate) use command_line::{
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
+pub(crate) use publication::{OutputPaths, OutputPublication};
 pub(crate) use stream_check::StreamCheck;
 
 use crate::check::Analysis;
@@ -132,42 +134,6 @@ pub(crate) struct FileReadLimit {
     pub max_bytes: u32,
     #[serde(default, skip_serializing_if = "ReadLimitScope::is_per_read")]
     pub scope: ReadLimitScope,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(untagged, deny_unknown_fields)]
-pub(crate) enum OutputPublication {
-    Destination(Id),
-    Checked {
-        destination: Id,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        #[schemars(length(max = MAX_PROTECTED_INPUTS))]
-        protect_inputs: Vec<Id>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        regular_destination: bool,
-    },
-}
-
-impl OutputPublication {
-    pub(crate) fn destination(&self) -> Id {
-        match self {
-            Self::Destination(id)
-            | Self::Checked {
-                destination: id, ..
-            } => *id,
-        }
-    }
-
-    pub(crate) fn path_checks(&self) -> Option<(&[Id], bool)> {
-        match self {
-            Self::Destination(_) => None,
-            Self::Checked {
-                protect_inputs,
-                regular_destination,
-                ..
-            } => Some((protect_inputs, *regular_destination)),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3584,17 +3550,17 @@ macro_rules! node_edges {
                     Some(OutputPublication::Destination(destination)) => {
                         $reference!(destination);
                     }
-                    Some(OutputPublication::Checked {
+                    Some(OutputPublication::Checked(OutputPaths {
                         destination,
                         protect_inputs,
                         ..
-                    }) => {
+                    })) => {
                         $reference!(destination);
                         for path in protect_inputs {
                             $reference!(path);
                         }
                     }
-                    None => {}
+                    Some(OutputPublication::FromFileEffects { .. }) | None => {}
                 }
                 if let Some(limits) = file_read_limits {
                     for limit in limits {

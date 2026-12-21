@@ -20,7 +20,7 @@ use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
     FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
-    Node, OutputPublication, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
+    Node, OutputPaths, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
 };
 use serde::Serialize;
 use std::{
@@ -681,7 +681,7 @@ pub struct Analysis {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_delegations: Vec<PendingDelegation>,
     #[serde(skip)]
-    output_commit: Option<Id>,
+    output_commit: Option<(Id, OutputPaths)>,
     #[serde(skip)]
     json_types: BTreeMap<Id, Type>,
 }
@@ -846,19 +846,62 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
-            if let Some(requirement) = analysis.output_commit {
-                let Node::Requirement {
-                    publish_output_on_success: Some(publication),
-                    ..
-                } = &graph.nodes[&requirement]
-                else {
-                    unreachable!("validated output publication")
-                };
-                check_output_commit(graph, requirement, publication.destination(), &mut analysis);
+            if let Some((requirement, destination)) = analysis
+                .output_commit
+                .as_ref()
+                .map(|(id, paths)| (*id, paths.destination))
+            {
+                check_output_commit(graph, requirement, destination, &mut analysis);
             }
         }
     }
     analysis
+}
+
+fn check_publication_paths(
+    graph: &Graph,
+    requirement: Id,
+    targets: &[Id],
+    paths: OutputPaths,
+    analysis: &mut Analysis,
+) {
+    let interface = graph
+        .entry_interface()
+        .filter(|entry| targets == [entry.entry]);
+    let is_path = |id| {
+        interface.is_some_and(|entry| {
+            entry.params.contains(&id) && matches!(entry.parameter(id), Some((_, Type::Path)))
+        })
+    };
+    let inputs = &paths.protect_inputs;
+    if !is_path(paths.destination) {
+        analysis.error(
+            "invalid_output_commit",
+            requirement,
+            "select a path parameter of the executable entry",
+        );
+    } else if inputs.len() > MAX_PROTECTED_INPUTS
+        || inputs.iter().copied().collect::<BTreeSet<_>>().len() != inputs.len()
+        || inputs
+            .iter()
+            .any(|&path| path == paths.destination || !is_path(path))
+    {
+        analysis.error(
+            "invalid_output_path_checks",
+            requirement,
+            "protect distinct input path parameters other than the destination",
+        );
+    } else if analysis
+        .output_commit
+        .replace((requirement, paths))
+        .is_some()
+    {
+        analysis.error(
+            "duplicate_output_commit",
+            requirement,
+            "only one output may be published on success",
+        );
+    }
 }
 
 fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: &mut Analysis) {
@@ -1028,13 +1071,18 @@ pub struct Buildable<'a> {
     reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
     max_fold_buffer_bytes: Option<u32>,
-    transactional_output: Option<&'a OutputPublication>,
+    transactional_output: Option<OutputPaths>,
 }
 
 impl<'a> Buildable<'a> {
     pub fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
         match validate_structure(graph) {
-            Ok(analysis) => Self::build(graph, &analysis.holes, Vec::new(), analysis.output_commit),
+            Ok(analysis) => Self::build(
+                graph,
+                &analysis.holes,
+                Vec::new(),
+                analysis.output_commit.clone(),
+            ),
             Err(analysis) => Self::build(graph, &analysis.holes, analysis.diagnostics, None),
         }
     }
@@ -1045,7 +1093,7 @@ impl<'a> Buildable<'a> {
             checked.graph(),
             &analysis.holes,
             Vec::new(),
-            analysis.output_commit,
+            analysis.output_commit.clone(),
         )
     }
 
@@ -1053,7 +1101,7 @@ impl<'a> Buildable<'a> {
         graph: &'a Graph,
         holes: &[Hole],
         mut diagnostics: Vec<Diagnostic>,
-        output_commit: Option<Id>,
+        output_commit: Option<(Id, OutputPaths)>,
     ) -> Result<Self, Vec<Diagnostic>> {
         let reachable = graph
             .entry
@@ -1107,16 +1155,7 @@ impl<'a> Buildable<'a> {
             reachable,
             imports,
             max_fold_buffer_bytes: None,
-            transactional_output: output_commit.map(|requirement| {
-                let Node::Requirement {
-                    publish_output_on_success: Some(publication),
-                    ..
-                } = &graph.nodes[&requirement]
-                else {
-                    unreachable!("validated output publication")
-                };
-                publication.as_ref()
-            }),
+            transactional_output: output_commit.map(|(_, paths)| paths),
         })
     }
 
@@ -1138,8 +1177,8 @@ impl<'a> Buildable<'a> {
         (report_broken_pipe, report_file_limit)
     }
 
-    pub(crate) fn transactional_output(&self) -> Option<&'a OutputPublication> {
-        self.transactional_output
+    pub(crate) fn transactional_output(&self) -> Option<&OutputPaths> {
+        self.transactional_output.as_ref()
     }
 
     pub fn entry_types(&self) -> &[Type] {
@@ -1628,7 +1667,6 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 delegation,
                 allowed_file_effects,
                 file_read_limits,
-                publish_output_on_success,
                 substitute,
                 expected_result,
                 exit_code,
@@ -1733,43 +1771,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "give one valid size per scope for the executable entry or one of its path parameters",
                     );
                 }
-                if let Some(publication) = publish_output_on_success {
-                    let destination = publication.destination();
-                    let interface = graph
-                        .entry_interface()
-                        .filter(|entry| targets.as_slice() == [entry.entry]);
-                    let is_path = |id| {
-                        interface.is_some_and(|entry| {
-                            entry.params.contains(&id)
-                                && matches!(entry.parameter(id), Some((_, Type::Path)))
-                        })
-                    };
-                    if !is_path(destination) {
-                        analysis.error(
-                            "invalid_output_commit",
-                            id,
-                            "select a path parameter of the executable entry",
-                        );
-                    } else if let Some((inputs, regular)) = publication.path_checks()
-                        && ((!regular && inputs.is_empty())
-                            || inputs.len() > MAX_PROTECTED_INPUTS
-                            || inputs.iter().copied().collect::<BTreeSet<_>>().len()
-                                != inputs.len()
-                            || inputs
-                                .iter()
-                                .any(|&path| path == destination || !is_path(path)))
-                    {
-                        analysis.error(
-                            "invalid_output_path_checks",
-                            id,
-                            "protect distinct input path parameters or require a regular destination",
-                        );
-                    } else if analysis.output_commit.replace(id).is_some() {
-                        analysis.error(
-                            "duplicate_output_commit",
-                            id,
-                            "only one output may be published on success",
-                        );
+                if let Some(resolved) = node.output_paths() {
+                    match resolved {
+                        Ok(paths) => check_publication_paths(graph, id, targets, paths, analysis),
+                        Err(message) => analysis.error("invalid_output_path_checks", id, message),
                     }
                 }
                 if let Some(spec) = delegation {
