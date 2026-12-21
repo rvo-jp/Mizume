@@ -57,14 +57,75 @@ fn old_approval_cannot_follow_a_different_none_at_the_same_offset() {
 }
 
 #[test]
-fn changing_only_the_policy_file_invalidates_its_approval() {
+fn an_unused_new_declaration_preserves_results_but_requires_a_new_approval() {
     let approval = challenge(SOURCE, POLICY);
-    let changed_policy =
-        format!("{POLICY}\n// Even an unrelated comment changes this exact snapshot.\n");
+    let changed_policy = format!("{POLICY}\nfn unused_label() -> &'static str {{ \"draft\" }}\n");
     assert_eq!(challenge(SOURCE, &changed_policy).offset, approval.offset);
     assert_eq!(
         plan(SOURCE, &changed_policy, Some(&approval.approve_all)).unwrap(),
         Plan::StaleApproval
+    );
+    let before = approved_candidate(SOURCE, POLICY);
+    let after = approved_candidate(SOURCE, &changed_policy);
+    assert_eq!(before, after);
+    execute_with_policy(&before, POLICY);
+    execute_with_policy(&after, &changed_policy);
+}
+
+#[test]
+fn the_same_call_text_can_resolve_to_a_different_same_typed_report() {
+    // Keep both imports the same length so even the argument byte position coincides.
+    let before_import = "use policy        as report;";
+    let after_import = "use policy::other as report;";
+    let source = SOURCE
+        .replace("mod policy;", &format!("mod policy;\n{before_import}"))
+        .replace(
+            "policy::rows(::core::option::Option::None)",
+            "report::rows(::core::option::Option::None)",
+        );
+    let policy = format!(
+        "{POLICY}\npub mod other {{ pub fn rows(_: super::RowLimit) -> Vec<u32> {{ vec![9] }} }}"
+    );
+    let after = source.replace(before_import, after_import);
+    let approval = challenge(&source, &policy);
+    assert_eq!(source.find(NONE), after.find(NONE));
+    assert_eq!(
+        plan(&after, &policy, Some(&approval.approve_all)).unwrap(),
+        Plan::Unsupported
+    );
+
+    let candidate = approved_candidate(&source, &policy);
+    execute_with_policy(&candidate, &policy);
+    // Simulate reusing the old choice based on the unchanged call spelling and argument.
+    execute_with_policy(
+        &candidate
+            .replace(before_import, after_import)
+            .replace("export(), vec![1, 2, 3, 4]", "export(), vec![9]"),
+        &policy,
+    );
+}
+
+#[test]
+fn even_an_unchanged_resolved_declaration_can_inherit_different_behavior() {
+    // The public rows function is identical. Only its internal selector changes.
+    let before_policy = format!(
+        "{}\nuse self::standard as selected;\nfn standard() -> std::ops::RangeInclusive<u32> {{ 1..=4 }}\nfn extended() -> std::ops::RangeInclusive<u32> {{ 8..=11 }}",
+        POLICY.replace("1..=4", "selected()"),
+    );
+    let after_policy = before_policy.replace("standard as selected", "extended as selected");
+    let approval = challenge(SOURCE, &before_policy);
+    assert_eq!(
+        plan(SOURCE, &after_policy, Some(&approval.approve_all)).unwrap(),
+        Plan::StaleApproval
+    );
+    let candidate = approved_candidate(SOURCE, &before_policy);
+    assert_eq!(candidate, approved_candidate(SOURCE, &after_policy));
+    execute_with_policy(&candidate, &before_policy);
+    execute_with_policy(
+        &candidate
+            .replace("weekly(), vec![1, 2]", "weekly(), vec![8, 9]")
+            .replace("export(), vec![1, 2, 3, 4]", "export(), vec![8, 9, 10, 11]"),
+        &after_policy,
     );
 }
 
@@ -128,9 +189,22 @@ fn challenge(source: &str, policy: &str) -> Challenge {
     challenges.pop().unwrap()
 }
 
+fn approved_candidate(source: &str, policy: &str) -> String {
+    let approval = challenge(source, policy);
+    let Plan::Verified(candidate) = plan(source, policy, Some(&approval.approve_all)).unwrap()
+    else {
+        panic!("current approval should produce a candidate");
+    };
+    candidate
+}
+
 fn execute(source: &str) {
+    execute_with_policy(source, POLICY);
+}
+
+fn execute_with_policy(source: &str, policy: &str) {
     let work = tempfile::tempdir().unwrap();
-    fs::write(work.path().join("policy.rs"), POLICY).unwrap();
+    fs::write(work.path().join("policy.rs"), policy).unwrap();
     fs::write(work.path().join("main.rs"), source).unwrap();
     let compile = Command::new("rustc")
         .current_dir(work.path())
