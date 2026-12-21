@@ -546,6 +546,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
+        Type::LineIndexView(_) => "ptr",
         Type::Record(record) | Type::BorrowedRecord(record) => {
             return Cow::Owned(format!("%mizume.record.{record}"));
         }
@@ -879,7 +880,11 @@ store_done_{id}:"#
                     )
                     .unwrap();
                 }
-                Node::AppendJsonLine { buffer, ref fields, record } => {
+                Node::AppendJsonLine {
+                    buffer,
+                    ref fields,
+                    record,
+                } => {
                     if let Some(record) = record {
                         self.append_json_record(id, buffer, record);
                     } else {
@@ -1113,14 +1118,20 @@ range_body_{id}:"#
     }
 
     fn append_json_record(&mut self, id: Id, buffer: Id, record: Id) {
-        let analysis = self.graph.cached_analysis().expect("JSON record was checked");
+        let analysis = self
+            .graph
+            .cached_analysis()
+            .expect("JSON record was checked");
         let ty = analysis.json_type(record);
         let Type::Record(record_type) = ty else {
             unreachable!("checked JSON record");
         };
         let value = self.expression(record);
         let ty = llvm_type(ty);
-        let fields = self.graph.record_fields(record_type).expect("record fields");
+        let fields = self
+            .graph
+            .record_fields(record_type)
+            .expect("record fields");
         self.load_buffer(id, buffer);
         for (index, field) in fields.iter().enumerate() {
             let (name, field_type) = record_field(self.graph, *field);
@@ -1225,8 +1236,8 @@ directory_body_{id}:"#
         )
         .unwrap();
         self.block(body);
-        let status = close_status
-            .map_or_else(|| "null".to_owned(), |status| format!("%slot_{status}"));
+        let status =
+            close_status.map_or_else(|| "null".to_owned(), |status| format!("%slot_{status}"));
         writeln!(
             self.body,
             r#"  call void @mizume_directory_close(ptr %directory_{id}, ptr {status})
@@ -1235,7 +1246,11 @@ directory_unavailable_{id}:"#
         )
         .unwrap();
         self.block(on_unavailable);
-        writeln!(self.body, "  br label %directory_done_{id}\ndirectory_done_{id}:").unwrap();
+        writeln!(
+            self.body,
+            "  br label %directory_done_{id}\ndirectory_done_{id}:"
+        )
+        .unwrap();
     }
 
     fn with_relative_file_input(
@@ -2118,11 +2133,21 @@ c_done_{id}:
         };
         let stdin_budget = format!("{label}_stdin_budget");
         entry::allocate_budget(&mut self.allocas, &stdin_budget, false);
-        entry::initialize_budget(&mut self.body, &stdin_budget, u64::from(maximum), None, "null");
-        writeln!(self.body, r#"  %{label}_dash = call i32 @mizume_path_is_dash(ptr %{label}_path)
+        entry::initialize_budget(
+            &mut self.body,
+            &stdin_budget,
+            u64::from(maximum),
+            None,
+            "null",
+        );
+        writeln!(
+            self.body,
+            r#"  %{label}_dash = call i32 @mizume_path_is_dash(ptr %{label}_path)
   %{label}_stdin = icmp ne i32 %{label}_dash, 0
   %{label}_source = select i1 %{label}_stdin, ptr null, ptr %{label}_path
-  %{label}_limit = select i1 %{label}_stdin, ptr %{label}_stdin_budget, ptr %{label}_budget"#).unwrap();
+  %{label}_limit = select i1 %{label}_stdin, ptr %{label}_stdin_budget, ptr %{label}_budget"#
+        )
+        .unwrap();
         (format!("%{label}_source"), format!("%{label}_limit"))
     }
 
@@ -2213,8 +2238,20 @@ c_done_{id}:
         }
     }
 
+    fn line_index_value(&self, binding: Id) -> String {
+        match &self.graph.nodes[&binding] {
+            Node::LineIndexBinding { .. } => format!("%line_index_{binding}"),
+            Node::Parameter {
+                ty: Type::LineIndexView(_),
+                ..
+            } => format!("%param_{binding}"),
+            _ => unreachable!("validated line index"),
+        }
+    }
+
     fn bound_value(&mut self, binding: Id, name: Arguments<'_>) -> String {
         match self.graph.nodes[&binding] {
+            Node::LineIndexBinding { .. } => self.line_index_value(binding),
             Node::Parameter { .. } => format!("%param_{binding}"),
             Node::Let { ty, .. } => {
                 let ty = llvm_type(ty);
@@ -2515,9 +2552,10 @@ load_done_{id}:
             Node::LineIndexFlag { index, key } => {
                 let key = self.expression(*key);
                 let view = llvm_type(Type::ByteView);
+                let index = self.line_index_value(*index);
                 writeln!(self.body, r#"  %index_key_data_{id} = extractvalue {view} {key}, 0
   %index_key_length_{id} = extractvalue {view} {key}, 1
-  %v_{id} = call i32 @mizume_line_index_find(ptr %line_index_{index}, ptr %index_key_data_{id}, i64 %index_key_length_{id})"#).unwrap();
+  %v_{id} = call i32 @mizume_line_index_find(ptr {index}, ptr %index_key_data_{id}, i64 %index_key_length_{id})"#).unwrap();
             }
             Node::FoldFile {
                 path,
@@ -2641,8 +2679,11 @@ load_done_{id}:
                         } else {
                             let enabled = if let Some(condition) = output.stdout_when {
                                 let condition = self.expression(condition);
-                                writeln!(self.body, "  %stdout_enabled_{id} = zext i1 {condition} to i32")
-                                    .unwrap();
+                                writeln!(
+                                    self.body,
+                                    "  %stdout_enabled_{id} = zext i1 {condition} to i32"
+                                )
+                                .unwrap();
                                 format!("%stdout_enabled_{id}")
                             } else {
                                 "1".to_owned()

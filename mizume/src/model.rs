@@ -8,8 +8,8 @@ mod stream_check;
 
 pub use binary64::Binary64;
 pub(crate) use command_line::{
-    BoundArgument, BoundArgumentValue, BoundArguments, CliArgumentParser, CliChoice, CommandLineRef,
-    EntryInterface, valid_fixture_argument,
+    BoundArgument, BoundArgumentValue, BoundArguments, CliArgumentParser, CliChoice,
+    CommandLineRef, EntryInterface, valid_fixture_argument,
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
@@ -215,10 +215,20 @@ pub enum Type {
     Size,
     ByteView,
     ByteOutput,
+    LineIndexView(LineIndexKind),
     Record(Id),
     BorrowedRecord(Id),
     Sum(Id),
     Choice(Id),
+}
+
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum LineIndexKind {
+    Flag,
+    Bytes,
 }
 
 impl Type {
@@ -2736,7 +2746,11 @@ macro_rules! node_edges {
                 $reference!(choice, Type);
                 $child!(value, Expression);
             }
-            Node::AppendJsonLine { buffer, fields, record } => {
+            Node::AppendJsonLine {
+                buffer,
+                fields,
+                record,
+            } => {
                 $reference!(buffer, Binding);
                 if let Some(record) = record {
                     $child!(record, Expression);

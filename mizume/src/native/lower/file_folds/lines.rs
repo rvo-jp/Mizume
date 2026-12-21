@@ -82,9 +82,10 @@ impl LineContext {
 
         let index = self.captures.len() + usize::from(self.boundary.is_some()) + 1;
         if let Some((binding, from)) = self.index_capture {
+            let value = code.line_index_value(from);
             writeln!(
                 code.body,
-                "  %slot_index_{binding} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {index}\n  store ptr %line_index_{from}, ptr %slot_index_{binding}",
+                "  %slot_index_{binding} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {index}\n  store ptr {value}, ptr %slot_index_{binding}",
                 self.storage,
             )
             .unwrap();

@@ -19,8 +19,8 @@ use crate::effects::{
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
-    FileReadLimit, Graph, Id, Input, Literal, MAX_PROTECTED_INPUTS, Membership, Node, ReturnValue,
-    Role, Type, USAGE_EXIT, valid_fixture_argument,
+    FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
+    Node, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
 };
 use serde::Serialize;
 use std::{
@@ -497,7 +497,11 @@ pub(crate) fn example_target_matches(
     {
         return false;
     }
-    if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(crate::model::c_abi::c_export) {
+    if let Some((_, _, signature)) = graph
+        .nodes
+        .get(&target)
+        .and_then(crate::model::c_abi::c_export)
+    {
         return signature.graph_returns() == returns
             && signature
                 .params()
@@ -2077,12 +2081,6 @@ enum Binding {
     LineIndex(LineIndexKind),
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum LineIndexKind {
-    Flag,
-    Bytes,
-}
-
 #[derive(Clone)]
 struct Scope {
     module: Option<Id>,
@@ -2167,13 +2165,14 @@ impl Checker<'_> {
                         unreachable!("containment was validated")
                     };
                     self.name(param, name);
-                    scope.bindings.insert(
-                        param,
-                        Binding::Scalar {
+                    let binding = match *ty {
+                        Type::LineIndexView(kind) => Binding::LineIndex(kind),
+                        _ => Binding::Scalar {
                             ty: *ty,
                             mutable: false,
                         },
-                    );
+                    };
+                    scope.bindings.insert(param, binding);
                 }
                 self.block(*body, &mut scope);
                 self.expect(*result, *returns, &scope);
@@ -2197,6 +2196,11 @@ impl Checker<'_> {
         source: Option<Id>,
     ) {
         match (ty, source) {
+            (Type::LineIndexView(_), _) => self.analysis.error(
+                "escaping_line_index",
+                function,
+                "pass a read-only line index to a function without returning it",
+            ),
             (Type::ByteView | Type::BorrowedRecord(_), Some(source))
                 if params.contains(&source)
                     && matches!(self.graph.nodes.get(&source),
@@ -2345,6 +2349,13 @@ impl Checker<'_> {
             match &self.graph.nodes[&statement] {
                 Node::Let { name, ty, value } => {
                     self.name(statement, name);
+                    if matches!(ty, Type::LineIndexView(_)) {
+                        self.analysis.error(
+                            "stored_line_index",
+                            statement,
+                            "pass a line index directly as a read-only function argument",
+                        );
+                    }
                     self.stored_value(*value, *ty, scope);
                     scope.bindings.insert(
                         statement,
@@ -2523,7 +2534,11 @@ impl Checker<'_> {
                     }
                     self.expect(*value, Type::Choice(*choice), scope);
                 }
-                Node::AppendJsonLine { buffer, fields, record } => {
+                Node::AppendJsonLine {
+                    buffer,
+                    fields,
+                    record,
+                } => {
                     self.expect_buffer(statement, *buffer, scope);
                     if fields.is_some() == record.is_some() {
                         self.analysis.error(
@@ -2724,7 +2739,10 @@ impl Checker<'_> {
                     if let Some(status) = close_status
                         && !matches!(
                             scope.bindings.get(status),
-                            Some(Binding::Scalar { ty: Type::I32, mutable: true })
+                            Some(Binding::Scalar {
+                                ty: Type::I32,
+                                mutable: true
+                            })
                         )
                     {
                         self.analysis.error(
@@ -3792,6 +3810,7 @@ impl Checker<'_> {
             Node::Bool { .. } => Some(Type::Bool),
             Node::Read { binding } => match scope.bindings.get(binding) {
                 Some(Binding::Scalar { ty, .. }) => Some(*ty),
+                Some(Binding::LineIndex(kind)) => Some(Type::LineIndexView(*kind)),
                 Some(_) => {
                     self.analysis.error(
                         "expected_scalar_binding",

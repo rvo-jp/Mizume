@@ -133,6 +133,8 @@
 
 `{"kind":"line_index_flag","index":20,"key":30}` は `i32` を返す。キーが未登録なら −1、登録済みの値が偽なら0、真なら1。構築後の処理に追加の行foldがあれば、`line.index_capture` に `{"binding":31,"from":20}` を指定し、そのfoldの式から索引を借りる。31にも `line_index_binding` を宣言する。索引を束縛の外へ返したり、所有状態に保持したりする操作はない。 [利用例と診断](../../apps/gtfs-route-count/README.md)
 
+確定した索引を `read` で借り、`{"line_index_view":"flag"}` または `{"line_index_view":"bytes"}` 型の引数に渡せる。受け取った関数は同じ種類の検索を行い、行foldでも `line.index_capture` に索引を捕捉できる。索引を解放する責務は `with_line_index` に残る。索引のビューは関数の戻り値や局所変数に格納できず、異なる種類の引数には渡せない。 [出発行の処理](../../apps/gtfs-route-count/README.md)・[停留所名の照合](../../apps/gtfs-stop-names/README.md)
+
 別の行で使うバイト列の値を所有するには、`flag` の代わりに `"payload":{"value":32,"max_bytes":4194304}` を指定する。32はキーと同じ現在行から借りた `byte_view`。登録する値の合計は1〜8,388,608バイトの範囲から指定した上限を守り、空値も登録できる。真偽値とバイト列は索引ごとに選び、種類の異なる検索を拒否する。
 
 ```json
