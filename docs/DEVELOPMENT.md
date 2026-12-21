@@ -28,6 +28,33 @@ cargo xtask --help
 
 新しい試験は既存の試験で見つけられない契約違反を検出できる場合に追加する。処理系の契約はできるだけ CLI または MCP から試し、個々のアプリの振る舞いはコンポーネントの保存条件に置く。研究の独立測定は [固定した研究資料](README.md#固定した研究資料) から再現できる。
 
+## Linuxの短期検証
+
+Linux固有のファイル動作、Cの連携、GNU/Linux arm64の配布候補を対象環境で確認する。Apple Siliconでは、必要な期間だけDebian 12 arm64のLima VMを作れる。以下は独立した作業用ディレクトリに8 GiBの仮想ディスクを用意する例。ソースや承認アーカイブは検査に使うものだけを転送する。 [Limaの導入手順](https://lima-vm.io/docs/installation/)・[macOSのVZドライバー](https://lima-vm.io/docs/config/vmtype/vz/)
+
+```sh
+vm_home="$(mktemp -d /private/tmp/mizume-lima.XXXXXX)"
+LIMA_HOME="$vm_home" limactl create --name=mizume --vm-type=vz --cpus=3 \
+  --memory=4 --disk=8 --mount-none --containerd=none --tty=false template:debian-12
+LIMA_HOME="$vm_home" limactl start --tty=false mizume
+```
+
+ゲストには Rust、Clang、C/C++ の開発ツール、Git、検査に使う Z3 を用意する。Clang 16などの版付き実行ファイルは、`PATH` にある `clang` と `clang++` から利用できるようにする。公開前のコミットを検査するときは、既知の基準コミットを持つゲストへGitバンドルを転送し、対象コミットをチェックアウトする。配布候補では、対象コミットをゲストで `git rev-parse HEAD` と照合する。 [配布手順](RELEASE.md#候補の作成)
+
+4 GiBのゲストでは、Rustの開発用ビルドを直列にするとメモリ上限内で検査できた。
+
+```sh
+CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 \
+  cargo xtask check --apps --archives "$approved_archives"
+```
+
+検証の記録にはOS、CPU、ClangとRustの版、コミット、確認した契約を残す。配布候補を作った場合は必要な成果物をホストへ戻す。作業用VMは検証を終えたら停止し、ゲストのディスクを削除する。
+
+```sh
+LIMA_HOME="$vm_home" limactl stop mizume
+LIMA_HOME="$vm_home" limactl delete mizume
+```
+
 ## ブランチ運用
 
 統合先は `main`。別の作業と重なる場合は短命の作業ブランチと作業ツリーを用意する。変更の目的と守る条件を同じコミットから辿れるようにし、関係する検証を通してからプッシュする。配布ソースは注釈付きタグで固定する。
