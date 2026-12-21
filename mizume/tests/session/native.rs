@@ -625,7 +625,7 @@ fn native_tally_initializes_arrays_and_checks_element_access() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("tally.spg.json");
     let mut session = Session::open(&path);
-    let report = replay(&mut session, include_str!("../../../examples/tally.jsonl"));
+    let report = replay(&mut session, include_str!("fixtures/tally.jsonl"));
     assert!(failure_codes(&report).is_empty(), "{report:?}");
     let verification = &report.last().unwrap()["result"];
     let codes: Vec<_> = verification["runs"]

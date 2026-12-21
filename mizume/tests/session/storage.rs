@@ -15,6 +15,19 @@ use serde_json::json;
 use std::{fs, process::Command};
 
 #[test]
+fn opening_format_one_from_a_published_preview_preserves_the_snapshot() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("preview.spg.json");
+    let snapshot = include_bytes!("fixtures/preview-format-1.spg.json");
+    fs::write(&path, snapshot).unwrap();
+    let mut session = Session::open(&path);
+    let expected: serde_json::Value = serde_json::from_slice(snapshot).unwrap();
+    assert_eq!(session.ok(json!({"op":"inspect"})), expected);
+    session.close();
+    assert_eq!(fs::read(path).unwrap(), snapshot);
+}
+
+#[test]
 fn transaction_recovers_and_preserves_ids_across_reload() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");

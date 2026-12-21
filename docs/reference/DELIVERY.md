@@ -45,7 +45,7 @@
 
 `deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。通常発行・事前検証・候補選択は、検証を終え、SPG を確定する前に同じ設定ファイルのハッシュを照合する。異なれば `release_policy_changed` を返して確定と発行を中止する。正式発行と保持していた候補の発行では、成果物の SHA-256 を照合した後、出力を配置する直前にも確認する。その時点で設定が変わっていれば、確定済みの SPG を保持し、`artifact.status:"failed"` と `release_policy_changed` を返す。開始時に設定ファイルの読込み・構文・承認指定が失敗した場合は `invalid_release_policy` を返す。
 
-[固定承認を使った検証](../research/RESEARCH.md#承認条件と検証済み候補の引き継ぎ)
+[固定承認を使った検証](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/docs/research/RESEARCH.md#承認条件と検証済み候補の引き継ぎ)
 
 #### 配布先に合わせて畳み込みのバッファ上限を固定する
 
@@ -295,7 +295,7 @@ SPG の確定後に出力先が競合したり、配置直前に発行方針の�
 
 ホストが `native_probe.retain_preflight:true` を指定すると、事前検証の外部プローブの結果も保持する。承認ではプローブを再実行せず、検査時と同じバイナリを発行する。この設定は、検査時点の観測を承認する場合に使う。発行直前の環境や外部システムを確かめる試験では通常の再検証を使う。事前検証の応答には確認結果を返し、次版で承認に使う `native_probe.event_contract` は発行成功時に返す。[外部プローブの発行試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_probe_events.py)
 
-[検証済み候補を引き継ぐ比較結果と再現手順](../research/RESEARCH.md#承認条件と検証済み候補の引き継ぎ)
+[検証済み候補を引き継ぐ比較結果と再現手順](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/docs/research/RESEARCH.md#承認条件と検証済み候補の引き継ぎ)
 
 #### 一回の要求で選択して発行する
 

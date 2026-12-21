@@ -112,14 +112,21 @@ fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
     initialize(&mut session, "2025-11-25");
     let seed = json!([
         insert(json!({"kind":"i32","value":9})),
-        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"byte_buffer","name":"message"})),
+        insert(json!({"kind":"i32","value":65})),
+        insert(json!({"kind":"append_byte","buffer":2,"value":3})),
+        insert(json!({"kind":"write_stream","buffer":2,"stream":"stdout"})),
+        insert(json!({"kind":"i32","value":66})),
+        insert(json!({"kind":"append_byte","buffer":2,"value":6})),
+        insert(json!({"kind":"write_stream","buffer":2,"stream":"stderr"})),
+        insert(json!({"kind":"block","statements":[2,4,5,7,8]})),
         insert(
-            json!({"kind":"function","name":"main","params":[],"body":2,"returns":"i32","result":1})
+            json!({"kind":"function","name":"main","params":[],"body":9,"returns":"i32","result":1})
         ),
-        json!({"op":"set_entry","entry":3}),
+        json!({"op":"set_entry","entry":10}),
         insert(
-            json!({"kind":"requirement","statement":"Keep exit code 7","targets":[3],
-            "retained":true,"exit_code":7})
+            json!({"kind":"requirement","statement":"Keep status, output and diagnostic","targets":[10],
+            "retained":true,"exit_code":7,"streams":{"stdout":"A","stderr":"AB"}})
         ),
     ]);
     let (error, saved) = tool(&mut session, "apply", json!({"revision":0,"edits":seed}));
@@ -132,8 +139,9 @@ fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
     );
     assert_eq!(
         Command::new(root.join("debug-app"))
-            .status()
+            .output()
             .unwrap()
+            .status
             .code(),
         Some(9)
     );
@@ -156,8 +164,23 @@ fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
     );
     assert!(!root.join("release-app").exists());
 
-    let fix = json!([{"op":"replace","id":1,"node":{"kind":"i32","value":7}}]);
     let original = fs::read(&snapshot).unwrap();
+    let fix_exit = json!({"op":"replace","id":1,"node":{"kind":"i32","value":7}});
+    for statements in [[2, 4, 7, 5, 8], [2, 4, 5, 8, 7]] {
+        let (error, rejected) = deliver(
+            &mut session,
+            json!([fix_exit,{"op":"replace","id":9,"node":{"kind":"block","statements":statements}}]),
+            false,
+        );
+        assert!(
+            error && diagnostic(&rejected, "acceptance_failed"),
+            "{rejected}"
+        );
+        assert_eq!(fs::read(&snapshot).unwrap(), original);
+        assert!(!root.join("release-app").exists());
+    }
+
+    let fix = json!([fix_exit]);
     let (error, preview) = deliver(&mut session, fix.clone(), true);
     assert!(
         !error && preview["artifact"]["status"] == "verified",
@@ -177,7 +200,10 @@ fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
     let digest = sha256(&fs::read(&output).unwrap());
     assert_eq!(published["artifact"]["sha256"], digest);
     assert_eq!(preview["artifact"]["sha256"], digest);
-    assert_eq!(Command::new(output).status().unwrap().code(), Some(7));
+    let execution = Command::new(output).output().unwrap();
+    assert_eq!(execution.status.code(), Some(7));
+    assert_eq!(execution.stdout, b"A");
+    assert_eq!(execution.stderr, b"AB");
     session.close();
 
     let mut session = Session::open(&snapshot);

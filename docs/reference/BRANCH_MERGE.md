@@ -35,4 +35,4 @@ MCP とシェルの `apply` に次を渡す。編集中のプロジェクトが�
 
 ## 研究上の検証
 
-[XXH32 の統合と既存ツールとの比較](../research/RESEARCH.md#xxh32-の公開-api-での検証)を参照。
+[XXH32 の統合と既存ツールとの比較](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/docs/research/RESEARCH.md#xxh32-の公開-api-での検証)を参照。

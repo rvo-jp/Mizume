@@ -1,55 +1,26 @@
-use crate::{
-    app::{self, Application},
-    support::{capture, compiler, succeeded},
-};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{fs, path::Path, process::Command, time::Duration};
+use std::{
+    fs,
+    io::{Read, Seek, Write},
+    path::{Path, PathBuf},
+    process::{Command, Output, Stdio},
+    time::{Duration, Instant},
+};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-pub fn run(
-    source: &Path,
-    apps: bool,
-    binary: Option<&Path>,
-    archives: Option<&Path>,
-) -> Result<()> {
-    if binary.is_none() {
-        let status = Command::new("cargo")
-            .current_dir(source)
-            .args(["test", "--workspace", "--locked"])
-            .status()?;
-        ensure!(status.success(), "workspace tests failed");
-    }
-    let binary = compiler(source, binary, None)?;
-    smoke(source, &binary)?;
-    let work = tempfile::tempdir()?;
-    let archives = app::archives(&binary, archives)?;
-    let names = if apps {
-        app::names(source)?
-    } else {
-        vec!["delimited-check".into()]
-    };
-    let mut total = 0;
-    for name in &names {
-        let app = Application::open(source, name)?;
-        let output = work.path().join(name);
-        fs::create_dir(&output)?;
-        total += app
-            .build(source, &binary, &output, archives.as_deref())?
-            .verified;
-        if name == "delimited-check" {
-            check_delimited(&output.join(name), &output)?;
-        }
-    }
-    println!(
-        "{} applications, {total} saved native examples",
-        names.len()
-    );
-    Ok(())
+pub fn run() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let status = Command::new("cargo")
+        .current_dir(root)
+        .args(["test", "--workspace", "--locked"])
+        .status()?;
+    ensure!(status.success(), "workspace tests failed");
+    smoke(root, &compiler(root)?)
 }
 
-pub fn smoke(source: &Path, binary: &Path) -> Result<()> {
+fn smoke(source: &Path, binary: &Path) -> Result<()> {
     let work = tempfile::tempdir()?;
     let directory = work.path();
     let graph = directory.join("aggregate.spg.json");
@@ -103,23 +74,6 @@ pub fn smoke(source: &Path, binary: &Path) -> Result<()> {
         "CLI and MCP report different identities"
     );
 
-    for (index, fixture) in [
-        include_bytes!("../fixtures/hex-handoff-504aeb6d.spg.json").as_slice(),
-        include_bytes!("../fixtures/rle-bulk-c8ebeb30.spg.json").as_slice(),
-        include_bytes!("../fixtures/rle-handoff-cffcfd5f.spg.json").as_slice(),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let path = directory.join(format!("legacy-{index}.spg.json"));
-        fs::write(&path, fixture)?;
-        let replies = session(binary, &path, b"{\"op\":\"inspect\"}\n")?;
-        let original: Value = serde_json::from_slice(fixture)?;
-        ensure!(
-            replies.len() == 1 && replies[0]["result"] == original && fs::read(&path)? == fixture,
-            "opening a published SPG changed its contents"
-        );
-    }
     Ok(())
 }
 
@@ -146,67 +100,79 @@ fn session(binary: &Path, graph: &Path, input: &[u8]) -> Result<Vec<Value>> {
     Ok(replies)
 }
 
-fn check_delimited(executable: &Path, output: &Path) -> Result<()> {
-    let input = output.join("input.tsv");
-    let mut text = b"a\tb\r\n\"".to_vec();
-    text.resize(128 * 1024 - 1, b'x');
-    text.extend_from_slice(b"\r\ninner\tfield\"\tlast\r\n");
-    fs::write(&input, &text)?;
-    let independent = csv::ReaderBuilder::new()
-        .delimiter(b'\t')
-        .has_headers(false)
-        .from_reader(&text[..])
-        .records()
-        .collect::<csv::Result<Vec<_>>>()?;
-    let good = succeeded(
-        capture(
-            Command::new(executable)
-                .args(["--format", "tsv"])
-                .arg(&input),
-            b"",
-            TIMEOUT,
-        )?,
-        "valid TSV",
-    )?;
-    let data: Value = serde_json::from_slice(&good)?;
-    ensure!(
-        data == json!({"records":independent.len(),"columns":independent[0].len(),"error":null,"byte":null}),
-        "delimited checker differs from the independent reader"
-    );
-    fs::write(&input, b"a\tb\n1\n")?;
-    let bad = capture(
-        Command::new(executable)
-            .args(["--format", "tsv"])
-            .arg(&input),
-        b"",
-        TIMEOUT,
-    )?;
-    ensure!(
-        bad.status.code() == Some(65)
-            && bad.stdout.is_empty()
-            && serde_json::from_slice::<Value>(&bad.stderr)?
-                == json!({"records":1,"columns":2,"error":"inconsistent_column_count","byte":5}),
-        "delimited checker changed its error contract"
-    );
-    Ok(())
+fn capture(command: &mut Command, input: &[u8], timeout: Duration) -> Result<Output> {
+    let mut stdin = tempfile::tempfile()?;
+    stdin.write_all(input)?;
+    stdin.rewind()?;
+    let mut stdout = tempfile::tempfile()?;
+    let mut stderr = tempfile::tempfile()?;
+    let mut child = command
+        .stdin(Stdio::from(stdin))
+        .stdout(Stdio::from(stdout.try_clone()?))
+        .stderr(Stdio::from(stderr.try_clone()?))
+        .spawn()
+        .with_context(|| format!("starting {command:?}"))?;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if start.elapsed() >= timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            anyhow::bail!("{command:?} exceeded {} seconds", timeout.as_secs());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    stdout.rewind()?;
+    stderr.rewind()?;
+    let mut output = Output {
+        status,
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    };
+    stdout.read_to_end(&mut output.stdout)?;
+    stderr.read_to_end(&mut output.stderr)?;
+    Ok(output)
 }
 
-pub fn platform(binary: &Path, os: &str, arm64: bool) -> Result<()> {
-    use std::io::Read;
-    let mut header = [0; 20];
-    fs::File::open(binary)?.read_exact(&mut header)?;
-    let valid = match os {
-        "macos" => {
-            header[..4] == [0xcf, 0xfa, 0xed, 0xfe]
-                && u32::from_le_bytes(header[4..8].try_into()?)
-                    == if arm64 { 0x0100_000c } else { 0x0100_0007 }
+fn succeeded(output: Output, task: &str) -> Result<Vec<u8>> {
+    ensure!(
+        output.status.success(),
+        "{task} failed ({}): {}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(output.stdout)
+}
+
+fn compiler(source: &Path) -> Result<PathBuf> {
+    let mut cargo = Command::new("cargo");
+    cargo.current_dir(source).args([
+        "build",
+        "--locked",
+        "--release",
+        "-p",
+        "mizume",
+        "--bin",
+        "mizume",
+        "--message-format=json-render-diagnostics",
+    ]);
+    let output = cargo.stderr(Stdio::inherit()).output()?;
+    ensure!(output.status.success(), "Mizume build failed");
+    for line in output
+        .stdout
+        .split(|&byte| byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let message: serde_json::Value = serde_json::from_slice(line)?;
+        if message["reason"] == "compiler-artifact"
+            && message["target"]["name"] == "mizume"
+            && let Some(binary) = message["executable"].as_str()
+        {
+            return Ok(PathBuf::from(binary));
         }
-        "linux" => {
-            header[..6] == *b"\x7fELF\x02\x01"
-                && u16::from_le_bytes(header[18..20].try_into()?) == if arm64 { 183 } else { 62 }
-        }
-        _ => false,
-    };
-    ensure!(valid, "unexpected native format for {}", binary.display());
-    Ok(())
+    }
+    anyhow::bail!("Cargo did not report a Mizume executable")
 }

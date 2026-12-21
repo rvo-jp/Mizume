@@ -11,7 +11,7 @@ Mizume の研究では、製品全体で繰り返される判断を一度記録�
 
 ## 再現
 
-macOS arm64とGNU/Linux arm64のバイナリ、ビルド用ソース、再現用のデモを技術プレビューで配布しています。各版の利用条件はリリースノートに記載します。 [技術プレビュー一覧](https://github.com/rvo-jp/Mizume/releases)
+公開済みの技術プレビューには、各版に対応するソース、バイナリ、デモがあります。利用条件は各版のリリースノートに記載しています。 [技術プレビュー一覧](https://github.com/rvo-jp/Mizume/releases)
 
 ### 開発版の取得とビルド
 
@@ -50,28 +50,15 @@ mizume_demo_dir="$(mktemp -d)"
 
 出力は `A` が7、`B` が5、`C` と `D` が0です。作業先に `aggregate.spg.json`、実行ファイル、構造操作の応答ログが残ります。
 
-### ソースに含まれるアプリを発行する
-
-リポジトリまたはソース配布物のルートで、アプリ名と未作成の出力先を指定します。処理系は自動でビルドされます。
-
-```sh
-work="$(mktemp -d)"
-cargo xtask app build parquet-footer "$work/parquet-footer"
-"$work/parquet-footer/parquet-footer" --help
-```
-
-発行時に依存モジュールの承認値と保存条件を照合し、実行ファイルと SPG を同じディレクトリに確定します。ビルド済み処理系を使う場合は `--mizume`、承認アーカイブを指定する場合は `--archives` を使います。アーカイブは処理系と同じ場所の `native-archives/` からも検出できます。 [開発手順](docs/guide/DEVELOPMENT.md#日常の検査)
-
 ### 次に試す
 
 - [Codex CLI と Claude Code で編集する](docs/guide/AGENT_INTEGRATION.md#接続の設定)
 - [作成・変更・回復の実行例](examples/README.md)
-- [CSV・TSV の検査](apps/delimited-check/README.md)、[GTFS の駅構内点検](apps/gtfs-pathway-audit/README.md)、[承認済み配布ファイルの照合](apps/tree-content-audit/README.md)
-- [アプリ一覧](apps/)・[標準ライブラリ](mizume/stdlib/README.md)
+- [標準ライブラリ](mizume/stdlib/README.md)
 
 ## 現在できること
 
-型付きの構造操作で関数・分岐・ループを編集し、検証済みの SPG からネイティブ成果物を生成できます。ファイル処理 CLI の構築、既存 C ライブラリとの連携、公開契約を引き継ぐ改訂を研究しています。エージェントとの接続手順、仕様、評価結果は文書一覧から辿れます。 [文書一覧](docs/README.md)・[評価結果と適用範囲](docs/research/EVALUATION.md#開発方式の判定)
+型付きの構造操作で関数・分岐・ループを編集し、検証済みの SPG からネイティブ成果物を生成できます。ファイル処理や既存 C ライブラリとの連携を扱えます。現行の開発ツリーは処理系と研究課題に集中しています。従来のサンプルアプリや比較記録は固定版から再現できます。 [現行文書と過去の資料](docs/README.md)
 
 ## ライセンス
 
