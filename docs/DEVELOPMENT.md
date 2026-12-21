@@ -48,7 +48,7 @@ CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_T
   cargo xtask check --apps --archives "$approved_archives"
 ```
 
-配布の確認では、Rustの試験を実行した上で、`stage` が作った `payload/mizume` と `payload/native-archives` を `check --apps --mizume` と `--archives` に指定できる。配布に使う実行ファイルで全アプリを確認でき、検査用に同じ処理系をもう一度ビルドする手間を省ける。短期検証の `TMPDIR` を専用ディレクトリに置くと、配布検証で作る一時ビルドも作業領域の容量に含めて確認できる。
+短期検証の `TMPDIR` を専用ディレクトリに置くと、検証で作る一時ファイルも同じ作業領域の容量に含めて確認できる。macOSのLimaはベースイメージをインスタンスと別のキャッシュに置く。 [Limaの保存場所](https://lima-vm.io/docs/dev/internals/#lima-cache-directory-librarycacheslima)
 
 検証の記録にはOS、CPU、ClangとRustの版、コミット、確認した契約を残す。配布候補を作った場合は必要な成果物をホストへ戻す。作業用VMは検証を終えたら停止し、ゲストのディスクを削除する。
 

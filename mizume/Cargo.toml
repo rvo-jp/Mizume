@@ -1,20 +1,10 @@
 [package]
 name = "mizume"
-version = "0.14.0"
+version = "0.13.0"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
 publish = false
-
-[package.metadata.mizume]
-preview-apps = [
-    "gtfs-pathway-audit",
-    "pmtiles-tile",
-    "pmtiles-vector-properties",
-    "release-diff",
-    "tree-content-audit",
-    "zip-member",
-]
 
 [dependencies]
 base64 = "0.22"

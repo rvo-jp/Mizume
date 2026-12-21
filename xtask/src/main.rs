@@ -174,11 +174,7 @@ fn main() -> Result<()> {
                     output,
                     profile,
                 },
-        } => {
-            let receipt = prepare::tree(&archive, &sha256, &prefix, &output, profile)?;
-            println!("{}", serde_json::to_string(&receipt)?);
-            Ok(())
-        }
+        } => prepare::tree(&archive, &sha256, &prefix, &output, profile),
         Task::App {
             command:
                 AppTask::ReportTree {

@@ -3,7 +3,6 @@ mod notices;
 use crate::{
     app::{Application, Receipt},
     check::{platform, smoke},
-    prepare::{self, TreeProfile},
     support::{
         capture, command, compiler, digest, file_digest, hex, publish_directory, staging, succeeded,
     },
@@ -22,7 +21,7 @@ use std::{
     time::Duration,
 };
 
-const LEGACY_PREVIEW_APPS: &[&str] = &[
+const APPS: [&str; 5] = [
     "gtfs-pathway-audit",
     "pmtiles-tile",
     "pmtiles-vector-properties",
@@ -77,23 +76,9 @@ impl Source {
             .as_str()
             .context("Mizume package version")?
             .to_owned();
-        let names = match package["metadata"]["mizume"].get("preview-apps") {
-            None => LEGACY_PREVIEW_APPS.to_vec(),
-            Some(names) => names
-                .as_array()
-                .context("preview-apps must be a list")?
-                .iter()
-                .map(|name| name.as_str().context("preview application must be a name"))
-                .collect::<Result<Vec<_>>>()?,
-        };
-        let unique: BTreeSet<_> = names.iter().collect();
-        ensure!(
-            !names.is_empty() && names.len() == unique.len(),
-            "preview-apps must name a distinct, nonempty set of applications"
-        );
-        let apps = names
-            .into_iter()
-            .map(|name| Application::open(path, name))
+        let apps = APPS
+            .iter()
+            .map(|app| Application::open(path, app))
             .collect::<Result<_>>()?;
         Ok(Self {
             commit: commit.into(),
@@ -107,7 +92,14 @@ impl Source {
     fn pins(&self, target: Target) -> Result<BTreeSet<String>> {
         let mut pins = BTreeSet::new();
         for app in &self.apps {
-            pins.extend(app.archive_pins(target.triple)?);
+            let app_pins = app.archive_pins(target.triple)?;
+            ensure!(
+                app_pins.is_empty() == (app.name == "gtfs-pathway-audit"),
+                "unexpected native archive configuration for {} on {}",
+                app.name,
+                target.name
+            );
+            pins.extend(app_pins);
         }
         Ok(pins)
     }
@@ -352,8 +344,7 @@ fn binary_attachment(output: &Path, source: &Source, target: Target, input: &Pat
     );
 
     let name = format!("mizume-{}-{}", source.version, target.name);
-    let attachment = output.join(format!("{name}.tar.gz"));
-    let mut archive = tar::Builder::new(gzip(File::create(&attachment)?));
+    let mut archive = tar::Builder::new(gzip(File::create(output.join(format!("{name}.tar.gz")))?));
     for file in files {
         let bytes = fs::read(payload.join(&file))?;
         ensure!(
@@ -371,19 +362,6 @@ fn binary_attachment(output: &Path, source: &Source, target: Target, input: &Pat
         archive.append_data(&mut header, Path::new(&name).join(&file), &*bytes)?;
     }
     archive.into_inner()?.finish()?;
-    if source
-        .apps
-        .iter()
-        .any(|app| app.name == "tree-content-audit")
-    {
-        prepare::tree(
-            &attachment,
-            &file_digest(&attachment)?,
-            &name,
-            &output.join(format!("{name}.tree.tsv")),
-            TreeProfile::Archive,
-        )?;
-    }
     Ok(())
 }
 
