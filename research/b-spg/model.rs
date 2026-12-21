@@ -516,7 +516,7 @@ mod tests {
     }
 
     #[test]
-    fn retarget_after_authority_observation_cannot_publish_with_the_old_pin() {
+    fn fresh_capture_rejects_retargeted_source_with_an_old_input_version() {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("category\n");
         let dest = sandbox.path("ledger");
