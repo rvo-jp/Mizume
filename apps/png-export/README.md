@@ -15,15 +15,8 @@ png-export - verified.png < image.png
 開発版の処理系をビルドし、リポジトリのルートで実行します。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/stdlib/png_scan.spg.json" "$repo/apps/png-export/export.component.json" "$work/"
-(
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call export.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"export.component.json"}],"output":"png-export","receipt":"summary"}'
-)
+cargo xtask app build png-export "$work/bin"
 ```
 
 CRCを高速化するときは、[ホストが承認したアーカイブ](../png-chunks/README.md#ビルド) を同じ発行コマンドの環境に設定します。

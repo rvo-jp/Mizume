@@ -1,0 +1,1314 @@
+mod api_usage;
+mod case_alias;
+mod catalog;
+mod delivery;
+mod edits;
+mod preflight;
+mod release_selection;
+mod request_shape;
+mod session;
+
+pub(crate) use catalog::{Catalog, tools};
+use preflight::RetainedPreflight;
+pub(crate) use session::{AgentSession, call_once};
+
+use crate::{
+    call_policy::CallPolicy,
+    check::MAX_DEPTH,
+    digest::is_sha256,
+    effects::EffectIndex,
+    kernel::{Kernel, Outcome, failure},
+    model::{
+        DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal, MAX_EXACT_JSON_INTEGER,
+        Node,
+    },
+    native,
+    protocol::Request,
+    refactor::{IdOrName, PublicMigration, resolve_module},
+    review::{
+        Baseline, ExampleScope, Projection, Section as ReviewSection,
+        verification::{Verify, verify},
+    },
+};
+use edits::apply;
+use serde::{Deserialize, Serializer, ser::SerializeMap};
+use serde_json::{Map, Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
+    ops::Bound::{self, Excluded, Unbounded},
+    path::PathBuf,
+};
+
+const PAGE: usize = 20;
+const MAX_NAMES: usize = 32;
+const MAX_NODES: usize = 32;
+const MAX_SUBTREES: usize = 8;
+const SUBTREE_PAGE: usize = 64;
+const MAX_SUBTREE_PAGE: usize = 128;
+const OVERVIEW_PARAMETER_BYTES: usize = 2 * 1024;
+const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
+const MAX_EDITS: usize = 256;
+const PAGE_CURSOR_DESCRIPTION: &str = "Omit for the first page. Use a positive next_after to continue. A null next_after ends pagination.";
+
+#[derive(Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum OverviewView {
+    PublicApi,
+    PublicCApi,
+    ModulePin,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+enum VerificationRequest {
+    ApiCase { api_case: api_usage::NativeCase },
+    Saved(Verify),
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Overview {
+    #[serde(default)]
+    refresh: bool,
+    #[serde(default)]
+    #[schemars(
+        description = "Return the committed snapshot fingerprint for apply or deliver across sessions."
+    )]
+    include_snapshot_sha256: bool,
+    view: Option<OverviewView>,
+    #[schemars(description = api_usage::EXAMPLE_QUERY_DESCRIPTION)]
+    case: Option<api_usage::ExampleQuery>,
+    for_call: Option<api_usage::CallContext>,
+    #[serde(default)]
+    case_decision: bool,
+    #[serde(default)]
+    include_node_guide: bool,
+    #[serde(default)]
+    include_nodes: bool,
+    #[serde(default)]
+    include_file_effects: bool,
+    #[serde(default)]
+    include_file_paths: bool,
+    file_effect: Option<FileEffect>,
+    #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
+    after: Option<Id>,
+    module: Option<IdOrName>,
+    #[serde(default)]
+    #[schemars(length(max = MAX_NAMES))]
+    names: Vec<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Nodes {
+    #[serde(default)]
+    #[schemars(length(max = MAX_NODES))]
+    ids: Vec<Id>,
+    subtree: Option<Id>,
+    #[schemars(range(max = crate::check::MAX_DEPTH))]
+    max_depth: Option<usize>,
+    matching: Option<Match>,
+    #[schemars(length(min = 1, max = MAX_SUBTREES))]
+    subtrees: Option<Vec<Subtree>>,
+    #[schemars(range(min = 1, max = MAX_SUBTREE_PAGE))]
+    subtree_limit: Option<usize>,
+    incoming_to: Option<Id>,
+    incoming_kind: Option<EdgeKind>,
+    #[serde(default)]
+    incoming_context: bool,
+    #[serde(default)]
+    file_sizes_only: bool,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
+    after: Option<Id>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Subtree {
+    root: Id,
+    #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
+    after: Option<Id>,
+    #[schemars(range(max = crate::check::MAX_DEPTH))]
+    max_depth: Option<usize>,
+    matching: Option<Match>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+enum Match {
+    Name { name: String },
+    Literal { literal: Literal },
+}
+
+impl Match {
+    fn includes(&self, node: &Node) -> bool {
+        match (self, node) {
+            (
+                Self::Name { name },
+                Node::Module { name: actual, .. }
+                | Node::RecordType { name: actual, .. }
+                | Node::ChoiceType { name: actual, .. }
+                | Node::ChoiceVariant { name: actual, .. }
+                | Node::RecordField { name: actual, .. }
+                | Node::Function { name: actual, .. }
+                | Node::Parameter { name: actual, .. }
+                | Node::Let { name: actual, .. }
+                | Node::Array { name: actual, .. }
+                | Node::ByteBuffer { name: actual, .. },
+            ) => name == actual,
+            (Self::Literal { literal }, node) => literal.matches(node) == Some(true),
+            _ => false,
+        }
+    }
+}
+
+#[derive(Default, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Apply {
+    revision: u32,
+    #[schemars(default, schema_with = "request_shape::snapshot_fingerprint")]
+    snapshot_sha256: Option<String>,
+    call_policy: Option<CallPolicy>,
+    public_migration: Option<PublicMigration>,
+    #[serde(default)]
+    verify: bool,
+    #[serde(default)]
+    reuse: bool,
+    #[serde(default)]
+    repair_from_base: bool,
+    #[serde(default)]
+    #[schemars(
+        description = "On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."
+    )]
+    draft: DraftMode,
+    #[serde(default)]
+    #[schemars(
+        description = "Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."
+    )]
+    diagnostics: ResponseDetail,
+    #[serde(default)]
+    #[schemars(
+        description = "Use summary to count verified requirements and changes in a successful receipt."
+    )]
+    receipt: ResponseDetail,
+    #[schemars(with = "Vec<Value>", length(max = MAX_EDITS))]
+    edits: Vec<Request>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum ResponseDetail {
+    #[default]
+    Full,
+    Summary,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[schemars(inline)]
+#[serde(rename_all = "snake_case")]
+enum DraftMode {
+    #[default]
+    #[serde(skip_deserializing)]
+    Atomic,
+    Keep,
+    Resume,
+    Discard,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Build {
+    #[schemars(schema_with = "request_shape::schema_for_output_name")]
+    output: String,
+    #[serde(default)]
+    artifact: native::Artifact,
+    revision: Option<u32>,
+    #[schemars(regex(pattern = crate::digest::SHA256_PATTERN), length(min = crate::digest::HEX_LEN, max = crate::digest::HEX_LEN))]
+    snapshot_sha256: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Review {
+    #[serde(default)]
+    #[schemars(with = "String")]
+    base: Option<String>,
+    #[serde(default)]
+    #[schemars(with = "String")]
+    base_commit: Option<String>,
+    baseline_evidence: Option<String>,
+    #[serde(default)]
+    allow_toolchain_change: bool,
+    revision: Option<u32>,
+    #[serde(default)]
+    section: ReviewSection,
+    #[serde(default, deserialize_with = "request_cursor")]
+    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
+    after: Option<Id>,
+    target: Option<Id>,
+    base_predicate: Option<Id>,
+    domain: Option<crate::model::DomainCompatibility>,
+    #[serde(default)]
+    compare_baseline: bool,
+    #[serde(default)]
+    reuse: bool,
+    #[serde(default)]
+    example_scope: ExampleScope,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recover {
+    revision: Option<u32>,
+    retain_example: Option<native::history_repair::Approval>,
+    preserve_reference: Option<String>,
+    #[serde(default)]
+    repair_independent: bool,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(
+    deny_unknown_fields,
+    untagged,
+    expecting = "an empty object or one tool, edit, or kind selector"
+)]
+enum Describe {
+    Edit {
+        edit: String,
+    },
+    Node {
+        kind: String,
+    },
+    Tool {
+        tool: String,
+        detail: Option<SchemaDetail>,
+    },
+    Guide {
+        #[serde(rename = "tool")]
+        _tool: Option<()>,
+    },
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum SchemaDetail {
+    Compact,
+    Full,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct InspectCHeader {
+    header: String,
+    #[schemars(length(min = 1, max = native::c_interface::MAX_SYMBOLS))]
+    symbols: Vec<String>,
+    release: Option<PipelineRelease>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PipelineRelease {
+    #[schemars(schema_with = "request_shape::schema_for_shared_library_name")]
+    output: String,
+    #[schemars(extend("anyOf" = json!([{"pattern":crate::history::COMMIT_ID_PATTERN},{"const":"HEAD"}])))]
+    preserve_from: String,
+    example_entry: Option<Id>,
+}
+
+fn inspect_c_header(args: InspectCHeader, kernel: &Kernel) -> Outcome<Value> {
+    if let Some(release) = &args.release {
+        output_path(kernel, &release.output)?;
+        native::shared_library_name(OsStr::new(&release.output))?;
+    }
+    let prototypes = native::c_interface::inspect(kernel.directory(), &args.header, &args.symbols)?;
+    let graph = kernel.committed();
+    let (choices, more) = crate::refactor::compatible_accumulators(graph, &prototypes);
+    let mut response = json!({"prototypes":prototypes});
+    if choices.is_empty() {
+        return Ok(response);
+    }
+    let mut offer = json!({"accumulators":choices,"more":more});
+    if let [choice] = choices.as_slice() {
+        let pipelines: Vec<_> = args
+            .symbols
+            .into_iter()
+            .map(|symbol| json!({"symbol":symbol}))
+            .collect();
+        let mut edit = json!({"op":"export_c_byte_pipelines","header":args.header,
+                              "accumulator":choice.id,"pipelines":pipelines,"retained":true});
+        if let Some(release) = args.release {
+            let (commit, reference) = kernel.git_snapshot(&release.preserve_from)?;
+            let entries = crate::refactor::pipeline_example_sources(graph, &reference, choice.id);
+            let selected = release.example_entry.or_else(|| {
+                (entries.len() == 1).then(|| *entries.first().expect("one old C entry"))
+            });
+            if let Some(entry) = selected.filter(|entry| entries.contains(entry)) {
+                edit["example_source"] = json!({"commit":commit,"entry":entry});
+                offer["candidate_call"] = json!({"tool":"deliver","arguments":{
+                    "revision":graph.revision,"artifact":"dylib","output":release.output,
+                    "preserve_from":commit,"receipt":"summary","diagnostics":"summary","edits":[edit]
+                }});
+            } else {
+                offer["release"] = json!({"reference_commit":commit, "example_entries":entries.iter().take(PAGE)
+                    .collect::<Vec<_>>(), "more":entries.len() > PAGE});
+            }
+        } else {
+            let verify = graph.nodes.values().any(|node| {
+                matches!(
+                    node,
+                    Node::Requirement {
+                        expected_result: Some(_),
+                        ..
+                    } | Node::Requirement {
+                        exit_code: Some(_),
+                        ..
+                    } | Node::Requirement {
+                        preserve_result_from: Some(_),
+                        ..
+                    } | Node::Requirement {
+                        postcondition: Some(_),
+                        ..
+                    }
+                )
+            });
+            offer["candidate_call"] = json!({"tool":"apply","arguments":{
+                "revision":graph.revision,"verify":verify,"receipt":"summary","edits":[edit]
+            }});
+        }
+    }
+    response["byte_pipeline"] = offer;
+    Ok(response)
+}
+
+fn call(
+    name: &str,
+    args: Value,
+    kernel: &mut Kernel,
+    retained: Option<&mut Option<RetainedPreflight>>,
+    catalog: Catalog,
+) -> Option<Outcome<Value>> {
+    use crate::native::equivalence::proof_receipt;
+    let _proofs = proof_receipt::request_scope();
+    let previous_hits = proof_receipt::hits();
+    let mut result = match name {
+        "overview" => with_args(args, |args: Overview| {
+            if args.refresh
+                && kernel.refresh_agent_snapshot()?
+                && let Some(slot) = retained
+            {
+                *slot = None;
+            }
+            let include_snapshot_sha256 = args.include_snapshot_sha256;
+            let mut response = overview(args, kernel)?;
+            if include_snapshot_sha256 {
+                response["snapshot_sha256"] = json!(kernel.snapshot_sha256()?);
+            }
+            Ok(response)
+        }),
+        "alias_c_export" => with_args(args, |args| {
+            kernel.agent_write(|kernel| case_alias::alias(kernel, args))
+        }),
+        "nodes" => with_args(args, |args| nodes(args, kernel)),
+        "describe" => with_args(args, |args| describe(args, catalog)),
+        "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
+        "apply" => with_args(args, |args: Apply| {
+            let discarding = args.draft == DraftMode::Discard;
+            let edit = |kernel: &mut Kernel| {
+                guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
+                apply(args, kernel)
+            };
+            if discarding {
+                edit(kernel)
+            } else {
+                kernel.agent_write(edit)
+            }
+        }),
+        "deliver" => kernel.agent_write(|kernel| delivery::deliver(args, kernel, retained)),
+        "build" => with_args(args, |args| {
+            kernel.agent_write(|kernel| build(args, kernel))
+        }),
+        "verify" => with_args(args, |args| match args {
+            VerificationRequest::ApiCase { api_case } => api_usage::observe_case(kernel, api_case),
+            VerificationRequest::Saved(saved) => verify(kernel, saved),
+        }),
+        "review" => with_args(args, |args: Review| {
+            if args.allow_toolchain_change && args.baseline_evidence.is_none() {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "allow_toolchain_change requires an approved baseline_evidence file",
+                ));
+            }
+            if args.reuse && args.base_commit.is_none() {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "review reuse requires a Git base_commit",
+                ));
+            }
+            let baseline = match (args.base.as_deref(), args.base_commit.as_deref()) {
+                (Some(name), None) => Baseline::Snapshot(name),
+                (None, Some(reference)) => Baseline::Git(reference),
+                _ => {
+                    return Err(failure(
+                        "invalid_arguments",
+                        None,
+                        "select base or base_commit",
+                    ));
+                }
+            };
+            kernel.review(
+                baseline,
+                args.revision,
+                Projection {
+                    section: args.section,
+                    after: args.after,
+                    target: args.target,
+                    base_predicate: args.base_predicate,
+                    domain: args.domain,
+                    compare_baseline: args.compare_baseline,
+                    reuse: args.reuse,
+                    example_scope: args.example_scope,
+                },
+                args.baseline_evidence.as_deref(),
+                args.allow_toolchain_change,
+            )
+        }),
+        "recover" => with_args(args, |args: Recover| {
+            kernel.agent_write(|kernel| {
+                let receipt = kernel.recover(
+                    args.revision,
+                    args.retain_example.as_ref(),
+                    args.preserve_reference.as_deref(),
+                    args.repair_independent,
+                )?;
+                Ok(json!(receipt))
+            })
+        }),
+        _ => return None,
+    };
+    let hits = proof_receipt::hits() - previous_hits;
+    if hits != 0
+        && let Ok(Value::Object(response)) = &mut result
+        && let Some(approval) = proof_receipt::approval()
+    {
+        response.insert("reused_solver_checks".into(), json!(hits));
+        response.insert("approved_proof_receipt_sha256".into(), json!(approval));
+    }
+    Some(result)
+}
+
+fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Outcome<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    if !is_sha256(expected) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "snapshot_sha256 requires a lowercase SHA-256 from overview",
+        ));
+    }
+    kernel.require_revision(revision)?;
+    if kernel.snapshot_sha256()? != expected {
+        return Err(failure(
+            "stale_snapshot",
+            None,
+            "the current snapshot differs from the inspected base; review overview before retrying",
+        ));
+    }
+    Ok(())
+}
+
+fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
+    let (name, detail) = match args {
+        Describe::Edit { edit } => {
+            let schema = catalog::item_schema("op", &edit)
+                .ok_or_else(|| failure("unknown_edit", None, edit.clone()))?;
+            return Ok(json!({"edit":edit,"inputSchema":schema}));
+        }
+        Describe::Node { kind } => {
+            let schema = catalog::item_schema("kind", &kind)
+                .ok_or_else(|| failure("unknown_node_kind", None, kind.clone()))?;
+            return Ok(json!({"kind":kind,"inputSchema":schema}));
+        }
+        Describe::Tool { tool, detail } => (tool, detail),
+        Describe::Guide { .. } => return Ok(json!({"nodes": catalog::node_guide()})),
+    };
+    let detail = match detail {
+        Some(SchemaDetail::Compact) => Catalog::Compact,
+        Some(SchemaDetail::Full) => Catalog::Full,
+        None if catalog == Catalog::Compact => Catalog::Compact,
+        None => Catalog::Full,
+    };
+    let mut catalog = tools(detail);
+    let tool = catalog
+        .as_array_mut()
+        .expect("the catalog is an array")
+        .iter_mut()
+        .find(|tool| tool["name"] == name)
+        .ok_or_else(|| failure("unknown_tool", None, name.clone()))?;
+    Ok(std::mem::take(tool))
+}
+
+fn with_args<T: serde::de::DeserializeOwned>(
+    args: Value,
+    handler: impl FnOnce(T) -> Outcome<Value>,
+) -> Outcome<Value> {
+    if request_shape::has_unsafe_integer(&args) {
+        return Err(failure(
+            "inexact_json_integer",
+            None,
+            format!(
+                "JSON integers must be within ±{MAX_EXACT_JSON_INTEGER}; use an unsigned decimal string for a larger size"
+            ),
+        ));
+    }
+    let decoded = serde_json::from_value(args)
+        .map_err(|error| failure("invalid_arguments", None, error.to_string()))?;
+    handler(decoded)
+}
+
+fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
+    if args.view == Some(OverviewView::ModulePin) {
+        let selector = args.module.as_ref().ok_or_else(|| {
+            failure(
+                "invalid_arguments",
+                None,
+                "module_pin needs a module name or ID",
+            )
+        })?;
+        let graph = kernel.committed();
+        let module = resolve_module(graph, selector)?;
+        let Node::Module { name, .. } = &graph.nodes[&module] else {
+            unreachable!("module resolution selects a module");
+        };
+        return Ok(json!({
+            "revision": graph.revision,
+            "module": name,
+            "scope": "module",
+            "sha256": crate::module_import::fingerprint(graph, name)?,
+        }));
+    }
+    if args.names.len() > MAX_NAMES {
+        return Err(failure(
+            "too_many_names",
+            None,
+            format!("request at most {MAX_NAMES} names"),
+        ));
+    }
+    if args.for_call.is_some()
+        && (args.view != Some(OverviewView::PublicApi)
+            || args.case.is_some()
+            || args.case_decision
+            || args.after.is_some()
+            || args.include_file_effects
+            || args.include_file_paths
+            || args.file_effect.is_some())
+    {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "for_call requires public_api and evaluates the entire selector by signature and file policy",
+        ));
+    }
+    let public_api = args.view.is_some();
+    let c_api = args.view == Some(OverviewView::PublicCApi);
+    if args.case.is_some() && !public_api {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "case requires a public API view",
+        ));
+    }
+    if args.case_decision && (args.case.is_none() || args.after.is_some()) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "case_decision requires a case and evaluates the entire selector without a cursor",
+        ));
+    }
+    if public_api
+        && ((args.names.is_empty() && args.module.is_none() && args.file_effect.is_none())
+            || args.include_nodes
+            || args.include_node_guide)
+    {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "API views need names, a module, or a file effect filter and exclude bodies and node guides",
+        ));
+    }
+    let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
+    let graph = kernel.committed();
+    let module = args
+        .module
+        .as_ref()
+        .map(|module| resolve_module(graph, module))
+        .transpose()?;
+    let memberships = graph.function_memberships();
+    let after = cursor(args.after)?;
+    let effects =
+        (args.include_file_effects || args.include_file_paths || args.file_effect.is_some())
+            .then(|| EffectIndex::of(graph, args.include_file_paths));
+    let roots_only = names.is_empty() && module.is_none() && args.file_effect.is_none();
+    let matches_scope = |function, name: &str| {
+        let member = memberships.get(&function);
+        (names.is_empty() || names.contains(name))
+            && (!roots_only || member.is_none())
+            && (!public_api || member.is_some_and(|m| m.exported))
+            && module.is_none_or(|module| member.is_some_and(|m| m.module == module))
+            && args.file_effect.is_none_or(|effect| {
+                effects
+                    .as_ref()
+                    .is_some_and(|index| index.effect(function, effect).is_some())
+            })
+    };
+    let add_effects = |function, summary: &mut Value| {
+        if let Some(index) = &effects {
+            summary["file_effects"] = json!(index.report(function));
+            if args.include_file_paths
+                && let Some(paths) = index.paths()
+            {
+                let mut file_paths = json!({
+                    "read":paths.page(function, FileEffect::Read),
+                    "write":paths.page(function, FileEffect::Write),
+                });
+                if index.effect(function, FileEffect::ReadRelative).is_some() {
+                    file_paths["read_relative"] =
+                        json!(paths.page(function, FileEffect::ReadRelative));
+                }
+                summary["file_paths"] = file_paths;
+            }
+        }
+    };
+    let summarize = |id, node: &Node| {
+        let summary = match node {
+            Node::Function {
+                name,
+                returns,
+                params,
+                ..
+            } if !c_api && matches_scope(id, name) => {
+                let mut value = json!({
+                    "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
+                });
+                if let Some(index) = graph.result_borrow_parameter(id) {
+                    value["result_borrows_argument"] = json!(index);
+                }
+                add_effects(id, &mut value);
+                if let Some(member) = memberships.get(&id) {
+                    value["module"] = json!(member.module);
+                    value["exported"] = json!(member.exported);
+                }
+                value
+            }
+            Node::CExport {
+                symbol, function, ..
+            } if c_api && matches_scope(*function, symbol) => {
+                let mut value = json!(node);
+                value["id"] = json!(id);
+                add_effects(*function, &mut value);
+                value
+            }
+            Node::CExport { .. }
+            | Node::CImport { .. }
+            | Node::CResource { .. }
+            | Node::NativeArchive { .. }
+                if roots_only =>
+            {
+                let mut value = json!(node);
+                value["id"] = json!(id);
+                value
+            }
+            Node::Module {
+                name,
+                functions,
+                exports,
+                ..
+            } if roots_only => json!({
+                "id":id,"kind":"module","name":name,"function_count":functions.len(),
+                "export_count":exports.len()
+            }),
+            Node::ChoiceType { name, variants } if roots_only => json!({
+                "id":id,"kind":"choice_type","name":name,"variant_count":variants.len()
+            }),
+            Node::RecordType { name, fields } if roots_only => {
+                if let Some(owner) = graph.opaque_record_owner(id) {
+                    json!({"id":id,"kind":"record_type","name":name,"opaque_owner":owner})
+                } else {
+                    json!({"id":id,"kind":"record_type","name":name,"field_count":fields.len()})
+                }
+            }
+            Node::Requirement {
+                retained,
+                preserve_result_from,
+                postcondition,
+                ..
+            } if roots_only => {
+                let mut summary = json!({"id":id,"kind":"requirement"});
+                if *retained {
+                    summary["retained"] = json!(true);
+                }
+                if preserve_result_from.is_some() {
+                    summary["result_equivalence"] = json!(true);
+                }
+                if postcondition.is_some() {
+                    summary["postcondition"] = json!(true);
+                }
+                summary
+            }
+            _ => return None,
+        };
+        Some((id, summary))
+    };
+    let named;
+    let rows: Box<dyn Iterator<Item = (&Id, &Node)>> = if names.is_empty() {
+        Box::new(graph.nodes.range_from(after))
+    } else {
+        let kind = if c_api {
+            DeclarationKind::CExport
+        } else {
+            DeclarationKind::Function
+        };
+        let mut ids: Vec<_> = names
+            .iter()
+            .flat_map(|name| graph.nodes.named(kind, name))
+            .copied()
+            .collect();
+        ids.sort_unstable();
+        let start = match after {
+            Bound::Included(limit) => ids.partition_point(|id| *id < limit),
+            Bound::Excluded(limit) => ids.partition_point(|id| *id <= limit),
+            Bound::Unbounded => 0,
+        };
+        named = ids;
+        Box::new(named[start..].iter().map(|id| (id, &graph.nodes[id])))
+    };
+    if args.case_decision || args.for_call.is_some() {
+        let mut missing = names.clone();
+        let candidates: Vec<_> = rows
+            .filter_map(|(&id, node)| {
+                let (function, name) = match node {
+                    Node::Function { name, .. } if !c_api => (id, name),
+                    Node::CExport {
+                        function, symbol, ..
+                    } if c_api => (*function, symbol),
+                    _ => return None,
+                };
+                if !matches_scope(function, name) {
+                    return None;
+                }
+                missing.remove(name.as_str());
+                Some(id)
+            })
+            .collect();
+        if let Some(name) = missing.first() {
+            return Err(failure(
+                "name_not_found",
+                module,
+                format!("no public API matching {:.80} in the selected scope", name),
+            ));
+        }
+        if let Some(context) = args.for_call {
+            return api_usage::call_compatibility(graph, &memberships, candidates, context);
+        }
+        return api_usage::decision(
+            graph,
+            &memberships,
+            candidates,
+            args.case.expect("case was validated"),
+            |id| {
+                summarize(id, &graph.nodes[&id])
+                    .expect("selected API has a summary")
+                    .1
+            },
+        );
+    }
+    let mut roots: Vec<_> = rows
+        .filter_map(|(&id, node)| summarize(id, node))
+        .take(PAGE + 1)
+        .collect();
+    let next = page(&mut roots);
+    if public_api {
+        return api_usage::project(graph, &memberships, roots, next, c_api, args.case);
+    }
+    let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
+        "node_count":graph.nodes.len(),"next_after":next});
+    if args.include_nodes {
+        include_overview_nodes(graph, &roots, &mut result);
+    } else if !names.is_empty() {
+        let mut budget = OVERVIEW_PARAMETER_BYTES;
+        for (id, summary) in &mut roots {
+            let Node::Function { params, .. } = &graph.nodes[id] else {
+                continue;
+            };
+            if let Some((parameters, bytes)) = overview_parameters(graph, params, budget) {
+                summary["parameters"] = Value::Array(parameters);
+                budget -= bytes;
+            }
+        }
+    }
+    result["roots"] = Value::Array(roots.into_iter().map(|(_, root)| root).collect());
+    if args.include_node_guide {
+        result["node_guide"] = json!(catalog::node_guide());
+    }
+    Ok(result)
+}
+
+fn overview_parameters(graph: &Graph, params: &[Id], budget: usize) -> Option<(Vec<Value>, usize)> {
+    let mut bytes = b",\"parameters\":[]".len();
+    if bytes > budget {
+        return None;
+    }
+    let mut parameters = Vec::new();
+    for id in params {
+        let Node::Parameter { name, ty } = &graph.nodes[id] else {
+            unreachable!("a committed function has only parameter nodes in params");
+        };
+        if name.len() > budget - bytes {
+            return None;
+        }
+        let parameter = json!({"name":name,"type":ty});
+        bytes += parameter.to_string().len() + usize::from(!parameters.is_empty());
+        if bytes > budget {
+            return None;
+        }
+        parameters.push(parameter);
+    }
+    Some((parameters, bytes))
+}
+
+fn include_overview_nodes(graph: &Graph, roots: &[(Id, Value)], result: &mut Value) {
+    let mut nodes = Map::new();
+    let mut included = Vec::new();
+    let mut remaining_bytes = OVERVIEW_NODE_BYTES - 2; // exclude the outer braces
+    let mut omitted = false;
+    for &(root, _) in roots {
+        let separator = usize::from(!nodes.is_empty());
+        let byte_limit = remaining_bytes + 2 - separator;
+        if let Some((mut subtree, bytes)) = bounded_root(graph, root, byte_limit) {
+            remaining_bytes -= bytes - 2 + separator;
+            nodes.append(&mut subtree);
+            included.push(root);
+        } else {
+            omitted = true;
+        }
+    }
+    if omitted {
+        result["nodes_omitted"] = json!("byte_limit");
+        if !included.is_empty() {
+            result["partial"] = json!({"roots":included, "nodes":nodes});
+        }
+    } else {
+        result["nodes"] = Value::Object(nodes);
+    }
+}
+
+fn bounded_root(graph: &Graph, root: Id, byte_limit: usize) -> Option<(Map<String, Value>, usize)> {
+    let mut bytes = [0; OVERVIEW_NODE_BYTES];
+    let mut buffer = &mut bytes[..byte_limit];
+    let mut serializer = serde_json::Serializer::new(&mut buffer);
+    let mut map = serializer.serialize_map(None).ok()?;
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        let node = &graph.nodes[&id];
+        // Serialize before queuing children. Their IDs are already part of the bounded output.
+        map.serialize_entry(&id, node).ok()?;
+        node.children(|child, _| pending.push(child));
+    }
+    map.end().ok()?;
+    let used = byte_limit - buffer.len();
+    let subtree =
+        serde_json::from_slice(&bytes[..used]).expect("serialized SPG nodes are valid JSON");
+    Some((subtree, used))
+}
+
+fn node_view(node: &Node, file_sizes_only: bool) -> Value {
+    let Node::Requirement {
+        inputs,
+        files,
+        streams,
+        ..
+    } = node
+    else {
+        return json!(node);
+    };
+    if !file_sizes_only
+        || (files.is_none()
+            && streams.is_none()
+            && !inputs.iter().any(|input| input.ty().is_borrowed_bytes()))
+    {
+        return json!(node);
+    }
+    // Keep requirement metadata on the ordinary serialization path, with
+    // fixture contents removed before serialization. Payloads are shared.
+    let mut metadata = node.clone();
+    let Node::Requirement {
+        files: omitted_files,
+        streams: omitted_streams,
+        inputs: omitted_inputs,
+        ..
+    } = &mut metadata
+    else {
+        unreachable!("cloned requirement");
+    };
+    *omitted_files = None;
+    *omitted_streams = None;
+    omitted_inputs.clear();
+    let mut view = json!(metadata);
+    if let Some(files) = files {
+        let setup: BTreeMap<_, _> = files
+            .setup
+            .iter()
+            .map(|(name, value)| (name, value.len()))
+            .collect();
+        let expect: BTreeMap<_, _> = files
+            .expect
+            .iter()
+            .map(|(name, value)| (name, value.as_ref().map(|bytes| bytes.len())))
+            .collect();
+        view["file_sizes"] = json!({"setup":setup,"expect":expect});
+    }
+    if let Some(streams) = streams {
+        let sizes: BTreeMap<_, _> = streams
+            .channels()
+            .map(|(stream, contents)| (stream.name(), contents.len()))
+            .chain(
+                streams
+                    .stdin
+                    .as_ref()
+                    .map(|contents| ("stdin", contents.len())),
+            )
+            .collect();
+        view["stream_sizes"] = json!(sizes);
+    }
+    if !inputs.is_empty() {
+        view["inputs"] = json!(
+            inputs
+                .iter()
+                .map(|input| match input {
+                    Input::Bytes(bytes) => json!({"byte_count":bytes.len()}),
+                    Input::Output { output } if output.expected.is_none() => {
+                        json!({"output_bytes":output.initial.len(),"output_checked":false})
+                    }
+                    Input::Output { output } => json!({"output_bytes":output.initial.len()}),
+                    other => json!(other),
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+    view
+}
+
+fn node_row(id: Id, node: &Node, file_sizes_only: bool) -> Value {
+    let mut row = json!({"id":id});
+    row["node"] = node_view(node, file_sizes_only);
+    row
+}
+
+fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
+    if args.ids.len() > MAX_NODES {
+        return Err(failure(
+            "too_many_nodes",
+            None,
+            format!("request at most {MAX_NODES} IDs"),
+        ));
+    }
+    if args.subtree.is_some() && (args.incoming_to.is_some() || args.subtrees.is_some()) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "use subtrees to combine subtree and incoming queries",
+        ));
+    }
+    if (args.max_depth.is_some() || args.matching.is_some()) && args.subtree.is_none() {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "max_depth and matching require subtree at the top level",
+        ));
+    }
+    if (args.incoming_context || args.incoming_kind.is_some()) && args.incoming_to.is_none() {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "incoming_context and incoming_kind require incoming_to",
+        ));
+    }
+    let paged = args.incoming_to.is_some() || args.subtree.is_some();
+    if !paged && (args.after.is_some() || (args.ids.is_empty() && args.subtrees.is_none())) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "provide a node selection; top-level after pages subtree or incoming_to",
+        ));
+    }
+    if let Some(queries) = &args.subtrees
+        && !(1..=MAX_SUBTREES).contains(&queries.len())
+    {
+        return Err(failure(
+            "invalid_subtree_count",
+            None,
+            format!("request 1 to {MAX_SUBTREES} subtrees"),
+        ));
+    }
+    let subtree_budget = args.subtree_limit.unwrap_or(SUBTREE_PAGE);
+    if let Some(limit) = args.subtree_limit {
+        let root_count = args.subtrees.as_ref().map_or(1, Vec::len);
+        if args.subtree.is_none() && args.subtrees.is_none() {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "subtree_limit requires subtree or subtrees",
+            ));
+        }
+        if !(root_count..=MAX_SUBTREE_PAGE).contains(&limit) {
+            return Err(failure(
+                "invalid_subtree_limit",
+                None,
+                format!("subtree_limit must be between {root_count} and {MAX_SUBTREE_PAGE}"),
+            ));
+        }
+    }
+    if args.draft && (args.subtrees.is_some() || paged) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "draft node queries need an explicit list of IDs",
+        ));
+    }
+    cursor(args.after)?;
+    let graph = if args.draft {
+        kernel.draft()?
+    } else {
+        kernel.committed()
+    };
+    let read = |id| {
+        graph
+            .nodes
+            .get(&id)
+            .ok_or_else(|| failure("missing_node", id, "node does not exist"))
+    };
+    let mut selected = Vec::with_capacity(args.ids.len());
+    for id in args.ids {
+        selected.push(node_row(id, read(id)?, args.file_sizes_only));
+    }
+    let mut incoming = None;
+    if let Some(target) = args.incoming_to {
+        read(target)?;
+        let index = graph.incoming();
+        let edges = index.to(target);
+        let start = args.after.map_or(0, |after| {
+            edges.partition_point(|edge| edge.source <= after)
+        });
+        let mut neighbors: Vec<_> = edges[start..]
+            .iter()
+            .filter(|edge| args.incoming_kind.is_none_or(|kind| edge.kind == kind))
+            .map(|edge| (edge.source, edge.kind))
+            .take(PAGE + 1)
+            .collect();
+        let next = page(&mut neighbors);
+        let sources: Vec<_> = neighbors
+            .into_iter()
+            .map(|(id, kind)| {
+                let mut source = json!({"id":id,"kind":kind});
+                if args.incoming_context {
+                    source["node"] = node_view(&graph.nodes[&id], args.file_sizes_only);
+                    source["parent"] = json!(index.parent(id).map(|parent| {
+                        node_row(parent, &graph.nodes[&parent], args.file_sizes_only)
+                    }));
+                }
+                source
+            })
+            .collect();
+        incoming = Some(json!({"target":target,"sources":sources,"next_after":next}));
+    }
+    let one_subtree = if let Some(root) = args.subtree {
+        read(root)?;
+        let query = Subtree {
+            root,
+            after: args.after,
+            max_depth: args.max_depth,
+            matching: args.matching,
+        };
+        let items = subtree_items(graph, &query, subtree_budget)?;
+        Some(subtree_page(
+            graph,
+            &query,
+            items,
+            subtree_budget,
+            args.file_sizes_only,
+        ))
+    } else {
+        None
+    };
+    let mut result = json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":one_subtree});
+    if args.draft {
+        result["draft"] = json!(true);
+    }
+    if let Some(queries) = args.subtrees {
+        let mut selections = Vec::with_capacity(queries.len());
+        for query in &queries {
+            read(query.root)?;
+            cursor(query.after)?;
+            selections.push(subtree_items(graph, query, subtree_budget)?);
+        }
+        let limits = if args.subtree_limit.is_some() {
+            distribute_subtree_budget(&selections, subtree_budget)
+        } else {
+            vec![subtree_budget / queries.len(); queries.len()]
+        };
+        let mut pages = Vec::with_capacity(queries.len());
+        for ((query, items), limit) in queries.iter().zip(selections).zip(limits) {
+            pages.push(subtree_page(
+                graph,
+                query,
+                items,
+                limit,
+                args.file_sizes_only,
+            ));
+        }
+        result["subtrees"] = json!(pages);
+    }
+    Ok(result)
+}
+
+struct SubtreeItem {
+    id: Id,
+    parent: Option<Id>,
+}
+
+fn subtree_items(graph: &Graph, query: &Subtree, budget: usize) -> Outcome<Vec<SubtreeItem>> {
+    if query.max_depth.is_some_and(|depth| depth > MAX_DEPTH) {
+        return Err(failure(
+            "invalid_subtree_depth",
+            query.root,
+            format!("max_depth must be between 0 and {MAX_DEPTH}"),
+        ));
+    }
+    let mut pending = vec![(query.root, None, 0)];
+    let mut contained = Vec::new();
+    while let Some((id, parent, depth)) = pending.pop() {
+        let node = &graph.nodes[&id];
+        if query.after.is_none_or(|after| id > after)
+            && query
+                .matching
+                .as_ref()
+                .is_none_or(|matching| matching.includes(node))
+        {
+            contained.push(SubtreeItem { id, parent });
+        }
+        if query.max_depth.is_none_or(|limit| depth < limit) {
+            node.children(|child, _| pending.push((child, Some(id), depth + 1)));
+        }
+    }
+    contained.sort_unstable_by_key(|item| item.id);
+    contained.truncate(budget + 1);
+    Ok(contained)
+}
+
+fn distribute_subtree_budget(id_lists: &[Vec<SubtreeItem>], mut budget: usize) -> Vec<usize> {
+    let mut indices: Vec<_> = (0..id_lists.len()).collect();
+    indices.sort_unstable_by_key(|&index| (id_lists[index].len(), index));
+    let mut limits = vec![0; id_lists.len()];
+    // Allocate the smallest pages first so unused capacity passes to the remaining roots.
+    for (allocated, index) in indices.into_iter().enumerate() {
+        let share = budget / (id_lists.len() - allocated);
+        limits[index] = share.min(id_lists[index].len());
+        budget -= limits[index];
+    }
+    limits
+}
+
+fn subtree_page(
+    graph: &Graph,
+    query: &Subtree,
+    contained: Vec<SubtreeItem>,
+    page_size: usize,
+    file_sizes_only: bool,
+) -> Value {
+    let next = (contained.len() > page_size).then(|| contained[page_size - 1].id);
+    let nodes: Vec<_> = contained
+        .into_iter()
+        .take(page_size)
+        .map(|SubtreeItem { id, parent }| {
+            let mut row = node_row(id, &graph.nodes[&id], file_sizes_only);
+            if query.matching.is_some() {
+                row["parent"] =
+                    json!(parent.map(|id| node_row(id, &graph.nodes[&id], file_sizes_only)));
+            }
+            row
+        })
+        .collect();
+    json!({"root":query.root,"nodes":nodes,"next_after":next})
+}
+
+fn request_cursor<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Id>, D::Error> {
+    let Some(id) = Option::<Id>::deserialize(deserializer)? else {
+        return Err(serde::de::Error::custom(
+            "omit after for the first page. A null next_after ends pagination",
+        ));
+    };
+    Ok(Some(id))
+}
+
+fn cursor(after: Option<Id>) -> Outcome<std::ops::Bound<Id>> {
+    match after {
+        Some(Id(0)) => Err(failure(
+            "invalid_arguments",
+            None,
+            "cursor must be a positive ID",
+        )),
+        Some(id) => Ok(Excluded(id)),
+        None => Ok(Unbounded),
+    }
+}
+
+fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
+    if items.len() > PAGE {
+        items.pop();
+        return items.last().map(|(id, _)| *id);
+    }
+    None
+}
+
+fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {
+    if !request_shape::valid_output_name(output) {
+        return Err(failure(
+            "invalid_output",
+            None,
+            "use a new executable filename in the project directory",
+        ));
+    }
+    Ok(kernel.directory().join(output))
+}
+
+fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {
+    match (args.revision, args.snapshot_sha256.as_deref()) {
+        (Some(revision), Some(expected)) => guard_snapshot(kernel, revision, Some(expected))?,
+        (Some(revision), None) => kernel.require_revision(revision)?,
+        (None, Some(_)) => {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "snapshot_sha256 requires the revision from overview",
+            ));
+        }
+        (None, None) => {}
+    }
+    let destination = output_path(kernel, &args.output)?;
+    Ok(json!(native::compile(
+        kernel.committed(),
+        &destination,
+        args.artifact
+    )?))
+}

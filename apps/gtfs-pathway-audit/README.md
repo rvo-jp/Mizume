@@ -5,12 +5,12 @@
 
 ## 発行と利用
 
-ZIPから点検用ファイルを作る工程にはPython 3.11以降を使う。既知のSHA-256で原本全体を照合し、同じバイトから `stops.txt`、`pathways.txt`、`facilities.txt` を展開する。停留所の親をたどり、両端点が指定した駅に属する通路だけを使う。準備は新規ファイルを作り、既存ファイルの上書きを拒否する。次の例は [MBTA 2026-11-20の公開ZIP](https://cdn.mbtace.com/archive/20261120.zip) から二版の比較に使った入力を準備する。
+ZIPから点検用ファイルを作る工程には`cargo xtask app prepare-gtfs` を使う。既知のSHA-256で原本全体を照合し、同じバイトから `stops.txt`、`pathways.txt`、`facilities.txt` を展開する。停留所の親をたどり、両端点が指定した駅に属する通路だけを使う。準備は新規ファイルを作り、既存ファイルの上書きを拒否する。次の例は [MBTA 2026-11-20の公開ZIP](https://cdn.mbtace.com/archive/20261120.zip) から二版の比較に使った入力を準備する。
 
 ```sh
 work=$(mktemp -d)
-python3 tools/build_application.py gtfs-pathway-audit --mizume "$mizume" --directory "$work/bin"
-python3 apps/gtfs-pathway-audit/prepare.py "$feed" \
+cargo xtask app build gtfs-pathway-audit "$work/bin"
+cargo xtask app prepare-gtfs "$feed" \
   10b653ec53ade63049ec8606451edc4a864c2216a8e3f76fc5c59d907909faf2 \
   place-dwnxg "$work/downtown.mzp"
 "$work/bin/gtfs-pathway-audit" "$work/downtown.mzp" "$work/report.tsv" \
@@ -51,6 +51,4 @@ checks=$(printf '\t\n998\t\n999\t\n998\t999')
 
 ネイティブ入口は、同じファイルから読んだ同じバイトのSHA-256とレイアウトを検査してからIDを照合する。局所配列で各頂点の隣接範囲を組み立て、前駆の辺を保存して探索する。1駅あたり256頂点、8,192有向辺、ID域2 MiB、ファイル全体2,360,420バイトまで。準備のZIPは64 MiB、各表は2 MiBまで。元の表とID・移動種別の意味対応は、使用する投影器とその成果物の承認に依存する。
 
-独立照合は `python3 -m benchmarks.files.gtfs_calendar.station_pathways "$bin" "$feeds"`。元CSVと点検用ファイルの全辺を照合し、実際の照会の経路・到達集合・報告、旧ファイルを保持する境界を検査する。 `--compare-with` には、同じ入力・出力契約を使う [Rust対照](https://github.com/rvo-jp/Mizume/tree/ee8d279c22bd8067131d2f69d6270161e6dd5eae/benchmarks/files/pathway_rust) のリリースビルドを指定できる。
-
-一括点検の独立照合は `python3 -m benchmarks.files.gtfs_calendar.station_outages "$bin" "$feeds"`。計測する場合は `--measure`、同一の入力と出力を使う対照も計測するときはさらに `--compare-with` に [一括対応のRust対照](https://github.com/rvo-jp/Mizume/tree/799315f51acd531e8055ed00c1efed5c5a2bc1d9/benchmarks/files/pathway_rust) のリリースビルドを指定する。
+独立照合では入力CSVと点検用ファイルの全辺を比べ、単独と一括の経路・到達集合・報告、旧報告を保持する境界を検査した。 [固定した再現コード](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/gtfs_calendar/station_pathways.py)・[一括点検の再現コード](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/gtfs_calendar/station_outages.py)

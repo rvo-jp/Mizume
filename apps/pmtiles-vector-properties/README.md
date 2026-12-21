@@ -27,25 +27,18 @@ PMTiles v3の内部索引とMVTタイルがそれぞれgzipで圧縮されたロ
 
 ## ソースから発行
 
-macOS arm64とGNU/Linux arm64向けの承認アーカイブを定義している。展開済みソースのルートで、Python 3.11以降、Mizume v0.10.1以降、ホストのClang、承認アーカイブを用意する。下のコマンドはGit履歴を参照しない。アーカイブは `mizume` に隣接する `native-archives/` か、`MIZUME_NATIVE_ARCHIVES` が指す絶対パスのディレクトリに置く。
+macOS arm64とGNU/Linux arm64向けの承認アーカイブを定義している。展開済みソースのルートで、Rust 1.89以降、ホストのClang、承認アーカイブを用意する。下のコマンドはGit履歴を参照しない。アーカイブは `mizume` に隣接する `native-archives/` か、`MIZUME_NATIVE_ARCHIVES` が指す絶対パスのディレクトリに置く。
 
 ```sh
-python3 tools/build_application.py pmtiles-vector-properties --mizume "$mizume"
+work="$(mktemp -d)"
+cargo xtask app build pmtiles-vector-properties "$work/application" --mizume "$mizume"
 ```
 
 gzip展開には [PNG抽出と同じzlibアーカイブ](../pmtiles-tile/README.md#発行) を使う。属性アーカイブを準備する場合は、下記の固定版を使い、`vtzero` と `protozero` にそれぞれのチェックアウトの絶対パスを設定する。macOSはApple Clang 21とSDK 26.5、GNU/LinuxはDebian 12.15のClang 16とGNU ar 2.40で再現した。 [vtzeroの固定コミット](https://github.com/mapbox/vtzero/tree/c86e378d466950337f203e2dd5ee6aa743cabb3c)・[protozeroの固定コミット](https://github.com/mapbox/protozero/tree/f379578a3f7c8162aac0ac31c2696de09a5b5f93)・[同梱する通知](notices/)
 
 ```sh
-work="$(mktemp -d)"
-clang++ -std=c++20 -O2 -Wall -Wextra -Werror -fPIC \
-  -ffile-prefix-map="$vtzero"=vtzero -ffile-prefix-map="$protozero"=protozero \
-  -I"$vtzero/include" -I"$protozero/include" \
-  -c apps/pmtiles-vector-properties/attributes.cpp -o "$work/attributes.o"
-# macOS
-xcrun libtool -static -D -o "$work/attributes.a" "$work/attributes.o"
-# GNU/Linux
-ar rcsD "$work/attributes.a" "$work/attributes.o"
-shasum -a 256 "$work/attributes.a"
+cargo xtask native zlib pmtiles-tile "$zlib_git" "$work/archives"
+cargo xtask native mvt "$vtzero" "$protozero" "$work/archives"
 ```
 
-実行するOS側のアーカイブ生成コマンドを選ぶ。アーカイブのSHA-256が [コンポーネントの対象別承認値](vector.component.json) と一致したら、`<SHA-256>.a` としてzlibの承認アーカイブと同じ場所に置く。発行前に九つの実行条件と読取り上限を検査する。実行時にはシステムのC++標準ライブラリを使う。C++アダプターはファイルを開かず、渡されたメモリから属性を選ぶ。 [共有する範囲計画](../../stdlib/README.md#pmtilesのベクトルタイル)・[独立した採点](../../docs/studies/POSITIONED_FILE_INPUT.md#ベクトルタイルの辞書から属性を発行する)
+既存の承認アーカイブを使用するときは `--archives` でそのディレクトリを指定する。アーカイブのSHA-256が [コンポーネントの対象別承認値](vector.component.json) と一致したら、`<SHA-256>.a` としてzlibの承認アーカイブと同じ場所に置く。発行前に九つの実行条件と読取り上限を検査する。実行時にはシステムのC++標準ライブラリを使う。C++アダプターはファイルを開かず、渡されたメモリから属性を選ぶ。 [共有する範囲計画](../../mizume/stdlib/README.md#pmtilesのベクトルタイル)・[独立した採点](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/POSITIONED_FILE_INPUT.md#ベクトルタイルの辞書から属性を発行する)

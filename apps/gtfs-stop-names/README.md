@@ -27,15 +27,8 @@ gtfs-stop-names stops.txt selected.csv departures.csv
 開発版の処理系をビルドし、リポジトリのルートから次を実行します。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" \
-   "$repo/apps/gtfs-stop-names/stop-names.component.json" "$work/"
-(
-  cd "$work"
-  "$repo/target/release/mizume" call stop-names.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"stop-names.component.json"}],"output":"gtfs-stop-names","receipt":"summary"}'
-)
+cargo xtask app build gtfs-stop-names "$work/bin"
 ```
 
 発行時に、引用符を含む名前、ヘッダーだけの出力、重複、未登録の停留所、標準入力、失敗時の宛先保持を照合します。[構造と発行条件](stop-names.component.json)

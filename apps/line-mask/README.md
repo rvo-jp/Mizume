@@ -17,7 +17,7 @@ line-mask input mask selected
 {"error":"mask_too_short","line":3}
 ```
 
-入力・マスク・出力は各1 GiBまで、一行はLFを除いて1 MiBまで。容量超過や入出力の失敗は行番号を `null` として報告する。引数の誤りは終了値64。 [入出力診断](../../stdlib/README.md#file_status)
+入力・マスク・出力は各1 GiBまで、一行はLFを除いて1 MiBまで。容量超過や入出力の失敗は行番号を `null` として報告する。引数の誤りは終了値64。 [入出力診断](../../mizume/stdlib/README.md#file_status)
 
 入力のどちらか一方に `-` を指定すると標準入力を使う。両方で指定すると終了値74を返す。出力に `-` を指定した場合は、両入力の処理が成功した後に結果の行だけを標準出力へ送る。通常ファイルへの出力では件数を報告する。`-` という名前のファイルには `./-` を使う。
 
@@ -30,14 +30,10 @@ printf '1\n0\n1\n' | line-mask input - -
 [開発版のビルド](../../README.md#開発版の取得とビルド)後、リポジトリのルートで次を実行する。保存した終了値、標準出力、診断、ファイル状態を照合してから実行ファイルを配置する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/apps/line-mask/mask.component.json" "$work/"
+cargo xtask app build line-mask "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call mask.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"mask.component.json"}],"output":"line-mask","receipt":"summary"}'
+  cd "$work/bin"
   printf 'one\ntwo\nthree\n' > input
   printf '1\n0\n1\n' > mask
   ./line-mask input mask selected
@@ -45,4 +41,4 @@ cp "$repo/stdlib/io.spg.json" "$repo/apps/line-mask/mask.component.json" "$work/
 )
 ```
 
-[構造と発行条件](mask.component.json)・[生成した実行ファイルの追加試験](../../benchmarks/files/test_line_mask.py)
+[構造と発行条件](mask.component.json)・[生成した実行ファイルの追加試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_mask.py)

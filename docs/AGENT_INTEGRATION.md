@@ -141,7 +141,7 @@ mizume call project.spg.json overview '{"view":"public_api","module":"processing
 
 引数位置で要求した制約には、位置で宣言した保持契約か、同じ作用を禁止した契約を照合する。仮引数 ID に結び付いた宣言には、引数の並べ替え後も同じ ID に作用を許す意味がある。
 
-`allowed_file_effects:[]` は読み取りと書き込みの両方を許さない。`"read"`、`"write"` はその種類を任意のパスで許す。型と許可範囲の一致を調べる照会で、どの分岐が実際に動くか、実行結果、パス同士の実ファイルの同一性は別に確認する。解析は現行の確定リビジョンに対して行い、今後も守る条件は保持要求に保存する。外部 C 呼び出し・Hole・パスの由来が不明な場合に、候補を保証済みとして扱わない。現在は Mizume の公開関数が対象で、`case` やページ送りとは個別に使う。 [判定の実測](benchmarks/API_PRESENTATION.md#型とファイル作用をもとに公開入口を絞る)
+`allowed_file_effects:[]` は読み取りと書き込みの両方を許さない。`"read"`、`"write"` はその種類を任意のパスで許す。型と許可範囲の一致を調べる照会で、どの分岐が実際に動くか、実行結果、パス同士の実ファイルの同一性は別に確認する。解析は現行の確定リビジョンに対して行い、今後も守る条件は保持要求に保存する。外部 C 呼び出し・Hole・パスの由来が不明な場合に、候補を保証済みとして扱わない。現在は Mizume の公開関数が対象で、`case` やページ送りとは個別に使う。 [判定の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_PRESENTATION.md#型とファイル作用をもとに公開入口を絞る)
 
 ### 保存例で C の別名を選んで確定する
 
@@ -161,31 +161,31 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 承認済みのリリースを継承する場合は `preserve_from` にその完全な Git コミット ID を指定する。今回の保存条件の検査に加え、確定予定の版に対して `preservation` と同じ旧契約の検査を行い、`passed` の場合に発行する。基準版からの回帰があれば `release_preservation_failed`、条件の改訂や未確認事項が残れば `release_preservation_needs_review` を返し、編集も発行も取り消す。診断には基準 ID、件数、少数の事例が入る。
 
-新しい要求を実装前に承認する場合は、同じ SPG に保持付きの実行例・委譲・ファイル条件を保存し、そのコミットの完全な ID を発行時の `plan_from` に指定する。計画版には、まだ合格していない実行例や Hole があってよい。候補で各条件の ID と内容を照合し、実行または静的検査で満たしたことを求める。`planned_requirements` に計画の ID と確認件数を返す。条件の消失・改訂・未確認は `planned_requirements_unmet` として発行・確定を取り消す。自由記述だけの保持要求は `manual` に数え、別途判断する。計画には機械で確認できる条件が一件以上必要。承認済みの旧版も守る場合は、`preserve_from` と `plan_from` を併用する。発行する側が承認した ID を指定する。 [発行と取り消しの試験](../benchmarks/migration/test_release_plan.py)
+新しい要求を実装前に承認する場合は、同じ SPG に保持付きの実行例・委譲・ファイル条件を保存し、そのコミットの完全な ID を発行時の `plan_from` に指定する。計画版には、まだ合格していない実行例や Hole があってよい。候補で各条件の ID と内容を照合し、実行または静的検査で満たしたことを求める。`planned_requirements` に計画の ID と確認件数を返す。条件の消失・改訂・未確認は `planned_requirements_unmet` として発行・確定を取り消す。自由記述だけの保持要求は `manual` に数え、別途判断する。計画には機械で確認できる条件が一件以上必要。承認済みの旧版も守る場合は、`preserve_from` と `plan_from` を併用する。発行する側が承認した ID を指定する。 [発行と取り消しの試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_plan.py)
 
-計画条件の消失や書き換えは、ネイティブコンパイラを起動する前の `stage:"plan"` で検出する。`matched` は候補にそのまま残る条件数。この段階で止まったときの `satisfied` は 0 件。残った条件の合否は `stage:"verification"` で確認する。保存した復旧方針 `preserve_reference:true` も計画条件に含み、同じ定義と有効な対象が残ることを確認する。実際の復旧では、保存例と参照版の観測を使う。 [早期拒否と復旧方針の試験](../benchmarks/migration/test_release_plan.py)
+計画条件の消失や書き換えは、ネイティブコンパイラを起動する前の `stage:"plan"` で検出する。`matched` は候補にそのまま残る条件数。この段階で止まったときの `satisfied` は 0 件。残った条件の合否は `stage:"verification"` で確認する。保存した復旧方針 `preserve_reference:true` も計画条件に含み、同じ定義と有効な対象が残ることを確認する。実際の復旧では、保存例と参照版の観測を使う。 [早期拒否と復旧方針の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_plan.py)
 
 同じ MCP 接続で発行候補を検証してから承認する場合は、対象を満たす実行ファイルを `retain_preflight:true` で保持できる。承認後の `deliver` には、検証結果のハッシュを `publish_preflight_sha256` に指定する。 [同じ接続で保持した候補の発行](PROTOCOL.md#同じ接続で保持した候補を発行する)
 
-旧契約の一部を意図して改訂する場合は、両コミットに加えて候補版の要求 ID を `revise_requirements` に最大 64 件指定する。各 ID に対し、旧版の保持条件と、同じ対象・検査種別で内容を更新し承認済み計画どおりに合格した保持条件を照合する。発行結果の `preservation.approved_revisions` に対象を記録する。ほかの旧契約と C 公開宣言にも通常の照合を適用する。対象の除去、検査種別の変更、未確認の条件はこの操作では承認できない。 [許可した改訂と対象外の回帰を区別する試験](../benchmarks/migration/test_release_plan.py)・[LZ4 の再発行](studies/LZ4_COMPATIBILITY.md#固定値の正当な改訂を発行する)
+旧契約の一部を意図して改訂する場合は、両コミットに加えて候補版の要求 ID を `revise_requirements` に最大 64 件指定する。各 ID に対し、旧版の保持条件と、同じ対象・検査種別で内容を更新し承認済み計画どおりに合格した保持条件を照合する。発行結果の `preservation.approved_revisions` に対象を記録する。ほかの旧契約と C 公開宣言にも通常の照合を適用する。対象の除去、検査種別の変更、未確認の条件はこの操作では承認できない。 [許可した改訂と対象外の回帰を区別する試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_plan.py)・[LZ4 の再発行](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/LZ4_COMPATIBILITY.md#固定値の正当な改訂を発行する)
 
-1つの対象に結び付く多数の条件をまとめて承認する場合は、両コミットに加えて `revise_requirements_for` に候補版の関数・公開宣言などの対象 ID を一つ渡す。Kernel が旧版でその対象だけに結び付いた保持要求から、承認計画で内容が変わった条件を選ぶ。対象と検査種別が同じで、候補の条件が計画に含まれて検証に合格することを要求する。対象内の削除や検査種別変更、該当条件がない指定は拒否する。両方の選択方法を併用できない。結果の `preservation.approved_revision_scope` は対象、件数、先頭4件までの要求 ID を返す。 [大量の改訂と別対象の回帰を区別する試験](../benchmarks/migration/test_release_plan.py)
+1つの対象に結び付く多数の条件をまとめて承認する場合は、両コミットに加えて `revise_requirements_for` に候補版の関数・公開宣言などの対象 ID を一つ渡す。Kernel が旧版でその対象だけに結び付いた保持要求から、承認計画で内容が変わった条件を選ぶ。対象と検査種別が同じで、候補の条件が計画に含まれて検証に合格することを要求する。対象内の削除や検査種別変更、該当条件がない指定は拒否する。両方の選択方法を併用できない。結果の `preservation.approved_revision_scope` は対象、件数、先頭4件までの要求 ID を返す。 [大量の改訂と別対象の回帰を区別する試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_plan.py)
 
-候補版の旧実行例には、発行予定の実行ファイルを使う。引数、事前ファイル、期待する終了コード・出力ファイルが現在の試験と同じ場合は、同じ発行操作で得た合格を再利用する。旧条件が異なる場合は、この実行ファイルを旧条件で実行する。基準版は、基準コミットのアーカイブと実行ファイルで確認する。 [版を区別した検証](../benchmarks/native/test_native_archive.py)
+候補版の旧実行例には、発行予定の実行ファイルを使う。引数、事前ファイル、期待する終了コード・出力ファイルが現在の試験と同じ場合は、同じ発行操作で得た合格を再利用する。旧条件が異なる場合は、この実行ファイルを旧条件で実行する。基準版は、基準コミットのアーカイブと実行ファイルで確認する。 [版を区別した検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 
-動的ライブラリを発行する場合も、候補版の C 例は発行予定のライブラリをロードして実行する。旧例は公開名とシグネチャが対応する候補の入口で確認する。要求 ID、入口、引数、戻り値と出力バッファの期待値が一致する場合は、同じ発行操作の合格を再利用する。旧条件が異なる場合は、発行予定のライブラリでその条件を検査する。基準版は基準コミットのアーカイブとライブラリで確認する。新旧条件の照合後に、同じファイルを指定パスで利用できるようにする。 [C の例を指定する方法](PROTOCOL.md#公開関数の戻り値を保存する)・[発行ファイルと観測の試験](../benchmarks/native/test_native_archive.py)
+動的ライブラリを発行する場合も、候補版の C 例は発行予定のライブラリをロードして実行する。旧例は公開名とシグネチャが対応する候補の入口で確認する。要求 ID、入口、引数、戻り値と出力バッファの期待値が一致する場合は、同じ発行操作の合格を再利用する。旧条件が異なる場合は、発行予定のライブラリでその条件を検査する。基準版は基準コミットのアーカイブとライブラリで確認する。新旧条件の照合後に、同じファイルを指定パスで利用できるようにする。 [C の例を指定する方法](PROTOCOL.md#公開関数の戻り値を保存する)・[発行ファイルと観測の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 
 編集を含むときは SPG の保存後に成果物を発行する。確定直後に他のプロセスが出力名を取得した場合などは、確定したリビジョンと `artifact.status: "failed"`、`artifact.diagnostics` が返る。応答を受け取る前にセッションが切れた場合は、再接続して `overview` のリビジョンと出力先を確認する。
 
 発行担当が旧ライブラリの検証結果を承認している場合は、その完全な Git ID を `preserve_from` に、記録ファイル名を `baseline_evidence` に渡せる。旧結果を参照し、今回発行するライブラリの条件は実行して確認する。 [承認した旧観測を発行に使う](PROTOCOL.md#承認済みの旧実行結果を引き継ぐ)
 
-発行を再試行する際は、確定したリビジョンと同じ承認条件、新しい出力名を `deliver` に渡し、`edits:[]` を指定する。保存済みのリビジョンと SPG を維持し、発行候補そのものを最初から検証する。開発と発行を別工程にする場合も同じ操作を使える。発行担当が提出版のリビジョンを指定し、信頼する設定から旧版と計画の承認 ID を渡す。 `build` は確定版から開発用の成果物を生成し、`status:"built"` を返す。保存した動作例が失敗する版でも、コンパイルに成功すれば生成できる。引き渡す工程では `deliver` の `artifact.status:"published"` を確認し、`artifact.sha256` を受け渡したファイルと照合できる。 [別工程での LZ4 の発行](studies/LZ4_COMPATIBILITY.md#提出された版を変更せずに発行する)
+発行を再試行する際は、確定したリビジョンと同じ承認条件、新しい出力名を `deliver` に渡し、`edits:[]` を指定する。保存済みのリビジョンと SPG を維持し、発行候補そのものを最初から検証する。開発と発行を別工程にする場合も同じ操作を使える。発行担当が提出版のリビジョンを指定し、信頼する設定から旧版と計画の承認 ID を渡す。 `build` は確定版から開発用の成果物を生成し、`status:"built"` を返す。保存した動作例が失敗する版でも、コンパイルに成功すれば生成できる。引き渡す工程では `deliver` の `artifact.status:"published"` を確認し、`artifact.sha256` を受け渡したファイルと照合できる。 [別工程での LZ4 の発行](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/LZ4_COMPATIBILITY.md#提出された版を変更せずに発行する)
 
 個別の編集失敗は 0 始まりの `diagnostics[].edit` を、構造・型検査の失敗は該当するノード ID を返す。応答には JSON を含む MCP テキストコンテンツを使う。対話的な作業版と Hole 候補の問い合わせは JSON Lines API から利用できる。
 
 `apply` と `deliver` に `"receipt":"summary"` を指定すると、確定後の応答には `verified_requirements_count` で合格した実行条件の件数を返す。`deliver` の構造差分は `change_counts` に追加・削除・更新の件数と入口の変更の有無を返す。発行結果、リビジョン、挿入 ID、操作の結果、旧契約と計画条件の判定は合わせて確認できる。条件や差分の ID が必要な操作では `"receipt":"full"` を使うか、この指定を省略する。失敗例の要約は `"diagnostics":"summary"` で指定する。 [診断の内容](PROTOCOL.md#確定直前に現在の合格版から回帰を修復する)
 
-アプリのビルド例では `receipt:"summary"` を指定する。現行19アプリをそれぞれ空のSPGから組み立て、接続の初期応答を含むMCP応答を計った。全件の合計は70,311バイトから21,646バイトになった。`jsonl-sum` は7,777から1,138バイトになった。両方式で発行物のSHA-256、SPG、発行条件数を照合した。 [アプリごとの応答量](measurements/file-reports/delivery-receipt-bytes.json)
+アプリのビルド例では `receipt:"summary"` を指定する。現行19アプリをそれぞれ空のSPGから組み立て、接続の初期応答を含むMCP応答を計った。全件の合計は70,311バイトから21,646バイトになった。`jsonl-sum` は7,777から1,138バイトになった。両方式で発行物のSHA-256、SPG、発行条件数を照合した。 [アプリごとの応答量](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/file-reports/delivery-receipt-bytes.json)
 
 ### 発行環境で承認条件を固定する
 
@@ -211,7 +211,7 @@ CI では、契約ファイルを発行担当が承認した版から読み出�
 
 指定ファイルの写しを作成して各例を実行し、全件合格で終了コード 0 を返す。戻り値とバッファの観測は専用の出力ファイルで受け取り、ライブラリの標準出力・標準エラーから独立して判定する。レスポンスの `baseline_evidence` は、契約のハッシュ、照合したライブラリの SHA-256、合格した保持例の ID を含む。失敗例は同じ診断コードと要約で確認できる。相対パスで配布物内の依存を読み込むライブラリには、`--bundle dist/runtime.json` を指定する。 [配布物の指定と検査](PROTOCOL.md#配布物のファイル配置も引き継ぐ)
 
-Mizume で同じ公開境界を実装する場合、応答の `baseline_evidence` の値を承認対象の SPG と同じ Git コミットに保存し、`deliver` の `preserve_from` と `baseline_evidence` に指定できる。発行時に候補ライブラリを実行する。 [zlib の Rust・C++ からの引き継ぎ](studies/ZLIB_COUNTS.md#既存言語でビルドした旧版を引き継ぐ)
+Mizume で同じ公開境界を実装する場合、応答の `baseline_evidence` の値を承認対象の SPG と同じ Git コミットに保存し、`deliver` の `preserve_from` と `baseline_evidence` に指定できる。発行時に候補ライブラリを実行する。 [zlib の Rust・C++ からの引き継ぎ](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZLIB_COUNTS.md#既存言語でビルドした旧版を引き継ぐ)
 
 ### 旧ライブラリから保持例の候補を作る
 
@@ -226,9 +226,9 @@ mizume observe-library contract.spg.json build/libdecoder.dylib include/decoder.
 mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_observations","observations":"observed.json"}]}'
 ```
 
-旧版が仕様を満たすと判断できる入力と、出力領域の全体を比較できる例を選ぶ。候補 JSON の結果を確認してから、出力に含まれる確定リビジョンを `apply` に指定する。Kernel は記録元の SPG のハッシュを照合し、各例を一つのトランザクションで追加する。登録後の承認記録は `check-library` で取得できる。 [件数とサイズの上限](PROTOCOL.md#旧ライブラリから保持例を準備する)・[zlib の実測](studies/ZLIB_COUNTS.md#旧バイナリが返す値を保持例にする)
+旧版が仕様を満たすと判断できる入力と、出力領域の全体を比較できる例を選ぶ。候補 JSON の結果を確認してから、出力に含まれる確定リビジョンを `apply` に指定する。Kernel は記録元の SPG のハッシュを照合し、各例を一つのトランザクションで追加する。登録後の承認記録は `check-library` で取得できる。 [件数とサイズの上限](PROTOCOL.md#旧ライブラリから保持例を準備する)・[zlib の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZLIB_COUNTS.md#旧バイナリが返す値を保持例にする)
 
-入力を保存済みなら、`cases` に `{"from_requirement":42}` を指定して再利用できる。古い出力期待値を転記する工程は省ける。新しく観測した結果を承認してから保存する。 [再利用の計測](studies/C_HEADER_BINDINGS.md#保存された入力を外部ライブラリで再利用する)
+入力を保存済みなら、`cases` に `{"from_requirement":42}` を指定して再利用できる。古い出力期待値を転記する工程は省ける。新しく観測した結果を承認してから保存する。 [再利用の計測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/C_HEADER_BINDINGS.md#保存された入力を外部ライブラリで再利用する)
 
 同じ入力で複数の入口を比べるときは、入力ファイルに `exports:[6,12]` と共通の `cases` を指定する。確認後、一つの `retain_c_observations` で入口ごとの例と要求 ID をまとめて取得できる。
 
@@ -242,11 +242,11 @@ mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_obse
 
 `section:"boundaries"` は実行入口、モジュールの公開関数、C 公開宣言を示す。`direct_requirements` は対応する関数を直接指定する要求・実行例の件数。たとえば C 公開宣言の行に実行例があっても、C ABI を通した外部利用側の試験結果は別に確認する。`section:"functions"` は影響を受けた関数の ID を返す。各ページは ID 順に最大 20 件で、続きがある場合は `next_after` を同じ `section` の `after` に渡す。比較中は基準版を固定し、最初の応答のリビジョンを指定する。
 
-`section:"file_effect_changes"` では、影響を受ける公開関数、実行入口、C 公開宣言のファイル作用を両版で比較する。`file_effect_changes` に対象件数、パスへの可能な作用が増減した境界の件数、両版の未確認件数を返す。各行の `added_possible_access` と `removed_possible_access` に、該当する読み書きと引数位置を各最大4件、その作用にたどり着く根拠とともに返す。`argument:null` はパスの由来が不明な作用。外部呼び出しや Hole に到達する境界も行に載り、`unknown_before`・`unknown_after` に理由を示す。通常どおり `next_after` で20境界ずつ取得する。比較は可能な引数の由来を扱い、実行された分岐、同じパスが実際に指すファイル、保存された制約の合否は別に検査する。 [バイト頻度表での確認](benchmarks/CHANGE_REVIEW.md#保存例を通るファイルの書き込み先変更を示す)
+`section:"file_effect_changes"` では、影響を受ける公開関数、実行入口、C 公開宣言のファイル作用を両版で比較する。`file_effect_changes` に対象件数、パスへの可能な作用が増減した境界の件数、両版の未確認件数を返す。各行の `added_possible_access` と `removed_possible_access` に、該当する読み書きと引数位置を各最大4件、その作用にたどり着く根拠とともに返す。`argument:null` はパスの由来が不明な作用。外部呼び出しや Hole に到達する境界も行に載り、`unknown_before`・`unknown_after` に理由を示す。通常どおり `next_after` で20境界ずつ取得する。比較は可能な引数の由来を扱い、実行された分岐、同じパスが実際に指すファイル、保存された制約の合否は別に検査する。 [バイト頻度表での確認](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#保存例を通るファイルの書き込み先変更を示す)
 
-公開 SPG 関数の戻り値を全入力で比較するには、`review` に `section:"equivalence"`、候補版の関数 ID `target`、承認した完全な `base_commit` を指定する。`base_target` は基準版の同じ関数の ID。対象は同じ署名の純粋な関数。入出力と内部値には `i32`、`bool`、`size` と、それらをフィールドに持つレコードを使える。レコードはフィールドの ID と型で照合する。不変の `i32_table` は範囲外の既定値を含めて検証する。宣言順を変更しても比較でき、フィールドを追加・削除した場合は署名が異なる。承認版と候補版が同じ手順でバイトビューを走査する場合は、1バイト更新の同値性から走査全体を検証できる。対応しないループ、再帰、外部 C 呼び出しに到達すると `unsupported` と該当ノードを返す。実行環境の `PATH` に `z3` を用意するか、`MIZUME_Z3` に実行ファイルの絶対パスを指定する。ソルバーが未導入または十分な時間内に判定できない場合は `inconclusive`。`equivalent` は対応する SPG の演算モデルで、両版の戻り値が異なる入力がないことを表す。`different` には両版でネイティブ実行を確認した `inputs`、`baseline_result`、`candidate_result` が入る。統合で番号が移ったレコードの値は、双方を候補のフィールド ID で表示する。 [比較の設計と限界](studies/SCALAR_COMPATIBILITY.md)
+公開 SPG 関数の戻り値を全入力で比較するには、`review` に `section:"equivalence"`、候補版の関数 ID `target`、承認した完全な `base_commit` を指定する。`base_target` は基準版の同じ関数の ID。対象は同じ署名の純粋な関数。入出力と内部値には `i32`、`bool`、`size` と、それらをフィールドに持つレコードを使える。レコードはフィールドの ID と型で照合する。不変の `i32_table` は範囲外の既定値を含めて検証する。宣言順を変更しても比較でき、フィールドを追加・削除した場合は署名が異なる。承認版と候補版が同じ手順でバイトビューを走査する場合は、1バイト更新の同値性から走査全体を検証できる。対応しないループ、再帰、外部 C 呼び出しに到達すると `unsupported` と該当ノードを返す。実行環境の `PATH` に `z3` を用意するか、`MIZUME_Z3` に実行ファイルの絶対パスを指定する。ソルバーが未導入または十分な時間内に判定できない場合は `inconclusive`。`equivalent` は対応する SPG の演算モデルで、両版の戻り値が異なる入力がないことを表す。`different` には両版でネイティブ実行を確認した `inputs`、`baseline_result`、`candidate_result` が入る。統合で番号が移ったレコードの値は、双方を候補のフィールド ID で表示する。 [比較の設計と限界](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/SCALAR_COMPATIBILITY.md)
 
-`review` の `section:"postcondition"` は、`target` の入力と戻り値に対し、完全な `base_commit` の公開関数 `base_predicate` がすべての入力で真になるかを調べる。条件関数には対象と同じ引数に続けて結果を渡す。スカラーとレコードを使う純粋な計算を対象にする。`postcondition.status` が `violated` の場合は、対象と条件をネイティブで再実行した反例 `inputs` と `result` を返す。同じ条件を発行や統合で検査するには、保持要求に `postcondition` を保存する。 [永続化と確定時の検証](PROTOCOL.md#承認した出力条件を確定に使う)・[出力条件の実証](studies/RESULT_POSTCONDITIONS.md)
+`review` の `section:"postcondition"` は、`target` の入力と戻り値に対し、完全な `base_commit` の公開関数 `base_predicate` がすべての入力で真になるかを調べる。条件関数には対象と同じ引数に続けて結果を渡す。スカラーとレコードを使う純粋な計算を対象にする。`postcondition.status` が `violated` の場合は、対象と条件をネイティブで再実行した反例 `inputs` と `result` を返す。同じ条件を発行や統合で検査するには、保持要求に `postcondition` を保存する。 [永続化と確定時の検証](PROTOCOL.md#承認した出力条件を確定に使う)・[出力条件の実証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/RESULT_POSTCONDITIONS.md)
 
 繰り返し検査する比較は、承認したコミットを `preserve_result_from` として保持要求に保存できる。対象にモジュールを指定すると、承認した版の公開関数すべてを一つの要求で照合できる。公開するレコードの一項目だけ維持する場合は、対象を関数にし、`preserve_result_from` に `commit` と `field` を指定する。受理範囲の改訂では `domain` を使って、維持する入力と観測値を指定できる。後続の `deliver` では、エージェントが別途比較を依頼しなくても条件を検査する。レコード引数の対応を過去の承認版に戻す場合は、`restore_result_fields` に要求とその版を指定する。 [発行条件の保存と改訂](PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[受理範囲の改訂](PROTOCOL.md#受理範囲の改訂で既存の結果を引き継ぐ)・[フィールド対応の復旧](PROTOCOL.md#承認済みのフィールド対応を復旧する)
 
@@ -260,19 +260,19 @@ mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_obse
 
 両版で ID を追跡している場合は共通の系統を要求し、割り当ての由来でノードを対応付ける。統合などで番号が変わったものは `relocated_nodes` に数え、該当行の `id` は候補での番号、`base_id` は基準版での番号になる。削除されたノードの番号が候補の別ノードと重なる場合は、行の `id` をレビュー内だけの照会キーとし、基準版の番号を `base_id` に返す。続きの取得には常に `next_after` を使う。`identity:"node_numbers"` の場合は、同じプログラムの版を選んだことを利用側で確認する。 [統合した親からの比較](BRANCH_MERGE.md#xxh32-の公開-api-での検証)
 
-`section:"prior_summary"` では、基準版で保持され、候補で改訂または削除されたネイティブ例を一括実行する。公開関数の戻り値に加え、実行入口の終了コードと出力ファイルを旧版の入力・期待値で照合する。`prior_summary` に合格・不一致・判断不能・未実行の件数、`items` に合格以外の先頭 4 件までを返す。`section:"prior_examples"` は同じ対象を 20 件ずつ検証する。実行環境に適用できない旧例は `not_run`、異常終了などで結果を取得できない行は `inconclusive`。旧振る舞いの変化を意図して許可したかはレビュー担当が判断する。 [旧例の弱体化の再現](benchmarks/CHANGE_REVIEW.md#基準版の例を候補で実行する)
+`section:"prior_summary"` では、基準版で保持され、候補で改訂または削除されたネイティブ例を一括実行する。公開関数の戻り値に加え、実行入口の終了コードと出力ファイルを旧版の入力・期待値で照合する。`prior_summary` に合格・不一致・判断不能・未実行の件数、`items` に合格以外の先頭 4 件までを返す。`section:"prior_examples"` は同じ対象を 20 件ずつ検証する。実行環境に適用できない旧例は `not_run`、異常終了などで結果を取得できない行は `inconclusive`。旧振る舞いの変化を意図して許可したかはレビュー担当が判断する。 [旧例の弱体化の再現](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#基準版の例を候補で実行する)
 
-`base_commit` を指定した同じ MCP 接続で `preservation`、`prior_summary`、`prior_examples` の旧例を再照会する場合は、`"reuse":true` を使える。同じ Git 基準と候補リビジョンでは、同じ例の比較が完了した合否を各版で最大 4,096 件保持し、`reused_native_examples` に再利用した基準版と候補版の件数を返す。C インポートを含む版と、異常終了・未実行の例は問い合わせのたびに検査する。候補を確定し直したとき、比較する Git コミットを変更したとき、新しい接続では再実行する。ツールチェーンやホストの状態を変えた場合は、`reuse` を省略して観測を取り直す。 [XXH32 の繰り返し照会](benchmarks/CHANGE_REVIEW.md#旧例の概要から個別例を調べる)
+`base_commit` を指定した同じ MCP 接続で `preservation`、`prior_summary`、`prior_examples` の旧例を再照会する場合は、`"reuse":true` を使える。同じ Git 基準と候補リビジョンでは、同じ例の比較が完了した合否を各版で最大 4,096 件保持し、`reused_native_examples` に再利用した基準版と候補版の件数を返す。C インポートを含む版と、異常終了・未実行の例は問い合わせのたびに検査する。候補を確定し直したとき、比較する Git コミットを変更したとき、新しい接続では再実行する。ツールチェーンやホストの状態を変えた場合は、`reuse` を省略して観測を取り直す。 [XXH32 の繰り返し照会](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#旧例の概要から個別例を調べる)
 
-両版を比較するとき、純粋な公開関数の直接例を基準版で完了し、候補で同じ入力、依存の差し替え、型と依存する全ノードを確認できれば、一回の観測を両版で使う。該当件数は `shared_function_examples`、個別例は `baseline_shared:true` で示す。この照合は `reuse` の指定や過去の接続の状態に依存しない。外部 C の実行と実行ファイルの例はそれぞれ元の版の順序で実行する。 [別の接続を使った比較](benchmarks/CHANGE_REVIEW.md#同じ純粋関数の観測を両版で共有する)
+両版を比較するとき、純粋な公開関数の直接例を基準版で完了し、候補で同じ入力、依存の差し替え、型と依存する全ノードを確認できれば、一回の観測を両版で使う。該当件数は `shared_function_examples`、個別例は `baseline_shared:true` で示す。この照合は `reuse` の指定や過去の接続の状態に依存しない。外部 C の実行と実行ファイルの例はそれぞれ元の版の順序で実行する。 [別の接続を使った比較](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#同じ純粋関数の観測を両版で共有する)
 
 承認済みコミットに純粋な関数の実行結果を保存した場合、`review` にその完全なコミット ID と `baseline_evidence` のファイル名を指定できる。確定版の生成元や候補が変わっていれば再実行する。 [承認の範囲と指定形式](PROTOCOL.md#承認済みの旧実行結果を引き継ぐ)
 
-両版で同じ分岐契約が確認できる場合は、直接の保持例の `bool` 入力から実行する枝を求める。その枝が純粋で、処理と推移的な依存が同じ場合、`affected` と `preservation` の旧例の再実行から省き、`unchanged_dispatch_examples` に件数を示す。条件の改訂、依存の差し替え、C 入口や呼び出し元を介した例は通常の影響範囲から選ぶ。どちらかの版の対象関数が外部 C に依存する場合も、選ばれなかった枝からリンク時に初期化処理が入り得るため通常の影響範囲を使う。 [分岐だけを変えた測定](benchmarks/CHANGE_REVIEW.md#実行する分岐で旧例を絞る)
+両版で同じ分岐契約が確認できる場合は、直接の保持例の `bool` 入力から実行する枝を求める。その枝が純粋で、処理と推移的な依存が同じ場合、`affected` と `preservation` の旧例の再実行から省き、`unchanged_dispatch_examples` に件数を示す。条件の改訂、依存の差し替え、C 入口や呼び出し元を介した例は通常の影響範囲から選ぶ。どちらかの版の対象関数が外部 C に依存する場合も、選ばれなかった枝からリンク時に初期化処理が入り得るため通常の影響範囲を使う。 [分岐だけを変えた測定](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#実行する分岐で旧例を絞る)
 
-`example_scope:"affected"` では、定義が同じでも構造上の影響を受ける基準版の保持例を含める。`example_scope.selected` は選んだ件数、`outside_impact` は今回の影響範囲に入らなかった基準版の保持例の件数。関数例は呼び出し・差し替えを含む参照から範囲を求め、実行ファイルの例には選択した入口やファイル読み取り制約の変更も反映する。追加した条件や保持対象外の例まで確認するには、別途 `verify` を使う。 [XXH32 の選択検証](benchmarks/CHANGE_REVIEW.md#定義が同じ旧例を選んで実行する)
+`example_scope:"affected"` では、定義が同じでも構造上の影響を受ける基準版の保持例を含める。`example_scope.selected` は選んだ件数、`outside_impact` は今回の影響範囲に入らなかった基準版の保持例の件数。関数例は呼び出し・差し替えを含む参照から範囲を求め、実行ファイルの例には選択した入口やファイル読み取り制約の変更も反映する。追加した条件や保持対象外の例まで確認するには、別途 `verify` を使う。 [XXH32 の選択検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#定義が同じ旧例を選んで実行する)
 
-どちらかの版で外部 C に依存する動的ライブラリでは、一つの公開シンボルに影響する変更があれば、同じ成果物にある他の C 公開シンボルの保持例も実行する。ライブラリの初期化処理を共有するため、別の公開シンボルの実装が同じ場合でも読み込み時に影響し得る。この規則で追加した旧例の件数を `example_scope.shared_library_examples` または `preservation.shared_library_examples` に示す。 [ライブラリ全体で起こる初期化の試験](benchmarks/CHANGE_REVIEW.md#同じ動的ライブラリを読む公開入口)
+どちらかの版で外部 C に依存する動的ライブラリでは、一つの公開シンボルに影響する変更があれば、同じ成果物にある他の C 公開シンボルの保持例も実行する。ライブラリの初期化処理を共有するため、別の公開シンボルの実装が同じ場合でも読み込み時に影響し得る。この規則で追加した旧例の件数を `example_scope.shared_library_examples` または `preservation.shared_library_examples` に示す。 [ライブラリ全体で起こる初期化の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#同じ動的ライブラリを読む公開入口)
 
 `section:"prior_rules"` では、候補で改訂・削除された保持要求のうち、旧版の委譲、ファイル効果、読み取り上限の条件を候補で確認する。合格、違反、Hole や経路の追跡が未解決の状態、対象が変わって検査できない状態を返す。入力例の再実行は `prior_summary` を使う。
 
@@ -288,7 +288,7 @@ mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_obse
 
 通常の `apply` と `draft:"keep"` は1件以上の編集が必要。`plan_c_byte_pipeline` は通常の `apply` に単独で指定し、その回は `verify` を有効にしない。
 
-同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `mizume call` は通常の確定方式を使う。 [頻度表での再実行](benchmarks/HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
+同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `mizume call` は通常の確定方式を使う。 [頻度表での再実行](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
 
 stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版を対象とする。[MCP ライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)、[MCP ツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。
 
@@ -298,19 +298,12 @@ stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版�
 
 ### 型定義の生成と計測
 
-編集・ノードと8ツールの引数は、Kernel が逆シリアライズする型から生成する。共通型は `$defs` で参照する。真偽値への整数の指定、整数幅の超過、`verify` で通常の検証と `api_case` を混ぜた要求は送信前に検査できる。対象 ID の存在や保持条件は Kernel が検査する。独立した Draft 2020-12 検証器で、既存の編集例795件と照会・型の境界を検査した。 [編集型と実エージェントの検査](measurements/agent-wire-schema/results.json)・[照会・検証の検査](measurements/agent-wire-schema/query-tools.json)
+編集・ノードと8ツールの引数は、Kernel が逆シリアライズする型から生成する。共通型は `$defs` で参照する。真偽値への整数の指定、整数幅の超過、`verify` で通常の検証と `api_case` を混ぜた要求は送信前に検査できる。対象 ID の存在や保持条件は Kernel が検査する。独立した Draft 2020-12 検証器で、既存の編集例795件と照会・型の境界を検査した。 [編集型と実エージェントの検査](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/agent-wire-schema/results.json)・[照会・検証の検査](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/agent-wire-schema/query-tools.json)
 
-整数補完の `describe` 応答は、完全な `apply` の51,870バイトに対して941バイトだった。37種類の編集と47種類のノードを照合し、個別照会と完全版の型は一致した。Paeth を補完する Codex CLI の試行では、個別と完全の両方で、照会と補完の2回で同じ確定版とネイティブ成果物を得た。同一バイナリ・同一指示で応答だけを切り替えた各3回では、累積入力中央値は93,931→91,698、キャッシュを除く入力の中央値は12,011→12,596。バイナリと指示の異なる対照では累積入力中央値が増えた。12成果物を libpng の4,096入力と独立の全16,777,216入力で照合した。 [局所スキーマと二種類の対照](measurements/agent-wire-schema/targeted-describe.json)
+整数補完の `describe` 応答は、完全な `apply` の51,870バイトに対して941バイトだった。37種類の編集と47種類のノードを照合し、個別照会と完全版の型は一致した。Paeth を補完する Codex CLI の試行では、個別と完全の両方で、照会と補完の2回で同じ確定版とネイティブ成果物を得た。同一バイナリ・同一指示で応答だけを切り替えた各3回では、累積入力中央値は93,931→91,698、キャッシュを除く入力の中央値は12,011→12,596。バイナリと指示の異なる対照では累積入力中央値が増えた。12成果物を libpng の4,096入力と独立の全16,777,216入力で照合した。 [局所スキーマと二種類の対照](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/agent-wire-schema/targeted-describe.json)
 
-接続時に渡す定義は `--compact` で小さくなる。Codex CLI がツールを呼ばず答える試行では、全スキーマと簡潔な方式の初回入力は18,677と18,685トークンだった。Codex はツール検索が利用できる場合にツール情報の読込みを遅延する。観測はその設計と整合し、個々のモデルリクエストの内容は未観測。定義や応答の通信量に加え、同じ成果物を確定するまでのエージェントの判断と往復も比較する。 [初回の通信量](measurements/mcp-catalog-protocol.json)・[Codex の接続試験](measurements/mcp-catalog-codex.json)・[Codex の機能定義](https://github.com/openai/codex/blob/main/codex-rs/features/src/lib.rs)
+接続時に渡す定義は `--compact` で小さくなる。Codex CLI がツールを呼ばず答える試行では、全スキーマと簡潔な方式の初回入力は18,677と18,685トークンだった。Codex はツール検索が利用できる場合にツール情報の読込みを遅延する。観測はその設計と整合し、個々のモデルリクエストの内容は未観測。定義や応答の通信量に加え、同じ成果物を確定するまでのエージェントの判断と往復も比較する。 [初回の通信量](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/mcp-catalog-protocol.json)・[Codex の接続試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/mcp-catalog-codex.json)・[Codex の機能定義](https://github.com/openai/codex/blob/main/codex-rs/features/src/lib.rs)
 
-スキーマ検査は Python の `jsonschema` を使う。既定スキーマで認証済み Codex の一括編集も確認する場合は、最後のコマンドに `--codex /path/to/codex` を付ける。Claude Code 2.1.330 では接続を確認し、上記の編集試行は Codex CLI 0.171.0-alpha.13 系で行った。 [比較評価](EVALUATION.md)
+当時のスキーマ検査には Python の `jsonschema` を用いた。Claude Code 2.1.330 では接続を確認し、上記の編集試行は Codex CLI 0.171.0-alpha.13 系で行った。 [比較評価](EVALUATION.md)
 
-```sh
-python3 -m benchmarks.agents.mcp_catalog --binary /path/to/mizume
-python3 -m benchmarks.agents.mcp_wire_schema /path/to/baseline/mizume /path/to/mizume
-```
-
-## 計測時の確定後の読み取り
-
-比較ランナーは、同一セッションで最後に成功した `apply` と同じリビジョンに対する `nodes` の直接選択を集計する。応答内の一意の ID を挿入・置換・変更なしに分類し、ノード種別の件数と、確定時に検証した要求の再取得件数を記録する。挿入後に置換した ID は挿入に数える。保持設定だけを操作した ID を再取得した場合は `retention_edits` に件数を記録する。検証を要求しなかった場合は再取得件数が `null` になる。部分木の展開や参照元の列挙は直接選択の件数に含まれない。試行に該当イベントがなければ分類は掲載しない。
+当時の再現コードを参照する。 [mcp_catalog](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/agents/mcp_catalog.py)・[mcp_wire_schema](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/agents/mcp_wire_schema.py)

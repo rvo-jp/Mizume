@@ -26,7 +26,7 @@ jsonl-check --help
 | 読み取りバッファの確保失敗 | 66 | `resource_exhausted` |
 | パスを開けない、通常ファイル以外、読み取り失敗 | 74 | `read_failed` |
 
-読み取り側の失敗では `records` が0、`line` が `null`。各行で UTF-8 を先に検査し、構文の結果を返す。成果物は入力を読み取り専用で開く。構文の検査では、重複したオブジェクトのキーとUTF-16サロゲートの単独エスケープも文法通り受け付ける。数値の有効桁数やオブジェクトの項目など、用途ごとの条件を検査するには値の解釈が必要になる。 [相互運用上の境界](https://www.rfc-editor.org/rfc/rfc8259#section-8.2)・[標準モジュール](../../stdlib/README.md#json)
+読み取り側の失敗では `records` が0、`line` が `null`。各行で UTF-8 を先に検査し、構文の結果を返す。成果物は入力を読み取り専用で開く。構文の検査では、重複したオブジェクトのキーとUTF-16サロゲートの単独エスケープも文法通り受け付ける。数値の有効桁数やオブジェクトの項目など、用途ごとの条件を検査するには値の解釈が必要になる。 [相互運用上の境界](https://www.rfc-editor.org/rfc/rfc8259#section-8.2)・[標準モジュール](../../mizume/stdlib/README.md#json)
 
 `INPUT` に `-` を指定すると標準入力を読み取る。たとえば `printf 'null\ntrue\n' | jsonl-check -` で2件を検査できる。通常ファイルと同じ行の上限と診断を使う。 完成した行で不正を検出した場合は、標準入力が閉じる前でも診断を返す。成功の報告は EOF を待つ。
 
@@ -35,17 +35,13 @@ jsonl-check --help
 [開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで以下を実行する。`deliver` は構造の組み立て、ネイティブ実行ファイルの生成、保存した終了値・出力・ファイル状態の照合を行う。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/jsonl-check/checker.component.json" "$work/"
+cargo xtask app build jsonl-check "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call checker.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"jsonl-check","receipt":"summary"}'
+  cd "$work/bin"
   printf '{"city":"東京"}\nfalse\n' > input.jsonl
   ./jsonl-check input.jsonl
 )
 ```
 
-[構造コンポーネントと保存条件](checker.component.json)・[独立したパーサとの照合](../../benchmarks/files/test_jsonl_check.py)
+[構造コンポーネントと保存条件](checker.component.json)・[独立したパーサとの照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_jsonl_check.py)

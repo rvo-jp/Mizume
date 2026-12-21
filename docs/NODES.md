@@ -1,7 +1,7 @@
 <!-- authority: agent -->
 # SPG ノード
 
-ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`f64`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、列挙型の `{"choice":ID}`、直和型の `{"sum":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
+ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`f64`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、列挙型の `{"choice":ID}`、直和型の `{"sum":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../mizume/src/model.rs) にある。
 
 リテラルや変数を読む式も含め、各包含ノードを使う位置は一つ。例えば `x + x` は二つの `read` ノードを作り、同じ変数 ID を参照する。関数呼び出しの関数 ID や、要求から実装への参照も共有できる。
 

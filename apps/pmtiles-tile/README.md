@@ -18,12 +18,9 @@ pmtiles-tile terrarium_z9.pmtiles tile.png 9 511 0
 発行には現行の開発版と、アーカイブ承認値に一致する静的zlib依存を使う。macOS arm64・x86_64ではApple Clang 21とSDK 26.5、Debian arm64は12.15のClang 16とGNU ar 2.40、Debian x86_64は13.7のClang 19とGNU ar 2.44で承認値を作った。zlibが担当するのは索引gzipの展開。座標、索引範囲、PNGと保存の規則はSPGに記録する。 [zlib固定コミット](https://github.com/madler/zlib/tree/da607da739fa6047df13e66a2af6b8bec7c2a498)・[承認値と発行条件](tile.component.json)
 
 ```sh
-work=$(mktemp -d)
-sh tools/build_zlib_archive.sh apps/pmtiles-tile/native/archive.c "$zlib_git" "$work/archives"
-MIZUME_NATIVE_ARCHIVES="$work/archives" \
-  python3 tools/build_application.py pmtiles-tile --mizume ./target/release/mizume \
-    --directory "$work/application"
-python3 -m benchmarks.files.pmtiles_tile "$work/application/pmtiles-tile"
+work="$(mktemp -d)"
+cargo xtask native zlib pmtiles-tile "$zlib_git" "$work/archives"
+cargo xtask app build pmtiles-tile "$work/application" --archives "$work/archives"
 ```
 
-Rosetta上で発行する場合は、アーカイブ生成を `arch -x86_64 /bin/sh` で実行し、x86_64向け処理系を指定する。 [実データと拒否条件の照合](../../docs/studies/POSITIONED_FILE_INPUT.md#単一のネイティブcliでローカルのタイルを保存する)
+Rosetta上で発行する場合は、x86_64向けのRustツールチェーンと処理系を指定する。 [実データと拒否条件の照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/POSITIONED_FILE_INPUT.md#単一のネイティブcliでローカルのタイルを保存する)

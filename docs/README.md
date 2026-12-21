@@ -1,33 +1,14 @@
 # Mizume の文書
 
-[ビルドとデモ](../README.md#再現) から始められます。[エージェント接続](AGENT_INTEGRATION.md) には Codex CLI と Claude Code の MCP 設定と操作例があります。
-
-## 現行の設計と利用手順
-
 | 知りたいこと | 文書 |
 | --- | --- |
-| 言語の目的と採用の成功基準 | [ビジョン](VISION.md) |
-| エージェント、Kernel、SPG、コード生成の責務 | [アーキテクチャ](ARCHITECTURE.md) |
-| 型、Hole、要求、構造編集、永続化 | [SPG と構造編集](DESIGN.md) |
-| CLI と MCP の操作、応答、診断 | [構造操作プロトコル](PROTOCOL.md) |
-| 処理系の版番号、配布、SPG の版との関係 | [バージョン管理](../README.md#バージョン管理) |
-| 配布候補の検査と予行の記録 | [配布と検証](RELEASE.md) |
-| SPG ノードの意味とフィールドの調べ方 | [ノードリファレンス](NODES.md) |
-| リポジトリの配置、ブランチ運用、研究結果の保存 | [開発の進め方](DEVELOPMENT.md) |
-| SPG を並行編集した枝の統合と競合への対処 | [Git の枝の統合](BRANCH_MERGE.md) |
+| ビルドと最初のデモ | [README](../README.md#再現) |
+| Codex CLI と Claude Code での編集 | [エージェント接続](AGENT_INTEGRATION.md) |
+| 目標、測定、未完了作業 | [ビジョン](VISION.md)・[評価方針](EVALUATION.md)・[TODO](../TODO.md) |
+| 主要な責務と選択の根拠 | [アーキテクチャ](ARCHITECTURE.md)・[先行技術](RESEARCH.md) |
+| SPG の意味論と操作 | [設計](DESIGN.md)・[ノード](NODES.md)・[プロトコル](PROTOCOL.md)・[Git 統合](BRANCH_MERGE.md) |
+| リポジトリでの作業と配布 | [開発手順](DEVELOPMENT.md)・[配布手順](RELEASE.md) |
 
-## 評価方針と比較ベンチマーク
+## 固定した研究資料
 
-- [評価方針](EVALUATION.md) に、対照方式、指標、反復比較の開始条件があります。
-- [比較報告の索引](benchmarks/README.md) から、課題仕様、測定結果、再現手順を参照できます。
-- [再現コード](../benchmarks/README.md) と [保存した測定データ](measurements/README.md) を、各報告に対応付けています。
-
-## 先行技術と個別の研究事例
-
-- [先行技術と設計判断](RESEARCH.md) に、論文や既存ツールと Mizume の設計との対応があります。
-- [研究事例の索引](studies/README.md) から、実験の仮説、対照、観測、実装に反映した判断を参照できます。
-- [TODO](../TODO.md) は、設計や実証で残っている作業の正本です。
-
-## リポジトリの配置
-
-[リポジトリの配置と作業ディレクトリ](DEVELOPMENT.md#リポジトリの配置) を参照してください。
+整理前の比較コード、実験手順、生データと監査記録はコミット `f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724` にある。再現する場合は元のコミットを別の作業ツリーに取得し、その版の手順と依存を使う。現行の動作を検査する入口は `cargo xtask check`。 [比較の索引](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/README.md)・[研究事例](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/README.md)・[測定](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/README.md)・[当時の検証コード](https://github.com/rvo-jp/Mizume/tree/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks)

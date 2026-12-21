@@ -10,7 +10,7 @@ wav-wrap --layout side surround.pcm surround.wav 6 96000 24 8640000
 pcm-producer | wav-wrap - microphone.wav 2 44100 16 auto
 ```
 
-既定の `--layout pcm` は整数PCMのモノラルとステレオを扱う。ステレオは左右を交互に並べる。`--layout rear` と `--layout side` はそれぞれ後方・側方スピーカーを使う6チャンネルのWAVE拡張PCMを生成する。入力の並びを前方左・前方右・中央・LFE・後方または側方の左・右とし、その順序をヘッダーのマスクで宣言する。PCMは指定された順序のままコピーする。 [共有の配置宣言](../../stdlib/README.md#wave_speakers)・[配置の表示](../wav-layout/README.md)
+既定の `--layout pcm` は整数PCMのモノラルとステレオを扱う。ステレオは左右を交互に並べる。`--layout rear` と `--layout side` はそれぞれ後方・側方スピーカーを使う6チャンネルのWAVE拡張PCMを生成する。入力の並びを前方左・前方右・中央・LFE・後方または側方の左・右とし、その順序をヘッダーのマスクで宣言する。PCMは指定された順序のままコピーする。 [共有の配置宣言](../../mizume/stdlib/README.md#wave_speakers)・[配置の表示](../wav-layout/README.md)
 
 8ビットは符号なし、16・24・32ビットは符号付き。最後の引数には生成元が記録したPCMのバイト数または `auto` を指定する。`auto` は正常なEOFまでに受け取ったデータから長さを求める。サンプルレートは1以上の整数で、1秒あたりのバイト数を符号なし32ビットに収める。入出力は通常ファイルで、入力に限り `-` で標準入力も使える。ヘッダーと必要なパディングを含む出力は1 GiB以内。従来形式のヘッダーは44バイト、拡張PCMは68バイトを要する。
 
@@ -23,16 +23,8 @@ pcm-producer | wav-wrap - microphone.wav 2 44100 16 auto
 [開発版](../../README.md#開発版の取得とビルド)の処理系を用意し、リポジトリのルートで実行する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" "$repo/stdlib/pcm.spg.json" \
-   "$repo/apps/wav-wrap/wrap.component.json" "$work/"
-(
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call wrap.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"wrap.component.json"}],"output":"wav-wrap","receipt":"summary"}'
-)
+cargo xtask app build wav-wrap "$work/bin"
 ```
 
-[構造と発行前の条件](wrap.component.json)・[独立デコーダーによる照合](../../benchmarks/files/test_wav_wrap.py)
+[構造と発行前の条件](wrap.component.json)・[独立デコーダーによる照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_wav_wrap.py)

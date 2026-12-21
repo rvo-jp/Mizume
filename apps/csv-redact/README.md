@@ -15,7 +15,7 @@ csv-redact --help
 {"error":"inconsistent_column_count","record":3}
 ```
 
-入力・出力は各1 GiB、引用内の改行を含む論理レコードは1 MiBまで。検査してから宛先を置換し、処理中の失敗では既存の宛先を保つ。入力と同じパスを指定できる。容量・入出力の失敗や空のファイルでは `record` は `null`。引数の誤りやUTF-8として無効な列名は終了値64。 [共有する診断](../../stdlib/README.md#csv_records)・[入出力の診断](../../stdlib/README.md#file_status)
+入力・出力は各1 GiB、引用内の改行を含む論理レコードは1 MiBまで。検査してから宛先を置換し、処理中の失敗では既存の宛先を保つ。入力と同じパスを指定できる。容量・入出力の失敗や空のファイルでは `record` は `null`。引数の誤りやUTF-8として無効な列名は終了値64。 [共有する診断](../../mizume/stdlib/README.md#csv_records)・[入出力の診断](../../mizume/stdlib/README.md#file_status)
 
 `INPUT` に `-` を指定すると標準入力を使う。例えば `cat contacts.csv | csv-redact - redacted.csv email` で、引用内の改行を含む入力を検査してから宛先を置換する。 実際に `-` という名前のファイルを読む場合は `./-` を指定する。
 
@@ -30,18 +30,14 @@ printf 'id,email\n1,reader@example.test\n' | csv-redact - - email
 [開発版のビルド](../../README.md#開発版の取得とビルド)後、リポジトリのルートから次を実行する。保存した終了値・診断・ファイルの状態を照合して実行ファイルを生成する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/csv-redact/redact.component.json" "$work/"
+cargo xtask app build csv-redact "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call redact.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"redact.component.json"}],"output":"csv-redact","receipt":"summary"}'
+  cd "$work/bin"
   printf 'id,email,notes\r\n1,reader@example.test,"two\r\nlines"\r\n' > contacts.csv
   ./csv-redact contacts.csv redacted.csv email
   cat redacted.csv
 )
 ```
 
-[構造コンポーネントと発行条件](redact.component.json)・[独立したCSVパーサとの比較](../../benchmarks/files/test_csv_redact.py)
+[構造コンポーネントと発行条件](redact.component.json)・[独立したCSVパーサとの比較](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_csv_redact.py)

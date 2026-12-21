@@ -21,9 +21,9 @@ jsonl-sum --help
 {"error":"sum_overflow","line":3}
 ```
 
-読み取りの上限は1 GiB、一行は1 MiB、JSONの入れ子は64段。ファイル操作や容量の失敗では行番号は `null`。引数の誤りは終了値64。不正なUTF-8のキーは `invalid_key_utf8` を返す。 [数値とテキストのライブラリ](../../stdlib/README.md)・[入出力診断](../../stdlib/README.md#file_status)
+読み取りの上限は1 GiB、一行は1 MiB、JSONの入れ子は64段。ファイル操作や容量の失敗では行番号は `null`。引数の誤りは終了値64。不正なUTF-8のキーは `invalid_key_utf8` を返す。 [数値とテキストのライブラリ](../../mizume/stdlib/README.md)・[入出力診断](../../mizume/stdlib/README.md#file_status)
 
-整数への変換には標準モジュールの `parse_unsigned_checked` を使う。値を合計に渡せるのは成功の分岐だけで、不正な十進表記と範囲超過では対応する診断を選ぶ。分岐の漏れは構造を確定するときに検査する。 [標準モジュール](../../stdlib/README.md#decimal)
+整数への変換には標準モジュールの `parse_unsigned_checked` を使う。値を合計に渡せるのは成功の分岐だけで、不正な十進表記と範囲超過では対応する診断を選ぶ。分岐の漏れは構造を確定するときに検査する。 [標準モジュール](../../mizume/stdlib/README.md#decimal)
 
 入力に `-` を指定すると標準入力を使う。 `-` という名前のファイルを指定する場合は `./-` を使う。
 
@@ -36,18 +36,13 @@ printf '{"bytes":40}\n{"bytes":2}\n' | jsonl-sum - bytes
 [開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで次を実行する。保持した終了値、出力、読み取り先を照合して実行ファイルを生成する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" \
-  "$repo/apps/jsonl-sum/sum.component.json" "$work/"
+cargo xtask app build jsonl-sum "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call sum.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"sum.component.json"}],"output":"jsonl-sum","receipt":"summary"}'
+  cd "$work/bin"
   printf '{"bytes":12}\n{"trace":"start"}\n{"bytes":30}\n' > measurements.jsonl
   ./jsonl-sum measurements.jsonl bytes
 )
 ```
 
-[構造コンポーネントと発行条件](sum.component.json)・[生成した実行ファイルの追加試験](../../benchmarks/files/test_jsonl_sum.py)
+[構造コンポーネントと発行条件](sum.component.json)・[生成した実行ファイルの追加試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_jsonl_sum.py)

@@ -11,13 +11,13 @@
 
 ```sh
 work=$(mktemp -d)
-python3 tools/build_application.py tree-content-audit --mizume "$mizume" --directory "$work/bin"
+cargo xtask app build tree-content-audit "$work/bin"
 ```
 
 次の例はCMake 3.31.9のソース添付から `Help/` の一覧を作成する。原本側の既知のSHA-256を指定する。返された一覧のSHA-256を、日常の照会で使う承認値として受け渡す。 [CMake 3.31.9の公開原本とチェックサム](https://github.com/Kitware/CMake/releases/tag/v3.31.9)
 
 ```sh
-python3 apps/tree-content-audit/prepare.py "$source_archive" \
+cargo xtask app prepare-tree "$source_archive" \
   5d4fdec04247ca8a8e8f63692f0d0f1e9d6d082a2bdd008dff8ab3ba7215aa83 \
   cmake-3.31.9/Help "$work/help.tsv"
 "$work/bin/tree-content-audit" "$deployed_help" "$work/help.tsv" \
@@ -39,7 +39,7 @@ python3 apps/tree-content-audit/prepare.py "$source_archive" \
 承認した本体の成功時だけ、別のディレクトリに報告を確定する。
 
 ```sh
-python3 apps/tree-content-audit/report.py "$work/bin/tree-content-audit" \
+cargo xtask app report-tree "$work/bin/tree-content-audit" \
   "$deployed_help" "$work/help.tsv" \
   a036163efdffea7aeb7c6ac212465fd2399ba98ad99ce12cd514829f26ebb1d8 \
   "$report_directory/result.tsv"

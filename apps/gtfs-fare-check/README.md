@@ -1,7 +1,7 @@
 # gtfs-fare-check
 <!-- authority: agent -->
 
-GTFS-Fares V2 の `fare_products.txt` からUSDの運賃を検査し、件数とセント単位の範囲を一行で返す。対応する小数桁は2桁まで。十進値から直接整数へ変換する。 [GTFSのファイルと金額の形式](https://gtfs.org/documentation/schedule/reference/#fare_productstxt)・[固定小数点の標準モジュール](../../stdlib/README.md#fixed_decimal)
+GTFS-Fares V2 の `fare_products.txt` からUSDの運賃を検査し、件数とセント単位の範囲を一行で返す。対応する小数桁は2桁まで。十進値から直接整数へ変換する。 [GTFSのファイルと金額の形式](https://gtfs.org/documentation/schedule/reference/#fare_productstxt)・[固定小数点の標準モジュール](../../mizume/stdlib/README.md#fixed_decimal)
 
 ```sh
 gtfs-fare-check fare_products.txt
@@ -21,15 +21,8 @@ gtfs-fare-check - < fare_products.txt
 リポジトリのルートで開発版をビルドしてから実行する。生成前に保存した出力と診断を照合する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" \
-  "$repo/apps/gtfs-fare-check/fare.component.json" "$work/"
-(
-  cd "$work"
-  "$repo/target/release/mizume" call fare.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"fare.component.json"}],"output":"gtfs-fare-check","receipt":"summary"}'
-)
+cargo xtask app build gtfs-fare-check "$work/bin"
 ```
 
-[構造コンポーネントと発行条件](fare.component.json)・[実データの照合](../../docs/studies/GTFS_CALENDAR_INGEST.md#運賃をセント単位で検査する)
+[構造コンポーネントと発行条件](fare.component.json)・[実データの照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/GTFS_CALENDAR_INGEST.md#運賃をセント単位で検査する)

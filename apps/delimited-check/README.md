@@ -24,7 +24,7 @@ delimited-check --help
 
 `records` は確定したレコード数、`columns` は先頭の確定レコードの列数。内容に不整合があれば `error` に理由、`byte` に入力の先頭から0始まりのバイト位置を返す。途中で終わった UTF-8 や閉じていない引用では EOF の位置を示す。列数の不一致ではレコードを閉じる LF または EOF の位置を示す。読み取り自体に失敗すると件数と列数は0、位置は `null` になり、理由は `read_limit`、`resource_exhausted`、`read_failed` のいずれか。形式の誤りが確定すると、その時点までの結果を返す。受理には EOF での検査が必要。開いた時点で上限を超える通常ファイルは、内容を読む前に拒否する。先読みした区間内で停止が決まった場合も、読み込んだバイトはすべて予算を消費する。 [停止と読み取り予算](../../docs/DESIGN.md#容量を指定したファイルの畳み込み)
 
-macOS arm64 では、開始8バイトで形式エラーが確定する256 MiBの入力で、処理時間の中央値が1,081 msから2.5 msになった。正常な32 MiBの入力では両版とも約243 msだった。同じ処理系で生成した二つの版を順序を交替して7回ずつ実行し、すべての終了値と出力の一致を確認した。 [入力と各試行](../../docs/measurements/delimited-check/early-stop/results.json)
+macOS arm64 では、開始8バイトで形式エラーが確定する256 MiBの入力で、処理時間の中央値が1,081 msから2.5 msになった。正常な32 MiBの入力では両版とも約243 msだった。同じ処理系で生成した二つの版を順序を交替して7回ずつ実行し、すべての終了値と出力の一致を確認した。 [入力と各試行](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/delimited-check/early-stop/results.json)
 
 `INPUT` に `-` を指定すると標準入力から読み取る。たとえば `printf 'city,country\nTokyo,Japan\n' | delimited-check --format csv -` で2件を検査する。形式違反が確定すると入力が開いていても診断を返す。成功判定はEOFを待つ。名前が `-` のファイルには `./-` を使う。
 
@@ -39,14 +39,10 @@ macOS arm64 では、開始8バイトで形式エラーが確定する256 MiBの
 [開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで実行する。アプリは構造化したコンポーネントとして保存する。処理系は標準モジュールのハッシュを照合し、公開名から参照を解決する。ネイティブ実行ファイルの終了値と標準出力・標準エラーを保存済みの条件と照合して発行する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/delimited-check/checker.component.json" "$work/"
+cargo xtask app build delimited-check "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call checker.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"checker.component.json"}],"output":"delimited-check","receipt":"summary"}'
+  cd "$work/bin"
   printf 'city,country\r\n"Tokyo",Japan\r\n' > input.csv
   ./delimited-check --format csv input.csv
 )
@@ -56,4 +52,4 @@ cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/delimited
 {"records":2,"columns":2,"error":null,"byte":null}
 ```
 
-区切り形式と文字コードの検査は[標準ライブラリ](../../stdlib/README.md)が担当する。ファイル走査、JSON の表記と終了値、発行条件は [CLI のコンポーネント](checker.component.json)に記録する。 [発行と実行の試験](../../benchmarks/files/test_delimited_check.py)
+区切り形式と文字コードの検査は[標準ライブラリ](../../mizume/stdlib/README.md)が担当する。ファイル走査、JSON の表記と終了値、発行条件は [CLI のコンポーネント](checker.component.json)に記録する。 `cargo xtask check` で保存条件と独立した CSV 読取りを使う照合を実行する。

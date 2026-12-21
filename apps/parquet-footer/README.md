@@ -16,14 +16,8 @@ parquet-footer rides.parquet rides.footer
 [開発版](../../README.md#開発版の取得とビルド)の処理系を用意し、リポジトリのルートで実行する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/apps/parquet-footer/footer.component.json" "$work/"
-(
-  cd "$work"
-  "$repo/target/release/mizume" call footer.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"footer.component.json"}],"output":"parquet-footer","receipt":"summary"}'
-)
+cargo xtask app build parquet-footer "$work/bin"
 ```
 
 [構造コンポーネントと保存条件](footer.component.json)・[範囲読み取りの指定](../../docs/PROTOCOL.md#同じファイルから指定範囲を読む)

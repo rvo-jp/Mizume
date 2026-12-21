@@ -20,12 +20,9 @@ zip-member MBTA_GTFS.zip stops.txt stops.txt "$approved_member_sha256"
 ZIP64対応の実行ファイルと承認した展開アーカイブは、`v0.12.0` の両arm64添付にある。ソースからは同じ処理系と固定zlibをリンクした展開アダプターで発行できる。固定したアーカイブの値はコンポーネントで確認できる。 [技術プレビューの取得](https://github.com/rvo-jp/Mizume/releases/tag/v0.12.0)・[コンポーネント](extract.component.json)・[プラットフォーム別のzlib生成環境](../pmtiles-tile/README.md#発行)
 
 ```sh
-work=$(mktemp -d)
-sh tools/build_zlib_archive.sh apps/zip-member/native/archive.c "$zlib_git" "$work/archives"
-MIZUME_NATIVE_ARCHIVES="$work/archives" \
-  python3 tools/build_application.py zip-member --mizume "$mizume" --directory "$work/application"
-python3 tools/build_application.py zip-store --mizume "$mizume" --directory "$work/writer"
-python3 -m benchmarks.files.zip_member "$work/application/zip-member" "$work/writer/zip-store"
+work="$(mktemp -d)"
+cargo xtask native zlib zip-member "$zlib_git" "$work/archives"
+cargo xtask app build zip-member "$work/application" --archives "$work/archives"
 ```
 
-[実際のMBTA二版の照合](../../docs/studies/POSITIONED_FILE_INPUT.md#同じ入力から承認したzipメンバーを発行する)
+[実際のMBTA二版の照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/POSITIONED_FILE_INPUT.md#同じ入力から承認したzipメンバーを発行する)

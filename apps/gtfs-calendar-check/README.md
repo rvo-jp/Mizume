@@ -24,7 +24,7 @@ gtfs-calendar-check --emit standard mbta/calendar_dates.txt > checked/calendar_d
 {"error":"invalid_date","record":2}
 ```
 
-入力上限は1 GiB、論理レコードの上限は1 MiB。ファイルを開けない場合は終了値74を返す。読み取りの失敗、上限超過、空の入力では `record` は `null`。引数の誤りは64。 [共有するCSVの診断](../../stdlib/README.md#csv_records)・[読み取りの診断](../../stdlib/README.md#file_status)
+入力上限は1 GiB、論理レコードの上限は1 MiB。ファイルを開けない場合は終了値74を返す。読み取りの失敗、上限超過、空の入力では `record` は `null`。引数の誤りは64。 [共有するCSVの診断](../../mizume/stdlib/README.md#csv_records)・[読み取りの診断](../../mizume/stdlib/README.md#file_status)
 
 `--emit csv` は入力を読みながら検査し、一時ファイルにためる。すべての検査が通った後で、BOM、引用、改行を含む検査済みの元のバイト列を標準出力へ送る。入力が不正なら、先に検査を通った部分も出力せず、同じレコード診断を返す。このモードの読み取り・書き込みの失敗は `io_failed` を返す。既定の `--emit report` は件数を返す。
 
@@ -39,7 +39,7 @@ gtfs-calendar-check "$feed/calendar_dates.csv" &&
   gtfs-to-duckdb --require-dependencies -- "$new_database" "$feed"/*.csv
 ```
 
-このCLIはカレンダー例外のヘッダーと個々の値を検査し、入力ファイルを読み取り専用で開く。`(service_id, date)` の一意性、他の表との参照整合性、データベースの確定は取込側が担当する。取込側が部分的な更新を残し得る場合は、新しいデータベースを用意し、取込の成功後に利用側へ引き渡す。 [独立した取込処理での確認](../../docs/studies/GTFS_CALENDAR_INGEST.md)
+このCLIはカレンダー例外のヘッダーと個々の値を検査し、入力ファイルを読み取り専用で開く。`(service_id, date)` の一意性、他の表との参照整合性、データベースの確定は取込側が担当する。取込側が部分的な更新を残し得る場合は、新しいデータベースを用意し、取込の成功後に利用側へ引き渡す。 [独立した取込処理での確認](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/GTFS_CALENDAR_INGEST.md)
 
 パイプや変更される入力には `--emit csv` を使い、終了値0を確認してから、出力した作業用ファイルを取込側に渡す。シェルのリダイレクト先は新しいファイルにする。これにより、検査時と取込時で入力元を読み直す間の取り違えを避けられる。
 
@@ -50,17 +50,13 @@ gtfs-calendar-check "$feed/calendar_dates.csv" &&
 [開発版のビルド](../../README.md#開発版の取得とビルド)後、リポジトリのルートで実行する。保存した診断、終了値、ファイルの状態を照合し、条件を満たした実行ファイルを生成する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" "$repo/apps/gtfs-calendar-check/calendar.component.json" "$work/"
+cargo xtask app build gtfs-calendar-check "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call calendar.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"calendar.component.json"}],"output":"gtfs-calendar-check","receipt":"summary"}'
+  cd "$work/bin"
   printf 'service_id,date,exception_type\ns,20240229,1\n' > calendar_dates.txt
   ./gtfs-calendar-check calendar_dates.txt
 )
 ```
 
-[構造コンポーネントと発行条件](calendar.component.json)・[境界条件の試験](../../benchmarks/files/test_gtfs_calendar_check.py)
+[構造コンポーネントと発行条件](calendar.component.json)・[境界条件の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_gtfs_calendar_check.py)

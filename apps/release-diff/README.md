@@ -34,14 +34,12 @@ v0.7.0から、置換直前に四つの入力の実体を照合する。同じ�
 
 発行時には明示的に承認したCアーカイブを用意する。固定した [zlib v1.3.2](https://github.com/madler/zlib/tree/da607da739fa6047df13e66a2af6b8bec7c2a498) と [アダプター](native/archive.c) を静的にリンクする。zlibとアダプターはgzipの検査・展開、前進読取りと解放を担当する。tarの規則、承認値の照合、比較、保存条件はSPGに記録される。KernelはC側の作用を未知として扱う。 [ネイティブ依存の承認](../../docs/PROTOCOL.md#外部アーカイブの版を固定する)
 
-[開発版](../../README.md#開発版の取得とビルド) をビルドする。リポジトリのルートで、固定版を含む zlib のGitリポジトリと空の作業領域を指定して実行する。macOSでアーカイブを作るときはPython 3も使う。Appleのアーカイブ生成後に索引の末尾パディングをゼロで揃えてから、発行に使うSHA-256を計算する。
+[開発版](../../README.md#開発版の取得とビルド) をビルドする。リポジトリのルートで、固定版を含む zlib のGitリポジトリと空の作業領域を指定して実行する。Appleのアーカイブ生成後に索引の末尾パディングをゼロで揃えてから、発行に使うSHA-256を計算する。
 
 ```sh
 work="$(mktemp -d)"
-sh tools/build_zlib_archive.sh apps/release-diff/native/archive.c "$zlib_git" "$work/archives"
-MIZUME_NATIVE_ARCHIVES="$work/archives" \
-  python3 tools/build_application.py release-diff --mizume ./target/release/mizume \
-  --directory "$work/application"
+cargo xtask native zlib release-diff "$zlib_git" "$work/archives"
+cargo xtask app build release-diff "$work/application" --archives "$work/archives"
 ```
 
-開発版のアーカイブは、macOSではApple Clang 21.0.0とSDK 26.5、Debian arm64では12.15のClang 16とGNU ar 2.40、Debian amd64ではClang 19.1.7とGNU ar 2.44で生成した。Rosettaでは `arch -x86_64 /bin/sh tools/build_zlib_archive.sh apps/release-diff/native/archive.c "$zlib_git" "$work/archives"` でアーカイブを作り、発行にはx86_64用の処理系を指定する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[前進読取りと通常版の検証](../../docs/studies/LARGE_RELEASE_ARCHIVES.md#通常と大容量を同じ構造から発行する)
+開発版のアーカイブは、macOSではApple Clang 21.0.0とSDK 26.5、Debian arm64では12.15のClang 16とGNU ar 2.40、Debian amd64ではClang 19.1.7とGNU ar 2.44で生成した。Rosettaではx86_64向けのRustツールチェーンと処理系で実行する。ビルド結果のSHA-256が承認値と異なる場合、発行は拒否される。発行後はコンパイラとアーカイブの設定を使わずに実行できる。 [承認値の正本](diff.component.json)・[前進読取りと通常版の検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/LARGE_RELEASE_ARCHIVES.md#通常と大容量を同じ構造から発行する)

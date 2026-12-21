@@ -28,15 +28,8 @@ gtfs-route-count --emit csv trips.txt stop_times.txt Red
 開発版の処理系をビルドし、リポジトリのルートから実行します。保存した集計、診断、入力ファイルの保持条件を発行前に照合します。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" \
-   "$repo/apps/gtfs-route-count/route-count.component.json" "$work/"
-(
-  cd "$work"
-  "$repo/target/release/mizume" call route-count.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"route-count.component.json"}],"output":"gtfs-route-count","receipt":"summary"}'
-)
+cargo xtask app build gtfs-route-count "$work/bin"
 ```
 
 [構造と発行条件](route-count.component.json)・[索引の指定](../../docs/PROTOCOL.md#行のキーを所有する索引を構築する)

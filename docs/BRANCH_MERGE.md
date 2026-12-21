@@ -36,13 +36,11 @@ git config merge.mizume.recursive binary
 
 公開済み実装から両側がそれぞれ別の既定値付き C 公開関数と保存例を作り、両側に関数 ID 713・保存例 ID 715 が割り当てられた。通常の Git マージから Mizume を呼ぶと、作業側の番号を保ったまま、同一性が異なる取り込み側 8 ノードを移した。保存例 494 件と独立 ABI 検査 960 件に合格した。取り込み側で前回の保存例の入力を再利用してもう一つの公開関数を追加し、もう一度統合すると、前回移した関数の番号を保ち、保存例 495 件と ABI 検査 1,080 件に合格した。別の試験では、各枝の保存例がすべて通っても、統合すると公開関数の値が 3 から 7 になる場合を作り、統合前の作業版を保持した。
 
-二度目の統合結果を共有の基準版と比較すると、新しい 3 個の公開関数と 3 個の C 公開宣言を示す。取り込み側の親を `review` の基準に指定すると、割り当ての由来で番号が変わった 16 ノードを対応付け、作業側から加わった公開関数・C 宣言・保持例を各 1 件と判定した。別の統合試験では、移された関数と保持例を改訂すると、旧例を両版の元の関数 ID で実行して回帰を示した。番号が同じでも由来が異なる追加は別のノードとして扱う。 [親からのレビューの測定](measurements/branch-merge-review.json)・[レビューの比較条件](AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
+二度目の統合結果を共有の基準版と比較すると、新しい 3 個の公開関数と 3 個の C 公開宣言を示す。取り込み側の親を `review` の基準に指定すると、割り当ての由来で番号が変わった 16 ノードを対応付け、作業側から加わった公開関数・C 宣言・保持例を各 1 件と判定した。別の統合試験では、移された関数と保持例を改訂すると、旧例を両版の元の関数 ID で実行して回帰を示した。番号が同じでも由来が異なる追加は別のノードとして扱う。 [親からのレビューの測定](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/branch-merge-review.json)・[レビューの比較条件](AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
 
-同じファイルの末尾に二つの転送関数を加える Rust・C++ 対照では、通常の Git は両方で競合した。Mergiraf 0.20.0 が統合した Rust は ABI 検査 960 件に合格し、同じ書き方の C++ は競合した。Git の `union` は両方でマージを完了したがコンパイル時に失敗した。C++ も独立する関数を別翻訳単位に置くと標準の Git で統合し、同じ 960 件に合格した。今回の差は、同じプログラムに属する新規の参照と保存条件を統合し、検査に通った版を Git に返せる点。成熟したソース側のツールや CI を含む開発費の比較は未計測。 [構造マージが対応する言語](https://mergiraf.org/languages.html)・[測定記録](measurements/branch-merge-trials.json)・[再現スクリプト](../benchmarks/migration/branch_merge_trials.py)
+同じファイルの末尾に二つの転送関数を加える Rust・C++ 対照では、通常の Git は両方で競合した。Mergiraf 0.20.0 が統合した Rust は ABI 検査 960 件に合格し、同じ書き方の C++ は競合した。Git の `union` は両方でマージを完了したがコンパイル時に失敗した。C++ も独立する関数を別翻訳単位に置くと標準の Git で統合し、同じ 960 件に合格した。今回の差は、同じプログラムに属する新規の参照と保存条件を統合し、検査に通った版を Git に返せる点。成熟したソース側のツールや CI を含む開発費の比較は未計測。 [構造マージが対応する言語](https://mergiraf.org/languages.html)・[測定記録](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/branch-merge-trials.json)・[再現スクリプト](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/branch_merge_trials.py)
 
-```sh
-python3 -m benchmarks.migration.branch_merge_trials --binary CURRENT --mergiraf MERGIRAF
-```
+当時の再現コードを参照する。 [branch_merge_trials](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/branch_merge_trials.py)
 
 ### 同じモジュールでの追加と削除
 
@@ -50,23 +48,23 @@ python3 -m benchmarks.migration.branch_merge_trials --binary CURRENT --mergiraf 
 
 ### 公開関数の互換方針を統合する
 
-取り込む枝に公開関数と保持付きの互換方針を加え、作業側で両方の番号を別のノードに割り当てた。統合で関数と方針に新しい番号を付け、方針の参照をその関数へ接続した。統合後に導入した回帰には、保存済みの方針で候補を選び、旧版から生成した新しい例と修復を確定できた。同じ関数に独立した有効方針が二件できる競合では、候補のグラフを拒否し作業側のスナップショットを保持した。 [統合と修復の試験](../benchmarks/migration/test_branch_merge.py)
+取り込む枝に公開関数と保持付きの互換方針を加え、作業側で両方の番号を別のノードに割り当てた。統合で関数と方針に新しい番号を付け、方針の参照をその関数へ接続した。統合後に導入した回帰には、保存済みの方針で候補を選び、旧版から生成した新しい例と修復を確定できた。同じ関数に独立した有効方針が二件できる競合では、候補のグラフを拒否し作業側のスナップショットを保持した。 [統合と修復の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_branch_merge.py)
 
-同じファイルに置いた従来方式では、Mergiraf が Rust の削除と追加を統合し、同じ 840 件に合格した。C++ はこの配置で競合した。異なる翻訳単位に分ける対照と、追加を扱う既存ツールの範囲は前節のとおり。 [検証記録](measurements/branch-retirement.json)・[再現スクリプト](../benchmarks/migration/branch_retirement.py)
+同じファイルに置いた従来方式では、Mergiraf が Rust の削除と追加を統合し、同じ 840 件に合格した。C++ はこの配置で競合した。異なる翻訳単位に分ける対照と、追加を扱う既存ツールの範囲は前節のとおり。 [検証記録](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/branch-retirement.json)・[再現スクリプト](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/branch_retirement.py)
 
 ### 各枝が単独で通る回帰を統合前に検出する
 
-入力に二つの係数を掛ける関数を用意し、基準では両方を 0 とした。各枝で片方だけを 1 にすると、各枝は全入力で旧版と同じ 0 を返す。統合候補では両方が 1 となり、入力 0 の保存例は合格する一方、Kernel は 0 以外の反例を返して統合を拒否した。空白を含むサブディレクトリでも承認版を取得し、作業側のスナップショットを保持した。影響のない別関数を改訂した枝との組み合わせでは、同値性だけで正常に統合できた。 [統合試験](../benchmarks/migration/test_branch_merge.py)
+入力に二つの係数を掛ける関数を用意し、基準では両方を 0 とした。各枝で片方だけを 1 にすると、各枝は全入力で旧版と同じ 0 を返す。統合候補では両方が 1 となり、入力 0 の保存例は合格する一方、Kernel は 0 以外の反例を返して統合を拒否した。空白を含むサブディレクトリでも承認版を取得し、作業側のスナップショットを保持した。影響のない別関数を改訂した枝との組み合わせでは、同値性だけで正常に統合できた。 [統合試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_branch_merge.py)
 
 ### 後から加わった呼び出しに移行方針を適用する
 
 片側で旧入口を呼べるモジュールと例外を定め、もう一方で旧入口を呼ぶ関数を追加した。二つの制限がある統合で19件、同じ枝の次の統合で1件を移行し、元の引数と承認済みの例外を保った。診断に表示する先頭の呼び出しだけでなく、該当する全箇所を処理する。制限と委譲契約が別々の親で承認され、両方を備える親がない試験では確定を拒否した。
 
-ドライバーの `call_scope_replay` には適用した制限の ID、変更箇所数、根拠の委譲要求 ID が入る。変換は既定値・固定値・結果の投影・レコード化に対応する。引数の評価順や評価有無が変わり得る分岐・バイトパイプラインは対象外。後から書き込んだ引数やレコードにも統合時の割り当て元を付ける。変換後の型・構造・実行・証明のいずれかが未確認なら作業側を保持する。 [統合と拒否の試験](../benchmarks/migration/test_branch_merge.py)・[QOI での三方式比較](studies/QOI_PARAMETER_MIGRATION.md#並行開発で追加された呼び出しを統合する)
+ドライバーの `call_scope_replay` には適用した制限の ID、変更箇所数、根拠の委譲要求 ID が入る。変換は既定値・固定値・結果の投影・レコード化に対応する。引数の評価順や評価有無が変わり得る分岐・バイトパイプラインは対象外。後から書き込んだ引数やレコードにも統合時の割り当て元を付ける。変換後の型・構造・実行・証明のいずれかが未確認なら作業側を保持する。 [統合と拒否の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_branch_merge.py)・[QOI での三方式比較](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/QOI_PARAMETER_MIGRATION.md#並行開発で追加された呼び出しを統合する)
 
 ### 共通の伝播条件を組み合わせた変更に適用する
 
-作業側が設定入口から中継への呼び出しを足し、取り込み側が中継に対象への呼び出しを足した。各枝は単独で条件を満たす。組み合わせると設定値が対象へ届かないため、Kernel は共通祖先で保持していた条件を適用し、中継に仮引数を 1 個追加した。元の設定入口と対象外の入口をネイティブで照合し、既存の公開試験も合格した。従来値以外を明示した場合と、条件を片側で初めて登録した場合は作業側を保持した。構造上は修復できても、片側が追加した公開試験に失敗する候補も拒否した。 [伝播条件の統合試験](../benchmarks/migration/test_parameter_flow.py)
+作業側が設定入口から中継への呼び出しを足し、取り込み側が中継に対象への呼び出しを足した。各枝は単独で条件を満たす。組み合わせると設定値が対象へ届かないため、Kernel は共通祖先で保持していた条件を適用し、中継に仮引数を 1 個追加した。元の設定入口と対象外の入口をネイティブで照合し、既存の公開試験も合格した。従来値以外を明示した場合と、条件を片側で初めて登録した場合は作業側を保持した。構造上は修復できても、片側が追加した公開試験に失敗する候補も拒否した。 [伝播条件の統合試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_parameter_flow.py)
 
 ### 演算子の競合を全入力の証明で解く試作
 

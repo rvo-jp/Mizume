@@ -25,17 +25,10 @@ printf '1\nmissing\n' | gtfs-stop-query stops.txt -
 開発版の処理系をビルドし、リポジトリのルートから次を実行します。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" \
-   "$repo/apps/gtfs-stop-query/stop-query.component.json" "$work/"
-(
-  cd "$work"
-  "$repo/target/release/mizume" call stop-query.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"stop-query.component.json"}],"output":"gtfs-stop-query","receipt":"summary"}'
-)
+cargo xtask app build gtfs-stop-query "$work/bin"
 ```
 
-[構造と発行条件](stop-query.component.json)・[標準入力を開いたクライアントの検査](../../benchmarks/file_folds/test_stdout_frames.py)
+[構造と発行条件](stop-query.component.json)・[標準入力を開いたクライアントの検査](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/file_folds/test_stdout_frames.py)
 
-承認済みのGTFSのZIPから取込を始める場合は、[表を検査して置き換える手順](../../docs/studies/INTERACTIVE_LINE_OUTPUT.md#承認済みzipから表を一件だけ確定する)を参照してください。
+承認済みのGTFSのZIPから取込を始める場合は、[表を検査して置き換える手順](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/INTERACTIVE_LINE_OUTPUT.md#承認済みzipから表を一件だけ確定する)を参照してください。

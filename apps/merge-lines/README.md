@@ -17,7 +17,7 @@ merge-lines left right merged
 {"error":"right_unsorted","line":2}
 ```
 
-各入力は1 GiB、一行はLFを除いて1 MiBまで。出力上限は2 GiBと、末尾に追加するLFの最大2バイト。容量超過や入出力の失敗の場合は行番号を `null` として返す。両入力の検査と書き出しに成功した場合に出力を置き換える。宛先は入力と同じパスも使える。 [入出力診断](../../stdlib/README.md#file_status)
+各入力は1 GiB、一行はLFを除いて1 MiBまで。出力上限は2 GiBと、末尾に追加するLFの最大2バイト。容量超過や入出力の失敗の場合は行番号を `null` として返す。両入力の検査と書き出しに成功した場合に出力を置き換える。宛先は入力と同じパスも使える。 [入出力診断](../../mizume/stdlib/README.md#file_status)
 
 入力のどちらか一方に `-` を指定すると標準入力を使う。両方で指定すると終了値74を返す。出力に `-` を指定した場合は、両入力の処理が成功した後に結果の行だけを標準出力へ送る。通常ファイルへの出力では件数を報告する。`-` という名前のファイルには `./-` を使う。
 
@@ -30,14 +30,10 @@ printf 'apple\npear\n' | merge-lines - right -
 [開発版のビルド](../../README.md#開発版の取得とビルド)後、リポジトリのルートで実行する。保存した終了値、出力、診断、ファイル状態を照合してから実行ファイルを配置する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/apps/merge-lines/merge.component.json" "$work/"
+cargo xtask app build merge-lines "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call merge.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"merge.component.json"}],"output":"merge-lines","receipt":"summary"}'
+  cd "$work/bin"
   printf 'apple\npear\n' > left
   printf 'banana\npear\n' > right
   ./merge-lines left right merged
@@ -45,4 +41,4 @@ cp "$repo/stdlib/io.spg.json" "$repo/apps/merge-lines/merge.component.json" "$wo
 )
 ```
 
-[構造と発行条件](merge.component.json)・[独立したバイト順の照合](../../benchmarks/files/test_merge_lines.py)
+[構造と発行条件](merge.component.json)・[独立したバイト順の照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_merge_lines.py)

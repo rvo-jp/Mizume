@@ -34,18 +34,14 @@ printf 'broken\n{"ok":1}\n' | jsonl-salvage - -
 [開発版をビルド](../../README.md#開発版の取得とビルド)し、リポジトリのルートで次を実行する。構造の組み立てから実行ファイルの生成までを行い、保存した終了値・出力・入力と宛先の状態を発行前に照合する。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/apps/jsonl-salvage/salvage.component.json" "$work/"
+cargo xtask app build jsonl-salvage "$work/bin"
 (
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call salvage.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"salvage.component.json"}],"output":"jsonl-salvage","receipt":"summary"}'
+  cd "$work/bin"
   printf '{"city":"東京"}\ninvalid\nnull' > incoming.jsonl
   ./jsonl-salvage incoming.jsonl recovered.jsonl
   cat recovered.jsonl
 )
 ```
 
-[構造コンポーネントと保存条件](salvage.component.json)・[出力の保持試験](../../benchmarks/files/test_jsonl_salvage.py)
+[構造コンポーネントと保存条件](salvage.component.json)・[出力の保持試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_jsonl_salvage.py)

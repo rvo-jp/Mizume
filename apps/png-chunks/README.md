@@ -17,13 +17,7 @@ IHDRを先頭に要求し、PLTEは一回まででIDATより前、IDATは一個�
 ```sh
 repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/io.spg.json" "$repo/stdlib/png_scan.spg.json" "$repo/apps/png-chunks/png.component.json" "$work/"
-(
-  set -eu
-  cd "$work"
-  "$repo/target/release/mizume" call png.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"png.component.json"}],"output":"png-chunks","receipt":"summary"}'
-)
+cargo xtask app build png-chunks "$work/bin"
 ```
 
 この手順はCRCもSPGから生成する。ホストが別途検証したzlibの静的アーカイブを使う場合は、対象環境用の `libz.a` をSHA-256で固定し、発行するときに指定する。
@@ -34,13 +28,13 @@ digest="$(shasum -a 256 "$approved_zlib" | cut -d ' ' -f 1)"
 cp "$approved_zlib" "$work/archives/$digest.a"
 (
   set -eu
-  cd "$work"
+  cd "$work/bin"
   MIZUME_NATIVE_ARCHIVES="$work/archives" MIZUME_APPROVED_CRC32_ARCHIVE="$digest" \
-    "$repo/target/release/mizume" call png.spg.json deliver \
+    "$repo/target/release/mizume" call png-chunks.spg.json deliver \
     '{"revision":1,"edits":[],"output":"png-chunks-fast","receipt":"summary"}'
 )
 ```
 
 二回目の発行では、最初のレシートが返した `revision` を使う。 [承認とリンク時の照合](../../docs/PROTOCOL.md#承認した静的アーカイブで-crc-32-を高速化する)
 
-PNGの判定と診断は [共通のPNGモジュール](../../stdlib/README.md#png) を使う。同じ検査を通したバイトを別ファイルへ保存するには [png-export](../png-export/README.md) を使える。
+PNGの判定と診断は [共通のPNGモジュール](../../mizume/stdlib/README.md#png) を使う。同じ検査を通したバイトを別ファイルへ保存するには [png-export](../png-export/README.md) を使える。

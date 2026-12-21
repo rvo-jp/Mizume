@@ -10,7 +10,7 @@ gtfs-stop-times - - < stop_times.txt
 
 各行は6列のタブ区切りです。先頭の `stop` に続いて、CSVの引用に従って二重引用符で囲んだ便ID、停車順の整数、同じ引用規則の停車位置ID、到着・出発の経過秒を出します。欠落した時刻は空欄、`00:00:00` は `0` になります。停車順は符号なしの入力からDuckDBの符号付き32ビットの範囲に収め、経過秒は符号付き64ビットのマイクロ秒に換算できる範囲を検査します。
 
-CSVのUTF-8、引用、列数、LFまたはCRLFを検査します。上限は入力1 GiB、一行1 MiB、出力4 GiB。全入力が成功してから出力ファイルを置換するか標準出力に送ります。内容の誤りは終了値65で、最初の問題を標準エラーにJSONで返します。診断のレコード番号はヘッダーを1とします。便と停車位置の参照や、運行日を個々の暦の日付へ変換する処理は利用側で扱います。 [共通の入出力診断](../../stdlib/README.md#file_status)・[DuckDB取込との照合](../../docs/studies/GTFS_CALENDAR_INGEST.md#停車時刻の経過秒を照合する)
+CSVのUTF-8、引用、列数、LFまたはCRLFを検査します。上限は入力1 GiB、一行1 MiB、出力4 GiB。全入力が成功してから出力ファイルを置換するか標準出力に送ります。内容の誤りは終了値65で、最初の問題を標準エラーにJSONで返します。診断のレコード番号はヘッダーを1とします。便と停車位置の参照や、運行日を個々の暦の日付へ変換する処理は利用側で扱います。 [共通の入出力診断](../../mizume/stdlib/README.md#file_status)・[DuckDB取込との照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/GTFS_CALENDAR_INGEST.md#停車時刻の経過秒を照合する)
 
 ## 整列済みの二つの表を比較する
 
@@ -24,22 +24,15 @@ gtfs-stop-times --mode compare before/stop_times.txt after/stop_times.txt
 
 ヘッダーの欠落、不正な項目、同じキーの重複、キーの逆順は終了値65です。内容の診断には `side` と `record` が含まれます。 一組の行を比較して不正が分かった時点で、次の行を読まずに診断を返します。入出力や読取上限の診断は共通の終了値と形式を使います。比較はこの二つの表の識別子と対象の値を扱います。便IDが振り直された場合は、変更前後の別のキーとして数えます。
 
-順不同の入力は、検査済みの射影と外部ソートを組み合わせて比較できます。 [利用手順と作業領域](../../docs/studies/UNSORTED_STOP_TIME_DIFF.md)
+順不同の入力は、検査済みの射影と外部ソートを組み合わせて比較できます。 [利用手順と作業領域](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/UNSORTED_STOP_TIME_DIFF.md)
 
 ## ビルド
 
 開発版の処理系をビルドし、リポジトリのルートから実行します。保存した出力、診断、入力と出力ファイルの保持を発行前に照合します。
 
 ```sh
-repo="$PWD"
 work="$(mktemp -d)"
-cp "$repo/stdlib/text.spg.json" "$repo/stdlib/io.spg.json" "$repo/stdlib/numeric.spg.json" \
-  "$repo/apps/gtfs-stop-times/stop-times.component.json" "$work/"
-(
-  cd "$work"
-  "$repo/target/release/mizume" call stop-times.spg.json deliver \
-    '{"revision":0,"edits":[{"op":"assemble_component","component":"stop-times.component.json"}],"output":"gtfs-stop-times","receipt":"summary"}'
-)
+cargo xtask app build gtfs-stop-times "$work/bin"
 ```
 
 [構造コンポーネントと発行条件](stop-times.component.json)
