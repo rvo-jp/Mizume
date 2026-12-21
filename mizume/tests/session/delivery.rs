@@ -352,23 +352,7 @@ fn delivery_checks_the_approved_git_baseline_before_commit() {
         .unwrap();
     assert!(tracking.status.success(), "{tracking:?}");
     let original = fs::read(&snapshot).unwrap();
-    let git = |args: &[&str]| {
-        let output = Command::new("git")
-            .current_dir(root)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .args([
-                "-c",
-                "user.name=Mizume Test",
-                "-c",
-                "user.email=test@example.invalid",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
-    };
+    let git = |args: &[&str]| super::git(root, args);
     git(&["init", "--quiet"]);
     git(&["add", "--", "app.spg.json"]);
     git(&["commit", "--quiet", "-m", "Approve exit 42"]);

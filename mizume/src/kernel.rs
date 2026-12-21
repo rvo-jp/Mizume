@@ -147,7 +147,7 @@ pub(crate) struct PreparedRelease {
     probe: native::release_probe::Prepared,
     baseline_evidence: Option<(String, evidence::Evidence)>,
     plan: Option<plan::PreparedPlan>,
-    revisions: BTreeSet<Id>,
+    revisions: plan::Revisions,
     revision_target: Option<Id>,
 }
 
@@ -1720,9 +1720,11 @@ impl Kernel {
         let draft = checked.graph();
         commit.receipt.native_headers =
             approval::confirm(self.directory(), draft, release.native_headers)?;
-        // Explicit selections are available before reading the approval
-        // commits. A target selection must first be bound to the plan.
-        if release.revise_requirements_for.is_none() {
+        // A verifier revision approves code without retiring the retained rule.
+        // Classify selections against the approved plan before exempting any rules.
+        let selects_revisions =
+            release.revise_requirements_for.is_some() || !release.revise_requirements.is_empty();
+        if !selects_revisions {
             proofs::require_preserved(&self.committed, draft, release.revise_requirements)?;
         }
         let check_results = proofs::has_checks(draft);
@@ -1739,7 +1741,7 @@ impl Kernel {
             probe: native::release_probe::Prepared::default(),
             baseline_evidence: None,
             plan: None,
-            revisions: BTreeSet::new(),
+            revisions: plan::Revisions::default(),
             revision_target: release.revise_requirements_for,
         };
         if let Some(proposed) = &proposed {
@@ -1771,18 +1773,19 @@ impl Kernel {
                     release.revise_requirements,
                     prepared.revision_target,
                 )?;
+                comparison.require_verifier_approval(&commit, &prepared.revisions)?;
                 prepared.comparison = Some((commit, comparison));
             }
         }
-        if let Some(target) = prepared.revision_target {
+        if selects_revisions {
             if prepared.comparison.is_none() {
                 return Err(failure(
                     "invalid_requirement_revision",
-                    target,
-                    "select the approved baseline for this revision target",
+                    prepared.revision_target,
+                    "select the approved baseline for these revisions",
                 ));
             }
-            proofs::require_preserved(&self.committed, draft, &prepared.revisions)?;
+            proofs::require_preserved(&self.committed, draft, &prepared.revisions.requirements)?;
         }
         if let Some(probe) = release.native_probe {
             let baseline = prepared

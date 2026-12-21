@@ -19,6 +19,12 @@
 
 1つの対象に結び付く多数の条件をまとめて承認する場合は、両コミットに加えて `revise_requirements_for` に候補版の関数・公開宣言などの対象 ID を一つ渡す。Kernel が旧版でその対象だけに結び付いた保持要求から、承認計画で内容が変わった条件を選ぶ。対象と検査種別が同じで、候補の条件が計画に含まれて検証に合格することを要求する。対象内の削除や検査種別変更、該当条件がない指定は拒否する。両方の選択方法を併用できない。結果の `preservation.approved_revision_scope` は対象、件数、先頭4件までの要求 ID を返す。 [大量の改訂と別対象の回帰を区別する試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_plan.py)
 
+### 出力候補の検査実装を改訂する
+
+`preserve_from` で保持された `verify_candidate` の実装や引数のデコードが変わる場合は、候補と同じ検査実装および引数の割当てを含む承認版を `plan_from` に指定する。`revise_requirements` に発行条件のIDを渡すか、`revise_requirements_for` で入口を指定する。要求ノードの文面が同じでも、検査の改訂だけを承認できる。この場合も旧版の保存例、入出力の保護、他の保持条件を検査する。発行担当が承認を管理する環境では、同じ指定を環境ポリシーで固定できる。 [発行時に承認を固定する設定](#発行に使う承認を環境で固定する)
+
+`review` の `preservation.output_verifier_revision` は、基準版・候補版の要求IDと候補の検査関数ID、承認状態 `approved` を示す。承認の選択がない場合は `deliver` が `release_preservation_needs_review` と `stage:"plan"` を返し、計画にある検査が候補と異なる場合は `unapproved_output_verifier` を返す。比較はSPGの構造に基づくため、挙動を維持した改訂でも承認の対象になる。
+
 候補版の旧実行例には、発行予定の実行ファイルを使う。引数、事前ファイル、期待する終了コード・出力ファイルが現在の試験と同じ場合は、同じ発行操作で得た合格を再利用する。旧条件が異なる場合は、この実行ファイルを旧条件で実行する。基準版は、基準コミットのアーカイブと実行ファイルで確認する。 [版を区別した検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 
 動的ライブラリを発行する場合も、候補版の C 例は発行予定のライブラリをロードして実行する。旧例は公開名とシグネチャが対応する候補の入口で確認する。要求 ID、入口、引数、戻り値と出力バッファの期待値が一致する場合は、同じ発行操作の合格を再利用する。旧条件が異なる場合は、発行予定のライブラリでその条件を検査する。基準版は基準コミットのアーカイブとライブラリで確認する。新旧条件の照合後に、同じファイルを指定パスで利用できるようにする。 [C の例を指定する方法](VERIFICATION.md#公開関数の戻り値を保存する)・[発行ファイルと観測の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)

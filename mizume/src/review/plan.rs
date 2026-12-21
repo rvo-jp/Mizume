@@ -1,5 +1,9 @@
 //! Require the acceptance conditions approved for a release before implementation.
-use super::{alignment::AlignedBase, fields, proofs};
+use super::{
+    alignment::AlignedBase,
+    fields, proofs,
+    publication::{VerifierChange, verifier_approved_in_plan},
+};
 use crate::{
     check::validate,
     kernel::{Outcome, failure},
@@ -15,6 +19,13 @@ pub(crate) struct PreparedPlan {
     commit: String,
     checks: Vec<PlannedCheck>,
     manual: usize,
+    publication_verifier: Option<Id>,
+}
+
+#[derive(Default)]
+pub(crate) struct Revisions {
+    pub(crate) requirements: BTreeSet<Id>,
+    pub(super) publication_verifier: Option<Id>,
 }
 
 struct PlannedCheck {
@@ -53,6 +64,7 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
         commit,
         checks: Vec::new(),
         manual: 0,
+        publication_verifier: verifier_approved_in_plan(&plan.graph, candidate),
     };
     let (mut missing, mut revised) = (0, 0);
     let mut items = Vec::new();
@@ -168,17 +180,23 @@ fn rejected(mut report: Value, items: Vec<Value>, empty: bool) -> crate::kernel:
 pub(super) fn select_revisions(
     previous: &Graph,
     candidate: &Graph,
+    verifier_change: Option<VerifierChange>,
     plan: Option<&PreparedPlan>,
     explicit: &BTreeSet<Id>,
     target: Option<Id>,
-) -> Outcome<BTreeSet<Id>> {
+) -> Outcome<Revisions> {
+    let changed_verifier = verifier_change
+        .filter(|change| change.requirement == change.candidate_requirement)
+        .map(|change| change.requirement);
     let revisions = if let Some(target) = target {
         let selected: BTreeSet<_> = previous
             .nodes
             .iter()
             .filter_map(|(&id, node)| {
                 let prior = RetainedChecks::retained(node)?;
-                (prior.targets == [target] && Some(node) != candidate.nodes.get(&id)).then_some(id)
+                (prior.targets == [target]
+                    && (Some(id) == changed_verifier || Some(node) != candidate.nodes.get(&id)))
+                .then_some(id)
             })
             .collect();
         if selected.is_empty() {
@@ -193,15 +211,17 @@ pub(super) fn select_revisions(
         explicit.clone()
     };
 
-    for &id in &revisions {
+    let mut approved = Revisions::default();
+    for id in revisions {
         let old = previous.nodes.get(&id);
         let new = candidate.nodes.get(&id);
         let prior = old.and_then(RetainedChecks::retained);
+        let selected_verifier = changed_verifier == Some(id);
         if !plan.is_some_and(|plan| {
             plan.checks
                 .binary_search_by_key(&id, |check| check.id)
                 .is_ok()
-        }) || old == new
+        }) || (old == new && !selected_verifier)
             || prior.is_none()
             || prior != new.and_then(RetainedChecks::retained)
         {
@@ -211,6 +231,18 @@ pub(super) fn select_revisions(
                 "select a changed retained requirement with the same targets and check kinds and a verified replacement in the approved plan",
             ));
         }
+        if selected_verifier {
+            if !plan.is_some_and(|plan| plan.publication_verifier == Some(id)) {
+                return Err(failure(
+                    "unapproved_output_verifier",
+                    id,
+                    "select a plan with the same output verifier implementation and argument bindings as the candidate",
+                ));
+            }
+            approved.publication_verifier = Some(id);
+        } else {
+            approved.requirements.insert(id);
+        }
     }
-    Ok(revisions)
+    Ok(approved)
 }

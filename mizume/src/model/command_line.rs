@@ -154,6 +154,14 @@ pub(crate) struct CommandLineRef<'a> {
     pub help: &'a str,
 }
 
+impl<'a> CommandLineRef<'a> {
+    pub(crate) fn parser(self, parameter: Id) -> Option<&'a CliArgumentParser> {
+        self.parsers
+            .iter()
+            .find(|parser| parser.parameter == parameter)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct EntryInterface<'a> {
     graph: &'a Graph,

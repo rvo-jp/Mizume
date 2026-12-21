@@ -1,5 +1,5 @@
 use super::{
-    Session, diagnostic, empty_block, entry, failure_codes, initialize, insert,
+    Session, diagnostic, empty_block, entry, failure_codes, git, initialize, insert,
     native_process_guard, replay, sha256, tool,
 };
 use serde_json::{Value, json};
@@ -2033,6 +2033,7 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
     let mut rule = json!({
         "kind":"requirement","statement":"Inspect the final file before replacing the output",
         "retained":true,"targets":[15],
+        "file_read_limits":[{"parameter":1,"max_bytes":8}],
         "publish_output_on_success":{"destination":1,"verify_candidate":{"function":23}}
     });
     let mut edits: Vec<_> = [
@@ -2076,6 +2077,13 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
     );
     assert!(!error, "{report}");
     fs::copy(&graph, temp.path().join("base.spg.json")).unwrap();
+    git(temp.path(), &["init", "--quiet"]);
+    let checkpoint = |message: &str| {
+        git(temp.path(), &["add", "--", "publication.spg.json"]);
+        git(temp.path(), &["commit", "--quiet", "-m", message]);
+        git(temp.path(), &["rev-parse", "HEAD"])
+    };
+    let baseline = checkpoint("Store the baseline verifier");
     let binary = temp.path().join("candidate");
     let (error, report) = tool(
         &mut session,
@@ -2118,11 +2126,14 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
         assert!(directory.is_dir());
     }
 
-    let change = json!({"op":"replace","id":20,"node":{"kind":"i32","value":1}});
+    let changes = [
+        json!({"op":"replace","id":20,"node":{"kind":"i32","value":1}}),
+        json!({"op":"replace","id":21,"node":{"kind":"binary","op":"less_than","left":19,"right":20}}),
+    ];
     let (error, report) = tool(
         &mut session,
         "apply",
-        json!({"revision":1,"edits":[change]}),
+        json!({"revision":1,"edits":changes,"verify":true}),
     );
     assert!(!error, "{report}");
     let (error, evidence) = tool(
@@ -2136,6 +2147,74 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
         "{evidence}"
     );
 
+    let approved = checkpoint("Approve the revised empty-file verifier");
+    let (error, reviewed) = tool(
+        &mut session,
+        "review",
+        json!({"base":"base.spg.json","section":"preservation"}),
+    );
+    assert!(!error, "{reviewed}");
+    assert_eq!(
+        reviewed["preservation"]["baseline_comparison"]["passes_in_both"],
+        1
+    );
+    assert_eq!(reviewed["preservation"]["status"], "needs_review");
+    let release = json!({"revision":2,"edits":[],"output":"changed","preserve_from":baseline});
+    let (error, blocked) = tool(&mut session, "deliver", release.clone());
+    assert!(
+        error && diagnostic(&blocked, "release_preservation_needs_review"),
+        "{blocked}"
+    );
+    let refusal = &blocked["diagnostics"][0]["release_preservation"];
+    assert_eq!(refusal["stage"], "plan");
+    assert_eq!(
+        refusal["checks"]["output_verifier_revision"]["approved"],
+        false
+    );
+    assert!(!temp.path().join("changed").exists());
+
+    let mut release = release;
+    release["plan_from"] = json!(baseline);
+    release["revise_requirements"] = json!([24]);
+    let (error, stale) = tool(&mut session, "deliver", release.clone());
+    assert!(
+        error && diagnostic(&stale, "unapproved_output_verifier"),
+        "{stale}"
+    );
+    assert!(!temp.path().join("changed").exists());
+    release["plan_from"] = json!(approved);
+    let (error, result) = tool(&mut session, "deliver", release);
+    assert!(!error, "{result}");
+    let checks = &result["preservation"]["checks"];
+    assert_eq!(checks["output_verifier_revision"]["approved"], true);
+    assert_eq!(checks["old_rules"]["passed"], 1);
+
+    let mut widened = rule.clone();
+    widened["file_read_limits"][0]["max_bytes"] = json!(16);
+    let (error, revised) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"set_requirement_retained","id":24,"retained":false},
+            {"op":"replace","id":24,"node":widened}
+        ]}),
+    );
+    assert!(!error, "{revised}");
+    let plan_with_wider_budget = checkpoint("Record the verifier with a wider budget");
+    let (error, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":3,"edits":[],
+        "output":"widened","preserve_from":baseline,"plan_from":plan_with_wider_budget,"revise_requirements":[24]}),
+    );
+    assert!(
+        error && diagnostic(&result, "release_preservation_failed"),
+        "{result}"
+    );
+    let evidence = &result["diagnostics"][0]["release_preservation"];
+    assert_eq!(evidence["checks"]["old_rules"]["failed"], 1);
+    assert!(!temp.path().join("widened").exists());
+
     rule["publish_output_on_success"]
         .as_object_mut()
         .unwrap()
@@ -2144,7 +2223,7 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
     let (error, report) = tool(
         &mut session,
         "apply",
-        json!({"revision":2,"edits":[
+        json!({"revision":3,"edits":[
             {"op":"set_requirement_retained","id":24,"retained":false},
             {"op":"replace","id":24,"node":rule}
         ]}),

@@ -1,12 +1,11 @@
 //! A bounded review summary of the contracts inherited from the baseline.
 use super::{
-    Change, Comparison, ExampleScope, c_abi, declaration_row, prior, prior_rule,
+    Change, Comparison, ExampleScope, c_abi, declaration_row, plan::Revisions, prior, prior_rule,
     replay_cache::ReusedExamples, retained_example, rules,
 };
 use crate::{model::Id, native::VerifiedArtifact};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
 
 const SAMPLES_PER_CATEGORY: usize = 2;
 
@@ -27,6 +26,8 @@ pub(super) struct Assessment {
     old_examples: prior::Counts,
     baseline_comparison: prior::ComparisonCounts,
     #[serde(skip_serializing_if = "Option::is_none")]
+    output_verifier_revision: Option<VerifierRevision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     c_output_slot_edits: Option<Vec<Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     unchanged_dispatch_examples: Option<usize>,
@@ -36,16 +37,27 @@ pub(super) struct Assessment {
     shared_function_examples: Option<usize>,
 }
 
+#[derive(Serialize)]
+pub(super) struct VerifierRevision {
+    pub(super) requirement: Id,
+    pub(super) candidate_requirement: Id,
+    pub(super) verifier: Id,
+    pub(super) approved: bool,
+}
+
 pub(super) fn summarize(
     comparison: &Comparison,
     verified: Option<&VerifiedArtifact>,
     reuse: bool,
-    revisions: &BTreeSet<Id>,
+    revisions: &Revisions,
     evidence: Option<&super::evidence::Evidence>,
 ) -> (Assessment, Vec<Value>, ReusedExamples) {
     let base = &comparison.baseline.graph;
     let candidate = &comparison.candidate;
     let requirements = &comparison.requirements;
+    let output_verifier_revision = comparison.verifier_revision(revisions);
+    let approved_verifier = revisions.publication_verifier;
+    let revisions = &revisions.requirements;
     let toolchain_changed = evidence.is_some_and(super::evidence::Evidence::toolchain_changed);
     let examples: Vec<_> = requirements
         .values()
@@ -74,10 +86,12 @@ pub(super) fn summarize(
         candidate,
         &comparison.current_members,
         superseded,
+        approved_verifier,
     ));
     let (declarations, symbols) = c_abi::compare(&comparison.baseline, candidate);
     let changed = requirements.values().filter(|row| {
         !revisions.contains(&row.id)
+            && approved_verifier != Some(row.id)
             && row.change != Change::Affected
             && row.before.is_some_and(|before| before.retained)
     });
@@ -89,6 +103,9 @@ pub(super) fn summarize(
     {
         Status::Failed
     } else if changed_count != 0
+        || output_verifier_revision
+            .as_ref()
+            .is_some_and(|revision| !revision.approved)
         || paired.candidate_unchecked != 0
         || paired.baseline_unchecked != 0
         || paired.fails_in_both != 0
@@ -135,6 +152,7 @@ pub(super) fn summarize(
             old_rules: structural,
             old_examples: observations,
             baseline_comparison: paired,
+            output_verifier_revision,
             c_output_slot_edits,
             unchanged_dispatch_examples: (!toolchain_changed
                 && !comparison.unchanged_dispatch_examples.is_empty())

@@ -117,11 +117,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             ir,
             "  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}"
         ).unwrap();
-        let selected = command_line.and_then(|cli| {
-            cli.parsers
-                .iter()
-                .find(|parser| parser.parameter == params[index])
-        });
+        let selected = command_line.and_then(|cli| cli.parser(params[index]));
         if let Some(selected) = selected {
             emit_argument_parser(ir, graph, selected, index, &next);
             operands.push(format!("{llvm_ty} %argument_{index}"));

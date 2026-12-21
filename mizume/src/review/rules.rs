@@ -109,11 +109,20 @@ impl<'a> EntryArguments<'a> {
     }
 }
 
+#[derive(PartialEq, Eq)]
 struct PublishedOutput {
     destination: usize,
     protected: BTreeSet<usize>,
     regular_destination: bool,
     verification: Option<(crate::model::OutputVerification, Vec<Option<usize>>)>,
+}
+
+pub(super) fn same_publication(before: &Graph, after: &Graph) -> bool {
+    let view = |graph: &Graph| {
+        let (_, publication) = graph.entry_publication()?;
+        EntryArguments::from_graph(graph)?.publication(publication)
+    };
+    matches!((view(before), view(after)), (Some(before), Some(after)) if before == after)
 }
 
 struct ReadPolicy<'a> {
@@ -212,6 +221,7 @@ pub(super) fn run(
     candidate: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     requirements: Vec<(Id, &Node)>,
+    approved_verifier: Option<Id>,
 ) -> Vec<Row> {
     if requirements.is_empty() {
         return Vec::new();
@@ -279,6 +289,7 @@ pub(super) fn run(
     });
     let indexes = RuleIndexes {
         runtime_output,
+        approved_verifier,
         effects,
         calls: calls.as_ref(),
         read_limits: read_limits.as_ref(),
@@ -295,6 +306,7 @@ struct RuleIndexes<'a> {
     calls: Option<&'a ScopeIndex>,
     read_limits: Option<&'a ReadPolicy<'a>>,
     runtime_output: Option<(Option<PublishedOutput>, Option<PublishedOutput>)>,
+    approved_verifier: Option<Id>,
     flows: Option<&'a CallIndex>,
 }
 
@@ -393,7 +405,9 @@ fn check_one(
                 ))
             }
             (true, Some(before), Some(after))
-                if before.verification.is_some() && before.verification != after.verification =>
+                if before.verification.is_some()
+                    && before.verification != after.verification
+                    && indexes.approved_verifier != Some(id) =>
             {
                 Some((
                     "output_verification_changed",

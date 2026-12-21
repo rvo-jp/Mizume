@@ -10,6 +10,7 @@ pub(crate) mod plan;
 mod preservation;
 mod prior;
 pub(crate) mod proofs;
+mod publication;
 pub(crate) mod release_policy;
 mod replay_cache;
 pub(crate) mod result_equivalence;
@@ -205,6 +206,7 @@ pub(crate) struct Comparison {
     requirements: BTreeMap<Id, Item<Requirement>>,
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
     functions: BTreeMap<Id, Change>,
+    verifier_change: Option<publication::VerifierChange>,
     pending_checks: usize,
     file_effect_changes: OnceCell<file_effects::Comparison>,
     unchanged_dispatch_examples: BTreeSet<Id>,
@@ -302,6 +304,12 @@ impl Comparison {
         {
             ids.extend(base.entry);
             ids.extend(candidate.entry);
+            ids.extend(base.entry_publication().map(|(requirement, _)| requirement));
+            ids.extend(
+                candidate
+                    .entry_publication()
+                    .map(|(requirement, _)| requirement),
+            );
             ids.extend(
                 base.nodes
                     .iter()
@@ -434,6 +442,7 @@ impl Comparison {
                 dispatches.contains(*target, inputs).then_some(row.id)
             })
             .collect();
+        let verifier_change = publication::VerifierChange::between(base, &candidate);
         Ok(Self {
             baseline,
             candidate,
@@ -443,6 +452,7 @@ impl Comparison {
             requirements,
             boundaries,
             functions,
+            verifier_change,
             pending_checks: current_holes + current_pending.len(),
             file_effect_changes: OnceCell::new(),
             unchanged_dispatch_examples,
@@ -520,21 +530,59 @@ impl Comparison {
         plan: Option<&plan::PreparedPlan>,
         explicit: &BTreeSet<Id>,
         target: Option<Id>,
-    ) -> Outcome<BTreeSet<Id>> {
+    ) -> Outcome<plan::Revisions> {
         plan::select_revisions(
             &self.baseline.graph,
             &self.candidate,
+            self.verifier_change,
             plan,
             explicit,
             target,
         )
     }
 
+    pub(crate) fn require_verifier_approval(
+        &self,
+        commit: &str,
+        revisions: &plan::Revisions,
+    ) -> Outcome<()> {
+        let Some(revision) = self
+            .verifier_revision(revisions)
+            .filter(|revision| !revision.approved)
+        else {
+            return Ok(());
+        };
+        let mut diagnostic = Diagnostic::new(
+            "release_preservation_needs_review",
+            revision.candidate_requirement,
+            "approve the output verifier revision before compiling the release",
+        );
+        diagnostic.release_preservation = Some(Box::new(json!({
+            "base_commit":commit,"stage":"plan","checks":{
+                "status":"needs_review","output_verifier_revision":revision
+            }
+        })));
+        Err(vec![diagnostic])
+    }
+
+    fn verifier_revision(
+        &self,
+        revisions: &plan::Revisions,
+    ) -> Option<preservation::VerifierRevision> {
+        self.verifier_change
+            .map(|change| preservation::VerifierRevision {
+                requirement: self.baseline.source_id(change.requirement),
+                candidate_requirement: change.candidate_requirement,
+                verifier: change.verifier,
+                approved: revisions.publication_verifier == Some(change.candidate_requirement),
+            })
+    }
+
     pub(crate) fn require_preservation(
         &self,
         commit: String,
         verified: &VerifiedArtifact,
-        revisions: &BTreeSet<Id>,
+        revisions: &plan::Revisions,
         revision_target: Option<Id>,
         evidence: Option<(&str, &evidence::Evidence)>,
     ) -> Outcome<Value> {
@@ -549,12 +597,18 @@ impl Comparison {
         if let Some((filename, evidence)) = evidence {
             receipt["baseline_evidence"] = evidence.receipt(filename, used.recorded_baseline);
         }
+        let approved: BTreeSet<_> = revisions
+            .requirements
+            .iter()
+            .copied()
+            .chain(revisions.publication_verifier)
+            .collect();
         if let Some(target) = revision_target {
-            let samples: Vec<_> = revisions.iter().take(4).collect();
+            let samples: Vec<_> = approved.iter().take(4).collect();
             receipt["approved_revision_scope"] =
-                json!({"target":target,"count":revisions.len(),"sample_ids":samples});
-        } else if !revisions.is_empty() {
-            receipt["approved_revisions"] = json!(revisions);
+                json!({"target":target,"count":approved.len(),"sample_ids":samples});
+        } else if !approved.is_empty() {
+            receipt["approved_revisions"] = json!(approved);
         }
         if assessment.status == preservation::Status::Passed {
             return Ok(receipt);
@@ -754,7 +808,7 @@ impl Comparison {
                 let (requirements, next) = page(requirements, after, prior_rule, |id, _| {
                     (id, &base.nodes[&id])
                 });
-                let rows = rules::run(base, candidate, &self.current_members, requirements);
+                let rows = rules::run(base, candidate, &self.current_members, requirements, None);
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
             Section::PriorCAbi => {
@@ -764,7 +818,7 @@ impl Comparison {
             }
             Section::Preservation => {
                 let (summary, cases, reused) =
-                    preservation::summarize(self, None, reuse, &BTreeSet::new(), None);
+                    preservation::summarize(self, None, reuse, &plan::Revisions::default(), None);
                 preservation_summary = Some(summary);
                 reused_examples = reuse.then_some(reused);
                 (cases, None)

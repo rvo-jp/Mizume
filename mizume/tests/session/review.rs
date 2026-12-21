@@ -744,23 +744,7 @@ fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
     let child = dir.path().join("nested workspace");
     fs::create_dir(&child).unwrap();
     let path = child.join("candidate.spg.json");
-    let git = |args: &[&str]| {
-        let output = Command::new("git")
-            .current_dir(dir.path())
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .args([
-                "-c",
-                "user.name=Mizume Test",
-                "-c",
-                "user.email=test@example.invalid",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
-    };
+    let git = |args: &[&str]| super::git(dir.path(), args);
     git(&["init", "--quiet"]);
     let mut seed = Session::open(&path);
     seed.ok(json!({"op":"begin","revision":0}));
