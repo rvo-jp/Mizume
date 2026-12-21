@@ -48,6 +48,16 @@ fn an_input_mismatch_exits_with_bad_data_even_when_stderr_is_unavailable() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(65), "{status}");
+
+    let stderr = fs::File::create(temp.path().join("limited-stderr")).unwrap();
+    let status = Command::new("/bin/sh")
+        .args(["-c", "ulimit -f 0 && exec \"$@\"", "mizume-test"])
+        .arg(&program)
+        .arg(&input)
+        .stderr(stderr)
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(65), "{status}");
 }
 
 #[test]
@@ -160,7 +170,7 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     assert_eq!(release["artifact"]["status"], "published");
     assert!(fs::metadata(temp.path().join("report")).unwrap().is_file());
 
-    // Both saved cases still pass with this threshold, but it changes the approved verifier.
+    // The saved cases still pass with this threshold, but it changes the approved verifier.
     let (error, edit) = tool(
         &mut session,
         "apply",

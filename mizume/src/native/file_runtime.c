@@ -210,6 +210,12 @@ static int write_output(int fd, const unsigned char *data, size_t count) {
 }
 
 static _Noreturn void report_bad_data(const char *diagnostic) {
+#ifdef MIZUME_HANDLE_SIGPIPE
+    /* This process is about to exit. A rejected write must preserve the data error. */
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR || signal(SIGXFSZ, SIG_IGN) == SIG_ERR) {
+        mizume_abort(bad_data);
+    }
+#endif
     (void)write_output(STDERR_FILENO, (const unsigned char *)diagnostic, strlen(diagnostic));
     mizume_abort(bad_data);
 }
