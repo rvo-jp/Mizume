@@ -44,6 +44,8 @@ struct bytes {
 static struct {
     const char *path;
     char *staged_file;
+    const char *const *named_inputs;
+    size_t named_input_count;
     const struct bytes *held;
     size_t saved_length;
     struct bytes owned;
@@ -86,6 +88,16 @@ static void discard_saved_bytes(void) {
     deferred_output.regular_destination = 0;
 #endif
 }
+
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+static void retain_output_checks(const char *const *inputs, size_t count, int regular) {
+    if (count != 0) {
+        memmove(deferred_output.protected_inputs, inputs, count * sizeof(*inputs));
+    }
+    deferred_output.protected_count = count;
+    deferred_output.regular_destination = regular;
+}
+#endif
 
 _Noreturn void mizume_abort(int32_t status) {
     finish_deferred_file(NULL);
@@ -261,19 +273,23 @@ static int finish_output(struct output_transaction *output, int status) {
     if (close(output->fd) != 0 && status == 0) {
         status = io_error;
     }
+    if (status == 0 && deferred_output.path != NULL) {
+        /* Keep the latest successful write and its checks until publication. */
+        finish_deferred_file(NULL);
+        discard_saved_bytes();
+        deferred_output.staged_file = output->temporary;
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+        retain_output_checks(output->protected_inputs, output->protected_count,
+                             output->regular_destination);
+#endif
+        return 0;
+    }
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     if (status == 0 && (output->protected_count != 0 || output->regular_destination)) {
         status = check_output_path(output->destination, output->protected_inputs,
                                    output->protected_count, output->regular_destination);
     }
 #endif
-    if (status == 0 && deferred_output.path != NULL) {
-        /* Keep the latest successful write until the entry returns. */
-        finish_deferred_file(NULL);
-        discard_saved_bytes();
-        deferred_output.staged_file = output->temporary;
-        return 0;
-    }
     const int published = finish_named_output(output->temporary, status == 0 ? output->destination : NULL);
     return status == 0 ? published : status;
 }
@@ -400,7 +416,16 @@ static int open_regular(const char *path, uint64_t limit, int *opened) {
 }
 
 int32_t mizume_path_is_dash(const char *path) {
-    return path[0] == '-' && path[1] == '\0';
+    if (path[0] != '-' || path[1] != '\0') {
+        return 0;
+    }
+    /* Verified publication binds protected inputs to actual named files. */
+    for (size_t index = 0; index < deferred_output.named_input_count; ++index) {
+        if (path == deferred_output.named_inputs[index]) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static int open_fold_input(const char *path, uint64_t limit, int *opened) {
@@ -2743,47 +2768,78 @@ static void replace_file(const struct bytes *buffer, const char *path,
     require_published(status);
 }
 
-void mizume_output_begin(const char *path, int32_t can_hold) {
+void mizume_output_begin(const char *path, int32_t can_hold,
+                         const char *const *named_inputs, size_t named_input_count) {
     deferred_output.path = path;
     deferred_output.can_hold = can_hold;
+    deferred_output.named_inputs = named_inputs;
+    deferred_output.named_input_count = named_input_count;
+}
+
+static struct bytes saved_output_bytes(void) {
+    if (deferred_output.held == NULL) {
+        return deferred_output.owned;
+    }
+    struct bytes result = *deferred_output.held;
+    result.len = deferred_output.saved_length;
+    return result;
+}
+
+/* Called only after successful execution, before the read-only verifier. */
+const char *mizume_output_candidate(void) {
+    if (deferred_output.staged_file == NULL) {
+        if (!deferred_output.has_saved_bytes) {
+            static const unsigned char missing[] = "{\"error\":\"output_candidate_missing\"}\n";
+            (void)write_output(STDERR_FILENO, missing, sizeof(missing) - 1);
+            mizume_abort(bad_data);
+        }
+        struct output_transaction output;
+        int status = prepare_output(&output, deferred_output.path);
+        if (status == 0) {
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+            output.protected_inputs = deferred_output.protected_inputs;
+            output.protected_count = deferred_output.protected_count;
+            output.regular_destination = deferred_output.regular_destination;
+#endif
+            const struct bytes result = saved_output_bytes();
+            status = finish_output(&output, write_output(output.fd, result.data, result.len));
+        }
+        require_published(status);
+    }
+    return deferred_output.staged_file;
 }
 
 void mizume_output_finish(int32_t status, const char *const *entry_inputs,
                           size_t entry_input_count, int32_t regular_destination) {
     const char *destination = (uint8_t)status == 0 ? deferred_output.path : NULL;
     deferred_output.path = NULL;
-#ifndef MIZUME_CHECK_OUTPUT_PATHS
+    const char *const *protected_inputs = NULL;
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    const char *merged_inputs[2 * MIZUME_PROTECTED_INPUT_LIMIT];
+    for (size_t i = 0; i < entry_input_count; ++i) {
+        merged_inputs[i] = entry_inputs[i];
+    }
+    for (size_t i = 0; i < deferred_output.protected_count; ++i) {
+        merged_inputs[entry_input_count + i] = deferred_output.protected_inputs[i];
+    }
+    protected_inputs = merged_inputs;
+    entry_input_count += deferred_output.protected_count;
+    regular_destination |= deferred_output.regular_destination;
+#else
     (void)entry_inputs;
 #endif
     if (deferred_output.staged_file != NULL) {
         int checked = 0;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
         if (destination != NULL && (entry_input_count != 0 || regular_destination)) {
-            checked = check_output_path(destination, entry_inputs, entry_input_count,
+            checked = check_output_path(destination, protected_inputs, entry_input_count,
                                         regular_destination);
         }
 #endif
         const int published = finish_deferred_file(checked == 0 ? destination : NULL);
         require_published(checked == 0 ? published : checked);
     } else if (destination != NULL && deferred_output.has_saved_bytes) {
-        struct bytes result = deferred_output.owned;
-        if (deferred_output.held != NULL) {
-            result = *deferred_output.held;
-            result.len = deferred_output.saved_length;
-        }
-        const char *const *protected_inputs = NULL;
-#ifdef MIZUME_CHECK_OUTPUT_PATHS
-        const char *merged_inputs[2 * MIZUME_PROTECTED_INPUT_LIMIT];
-        for (size_t i = 0; i < entry_input_count; ++i) {
-            merged_inputs[i] = entry_inputs[i];
-        }
-        for (size_t i = 0; i < deferred_output.protected_count; ++i) {
-            merged_inputs[entry_input_count + i] = deferred_output.protected_inputs[i];
-        }
-        protected_inputs = merged_inputs;
-        entry_input_count += deferred_output.protected_count;
-        regular_destination |= deferred_output.regular_destination;
-#endif
+        const struct bytes result = saved_output_bytes();
         replace_file(&result, destination, protected_inputs, entry_input_count, regular_destination);
     }
     discard_saved_bytes();
@@ -2810,12 +2866,7 @@ static void save_bytes(const struct bytes *buffer, const char *path,
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     // The path values refer to process arguments. The caller's pointer array
     // can be local to a function that returns before the file is published.
-    if (protected_count != 0) {
-        memcpy(deferred_output.protected_inputs, protected_inputs,
-               protected_count * sizeof(*protected_inputs));
-    }
-    deferred_output.protected_count = protected_count;
-    deferred_output.regular_destination = regular_destination;
+    retain_output_checks(protected_inputs, protected_count, regular_destination);
 #endif
     deferred_output.has_saved_bytes = 1;
 }

@@ -74,6 +74,14 @@ pub(super) fn route<'a>(
         path.insert(0, target);
         (Relation::ExecutableCommandLine, path)
     } else if (graph.entry == Some(target) || executable_example)
+        && let Some((requirement, publication)) = graph.entry_publication()
+        && let Some(verification) = publication.verify_candidate
+        && let Some(mut path) = dependency_path(graph, verification.function, seeds)
+    {
+        path.insert(0, target);
+        path.insert(1, requirement);
+        (Relation::ExecutableOutputPolicy, path)
+    } else if (graph.entry == Some(target) || executable_example)
         && let Some((source, relation)) = seeds.iter().find_map(|id| {
             let here = graph.nodes.get(id);
             let old = baseline.graph.nodes.get(id);

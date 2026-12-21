@@ -277,6 +277,17 @@ impl Comparison {
         // Native exit-code examples run the selected executable even if their
         // declaration links to a different program node.
         if changed_runtime_policy
+            || [
+                (base.as_ref(), &before_affected),
+                (candidate.as_ref(), &current_affected),
+            ]
+            .iter()
+            .any(|(graph, affected)| {
+                graph
+                    .entry_publication()
+                    .and_then(|(_, output)| output.verify_candidate)
+                    .is_some_and(|verify| affected.contains(&verify.function))
+            })
             || base.entry != candidate.entry
             || base.entry.is_some_and(|id| before_affected.contains(&id))
             || candidate

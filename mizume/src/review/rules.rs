@@ -88,6 +88,14 @@ impl<'a> EntryArguments<'a> {
     }
 
     fn publication(self, rule: OutputPaths) -> Option<PublishedOutput> {
+        let verification = rule.verify_candidate.map(|verify| {
+            let positions = verify
+                .arguments
+                .iter()
+                .map(|&argument| self.0.positionals().position(|id| id == argument))
+                .collect();
+            (verify, positions)
+        });
         Some(PublishedOutput {
             destination: self.slot(rule.destination)?,
             protected: rule
@@ -96,6 +104,7 @@ impl<'a> EntryArguments<'a> {
                 .map(|input| self.slot(input))
                 .collect::<Option<_>>()?,
             regular_destination: rule.regular_destination,
+            verification,
         })
     }
 }
@@ -104,6 +113,7 @@ struct PublishedOutput {
     destination: usize,
     protected: BTreeSet<usize>,
     regular_destination: bool,
+    verification: Option<(crate::model::OutputVerification, Vec<Option<usize>>)>,
 }
 
 struct ReadPolicy<'a> {
@@ -380,6 +390,14 @@ fn check_one(
                 Some((
                     "output_path_checks_weakened",
                     "retain the approved input positions and regular-destination condition",
+                ))
+            }
+            (true, Some(before), Some(after))
+                if before.verification.is_some() && before.verification != after.verification =>
+            {
+                Some((
+                    "output_verification_changed",
+                    "retain the approved verifier and its executable arguments",
                 ))
             }
             (true, Some(_), Some(_)) => None,

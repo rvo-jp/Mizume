@@ -9,7 +9,7 @@ pub(crate) use read_budgets::ReadBudgets;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
-    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
+    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, StandardStream, Type},
 };
 use paths::{Operation, PathIndex};
 use serde::Serialize;
@@ -25,6 +25,7 @@ enum Signal {
     OutputWrite,
     StreamRead,
     StreamWrite,
+    StandardOutputWrite,
     FoldStdout,
     CheckedSave,
     ExternalCall,
@@ -264,6 +265,13 @@ impl EffectIndex {
 
     pub(crate) fn can_route_fold_to_stdout(&self, function: Id) -> bool {
         self.witnesses.contains_key(&(function, Signal::FoldStdout))
+    }
+
+    pub(crate) fn writes_standard_output(&self, function: Id) -> bool {
+        self.can_route_fold_to_stdout(function)
+            || self
+                .witnesses
+                .contains_key(&(function, Signal::StandardOutputWrite))
     }
 
     pub(crate) fn checked_save(&self, function: Id) -> Option<EffectWitness> {
@@ -629,6 +637,16 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
     .into_iter()
     .flatten();
     direct
+        .chain(
+            matches!(
+                node,
+                Node::WriteStream {
+                    stream: StandardStream::Stdout,
+                    ..
+                }
+            )
+            .then_some((Signal::StandardOutputWrite, None)),
+        )
         .chain(
             protected
                 .iter()

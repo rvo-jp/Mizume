@@ -846,12 +846,15 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
-            if let Some((requirement, destination)) = analysis
-                .output_commit
-                .as_ref()
-                .map(|(id, paths)| (*id, paths.destination))
-            {
-                check_output_commit(graph, requirement, destination, &mut analysis);
+            if let Some((requirement, paths)) = analysis.output_commit.clone() {
+                check_output_commit(graph, requirement, paths.destination, &mut analysis);
+                check_publication_verifier(
+                    graph,
+                    &checker.memberships,
+                    requirement,
+                    &paths,
+                    &mut analysis,
+                );
             }
         }
     }
@@ -904,6 +907,84 @@ fn check_publication_paths(
     }
 }
 
+fn check_publication_verifier(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    requirement: Id,
+    output: &OutputPaths,
+    analysis: &mut Analysis,
+) {
+    let Some(verify) = &output.verify_candidate else {
+        return;
+    };
+    let entry = graph
+        .entry_interface()
+        .expect("validated publication entry");
+    let argument_types = verify.arguments.iter().map(|&argument| {
+        let (_, ty) = entry.parameter(argument)?;
+        (entry.params.contains(&argument)
+            && (ty != Type::Path || output.protect_inputs.contains(&argument)))
+        .then_some(ty)
+    });
+    let types = std::iter::once(Some(Type::Path))
+        .chain(argument_types)
+        .collect::<Option<Vec<_>>>();
+    if !can_call(
+        memberships,
+        memberships.get(&entry.entry).map(|m| m.module),
+        verify.function,
+    ) || !types.is_some_and(|types| {
+        signature_matches(graph, verify.function, Type::Bool, types.into_iter())
+    }) {
+        analysis.error("invalid_output_verifier", requirement,
+            "select a Boolean verifier that receives the candidate path followed by entry arguments; path arguments must be protected inputs");
+        return;
+    }
+    let Node::Function { params, .. } = &graph.nodes[&verify.function] else {
+        unreachable!("the verifier signature was checked")
+    };
+    let allowed = params
+        .iter()
+        .copied()
+        .filter_map(|parameter| {
+            matches!(
+                graph.nodes[&parameter],
+                Node::Parameter { ty: Type::Path, .. }
+            )
+            .then_some(FilePermission::Parameter {
+                effect: FileEffect::Read,
+                parameter,
+            })
+        })
+        .collect();
+    let index = EffectIndex::of(graph, true);
+    let report = index.report(verify.function);
+    if !index.writes_standard_output(verify.function) && report.stream_read.is_none() {
+        match effects::assess_file_policy(index, verify.function, &allowed) {
+            FilePolicyResult::Satisfied => return,
+            FilePolicyResult::Unknown {
+                witness,
+                effect,
+                reason: "hole",
+            } => {
+                pending_output_effect(
+                    analysis,
+                    PendingFileEffects {
+                        requirement,
+                        target: verify.function,
+                        witness,
+                        effect,
+                    },
+                );
+                return;
+            }
+            _ => {}
+        }
+    }
+    analysis.error("output_verifier_effects", requirement,
+        "a publication verifier may read the candidate and protected inputs and report diagnostics to standard error");
+}
+
 fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: &mut Analysis) {
     let target = graph
         .entry
@@ -940,22 +1021,15 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
             witness,
             effect,
             reason: "hole",
-        } => {
-            if let Err(index) = analysis
-                .pending_file_effects
-                .binary_search_by_key(&requirement, |row| row.requirement)
-            {
-                analysis.pending_file_effects.insert(
-                    index,
-                    PendingFileEffects {
-                        requirement,
-                        target,
-                        witness,
-                        effect,
-                    },
-                );
-            }
-        }
+        } => pending_output_effect(
+            analysis,
+            PendingFileEffects {
+                requirement,
+                target,
+                witness,
+                effect,
+            },
+        ),
         FilePolicyResult::Unknown {
             witness, effect, ..
         } => {
@@ -971,6 +1045,15 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
             });
             analysis.diagnostics.push(diagnostic);
         }
+    }
+}
+
+fn pending_output_effect(analysis: &mut Analysis, pending: PendingFileEffects) {
+    if let Err(index) = analysis
+        .pending_file_effects
+        .binary_search_by_key(&pending.requirement, |row| row.requirement)
+    {
+        analysis.pending_file_effects.insert(index, pending);
     }
 }
 
@@ -1208,6 +1291,11 @@ pub(crate) fn executable_nodes(graph: &Graph, entry: Id) -> BTreeSet<Id> {
     let mut pending = vec![entry];
     if let Some(command) = graph.command_line() {
         pending.extend(command.parsers.iter().map(|parser| parser.function));
+    }
+    if let Some((_, output)) = graph.entry_publication()
+        && let Some(verify) = output.verify_candidate
+    {
+        pending.push(verify.function);
     }
     while let Some(id) = pending.pop() {
         if seen.insert(id)

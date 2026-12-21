@@ -62,6 +62,12 @@ pub(super) fn project(
         });
     let mut result = json!({"revision":graph.revision,"entry":interface.entry,"name":interface.name,
         "positionals":positionals,"option":option});
+    if let Some((_, output)) = graph.entry_publication()
+        && let Some(verification) = output.verify_candidate
+    {
+        result["publication_verification"] = json!({"destination":output.destination,
+            "function":verification.function,"arguments":verification.arguments});
+    }
     if include_effects || include_paths || selection.is_some() {
         let effects = EffectIndex::of(graph, include_paths);
         let selected =

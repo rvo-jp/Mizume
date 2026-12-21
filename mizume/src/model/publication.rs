@@ -1,5 +1,5 @@
 //! Resolve the file roles of one executable publication requirement.
-use super::{FileEffect, FileEffectPolicy, FilePermission, Id, MAX_PROTECTED_INPUTS, Node};
+use super::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Node};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -11,7 +11,17 @@ pub(crate) enum OutputPublication {
         from_file_effects: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         regular_destination: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        verify_candidate: Option<OutputVerification>,
     },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OutputVerification {
+    pub function: Id,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arguments: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -23,6 +33,8 @@ pub(crate) struct OutputPaths {
     pub protect_inputs: Vec<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub regular_destination: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify_candidate: Option<OutputVerification>,
 }
 
 impl OutputPaths {
@@ -41,12 +53,18 @@ impl OutputPublication {
                 destination: *destination,
                 protect_inputs: Vec::new(),
                 regular_destination: false,
+                verify_candidate: None,
             }),
-            Self::Checked(paths) if paths.has_path_checks() => Ok(paths.clone()),
-            Self::Checked(_) => Err("protect one or more inputs or require a regular destination"),
+            Self::Checked(paths) if paths.has_path_checks() || paths.verify_candidate.is_some() => {
+                Ok(paths.clone())
+            }
+            Self::Checked(_) => {
+                Err("protect inputs, require a regular destination, or verify the candidate")
+            }
             Self::FromFileEffects {
                 from_file_effects,
                 regular_destination,
+                verify_candidate,
             } => {
                 let Some(FileEffectPolicy::Always(allowed)) =
                     effects.filter(|_| *from_file_effects)
@@ -83,6 +101,7 @@ impl OutputPublication {
                     destination,
                     protect_inputs: inputs,
                     regular_destination: *regular_destination,
+                    verify_candidate: verify_candidate.clone(),
                 })
             }
         }
@@ -100,5 +119,17 @@ impl Node {
             return None;
         };
         Some(publication.resolve(allowed_file_effects.as_ref()))
+    }
+}
+
+impl Graph {
+    pub(crate) fn entry_publication(&self) -> Option<(Id, OutputPaths)> {
+        let entry = self.entry?;
+        self.nodes.iter().find_map(|(&id, node)| match node {
+            Node::Requirement { targets, .. } if targets.as_slice() == [entry] => {
+                Some((id, node.output_paths()?.ok()?))
+            }
+            _ => None,
+        })
     }
 }

@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "dependencies": [
+    {
+      "module": "wave_write",
+      "source": {
+        "component": "wave_write.component.json",
+        "sha256": "5037441cfcbdae20e883c31d3d54fa51aa2bc27c93afa2d2c94199d3216a953b"
+      },
+      "bindings": {
+        "5010": {
+          "kind": "function",
+          "name": "wrap_pcm_wave"
+        },
+        "5011": {
+          "kind": "function",
+          "name": "automatic_pcm_length"
+        },
+        "5012": {
+          "kind": "function",
+          "name": "default_wave_layout"
+        }
+      }
+    },
+    {
+      "module": "wave_audit",
+      "source": {
+        "component": "wave_audit.component.json",
+        "sha256": "72e1769a5143dddce656601d0b639a35e26c133f8117e5126cb7a913ae96c04a"
+      },
+      "bindings": {
+        "3000": {
+          "kind": "function",
+          "name": "inspect_wave_source"
+        },
+        "3001": {
+          "kind": "return_record",
+          "function": "inspect_wave_source"
+        },
+        "3002": {
+          "kind": "return_field",
+          "function": "inspect_wave_source",
+          "name": "status"
+        },
+        "3003": {
+          "kind": "return_field",
+          "function": "inspect_wave_source",
+          "name": "wave_report"
+        }
+      }
+    },
+    {
+      "module": "decimal",
+      "source": {
+        "snapshot": "numeric.spg.json",
+        "scope": "module",
+        "sha256": "e19e216513685e6994af38ae0e76be74dde3bd1d2366de549df8b253b5abc5c2"
+      },
+      "bindings": {
+        "1406": {
+          "kind": "function",
+          "name": "parse_unsigned_checked"
+        },
+        "1407": {
+          "kind": "return_variant",
+          "function": "parse_unsigned_checked",
+          "name": "parsed"
+        }
+      }
+    },
+    {
+      "module": "wave_scan",
+      "source": {
+        "component": "wave_scan.component.json",
+        "sha256": "f10040bdacf249f8666bccf23eb4715dbf4440ad1fb051fc4138f53b916be2ed"
+      },
+      "bindings": {
+        "1404": {
+          "kind": "return_record",
+          "function": "wave_scan_report"
+        },
+        "3010": {
+          "kind": "return_field",
+          "function": "wave_scan_report",
+          "name": "channels"
+        },
+        "3011": {
+          "kind": "return_field",
+          "function": "wave_scan_report",
+          "name": "sample_rate"
+        },
+        "3012": {
+          "kind": "return_field",
+          "function": "wave_scan_report",
+          "name": "bits_per_sample"
+        }
+      }
+    }
+  ],
+  "entry": 63,
+  "nodes": {
+    "1": {"kind":"parameter","name":"candidate","ty":"path"},
+    "2": {"kind":"parameter","name":"approved_pcm","ty":"path"},
+    "3": {"kind":"parameter","name":"maximum_peak","ty":"size"},
+    "4": {"kind":"read","binding":1},
+    "5": {"kind":"read","binding":2},
+    "6": {"kind":"read","binding":3},
+    "7": {"kind":"call","function":3000,"args":[4,5,6]},
+    "8": {"kind":"let","name":"audit_result","ty":{"record":3001},"value":7},
+    "9": {"kind":"read","binding":8},
+    "10": {"kind":"record_get","value":9,"field":3003},
+    "11": {"kind":"let","name":"wave_report","ty":{"record":1404},"value":10},
+    "12": {"kind":"read","binding":8},
+    "13": {"kind":"record_get","value":12,"field":3002},
+    "14": {"kind":"i32","value":0},
+    "15": {"kind":"binary","op":"equal","left":13,"right":14},
+    "16": {"kind":"read","binding":11},
+    "17": {"kind":"record_get","value":16,"field":3010},
+    "18": {"kind":"size","value":2},
+    "19": {"kind":"binary","op":"size_equal","left":17,"right":84},
+    "20": {"kind":"read","binding":11},
+    "21": {"kind":"record_get","value":20,"field":3011},
+    "22": {"kind":"size","value":44100},
+    "23": {"kind":"binary","op":"size_equal","left":21,"right":86},
+    "24": {"kind":"binary","op":"and","left":19,"right":23},
+    "25": {"kind":"read","binding":11},
+    "26": {"kind":"record_get","value":25,"field":3012},
+    "27": {"kind":"size","value":16},
+    "28": {"kind":"binary","op":"size_equal","left":26,"right":88},
+    "29": {"kind":"binary","op":"and","left":24,"right":28},
+    "30": {"kind":"byte_buffer","name":"diagnostic"},
+    "31": {"kind":"append_text","buffer":30,"text":"{\"error\":\"wave_geometry_mismatch\"}\n"},
+    "32": {"kind":"write_stream","buffer":30,"stream":"stderr"},
+    "33": {"kind":"let","name":"confirmed_geometry","ty":"bool","value":29},
+    "34": {"kind":"read","binding":33},
+    "35": {"kind":"bool","value":false},
+    "36": {"kind":"bool","value":true},
+    "37": {"kind":"if_value","returns":"bool","condition":34,"when_true":35,"when_false":36},
+    "38": {"kind":"binary","op":"and","left":93,"right":37},
+    "39": {"kind":"block","statements":[30,31,32]},
+    "40": {"kind":"block","statements":[]},
+    "41": {"kind":"if","condition":38,"then_block":39,"else_block":40},
+    "46": {"kind":"read","binding":33},
+    "47": {"kind":"binary","op":"and","left":94,"right":46},
+    "48": {"kind":"block","statements":[8,92,11,80,33,41]},
+    "49": {"kind":"function","name":"verify_wave_candidate","params":[1,2,3],"returns":"bool","result":47,"body":48},
+    "50": {"kind":"parameter","name":"input","ty":"path"},
+    "51": {"kind":"parameter","name":"approved_pcm","ty":"path"},
+    "52": {"kind":"parameter","name":"output","ty":"path"},
+    "53": {"kind":"parameter","name":"maximum_peak","ty":"size"},
+    "54": {"kind":"read","binding":50},
+    "55": {"kind":"read","binding":52},
+    "56": {"kind":"record_get","value":89,"field":72},
+    "57": {"kind":"record_get","value":90,"field":73},
+    "58": {"kind":"record_get","value":91,"field":74},
+    "59": {"kind":"call","function":5011,"args":[]},
+    "60": {"kind":"call","function":5012,"args":[]},
+    "61": {"kind":"call","function":5010,"args":[54,55,56,57,58,59,60]},
+    "62": {"kind":"block","statements":[82]},
+    "63": {"kind":"function","name":"wrap_checked_wave","params":[50,51,52,53],"returns":"i32","result":61,"body":62},
+    "64": {"kind":"command_line","entry":63,"positionals":[50,51,52,53],"help":"Usage: wav-wrap-checked INPUT APPROVED_PCM OUTPUT MAXIMUM_PEAK\n","parsers":[{"parameter":53,"function":1406,"success":1407}]},
+    "65": {"kind":"requirement","statement":"Publish only a closed WAVE candidate that matches the approved PCM, geometry and peak","targets":[63],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":50},{"effect":"read","parameter":51},{"effect":"write","parameter":52}],"file_read_limits":[{"parameter":50,"max_bytes":1073741780},{"parameter":51,"max_bytes":1073741824}],"publish_output_on_success":{"from_file_effects":true,"regular_destination":true,"verify_candidate":{"function":49,"arguments":[51,53]}}},
+    "66": {"kind":"requirement","statement":"Inspect the new candidate even when the prior WAVE would fail","targets":[63],"retained":true,"exit_code":0,"arguments":[{"parameter":50,"value":"input"},{"parameter":51,"value":"approved"},{"parameter":52,"value":"output"},{"parameter":53,"value":"32768"}],"files":{"setup":{"input":[0,128,255,127],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]},"expect":{"input":[0,128,255,127],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,0,128,255,127]}},"streams":{"stdout":"","stderr":""}},
+    "67": {"kind":"requirement","statement":"Refuse the new samples even when the published samples match the reference","targets":[63],"retained":true,"exit_code":65,"arguments":[{"parameter":50,"value":"input"},{"parameter":51,"value":"approved"},{"parameter":52,"value":"output"},{"parameter":53,"value":"32768"}],"files":{"setup":{"input":[255,127,0,128],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,0,128,255,127]},"expect":{"input":[255,127,0,128],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,0,128,255,127]}},"streams":{"stdout":"","stderr":"{\"error\":\"source_mismatch\"}\n"}},
+    "68": {"kind":"requirement","statement":"Do not change the waveform on rejection of the decoded peak","targets":[63],"retained":true,"exit_code":65,"arguments":[{"parameter":50,"value":"input"},{"parameter":51,"value":"approved"},{"parameter":52,"value":"output"},{"parameter":53,"value":"32767"}],"files":{"setup":{"input":[0,128,255,127],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]},"expect":{"input":[0,128,255,127],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]}},"streams":{"stdout":"","stderr":"{\"error\":\"peak_exceeded\"}\n"}},
+    "69": {"kind":"requirement","statement":"Keep the writer's frame failure and skip verification","targets":[63],"retained":true,"exit_code":65,"arguments":[{"parameter":50,"value":"input"},{"parameter":51,"value":"approved"},{"parameter":52,"value":"output"},{"parameter":53,"value":"32768"}],"files":{"setup":{"input":[0,1],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]},"expect":{"input":[0,1],"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]}},"streams":{"stdout":"","stderr":"{\"error\":\"partial_frame\"}\n"}},
+    "70": {"kind":"requirement","statement":"Publish the valid header for a truly empty approved PCM","targets":[63],"retained":true,"exit_code":0,"arguments":[{"parameter":50,"value":"input"},{"parameter":51,"value":"approved"},{"parameter":52,"value":"output"},{"parameter":53,"value":"32768"}],"files":{"setup":{"input":[],"approved":[],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]},"expect":{"input":[],"approved":[],"output":[82,73,70,70,36,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,0,0,0,0]}},"streams":{"stdout":"","stderr":""}},
+    "71": {"kind":"requirement","statement":"Keep the approved PCM when it is also passed as the destination","targets":[63],"retained":true,"exit_code":65,"arguments":[{"parameter":50,"value":"input"},{"parameter":51,"value":"approved"},{"parameter":52,"value":"approved"},{"parameter":53,"value":"32768"}],"files":{"setup":{"input":[0,128,255,127],"approved":[0,128,255,127]},"expect":{"input":[0,128,255,127],"approved":[0,128,255,127]}},"streams":{"stdout":"","stderr":"{\"error\":\"output_input_alias\"}\n"}},
+    "72": {"kind":"record_field","name":"channels","ty":"size"},
+    "73": {"kind":"record_field","name":"sample_rate","ty":"size"},
+    "74": {"kind":"record_field","name":"bits_per_sample","ty":"size"},
+    "75": {"kind":"record_type","name":"required_wave_geometry","fields":[72,73,74]},
+    "76": {"kind":"record_value","record":75,"fields":[{"field":72,"value":18},{"field":73,"value":22},{"field":74,"value":27}]},
+    "77": {"kind":"block","statements":[]},
+    "78": {"kind":"function","name":"required_wave_geometry","params":[],"returns":{"record":75},"result":76,"body":77},
+    "79": {"kind":"call","function":78,"args":[]},
+    "80": {"kind":"let","name":"expected_geometry","ty":{"record":75},"value":79},
+    "81": {"kind":"call","function":78,"args":[]},
+    "82": {"kind":"let","name":"output_geometry","ty":{"record":75},"value":81},
+    "83": {"kind":"read","binding":80},
+    "84": {"kind":"record_get","value":83,"field":72},
+    "85": {"kind":"read","binding":80},
+    "86": {"kind":"record_get","value":85,"field":73},
+    "87": {"kind":"read","binding":80},
+    "88": {"kind":"record_get","value":87,"field":74},
+    "89": {"kind":"read","binding":82},
+    "90": {"kind":"read","binding":82},
+    "91": {"kind":"read","binding":82},
+    "92": {"kind":"let","name":"audit_passed","ty":"bool","value":15},
+    "93": {"kind":"read","binding":92},
+    "94": {"kind":"read","binding":92},
+    "95": {"kind":"requirement","statement":"A missing protected named input cannot fall back to standard input","targets":[63],"retained":true,"exit_code":74,"arguments":[{"parameter":50,"value":"-"},{"parameter":51,"value":"approved"},{"parameter":52,"value":"output"},{"parameter":53,"value":"32768"}],"files":{"setup":{"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]},"expect":{"approved":[0,128,255,127],"output":[82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,100,97,116,97,4,0,0,0,255,127,0,128]}},"streams":{"stdout":"","stderr":"{\"error\":\"io_failed\"}\n","stdin":[1,2]}}
+  }
+}

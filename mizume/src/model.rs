@@ -14,7 +14,7 @@ pub(crate) use command_line::{
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
-pub(crate) use publication::{OutputPaths, OutputPublication};
+pub(crate) use publication::{OutputPaths, OutputPublication, OutputVerification};
 pub(crate) use stream_check::StreamCheck;
 
 use crate::check::Analysis;
@@ -3546,21 +3546,37 @@ macro_rules! node_edges {
                         }
                     }
                 }
-                match publish_output_on_success.$borrow() {
+                let verification = match publish_output_on_success.$borrow() {
                     Some(OutputPublication::Destination(destination)) => {
                         $reference!(destination);
+                        None
                     }
                     Some(OutputPublication::Checked(OutputPaths {
                         destination,
                         protect_inputs,
+                        verify_candidate,
                         ..
                     })) => {
                         $reference!(destination);
                         for path in protect_inputs {
                             $reference!(path);
                         }
+                        Some(verify_candidate)
                     }
-                    Some(OutputPublication::FromFileEffects { .. }) | None => {}
+                    Some(OutputPublication::FromFileEffects {
+                        verify_candidate, ..
+                    }) => Some(verify_candidate),
+                    None => None,
+                };
+                if let Some(Some(OutputVerification {
+                    function,
+                    arguments,
+                })) = verification
+                {
+                    $reference!(function);
+                    for argument in arguments {
+                        $reference!(argument);
+                    }
                 }
                 if let Some(limits) = file_read_limits {
                     for limit in limits {

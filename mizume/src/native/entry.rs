@@ -2,7 +2,7 @@ use super::lower::{byte_constant, llvm_type, sums::payload_position};
 use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
-    model::{CliArgumentParser, CliChoice, Graph, Id, Node, Type, USAGE_EXIT},
+    model::{CliArgumentParser, CliChoice, Graph, Id, Node, OutputVerification, Type, USAGE_EXIT},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -171,13 +171,33 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     };
     ir.push_str("invoke:\n");
     ir.push_str(&startup);
+    let mut protected_inputs = "null";
+    let mut protected_count = 0;
     if let Some(publication) = deferred {
+        protected_count = publication.protect_inputs.len();
+        if protected_count != 0 {
+            writeln!(
+                ir,
+                "  %protected_output_inputs = alloca [{protected_count} x ptr]"
+            )
+            .unwrap();
+            for (slot, &input) in publication.protect_inputs.iter().enumerate() {
+                let index = path_index(input);
+                writeln!(ir, "  %protected_output_path_{slot} = getelementptr ptr, ptr %protected_output_inputs, i64 {slot}\n  store ptr %text_{index}, ptr %protected_output_path_{slot}").unwrap();
+            }
+            protected_inputs = "%protected_output_inputs";
+        }
         let index = path_index(publication.destination);
         let can_hold = !effects.writes_output(entry);
         let hold = u8::from(can_hold);
+        let (named_inputs, named_count) = if publication.verify_candidate.is_some() {
+            (protected_inputs, protected_count)
+        } else {
+            ("null", 0)
+        };
         writeln!(
             ir,
-            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold})"
+            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {named_inputs}, i64 {named_count})"
         )
         .unwrap();
     }
@@ -187,23 +207,22 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         operands.join(", ")
     )
     .unwrap();
+    let mut status = "%exit";
     if let Some(publication) = deferred {
-        let inputs = &publication.protect_inputs;
-        let count = inputs.len();
-        let pointer = if inputs.is_empty() {
-            "null"
-        } else {
-            writeln!(ir, "  %protected_output_inputs = alloca [{count} x ptr]").unwrap();
-            for (slot, &input) in inputs.iter().enumerate() {
-                let index = path_index(input);
-                writeln!(ir, "  %protected_output_path_{slot} = getelementptr ptr, ptr %protected_output_inputs, i64 {slot}\n  store ptr %text_{index}, ptr %protected_output_path_{slot}").unwrap();
-            }
-            "%protected_output_inputs"
-        };
+        if let Some(verify) = &publication.verify_candidate {
+            emit_publication_verification(
+                ir,
+                verify,
+                &operands,
+                path_index,
+                path_index(publication.destination),
+            );
+            status = "%verified_status";
+        }
         let regular = u8::from(publication.regular_destination);
-        writeln!(ir, "  call void @mizume_output_finish(i32 %exit, ptr {pointer}, i64 {count}, i32 {regular})").unwrap();
+        writeln!(ir, "  call void @mizume_output_finish(i32 {status}, ptr {protected_inputs}, i64 {protected_count}, i32 {regular})").unwrap();
     }
-    ir.push_str("  ret i32 %exit\ninvalid:\n");
+    writeln!(ir, "  ret i32 {status}\ninvalid:").unwrap();
     if command_line.is_some() {
         ir.push_str("  call void @mizume_cli_usage(ptr @mizume.cli.help, i32 1)\n");
     }
@@ -213,9 +232,33 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     if deferred.is_some() {
         ir.push_str(
-            "declare void @mizume_output_begin(ptr, i32)\ndeclare void @mizume_output_finish(i32, ptr, i64, i32)\n",
+            "declare void @mizume_output_begin(ptr, i32, ptr, i64)\ndeclare void @mizume_output_finish(i32, ptr, i64, i32)\n",
         );
     }
+    if deferred.is_some_and(|output| output.verify_candidate.is_some()) {
+        ir.push_str("declare ptr @mizume_output_candidate()\n");
+    }
+}
+
+fn emit_publication_verification(
+    ir: &mut String,
+    verification: &OutputVerification,
+    operands: &[String],
+    argument_index: impl Fn(Id) -> usize,
+    destination_index: usize,
+) {
+    let path_type = llvm_type(Type::Path);
+    let mut args = vec![format!("{path_type} %candidate_path")];
+    args.extend(
+        verification
+            .arguments
+            .iter()
+            .map(|&id| operands[argument_index(id)].clone()),
+    );
+    writeln!(ir,
+        "  %entry_status = trunc i32 %exit to i8\n  %entry_ok = icmp eq i8 %entry_status, 0\n  br i1 %entry_ok, label %verify_output, label %finish_output\nverify_output:\n  %candidate = call ptr @mizume_output_candidate()\n  %candidate_name = insertvalue {path_type} poison, ptr %candidate, 0\n  %candidate_budget = extractvalue {path_type} %argument_{destination_index}, 1\n  %candidate_path = insertvalue {path_type} %candidate_name, ptr %candidate_budget, 1\n  %accepted = call i1 @mizume.fn.{}({})\n  %candidate_status = select i1 %accepted, i32 0, i32 65\n  br label %finish_output\nfinish_output:\n  %verified_status = phi i32 [ %exit, %invoke ], [ %candidate_status, %verify_output ]",
+        verification.function, args.join(", ")
+    ).unwrap();
 }
 
 fn emit_selector(ir: &mut String, graph: &Graph, choice: &CliChoice) -> (usize, Option<i32>) {

@@ -2022,3 +2022,145 @@ fn late_line_selection_discards_written_bytes_without_refunding_the_output_budge
 
     session.close();
 }
+
+#[test]
+fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let graph = temp.path().join("publication.spg.json");
+    let mut session = Session::open_as("mcp", &graph);
+    initialize(&mut session, "2025-11-25");
+    let mut rule = json!({
+        "kind":"requirement","statement":"Inspect the final file before replacing the output",
+        "retained":true,"targets":[15],
+        "publish_output_on_success":{"destination":1,"verify_candidate":{"function":23}}
+    });
+    let mut edits: Vec<_> = [
+        json!({"kind":"parameter","name":"output","ty":"path"}),
+        json!({"kind":"parameter","name":"save","ty":"bool"}),
+        json!({"kind":"parameter","name":"nonempty","ty":"bool"}),
+        json!({"kind":"byte_buffer","name":"output_bytes"}),
+        json!({"kind":"append_text","buffer":4,"text":"x"}),
+        json!({"kind":"block","statements":[5]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"read","binding":3}),
+        json!({"kind":"if","condition":8,"then_block":6,"else_block":7}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"save_bytes","buffer":4,"path":10,"regular_destination":true}),
+        json!({"kind":"read","binding":2}),
+        json!({"kind":"if","condition":12,
+               "then_block":26,"else_block":27}),
+        json!({"kind":"block","statements":[4,9,13]}),
+        json!({"kind":"function","name":"produce","params":[1,2,3],"body":14,"result":28,"returns":"i32"}),
+        json!({"kind":"parameter","name":"candidate","ty":"path"}),
+        json!({"kind":"read","binding":16}),
+        json!({"kind":"byte_buffer","name":"candidate_bytes","source":17}),
+        json!({"kind":"byte_len","buffer":18}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"binary","op":"equal","left":19,"right":20}),
+        json!({"kind":"block","statements":[18]}),
+        json!({"kind":"function","name":"accept_empty","params":[16],"body":22,"result":21,"returns":"bool"}),
+        rule.clone(),
+        json!({"kind":"requirement","statement":"Accept real empty files","retained":true,
+               "targets":[15],"argv":["out","true","false"],"exit_code":0,
+               "files":{"setup":{"out":"prior"},"expect":{"out":""}}}),
+        json!({"kind":"block","statements":[11]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":0}),
+    ].into_iter().map(insert).collect();
+    edits.push(json!({"op":"set_entry","entry":15}));
+    let (error, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits,"verify":true}),
+    );
+    assert!(!error, "{report}");
+    fs::copy(&graph, temp.path().join("base.spg.json")).unwrap();
+    let binary = temp.path().join("candidate");
+    let (error, report) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":1,"output":"candidate","edits":[]}),
+    );
+    assert!(!error, "{report}");
+
+    let output = temp.path().join("out");
+    for (save, nonempty, prior, status, preserved) in [
+        ("true", "false", "unapproved", 0, ""),
+        ("true", "true", "", 65, ""),
+        ("false", "false", "old", 65, "old"),
+    ] {
+        fs::write(&output, prior).unwrap();
+        let result = Command::new(&binary)
+            .current_dir(temp.path())
+            .args(["out", save, nonempty])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(status), "{result:?}");
+        assert_eq!(fs::read_to_string(&output).unwrap(), preserved);
+        if save == "false" {
+            assert_eq!(result.stderr, b"{\"error\":\"output_candidate_missing\"}\n");
+        }
+    }
+    let directory = temp.path().join("directory");
+    fs::create_dir(&directory).unwrap();
+    for (fill, expected) in [
+        ("true", ""),
+        ("false", "{\"error\":\"output_not_regular\"}\n"),
+    ] {
+        let result = Command::new(&binary)
+            .current_dir(temp.path())
+            .args(["directory", "true", fill])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(65), "{result:?}");
+        assert_eq!(result.stderr, expected.as_bytes());
+        assert!(directory.is_dir());
+    }
+
+    let change = json!({"op":"replace","id":20,"node":{"kind":"i32","value":1}});
+    let (error, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[change]}),
+    );
+    assert!(!error, "{report}");
+    let (error, evidence) = tool(
+        &mut session,
+        "review",
+        json!({"base":"base.spg.json","section":"impact_path","target":25}),
+    );
+    assert!(!error, "{evidence}");
+    assert_eq!(
+        evidence["items"][0]["after"]["relation"], "executable_output_policy",
+        "{evidence}"
+    );
+
+    rule["publish_output_on_success"]
+        .as_object_mut()
+        .unwrap()
+        .remove("verify_candidate");
+    rule["publish_output_on_success"]["regular_destination"] = json!(true);
+    let (error, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"set_requirement_retained","id":24,"retained":false},
+            {"op":"replace","id":24,"node":rule}
+        ]}),
+    );
+    assert!(!error, "{report}");
+    let (error, evidence) = tool(
+        &mut session,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_rules"}),
+    );
+    assert!(!error, "{evidence}");
+    assert!(
+        evidence["items"].as_array().unwrap().iter().any(|row| {
+            row["id"] == 24 && row["diagnostics"][0]["code"] == "output_verification_changed"
+        }),
+        "{evidence}"
+    );
+    session.close();
+}
