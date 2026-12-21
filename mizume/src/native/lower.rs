@@ -444,6 +444,7 @@ pub(crate) fn functions<'a>(
     if uses_buffers {
         module.push_str(concat!(
             "declare ptr @mizume_bytes_new(ptr, ptr, ptr)\n",
+            "declare void @mizume_bytes_require_contents(ptr, ptr, i64)\n",
             "declare void @mizume_bytes_drop(ptr)\n",
             "declare i32 @mizume_bytes_len(ptr)\n",
             "declare ptr @mizume_bytes_data(ptr)\n",
@@ -849,10 +850,17 @@ store_done_{id}:"#
                 }
                 Node::ByteBuffer {
                     source,
+                    expected_contents,
                     ref range,
                     ref relative,
                     ..
-                } => self.declare_buffer(id, source, range.as_ref(), relative.as_deref()),
+                } => self.declare_buffer(
+                    id,
+                    source,
+                    expected_contents,
+                    range.as_ref(),
+                    relative.as_deref(),
+                ),
                 Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
                     let operation = if matches!(self.graph.nodes[&id], Node::AppendByte { .. }) {
                         "mizume_bytes_append"
@@ -1294,6 +1302,7 @@ relative_file_done_{id}:"#
         &mut self,
         id: Id,
         source: Option<Id>,
+        expected_contents: Option<Id>,
         range: Option<&FileInputRange>,
         relative: Option<&RelativeFileRead>,
     ) {
@@ -1354,8 +1363,15 @@ relative_file_done_{id}:"#
         } else {
             ("null".to_owned(), "null".to_owned())
         };
+        let expected_contents = expected_contents.map(|contents| self.expression(contents));
         self.load_buffer(id, id);
-        writeln!(self.body, "  %new_bytes_{id} = call ptr @mizume_bytes_new(ptr %bytes_{id}, ptr {source}, ptr {budget})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
+        writeln!(self.body, "  %new_bytes_{id} = call ptr @mizume_bytes_new(ptr %bytes_{id}, ptr {source}, ptr {budget})").unwrap();
+        if let Some(expected) = expected_contents {
+            writeln!(self.body, r#"  %expected_data_{id} = extractvalue {{ ptr, i64 }} {expected}, 0
+  %expected_len_{id} = extractvalue {{ ptr, i64 }} {expected}, 1
+  call void @mizume_bytes_require_contents(ptr %new_bytes_{id}, ptr %expected_data_{id}, i64 %expected_len_{id})"#).unwrap();
+        }
+        writeln!(self.body, "  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
     }
 
     fn load_buffer(&mut self, id: Id, buffer: Id) {

@@ -2155,10 +2155,16 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         Node::Call { .. } | Node::UnsafeCCall { .. } => true,
         Node::WithCResource { ref args, .. } => args.contains(&child),
         Node::ByteBuffer {
-            relative: Some(ref relative),
+            expected_contents,
+            ref relative,
             ..
+        } => {
+            expected_contents == Some(child)
+                || relative
+                    .as_ref()
+                    .is_some_and(|relative| relative.name == child)
         }
-        | Node::WithFileInput {
+        Node::WithFileInput {
             relative: Some(ref relative),
             ..
         } => relative.name == child,
@@ -2638,6 +2644,7 @@ impl Checker<'_> {
                 Node::ByteBuffer {
                     name,
                     source,
+                    expected_contents,
                     range,
                     relative,
                 } => {
@@ -2655,6 +2662,16 @@ impl Checker<'_> {
                     }
                     if let Some(source) = source {
                         self.expect(*source, Type::Path, scope);
+                    }
+                    if let Some(expected) = expected_contents {
+                        if source.is_none() {
+                            self.analysis.error(
+                                "invalid_expected_file_contents",
+                                statement,
+                                "expected_contents needs a whole-file source",
+                            );
+                        }
+                        self.expect(*expected, Type::ByteView, scope);
                     }
                     if let Some(range) = range {
                         if !matches!(scope.bindings.get(&range.input), Some(Binding::FileInput)) {

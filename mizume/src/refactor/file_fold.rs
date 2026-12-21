@@ -320,6 +320,7 @@ pub(super) fn install_report_output(
         Node::ByteBuffer {
             name: "output".into(),
             source: None,
+            expected_contents: None,
             range: None,
             relative: None,
         },

@@ -518,6 +518,15 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     return buffer;
 }
 
+void mizume_bytes_require_contents(const struct bytes *buffer, const unsigned char *expected,
+                                   uint64_t length) {
+    if (length != buffer->len || (length != 0 && memcmp(buffer->data, expected, buffer->len) != 0)) {
+        static const unsigned char message[] = "{\"error\":\"input_contents_mismatch\"}\n";
+        (void)write_output(STDERR_FILENO, message, sizeof message - 1);
+        mizume_abort(bad_data);
+    }
+}
+
 int32_t mizume_range_open(const char *path, uint64_t *extent) {
     int fd;
     const int status = open_sized_file(path, &fd, extent);

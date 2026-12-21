@@ -5,6 +5,8 @@ use super::{
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 
+mod input_capture;
+
 #[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {
     let _native = native_process_guard();

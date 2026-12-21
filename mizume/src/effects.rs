@@ -576,6 +576,13 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         _ => (&[][..], None),
     };
     let checked = !protected.is_empty() || regular_destination.is_some();
+    let checked_contents = matches!(
+        node,
+        Node::ByteBuffer {
+            expected_contents: Some(_),
+            ..
+        }
+    );
     let direct = match node {
         Node::FoldFile {
             path,
@@ -654,7 +661,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         )
         .chain(regular_destination.map(|path| (Signal::Effect(FileEffect::Read), Some(path))))
         .chain(checked.then_some((Signal::CheckedSave, None)))
-        .chain(checked.then_some((Signal::StreamWrite, None)))
+        .chain((checked || checked_contents).then_some((Signal::StreamWrite, None)))
 }
 
 fn fold_signals(

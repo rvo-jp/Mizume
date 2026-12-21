@@ -1920,6 +1920,8 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_contents: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         range: Option<FileInputRange>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relative: Option<Box<RelativeFileRead>>,
@@ -2718,12 +2720,16 @@ macro_rules! node_edges {
             }
             Node::ByteBuffer {
                 source,
+                expected_contents,
                 range,
                 relative,
                 ..
             } => {
                 if let Some(source) = source {
                     $child!(source, Expression);
+                }
+                if let Some(expected) = expected_contents {
+                    $child!(expected, Expression);
                 }
                 if let Some(FileInputRange {
                     input,
