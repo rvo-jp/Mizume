@@ -1,12 +1,12 @@
 //! Select and publish an already-verified artifact in one release request.
-use super::protocol::Request;
-use super::{
-    MAX_EDITS, ResponseDetail, RetainedPreflight,
-    delivery::{Publication, ReleaseEdits, StagedRelease, stage_release},
-    edits::{execute_indexed, summarize_edit_receipt},
-    request_shape::is_direct_edit,
-};
+use super::{Publication, ReleaseEdits, RetainedPreflight, StagedRelease, stage_release};
 use crate::{
+    agent::{
+        MAX_EDITS, ResponseDetail,
+        edits::{execute_indexed, summarize_edit_receipt},
+        protocol::Request,
+        request_shape::{self, is_direct_edit},
+    },
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
     kernel::{Kernel, Outcome, failure},
     model::Graph,
@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-pub(super) const MAX_RELEASE_CANDIDATES: usize = 8;
+const MAX_RELEASE_CANDIDATES: usize = 8;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -45,7 +45,7 @@ enum MetricDirection {
 struct ReleaseCandidate {
     #[schemars(schema_with = "selection_name_schema")]
     name: String,
-    #[schemars(schema_with = "super::request_shape::direct_edits_schema")]
+    #[schemars(schema_with = "request_shape::direct_edits_schema")]
     edits: Vec<Request>,
 }
 
@@ -71,9 +71,9 @@ pub(super) fn select_release(
         None => {
             // A host policy, when present, supplies the exact plan checked for
             // each candidate. Requests cannot provide a different plan.
-            let approved_plan = publication.policy.is_some() && publication.checks.plan.is_some();
             selection.direction.is_none()
-                && (approved_plan || probe.is_some_and(|probe| probe.checks_observations()))
+                && (publication.has_approved_plan()
+                    || probe.is_some_and(|probe| probe.checks_observations()))
         }
     };
     if publication.dry_run != retained.is_some()
@@ -140,8 +140,7 @@ pub(super) fn select_release(
                         .all(Diagnostic::failed_release_observation);
                 let failed_saved_checks =
                     diagnostics.iter().all(Diagnostic::failed_candidate_check);
-                let rejected_by_approved_plan = publication.policy.is_some()
-                    && publication.checks.plan.is_some()
+                let rejected_by_approved_plan = publication.has_approved_plan()
                     && matches!(diagnostics.as_slice(), [issue] if issue.code == "unapproved_output_verifier");
                 if !diagnostics.is_empty()
                     && (observed_regression || failed_saved_checks || rejected_by_approved_plan)

@@ -1,11 +1,16 @@
 //! Prepare release requests and publish their verified results.
+mod preflight;
+mod selection;
+
+pub(super) use preflight::RetainedPreflight;
+use preflight::preflight_requires_session;
+use selection::{ReleaseSelection, select_release};
+
 use super::protocol::Request;
 use super::{
-    DraftMode, MAX_EDITS, ResponseDetail, RetainedPreflight,
+    DraftMode, MAX_EDITS, ResponseDetail,
     edits::{merge_receipt, public_migration, run_edit_batch, summarize_edit_receipt},
     guard_snapshot, output_path,
-    preflight::preflight_requires_session,
-    release_selection::{ReleaseSelection, select_release},
     request_shape::{self, EditBatch},
     with_args,
 };
@@ -155,35 +160,39 @@ impl Deliver {
     }
 }
 
-pub(super) struct Publication<'a> {
-    pub(super) path: &'a Path,
-    pub(super) dry_run: bool,
-    pub(super) expected_preflight_sha256: Option<&'a str>,
-    pub(super) policy: Option<&'a PolicyFile>,
-    pub(super) checks: ReleaseChecks<'a>,
-    pub(super) history_independent: &'a [Id],
-    pub(super) artifact: native::DeliveryArtifact,
-    pub(super) max_fold_buffer_bytes: Option<u32>,
-    pub(super) fold_options: native::FoldOptions,
-    pub(super) export_library_evidence: bool,
+struct Publication<'a> {
+    path: &'a Path,
+    dry_run: bool,
+    expected_preflight_sha256: Option<&'a str>,
+    policy: Option<&'a PolicyFile>,
+    checks: ReleaseChecks<'a>,
+    history_independent: &'a [Id],
+    artifact: native::DeliveryArtifact,
+    max_fold_buffer_bytes: Option<u32>,
+    fold_options: native::FoldOptions,
+    export_library_evidence: bool,
 }
 
 impl Publication<'_> {
-    pub(super) fn policy_sha256(&self) -> Option<&str> {
+    fn has_approved_plan(&self) -> bool {
+        self.policy.is_some() && self.checks.plan.is_some()
+    }
+
+    fn policy_sha256(&self) -> Option<&str> {
         self.policy.map(PolicyFile::sha256)
     }
 
-    pub(super) fn require_current_policy(&self) -> Outcome<()> {
+    fn require_current_policy(&self) -> Outcome<()> {
         self.policy.map_or(Ok(()), PolicyFile::require_current)
     }
 }
 
-pub(super) struct ReleaseEdits {
-    pub(super) revision: u32,
-    pub(super) edits: Vec<Request>,
-    pub(super) checks: EditChecks,
-    pub(super) diagnostics: ResponseDetail,
-    pub(super) receipt: ResponseDetail,
+struct ReleaseEdits {
+    revision: u32,
+    edits: Vec<Request>,
+    checks: EditChecks,
+    diagnostics: ResponseDetail,
+    receipt: ResponseDetail,
 }
 
 pub(super) fn deliver(
@@ -443,31 +452,31 @@ fn finish(
     Ok(response)
 }
 
-pub(super) fn add_preflight_receipt(response: &mut Value, preflight: &Preflight) {
+fn add_preflight_receipt(response: &mut Value, preflight: &Preflight) {
     response["preflight_sha256"] = json!(preflight.sha256);
     if let Some(nonce) = preflight.preflight_allocation_nonce {
         response["preflight_allocation_nonce"] = json!(nonce);
     }
 }
 
-pub(super) struct StagedRelease {
-    pub(super) release: VerifiedRelease,
-    pub(super) artifact: ReleaseArtifact,
-    pub(super) verified_requirements: Vec<Id>,
+struct StagedRelease {
+    release: VerifiedRelease,
+    artifact: ReleaseArtifact,
+    verified_requirements: Vec<Id>,
 }
 
-pub(super) struct ReleaseArtifact {
-    pub(super) binary: native::VerifiedArtifact,
-    pub(super) library_evidence: Option<crate::review::evidence::Evidence>,
+struct ReleaseArtifact {
+    binary: native::VerifiedArtifact,
+    library_evidence: Option<crate::review::evidence::Evidence>,
 }
 
 impl ReleaseArtifact {
-    pub(super) fn publish(&self, path: &Path, policy: Option<&PolicyFile>) -> Outcome<()> {
+    fn publish(&self, path: &Path, policy: Option<&PolicyFile>) -> Outcome<()> {
         self.binary
             .publish(path, || policy.map_or(Ok(()), PolicyFile::require_current))
     }
 
-    pub(super) fn report(
+    fn report(
         &self,
         publication: &Publication<'_>,
         probe: Option<&native::release_probe::Receipt>,
@@ -520,11 +529,11 @@ impl ReleaseArtifact {
     }
 }
 
-pub(super) fn publication_failure(path: &Path, diagnostics: Failure) -> Value {
+fn publication_failure(path: &Path, diagnostics: Failure) -> Value {
     json!({"status":"failed","output":path,"diagnostics":diagnostics})
 }
 
-pub(super) fn stage_release(
+fn stage_release(
     kernel: &Kernel,
     checks: &EditChecks,
     publication: &Publication<'_>,
@@ -576,7 +585,7 @@ pub(super) fn stage_release(
     })
 }
 
-pub(super) fn require_output_available(path: &Path) -> Outcome<()> {
+fn require_output_available(path: &Path) -> Outcome<()> {
     match std::fs::symlink_metadata(path) {
         Ok(_) => Err(failure(
             "output_exists",

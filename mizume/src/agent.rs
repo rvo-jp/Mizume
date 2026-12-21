@@ -5,15 +5,13 @@ mod delivery;
 mod edits;
 mod entry_contract;
 mod mcp;
-mod preflight;
 mod protocol;
-mod release_selection;
 mod request_shape;
 mod session;
 
 pub(crate) use catalog::{Catalog, tools};
+use delivery::RetainedPreflight;
 pub(crate) use mcp::session as serve_mcp;
-use preflight::RetainedPreflight;
 pub(crate) use protocol::session as serve_json_lines;
 pub(crate) use session::call_once;
 

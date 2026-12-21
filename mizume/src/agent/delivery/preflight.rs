@@ -1,5 +1,5 @@
 //! Hold one verified native artifact and its draft for approval in the same MCP connection.
-use super::delivery::{
+use super::{
     Publication, ReleaseArtifact, add_preflight_receipt, publication_failure,
     require_output_available,
 };
@@ -13,7 +13,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
-pub(crate) struct RetainedPreflight {
+pub(in crate::agent) struct RetainedPreflight {
     phase: Phase,
     artifact: ReleaseArtifact,
     preflight: Preflight,
