@@ -263,8 +263,9 @@ mod tests {
         pub fn new() -> Self {
             static NEXT: AtomicU64 = AtomicU64::new(0);
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path =
-                PathBuf::from("target/research-b").join(format!("run-{}-{id}", std::process::id()));
+            let path = std::env::current_exe()
+                .expect("locate the test executable")
+                .with_file_name(format!("spg-model-{}-{id}", std::process::id()));
             fs::create_dir(&path).unwrap();
             Self(path)
         }
