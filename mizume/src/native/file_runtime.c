@@ -1930,6 +1930,19 @@ static int compare_line_key(const unsigned char *left, size_t left_length,
     return order != 0 ? order : (left_length > right_length) - (left_length < right_length);
 }
 
+static uint32_t line_key_hash(const unsigned char *key, size_t length) {
+    uint32_t hash = 2166136261u;
+    const size_t prefix = length < 8 ? length : 8;
+    for (size_t i = 0; i < prefix; ++i) {
+        hash = (hash ^ key[i]) * 16777619u;
+    }
+    const size_t suffix = length > 16 ? length - 8 : 8;
+    for (size_t i = suffix; i < length; ++i) {
+        hash = (hash ^ key[i]) * 16777619u;
+    }
+    return hash ^ (uint32_t)length;
+}
+
 #ifdef MIZUME_FILE_INDEX
 enum { duplicate_index_key = 67 };
 
@@ -1946,6 +1959,8 @@ struct index_payload_range {
 
 struct line_index {
     struct indexed_line_key *entries;
+    uint32_t *key_slots;
+    uint32_t key_slot_mask;
     unsigned char *arena;
     uint32_t count;
     uint32_t capacity;
@@ -1962,6 +1977,7 @@ struct line_index {
 void mizume_line_index_drop(struct line_index *index) {
     if (index != NULL) {
         free(index->entries);
+        free(index->key_slots);
         free(index->arena);
         free(index->payload_ranges);
         free(index->payload_arena);
@@ -2057,6 +2073,40 @@ static void sift_index_keys(struct indexed_line_key *entries, uint32_t root, uin
     entries[root] = key;
 }
 
+enum { line_index_max_probes = 32 };
+
+/* The sorted index remains available when a bounded hash table is unsuitable. */
+static void prepare_index_slots(struct line_index *index) {
+    if (index->payload_ranges == NULL || index->count < 64) {
+        return;
+    }
+    uint32_t capacity = 1;
+    while (capacity < 2 * index->count) {
+        capacity *= 2;
+    }
+    uint32_t *slots = calloc(capacity, sizeof *slots);
+    if (slots == NULL) {
+        return;
+    }
+    const uint32_t mask = capacity - 1;
+    for (uint32_t position = 0; position < index->count; ++position) {
+        const struct indexed_line_key entry = index->entries[position];
+        uint32_t bucket = line_key_hash(entry.bytes, entry.length) & mask;
+        unsigned int probe = 0;
+        while (slots[bucket] != 0 && probe < line_index_max_probes) {
+            bucket = (bucket + 1) & mask;
+            ++probe;
+        }
+        if (probe == line_index_max_probes) {
+            free(slots);
+            return;
+        }
+        slots[bucket] = position + 1;
+    }
+    index->key_slots = slots;
+    index->key_slot_mask = mask;
+}
+
 int32_t mizume_line_index_seal(struct line_index *index) {
     struct indexed_line_key *entries = index->entries;
     for (uint32_t parent = index->count / 2; parent > 0; --parent) {
@@ -2073,8 +2123,31 @@ int32_t mizume_line_index_seal(struct line_index *index) {
             return duplicate_index_key;
         }
     }
+    prepare_index_slots(index);
     index->sealed = 1;
     return 0;
+}
+
+static int index_key_matches(struct indexed_line_key entry, const unsigned char *key, uint64_t length) {
+    return entry.length == length && (length == 0 || memcmp(key, entry.bytes, (size_t)length) == 0);
+}
+
+static uint32_t find_index_slot(struct line_index *index, const unsigned char *key, uint64_t length) {
+    const uint32_t mask = index->key_slot_mask;
+    uint32_t bucket = line_key_hash(key, (size_t)length) & mask;
+    for (unsigned int probe = 0; probe < line_index_max_probes; ++probe) {
+        const uint32_t slot = index->key_slots[bucket];
+        if (slot == 0) {
+            break;
+        }
+        const struct indexed_line_key entry = index->entries[slot - 1];
+        if (index_key_matches(entry, key, length)) {
+            atomic_store_explicit(&index->last_hit, slot - 1, memory_order_relaxed);
+            return entry.value;
+        }
+        bucket = (bucket + 1) & mask;
+    }
+    return UINT32_MAX;
 }
 
 static uint32_t find_index_entry(struct line_index *index, const unsigned char *key, uint64_t length) {
@@ -2085,9 +2158,12 @@ static uint32_t find_index_entry(struct line_index *index, const unsigned char *
     const uint32_t last = atomic_load_explicit(&index->last_hit, memory_order_relaxed);
     if (last < index->count) {
         const struct indexed_line_key entry = index->entries[last];
-        if (entry.length == length && (length == 0 || memcmp(key, entry.bytes, (size_t)length) == 0)) {
+        if (index_key_matches(entry, key, length)) {
             return entry.value;
         }
+    }
+    if (index->key_slots != NULL) {
+        return find_index_slot(index, key, length);
     }
     uint32_t first = 0;
     uint32_t end = index->count;
@@ -2128,16 +2204,7 @@ int64_t mizume_line_index_payload(struct line_index *index, const unsigned char 
 #endif
 
 static size_t line_key_cache_index(const unsigned char *key, size_t length) {
-    uint32_t hash = 2166136261u;
-    const size_t prefix = length < 8 ? length : 8;
-    for (size_t i = 0; i < prefix; ++i) {
-        hash = (hash ^ key[i]) * 16777619u;
-    }
-    const size_t suffix = length > 16 ? length - 8 : 8;
-    for (size_t i = suffix; i < length; ++i) {
-        hash = (hash ^ key[i]) * 16777619u;
-    }
-    return (hash ^ length) & (key_cache_size - 1);
+    return line_key_hash(key, length) & (key_cache_size - 1);
 }
 
 static int increment_line_key(struct line_key *key) {
