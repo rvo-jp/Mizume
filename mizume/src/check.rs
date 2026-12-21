@@ -2114,6 +2114,10 @@ fn valid_rejection_binding(scope: &Scope, status: Option<Id>, observed: Id, stat
         && matches!(scope.bindings.get(&observed), Some(Binding::Scalar { ty, mutable: true }) if *ty == state)
 }
 
+fn json_scalar(ty: Type) -> bool {
+    matches!(ty, Type::I32 | Type::Size | Type::Bool | Type::Choice(_))
+}
+
 struct Checker<'a> {
     graph: &'a Graph,
     analysis: Analysis,
@@ -2519,10 +2523,20 @@ impl Checker<'_> {
                     }
                     self.expect(*value, Type::Choice(*choice), scope);
                 }
-                Node::AppendJsonLine { buffer, fields } => {
+                Node::AppendJsonLine { buffer, fields, record } => {
                     self.expect_buffer(statement, *buffer, scope);
+                    if fields.is_some() == record.is_some() {
+                        self.analysis.error(
+                            "invalid_json_object",
+                            statement,
+                            "choose an explicit field list or one public record",
+                        );
+                    }
+                    if let Some(record) = record {
+                        self.check_json_record(*record, scope);
+                    }
                     let mut names = BTreeSet::new();
-                    for field in fields {
+                    for field in fields.iter().flatten() {
                         if field.name.len() > BYTE_LIMIT || !names.insert(&field.name) {
                             self.analysis.error(
                                 "invalid_json_field",
@@ -2543,7 +2557,7 @@ impl Checker<'_> {
                         if let Some(value) = field.value
                             && let Some(ty) = self.expression(value, scope)
                         {
-                            if ty.is_native_scalar() && ty != Type::F64 {
+                            if json_scalar(ty) {
                                 self.analysis.json_types.insert(value, ty);
                             } else {
                                 self.analysis.error(
@@ -3419,6 +3433,32 @@ impl Checker<'_> {
                 format!(
                     "file fold {fold} requires a total stop condition without external effects"
                 ),
+            );
+        }
+    }
+
+    fn check_json_record(&mut self, value: Id, scope: &Scope) {
+        let Some(ty) = self.expression(value, scope) else {
+            return;
+        };
+        let visible_scalars = match ty {
+            Type::Record(record) if self.graph.opaque_record_owner(record).is_none() => {
+                self.graph.record_fields(record).is_some_and(|fields| {
+                    fields.iter().all(|field| matches!(
+                        self.graph.nodes.get(field),
+                        Some(Node::RecordField { name, ty }) if name.len() <= BYTE_LIMIT && json_scalar(*ty)
+                    ))
+                })
+            }
+            _ => false,
+        };
+        if visible_scalars {
+            self.analysis.json_types.insert(value, ty);
+        } else {
+            self.analysis.error(
+                "unsupported_json_record",
+                value,
+                "serialize a public record with only i32, size, boolean or declared choice fields",
             );
         }
     }

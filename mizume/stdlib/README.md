@@ -139,6 +139,12 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 [`pcm.spg.json`](pcm.spg.json) の `wave_speakers` は、6チャンネルのWAVE拡張PCMの配置名をマスクと同じ列挙型で宣言する。`decode_wave_speakers(channels, mask)` は、6チャンネルの `0x3f` を `rear`、`0x60f` を `side` とする。それ以外は `unspecified` を返す。`choice_code` で定義したマスクを取り出せる。 [読取り](../../apps/wav-layout/README.md)・[生成](../../apps/wav-wrap/README.md)・[WAVEFORMATEXTENSIBLE](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ksmedia/ns-ksmedia-waveformatextensible)
 
+### wave_scan
+
+[`wave_scan.component.json`](wave_scan.component.json) は RIFF/WAVE PCM の検査状態と報告を定める。`initial_wave_scan` の引数でピークの計算を選ぶ。`required_wave_span` が次に必要なバイト数を返し、`consume_wave_span` に借りた範囲と要求を満たし終えたかを渡す。範囲は要求の完了まで分割できる。ピークを計算する場合、PCM の途中でサンプルを分けない。`is_wave_sample_span` は次の範囲が PCM データかを返す。
+
+`wave_scan_failed` は途中で確定した形式違反を返す。終端では `finish_wave_scan` の成功を確認してから、`wave_scan_report` の公開レコードを使う。解析途中の状態はモジュールが保持し、報告項目の名前・型・順序は公開レコードに定める。 [レイアウトとピークの確認](../../apps/wav-layout/README.md)・[生成元の PCM との照合](../../apps/wav-source-audit/README.md)
+
 ### crc32
 
 [`png_scan.spg.json`](png_scan.spg.json) の `crc32` は、PNGとZIPが使うIEEE CRC-32の更新を共有する。`update_crc32_byte(state, octet)` は内部の32ビット状態と1バイトを受け取る。初期状態と末尾の排他的論理和には全ビットが立った値を使う。 [PNGの検査](../../apps/png-chunks/README.md)・[ZIPの生成](../../apps/zip-store/README.md)

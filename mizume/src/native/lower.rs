@@ -190,6 +190,13 @@ pub(crate) fn byte_constant(
     module.push_str("\"\n");
 }
 
+fn record_field(graph: &Graph, field: Id) -> (&str, Type) {
+    let Node::RecordField { name, ty } = &graph.nodes[&field] else {
+        unreachable!("validated record field");
+    };
+    (name, *ty)
+}
+
 fn emit_choice_writer(graph: &Graph, choice: Id, ir: &mut String) {
     let variants = graph.choice_variants(choice).expect("checked choice type");
     let mut cases = String::new();
@@ -277,14 +284,26 @@ pub(crate) fn functions<'a>(
             Node::AppendChoiceJson { choice, .. } => {
                 choice_writers.insert(*choice);
             }
-            Node::AppendJsonLine { fields, .. } => {
+            Node::AppendJsonLine { fields, record, .. } => {
                 let analysis = graph.cached_analysis().expect("JSON fields were checked");
-                choice_writers.extend(fields.iter().filter_map(|field| {
-                    match analysis.json_type(field.value?) {
-                        Type::Choice(choice) => Some(choice),
-                        _ => None,
+                let mut collect = |ty| {
+                    if let Type::Choice(choice) = ty {
+                        choice_writers.insert(choice);
                     }
-                }));
+                };
+                for field in fields.iter().flatten() {
+                    if let Some(value) = field.value {
+                        collect(analysis.json_type(value));
+                    }
+                }
+                if let Some(value) = record {
+                    let Type::Record(record) = analysis.json_type(*value) else {
+                        unreachable!("checked JSON record");
+                    };
+                    for field in graph.record_fields(record).expect("record fields") {
+                        collect(record_field(graph, *field).1);
+                    }
+                }
             }
             _ => {}
         }
@@ -860,8 +879,12 @@ store_done_{id}:"#
                     )
                     .unwrap();
                 }
-                Node::AppendJsonLine { buffer, ref fields } => {
-                    self.append_json_line(id, buffer, fields);
+                Node::AppendJsonLine { buffer, ref fields, record } => {
+                    if let Some(record) = record {
+                        self.append_json_record(id, buffer, record);
+                    } else {
+                        self.append_json_line(id, buffer, fields.as_deref().expect("JSON fields"));
+                    }
                 }
                 Node::AppendText { buffer, ref text } => {
                     self.load_buffer(id, buffer);
@@ -1067,9 +1090,7 @@ range_body_{id}:"#
         self.load_buffer(id, buffer);
         for (index, field) in fields.iter().enumerate() {
             let label = format!("mizume.json.{id}.{index}");
-            let name = serde_json::to_string(&field.name).expect("a UTF-8 name serializes");
-            let start = if index == 0 { "{" } else { "," };
-            self.append_json_text(id, &format!("{label}.key"), &format!("{start}{name}:"));
+            self.append_json_key(id, &label, &field.name, index);
             let Some(expression) = field.value else {
                 self.append_json_text(id, &format!("{label}.null"), "null");
                 continue;
@@ -1083,46 +1104,84 @@ range_body_{id}:"#
                 writeln!(self.body, "  br label %{label}.done\n{label}.present:").unwrap();
             }
             let value = self.expression(expression);
-            match analysis.json_type(expression) {
-                Type::I32 => writeln!(
-                    self.body,
-                    "  call void @mizume_bytes_append_i32(ptr %bytes_{id}, i32 {value})"
-                )
-                .unwrap(),
-                Type::Size => writeln!(
-                    self.body,
-                    "  call void @mizume_bytes_append_size(ptr %bytes_{id}, i64 {value})"
-                )
-                .unwrap(),
-                Type::Choice(choice) => writeln!(
-                    self.body,
-                    "  call void @mizume.append.choice.{choice}(ptr %bytes_{id}, i32 {value})"
-                )
-                .unwrap(),
-                Type::Bool => {
-                    byte_constant(
-                        &mut self.constants,
-                        format_args!("{label}.true"),
-                        "true",
-                        false,
-                    );
-                    byte_constant(
-                        &mut self.constants,
-                        format_args!("{label}.false"),
-                        "false",
-                        false,
-                    );
-                    writeln!(self.body,
-                        "  %{label}.bool = select i1 {value}, ptr @{label}.true, ptr @{label}.false\n  %{label}.length = select i1 {value}, i64 4, i64 5\n  call void @mizume_bytes_append_text(ptr %bytes_{id}, ptr %{label}.bool, i64 %{label}.length)").unwrap();
-                }
-                _ => unreachable!("checked JSON scalar"),
-            }
+            self.append_json_scalar(id, &label, analysis.json_type(expression), &value);
             if field.when.is_some() {
                 writeln!(self.body, "  br label %{label}.done\n{label}.done:").unwrap();
             }
         }
-        let end = if fields.is_empty() { "{}\n" } else { "}\n" };
+        self.end_json_line(id, fields.is_empty());
+    }
+
+    fn append_json_record(&mut self, id: Id, buffer: Id, record: Id) {
+        let analysis = self.graph.cached_analysis().expect("JSON record was checked");
+        let ty = analysis.json_type(record);
+        let Type::Record(record_type) = ty else {
+            unreachable!("checked JSON record");
+        };
+        let value = self.expression(record);
+        let ty = llvm_type(ty);
+        let fields = self.graph.record_fields(record_type).expect("record fields");
+        self.load_buffer(id, buffer);
+        for (index, field) in fields.iter().enumerate() {
+            let (name, field_type) = record_field(self.graph, *field);
+            let label = format!("mizume.json.{id}.{index}");
+            writeln!(
+                self.body,
+                "  %{label}.value = extractvalue {ty} {value}, {index}"
+            )
+            .unwrap();
+            self.append_json_key(id, &label, name, index);
+            self.append_json_scalar(id, &label, field_type, &format!("%{label}.value"));
+        }
+        self.end_json_line(id, fields.is_empty());
+    }
+
+    fn append_json_key(&mut self, id: Id, label: &str, name: &str, index: usize) {
+        let name = serde_json::to_string(name).expect("a UTF-8 name serializes");
+        let start = if index == 0 { "{" } else { "," };
+        self.append_json_text(id, &format!("{label}.key"), &format!("{start}{name}:"));
+    }
+
+    fn end_json_line(&mut self, id: Id, empty: bool) {
+        let end = if empty { "{}\n" } else { "}\n" };
         self.append_json_text(id, &format!("mizume.json.{id}.end"), end);
+    }
+
+    fn append_json_scalar(&mut self, id: Id, label: &str, ty: Type, value: &str) {
+        match ty {
+            Type::I32 => writeln!(
+                self.body,
+                "  call void @mizume_bytes_append_i32(ptr %bytes_{id}, i32 {value})"
+            )
+            .unwrap(),
+            Type::Size => writeln!(
+                self.body,
+                "  call void @mizume_bytes_append_size(ptr %bytes_{id}, i64 {value})"
+            )
+            .unwrap(),
+            Type::Choice(choice) => writeln!(
+                self.body,
+                "  call void @mizume.append.choice.{choice}(ptr %bytes_{id}, i32 {value})"
+            )
+            .unwrap(),
+            Type::Bool => {
+                byte_constant(
+                    &mut self.constants,
+                    format_args!("{label}.true"),
+                    "true",
+                    false,
+                );
+                byte_constant(
+                    &mut self.constants,
+                    format_args!("{label}.false"),
+                    "false",
+                    false,
+                );
+                writeln!(self.body,
+                    "  %{label}.bool = select i1 {value}, ptr @{label}.true, ptr @{label}.false\n  %{label}.length = select i1 {value}, i64 4, i64 5\n  call void @mizume_bytes_append_text(ptr %bytes_{id}, ptr %{label}.bool, i64 %{label}.length)").unwrap();
+            }
+            _ => unreachable!("checked JSON scalar"),
+        }
     }
 
     fn append_json_text(&mut self, buffer: Id, symbol: &str, text: &str) {

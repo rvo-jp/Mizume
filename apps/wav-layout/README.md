@@ -19,6 +19,8 @@ wav-layout --mode combined source.wav
 
 `--mode combined` は、既定のレイアウト項目に `peak` とスピーカーの `layout` を加えた JSON 一行を返します。一回の走査で同じ WAVE を検査・集計し、最後まで正常に読めた場合に結果を出します。
 
+生成元のPCMと内容を照合する場合は、同じ解析器を使う `wav-source-audit` が同じ項目を返します。 [PCMとの照合](../wav-source-audit/README.md)
+
 ## ビルド
 
 開発版の処理系をビルドし、リポジトリのルートで実行します。

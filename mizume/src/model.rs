@@ -1950,7 +1950,10 @@ pub(crate) enum Node {
     },
     AppendJsonLine {
         buffer: Id,
-        fields: Vec<JsonField>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fields: Option<Vec<JsonField>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<Id>,
     },
     AppendText {
         buffer: Id,
@@ -2755,9 +2758,12 @@ macro_rules! node_edges {
                 $reference!(choice, Type);
                 $child!(value, Expression);
             }
-            Node::AppendJsonLine { buffer, fields } => {
+            Node::AppendJsonLine { buffer, fields, record } => {
                 $reference!(buffer, Binding);
-                for JsonField { value, when, .. } in fields {
+                if let Some(record) = record {
+                    $child!(record, Expression);
+                }
+                for JsonField { value, when, .. } in fields.into_iter().flatten() {
                     if let Some(condition) = when {
                         $child!(condition, Expression);
                     }
