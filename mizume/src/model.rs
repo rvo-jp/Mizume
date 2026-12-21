@@ -1920,6 +1920,9 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(
+            description = "Node ID of a byte_view expression. Requires a whole-file source. If the read bytes differ, exit with code 65."
+        )]
         expected_contents: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         range: Option<FileInputRange>,

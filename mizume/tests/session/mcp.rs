@@ -503,6 +503,13 @@ fn mcp_describes_accepted_node_and_edit_fields() {
             {"required":["relative"],"properties":{"relative":{"not":{"type":"null"}}}}
         ])
     );
+    let (failed, buffer) = tool(&mut session, "describe", json!({"kind":"byte_buffer"}));
+    assert!(!failed, "{buffer}");
+    let expected = &buffer["inputSchema"]["properties"]["expected_contents"];
+    let description = expected["description"]
+        .as_str()
+        .expect("typed input guidance");
+    assert!(description.contains("byte_view") && description.contains("source"));
     assert_eq!(
         schema_variant(edits, "op", "insert")["required"],
         json!(["op", "node"])
