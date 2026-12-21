@@ -5,9 +5,7 @@ use crate::{
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{
-        CommandLineRef, FileReadLimit, Graph, Id, Membership, Node, Type, positional_parameters,
-    },
+    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, Type},
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -60,52 +58,33 @@ enum Status {
 }
 
 #[derive(Clone, Copy)]
-struct EntryArguments<'a> {
-    entry: Id,
-    params: &'a [Id],
-    command: Option<CommandLineRef<'a>>,
-    graph: &'a Graph,
-}
+struct EntryArguments<'a>(EntryInterface<'a>);
 
 impl<'a> EntryArguments<'a> {
     fn from_graph(graph: &'a Graph) -> Option<Self> {
-        let entry = graph.entry?;
-        let Node::Function { params, .. } = graph.nodes.get(&entry)? else {
-            return None;
-        };
-        Some(Self {
-            entry,
-            params,
-            command: graph.command_line(),
-            graph,
-        })
-    }
-
-    fn positionals(self) -> impl Iterator<Item = Id> + 'a {
-        positional_parameters(self.params, self.command)
+        graph.entry_interface().map(Self)
     }
 
     fn is_path(self, id: Id) -> bool {
-        matches!(
-            self.graph.nodes.get(&id),
-            Some(Node::Parameter { ty: Type::Path, .. })
-        )
+        matches!(self.0.parameter(id), Some((_, Type::Path)))
     }
 
     fn slot(self, path: Id) -> Option<usize> {
-        self.positionals()
+        self.0
+            .positionals()
             .position(|id| id == path)
             .filter(|_| self.is_path(path))
     }
 
     fn path_at(self, position: usize) -> Option<Id> {
-        self.positionals()
+        self.0
+            .positionals()
             .nth(position)
             .filter(|id| self.is_path(*id))
     }
 
     fn paths(self) -> impl Iterator<Item = Id> + 'a {
-        self.positionals().filter(move |id| self.is_path(*id))
+        self.0.positionals().filter(move |id| self.is_path(*id))
     }
 }
 
@@ -156,8 +135,8 @@ fn check_limits(
     targets: &[Id],
     limits: &[FileReadLimit],
 ) -> ReadLimitReport {
-    let policy =
-        policy.filter(|policy| targets == [policy.before.entry] && targets == [policy.after.entry]);
+    let policy = policy
+        .filter(|policy| targets == [policy.before.0.entry] && targets == [policy.after.0.entry]);
     let mut items = Vec::with_capacity(limits.len());
     let (mut widened, mut unavailable) = (0, 0);
     for &expected in limits {

@@ -20,7 +20,7 @@ use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
     FileReadLimit, Graph, Id, Input, Literal, MAX_PROTECTED_INPUTS, Membership, Node, ReturnValue,
-    Role, Type, USAGE_EXIT,
+    Role, Type, USAGE_EXIT, valid_fixture_argument,
 };
 use serde::Serialize;
 use std::{
@@ -1246,7 +1246,8 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut delegations = BTreeMap::new();
     let mut reference_policies = BTreeMap::new();
     let mut command_line_seen = false;
-    let command_line = graph.command_line().is_some();
+    let entry_interface = graph.entry_interface();
+    let command_line = entry_interface.is_some_and(|entry| entry.command.is_some());
     for (&id, node) in &graph.nodes {
         if let Some(ty) = node.declared_type()
             && let Some(record) = ty.record_id()
@@ -1610,6 +1611,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 files,
                 streams,
                 argv,
+                arguments,
                 ..
             } => {
                 seen.insert(id);
@@ -1892,10 +1894,22 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "requirement needs text and targets",
                     );
                 }
-                if let Some(argv) = argv {
+                if let Some(arguments) = arguments {
+                    let error = if exit_code.is_none() || argv.is_some() || !inputs.is_empty() {
+                        Some("use bound arguments with an exit code and without argv or inputs")
+                    } else {
+                        entry_interface
+                            .ok_or("select an executable entry for bound arguments")
+                            .and_then(|entry| entry.bound_argv(arguments))
+                            .err()
+                    };
+                    if let Some(error) = error {
+                        analysis.error("invalid_executable_arguments", id, error);
+                    }
+                } else if let Some(argv) = argv {
                     if exit_code.is_none()
                         || !inputs.is_empty()
-                        || argv.iter().any(|arg| arg.contains(['/', '\\', '\0']) || arg == "..")
+                        || !argv.iter().all(|argument| valid_fixture_argument(argument))
                     {
                         analysis.error(
                             "invalid_executable_argv",
@@ -1907,7 +1921,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "executable_argv_required",
                         id,
-                        "describe invocations of the declared command line with argv",
+                        "describe invocations of the declared command line with argv or bound arguments",
                     );
                 } else if exit_code.is_none() && expected_result.is_none() && !inputs.is_empty() {
                     analysis.error(

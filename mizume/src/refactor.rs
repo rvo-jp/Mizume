@@ -550,6 +550,7 @@ fn retain_result_contract(
             files: None,
             streams: None,
             argv: None,
+            arguments: None,
         },
     )
 }

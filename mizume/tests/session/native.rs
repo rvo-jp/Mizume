@@ -1107,6 +1107,14 @@ fn native_cli_positions_follow_the_declared_bindings_across_entry_edits() {
         json!({"kind":"requirement","statement":"keep public LEFT RIGHT order",
         "targets":[entry],"argv":["7","2"],"exit_code":5,"retained":true}),
     );
+    let arguments = json!([
+        {"parameter":right,"value":"2"},
+        {"parameter":enabled,"value":true},
+        {"parameter":left,"value":"7"},
+    ]);
+    let bound = json!({"kind":"requirement","statement":"subtract right from left when enabled",
+        "targets":[entry],"arguments":arguments,"exit_code":5,"retained":true});
+    let bound_example = session.insert(bound.clone());
     session.insert(
         json!({"kind":"requirement","statement":"keep named option independent",
         "targets":[entry],"argv":["--mode","off","7","2"],"exit_code":42,"retained":true}),
@@ -1183,11 +1191,32 @@ fn native_cli_positions_follow_the_declared_bindings_across_entry_edits() {
     fs::copy(&graph, temp.path().join("base.spg.json")).unwrap();
     let mut agent = Session::open_as("mcp", &graph);
     initialize(&mut agent, "2025-06-18");
+    for altered in [
+        json!([{"parameter":left,"value":"7"},{"parameter":left,"value":"2"}]),
+        json!([{"parameter":left,"value":"7"},{"parameter":right,"value":"../outside"}]),
+        json!([{"parameter":left,"value":true},{"parameter":right,"value":"2"}]),
+        json!([{"parameter":left,"value":"7"},{"parameter":right,"value":"2"},
+               {"parameter":disabled,"value":"unexpected"}]),
+    ] {
+        let mut bad = bound.clone();
+        bad["arguments"] = altered;
+        let (error, rejected) = tool(
+            &mut agent,
+            "apply",
+            json!({"revision":2,"edits":[{"op":"insert","node":bad}]}),
+        );
+        assert!(
+            error && diagnostic(&rejected, "invalid_executable_arguments"),
+            "{rejected}"
+        );
+    }
+    let mut changed_cli = command(&[&right, &left]);
+    changed_cli["choice"]["when_true"] = json!("active");
     let (error, applied) = tool(
         &mut agent,
         "apply",
         json!({"revision":2,"edits":[
-            {"op":"replace","id":cli,"node":command(&[&right, &left])}
+            {"op":"replace","id":cli,"node":changed_cli}
         ]}),
     );
     assert!(!error, "{applied}");
@@ -1197,9 +1226,18 @@ fn native_cli_positions_follow_the_declared_bindings_across_entry_edits() {
         json!({"base":"base.spg.json","section":"prior_summary","example_scope":"affected","compare_baseline":true}),
     );
     assert!(!error, "{summary}");
-    assert_eq!(summary["example_scope"]["selected"], 2);
+    assert_eq!(summary["example_scope"]["selected"], 3);
     assert_eq!(summary["baseline_comparison"]["regression"], 1);
+    assert_eq!(summary["baseline_comparison"]["passes_in_both"], 2);
     assert_eq!(summary["items"][0]["id"], ordered_example);
+    let (error, examples) = tool(
+        &mut agent,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_examples","example_scope":"affected","compare_baseline":true}),
+    );
+    assert!(!error, "{examples}");
+    assert_eq!(examples["items"][1]["id"], bound_example);
+    assert_eq!(examples["items"][1]["comparison"], "passes_in_both");
     let (error, path) = tool(
         &mut agent,
         "review",

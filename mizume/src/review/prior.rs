@@ -461,7 +461,8 @@ pub(super) fn run(
     });
     let baseline_entry = baseline.entry;
     let entry_types = candidate.entry.and_then(|id| entry_types(candidate, id));
-    let named_arguments = candidate.command_line().is_some();
+    let interface = candidate.entry_interface();
+    let named_arguments = interface.is_some_and(|entry| entry.command.is_some());
     for &(id, node) in examples {
         let Node::Requirement {
             expected_result,
@@ -476,14 +477,19 @@ pub(super) fn run(
         };
         if let Some(expected) = exit_code {
             let entry = baseline_entry.expect("a retained executable example has an entry");
-            let criterion =
-                ExecutableExample::from_requirement(id, node).expect("executable requirement");
-            let compatible = criterion.argv.is_some()
-                || !named_arguments
-                    && entry_types
-                        .as_ref()
-                        .is_some_and(|types| executable_inputs_match(types, inputs, *expected));
-            if candidate.entry == Some(entry) && compatible {
+            let criterion = ExecutableExample::from_requirement(interface, id, node)
+                .ok()
+                .flatten()
+                .filter(|criterion| {
+                    criterion.argv.is_some()
+                        || !named_arguments
+                            && entry_types.as_ref().is_some_and(|types| {
+                                executable_inputs_match(types, inputs, *expected)
+                            })
+                });
+            if candidate.entry == Some(entry)
+                && let Some(criterion) = criterion
+            {
                 executable.push(criterion);
             } else {
                 rows.push(unavailable(

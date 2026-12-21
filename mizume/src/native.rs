@@ -1355,6 +1355,7 @@ fn verify_native<'a>(
 ) -> Outcome<(Verification<'a>, Option<(StagedBinary, String)>)> {
     let graph = checked.graph();
     let analysis = checked.analysis();
+    let interface = graph.entry_interface();
     let pending_file_effects = analysis.pending_file_effects.clone();
     let pending_delegations = analysis.pending_delegations.clone();
     let mut criteria = Vec::new();
@@ -1375,7 +1376,9 @@ fn verify_native<'a>(
         {
             structural.push(id);
         }
-        if let Some(criterion) = ExecutableExample::from_requirement(id, node) {
+        if let Some(criterion) = ExecutableExample::from_requirement(interface, id, node)
+            .map_err(|message| failure("invalid_executable_arguments", id, message))?
+        {
             criteria.push(criterion);
             continue;
         }
@@ -1805,7 +1808,7 @@ impl Verification<'_> {
 struct Run<'a> {
     inputs: &'a [Input],
     #[serde(skip_serializing_if = "Option::is_none")]
-    argv: Option<&'a [String]>,
+    argv: Option<Arc<[String]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stdin_bytes: Option<usize>,
     execution: Execution,

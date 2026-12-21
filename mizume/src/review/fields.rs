@@ -33,6 +33,7 @@ pub(super) fn changed(before: &Node, after: &Node) -> Vec<&'static str> {
         files => new_files,
         streams => new_streams,
         argv => new_argv,
+        arguments => new_arguments,
     });
     compare!(CExport {
         symbol => new_symbol,

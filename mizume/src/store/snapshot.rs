@@ -304,6 +304,7 @@ mod tests {
             files: None,
             streams: None,
             argv: None,
+            arguments: None,
         }
     }
 

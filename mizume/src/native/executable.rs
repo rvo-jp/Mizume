@@ -8,7 +8,10 @@ use crate::{
     diagnostic::{CandidateExecution, Execution},
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{FileCheck, FileContents, Graph, Id, Input, Node, StandardStream, StreamCheck},
+    model::{
+        EntryInterface, FileCheck, FileContents, Graph, Id, Input, Node, StandardStream,
+        StreamCheck,
+    },
     native::lower,
 };
 use std::{
@@ -124,37 +127,53 @@ impl Code {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Criterion<'a> {
     pub(crate) id: Id,
     pub(crate) inputs: &'a [Input],
-    pub(crate) argv: Option<&'a [String]>,
+    pub(crate) argv: Option<Arc<[String]>>,
     pub(crate) expected: u8,
     files: Option<&'a FileCheck>,
     streams: Option<&'a StreamCheck>,
 }
 
 impl<'a> Criterion<'a> {
-    pub(crate) fn from_requirement(id: Id, node: &'a Node) -> Option<Self> {
+    pub(crate) fn from_requirement(
+        interface: Option<EntryInterface<'_>>,
+        id: Id,
+        node: &'a Node,
+    ) -> Result<Option<Self>, &'static str> {
         let Node::Requirement {
             inputs,
             exit_code: Some(expected),
             files,
             streams,
             argv,
+            arguments,
             ..
         } = node
         else {
-            return None;
+            return Ok(None);
         };
-        Some(Self {
+        let argv = match arguments {
+            Some(arguments) => Some(
+                interface
+                    .ok_or("select an executable entry for bound arguments")?
+                    .bound_argv(arguments)?
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+            ),
+            None => argv.clone(),
+        };
+        Ok(Some(Self {
             id,
             inputs,
-            argv: argv.as_deref(),
+            argv,
             expected: *expected,
             files: files.as_deref(),
             streams: streams.as_deref(),
-        })
+        }))
     }
 }
 
@@ -204,6 +223,7 @@ pub(super) fn verify<'a>(
         _ => None,
     };
     let code = Code::new(program, folds.as_deref())?;
+    let interface = program.graph().entry_interface();
     let (previous, publication) = match reuse {
         Some(Reuse::Session(graph, evidence))
             if code.imports.is_empty() && code.crc32.is_none() && evidence.code == code =>
@@ -228,24 +248,19 @@ pub(super) fn verify<'a>(
         });
     let mut by_fixture = BTreeMap::new();
     let mut groups = Vec::<Vec<Criterion<'_>>>::new();
-    for criterion @ Criterion {
-        inputs,
-        argv,
-        files,
-        streams,
-        ..
-    } in criteria
-    {
-        let initial: Vec<_> = files
+    for criterion in criteria {
+        let initial: Vec<_> = criterion
+            .files
             .into_iter()
             .flat_map(|files| &files.setup)
             .map(|(name, value)| (name, value.key()))
             .collect();
-        let stdin = streams
+        let stdin = criterion
+            .streams
             .and_then(|streams| streams.stdin.as_ref())
             .map(FileContents::key);
         let index = *by_fixture
-            .entry((inputs, argv, initial, stdin))
+            .entry((criterion.inputs, criterion.argv.clone(), initial, stdin))
             .or_insert_with(|| {
                 groups.push(Vec::new());
                 groups.len() - 1
@@ -266,7 +281,7 @@ pub(super) fn verify<'a>(
             files: first_files,
             streams: first_streams,
             ..
-        } = group[0];
+        } = group[0].clone();
         let stdin = first_streams.and_then(|streams| streams.stdin.as_ref());
         let cached = if let Some(verified) = publication {
             let matches_current = |criterion: &Criterion<'_>| {
@@ -274,8 +289,10 @@ pub(super) fn verify<'a>(
                     .graph()
                     .nodes
                     .get(&criterion.id)
-                    .and_then(|node| Criterion::from_requirement(criterion.id, node))
-                    == Some(*criterion)
+                    .is_some_and(|node| {
+                        Criterion::from_requirement(interface, criterion.id, node)
+                            .is_ok_and(|current| current.as_ref() == Some(criterion))
+                    })
             };
             let passed = &verified.evidence.passed;
             passed.get(&first).copied().filter(|execution| {
@@ -323,8 +340,15 @@ pub(super) fn verify<'a>(
                     .map(|expected| expected.len())
                     .max()
             });
-            let (execution, captured) =
-                run(&staged.binary, inputs, argv, work.path(), stdin, limits).map_err(failed)?;
+            let (execution, captured) = run(
+                &staged.binary,
+                inputs,
+                argv.as_deref(),
+                work.path(),
+                stdin,
+                limits,
+            )
+            .map_err(failed)?;
             if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
                 return Err(super::incomplete_candidate(
                     first,

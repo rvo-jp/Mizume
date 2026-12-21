@@ -1,0 +1,241 @@
+//! Declare how a native executable binds public arguments to SPG parameters.
+use super::{Graph, Id, Node, Type};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum CliChoice {
+    Boolean {
+        parameter: Id,
+        option: String,
+        when_false: String,
+        when_true: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<bool>,
+    },
+    Variants {
+        parameter: Id,
+        option: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default_variant: Option<Id>,
+    },
+}
+
+impl CliChoice {
+    pub(crate) fn parameter(&self) -> Id {
+        match *self {
+            Self::Boolean { parameter, .. } | Self::Variants { parameter, .. } => parameter,
+        }
+    }
+
+    pub(crate) fn option(&self) -> &str {
+        match self {
+            Self::Boolean { option, .. } | Self::Variants { option, .. } => option,
+        }
+    }
+
+    fn has_default(&self) -> bool {
+        match self {
+            Self::Boolean { default, .. } => default.is_some(),
+            Self::Variants {
+                default_variant, ..
+            } => default_variant.is_some(),
+        }
+    }
+
+    fn label<'a>(&'a self, graph: &'a Graph, value: &BoundArgumentValue) -> Option<&'a str> {
+        match (self, value) {
+            (Self::Boolean { when_false, .. }, BoundArgumentValue::Boolean(false)) => {
+                Some(when_false)
+            }
+            (Self::Boolean { when_true, .. }, BoundArgumentValue::Boolean(true)) => Some(when_true),
+            (Self::Variants { parameter, .. }, BoundArgumentValue::Variant { variant }) => {
+                let (owner, label, _) = graph.choice_variant(*variant)?;
+                match graph.nodes.get(parameter) {
+                    Some(Node::Parameter {
+                        ty: Type::Choice(choice),
+                        ..
+                    }) if *choice == owner => Some(label),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn values<'a>(&'a self, graph: &'a Graph) -> (Vec<(&'a str, i32)>, Option<i32>) {
+        match self {
+            Self::Boolean {
+                when_false,
+                when_true,
+                default,
+                ..
+            } => (
+                vec![(when_false.as_str(), 0), (when_true.as_str(), 1)],
+                default.map(i32::from),
+            ),
+            Self::Variants {
+                parameter,
+                default_variant,
+                ..
+            } => {
+                let Node::Parameter {
+                    ty: Type::Choice(kind),
+                    ..
+                } = graph.nodes[parameter]
+                else {
+                    unreachable!("checked CLI choice");
+                };
+                let values = graph
+                    .choice_variants(kind)
+                    .expect("checked CLI variants")
+                    .iter()
+                    .map(|&variant| {
+                        let (_, name, code) =
+                            graph.choice_variant(variant).expect("checked CLI variant");
+                        (name, code)
+                    })
+                    .collect();
+                let default = default_variant.map(|variant| {
+                    let (_, _, code) = graph.choice_variant(variant).expect("checked CLI default");
+                    code
+                });
+                (values, default)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CliArgumentParser {
+    pub parameter: Id,
+    pub function: Id,
+    pub success: Id,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CommandLineRef<'a> {
+    pub id: Id,
+    pub choice: Option<&'a CliChoice>,
+    pub parsers: &'a [CliArgumentParser],
+    pub positionals: Option<&'a [Id]>,
+    pub help: &'a str,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct EntryInterface<'a> {
+    graph: &'a Graph,
+    pub entry: Id,
+    pub name: &'a str,
+    pub params: &'a [Id],
+    pub command: Option<CommandLineRef<'a>>,
+}
+
+impl<'a> EntryInterface<'a> {
+    pub(crate) fn positionals(self) -> impl Iterator<Item = Id> + 'a {
+        let named = self
+            .command
+            .and_then(|cli| cli.choice)
+            .map(CliChoice::parameter);
+        self.command
+            .and_then(|cli| cli.positionals)
+            .unwrap_or(self.params)
+            .iter()
+            .copied()
+            .filter(move |parameter| Some(*parameter) != named)
+    }
+
+    pub(crate) fn parameter(self, id: Id) -> Option<(&'a str, Type)> {
+        match self.graph.nodes.get(&id) {
+            Some(Node::Parameter { name, ty }) => Some((name, *ty)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(transparent)]
+pub(crate) struct BoundArguments(pub Vec<BoundArgument>);
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BoundArgument {
+    pub parameter: Id,
+    pub value: BoundArgumentValue,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum BoundArgumentValue {
+    Text(String),
+    Boolean(bool),
+    Variant { variant: Id },
+}
+
+impl Graph {
+    pub(crate) fn entry_interface(&self) -> Option<EntryInterface<'_>> {
+        let entry = self.entry?;
+        let Node::Function { name, params, .. } = self.nodes.get(&entry)? else {
+            return None;
+        };
+        Some(EntryInterface {
+            graph: self,
+            entry,
+            name,
+            params,
+            command: self.command_line(),
+        })
+    }
+}
+
+impl<'a> EntryInterface<'a> {
+    pub(crate) fn bound_argv<'b>(
+        self,
+        arguments: &'b BoundArguments,
+    ) -> Result<Vec<&'b str>, &'static str>
+    where
+        'a: 'b,
+    {
+        let command = self
+            .command
+            .ok_or("declare a command line for bound arguments")?;
+        let mut bindings = BTreeMap::new();
+        for BoundArgument { parameter, value } in &arguments.0 {
+            if bindings.insert(*parameter, value).is_some() {
+                return Err("each parameter may have only one bound argument");
+            }
+        }
+        let mut argv = Vec::with_capacity(bindings.len() + 2);
+        if let Some(choice) = command.choice {
+            if let Some(value) = bindings.remove(&choice.parameter()) {
+                let label = choice
+                    .label(self.graph, value)
+                    .ok_or("bind the option to a boolean or a variant of its declared type")?;
+                argv.push(choice.option());
+                argv.push(label);
+            } else if !choice.has_default() {
+                return Err("give a value for the required named option");
+            }
+        }
+        argv.push("--");
+        for parameter in self.positionals() {
+            let Some(BoundArgumentValue::Text(text)) = bindings.remove(&parameter) else {
+                return Err("bind each positional parameter to one CLI token");
+            };
+            if !valid_fixture_argument(text) {
+                return Err("keep fixture path arguments in the working directory");
+            }
+            argv.push(text);
+        }
+        if !bindings.is_empty() {
+            return Err("bind only parameters declared at the executable entry");
+        }
+        Ok(argv)
+    }
+}
+
+pub(crate) fn valid_fixture_argument(argument: &str) -> bool {
+    !argument.contains(['/', '\\', '\0']) && argument != ".."
+}

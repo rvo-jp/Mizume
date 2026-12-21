@@ -1,10 +1,15 @@
 mod binary64;
 pub(crate) mod c_abi;
+mod command_line;
 mod dependencies;
 mod incoming;
 mod node_table;
 
 pub use binary64::Binary64;
+pub(crate) use command_line::{
+    BoundArgument, BoundArgumentValue, BoundArguments, CliArgumentParser, CliChoice, CommandLineRef,
+    EntryInterface, valid_fixture_argument,
+};
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
 
@@ -1746,111 +1751,6 @@ pub struct ViewComparisonRange {
 pub(crate) const MAX_BYTE_RANGES: usize = 16;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(untagged, deny_unknown_fields)]
-pub(crate) enum CliChoice {
-    Boolean {
-        parameter: Id,
-        option: String,
-        when_false: String,
-        when_true: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        default: Option<bool>,
-    },
-    Variants {
-        parameter: Id,
-        option: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        default_variant: Option<Id>,
-    },
-}
-
-impl CliChoice {
-    pub(crate) fn parameter(&self) -> Id {
-        match *self {
-            Self::Boolean { parameter, .. } | Self::Variants { parameter, .. } => parameter,
-        }
-    }
-
-    pub(crate) fn option(&self) -> &str {
-        match self {
-            Self::Boolean { option, .. } | Self::Variants { option, .. } => option,
-        }
-    }
-
-    pub(crate) fn values<'a>(&'a self, graph: &'a Graph) -> (Vec<(&'a str, i32)>, Option<i32>) {
-        match self {
-            Self::Boolean {
-                when_false,
-                when_true,
-                default,
-                ..
-            } => (
-                vec![(when_false.as_str(), 0), (when_true.as_str(), 1)],
-                default.map(i32::from),
-            ),
-            Self::Variants {
-                parameter,
-                default_variant,
-                ..
-            } => {
-                let Node::Parameter {
-                    ty: Type::Choice(kind),
-                    ..
-                } = graph.nodes[parameter]
-                else {
-                    unreachable!("checked CLI choice");
-                };
-                let values = graph
-                    .choice_variants(kind)
-                    .expect("checked CLI variants")
-                    .iter()
-                    .map(|&variant| {
-                        let (_, name, code) =
-                            graph.choice_variant(variant).expect("checked CLI variant");
-                        (name, code)
-                    })
-                    .collect();
-                let default = default_variant.map(|variant| {
-                    let (_, _, code) = graph.choice_variant(variant).expect("checked CLI default");
-                    code
-                });
-                (values, default)
-            }
-        }
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CliArgumentParser {
-    pub parameter: Id,
-    pub function: Id,
-    pub success: Id,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct CommandLineRef<'a> {
-    pub id: Id,
-    pub choice: Option<&'a CliChoice>,
-    pub parsers: &'a [CliArgumentParser],
-    pub positionals: Option<&'a [Id]>,
-    pub help: &'a str,
-}
-
-pub(crate) fn positional_parameters<'a>(
-    params: &'a [Id],
-    command: Option<CommandLineRef<'a>>,
-) -> impl Iterator<Item = Id> + 'a {
-    let named = command.and_then(|cli| cli.choice).map(CliChoice::parameter);
-    command
-        .and_then(|cli| cli.positionals)
-        .unwrap_or(params)
-        .iter()
-        .copied()
-        .filter(move |parameter| Some(*parameter) != named)
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Node {
     NativeArchive {
@@ -2400,6 +2300,8 @@ pub(crate) enum Node {
         streams: Option<Arc<StreamCheck>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         argv: Option<Arc<[String]>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arguments: Option<Box<BoundArguments>>,
     },
 }
 
@@ -3480,6 +3382,7 @@ macro_rules! node_edges {
                 substitute,
                 expected_result,
                 inputs,
+                arguments,
                 ..
             } => {
                 for target in targets {
@@ -3592,6 +3495,14 @@ macro_rules! node_edges {
                             $literal!(value, sum);
                         }
                         _ => {}
+                    }
+                }
+                if let Some(BoundArguments(arguments)) = arguments.$borrow() {
+                    for BoundArgument { parameter, value } in arguments {
+                        $reference!(parameter);
+                        if let BoundArgumentValue::Variant { variant } = value {
+                            $reference!(variant);
+                        }
                     }
                 }
                 if let Some(parameter) = publish_output_on_success {
@@ -3737,6 +3648,7 @@ impl Node {
             files: _,
             streams: _,
             argv: _,
+            arguments: _,
         } = self
         else {
             return None;
@@ -3784,6 +3696,7 @@ impl Node {
             files: None,
             streams: None,
             argv: None,
+            arguments: None,
         }
     }
 

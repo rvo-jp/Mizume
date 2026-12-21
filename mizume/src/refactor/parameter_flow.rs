@@ -142,6 +142,7 @@ impl Propagation {
                         files: None,
                         streams: None,
                         argv: None,
+                        arguments: None,
                     },
                 )
             })

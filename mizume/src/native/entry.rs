@@ -2,9 +2,7 @@ use super::lower::{byte_constant, llvm_type, sums::payload_position};
 use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
-    model::{
-        CliArgumentParser, CliChoice, Graph, Id, Node, Type, USAGE_EXIT, positional_parameters,
-    },
+    model::{CliArgumentParser, CliChoice, Graph, Id, Node, Type, USAGE_EXIT},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -12,7 +10,8 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     let entry = program.entry();
     let types = program.entry_types();
     let graph = program.graph();
-    let command_line = graph.command_line();
+    let interface = graph.entry_interface().expect("validated executable entry");
+    let command_line = interface.command;
     let effects = EffectIndex::of(graph, false);
     let (report_broken_pipe, report_file_limit) = program.output_signals(&effects);
     let load_hwcap = if loads_arm_hwcap {
@@ -54,12 +53,8 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let choice = command_line.and_then(|cli| cli.choice);
     let selector = choice.map(|choice| emit_selector(ir, graph, choice));
-    let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
-        unreachable!("validated executable entry");
-    };
-    let argv_positions: BTreeMap<_, _> = positional_parameters(params, command_line)
-        .zip(1..)
-        .collect();
+    let params = interface.params;
+    let argv_positions: BTreeMap<_, _> = interface.positionals().zip(1..).collect();
     let read_limits = ReadBudgets::from_graph(program.graph());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
     ir.push_str(load_hwcap);

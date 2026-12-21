@@ -315,6 +315,7 @@ pub(super) fn retain(
             files: None,
             streams: None,
             argv: None,
+            arguments: None,
         },
     )
 }
