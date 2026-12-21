@@ -28,6 +28,25 @@ Halide は画像処理の計算と実行順序・配置を明示的に分ける�
 
 Farzan と Nicolet は、順次ループから並列実行に必要な結合関数や補助状態を合成する方法を示した。Mizume の校正では、一バイト更新の意味から、加算またはビット線形の区間要約を導く。証明を小さくするため、候補の一バイト更新の同値性と、その候補から結合規則が従うことを分けて検証する。 [Farzan・Nicolet の原論文](https://www.cs.utoronto.ca/~azadeh/resources/papers/pldi17.pdf)・[区間結合の試作](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/FILE_FOLD_SCHEDULE.md#更新式だけから区間の結合を導く)
 
+## 根から開いたファイルの範囲を照合する
+
+Research Bで、根の相対名から開く入力を既存の `with_file_input` に加えた。全量読取りの上限を広げる案は、入力全長に比例してバッファを使う。範囲ごとに相対名を開く案では、各読取りで同じ実体を使う保証が要る。採用した方式は、記述子と予算をスコープに結び付け、直接パスと根付き相対名から同じ `byte_buffer.range` を使う。
+
+公開v0.13.0のmacOS添付94件・14,028,586バイトと、GNU/Linux添付98件・15,520,435バイトを照合した。独立したtar読取りと一覧・報告がバイト単位で一致した。末尾1バイトの変更で既存の名前付き報告を保持し、終端確認込みの32 MiBちょうどを受理して1バイト超過を拒否した。Linux添付のコンパイラは一度開き、206回の範囲読取りと1回のEOF確認を行った。 [公開添付](https://github.com/rvo-jp/Mizume/releases/tag/v0.13.0)・[利用条件](../apps/tree-content-audit/README.md#大きなファイルを含む配布物の照合)
+
+論理長4,546,108,579バイトの公開DINOv2アーカイブは、固定ETagで取得した三範囲40,331バイトだけを疎ファイルに置いた。両arm64環境で位置4,546,068,352の `version` の2バイトが独立したZIP読取りと一致した。Linuxでは同じ記述子から2バイトを読み、承認した末尾で1バイトの読取りを要求してEOFを確認した。 [入力範囲と承認値](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/positioned-file-input/zip64-member.json)
+
+対照には既存のRust版を使い、大きな葉は同じ相対解決・位置読取り・64 KiBの窓・終端確認で照合した。各環境で同じ一覧・報告を使い、実行順を交替して21対を測った。時間はCLI起動から標準出力の完了まで。小容量では大きい葉を一覧から除き、同じ小容量入力で比較した。
+
+| 環境と対象 | Mizumeの中央値 | Rustの中央値 | 対ごとの比の中央値 |
+| --- | ---: | ---: | ---: |
+| macOS arm64、全94件 | 13.04 ms | 12.10 ms | 1.08 |
+| Debian 12 arm64のVM、全98件 | 12.01 ms | 10.31 ms | 1.17 |
+| macOS arm64、128 KiB以下の92件 | 4.52 ms | 4.72 ms | 0.99 |
+| Debian 12 arm64のVM、128 KiB以下の89件 | 0.84 ms | 0.81 ms | 1.02 |
+
+大容量の残差は、読取り、バッファの確保、ハッシュ更新の呼出しに分けて調べる。この測定は実行時の比較で、ソフトウェア構築の費用は測っていない。 [Rust対照の基準版](https://github.com/rvo-jp/Mizume/tree/4a717ea55cb8ea373cdd851b989bcdc00e8a8eb7/benchmarks/files/rooted_release/control)
+
 ## 利用契約を照会と検証に共用する
 
 Koka は高階関数も含めて型と作用を推論する。Dafny は事前・事後条件と、読み書きの許されるメモリの範囲を宣言して検証する。LLVM IR の `memory` 属性は、引数が指す領域などについて呼び出しが行い得るメモリアクセスを表す。作用の推論、宣言契約、最適化向けの情報はそれぞれ適用先が異なる。 [Koka の論文](https://arxiv.org/abs/1406.2061)・[Dafny のフレーム仕様](https://dafny.org/dafny/DafnyRef/DafnyRef.html#sec-framing)・[LLVM の関数属性](https://llvm.org/docs/LangRef.html#function-attributes)
