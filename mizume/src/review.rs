@@ -282,6 +282,12 @@ impl Comparison {
             || candidate
                 .entry
                 .is_some_and(|id| current_affected.contains(&id))
+            || base
+                .command_line()
+                .is_some_and(|cli| before_affected.contains(&cli.id))
+            || candidate
+                .command_line()
+                .is_some_and(|cli| current_affected.contains(&cli.id))
         {
             ids.extend(base.entry);
             ids.extend(candidate.entry);

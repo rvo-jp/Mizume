@@ -105,6 +105,12 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 `apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` または `function_example_failed` を返す。同じセッションで直近の実行結果を再利用する場合は `reuse: true` を加える。関数例と実行ファイルの再利用件数を、それぞれ `reused_function_checks` と `reused_executable_checks` に返す。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
 
+### 実行入口の公開引数と作用を取得する
+
+`overview {"view":"entry_contract","include_file_paths":true,"include_snapshot_sha256":true}` は、ネイティブ実行入口とその公開インターフェースを返す。`positionals` は外部から渡す順で、その位置に結び付く仮引数 ID、名前、型を含む。`option` に名前付きオプションの仮引数 ID、名前、受理するラベル、省略時のラベルを返す。省略を許さない場合の `default` と、オプションがない場合の `option` は `null`。実行入口を選んでいなければ `entry:null` を返す。
+
+同じ SPG の仮引数を維持する改訂では、仮引数 ID と `positionals` から起動時の順を求められる。ID が再割り当てされる取り込みや統合をまたぐ場合は対応付けを確認する。`include_file_paths:true` は到達し得る読取り・書込みと、その由来の仮引数 ID を返す。由来が確定しないときは `parameter:null`、返した由来が全件より少ないときは `count` が配列長を超える。作用の照会が表すのは実行前に構造から分かる可能性。必要な場合は `revision` と `snapshot_sha256` を `build` へ渡し、照会した版から成果物を生成する。 [実行入口の意味論](FILE_IO.md#ヘルプと名前付きオプションを持つ実行入口)
+
 ### 型とファイル作用で呼び出し先を探す
 
 利用側が許せるファイル作用を決めている場合は、`for_call` を `view:"public_api"` と名前またはモジュールに加える。署名に条件があるときは `parameters` と `returns` を指定する。型が要件に含まれなければ省略でき、省略した型は選ばれた候補に表示する。次の照会では、署名を事前に取得せず、引数0からの読み取りと引数1への書き込みを許す保持契約を使える入口を探す。指定する位置は0始まりで、`path` 引数に限る。

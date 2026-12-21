@@ -865,6 +865,83 @@ fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
 }
 
 #[test]
+fn review_preserves_file_policies_at_public_argument_positions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let input = seed.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let output = seed.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"i32","value":0}));
+    let function = |params: [&Value; 2]| {
+        json!({"kind":"function","name":"write","params":params,
+               "body":body,"result":result,"returns":"i32"})
+    };
+    let entry = seed.insert(function([&input, &output]));
+    let command = |positionals: [&Value; 2]| {
+        json!({"kind":"command_line","entry":entry,"positionals":positionals,
+               "help":"write INPUT OUTPUT\n"})
+    };
+    let cli = seed.insert(command([&input, &output]));
+    let reads = seed.insert(json!({"kind":"requirement","statement":"Bound input reads",
+        "targets":[entry],"retained":true,
+        "file_read_limits":[{"parameter":input,"max_bytes":4,"scope":"per_invocation"}]}));
+    let writes = seed.insert(
+        json!({"kind":"requirement","statement":"Commit output on success",
+        "targets":[entry],"retained":true,"publish_output_on_success":output}),
+    );
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, dir.path().join("base.spg.json")).unwrap();
+
+    let mut agent = Session::open_as("mcp", &path);
+    initialize(&mut agent, "2025-06-18");
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":entry,"node":function([&output, &input])}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let prior_rules = json!({"base":"base.spg.json","section":"prior_rules"});
+    let (error, same) = tool(&mut agent, "review", prior_rules.clone());
+    assert!(!error, "{same}");
+    assert_eq!(same["items"].as_array().unwrap().len(), 2);
+    assert!(
+        same["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|rule| rule["status"] == "passed")
+    );
+
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":cli,"node":command([&output, &input])}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, moved) = tool(&mut agent, "review", prior_rules);
+    assert!(!error, "{moved}");
+    assert_eq!(moved["items"][0]["id"], reads);
+    assert_eq!(
+        moved["items"][0]["read_limits"]["items"][0]["candidate_parameter"],
+        output
+    );
+    assert_eq!(moved["items"][0]["read_limits"]["widened"], 1);
+    assert_eq!(moved["items"][1]["id"], writes);
+    assert_eq!(
+        moved["items"][1]["diagnostics"][0]["code"],
+        "output_commit_moved"
+    );
+}
+
+#[test]
 fn review_rechecks_superseded_forwarding_and_file_effect_rules() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("candidate.spg.json");

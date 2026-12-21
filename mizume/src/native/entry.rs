@@ -2,7 +2,9 @@ use super::lower::{byte_constant, llvm_type, sums::payload_position};
 use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
-    model::{CliArgumentParser, CliChoice, Graph, Id, Node, Type, USAGE_EXIT},
+    model::{
+        CliArgumentParser, CliChoice, Graph, Id, Node, Type, USAGE_EXIT, positional_parameters,
+    },
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -55,12 +57,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
         unreachable!("validated executable entry");
     };
-    let argv_positions: BTreeMap<_, _> = command_line
-        .and_then(|cli| cli.positionals)
-        .unwrap_or(params)
-        .iter()
-        .copied()
-        .filter(|&parameter| choice.is_none_or(|choice| choice.parameter() != parameter))
+    let argv_positions: BTreeMap<_, _> = positional_parameters(params, command_line)
         .zip(1..)
         .collect();
     let read_limits = ReadBudgets::from_graph(program.graph());
@@ -211,45 +208,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
 }
 
 fn emit_selector(ir: &mut String, graph: &Graph, choice: &CliChoice) -> (usize, Option<i32>) {
-    let (values, default) = match choice {
-        CliChoice::Boolean {
-            when_false,
-            when_true,
-            default,
-            ..
-        } => (
-            vec![(when_false.as_str(), 0), (when_true.as_str(), 1)],
-            default.map(i32::from),
-        ),
-        CliChoice::Variants {
-            parameter,
-            default_variant,
-            ..
-        } => {
-            let Node::Parameter {
-                ty: Type::Choice(kind),
-                ..
-            } = graph.nodes[parameter]
-            else {
-                unreachable!("checked CLI choice");
-            };
-            let values = graph
-                .choice_variants(kind)
-                .expect("checked CLI variants")
-                .iter()
-                .map(|&variant| {
-                    let (_, name, code) =
-                        graph.choice_variant(variant).expect("checked CLI variant");
-                    (name, code)
-                })
-                .collect();
-            let default = default_variant.map(|variant| {
-                let (_, _, code) = graph.choice_variant(variant).expect("checked CLI default");
-                code
-            });
-            (values, default)
-        }
-    };
+    let (values, default) = choice.values(graph);
     byte_constant(ir, "mizume.cli.option", choice.option(), true);
     for (index, (name, _)) in values.iter().enumerate() {
         byte_constant(ir, format_args!("mizume.cli.value.{index}"), name, true);

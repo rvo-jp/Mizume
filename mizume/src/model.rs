@@ -1776,6 +1776,48 @@ impl CliChoice {
             Self::Boolean { option, .. } | Self::Variants { option, .. } => option,
         }
     }
+
+    pub(crate) fn values<'a>(&'a self, graph: &'a Graph) -> (Vec<(&'a str, i32)>, Option<i32>) {
+        match self {
+            Self::Boolean {
+                when_false,
+                when_true,
+                default,
+                ..
+            } => (
+                vec![(when_false.as_str(), 0), (when_true.as_str(), 1)],
+                default.map(i32::from),
+            ),
+            Self::Variants {
+                parameter,
+                default_variant,
+                ..
+            } => {
+                let Node::Parameter {
+                    ty: Type::Choice(kind),
+                    ..
+                } = graph.nodes[parameter]
+                else {
+                    unreachable!("checked CLI choice");
+                };
+                let values = graph
+                    .choice_variants(kind)
+                    .expect("checked CLI variants")
+                    .iter()
+                    .map(|&variant| {
+                        let (_, name, code) =
+                            graph.choice_variant(variant).expect("checked CLI variant");
+                        (name, code)
+                    })
+                    .collect();
+                let default = default_variant.map(|variant| {
+                    let (_, _, code) = graph.choice_variant(variant).expect("checked CLI default");
+                    code
+                });
+                (values, default)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1788,10 +1830,24 @@ pub(crate) struct CliArgumentParser {
 
 #[derive(Clone, Copy)]
 pub(crate) struct CommandLineRef<'a> {
+    pub id: Id,
     pub choice: Option<&'a CliChoice>,
     pub parsers: &'a [CliArgumentParser],
     pub positionals: Option<&'a [Id]>,
     pub help: &'a str,
+}
+
+pub(crate) fn positional_parameters<'a>(
+    params: &'a [Id],
+    command: Option<CommandLineRef<'a>>,
+) -> impl Iterator<Item = Id> + 'a {
+    let named = command.and_then(|cli| cli.choice).map(CliChoice::parameter);
+    command
+        .and_then(|cli| cli.positionals)
+        .unwrap_or(params)
+        .iter()
+        .copied()
+        .filter(move |parameter| Some(*parameter) != named)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3981,7 +4037,7 @@ struct StructuralInputs {
 
 impl Graph {
     pub(crate) fn command_line(&self) -> Option<CommandLineRef<'_>> {
-        self.nodes.values().find_map(|node| match node {
+        self.nodes.iter().find_map(|(&id, node)| match node {
             Node::CommandLine {
                 choice,
                 parsers,
@@ -3989,6 +4045,7 @@ impl Graph {
                 help,
                 ..
             } => Some(CommandLineRef {
+                id,
                 choice: choice.as_ref(),
                 parsers,
                 positionals: positionals.as_deref(),

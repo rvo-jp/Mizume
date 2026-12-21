@@ -1103,7 +1103,7 @@ fn native_cli_positions_follow_the_declared_bindings_across_entry_edits() {
         "when_false":"off","default":true},"help":"compute LEFT RIGHT\n"})
     };
     let cli = session.insert(command(&[&left, &right]));
-    session.insert(
+    let ordered_example = session.insert(
         json!({"kind":"requirement","statement":"keep public LEFT RIGHT order",
         "targets":[entry],"argv":["7","2"],"exit_code":5,"retained":true}),
     );
@@ -1132,6 +1132,39 @@ fn native_cli_positions_follow_the_declared_bindings_across_entry_edits() {
     session.ok(json!({"op":"commit"}));
     drop(session);
 
+    let overview = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .args([
+            "call",
+            graph.to_str().unwrap(),
+            "overview",
+            r#"{"view":"entry_contract","include_snapshot_sha256":true,"include_file_paths":true}"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(overview.status.success());
+    let contract: Value = serde_json::from_slice(&overview.stdout).unwrap();
+    assert_eq!(contract["revision"], 2);
+    assert_eq!(contract["entry"], entry);
+    assert_eq!(
+        contract["positionals"],
+        json!([
+            {"parameter":left,"name":"left","type":"i32"},
+            {"parameter":right,"name":"right","type":"i32"},
+        ])
+    );
+    assert_eq!(
+        contract["option"],
+        json!({
+            "parameter":enabled,"name":"--mode","values":["off","on"],"default":"on"
+        })
+    );
+    assert_eq!(contract["file_paths"]["read"]["count"], 0);
+    assert!(
+        contract["snapshot_sha256"]
+            .as_str()
+            .is_some_and(|sha| sha.len() == 64)
+    );
+
     let report = Command::new(env!("CARGO_BIN_EXE_mizume"))
         .args([
             "call",
@@ -1146,6 +1179,38 @@ fn native_cli_positions_follow_the_declared_bindings_across_entry_edits() {
         "{}",
         String::from_utf8_lossy(&report.stdout)
     );
+
+    fs::copy(&graph, temp.path().join("base.spg.json")).unwrap();
+    let mut agent = Session::open_as("mcp", &graph);
+    initialize(&mut agent, "2025-06-18");
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":cli,"node":command(&[&right, &left])}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, summary) = tool(
+        &mut agent,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_summary","example_scope":"affected","compare_baseline":true}),
+    );
+    assert!(!error, "{summary}");
+    assert_eq!(summary["example_scope"]["selected"], 2);
+    assert_eq!(summary["baseline_comparison"]["regression"], 1);
+    assert_eq!(summary["items"][0]["id"], ordered_example);
+    let (error, path) = tool(
+        &mut agent,
+        "review",
+        json!({"base":"base.spg.json","section":"impact_path","target":ordered_example}),
+    );
+    assert!(!error, "{path}");
+    assert_eq!(
+        path["items"][0]["after"]["relation"],
+        "executable_command_line"
+    );
+    assert_eq!(path["items"][0]["after"]["steps"][1]["id"], cli);
 }
 
 #[test]

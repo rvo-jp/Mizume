@@ -3,6 +3,7 @@ mod case_alias;
 mod catalog;
 mod delivery;
 mod edits;
+mod entry_contract;
 mod mcp;
 mod preflight;
 mod protocol;
@@ -55,6 +56,7 @@ const PAGE_CURSOR_DESCRIPTION: &str = "Omit for the first page. Use a positive n
 #[derive(Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum OverviewView {
+    EntryContract,
     PublicApi,
     PublicCApi,
     ModulePin,
@@ -577,6 +579,29 @@ fn with_args<T: serde::de::DeserializeOwned>(
 }
 
 fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
+    if args.view == Some(OverviewView::EntryContract) {
+        if !args.names.is_empty()
+            || args.module.is_some()
+            || args.after.is_some()
+            || args.case.is_some()
+            || args.case_decision
+            || args.for_call.is_some()
+            || args.include_nodes
+            || args.include_node_guide
+            || args.file_effect.is_some()
+        {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "entry_contract selects the executable entry and does not accept a filter or node projection",
+            ));
+        }
+        return Ok(entry_contract::project(
+            kernel.committed(),
+            args.include_file_effects,
+            args.include_file_paths,
+        ));
+    }
     if args.view == Some(OverviewView::ModulePin) {
         let selector = args.module.as_ref().ok_or_else(|| {
             failure(
@@ -672,21 +697,8 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             })
     };
     let add_effects = |function, summary: &mut Value| {
-        if let Some(index) = &effects {
-            summary["file_effects"] = json!(index.report(function));
-            if args.include_file_paths
-                && let Some(paths) = index.paths()
-            {
-                let mut file_paths = json!({
-                    "read":paths.page(function, FileEffect::Read),
-                    "write":paths.page(function, FileEffect::Write),
-                });
-                if index.effect(function, FileEffect::ReadRelative).is_some() {
-                    file_paths["read_relative"] =
-                        json!(paths.page(function, FileEffect::ReadRelative));
-                }
-                summary["file_paths"] = file_paths;
-            }
+        if let Some(index) = effects {
+            project_file_effects(index, function, args.include_file_paths, summary);
         }
     };
     let summarize = |id, node: &Node| {
@@ -861,6 +873,25 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         result["node_guide"] = json!(catalog::node_guide());
     }
     Ok(result)
+}
+
+fn project_file_effects(
+    index: &EffectIndex,
+    function: Id,
+    include_paths: bool,
+    summary: &mut Value,
+) {
+    summary["file_effects"] = json!(index.report(function));
+    if include_paths && let Some(paths) = index.paths() {
+        let mut file_paths = json!({
+            "read":paths.page(function, FileEffect::Read),
+            "write":paths.page(function, FileEffect::Write),
+        });
+        if index.effect(function, FileEffect::ReadRelative).is_some() {
+            file_paths["read_relative"] = json!(paths.page(function, FileEffect::ReadRelative));
+        }
+        summary["file_paths"] = file_paths;
+    }
 }
 
 fn overview_parameters(graph: &Graph, params: &[Id], budget: usize) -> Option<(Vec<Value>, usize)> {

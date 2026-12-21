@@ -5,7 +5,9 @@ use crate::{
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{FileReadLimit, Graph, Id, Membership, Node, Type},
+    model::{
+        CommandLineRef, FileReadLimit, Graph, Id, Membership, Node, Type, positional_parameters,
+    },
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -61,7 +63,7 @@ enum Status {
 struct EntryArguments<'a> {
     entry: Id,
     params: &'a [Id],
-    named: Option<Id>,
+    command: Option<CommandLineRef<'a>>,
     graph: &'a Graph,
 }
 
@@ -74,18 +76,13 @@ impl<'a> EntryArguments<'a> {
         Some(Self {
             entry,
             params,
-            named: graph
-                .command_line()
-                .and_then(|command| command.choice.map(|choice| choice.parameter())),
+            command: graph.command_line(),
             graph,
         })
     }
 
     fn positionals(self) -> impl Iterator<Item = Id> + 'a {
-        self.params
-            .iter()
-            .copied()
-            .filter(move |id| Some(*id) != self.named)
+        positional_parameters(self.params, self.command)
     }
 
     fn is_path(self, id: Id) -> bool {

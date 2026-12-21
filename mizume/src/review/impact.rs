@@ -20,6 +20,7 @@ enum Relation {
     Dependency,
     RequirementLink,
     ExecutableEntry,
+    ExecutableCommandLine,
     ExecutableReadPolicy,
     ExecutableOutputPolicy,
 }
@@ -66,6 +67,12 @@ pub(super) fn route<'a>(
     {
         path.insert(0, target);
         (Relation::ExecutableEntry, path)
+    } else if (graph.entry == Some(target) || executable_example)
+        && let Some(cli) = graph.command_line()
+        && let Some(mut path) = dependency_path(graph, cli.id, seeds)
+    {
+        path.insert(0, target);
+        (Relation::ExecutableCommandLine, path)
     } else if (graph.entry == Some(target) || executable_example)
         && let Some((source, relation)) = seeds.iter().find_map(|id| {
             let here = graph.nodes.get(id);
