@@ -140,7 +140,12 @@ pub(super) fn select_release(
                         .all(Diagnostic::failed_release_observation);
                 let failed_saved_checks =
                     diagnostics.iter().all(Diagnostic::failed_candidate_check);
-                if !diagnostics.is_empty() && (observed_regression || failed_saved_checks) {
+                let rejected_by_approved_plan = publication.policy.is_some()
+                    && publication.checks.plan.is_some()
+                    && matches!(diagnostics.as_slice(), [issue] if issue.code == "unapproved_output_verifier");
+                if !diagnostics.is_empty()
+                    && (observed_regression || failed_saved_checks || rejected_by_approved_plan)
+                {
                     let metrics = metrics.map(|values| json!(values));
                     format_error(&mut diagnostics);
                     trials.push(json!({

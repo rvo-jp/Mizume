@@ -2189,6 +2189,41 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
     assert_eq!(checks["output_verifier_revision"]["approved"], true);
     assert_eq!(checks["old_rules"]["passed"], 1);
 
+    let policy = temp.path().join("policy.json");
+    fs::write(
+        &policy,
+        json!({"format":1,"artifact":"executable",
+        "preserve_from":baseline,"plan_from":approved,"revise_requirements":[24]})
+        .to_string(),
+    )
+    .unwrap();
+    let mut compiler = Command::new(env!("CARGO_BIN_EXE_mizume"));
+    compiler.env("MIZUME_RELEASE_POLICY", policy);
+    let mut selector = Session::start(&mut compiler, &["mcp"], &graph);
+    initialize(&mut selector, "2025-11-25");
+    let (error, selected) = tool(
+        &mut selector,
+        "deliver",
+        json!({"revision":2,"edits":[],"output":"selected",
+        "selection":{"candidates":[
+            {"name":"unapproved","edits":[{"op":"replace","id":23,"node":{
+                "kind":"function","name":"other_validator","params":[16],"body":22,"result":21,"returns":"bool"
+            }}]},
+            {"name":"approved","edits":[]}
+        ]}}),
+    );
+    assert!(!error, "{selected}");
+    assert_eq!(
+        selected["release_selection"]["selected"], "approved",
+        "{selected}"
+    );
+    assert_eq!(
+        selected["release_selection"]["candidates"][0]["diagnostics"][0]["code"],
+        "unapproved_output_verifier",
+        "{selected}"
+    );
+    selector.close();
+
     let mut widened = rule.clone();
     widened["file_read_limits"][0]["max_bytes"] = json!(16);
     let (error, revised) = tool(
