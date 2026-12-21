@@ -23,9 +23,49 @@ mod kernel {
     pub struct Input(pub Role, pub u32);
 
     pub struct Pin {
-        pub input: Input,
-        pub path: PathBuf,
-        pub expected: Vec<u8>,
+        input: Input,
+        state: PinState,
+    }
+
+    enum PinState {
+        Source { path: PathBuf, expected: Vec<u8> },
+        Captured(String),
+    }
+
+    impl Pin {
+        pub fn new(input: Input, path: PathBuf, expected: Vec<u8>) -> Self {
+            Self {
+                input,
+                state: PinState::Source { path, expected },
+            }
+        }
+
+        #[cfg(test)]
+        pub fn input(&self) -> Input {
+            self.input
+        }
+
+        fn contents(
+            &mut self,
+            proofs: &[Obligation],
+            events: &mut Vec<Event>,
+        ) -> Result<&str, Refusal> {
+            if let PinState::Source { path, expected } = &self.state {
+                if self.input.0 == Role::Categories {
+                    check(events, proofs, Obligation::CaptureCategories(self.input))?;
+                }
+                let file = File::open(path).map_err(|_| Refusal::InputUnavailable(self.input))?;
+                events.push(Event::Open(self.input));
+                let bytes = capture(file, self.input, expected)?;
+                self.state =
+                    PinState::Captured(String::from_utf8(bytes).map_err(|_| Refusal::InvalidRow)?);
+                events.push(Event::Captured(self.input));
+            }
+            let PinState::Captured(contents) = &self.state else {
+                unreachable!("capture is stored after validation")
+            };
+            Ok(contents)
+        }
     }
 
     pub struct Authority {
@@ -39,6 +79,7 @@ mod kernel {
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     pub enum Obligation {
+        CaptureCategories(Input),
         UseCategories(Input, u32),
         PublishLedger(Input, u32),
     }
@@ -47,6 +88,7 @@ mod kernel {
     pub enum Event {
         Check(Obligation),
         Open(Input),
+        Captured(Input),
         Consume(Input),
     }
 
@@ -67,7 +109,7 @@ mod kernel {
         pub result: Result<(), Refusal>,
     }
 
-    pub fn execute(output: Output, authority: &Authority, destination: &Path) -> Run {
+    pub fn execute(output: Output, authority: &mut Authority, destination: &Path) -> Run {
         let mut evaluation = Evaluation {
             authority,
             events: Vec::new(),
@@ -83,7 +125,7 @@ mod kernel {
     }
 
     struct Evaluation<'a> {
-        authority: &'a Authority,
+        authority: &'a mut Authority,
         events: Vec<Event>,
     }
 
@@ -95,7 +137,7 @@ mod kernel {
                     let (_, amount, category) = self.ledger()?;
                     Ok(format!("{category},{amount}\n"))
                 }
-                Output::Detail => match self.read(Role::DetailMode)?.as_str() {
+                Output::Detail => match self.read(Role::DetailMode)? {
                     "count\n" => self.count(),
                     "category\n" => {
                         let (customer, amount, category) = self.ledger()?;
@@ -108,42 +150,41 @@ mod kernel {
         }
 
         fn count(&mut self) -> Result<String, Refusal> {
-            row(&self.read(Role::Orders)?)?;
+            row(self.read(Role::Orders)?)?;
             Ok(String::from("1\n"))
         }
 
         fn ledger(&mut self) -> Result<(u32, i32, String), Refusal> {
             let orders = self.read(Role::Orders)?;
-            let (customer, amount) = row(&orders)?;
+            let (customer, amount) = row(orders)?;
             let amount: i32 = amount.parse().map_err(|_| Refusal::InvalidRow)?;
             let categories = self.read(Role::Categories)?;
-            let (category_customer, category) = row(&categories)?;
+            let (category_customer, category) = row(categories)?;
             if amount < 0 || customer != category_customer {
                 return Err(Refusal::InvalidJoin);
             }
             Ok((customer, amount, category.to_owned()))
         }
 
-        fn read(&mut self, role: Role) -> Result<String, Refusal> {
+        fn read(&mut self, role: Role) -> Result<&str, Refusal> {
             let pin = match role {
-                Role::Orders => &self.authority.orders,
-                Role::Categories => &self.authority.categories,
-                Role::DetailMode => &self.authority.detail_mode,
+                Role::Orders => &mut self.authority.orders,
+                Role::Categories => &mut self.authority.categories,
+                Role::DetailMode => &mut self.authority.detail_mode,
             };
             if pin.input.0 != role {
                 return Err(Refusal::WrongRole(pin.input));
             }
             if role == Role::Categories {
-                self.check(Obligation::UseCategories(
-                    pin.input,
-                    self.authority.use_version,
-                ))?;
+                check(
+                    &mut self.events,
+                    &self.authority.proofs,
+                    Obligation::UseCategories(pin.input, self.authority.use_version),
+                )?;
             }
-            let file = File::open(&pin.path).map_err(|_| Refusal::InputUnavailable(pin.input))?;
-            self.events.push(Event::Open(pin.input));
-            let bytes = capture(file, pin)?;
-            let text = String::from_utf8(bytes).map_err(|_| Refusal::InvalidRow)?;
-            self.events.push(Event::Consume(pin.input));
+            let input = pin.input;
+            let text = pin.contents(&self.authority.proofs, &mut self.events)?;
+            self.events.push(Event::Consume(input));
             Ok(text)
         }
 
@@ -153,31 +194,39 @@ mod kernel {
                     Event::Consume(input @ Input(Role::Categories, _)) => Some(*input),
                     _ => None,
                 });
-                self.check(Obligation::PublishLedger(
-                    categories.ok_or(Refusal::UnresolvedDependencies)?,
-                    self.authority.ledger_publication_version,
-                ))?;
+                check(
+                    &mut self.events,
+                    &self.authority.proofs,
+                    Obligation::PublishLedger(
+                        categories.ok_or(Refusal::UnresolvedDependencies)?,
+                        self.authority.ledger_publication_version,
+                    ),
+                )?;
             }
             Ok(())
         }
+    }
 
-        fn check(&mut self, obligation: Obligation) -> Result<(), Refusal> {
-            self.events.push(Event::Check(obligation));
-            if self.authority.proofs.contains(&obligation) {
-                Ok(())
-            } else {
-                Err(Refusal::Missing(obligation))
-            }
+    fn check(
+        events: &mut Vec<Event>,
+        proofs: &[Obligation],
+        obligation: Obligation,
+    ) -> Result<(), Refusal> {
+        events.push(Event::Check(obligation));
+        if proofs.contains(&obligation) {
+            Ok(())
+        } else {
+            Err(Refusal::Missing(obligation))
         }
     }
 
-    fn capture(file: File, pin: &Pin) -> Result<Vec<u8>, Refusal> {
+    fn capture(file: File, input: Input, expected: &[u8]) -> Result<Vec<u8>, Refusal> {
         let mut observed = Vec::new();
-        file.take(pin.expected.len() as u64 + 1)
+        file.take(expected.len() as u64 + 1)
             .read_to_end(&mut observed)
-            .map_err(|_| Refusal::InputUnavailable(pin.input))?;
-        if observed != pin.expected {
-            return Err(Refusal::UnapprovedBytes(pin.input));
+            .map_err(|_| Refusal::InputUnavailable(input))?;
+        if observed != expected {
+            return Err(Refusal::UnapprovedBytes(input));
         }
         Ok(observed)
     }
@@ -226,22 +275,19 @@ mod kernel {
             fs::hard_link(&path, &alias).unwrap();
             let first_handle = File::open(&path).unwrap();
             let second_handle = File::open(&path).unwrap();
-            let pin = Pin {
-                input: Input(Role::Categories, 5),
-                path,
-                expected: b"7,general\n".to_vec(),
-            };
+            let input = Input(Role::Categories, 5);
+            let expected = b"7,general\n";
 
             fs::write(&replacement, b"7,business\n").unwrap();
-            fs::rename(&replacement, &pin.path).unwrap();
-            let captured = capture(first_handle, &pin).unwrap();
-            assert_eq!(captured, pin.expected);
-            assert_eq!(fs::read(&pin.path).unwrap(), b"7,business\n");
+            fs::rename(&replacement, &path).unwrap();
+            let captured = capture(first_handle, input, expected).unwrap();
+            assert_eq!(captured, expected);
+            assert_eq!(fs::read(&path).unwrap(), b"7,business\n");
 
             fs::write(&alias, b"7,business\n").unwrap();
             assert_eq!(
-                capture(second_handle, &pin),
-                Err(Refusal::UnapprovedBytes(pin.input))
+                capture(second_handle, input, expected),
+                Err(Refusal::UnapprovedBytes(input))
             );
             assert_eq!(captured, b"7,general\n");
         }
@@ -277,11 +323,7 @@ mod tests {
         fn pin(&self, role: Role, version: u32, name: &str, contents: &str) -> Pin {
             let path = self.path(name);
             fs::write(&path, contents).unwrap();
-            Pin {
-                input: Input(role, version),
-                path,
-                expected: contents.as_bytes().to_vec(),
-            }
+            Pin::new(Input(role, version), path, contents.as_bytes().to_vec())
         }
 
         fn fixture(&self, mode: &str) -> Authority {
@@ -303,40 +345,125 @@ mod tests {
     }
 
     #[test]
+    fn a_selected_use_permission_alone_does_not_authorize_the_initial_capture() {
+        let sandbox = Sandbox::new();
+        let mut authority = sandbox.fixture("category\n");
+        let dest = sandbox.path("detail");
+        let categories = authority.categories.input();
+        let capture_categories = Obligation::CaptureCategories(categories);
+        authority.proofs = vec![Obligation::UseCategories(categories, 1)];
+        let blocked = execute(Output::Detail, &mut authority, &dest);
+        assert_eq!(blocked.result, Err(Refusal::Missing(capture_categories)));
+        assert_eq!(
+            blocked.events.last(),
+            Some(&Event::Check(capture_categories))
+        );
+        assert!(!blocked.events.contains(&Event::Open(categories)));
+        assert!(!dest.exists());
+    }
+
+    #[test]
+    fn selected_runs_share_the_captured_version_without_reopening_its_source() {
+        let sandbox = Sandbox::new();
+        let mut authority = sandbox.fixture("category\n");
+        let categories = authority.categories.input();
+        authority.proofs = vec![
+            Obligation::CaptureCategories(categories),
+            Obligation::UseCategories(categories, 1),
+            Obligation::PublishLedger(categories, 2),
+        ];
+        let detail = sandbox.path("detail");
+        let first = execute(Output::Detail, &mut authority, &detail);
+        assert_eq!(first.result, Ok(()));
+        assert_eq!(fs::read(&detail).unwrap(), b"7,general,120\n");
+        assert_eq!(
+            first
+                .events
+                .iter()
+                .filter(|&&event| event == Event::Open(categories))
+                .count(),
+            1
+        );
+
+        let replacement = sandbox.path("replacement.csv");
+        fs::write(&replacement, b"7,business\n").unwrap();
+        fs::rename(&replacement, sandbox.path("categories.csv")).unwrap();
+        authority.proofs = vec![
+            Obligation::UseCategories(categories, 1),
+            Obligation::PublishLedger(categories, 2),
+        ];
+        let ledger = sandbox.path("ledger");
+        let second = execute(Output::Ledger, &mut authority, &ledger);
+        assert_eq!(second.result, Ok(()));
+        assert_eq!(fs::read(&ledger).unwrap(), b"general,120\n");
+        assert!(!second.events.contains(&Event::Open(categories)));
+        assert!(second.events.contains(&Event::Consume(categories)));
+
+        authority.use_version = 2;
+        let use_current = Obligation::UseCategories(categories, 2);
+        let refused_use = execute(Output::Ledger, &mut authority, &ledger);
+        assert_eq!(refused_use.result, Err(Refusal::Missing(use_current)));
+        assert!(!refused_use.events.contains(&Event::Consume(categories)));
+        assert_eq!(fs::read(&ledger).unwrap(), b"general,120\n");
+
+        authority.ledger_publication_version = 3;
+        authority.proofs.push(use_current);
+        let publish_current = Obligation::PublishLedger(categories, 3);
+        let refused_publication = execute(Output::Ledger, &mut authority, &ledger);
+        assert_eq!(
+            refused_publication.result,
+            Err(Refusal::Missing(publish_current))
+        );
+        assert!(
+            refused_publication
+                .events
+                .contains(&Event::Consume(categories))
+        );
+        assert!(
+            !refused_publication
+                .events
+                .contains(&Event::Open(categories))
+        );
+        assert_eq!(fs::read(&ledger).unwrap(), b"general,120\n");
+    }
+
+    #[test]
     fn an_unused_or_unobservable_branch_never_opens_the_protected_input() {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("count\n");
         let dest = sandbox.path("report");
-        fs::remove_file(&authority.categories.path).unwrap();
-        let count = execute(Output::Count, &authority, &dest);
+        fs::remove_file(sandbox.path("categories.csv")).unwrap();
+        let count = execute(Output::Count, &mut authority, &dest);
         assert_eq!(count.result, Ok(()));
         assert_eq!(
             count.events,
             [
                 Event::Open(Input(Role::Orders, 5)),
+                Event::Captured(Input(Role::Orders, 5)),
                 Event::Consume(Input(Role::Orders, 5)),
             ]
         );
-        let detail = execute(Output::Detail, &authority, &dest);
+        let detail = execute(Output::Detail, &mut authority, &dest);
         assert_eq!(detail.result, Ok(()));
         assert_eq!(
             detail.events,
             [
                 Event::Open(Input(Role::DetailMode, 8)),
+                Event::Captured(Input(Role::DetailMode, 8)),
                 Event::Consume(Input(Role::DetailMode, 8)),
-                Event::Open(Input(Role::Orders, 5)),
                 Event::Consume(Input(Role::Orders, 5)),
             ]
         );
 
         authority.detail_mode = sandbox.pin(Role::DetailMode, 9, "mode", "opaque\n");
-        let blocked = execute(Output::Detail, &authority, &dest);
+        let blocked = execute(Output::Detail, &mut authority, &dest);
         assert_eq!(blocked.result, Err(Refusal::UnresolvedDependencies));
         assert_eq!(
             blocked.events,
             [
-                Event::Open(authority.detail_mode.input),
-                Event::Consume(authority.detail_mode.input),
+                Event::Open(authority.detail_mode.input()),
+                Event::Captured(authority.detail_mode.input()),
+                Event::Consume(authority.detail_mode.input()),
             ]
         );
         assert_eq!(fs::read(&dest).unwrap(), b"1\n");
@@ -347,9 +474,9 @@ mod tests {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("category\n");
         let dest = sandbox.path("detail");
-        let categories = authority.categories.input;
+        let categories = authority.categories.input();
         let use_categories = Obligation::UseCategories(categories, 1);
-        fs::remove_file(&authority.categories.path).unwrap();
+        fs::remove_file(sandbox.path("categories.csv")).unwrap();
         for wrong in [
             Obligation::UseCategories(Input(Role::Orders, 5), 1),
             Obligation::UseCategories(Input(Role::Categories, 4), 1),
@@ -357,30 +484,35 @@ mod tests {
             Obligation::PublishLedger(categories, 2),
         ] {
             authority.proofs = vec![wrong];
-            let blocked = execute(Output::Detail, &authority, &dest);
+            let blocked = execute(Output::Detail, &mut authority, &dest);
             assert_eq!(blocked.result, Err(Refusal::Missing(use_categories)));
             assert_eq!(blocked.events.last(), Some(&Event::Check(use_categories)));
             assert!(!blocked.events.contains(&Event::Open(categories)));
             assert!(!dest.exists());
         }
-        authority.proofs = vec![use_categories];
+        authority.proofs = vec![Obligation::CaptureCategories(categories), use_categories];
         assert_eq!(
-            execute(Output::Detail, &authority, &dest).result,
+            execute(Output::Detail, &mut authority, &dest).result,
             Err(Refusal::InputUnavailable(categories))
         );
-        fs::write(&authority.categories.path, &authority.categories.expected).unwrap();
-        let detail = execute(Output::Detail, &authority, &dest);
+        fs::write(sandbox.path("categories.csv"), b"7,general\n").unwrap();
+        let detail = execute(Output::Detail, &mut authority, &dest);
         assert_eq!(detail.result, Ok(()));
         assert!(detail.events.ends_with(&[
             Event::Check(use_categories),
+            Event::Check(Obligation::CaptureCategories(categories)),
             Event::Open(categories),
+            Event::Captured(categories),
             Event::Consume(categories),
         ]));
         assert_eq!(fs::read(&dest).unwrap(), b"7,general,120\n");
         authority.categories = sandbox.pin(Role::Categories, 6, "categories.csv", "9,business\n");
-        authority.proofs = vec![Obligation::UseCategories(authority.categories.input, 1)];
+        authority.proofs = vec![
+            Obligation::CaptureCategories(authority.categories.input()),
+            Obligation::UseCategories(authority.categories.input(), 1),
+        ];
         assert_eq!(
-            execute(Output::Detail, &authority, &dest).result,
+            execute(Output::Detail, &mut authority, &dest).result,
             Err(Refusal::InvalidJoin)
         );
         assert_eq!(fs::read(&dest).unwrap(), b"7,general,120\n");
@@ -391,18 +523,27 @@ mod tests {
         let sandbox = Sandbox::new();
         let mut authority = sandbox.fixture("category\n");
         let dest = sandbox.path("ledger");
-        let input = authority.categories.input;
+        let input = authority.categories.input();
         authority.proofs = vec![
+            Obligation::CaptureCategories(input),
             Obligation::UseCategories(input, 1),
             Obligation::PublishLedger(input, 2),
         ];
-        assert_eq!(execute(Output::Ledger, &authority, &dest).result, Ok(()));
+        assert_eq!(
+            execute(Output::Ledger, &mut authority, &dest).result,
+            Ok(())
+        );
         assert_eq!(fs::read(&dest).unwrap(), b"general,120\n");
 
         let replacement = sandbox.path("replacement.csv");
         fs::write(&replacement, b"7,business\n").unwrap();
-        fs::rename(&replacement, &authority.categories.path).unwrap();
-        let blocked = execute(Output::Ledger, &authority, &dest);
+        fs::rename(&replacement, sandbox.path("categories.csv")).unwrap();
+        authority.categories = Pin::new(
+            input,
+            sandbox.path("categories.csv"),
+            b"7,general\n".to_vec(),
+        );
+        let blocked = execute(Output::Ledger, &mut authority, &dest);
         assert_eq!(blocked.result, Err(Refusal::UnapprovedBytes(input)));
         assert_eq!(blocked.events.last(), Some(&Event::Open(input)));
         assert!(!blocked.events.contains(&Event::Consume(input)));
@@ -410,7 +551,7 @@ mod tests {
 
         authority.categories = sandbox.pin(Role::Categories, 6, "categories.csv", "7,business\n");
         authority.ledger_publication_version = 3;
-        let revised = authority.categories.input;
+        let revised = authority.categories.input();
         let use_revised = Obligation::UseCategories(revised, 1);
         let publish_revised = Obligation::PublishLedger(revised, 3);
         for wrong in [
@@ -418,8 +559,8 @@ mod tests {
             Obligation::PublishLedger(revised, 2),
             Obligation::PublishLedger(Input(Role::Orders, 6), 3),
         ] {
-            authority.proofs = vec![use_revised, wrong];
-            let blocked = execute(Output::Ledger, &authority, &dest);
+            authority.proofs = vec![Obligation::CaptureCategories(revised), use_revised, wrong];
+            let blocked = execute(Output::Ledger, &mut authority, &dest);
             assert_eq!(blocked.result, Err(Refusal::Missing(publish_revised)));
             assert!(
                 blocked
@@ -430,7 +571,10 @@ mod tests {
             assert!(!dest.with_added_extension("stage").exists());
         }
         authority.proofs = vec![use_revised, publish_revised];
-        assert_eq!(execute(Output::Ledger, &authority, &dest).result, Ok(()));
+        assert_eq!(
+            execute(Output::Ledger, &mut authority, &dest).result,
+            Ok(())
+        );
         assert_eq!(fs::read(&dest).unwrap(), b"business,120\n");
     }
 }
