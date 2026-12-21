@@ -30,7 +30,7 @@ v0.14の配布候補は、各バイナリ添付に対応する `.tree.tsv` を�
   printf '%s\n' "$selected" | sha256sum -c
   approved_manifest_sha256="$(awk -v manifest="$manifest" '$2 == manifest {print $1}' SHA256SUMS)"
   tar -xzf "$archive"
-  "./$name/tree-content-audit" --profile large "$name" "$manifest" "$approved_manifest_sha256"
+  "./$name/tree-content-audit" --profile archive "$name" "$manifest" "$approved_manifest_sha256"
 )
 ```
 

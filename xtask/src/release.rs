@@ -381,7 +381,7 @@ fn binary_attachment(output: &Path, source: &Source, target: Target, input: &Pat
             &file_digest(&attachment)?,
             &name,
             &output.join(format!("{name}.tree.tsv")),
-            TreeProfile::Large,
+            TreeProfile::Archive,
         )?;
     }
     Ok(())

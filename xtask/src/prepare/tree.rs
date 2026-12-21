@@ -1,5 +1,6 @@
 use crate::support::{bounded, capture, digest, digest_reader, hex, new_file};
 use anyhow::{Context, Result, ensure};
+use clap::ValueEnum;
 use flate2::read::MultiGzDecoder;
 use rustix::{
     fd::{AsFd, OwnedFd},
@@ -20,13 +21,12 @@ const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NOFOLLOW);
 
-const READ_BUDGET: u64 = 32 << 20;
-
-#[derive(Clone, Copy, Default, Eq, PartialEq, clap::ValueEnum)]
+#[derive(Clone, Copy, Default, Eq, PartialEq, ValueEnum)]
 pub(crate) enum TreeProfile {
     #[default]
     Compact,
     Large,
+    Archive,
 }
 
 impl TreeProfile {
@@ -34,6 +34,14 @@ impl TreeProfile {
         match self {
             Self::Compact => 128 << 10,
             Self::Large => 16 << 20,
+            Self::Archive => self.read_budget(),
+        }
+    }
+
+    fn read_budget(self) -> u64 {
+        match self {
+            Self::Compact | Self::Large => 32 << 20,
+            Self::Archive => 64 << 20,
         }
     }
 }
@@ -93,7 +101,7 @@ pub fn tree(
         );
         let size = entry.size();
         ensure!(
-            total + size + rows.len() as u64 + 1 <= READ_BUDGET,
+            total + size + rows.len() as u64 + 1 <= profile.read_budget(),
             "checklist exceeds its total read budget"
         );
         let (read, hash) = digest_reader(entry)?;
@@ -174,7 +182,7 @@ fn destination(dir: impl AsFd, path: &Path, inputs: &[FileIdentity]) -> Result<(
     Ok(())
 }
 
-fn valid_receipt(bytes: &[u8], approval: &str) -> bool {
+fn valid_receipt(bytes: &[u8], approval: &str, profile: TreeProfile) -> bool {
     let Ok(line) = std::str::from_utf8(bytes) else {
         return false;
     };
@@ -197,7 +205,7 @@ fn valid_receipt(bytes: &[u8], approval: &str) -> bool {
         return false;
     }
     matches!((count.parse::<usize>(), total.parse::<usize>()),
-        (Ok(count @ 1..=4096), Ok(total)) if total <= READ_BUDGET as usize - count)
+        (Ok(count @ 1..=4096), Ok(total)) if total <= profile.read_budget() as usize - count)
 }
 
 pub fn report(
@@ -210,8 +218,11 @@ pub fn report(
 ) -> Result<()> {
     let auditor = auditor.canonicalize()?;
     let mut command = Command::new(&auditor);
-    if profile == TreeProfile::Large {
-        command.args(["--profile", "large"]);
+    if profile != TreeProfile::Compact {
+        let name = profile
+            .to_possible_value()
+            .context("unknown tree profile")?;
+        command.args(["--profile", name.get_name()]);
     }
     let result = capture(
         command.arg(tree).arg(checklist).arg(approval),
@@ -223,7 +234,7 @@ pub fn report(
         std::process::exit(result.status.code().unwrap_or(74));
     }
     ensure!(
-        valid_receipt(&result.stdout, approval),
+        valid_receipt(&result.stdout, approval, profile),
         "auditor returned an invalid receipt"
     );
     let name = Path::new(output.file_name().context("report needs a filename")?);

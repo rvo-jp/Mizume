@@ -49,15 +49,21 @@ cargo xtask app report-tree "$work/bin/tree-content-audit" \
 
 ## 大きなファイルを含む配布物の照合
 
-`--profile large` はファイルごとの上限を16 MiBにする。128 KiBを超えるファイルは、根から一度開いた記述子から最大64 KiBずつ読み、一つのハッシュ状態へ順番に渡す。終端では同じ記述子の長さ、EOF、クローズを確認する。既定の `compact` と `large` は、同じ一覧・報告形式と根全体の32 MiBの予算を使う。内容とファイルごとのEOF確認が残予算に収まることを、そのファイルを開く前に判定する。 [相対範囲読取り](../../docs/PROTOCOL.md#同じファイルから指定範囲を読む)
+| プロファイル | ファイルごとの上限 | 根全体の読取り予算 |
+| --- | ---: | ---: |
+| `compact`（既定） | 128 KiB | 32 MiB |
+| `large` | 16 MiB | 32 MiB |
+| `archive` | 根の残予算に収まる長さ | 64 MiB |
+
+128 KiBを超えるファイルは、根から一度開いた記述子から最大64 KiBずつ読み、一つのハッシュ状態へ順番に渡す。終端では同じ記述子の長さ、EOF、クローズを確認する。内容とファイルごとのEOF確認が残予算に収まることを、そのファイルを開く前に判定する。プロファイルは準備・照合・報告に同じ値を使い、一覧・報告は共通の形式を使う。 [ディレクトリの予算](../../docs/PROTOCOL.md#指定された根から相対名で読む)・[相対範囲読取り](../../docs/PROTOCOL.md#同じファイルから指定範囲を読む)
 
 一覧の承認値を取得した後、標準出力で結果を読むか、名前付きの報告を確定できる。
 
 ```sh
-cargo xtask app prepare-tree --profile large \
-  "$source_archive" "$approved_archive_sha256" "$archive_prefix" "$work/large.tsv"
-"$work/bin/tree-content-audit" --profile large \
-  "$deployed_root" "$work/large.tsv" "$approved_manifest_sha256"
-cargo xtask app report-tree --profile large "$work/bin/tree-content-audit" \
-  "$deployed_root" "$work/large.tsv" "$approved_manifest_sha256" "$report_directory/result.tsv"
+cargo xtask app prepare-tree --profile archive \
+  "$source_archive" "$approved_archive_sha256" "$archive_prefix" "$work/archive.tsv"
+"$work/bin/tree-content-audit" --profile archive \
+  "$deployed_root" "$work/archive.tsv" "$approved_manifest_sha256"
+cargo xtask app report-tree --profile archive "$work/bin/tree-content-audit" \
+  "$deployed_root" "$work/archive.tsv" "$approved_manifest_sha256" "$report_directory/result.tsv"
 ```
