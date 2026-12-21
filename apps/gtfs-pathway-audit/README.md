@@ -5,7 +5,7 @@
 
 ## 発行と利用
 
-ZIPから点検用ファイルを作る工程には`cargo xtask app prepare-gtfs` を使う。既知のSHA-256で原本全体を照合し、同じバイトから `stops.txt`、`pathways.txt`、`facilities.txt` を展開する。停留所の親をたどり、両端点が指定した駅に属する通路だけを使う。準備は新規ファイルを作り、既存ファイルの上書きを拒否する。次の例は [MBTA 2026-11-20の公開ZIP](https://cdn.mbtace.com/archive/20261120.zip) から二版の比較に使った入力を準備する。
+ZIPから点検用ファイルを作る工程には`cargo xtask app prepare-gtfs` を使う。既知のSHA-256で原本全体を照合し、同じバイトから `stops.txt`、`pathways.txt`、`facilities.txt` を展開する。表のZIP圧縮方式は無圧縮とDeflateに対応する。停留所の親をたどり、両端点が指定した駅に属する通路だけを使う。準備は新規ファイルを作り、既存ファイルの上書きを拒否する。次の例は [MBTA 2026-11-20の公開ZIP](https://cdn.mbtace.com/archive/20261120.zip) から二版の比較に使った入力を準備する。
 
 ```sh
 work=$(mktemp -d)

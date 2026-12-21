@@ -27,6 +27,12 @@ fn table<const N: usize>(
         "input exceeds byte limit: {name}"
     );
     let entry = archive.get_entry(member.wayfinder())?;
+    let header = entry.local_header();
+    ensure!(
+        header.file_path().as_ref() == name.as_bytes()
+            && header.compression_method() == member.compression_method(),
+        "inconsistent local archive header: {name}"
+    );
     let data = match member.compression_method() {
         rawzip::CompressionMethod::STORE => {
             bounded(entry.verifying_reader(entry.data()), TABLE_LIMIT)?
