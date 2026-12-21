@@ -115,6 +115,10 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `ordinal(day)` は0001年1月1日を1とする日番号、`weekday_monday_zero(day)` は月曜を0とする曜日を返す。変換は整数演算で行う。日付に時刻やタイムゾーンが必要な場合は、利用側で運行地域と経過時間を指定する。 [日付の検査に使うCLI](../../apps/gtfs-calendar-check/README.md)
 
+## gtfs_stop_metadata
+
+`initial_metadata_scan` が停留所の行検査を初期化する。`prepare_metadata_row` は現在行から比較用のIDと元のCSV欄を借り、`check_metadata_row` は現在の表の列配置と入力条件や名前の照合結果を使って状態を更新する。読み取る表、索引の所有、診断の出力は利用側が指定する。 [解析コンポーネント](gtfs_stop_metadata.component.json)・[CSVへの名前の付加](../../apps/gtfs-stop-names/README.md)・[個別照会](../../apps/gtfs-stop-query/README.md)
+
 ## gtfs_route_rows
 
 `prepare_csv` は現在行の識別子、バイト列、列の配置を借用レコードへ投影し、`next_row` は前の状態と索引照会の結果からヘッダー・列数・便参照を検査する。`route_flag` で一路線との一致を調べ、`route_group_key` で集計や索引に使う路線IDを借りる。 [行解析コンポーネント](gtfs_route_rows.component.json)・[一つの路線](../../apps/gtfs-route-count/README.md)・[全路線](../../apps/gtfs-route-tally/README.md)
