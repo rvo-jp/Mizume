@@ -1,20 +1,9 @@
 use super::{
     Session, diagnostic, empty_block, entry, failure_codes, initialize, insert,
-    native_process_guard, replay, tool,
+    native_process_guard, replay, sha256, tool,
 };
 use serde_json::{Value, json};
 use std::{fs, process::Command};
-
-pub(super) fn sha256(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    use std::fmt::Write;
-
-    let mut hex = String::with_capacity(64);
-    for byte in Sha256::digest(bytes) {
-        write!(&mut hex, "{byte:02x}").unwrap();
-    }
-    hex
-}
 
 #[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {

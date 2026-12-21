@@ -1383,11 +1383,64 @@ impl Kernel {
                 serde_json::from_reader::<_, crate::component::Component>(file)
                     .map_err(|error| failure("invalid_component_file", None, error.to_string()))
             })?;
+        let mut lineage = vec![file.to_owned()];
         let assembled = component.install(&mut trial, symbols, |source, name| {
-            self.module_snapshot(source, name)
+            self.component_dependency(source, name, &mut lineage)
         })?;
         *self.draft_mut()? = trial;
         Ok(assembled)
+    }
+
+    fn component_dependency(
+        &self,
+        source: &crate::component::DependencySource,
+        name: &str,
+        lineage: &mut Vec<String>,
+    ) -> Outcome<Graph> {
+        use crate::component::DependencySource;
+
+        let pin = match source {
+            DependencySource::Snapshot(pin) => return self.module_snapshot(pin, name),
+            DependencySource::Component(pin) => pin,
+        };
+        let path =
+            self.neighbor_file(&pin.component, ".component.json", "invalid_component_file")?;
+        if !crate::digest::is_sha256(&pin.sha256) {
+            return Err(failure(
+                "invalid_component_file",
+                None,
+                "use a lowercase SHA-256 for the dependency component",
+            ));
+        }
+        if lineage.contains(&pin.component) || lineage.len() >= 32 {
+            let mut path = lineage.join(" -> ");
+            path.push_str(" -> ");
+            path.push_str(&pin.component);
+            return Err(failure(
+                "invalid_component_dependency_chain",
+                None,
+                format!("component chain must be acyclic and contain at most 32 files: {path}"),
+            ));
+        }
+        let bytes = std::fs::read(path)
+            .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
+        if crate::digest::sha256_hex(&bytes) != pin.sha256 {
+            return Err(failure(
+                "component_source_changed",
+                None,
+                format!("{} does not match the specified SHA-256", pin.component),
+            ));
+        }
+        let component: crate::component::Component = serde_json::from_slice(&bytes)
+            .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
+        lineage.push(pin.component.clone());
+        let mut graph = Graph::default();
+        let assembled = component.install(&mut graph, &[], |source, name| {
+            self.component_dependency(source, name, lineage)
+        });
+        lineage.pop();
+        assembled?;
+        Ok(graph)
     }
 
     pub(crate) fn update_module(

@@ -22,9 +22,23 @@ pub(crate) struct Component {
 #[serde(deny_unknown_fields)]
 struct Dependency {
     module: String,
-    source: ModuleSnapshot,
+    source: DependencySource,
     #[serde(deserialize_with = "deserialize_unique_keys")]
     bindings: BTreeMap<Id, Binding>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum DependencySource {
+    Snapshot(ModuleSnapshot),
+    Component(ComponentPin),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ComponentPin {
+    pub(crate) component: String,
+    pub(crate) sha256: String,
 }
 
 #[derive(Deserialize)]
@@ -131,7 +145,7 @@ impl Component {
         self,
         draft: &mut Graph,
         symbols: &[Id],
-        load: impl Fn(&ModuleSnapshot, &str) -> Outcome<Graph>,
+        mut load: impl FnMut(&DependencySource, &str) -> Outcome<Graph>,
     ) -> Outcome<Assembly> {
         if self.format != 1 {
             return Err(failure(

@@ -1522,6 +1522,81 @@ fn component_reports_only_requested_symbols_after_reallocation() {
 }
 
 #[test]
+fn component_dependencies_check_transitive_pins_and_share_equal_modules() {
+    use super::sha256;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-06-18");
+    let leaf = |value| {
+        json!({"format":1,"nodes":{
+            "10":{"kind":"module","name":"leaf","functions":[20],"exports":[20]},
+            "20":{"kind":"function","name":"value","params":[],"body":30,"result":40,"returns":"i32"},
+            "30":{"kind":"block","statements":[]},
+            "40":{"kind":"i32","value":value}
+        }})
+    };
+    let write = |file: &str, source: &Value| {
+        let bytes = serde_json::to_vec(source).unwrap();
+        fs::write(dir.path().join(file), &bytes).unwrap();
+        json!({"component":file,"sha256":sha256(&bytes)})
+    };
+    let pin = write("leaf.component.json", &leaf(7));
+    let dependency = |module: &str, source: &Value| json!({"module":module,"source":source,"bindings":{"100":{"kind":"function","name":"value"}}});
+    let bridge = write(
+        "bridge.component.json",
+        &json!({"format":1,"dependencies":[dependency("leaf",&pin)],"nodes":{
+            "4":{"kind":"module","name":"bridge","functions":[5],"exports":[5]},
+            "5":{"kind":"function","name":"run","params":[],"body":6,"result":7,"returns":"i32"},
+            "6":{"kind":"block","statements":[]},
+            "7":{"kind":"call","function":100,"args":[]}
+        }}),
+    );
+    let root = |direct: &Value| {
+        json!({"format":1,"dependencies":[
+            {"module":"bridge","source":bridge,"bindings":{}}, dependency("leaf",direct)
+        ],"nodes":{}})
+    };
+    let assemble = json!({"revision":0,"edits":[{"op":"assemble_component","component":"root.component.json","symbols":[100]}]});
+    write("root.component.json", &root(&pin));
+    write("leaf.component.json", &leaf(8));
+    let (error, rejected) = tool(&mut session, "apply", assemble.clone());
+    assert!(
+        error && diagnostic(&rejected, "component_source_changed"),
+        "{rejected}"
+    );
+    assert!(!path.exists());
+
+    write("leaf.component.json", &leaf(7));
+    let alternative = write("alternative.component.json", &leaf(8));
+    write("root.component.json", &root(&alternative));
+    let (error, conflicting) = tool(&mut session, "apply", assemble.clone());
+    assert!(
+        error && diagnostic(&conflicting, "module_base_mismatch"),
+        "{conflicting}"
+    );
+    assert!(!path.exists());
+
+    write("root.component.json", &root(&pin));
+    let (error, report) = tool(&mut session, "apply", assemble);
+    assert!(!error, "{report}");
+    let state: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let nodes = state["nodes"].as_object().unwrap();
+    let [call]: [&Value; 1] = nodes
+        .values()
+        .filter(|node| node["kind"] == "call")
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    assert_eq!(
+        call["function"],
+        report["refactorings"][0]["assembled_component"]["symbols"]["100"]
+    );
+    session.close();
+}
+
+#[test]
 fn entry_contract_scopes_file_roles_to_a_selected_call() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mode.spg.json");

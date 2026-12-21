@@ -3,6 +3,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    borrow::Cow,
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
@@ -136,31 +137,12 @@ impl Application {
         } else {
             source.join("stdlib")
         };
-        let mut snapshots = BTreeSet::new();
-        if let Some(dependencies) = self.spec.get("dependencies") {
-            for dependency in dependencies
-                .as_array()
-                .context("invalid application dependencies")?
-            {
-                let name = dependency["source"]["snapshot"]
-                    .as_str()
-                    .context("missing snapshot name")?;
-                ensure!(
-                    Path::new(name).file_name().is_some_and(|file| file == name)
-                        && name.ends_with(".spg.json"),
-                    "invalid standard module filename: {name}"
-                );
-                snapshots.insert(name);
-            }
-        }
-        for snapshot in snapshots {
-            fs::copy(standard.join(snapshot), destination.join(snapshot))?;
-        }
         let component = self
             .file
             .file_name()
             .and_then(|name| name.to_str())
             .context("component filename must be UTF-8")?;
+        stage_dependencies(&self.spec, component, &standard, destination)?;
         fs::write(destination.join(component), &self.bytes)?;
         let input = serde_json::to_vec(&json!({
             "revision": 0,
@@ -205,6 +187,52 @@ impl Application {
             verified,
         })
     }
+}
+
+fn stage_dependencies(
+    app: &Value,
+    filename: &str,
+    standard: &Path,
+    destination: &Path,
+) -> Result<()> {
+    let mut pending = vec![Cow::Borrowed(app)];
+    let mut staged = BTreeSet::new();
+    while let Some(component) = pending.pop() {
+        let Some(dependencies) = component.get("dependencies") else {
+            continue;
+        };
+        for dependency in dependencies
+            .as_array()
+            .context("invalid component dependencies")?
+        {
+            let source = &dependency["source"];
+            let (name, suffix) = match (source["snapshot"].as_str(), source["component"].as_str()) {
+                (Some(snapshot), None) => (snapshot, ".spg.json"),
+                (None, Some(component)) => (component, ".component.json"),
+                _ => anyhow::bail!("each dependency must name one snapshot or component"),
+            };
+            ensure!(
+                name != filename
+                    && Path::new(name).file_name().is_some_and(|file| file == name)
+                    && name.ends_with(suffix),
+                "invalid standard module filename: {name}"
+            );
+            if staged.insert(name.to_owned()) {
+                let path = standard.join(name);
+                if suffix == ".component.json" {
+                    let bytes = fs::read(&path).with_context(|| format!("reading {name}"))?;
+                    pending.push(Cow::Owned(
+                        serde_json::from_slice(&bytes)
+                            .with_context(|| format!("reading {name}"))?,
+                    ));
+                    fs::write(destination.join(name), bytes)?;
+                } else {
+                    fs::copy(path, destination.join(name))?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn archives(compiler: &Path, supplied: Option<&Path>) -> Result<Option<PathBuf>> {

@@ -100,7 +100,7 @@ fn library_delivery_refuses_an_unresolved_retained_boundary_outside_its_native_e
 
 #[test]
 fn a_build_of_a_saved_regression_cannot_be_reported_as_a_release() {
-    use super::native::sha256;
+    use super::sha256;
 
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
