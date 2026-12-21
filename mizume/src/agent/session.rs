@@ -4,14 +4,14 @@ use serde_json::Value;
 use std::path::Path;
 
 /// Owns the graph and verification state of one continuing agent connection.
-pub(crate) struct AgentSession {
+pub(super) struct AgentSession {
     kernel: Kernel,
     catalog: Catalog,
     retained: Option<RetainedPreflight>,
 }
 
 impl AgentSession {
-    pub(crate) fn open(path: &Path, catalog: Catalog) -> Outcome<Self> {
+    pub(super) fn open(path: &Path, catalog: Catalog) -> Outcome<Self> {
         Ok(Self {
             kernel: Kernel::open_agent(path)?,
             catalog,
@@ -19,16 +19,16 @@ impl AgentSession {
         })
     }
 
-    pub(crate) fn snapshot_identity(&self) -> (u32, u32) {
+    pub(super) fn snapshot_identity(&self) -> (u32, u32) {
         let graph = self.kernel.committed();
         (graph.revision, graph.next_id)
     }
 
-    pub(crate) fn tools(&self) -> Value {
+    pub(super) fn tools(&self) -> Value {
         tools(self.catalog)
     }
 
-    pub(crate) fn call(&mut self, name: &str, args: Value) -> Option<Outcome<Value>> {
+    pub(super) fn call(&mut self, name: &str, args: Value) -> Option<Outcome<Value>> {
         call(
             name,
             args,

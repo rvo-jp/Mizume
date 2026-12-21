@@ -13,11 +13,9 @@ mod identity;
 mod kernel;
 mod library;
 mod lower;
-mod mcp;
 mod model;
 mod module_import;
 mod native;
-mod protocol;
 mod refactor;
 mod review;
 mod store;
@@ -85,9 +83,9 @@ fn session(path: &Path, catalog: Option<Catalog>) -> ExitCode {
     let input = io::stdin().lock();
     let output = io::stdout().lock();
     let result = if let Some(catalog) = catalog {
-        mcp::session(path, catalog, input, output)
+        agent::serve_mcp(path, catalog, input, output)
     } else {
-        protocol::session(path, input, output)
+        agent::serve_json_lines(path, input, output)
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,
@@ -179,7 +177,7 @@ fn main() -> ExitCode {
                 return usage_error();
             };
             write_outcome(
-                review::native_observations::observe(
+                review::observe_library(
                     Path::new(contract),
                     image,
                     Path::new(header),
@@ -196,11 +194,7 @@ fn main() -> ExitCode {
                 return usage_error();
             }
             write_outcome(
-                review::verification::check_library(
-                    Path::new(contract),
-                    image,
-                    headers.first().map(Path::new),
-                ),
+                review::check_library(Path::new(contract), image, headers.first().map(Path::new)),
                 8,
             )
         }
@@ -216,7 +210,7 @@ fn main() -> ExitCode {
                 return usage_error();
             };
             write_outcome(
-                native::c_interface::link::check(Path::new(header), image, &symbols),
+                native::check_header_link(Path::new(header), image, &symbols),
                 8,
             )
         }

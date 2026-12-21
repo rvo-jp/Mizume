@@ -5,7 +5,7 @@ pub(crate) mod evidence;
 mod fields;
 mod file_effects;
 mod impact;
-pub(crate) mod native_observations;
+mod native_observations;
 pub(crate) mod plan;
 mod preservation;
 mod prior;
@@ -14,7 +14,11 @@ pub(crate) mod release_policy;
 mod replay_cache;
 pub(crate) mod result_equivalence;
 mod rules;
-pub(crate) mod verification;
+mod verification;
+pub(crate) use native_observations::{
+    observe as observe_library, retain as retain_library_observations,
+};
+pub(crate) use verification::{Verify, add_proof_reuse_counts, check_library, verify};
 
 use self::alignment::AlignedBase;
 use crate::{

@@ -3,14 +3,18 @@ mod case_alias;
 mod catalog;
 mod delivery;
 mod edits;
+mod mcp;
 mod preflight;
+mod protocol;
 mod release_selection;
 mod request_shape;
 mod session;
 
 pub(crate) use catalog::{Catalog, tools};
+pub(crate) use mcp::session as serve_mcp;
 use preflight::RetainedPreflight;
-pub(crate) use session::{AgentSession, call_once};
+pub(crate) use protocol::session as serve_json_lines;
+pub(crate) use session::call_once;
 
 use crate::{
     call_policy::CallPolicy,
@@ -23,14 +27,11 @@ use crate::{
         Node,
     },
     native,
-    protocol::Request,
     refactor::{IdOrName, PublicMigration, resolve_module},
-    review::{
-        Baseline, ExampleScope, Projection, Section as ReviewSection,
-        verification::{Verify, verify},
-    },
+    review::{Baseline, ExampleScope, Projection, Section as ReviewSection, Verify, verify},
 };
 use edits::apply;
+use protocol::Request;
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{

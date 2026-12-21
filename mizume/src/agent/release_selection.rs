@@ -1,4 +1,5 @@
 //! Select and publish an already-verified artifact in one release request.
+use super::protocol::Request;
 use super::{
     MAX_EDITS, ResponseDetail, RetainedPreflight,
     delivery::{Publication, ReleaseEdits, StagedRelease, stage_release},
@@ -10,7 +11,6 @@ use crate::{
     kernel::{Kernel, Outcome, failure},
     model::Graph,
     native::release_probe::{METRIC_NAME_LIMIT, valid_metric_name},
-    protocol::Request,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};

@@ -1,8 +1,8 @@
 //! Agent schemas are projections of the input types that Serde accepts.
+use super::super::protocol::Request;
 use crate::{
     digest::{HEX_LEN, SHA256_PATTERN},
     model::{CAbiType, ReadLimitScope},
-    protocol::Request,
 };
 use schemars::{JsonSchema, generate::SchemaSettings};
 use serde_json::{Map, Value, json};

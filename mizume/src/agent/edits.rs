@@ -1,12 +1,12 @@
 //! Execute edits and handle the response for one active draft.
+use super::protocol::{Reply, Request, execute};
 use super::{Apply, DraftMode, ResponseDetail, request_shape::EditBatch};
 use crate::{
     diagnostic::{DraftReceipt, summarize_native_failures},
     kernel::{EditChecks, Kernel, Outcome},
     native::RetargetedCExamples,
-    protocol::{Reply, Request, execute},
     refactor::PublicMigration,
-    review::verification::add_proof_reuse_counts,
+    review::add_proof_reuse_counts,
 };
 use serde_json::{Value, json};
 

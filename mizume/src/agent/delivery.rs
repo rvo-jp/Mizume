@@ -1,4 +1,5 @@
 //! Prepare release requests and publish their verified results.
+use super::protocol::Request;
 use super::{
     DraftMode, MAX_EDITS, ResponseDetail, RetainedPreflight,
     edits::{merge_receipt, public_migration, run_edit_batch, summarize_edit_receipt},
@@ -16,7 +17,6 @@ use crate::{
     kernel::{EditChecks, Failure, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
     model::{BYTE_LIMIT, Id},
     native,
-    protocol::Request,
     refactor::PublicMigration,
     review::{
         plan::MAX_REQUIREMENT_REVISIONS,

@@ -1,4 +1,5 @@
 //! Rules that can be checked without a project or a host release policy.
+use super::protocol::Request;
 
 use super::{DraftMode, MAX_EDITS};
 use crate::{
@@ -6,7 +7,6 @@ use crate::{
     kernel::{BatchVerification, EditChecks, Outcome, failure},
     model::{Id, MAX_EXACT_JSON_INTEGER, Node},
     native::Artifact,
-    protocol::Request,
 };
 use schemars::{Schema, json_schema};
 use serde_json::{Value, json};

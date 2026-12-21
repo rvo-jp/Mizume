@@ -9,7 +9,7 @@ use crate::{
         ExposeResultDetails, LiteralSelection, PackParameters, PipelinePlan, PublicMigration,
         ReferenceRecordExamples,
     },
-    review::verification::{self, Verify},
+    review::{self, Verify},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -22,7 +22,7 @@ use std::{
 // formats, but are exposed through separate agent tools or the JSON Lines session.
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-pub(crate) enum Request {
+pub(super) enum Request {
     #[schemars(skip)]
     Inspect {
         #[serde(default)]
@@ -206,7 +206,7 @@ pub(crate) enum Request {
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum View {
+pub(super) enum View {
     #[default]
     Committed,
     Draft,
@@ -214,7 +214,7 @@ pub(crate) enum View {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
-pub(crate) enum EntrySelection {
+pub(super) enum EntrySelection {
     Function(Id),
     Clear(()),
 }
@@ -228,7 +228,11 @@ impl View {
     }
 }
 
-pub fn session(path: &Path, mut input: impl BufRead, mut output: impl Write) -> io::Result<bool> {
+pub(crate) fn session(
+    path: &Path,
+    mut input: impl BufRead,
+    mut output: impl Write,
+) -> io::Result<bool> {
     let mut kernel = match Kernel::open(path) {
         Ok(kernel) => kernel,
         Err(diagnostics) => {
@@ -261,7 +265,7 @@ fn write_response(output: &mut impl Write, response: Outcome<Reply>) -> io::Resu
 /// its role to assemble an edit receipt with the correct edit index.
 #[derive(Serialize)]
 #[serde(untagged)]
-pub(crate) enum Reply {
+pub(super) enum Reply {
     Empty {},
     Inserted { id: Id },
     BoundArgument(BoundCArgument),
@@ -276,7 +280,7 @@ impl Reply {
     }
 }
 
-pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
+pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
     let reply = match request {
         Request::Inspect { view, node } => {
             let graph = view.graph(kernel)?;
@@ -534,7 +538,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             &output,
             artifact
         )?)),
-        Request::Verify(args) => Reply::Query(verification::verify(kernel, args)?),
+        Request::Verify(args) => Reply::Query(review::verify(kernel, args)?),
     };
     Ok(reply)
 }

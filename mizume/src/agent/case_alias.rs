@@ -1,3 +1,4 @@
+use super::protocol::Request;
 use super::{
     Apply, MAX_NAMES, ResponseDetail,
     api_usage::{
@@ -10,7 +11,6 @@ use crate::{
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
     native::RetargetedCExamples,
-    protocol::Request,
     refactor::IdOrName,
 };
 use serde::Deserialize;

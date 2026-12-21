@@ -1,4 +1,4 @@
-use crate::agent::{AgentSession, Catalog};
+use super::{Catalog, session::AgentSession};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{

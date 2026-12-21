@@ -1,7 +1,7 @@
 //! Read external C prototypes with the same compiler used for native output.
 pub(crate) mod approval;
 pub(crate) mod contract;
-pub(crate) mod link;
+mod link;
 use super::host::Host;
 use crate::{
     check::byte_chain::MAX_VIEWS,
@@ -12,6 +12,7 @@ use crate::{
         CResourceBorrow, CSignature, Graph, Id, Literal, Node, Type, c_resource_pointer,
     },
 };
+pub(crate) use link::check as check_header_link;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{

@@ -720,7 +720,7 @@ impl Kernel {
 
     pub(crate) fn retain_c_observations(&mut self, filename: &str) -> Outcome<serde_json::Value> {
         let directory = self.store.directory().to_path_buf();
-        crate::review::native_observations::retain(self.draft_mut()?, &directory, filename)
+        crate::review::retain_library_observations(self.draft_mut()?, &directory, filename)
     }
 
     pub(crate) fn export_c_byte_pipelines(

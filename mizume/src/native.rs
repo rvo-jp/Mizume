@@ -16,6 +16,7 @@ pub(crate) mod release_probe;
 mod returns;
 pub(crate) mod sha256;
 pub(crate) mod snapshot_repair;
+pub(crate) use c_interface::check_header_link;
 pub(crate) use executable::Criterion as ExecutableExample;
 pub(crate) use external_library::{LibraryFingerprint, Source as ExternalLibrary};
 pub(crate) use literal_repair::{Applied, invert_odd_u32, repair_literal};
