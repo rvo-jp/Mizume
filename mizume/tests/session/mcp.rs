@@ -1469,6 +1469,59 @@ fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
 }
 
 #[test]
+fn component_reports_only_requested_symbols_after_reallocation() {
+    let dir = tempfile::tempdir().unwrap();
+    let component = json!({"format":1,"entry":50,"nodes":{
+        "10":{"kind":"parameter","name":"value","ty":"i32"},
+        "20":{"kind":"block","statements":[]},
+        "30":{"kind":"read","binding":10},
+        "50":{"kind":"function","name":"main","params":[10],"body":20,"result":30,"returns":"i32"}
+    }});
+    for (suffix, preallocate) in [("first", false), ("second", true)] {
+        let project = dir.path().join(suffix);
+        fs::create_dir(&project).unwrap();
+        fs::write(project.join("main.component.json"), component.to_string()).unwrap();
+        let path = project.join("project.spg.json");
+        let mut agent = Session::open_as("mcp", &path);
+        initialize(&mut agent, "2025-06-18");
+        let assemble = |symbols| json!({"op":"assemble_component","component":"main.component.json","symbols":symbols});
+        let (error, invalid) = tool(
+            &mut agent,
+            "apply",
+            json!({"revision":0,"edits":[assemble([10,40])]}),
+        );
+        assert!(
+            error && diagnostic(&invalid, "unresolved_component_symbol"),
+            "{invalid}"
+        );
+        assert!(!path.exists());
+        let mut edits = Vec::new();
+        if preallocate {
+            edits.push(insert(
+                json!({"kind":"module","name":"independent","functions":[],"exports":[]}),
+            ));
+        }
+        edits.push(assemble([10, 50]));
+        let (error, result) = tool(
+            &mut agent,
+            "apply",
+            json!({"revision":0,"edits":edits,"receipt":"summary"}),
+        );
+        assert!(!error, "{result}");
+        let report = &result["refactorings"][0]["assembled_component"];
+        let first = 1 + u32::from(preallocate);
+        assert_eq!(report["symbols"], json!({"10":first,"50":first+3}));
+        let (error, entry) = tool(&mut agent, "overview", json!({"view":"entry_contract"}));
+        assert!(!error, "{entry}");
+        assert_eq!(entry["entry"], report["symbols"]["50"]);
+        assert_eq!(
+            entry["positionals"][0]["parameter"],
+            report["symbols"]["10"]
+        );
+    }
+}
+
+#[test]
 fn entry_contract_scopes_file_roles_to_a_selected_call() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mode.spg.json");

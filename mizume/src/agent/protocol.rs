@@ -58,6 +58,8 @@ pub(super) enum Request {
     },
     AssembleComponent {
         component: String,
+        #[serde(default)]
+        symbols: Vec<Id>,
     },
     UpdateModule {
         module: String,
@@ -450,8 +452,8 @@ pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             }
             Reply::Refactoring(receipt)
         }
-        Request::AssembleComponent { component } => {
-            let assembled = kernel.assemble_component(&component)?;
+        Request::AssembleComponent { component, symbols } => {
+            let assembled = kernel.assemble_component(&component, &symbols)?;
             Reply::Refactoring(json!({"assembled_component": assembled}))
         }
         Request::UpdateModule { module, from, to } => {

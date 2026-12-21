@@ -122,12 +122,15 @@ pub(crate) struct Assembly {
     entry: Option<Id>,
     nodes: usize,
     dependencies: usize,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    symbols: BTreeMap<Id, Id>,
 }
 
 impl Component {
     pub(crate) fn install(
         self,
         draft: &mut Graph,
+        symbols: &[Id],
         load: impl Fn(&ModuleSnapshot, &str) -> Outcome<Graph>,
     ) -> Outcome<Assembly> {
         if self.format != 1 {
@@ -167,6 +170,21 @@ impl Component {
         } else {
             None
         };
+        let symbols = symbols
+            .iter()
+            .map(|&symbol| {
+                ids.get(&symbol)
+                    .copied()
+                    .map(|id| (symbol, id))
+                    .ok_or_else(|| {
+                        failure(
+                            "unresolved_component_symbol",
+                            None,
+                            format!("component ID {symbol} is undeclared"),
+                        )
+                    })
+            })
+            .collect::<Outcome<_>>()?;
         for (symbol, mut node) in self.nodes {
             let mut missing = None;
             node.map_ids(|id| {
@@ -193,6 +211,7 @@ impl Component {
             entry,
             nodes,
             dependencies,
+            symbols,
         })
     }
 }
