@@ -15,6 +15,7 @@
 
 | 固定版 | 取得できる資料 |
 | --- | --- |
+| [研究の分離直前の版](https://github.com/rvo-jp/Mizume/tree/archive/pre-ab-separation) | 研究の分離前に使っていた処理系、標準ライブラリ、公開操作の例と契約試験。 |
 | [アプリと実験を退役する直前の版](https://github.com/rvo-jp/Mizume/tree/82bfa8f60fb7c03767a3d36a8f622ee25c230f87) | [48アプリ](https://github.com/rvo-jp/Mizume/tree/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/apps)、[研究記録](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/docs/research/RESEARCH.md)、[測定と評価](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/docs/research/EVALUATION.md)、同版の `xtask` |
 | [比較環境を整理する前の版](https://github.com/rvo-jp/Mizume/tree/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724) | [比較の索引](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/README.md)、[研究事例](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/README.md)、当時の採点器と測定記録 |
 
