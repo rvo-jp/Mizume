@@ -2057,13 +2057,10 @@ c_done_{id}:
         let Some(maximum) = stdin_max_bytes else {
             return (format!("%{label}_path"), format!("%{label}_budget"));
         };
-        writeln!(
-            self.allocas,
-            "  %{label}_stdin_budget = alloca {{ i64, i64, ptr }}"
-        )
-        .unwrap();
-        writeln!(self.body, r#"  store {{ i64, i64, ptr }} {{ i64 {maximum}, i64 -1, ptr null }}, ptr %{label}_stdin_budget
-  %{label}_dash = call i32 @mizume_path_is_dash(ptr %{label}_path)
+        let stdin_budget = format!("{label}_stdin_budget");
+        entry::allocate_budget(&mut self.allocas, &stdin_budget, false);
+        entry::initialize_budget(&mut self.body, &stdin_budget, u64::from(maximum), None, "null");
+        writeln!(self.body, r#"  %{label}_dash = call i32 @mizume_path_is_dash(ptr %{label}_path)
   %{label}_stdin = icmp ne i32 %{label}_dash, 0
   %{label}_source = select i1 %{label}_stdin, ptr null, ptr %{label}_path
   %{label}_limit = select i1 %{label}_stdin, ptr %{label}_stdin_budget, ptr %{label}_budget"#).unwrap();
