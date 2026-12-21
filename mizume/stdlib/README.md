@@ -153,6 +153,12 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 `wave_scan_failed` は途中で確定した形式違反を返す。終端では `finish_wave_scan` の成功を確認してから、`wave_scan_report` の公開レコードを使う。解析途中の状態はモジュールが保持し、報告項目の名前・型・順序は公開レコードに定める。 [レイアウトとピークの確認](../../apps/wav-layout/README.md)・[生成元の PCM との照合](../../apps/wav-source-audit/README.md)
 
+### wave_write と wave_audit
+
+[`wave_write.component.json`](wave_write.component.json) の `wrap_pcm_wave` は、入力PCMと指定した形式からWAVEを生成する。`parse_wave_length` は申告長または `auto` を読み取る。`automatic_pcm_length` と `default_wave_layout` は、長さをEOFで確定する通常PCMの設定を返す。
+
+[`wave_audit.component.json`](wave_audit.component.json) の `inspect_wave_source` は、WAVEの形式、指定されたPCMとサンプル全体の一致、指定されたピーク上限を調べる。呼び出し元は成功時の報告レコードを受け取り、標準出力への表示や成果の発行を決める。失敗の診断は標準エラーへ出す。 [WAVEの生成](../../apps/wav-wrap/README.md)・[単独での照合](../../apps/wav-source-audit/README.md)
+
 ### crc32
 
 [`png_scan.spg.json`](png_scan.spg.json) の `crc32` は、PNGとZIPが使うIEEE CRC-32の更新を共有する。`update_crc32_byte(state, octet)` は内部の32ビット状態と1バイトを受け取る。初期状態と末尾の排他的論理和には全ビットが立った値を使う。 [PNGの検査](../../apps/png-chunks/README.md)・[ZIPの生成](../../apps/zip-store/README.md)
