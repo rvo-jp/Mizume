@@ -199,7 +199,7 @@ impl FileRuntime {
                 self.checked_input_diagnostics,
                 FileRuntimeFeature {
                     flags: &["-DMIZUME_CHECKED_INPUT_DIAGNOSTICS"],
-                    reserved_symbols: &["signal"],
+                    reserved_symbols: &["sigaction", "sigemptyset"],
                 },
             ),
             (

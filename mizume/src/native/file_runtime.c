@@ -210,12 +210,6 @@ static int write_output(int fd, const unsigned char *data, size_t count) {
 }
 
 static _Noreturn void report_bad_data(const char *diagnostic) {
-#if defined(MIZUME_HANDLE_SIGPIPE) || defined(MIZUME_CHECKED_INPUT_DIAGNOSTICS)
-    /* This process is about to exit. A rejected write must preserve the data error. */
-    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR || signal(SIGXFSZ, SIG_IGN) == SIG_ERR) {
-        mizume_abort(bad_data);
-    }
-#endif
     (void)write_output(STDERR_FILENO, (const unsigned char *)diagnostic, strlen(diagnostic));
     mizume_abort(bad_data);
 }
@@ -534,6 +528,14 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     if (expected != NULL && (expected->len != buffer->len ||
                             (buffer->len != 0 && memcmp(buffer->data, expected->data, buffer->len) != 0))) {
         mizume_bytes_drop(buffer);
+#ifdef MIZUME_CHECKED_INPUT_DIAGNOSTICS
+        /* This process is about to exit. An unavailable diagnostic must preserve the data error. */
+        struct sigaction ignore = {.sa_handler = SIG_IGN};
+        if (sigemptyset(&ignore.sa_mask) != 0 || sigaction(SIGPIPE, &ignore, NULL) != 0 ||
+            sigaction(SIGXFSZ, &ignore, NULL) != 0) {
+            mizume_abort(bad_data);
+        }
+#endif
         report_bad_data("{\"error\":\"input_contents_mismatch\"}\n");
     }
     charge_budget(budget, buffer->len);
