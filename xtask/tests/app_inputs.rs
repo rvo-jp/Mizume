@@ -145,3 +145,45 @@ fn tree_projection_sorts_relative_names_and_protects_existing_output() {
         expected
     );
 }
+
+#[test]
+fn tree_projection_admits_large_leaves_only_when_requested() {
+    let work = tempfile::tempdir().unwrap();
+    let dir = work.path();
+    let mut contents = vec![b'a'; 128 * 1024];
+    contents.push(b'z');
+    let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
+    let mut header = tar::Header::new_gnu();
+    header.set_size(contents.len() as u64);
+    header.set_mode(0o644);
+    archive
+        .append_data(&mut header, "project/leaf", &*contents)
+        .unwrap();
+    let bytes = archive.into_inner().unwrap().finish().unwrap();
+    let approval = sha(&bytes);
+    fs::write(dir.join("source.tar.gz"), bytes).unwrap();
+
+    let args = [
+        "app",
+        "prepare-tree",
+        "source.tar.gz",
+        &approval,
+        "project",
+        "manifest.tsv",
+    ];
+    assert!(!run(dir, &args).status.success());
+    assert!(!dir.join("manifest.tsv").exists());
+
+    let mut large = args.to_vec();
+    large.extend(["--profile", "large"]);
+    let result = run(dir, &large);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("manifest.tsv")).unwrap(),
+        format!("tree-v1\t{approval}\n{}\t131073\tleaf\n", sha(&contents))
+    );
+}

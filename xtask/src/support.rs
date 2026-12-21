@@ -71,14 +71,20 @@ pub fn digest(data: &[u8]) -> String {
 }
 
 pub fn file_digest(path: &Path) -> Result<String> {
-    let mut file = File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let file = File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    digest_reader(file).map(|(_, digest)| digest)
+}
+
+pub fn digest_reader(mut reader: impl Read) -> Result<(u64, String)> {
     let mut hash = Sha256::new();
     let mut buffer = [0; 32768];
+    let mut length = 0;
     loop {
-        let count = file.read(&mut buffer)?;
+        let count = reader.read(&mut buffer)?;
         if count == 0 {
-            return Ok(encode(hash.finalize().into()));
+            return Ok((length, encode(hash.finalize().into())));
         }
+        length += count as u64;
         hash.update(&buffer[..count]);
     }
 }

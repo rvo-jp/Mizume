@@ -68,6 +68,8 @@ enum AppTask {
         sha256: String,
         prefix: String,
         output: PathBuf,
+        #[arg(long, value_enum, default_value = "compact")]
+        profile: prepare::TreeProfile,
     },
     /// Save a successful audit report outside the inspected tree
     ReportTree {
@@ -76,6 +78,8 @@ enum AppTask {
         checklist: PathBuf,
         sha256: String,
         output: PathBuf,
+        #[arg(long, value_enum, default_value = "compact")]
+        profile: prepare::TreeProfile,
     },
 }
 
@@ -168,8 +172,9 @@ fn main() -> Result<()> {
                     sha256,
                     prefix,
                     output,
+                    profile,
                 },
-        } => prepare::tree(&archive, &sha256, &prefix, &output),
+        } => prepare::tree(&archive, &sha256, &prefix, &output, profile),
         Task::App {
             command:
                 AppTask::ReportTree {
@@ -178,8 +183,9 @@ fn main() -> Result<()> {
                     checklist,
                     sha256,
                     output,
+                    profile,
                 },
-        } => prepare::report(&auditor, &tree, &checklist, &sha256, &output),
+        } => prepare::report(&auditor, &tree, &checklist, &sha256, &output, profile),
         Task::Native {
             command:
                 NativeTask::Zlib {

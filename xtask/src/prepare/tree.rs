@@ -1,4 +1,4 @@
-use crate::support::{bounded, capture, digest, hex, new_file};
+use crate::support::{bounded, capture, digest, digest_reader, hex, new_file};
 use anyhow::{Context, Result, ensure};
 use flate2::read::MultiGzDecoder;
 use rustix::{
@@ -19,7 +19,31 @@ const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NOFOLLOW);
 
-pub fn tree(archive: &Path, approval: &str, prefix: &str, output: &Path) -> Result<()> {
+const READ_BUDGET: u64 = 32 << 20;
+
+#[derive(Clone, Copy, Default, Eq, PartialEq, clap::ValueEnum)]
+pub(crate) enum TreeProfile {
+    #[default]
+    Compact,
+    Large,
+}
+
+impl TreeProfile {
+    fn file_limit(self) -> u64 {
+        match self {
+            Self::Compact => 128 << 10,
+            Self::Large => 16 << 20,
+        }
+    }
+}
+
+pub fn tree(
+    archive: &Path,
+    approval: &str,
+    prefix: &str,
+    output: &Path,
+    profile: TreeProfile,
+) -> Result<()> {
     ensure!(
         hex(approval, 64),
         "expected a canonical SHA-256 for the source archive"
@@ -54,20 +78,20 @@ pub fn tree(archive: &Path, approval: &str, prefix: &str, output: &Path) -> Resu
         let relative = std::str::from_utf8(relative)?.to_owned();
         ensure!(
             kind.is_file()
-                && entry.size() <= 128 << 10
+                && entry.size() <= profile.file_limit()
                 && rows.len() < 4096
                 && !rows.contains_key(&relative),
             "unsupported archive entry: {relative}"
         );
-        let size = entry.size() as usize;
-        let data = bounded(entry, 128 << 10)?;
-        ensure!(data.len() == size, "incomplete archive entry: {relative}");
-        total += size;
+        let size = entry.size();
         ensure!(
-            total + rows.len() < 32 << 20,
+            total + size + rows.len() as u64 + 1 <= READ_BUDGET,
             "checklist exceeds its total read budget"
         );
-        rows.insert(relative, (size, digest(&data)));
+        let (read, hash) = digest_reader(entry)?;
+        ensure!(read == size, "incomplete archive entry: {relative}");
+        total += size;
+        rows.insert(relative, (size, hash));
     }
     let mut expanded = archive.into_inner();
     io::copy(&mut expanded, &mut io::sink())?;
@@ -167,7 +191,7 @@ fn valid_receipt(bytes: &[u8], approval: &str) -> bool {
         return false;
     }
     matches!((count.parse::<usize>(), total.parse::<usize>()),
-        (Ok(count @ 1..=4096), Ok(total)) if total <= (32 << 20) - count)
+        (Ok(count @ 1..=4096), Ok(total)) if total <= READ_BUDGET as usize - count)
 }
 
 pub fn report(
@@ -176,9 +200,13 @@ pub fn report(
     checklist: &Path,
     approval: &str,
     output: &Path,
+    profile: TreeProfile,
 ) -> Result<()> {
     let auditor = auditor.canonicalize()?;
     let mut command = Command::new(&auditor);
+    if profile == TreeProfile::Large {
+        command.args(["--profile", "large"]);
+    }
     let result = capture(
         command.arg(tree).arg(checklist).arg(approval),
         &[],
