@@ -234,3 +234,104 @@ fn execute_with_policy(source: &str, policy: &str) {
             .success()
     );
 }
+
+mod typed_comparison {
+    use super::{check, execute_with_policy};
+
+    const REPORT: &str = r#"
+mod policy;
+
+fn main() {
+    assert_eq!(policy::at_most(2), vec![1, 2]);
+    assert_eq!(policy::export(), vec![1, 2, 3, 4]);
+}
+"#;
+
+    const POLICY: &str = r#"
+use std::marker::PhantomData;
+
+struct Archive;
+struct Refreshed;
+struct AlternateArchive;
+
+struct Provider<Source, const FIRST: u32, const LAST: u32>(PhantomData<Source>);
+struct ExportApproval<P>(PhantomData<P>);
+
+type Selected = Provider<Archive, 1, 4>;
+type Changed = Provider<Refreshed, 8, 11>;
+type SameRows = Provider<AlternateArchive, 1, 4>;
+type MovedArchive = Provider<Archive, 8, 11>;
+
+const EXPORT: ExportApproval<Provider<Archive, 1, 4>> = ExportApproval(PhantomData);
+
+pub fn at_most(maximum: usize) -> Vec<u32> {
+    Selected::at_most(maximum)
+}
+
+pub fn export() -> Vec<u32> {
+    Selected::all(EXPORT)
+}
+
+impl<Source, const FIRST: u32, const LAST: u32> Provider<Source, FIRST, LAST> {
+    fn at_most(maximum: usize) -> Vec<u32> {
+        (FIRST..=LAST).take(maximum).collect()
+    }
+
+    fn all(_: ExportApproval<Self>) -> Vec<u32> {
+        (FIRST..=LAST).collect()
+    }
+}
+"#;
+
+    #[test]
+    fn old_export_approval_cannot_follow_a_changed_identity_or_range() {
+        for provider in ["Changed", "SameRows", "MovedArchive"] {
+            let changed = select(provider);
+            let work = tempfile::tempdir().unwrap();
+            std::fs::write(work.path().join("policy.rs"), &changed).unwrap();
+            let (passed, errors) = check(work.path(), REPORT).unwrap();
+            assert!(!passed, "the old approval must not authorize {provider}");
+            assert_eq!(errors.len(), 1, "{provider}: {errors:?}");
+            assert_eq!(errors[0]["code"]["code"], "E0308");
+        }
+    }
+
+    #[test]
+    fn adding_an_unused_declaration_needs_no_new_typed_approval() {
+        execute_with_policy(REPORT, POLICY);
+        let extended = format!("{POLICY}\nfn unused_label() -> &'static str {{ \"draft\" }}\n");
+        execute_with_policy(REPORT, &extended);
+    }
+
+    #[test]
+    fn the_policy_owner_can_express_a_new_approved_provider_in_one_place() {
+        let policy = select("Changed").replace(
+            "const EXPORT: ExportApproval<Provider<Archive, 1, 4>>",
+            "const EXPORT: ExportApproval<Changed>",
+        );
+        let expected = REPORT
+            .replace("vec![1, 2]", "vec![8, 9]")
+            .replace("vec![1, 2, 3, 4]", "vec![8, 9, 10, 11]");
+        execute_with_policy(&expected, &policy);
+    }
+
+    #[test]
+    fn an_unchanged_approval_type_does_not_prove_the_rows_implementation() {
+        let changed = POLICY.replace(
+            "        (FIRST..=LAST).collect()",
+            "        ((FIRST + 7)..=(LAST + 7)).collect()",
+        );
+        let work = tempfile::tempdir().unwrap();
+        std::fs::write(work.path().join("policy.rs"), &changed).unwrap();
+        assert!(check(work.path(), REPORT).unwrap().0);
+        let changed_output = REPORT.replace("vec![1, 2, 3, 4]", "vec![8, 9, 10, 11]");
+        execute_with_policy(&changed_output, &changed);
+    }
+
+    fn select(provider: &str) -> String {
+        POLICY.replace(
+            "type Selected = Provider<Archive, 1, 4>;",
+            &format!("type Selected = {provider};"),
+        )
+    }
+}
