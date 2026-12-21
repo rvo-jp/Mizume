@@ -2684,11 +2684,15 @@ impl Checker<'_> {
                 }
                 Node::WithDirectoryInput {
                     path,
+                    max_read_bytes,
                     body,
                     on_unavailable,
                     close_status,
                 } => {
                     self.expect(*path, Type::Path, scope);
+                    if let Some(limit) = max_read_bytes {
+                        self.expect(*limit, Type::Size, scope);
+                    }
                     if let Some(status) = close_status
                         && !matches!(
                             scope.bindings.get(status),

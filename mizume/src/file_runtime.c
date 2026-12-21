@@ -280,8 +280,8 @@ static int finish_output(struct output_transaction *output, int status) {
 
 struct read_budget {
     uint64_t per_read;
-    uint64_t remaining;
-    uint64_t *shared_remaining;
+    uint64_t *remaining;
+    struct read_budget *parent;
 };
 
 void mizume_bytes_drop(struct bytes *buffer) {
@@ -438,25 +438,22 @@ static size_t available_budget(const struct read_budget *budget, uint64_t ceilin
     if (budget == NULL) {
         return byte_limit;
     }
-    uint64_t limit = budget->per_read < ceiling ? budget->per_read : ceiling;
-    if (budget->remaining < limit) {
-        limit = budget->remaining;
+    for (; budget != NULL; budget = budget->parent) {
+        if (budget->per_read < ceiling) {
+            ceiling = budget->per_read;
+        }
+        if (budget->remaining != NULL && *budget->remaining < ceiling) {
+            ceiling = *budget->remaining;
+        }
     }
-    if (budget->shared_remaining != NULL && *budget->shared_remaining < limit) {
-        limit = *budget->shared_remaining;
-    }
-    return (size_t)limit;
+    return (size_t)ceiling;
 }
 
 static void charge_budget(struct read_budget *budget, size_t consumed) {
-    if (budget == NULL) {
-        return;
-    }
-    if (budget->remaining != UINT64_MAX) {
-        budget->remaining -= consumed;
-    }
-    if (budget->shared_remaining != NULL) {
-        *budget->shared_remaining -= consumed;
+    for (; budget != NULL; budget = budget->parent) {
+        if (budget->remaining != NULL) {
+            *budget->remaining -= consumed;
+        }
     }
 }
 

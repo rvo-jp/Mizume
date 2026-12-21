@@ -61,13 +61,16 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
     let read_limits = ReadBudgets::from_graph(program.graph());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
     ir.push_str(load_hwcap);
-    let shared_remaining = if let Some(total) = read_limits.limit(None).per_invocation {
-        writeln!(
+    let shared = if let Some(total) = read_limits.limit(None).per_invocation {
+        allocate_budget(ir, "shared_budget", true);
+        initialize_budget(
             ir,
-            "  %shared_remaining = alloca i64\n  store i64 {total}, ptr %shared_remaining"
-        )
-        .unwrap();
-        "%shared_remaining"
+            "shared_budget",
+            u64::MAX,
+            Some(&total.to_string()),
+            "null",
+        );
+        "%shared_budget"
     } else {
         "null"
     };
@@ -147,7 +150,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
                 continue;
             }
             Type::Path => {
-                let budget = emit_budget(ir, index, params[index], &read_limits, shared_remaining);
+                let budget = emit_budget(ir, index, params[index], &read_limits, shared);
                 writeln!(ir,
                     "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, ptr {budget}, 1\n  br label %{next}"
                 ).unwrap();
@@ -386,17 +389,53 @@ fn emit_budget(
     index: usize,
     argument: Id,
     limits: &ReadBudgets,
-    shared_remaining: &str,
+    shared: &str,
 ) -> String {
     if !limits.0.contains_key(&Some(argument)) && !limits.0.contains_key(&None) {
         return "null".into();
     }
-    let per_read = limits.per_read(argument);
-    let total = limits.total(Some(argument));
-    writeln!(ir,
-        "  %budget_{index} = alloca {{ i64, i64, ptr }}\n  %budget_value_{index} = insertvalue {{ i64, i64, ptr }} {{ i64 {per_read}, i64 {total}, ptr null }}, ptr {shared_remaining}, 2\n  store {{ i64, i64, ptr }} %budget_value_{index}, ptr %budget_{index}"
+    let name = format!("budget_{index}");
+    let total = limits
+        .limit(Some(argument))
+        .per_invocation
+        .map(|total| total.to_string());
+    allocate_budget(ir, &name, total.is_some());
+    initialize_budget(
+        ir,
+        &name,
+        limits.per_read(argument),
+        total.as_deref(),
+        shared,
+    );
+    format!("%{name}")
+}
+
+const BUDGET_TYPE: &str = "{ i64, ptr, ptr }";
+
+pub(crate) fn allocate_budget(ir: &mut String, name: &str, has_total: bool) {
+    writeln!(ir, "  %{name} = alloca {BUDGET_TYPE}").unwrap();
+    if has_total {
+        writeln!(ir, "  %{name}_remaining = alloca i64").unwrap();
+    }
+}
+
+pub(crate) fn initialize_budget(
+    ir: &mut String,
+    name: &str,
+    per_read: u64,
+    total: Option<&str>,
+    parent: &str,
+) {
+    let remaining = if let Some(total) = total {
+        writeln!(ir, "  store i64 {total}, ptr %{name}_remaining").unwrap();
+        format!("%{name}_remaining")
+    } else {
+        "null".into()
+    };
+    writeln!(
+        ir,
+        "  %{name}_counter = insertvalue {BUDGET_TYPE} {{ i64 {per_read}, ptr null, ptr null }}, ptr {remaining}, 1\n  %{name}_linked = insertvalue {BUDGET_TYPE} %{name}_counter, ptr {parent}, 2\n  store {BUDGET_TYPE} %{name}_linked, ptr %{name}"
     ).unwrap();
-    format!("%budget_{index}")
 }
 
 // argv supplies NUL-terminated strings. The loop advances only after a digit,

@@ -1040,10 +1040,18 @@ range_body_{id}:"#
                 } => self.with_relative_file_input(id, relative, extent, body),
                 Node::WithDirectoryInput {
                     path,
+                    max_read_bytes,
                     body,
                     on_unavailable,
                     close_status,
-                } => self.with_directory_input(id, path, body, on_unavailable, close_status),
+                } => self.with_directory_input(
+                    id,
+                    path,
+                    max_read_bytes,
+                    body,
+                    on_unavailable,
+                    close_status,
+                ),
                 Node::WithLineIndex { .. } => self.with_line_index(id),
                 Node::WithCResource { .. } => self.with_c_resource(id),
                 _ => unreachable!("containment was validated"),
@@ -1131,16 +1139,26 @@ range_body_{id}:"#
         &mut self,
         id: Id,
         path: Id,
+        max_read_bytes: Option<Id>,
         body: Id,
         on_unavailable: Id,
         close_status: Option<Id>,
     ) {
         let path = self.expression(path);
+        let limit = max_read_bytes.map(|limit| self.expression(limit));
         let ty = llvm_type(Type::Path);
+        let budget = format!("directory_budget_{id}");
+        if let Some(limit) = limit {
+            let parent = format!("%directory_parent_budget_{id}");
+            writeln!(self.body, "  {parent} = extractvalue {ty} {path}, 1").unwrap();
+            entry::allocate_budget(&mut self.allocas, &budget, true);
+            entry::initialize_budget(&mut self.body, &budget, u64::MAX, Some(&limit), &parent);
+        } else {
+            writeln!(self.body, "  %{budget} = extractvalue {ty} {path}, 1").unwrap();
+        }
         writeln!(
             self.body,
             r#"  %directory_path_{id} = extractvalue {ty} {path}, 0
-  %directory_budget_{id} = extractvalue {ty} {path}, 1
   %directory_{id} = call ptr @mizume_directory_open(ptr %directory_path_{id})
   %directory_open_{id} = icmp ne ptr %directory_{id}, null
   br i1 %directory_open_{id}, label %directory_body_{id}, label %directory_unavailable_{id}

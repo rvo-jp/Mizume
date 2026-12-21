@@ -1617,6 +1617,7 @@ fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
     session.ok(json!({"op":"begin","revision":0}));
     let root = session.insert(json!({"kind":"parameter","name":"root","ty":"path"}));
     let path = session.insert(json!({"kind":"read","binding":root}));
+    let allow_end = session.insert(json!({"kind":"parameter","name":"allow_end","ty":"bool"}));
     let zero = session.insert(json!({"kind":"i32","value":0}));
     let status = session.insert(json!({"kind":"let","name":"status","ty":"i32","value":zero}));
     let unavailable_code = session.insert(json!({"kind":"i32","value":74}));
@@ -1644,7 +1645,7 @@ fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
     let view = session.insert(json!({"kind":"buffer_view","buffer":window}));
     let append = session.insert(json!({"kind":"append_view","buffer":output,"view":view}));
     for (block, statements) in [
-        (directory_body, json!([open])),
+        (directory_body.clone(), json!([open])),
         (file_body.clone(), json!([window, append])),
     ] {
         session
@@ -1664,45 +1665,71 @@ fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
     let body =
         session.insert(json!({"kind":"block","statements":[status,output,directory,publish]}));
     let main = session.insert(json!({
-        "kind":"function","name":"verify_range","params":[root],"body":body,"returns":"i32","result":result
+        "kind":"function","name":"verify_range","params":[root,allow_end],"body":body,"returns":"i32","result":result
     }));
     session.ok(json!({"op":"set_entry","entry":main}));
-    let requirement = |budget| {
+    let requirement = |budget, shared| {
         json!({
             "kind":"requirement","statement":"Read without leaving the approved root",
             "targets":[main],"retained":true,
             "allowed_file_effects":[{"effect":"read_relative","parameter":root}],
-            "file_read_limits":[{"parameter":root,"max_bytes":budget,"scope":"per_invocation"}]
+            "file_read_limits":[
+                {"parameter":root,"max_bytes":budget,"scope":"per_invocation"},
+                {"max_bytes":shared,"scope":"per_invocation"}
+            ]
         })
     };
-    let limit = session.insert(requirement(3));
+    let limit = session.insert(requirement(3, 8));
     session.ok(json!({"op":"commit"}));
     session.ok(json!({"op":"compile","output":binary}));
 
-    let run = |program: &std::path::Path, expected_code, expected_output: &[u8]| {
-        let result = Command::new(program).arg(&root_dir).output().unwrap();
+    let run = |program: &std::path::Path, allowed_end, expected_code, expected_output: &[u8]| {
+        let result = Command::new(program)
+            .arg(&root_dir)
+            .arg(allowed_end)
+            .output()
+            .unwrap();
         assert_eq!(result.status.code(), Some(expected_code), "{result:?}");
         assert_eq!(result.stdout, expected_output);
     };
-    run(&binary, 0, b"OK");
+    run(&binary, "true", 0, b"OK");
     fs::rename(&file_name, root_dir.join("saved")).unwrap();
-    run(&binary, 65, b"");
+    run(&binary, "true", 65, b"");
     fs::rename(root_dir.join("saved"), &file_name).unwrap();
     let different_extent = fs::OpenOptions::new().write(true).open(&file_name).unwrap();
     different_extent.set_len(offset + 3).unwrap();
-    run(&binary, 65, b"");
+    run(&binary, "true", 65, b"");
     different_extent.set_len(offset + 2).unwrap();
     drop(different_extent);
 
     session.ok(json!({"op":"begin","revision":1}));
-    session.ok(json!({"op":"set_requirement_retained","id":limit,"retained":false}));
-    session.ok(json!({"op":"replace","id":limit,"node":requirement(2)}));
+    let allowed = session.insert(json!({"kind":"read","binding":allow_end}));
+    let enough = session.insert(json!({"kind":"size","value":3}));
+    let too_little = session.insert(json!({"kind":"size","value":2}));
+    let scope_limit = session.insert(json!({
+        "kind":"if_value","condition":allowed,"when_true":enough,"when_false":too_little,"returns":"size"
+    }));
+    session.ok(json!({"op":"replace","id":directory,"node":{
+        "kind":"with_directory_input","path":path,"max_read_bytes":scope_limit,
+        "body":directory_body,"on_unavailable":unavailable
+    }}));
     session.ok(json!({"op":"commit"}));
-    let short = temp.path().join("short");
-    session.ok(json!({"op":"compile","output":short}));
-    run(&short, 65, b"");
+    let scoped = temp.path().join("scoped");
+    session.ok(json!({"op":"compile","output":scoped}));
+    run(&scoped, "false", 65, b"");
+    run(&scoped, "true", 0, b"OK");
 
-    session.ok(json!({"op":"begin","revision":2}));
+    for (revision, root, shared) in [(2, 2, 8), (3, 8, 2)] {
+        session.ok(json!({"op":"begin","revision":revision}));
+        session.ok(json!({"op":"set_requirement_retained","id":limit,"retained":false}));
+        session.ok(json!({"op":"replace","id":limit,"node":requirement(root, shared)}));
+        session.ok(json!({"op":"commit"}));
+        let short = temp.path().join(format!("short-{revision}"));
+        session.ok(json!({"op":"compile","output":short}));
+        run(&short, "true", 65, b"");
+    }
+
+    session.ok(json!({"op":"begin","revision":4}));
     let extra_path = session.insert(json!({"kind":"read","binding":root}));
     session.ok(json!({"op":"replace","id":open,"node":{
         "kind":"with_file_input","path":extra_path,"relative":source,"extent":extent,"body":file_body

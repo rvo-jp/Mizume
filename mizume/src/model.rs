@@ -2033,6 +2033,8 @@ pub(crate) enum Node {
     },
     WithDirectoryInput {
         path: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_read_bytes: Option<Id>,
         body: Id,
         on_unavailable: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3244,11 +3246,15 @@ macro_rules! node_edges {
             }
             Node::WithDirectoryInput {
                 path,
+                max_read_bytes,
                 body,
                 on_unavailable,
                 close_status,
             } => {
                 $child!(path, Expression);
+                if let Some(limit) = max_read_bytes {
+                    $child!(limit, Expression);
+                }
                 $child!(body, Block);
                 $child!(on_unavailable, Block);
                 if let Some(status) = close_status {

@@ -358,7 +358,7 @@ int main(int argc, char **argv) {
     underreport_size = strcmp(argv[1], "size_underreported") == 0;
     if (underreport_size || strcmp(argv[1], "oversize") == 0) {
         expected_reads = underreport_size ? 1 : 0;
-        struct read_budget budget = {2, UINT64_MAX, NULL};
+        struct read_budget budget = {.per_read = 2};
         mizume_bytes_drop(mizume_bytes_new(NULL, "input", &budget));
         return 1;
     }
