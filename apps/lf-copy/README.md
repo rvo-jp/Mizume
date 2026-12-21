@@ -47,4 +47,4 @@ cargo xtask app build lf-copy "$work/bin"
 )
 ```
 
-[変換規則と保存条件](copy.component.json)・[処理系の意味論](../../docs/DESIGN.md#読みながら別のファイルに書き出す)
+[変換規則と保存条件](copy.component.json)・[処理系の意味論](../../docs/reference/DESIGN.md#読みながら別のファイルに書き出す)

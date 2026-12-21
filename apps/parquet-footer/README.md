@@ -20,4 +20,4 @@ work="$(mktemp -d)"
 cargo xtask app build parquet-footer "$work/bin"
 ```
 
-[構造コンポーネントと保存条件](footer.component.json)・[範囲読み取りの指定](../../docs/PROTOCOL.md#同じファイルから指定範囲を読む)
+[構造コンポーネントと保存条件](footer.component.json)・[範囲読み取りの指定](../../docs/reference/FILE_IO.md#同じファイルから指定範囲を読む)

@@ -222,7 +222,7 @@ pub(super) fn attach_definitions(schema: &mut Value) {
 pub(in crate::agent) fn node_guide() -> &'static str {
     static GUIDE: OnceLock<String> = OnceLock::new();
     GUIDE.get_or_init(|| {
-        let document = include_str!("../../../../docs/NODES.md");
+        let document = include_str!("../../../../docs/reference/NODES.md");
         // File-level authority describes repository edits, outside the protocol guide.
         let document = document
             .split_once('\n')

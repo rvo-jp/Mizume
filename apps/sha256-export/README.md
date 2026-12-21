@@ -12,7 +12,7 @@ sha256-export - verified.tar.gz "$expected_sha256" < downloaded.tar.gz
 
 成功は終了値0。ハッシュ不一致は65と `{"error":"sha256_mismatch"}`、上限の超過は65と `{"error":"limit_reached"}` を返す。期待値の形式違反は入力を開く前に使用法と終了値64を返す。メモリ確保の失敗は66、入出力エラーは74。すべての失敗で既存の宛先を維持する。通常の実行で標準出力は空。読取りや照合の診断は標準エラーに出す。最後の置換に失敗した場合は終了値74を返す。
 
-期待値は配布元などの信頼した経路から取得する。確定した出力を後の工程で読み、他の書き手との調停が必要な場合は運用側で行う。 [配布物の例](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/RELEASE.md#v030-の公開記録)・[成功時の置換](../../docs/PROTOCOL.md#成功時に出力ファイルを置換する)
+期待値は配布元などの信頼した経路から取得する。確定した出力を後の工程で読み、他の書き手との調停が必要な場合は運用側で行う。 [配布物の例](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/RELEASE.md#v030-の公開記録)・[成功時の置換](../../docs/reference/FILE_IO.md#成功時に出力ファイルを置換する)
 
 ## ビルド
 

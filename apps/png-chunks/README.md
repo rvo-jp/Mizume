@@ -35,6 +35,6 @@ cp "$approved_zlib" "$work/archives/$digest.a"
 )
 ```
 
-二回目の発行では、最初のレシートが返した `revision` を使う。 [承認とリンク時の照合](../../docs/PROTOCOL.md#承認した静的アーカイブで-crc-32-を高速化する)
+二回目の発行では、最初のレシートが返した `revision` を使う。 [承認とリンク時の照合](../../docs/reference/C_INTEROP.md#承認した静的アーカイブで-crc-32-を高速化する)
 
 PNGの判定と診断は [共通のPNGモジュール](../../mizume/stdlib/README.md#png) を使う。同じ検査を通したバイトを別ファイルへ保存するには [png-export](../png-export/README.md) を使える。

@@ -1,7 +1,7 @@
 # Mizume 標準ライブラリ
 <!-- authority: agent -->
 
-[`text.spg.json`](text.spg.json) にテキストを扱うモジュールを保存する。公開するテキスト処理は状態とバイト、または借りたバイト列を受け取る。`delimited` と `json` は `utf8` が公開する UTF-8 の遷移を使う。利用側は必要なモジュールを名前と依存範囲のハッシュで指定する。JSONの項目抽出を改訂しても、同じファイルの区切り形式やUTF-8を使うアプリは対応する依存を引き継げる。 [範囲の指定と照会](../../docs/PROTOCOL.md#別の-spg-からモジュールを取り込む)
+[`text.spg.json`](text.spg.json) にテキストを扱うモジュールを保存する。公開するテキスト処理は状態とバイト、または借りたバイト列を受け取る。`delimited` と `json` は `utf8` が公開する UTF-8 の遷移を使う。利用側は必要なモジュールを名前と依存範囲のハッシュで指定する。JSONの項目抽出を改訂しても、同じファイルの区切り形式やUTF-8を使うアプリは対応する依存を引き継げる。 [範囲の指定と照会](../../docs/reference/EDITING.md#別の-spg-からモジュールを取り込む)
 
 ## utf8
 
@@ -29,7 +29,7 @@ CSV と、CSV の引用規則を使う TSV の列数、引用と UTF-8 を検査
 
 `delimited_state` は区間をまたいで渡し、`initial` と各更新が返した値をそのまま次に使う。この型のフィールドは所有モジュール内で操作する。引用中かどうか、現在の列数、CRLF と UTF-8 の途中状態を保持する。先頭の UTF-8 BOM はレコードに含めず、位置は元の入力のバイト数で数える。`delimited_report` は `records`、`columns`、`error`、`error_byte` を持つ。件数・列数・位置には `size` を使う。`error` の数値は同じ公開仕様を維持する。種類の判定や表示には、列挙型を返す `error_kind` を使える。名前とコードの対応は標準モジュールの `delimited_diagnostic` 宣言が定める。UTF-8 の遷移表は、既存の UTF-8 研究で使ったバイト範囲から計数処理を省き、同じ遷移を生むバイトをまとめて構成した。 [UTF-8 のバイト文法](https://www.rfc-editor.org/rfc/rfc3629#section-4)・[遷移表を使った研究](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/UTF8_REPORT.md#構築と診断の改訂)
 
-同じ名前のモジュールを利用するには `import_module` にスナップショットのファイル名、モジュール名、SHA-256 を指定する。公開された関数とその型は取り込み先の ID で参照する。版を上げる際は旧版と新版をハッシュで固定し、`update_module` で利用先の公開 ID を引き継ぐ。ライブラリの正本はこのディレクトリの SPG、アプリ側の依存指定は固定したハッシュを含む構造操作に記録する。 [取り込みの仕様](../../docs/PROTOCOL.md#別の-spg-からモジュールを取り込む)・[利用例](../../apps/delimited-check/README.md)
+同じ名前のモジュールを利用するには `import_module` にスナップショットのファイル名、モジュール名、SHA-256 を指定する。公開された関数とその型は取り込み先の ID で参照する。版を上げる際は旧版と新版をハッシュで固定し、`update_module` で利用先の公開 ID を引き継ぐ。ライブラリの正本はこのディレクトリの SPG、アプリ側の依存指定は固定したハッシュを含む構造操作に記録する。 [取り込みの仕様](../../docs/reference/EDITING.md#別の-spg-からモジュールを取り込む)・[利用例](../../apps/delimited-check/README.md)
 
 同じモジュールをファイルの逐次走査と、C から借りたバイト列を走査する別のプログラムで使う。状態のフィールド配置を変更する改訂でも公開型と関数の ID を引き継ぎ、両方の観測例を照合した。解析状態の更新には、変わる項目だけを指定する [部分更新](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/DELIMITED_RECORD_UPDATE.md) を使う。後者はファイルや実行入口を持たず、C 互換の公開関数が完了したレコード数を返す。 [二つの利用形態の検査](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_delimited_check.py)
 
@@ -64,9 +64,9 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## ascii
 
-`trim(source: byte_view) -> byte_view` は、ASCII の空白とタブを両端から除いた部分を借りる。行の内部、空白・タブ以外のバイトは保持する。全体が空白・タブの場合は空のビューになる。返却元は引数 `source` に固定する。 [借用の規則](../../docs/DESIGN.md#バイトバッファとファイル)・[ファイルの行への適用](../../apps/line-trim/README.md)
+`trim(source: byte_view) -> byte_view` は、ASCII の空白とタブを両端から除いた部分を借りる。行の内部、空白・タブ以外のバイトは保持する。全体が空白・タブの場合は空のビューになる。返却元は引数 `source` に固定する。 [借用の規則](../../docs/reference/DESIGN.md#バイトバッファとファイル)・[ファイルの行への適用](../../apps/line-trim/README.md)
 
-両端の除去には、同じバイト述語をコンパイラが両端で評価する `view_trim_where` を使う。 [借用の規則](../../docs/DESIGN.md#バイトバッファとファイル)
+両端の除去には、同じバイト述語をコンパイラが両端で評価する `view_trim_where` を使う。 [借用の規則](../../docs/reference/DESIGN.md#バイトバッファとファイル)
 
 ## brackets
 
@@ -74,7 +74,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## file_status
 
-[`io.spg.json`](io.spg.json) の `read_kind` は、`fold_file` が返す数値の読み取り状況を `file_read_diagnostic` に変換する。成功、上限超過、入力バッファの確保失敗、ファイル操作の失敗を区別する。範囲外の数値は `read_failed` として扱う。ファイルの状態とパーサが返す診断はそれぞれ独立した型で扱う。ファイルを扱うアプリはこの同じ変換と表示名を使う。 [ファイルの読み取り状況](../../docs/DESIGN.md#容量を指定したファイルの畳み込み)
+[`io.spg.json`](io.spg.json) の `read_kind` は、`fold_file` が返す数値の読み取り状況を `file_read_diagnostic` に変換する。成功、上限超過、入力バッファの確保失敗、ファイル操作の失敗を区別する。範囲外の数値は `read_failed` として扱う。ファイルの状態とパーサが返す診断はそれぞれ独立した型で扱う。ファイルを扱うアプリはこの同じ変換と表示名を使う。 [ファイルの読み取り状況](../../docs/reference/DESIGN.md#容量を指定したファイルの畳み込み)
 
 `io_kind` は同じ状態コードを、読み取りと書き込みに共通の `file_io_diagnostic` にする。容量超過を `limit_reached`、入出力の失敗を `io_failed` として表示する。 [出力の選別と置換](../../apps/jsonl-salvage/README.md)
 
@@ -87,7 +87,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 [`numeric.spg.json`](numeric.spg.json) の `parse_unsigned_checked(bytes: byte_view) -> decimal_result` は、1桁以上のASCII十進数字を符号なし64ビット値へ変換する。先頭の0を許す。成功時の `parsed` だけが `size` の値を持つ。空、数字以外のバイト、または途中で64ビットの範囲を超える場合は、最初に検出した `invalid_decimal` または `size_overflow` を返す。入力は読み取り専用に借りる。
 
-従来の `parse_unsigned` は同じ変換を呼び出し、従来の `unsigned_decimal` レコードへ投影する。成功時の `diagnostic` は `ok`。失敗時は理由と値0を返す。どちらの入口も同じ16件の入力を保存している。 [指定したJSONの数値を集計する](../../apps/jsonl-sum/README.md)・[直和型の規則](../../docs/DESIGN.md#直和型と全分岐の検査)
+従来の `parse_unsigned` は同じ変換を呼び出し、従来の `unsigned_decimal` レコードへ投影する。成功時の `diagnostic` は `ok`。失敗時は理由と値0を返す。どちらの入口も同じ16件の入力を保存している。 [指定したJSONの数値を集計する](../../apps/jsonl-sum/README.md)・[直和型の規則](../../docs/reference/DESIGN.md#直和型と全分岐の検査)
 
 ## uleb128
 
@@ -117,7 +117,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ## binary_stl
 
-[`mesh.spg.json`](mesh.spg.json) の `empty_stl_scan()` から始め、`consume_stl_block(state, block)` に84バイトのヘッダー、続けて50バイトの三角形を渡す。正常なEOFで短い末尾があれば、その断片を渡す。検査状態は不透明なレコードで、ヘッダー、三角形の数や診断を利用側で直接書き換えられない。 [固定幅の借用](../../docs/PROTOCOL.md#固定幅のブロックを借りる)
+[`mesh.spg.json`](mesh.spg.json) の `empty_stl_scan()` から始め、`consume_stl_block(state, block)` に84バイトのヘッダー、続けて50バイトの三角形を渡す。正常なEOFで短い末尾があれば、その断片を渡す。検査状態は不透明なレコードで、ヘッダー、三角形の数や診断を利用側で直接書き換えられない。 [固定幅の借用](../../docs/reference/FILE_IO.md#固定幅のブロックを借りる)
 
 `stl_scan_failed` は途中の明示的な検査エラーを、`stl_scan_accepts` はEOFまで揃ったときの成否を返す。`describe_stl_scan` は同じ判定から診断、三角形数、該当時の位置を返す。`unobserved_stl_scan()` は、明示的な不正データと入出力失敗を区別するため、拒否時の状態を受け取る変数を初期化する。 [検査](../../apps/stl-check/README.md)・[保存](../../apps/stl-export/README.md)
 
@@ -145,7 +145,7 @@ CLIの形式診断を列挙型に移すと、アプリは162ノードから108�
 
 ### sha256_view
 
-`sha256_hash_view(bytes: byte_view)` は渡された範囲のバイトを借り、確定したSHA-256状態を返す。空の範囲も確定し、2⁶¹バイト以上では失敗状態を返す。GTFSのグラフ、ZIPの展開済みメンバー、PMTilesの圧縮タイルと配布マニフェストの照合に使う。元のファイルや記憶領域の所有権は呼出し側にある。 [借用ビューの規則](../../docs/DESIGN.md#借りたバイト列の操作)
+`sha256_hash_view(bytes: byte_view)` は渡された範囲のバイトを借り、確定したSHA-256状態を返す。空の範囲も確定し、2⁶¹バイト以上では失敗状態を返す。GTFSのグラフ、ZIPの展開済みメンバー、PMTilesの圧縮タイルと配布マニフェストの照合に使う。元のファイルや記憶領域の所有権は呼出し側にある。 [借用ビューの規則](../../docs/reference/DESIGN.md#借りたバイト列の操作)
 
 ### sha256_chunks
 

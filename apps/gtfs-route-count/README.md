@@ -32,4 +32,4 @@ work="$(mktemp -d)"
 cargo xtask app build gtfs-route-count "$work/bin"
 ```
 
-[構造と発行条件](route-count.component.json)・[索引の指定](../../docs/PROTOCOL.md#行のキーを所有する索引を構築する)
+[構造と発行条件](route-count.component.json)・[索引の指定](../../docs/reference/FILE_IO.md#行のキーを所有する索引を構築する)

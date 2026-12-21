@@ -1,13 +1,15 @@
 # Mizume の文書
+<!-- authority: agent -->
 
 | 知りたいこと | 文書 |
 | --- | --- |
 | ビルドと最初のデモ | [README](../README.md#再現) |
-| Codex CLI と Claude Code での編集 | [エージェント接続](AGENT_INTEGRATION.md) |
-| 目標、測定、未完了作業 | [ビジョン](VISION.md)・[評価方針](EVALUATION.md)・[TODO](../TODO.md) |
-| 主要な責務と選択の根拠 | [アーキテクチャ](ARCHITECTURE.md)・[先行技術](RESEARCH.md) |
-| SPG の意味論と操作 | [設計](DESIGN.md)・[ノード](NODES.md)・[プロトコル](PROTOCOL.md)・[Git 統合](BRANCH_MERGE.md) |
-| リポジトリでの作業と配布 | [開発手順](DEVELOPMENT.md)・[配布手順](RELEASE.md) |
+| 既存エージェントで編集する手順 | [エージェント接続](guide/AGENT_INTEGRATION.md) |
+| 言語の意味論と操作の仕様 | [言語と操作の参照](reference/) |
+| 処理系の責務と設計上の選択 | [アーキテクチャ](ARCHITECTURE.md) |
+| ワークスペースで作業する手順 | [開発手順](guide/DEVELOPMENT.md)・[バージョン管理と配布](guide/RELEASE.md) |
+| 研究の目標、採用基準、実験の根拠 | [ビジョン](research/VISION.md)・[評価方針](research/EVALUATION.md)・[先行技術と設計判断](research/RESEARCH.md) |
+| 現在の優先順位と作業 | [TODO](../TODO.md) |
 
 ## 固定した研究資料
 

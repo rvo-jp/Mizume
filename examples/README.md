@@ -38,7 +38,7 @@ mizume_review_dir="$(mktemp -d)"
   review '{"base":"before.spg.json","section":"boundaries"}'
 ```
 
-2ノードが更新され、実行入口1件が影響を受けます。静的検査の結果と、外部利用側の検証状況が応答に入ります。 [レビューの操作](../docs/AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
+2ノードが更新され、実行入口1件が影響を受けます。静的検査の結果と、外部利用側の検証状況が応答に入ります。 [レビューの操作](../docs/reference/VERIFICATION.md#変更範囲と検証状況を確認する)
 
 ## 実行時入力と配列
 

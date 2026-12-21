@@ -12,7 +12,7 @@ cat calendar_dates.csv | zip-store - service-days.zip 運行日.csv
 
 データの手前のヘッダーにはサイズとCRCを置かず、末尾のデータ記述子と中央ディレクトリに保存する。通常ファイルとして配置したZIPをPython、Info-ZIP、libarchiveで確認した。先頭から順に解凍する一部のAPIでは、境界情報が末尾にある非圧縮メンバーを扱えない。 [ZIP仕様 §4.3.9](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)・[独立デコーダーによる確認](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_zip_store.py)
 
-名前が不正なら `invalid_member_name`、入出力上限を超えれば `limit_reached` を標準エラーへ返し、終了値は65。入出力の失敗は74、引数の個数が違えば64。入力がEOFに達するまで、前の宛先を使い続けられる。 [出力の確定規則](../../docs/PROTOCOL.md#eofで先頭と末尾を確定する)
+名前が不正なら `invalid_member_name`、入出力上限を超えれば `limit_reached` を標準エラーへ返し、終了値は65。入出力の失敗は74、引数の個数が違えば64。入力がEOFに達するまで、前の宛先を使い続けられる。 [出力の確定規則](../../docs/reference/FILE_IO.md#eofで先頭と末尾を確定する)
 
 ## ビルド
 

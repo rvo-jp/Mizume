@@ -23,4 +23,4 @@ cargo xtask app build line-slice "$work/bin"
 )
 ```
 
-[アプリの構造と保存条件](slice.component.json)・[実行入口で型を作る操作](../../docs/PROTOCOL.md#ヘルプと名前付きオプションを持つ実行入口)・[ネイティブ照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_slice.py)
+[アプリの構造と保存条件](slice.component.json)・[実行入口で型を作る操作](../../docs/reference/FILE_IO.md#ヘルプと名前付きオプションを持つ実行入口)・[ネイティブ照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_slice.py)

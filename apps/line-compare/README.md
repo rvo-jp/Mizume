@@ -30,4 +30,4 @@ cargo xtask app build line-compare "$work/bin"
 )
 ```
 
-[二つの入力を借りる操作](../../docs/PROTOCOL.md#二つのファイルの行を借りる)・[構造と発行条件](compare.component.json)・[独立した照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_compare.py)
+[二つの入力を借りる操作](../../docs/reference/FILE_IO.md#二つのファイルの行を借りる)・[構造と発行条件](compare.component.json)・[独立した照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_compare.py)

@@ -1,7 +1,7 @@
 # line-number
 <!-- authority: agent -->
 
-行番号は [読み取り操作が渡す値](../../docs/PROTOCOL.md#一行ずつ借りる)を使う。
+行番号は [読み取り操作が渡す値](../../docs/reference/FILE_IO.md#一行ずつ借りる)を使う。
 
 入力の各行に、1から始まる十進の行番号とタブを付ける。空行も数える。元の行のバイトとLFを保ち、末尾にLFを追加しない。UTF-8 である必要はない。
 
@@ -25,4 +25,4 @@ cargo xtask app build line-number "$work/bin"
 )
 ```
 
-[アプリの構造と保存条件](number.component.json)・[行の出力を組み立てる操作](../../docs/PROTOCOL.md#読み取りと同時に行を選ぶ)・[ネイティブ照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_number.py)
+[アプリの構造と保存条件](number.component.json)・[行の出力を組み立てる操作](../../docs/reference/FILE_IO.md#読み取りと同時に行を選ぶ)・[ネイティブ照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_number.py)

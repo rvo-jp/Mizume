@@ -26,4 +26,4 @@ cargo xtask app build line-uniq "$work/bin"
 )
 ```
 
-[構造と発行条件](uniq.component.json)・[独立した試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_uniq.py)・[行の寿命](../../docs/DESIGN.md#一行ずつ借りる読み取り)
+[構造と発行条件](uniq.component.json)・[独立した試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_line_uniq.py)・[行の寿命](../../docs/reference/DESIGN.md#一行ずつ借りる読み取り)
