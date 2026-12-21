@@ -3,6 +3,7 @@ mod notices;
 use crate::{
     app::{Application, Receipt},
     check::{platform, smoke},
+    prepare::{self, TreeProfile},
     support::{
         capture, command, compiler, digest, file_digest, hex, publish_directory, staging, succeeded,
     },
@@ -351,7 +352,8 @@ fn binary_attachment(output: &Path, source: &Source, target: Target, input: &Pat
     );
 
     let name = format!("mizume-{}-{}", source.version, target.name);
-    let mut archive = tar::Builder::new(gzip(File::create(output.join(format!("{name}.tar.gz")))?));
+    let attachment = output.join(format!("{name}.tar.gz"));
+    let mut archive = tar::Builder::new(gzip(File::create(&attachment)?));
     for file in files {
         let bytes = fs::read(payload.join(&file))?;
         ensure!(
@@ -369,6 +371,19 @@ fn binary_attachment(output: &Path, source: &Source, target: Target, input: &Pat
         archive.append_data(&mut header, Path::new(&name).join(&file), &*bytes)?;
     }
     archive.into_inner()?.finish()?;
+    if source
+        .apps
+        .iter()
+        .any(|app| app.name == "tree-content-audit")
+    {
+        prepare::tree(
+            &attachment,
+            &file_digest(&attachment)?,
+            &name,
+            &output.join(format!("{name}.tree.tsv")),
+            TreeProfile::Large,
+        )?;
+    }
     Ok(())
 }
 

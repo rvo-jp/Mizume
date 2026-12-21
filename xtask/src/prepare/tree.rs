@@ -5,6 +5,7 @@ use rustix::{
     fd::{AsFd, OwnedFd},
     fs::{self, AtFlags, Dev, FileType, Mode, OFlags, Stat},
 };
+use serde::Serialize;
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -37,13 +38,20 @@ impl TreeProfile {
     }
 }
 
+#[derive(Serialize)]
+pub(crate) struct TreeReceipt {
+    bytes: u64,
+    entries: usize,
+    manifest_sha256: String,
+}
+
 pub fn tree(
     archive: &Path,
     approval: &str,
     prefix: &str,
     output: &Path,
     profile: TreeProfile,
-) -> Result<()> {
+) -> Result<TreeReceipt> {
     ensure!(
         hex(approval, 64),
         "expected a canonical SHA-256 for the source archive"
@@ -109,13 +117,11 @@ pub fn tree(
         "checklist is empty or exceeds its byte limit"
     );
     new_file(output, &manifest)?;
-    println!(
-        "{}",
-        serde_json::json!({
-            "entries": rows.len(), "bytes": total, "manifest_sha256": digest(&manifest),
-        })
-    );
-    Ok(())
+    Ok(TreeReceipt {
+        bytes: total,
+        entries: rows.len(),
+        manifest_sha256: digest(&manifest),
+    })
 }
 
 fn name(value: &[u8]) -> Result<()> {
