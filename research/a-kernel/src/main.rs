@@ -39,8 +39,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Plan::Pending(challenges) => {
             for challenge in challenges {
                 eprintln!(
-                    "byte {}: to choose all rows, supply {}",
-                    challenge.offset, challenge.approve_all
+                    "byte {}: to choose all rows, supply {} ({})",
+                    challenge.offset, challenge.approve_all, challenge.basis
                 );
             }
             return Err("choose a limit for the unresolved arguments".into());

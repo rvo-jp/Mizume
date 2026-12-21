@@ -57,19 +57,30 @@ fn old_approval_cannot_follow_a_different_none_at_the_same_offset() {
 }
 
 #[test]
-fn an_unused_new_declaration_preserves_results_but_requires_a_new_approval() {
+fn an_unused_closed_report_declaration_can_reuse_the_existing_approval() {
     let approval = challenge(SOURCE, POLICY);
-    let changed_policy = format!("{POLICY}\nfn unused_label() -> &'static str {{ \"draft\" }}\n");
+    let changed_policy = format!("{POLICY}\nconst _REPORT_NOTE_LABEL: &str = \"draft\";\n");
     assert_eq!(challenge(SOURCE, &changed_policy).offset, approval.offset);
-    assert_eq!(
-        plan(SOURCE, &changed_policy, Some(&approval.approve_all)).unwrap(),
-        Plan::StaleApproval
-    );
     let before = approved_candidate(SOURCE, POLICY);
-    let after = approved_candidate(SOURCE, &changed_policy);
+    let Plan::Verified(after) = plan(SOURCE, &changed_policy, Some(&approval.approve_all)).unwrap()
+    else {
+        panic!("an unreachable declaration should not invalidate the closed report approval");
+    };
     assert_eq!(before, after);
     execute_with_policy(&before, POLICY);
     execute_with_policy(&after, &changed_policy);
+}
+
+#[test]
+fn an_ordinary_extension_outside_the_closed_rule_requires_a_current_snapshot() {
+    let old_approval = challenge(SOURCE, POLICY);
+    let changed_policy = format!("{POLICY}\nfn unused_label() -> &'static str {{ \"draft\" }}\n");
+    assert_eq!(
+        plan(SOURCE, &changed_policy, Some(&old_approval.approve_all)).unwrap(),
+        Plan::StaleApproval
+    );
+    let candidate = approved_candidate(SOURCE, &changed_policy);
+    execute_with_policy(&candidate, &changed_policy);
 }
 
 #[test]
