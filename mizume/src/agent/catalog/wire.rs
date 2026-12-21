@@ -68,14 +68,17 @@ pub(super) fn edits() -> &'static Value {
             "native_archive",
         ));
         require_archive_pin(variant(&mut schema, "op", "update_native_archive"));
+        let file_input = variant(&mut schema["$defs"]["Node"], "kind", "with_file_input");
+        let supplied = |field: &str| {
+            json!({"required": [field], "properties": {field: {"not": {"type": "null"}}}})
+        };
+        file_input["oneOf"] = json!([supplied("path"), supplied("relative")]);
         schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
             json!(ReadLimitScope::default());
         c_abi_positions(&mut schema);
         let example = &mut schema["$defs"]["ReferenceExample"];
         example["properties"]["statement"]["minLength"] = json!(1);
         // An explicit null has the same meaning as absence for these fields.
-        let supplied =
-            |field: &str| json!({"required":[field],"properties":{field:{"not":{"type":"null"}}}});
         example["not"] = json!({"allOf":[supplied("with_argument"),supplied("with_arguments")]});
         example["if"] = json!({"anyOf":[supplied("with_argument"),supplied("with_arguments")]});
         example["then"] = json!({"required":["expected_result","statement"],"properties":{

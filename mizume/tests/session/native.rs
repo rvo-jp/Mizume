@@ -1595,3 +1595,121 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     assert!(!root.join(filename).exists());
     session.close();
 }
+
+#[test]
+fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
+    use std::io::{Seek, SeekFrom, Write};
+
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root_dir = temp.path().join("inputs");
+    fs::create_dir(&root_dir).unwrap();
+    let file_name = root_dir.join("leaf");
+    let offset = (1u64 << 32) + 17;
+    let mut file = fs::File::create(&file_name).unwrap();
+    file.seek(SeekFrom::Start(offset)).unwrap();
+    file.write_all(b"OK").unwrap();
+    drop(file);
+
+    let graph = temp.path().join("ranges.spg.json");
+    let binary = temp.path().join("reader");
+    let mut session = Session::open(&graph);
+    session.ok(json!({"op":"begin","revision":0}));
+    let root = session.insert(json!({"kind":"parameter","name":"root","ty":"path"}));
+    let path = session.insert(json!({"kind":"read","binding":root}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let status = session.insert(json!({"kind":"let","name":"status","ty":"i32","value":zero}));
+    let unavailable_code = session.insert(json!({"kind":"i32","value":74}));
+    let unavailable =
+        session.insert(json!({"kind":"set","binding":status,"value":unavailable_code}));
+    let unavailable = session.insert(json!({"kind":"block","statements":[unavailable]}));
+    let output = session.insert(json!({"kind":"byte_buffer","name":"output"}));
+    let directory_body = empty_block(&mut session);
+    let directory = session.insert(json!({
+        "kind":"with_directory_input","path":path,"body":directory_body,"on_unavailable":unavailable
+    }));
+    let extent = session.insert(json!({"kind":"parameter","name":"extent","ty":"size"}));
+    let name = session.insert(json!({"kind":"byte_view_literal","bytes":b"leaf"}));
+    let length = session.insert(json!({"kind":"size","value":offset+2}));
+    let start = session.insert(json!({"kind":"size","value":offset}));
+    let count = session.insert(json!({"kind":"size","value":2}));
+    let file_body = empty_block(&mut session);
+    let source = json!({"directory":directory,"name":name,"length":length,"status":status});
+    let open = session.insert(json!({
+        "kind":"with_file_input","relative":source,"extent":extent,"body":file_body
+    }));
+    let window = session.insert(json!({
+        "kind":"byte_buffer","name":"window","range":{"input":open,"offset":start,"length":count}
+    }));
+    let view = session.insert(json!({"kind":"buffer_view","buffer":window}));
+    let append = session.insert(json!({"kind":"append_view","buffer":output,"view":view}));
+    for (block, statements) in [
+        (directory_body, json!([open])),
+        (file_body.clone(), json!([window, append])),
+    ] {
+        session
+            .ok(json!({"op":"replace","id":block,"node":{"kind":"block","statements":statements}}));
+    }
+    let result = session.insert(json!({"kind":"read","binding":status}));
+    let tested_status = session.insert(json!({"kind":"read","binding":status}));
+    let success_code = session.insert(json!({"kind":"i32","value":0}));
+    let condition = session
+        .insert(json!({"kind":"binary","op":"equal","left":tested_status,"right":success_code}));
+    let write = session.insert(json!({"kind":"write_stream","buffer":output,"stream":"stdout"}));
+    let success = session.insert(json!({"kind":"block","statements":[write]}));
+    let failed = empty_block(&mut session);
+    let publish = session.insert(
+        json!({"kind":"if","condition":condition,"then_block":success,"else_block":failed}),
+    );
+    let body =
+        session.insert(json!({"kind":"block","statements":[status,output,directory,publish]}));
+    let main = session.insert(json!({
+        "kind":"function","name":"verify_range","params":[root],"body":body,"returns":"i32","result":result
+    }));
+    session.ok(json!({"op":"set_entry","entry":main}));
+    let requirement = |budget| {
+        json!({
+            "kind":"requirement","statement":"Read without leaving the approved root",
+            "targets":[main],"retained":true,
+            "allowed_file_effects":[{"effect":"read_relative","parameter":root}],
+            "file_read_limits":[{"parameter":root,"max_bytes":budget,"scope":"per_invocation"}]
+        })
+    };
+    let limit = session.insert(requirement(3));
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"compile","output":binary}));
+
+    let run = |program: &std::path::Path, expected_code, expected_output: &[u8]| {
+        let result = Command::new(program).arg(&root_dir).output().unwrap();
+        assert_eq!(result.status.code(), Some(expected_code), "{result:?}");
+        assert_eq!(result.stdout, expected_output);
+    };
+    run(&binary, 0, b"OK");
+    fs::rename(&file_name, root_dir.join("saved")).unwrap();
+    run(&binary, 65, b"");
+    fs::rename(root_dir.join("saved"), &file_name).unwrap();
+    let different_extent = fs::OpenOptions::new().write(true).open(&file_name).unwrap();
+    different_extent.set_len(offset + 3).unwrap();
+    run(&binary, 65, b"");
+    different_extent.set_len(offset + 2).unwrap();
+    drop(different_extent);
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"set_requirement_retained","id":limit,"retained":false}));
+    session.ok(json!({"op":"replace","id":limit,"node":requirement(2)}));
+    session.ok(json!({"op":"commit"}));
+    let short = temp.path().join("short");
+    session.ok(json!({"op":"compile","output":short}));
+    run(&short, 65, b"");
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let extra_path = session.insert(json!({"kind":"read","binding":root}));
+    session.ok(json!({"op":"replace","id":open,"node":{
+        "kind":"with_file_input","path":extra_path,"relative":source,"extent":extent,"body":file_body
+    }}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "conflicting_file_inputs"
+    ));
+    session.close();
+}

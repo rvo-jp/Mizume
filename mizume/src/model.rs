@@ -2024,7 +2024,10 @@ pub(crate) enum Node {
         next: Option<Id>,
     },
     WithFileInput {
-        path: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relative: Option<Box<RelativeFileRead>>,
         extent: Id,
         body: Id,
     },
@@ -2489,6 +2492,22 @@ macro_rules! archive_reference {
 
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal:ident, $borrow:ident) => {
+        macro_rules! relative_source_edges {
+            ($source:expr) => {
+                if let Some(RelativeFileRead {
+                    directory,
+                    name,
+                    length,
+                    status,
+                }) = $source.$borrow()
+                {
+                    $reference!(directory);
+                    $child!(name, Expression);
+                    $child!(length, Expression);
+                    $reference!(status, Binding);
+                }
+            };
+        }
         match $node {
             Node::CommandLine {
                 entry,
@@ -2714,7 +2733,12 @@ macro_rules! node_edges {
                 }
                 type_reference!(ty, $reference);
             }
-            Node::ByteBuffer { source, range, relative, .. } => {
+            Node::ByteBuffer {
+                source,
+                range,
+                relative,
+                ..
+            } => {
                 if let Some(source) = source {
                     $child!(source, Expression);
                 }
@@ -2728,18 +2752,7 @@ macro_rules! node_edges {
                     $child!(offset, Expression);
                     $child!(length, Expression);
                 }
-                if let Some(RelativeFileRead {
-                    directory,
-                    name,
-                    length,
-                    status,
-                }) = relative.$borrow()
-                {
-                    $reference!(directory);
-                    $child!(name, Expression);
-                    $child!(length, Expression);
-                    $reference!(status, Binding);
-                }
+                relative_source_edges!(relative);
             }
             Node::AppendByte { buffer, value }
             | Node::AppendView {
@@ -3216,8 +3229,16 @@ macro_rules! node_edges {
                     $child!(next, Expression);
                 }
             }
-            Node::WithFileInput { path, extent, body } => {
-                $child!(path, Expression);
+            Node::WithFileInput {
+                path,
+                relative,
+                extent,
+                body,
+            } => {
+                if let Some(path) = path {
+                    $child!(path, Expression);
+                }
+                relative_source_edges!(relative);
                 $child!(extent, Parameter);
                 $child!(body, Block);
             }

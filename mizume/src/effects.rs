@@ -550,9 +550,9 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 Node::ByteBuffer {
                     source: Some(path), ..
                 }
-                | Node::WithFileInput { path, .. } => {
-                    Some((Signal::Effect(FileEffect::Read), Some(*path)))
-                }
+                | Node::WithFileInput {
+                    path: Some(path), ..
+                } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
                 }

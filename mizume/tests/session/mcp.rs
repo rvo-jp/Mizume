@@ -494,6 +494,15 @@ fn mcp_describes_accepted_node_and_edit_fields() {
     let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
     assert!(!failed, "{apply}");
     let edits = &apply["inputSchema"]["properties"]["edits"]["items"];
+    let (failed, file_input) = tool(&mut session, "describe", json!({"kind":"with_file_input"}));
+    assert!(!failed, "{file_input}");
+    assert_eq!(
+        file_input["inputSchema"]["oneOf"],
+        json!([
+            {"required":["path"],"properties":{"path":{"not":{"type":"null"}}}},
+            {"required":["relative"],"properties":{"relative":{"not":{"type":"null"}}}}
+        ])
+    );
     assert_eq!(
         schema_variant(edits, "op", "insert")["required"],
         json!(["op", "node"])

@@ -258,7 +258,9 @@ pub(crate) fn functions<'a>(
                 uses_directory_input = true;
             }
             Node::SaveBytes {
-                protect_inputs, regular_destination, ..
+                protect_inputs,
+                regular_destination,
+                ..
             } => {
                 uses_checked_save |= *regular_destination || !protect_inputs.is_empty();
             }
@@ -453,6 +455,8 @@ pub(crate) fn functions<'a>(
             "declare ptr @mizume_directory_open(ptr)\n",
             "declare void @mizume_directory_close(ptr, ptr)\n",
             "declare ptr @mizume_bytes_relative(ptr, ptr, ptr, ptr, i64, i64, ptr)\n",
+            "declare i32 @mizume_relative_range_open(ptr, ptr, i64, i64, ptr)\n",
+            "declare void @mizume_relative_range_close(i32, ptr, i64, ptr)\n",
         ));
     }
     if compares_views {
@@ -1004,7 +1008,12 @@ range_body_{id}:"#
                     )
                     .unwrap();
                 }
-                Node::WithFileInput { path, extent, body } => {
+                Node::WithFileInput {
+                    path: Some(path),
+                    extent,
+                    body,
+                    ..
+                } => {
                     let path = self.expression(path);
                     let ty = llvm_type(Type::Path);
                     writeln!(self.allocas, "  %extent_{id} = alloca i64").unwrap();
@@ -1023,6 +1032,12 @@ range_body_{id}:"#
                     )
                     .unwrap();
                 }
+                Node::WithFileInput {
+                    relative: Some(ref relative),
+                    extent,
+                    body,
+                    ..
+                } => self.with_relative_file_input(id, relative, extent, body),
                 Node::WithDirectoryInput {
                     path,
                     body,
@@ -1144,6 +1159,43 @@ directory_unavailable_{id}:"#
         .unwrap();
         self.block(on_unavailable);
         writeln!(self.body, "  br label %directory_done_{id}\ndirectory_done_{id}:").unwrap();
+    }
+
+    fn with_relative_file_input(
+        &mut self,
+        id: Id,
+        source: &RelativeFileRead,
+        extent: Id,
+        body: Id,
+    ) {
+        let RelativeFileRead {
+            directory,
+            name,
+            length,
+            status,
+        } = *source;
+        let name = self.expression(name);
+        let length = self.expression(length);
+        writeln!(
+            self.body,
+            r#"  %range_name_{id} = extractvalue {{ ptr, i64 }} {name}, 0
+  %range_name_len_{id} = extractvalue {{ ptr, i64 }} {name}, 1
+  %range_fd_{id} = call i32 @mizume_relative_range_open(ptr %directory_{directory}, ptr %range_name_{id}, i64 %range_name_len_{id}, i64 {length}, ptr %slot_{status})
+  %range_available_{id} = icmp sge i32 %range_fd_{id}, 0
+  br i1 %range_available_{id}, label %relative_file_body_{id}, label %relative_file_done_{id}
+relative_file_body_{id}:
+  %range_budget_{id} = getelementptr i8, ptr %directory_budget_{directory}, i64 0
+  %param_{extent} = add i64 {length}, 0"#
+        )
+        .unwrap();
+        self.block(body);
+        writeln!(
+            self.body,
+            r#"  call void @mizume_relative_range_close(i32 %range_fd_{id}, ptr %range_budget_{id}, i64 %param_{extent}, ptr %slot_{status})
+  br label %relative_file_done_{id}
+relative_file_done_{id}:"#
+        )
+        .unwrap();
     }
 
     fn declare_buffer(
