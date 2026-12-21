@@ -1523,8 +1523,6 @@ fn component_reports_only_requested_symbols_after_reallocation() {
 
 #[test]
 fn component_dependencies_check_transitive_pins_and_share_equal_modules() {
-    use super::sha256;
-
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("project.spg.json");
     let mut session = Session::open_as("mcp", &path);
@@ -1537,11 +1535,7 @@ fn component_dependencies_check_transitive_pins_and_share_equal_modules() {
             "40":{"kind":"i32","value":value}
         }})
     };
-    let write = |file: &str, source: &Value| {
-        let bytes = serde_json::to_vec(source).unwrap();
-        fs::write(dir.path().join(file), &bytes).unwrap();
-        json!({"component":file,"sha256":sha256(&bytes)})
-    };
+    let write = |file, source: &Value| write_component(dir.path(), file, source);
     let pin = write("leaf.component.json", &leaf(7));
     let dependency = |module: &str, source: &Value| json!({"module":module,"source":source,"bindings":{"100":{"kind":"function","name":"value"}}});
     let bridge = write(
@@ -1594,6 +1588,88 @@ fn component_dependencies_check_transitive_pins_and_share_equal_modules() {
         report["refactorings"][0]["assembled_component"]["symbols"]["100"]
     );
     session.close();
+}
+
+fn write_component(directory: &std::path::Path, file: &str, source: &Value) -> Value {
+    let bytes = serde_json::to_vec(source).unwrap();
+    fs::write(directory.join(file), &bytes).unwrap();
+    json!({"component":file,"sha256":super::sha256(&bytes)})
+}
+
+#[test]
+fn component_updates_follow_authored_ids_and_keep_caller_references() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut agent = Session::open_as("mcp", &path);
+    initialize(&mut agent, "2025-06-18");
+    let write = |file, source: &Value| write_component(dir.path(), file, source);
+    let base = json!({"format":1,"nodes":{
+        "10":{"kind":"module","name":"library","functions":[20],"exports":[20]},
+        "20":{"kind":"function","name":"value","params":[21,22],"body":30,"result":40,"returns":"i32"},
+        "21":{"kind":"parameter","name":"first","ty":"i32"},
+        "22":{"kind":"parameter","name":"second","ty":"i32"},
+        "30":{"kind":"block","statements":[]},
+        "40":{"kind":"read","binding":21}
+    }});
+    let from = write("old.component.json", &base);
+    let root = json!({"format":1,"dependencies":[{
+        "module":"library","source":from,"bindings":{"100":{"kind":"function","name":"value"}}
+    }],"entry":1,"nodes":{
+        "1":{"kind":"function","name":"main","params":[],"body":2,"result":3,"returns":"i32"},
+        "2":{"kind":"block","statements":[]},
+        "3":{"kind":"call","function":100,"args":[4,5]},
+        "4":{"kind":"i32","value":7},
+        "5":{"kind":"i32","value":9}
+    }});
+    write("main.component.json", &root);
+    let (error, assembled) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":0,"edits":[{
+            "op":"assemble_component","component":"main.component.json","symbols":[1,3,100]
+        }]}),
+    );
+    assert!(!error, "{assembled}");
+    let symbols = &assembled["refactorings"][0]["assembled_component"]["symbols"];
+    let saved = fs::read(&path).unwrap();
+    let before: Value = serde_json::from_slice(&saved).unwrap();
+    let mut newer = base;
+    newer["nodes"]["10"]["functions"] = json!([20, 11]);
+    newer["nodes"]["11"] = json!({"kind":"function","name":"new_internal","params":[],"body":12,"result":13,"returns":"i32"});
+    newer["nodes"]["12"] = json!({"kind":"block","statements":[]});
+    newer["nodes"]["13"] = json!({"kind":"i32","value":3});
+    let to = write("new.component.json", &newer);
+    newer["nodes"]["20"]["params"] = json!([22, 21]);
+    let reordered = write("reordered.component.json", &newer);
+    let edit =
+        |target: &Value| json!({"op":"update_module","module":"library","from":from,"to":target});
+    let (error, refused) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":1,"edits":[edit(&reordered)]}),
+    );
+    assert!(
+        error && diagnostic(&refused, "module_api_changed"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+
+    let (error, updated) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":1,"edits":[edit(&to)]}),
+    );
+    assert!(!error, "{updated}");
+    assert_eq!(
+        updated["refactorings"][0]["updated_module"]["exports"]["value"],
+        symbols["100"]
+    );
+    let after: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    for retained in ["1", "3"] {
+        let node = symbols[retained].as_u64().unwrap().to_string();
+        assert_eq!(after["nodes"][&node], before["nodes"][&node]);
+    }
+    agent.close();
 }
 
 #[test]

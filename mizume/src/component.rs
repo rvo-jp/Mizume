@@ -22,23 +22,29 @@ pub(crate) struct Component {
 #[serde(deny_unknown_fields)]
 struct Dependency {
     module: String,
-    source: DependencySource,
+    source: ModuleSource,
     #[serde(deserialize_with = "deserialize_unique_keys")]
     bindings: BTreeMap<Id, Binding>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
-pub(crate) enum DependencySource {
+pub(crate) enum ModuleSource {
     Snapshot(ModuleSnapshot),
     Component(ComponentPin),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ComponentPin {
     pub(crate) component: String,
+    #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
     pub(crate) sha256: String,
+}
+
+pub(crate) struct ComponentSnapshot {
+    pub(crate) graph: Graph,
+    pub(crate) declarations: BTreeMap<Id, Id>,
 }
 
 #[derive(Deserialize)]
@@ -137,15 +143,19 @@ pub(crate) struct Assembly {
     nodes: usize,
     dependencies: usize,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    symbols: BTreeMap<Id, Id>,
+    pub(crate) symbols: BTreeMap<Id, Id>,
 }
 
 impl Component {
+    pub(crate) fn declarations(&self) -> Vec<Id> {
+        self.nodes.keys().copied().collect()
+    }
+
     pub(crate) fn install(
         self,
         draft: &mut Graph,
         symbols: &[Id],
-        mut load: impl FnMut(&DependencySource, &str) -> Outcome<Graph>,
+        mut load: impl FnMut(&ModuleSource, &str) -> Outcome<Graph>,
     ) -> Outcome<Assembly> {
         if self.format != 1 {
             return Err(failure(

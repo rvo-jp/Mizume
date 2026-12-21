@@ -1393,16 +1393,24 @@ impl Kernel {
 
     fn component_dependency(
         &self,
-        source: &crate::component::DependencySource,
+        source: &crate::component::ModuleSource,
         name: &str,
         lineage: &mut Vec<String>,
     ) -> Outcome<Graph> {
-        use crate::component::DependencySource;
+        use crate::component::ModuleSource;
 
-        let pin = match source {
-            DependencySource::Snapshot(pin) => return self.module_snapshot(pin, name),
-            DependencySource::Component(pin) => pin,
-        };
+        match source {
+            ModuleSource::Snapshot(pin) => self.module_snapshot(pin, name),
+            ModuleSource::Component(pin) => Ok(self.pinned_component(pin, lineage, false)?.graph),
+        }
+    }
+
+    fn pinned_component(
+        &self,
+        pin: &crate::component::ComponentPin,
+        lineage: &mut Vec<String>,
+        capture_declarations: bool,
+    ) -> Outcome<crate::component::ComponentSnapshot> {
         let path =
             self.neighbor_file(&pin.component, ".component.json", "invalid_component_file")?;
         if !crate::digest::is_sha256(&pin.sha256) {
@@ -1433,26 +1441,50 @@ impl Kernel {
         }
         let component: crate::component::Component = serde_json::from_slice(&bytes)
             .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
+        let symbols = if capture_declarations {
+            component.declarations()
+        } else {
+            Vec::new()
+        };
         lineage.push(pin.component.clone());
         let mut graph = Graph::default();
-        let assembled = component.install(&mut graph, &[], |source, name| {
+        let assembled = component.install(&mut graph, &symbols, |source, name| {
             self.component_dependency(source, name, lineage)
         });
         lineage.pop();
-        assembled?;
-        Ok(graph)
+        Ok(crate::component::ComponentSnapshot {
+            graph,
+            declarations: assembled?.symbols,
+        })
     }
 
     pub(crate) fn update_module(
         &mut self,
         name: &str,
-        from: &crate::module_import::ModuleSnapshot,
-        to: &crate::module_import::ModuleSnapshot,
+        from: &crate::component::ModuleSource,
+        to: &crate::component::ModuleSource,
     ) -> Outcome<crate::module_import::UpdatedModule> {
+        use crate::component::ModuleSource;
+
         self.draft()?;
-        let from = self.module_snapshot(from, name)?;
-        let to = self.module_snapshot(to, name)?;
-        crate::module_import::update(&from, &to, name, self.draft_mut()?)
+        match (from, to) {
+            (ModuleSource::Snapshot(from), ModuleSource::Snapshot(to)) => {
+                let from = self.module_snapshot(from, name)?;
+                let to = self.module_snapshot(to, name)?;
+                crate::module_import::update(&from, &to, name, self.draft_mut()?)
+            }
+            (ModuleSource::Component(from), ModuleSource::Component(to)) => {
+                let mut lineage = Vec::new();
+                let from = self.pinned_component(from, &mut lineage, true)?;
+                let to = self.pinned_component(to, &mut lineage, true)?;
+                crate::module_import::update_component(&from, &to, name, self.draft_mut()?)
+            }
+            _ => Err(failure(
+                "module_update_source_mismatch",
+                None,
+                "use two snapshots with shared IDs or two versions of the same component",
+            )),
+        }
     }
 
     fn module_snapshot(

@@ -63,8 +63,8 @@ pub(super) enum Request {
     },
     UpdateModule {
         module: String,
-        from: crate::module_import::ModuleSnapshot,
-        to: crate::module_import::ModuleSnapshot,
+        from: crate::component::ModuleSource,
+        to: crate::component::ModuleSource,
     },
     ExportFunction {
         module: Id,

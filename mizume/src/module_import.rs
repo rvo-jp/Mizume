@@ -1,5 +1,6 @@
 use crate::{
     check::{signature_matches, validate},
+    component::ComponentSnapshot,
     digest::{Sha256Io, encode_sha256},
     kernel::{Outcome, failure},
     model::{DeclarationKind, Graph, Id, Node, Type},
@@ -88,9 +89,62 @@ pub(crate) fn update(
 ) -> Outcome<UpdatedModule> {
     let from = Module::from_snapshot(from, name)?;
     let to = Module::from_snapshot(to, name)?;
+    update_selected(from, to, draft, false)
+}
+
+pub(crate) fn update_component(
+    from: &ComponentSnapshot,
+    to: &ComponentSnapshot,
+    name: &str,
+    draft: &mut Graph,
+) -> Outcome<UpdatedModule> {
+    let previous = Module::from_snapshot(&from.graph, name)?;
+    let next = Module::from_snapshot(&to.graph, name)?;
+    for (source, id) in [(from, previous.id), (to, next.id)] {
+        if !source.declarations.values().any(|&declared| declared == id) {
+            return Err(failure(
+                "component_module_not_declared",
+                None,
+                format!("declare {name} in both component versions"),
+            ));
+        }
+    }
+    // Keep the old graph's IDs for authored declarations and unchanged shared
+    // dependency closures. Allocation into either temporary graph is incidental.
+    let mut copies = Copies::default();
+    next.reuse_dependencies(&from.graph, &mut copies)?;
+    let old_shared = previous.dependency_nodes()?;
+    let new_shared = next.dependency_nodes()?;
+    for (symbol, &old) in &from.declarations {
+        if let Some(&new) = to.declarations.get(symbol)
+            && previous.nodes.contains(&old)
+            && next.nodes.contains(&new)
+            && !old_shared.contains(&old)
+            && !new_shared.contains(&new)
+            && from.graph.nodes[&old].role() == to.graph.nodes[&new].role()
+        {
+            copies.insert(new, old)?;
+        }
+    }
+    let mut rebased = Graph::default();
+    let (ids, available) = next.assign(from.graph.next_id, copies.ids)?;
+    next.install(&mut rebased, &ids, available);
+    let next = Module::from_root(&rebased, ids[&next.id])?;
+    update_selected(previous, next, draft, true)
+}
+
+fn update_selected(
+    from: Module<'_>,
+    to: Module<'_>,
+    draft: &mut Graph,
+    preserve_parameter_order: bool,
+) -> Outcome<UpdatedModule> {
+    let Node::Module { name, .. } = &from.graph.nodes[&from.id] else {
+        unreachable!("selected module");
+    };
     let local = lookup(draft, name)?;
     let current = from.pinned_copy(draft, local)?;
-    from.require_compatible(&to, &current)?;
+    from.require_compatible(&to, &current, preserve_parameter_order)?;
 
     let mut retained = Copies::default();
     for (&source, &target) in &current {
@@ -104,11 +158,8 @@ pub(crate) fn update(
     let reused_nodes = retained.ids.len();
     let (ids, next) = to.assign(draft.next_id, retained.ids)?;
     let shared: BTreeSet<_> = from
-        .modules()
-        .map(|(id, _)| Module::from_root(from.graph, id))
-        .collect::<Outcome<Vec<_>>>()?
+        .dependency_nodes()?
         .into_iter()
-        .flat_map(|module| module.nodes)
         .map(|source| current[&source])
         .collect();
     for (&source, &target) in &ids {
@@ -266,6 +317,14 @@ impl<'a> Module<'a> {
             })
     }
 
+    fn dependency_nodes(&self) -> Outcome<BTreeSet<Id>> {
+        let mut nodes = BTreeSet::new();
+        for (id, _) in self.modules() {
+            nodes.extend(Self::from_root(self.graph, id)?.nodes);
+        }
+        Ok(nodes)
+    }
+
     fn reuse_dependencies(&self, draft: &Graph, copies: &mut Copies) -> Outcome<()> {
         for (id, name) in self.modules() {
             if named(draft, name).is_empty() {
@@ -369,7 +428,12 @@ impl<'a> Module<'a> {
             .then_some(ids)
     }
 
-    fn require_compatible(&self, to: &Self, local: &BTreeMap<Id, Id>) -> Outcome<()> {
+    fn require_compatible(
+        &self,
+        to: &Self,
+        local: &BTreeMap<Id, Id>,
+        preserve_parameter_order: bool,
+    ) -> Outcome<()> {
         let incompatible = |id| {
             failure(
                 "module_api_changed",
@@ -397,7 +461,9 @@ impl<'a> Module<'a> {
                 ty
             });
             if !to.exports.contains(&id)
-                || !matches!(to.graph.nodes.get(&id), Some(Node::Function { name: next, .. }) if next == name)
+                || !matches!(to.graph.nodes.get(&id),
+                    Some(Node::Function { name: next, params: next_params, .. })
+                    if next == name && (!preserve_parameter_order || next_params == params))
                 || !signature_matches(to.graph, id, *returns, types.clone())
                 || self.graph.result_borrow_parameter(id) != to.graph.result_borrow_parameter(id)
             {
