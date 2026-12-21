@@ -205,8 +205,13 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
 fn emit_selector(ir: &mut String, graph: &Graph, choice: &CliChoice) -> (usize, Option<i32>) {
     let (values, default) = choice.values(graph);
     byte_constant(ir, "mizume.cli.option", choice.option(), true);
-    for (index, (name, _)) in values.iter().enumerate() {
-        byte_constant(ir, format_args!("mizume.cli.value.{index}"), name, true);
+    for (index, value) in values.iter().enumerate() {
+        byte_constant(
+            ir,
+            format_args!("mizume.cli.value.{index}"),
+            value.label,
+            true,
+        );
     }
     let count = values.len();
     writeln!(
@@ -214,11 +219,12 @@ fn emit_selector(ir: &mut String, graph: &Graph, choice: &CliChoice) -> (usize, 
         "@mizume.cli.values = private constant [{count} x {{ ptr, i32 }}] ["
     )
     .unwrap();
-    for (index, (_, code)) in values.into_iter().enumerate() {
+    for (index, value) in values.into_iter().enumerate() {
         let separator = if index + 1 == count { "" } else { "," };
         writeln!(
             ir,
-            "  {{ ptr, i32 }} {{ ptr @mizume.cli.value.{index}, i32 {code} }}{separator}"
+            "  {{ ptr, i32 }} {{ ptr @mizume.cli.value.{index}, i32 {} }}{separator}",
+            value.code
         )
         .unwrap();
     }

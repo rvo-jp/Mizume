@@ -24,8 +24,8 @@ use crate::{
     effects::{EffectIndex, EffectScope},
     kernel::{Kernel, Outcome, failure},
     model::{
-        DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal, MAX_EXACT_JSON_INTEGER,
-        Node,
+        BoundArgumentValue, DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal,
+        MAX_EXACT_JSON_INTEGER, Node,
     },
     native,
     refactor::{IdOrName, PublicMigration, resolve_module},
@@ -94,7 +94,7 @@ struct Overview {
     #[serde(default)]
     include_file_paths: bool,
     #[schemars(description = "Select a named CLI option value for entry_contract file effects.")]
-    option_value: Option<String>,
+    option_value: Option<BoundArgumentValue>,
     file_effect: Option<FileEffect>,
     #[serde(default, deserialize_with = "request_cursor")]
     #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
@@ -605,7 +605,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             kernel.committed(),
             args.include_file_effects,
             args.include_file_paths,
-            args.option_value.as_deref(),
+            args.option_value.as_ref(),
         );
     }
     if args.view == Some(OverviewView::ModulePin) {

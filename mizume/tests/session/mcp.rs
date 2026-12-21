@@ -1539,6 +1539,15 @@ fn entry_contract_scopes_file_roles_to_a_selected_call() {
     assert_eq!(read["file_paths"]["read"]["count"], 2);
     assert_eq!(read["file_paths"]["write"]["count"], 0);
     assert_eq!(read["file_effects"]["read"]["first_call"], calls[1]);
+    let (error, same) = tool(
+        &mut agent,
+        "overview",
+        json!({"view":"entry_contract","include_file_paths":true,
+               "option_value":read["effect_scope"]["argument"]}),
+    );
+    assert!(!error, "{same}");
+    assert_eq!(read["effect_scope"]["argument"], true);
+    assert_eq!(same, read);
     let (error, unknown) = tool(&mut agent, "overview", request("unknown"));
     assert!(
         error && diagnostic(&unknown, "unknown_cli_option_value"),

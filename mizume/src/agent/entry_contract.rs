@@ -3,7 +3,7 @@ use super::project_file_effects;
 use crate::{
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::Graph,
+    model::{BoundArgumentValue, Graph},
 };
 use serde_json::{Value, json};
 
@@ -11,7 +11,7 @@ pub(super) fn project(
     graph: &Graph,
     include_effects: bool,
     include_paths: bool,
-    option_value: Option<&str>,
+    option_value: Option<&BoundArgumentValue>,
 ) -> Outcome<Value> {
     let Some(interface) = graph.entry_interface() else {
         if option_value.is_some() {
@@ -35,14 +35,10 @@ pub(super) fn project(
     let choice = interface.command.and_then(|cli| cli.choice);
     let options = choice.map(|choice| choice.values(graph));
     let selection = option_value
-        .map(|label| {
+        .map(|value| {
             options
                 .as_ref()
-                .and_then(|(values, _)| {
-                    values
-                        .iter()
-                        .find_map(|&(name, code)| (name == label).then_some(code))
-                })
+                .and_then(|(values, _)| values.iter().find(|option| option.matches(value)))
                 .ok_or_else(|| {
                     failure(
                         "unknown_cli_option_value",
@@ -52,23 +48,26 @@ pub(super) fn project(
                 })
         })
         .transpose()?;
-    let option = choice.zip(options).map(|(choice, (values, default))| {
-        let default = default.and_then(|code| {
-            values
-                .iter()
-                .find_map(|&(label, value)| (value == code).then_some(label))
-        });
-        let labels: Vec<_> = values.iter().map(|&(label, _)| label).collect();
-        json!({"parameter":choice.parameter(),"name":choice.option(),
+    let option = choice
+        .zip(options.as_ref())
+        .map(|(choice, (values, default))| {
+            let default = default.and_then(|code| {
+                values
+                    .iter()
+                    .find_map(|option| (option.code == code).then_some(option.label))
+            });
+            let labels: Vec<_> = values.iter().map(|option| option.label).collect();
+            json!({"parameter":choice.parameter(),"name":choice.option(),
                "values":labels,"default":default})
-    });
+        });
     let mut result = json!({"revision":graph.revision,"entry":interface.entry,"name":interface.name,
         "positionals":positionals,"option":option});
     if include_effects || include_paths || selection.is_some() {
         let effects = EffectIndex::of(graph, include_paths);
-        let selected = selection.and_then(|code| effects.entry_mode(graph, interface, code));
-        if let Some(value) = option_value {
-            result["effect_scope"] = json!({"option_value":value,
+        let selected =
+            selection.and_then(|option| effects.entry_mode(graph, interface, option.code));
+        if let Some(option) = selection {
+            result["effect_scope"] = json!({"option_value":option.label,"argument":option.argument,
                 "scope":if selected.is_some() { "selected_call" } else { "whole_entry" }});
         }
         let scope = selected.unwrap_or_else(|| effects.scope(interface.entry));

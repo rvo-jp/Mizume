@@ -64,7 +64,7 @@ impl CliChoice {
         }
     }
 
-    pub(crate) fn values<'a>(&'a self, graph: &'a Graph) -> (Vec<(&'a str, i32)>, Option<i32>) {
+    pub(crate) fn values<'a>(&'a self, graph: &'a Graph) -> (Vec<CliOption<'a>>, Option<i32>) {
         match self {
             Self::Boolean {
                 when_false,
@@ -72,7 +72,18 @@ impl CliChoice {
                 default,
                 ..
             } => (
-                vec![(when_false.as_str(), 0), (when_true.as_str(), 1)],
+                vec![
+                    CliOption {
+                        label: when_false,
+                        code: 0,
+                        argument: BoundArgumentValue::Boolean(false),
+                    },
+                    CliOption {
+                        label: when_true,
+                        code: 1,
+                        argument: BoundArgumentValue::Boolean(true),
+                    },
+                ],
                 default.map(i32::from),
             ),
             Self::Variants {
@@ -94,7 +105,11 @@ impl CliChoice {
                     .map(|&variant| {
                         let (_, name, code) =
                             graph.choice_variant(variant).expect("checked CLI variant");
-                        (name, code)
+                        CliOption {
+                            label: name,
+                            code,
+                            argument: BoundArgumentValue::Variant { variant },
+                        }
                     })
                     .collect();
                 let default = default_variant.map(|variant| {
@@ -103,6 +118,21 @@ impl CliChoice {
                 });
                 (values, default)
             }
+        }
+    }
+}
+
+pub(crate) struct CliOption<'a> {
+    pub label: &'a str,
+    pub code: i32,
+    pub argument: BoundArgumentValue,
+}
+
+impl CliOption<'_> {
+    pub(crate) fn matches(&self, value: &BoundArgumentValue) -> bool {
+        match value {
+            BoundArgumentValue::Text(label) => self.label == label,
+            value => self.argument == *value,
         }
     }
 }

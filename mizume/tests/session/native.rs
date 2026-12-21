@@ -1030,7 +1030,8 @@ fn immutable_table_reads_full_width_and_evaluates_index_even_when_empty() {
 fn native_named_choices_use_signed_variant_codes_and_check_the_default() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
-    let mut session = Session::open(&temp.path().join("named.spg.json"));
+    let path = temp.path().join("named.spg.json");
+    let mut session = Session::open(&path);
     session.ok(json!({"op":"begin","revision":0}));
     let ordinary = session.insert(json!({"kind":"choice_variant","name":"report","code":-1}));
     let checked = session.insert(json!({"kind":"choice_variant","name":"checked","code":0}));
@@ -1068,6 +1069,34 @@ fn native_named_choices_use_signed_variant_codes_and_check_the_default() {
         let result = Command::new(&output).args(args).output().unwrap();
         assert_eq!(result.status.code(), Some(expected), "{args:?}");
     }
+    drop(session);
+
+    let mut agent = Session::open_as("mcp", &path);
+    initialize(&mut agent, "2025-06-18");
+    let (error, original) = tool(
+        &mut agent,
+        "overview",
+        json!({"view":"entry_contract","option_value":"checked"}),
+    );
+    assert!(!error, "{original}");
+    let selection = &original["effect_scope"]["argument"];
+    assert_eq!(selection, &json!({"variant":checked}));
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":checked,"node":{"kind":"choice_variant","name":"strict","code":0}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, revised) = tool(
+        &mut agent,
+        "overview",
+        json!({"view":"entry_contract","option_value":selection}),
+    );
+    assert!(!error, "{revised}");
+    assert_eq!(revised["effect_scope"]["option_value"], "strict");
+    assert_eq!(&revised["effect_scope"]["argument"], selection);
 }
 
 #[test]
