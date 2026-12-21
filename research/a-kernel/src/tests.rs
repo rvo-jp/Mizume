@@ -5,14 +5,11 @@ const POLICY: &str = include_str!("../fixtures/report/policy.rs");
 
 #[test]
 fn compiler_discovery_and_explicit_policy_produce_the_same_result_as_rust_edits() {
-    let unrestricted = SOURCE.find(NONE).unwrap();
+    let approval = challenge(SOURCE, POLICY);
+    assert_eq!(Some(approval.offset), SOURCE.find(NONE));
     assert_eq!(
-        plan(SOURCE, POLICY, None).unwrap(),
-        Plan::Pending(vec![unrestricted])
-    );
-    assert_eq!(
-        plan(SOURCE, POLICY, Some(unrestricted + 1)).unwrap(),
-        Plan::Unsupported
+        plan(SOURCE, POLICY, Some("unknown")).unwrap(),
+        Plan::StaleApproval
     );
 
     let expected = SOURCE
@@ -22,10 +19,53 @@ fn compiler_discovery_and_explicit_policy_produce_the_same_result_as_rust_edits(
         )
         .replace(NONE, "crate::policy::RowLimit::All");
     assert_eq!(
-        plan(SOURCE, POLICY, Some(unrestricted)).unwrap(),
+        plan(SOURCE, POLICY, Some(&approval.approve_all)).unwrap(),
         Plan::Verified(expected.clone())
     );
     execute(&expected);
+}
+
+#[test]
+fn old_approval_cannot_follow_a_different_none_at_the_same_offset() {
+    let older = SOURCE.replace(
+        "fn main() {",
+        "fn backup() -> Vec<u32> { policy::rows(policy::RowLimit::AtMost(3)) }\n\nfn main() {",
+    );
+    let newer = older
+        .replace("fn export()", "fn backup()")
+        .replace(
+            "fn backup() -> Vec<u32> { policy::rows(policy::",
+            "fn export() -> Vec<u32> { policy::rows(policy::",
+        )
+        .replace(
+            "assert_eq!(export(), vec![1, 2, 3, 4]);",
+            "assert_eq!(backup(), vec![1, 2, 3, 4]);\n    assert_eq!(export(), vec![1, 2, 3]);",
+        );
+
+    let old_approval = challenge(&older, POLICY);
+    let new_approval = challenge(&newer, POLICY);
+    assert_eq!(old_approval.offset, new_approval.offset);
+    assert_eq!(
+        plan(&newer, POLICY, Some(&old_approval.approve_all)).unwrap(),
+        Plan::StaleApproval
+    );
+    let Plan::Verified(candidate) = plan(&newer, POLICY, Some(&new_approval.approve_all)).unwrap()
+    else {
+        panic!("current approval must allow the current candidate");
+    };
+    execute(&candidate);
+}
+
+#[test]
+fn changing_only_the_policy_file_invalidates_its_approval() {
+    let approval = challenge(SOURCE, POLICY);
+    let changed_policy =
+        format!("{POLICY}\n// Even an unrelated comment changes this exact snapshot.\n");
+    assert_eq!(challenge(SOURCE, &changed_policy).offset, approval.offset);
+    assert_eq!(
+        plan(SOURCE, &changed_policy, Some(&approval.approve_all)).unwrap(),
+        Plan::StaleApproval
+    );
 }
 
 #[test]
@@ -69,21 +109,23 @@ fn main() {
 "#,
     );
     let policy = format!("{POLICY}\npub mod other {{ pub fn rows(_: super::RowLimit) {{}} }}");
-    assert_eq!(
-        plan(&source, &policy, source.find(NONE)).unwrap(),
-        Plan::Unsupported
-    );
+    assert_eq!(plan(&source, &policy, None).unwrap(), Plan::Unsupported);
 }
 
 #[test]
 fn arithmetic_and_a_shadowable_constructor_need_a_stronger_rule() {
     for argument in ["::core::option::Option::Some(1 + 1)", "Some(2)"] {
         let source = SOURCE.replace("::core::option::Option::Some(2)", argument);
-        assert_eq!(
-            plan(&source, POLICY, source.find(NONE)).unwrap(),
-            Plan::Unsupported
-        );
+        assert_eq!(plan(&source, POLICY, None).unwrap(), Plan::Unsupported);
     }
+}
+
+fn challenge(source: &str, policy: &str) -> Challenge {
+    let Plan::Pending(mut challenges) = plan(source, policy, None).unwrap() else {
+        panic!("the product choice should be pending");
+    };
+    assert_eq!(challenges.len(), 1);
+    challenges.pop().unwrap()
 }
 
 fn execute(source: &str) {

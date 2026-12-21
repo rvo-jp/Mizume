@@ -1,3 +1,6 @@
+mod approval;
+
+use approval::{Challenge, Scope};
 use serde_json::Value;
 use std::{env, fs, ops::Range, path::Path, process::Command};
 
@@ -14,7 +17,8 @@ struct Edit {
 #[derive(Debug, PartialEq, Eq)]
 enum Plan {
     Verified(String),
-    Pending(Vec<usize>),
+    Pending(Vec<Challenge>),
+    StaleApproval,
     Unsupported,
 }
 
@@ -22,19 +26,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
     let directory = args
         .next()
-        .ok_or("usage: rust-row-limit-pilot DIRECTORY [APPROVE_ALL_BYTE]")?;
-    let approve_all = args.next().map(|offset| offset.parse()).transpose()?;
+        .ok_or("usage: rust-row-limit-pilot DIRECTORY [APPROVE_ALL_CHALLENGE]")?;
+    let approve_all = args.next();
     if args.next().is_some() {
         return Err("too many arguments".into());
     }
     let directory = Path::new(&directory);
     let source = fs::read_to_string(directory.join("main.rs"))?;
     let policy = fs::read_to_string(directory.join("policy.rs"))?;
-    match plan(&source, &policy, approve_all)? {
+    match plan(&source, &policy, approve_all.as_deref())? {
         Plan::Verified(candidate) => print!("{candidate}"),
-        Plan::Pending(offsets) => {
-            return Err(format!("choose a limit for arguments at bytes {offsets:?}").into());
+        Plan::Pending(challenges) => {
+            for challenge in challenges {
+                eprintln!(
+                    "byte {}: to choose all rows, supply {}",
+                    challenge.offset, challenge.approve_all
+                );
+            }
+            return Err("choose a limit for the unresolved arguments".into());
         }
+        Plan::StaleApproval => return Err("approval does not match a current argument".into()),
         Plan::Unsupported => {
             return Err("the compiler reported a change outside this migration rule".into());
         }
@@ -45,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn plan(
     source: &str,
     policy: &str,
-    approve_all: Option<usize>,
+    approve_all: Option<&str>,
 ) -> Result<Plan, Box<dyn std::error::Error>> {
     let mut declarations = policy.match_indices(DECLARATION);
     let Some((offset, _)) = declarations.next() else {
@@ -55,6 +66,7 @@ fn plan(
         return Ok(Plan::Unsupported);
     }
     let approved_declaration = offset + "pub fn ".len()..offset + "pub fn rows".len();
+    let scope = Scope::new(source, policy, &approved_declaration);
 
     let work = tempfile::tempdir()?;
     fs::write(work.path().join("policy.rs"), policy)?;
@@ -63,7 +75,7 @@ fn plan(
         return Ok(if approve_all.is_none() {
             Plan::Verified(source.to_owned())
         } else {
-            Plan::Unsupported
+            Plan::StaleApproval
         });
     }
 
@@ -78,13 +90,15 @@ fn plan(
             return Ok(Plan::Unsupported);
         };
         let replacement = match source.get(range.clone()) {
-            Some(NONE) if Some(range.start) == approve_all => {
-                used_approval = true;
-                "crate::policy::RowLimit::All".to_owned()
-            }
             Some(NONE) => {
-                pending.push(range.start);
-                continue;
+                let challenge = scope.challenge(&range);
+                if Some(challenge.approve_all.as_str()) == approve_all {
+                    used_approval = true;
+                    "crate::policy::RowLimit::All".to_owned()
+                } else {
+                    pending.push(challenge);
+                    continue;
+                }
             }
             Some(argument) => {
                 let Some(value) = argument
@@ -103,7 +117,7 @@ fn plan(
         edits.push(Edit { range, replacement });
     }
     if approve_all.is_some() && !used_approval {
-        return Ok(Plan::Unsupported);
+        return Ok(Plan::StaleApproval);
     }
     if !pending.is_empty() {
         return Ok(Plan::Pending(pending));
