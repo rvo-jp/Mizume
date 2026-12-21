@@ -6,7 +6,7 @@ use super::{
 use crate::{
     diagnostic::{Diagnostic, Execution, FunctionResult},
     kernel::{Outcome, failure},
-    library::c_export,
+    model::c_abi::c_export,
     model::{Graph, Id, Node},
 };
 use serde::Serialize;

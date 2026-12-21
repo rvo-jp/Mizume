@@ -1,8 +1,8 @@
 //! Borrow one line from each bounded input and run the pure step on that pair.
 use super::fold_state_type;
 use crate::{
-    lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
     model::{Graph, Id, Node, PairedLineInput, PairedLineProjection, Type},
+    native::lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
@@ -11,8 +11,8 @@ const STOP: i32 = 16;
 
 // Only the callback can access the borrowed fields. The C runner receives a
 // pointer to this storage and keeps any loaned row alive through that callback.
-pub(in crate::lower) struct PairContext<'a> {
-    pub(in crate::lower) storage: String,
+pub(in crate::native::lower) struct PairContext<'a> {
+    pub(in crate::native::lower) storage: String,
     slots: Vec<ProjectionSlot<'a>>,
 }
 
@@ -24,7 +24,7 @@ struct ProjectionSlot<'a> {
 }
 
 impl<'a> PairContext<'a> {
-    pub(in crate::lower) fn new(
+    pub(in crate::native::lower) fn new(
         graph: &Graph,
         state: &str,
         left: &'a PairedLineInput,
@@ -56,7 +56,7 @@ impl<'a> PairContext<'a> {
         Self { storage, slots }
     }
 
-    pub(in crate::lower) fn initialize(&self, code: &mut Function<'_>, fold: Id) {
+    pub(in crate::native::lower) fn initialize(&self, code: &mut Function<'_>, fold: Id) {
         let storage = &self.storage;
         let view = llvm_type(Type::ByteView);
         for slot in &self.slots {
@@ -149,7 +149,7 @@ projected_{binding}:
     }
 }
 
-pub(in crate::lower) fn emit(
+pub(in crate::native::lower) fn emit(
     graph: &Graph,
     fields: &BTreeMap<Id, FieldLayout>,
     id: Id,

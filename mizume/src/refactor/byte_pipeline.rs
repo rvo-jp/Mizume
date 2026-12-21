@@ -21,7 +21,7 @@ pub(crate) fn compatible_accumulators<'a>(
 ) -> (Vec<AccumulatorChoice<'a>>, bool) {
     const OFFER_LIMIT: usize = 4;
     if prototypes.is_empty()
-        || crate::library::exports(graph).any(|(_, symbol, _, _)| {
+        || crate::model::c_abi::exports(graph).any(|(_, symbol, _, _)| {
             prototypes
                 .iter()
                 .any(|prototype| prototype.symbol == symbol)
@@ -70,7 +70,7 @@ pub(crate) struct BytePipelines {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Pipeline {
-    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+    #[schemars(regex(pattern = crate::model::c_abi::C_SYMBOL_PATTERN))]
     symbol: String,
     views: Option<Vec<usize>>,
 }

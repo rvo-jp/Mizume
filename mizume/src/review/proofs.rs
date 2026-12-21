@@ -3,8 +3,8 @@ use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    library::{same_function_dependencies, same_function_slice},
     model::{Graph, Id, Node},
+    model::{same_function_dependencies, same_function_slice},
     native::equivalence::{Postcondition, proves_same_result},
 };
 use serde::Serialize;

@@ -1,6 +1,6 @@
 mod file_folds;
 mod sha256;
-pub(crate) mod sums;
+pub(super) mod sums;
 mod view_bounds;
 mod view_fold;
 mod view_scan;
@@ -8,15 +8,14 @@ use file_folds::{
     LineContext, emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout,
 };
 
+use super::{FoldPlan, entry, fold_lookup, fold_parallel};
 use crate::{
     check::Buildable,
-    entry,
     model::{
         CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
         FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
         RelativeFileRead, Type, WordFormat,
     },
-    native::{FoldPlan, fold_lookup, fold_parallel},
 };
 use std::{
     borrow::Cow,
@@ -99,7 +98,7 @@ compare_sizes:
 }
 "#;
 
-pub fn llvm(
+pub(super) fn llvm(
     program: &Buildable<'_>,
     folds: Option<&FoldPlan>,
     crc32: Option<&crate::native::crc32::Plan>,

@@ -1,29 +1,35 @@
 pub(crate) mod affine_fold;
 mod archives;
+mod c_codegen;
 pub(crate) mod c_interface;
 pub(crate) mod crc32;
+mod entry;
 pub(crate) mod equivalence;
 mod executable;
 mod external_library;
-pub(crate) mod fold_lookup;
-pub(crate) mod fold_parallel;
+mod fold_lookup;
+mod fold_parallel;
 pub(crate) mod history_repair;
 mod host;
 mod literal_repair;
+mod lower;
 pub(crate) mod pipeline_reference;
 mod process;
 pub(crate) mod release_probe;
 mod returns;
 pub(crate) mod sha256;
 pub(crate) mod snapshot_repair;
-pub(crate) use c_interface::check_header_link;
+pub(crate) use c_interface::link::check as check_header_link;
 pub(crate) use executable::Criterion as ExecutableExample;
 pub(crate) use external_library::{LibraryFingerprint, Source as ExternalLibrary};
+pub(crate) use fold_parallel::MAX_LANES as MAX_FOLD_LANES;
 pub(crate) use literal_repair::{Applied, invert_odd_u32, repair_literal};
 pub(crate) use returns::{
     Check as FunctionCheck, Example as FunctionExample, MAX_HISTORY_EXPORTS,
     history::Receipt as HistoryReceipt, run_group as run_function_examples, verified_output_checks,
 };
+
+const FILE_RUNTIME_SOURCE: &str = include_str!("native/file_runtime.c");
 
 use self::host::Host;
 use self::process::execute_captured;
@@ -259,9 +265,9 @@ pub(crate) struct FoldOptions {
     pub(crate) max_lanes: Option<u8>,
 }
 
-pub(crate) struct FoldPlan {
-    pub(crate) lookup: Option<fold_lookup::Plan>,
-    pub(crate) parallel: Option<fold_parallel::Plan>,
+struct FoldPlan {
+    lookup: Option<fold_lookup::Plan>,
+    parallel: Option<fold_parallel::Plan>,
 }
 
 impl FoldPlan {
@@ -282,7 +288,7 @@ impl FoldPlan {
     }
 }
 
-pub(crate) fn clang_command() -> Command {
+fn clang_command() -> Command {
     let mut command = Command::new("clang");
     if let Some(host) = Host::current() {
         host.configure_clang(&mut command);
@@ -441,7 +447,7 @@ fn stage_library(
 ) -> Outcome<StagedLibrary> {
     let graph = checked.graph();
     let (ir, imports, compares_views) =
-        crate::library::llvm(checked, !matches!(output, LibraryOutput::Shared(_)))?;
+        c_codegen::llvm(checked, !matches!(output, LibraryOutput::Shared(_)))?;
     let archive = matches!(output, LibraryOutput::StaticArchive);
     if archive && !imports.is_empty() {
         return Err(failure(
@@ -454,7 +460,7 @@ fn stage_library(
     let exports = directory.path().join("exports.txt");
     let (backend, libraries) = if let LibraryOutput::Shared(filename) = output {
         let names = Host::required()?
-            .export_list(crate::library::exports(graph).map(|(_, symbol, _, _)| symbol));
+            .export_list(crate::model::c_abi::exports(graph).map(|(_, symbol, _, _)| symbol));
         fs::write(&exports, names).map_err(output_failure)?;
         let mut reserved = view_copy_symbols(graph).to_vec();
         if compares_views {
@@ -492,7 +498,8 @@ fn link_staged_archive(graph: &Graph, archive: &StagedBinary) -> Outcome<LinkedA
     let filename = format!("archive-check{}", host.library_suffix());
     let image = directory.join(&filename);
     let exports = directory.join("exports.txt");
-    let names = host.export_list(crate::library::exports(graph).map(|(_, symbol, _, _)| symbol));
+    let names =
+        host.export_list(crate::model::c_abi::exports(graph).map(|(_, symbol, _, _)| symbol));
     fs::write(&exports, names).map_err(output_failure)?;
     let mut command = clang_command();
     host.shared_library(&mut command, &filename, &exports);
@@ -525,7 +532,7 @@ fn publish_c_header(
             format!("use a {C_HEADER_SUFFIX} filename"),
         ));
     }
-    let text = crate::library::c_header(graph, imports)?;
+    let text = c_codegen::c_header(graph, imports)?;
     let stage = tempfile::tempdir_in(directory).map_err(output_failure)?;
     let header = stage.path().join("interface.h");
     fs::write(&header, text).map_err(output_failure)?;
@@ -1513,7 +1520,7 @@ fn generate(
     }
     if let Some(files) = files {
         let runtime = directory.join("file_runtime.c");
-        fs::write(&runtime, include_str!("file_runtime.c")).map_err(output_failure)?;
+        fs::write(&runtime, FILE_RUNTIME_SOURCE).map_err(output_failure)?;
         command.args(["-x", "c"]).arg(runtime);
         files.configure(&mut command);
     }
@@ -1849,7 +1856,7 @@ mod runtime_reservation_tests {
         let work = tempfile::tempdir().unwrap();
         let runtime = work.path().join("file_runtime.c");
         let object = work.path().join("file_runtime.o");
-        fs::write(&runtime, include_str!("file_runtime.c")).unwrap();
+        fs::write(&runtime, FILE_RUNTIME_SOURCE).unwrap();
 
         // Exercise the new directory path on its own and alongside all existing features.
         for mask in (0..32).chain([32, 63]) {

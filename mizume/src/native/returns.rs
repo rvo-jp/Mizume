@@ -16,9 +16,12 @@ use crate::{
     },
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    library::{c_export, emit_library_functions, same_function_slice},
-    lower::{llvm_type, scalar_literal},
     model::{Binary64, Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
+    model::{c_abi::c_export, same_function_slice},
+    native::{
+        c_codegen::emit_library_functions,
+        lower::{llvm_type, scalar_literal},
+    },
 };
 use serde::Serialize;
 use std::{
@@ -960,7 +963,7 @@ fn value_operand(graph: &Graph, value: &ReturnValue) -> String {
         ReturnValue::Scalar(value) => format!(
             "{} {}",
             llvm_type(value.ty()),
-            crate::lower::scalar_literal(graph, *value)
+            super::lower::scalar_literal(graph, *value)
         ),
         ReturnValue::Record { record, fields } => record_operand(graph, *record, fields),
         ReturnValue::Sum(value) => sums::operand(graph, value),

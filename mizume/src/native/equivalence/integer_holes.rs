@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     kernel::{Outcome, failure},
-    library::c_export,
+    model::c_abi::c_export,
     model::{EdgeKind, Graph, Id, Input, Literal, Node, ReturnValue, Type},
 };
 use serde::Serialize;

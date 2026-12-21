@@ -1,8 +1,11 @@
 mod binary64;
+pub(crate) mod c_abi;
+mod dependencies;
 mod incoming;
 mod node_table;
 
 pub use binary64::Binary64;
+pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
 
 use crate::check::Analysis;
@@ -342,7 +345,7 @@ pub(crate) fn c_resource_pointer(tag: &str) -> Cow<'_, str> {
 #[serde(deny_unknown_fields)]
 pub struct CReleaseRetry {
     pub retained_result: Literal,
-    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+    #[schemars(regex(pattern = c_abi::C_SYMBOL_PATTERN))]
     pub fallback: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback_returns: Option<CAbiType>,
@@ -1807,15 +1810,15 @@ pub(crate) enum Node {
     CResource {
         /// Opaque C struct tag, or void for a handle represented by void *.
         /// Borrowing still requires the graph resource ID.
-        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+        #[schemars(regex(pattern = c_abi::C_SYMBOL_PATTERN))]
         c_tag: String,
-        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+        #[schemars(regex(pattern = c_abi::C_SYMBOL_PATTERN))]
         acquire: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         acquire_params: Vec<CAbiType>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acquire_borrow: Option<CResourceBorrow>,
-        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+        #[schemars(regex(pattern = c_abi::C_SYMBOL_PATTERN))]
         release: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         release_returns: Option<CAbiType>,
@@ -1827,7 +1830,7 @@ pub(crate) enum Node {
         archive: Option<ArchivePin>,
     },
     CImport {
-        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+        #[schemars(regex(pattern = c_abi::C_SYMBOL_PATTERN))]
         symbol: String,
         signature: CSignature,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1847,7 +1850,7 @@ pub(crate) enum Node {
         layout: Option<CArgumentLayout>,
     },
     CExport {
-        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+        #[schemars(regex(pattern = c_abi::C_SYMBOL_PATTERN))]
         symbol: String,
         function: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]

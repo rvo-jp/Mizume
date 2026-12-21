@@ -2,8 +2,9 @@
 use crate::{
     check::validate,
     diagnostic::{ByteDifference, OutputCheck},
-    library, lower,
+    model::c_abi,
     model::{CAbiType, Input, Node, OutputFixture},
+    native::lower,
     store::read_snapshot,
 };
 use std::{
@@ -85,7 +86,7 @@ pub(super) fn append_runtime(ir: &mut String, compares_views: bool) {
             )),
             "the bundled comparator must be a closed function",
         );
-        let (_, _, function, signature) = library::exports(&graph)
+        let (_, _, function, signature) = c_abi::exports(&graph)
             .find(|(_, symbol, ..)| *symbol == "first_fixture_difference")
             .expect("the bundled fixture comparator must export its entry");
         assert!(

@@ -22,7 +22,7 @@ pub(crate) mod synthesis;
 use crate::{
     check::validate,
     kernel::{Outcome, failure, insert_node},
-    library,
+    model::c_abi,
     model::{
         ApprovedPostcondition, CAbiType, CArgument, CExportLayout, CSignature, DeclarationKind,
         Delegation, Graph, Id, Input, Literal, Membership, Node, ReturnValue,
@@ -136,7 +136,7 @@ impl BindCArgument {
             inherit_examples,
             retain_delegation,
         } = self;
-        let (old_export, _, function, original) = library::exports(graph)
+        let (old_export, _, function, original) = c_abi::exports(graph)
             .find(|(_, name, _, _)| *name == symbol)
             .ok_or_else(|| failure("missing_c_export", None, "select an existing C symbol"))?;
         let mut signature = CSignature {
@@ -334,8 +334,7 @@ pub(crate) fn inherit_c_examples(
     from_export: Option<(&Graph, Id)>,
 ) -> Outcome<InheritedCExamples> {
     validate(graph)?;
-    let Some((_, function, signature)) = graph.nodes.get(&export).and_then(library::c_export)
-    else {
+    let Some((_, function, signature)) = graph.nodes.get(&export).and_then(c_abi::c_export) else {
         return Err(failure(
             "expected_c_export",
             export,
@@ -344,7 +343,7 @@ pub(crate) fn inherit_c_examples(
     };
     let (source_graph, source_target) = if let Some((base, source)) = from_export {
         let Some((_, source_function, source_signature)) =
-            base.nodes.get(&source).and_then(library::c_export)
+            base.nodes.get(&source).and_then(c_abi::c_export)
         else {
             return Err(failure(
                 "expected_c_export",

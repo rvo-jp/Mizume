@@ -3,7 +3,7 @@ use super::{computed_example, diagnose};
 use crate::{
     digest::is_sha256,
     kernel::{Outcome, failure, insert_node},
-    library,
+    model::c_abi,
     model::{Graph, Id, Literal, Node, Type},
     native,
     store::parent,
@@ -62,7 +62,7 @@ impl Oracle {
         let (symbol, function, signature) = trial
             .nodes
             .get(&self.export)
-            .and_then(library::c_export)
+            .and_then(c_abi::c_export)
             .ok_or_else(invalid)?;
         if function != target
             || signature.result().is_some()

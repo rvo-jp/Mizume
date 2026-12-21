@@ -5,7 +5,7 @@ use super::{
 use crate::{
     check::{byte_chain, byte_walk_state},
     kernel::{Outcome, failure},
-    library,
+    model::c_abi,
     model::{Delegation, Graph, Id, Node},
 };
 use serde::{Deserialize, Serialize};
@@ -43,7 +43,7 @@ impl PipelinePlan {
                 "describe the revised behavior",
             ));
         }
-        let (boundary, _, function, signature) = library::exports(graph)
+        let (boundary, _, function, signature) = c_abi::exports(graph)
             .find(|&(_, symbol, _, _)| symbol == self.symbol)
             .ok_or_else(|| {
                 failure(
@@ -87,7 +87,7 @@ impl PipelinePlan {
             .transpose()?;
         if isolate.is_none()
             && (!graph.call_sites(function).is_empty()
-                || library::exports(graph)
+                || c_abi::exports(graph)
                     .any(|(id, _, target, _)| id != boundary && target == function))
         {
             return Err(failure(

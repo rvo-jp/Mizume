@@ -7,7 +7,7 @@ use crate::{
     check::validate,
     effects::EffectIndex,
     kernel::{Outcome, failure, insert_node},
-    library::same_function_slice,
+    model::same_function_slice,
     model::{Delegation, FieldValue, Graph, Id, Node, ReturnValue, Type},
     native::observe_records,
 };

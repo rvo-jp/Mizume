@@ -8,8 +8,8 @@ use crate::{
     diagnostic::{CandidateExecution, Execution},
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    lower,
     model::{FileCheck, FileContents, Graph, Id, Input, Node, StandardStream, StreamCheck},
+    native::lower,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},

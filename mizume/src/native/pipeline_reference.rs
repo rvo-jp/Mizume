@@ -6,7 +6,7 @@ use crate::{
     check::CheckedGraph,
     diagnostic::Execution,
     kernel::{Outcome, failure},
-    library,
+    model::c_abi,
     model::{CAbiType, Graph, Id, Literal, Type},
 };
 use std::{fmt::Write, fs};
@@ -49,7 +49,7 @@ pub(crate) fn observe(graph: &Graph, entry: Id, cases: &[Case<'_>]) -> Outcome<V
     let (symbol, _, signature) = graph
         .nodes
         .get(&entry)
-        .and_then(library::c_export)
+        .and_then(c_abi::c_export)
         .ok_or_else(invalid)?;
     let mut parameters = signature.params();
     let (Some(seed), Some(bytes), None) = (parameters.next(), parameters.next(), parameters.next())

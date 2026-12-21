@@ -6,11 +6,11 @@ use crate::{
     },
     diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
-    library,
     model::{
         CArgument, CSignatureRef, Graph, Id, Input, Literal, Membership, Node, ReturnValue,
         Substitution,
     },
+    model::{c_abi, same_function_slice},
     native::{
         self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample,
         VerifiedArtifact,
@@ -69,9 +69,7 @@ impl Counterpart<'_> {
         }
         self.same_slice
             .entry((function, substitute))
-            .or_insert_with(|| {
-                library::same_function_slice(self.graph, graph, function, substitute)
-            })
+            .or_insert_with(|| same_function_slice(self.graph, graph, function, substitute))
             .then(|| Row {
                 source: ObservationSource::Shared,
                 ..row.clone()
@@ -179,7 +177,7 @@ impl ComparedRow {
             return None;
         };
         let export = observation.c_export?;
-        let (_, _, signature) = library::c_export(graph.nodes.get(&export)?)?;
+        let (_, _, signature) = c_abi::c_export(graph.nodes.get(&export)?)?;
         let binding = signature.result()?;
         let (
             ReturnValue::Record {
@@ -457,7 +455,7 @@ pub(super) fn run(
         matches!(node, Node::Requirement { targets, .. } if targets.iter().any(|id| matches!(baseline.nodes[id], Node::CExport { .. })))
     });
     let current_exports = has_c_examples.then(|| {
-        library::exports(candidate)
+        c_abi::exports(candidate)
             .map(|(id, name, _, signature)| (name, (id, signature)))
             .collect::<BTreeMap<_, _>>()
     });
@@ -504,7 +502,7 @@ pub(super) fn run(
             unreachable!("the historical snapshot was validated");
         };
         let (target, expected) =
-            if let Some((symbol, _, previous)) = library::c_export(&baseline.nodes[old_target]) {
+            if let Some((symbol, _, previous)) = c_abi::c_export(&baseline.nodes[old_target]) {
                 let exports = current_exports
                     .as_ref()
                     .expect("historical C examples select the symbol table");

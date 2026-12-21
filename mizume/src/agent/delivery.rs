@@ -68,7 +68,7 @@ pub(super) struct Deliver {
     #[schemars(range(min = 1, max = BYTE_LIMIT))]
     max_fold_buffer_bytes: Option<u32>,
     fold_lookup_budget_bytes: Option<u32>,
-    #[schemars(range(min = 1, max = native::fold_parallel::MAX_LANES))]
+    #[schemars(range(min = 1, max = native::MAX_FOLD_LANES))]
     fold_parallel_lanes: Option<u8>,
     #[serde(default)]
     #[schemars(

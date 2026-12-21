@@ -1,15 +1,15 @@
 use super::fold_state_type;
 use crate::{
-    lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, byte_constant, llvm_type},
     model::{
         FileTransform, Graph, Id, LineBoundary, LineIndexCollection, LineInput, LinePart, Node,
         Type,
     },
+    native::lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, byte_constant, llvm_type},
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
-pub(in crate::lower) struct LineContext {
-    pub(in crate::lower) storage: String,
+pub(in crate::native::lower) struct LineContext {
+    pub(in crate::native::lower) storage: String,
     captures: Vec<(Id, Id, Cow<'static, str>)>,
     boundary: Option<(Id, Cow<'static, str>)>,
     index_capture: Option<(Id, Id)>,
@@ -17,7 +17,7 @@ pub(in crate::lower) struct LineContext {
 }
 
 impl LineContext {
-    pub(in crate::lower) fn new(graph: &Graph, state: &str, line: &LineInput) -> Self {
+    pub(in crate::native::lower) fn new(graph: &Graph, state: &str, line: &LineInput) -> Self {
         let captures: Vec<_> = line
             .captures
             .iter()
@@ -60,7 +60,7 @@ impl LineContext {
         }
     }
 
-    pub(in crate::lower) fn store(&self, code: &mut Function<'_>, fold: Id) {
+    pub(in crate::native::lower) fn store(&self, code: &mut Function<'_>, fold: Id) {
         for (index, &(binding, source, ref ty)) in self.captures.iter().enumerate() {
             let value = code.bound_value(source, format_args!("captured_{binding}"));
             let field = index + 1;

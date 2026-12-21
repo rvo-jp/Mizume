@@ -1,55 +1,18 @@
-//! Explicit C entry points for native targets.
+//! Generate C headers and native code for public library functions.
+use super::{lower, sha256};
 use crate::{
     check::{CheckedGraph, external_link_required},
     kernel::{Outcome, failure},
-    lower,
     model::{
         C_VOID_RESOURCE_TAG, CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node,
-        Substitution, c_resource_pointer,
+        Substitution, c_abi::exports, c_resource_pointer,
     },
-    native::sha256,
 };
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
 };
-
-pub(crate) const C_SYMBOL_PATTERN: &str = "^[A-Za-z_][A-Za-z0-9_]*$";
-
-pub fn valid_symbol(symbol: &str) -> bool {
-    let mut bytes = symbol.bytes();
-    bytes
-        .next()
-        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
-}
-
-pub(crate) fn exports(graph: &Graph) -> impl Iterator<Item = (Id, &str, Id, CSignatureRef<'_>)> {
-    graph.nodes.iter().filter_map(|(&id, node)| {
-        let (symbol, function, signature) = c_export(node)?;
-        Some((id, symbol, function, signature))
-    })
-}
-
-pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
-    let Node::CExport {
-        symbol,
-        function,
-        arity,
-        signature,
-        result,
-        layout,
-    } = node
-    else {
-        return None;
-    };
-    Some((
-        symbol,
-        *function,
-        CSignatureRef::declared(*arity, signature.as_ref(), result.as_ref(), layout.as_ref())?,
-    ))
-}
 
 enum CDeclaration<'a> {
     Function {
@@ -61,11 +24,11 @@ enum CDeclaration<'a> {
     Release(&'a str, Option<CAbiType>),
 }
 
-pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
+pub(super) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
     render_c_header(graph, imports, None)
 }
 
-pub(crate) fn selected_c_header(
+pub(super) fn selected_c_header(
     graph: &Graph,
     imports: bool,
     ids: impl IntoIterator<Item = Id>,
@@ -281,7 +244,7 @@ fn c_parameters(
     }
 }
 
-pub(crate) fn llvm(
+pub(super) fn llvm(
     checked: &CheckedGraph<'_>,
     relocatable: bool,
 ) -> Outcome<(String, BTreeSet<Id>, bool)> {
@@ -418,47 +381,8 @@ fn emit_c_export(
     }
 }
 
-/// Compare a function's transitive code and type dependencies. Keep the
-/// original function in the slice at a substituted call because linking
-/// still uses the original signature.
-pub(crate) fn same_function_slice(
-    previous: &Graph,
-    current: &Graph,
-    function: Id,
-    substitute: Option<Substitution>,
-) -> bool {
-    same_function_dependencies(previous, current, function, substitute, |_| false)
-}
-
-pub(crate) fn same_function_dependencies(
-    previous: &Graph,
-    current: &Graph,
-    function: Id,
-    substitute: Option<Substitution>,
-    mut equivalent_dependency: impl FnMut(Id) -> bool,
-) -> bool {
-    let mut pending = vec![function];
-    let mut seen = BTreeSet::new();
-    while let Some(id) = pending.pop() {
-        if !seen.insert(id) || (id != function && equivalent_dependency(id)) {
-            continue;
-        }
-        let Some(node) = previous.nodes.get(&id) else {
-            return false;
-        };
-        if current.nodes.get(&id) != Some(node) {
-            return false;
-        }
-        if let Some(alias) = substitute.filter(|alias| id == alias.function) {
-            pending.push(alias.replacement);
-        }
-        node.dependencies(|dependency| pending.push(dependency));
-    }
-    true
-}
-
 /// The graph has passed type and structure checks; only reachable library expressions and statements are emitted.
-pub(crate) fn emit_library_functions(
+pub(super) fn emit_library_functions(
     graph: &Graph,
     mut pending: Vec<Id>,
     substitute: Option<Substitution>,

@@ -497,7 +497,7 @@ pub(crate) fn example_target_matches(
     {
         return false;
     }
-    if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(crate::library::c_export) {
+    if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(crate::model::c_abi::c_export) {
         return signature.graph_returns() == returns
             && signature
                 .params()
@@ -1370,7 +1370,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 layout,
             } => {
                 seen.insert(id);
-                if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
+                if !crate::model::c_abi::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
                 }
                 let compatible = CSignatureRef::declared(
@@ -1430,7 +1430,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 layout,
             } => {
                 seen.insert(id);
-                if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
+                if !crate::model::c_abi::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
                 }
                 if !signature.returns.graph_type().is_native_scalar() {
@@ -1514,7 +1514,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             } => {
                 seen.insert(id);
                 for symbol in node.native_symbols() {
-                    if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
+                    if !crate::model::c_abi::valid_symbol(symbol) || !symbols.insert(symbol) {
                         analysis.error(
                             "invalid_c_symbol",
                             id,
@@ -1522,7 +1522,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         );
                     }
                 }
-                if !crate::library::valid_symbol(c_tag)
+                if !crate::model::c_abi::valid_symbol(c_tag)
                     || !acquire_params
                         .iter()
                         .all(|ty| ty.is_acquisition_parameter())

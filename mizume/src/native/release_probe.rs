@@ -11,7 +11,7 @@ use crate::{
     digest::{is_sha256, sha256_hex},
     history,
     kernel::{Outcome, failure},
-    library,
+    model::c_abi,
     model::{ArchivePin, Graph, Id, Node, deserialize_unique_keys},
     store::fingerprint,
 };
@@ -475,10 +475,8 @@ impl Approval {
                 dependent_nodes(candidate, anchor),
             )
         };
-        let Some((_, _, approved_abi)) = baseline
-            .nodes
-            .get(&rule.abi_from)
-            .and_then(library::c_export)
+        let Some((_, _, approved_abi)) =
+            baseline.nodes.get(&rule.abi_from).and_then(c_abi::c_export)
         else {
             return Err(coverage_error(
                 rule.abi_from,
@@ -492,7 +490,7 @@ impl Approval {
                 "the approved ABI must belong to a C export in the selected coverage",
             ));
         }
-        let mut needed: BTreeSet<_> = library::exports(baseline)
+        let mut needed: BTreeSet<_> = c_abi::exports(baseline)
             .filter(|(id, _, _, _)| baseline_users.contains(id))
             .map(|(_, symbol, _, _)| symbol)
             .collect();
@@ -500,10 +498,10 @@ impl Approval {
             needed.extend(retained.explicit_views());
         }
         let mut symbols = Vec::new();
-        for (id, symbol, _, abi) in library::exports(candidate) {
+        for (id, symbol, _, abi) in c_abi::exports(candidate) {
             let inherited = needed.remove(symbol);
             if inherited || current_users.contains(&id) {
-                if !library::valid_symbol(symbol)
+                if !c_abi::valid_symbol(symbol)
                     || approved_abi.returns() != abi.returns()
                     || approved_abi.abi_parameters().ne(abi.abi_parameters())
                     || !approved_abi.same_public_layout(abi)
@@ -746,7 +744,7 @@ fn module_exports(graph: &Graph, module: Id) -> Outcome<BTreeSet<Id>> {
         return Err(coverage_error(module, "retain the selected module"));
     };
     let functions: BTreeSet<_> = functions.iter().copied().collect();
-    Ok(library::exports(graph)
+    Ok(c_abi::exports(graph)
         .filter(|(_, _, function, _)| functions.contains(function))
         .map(|(id, _, _, _)| id)
         .collect())

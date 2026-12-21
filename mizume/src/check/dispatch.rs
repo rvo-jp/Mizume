@@ -2,7 +2,7 @@
 use super::{bool_parameter_position, forwarding};
 use crate::{
     effects::EffectIndex,
-    library::same_function_slice,
+    model::same_function_slice,
     model::{Delegation, Graph, Id, Input, Node},
 };
 use std::collections::BTreeMap;

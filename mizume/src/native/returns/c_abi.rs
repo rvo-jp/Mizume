@@ -1,8 +1,8 @@
 //! Load each tested C symbol from the separately generated native library.
 use super::emit_string;
 use crate::{
-    lower::llvm_type,
     model::{BYTE_LIMIT, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Type},
+    native::lower::llvm_type,
 };
 use std::{fmt::Write, path::Path};
 

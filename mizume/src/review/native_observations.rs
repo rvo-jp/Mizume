@@ -4,7 +4,7 @@ use crate::{
     check::{input_values_compatible, return_value_compatible, validate},
     digest::is_sha256,
     kernel::{Outcome, failure, insert_node},
-    library,
+    model::c_abi,
     model::{CSignatureRef, Graph, Id, Input, Literal, Node, ReturnValue, Type},
     native,
     store::{fingerprint, load_snapshot},
@@ -403,7 +403,7 @@ fn signature(graph: &Graph, export: Id) -> Outcome<CSignatureRef<'_>> {
     let (_, _, signature) = graph
         .nodes
         .get(&export)
-        .and_then(library::c_export)
+        .and_then(c_abi::c_export)
         .ok_or_else(|| failure("expected_c_export", export, "select a C public declaration"))?;
     Ok(signature)
 }

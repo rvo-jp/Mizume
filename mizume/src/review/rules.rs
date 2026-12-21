@@ -4,8 +4,7 @@ use crate::{
     call_policy::ScopeIndex,
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
-    effects::{EffectIndex, PendingFileEffects},
-    entry::ReadBudgets,
+    effects::{EffectIndex, PendingFileEffects, ReadBudgets},
     model::{FileReadLimit, Graph, Id, Membership, Node, Type},
 };
 use serde::Serialize;

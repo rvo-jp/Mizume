@@ -2,7 +2,7 @@
 use super::AlignedBase;
 use crate::{
     effects::EffectIndex,
-    library::exports,
+    model::c_abi::exports,
     model::{CAbiType, CArgument, CSignatureRef, Graph, Id, Node},
 };
 use serde::Serialize;

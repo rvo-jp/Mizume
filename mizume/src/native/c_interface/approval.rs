@@ -4,7 +4,7 @@ use crate::{
     digest::is_sha256,
     history,
     kernel::{Outcome, failure},
-    library,
+    model::c_abi,
     model::{ArchivePin, Graph, Id, Node, Role},
 };
 use serde::{Deserialize, Serialize};
@@ -60,8 +60,8 @@ pub(crate) fn valid(approvals: &[Approval], shared_library: bool) -> bool {
                 && (shared_library || approval.return_from.is_empty())
                 && approval.return_from.len() <= super::MAX_SYMBOLS
                 && approval.return_from.iter().all(|rule| {
-                    library::valid_symbol(&rule.export)
-                        && library::valid_symbol(&rule.import)
+                    c_abi::valid_symbol(&rule.export)
+                        && c_abi::valid_symbol(&rule.import)
                         && exports.insert(&rule.export)
                         && *export_owners
                             .entry(&rule.export)
@@ -171,7 +171,7 @@ fn confirm_export_results(graph: &Graph, approvals: &[&Approval]) -> Outcome<()>
     {
         return Ok(());
     }
-    let exports: BTreeMap<_, _> = library::exports(graph)
+    let exports: BTreeMap<_, _> = c_abi::exports(graph)
         .map(|(id, symbol, function, _)| (symbol, (id, function)))
         .collect();
     let mut origins = BTreeMap::new();

@@ -1,18 +1,17 @@
 //! Read external C prototypes with the same compiler used for native output.
 pub(crate) mod approval;
 pub(crate) mod contract;
-mod link;
+pub(super) mod link;
 use super::host::Host;
 use crate::{
     check::byte_chain::MAX_VIEWS,
     kernel::{Outcome, failure},
-    library::valid_symbol,
+    model::c_abi::valid_symbol,
     model::{
         ArchivePin, CAbiType, CArgument, CArgumentLayout, CBufferResult, CLengthEncoding,
         CResourceBorrow, CSignature, Graph, Id, Literal, Node, Type, c_resource_pointer,
     },
 };
-pub(crate) use link::check as check_header_link;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -228,7 +227,7 @@ pub(crate) fn confirm(
     ids: impl IntoIterator<Item = Id>,
 ) -> Outcome<()> {
     let ids: Vec<_> = ids.into_iter().collect();
-    let declaration = crate::library::selected_c_header(graph, imports, ids.iter().copied())?;
+    let declaration = super::c_codegen::selected_c_header(graph, imports, ids.iter().copied())?;
     let exports = if imports {
         Vec::new()
     } else {
@@ -400,7 +399,7 @@ pub(crate) fn confirm_archive_imports(
         .flat_map(|id| graph.nodes[id].native_symbols())
         .collect();
     let symbols: Vec<_> = symbols.into_iter().collect();
-    let declaration = crate::library::selected_c_header(graph, true, ids)?;
+    let declaration = super::c_codegen::selected_c_header(graph, true, ids)?;
     confirm_declarations(directory, header, &declaration, &symbols, pinned)?;
     Ok(symbols.len())
 }
@@ -534,7 +533,7 @@ fn canonical_type(node: &Value) -> Option<String> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImportSpec {
-    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+    #[schemars(regex(pattern = crate::model::c_abi::C_SYMBOL_PATTERN))]
     pub(crate) symbol: String,
     pub(crate) id: Option<Id>,
     arguments: Vec<ParameterBinding>,
@@ -569,7 +568,7 @@ enum ParameterBinding {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExportSpec {
-    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+    #[schemars(regex(pattern = crate::model::c_abi::C_SYMBOL_PATTERN))]
     pub(crate) symbol: String,
     pub(crate) function: Id,
     pub(crate) id: Option<Id>,

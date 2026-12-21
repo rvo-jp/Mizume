@@ -5,7 +5,7 @@ use crate::{
     digest::is_sha256,
     history,
     kernel::{Outcome, failure},
-    library,
+    model::c_abi,
     model::{Graph, Id, deserialize_unique_keys},
 };
 use serde::{Deserialize, Serialize};
@@ -807,7 +807,7 @@ impl Contract {
         graph: &Graph,
         symbols: &[String],
     ) -> Outcome<BTreeMap<String, String>> {
-        let exports: BTreeMap<_, _> = library::exports(graph)
+        let exports: BTreeMap<_, _> = c_abi::exports(graph)
             .map(|(id, symbol, function, abi)| (symbol, (id, function, abi)))
             .collect();
         let mut origins = BTreeMap::new();

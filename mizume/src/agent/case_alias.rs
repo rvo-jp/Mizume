@@ -27,7 +27,7 @@ pub(super) struct Alias {
     names: Vec<String>,
     #[schemars(description = EXAMPLE_QUERY_DESCRIPTION)]
     case: ExampleQuery,
-    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
+    #[schemars(regex(pattern = crate::model::c_abi::C_SYMBOL_PATTERN))]
     symbol: String,
     #[serde(default)]
     inherit_examples: bool,

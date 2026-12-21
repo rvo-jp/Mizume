@@ -1,8 +1,8 @@
 //! Encode and decode the one active alternative of a native sum observation.
 use super::{parse_value_fields, print_value_fields, value_operand};
 use crate::{
-    lower::{llvm_type, sums::payload_slots},
     model::{Graph, Id, ReturnValue, SumLiteral, Type},
+    native::lower::{llvm_type, sums::payload_slots},
 };
 use std::{collections::BTreeSet, fmt::Write};
 
