@@ -10,7 +10,7 @@
     )
 ))]
 use super::native_process_guard;
-use super::{Session, diagnostic, initialize, insert, rpc, tool};
+use super::{Session, diagnostic, empty_block, initialize, insert, rpc, tool};
 use serde_json::{Value, json};
 use std::{fs, io::Write, process::Command, process::Stdio};
 
@@ -1466,6 +1466,101 @@ fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
     assert_eq!(current["roots"][0]["name"], "check_packet");
     assert_eq!(current["roots"][0]["id"], 5);
     session.close();
+}
+
+#[test]
+fn entry_contract_scopes_file_roles_to_a_selected_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mode.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let mut functions = Vec::new();
+    for (name, reads_second) in [("copy", false), ("read_pair", true)] {
+        let first = seed.insert(json!({"kind":"parameter","name":"first","ty":"path"}));
+        let second = seed.insert(json!({"kind":"parameter","name":"second","ty":"path"}));
+        let input = seed.insert(json!({"kind":"read","binding":first}));
+        let other = seed.insert(json!({"kind":"read","binding":second}));
+        let bytes = seed.insert(json!({"kind":"byte_buffer","name":"bytes","source":input}));
+        let operation = if reads_second {
+            json!({"kind":"byte_buffer","name":"other","source":other})
+        } else {
+            json!({"kind":"save_bytes","buffer":bytes,"path":other})
+        };
+        let end = seed.insert(operation);
+        let body = seed.insert(json!({"kind":"block","statements":[bytes,end]}));
+        let result = seed.insert(json!({"kind":"i32","value":0}));
+        functions.push(seed.insert(
+            json!({"kind":"function","name":name,"params":[first,second],
+            "body":body,"result":result,"returns":"i32"}),
+        ));
+    }
+    let left = seed.insert(json!({"kind":"parameter","name":"left","ty":"path"}));
+    let right = seed.insert(json!({"kind":"parameter","name":"right","ty":"path"}));
+    let mode = seed.insert(json!({"kind":"parameter","name":"mode","ty":"bool"}));
+    let mut calls = Vec::new();
+    for function in functions {
+        let a = seed.insert(json!({"kind":"read","binding":left}));
+        let b = seed.insert(json!({"kind":"read","binding":right}));
+        calls.push(seed.insert(json!({"kind":"call","function":function,"args":[a,b]})));
+    }
+    let condition = seed.insert(json!({"kind":"read","binding":mode}));
+    let result = seed.insert(json!({"kind":"if_value","condition":condition,
+        "when_false":calls[0],"when_true":calls[1],"returns":"i32"}));
+    let body = empty_block(&mut seed);
+    let entry = seed.insert(
+        json!({"kind":"function","name":"entry","params":[left,mode,right],
+        "body":body,"result":result,"returns":"i32"}),
+    );
+    seed.insert(
+        json!({"kind":"command_line","entry":entry,"positionals":[left,right],
+        "help":"choose LEFT RIGHT\n","choice":{"parameter":mode,"option":"--mode",
+        "when_false":"copy","when_true":"read","default":false}}),
+    );
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let mut agent = Session::open_as("mcp", &path);
+    initialize(&mut agent, "2025-06-18");
+    let request =
+        |mode| json!({"view":"entry_contract","include_file_paths":true,"option_value":mode});
+    let (error, copy) = tool(&mut agent, "overview", request("copy"));
+    assert!(!error, "{copy}");
+    assert_eq!(copy["effect_scope"]["scope"], "selected_call");
+    assert_eq!(copy["file_paths"]["read"]["count"], 1);
+    assert_eq!(copy["file_paths"]["read"]["origins"][0]["parameter"], left);
+    assert_eq!(
+        copy["file_paths"]["write"]["origins"][0]["parameter"],
+        right
+    );
+    assert_eq!(copy["file_effects"]["write"]["first_call"], calls[0]);
+    let (error, read) = tool(&mut agent, "overview", request("read"));
+    assert!(!error, "{read}");
+    assert_eq!(read["file_paths"]["read"]["count"], 2);
+    assert_eq!(read["file_paths"]["write"]["count"], 0);
+    assert_eq!(read["file_effects"]["read"]["first_call"], calls[1]);
+    let (error, unknown) = tool(&mut agent, "overview", request("unknown"));
+    assert!(
+        error && diagnostic(&unknown, "unknown_cli_option_value"),
+        "{unknown}"
+    );
+    let graph: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let next = graph["next_id"].as_u64().unwrap();
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":1,"edits":[
+            insert(json!({"kind":"byte_buffer","name":"prefix"})),
+            insert(json!({"kind":"read","binding":left})),
+            insert(json!({"kind":"save_bytes","buffer":next,"path":next+1})),
+            {"op":"replace","id":body,"node":{"kind":"block","statements":[next,next+2]}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, both) = tool(&mut agent, "overview", request("read"));
+    assert!(!error, "{both}");
+    assert_eq!(both["effect_scope"]["scope"], "whole_entry");
+    assert_eq!(both["file_paths"]["write"]["count"], 2);
 }
 
 #[test]

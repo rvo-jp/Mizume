@@ -1,9 +1,11 @@
 mod conditional;
+mod entry;
 mod paths;
 mod read_budgets;
 pub(crate) mod routing;
 
 pub(crate) use read_budgets::ReadBudgets;
+pub(crate) use entry::EffectScope;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},

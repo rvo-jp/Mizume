@@ -21,7 +21,7 @@ use crate::{
     call_policy::CallPolicy,
     check::MAX_DEPTH,
     digest::is_sha256,
-    effects::EffectIndex,
+    effects::{EffectIndex, EffectScope},
     kernel::{Kernel, Outcome, failure},
     model::{
         DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal, MAX_EXACT_JSON_INTEGER,
@@ -93,6 +93,8 @@ struct Overview {
     include_file_effects: bool,
     #[serde(default)]
     include_file_paths: bool,
+    #[schemars(description = "Select a named CLI option value for entry_contract file effects.")]
+    option_value: Option<String>,
     file_effect: Option<FileEffect>,
     #[serde(default, deserialize_with = "request_cursor")]
     #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
@@ -579,6 +581,9 @@ fn with_args<T: serde::de::DeserializeOwned>(
 }
 
 fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
+    if args.option_value.is_some() && args.view != Some(OverviewView::EntryContract) {
+        return Err(failure("invalid_arguments", None, "option_value applies to entry_contract"));
+    }
     if args.view == Some(OverviewView::EntryContract) {
         if !args.names.is_empty()
             || args.module.is_some()
@@ -596,11 +601,12 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 "entry_contract selects the executable entry and does not accept a filter or node projection",
             ));
         }
-        return Ok(entry_contract::project(
+        return entry_contract::project(
             kernel.committed(),
             args.include_file_effects,
             args.include_file_paths,
-        ));
+            args.option_value.as_deref(),
+        );
     }
     if args.view == Some(OverviewView::ModulePin) {
         let selector = args.module.as_ref().ok_or_else(|| {
@@ -698,7 +704,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     };
     let add_effects = |function, summary: &mut Value| {
         if let Some(index) = effects {
-            project_file_effects(index, function, args.include_file_paths, summary);
+            project_file_effects(&index.scope(function), args.include_file_paths, summary);
         }
     };
     let summarize = |id, node: &Node| {
@@ -876,22 +882,22 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
 }
 
 fn project_file_effects(
-    index: &EffectIndex,
-    function: Id,
+    scope: &EffectScope<'_>,
     include_paths: bool,
     summary: &mut Value,
 ) {
-    summary["file_effects"] = json!(index.report(function));
-    if include_paths && let Some(paths) = index.paths() {
+    let effects = scope.report();
+    if include_paths {
         let mut file_paths = json!({
-            "read":paths.page(function, FileEffect::Read),
-            "write":paths.page(function, FileEffect::Write),
+            "read":scope.file_uses(FileEffect::Read),
+            "write":scope.file_uses(FileEffect::Write),
         });
-        if index.effect(function, FileEffect::ReadRelative).is_some() {
-            file_paths["read_relative"] = json!(paths.page(function, FileEffect::ReadRelative));
+        if effects.read_relative.is_some() {
+            file_paths["read_relative"] = json!(scope.file_uses(FileEffect::ReadRelative));
         }
         summary["file_paths"] = file_paths;
     }
+    summary["file_effects"] = json!(effects);
 }
 
 fn overview_parameters(graph: &Graph, params: &[Id], budget: usize) -> Option<(Vec<Value>, usize)> {

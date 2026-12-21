@@ -167,6 +167,15 @@ pub(crate) struct UsePage {
     pub origins: Vec<FileUse>,
 }
 
+impl UsePage {
+    pub(super) fn bounded(count: usize, uses: impl Iterator<Item = FileUse>) -> Self {
+        Self {
+            count,
+            origins: uses.take(8).collect(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct PathIndex {
     pub(super) direct: Vec<DirectUse>,
@@ -260,10 +269,6 @@ impl PathIndex {
     }
 
     pub(crate) fn page(&self, target: Id, effect: FileEffect) -> UsePage {
-        let uses = self.uses(target, effect);
-        UsePage {
-            count: self.uses(target, effect).count(),
-            origins: uses.take(8).collect(),
-        }
+        UsePage::bounded(self.uses(target, effect).count(), self.uses(target, effect))
     }
 }
