@@ -21,7 +21,7 @@ use std::{
     time::Duration,
 };
 
-const APPS: [&str; 5] = [
+const LEGACY_PREVIEW_APPS: &[&str] = &[
     "gtfs-pathway-audit",
     "pmtiles-tile",
     "pmtiles-vector-properties",
@@ -76,9 +76,23 @@ impl Source {
             .as_str()
             .context("Mizume package version")?
             .to_owned();
-        let apps = APPS
-            .iter()
-            .map(|app| Application::open(path, app))
+        let names = match package["metadata"]["mizume"].get("preview-apps") {
+            None => LEGACY_PREVIEW_APPS.to_vec(),
+            Some(names) => names
+                .as_array()
+                .context("preview-apps must be a list")?
+                .iter()
+                .map(|name| name.as_str().context("preview application must be a name"))
+                .collect::<Result<Vec<_>>>()?,
+        };
+        let unique: BTreeSet<_> = names.iter().collect();
+        ensure!(
+            !names.is_empty() && names.len() == unique.len(),
+            "preview-apps must name a distinct, nonempty set of applications"
+        );
+        let apps = names
+            .into_iter()
+            .map(|name| Application::open(path, name))
             .collect::<Result<_>>()?;
         Ok(Self {
             commit: commit.into(),
@@ -92,14 +106,7 @@ impl Source {
     fn pins(&self, target: Target) -> Result<BTreeSet<String>> {
         let mut pins = BTreeSet::new();
         for app in &self.apps {
-            let app_pins = app.archive_pins(target.triple)?;
-            ensure!(
-                app_pins.is_empty() == (app.name == "gtfs-pathway-audit"),
-                "unexpected native archive configuration for {} on {}",
-                app.name,
-                target.name
-            );
-            pins.extend(app_pins);
+            pins.extend(app.archive_pins(target.triple)?);
         }
         Ok(pins)
     }

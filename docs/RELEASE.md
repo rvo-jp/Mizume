@@ -9,7 +9,7 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 ## 技術プレビューの配布範囲
 <!-- authority: agent -->
 
-タグで固定したソース、macOS arm64・GNU/Linux arm64向けのバイナリ、構造編集から実行までのデモを GitHub で配布する。バイナリ添付には `mizume`、`gtfs-pathway-audit`、`pmtiles-tile`、`pmtiles-vector-properties`、`release-diff`、`zip-member` と再発行用の承認アーカイブを含める。各版の配布範囲、動的依存、検証環境はリリースノートで示す。 [公開した版](https://github.com/rvo-jp/Mizume/releases)・[従来版の配布・検証記録](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/RELEASE.md)
+タグで固定したソース、macOS arm64・GNU/Linux arm64向けのバイナリ、構造編集から実行までのデモを GitHub で配布する。バイナリ添付には `mizume`、[対象コミットで配布対象に登録したアプリ](../mizume/Cargo.toml)、再発行用の承認アーカイブを含める。次版の候補には、配布物を照合する `tree-content-audit` を含める。各版の配布範囲、動的依存、検証環境はリリースノートで示す。 [公開した版](https://github.com/rvo-jp/Mizume/releases)・[従来版の配布・検証記録](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/RELEASE.md)
 
 ## 候補の作成
 
