@@ -12,7 +12,7 @@ use std::{
 
 pub struct Application {
     pub name: String,
-    pub file: PathBuf,
+    file: PathBuf,
     bytes: Vec<u8>,
     spec: Value,
 }
@@ -23,6 +23,23 @@ pub struct Receipt {
     pub spg_sha256: String,
     pub executable_sha256: String,
     pub verified: u64,
+}
+
+pub fn names(source: &Path) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(source.join("apps"))? {
+        let entry = entry?;
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) && entry.file_name() != "native" {
+            names.push(
+                entry
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| anyhow::anyhow!("invalid app directory"))?,
+            );
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 impl Application {
@@ -59,6 +76,10 @@ impl Application {
             bytes,
             spec,
         })
+    }
+
+    pub fn current_source_digest(&self) -> Result<String> {
+        file_digest(&self.file)
     }
 
     pub fn archive_pins(&self, triple: &str) -> Result<BTreeSet<String>> {

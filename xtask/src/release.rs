@@ -319,7 +319,7 @@ fn binary_attachment(output: &Path, source: &Source, target: Target, input: &Pat
             .get(&app.name)
             .with_context(|| format!("missing verification for {}", app.name))?;
         ensure!(
-            receipt.source_sha256 == file_digest(&app.file)?
+            receipt.source_sha256 == app.current_source_digest()?
                 && receipt.verified == app.saved_examples()?
                 && receipt.verified > 0,
             "verification does not match tagged component {}",

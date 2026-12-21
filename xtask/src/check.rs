@@ -25,28 +25,11 @@ pub fn run(
     smoke(source, &binary)?;
     let work = tempfile::tempdir()?;
     let archives = app::archives(&binary, archives)?;
-    let mut names: Vec<_> = if apps {
-        fs::read_dir(source.join("apps"))?
-            .filter_map(|entry| match entry {
-                Ok(entry)
-                    if entry.file_type().is_ok_and(|kind| kind.is_dir())
-                        && entry.file_name() != "native" =>
-                {
-                    Some(
-                        entry
-                            .file_name()
-                            .into_string()
-                            .map_err(|_| anyhow::anyhow!("invalid app directory")),
-                    )
-                }
-                Ok(_) => None,
-                Err(error) => Some(Err(error.into())),
-            })
-            .collect::<Result<_>>()?
+    let names = if apps {
+        app::names(source)?
     } else {
         vec!["delimited-check".into()]
     };
-    names.sort();
     let mut total = 0;
     for name in &names {
         let app = Application::open(source, name)?;
