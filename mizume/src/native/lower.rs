@@ -420,7 +420,7 @@ pub(crate) fn functions<'a>(
     }
     if selects_lines {
         module.push_str(concat!(
-            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32)\n",
+            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
             "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
             "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
             "declare i32 @mizume_line_fallback(ptr, i32)\n",
@@ -2639,8 +2639,16 @@ load_done_{id}:
                             );
                             ("mizume_file_count_line_keys", arguments)
                         } else {
+                            let enabled = if let Some(condition) = output.stdout_when {
+                                let condition = self.expression(condition);
+                                writeln!(self.body, "  %stdout_enabled_{id} = zext i1 {condition} to i32")
+                                    .unwrap();
+                                format!("%stdout_enabled_{id}")
+                            } else {
+                                "1".to_owned()
+                            };
                             let arguments = format!(
-                                "{reader}, ptr {counts_address}, ptr {boundary}, i32 {exit_on_failure}, i32 {history}"
+                                "{reader}, ptr {counts_address}, ptr {boundary}, i32 {exit_on_failure}, i32 {history}, i32 {enabled}"
                             );
                             ("mizume_file_select_lines", arguments)
                         }

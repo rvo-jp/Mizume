@@ -706,6 +706,8 @@ pub struct FileTransform {
     pub path: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stdout: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stdout_when: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stdout_on_dash: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2965,6 +2967,7 @@ macro_rules! node_edges {
                     prefix_patch,
                     suffix_patch,
                     stdout_used,
+                    stdout_when,
                     on_byte,
                     keep_line,
                     line_fallback,
@@ -2990,6 +2993,9 @@ macro_rules! node_edges {
                     }
                     if let Some(binding) = stdout_used {
                         $reference!(binding, Binding);
+                    }
+                    if let Some(condition) = stdout_when {
+                        $child!(condition, Expression);
                     }
                     for FileWordPatch { value, when, .. } in
                         [prefix_patch, suffix_patch].into_iter().flatten()

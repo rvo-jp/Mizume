@@ -4108,6 +4108,21 @@ impl Checker<'_> {
                 ];
                 self.check_fold_update(id, *update, state_ty, &update_scope);
                 if let Some(output) = output {
+                    if let Some(condition) = output.stdout_when {
+                        if line.is_none()
+                            || !output.stdout
+                            || output.stdout_frame_max_bytes.is_some()
+                            || output.line_counts.is_some()
+                            || output.count_keys.is_some()
+                        {
+                            self.analysis.error(
+                                "invalid_optional_line_output",
+                                id,
+                                "choose buffered line output to stdout without output counts",
+                            );
+                        }
+                        self.check_output_value(condition, Type::Bool, scope);
+                    }
                     if let Some(fallback) = &output.line_fallback {
                         if line.is_none()
                             || output.keep_line.is_none()

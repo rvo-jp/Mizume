@@ -1669,6 +1669,7 @@ static int append_output_lf(struct output_window *output) {
 struct line_selection {
     void *state;
     const struct line_selection_plan *plan;
+    int writes_output;
     unsigned char digits[max_size_digits];
     size_t digit_length;
     struct output_window output;
@@ -1680,7 +1681,8 @@ static int32_t select_line(void *context, const unsigned char *data, size_t leng
     const struct line_selection_plan *plan = selection->plan;
     struct line_range range;
     struct output_window *output = &selection->output;
-    int32_t action = plan->apply(selection->state, data, length, terminated, &range, output, observation);
+    int32_t action = plan->apply(selection->state, data, length, terminated, &range,
+                                 selection->writes_output ? output : NULL, observation);
     if (action == skip_line) {
         if (output->counts != NULL) {
             ++output->counts->skipped;
@@ -1817,7 +1819,7 @@ static int32_t select_ordinal_line(void *context, const unsigned char *data, siz
 static int select_lines(const char *path, struct read_budget *budget, void *state,
                         uint32_t capacity, uint32_t maximum, const char *destination,
                         const struct line_selection_plan *plan, struct line_counts *counts,
-                        line_finder boundary, int32_t history) {
+                        line_finder boundary, int32_t history, int32_t writes_output) {
     size_t limit = available_budget(budget, UINT32_MAX);
     int fd;
     int status = open_fold_input(path, limit, &fd);
@@ -1827,7 +1829,9 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     struct line_selection selection;
     const int framed = plan->stdout_frame_max != 0;
     struct output_transaction output;
-    if (framed) {
+    if (!writes_output) {
+        selection.output.fd = -1;
+    } else if (framed) {
         if (destination != NULL || deferred_output.path != NULL ||
             plan->stdout_frame_max > sizeof(selection.output.buffer)) {
             status = bad_data;
@@ -1848,6 +1852,7 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     struct line_counts observations = {0, 0};
     selection.state = state;
     selection.plan = plan;
+    selection.writes_output = writes_output;
     selection.output.remaining = plan->max_output;
     selection.output.frame_max = plan->stdout_frame_max;
     selection.output.counts = counts == NULL ? NULL : &observations;
@@ -1861,10 +1866,10 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     }
     status = read_lines(fd, budget, limit, capacity, maximum, &selection, visit,
                         (struct line_boundary){boundary, state}, history, path == NULL);
-    if (!framed) {
-        if (status == 0 && plan->finish != NULL) {
-            status = plan->finish(state);
-        }
+    if (status == 0 && !framed && plan->finish != NULL) {
+        status = plan->finish(state);
+    }
+    if (writes_output && !framed) {
         if (status == 0) {
             status = flush_output_window(&selection.output);
         }
@@ -1879,8 +1884,8 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
 int32_t mizume_file_select_lines(const char *path, struct read_budget *budget, void *state,
                                  uint32_t capacity, uint32_t maximum, const char *destination,
                                  const struct line_selection_plan *plan, struct line_counts *counts,
-                                 line_finder boundary, int32_t exit_on_failure, int32_t history) {
-    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary, history);
+                                 line_finder boundary, int32_t exit_on_failure, int32_t history, int32_t writes_output) {
+    int status = select_lines(path, budget, state, capacity, maximum, destination, plan, counts, boundary, history, writes_output);
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
     }

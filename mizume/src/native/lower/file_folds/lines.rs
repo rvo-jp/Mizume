@@ -391,6 +391,7 @@ fn ordinal_output(
 ) -> Option<[Vec<u8>; 3]> {
     let ordinal = line.ordinal?;
     if output.stdout_frame_max_bytes.is_some()
+        || output.stdout_when.is_some()
         || output.line_fallback.is_some()
         || line.projection.is_some()
         || line
@@ -577,6 +578,13 @@ fn emit_selection(
             "  br i1 {reject}, label %invalid, label %choose\ninvalid:\n  ret i32 {rejection_code}\nchoose:"
         )
         .unwrap();
+    }
+    if output.stdout_when.is_some() {
+        code.body.push_str(concat!(
+            "  %output_enabled = icmp ne ptr %output, null\n",
+            "  br i1 %output_enabled, label %enabled_output, label %validation_only\n",
+            "validation_only:\n  ret i32 0\nenabled_output:\n",
+        ));
     }
     if let Some(fallback) = &output.line_fallback {
         emit_fallback(&mut code, fallback);
