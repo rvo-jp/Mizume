@@ -1,6 +1,111 @@
-//! Compare the executable verifier separately from the retained rule that selects it.
-use super::rules;
-use crate::model::{Graph, Id, Node, OutputVerification, same_function_slice};
+//! Compare retained publication bindings and the executable verifier they select.
+use crate::{
+    diagnostic::Diagnostic,
+    model::{
+        EntryInterface, Graph, Id, Node, OutputPaths, OutputVerification, Type, same_function_slice,
+    },
+};
+use std::collections::BTreeSet;
+
+#[derive(PartialEq, Eq)]
+struct PublishedOutput {
+    destination: usize,
+    protected: BTreeSet<usize>,
+    regular_destination: bool,
+    verification: Option<(OutputVerification, Vec<Option<usize>>)>,
+}
+
+impl PublishedOutput {
+    fn at_entry(graph: &Graph) -> Option<Self> {
+        let (_, publication) = graph.entry_publication()?;
+        Self::from_paths(graph.entry_interface()?, publication)
+    }
+
+    fn from_paths(entry: EntryInterface<'_>, publication: OutputPaths) -> Option<Self> {
+        let path_index = |id| {
+            entry
+                .positional_index(id)
+                .filter(|_| matches!(entry.parameter(id), Some((_, Type::Path))))
+        };
+        let verification = publication.verify_candidate.map(|verify| {
+            let positions = verify
+                .arguments
+                .iter()
+                .map(|&argument| entry.positional_index(argument))
+                .collect();
+            (verify, positions)
+        });
+        Some(Self {
+            destination: path_index(publication.destination)?,
+            protected: publication
+                .protect_inputs
+                .into_iter()
+                .map(path_index)
+                .collect::<Option<_>>()?,
+            regular_destination: publication.regular_destination,
+            verification,
+        })
+    }
+}
+
+pub(super) struct RetainedPublication {
+    before: Option<PublishedOutput>,
+    after: Option<PublishedOutput>,
+    entry: Option<Id>,
+}
+
+impl RetainedPublication {
+    pub(super) fn compare(baseline: &Graph, candidate: &Graph, prior: OutputPaths) -> Self {
+        Self {
+            before: baseline
+                .entry_interface()
+                .and_then(|entry| PublishedOutput::from_paths(entry, prior)),
+            after: PublishedOutput::at_entry(candidate),
+            entry: candidate.entry,
+        }
+    }
+
+    pub(super) fn violation(
+        &self,
+        requirement: Id,
+        targets: &[Id],
+        approved_verifier: bool,
+    ) -> Option<Diagnostic> {
+        let same_entry = self.entry.is_some_and(|entry| targets == [entry]);
+        let (code, message) = match (same_entry, &self.before, &self.after) {
+            (true, Some(before), Some(after)) if before.destination != after.destination => (
+                "output_commit_moved",
+                "keep the protected output at the same executable argument position",
+            ),
+            (true, Some(before), Some(after))
+                if !before.protected.is_subset(&after.protected)
+                    || (before.regular_destination && !after.regular_destination) =>
+            {
+                (
+                    "output_path_checks_weakened",
+                    "retain the approved input positions and regular-destination condition",
+                )
+            }
+            (true, Some(before), Some(after))
+                if before.verification.is_some()
+                    && before.verification != after.verification
+                    && !approved_verifier =>
+            {
+                (
+                    "output_verification_changed",
+                    "retain the approved verifier and its executable arguments",
+                )
+            }
+            (true, Some(_), Some(_)) => return None,
+            _ => (
+                "output_commit_removed",
+                "retain successful publication for this output parameter",
+            ),
+        };
+        Some(Diagnostic::new(code, requirement, message))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct VerifierChange {
     pub(super) requirement: Id,
@@ -36,7 +141,8 @@ pub(super) fn verifier_approved_in_plan(plan: &Graph, candidate: &Graph) -> Opti
             plan.nodes.get(&requirement),
             Some(Node::Requirement { retained: true, .. })
         )
-        && rules::same_publication(plan, candidate)
+        && matches!((PublishedOutput::at_entry(plan), PublishedOutput::at_entry(candidate)),
+            (Some(before), Some(after)) if before == after)
         && same_verifier(
             plan,
             candidate,
@@ -57,16 +163,11 @@ fn same_verifier(
         && prior
             .arguments
             .iter()
-            .all(|&argument| same_argument_decoder(before, after, argument))
+            .all(|&argument| same_argument_binding(before, after, argument))
 }
 
-fn same_argument_decoder(before: &Graph, after: &Graph, argument: Id) -> bool {
-    let slot = |graph: &Graph| {
-        graph
-            .entry_interface()?
-            .positionals()
-            .position(|id| id == argument)
-    };
+fn same_argument_binding(before: &Graph, after: &Graph, argument: Id) -> bool {
+    let slot = |graph: &Graph| graph.entry_interface()?.positional_index(argument);
     if slot(before) != slot(after) {
         return false;
     }

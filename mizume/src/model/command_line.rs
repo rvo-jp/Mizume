@@ -185,6 +185,10 @@ impl<'a> EntryInterface<'a> {
             .filter(move |parameter| Some(*parameter) != named)
     }
 
+    pub(crate) fn positional_index(self, parameter: Id) -> Option<usize> {
+        self.positionals().position(|id| id == parameter)
+    }
+
     pub(crate) fn parameter(self, id: Id) -> Option<(&'a str, Type)> {
         match self.graph.nodes.get(&id) {
             Some(Node::Parameter { name, ty }) => Some((name, *ty)),

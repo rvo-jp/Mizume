@@ -1,14 +1,14 @@
 //! Check retained structural contracts and effective executable policies.
-use super::output_commit;
+use super::{output_commit, publication::RetainedPublication};
 use crate::{
     call_policy::ScopeIndex,
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, OutputPaths, Type},
+    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, Type},
 };
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(super) struct Row {
@@ -70,10 +70,7 @@ impl<'a> EntryArguments<'a> {
     }
 
     fn slot(self, path: Id) -> Option<usize> {
-        self.0
-            .positionals()
-            .position(|id| id == path)
-            .filter(|_| self.is_path(path))
+        self.0.positional_index(path).filter(|_| self.is_path(path))
     }
 
     fn path_at(self, position: usize) -> Option<Id> {
@@ -86,43 +83,6 @@ impl<'a> EntryArguments<'a> {
     fn paths(self) -> impl Iterator<Item = Id> + 'a {
         self.0.positionals().filter(move |id| self.is_path(*id))
     }
-
-    fn publication(self, rule: OutputPaths) -> Option<PublishedOutput> {
-        let verification = rule.verify_candidate.map(|verify| {
-            let positions = verify
-                .arguments
-                .iter()
-                .map(|&argument| self.0.positionals().position(|id| id == argument))
-                .collect();
-            (verify, positions)
-        });
-        Some(PublishedOutput {
-            destination: self.slot(rule.destination)?,
-            protected: rule
-                .protect_inputs
-                .into_iter()
-                .map(|input| self.slot(input))
-                .collect::<Option<_>>()?,
-            regular_destination: rule.regular_destination,
-            verification,
-        })
-    }
-}
-
-#[derive(PartialEq, Eq)]
-struct PublishedOutput {
-    destination: usize,
-    protected: BTreeSet<usize>,
-    regular_destination: bool,
-    verification: Option<(crate::model::OutputVerification, Vec<Option<usize>>)>,
-}
-
-pub(super) fn same_publication(before: &Graph, after: &Graph) -> bool {
-    let view = |graph: &Graph| {
-        let (_, publication) = graph.entry_publication()?;
-        EntryArguments::from_graph(graph)?.publication(publication)
-    };
-    matches!((view(before), view(after)), (Some(before), Some(after)) if before == after)
 }
 
 struct ReadPolicy<'a> {
@@ -238,18 +198,14 @@ pub(super) fn run(
             }
         )
     });
-    let before = (has_read_limits || output_condition.is_some())
-        .then(|| EntryArguments::from_graph(baseline))
-        .flatten();
-    let after = (has_read_limits || output_condition.is_some())
-        .then(|| EntryArguments::from_graph(candidate))
-        .flatten();
     let read_limits = if has_read_limits {
-        before.zip(after).map(|(before, after)| ReadPolicy {
-            before,
-            after,
-            budgets: ReadBudgets::from_graph(candidate),
-        })
+        EntryArguments::from_graph(baseline)
+            .zip(EntryArguments::from_graph(candidate))
+            .map(|(before, after)| ReadPolicy {
+                before,
+                after,
+                budgets: ReadBudgets::from_graph(candidate),
+            })
     } else {
         None
     };
@@ -276,17 +232,8 @@ pub(super) fn run(
             )
         })
         .then(|| CallIndex::new(candidate));
-    let runtime_output = output_condition.map(|publication| {
-        let prior = before.and_then(|entry| entry.publication(publication));
-        let current = after.and_then(|entry| {
-            candidate
-                .nodes
-                .values()
-                .find_map(|node| output_commit(Some(node)))
-                .and_then(|publication| entry.publication(publication))
-        });
-        (prior, current)
-    });
+    let runtime_output = output_condition
+        .map(|publication| RetainedPublication::compare(baseline, candidate, publication));
     let indexes = RuleIndexes {
         runtime_output,
         approved_verifier,
@@ -305,7 +252,7 @@ struct RuleIndexes<'a> {
     effects: Option<&'a EffectIndex>,
     calls: Option<&'a ScopeIndex>,
     read_limits: Option<&'a ReadPolicy<'a>>,
-    runtime_output: Option<(Option<PublishedOutput>, Option<PublishedOutput>)>,
+    runtime_output: Option<RetainedPublication>,
     approved_verifier: Option<Id>,
     flows: Option<&'a CallIndex>,
 }
@@ -382,48 +329,15 @@ fn check_one(
         }
         row.read_limits = Some(observed);
     }
-    if publish_output_on_success.is_some() {
-        let (before, after) = indexes
+    if publish_output_on_success.is_some()
+        && let Some(diagnostic) = indexes
             .runtime_output
             .as_ref()
-            .expect("found a retained output condition");
-        let same_entry = candidate
-            .entry
-            .is_some_and(|entry| targets.as_slice() == [entry]);
-        let violation = match (same_entry, before, after) {
-            (true, Some(before), Some(after)) if before.destination != after.destination => Some((
-                "output_commit_moved",
-                "keep the protected output at the same executable argument position",
-            )),
-            (true, Some(before), Some(after))
-                if !before.protected.is_subset(&after.protected)
-                    || (before.regular_destination && !after.regular_destination) =>
-            {
-                Some((
-                    "output_path_checks_weakened",
-                    "retain the approved input positions and regular-destination condition",
-                ))
-            }
-            (true, Some(before), Some(after))
-                if before.verification.is_some()
-                    && before.verification != after.verification
-                    && indexes.approved_verifier != Some(id) =>
-            {
-                Some((
-                    "output_verification_changed",
-                    "retain the approved verifier and its executable arguments",
-                ))
-            }
-            (true, Some(_), Some(_)) => None,
-            _ => Some((
-                "output_commit_removed",
-                "retain successful publication for this output parameter",
-            )),
-        };
-        if let Some((code, message)) = violation {
-            row.status = Status::Failed;
-            row.diagnostics.push(Diagnostic::new(code, id, message));
-        }
+            .expect("found a retained output condition")
+            .violation(id, targets, indexes.approved_verifier == Some(id))
+    {
+        row.status = Status::Failed;
+        row.diagnostics.push(diagnostic);
     }
     row
 }
