@@ -316,10 +316,8 @@ impl Comparison {
                     .filter_map(|(&id, node)| {
                         matches!(
                             node,
-                            Node::Requirement {
-                                exit_code: Some(_),
-                                ..
-                            }
+                            Node::Requirement { exit_code: Some(_), .. }
+                                | Node::Requirement { file_read_limits: Some(_), .. }
                         )
                         .then_some(id)
                     }),
