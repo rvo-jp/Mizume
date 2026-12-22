@@ -212,13 +212,13 @@ impl Equation<'_> {
 }
 
 fn frame_input(graph: &Graph, function: Id, field: Id) -> Outcome<Id> {
-    let mut bases = graph.nodes.values().filter_map(|node| {
+    let mut bases = graph.incoming().to(function).iter().filter_map(|edge| {
         let Node::Requirement {
             targets,
             retained: true,
             postcondition: Some(condition),
             ..
-        } = node
+        } = &graph.nodes[&edge.source]
         else {
             return None;
         };

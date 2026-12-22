@@ -96,10 +96,9 @@ pub(crate) fn predicate_arguments(
                     argument_type(parameter)?,
                 ),
                 PredicateObservation::InputRole { role } => {
-                    let (position, &parameter) = params.iter().enumerate().find(|(_, parameter)| {
-                        matches!(graph.nodes.get(parameter), Some(Node::Parameter { role: Some(id), .. }) if *id == role)
-                    })?;
-                    (Some(position), None, argument_type(parameter)?)
+                    let ty = graph.parameter_role_type(role)?;
+                    let (position, _) = graph.role_parameter(params, role, ty)?;
+                    (Some(position), None, ty)
                 }
                 PredicateObservation::Result { field } => (None, field, *returns),
             };
