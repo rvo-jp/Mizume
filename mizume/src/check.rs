@@ -22,8 +22,8 @@ use crate::model::{
     ApprovedPostcondition, ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult,
     CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
     FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
-    MAX_PROTECTED_INPUTS, Membership, Node, PublicationSource, RecordFrame, ReturnValue, Role,
-    Type, USAGE_EXIT, valid_fixture_argument,
+    MAX_PROTECTED_INPUTS, Membership, Node, PredicatePin, PublicationSource, RecordFrame,
+    ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -1266,6 +1266,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut choice_names = BTreeSet::new();
     let mut sum_names = BTreeSet::new();
     let mut record_owners = BTreeSet::new();
+    let mut predicate_pins = BTreeMap::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
@@ -1828,6 +1829,30 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 {
                                     analysis.error("invalid_postcondition", id,
                                         "retain one exact approval with a predicate and a supported public function or a nonempty module of supported public functions");
+                                }
+                            }
+                            ApprovedPostcondition::Pinned { pinned_predicate } => {
+                                let rule = pinned_predicate.function;
+                                let matches_target = public_function
+                                    && matches!(graph.nodes.get(&targets[0]), Some(Node::Function { params, returns, .. })
+                                        if params.iter().map(|id| graph.nodes.get(id)?.declared_type())
+                                            .chain([Some(*returns)])
+                                            .collect::<Option<Vec<_>>>()
+                                            .is_some_and(|types| signature_matches(graph, rule, Type::Bool, types.into_iter())));
+                                if !*retained
+                                    || !matches_target
+                                    || !is_sha256(&pinned_predicate.sha256)
+                                {
+                                    analysis.error("invalid_postcondition", id,
+                                        "retain a Boolean predicate taking the target inputs followed by its result, with the predicate's exact fingerprint");
+                                } else if predicate_pins
+                                    .entry(rule)
+                                    .or_insert_with(|| PredicatePin::capture(graph, rule))
+                                    .as_ref()
+                                    != Some(pinned_predicate)
+                                {
+                                    analysis.error("pinned_predicate_changed", id,
+                                        "the public predicate or a referenced declaration differs from the saved fingerprint");
                                 }
                             }
                             ApprovedPostcondition::Determined(result) => {

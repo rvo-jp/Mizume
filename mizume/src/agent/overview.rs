@@ -8,7 +8,7 @@ use super::{
 use crate::{
     effects::{EffectIndex, EffectScope},
     kernel::{Kernel, Outcome, failure},
-    model::{BoundArgumentValue, DeclarationKind, FileEffect, Graph, Id, Node},
+    model::{BoundArgumentValue, DeclarationKind, FileEffect, Graph, Id, Node, PredicatePin},
     refactor::{IdOrName, resolve_module},
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
@@ -24,6 +24,7 @@ enum OverviewView {
     PublicApi,
     PublicCApi,
     ModulePin,
+    PredicatePin,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -57,6 +58,8 @@ pub(super) struct Overview {
     #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
     after: Option<Id>,
     module: Option<IdOrName>,
+    #[schemars(description = "Select a public Boolean function for predicate_pin.")]
+    function: Option<Id>,
     #[serde(default)]
     #[schemars(length(max = MAX_NAMES))]
     names: Vec<String>,
@@ -91,17 +94,53 @@ fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             "option_value applies to entry_contract",
         ));
     }
+    let has_filters = args.module.is_some()
+        || !args.names.is_empty()
+        || args.after.is_some()
+        || args.case.is_some()
+        || args.case_decision
+        || args.for_call.is_some()
+        || args.include_nodes
+        || args.include_node_guide
+        || args.file_effect.is_some();
+    if args.view == Some(OverviewView::PredicatePin) {
+        if has_filters || args.include_file_effects || args.include_file_paths {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "predicate_pin accepts a single function ID",
+            ));
+        }
+        let function = args.function.ok_or_else(|| {
+            failure(
+                "invalid_arguments",
+                None,
+                "predicate_pin needs a public Boolean function ID",
+            )
+        })?;
+        let graph = kernel.committed();
+        let pinned_predicate = PredicatePin::capture(graph, function).ok_or_else(|| {
+            failure(
+                "invalid_postcondition_predicate",
+                function,
+                "select a complete public Boolean function",
+            )
+        })?;
+        return Ok(json!({
+            "revision": graph.revision,
+            "next_id": graph.next_id,
+            "postcondition": {"pinned_predicate": pinned_predicate},
+        }));
+    }
+    if args.function.is_some() {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "function applies to predicate_pin",
+        ));
+    }
     if args.view == Some(OverviewView::EntryContract) {
-        if !args.names.is_empty()
-            || args.module.is_some()
-            || args.after.is_some()
-            || args.case.is_some()
-            || args.case_decision
-            || args.for_call.is_some()
-            || args.include_nodes
-            || args.include_node_guide
-            || args.file_effect.is_some()
-        {
+        if has_filters {
             return Err(failure(
                 "invalid_arguments",
                 None,

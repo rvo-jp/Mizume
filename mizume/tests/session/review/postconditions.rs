@@ -1791,3 +1791,115 @@ fn a_defaulted_record_extension_keeps_old_constructors_examples_and_public_contr
     let child = Command::new(dir.path().join("updated")).status().unwrap();
     assert_eq!(child.code(), Some(90));
 }
+
+#[test]
+fn a_pinned_predicate_travels_with_a_module_without_git_history() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let provider = dir.path().join("provider.spg.json");
+    let mut author = Session::open(&provider);
+    author.ok(json!({"op":"begin","revision":0}));
+    let amount = parameter(&mut author, "amount");
+    let factor = integer(&mut author, 1000);
+    let value = read(&mut author, &amount);
+    let converted =
+        author.insert(json!({"kind":"binary","op":"multiply","left":value,"right":factor}));
+    let convert = function(&mut author, "millis", &[amount], &converted, "i32");
+    let library = author
+        .insert(json!({"kind":"module","name":"time","functions":[convert],"exports":[convert]}));
+
+    let amount = parameter(&mut author, "amount");
+    let result = parameter(&mut author, "result");
+    let declared_scale = integer(&mut author, 1000);
+    let original = read(&mut author, &amount);
+    let expected = author
+        .insert(json!({"kind":"binary","op":"multiply","left":original,"right":declared_scale}));
+    let actual = read(&mut author, &result);
+    let comparison =
+        author.insert(json!({"kind":"binary","op":"equal","left":actual,"right":expected}));
+    let predicate = function(
+        &mut author,
+        "matches_unit",
+        &[amount, result],
+        &comparison,
+        "bool",
+    );
+    author.insert(json!({"kind":"module","name":"time_contract","functions":[predicate],"exports":[predicate]}));
+    author.ok(json!({"op":"commit"}));
+    drop(author);
+
+    let mut mcp = Session::open_as("mcp", &provider);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, pin) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"predicate_pin","function":predicate}),
+    );
+    assert!(!error, "{pin}");
+    let next = pin["next_id"].clone();
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"requirement","targets":[convert],"retained":true,
+                "statement":"Convert to the published unit","postcondition":pin["postcondition"]}},
+            {"op":"replace","id":library,"node":{"kind":"module","name":"time","functions":[convert],
+                "exports":[convert],"contracts":[next]}}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    assert_eq!(receipt["verified_postconditions"], json!([next]));
+    let before = std::fs::read(&provider).unwrap();
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":declared_scale,"node":{"kind":"i32","value":1}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&receipt, "pinned_predicate_changed"),
+        "{receipt}"
+    );
+    assert_eq!(std::fs::read(&provider).unwrap(), before);
+
+    let path = dir.path().join("consumer.spg.json");
+    let mut consumer = Session::open_as("mcp", &path);
+    initialize(&mut consumer, "2025-11-25");
+    let (error, receipt) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"module","name":"consumer","functions":[],"exports":[]}},
+            {"op":"import_module","module":"time","snapshot":"provider.spg.json","sha256":super::super::sha256(&before)}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    let contract = receipt["verified_postconditions"][0].to_string();
+    let saved = std::fs::read(&path).unwrap();
+    let graph: Value = serde_json::from_slice(&saved).unwrap();
+    let imported = &graph["nodes"][&contract]["postcondition"]["pinned_predicate"];
+    assert_ne!(imported["function"], predicate);
+    assert_eq!(
+        imported["sha256"],
+        pin["postcondition"]["pinned_predicate"]["sha256"]
+    );
+    let local = receipt["refactorings"][0]["imported_module"]["exports"]["millis"].to_string();
+    let computation = graph["nodes"][local]["result"].to_string();
+    let factor = &graph["nodes"][computation]["right"];
+    let (error, receipt) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":factor,"node":{"kind":"i32","value":1}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&receipt, "postcondition_failed"),
+        "{receipt}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+}

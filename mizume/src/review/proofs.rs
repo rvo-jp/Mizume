@@ -9,7 +9,8 @@ use crate::{
     model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node, RecordFrame},
     model::{same_function_dependencies, same_function_slice},
     native::equivalence::{
-        DeterminationVerifier, Postcondition, proves_same_result, verify_record_frame,
+        DeterminationVerifier, Postcondition, proves_same_result, verify_postcondition,
+        verify_record_frame,
     },
 };
 use composition::Composition;
@@ -60,6 +61,9 @@ enum Condition {
         base_commit: String,
         base_predicate: Id,
     },
+    Pinned {
+        pinned_predicate: Id,
+    },
     Determined(DeterminedResult),
     KeepsFields {
         keeps_fields: RecordFrame,
@@ -73,7 +77,7 @@ impl Condition {
                 base_commit,
                 base_predicate,
             } => Some((base_commit, *base_predicate)),
-            Self::Determined(_) | Self::KeepsFields { .. } => None,
+            Self::Pinned { .. } | Self::Determined(_) | Self::KeepsFields { .. } => None,
         }
     }
 }
@@ -387,6 +391,9 @@ fn obligations<'a>(
                     base_commit: commit.to_ascii_lowercase(),
                     base_predicate: *predicate,
                 },
+                ApprovedPostcondition::Pinned { pinned_predicate } => Condition::Pinned {
+                    pinned_predicate: pinned_predicate.function,
+                },
                 ApprovedPostcondition::Determined(result) => Condition::Determined(result.clone()),
                 ApprovedPostcondition::KeepsFields { keeps_fields } => Condition::KeepsFields { keeps_fields: keeps_fields.clone() },
             };
@@ -443,6 +450,20 @@ pub(crate) fn check_postconditions(
                 base_commit,
                 base_predicate,
             } => (base_commit, *base_predicate),
+            Condition::Pinned { pinned_predicate } => {
+                return Check {
+                    requirement,
+                    function,
+                    module: *module,
+                    condition: condition.clone(),
+                    reused: false,
+                    composition: None,
+                    result: verify_postcondition(candidate, *pinned_predicate, candidate, function)
+                        .unwrap_or(Postcondition::Inconclusive {
+                            reason: "approved_predicate_unavailable",
+                        }),
+                };
+            }
             Condition::Determined(_) => {
                 let (result, used) = determinations.verify(requirement);
                 return Check {

@@ -1,5 +1,44 @@
-use super::{Graph, Id, Substitution};
-use std::collections::BTreeSet;
+use super::{Graph, Id, Node, Substitution};
+use crate::digest::{Sha256Io, encode_sha256};
+use serde::{Serializer, ser::SerializeSeq};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Hash the selected function and the declarations it actually references.
+/// The order of first reference is stable when the entire region is relocated.
+pub(super) fn function_fingerprint(graph: &Graph, function: Id) -> Option<String> {
+    let mut ids = BTreeMap::from([(function, Id(1))]);
+    let mut order = vec![function];
+    let mut position = 0;
+    while let Some(&id) = order.get(position) {
+        position += 1;
+        let node = graph.nodes.get(&id)?;
+        if matches!(node, Node::Hole { .. }) {
+            return None;
+        }
+        node.dependencies(|reference| {
+            ids.entry(reference).or_insert_with(|| {
+                order.push(reference);
+                Id(u32::try_from(order.len()).expect("graph IDs fit u32"))
+            });
+        });
+    }
+
+    let mut digest = Sha256Io::new(std::io::sink());
+    let mut serializer = serde_json::Serializer::new(&mut digest);
+    let mut sequence = serializer.serialize_seq(Some(order.len() + 1)).ok()?;
+    sequence.serialize_element("mizume.predicate.v1").ok()?;
+    for id in order {
+        let mut node = graph.nodes[&id].clone();
+        node.map_ids(|reference| ids[&reference]);
+        if let Node::ParameterRole { name, .. } = &mut node {
+            // A shared role is copied by its key and type, retaining the local label.
+            name.clear();
+        }
+        sequence.serialize_element(&node).ok()?;
+    }
+    sequence.end().ok()?;
+    Some(encode_sha256(digest.finish()))
+}
 
 /// Compare a function's transitive code and type dependencies. Keep the
 /// original function in the slice at a substituted call because linking

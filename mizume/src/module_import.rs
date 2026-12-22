@@ -4,8 +4,8 @@ use crate::{
     digest::{Sha256Io, encode_sha256},
     kernel::{Outcome, failure},
     model::{
-        CallArguments, DeclarationKind, EdgeKind, FileEffectPolicy, FilePermission, Graph, Id,
-        Node, Type,
+        ApprovedPostcondition, CallArguments, DeclarationKind, EdgeKind, FileEffectPolicy,
+        FilePermission, Graph, Id, Node, Type,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -347,6 +347,18 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
     };
     if let Some(owner) = owner {
         visit(owner);
+    }
+    if let Node::Module { contracts, .. } = node {
+        for contract in contracts {
+            if let Node::Requirement {
+                postcondition: Some(condition),
+                ..
+            } = &graph.nodes[contract]
+                && let ApprovedPostcondition::Pinned { pinned_predicate } = condition.as_ref()
+            {
+                visit(pinned_predicate.function);
+            }
+        }
     }
 }
 

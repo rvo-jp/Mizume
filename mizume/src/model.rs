@@ -1858,6 +1858,9 @@ pub enum ApprovedPostcondition {
         // This is an allocation in the approved commit, not a current graph edge.
         predicate: Id,
     },
+    Pinned {
+        pinned_predicate: PredicatePin,
+    },
     Determined(DeterminedResult),
     KeepsFields {
         keeps_fields: RecordFrame,
@@ -1866,7 +1869,40 @@ pub enum ApprovedPostcondition {
 
 impl ApprovedPostcondition {
     pub(crate) fn is_self_contained(&self) -> bool {
-        matches!(self, Self::Determined(_) | Self::KeepsFields { .. })
+        matches!(
+            self,
+            Self::Pinned { .. } | Self::Determined(_) | Self::KeepsFields { .. }
+        )
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PredicatePin {
+    pub function: Id,
+    #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
+    pub sha256: String,
+}
+
+impl PredicatePin {
+    pub(crate) fn capture(graph: &Graph, function: Id) -> Option<Self> {
+        if !matches!(
+            graph.nodes.get(&function),
+            Some(Node::Function {
+                returns: Type::Bool,
+                ..
+            })
+        ) || !graph
+            .function_memberships()
+            .get(&function)
+            .is_some_and(|owner| owner.exported)
+        {
+            return None;
+        }
+        Some(Self {
+            function,
+            sha256: dependencies::function_fingerprint(graph, function)?,
+        })
     }
 }
 
@@ -3723,6 +3759,11 @@ macro_rules! node_edges {
                     _ => {}
                 }
                 match postcondition.$borrow() {
+                    Some(ApprovedPostcondition::Pinned {
+                        pinned_predicate: PredicatePin { function, .. },
+                    }) => {
+                        $reference!(function);
+                    }
                     Some(ApprovedPostcondition::Determined(DeterminedResult {
                         determined_by,
                         field,
@@ -4098,7 +4139,9 @@ impl Node {
             reference_policy: *preserve_reference,
             result_equivalence: preserve_result_from.is_some(),
             postcondition: postcondition.as_deref().map(|condition| match condition {
-                ApprovedPostcondition::Predicate { .. } => PostconditionKind::Predicate,
+                ApprovedPostcondition::Predicate { .. } | ApprovedPostcondition::Pinned { .. } => {
+                    PostconditionKind::Predicate
+                }
                 ApprovedPostcondition::Determined(_) => PostconditionKind::Determined,
                 ApprovedPostcondition::KeepsFields { .. } => PostconditionKind::KeepsFields,
             }),
@@ -4417,7 +4460,7 @@ impl Node {
                 ApprovedPostcondition::KeepsFields { keeps_fields } => {
                     keeps_fields.except.sort_unstable()
                 }
-                ApprovedPostcondition::Predicate { .. } => {}
+                ApprovedPostcondition::Predicate { .. } | ApprovedPostcondition::Pinned { .. } => {}
             }
         }
     }
