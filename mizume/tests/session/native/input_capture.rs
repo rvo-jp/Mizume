@@ -680,6 +680,23 @@ fn module_mode_permissions_follow_new_exports_by_argument_position() {
             "inputs":["absent","other",true],"exit_code":6,"files":{"setup":{"other":"backup"},"expect":{}}})),
         json!({"op":"enforce_file_policy","requirement":2}),
     ]);
+
+    let mut foreign = edits.clone();
+    foreign.pop();
+    foreign.push(insert(json!({"kind":"requirement","targets":exports,
+        "statement":"Only the first function may read its own primary input in this mode",
+        "allowed_file_effects":{"when":{"argument":2,"equals":true},
+            "allow":[{"effect":"read","parameter":5}]}})));
+    let (failed, refused) = tool(&mut session, "apply", json!({"revision":1,"edits":foreign}));
+    assert!(
+        failed && diagnostic(&refused, "file_effect_not_allowed"),
+        "{refused}"
+    );
+    assert_eq!(
+        refused["diagnostics"][0]["file_effect"]["target"],
+        exports[1]
+    );
+
     let (failed, applied) = tool(
         &mut session,
         "apply",

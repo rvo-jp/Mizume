@@ -4,79 +4,6 @@ use std::{borrow::Cow, collections::BTreeSet};
 
 pub(super) type PermissionSet<'a> = Cow<'a, BTreeSet<FilePermission>>;
 
-/// Expand a policy over each public function of a targeted module. Positions
-/// become stable parameter references for this validated snapshot.
-fn scoped_permissions<'a>(
-    graph: &Graph,
-    targets: &[Id],
-    allowed: &'a BTreeSet<FilePermission>,
-) -> Result<Vec<(Id, PermissionSet<'a>)>, String> {
-    if targets.is_empty() {
-        return Err("a file policy needs at least one function or module target".into());
-    }
-    let mut functions = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut by_module = false;
-    for &target in targets {
-        let entries = match graph.nodes.get(&target) {
-            Some(Node::Function { .. }) => std::slice::from_ref(&target),
-            Some(Node::Module { exports, .. }) => {
-                by_module = true;
-                exports.as_slice()
-            }
-            _ => {
-                return Err(format!(
-                    "file policy target {target} must be a function or module"
-                ));
-            }
-        };
-        functions.extend(entries.iter().copied().filter(|id| seen.insert(*id)));
-    }
-    for permission in allowed {
-        if let FilePermission::Parameter { parameter, .. } = permission {
-            if by_module {
-                return Err(
-                    "module file policies use argument positions or whole-effect permissions"
-                        .into(),
-                );
-            }
-            if !matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
-                || !functions.iter().any(|target| {
-                    matches!(&graph.nodes[target], Node::Function { params, .. } if params.contains(parameter))
-                })
-            {
-                return Err(format!("file policy parameter {parameter} must be a path parameter of a selected function"));
-            }
-        }
-    }
-    let positional = allowed
-        .iter()
-        .any(|permission| matches!(permission, FilePermission::Argument { .. }));
-    functions
-        .into_iter()
-        .map(|function| {
-            let Some(Node::Function { params, .. }) = graph.nodes.get(&function) else {
-                return Err(format!("file-policy export {function} must be a function"));
-            };
-            if !positional {
-                return Ok((function, Cow::Borrowed(allowed)));
-            }
-            let mut permissions = BTreeSet::new();
-            for &permission in allowed {
-                if let FilePermission::Argument { argument, .. } = permission
-                    && !params.get(argument as usize).is_some_and(|parameter| {
-                        matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
-                    })
-                {
-                    return Err(format!("argument {argument} of function {function} must be a path for this file policy"));
-                }
-                permissions.insert(permission.for_parameters(params));
-            }
-            Ok((function, Cow::Owned(permissions)))
-        })
-        .collect()
-}
-
 pub(super) struct ScopedPolicy<'a> {
     pub function: Id,
     pub allowed: PermissionSet<'a>,
@@ -106,29 +33,120 @@ pub(super) fn scopes<'a>(
                 .into(),
         );
     }
-    scoped_permissions(graph, targets, policy.permissions())?
-        .into_iter()
-        .map(|(function, allowed)| {
+    if targets.is_empty() {
+        return Err("a file policy needs at least one function or module target".into());
+    }
+    let allowed = policy.permissions();
+    let explicit: BTreeSet<_> = allowed
+        .iter()
+        .filter_map(|permission| match permission {
+            FilePermission::Parameter { parameter, .. } => Some(*parameter),
+            _ => None,
+        })
+        .collect();
+    let positional = allowed
+        .iter()
+        .any(|permission| matches!(permission, FilePermission::Argument { .. }));
+    let mut seen = BTreeSet::new();
+    let mut scopes = Vec::new();
+    let mut unclaimed = explicit.clone();
+    for &target in targets {
+        let entries = match graph.nodes.get(&target) {
+            Some(Node::Function { .. }) => std::slice::from_ref(&target),
+            Some(Node::Module { exports, .. }) => {
+                if !explicit.is_empty() {
+                    return Err(
+                        "module file policies use argument positions or whole-effect permissions"
+                            .into(),
+                    );
+                }
+                exports.as_slice()
+            }
+            _ => {
+                return Err(format!(
+                    "file policy target {target} must be a function or module"
+                ));
+            }
+        };
+        for &function in entries.iter().filter(|&&id| seen.insert(id)) {
+            let Some(Node::Function { params, .. }) = graph.nodes.get(&function) else {
+                return Err(format!("file-policy export {function} must be a function"));
+            };
+            if !unclaimed.is_empty() {
+                for parameter in params {
+                    unclaimed.remove(parameter);
+                }
+            }
             let condition = condition
-                .map(|condition| resolve_condition(graph, function, condition))
+                .map(|condition| resolve_condition(graph, function, params, condition))
                 .transpose()?;
-            Ok(ScopedPolicy {
+            let allowed = if !positional && (explicit.is_empty() || targets.len() == 1) {
+                Cow::Borrowed(allowed)
+            } else {
+                Cow::Owned(permissions_for(graph, function, params, allowed)?)
+            };
+            scopes.push(ScopedPolicy {
                 function,
                 allowed,
                 condition,
-            })
-        })
-        .collect()
+            });
+        }
+    }
+    if let Some(parameter) = explicit.iter().find(|parameter| {
+        unclaimed.contains(parameter)
+            || !matches!(
+                graph.nodes.get(parameter),
+                Some(Node::Parameter { ty: Type::Path, .. })
+            )
+    }) {
+        return Err(format!(
+            "file policy parameter {parameter} must be a path parameter of a selected function"
+        ));
+    }
+    Ok(scopes)
+}
+
+fn permissions_for(
+    graph: &Graph,
+    function: Id,
+    params: &[Id],
+    allowed: &BTreeSet<FilePermission>,
+) -> Result<BTreeSet<FilePermission>, String> {
+    let mut permissions = BTreeSet::new();
+    for &permission in allowed {
+        match permission {
+            FilePermission::Any(_) => {
+                permissions.insert(permission);
+            }
+            FilePermission::Parameter { parameter, .. } => {
+                if params.contains(&parameter) {
+                    permissions.insert(permission);
+                }
+            }
+            FilePermission::Argument { effect, argument } => {
+                let Some(&parameter) = params.get(argument as usize).filter(|id| {
+                    matches!(
+                        graph.nodes.get(id),
+                        Some(Node::Parameter { ty: Type::Path, .. })
+                    )
+                }) else {
+                    return Err(format!(
+                        "argument {argument} of function {function} must be a path for this file policy"
+                    ));
+                };
+                permissions.insert(FilePermission::Parameter { effect, parameter });
+            }
+        }
+    }
+    Ok(permissions)
 }
 
 fn resolve_condition(
     graph: &Graph,
     function: Id,
+    params: &[Id],
     condition: BooleanCondition,
 ) -> Result<ResolvedCondition, String> {
-    let Node::Function { params, .. } = &graph.nodes[&function] else {
-        unreachable!("file policy scopes resolve to functions");
-    };
     let (parameter, equals) = match condition {
         BooleanCondition::Parameter { parameter, equals } => {
             (params.contains(&parameter).then_some(parameter), equals)
