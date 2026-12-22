@@ -351,7 +351,7 @@ pub(crate) fn check_postconditions(
     }
 
     let (mut composition, prerequisites) = Composition::new(candidate, &applicable);
-    let mut evaluate = |obligation: &Obligation| {
+    let mut evaluate = |context: &mut CheckContext<'_>, obligation: &Obligation| {
         let Obligation {
             requirement,
             function,
@@ -391,16 +391,22 @@ pub(crate) fn check_postconditions(
     };
     let mut prechecked = BTreeMap::new();
     for (position, obligation) in applicable.iter().enumerate() {
-        for &dependency in prerequisites.get(&position).into_iter().flatten() {
-            if dependency > position {
-                prechecked
-                    .entry(dependency)
-                    .or_insert_with(|| evaluate(&applicable[dependency]));
+        let check = if let Some(check) = prechecked.remove(&position) {
+            check
+        } else {
+            if let Some(dependencies) = prerequisites.get(&position)
+                && context.baseline(&obligation.commit).is_ok()
+            {
+                for &dependency in dependencies {
+                    if dependency > position {
+                        prechecked
+                            .entry(dependency)
+                            .or_insert_with(|| evaluate(context, &applicable[dependency]));
+                    }
+                }
             }
-        }
-        let check = prechecked
-            .remove(&position)
-            .unwrap_or_else(|| evaluate(obligation));
+            evaluate(context, obligation)
+        };
         let failed = !matches!(check.result, Postcondition::Satisfied);
         checks.push(check);
         if failed && matches!(selection, Selection::StopOnFailure) {
