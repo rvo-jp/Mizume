@@ -2576,6 +2576,7 @@ pub(crate) enum EdgeKind {
     CExport,
     Call,
     Requirement,
+    ModuleContract,
     FilePolicy,
     ParameterRole,
     ArgumentBinding,
@@ -2728,7 +2729,7 @@ macro_rules! node_edges {
                     $reference!(record, Type);
                 }
                 for contract in contracts {
-                    $reference!(contract);
+                    $reference!(contract, ModuleContract, read);
                 }
             }
             Node::ChoiceType { variants, .. } => {
@@ -4253,7 +4254,10 @@ impl Node {
     /// Policy references affect the choice but carry no executable code.
     pub(crate) fn executable_dependencies(&self, mut visit: impl FnMut(Id)) {
         self.edges(|id, kind, _| {
-            if !matches!(kind, EdgeKind::FilePolicy | EdgeKind::ParameterRole) {
+            if !matches!(
+                kind,
+                EdgeKind::FilePolicy | EdgeKind::ModuleContract | EdgeKind::ParameterRole
+            ) {
                 visit(id);
             }
         });

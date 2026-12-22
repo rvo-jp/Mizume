@@ -460,26 +460,27 @@ impl<'a> Module<'a> {
             }
             dependencies(graph, target, node, |dependent| pending.push(dependent));
         }
-        let mut checks = BTreeMap::<Id, PortableChecks>::new();
-        for id in &nodes {
-            match &graph.nodes[id] {
-                Node::Module { contracts, .. } => {
-                    for &contract in contracts {
-                        checks.entry(contract).or_default().determination = true;
+        let incoming = graph.incoming();
+        let requirements = nodes
+            .iter()
+            .filter_map(|&id| {
+                let node = &graph.nodes[&id];
+                if !matches!(node, Node::Requirement { .. }) {
+                    return None;
+                }
+                let mut checks = PortableChecks::default();
+                for edge in incoming
+                    .to(id)
+                    .iter()
+                    .filter(|edge| nodes.contains(&edge.source))
+                {
+                    match edge.kind {
+                        EdgeKind::ModuleContract => checks.determination = true,
+                        EdgeKind::FilePolicy => checks.file_policy = true,
+                        _ => {}
                     }
                 }
-                Node::PolicyPathDefinition { requirements } => {
-                    for &requirement in requirements {
-                        checks.entry(requirement).or_default().file_policy = true;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let requirements = checks
-            .into_iter()
-            .filter_map(|(id, checks)| {
-                portable_requirement(&graph.nodes[&id], &nodes, checks).map(|node| (id, node))
+                portable_requirement(node, &nodes, checks).map(|node| (id, node))
             })
             .collect();
         Ok(Self {
