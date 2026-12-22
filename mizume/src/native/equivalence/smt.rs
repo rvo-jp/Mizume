@@ -32,6 +32,7 @@ impl Unsupported {
     }
 }
 
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
 struct Signature {
     params: Vec<Type>,
     returns: Type,

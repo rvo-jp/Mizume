@@ -364,7 +364,7 @@ pub(crate) fn check_postconditions(
         let key = (commit.clone(), predicate, function);
         let reused = has_baseline && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
         let composed_from = if !reused && has_baseline {
-            composition.prove(context, position, (commit, predicate))
+            composition.prove(context, position, obligation)
         } else {
             None
         };

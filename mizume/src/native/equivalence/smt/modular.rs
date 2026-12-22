@@ -1,8 +1,8 @@
 //! Replace calls with arbitrary values that satisfy currently verified contracts.
 use super::super::{is_public_function, solver};
 use super::{
-    Body, Boundary, Lower, Lowered, ValueShape, arguments, bit_term, input_term, invoke, pack,
-    preamble,
+    Body, Boundary, Lower, Lowered, Signature, ValueShape, arguments, bit_term, input_term, invoke,
+    pack, preamble,
 };
 use crate::model::{Graph, Id, Node, Type};
 use std::fmt::Write;
@@ -96,10 +96,9 @@ fn repack(from: &Lower<'_>, to: &Lower<'_>, shape: &ValueShape, term: &str) -> S
 /// Local computation with free results for calls, tied to one validated candidate.
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct AbstractCaller {
-    boundary: Boundary,
+    signature: Signature,
     callees: [Id; 2],
     values: Body,
-    inputs: Vec<String>,
     result: String,
 }
 
@@ -108,10 +107,7 @@ impl AbstractCaller {
         if !is_public_function(candidate, target) {
             return None;
         }
-        let boundary = Boundary::for_function(candidate, target).ok()?;
-        if !boundary.choices.is_empty() {
-            return None;
-        }
+        let signature = Signature::read(candidate, target).ok()?;
         let Node::Function {
             params,
             body,
@@ -122,26 +118,18 @@ impl AbstractCaller {
             return None;
         };
         let mut implementation = Lower::new(candidate, "candidate");
-        let args = arguments(&boundary);
         let mut values = Body {
             calls: Some(Vec::new()),
             ..Body::default()
         };
-        let terms = args
+        for &ty in &signature.params {
+            implementation.type_sort(ty).ok()?;
+        }
+        let mut env = params
             .iter()
-            .zip(&boundary.params)
-            .map(|(name, shape)| {
-                implementation.type_sort(shape.ty())?;
-                let term = input_term(&implementation, name, shape);
-                Ok(if matches!(shape, ValueShape::Record { .. }) {
-                    values.bind(term)
-                } else {
-                    term
-                })
-            })
-            .collect::<Lowered<Vec<_>>>()
-            .ok()?;
-        let mut env = params.iter().copied().zip(terms.iter().cloned()).collect();
+            .copied()
+            .zip(packed_arguments(params.len()))
+            .collect();
         implementation.block(*body, &mut env, &mut values, 1).ok()?;
         let result = implementation
             .expression(*result, &env, &mut values, 1)
@@ -157,10 +145,9 @@ impl AbstractCaller {
             }
         }
         Some(Self {
-            boundary,
+            signature,
             callees: callees.try_into().ok()?,
             values,
-            inputs: terms,
             result,
         })
     }
@@ -171,24 +158,34 @@ impl AbstractCaller {
 
     /// The premises must describe the two callees in this exact candidate and
     /// have been verified. Record and field IDs must already be aligned.
-    pub(crate) fn proves(&self, candidate: &Graph, approvals: [(&Graph, Id); 3]) -> bool {
-        self.query(candidate, approvals).is_some_and(|query| {
-            matches!(
-                solver::solve(
-                    query,
-                    &self.boundary,
-                    &[],
-                    solver::Strategy::Postcondition,
-                    solver::Purpose::Verification
-                ),
-                Ok(None)
-            )
-        })
+    pub(crate) fn proves(
+        &self,
+        candidate: &Graph,
+        target: Id,
+        approvals: [(&Graph, Id); 3],
+    ) -> bool {
+        let Ok(boundary) = Boundary::for_function(candidate, target) else {
+            return false;
+        };
+        self.query(candidate, &boundary, approvals)
+            .is_some_and(|query| {
+                matches!(
+                    solver::solve(
+                        query,
+                        &boundary,
+                        &[],
+                        solver::Strategy::Postcondition,
+                        solver::Purpose::Verification
+                    ),
+                    Ok(None)
+                )
+            })
     }
 
     fn query(
         &self,
         candidate: &Graph,
+        boundary: &Boundary,
         [first_rule, second_rule, goal]: [(&Graph, Id); 3],
     ) -> Option<String> {
         let [first, second] = self.callees;
@@ -196,17 +193,24 @@ impl AbstractCaller {
         let second_boundary = Boundary::for_function(candidate, second).ok()?;
         let first_rule = Contract::load(&first_boundary, first_rule, "source_rule")?;
         let second_rule = Contract::load(&second_boundary, second_rule, "sink_rule")?;
-        let goal = Contract::load(&self.boundary, goal, "whole_rule")?;
+        let goal = Contract::load(boundary, goal, "whole_rule")?;
         let mut implementation = Lower::new(candidate, "candidate");
+        let args = arguments(boundary);
+        let inputs: Vec<_> = packed_arguments(args.len()).collect();
         let mut query = preamble(
-            &self.boundary,
-            &arguments(&self.boundary),
+            boundary,
+            &args,
             &[
                 &first_rule.rule.definitions,
                 &second_rule.rule.definitions,
                 &goal.rule.definitions,
             ],
         );
+        for ((shape, name), arg) in boundary.params.iter().zip(&inputs).zip(&args) {
+            let sort = implementation.type_sort(shape.ty()).ok()?;
+            let term = input_term(&implementation, arg, shape);
+            writeln!(query, "(define-fun {name} () {sort} {term})").unwrap();
+        }
         let mut constraints = String::from("(and");
         for call in self.values.calls.as_ref()? {
             let contract = if call.function == first {
@@ -226,7 +230,7 @@ impl AbstractCaller {
             }
         }
         let condition = goal
-            .apply(&mut implementation, &self.inputs, &self.result)
+            .apply(&mut implementation, &inputs, &self.result)
             .ok()?;
         write!(constraints, " (not {condition}))").unwrap();
         query.push_str("(assert ");
@@ -234,4 +238,8 @@ impl AbstractCaller {
         query.push_str(")\n");
         (query.len() <= MAX_QUERY_BYTES).then_some(query)
     }
+}
+
+fn packed_arguments(count: usize) -> impl Iterator<Item = String> {
+    (0..count).map(|index| format!("input{index}"))
 }

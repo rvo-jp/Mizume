@@ -103,7 +103,7 @@ impl Composition {
         &mut self,
         context: &CheckContext<'_>,
         position: usize,
-        goal: (&str, Id),
+        obligation: &Obligation,
     ) -> Option<[Id; 2]> {
         let group = &mut self.groups[*self.group_by_position.get(&position)?];
         let [source, sink] = group.caller.callees();
@@ -115,7 +115,7 @@ impl Composition {
             let approvals = [
                 (source_commit.as_str(), *source_predicate),
                 (sink_commit.as_str(), *sink_predicate),
-                goal,
+                (obligation.commit.as_str(), obligation.predicate),
             ]
             .map(|(commit, predicate)| {
                 let baseline = context.baselines.get(commit)?.as_ref().ok()?;
@@ -124,7 +124,10 @@ impl Composition {
             let [Some(source), Some(sink), Some(goal)] = approvals else {
                 return None;
             };
-            let proved = group.caller.proves(context.candidate, [source, sink, goal]);
+            let proved =
+                group
+                    .caller
+                    .proves(context.candidate, obligation.function, [source, sink, goal]);
             group.proved = Some(proved);
             proved
         };
