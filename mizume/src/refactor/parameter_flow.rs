@@ -274,39 +274,21 @@ struct Replay<'a> {
     known: &'a BTreeSet<Id>,
 }
 
-fn upstream_first(replays: &mut [Replay<'_>]) {
+fn upstream_targets(replays: &[Replay<'_>]) -> BTreeMap<Id, BTreeSet<Id>> {
     let targets: BTreeSet<_> = replays.iter().map(|replay| replay.target).collect();
-    let mut waiting: BTreeMap<_, usize> = targets.iter().map(|&target| (target, 0)).collect();
-    let mut downstream = BTreeMap::<Id, BTreeSet<Id>>::new();
-    for replay in replays.iter() {
-        for &relay in replay.scope.affected.intersection(&targets) {
-            // An upstream repair can replace an incoming fallback literal.
-            // Inspect carrier slots only after those arguments have settled.
-            if !replay.scope.sources.contains_key(&relay)
-                && downstream.entry(relay).or_default().insert(replay.target)
-            {
-                *waiting.get_mut(&replay.target).unwrap() += 1;
-            }
-        }
+    let mut upstream = BTreeMap::<Id, BTreeSet<Id>>::new();
+    for replay in replays {
+        // Resolved sources don't infer their slots from incoming arguments.
+        upstream.entry(replay.target).or_default().extend(
+            replay
+                .scope
+                .affected
+                .intersection(&targets)
+                .copied()
+                .filter(|relay| !replay.scope.sources.contains_key(relay)),
+        );
     }
-    let mut ready: BTreeSet<_> = targets
-        .into_iter()
-        .filter(|target| waiting[target] == 0)
-        .collect();
-    let mut order = BTreeMap::new();
-    while let Some(target) = ready.pop_first() {
-        order.insert(target, order.len());
-        for next in downstream.remove(&target).into_iter().flatten() {
-            let count = waiting.get_mut(&next).unwrap();
-            *count -= 1;
-            if *count == 0 {
-                ready.insert(next);
-            }
-        }
-    }
-    // Recursive dependencies keep their input order, retry deferred repairs,
-    // and are still checked together before the candidate can be accepted.
-    replays.sort_by_key(|replay| order.get(&replay.target).copied().unwrap_or(usize::MAX));
+    upstream
 }
 
 pub(super) fn repair_flows<'a>(
@@ -340,13 +322,26 @@ pub(super) fn repair_flows<'a>(
             })
         })
         .collect::<Outcome<_>>()?;
-    upstream_first(&mut pending);
+    let upstream = upstream_targets(&pending);
     let mut repairs = Vec::with_capacity(pending.len());
     while !pending.is_empty() {
         let remaining = pending.len();
+        let targets: BTreeSet<_> = pending.iter().map(|replay| replay.target).collect();
+        let ready: BTreeSet<_> = targets
+            .iter()
+            .copied()
+            .filter(|target| upstream[target].is_disjoint(&targets))
+            .collect();
         let mut deferred = Vec::new();
         let mut blocked = Vec::new();
         for replay in pending {
+            // Wait for every condition that can change a relay's inputs. If a
+            // cycle leaves no ready target, try the remaining repairs and
+            // check the result as a whole before returning it.
+            if !ready.is_empty() && !ready.contains(&replay.target) {
+                deferred.push(replay);
+                continue;
+            }
             let Replay {
                 id,
                 approved,

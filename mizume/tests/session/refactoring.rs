@@ -489,6 +489,67 @@ fn replay_does_not_reuse_a_relay_parameter_whose_fallback_will_change() {
 }
 
 #[test]
+fn replay_waits_for_every_condition_that_repairs_an_upstream_argument() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared-target.spg.json");
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+
+    let mut function = |name: &str, callee: Option<&Value>| {
+        let parameter = session.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+        let input = session.insert(json!({"kind":"read","binding":parameter}));
+        let result = callee.map_or_else(
+            || input.clone(),
+            |callee| session.insert(json!({"kind":"call","function":callee,"args":[input]})),
+        );
+        let body = empty_block(&mut session);
+        let function = session.insert(json!({"kind":"function","name":name,"params":[parameter],
+            "body":body,"result":result,"returns":"i32"}));
+        (function, parameter, input, body)
+    };
+    let (store, store_limit, _, _) = function("store", None);
+    let (relay, relay_limit, relay_input, _) = function("relay", Some(&store));
+    let (route, route_limit, route_input, route_body) = function("route", Some(&relay));
+    let (fallback, fallback_limit, fallback_input, _) = function("fallback", Some(&relay));
+    let (report, report_limit, _, report_body) = function("report", Some(&store));
+    let read = session.insert(json!({"kind":"read","binding":route_limit}));
+    let call = session.insert(json!({"kind":"call","function":fallback,"args":[read]}));
+    let statement = session.insert(json!({"kind":"discard","value":call}));
+    session.ok(
+        json!({"op":"replace","id":route_body,"node":{"kind":"block","statements":[statement]}}),
+    );
+    session.ok(json!({"op":"set_entry","entry":report}));
+    for (source, from, target, to, previous) in [
+        (&report, &report_limit, &store, &store_limit, 7),
+        (&route, &route_limit, &relay, &relay_limit, 7),
+        (&fallback, &fallback_limit, &relay, &relay_limit, 11),
+        (&relay, &relay_limit, &store, &store_limit, 7),
+    ] {
+        session.insert(json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Forward the selected limit","parameter_flow":{
+                "sources":[{"function":source,"parameter":from}],"target_parameter":to,"previous":previous
+            }}));
+    }
+    session.ok(json!({"op":"commit"}));
+
+    session.ok(json!({"op":"begin","revision":1}));
+    for (id, value) in [(relay_input, 7), (route_input, 7), (fallback_input, 11)] {
+        session.ok(json!({"op":"replace","id":id,"node":{"kind":"i32","value":value}}));
+    }
+    let read = session.insert(json!({"kind":"read","binding":report_limit}));
+    let call = session.insert(json!({"kind":"call","function":route,"args":[read]}));
+    let statement = session.insert(json!({"kind":"discard","value":call}));
+    session.ok(
+        json!({"op":"replace","id":report_body,"node":{"kind":"block","statements":[statement]}}),
+    );
+    let repaired = session.ok(json!({"op":"enforce_parameter_flows"}));
+    let repairs = repaired["parameter_flow_repairs"].as_array().unwrap();
+    assert_eq!(repairs.len(), 3, "{repairs:?}");
+    assert!(repairs.iter().all(|repair| repair["added_parameters"] == 0));
+    session.ok(json!({"op":"commit"}));
+}
+
+#[test]
 fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("binding.spg.json");
