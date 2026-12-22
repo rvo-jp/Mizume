@@ -292,16 +292,16 @@ fn composing_record_contracts_uses_fields_from_each_approved_layout() {
         edit.insert(json!({"kind":"requirement","targets":[target],"retained":true,
             "statement":"Keep the approved boundary condition.","postcondition":{"commit":commit,"predicate":condition}}))
     };
-    let provider_check = retain(&provider, &provider_rule, &producer_approval);
-    let consumer_check = retain(&consumer, &consumer_rule, &consumer_approval);
     let route_checks = routes
         .each_ref()
         .map(|route| retain(route, &conclusion, &consumer_approval));
+    let provider_check = retain(&provider, &provider_rule, &producer_approval);
+    let consumer_check = retain(&consumer, &consumer_rule, &consumer_approval);
     edit.ok(json!({"op":"commit"}));
     let verification = edit.ok(json!({"op":"verify"}));
     let rows = verification["postconditions"].as_array().unwrap();
     assert_eq!(rows.len(), 4);
-    for (route, row) in route_checks.iter().zip(&rows[2..]) {
+    for (route, row) in route_checks.iter().zip(rows) {
         assert_eq!(&row["requirement"], route);
         assert_eq!(row["status"], "satisfied");
         assert_eq!(
@@ -309,5 +309,12 @@ fn composing_record_contracts_uses_fields_from_each_approved_layout() {
             json!([provider_check, consumer_check])
         );
     }
+    edit.ok(json!({"op":"begin","revision":3}));
+    edit.ok(json!({"op":"replace","id":seed,"node":{"kind":"i32","value":11}}));
+    edit.ok(json!({"op":"commit"}));
+    let rejected = edit.ask(json!({"op":"verify","strict":true}));
+    assert_eq!(rejected["ok"], false);
+    assert_eq!(rejected["diagnostics"][0]["code"], "postcondition_failed");
+    assert_eq!(rejected["diagnostics"][0]["node"], route_checks[0]);
     edit.close();
 }

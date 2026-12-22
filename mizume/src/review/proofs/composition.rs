@@ -1,5 +1,5 @@
 //! Derive a shared caller's postcondition from already verified callees.
-use super::CheckContext;
+use super::{CheckContext, Obligation};
 use crate::{
     model::{Graph, Id, Node},
     native::equivalence::proves_implication,
@@ -18,23 +18,41 @@ pub(super) struct Composition {
 }
 
 impl Composition {
-    pub(super) fn new<'a>(graph: &Graph, checks: impl Iterator<Item = (Id, &'a str, Id)>) -> Self {
-        let mut counts = BTreeMap::new();
-        for (function, commit, predicate) in checks {
-            if let Some(callees) = direct_composition(graph, function) {
-                let approval = (commit.to_owned(), predicate);
-                *counts.entry((callees, approval)).or_insert(0) += 1;
+    pub(super) fn new(graph: &Graph, checks: &[Obligation]) -> (Self, BTreeMap<usize, [usize; 2]>) {
+        let mut groups = BTreeMap::new();
+        for (position, check) in checks.iter().enumerate() {
+            if let Some(callees) = direct_composition(graph, check.function) {
+                let approval = (check.commit.clone(), check.predicate);
+                groups.entry((callees, approval)).or_insert((position, 0)).1 += 1;
             }
         }
-        Self {
-            shared: counts
-                .into_iter()
-                .filter(|(_, count)| *count > 1)
-                .map(|(goal, _)| goal)
-                .collect(),
-            proven: BTreeMap::new(),
-            implications: BTreeMap::new(),
+        groups.retain(|_, (_, count)| *count > 1);
+        let mut first_by_function = BTreeMap::new();
+        if !groups.is_empty() {
+            for (position, check) in checks.iter().enumerate() {
+                first_by_function.entry(check.function).or_insert(position);
+            }
         }
+        let prerequisites = groups
+            .iter()
+            .filter_map(|((callees, _), (first, _))| {
+                let [source, consumer] =
+                    callees.map(|function| first_by_function.get(&function).copied());
+                let (source, consumer) = (source?, consumer?);
+                (source > *first || consumer > *first).then_some((*first, [source, consumer]))
+            })
+            .collect::<BTreeMap<_, _>>()
+            .into_iter()
+            .take(MAX_IMPLICATIONS)
+            .collect();
+        (
+            Self {
+                shared: groups.into_keys().collect(),
+                proven: BTreeMap::new(),
+                implications: BTreeMap::new(),
+            },
+            prerequisites,
+        )
     }
 
     pub(super) fn record(&mut self, function: Id, requirement: Id, commit: &str, predicate: Id) {

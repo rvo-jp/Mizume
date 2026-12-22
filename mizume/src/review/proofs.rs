@@ -308,6 +308,13 @@ pub(crate) enum Selection<'a> {
     Requirements(&'a BTreeSet<Id>),
 }
 
+struct Obligation {
+    requirement: Id,
+    function: Id,
+    commit: String,
+    predicate: Id,
+}
+
 pub(crate) fn check_postconditions(
     context: &mut CheckContext<'_>,
     selection: Selection<'_>,
@@ -331,34 +338,36 @@ pub(crate) fn check_postconditions(
             if matches!(selection, Selection::Requirements(wanted) if !wanted.contains(&requirement)) {
                 return None;
             }
-            Some((requirement, *function, condition.commit.to_ascii_lowercase(), condition.predicate))
+            Some(Obligation {requirement,function: *function,commit: condition.commit.to_ascii_lowercase(),predicate: condition.predicate})
         }).collect();
     if !context.baselines.is_empty() {
         let commits: BTreeSet<_> = applicable
             .iter()
-            .map(|(_, _, commit, _)| commit.as_str())
+            .map(|obligation| obligation.commit.as_str())
             .collect();
         context
             .baselines
             .retain(|commit, _| commits.contains(commit.as_str()));
     }
 
-    let mut composition = Composition::new(
-        candidate,
-        applicable
-            .iter()
-            .map(|(_, function, commit, predicate)| (*function, commit.as_str(), *predicate)),
-    );
-    for (requirement, function, commit, predicate) in applicable {
-        let has_baseline = context.baseline(&commit).is_ok();
+    let (mut composition, prerequisites) = Composition::new(candidate, &applicable);
+    let mut evaluate = |obligation: &Obligation| {
+        let Obligation {
+            requirement,
+            function,
+            commit,
+            predicate,
+        } = obligation;
+        let (requirement, function, predicate) = (*requirement, *function, *predicate);
+        let has_baseline = context.baseline(commit).is_ok();
         let key = (commit.clone(), predicate, function);
         let reused = has_baseline && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
         let composed_from = if !reused && has_baseline {
-            composition.prove(context, function, &commit, predicate)
+            composition.prove(context, function, commit, predicate)
         } else {
             None
         };
-        let result = match context.baseline(&commit) {
+        let result = match context.baseline(commit) {
             Ok(_) if reused || composed_from.is_some() => Postcondition::Satisfied,
             Ok(reference) => reference
                 .postcondition(candidate, function, predicate)
@@ -367,19 +376,33 @@ pub(crate) fn check_postconditions(
                 }),
             Err(reason) => Postcondition::Inconclusive { reason },
         };
-        let failed = !matches!(result, Postcondition::Satisfied);
-        if !failed {
-            composition.record(function, requirement, &commit, predicate);
+        if matches!(result, Postcondition::Satisfied) {
+            composition.record(function, requirement, commit, predicate);
         }
-        checks.push(Check {
+        Check {
             requirement,
             function,
-            base_commit: commit,
+            base_commit: commit.clone(),
             base_predicate: predicate,
             reused,
             composed_from,
             result,
-        });
+        }
+    };
+    let mut prechecked = BTreeMap::new();
+    for (position, obligation) in applicable.iter().enumerate() {
+        for &dependency in prerequisites.get(&position).into_iter().flatten() {
+            if dependency > position {
+                prechecked
+                    .entry(dependency)
+                    .or_insert_with(|| evaluate(&applicable[dependency]));
+            }
+        }
+        let check = prechecked
+            .remove(&position)
+            .unwrap_or_else(|| evaluate(obligation));
+        let failed = !matches!(check.result, Postcondition::Satisfied);
+        checks.push(check);
         if failed && matches!(selection, Selection::StopOnFailure) {
             break;
         }
