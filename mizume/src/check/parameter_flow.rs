@@ -18,6 +18,8 @@ pub(crate) struct Scope {
     pub(crate) target_slot: usize,
 }
 
+pub(crate) type RelayBindings = BTreeMap<Id, BTreeSet<Id>>;
+
 impl CallIndex {
     pub(crate) fn new(graph: &Graph) -> Self {
         let incoming = graph.call_sites_matching(|_| true);
@@ -136,7 +138,7 @@ impl CallIndex {
                 ),
             ));
         }
-        let contexts = self.infer(graph, &scope, flow.previous);
+        let contexts = self.infer(graph, &scope, flow.previous, None);
         if let Some((&function, _)) = contexts.iter().find(|(_, slots)| slots.is_empty()) {
             return Err(violation(
                 requirement,
@@ -167,6 +169,7 @@ impl CallIndex {
         graph: &Graph,
         scope: &Scope,
         previous: Literal,
+        approved_holes: Option<&RelayBindings>,
     ) -> BTreeMap<Id, Vec<(usize, Id)>> {
         let mut candidates = BTreeMap::new();
         for &function in &scope.affected {
@@ -197,9 +200,18 @@ impl CallIndex {
             let supported = before
                 .iter()
                 .copied()
-                .filter(|&(slot, _)| {
+                .filter(|&(slot, binding)| {
                     self.incoming(function).all(|(call, caller)| {
                         let argument = &graph.nodes[&call_argument(graph, call, slot)];
+                        if matches!(argument, Node::Hole { ty } if *ty == previous.ty())
+                            && approved_holes
+                                .and_then(|relays| relays.get(&function))
+                                .is_some_and(|approved| approved.contains(&binding))
+                        {
+                            // Only repair planning may provisionally accept an
+                            // undetermined argument to a proven relay binding.
+                            return true;
+                        }
                         if let Some(forwarded) = candidates.get(&caller) {
                             reads_candidate(argument, forwarded)
                         } else {
@@ -236,7 +248,7 @@ fn reads_candidate(node: &Node, slots: &[(usize, Id)]) -> bool {
     matches!(node, Node::Read { binding } if slots.iter().any(|&(_, id)| id == *binding))
 }
 
-fn call_argument(graph: &Graph, call: Id, slot: usize) -> Id {
+pub(crate) fn call_argument(graph: &Graph, call: Id, slot: usize) -> Id {
     let Node::Call { args, .. } = &graph.nodes[&call] else {
         unreachable!("indexed call sites are direct calls");
     };

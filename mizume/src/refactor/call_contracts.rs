@@ -1,7 +1,7 @@
 //! Reconcile retained call constraints against one private candidate.
 use super::{parameter_flow, scope};
 use crate::{
-    check::validate_transition,
+    check::{parameter_flow::RelayBindings, validate_transition},
     kernel::{Failure, Outcome},
     model::{Graph, Id},
 };
@@ -42,7 +42,7 @@ pub(super) fn reconcile(
     transition_from: &Graph,
     mut diagnostics: Failure,
     approved_forwarding: impl Fn(Id, Id, Id) -> bool,
-    approved_relays: impl FnOnce(BTreeSet<Id>) -> Outcome<BTreeMap<Id, BTreeSet<Id>>>,
+    approved_relays: impl FnOnce(BTreeSet<Id>) -> Outcome<BTreeMap<Id, RelayBindings>>,
 ) -> Outcome<(Graph, CallRepairs)> {
     let mut candidate = graph.clone();
     let mut receipt = CallRepairs::default();

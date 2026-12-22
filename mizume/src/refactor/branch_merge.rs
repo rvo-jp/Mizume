@@ -4,7 +4,10 @@ use super::{
     parameter_flow, scope,
 };
 use crate::{
-    check::{parameter_flow::CallIndex, validate, validate_transition},
+    check::{
+        parameter_flow::{CallIndex, RelayBindings},
+        validate, validate_transition,
+    },
     identity::{self, Identity, TrackedIds},
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
@@ -274,7 +277,7 @@ impl<'a> Indexed<'a> {
         index: &CallIndex,
         merged: &Self,
         requirement: Id,
-    ) -> Outcome<BTreeSet<Id>> {
+    ) -> Outcome<RelayBindings> {
         let key = merged.unified[&requirement];
         let approved = || {
             failure(
@@ -288,10 +291,16 @@ impl<'a> Indexed<'a> {
             return Err(approved());
         }
         // Node selection already requires both branches to keep the ancestor's retained rules.
-        let scope = parameter_flow::approved_relays(self.graph, index, id)?;
-        Ok(scope
+        let current_handle = |old| merged.handle(self.unified[&old]);
+        let approved = parameter_flow::approved_relays(self.graph, index, id)?;
+        Ok(approved
             .into_iter()
-            .filter_map(|old| merged.handle(self.unified[&old]))
+            .filter_map(|(relay, parameters)| {
+                Some((
+                    current_handle(relay)?,
+                    parameters.into_iter().filter_map(current_handle).collect(),
+                ))
+            })
             .collect())
     }
 

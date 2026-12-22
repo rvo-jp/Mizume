@@ -203,6 +203,62 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
             "fallback_calls":0,"target_calls":1
         }])
     );
+
+    // The relay is now established. A governed caller leaves its offset
+    // unassigned, and an independent caller leaves both defaults unassigned.
+    let saved = fs::read(&path).unwrap();
+    let snapshot: Value = serde_json::from_slice(&saved).unwrap();
+    let relay_call = &snapshot["nodes"][(first + 2).to_string()];
+    let relay = &relay_call["function"];
+    let missing_offset = &relay_call["args"][1];
+    let next = snapshot["next_id"].as_u64().unwrap();
+    let edits = vec![
+        json!({"op":"replace","id":missing_offset,"node":{"kind":"hole","ty":"i32"}}),
+        insert(json!({"kind":"hole","ty":"i32"})),
+        insert(json!({"kind":"hole","ty":"i32"})),
+        insert(json!({"kind":"call","function":relay,"args":[next,next+1]})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"unspecified_report","params":[],
+            "body":next+3,"result":next+2,"returns":"i32"}),
+        ),
+        insert(
+            json!({"kind":"module","name":"fallback_api","functions":[next+4],"exports":[next+4]}),
+        ),
+        insert(
+            json!({"kind":"requirement","retained":true,"statement":"Fallback settings add to eighteen",
+            "targets":[next+4],"expected_result":18}),
+        ),
+        json!({"op":"enforce_call_contracts"}),
+    ];
+    let mut explicit = edits.clone();
+    explicit[0]["node"] = json!({"kind":"i32","value":111});
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":3,"edits":explicit}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "parameter_flow_no_carrier"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":3,"verify":true,"edits":edits}),
+    );
+    assert!(!failed, "{applied}");
+    let checked = applied["verified_requirements"].as_array().unwrap();
+    assert!(checked.contains(&acceptance) && checked.contains(&json!(next + 6)));
+    assert_eq!(
+        applied["refactorings"][0]["parameter_flow_replays"],
+        json!([
+            {"requirement":requirements[0],"added_parameters":0,"forwarded_calls":0,"fallback_calls":1,"target_calls":0},
+            {"requirement":requirements[1],"added_parameters":0,"forwarded_calls":1,"fallback_calls":1,"target_calls":0}
+        ])
+    );
 }
 
 #[test]
@@ -307,6 +363,104 @@ fn merge_replays_parameter_flows_across_independent_edits() {
         assert_eq!(repair["forwarded_calls"], 1);
         assert_eq!(repair["target_calls"], 1);
     }
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn merge_fills_the_approved_relay_binding_selected_by_the_other_branch() {
+    use std::process::Command;
+
+    let _native = super::native_process_guard();
+    let directory = tempfile::tempdir().unwrap();
+    let base = directory.path().join("base.spg.json");
+    let current = directory.path().join("current.spg.json");
+    let incoming = directory.path().join("incoming.spg.json");
+    let mut seed = Session::open(&base);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let target_parameter = seed.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+    let read = seed.insert(json!({"kind":"read","binding":target_parameter}));
+    let body = empty_block(&mut seed);
+    let target = seed.insert(
+        json!({"kind":"function","name":"store","params":[target_parameter],
+        "body":body,"result":read,"returns":"i32"}),
+    );
+    let first = seed.insert(json!({"kind":"parameter","name":"first","ty":"i32"}));
+    let second = seed.insert(json!({"kind":"parameter","name":"second","ty":"i32"}));
+    let forwarded = seed.insert(json!({"kind":"read","binding":first}));
+    let store = seed.insert(json!({"kind":"call","function":target,"args":[forwarded]}));
+    let body = empty_block(&mut seed);
+    let relay = seed.insert(
+        json!({"kind":"function","name":"relay","params":[first,second],
+        "body":body,"result":store,"returns":"i32"}),
+    );
+    let limit = seed.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+    let original = seed.insert(json!({"kind":"read","binding":limit}));
+    let missing = seed.insert(json!({"kind":"read","binding":limit}));
+    let result = seed.insert(json!({"kind":"call","function":relay,"args":[original,missing]}));
+    let body = empty_block(&mut seed);
+    let entry = seed.insert(json!({"kind":"function","name":"report","params":[limit],
+        "body":body,"result":result,"returns":"i32"}));
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    seed.insert(
+        json!({"kind":"requirement","retained":true,"targets":[target],
+        "statement":"Forward the report limit","parameter_flow":{"sources":[{"function":entry,
+            "parameter":limit}],"target_parameter":target_parameter,"previous":7}}),
+    );
+    seed.insert(
+        json!({"kind":"requirement","retained":true,"targets":[entry],
+        "statement":"The report uses the limit","inputs":[23],"exit_code":23}),
+    );
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let binary = env!("CARGO_BIN_EXE_mizume");
+    let tracked = Command::new(binary)
+        .arg("track-ids")
+        .arg(&base)
+        .output()
+        .unwrap();
+    assert!(tracked.status.success(), "{tracked:?}");
+    let tracked: Value = serde_json::from_slice(&tracked.stdout).unwrap();
+    let revision = &tracked["revision"];
+    for (path, id, node) in [
+        (
+            &current,
+            &forwarded,
+            json!({"kind":"read","binding":second}),
+        ),
+        (&incoming, &missing, json!({"kind":"hole","ty":"i32"})),
+    ] {
+        fs::copy(&base, path).unwrap();
+        let mut branch = Session::open(path);
+        branch.ok(json!({"op":"begin","revision":revision}));
+        branch.ok(json!({"op":"replace","id":id,"node":node}));
+        branch.ok(json!({"op":"commit"}));
+        branch.close();
+    }
+    let merged = Command::new(binary)
+        .arg("merge-driver")
+        .args([&base, &current, &incoming])
+        .output()
+        .unwrap();
+    let receipt: Value = serde_json::from_slice(&merged.stdout).unwrap();
+    assert!(merged.status.success(), "{receipt}");
+    assert_eq!(receipt["verified_requirements"], 1);
+    assert_eq!(receipt["parameter_flow_replay"]["forwarded_calls"], 1);
+    let mut session = Session::open(&current);
+    assert_eq!(
+        session.ok(json!({"op":"inspect","node":missing}))["node"],
+        json!({"kind":"read","binding":limit})
+    );
 }
 
 #[cfg(any(
