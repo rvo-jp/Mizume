@@ -1,7 +1,7 @@
 //! Resolve shared argument holes without committing a choice for any one flow first.
 use super::{Repair, Replay};
 use crate::{
-    check::parameter_flow::{CallIndex, call_argument},
+    check::parameter_flow::{CallIndex, PlannedArguments, call_argument},
     kernel::{Failure, Outcome, failure},
     model::{Graph, Id, Literal, Node},
 };
@@ -21,6 +21,8 @@ struct Resolver<'a> {
     flows: &'a [Replay<'a>],
     carriers: Vec<Carriers>,
     proven: OnceCell<Vec<Carriers>>,
+    direct: &'a BTreeSet<Id>,
+    verify: &'a dyn Fn(&Graph) -> Outcome<()>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,11 +55,30 @@ struct Plan {
     holes: BTreeMap<Id, Hole>,
 }
 
+pub(super) fn direct_sites(graph: &Graph, index: &CallIndex, flows: &[Replay<'_>]) -> BTreeSet<Id> {
+    let mut sites = BTreeSet::new();
+    for replay in flows {
+        sites.extend(index.incoming(replay.target).filter_map(|(call, caller)| {
+            if !replay.scope.affected.contains(&caller) {
+                return None;
+            }
+            let argument = call_argument(graph, call, replay.scope.target_slot);
+            let value = &graph.nodes[&argument];
+            (matches!(value, Node::Hole { ty } if *ty == replay.flow.previous.ty())
+                || Literal::from_node(value) == Some(replay.flow.previous))
+            .then_some(argument)
+        }));
+    }
+    sites
+}
+
 pub(super) fn complete(
     graph: &mut Graph,
     index: &CallIndex,
     flows: &[Replay<'_>],
+    direct: &BTreeSet<Id>,
     reports: &mut [Repair],
+    verify: impl Fn(&Graph) -> Outcome<()>,
 ) -> Outcome<()> {
     let resolver = Resolver {
         graph,
@@ -70,18 +91,23 @@ pub(super) fn complete(
                     graph,
                     &replay.scope,
                     replay.flow.previous,
-                    Some(replay.known),
+                    Some(replay.provisional(direct)),
                 )
             })
             .collect(),
         proven: OnceCell::new(),
+        direct,
+        verify: &verify,
     };
     let initial = resolver.targets()?;
-    let plan = resolver.choose(initial.clone()).or_else(|_| {
-        let mut budget = ALTERNATIVE_LIMIT;
-        resolver.solve(initial, &mut budget)
-    })?;
-    for (id, hole) in plan.holes {
+    let (plan, checked) = resolver
+        .choose(initial.clone())
+        .and_then(|plan| resolver.finish(plan))
+        .or_else(|_| {
+            let mut budget = ALTERNATIVE_LIMIT;
+            resolver.solve(initial, &mut budget)
+        })?;
+    for hole in plan.holes.into_values() {
         let argument = hole
             .assigned
             .expect("every demanded hole has an assigned value");
@@ -100,12 +126,8 @@ pub(super) fn complete(
         } else {
             report.fallback_calls += 1;
         }
-        let node = match argument {
-            Argument::Forward(binding) => Node::Read { binding },
-            Argument::Fallback(value) => value.node(),
-        };
-        graph.nodes.insert(id, node);
     }
+    *graph = checked;
     Ok(())
 }
 
@@ -141,34 +163,31 @@ impl Resolver<'_> {
             plan.pending.push((flow, use_.caller, binding));
             return Ok(());
         }
-        match self.graph.nodes[&id] {
-            Node::Hole { .. } => {
-                let choices: Vec<_> = match callers.get(&use_.caller) {
-                    Some(slots) => slots
-                        .iter()
-                        .map(|&(_, binding)| Argument::Forward(binding))
-                        .collect(),
-                    None => vec![Argument::Fallback(self.flows[flow].flow.previous)],
-                };
-                let hole = plan.holes.entry(id).or_insert_with(|| Hole {
-                    choices: choices.clone(),
-                    uses: Vec::new(),
-                    assigned: None,
-                });
-                hole.choices.retain(|choice| choices.contains(choice));
-                if hole.choices.is_empty()
-                    || hole
-                        .assigned
-                        .is_some_and(|value| !hole.choices.contains(&value))
-                {
-                    return Err(self.conflict(id, flow));
-                }
-                if let Some(Argument::Forward(binding)) = hole.assigned {
-                    plan.pending.push((flow, use_.caller, binding));
-                }
-                hole.uses.push(use_);
+        if self.direct.contains(&id) || matches!(self.graph.nodes[&id], Node::Hole { .. }) {
+            let choices: Vec<_> = match callers.get(&use_.caller) {
+                Some(slots) => slots
+                    .iter()
+                    .map(|&(_, binding)| Argument::Forward(binding))
+                    .collect(),
+                None => vec![Argument::Fallback(self.flows[flow].flow.previous)],
+            };
+            let hole = plan.holes.entry(id).or_insert_with(|| Hole {
+                choices: choices.clone(),
+                uses: Vec::new(),
+                assigned: None,
+            });
+            hole.choices.retain(|choice| choices.contains(choice));
+            if hole.choices.is_empty()
+                || hole
+                    .assigned
+                    .is_some_and(|value| !hole.choices.contains(&value))
+            {
+                return Err(self.conflict(id, flow));
             }
-            _ => {}
+            if let Some(Argument::Forward(binding)) = hole.assigned {
+                plan.pending.push((flow, use_.caller, binding));
+            }
+            hole.uses.push(use_);
         }
         Ok(())
     }
@@ -218,8 +237,11 @@ impl Resolver<'_> {
             {
                 if let &[only] = hole.choices.as_slice() {
                     forced.push((id, only));
-                } else if next.is_none_or(|(_, length)| hole.choices.len() < length) {
-                    next = Some((id, hole.choices.len()));
+                } else {
+                    let priority = (self.established(hole).is_some(), hole.choices.len());
+                    if next.is_none_or(|(_, current)| priority < current) {
+                        next = Some((id, priority));
+                    }
                 }
             }
             if forced.is_empty() {
@@ -231,54 +253,75 @@ impl Resolver<'_> {
         }
     }
 
-    fn preferred(&self, hole: &Hole) -> Argument {
+    fn established(&self, hole: &Hole) -> Option<Argument> {
         let proven = self.proven.get_or_init(|| {
             self.flows
                 .iter()
                 .map(|replay| {
-                    self.index
-                        .infer(self.graph, &replay.scope, replay.flow.previous, None)
+                    self.index.infer(
+                        self.graph,
+                        &replay.scope,
+                        replay.flow.previous,
+                        Some(PlannedArguments {
+                            direct: self.direct,
+                            relays: None,
+                        }),
+                    )
                 })
                 .collect()
         });
-        hole.choices
-            .iter()
-            .copied()
-            .find(|&choice| match choice {
-                Argument::Fallback(_) => true,
-                Argument::Forward(binding) => hole.uses.iter().all(|use_| {
-                    proven[use_.flow].get(&use_.caller).is_some_and(|slots| {
-                        slots.iter().any(|&(_, parameter)| parameter == binding)
-                    })
-                }),
-            })
-            .unwrap_or(hole.choices[0])
+        hole.choices.iter().copied().find(|&choice| match choice {
+            Argument::Fallback(_) => true,
+            Argument::Forward(binding) => hole.uses.iter().all(|use_| {
+                proven[use_.flow]
+                    .get(&use_.caller)
+                    .is_some_and(|slots| slots.iter().any(|&(_, parameter)| parameter == binding))
+            }),
+        })
     }
 
     fn choose(&self, mut plan: Plan) -> Outcome<Plan> {
         // Most choices have no conflicting downstream use. Try a complete
         // plan without copying state for every potential alternative.
         while let Some(id) = self.advance(&mut plan)? {
-            plan.assign(id, self.preferred(&plan.holes[&id]));
+            let hole = &plan.holes[&id];
+            plan.assign(id, self.established(hole).unwrap_or(hole.choices[0]));
         }
         Ok(plan)
     }
 
-    fn solve(&self, mut plan: Plan, budget: &mut usize) -> Outcome<Plan> {
+    fn finish(&self, plan: Plan) -> Outcome<(Plan, Graph)> {
+        let mut trial = self.graph.clone();
+        for (&id, hole) in &plan.holes {
+            let node = match hole
+                .assigned
+                .expect("every demanded hole has an assigned value")
+            {
+                Argument::Forward(binding) => Node::Read { binding },
+                Argument::Fallback(value) => value.node(),
+            };
+            trial.nodes.insert(id, node);
+        }
+        (self.verify)(&trial)?;
+        Ok((plan, trial))
+    }
+
+    fn solve(&self, mut plan: Plan, budget: &mut usize) -> Outcome<(Plan, Graph)> {
         let Some(id) = self.advance(&mut plan)? else {
-            return Ok(plan);
+            return self.finish(plan);
         };
         let hole = &plan.holes[&id];
-        let preferred = self.preferred(hole);
+        let preferred = self.established(hole).unwrap_or(hole.choices[0]);
         // Different bindings can introduce different upstream obligations.
         // Explore only choices already admitted by every known use.
         let mut first_error = None;
-        for choice in std::iter::once(preferred).chain(
+        let options = std::iter::once(preferred).chain(
             hole.choices
                 .iter()
                 .copied()
                 .filter(|&choice| choice != preferred),
-        ) {
+        );
+        for choice in options.clone() {
             if *budget == 0 {
                 let mut errors = failure(
                     "argument_hole_search_exhausted",
@@ -289,6 +332,19 @@ impl Resolver<'_> {
                 return Err(errors);
             }
             *budget -= 1;
+            let mut trial = plan.clone();
+            trial.assign(id, choice);
+            match self
+                .choose(trial)
+                .and_then(|candidate| self.finish(candidate))
+            {
+                Ok(complete) => return Ok(complete),
+                Err(errors) => {
+                    first_error.get_or_insert(errors);
+                }
+            }
+        }
+        for choice in options {
             let mut trial = plan.clone();
             trial.assign(id, choice);
             match self.solve(trial, budget) {

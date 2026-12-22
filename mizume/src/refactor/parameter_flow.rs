@@ -3,7 +3,9 @@ mod holes;
 
 use crate::{
     check::{
-        parameter_flow::{CallIndex, RelayBindings, Scope, call_argument, parameters},
+        parameter_flow::{
+            CallIndex, PlannedArguments, RelayBindings, Scope, call_argument, parameters,
+        },
         validate, validate_transition,
     },
     diagnostic::Diagnostic,
@@ -198,17 +200,22 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
         scope,
         known: &known,
     };
-    let mut report = replay.repair(&mut candidate, &index, &[], has_holes)?;
-    if has_holes {
+    let flows = std::slice::from_ref(&replay);
+    let pending = has_holes.then(|| holes::direct_sites(&candidate, &index, flows));
+    let mut report = replay.repair(&mut candidate, &index, &[], pending.as_ref())?;
+    candidate.nodes.insert(requirement, approved.clone());
+    if let Some(direct) = &pending {
         holes::complete(
             &mut candidate,
             &index,
-            std::slice::from_ref(&replay),
+            flows,
+            direct,
             std::slice::from_mut(&mut report),
+            validate,
         )?;
+    } else {
+        validate(&candidate)?;
     }
-    candidate.nodes.insert(requirement, approved.clone());
-    validate(&candidate)?;
     *graph = candidate;
     Ok(report)
 }
@@ -377,6 +384,7 @@ pub(super) fn repair_flows(
         })
         .collect::<Outcome<_>>()?;
     let upstream = upstream_targets(&replays);
+    let direct = has_holes.then(|| holes::direct_sites(&candidate, &index, &replays));
     let mut by_argument = BTreeMap::<_, Vec<_>>::new();
     for replay in &replays {
         by_argument
@@ -405,7 +413,7 @@ pub(super) fn repair_flows(
                 continue;
             }
             let peers = &by_argument[&(replay.target, replay.scope.target_slot)];
-            match replay.repair(&mut candidate, &index, peers, has_holes) {
+            match replay.repair(&mut candidate, &index, peers, direct.as_ref()) {
                 Ok(report) => {
                     candidate.nodes.insert(replay.id, replay.approved.clone());
                     repairs.push(report);
@@ -435,10 +443,18 @@ pub(super) fn repair_flows(
         pending = deferred;
     }
     repairs.sort_by_key(|report| report.requirement);
-    if has_holes {
-        holes::complete(&mut candidate, &index, &replays, &mut repairs)?;
+    if let Some(direct) = &direct {
+        holes::complete(
+            &mut candidate,
+            &index,
+            &replays,
+            direct,
+            &mut repairs,
+            |graph| validate_transition(transition_from, graph).map(drop),
+        )?;
+    } else {
+        validate_transition(transition_from, &candidate)?;
     }
-    validate_transition(transition_from, &candidate)?;
     repairs.retain(|report| {
         report.added_parameters != 0
             || report.target_calls != 0
@@ -449,12 +465,19 @@ pub(super) fn repair_flows(
 }
 
 impl Replay<'_> {
+    fn provisional<'a>(&'a self, direct: &'a BTreeSet<Id>) -> PlannedArguments<'a> {
+        PlannedArguments {
+            direct,
+            relays: Some(self.known),
+        }
+    }
+
     fn repair(
         &self,
         candidate: &mut Graph,
         index: &CallIndex,
         peers: &[&Replay<'_>],
-        has_holes: bool,
+        direct: Option<&BTreeSet<Id>>,
     ) -> Outcome<Repair> {
         let Self {
             id: requirement,
@@ -468,7 +491,7 @@ impl Replay<'_> {
             candidate,
             current,
             flow.previous,
-            has_holes.then_some(known),
+            direct.map(|sites| self.provisional(sites)),
         );
         let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
             unreachable!("validated target parameter");
@@ -497,7 +520,7 @@ impl Replay<'_> {
                                     candidate,
                                     &peer.scope,
                                     peer.flow.previous,
-                                    has_holes.then_some(peer.known),
+                                    direct.map(|sites| peer.provisional(sites)),
                                 )
                             })
                             .collect::<Vec<_>>()
@@ -538,7 +561,7 @@ impl Replay<'_> {
             if index
                 .forwarded_binding(candidate, argument)
                 .is_some_and(|binding| slots.iter().any(|&(_, parameter)| parameter == binding))
-                || matches!(value, Node::Hole { ty } if *ty == flow.previous.ty())
+                || direct.is_some_and(|sites| sites.contains(&argument))
             {
                 continue;
             }

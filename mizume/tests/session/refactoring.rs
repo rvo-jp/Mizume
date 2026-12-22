@@ -1420,39 +1420,193 @@ fn held_argument_flows_choose_joint_bindings_across_different_targets() {
         );
     }
     session.ok(json!({"op":"commit"}));
+    session.close();
+    let past = dir.path().join("joint-defaults.spg.json");
+    fs::copy(&path, &past).unwrap();
+    for (path, before) in [
+        (path, json!({"kind":"hole","ty":"i32"})),
+        (past, json!({"kind":"i32","value":7})),
+    ] {
+        let mut session = Session::open(&path);
+        session.ok(json!({"op":"begin","revision":1}));
+        let hole = json!({"kind":"hole","ty":"i32"});
+        session.ok(json!({"op":"replace","id":first_argument,"node":before}));
+        let explicit = session.insert(hole.clone());
+        let fallback = session.insert(hole);
+        let call =
+            session.insert(json!({"kind":"call","function":relay,"args":[fallback,explicit]}));
+        let discard = session.insert(json!({"kind":"discard","value":call}));
+        session.ok(
+            json!({"op":"replace","id":entry_body,"node":{"kind":"block","statements":[discard]}}),
+        );
+        session.ok(json!({"op":"replace","id":explicit,"node":{"kind":"i32","value":99}}));
+        let incompatible = session.ok(json!({"op":"inspect","view":"draft"}));
+        let refused = session.ask(json!({"op":"enforce_call_contracts"}));
+        assert!(
+            diagnostic(&refused, "parameter_flow_no_carrier"),
+            "{refused}"
+        );
+        assert_eq!(
+            session.ok(json!({"op":"inspect","view":"draft"})),
+            incompatible
+        );
+        session.ok(json!({"op":"replace","id":explicit,"node":{"kind":"hole","ty":"i32"}}));
+        session.ok(json!({"op":"enforce_call_contracts"}));
+        session.ok(json!({"op":"commit"}));
+        for (argument, expected) in [
+            (first_argument.clone(), read(&relay_params[1])),
+            (explicit, read(&entry_params[0])),
+            (fallback, json!({"kind":"i32","value":7})),
+        ] {
+            assert_eq!(
+                session.ok(json!({"op":"inspect","node":argument}))["node"],
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn a_directly_governed_hole_can_establish_another_flows_relay_binding() {
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("upstream-hole.spg.json");
+    let mut session = Session::open(&project);
+    session.ok(json!({"op":"begin","revision":0}));
+    let nodes = [
+        // 1–4: target(t) returns t.
+        json!({"kind":"parameter","name":"limit","ty":"i32"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"function","name":"target","params":[1],"body":3,"result":2,"returns":"i32"}),
+        // 5–10: relay(first, second) originally forwards first.
+        json!({"kind":"parameter","name":"first","ty":"i32"}),
+        json!({"kind":"parameter","name":"second","ty":"i32"}),
+        json!({"kind":"read","binding":5}),
+        json!({"kind":"call","function":4,"args":[7]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"function","name":"relay","params":[5,6],"body":9,"result":8,"returns":"i32"}),
+        // 11–17: caller(first, second) forwards both inputs to the relay.
+        json!({"kind":"parameter","name":"first","ty":"i32"}),
+        json!({"kind":"parameter","name":"second","ty":"i32"}),
+        json!({"kind":"read","binding":11}),
+        json!({"kind":"read","binding":12}),
+        json!({"kind":"call","function":10,"args":[13,14]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"function","name":"caller","params":[11,12],"body":16,"result":15,"returns":"i32"}),
+        // 18–23: entry selects the first argument and supplies a distinct second value.
+        json!({"kind":"parameter","name":"limit","ty":"i32"}),
+        json!({"kind":"read","binding":18}),
+        json!({"kind":"i32","value":99}),
+        json!({"kind":"call","function":17,"args":[19,20]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"function","name":"entry","params":[18],"body":22,"result":21,"returns":"i32"}),
+    ];
+    for node in nodes {
+        session.insert(node);
+    }
+    session.ok(json!({"op":"set_entry","entry":23}));
+    for (source, parameter, target, target_parameter) in [(23, 18, 4, 1), (17, 12, 10, 6)] {
+        session.insert(json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Forward the selected input","parameter_flow":{
+                "sources":[{"function":source,"parameter":parameter}],"target_parameter":target_parameter,"previous":7
+            }}));
+    }
+    session.ok(json!({"op":"commit"}));
     session.ok(json!({"op":"begin","revision":1}));
-    let hole = json!({"kind":"hole","ty":"i32"});
-    session.ok(json!({"op":"replace","id":first_argument,"node":hole}));
-    let explicit = session.insert(hole.clone());
-    let fallback = session.insert(hole);
-    let call = session.insert(json!({"kind":"call","function":relay,"args":[fallback,explicit]}));
-    let discard = session.insert(json!({"kind":"discard","value":call}));
-    session
-        .ok(json!({"op":"replace","id":entry_body,"node":{"kind":"block","statements":[discard]}}));
-    session.ok(json!({"op":"replace","id":explicit,"node":{"kind":"i32","value":99}}));
-    let incompatible = session.ok(json!({"op":"inspect","view":"draft"}));
-    let refused = session.ask(json!({"op":"enforce_call_contracts"}));
-    assert!(
-        diagnostic(&refused, "parameter_flow_no_carrier"),
-        "{refused}"
-    );
-    assert_eq!(
-        session.ok(json!({"op":"inspect","view":"draft"})),
-        incompatible
-    );
-    session.ok(json!({"op":"replace","id":explicit,"node":{"kind":"hole","ty":"i32"}}));
+    for (id, node) in [
+        (20, json!({"kind":"read","binding":18})),
+        (14, json!({"kind":"hole","ty":"i32"})),
+        (7, json!({"kind":"read","binding":6})),
+    ] {
+        session.ok(json!({"op":"replace","id":id,"node":node}));
+    }
     session.ok(json!({"op":"enforce_call_contracts"}));
     session.ok(json!({"op":"commit"}));
-    for (argument, expected) in [
-        (first_argument, read(&relay_params[1])),
-        (explicit, read(&entry_params[0])),
-        (fallback, json!({"kind":"i32","value":7})),
+    assert_eq!(
+        session.ok(json!({"op":"inspect","node":14}))["node"],
+        json!({"kind":"read","binding":12})
+    );
+    assert_eq!(
+        session.ok(json!({"op":"inspect","node":7}))["node"],
+        json!({"kind":"read","binding":6})
+    );
+}
+
+#[test]
+fn hole_completion_tries_another_binding_when_a_retained_validation_rejects_the_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("checked-holes.spg.json");
+    let mut session = Session::open(&project);
+    session.ok(json!({"op":"begin","revision":0}));
+    let mut stage = |name: &str, labels: &[&str]| {
+        let parameters: Vec<_> = labels
+            .iter()
+            .map(|label| session.insert(json!({"kind":"parameter","name":label,"ty":"i32"})))
+            .collect();
+        let result = session.insert(json!({"kind":"hole","ty":"i32"}));
+        let body = empty_block(&mut session);
+        let function = session.insert(json!({"kind":"function","name":name,"params":parameters,
+            "body":body,"result":result,"returns":"i32"}));
+        (function, parameters, result)
+    };
+    let (left, left_params, left_result) = stage("first_target", &["value"]);
+    let (right, right_params, right_result) = stage("second_target", &["value"]);
+    let (second_source, second_source_params, second_source_result) = stage("reset", &["value"]);
+    let (relay, relay_params, relay_result) = stage("relay", &["value"]);
+    let (middle, middle_params, middle_result) = stage("middle", &["first", "second"]);
+    let (entry, entry_params, entry_result) = stage("entry", &["value"]);
+    let read = |id: &Value| json!({"kind":"read","binding":id});
+    for (result, parameter) in [
+        (left_result, &left_params[0]),
+        (right_result, &right_params[0]),
     ] {
-        assert_eq!(
-            session.ok(json!({"op":"inspect","node":argument}))["node"],
-            expected
+        session.ok(json!({"op":"replace","id":result,"node":read(parameter)}));
+    }
+    let forwarded = session.insert(read(&second_source_params[0]));
+    session.ok(json!({"op":"replace","id":second_source_result,"node":{"kind":"call","function":right,"args":[forwarded]}}));
+    let one = session.insert(read(&relay_params[0]));
+    let two = session.insert(read(&relay_params[0]));
+    let first_call = session.insert(json!({"kind":"call","function":left,"args":[one]}));
+    let second_call = session.insert(json!({"kind":"call","function":second_source,"args":[two]}));
+    session.ok(json!({"op":"replace","id":relay_result,"node":{"kind":"binary","op":"add","left":first_call,"right":second_call}}));
+    let shared = session.insert(read(&middle_params[1]));
+    session.ok(json!({"op":"replace","id":middle_result,"node":{"kind":"call","function":relay,"args":[shared]}}));
+    let args: Vec<_> = (0..2)
+        .map(|_| session.insert(read(&entry_params[0])))
+        .collect();
+    session.ok(json!({"op":"replace","id":entry_result,"node":{"kind":"call","function":middle,"args":args}}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    for (target, parameter, sources) in [
+        (
+            &left,
+            &left_params[0],
+            vec![json!({"function":entry,"parameter":entry_params[0]})],
+        ),
+        (
+            &right,
+            &right_params[0],
+            vec![
+                json!({"function":middle,"parameter":middle_params[1]}),
+                json!({"function":second_source,"parameter":second_source_params[0]}),
+            ],
+        ),
+    ] {
+        session.insert(
+            json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Forward the selected value until the next source","parameter_flow":{
+                "sources":sources,"target_parameter":parameter,"previous":7
+            }}),
         );
     }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":shared,"node":{"kind":"hole","ty":"i32"}}));
+    session.ok(json!({"op":"enforce_call_contracts"}));
+    session.ok(json!({"op":"commit"}));
+    assert_eq!(
+        session.ok(json!({"op":"inspect","node":shared}))["node"],
+        read(&middle_params[1])
+    );
 }
 
 #[test]
