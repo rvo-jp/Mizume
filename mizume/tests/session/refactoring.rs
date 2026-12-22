@@ -182,14 +182,14 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
     assert_eq!(repairs.as_array().unwrap().len(), 2);
     session.close();
 
-    // A new connection can restore the same condition on an existing relay.
+    // A new connection can leave the forwarding argument for the Kernel.
     let mut session = Session::open_as("mcp", &path);
     initialize(&mut session, "2025-11-25");
     let (failed, applied) = tool(
         &mut session,
         "apply",
         json!({"revision":2,"verify":true,"edits":[
-            {"op":"replace","id":offset_arg,"node":{"kind":"i32","value":11}},
+            {"op":"replace","id":offset_arg,"node":{"kind":"hole","ty":"i32"}},
             {"op":"enforce_parameter_flows"}
         ]}),
     );

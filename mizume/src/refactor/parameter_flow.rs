@@ -479,7 +479,9 @@ impl Replay<'_> {
             {
                 continue;
             }
-            if Literal::from_node(value) != Some(flow.previous) {
+            if !matches!(value, Node::Hole { ty } if *ty == flow.previous.ty())
+                && Literal::from_node(value) != Some(flow.previous)
+            {
                 return Err(failure(
                     "parameter_previous_value_mismatch",
                     argument,
