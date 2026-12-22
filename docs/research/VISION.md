@@ -23,9 +23,9 @@ Mizume は AI エージェントのために設計された構造ベースのプ
 
 **Research B ― SPGの研究。** プログラムの正本に何を残し、どのような意味を持たせると、構築・改訂・検証に必要な仕事を減らせるかを論理的に問い直す。現行SPGの構造も設計候補に含める。型、制御とデータの流れ、作用、資源の寿命、要求の表し方を設計し、製品に必要な機能、安全性、実行性能、運用条件を表せる範囲を広げる。標準ライブラリ、外部ライブラリとの接続、対象環境への配布も、その開発能力に含める。
 
-**Research A ― Construction Kernelの研究。** エージェントが担う仕事をどこまで Construction Kernel へ移せるかを研究する。Rustなどの既存言語でも独立に研究し、導入から複数回の改訂までの負担を調べる。
+**Research A ― Rust を対象とした Construction Kernel の研究。** Rust でソフトウェアを構築・改訂する際に、エージェントが担う仕事をどこまで Kernel へ移せるかを研究する。
 
-Mizume は、Research B で設計した正本と、Research A で研究した Construction Kernel を組み合わせる。
+AとBは独立して仮説を立て、検証する。Mizume 本体では、Research B の表現と Research A から得た自動化の知見を取り込む。
 
 ### Research B の出発点
 <!-- authority: agent -->

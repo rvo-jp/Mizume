@@ -7,15 +7,6 @@
 
 2027年春ごろまでに、初期版の意味論を左右する前提を調べる。
 
-## 独立した研究
-
-- [ ] **A。** 既存のRustプロジェクトで、複数の利用側に及ぶ契約の改訂を、共有実装・移行ツール・CIを備えた対照と比べる。初回の準備と別セッションでの複数回の改訂を扱い、適用先の探索、証拠の更新、判断のやり直しがどこまで減るかを確かめる。強い対照と同等なら、差が生じる前提を見直す。 [評価方法](docs/research/EVALUATION.md#実用性と総コストを確かめる)
-
 ## Mizumeへの統合
 
 - [ ] 取り込んだ研究成果が製品の構築と複数回の改訂で使えることを、独立した受け入れ条件で確かめる。 [研究と統合](docs/guide/DEVELOPMENT.md#研究と統合)
-
-## 研究上の問い
-
-- [ ] 新しい利用先や独立した複数回の改訂でも、記録した判断を再利用できるか。
-  - 公開入口の追加・分割と依存先の変更で、契約と観測をどこまで継承できるか測る。公開名の照合や共通登録表、同じ独立検査を対照に使う。 [SQLx の新しい公開入口](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/SQLX_STREAM_TERMINATION.md#モジュールの新しい公開入口を検査に加える)・[cJSON の API 追加](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/CJSON_SORT_POLICY.md)・[CRC32C の共有実装の改訂](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CRC32C_BENCHMARK.md#共有する公開入口の一方だけを改訂する)・[fmt と SQLite の期待値の導出](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/FMT_STATE_REVISIONS.md#旧版の出力から改訂対象と期待値を導く)
