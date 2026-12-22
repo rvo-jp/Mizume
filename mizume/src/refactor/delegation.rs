@@ -106,10 +106,17 @@ fn reopen_stale_file_projections(
     targets: &[Id],
     spec: &Delegation,
 ) -> Option<Graph> {
-    let wrappers: Vec<_> = approved_file_wrappers(committed, draft, requirement, targets, spec)
-        .into_iter()
-        .filter(|&wrapper| !forwarding::satisfies(draft, wrapper, spec))
-        .collect();
+    let wrappers: Vec<_> = approved_file_wrappers(
+        committed,
+        draft,
+        requirement,
+        targets,
+        spec,
+        same_file_report_except_columns,
+    )
+    .into_iter()
+    .filter(|&wrapper| !forwarding::satisfies(draft, wrapper, spec))
+    .collect();
     if wrappers.is_empty() {
         return None;
     }
@@ -120,6 +127,25 @@ fn reopen_stale_file_projections(
     Some(trial)
 }
 
+// An explicit construction edit may revise the columns of the same report.
+fn same_file_report_except_columns(prior: &Delegation, next: &Delegation) -> bool {
+    match (prior, next) {
+        (
+            Delegation::FileProjection {
+                function: source,
+                max_buffer_bytes: buffer,
+                output: Some(output),
+            },
+            Delegation::FileProjection {
+                function: next_source,
+                max_buffer_bytes: next_buffer,
+                output: Some(next_output),
+            },
+        ) => source == next_source && buffer == next_buffer && output.accept == next_output.accept,
+        _ => prior == next,
+    }
+}
+
 /// Only unchanged, previously checked file wrappers may follow an authored edit.
 fn approved_file_wrappers(
     committed: &Graph,
@@ -127,6 +153,7 @@ fn approved_file_wrappers(
     requirement: Id,
     targets: &[Id],
     spec: &Delegation,
+    compatible: fn(&Delegation, &Delegation) -> bool,
 ) -> BTreeSet<Id> {
     if !matches!(spec, Delegation::FileProjection { .. })
         || !matches!(
@@ -145,7 +172,7 @@ fn approved_file_wrappers(
     else {
         return BTreeSet::new();
     };
-    if prior != spec || prior_targets != targets {
+    if prior_targets != targets || !compatible(prior, spec) {
         return BTreeSet::new();
     }
     targets
@@ -179,7 +206,9 @@ pub(super) fn file_update_dependents(
         else {
             continue;
         };
-        for wrapper in approved_file_wrappers(committed, draft, requirement, targets, spec) {
+        for wrapper in
+            approved_file_wrappers(committed, draft, requirement, targets, spec, PartialEq::eq)
+        {
             if let Some(calls) = forwarding::file_projection_calls(draft, wrapper, spec)
                 && calls.view_update == source_call
             {

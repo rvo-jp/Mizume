@@ -1047,7 +1047,7 @@ fn check_byte_report_completion(unsigned_report: bool) {
     assert_eq!(completed["completed_call"]["eliminated_by_equivalence"], 1);
     assert_eq!(completed["verified_requirements"], json!([native]));
     assert_eq!(completed["verified_result_equivalence"], expected);
-    let saved: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     let calls_to_step = snapshot["nodes"]
         .as_object()
         .unwrap()
@@ -1067,4 +1067,85 @@ fn check_byte_report_completion(unsigned_report: bool) {
         retargeted += 1;
     }
     assert_eq!(retargeted, 2);
+    if !unsigned_report {
+        return;
+    }
+
+    let mut layout = saved["nodes"][delegation.as_u64().unwrap().to_string()].clone();
+    layout["delegation"]["output"]["fields"] = json!([wide, total]);
+    let mut observation = saved["nodes"][native.as_u64().unwrap().to_string()].clone();
+    observation["files"]["expect"]["output"] = json!("18446744073709551615\n294\n");
+    let layout_edits = [
+        json!({"op":"set_requirement_retained","id":delegation,"retained":false}),
+        json!({"op":"replace","id":delegation,"node":layout}),
+        json!({"op":"set_requirement_retained","id":native,"retained":false}),
+        json!({"op":"replace","id":native,"node":observation}),
+        json!({"op":"implement_delegation","requirement":delegation}),
+    ];
+    let mut renamed = saved["nodes"][&file_id].clone();
+    renamed["name"] = json!("edited_file_report");
+    let edited_layout: Vec<_> = [json!({"op":"replace","id":file,"node":renamed})]
+        .into_iter()
+        .chain(layout_edits.iter().cloned())
+        .collect();
+    let (error, edited) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":4,"edits":edited_layout}),
+    );
+    assert!(
+        error && super::super::diagnostic(&edited, "delegation_mismatch"),
+        "{edited}"
+    );
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &[
+            "commit",
+            "--quiet",
+            "-m",
+            "Approve the existing report layout",
+        ],
+    );
+    let old_layout = git(dir.path(), &["rev-parse", "HEAD"]);
+    let (error, refusal) = tool(
+        &mut mcp,
+        "deliver",
+        json!({"revision":4,"edits":layout_edits,"output":"unapproved","preserve_from":old_layout}),
+    );
+    assert!(
+        error && super::super::diagnostic(&refusal, "release_preservation_failed"),
+        "{refusal}"
+    );
+    assert!(!dir.path().join("unapproved").exists());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap(),
+        saved
+    );
+    let (error, revised) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":4,"verify":true,"edits":layout_edits}),
+    );
+    assert!(!error, "{revised}");
+    assert_eq!(revised["verified_requirements"], json!([native]));
+    assert_eq!(revised["verified_result_equivalence"], expected);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve the new report layout"],
+    );
+    let plan = git(dir.path(), &["rev-parse", "HEAD"]);
+    let (error, released) = tool(
+        &mut mcp,
+        "deliver",
+        json!({"revision":5,"edits":[],"output":"revised-report","preserve_from":old_layout,
+            "plan_from":plan,"revise_requirements_for":file}),
+    );
+    assert!(!error, "{released}");
+    assert_eq!(released["artifact"]["status"], "published");
+    assert_eq!(
+        released["preservation"]["approved_revision_scope"]["count"],
+        2
+    );
 }
