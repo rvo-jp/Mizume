@@ -30,14 +30,16 @@ pub(crate) enum Postcondition {
     },
 }
 
-pub(crate) fn proves_implication(contracts: [(&Graph, Id); 3]) -> bool {
-    if !contracts
+/// All three approved predicates must already use the same candidate's
+/// allocation identities for their record types and fields.
+pub(crate) fn proves_implication(aligned_contracts: [(&Graph, Id); 3]) -> bool {
+    if !aligned_contracts
         .iter()
         .all(|(graph, rule)| is_public_function(graph, *rule))
     {
         return false;
     }
-    let Some((query, signature)) = smt::postcondition_implication(contracts) else {
+    let Some((query, signature)) = smt::postcondition_implication(aligned_contracts) else {
         return false;
     };
     matches!(
