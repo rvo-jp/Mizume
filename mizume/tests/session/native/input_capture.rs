@@ -7,6 +7,107 @@ use std::{
 };
 
 #[test]
+fn publication_protects_the_inputs_read_in_the_successful_execution() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("report.spg.json");
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":0}));
+    let input = session.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let output = session.insert(json!({"kind":"parameter","name":"report","ty":"path"}));
+    let detailed = session.insert(json!({"kind":"parameter","name":"detailed","ty":"bool"}));
+    let required = session.insert(json!({"kind":"parameter","name":"required","ty":"path"}));
+    let path = session.insert(json!({"kind":"read","binding":required}));
+    let read = session.insert(json!({"kind":"byte_buffer","name":"required","source":path}));
+    let capture = session.insert(json!({"kind":"block","statements":[read]}));
+    let success = session.insert(json!({"kind":"bool","value":true}));
+    let verify = session.insert(json!({"kind":"function","name":"require_input",
+        "params":[required],"body":capture,"result":success,"returns":"bool"}));
+    let path_argument = session.insert(json!({"kind":"read","binding":input}));
+    let call = session.insert(json!({"kind":"call","function":verify,"args":[path_argument]}));
+    let discard = session.insert(json!({"kind":"discard","value":call}));
+    let confirm = session.insert(json!({"kind":"block","statements":[discard]}));
+    let skip = session.insert(json!({"kind":"block","statements":[]}));
+    let condition = session.insert(json!({"kind":"read","binding":detailed}));
+    let choose = session.insert(json!({"kind":"if","condition":condition,
+        "then_block":confirm,"else_block":skip}));
+    let report = session.insert(json!({"kind":"byte_buffer","name":"report"}));
+    let append = session.insert(json!({"kind":"append_text","buffer":report,"text":"ready\n"}));
+    let destination = session.insert(json!({"kind":"read","binding":output}));
+    let save = session.insert(json!({"kind":"save_bytes","buffer":report,"path":destination}));
+    let body = session.insert(json!({"kind":"block","statements":[report,append,save,choose]}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let entry = session.insert(json!({"kind":"function","name":"prepare_report",
+        "params":[input,output,detailed],"body":body,"result":result,"returns":"i32"}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.insert(json!({"kind":"requirement","targets":[entry],
+        "statement":"Publish without replacing a file the invocation needed to read",
+        "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true}}));
+    session.ok(json!({"op":"commit"}));
+
+    let program = temp.path().join("prepare-report");
+    session.ok(json!({"op":"compile","output":program}));
+    session.close();
+
+    let input = temp.path().join("optional");
+    let output = temp.path().join("report");
+    let run = |destination: &std::path::Path, detailed| {
+        Command::new(&program)
+            .arg(&input)
+            .arg(destination)
+            .arg(detailed)
+            .output()
+            .unwrap()
+    };
+
+    // Compact mode does not depend on the optional path, even for publication.
+    assert!(run(&output, "false").status.success());
+    assert_eq!(fs::read(&output).unwrap(), b"ready\n");
+    fs::write(&output, b"previous").unwrap();
+    // This read affects successful publication even though none of its bytes
+    // reach the report, and even though it runs after the save was prepared.
+    assert_eq!(run(&output, "true").status.code(), Some(74));
+    assert_eq!(fs::read(&output).unwrap(), b"previous");
+
+    fs::write(&input, b"source").unwrap();
+    let alias = temp.path().join("other-name");
+    fs::hard_link(&input, &alias).unwrap();
+    let refusal = run(&alias, "true");
+    assert_eq!(refusal.status.code(), Some(65));
+    assert_eq!(refusal.stderr, b"{\"error\":\"output_input_alias\"}\n");
+    assert_eq!(fs::read(&alias).unwrap(), b"source");
+    assert!(run(&output, "true").status.success());
+    assert!(run(&alias, "false").status.success());
+    assert_eq!(fs::read(&input).unwrap(), b"source");
+    assert_eq!(fs::read(&alias).unwrap(), b"ready\n");
+
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":1}));
+    let extent = session.insert(json!({"kind":"parameter","name":"extent","ty":"size"}));
+    let window = session.insert(json!({"kind":"block","statements":[]}));
+    session.ok(json!({"op":"replace","id":read,"node":{
+        "kind":"with_file_input","path":path,"extent":extent,"body":window
+    }}));
+    let refusal = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&refusal, "untracked_publication_read"),
+        "{refusal}"
+    );
+    assert!(
+        refusal["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|record| {
+                record["file_effect"]["witness"]["operation"] == read
+                    && record["file_effect"]["witness"]["first_call"] == call
+            }),
+        "{refusal}"
+    );
+    session.close();
+}
+
+#[test]
 fn an_input_mismatch_exits_with_bad_data_even_when_stderr_is_unavailable() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

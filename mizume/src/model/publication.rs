@@ -32,6 +32,8 @@ pub(crate) struct OutputPaths {
     #[schemars(length(max = MAX_PROTECTED_INPUTS))]
     pub protect_inputs: Vec<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub protect_completed_input_reads: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub regular_destination: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verify_candidate: Option<OutputVerification>,
@@ -39,7 +41,9 @@ pub(crate) struct OutputPaths {
 
 impl OutputPaths {
     pub(crate) fn has_path_checks(&self) -> bool {
-        !self.protect_inputs.is_empty() || self.regular_destination
+        !self.protect_inputs.is_empty()
+            || self.protect_completed_input_reads
+            || self.regular_destination
     }
 }
 
@@ -52,6 +56,7 @@ impl OutputPublication {
             Self::Destination(destination) => Ok(OutputPaths {
                 destination: *destination,
                 protect_inputs: Vec::new(),
+                protect_completed_input_reads: false,
                 regular_destination: false,
                 verify_candidate: None,
             }),
@@ -100,6 +105,7 @@ impl OutputPublication {
                 Ok(OutputPaths {
                     destination,
                     protect_inputs: inputs,
+                    protect_completed_input_reads: false,
                     regular_destination: *regular_destination,
                     verify_candidate: verify_candidate.clone(),
                 })

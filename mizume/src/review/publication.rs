@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 struct PublishedOutput {
     destination: usize,
     protected: BTreeSet<usize>,
+    protect_completed_input_reads: bool,
     regular_destination: bool,
     verification: Option<(OutputVerification, Vec<Option<usize>>)>,
 }
@@ -42,6 +43,7 @@ impl PublishedOutput {
                 .into_iter()
                 .map(path_index)
                 .collect::<Option<_>>()?,
+            protect_completed_input_reads: publication.protect_completed_input_reads,
             regular_destination: publication.regular_destination,
             verification,
         })
@@ -79,11 +81,13 @@ impl RetainedPublication {
             ),
             (true, Some(before), Some(after))
                 if !before.protected.is_subset(&after.protected)
+                    || (before.protect_completed_input_reads
+                        && !after.protect_completed_input_reads)
                     || (before.regular_destination && !after.regular_destination) =>
             {
                 (
                     "output_path_checks_weakened",
-                    "retain the approved input positions and regular-destination condition",
+                    "retain the approved input positions and publication path conditions",
                 )
             }
             (true, Some(before), Some(after))

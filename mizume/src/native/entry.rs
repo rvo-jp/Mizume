@@ -167,33 +167,35 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     };
     ir.push_str("invoke:\n");
     ir.push_str(&startup);
-    let mut protected_inputs = "null";
-    let mut protected_count = 0;
     if let Some(publication) = deferred {
-        protected_count = publication.protect_inputs.len();
-        if protected_count != 0 {
-            writeln!(
-                ir,
-                "  %protected_output_inputs = alloca [{protected_count} x ptr]"
-            )
-            .unwrap();
+        let protected_count = publication.protect_inputs.len();
+        let tracked_capacity = if publication.protect_completed_input_reads {
+            types.iter().filter(|&&ty| ty == Type::Path).count()
+        } else {
+            0
+        };
+        let capacity = protected_count.max(tracked_capacity);
+        let protected_inputs = if capacity == 0 {
+            "null"
+        } else {
+            writeln!(ir, "  %protected_output_inputs = alloca [{capacity} x ptr]").unwrap();
             for (slot, &input) in publication.protect_inputs.iter().enumerate() {
                 let index = path_index(input);
                 writeln!(ir, "  %protected_output_path_{slot} = getelementptr ptr, ptr %protected_output_inputs, i64 {slot}\n  store ptr %text_{index}, ptr %protected_output_path_{slot}").unwrap();
             }
-            protected_inputs = "%protected_output_inputs";
-        }
+            "%protected_output_inputs"
+        };
         let index = path_index(publication.destination);
         let can_hold = !effects.writes_output(entry);
         let hold = u8::from(can_hold);
-        let (named_inputs, named_count) = if publication.verify_candidate.is_some() {
-            (protected_inputs, protected_count)
+        let named_count = if publication.verify_candidate.is_some() {
+            protected_count
         } else {
-            ("null", 0)
+            0
         };
         writeln!(
             ir,
-            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {named_inputs}, i64 {named_count})"
+            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i64 {named_count}, i64 {tracked_capacity})"
         )
         .unwrap();
     }
@@ -216,7 +218,11 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             status = "%verified_status";
         }
         let regular = u8::from(publication.regular_destination);
-        writeln!(ir, "  call void @mizume_output_finish(i32 {status}, ptr {protected_inputs}, i64 {protected_count}, i32 {regular})").unwrap();
+        writeln!(
+            ir,
+            "  call void @mizume_output_finish(i32 {status}, i32 {regular})"
+        )
+        .unwrap();
     }
     writeln!(ir, "  ret i32 {status}\ninvalid:").unwrap();
     if command_line.is_some() {
@@ -228,7 +234,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     if deferred.is_some() {
         ir.push_str(
-            "declare void @mizume_output_begin(ptr, i32, ptr, i64)\ndeclare void @mizume_output_finish(i32, ptr, i64, i32)\n",
+            "declare void @mizume_output_begin(ptr, i32, ptr, i64, i64, i64)\ndeclare void @mizume_output_finish(i32, i32)\n",
         );
     }
     if deferred.is_some_and(|output| output.verify_candidate.is_some()) {

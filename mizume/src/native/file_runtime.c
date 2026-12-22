@@ -44,7 +44,8 @@ struct bytes {
 static struct {
     const char *path;
     char *staged_file;
-    const char *const *named_inputs;
+    const char **entry_inputs;
+    size_t entry_input_count;
     size_t named_input_count;
     const struct bytes *held;
     size_t saved_length;
@@ -52,6 +53,7 @@ static struct {
     int can_hold;
     int has_saved_bytes;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
+    size_t tracked_capacity;
     const char *protected_inputs[MIZUME_PROTECTED_INPUT_LIMIT];
     size_t protected_count;
     int regular_destination;
@@ -426,7 +428,7 @@ int32_t mizume_path_is_dash(const char *path) {
     }
     /* Verified publication binds protected inputs to actual named files. */
     for (size_t index = 0; index < deferred_output.named_input_count; ++index) {
-        if (path == deferred_output.named_inputs[index]) {
+        if (path == deferred_output.entry_inputs[index]) {
             return 0;
         }
     }
@@ -513,6 +515,27 @@ struct expected_file_contents {
     uint64_t len;
 };
 
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+/* The compiler restricts these reads to paths originating in process arguments. */
+static void record_completed_input(const char *path) {
+    const size_t capacity = deferred_output.tracked_capacity;
+    if (path == NULL || capacity == 0) {
+        return;
+    }
+    const size_t count = deferred_output.entry_input_count;
+    for (size_t i = 0; i < count; ++i) {
+        if (deferred_output.entry_inputs[i] == path) {
+            return;
+        }
+    }
+    if (count == capacity) {
+        mizume_abort(io_error);
+    }
+    deferred_output.entry_inputs[count] = path;
+    deferred_output.entry_input_count = count + 1;
+}
+#endif
+
 struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_budget *budget,
                                const struct expected_file_contents *expected) {
     mizume_bytes_drop(old);
@@ -539,6 +562,9 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
         report_bad_data("{\"error\":\"input_contents_mismatch\"}\n");
     }
     charge_budget(budget, buffer->len);
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    record_completed_input(path);
+#endif
     return buffer;
 }
 
@@ -2789,11 +2815,18 @@ static void replace_file(const struct bytes *buffer, const char *path,
 }
 
 void mizume_output_begin(const char *path, int32_t can_hold,
-                         const char *const *named_inputs, size_t named_input_count) {
+                         const char **entry_inputs, size_t entry_input_count,
+                         size_t named_input_count, size_t tracked_capacity) {
     deferred_output.path = path;
     deferred_output.can_hold = can_hold;
-    deferred_output.named_inputs = named_inputs;
+    deferred_output.entry_inputs = entry_inputs;
+    deferred_output.entry_input_count = entry_input_count;
     deferred_output.named_input_count = named_input_count;
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    deferred_output.tracked_capacity = tracked_capacity;
+#else
+    (void)tracked_capacity;
+#endif
 }
 
 static struct bytes saved_output_bytes(void) {
@@ -2807,6 +2840,11 @@ static struct bytes saved_output_bytes(void) {
 
 /* Called only after successful execution, before the read-only verifier. */
 const char *mizume_output_candidate(void) {
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    // The candidate is temporary. Any verifier input from argv is already
+    // protected by its explicit binding.
+    deferred_output.tracked_capacity = 0;
+#endif
     if (deferred_output.staged_file == NULL) {
         if (!deferred_output.has_saved_bytes) {
             report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
@@ -2827,30 +2865,29 @@ const char *mizume_output_candidate(void) {
     return deferred_output.staged_file;
 }
 
-void mizume_output_finish(int32_t status, const char *const *entry_inputs,
-                          size_t entry_input_count, int32_t regular_destination) {
+void mizume_output_finish(int32_t status, int32_t regular_destination) {
     const char *destination = (uint8_t)status == 0 ? deferred_output.path : NULL;
     deferred_output.path = NULL;
     const char *const *protected_inputs = NULL;
+    size_t input_count = 0;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
-    const char *merged_inputs[2 * MIZUME_PROTECTED_INPUT_LIMIT];
+    const size_t entry_input_count = deferred_output.entry_input_count;
+    input_count = entry_input_count + deferred_output.protected_count;
+    const char *merged_inputs[input_count + 1];
     for (size_t i = 0; i < entry_input_count; ++i) {
-        merged_inputs[i] = entry_inputs[i];
+        merged_inputs[i] = deferred_output.entry_inputs[i];
     }
     for (size_t i = 0; i < deferred_output.protected_count; ++i) {
         merged_inputs[entry_input_count + i] = deferred_output.protected_inputs[i];
     }
     protected_inputs = merged_inputs;
-    entry_input_count += deferred_output.protected_count;
     regular_destination |= deferred_output.regular_destination;
-#else
-    (void)entry_inputs;
 #endif
     if (deferred_output.staged_file != NULL) {
         int checked = 0;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
-        if (destination != NULL && (entry_input_count != 0 || regular_destination)) {
-            checked = check_output_path(destination, protected_inputs, entry_input_count,
+        if (destination != NULL && (input_count != 0 || regular_destination)) {
+            checked = check_output_path(destination, protected_inputs, input_count,
                                         regular_destination);
         }
 #endif
@@ -2858,7 +2895,7 @@ void mizume_output_finish(int32_t status, const char *const *entry_inputs,
         require_published(checked == 0 ? published : checked);
     } else if (destination != NULL && deferred_output.has_saved_bytes) {
         const struct bytes result = saved_output_bytes();
-        replace_file(&result, destination, protected_inputs, entry_input_count, regular_destination);
+        replace_file(&result, destination, protected_inputs, input_count, regular_destination);
     }
     discard_saved_bytes();
 }

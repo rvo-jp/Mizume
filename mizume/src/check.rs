@@ -848,6 +848,9 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
             if let Some((requirement, paths)) = analysis.output_commit.clone() {
                 check_output_commit(graph, requirement, paths.destination, &mut analysis);
+                if paths.protect_completed_input_reads {
+                    check_publication_reads(graph, requirement, &mut analysis);
+                }
                 check_publication_verifier(
                     graph,
                     &checker.memberships,
@@ -904,6 +907,45 @@ fn check_publication_paths(
             requirement,
             "only one output may be published on success",
         );
+    }
+}
+
+fn check_publication_reads(graph: &Graph, requirement: Id, analysis: &mut Analysis) {
+    let target = graph.entry.expect("validated publication entry");
+    let index = EffectIndex::of(graph, true);
+    if let Some(evidence) = index.untracked_publication_read(target) {
+        let mut diagnostic = Diagnostic::new(
+            "untracked_publication_read",
+            requirement,
+            "completed-input protection requires entry files read in full by byte_buffer.source",
+        );
+        diagnostic.file_effect = Some(evidence);
+        analysis.diagnostics.push(diagnostic);
+        return;
+    }
+    if index.report(target).pending.is_some() {
+        // The ordinary output check has already marked the unresolved hole.
+        return;
+    }
+    for site in index
+        .paths()
+        .expect("publication checks resolve paths")
+        .uses(target, FileEffect::Read)
+    {
+        if site.parameter.is_none() {
+            let mut diagnostic = Diagnostic::new(
+                "unknown_publication_input",
+                requirement,
+                "trace each input file to an executable path parameter",
+            );
+            diagnostic.file_effect = Some(crate::diagnostic::FileEffectEvidence {
+                target,
+                effect: FileEffect::Read,
+                witness: site.witness,
+                parameter: None,
+            });
+            analysis.diagnostics.push(diagnostic);
+        }
     }
 }
 

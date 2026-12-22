@@ -27,6 +27,7 @@ enum Signal {
     StreamWrite,
     StandardOutputWrite,
     FoldStdout,
+    UntrackedPublicationRead(FileEffect),
     CheckedSave,
     ExternalCall,
     ResourceInvalidation(Id),
@@ -283,6 +284,22 @@ impl EffectIndex {
     pub(crate) fn writes_output(&self, function: Id) -> bool {
         self.witnesses
             .contains_key(&(function, Signal::OutputWrite))
+    }
+
+    pub(crate) fn untracked_publication_read(&self, target: Id) -> Option<FileEffectEvidence> {
+        [FileEffect::Read, FileEffect::ReadRelative]
+            .into_iter()
+            .find_map(|effect| {
+                let witness = self
+                    .witnesses
+                    .get(&(target, Signal::UntrackedPublicationRead(effect)))?;
+                Some(FileEffectEvidence {
+                    target,
+                    effect,
+                    witness: *witness,
+                    parameter: None,
+                })
+            })
     }
 
     pub(crate) fn is_pure(&self, function: Id) -> bool {
@@ -583,6 +600,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             ..
         }
     );
+    let tracks_publication_read = matches!(node, Node::ByteBuffer { .. });
     let direct = match node {
         Node::FoldFile {
             path,
@@ -644,6 +662,17 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
     .into_iter()
     .flatten();
     direct
+        .flat_map(move |item| {
+            let untracked = match item.0 {
+                Signal::Effect(effect @ (FileEffect::Read | FileEffect::ReadRelative))
+                    if !tracks_publication_read =>
+                {
+                    Some((Signal::UntrackedPublicationRead(effect), None))
+                }
+                _ => None,
+            };
+            std::iter::once(item).chain(untracked)
+        })
         .chain(
             matches!(
                 node,
