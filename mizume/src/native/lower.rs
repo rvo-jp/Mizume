@@ -11,6 +11,7 @@ use file_folds::{
 use super::{FoldPlan, entry, fold_lookup, fold_parallel};
 use crate::{
     check::Buildable,
+    effects::{PathDecision, path_decision},
     model::{
         CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
         FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
@@ -2377,6 +2378,32 @@ c_done_{id}:
         }
     }
 
+    fn policy_path(&mut self, id: Id, decision: &PathDecision, next: &mut usize) -> String {
+        match decision {
+            PathDecision::Bind(binding) => {
+                self.bound_value(*binding, format_args!("path_{id}_{next}"))
+            }
+            PathDecision::Branch {
+                guard,
+                when_true,
+                when_false,
+            } => {
+                let yes = self.policy_path(id, when_true, next);
+                let no = self.policy_path(id, when_false, next);
+                let guard = self.bound_value(*guard, format_args!("guard_{id}_{next}"));
+                let chosen = format!("%path_{id}_{next}");
+                *next += 1;
+                let path = llvm_type(Type::Path);
+                writeln!(
+                    self.body,
+                    "  {chosen} = select i1 {guard}, {path} {yes}, {path} {no}"
+                )
+                .unwrap();
+                chosen
+            }
+        }
+    }
+
     fn expression(&mut self, id: Id) -> String {
         if let Some(bit) = self.probes.and_then(|probes| probes.get(&id)) {
             writeln!(self.body,
@@ -2594,6 +2621,10 @@ c_done_{id}:
             Node::ChoiceCode { value } => return self.expression(*value),
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
+            Node::PolicyPath { .. } => {
+                let decision = path_decision(self.graph, id).expect("checked file policy path");
+                return self.policy_path(id, decision, &mut 0);
+            }
             Node::Read { binding } => {
                 return self.bound_value(*binding, format_args!("v_{id}"));
             }

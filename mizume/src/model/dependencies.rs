@@ -1,4 +1,4 @@
-use super::{Graph, Id, Substitution};
+use super::{Graph, Id, Node, Substitution};
 use std::collections::BTreeSet;
 
 /// Compare a function's transitive code and type dependencies. Keep the
@@ -35,7 +35,14 @@ pub(crate) fn same_function_dependencies(
         if let Some(alias) = substitute.filter(|alias| id == alias.function) {
             pending.push(alias.replacement);
         }
-        node.dependencies(|dependency| pending.push(dependency));
+        if let Node::PolicyPath { requirements } = node
+            && requirements
+                .iter()
+                .any(|rule| previous.nodes.get(rule) != current.nodes.get(rule))
+        {
+            return false;
+        }
+        node.executable_dependencies(|dependency| pending.push(dependency));
     }
     true
 }

@@ -1,4 +1,4 @@
-use super::EffectWitness;
+use super::{EffectWitness, policy_path::PolicyPaths};
 use crate::model::{FileEffect, Graph, Id, Node, Type};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
@@ -79,7 +79,11 @@ fn path_binding(node: &Node) -> bool {
     )
 }
 
-fn solve(graph: &Graph, param_index: &BTreeMap<Id, usize>) -> BTreeMap<Id, Origins> {
+fn solve(
+    graph: &Graph,
+    param_index: &BTreeMap<Id, usize>,
+    policy_paths: &PolicyPaths,
+) -> BTreeMap<Id, Origins> {
     let mut values = BTreeMap::<Id, Origins>::new();
     let mut rules = Vec::new();
     for (&id, node) in &graph.nodes {
@@ -89,6 +93,16 @@ fn solve(graph: &Graph, param_index: &BTreeMap<Id, usize>) -> BTreeMap<Id, Origi
             }
             Node::Hole { ty: Type::Path } => {
                 values.insert(id, BTreeSet::from([None]));
+            }
+            Node::PolicyPath { .. } => {
+                if let Some(decision) = policy_paths.decision(id) {
+                    let mut origins = Origins::new();
+                    let _ = decision.visit_bindings(&mut |_| None, &mut |parameter| {
+                        origins.insert(Some(parameter));
+                        Some(())
+                    });
+                    values.insert(id, origins);
+                }
             }
             Node::Let {
                 ty: Type::Path,
@@ -197,6 +211,7 @@ impl PathIndex {
         graph: &Graph,
         callers: &BTreeMap<Id, Vec<(Id, Id)>>,
         operations: impl Iterator<Item = Operation>,
+        policy_paths: &PolicyPaths,
     ) -> Self {
         let param_index: BTreeMap<_, _> = graph
             .nodes
@@ -209,7 +224,7 @@ impl PathIndex {
             .filter(|(_, parameter)| path_binding(&graph.nodes[parameter]))
             .map(|(index, &param)| (param, index))
             .collect();
-        let values = solve(graph, &param_index);
+        let values = solve(graph, &param_index, policy_paths);
 
         let mut uses = BTreeMap::new();
         let mut entry_uses = BTreeMap::new();

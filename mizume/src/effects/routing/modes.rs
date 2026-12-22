@@ -12,12 +12,13 @@ use std::{
 };
 
 pub(super) struct ModeChoice {
-    requirements: BTreeSet<Id>,
-    decision: Decision,
-    inserted: usize,
+    pub(super) requirements: BTreeSet<Id>,
+    pub(super) decision: Decision,
+    pub(super) inserted: usize,
 }
 
-enum Decision {
+#[derive(Debug)]
+pub(crate) enum Decision {
     Bind(Id),
     Branch {
         guard: Id,
@@ -70,6 +71,30 @@ impl AppliedChoices {
 }
 
 impl Decision {
+    pub(in crate::effects) fn visit_bindings(
+        &self,
+        guard_value: &mut impl FnMut(Id) -> Option<bool>,
+        visit: &mut impl FnMut(Id) -> Option<()>,
+    ) -> Option<()> {
+        match self {
+            Self::Bind(binding) => visit(*binding),
+            Self::Branch {
+                guard,
+                when_true,
+                when_false,
+            } => {
+                let value = guard_value(*guard);
+                if value != Some(false) {
+                    when_true.visit_bindings(guard_value, visit)?;
+                }
+                if value != Some(true) {
+                    when_false.visit_bindings(guard_value, visit)?;
+                }
+                Some(())
+            }
+        }
+    }
+
     fn node(&self, graph: &mut Graph) -> Outcome<Node> {
         match self {
             Self::Bind(binding) => Ok(Node::Read { binding: *binding }),
@@ -154,9 +179,6 @@ pub(super) fn plan(
                     .collect(),
             });
         }
-    }
-    if requirements.is_empty() {
-        return None;
     }
     prove_partition(&cases, &mut remaining)?;
     let references: Vec<_> = cases.iter().collect();

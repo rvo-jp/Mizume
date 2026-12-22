@@ -2,7 +2,7 @@ mod modes;
 
 use super::{
     EffectIndex, FilePolicyResult, assess_file_policy, conditional,
-    policy::{PermissionSet, ResolvedCondition, scopes},
+    policy::{PermissionSet, ResolvedCondition, ScopedPolicy, scopes},
 };
 use crate::{
     check::{CheckedGraph, path_routing_permissions},
@@ -10,6 +10,7 @@ use crate::{
     kernel::{Outcome, failure},
     model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
+pub(crate) use modes::Decision;
 use modes::{AppliedChoices, ModeChoice};
 use serde::Serialize;
 use std::{
@@ -56,14 +57,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         {
             for scope in scopes(graph, targets, policy).expect("file policy scope was validated") {
                 if let Some(roles) = permissions.get_mut(&scope.function) {
-                    match scope.condition {
-                        None => roles.other.push(scope.allowed),
-                        Some(condition) => roles.guarded.push(GuardedFileRoles {
-                            requirement: id,
-                            condition,
-                            allowed: scope.allowed,
-                        }),
-                    }
+                    roles.add(id, scope.condition, scope.allowed);
                 }
             }
         }
@@ -237,6 +231,22 @@ impl<'a> FileRoles<'a> {
         }
     }
 
+    fn add(
+        &mut self,
+        requirement: Id,
+        condition: Option<ResolvedCondition>,
+        allowed: PermissionSet<'a>,
+    ) {
+        match condition {
+            None => self.other.push(allowed),
+            Some(condition) => self.guarded.push(GuardedFileRoles {
+                requirement,
+                condition,
+                allowed,
+            }),
+        }
+    }
+
     fn rules(&self) -> impl Iterator<Item = &BTreeSet<FilePermission>> {
         std::iter::once(self.selected.as_ref()).chain(self.other.iter().map(PermissionSet::as_ref))
     }
@@ -262,9 +272,32 @@ impl<'a> FileRoles<'a> {
         self.choices
             .borrow_mut()
             .entry(effects.iter().copied().collect())
-            .or_insert_with(|| modes::plan(graph, self, params, effects).map(Rc::new))
+            .or_insert_with(|| {
+                modes::plan(graph, self, params, effects)
+                    .filter(|choice| !choice.requirements.is_empty())
+                    .map(Rc::new)
+            })
             .clone()
     }
+}
+
+/// A policy reference is a path-valued expression, so it can also
+/// denote a constant path when the selected policies determine one.
+pub(super) fn policy_decision<'a>(
+    graph: &Graph,
+    params: &[Id],
+    effects: &[FileEffect],
+    scopes: impl Iterator<Item = (Id, &'a ScopedPolicy<'a>)>,
+) -> Option<(Decision, usize)> {
+    let permissions = FileEffect::ALL
+        .map(FilePermission::Any)
+        .into_iter()
+        .collect();
+    let mut roles = FileRoles::new(Cow::Owned(permissions));
+    for (id, scope) in scopes {
+        roles.add(id, scope.condition, Cow::Borrowed(&scope.allowed));
+    }
+    modes::plan(graph, &roles, params, effects).map(|choice| (choice.decision, choice.inserted))
 }
 
 fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id) -> bool {

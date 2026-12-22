@@ -223,6 +223,7 @@ pub(super) fn assess(
 struct GuardedValues<'a> {
     graph: &'a Graph,
     paths: Option<&'a PathIndex>,
+    index: &'a EffectIndex,
     assigned: &'a BTreeSet<Id>,
     constants: BTreeMap<(Known, Id), Option<bool>>,
     guarded_origins: BTreeMap<(Known, Id), Option<Origins>>,
@@ -242,6 +243,7 @@ impl<'a> GuardedValues<'a> {
         });
         Self {
             graph,
+            index,
             paths: scoped.then(|| index.paths().expect("a scoped policy has path origins")),
             assigned,
             constants: BTreeMap::new(),
@@ -312,6 +314,26 @@ impl<'a> GuardedValues<'a> {
         // A recursive dependency can always use the unconditional origin bound.
         self.guarded_origins.insert(key, None);
         let result = match &self.graph.nodes[&id] {
+            Node::PolicyPath { .. }
+                if let Some(decision) = self.index.policy_paths.decision(id) =>
+            {
+                let mut origins = Origins::new();
+                let _ = decision.visit_bindings(
+                    &mut |guard| {
+                        known
+                            .filter(|&(parameter, _)| guard == parameter)
+                            .map(|(_, value)| value)
+                    },
+                    &mut |binding| {
+                        if !spend(&mut self.remaining, 1) {
+                            return None;
+                        }
+                        origins.insert(Some(binding));
+                        Some(())
+                    },
+                );
+                origins
+            }
             Node::IfValue {
                 condition,
                 when_true,

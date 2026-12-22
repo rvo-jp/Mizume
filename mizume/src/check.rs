@@ -882,9 +882,12 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
         if analysis.diagnostics.is_empty() {
             ScopeIndex::check_current(graph, &checker.memberships, &mut analysis.diagnostics);
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
-            analysis.pending_file_effects =
-                check_file_effect_requirements(graph, &mut analysis.diagnostics);
-            publication::check_effects(graph, &checker.memberships, &mut analysis);
+            effects::check_policy_paths(graph, &mut analysis.diagnostics);
+            if analysis.diagnostics.is_empty() {
+                analysis.pending_file_effects =
+                    check_file_effect_requirements(graph, &mut analysis.diagnostics);
+                publication::check_effects(graph, &checker.memberships, &mut analysis);
+            }
         }
     }
     analysis
@@ -1138,7 +1141,7 @@ pub(crate) fn executable_nodes(graph: &Graph, entry: Id) -> BTreeSet<Id> {
         if seen.insert(id)
             && let Some(node) = graph.nodes.get(&id)
         {
-            node.dependencies(|dependency| pending.push(dependency));
+            node.executable_dependencies(|dependency| pending.push(dependency));
         }
     }
     seen
@@ -3778,6 +3781,7 @@ impl Checker<'_> {
                     None
                 }
             }
+            Node::PolicyPath { .. } => Some(Type::Path),
             Node::Size { .. } => Some(Type::Size),
             Node::F64 { .. } => Some(Type::F64),
             Node::ByteViewLiteral { bytes } => {

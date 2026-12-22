@@ -2280,6 +2280,9 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<Id>,
     },
+    PolicyPath {
+        requirements: Vec<Id>,
+    },
     IfValue {
         condition: Id,
         when_true: Id,
@@ -2446,6 +2449,7 @@ pub(crate) enum EdgeKind {
     CExport,
     Call,
     Requirement,
+    FilePolicy,
     Type,
     Field,
     Containment,
@@ -3415,6 +3419,11 @@ macro_rules! node_edges {
                     $child!(length, Expression);
                 }
             }
+            Node::PolicyPath { requirements } => {
+                for requirement in requirements {
+                    $reference!(requirement, FilePolicy, read);
+                }
+            }
             Node::IfValue {
                 condition,
                 when_true,
@@ -3893,6 +3902,7 @@ impl Node {
             Self::Function { returns, .. } => Some(*returns),
             Self::MatchSum { returns, .. } | Self::IfValue { returns, .. } => Some(*returns),
             Self::IntegerDivision { ty, .. } => Some(*ty),
+            Self::PolicyPath { .. } => Some(Type::Path),
             Self::SumVariant { payload, .. } => *payload,
             Self::Parameter { ty, .. }
             | Self::RecordField { ty, .. }
@@ -3986,6 +3996,7 @@ impl Node {
             | Self::FoldView { .. }
             | Self::FoldFile { .. }
             | Self::FoldLinePair { .. }
+            | Self::PolicyPath { .. }
             | Self::IfValue { .. }
             | Self::IntegerDivision { .. }
             | Self::Binary { .. }
@@ -4013,6 +4024,15 @@ impl Node {
 
     pub(crate) fn dependencies(&self, mut visit: impl FnMut(Id)) {
         self.edges(|id, _, _| visit(id));
+    }
+
+    /// Policy references affect the choice but carry no executable code.
+    pub(crate) fn executable_dependencies(&self, mut visit: impl FnMut(Id)) {
+        self.edges(|id, kind, _| {
+            if kind != EdgeKind::FilePolicy {
+                visit(id);
+            }
+        });
     }
 
     pub(crate) fn visit_possible_local_writes(&self, mut visit: impl FnMut(Id)) {

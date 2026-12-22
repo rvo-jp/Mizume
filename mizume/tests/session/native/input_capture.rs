@@ -723,6 +723,98 @@ fn module_mode_permissions_follow_new_exports_by_argument_position() {
 }
 
 #[test]
+fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("rules.spg.json");
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":0}));
+    let module =
+        session.insert(json!({"kind":"module","name":"reports","functions":[],"exports":[]}));
+    let rule = |mode, selected| {
+        json!({"kind":"requirement","targets":[module],"retained":true,
+        "statement":"Choose the named input in this mode","allowed_file_effects":{
+            "when":{"argument":3,"equals":mode},"allow":[{"effect":"read","argument":selected}]
+        }})
+    };
+    let default = session.insert(rule(false, 0));
+    let alternate = session.insert(rule(true, 1));
+    let mut params = Vec::new();
+    for name in ["primary", "alternate", "fallback"] {
+        params.push(session.insert(json!({"kind":"parameter","name":name,"ty":"path"})));
+    }
+    params.push(session.insert(json!({"kind":"parameter","name":"mode","ty":"bool"})));
+    let first = session.insert(json!({"kind":"policy_path","requirements":[default,alternate]}));
+    let second = session.insert(json!({"kind":"policy_path","requirements":[default,alternate]}));
+    let a = session.insert(json!({"kind":"byte_buffer","name":"a","source":first}));
+    let b = session.insert(json!({"kind":"byte_buffer","name":"b","source":second}));
+    let body = session.insert(json!({"kind":"block","statements":[a,b]}));
+    let len_a = session.insert(json!({"kind":"byte_len","buffer":a}));
+    let len_b = session.insert(json!({"kind":"byte_len","buffer":b}));
+    let sum = session.insert(json!({"kind":"binary","op":"add","left":len_a,"right":len_b}));
+    let entry = session.insert(json!({"kind":"function","name":"run","params":params,
+        "body":body,"result":sum,"returns":"i32"}));
+    let unreachable = session.insert(json!({"kind":"hole","ty":"i32"}));
+    let empty = session.insert(json!({"kind":"block","statements":[]}));
+    let sibling = session.insert(json!({"kind":"function","name":"unfinished","params":[],
+        "body":empty,"result":unreachable,"returns":"i32"}));
+    session.ok(
+        json!({"op":"replace","id":module,"node":{"kind":"module","name":"reports",
+        "functions":[entry,sibling],"exports":[entry]}}),
+    );
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    let example = |exit| {
+        json!({"kind":"requirement","targets":[entry],
+        "statement":"Read the selected input twice","inputs":["one","two","three",true],
+        "exit_code":exit,"files":{"setup":{"one":"a","two":"bb","three":"ccc"},"expect":{}}})
+    };
+    let fixture = session.insert(example(4));
+    session.ok(json!({"op":"commit"}));
+    let initial = temp.path().join("initial");
+    session.ok(json!({"op":"compile","output":initial}));
+    session.close();
+
+    let mut session = Session::open_as("mcp", &snapshot);
+    initialize(&mut session, "2025-11-25");
+    let approved = fs::read(&snapshot).unwrap();
+    let change = [
+        json!({"op":"set_requirement_retained","id":alternate,"retained":false}),
+        json!({"op":"replace","id":alternate,"node":rule(true,2)}),
+    ];
+    let (failed, verified) = tool(&mut session, "verify", json!({"strict":true}));
+    assert!(!failed, "{verified}");
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":change,"verify":true,"reuse":true}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "acceptance_failed"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&snapshot).unwrap(), approved);
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,
+        "edits":[change[0],change[1],{"op":"replace","id":fixture,"node":example(6)}]}),
+    );
+    assert!(!failed, "{applied}");
+    let old: serde_json::Value = serde_json::from_slice(&approved).unwrap();
+    let new: serde_json::Value = serde_json::from_slice(&fs::read(&snapshot).unwrap()).unwrap();
+    assert_eq!(old["next_id"], new["next_id"]);
+    assert_eq!(
+        old["nodes"][first.to_string()],
+        new["nodes"][first.to_string()]
+    );
+    assert_eq!(
+        old["nodes"][second.to_string()],
+        new["nodes"][second.to_string()]
+    );
+    session.close();
+}
+
+#[test]
 fn a_file_output_flag_cannot_prove_a_constant_input_role() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

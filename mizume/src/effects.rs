@@ -2,12 +2,14 @@ mod conditional;
 mod entry;
 mod paths;
 mod policy;
+mod policy_path;
 mod read_budgets;
 pub(crate) mod routing;
 
 pub(crate) use entry::EffectScope;
 pub(crate) use policy::validate_policy;
 pub(crate) use read_budgets::ReadBudgets;
+pub(crate) use routing::Decision as PathDecision;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
@@ -17,6 +19,7 @@ use crate::{
     },
 };
 use paths::{FileUse, Operation, PathIndex};
+use policy_path::PolicyPaths;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
@@ -81,6 +84,7 @@ pub(crate) struct EffectIndex {
     entry_path_checks: BTreeMap<Id, EffectWitness>,
     publication_output: Option<(Id, EffectWitness)>,
     publication_stream: Option<EffectWitness>,
+    policy_paths: PolicyPaths,
     paths: OnceLock<PathIndex>,
     assigned: OnceLock<BTreeSet<Id>>,
 }
@@ -113,7 +117,12 @@ impl EffectIndex {
         let index = graph.nodes.effect_index(|| Arc::new(Self::build(graph)));
         if include_paths {
             index.paths.get_or_init(|| {
-                PathIndex::build(graph, &index.callers, index.operations.iter().copied())
+                PathIndex::build(
+                    graph,
+                    &index.callers,
+                    index.operations.iter().copied(),
+                    &index.policy_paths,
+                )
             });
         }
         index
@@ -129,7 +138,11 @@ impl EffectIndex {
         let mut callers = BTreeMap::<Id, Vec<(Id, Id)>>::new();
         let mut witnesses = BTreeMap::<_, EffectWitness>::new();
         let mut operations = Vec::new();
+        let mut policy_sites = Vec::new();
         for (&function, node) in &graph.nodes {
+            if matches!(node, Node::PolicyPath { .. }) {
+                policy_sites.push(function);
+            }
             let Node::Function { body, result, .. } = node else {
                 continue;
             };
@@ -256,7 +269,9 @@ impl EffectIndex {
                 entry_only: true,
             }));
         }
+        let policy_paths = PolicyPaths::resolve(graph, &operations, policy_sites);
         Self {
+            policy_paths,
             witnesses,
             callers,
             operations,
@@ -358,6 +373,21 @@ impl EffectIndex {
             && report.candidate_read.is_none()
             && !self.writes_output(function)
     }
+}
+
+pub(crate) fn check_policy_paths(graph: &Graph, diagnostics: &mut Vec<Diagnostic>) {
+    if graph
+        .nodes
+        .values()
+        .any(|node| matches!(node, Node::PolicyPath { .. }))
+        && let Some(issue) = &EffectIndex::of(graph, false).policy_paths.issue
+    {
+        diagnostics.push(Diagnostic::new(issue.code, issue.node, &issue.message));
+    }
+}
+
+pub(crate) fn path_decision(graph: &Graph, id: Id) -> Option<&PathDecision> {
+    EffectIndex::of(graph, false).policy_paths.decision(id)
 }
 
 #[derive(Clone, Debug, Serialize)]
