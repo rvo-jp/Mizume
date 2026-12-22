@@ -46,7 +46,7 @@ impl PublishedOutput {
                 .collect::<Option<_>>()?,
             protect_completed_input_reads: publication.protect_completed_input_reads,
             regular_destination: publication.regular_destination,
-            returned_output: entry.output() == Some(publication.destination),
+            returned_output: entry.publishes_returned_bytes(publication.destination),
             verification,
         })
     }

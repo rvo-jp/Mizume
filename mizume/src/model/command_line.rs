@@ -177,6 +177,14 @@ impl<'a> EntryInterface<'a> {
         self.command.and_then(|cli| cli.output)
     }
 
+    pub(crate) fn publishes_returned_bytes(self, destination: Id) -> bool {
+        self.output() == Some(destination)
+    }
+
+    pub(crate) fn is_path_argument(self, id: Id) -> bool {
+        self.params.contains(&id) && matches!(self.parameter(id), Some((_, Type::Path)))
+    }
+
     pub(crate) fn positionals(self) -> impl Iterator<Item = Id> + 'a {
         let named = self
             .command

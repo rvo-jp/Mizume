@@ -643,25 +643,19 @@ fn fixture_name(name: &str) -> bool {
 }
 
 fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit]) -> bool {
-    let [entry] = targets else {
+    let Some(entry) = graph
+        .entry_interface()
+        .filter(|entry| targets == [entry.entry])
+    else {
         return false;
     };
-    if graph.entry != Some(*entry) || limits.is_empty() {
+    if limits.is_empty() {
         return false;
     }
-    let Some(Node::Function { params, .. }) = graph.nodes.get(entry) else {
-        return false;
-    };
     let mut seen = BTreeSet::new();
     limits.iter().all(|limit| {
         seen.insert((limit.parameter, limit.scope))
-            && limit.parameter.is_none_or(|id| {
-                params.contains(&id)
-                    && matches!(
-                        graph.nodes.get(&id),
-                        Some(Node::Parameter { ty: Type::Path, .. })
-                    )
-            })
+            && limit.parameter.is_none_or(|id| entry.is_path_argument(id))
     })
 }
 
@@ -886,13 +880,10 @@ fn check_publication_paths(
     let interface = graph
         .entry_interface()
         .filter(|entry| targets == [entry.entry]);
-    let is_path = |id| {
-        interface.is_some_and(|entry| {
-            entry.params.contains(&id) && matches!(entry.parameter(id), Some((_, Type::Path)))
-        })
-    };
+    let is_path = |id| interface.is_some_and(|entry| entry.is_path_argument(id));
     let inputs = &paths.protect_inputs;
-    let returned_artifact = interface.and_then(|entry| entry.output()) == Some(paths.destination);
+    let returned_artifact =
+        interface.is_some_and(|entry| entry.publishes_returned_bytes(paths.destination));
     if !is_path(paths.destination) && !returned_artifact {
         analysis.error(
             "invalid_output_commit",
@@ -973,12 +964,16 @@ fn check_publication_verifier(
     ) || !types.is_some_and(|types| {
         signature_matches(graph, verify.function, Type::Bool, types.into_iter())
     }) {
-        analysis.error("invalid_output_verifier", requirement,
-            if publication.returned_artifact {
-                "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
-            } else {
-                "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments. Path arguments must be protected inputs"
-            });
+        let signature = if publication.returned_artifact {
+            "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
+        } else {
+            "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments"
+        };
+        analysis.error(
+            "invalid_output_verifier",
+            requirement,
+            format!("{signature}. Path arguments must be protected inputs"),
+        );
         return;
     }
     publication.success = success;
@@ -1383,8 +1378,9 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
         match returns {
             Type::OwnedBytes
                 if variant.is_none()
-                    && graph.entry_interface().and_then(|entry| entry.output())
-                        == Some(output.destination) => {}
+                    && graph.entry_interface().is_some_and(|entry| {
+                        entry.publishes_returned_bytes(output.destination)
+                    }) => {}
             Type::Sum(_) if variant.is_some() => {}
             _ => return None,
         }
@@ -2252,10 +2248,14 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
     }
 }
 
-fn module_exports(id: Id, name: &str, functions: &[Id], exports: &[Id], analysis: &mut Analysis) {
+fn check_display_name(analysis: &mut Analysis, id: Id, name: &str) {
     if name.trim().is_empty() {
         analysis.error("empty_name", id, "provide a nonempty display name");
     }
+}
+
+fn module_exports(id: Id, name: &str, functions: &[Id], exports: &[Id], analysis: &mut Analysis) {
+    check_display_name(analysis, id, name);
     let members: BTreeSet<_> = functions.iter().collect();
     let mut unique = BTreeSet::new();
     for function in exports {
@@ -2396,10 +2396,7 @@ impl Checker<'_> {
     }
 
     fn name(&mut self, id: Id, name: &str) {
-        if name.trim().is_empty() {
-            self.analysis
-                .error("empty_name", id, "provide a nonempty display name");
-        }
+        check_display_name(&mut self.analysis, id, name);
     }
 
     fn check_result_borrow(

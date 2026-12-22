@@ -5,7 +5,7 @@ use crate::{
     check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, Type},
+    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node},
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -66,7 +66,7 @@ impl<'a> EntryArguments<'a> {
     }
 
     fn is_path(self, id: Id) -> bool {
-        matches!(self.0.parameter(id), Some((_, Type::Path)))
+        self.0.is_path_argument(id)
     }
 
     fn slot(self, path: Id) -> Option<usize> {

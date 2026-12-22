@@ -2852,13 +2852,13 @@ static void replace_file(const struct bytes *buffer, const char *path,
 /* The wrapper owns the storage through finish. The explicit prefix is initialized.
  * Nonzero read capacity reserves one slot per entry path argument. */
 void mizume_output_begin(const char *path, int32_t can_hold, const char **inputs,
-                         size_t explicit_count, int32_t verifies_candidate, size_t read_capacity) {
+                         size_t explicit_count, int32_t named_protection, size_t read_capacity) {
     deferred_output.path = path;
     deferred_output.can_hold = can_hold;
     deferred_output.inputs = (struct publication_inputs){
         .paths = inputs,
         .count = explicit_count,
-        .named_count = verifies_candidate ? explicit_count : 0,
+        .named_count = named_protection ? explicit_count : 0,
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
         .capacity = read_capacity,
         .observe_reads = read_capacity != 0,

@@ -169,6 +169,10 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let publication = program.transactional_output();
     let deferred = publication.map(|publication| &publication.paths);
+    let returned_artifact = publication.filter(|output| output.returned_artifact);
+    let staged_verifier = deferred
+        .filter(|_| returned_artifact.is_none())
+        .and_then(|paths| paths.verify_candidate.as_ref());
     let path_index = |id| {
         params
             .iter()
@@ -180,7 +184,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     if let Some(publication) = deferred {
         let protected_count = publication.protect_inputs.len();
         let tracked_capacity = if publication.protect_completed_input_reads {
-            types.iter().filter(|&&ty| ty == Type::Path).count()
+            entry_types.iter().filter(|&&ty| ty == Type::Path).count()
         } else {
             0
         };
@@ -196,22 +200,18 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             "%protected_output_inputs"
         };
         let index = path_index(publication.destination);
-        let can_hold = program
-            .transactional_output()
-            .is_some_and(|output| output.returned_artifact)
-            || !effects.writes_output(entry);
+        let can_hold = returned_artifact.is_some() || !effects.writes_output(entry);
         let hold = u8::from(can_hold);
-        let verifies_candidate =
-            u8::from(publication.verify_candidate.is_some() && output.is_none());
+        let named_protection = u8::from(publication.verify_candidate.is_some());
         writeln!(
             ir,
-            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {verifies_candidate}, i64 {tracked_capacity})"
+            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {named_protection}, i64 {tracked_capacity})"
         )
         .unwrap();
     }
     let success = publication.and_then(|publication| publication.success.as_ref());
     let arguments = operands.join(", ");
-    let evidence = if let Some(out) = publication.filter(|output| output.returned_artifact) {
+    let evidence = if let Some(out) = returned_artifact {
         let index = path_index(out.paths.destination);
         emit_returned_artifact(
             ir,
@@ -246,9 +246,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     };
     let mut status = "%exit";
     if let Some(publication) = deferred {
-        if output.is_none()
-            && let Some(verify) = &publication.verify_candidate
-        {
+        if let Some(verify) = staged_verifier {
             emit_publication_verification(
                 ir,
                 verify,
@@ -279,7 +277,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64)\ndeclare void @mizume_output_finish(i32, i32)\n",
         );
     }
-    if output.is_none() && deferred.is_some_and(|output| output.verify_candidate.is_some()) {
+    if staged_verifier.is_some() {
         ir.push_str("declare ptr @mizume_output_candidate()\n");
     }
 }

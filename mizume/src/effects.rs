@@ -177,7 +177,7 @@ impl EffectIndex {
             }
         }
         let mut entry_path_checks = BTreeMap::new();
-        let artifact_port = graph.entry_interface().and_then(|entry| entry.output());
+        let executable = graph.entry_interface();
         let mut returned_output = None;
         for (&requirement, node) in &graph.nodes {
             let Node::Requirement { targets, .. } = node else {
@@ -192,7 +192,9 @@ impl EffectIndex {
                 operation: requirement,
                 first_call: None,
             };
-            if graph.entry == Some(*function) && artifact_port == Some(publication.destination) {
+            if executable.is_some_and(|entry| {
+                entry.entry == *function && entry.publishes_returned_bytes(publication.destination)
+            }) {
                 returned_output = Some((publication.destination, witness));
             } else if publication.verify_candidate.is_some() {
                 // A staged publication can finish without supplying a required candidate.

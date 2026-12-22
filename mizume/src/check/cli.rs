@@ -1,5 +1,5 @@
 //! Validate the native entry declaration, including parsers that run before the entry.
-use super::{Analysis, can_call, fold, signature_matches};
+use super::{Analysis, can_call, check_display_name, fold, signature_matches};
 use crate::model::{BYTE_LIMIT, CliChoice, Graph, Id, Membership, Node, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,21 +49,23 @@ pub(super) fn check(
         analysis.error("invalid_command_line", id,
             "declare one command line for the entry with help text and a selector matching its parameter type");
     }
-    if let Some(output) = output
-        && (*returns != Type::OwnedBytes
-            || !matches!(
-                graph.nodes.get(output),
-                Some(Node::Parameter { ty: Type::Path, .. })
-            )
+    if let Some(output) = output {
+        let parameter = graph.nodes.get(output);
+        if let Some(Node::Parameter { name, .. }) = parameter {
+            check_display_name(analysis, *output, name);
+        }
+        if *returns != Type::OwnedBytes
+            || !matches!(parameter, Some(Node::Parameter { ty: Type::Path, .. }))
             || !graph
                 .entry_publication()
-                .is_some_and(|(_, publication)| publication.destination == *output))
-    {
-        analysis.error(
-            "invalid_cli_output",
-            id,
-            "bind a separate path parameter to publication of the returned bytes",
-        );
+                .is_some_and(|(_, publication)| publication.destination == *output)
+        {
+            analysis.error(
+                "invalid_cli_output",
+                id,
+                "bind a separate path parameter to publication of the returned bytes",
+            );
+        }
     }
     let mut selected: BTreeSet<_> = choice.iter().map(CliChoice::parameter).collect();
     if let Some(positionals) = positionals {
