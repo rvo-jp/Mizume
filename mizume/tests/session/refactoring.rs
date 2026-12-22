@@ -409,6 +409,86 @@ fn replay_rechecks_a_dependent_flow_after_its_input_is_restored() {
 }
 
 #[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn replay_does_not_reuse_a_relay_parameter_whose_fallback_will_change() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared-route.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let mut forwarding = |name: &str, callee: Option<(&Value, bool)>| {
+        let parameter = seed.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+        let argument = if matches!(callee, Some((_, false))) {
+            seed.insert(json!({"kind":"i32","value":7}))
+        } else {
+            seed.insert(json!({"kind":"read","binding":parameter}))
+        };
+        let result = if let Some((callee, _)) = callee {
+            seed.insert(json!({"kind":"call","function":callee,"args":[argument]}))
+        } else {
+            argument.clone()
+        };
+        let body = empty_block(&mut seed);
+        let function = seed.insert(json!({"kind":"function","name":name,"params":[parameter],
+            "body":body,"result":result,"returns":"i32"}));
+        (function, parameter, argument, result)
+    };
+    let (store, store_limit, _, _) = forwarding("store", None);
+    let (route, route_limit, _, _) = forwarding("route", Some((&store, false)));
+    let (archive, archive_limit, archive_argument, _) = forwarding("archive", Some((&route, true)));
+    let (report, report_limit, report_argument, report_call) =
+        forwarding("report", Some((&store, true)));
+    seed.ok(json!({"op":"set_entry","entry":report}));
+    let mut policies = Vec::new();
+    for (source, source_parameter, target, target_parameter) in [
+        (&report, report_limit, &store, store_limit),
+        (&archive, archive_limit, &route, route_limit),
+    ] {
+        policies.push(seed.insert(json!({"kind":"requirement","retained":true,
+        "statement":"Forward the selected limit",
+        "targets":[target],"parameter_flow":{
+            "sources":[{"function":source,"parameter":source_parameter}],
+            "target_parameter":target_parameter,"previous":7
+        }})));
+    }
+    let acceptance = seed.insert(json!({"kind":"requirement","retained":true,
+        "statement":"The report uses the requested limit","targets":[report],
+        "inputs":[23],"exit_code":23}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":report_call,"node":{"kind":"call","function":route,"args":[report_argument]}},
+            {"op":"replace","id":archive_argument,"node":{"kind":"i32","value":7}},
+            {"op":"enforce_parameter_flows"}
+        ]}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([acceptance]));
+    let repairs = &applied["refactorings"][0]["parameter_flow_repairs"];
+    assert_eq!(repairs[0]["requirement"], policies[0]);
+    assert_eq!(repairs[0]["added_parameters"], 1);
+    assert_eq!(repairs[0]["fallback_calls"], 1);
+    assert_eq!(repairs[1]["requirement"], policies[1]);
+    assert_eq!(repairs[1]["added_parameters"], 0);
+}
+
+#[test]
 fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("binding.spg.json");

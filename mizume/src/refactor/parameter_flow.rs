@@ -1,7 +1,7 @@
 //! Carry an existing scalar parameter through calls to a selected operation.
 use crate::{
     check::{
-        parameter_flow::{CallIndex, parameters},
+        parameter_flow::{CallIndex, Scope, parameters},
         validate, validate_transition,
     },
     diagnostic::Diagnostic,
@@ -183,7 +183,16 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     suspend_flow(&mut candidate, requirement);
     validate(&candidate)?;
     let index = CallIndex::new(&candidate);
-    let report = repair_flow(&mut candidate, &index, requirement, target, flow, &known)?;
+    let scope = index.scope(&candidate, target, flow)?;
+    let report = repair_flow(
+        &mut candidate,
+        &index,
+        requirement,
+        target,
+        flow,
+        &scope,
+        &known,
+    )?;
     candidate.nodes.insert(requirement, approved.clone());
     validate(&candidate)?;
     *graph = candidate;
@@ -256,31 +265,97 @@ fn suspend_flow(graph: &mut Graph, id: Id) {
     *parameter_flow = None;
 }
 
+struct Replay<'a> {
+    id: Id,
+    approved: &'a Node,
+    target: Id,
+    flow: &'a ParameterFlow,
+    scope: Scope,
+    known: &'a BTreeSet<Id>,
+}
+
+fn upstream_first(replays: &mut [Replay<'_>]) {
+    let targets: BTreeSet<_> = replays.iter().map(|replay| replay.target).collect();
+    let mut waiting: BTreeMap<_, usize> = targets.iter().map(|&target| (target, 0)).collect();
+    let mut downstream = BTreeMap::<Id, BTreeSet<Id>>::new();
+    for replay in replays.iter() {
+        for &relay in replay.scope.affected.intersection(&targets) {
+            // An upstream repair can replace an incoming fallback literal.
+            // Inspect carrier slots only after those arguments have settled.
+            if !replay.scope.sources.contains_key(&relay)
+                && downstream.entry(relay).or_default().insert(replay.target)
+            {
+                *waiting.get_mut(&replay.target).unwrap() += 1;
+            }
+        }
+    }
+    let mut ready: BTreeSet<_> = targets
+        .into_iter()
+        .filter(|target| waiting[target] == 0)
+        .collect();
+    let mut order = BTreeMap::new();
+    while let Some(target) = ready.pop_first() {
+        order.insert(target, order.len());
+        for next in downstream.remove(&target).into_iter().flatten() {
+            let count = waiting.get_mut(&next).unwrap();
+            *count -= 1;
+            if *count == 0 {
+                ready.insert(next);
+            }
+        }
+    }
+    // Recursive dependencies keep their input order, retry deferred repairs,
+    // and are still checked together before the candidate can be accepted.
+    replays.sort_by_key(|replay| order.get(&replay.target).copied().unwrap_or(usize::MAX));
+}
+
 pub(super) fn repair_flows<'a>(
     graph: &Graph,
     flows: impl IntoIterator<Item = (Id, &'a BTreeSet<Id>)>,
 ) -> Outcome<(Graph, Vec<Repair>)> {
-    let mut pending: Vec<_> = flows
+    let policies: Vec<_> = flows
         .into_iter()
         .map(|(id, known)| retained_policy(graph, id).map(|policy| (id, policy, known)))
         .collect::<Outcome<_>>()?;
     let mut candidate = graph.clone();
     // Each violated policy is checked again after all repairs have been tried.
     // Other requirements stay in force throughout structural validation.
-    for &(id, _, _) in &pending {
+    for &(id, _, _) in &policies {
         suspend_flow(&mut candidate, id);
     }
     validate(&candidate)?;
     // Adding parameters and replacing literals with reads preserves the
     // direct call edges and public boundaries throughout the batch.
     let index = CallIndex::new(&candidate);
+    let mut pending: Vec<_> = policies
+        .into_iter()
+        .map(|(id, (approved, target, flow), known)| {
+            Ok(Replay {
+                id,
+                approved,
+                target,
+                flow,
+                scope: index.scope(&candidate, target, flow)?,
+                known,
+            })
+        })
+        .collect::<Outcome<_>>()?;
+    upstream_first(&mut pending);
     let mut repairs = Vec::with_capacity(pending.len());
     while !pending.is_empty() {
         let remaining = pending.len();
         let mut deferred = Vec::new();
         let mut blocked = Vec::new();
-        for (id, policy @ (approved, target, flow), known) in pending {
-            match repair_flow(&mut candidate, &index, id, target, flow, known) {
+        for replay in pending {
+            let Replay {
+                id,
+                approved,
+                target,
+                flow,
+                ref scope,
+                known,
+            } = replay;
+            match repair_flow(&mut candidate, &index, id, target, flow, scope, known) {
                 Ok(report) => {
                     candidate.nodes.insert(id, approved.clone());
                     if report.added_parameters != 0 || report.target_calls != 0 {
@@ -301,7 +376,7 @@ pub(super) fn repair_flows<'a>(
                     }) {
                         return Err(errors);
                     }
-                    deferred.push((id, policy, known));
+                    deferred.push(replay);
                     blocked.extend(errors);
                 }
             }
@@ -322,10 +397,10 @@ fn repair_flow(
     requirement: Id,
     target: Id,
     flow: &ParameterFlow,
+    current: &Scope,
     known: &BTreeSet<Id>,
 ) -> Outcome<Repair> {
-    let current = index.scope(candidate, target, flow)?;
-    let carriers = index.infer(candidate, &current, flow.previous);
+    let carriers = index.infer(candidate, current, flow.previous);
     let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
         unreachable!("validated target parameter");
     };
