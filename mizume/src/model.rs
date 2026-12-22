@@ -3580,11 +3580,15 @@ macro_rules! node_edges {
                 if let Some(Some(OutputVerification {
                     function,
                     arguments,
+                    success_variant,
                 })) = verification
                 {
                     $reference!(function);
                     for argument in arguments {
                         $reference!(argument);
+                    }
+                    if let Some(variant) = success_variant {
+                        $reference!(variant);
                     }
                 }
                 if let Some(limits) = file_read_limits {

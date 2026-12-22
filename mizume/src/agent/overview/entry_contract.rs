@@ -67,6 +67,9 @@ pub(super) fn project(
     {
         result["publication_verification"] = json!({"destination":output.destination,
             "function":verification.function,"arguments":verification.arguments});
+        if let Some(variant) = verification.success_variant {
+            result["publication_verification"]["success_variant"] = json!(variant);
+        }
     }
     if include_effects || include_paths || selection.is_some() {
         let effects = EffectIndex::of(graph, include_paths);

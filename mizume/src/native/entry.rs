@@ -195,12 +195,24 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         )
         .unwrap();
     }
-    writeln!(
-        ir,
-        "  %exit = call i32 @mizume.fn.{entry}({})",
-        operands.join(", ")
-    )
-    .unwrap();
+    let success = deferred
+        .and_then(|publication| publication.verify_candidate.as_ref())
+        .and_then(|verify| verify.success(graph, entry));
+    let arguments = operands.join(", ");
+    let evidence = if let Some(success) = success {
+        let outcome = llvm_type(Type::Sum(success.sum));
+        let (slot, _) = payload_position(graph, success.sum, success.variant);
+        writeln!(
+            ir,
+            "  %completion = call {outcome} @mizume.fn.{entry}({arguments})\n  %outcome_tag = extractvalue {outcome} %completion, 0\n  %may_publish = icmp eq i32 %outcome_tag, {}\n  %entry_evidence = extractvalue {outcome} %completion, {slot}\n  %exit = select i1 %may_publish, i32 0, i32 65",
+            success.variant
+        )
+        .unwrap();
+        Some(format!("{} %entry_evidence", llvm_type(success.evidence)))
+    } else {
+        writeln!(ir, "  %exit = call i32 @mizume.fn.{entry}({arguments})").unwrap();
+        None
+    };
     let mut status = "%exit";
     if let Some(publication) = deferred {
         if let Some(verify) = &publication.verify_candidate {
@@ -208,6 +220,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
                 ir,
                 verify,
                 &operands,
+                evidence.as_deref(),
                 path_index,
                 path_index(publication.destination),
             );
@@ -242,11 +255,13 @@ fn emit_publication_verification(
     ir: &mut String,
     verification: &OutputVerification,
     operands: &[String],
+    evidence: Option<&str>,
     argument_index: impl Fn(Id) -> usize,
     destination_index: usize,
 ) {
     let path_type = llvm_type(Type::Path);
     let mut args = vec![format!("{path_type} %candidate_path")];
+    args.extend(evidence.map(str::to_owned));
     args.extend(
         verification
             .arguments

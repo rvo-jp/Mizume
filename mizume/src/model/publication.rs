@@ -1,5 +1,7 @@
 //! Resolve the file roles of one executable publication requirement.
-use super::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Node};
+use super::{
+    FileEffect, FileEffectPolicy, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Node, Type,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -22,6 +24,33 @@ pub(crate) struct OutputVerification {
     pub function: Id,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arguments: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub success_variant: Option<Id>,
+}
+
+pub(crate) struct PublicationSuccess {
+    pub sum: Id,
+    pub variant: Id,
+    pub evidence: Type,
+}
+
+impl OutputVerification {
+    pub(crate) fn success(&self, graph: &Graph, entry: Id) -> Option<PublicationSuccess> {
+        let variant = self.success_variant?;
+        let Node::Function {
+            returns: Type::Sum(sum),
+            ..
+        } = graph.nodes.get(&entry)?
+        else {
+            return None;
+        };
+        let evidence = graph.sum_payload(*sum, variant)??;
+        Some(PublicationSuccess {
+            sum: *sum,
+            variant,
+            evidence,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]

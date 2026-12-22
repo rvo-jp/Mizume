@@ -7,6 +7,138 @@ use std::{
 };
 
 #[test]
+fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("outcome.spg.json");
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":0}));
+    let input = session.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let cancel = session.insert(json!({"kind":"parameter","name":"cancel","ty":"bool"}));
+    let source = session.insert(json!({"kind":"read","binding":input}));
+    let source_bytes =
+        session.insert(json!({"kind":"byte_buffer","name":"source","source":source}));
+    let report = session.insert(json!({"kind":"byte_buffer","name":"report"}));
+    let append = session.insert(json!({"kind":"append_text","buffer":report,"text":"seven\n"}));
+    let destination = session.insert(json!({"kind":"read","binding":output}));
+    let stage = session.insert(json!({"kind":"save_bytes","buffer":report,"path":destination}));
+    let body =
+        session.insert(json!({"kind":"block","statements":[source_bytes,report,append,stage]}));
+    let input_length =
+        session.insert(json!({"kind":"record_field","name":"input_length","ty":"i32"}));
+    let audit_evidence =
+        session.insert(json!({"kind":"record_type","name":"Evidence","fields":[input_length]}));
+    let publish = session
+        .insert(json!({"kind":"sum_variant","name":"Publish","payload":{"record":audit_evidence}}));
+    let refuse = session.insert(json!({"kind":"sum_variant","name":"Refuse"}));
+    let sum =
+        session.insert(json!({"kind":"sum_type","name":"Completion","variants":[publish,refuse]}));
+    let length = session.insert(json!({"kind":"byte_len","buffer":source_bytes}));
+    let evidence = session.insert(json!({"kind":"record_value","record":audit_evidence,
+        "fields":[{"field":input_length,"value":length}]}));
+    let accepted =
+        session.insert(json!({"kind":"sum_value","sum":sum,"variant":publish,"payload":evidence}));
+    let rejected = session.insert(json!({"kind":"sum_value","sum":sum,"variant":refuse}));
+    let cancelled = session.insert(json!({"kind":"read","binding":cancel}));
+    let result = session.insert(
+        json!({"kind":"if_value","condition":cancelled,"when_true":rejected,
+        "when_false":accepted,"returns":{"sum":sum}}),
+    );
+    let entry = session.insert(
+        json!({"kind":"function","name":"report","params":[input,output,cancel],
+        "body":body,"result":result,"returns":{"sum":sum}}),
+    );
+    session.ok(json!({"op":"set_entry","entry":entry}));
+
+    let candidate = session.insert(json!({"kind":"parameter","name":"candidate","ty":"path"}));
+    let evidence = session
+        .insert(json!({"kind":"parameter","name":"evidence","ty":{"record":audit_evidence}}));
+    let candidate_path = session.insert(json!({"kind":"read","binding":candidate}));
+    let generated =
+        session.insert(json!({"kind":"byte_buffer","name":"generated","source":candidate_path}));
+    let length = session.insert(json!({"kind":"byte_len","buffer":generated}));
+    let evidence_value = session.insert(json!({"kind":"read","binding":evidence}));
+    let observed =
+        session.insert(json!({"kind":"record_get","value":evidence_value,"field":input_length}));
+    let equal =
+        session.insert(json!({"kind":"binary","op":"equal","left":length,"right":observed}));
+    let audit = session.insert(json!({"kind":"byte_buffer","name":"audit"}));
+    let message = session.insert(json!({"kind":"append_text","buffer":audit,"text":"audited\n"}));
+    let stderr = session.insert(json!({"kind":"write_stream","buffer":audit,"stream":"stderr"}));
+    let check_body =
+        session.insert(json!({"kind":"block","statements":[generated,audit,message,stderr]}));
+    let verifier = session.insert(json!({"kind":"function","name":"audit_report",
+        "params":[candidate,evidence],"body":check_body,"result":equal,"returns":"bool"}));
+    session.insert(
+        json!({"kind":"module","name":"reporting","functions":[entry,verifier],
+        "exports":[entry],"opaque_records":[audit_evidence]}),
+    );
+    let mut publication = json!({"kind":"requirement","targets":[entry],
+        "statement":"Audit the candidate against the observed input from this execution",
+        "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true,
+                                     "verify_candidate":{"function":verifier,"success_variant":publish}}});
+    let requirement = session.insert(publication.clone());
+    session.ok(json!({"op":"commit"}));
+    let program = temp.path().join("report");
+    session.ok(json!({"op":"compile","output":program}));
+    session.close();
+
+    let input = temp.path().join("source");
+    let output = temp.path().join("out");
+    let run = |source: &[u8], cancel, destination: &std::path::Path| {
+        fs::write(&input, source).unwrap();
+        fs::write(&output, b"previous").unwrap();
+        Command::new(&program)
+            .arg(&input)
+            .arg(destination)
+            .arg(cancel)
+            .output()
+            .unwrap()
+    };
+    let accepted = run(b"source", "false", &output);
+    assert!(accepted.status.success());
+    assert_eq!(accepted.stderr, b"audited\n");
+    assert_eq!(fs::read(&output).unwrap(), b"seven\n");
+    let rejected = run(b"short", "false", &output);
+    assert_eq!(rejected.status.code(), Some(65));
+    assert_eq!(rejected.stderr, b"audited\n");
+    assert_eq!(fs::read(&output).unwrap(), b"previous");
+    let cancelled = run(b"source", "true", &output);
+    assert_eq!(cancelled.status.code(), Some(65));
+    assert!(cancelled.stderr.is_empty());
+    assert_eq!(fs::read(&output).unwrap(), b"previous");
+    let alias = run(b"source", "false", &input);
+    assert_eq!(alias.status.code(), Some(65));
+    assert_eq!(
+        alias.stderr,
+        b"audited\n{\"error\":\"output_input_alias\"}\n"
+    );
+    assert_eq!(fs::read(&input).unwrap(), b"source");
+
+    let mut agent = Session::open_as("mcp", &snapshot);
+    initialize(&mut agent, "2025-11-25");
+    let (error, contract) = tool(&mut agent, "overview", json!({"view":"entry_contract"}));
+    assert!(!error, "{contract}");
+    assert_eq!(
+        contract["publication_verification"]["success_variant"],
+        publish
+    );
+    agent.close();
+
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":1}));
+    publication["publish_output_on_success"]["verify_candidate"]["success_variant"] = refuse;
+    session.ok(json!({"op":"replace","id":requirement,"node":publication}));
+    let refusal = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&refusal, "invalid_publication_outcome"),
+        "{refusal}"
+    );
+    session.close();
+}
+
+#[test]
 fn publication_protects_the_inputs_read_in_the_successful_execution() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

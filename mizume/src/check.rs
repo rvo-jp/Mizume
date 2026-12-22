@@ -925,6 +925,15 @@ fn check_publication_verifier(
     let entry = graph
         .entry_interface()
         .expect("validated publication entry");
+    let success = verify.success(graph, entry.entry);
+    if verify.success_variant.is_some() && success.is_none() {
+        analysis.error(
+            "invalid_publication_outcome",
+            requirement,
+            "select a variant with evidence in the executable entry's return sum",
+        );
+        return;
+    }
     let argument_types = verify.arguments.iter().map(|&argument| {
         let (_, ty) = entry.parameter(argument)?;
         (entry.params.contains(&argument)
@@ -932,6 +941,7 @@ fn check_publication_verifier(
         .then_some(ty)
     });
     let types = std::iter::once(Some(Type::Path))
+        .chain(success.map(|outcome| Some(outcome.evidence)))
         .chain(argument_types)
         .collect::<Option<Vec<_>>>();
     if !can_call(
@@ -942,7 +952,7 @@ fn check_publication_verifier(
         signature_matches(graph, verify.function, Type::Bool, types.into_iter())
     }) {
         analysis.error("invalid_output_verifier", requirement,
-            "select a Boolean verifier that receives the candidate path followed by entry arguments; path arguments must be protected inputs");
+            "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments. Path arguments must be protected inputs");
         return;
     }
     let Node::Function { params, .. } = &graph.nodes[&verify.function] else {
@@ -1322,13 +1332,18 @@ pub(crate) fn external_link_required(call: Id) -> Diagnostic {
 
 pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
     let Node::Function {
-        params,
-        returns: Type::I32,
-        ..
+        params, returns, ..
     } = graph.nodes.get(&entry)?
     else {
         return None;
     };
+    if *returns != Type::I32 {
+        let (_, output) = graph.entry_publication()?;
+        let verification = output.verify_candidate?;
+        if !matches!(returns, Type::Sum(_)) || verification.success_variant.is_none() {
+            return None;
+        }
+    }
     i32::try_from(params.len()).ok()?.checked_add(1)?;
     let command_line = graph.command_line();
     params
@@ -1384,7 +1399,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         analysis.error(
             "invalid_entry",
             entry,
-             "entry returns i32; use a supported built-in argument type or a declared argument parser",
+            "return i32 or a sum with a declared publication success variant. Use supported argument types or declared parsers",
         );
     }
 
