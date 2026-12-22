@@ -160,7 +160,7 @@ pub(super) fn llvm(
     (module, compares_views)
 }
 
-pub(super) fn uses_byte_storage(node: &Node) -> bool {
+pub(super) fn uses_byte_storage(graph: &Graph, node: &Node) -> bool {
     matches!(
         node,
         Node::ByteBuffer { .. }
@@ -174,7 +174,7 @@ pub(super) fn uses_byte_storage(node: &Node) -> bool {
                 payload: Some(Type::OwnedBytes),
                 ..
             }
-    )
+    ) || matches!(node, Node::MatchSum { sum, .. } if graph.owned_bytes_variant(*sum).is_some())
 }
 
 // GNU/Linux arm64 reports available instructions in the AT_HWCAP (16) entry.
@@ -270,7 +270,7 @@ pub(crate) fn functions<'a>(
     let mut selects_lines = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
-        uses_buffers |= uses_byte_storage(node);
+        uses_buffers |= uses_byte_storage(graph, node);
         match node {
             Node::WithLineIndex { .. } => {
                 uses_line_index = true;

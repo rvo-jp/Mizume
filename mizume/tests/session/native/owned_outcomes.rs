@@ -167,3 +167,74 @@ fn a_returned_outcome_publishes_only_its_success_and_can_be_read_inside_a_match(
     session.ok(json!({"op":"rollback"}));
     session.close();
 }
+
+#[test]
+fn library_lowering_diagnoses_owned_outcomes_before_invoking_the_backend() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("report.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let ready =
+        session.insert(json!({"kind":"sum_variant","name":"Ready","payload":"owned_bytes"}));
+    let refused = session.insert(json!({"kind":"sum_variant","name":"Refused"}));
+    let sum = session.insert(json!({"kind":"sum_type","name":"Report","variants":[ready,refused]}));
+    let result = session.insert(json!({"kind":"sum_value","sum":sum,"variant":refused}));
+    let body = empty_block(&mut session);
+    let producer = session.insert(json!({"kind":"function","name":"produce","params":[],
+        "body":body,"result":result,"returns":{"sum":sum}}));
+    let value = session.insert(json!({"kind":"call","function":producer,"args":[]}));
+    let success = session.insert(json!({"kind":"i32","value":0}));
+    let failure = session.insert(json!({"kind":"i32","value":17}));
+    let matched = session.insert(
+        json!({"kind":"match_sum","sum":sum,"value":value,"returns":"i32",
+        "arms":[{"variant":ready,"result":success},{"variant":refused,"result":failure}]}),
+    );
+    let body = empty_block(&mut session);
+    let consumer = session.insert(json!({"kind":"function","name":"consume","params":[],
+        "body":body,"result":matched,"returns":"i32"}));
+    session.insert(
+        json!({"kind":"module","name":"reports","functions":[producer,consumer],
+        "exports":[consumer]}),
+    );
+    session.ok(json!({"op":"set_entry","entry":consumer}));
+    session.ok(json!({"op":"commit"}));
+
+    let binary = temp.path().join("report");
+    session.ok(json!({"op":"compile","output":binary}));
+    assert_eq!(Command::new(binary).status().unwrap().code(), Some(17));
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.insert(
+        json!({"kind":"requirement","statement":"Observe rejection","targets":[consumer],
+        "inputs":[],"expected_result":17,"retained":true}),
+    );
+    session.ok(json!({"op":"commit"}));
+    let result = session.ask(json!({"op":"verify"}));
+    assert!(
+        diagnostic(&result, "unsupported_library_effect"),
+        "{result}"
+    );
+    session.ok(json!({"op":"begin","revision":2}));
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    session.insert(
+        json!({"kind":"command_line","entry":producer,"output":output,
+        "help":"report OUTPUT\n"}),
+    );
+    session.insert(
+        json!({"kind":"requirement","statement":"Only publish a ready report",
+        "targets":[producer],"retained":true,
+        "publish_output_on_success":{"destination":output,"regular_destination":true}}),
+    );
+    session.ok(json!({"op":"set_entry","entry":producer}));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("publish");
+    session.ok(json!({"op":"compile","output":binary}));
+    let output = temp.path().join("out");
+    fs::write(&output, b"past").unwrap();
+    assert_eq!(
+        Command::new(binary).arg(&output).status().unwrap().code(),
+        Some(65)
+    );
+    assert_eq!(fs::read(output).unwrap(), b"past");
+    session.close();
+}

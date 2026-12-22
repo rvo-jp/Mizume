@@ -71,7 +71,7 @@ impl Code {
             || report_file_limit
             || program.graph().command_line().is_some()
             || program.nodes().any(|(_, node)| {
-                lower::uses_byte_storage(node)
+                lower::uses_byte_storage(program.graph(), node)
                     || matches!(
                         node,
                         Node::WithFileInput { .. }

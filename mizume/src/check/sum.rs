@@ -73,7 +73,7 @@ impl Checker<'_> {
             self.analysis.error(
                 "unbound_owned_outcome",
                 id,
-                "return the outcome directly from its function",
+                "use the outcome as part of its function return",
             );
         }
         match (self.graph.sum_payload(sum, variant), payload) {

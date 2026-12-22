@@ -488,13 +488,13 @@ pub(super) fn emit_library_functions(
             | Node::ViewWriteByte { .. }
             | Node::ViewCopy { .. }
             | Node::SumValue { .. }
-            | Node::MatchSum { .. }
             | Node::RecordValue { .. }
             | Node::RecordUpdate { .. }
             | Node::RecordGet { .. }
             | Node::Bool { .. }
             | Node::Read { .. }
             | Node::Binary { .. } => {}
+            Node::MatchSum { .. } if !lower::uses_byte_storage(graph, node) => {}
             _ => {
                 return Err(failure(
                     "unsupported_library_effect",
