@@ -5,9 +5,11 @@ name = "rust-row-limit-pilot"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "rust-row-limit-pilot"
 
 [dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "visit"] }

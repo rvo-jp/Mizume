@@ -1,0 +1,13 @@
+[package]
+name = "report-format"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+use-engine = ["dep:engine"]
+compact-if-linked = ["engine?/compact"]
+compat = ["engine?/compat"]
+
+[dependencies]
+engine = { package = "report-engine", path = "../report-engine", optional = true }

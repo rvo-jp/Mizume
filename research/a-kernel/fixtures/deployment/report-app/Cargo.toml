@@ -1,0 +1,13 @@
+[package]
+name = "report-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+compat = ["format/compat"]
+
+[dependencies]
+format = { package = "report-format", path = "../report-format" }
+optimizer = { package = "report-optimizer", path = "../report-optimizer" }
+reader = { package = "report-reader", path = "../report-reader" }

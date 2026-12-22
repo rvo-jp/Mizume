@@ -1,0 +1,11 @@
+[package]
+name = "report-host-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+reader = { package = "report-reader", path = "../report-reader" }
+
+[build-dependencies]
+optimizer = { package = "report-optimizer", path = "../report-optimizer" }

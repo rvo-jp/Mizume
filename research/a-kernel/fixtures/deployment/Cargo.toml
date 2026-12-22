@@ -1,0 +1,10 @@
+[workspace]
+members = [
+    "report-app",
+    "report-engine",
+    "report-format",
+    "report-host-app",
+    "report-optimizer",
+    "report-reader",
+]
+resolver = "3"
