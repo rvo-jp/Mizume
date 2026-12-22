@@ -3,7 +3,9 @@ use crate::{
     check::{CheckedGraph, validate},
     diagnostic::{Diagnostic, PendingCondition},
     kernel::{Outcome, failure},
-    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
+    model::{
+        FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, PublicationSource, Type,
+    },
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,10 +38,35 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     {
         return Err(issues);
     }
-    let permissions: BTreeMap<_, _> = scoped_permissions(graph, targets, allowed)
+    let mut permissions: BTreeMap<_, _> = scoped_permissions(graph, targets, allowed)
         .map_err(|message| failure("invalid_file_effect_requirement", requirement, message))?
         .into_iter()
+        .map(|(function, selected)| (function, FileRoles::new(selected)))
         .collect();
+    for (&id, node) in &graph.nodes {
+        if id != requirement
+            && let Node::Requirement {
+                targets,
+                allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
+                ..
+            } = node
+        {
+            for (function, allowed) in scoped_permissions(graph, targets, allowed)
+                .expect("file policy scope was validated")
+            {
+                if let Some(roles) = permissions.get_mut(&function) {
+                    roles.other.push(allowed);
+                }
+            }
+        }
+    }
+    if let Some(entry) = graph.entry_interface()
+        && let Some(roles) = permissions.get_mut(&entry.entry)
+        && let Some((_, output)) = graph.entry_publication()
+        && entry.publication_source(output.destination) == Some(PublicationSource::Path)
+    {
+        roles.output = Some(output.destination);
+    }
     let mut trial = graph.clone();
     let routed = route_operations(&mut trial, &permissions)?;
     let call_arguments = route_calls(&mut trial, &permissions)?;
@@ -85,9 +112,46 @@ struct PathSite {
     witness: Id,
 }
 
+struct FileRoles<'a> {
+    selected: PermissionSet<'a>,
+    other: Vec<PermissionSet<'a>>,
+    output: Option<Id>,
+}
+
+impl<'a> FileRoles<'a> {
+    fn new(selected: PermissionSet<'a>) -> Self {
+        Self {
+            selected,
+            other: Vec::new(),
+            output: None,
+        }
+    }
+
+    fn rules(&self) -> impl Iterator<Item = &BTreeSet<FilePermission>> {
+        std::iter::once(self.selected.as_ref()).chain(self.other.iter().map(PermissionSet::as_ref))
+    }
+
+    fn constrains(&self, effect: FileEffect) -> bool {
+        (effect == FileEffect::Write && self.output.is_some())
+            || self
+                .rules()
+                .any(|rule| !rule.contains(&FilePermission::Any(effect)))
+    }
+
+    fn permits(&self, effect: FileEffect, parameter: Id) -> bool {
+        (effect != FileEffect::Write || self.output.is_none_or(|output| output == parameter))
+            && self.rules().all(|rule| permits(rule, effect, parameter))
+    }
+}
+
+fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id) -> bool {
+    allowed.contains(&FilePermission::Any(effect))
+        || allowed.contains(&FilePermission::Parameter { effect, parameter })
+}
+
 fn route_operations(
     graph: &mut Graph,
-    permissions: &BTreeMap<Id, PermissionSet<'_>>,
+    permissions: &BTreeMap<Id, FileRoles<'_>>,
 ) -> Outcome<usize> {
     let index = EffectIndex::shared(graph, true);
     let paths = index
@@ -131,7 +195,7 @@ fn route_operations(
 
 fn destination(
     graph: &Graph,
-    allowed: &BTreeSet<FilePermission>,
+    roles: &FileRoles<'_>,
     site: PathSite,
     effects: &[FileEffect],
     origins: impl Iterator<Item = Option<Id>>,
@@ -141,11 +205,7 @@ fn destination(
         path,
         witness,
     } = site;
-    let unscoped = |effect| allowed.contains(&FilePermission::Any(effect));
-    let permits = |effect, parameter| {
-        unscoped(effect) || allowed.contains(&FilePermission::Parameter { effect, parameter })
-    };
-    if effects.iter().copied().all(unscoped) {
+    if !effects.iter().any(|&effect| roles.constrains(effect)) {
         return Ok(None);
     }
     if !matches!(graph.nodes[&path], Node::Hole { ty: Type::Path }) {
@@ -154,7 +214,9 @@ fn destination(
             let Some(parameter) = origin else {
                 return Ok(None);
             };
-            disallowed |= !effects.iter().all(|&effect| permits(effect, parameter));
+            disallowed |= !effects
+                .iter()
+                .all(|&effect| permits(&roles.selected, effect, parameter));
         }
         if !disallowed {
             return Ok(None);
@@ -163,10 +225,11 @@ fn destination(
     let Node::Function { params, .. } = &graph.nodes[&function] else {
         unreachable!("a file effect has a function owner");
     };
-    let mut approved = params
-        .iter()
-        .copied()
-        .filter(|&parameter| effects.iter().all(|&effect| permits(effect, parameter)));
+    let mut approved = params.iter().copied().filter(|&parameter| {
+        effects
+            .iter()
+            .all(|&effect| roles.permits(effect, parameter))
+    });
     let choice = approved.next();
     if approved.next().is_some() {
         return Err(failure(
@@ -177,9 +240,11 @@ fn destination(
     }
     if choice.is_none()
         && effects.len() > 1
-        && effects
-            .iter()
-            .all(|&effect| params.iter().any(|&parameter| permits(effect, parameter)))
+        && effects.iter().all(|&effect| {
+            params
+                .iter()
+                .any(|&parameter| roles.permits(effect, parameter))
+        })
     {
         return Err(failure(
             "conflicting_file_destination",
@@ -208,7 +273,7 @@ fn retarget(graph: &mut Graph, path: Id, destination: Id) -> Outcome<()> {
     Ok(())
 }
 
-fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, PermissionSet<'_>>) -> Outcome<usize> {
+fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> Outcome<usize> {
     let mut count = 0;
     loop {
         let index = EffectIndex::shared(graph, true);
@@ -241,7 +306,7 @@ struct CallRoute {
 fn call_routes(
     graph: &Graph,
     index: &EffectIndex,
-    permissions: &BTreeMap<Id, PermissionSet<'_>>,
+    permissions: &BTreeMap<Id, FileRoles<'_>>,
 ) -> Vec<CallRoute> {
     let paths = index
         .paths()
@@ -335,19 +400,20 @@ fn declared_roles(
     index: &EffectIndex,
     function: Id,
     params: &[Id],
-    allowed: &BTreeSet<FilePermission>,
+    allowed: &FileRoles<'_>,
 ) -> Option<BTreeMap<Id, Vec<FileEffect>>> {
     let mut roles = BTreeMap::<_, Vec<_>>::new();
     for effect in FileEffect::ALL
         .into_iter()
         .filter(|&effect| index.effect(function, effect).is_some())
     {
-        if allowed.contains(&FilePermission::Any(effect)) {
+        if !allowed.constrains(effect) {
             return None;
         }
-        let mut bindings = params.iter().copied().filter(|&parameter| {
-            allowed.contains(&FilePermission::Parameter { effect, parameter })
-        });
+        let mut bindings = params
+            .iter()
+            .copied()
+            .filter(|&parameter| allowed.permits(effect, parameter));
         let binding = bindings.next()?;
         if bindings.next().is_some() {
             return None;

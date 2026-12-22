@@ -40,13 +40,15 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
         json!({"kind":"i32","value":0}),
         json!({"kind":"function","name":"report_length","params":[7,8,9],"body":16,"result":17,"returns":"i32"}),
         json!({"kind":"requirement","statement":"Use the input and output roles","targets":[18],"retained":true,
-            "allowed_file_effects":[{"effect":"read","parameter":7},{"effect":"write","parameter":8}]}),
+            "allowed_file_effects":[{"effect":"read","parameter":7},{"effect":"read","parameter":9},"write"]}),
         json!({"kind":"requirement","statement":"Report the selected input length","targets":[18],
             "inputs":["source.csv","report.txt","alternate.csv"],"exit_code":0,"retained":true,
             "files":{"setup":{"source.csv":"a,b\n","report.txt":"old","alternate.csv":"longer input"},
                      "expect":{"source.csv":"a,b\n","report.txt":"4","alternate.csv":"longer input"}}}),
         json!({"kind":"requirement","statement":"Publish the report only on success",
             "targets":[18],"retained":true,"publish_output_on_success":8}),
+        json!({"kind":"requirement","statement":"Use the approved input for this report",
+            "targets":[18],"retained":true,"allowed_file_effects":[{"effect":"read","parameter":7},"write"]}),
     ]
     .into_iter()
     .map(insert)
@@ -71,10 +73,7 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
     let mut session = Session::open_as("mcp", &alternate);
     initialize(&mut session, "2025-11-25");
     let mut ambiguous = edits.clone();
-    ambiguous[18]["node"]["allowed_file_effects"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"effect":"read","parameter":9}));
+    ambiguous.remove(21);
     let (failed, refused) = tool(
         &mut session,
         "apply",
@@ -85,20 +84,30 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
         "{refused}"
     );
     assert!(!alternate.exists());
+    let mut explicit = edits.clone();
+    explicit[9]["node"] = json!({"kind":"read","binding":9});
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":explicit}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "file_path_not_allowed"),
+        "{refused}"
+    );
+    assert!(!alternate.exists());
     session.close();
 
     let mut session = Session::open_as("mcp", &temp.path().join("checked-save.spg.json"));
     initialize(&mut session, "2025-11-25");
     let mut checked_save = edits;
+    checked_save.drain(20..22);
     checked_save[9]["node"] = json!({"kind":"read","binding":7});
     checked_save[14]["node"]["regular_destination"] = json!(true);
-    checked_save[18]["node"]["allowed_file_effects"]
-        .as_array_mut()
-        .unwrap()
-        .extend([
-            json!({"effect":"read","parameter":8}),
-            json!({"effect":"write","parameter":9}),
-        ]);
+    checked_save[18]["node"]["allowed_file_effects"] = json!([
+        {"effect":"read","parameter":7},{"effect":"read","parameter":8},
+        {"effect":"write","parameter":8},{"effect":"write","parameter":9},
+    ]);
     let (failed, applied) = tool(
         &mut session,
         "apply",
