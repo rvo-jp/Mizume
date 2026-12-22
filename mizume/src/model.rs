@@ -1833,6 +1833,8 @@ pub(crate) enum Node {
     CommandLine {
         entry: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         choice: Option<CliChoice>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         parsers: Vec<CliArgumentParser>,
@@ -2509,12 +2511,16 @@ macro_rules! node_edges {
         match $node {
             Node::CommandLine {
                 entry,
+                output,
                 choice,
                 parsers,
                 positionals,
                 ..
             } => {
                 $reference!(entry);
+                if let Some(output) = output {
+                    $child!(output, Parameter);
+                }
                 if let Some(positionals) = positionals {
                     for parameter in positionals {
                         $reference!(parameter, Binding);
@@ -4074,11 +4080,13 @@ impl Graph {
             Node::CommandLine {
                 choice,
                 parsers,
+                output,
                 positionals,
                 help,
                 ..
             } => Some(CommandLineRef {
                 id,
+                output: *output,
                 choice: choice.as_ref(),
                 parsers,
                 positionals: positionals.as_deref(),

@@ -62,6 +62,9 @@ pub(super) fn project(
         });
     let mut result = json!({"revision":graph.revision,"entry":interface.entry,"name":interface.name,
         "positionals":positionals,"option":option});
+    if let Some(parameter) = interface.output() {
+        result["returned_output"] = json!(parameter);
+    }
     if let Some((_, output)) = graph.entry_publication()
         && let Some(verification) = output.verify_candidate
     {

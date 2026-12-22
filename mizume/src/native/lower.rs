@@ -265,6 +265,10 @@ pub(crate) fn functions<'a>(
             Node::WithLineIndex { .. } => {
                 uses_line_index = true;
             }
+            Node::Function {
+                returns: Type::OwnedBytes,
+                ..
+            } => uses_buffers = true,
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
             }
@@ -544,6 +548,19 @@ pub(crate) fn scalar_literal(graph: &Graph, literal: Literal) -> String {
             .expect("checked choice literal")
             .to_string(),
     }
+}
+
+pub(super) fn emit_buffer_view(ir: &mut String, buffer: &str, result: &str) {
+    let view = llvm_type(Type::ByteView);
+    writeln!(
+        ir,
+        r#"  {result}_data = call ptr @mizume_bytes_data(ptr {buffer})
+  {result}_size = call i32 @mizume_bytes_len(ptr {buffer})
+  {result}_length = zext i32 {result}_size to i64
+  {result}_span = insertvalue {view} poison, ptr {result}_data, 0
+  {result} = insertvalue {view} {result}_span, i64 {result}_length, 1"#
+    )
+    .unwrap();
 }
 
 pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
@@ -2608,7 +2625,7 @@ load_done_{id}:
             }
             Node::BufferView { buffer, .. } => {
                 self.load_buffer(id, *buffer);
-                writeln!(self.body, "  %view_data_{id} = call ptr @mizume_bytes_data(ptr %bytes_{id})\n  %view_len32_{id} = call i32 @mizume_bytes_len(ptr %bytes_{id})\n  %view_len64_{id} = zext i32 %view_len32_{id} to i64\n  %view_ptr_{id} = insertvalue {{ ptr, i64 }} poison, ptr %view_data_{id}, 0\n  %v_{id} = insertvalue {{ ptr, i64 }} %view_ptr_{id}, i64 %view_len64_{id}, 1").unwrap();
+                emit_buffer_view(&mut self.body, &format!("%bytes_{id}"), &format!("%v_{id}"));
             }
             Node::ByteAt { buffer, index } => {
                 let index = self.expression(*index);

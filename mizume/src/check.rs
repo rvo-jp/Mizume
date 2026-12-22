@@ -692,6 +692,7 @@ pub(crate) struct CheckedPublication {
     requirement: Id,
     pub(crate) paths: OutputPaths,
     pub(crate) success: Option<PublicationSuccess>,
+    pub(crate) returned_artifact: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -855,12 +856,7 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
             if let Some(mut publication) = analysis.output_commit.take() {
-                check_output_commit(
-                    graph,
-                    publication.requirement,
-                    publication.paths.destination,
-                    &mut analysis,
-                );
+                check_output_commit(graph, &publication, &mut analysis);
                 if publication.paths.protect_completed_input_reads
                     && let Some(diagnostic) =
                         effects::check_publication_reads(graph, publication.requirement)
@@ -896,7 +892,8 @@ fn check_publication_paths(
         })
     };
     let inputs = &paths.protect_inputs;
-    if !is_path(paths.destination) {
+    let returned_artifact = interface.and_then(|entry| entry.output()) == Some(paths.destination);
+    if !is_path(paths.destination) && !returned_artifact {
         analysis.error(
             "invalid_output_commit",
             requirement,
@@ -919,6 +916,7 @@ fn check_publication_paths(
             requirement,
             paths,
             success: None,
+            returned_artifact,
         })
         .is_some()
     {
@@ -959,7 +957,12 @@ fn check_publication_verifier(
             && (ty != Type::Path || output.protect_inputs.contains(&argument)))
         .then_some(ty)
     });
-    let types = std::iter::once(Some(Type::Path))
+    let candidate_type = if publication.returned_artifact {
+        Type::ByteView
+    } else {
+        Type::Path
+    };
+    let types = std::iter::once(Some(candidate_type))
         .chain(success.as_ref().map(|outcome| Some(outcome.evidence)))
         .chain(argument_types)
         .collect::<Option<Vec<_>>>();
@@ -971,7 +974,11 @@ fn check_publication_verifier(
         signature_matches(graph, verify.function, Type::Bool, types.into_iter())
     }) {
         analysis.error("invalid_output_verifier", requirement,
-            "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments. Path arguments must be protected inputs");
+            if publication.returned_artifact {
+                "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
+            } else {
+                "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments. Path arguments must be protected inputs"
+            });
         return;
     }
     publication.success = success;
@@ -1020,7 +1027,8 @@ fn check_publication_verifier(
         "a publication verifier may read the candidate and protected inputs and report diagnostics to standard error");
 }
 
-fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: &mut Analysis) {
+fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis: &mut Analysis) {
+    let requirement = publication.requirement;
     let target = graph
         .entry
         .expect("a validated output condition has an entry");
@@ -1032,14 +1040,16 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
         );
         return;
     }
-    let allowed = BTreeSet::from([
+    let mut allowed = BTreeSet::from([
         FilePermission::Any(FileEffect::Read),
         FilePermission::Any(FileEffect::ReadRelative),
-        FilePermission::Parameter {
-            effect: FileEffect::Write,
-            parameter,
-        },
     ]);
+    if !publication.returned_artifact {
+        allowed.insert(FilePermission::Parameter {
+            effect: FileEffect::Write,
+            parameter: publication.paths.destination,
+        });
+    }
     let index = EffectIndex::of(graph, true);
     match effects::assess_file_policy(index, target, &allowed) {
         FilePolicyResult::Satisfied => {}
@@ -1047,7 +1057,11 @@ fn check_output_commit(graph: &Graph, requirement: Id, parameter: Id, analysis: 
             let mut diagnostic = Diagnostic::new(
                 "output_commit_invalid_path",
                 requirement,
-                "each write must use the output passed by the selected entry parameter",
+                if publication.returned_artifact {
+                    "return the output bytes without writing to any file"
+                } else {
+                    "each write must use the output passed by the selected entry parameter"
+                },
             );
             diagnostic.file_effect = Some(evidence);
             analysis.diagnostics.push(diagnostic);
@@ -1290,8 +1304,12 @@ impl<'a> Buildable<'a> {
         let report_broken_pipe = self.transactional_output.is_some()
             || fold_stdout
             || effects.checked_save(self.entry).is_some();
-        let report_file_limit =
-            fold_stdout || effects.effect(self.entry, FileEffect::Write).is_some();
+        let report_file_limit = fold_stdout
+            || effects.effect(self.entry, FileEffect::Write).is_some()
+            || self
+                .transactional_output
+                .as_ref()
+                .is_some_and(|output| output.returned_artifact);
         (report_broken_pipe, report_file_limit)
     }
 
@@ -1359,9 +1377,16 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
     };
     if *returns != Type::I32 {
         let (_, output) = graph.entry_publication()?;
-        let verification = output.verify_candidate?;
-        if !matches!(returns, Type::Sum(_)) || verification.success_variant.is_none() {
-            return None;
+        let variant = output
+            .verify_candidate
+            .and_then(|verify| verify.success_variant);
+        match returns {
+            Type::OwnedBytes
+                if variant.is_none()
+                    && graph.entry_interface().and_then(|entry| entry.output())
+                        == Some(output.destination) => {}
+            Type::Sum(_) if variant.is_some() => {}
+            _ => return None,
         }
     }
     i32::try_from(params.len()).ok()?.checked_add(1)?;
@@ -1419,7 +1444,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         analysis.error(
             "invalid_entry",
             entry,
-            "return i32 or a sum with a declared publication success variant. Use supported argument types or declared parsers",
+            "return i32, a sum with a declared publication success variant, or owned_bytes bound to a command-line output. Use supported argument types or declared parsers",
         );
     }
 
@@ -1493,7 +1518,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 }
             }
             Node::CommandLine { .. } => {
-                seen.insert(id);
+                pending.push((id, 1));
                 cli::check(graph, memberships, id, node, command_line_seen, analysis);
                 command_line_seen = true;
             }

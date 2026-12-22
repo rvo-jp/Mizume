@@ -148,6 +148,7 @@ pub(crate) struct CliArgumentParser {
 #[derive(Clone, Copy)]
 pub(crate) struct CommandLineRef<'a> {
     pub id: Id,
+    pub output: Option<Id>,
     pub choice: Option<&'a CliChoice>,
     pub parsers: &'a [CliArgumentParser],
     pub positionals: Option<&'a [Id]>,
@@ -172,16 +173,25 @@ pub(crate) struct EntryInterface<'a> {
 }
 
 impl<'a> EntryInterface<'a> {
+    pub(crate) fn output(self) -> Option<Id> {
+        self.command.and_then(|cli| cli.output)
+    }
+
     pub(crate) fn positionals(self) -> impl Iterator<Item = Id> + 'a {
         let named = self
             .command
             .and_then(|cli| cli.choice)
             .map(CliChoice::parameter);
-        self.command
-            .and_then(|cli| cli.positionals)
+        let explicit = self.command.and_then(|cli| cli.positionals);
+        let extra = self
+            .command
+            .filter(|_| explicit.is_none())
+            .and_then(|cli| cli.output);
+        explicit
             .unwrap_or(self.params)
             .iter()
             .copied()
+            .chain(extra)
             .filter(move |parameter| Some(*parameter) != named)
     }
 

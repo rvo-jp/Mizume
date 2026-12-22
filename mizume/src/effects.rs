@@ -67,6 +67,7 @@ pub(crate) struct EffectIndex {
     callers: BTreeMap<Id, Vec<(Id, Id)>>,
     operations: Vec<Operation>,
     entry_path_checks: BTreeMap<Id, EffectWitness>,
+    returned_output: Option<(Id, EffectWitness)>,
     paths: OnceLock<PathIndex>,
     assigned: OnceLock<BTreeSet<Id>>,
 }
@@ -176,6 +177,8 @@ impl EffectIndex {
             }
         }
         let mut entry_path_checks = BTreeMap::new();
+        let artifact_port = graph.entry_interface().and_then(|entry| entry.output());
+        let mut returned_output = None;
         for (&requirement, node) in &graph.nodes {
             let Node::Requirement { targets, .. } = node else {
                 continue;
@@ -189,8 +192,10 @@ impl EffectIndex {
                 operation: requirement,
                 first_call: None,
             };
-            // The executable diagnoses success without staging a required candidate.
-            if publication.verify_candidate.is_some() {
+            if graph.entry == Some(*function) && artifact_port == Some(publication.destination) {
+                returned_output = Some((publication.destination, witness));
+            } else if publication.verify_candidate.is_some() {
+                // A staged publication can finish without supplying a required candidate.
                 witnesses
                     .entry((*function, Signal::MissingPublicationCandidate))
                     .or_insert(witness);
@@ -227,6 +232,7 @@ impl EffectIndex {
             callers,
             operations,
             entry_path_checks,
+            returned_output,
             paths: OnceLock::new(),
             assigned: OnceLock::new(),
         }

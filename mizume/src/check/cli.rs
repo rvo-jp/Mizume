@@ -13,6 +13,7 @@ pub(super) fn check(
 ) {
     let Node::CommandLine {
         entry,
+        output,
         choice,
         parsers,
         positionals,
@@ -21,7 +22,10 @@ pub(super) fn check(
     else {
         unreachable!("checked command-line role");
     };
-    let Some(Node::Function { params, .. }) = graph.nodes.get(entry) else {
+    let Some(Node::Function {
+        params, returns, ..
+    }) = graph.nodes.get(entry)
+    else {
         analysis.error(
             "invalid_command_line",
             id,
@@ -45,11 +49,28 @@ pub(super) fn check(
         analysis.error("invalid_command_line", id,
             "declare one command line for the entry with help text and a selector matching its parameter type");
     }
+    if let Some(output) = output
+        && (*returns != Type::OwnedBytes
+            || !matches!(
+                graph.nodes.get(output),
+                Some(Node::Parameter { ty: Type::Path, .. })
+            )
+            || !graph
+                .entry_publication()
+                .is_some_and(|(_, publication)| publication.destination == *output))
+    {
+        analysis.error(
+            "invalid_cli_output",
+            id,
+            "bind a separate path parameter to publication of the returned bytes",
+        );
+    }
     let mut selected: BTreeSet<_> = choice.iter().map(CliChoice::parameter).collect();
     if let Some(positionals) = positionals {
         let expected: BTreeSet<_> = params
             .iter()
             .copied()
+            .chain(*output)
             .filter(|parameter| !selected.contains(parameter))
             .collect();
         let actual: BTreeSet<_> = positionals.iter().copied().collect();

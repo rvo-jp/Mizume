@@ -1,4 +1,4 @@
-use super::lower::{byte_constant, llvm_type, sums::emit_payload_check};
+use super::lower::{byte_constant, emit_buffer_view, llvm_type, sums::emit_payload_check};
 use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
@@ -8,10 +8,16 @@ use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bool) {
     let entry = program.entry();
-    let types = program.entry_types();
+    let entry_types = program.entry_types();
     let graph = program.graph();
     let interface = graph.entry_interface().expect("validated executable entry");
     let command_line = interface.command;
+    let output = interface.output();
+    let types: Vec<_> = entry_types
+        .iter()
+        .copied()
+        .chain(output.map(|_| Type::Path))
+        .collect();
     let effects = EffectIndex::of(graph, false);
     let (report_broken_pipe, report_file_limit) = program.output_signals(&effects);
     let load_hwcap = if loads_arm_hwcap {
@@ -53,7 +59,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let choice = command_line.and_then(|cli| cli.choice);
     let selector = choice.map(|choice| emit_selector(ir, graph, choice));
-    let params = interface.params;
+    let params: Vec<_> = interface.params.iter().copied().chain(output).collect();
     let argv_positions: BTreeMap<_, _> = interface.positionals().zip(1..).collect();
     let read_limits = ReadBudgets::from_graph(program.graph());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
@@ -148,7 +154,9 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
                 writeln!(ir,
                     "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, ptr {budget}, 1\n  br label %{next}"
                 ).unwrap();
-                operands.push(format!("{llvm_ty} %argument_{index}"));
+                if index < entry_types.len() {
+                    operands.push(format!("{llvm_ty} %argument_{index}"));
+                }
                 continue;
             }
         };
@@ -188,9 +196,13 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             "%protected_output_inputs"
         };
         let index = path_index(publication.destination);
-        let can_hold = !effects.writes_output(entry);
+        let can_hold = program
+            .transactional_output()
+            .is_some_and(|output| output.returned_artifact)
+            || !effects.writes_output(entry);
         let hold = u8::from(can_hold);
-        let verifies_candidate = u8::from(publication.verify_candidate.is_some());
+        let verifies_candidate =
+            u8::from(publication.verify_candidate.is_some() && output.is_none());
         writeln!(
             ir,
             "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {verifies_candidate}, i64 {tracked_capacity})"
@@ -199,7 +211,19 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let success = publication.and_then(|publication| publication.success.as_ref());
     let arguments = operands.join(", ");
-    let evidence = if let Some(success) = success {
+    let evidence = if let Some(out) = publication.filter(|output| output.returned_artifact) {
+        let index = path_index(out.paths.destination);
+        emit_returned_artifact(
+            ir,
+            &arguments,
+            entry,
+            index,
+            out.paths.verify_candidate.as_ref(),
+            &operands,
+            path_index,
+        );
+        None
+    } else if let Some(success) = success {
         let outcome = llvm_type(Type::Sum(success.sum));
         writeln!(
             ir,
@@ -222,7 +246,9 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     };
     let mut status = "%exit";
     if let Some(publication) = deferred {
-        if let Some(verify) = &publication.verify_candidate {
+        if output.is_none()
+            && let Some(verify) = &publication.verify_candidate
+        {
             emit_publication_verification(
                 ir,
                 verify,
@@ -253,9 +279,44 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64)\ndeclare void @mizume_output_finish(i32, i32)\n",
         );
     }
-    if deferred.is_some_and(|output| output.verify_candidate.is_some()) {
+    if output.is_none() && deferred.is_some_and(|output| output.verify_candidate.is_some()) {
         ir.push_str("declare ptr @mizume_output_candidate()\n");
     }
+}
+
+fn emit_returned_artifact(
+    ir: &mut String,
+    arguments: &str,
+    entry: Id,
+    destination_index: usize,
+    verification: Option<&OutputVerification>,
+    operands: &[String],
+    argument_index: impl Fn(Id) -> usize,
+) {
+    writeln!(ir, "  %artifact = call ptr @mizume.fn.{entry}({arguments})").unwrap();
+    if let Some(verification) = verification {
+        emit_buffer_view(ir, "%artifact", "%artifact_view");
+        let mut verify_args = vec![format!("{} %artifact_view", llvm_type(Type::ByteView))];
+        verify_args.extend(
+            verification
+                .arguments
+                .iter()
+                .map(|&id| operands[argument_index(id)].clone()),
+        );
+        writeln!(
+            ir,
+            r#"  %artifact_accepted = call i1 @mizume.fn.{}({})
+  %exit = select i1 %artifact_accepted, i32 0, i32 65
+  br i1 %artifact_accepted, label %stage_artifact, label %drop_artifact
+stage_artifact:"#,
+            verification.function,
+            verify_args.join(", ")
+        )
+        .unwrap();
+    } else {
+        ir.push_str("  %exit = add i32 0, 0\n");
+    }
+    writeln!(ir, "  call void @mizume_bytes_save(ptr %artifact, ptr %text_{destination_index})\n  br label %drop_artifact\ndrop_artifact:\n  call void @mizume_bytes_drop(ptr %artifact)").unwrap();
 }
 
 fn emit_publication_verification(

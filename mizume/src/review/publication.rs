@@ -13,6 +13,7 @@ struct PublishedOutput {
     protected: BTreeSet<usize>,
     protect_completed_input_reads: bool,
     regular_destination: bool,
+    returned_output: bool,
     verification: Option<(OutputVerification, Vec<Option<usize>>)>,
 }
 
@@ -45,6 +46,7 @@ impl PublishedOutput {
                 .collect::<Option<_>>()?,
             protect_completed_input_reads: publication.protect_completed_input_reads,
             regular_destination: publication.regular_destination,
+            returned_output: entry.output() == Some(publication.destination),
             verification,
         })
     }
@@ -79,6 +81,14 @@ impl RetainedPublication {
                 "output_commit_moved",
                 "keep the protected output at the same executable argument position",
             ),
+            (true, Some(before), Some(after))
+                if before.returned_output && !after.returned_output =>
+            {
+                (
+                    "output_source_changed",
+                    "retain publication of the bytes returned by the executable entry",
+                )
+            }
             (true, Some(before), Some(after))
                 if !before.protected.is_subset(&after.protected)
                     || (before.protect_completed_input_reads
