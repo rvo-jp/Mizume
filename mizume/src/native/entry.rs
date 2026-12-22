@@ -219,7 +219,8 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         let index = path_index(publication.destination);
         let can_hold = returned_artifact.is_some() || !effects.writes_output(entry);
         let hold = u8::from(can_hold);
-        let named_protection = u8::from(publication.verify_candidate.is_some());
+        let named_protection =
+            u8::from(publication.verify_candidate.is_some() || publication.stdout_on_dash);
         let streamed_candidate = u8::from(streamed_candidate);
         let stdout_on_dash = u8::from(publication.stdout_on_dash);
         writeln!(

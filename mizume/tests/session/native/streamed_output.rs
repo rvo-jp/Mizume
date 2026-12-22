@@ -7,6 +7,7 @@ fn fold_with_rejection(
     path: &Value,
     marker: i32,
     candidate_limit: Option<u64>,
+    stdin_max_bytes: Option<u32>,
 ) -> Value {
     let input = session.insert(json!({"kind":"read","binding":path}));
     let state = session.insert(json!({"kind":"parameter","name":"found","ty":"bool"}));
@@ -20,6 +21,9 @@ fn fold_with_rejection(
     let initial = session.insert(json!({"kind":"bool","value":false}));
     let mut fold = json!({"kind":"fold_file","path":input,"initial":initial,
         "state":state,"byte":byte,"update":update,"max_buffer_bytes":32768});
+    if let Some(maximum) = stdin_max_bytes {
+        fold["stdin_max_bytes"] = json!(maximum);
+    }
     if let Some(max_bytes) = candidate_limit {
         let found = session.insert(json!({"kind":"read","binding":state}));
         let no = session.insert(json!({"kind":"bool","value":false}));
@@ -43,7 +47,13 @@ fn a_streamed_artifact_is_verified_in_full_and_bound_to_the_cli_only() {
     let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
     let generate = session.insert(json!({"kind":"parameter","name":"generate","ty":"bool"}));
     let max_bytes = 9 * 1024 * 1024;
-    let fold = fold_with_rejection(&mut session, &source, i32::from(b'!'), Some(max_bytes));
+    let fold = fold_with_rejection(
+        &mut session,
+        &source,
+        i32::from(b'!'),
+        Some(max_bytes),
+        None,
+    );
     let store = session.insert(json!({"kind":"discard","value":fold}));
     let selected = session.insert(json!({"kind":"read","binding":generate}));
     let on = session.insert(json!({"kind":"block","statements":[store]}));
@@ -58,7 +68,7 @@ fn a_streamed_artifact_is_verified_in_full_and_bound_to_the_cli_only() {
     );
 
     let candidate = session.insert(json!({"kind":"parameter","name":"candidate","ty":"path"}));
-    let rejected = fold_with_rejection(&mut session, &candidate, i32::from(b'Z'), None);
+    let rejected = fold_with_rejection(&mut session, &candidate, i32::from(b'Z'), None, None);
     let yes = session.insert(json!({"kind":"bool","value":true}));
     let no = session.insert(json!({"kind":"bool","value":false}));
     let accepted = session.insert(json!({"kind":"if_value","condition":rejected,
@@ -313,7 +323,7 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
     let mut session = Session::open(&temp.path().join("private.spg.json"));
     session.ok(json!({"op":"begin","revision":0}));
     let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
-    let fold = fold_with_rejection(&mut session, &source, i32::from(b'!'), Some(32));
+    let fold = fold_with_rejection(&mut session, &source, i32::from(b'!'), Some(32), Some(32));
     let stage = session.insert(json!({"kind":"discard","value":fold}));
     let body = session.insert(json!({"kind":"block","statements":[stage]}));
     let zero = session.insert(json!({"kind":"i32","value":0}));
@@ -354,7 +364,7 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
         json!({"kind":"command_line","entry":generate,"output":output,
         "help":"report INPUT OUTPUT\n"}),
     );
-    session.insert(
+    let publication = session.insert(
         json!({"kind":"requirement","targets":[generate],"retained":true,
         "statement":"Publish only the privately verified candidate",
         "publish_output_on_success":{"destination":output,"stdout_on_dash":true,
@@ -364,6 +374,7 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
     session.ok(json!({"op":"commit"}));
     let binary = temp.path().join("report");
     session.ok(json!({"op":"compile","output":binary}));
+    let source_parameter = source;
     let source = temp.path().join("input");
     let missing = temp.path().join("missing/output");
     let existing = temp.path().join("existing");
@@ -401,6 +412,31 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
         .unwrap();
     assert_eq!(protected.status.code(), Some(65));
     assert_eq!(protected.stderr, b"{\"error\":\"output_input_alias\"}\n");
-    assert_eq!(fs::read(source).unwrap(), b"A");
+    assert_eq!(fs::read(&source).unwrap(), b"A");
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"set_requirement_retained","id":publication,"retained":false}));
+    session.ok(json!({"op":"replace","id":publication,"node":{
+        "kind":"requirement","targets":[generate],"retained":true,
+        "statement":"Protect the named source on both delivery routes",
+        "publish_output_on_success":{"destination":output,"stdout_on_dash":true,
+            "protect_inputs":[source_parameter]}
+    }}));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("report-no-verifier");
+    session.ok(json!({"op":"compile","output":binary}));
+    fs::write(temp.path().join("-"), b"named").unwrap();
+    let input = fs::File::open(&source).unwrap();
+    let receiver = fs::OpenOptions::new().append(true).open(&source).unwrap();
+    let delivered = Command::new(&binary)
+        .current_dir(temp.path())
+        .args(["-", "-"])
+        .stdin(input)
+        .stdout(receiver)
+        .output()
+        .unwrap();
+    assert!(delivered.status.success());
+    assert_eq!(fs::read(&source).unwrap(), b"Anamed");
+    assert_eq!(fs::read(temp.path().join("-")).unwrap(), b"named");
     session.close();
 }

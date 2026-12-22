@@ -487,7 +487,7 @@ int32_t mizume_path_is_dash(const char *path) {
     if (path[0] != '-' || path[1] != '\0') {
         return 0;
     }
-    /* Verified publication binds protected inputs to actual named files. */
+    /* Explicitly protected paths stay named on the same publication route. */
     const struct publication_inputs *inputs = &deferred_output.inputs;
     for (size_t index = 0; index < inputs->named_count; ++index) {
         if (path == inputs->paths[index]) {
