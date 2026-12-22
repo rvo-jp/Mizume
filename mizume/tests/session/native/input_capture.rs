@@ -888,7 +888,7 @@ fn a_caller_proves_file_roles_using_multiple_forwarded_booleans() {
     );
     let flags = params(&mut session);
     let literal = session.insert(json!({"kind":"bool","value":false}));
-    let mut args = vec![literal.clone()];
+    let mut args = vec![literal];
     for binding in &flags {
         args.push(session.insert(json!({"kind":"read","binding":binding})));
     }
@@ -916,7 +916,13 @@ fn a_caller_proves_file_roles_using_multiple_forwarded_booleans() {
 
     let approved = fs::read(&path).unwrap();
     session.ok(json!({"op":"begin","revision":1}));
-    session.ok(json!({"op":"replace","id":literal,"node":{"kind":"bool","value":true}}));
+    let mut other_args = vec![session.insert(json!({"kind":"bool","value":true}))];
+    for binding in &flags {
+        other_args.push(session.insert(json!({"kind":"read","binding":binding})));
+    }
+    let other_call = session.insert(json!({"kind":"call","function":helper,"args":other_args}));
+    let discard = session.insert(json!({"kind":"discard","value":other_call}));
+    session.ok(json!({"op":"replace","id":empty,"node":{"kind":"block","statements":[discard]}}));
     let refused = session.ask(json!({"op":"commit"}));
     assert!(
         !refused["ok"].as_bool().unwrap() && diagnostic(&refused, "file_path_not_allowed"),
