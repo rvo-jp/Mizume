@@ -20,7 +20,8 @@ use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
     FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
-    Node, OutputPaths, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
+    Node, OutputPaths, PublicationSuccess, ReturnValue, Role, Type, USAGE_EXIT,
+    valid_fixture_argument,
 };
 use serde::Serialize;
 use std::{
@@ -681,9 +682,16 @@ pub struct Analysis {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_delegations: Vec<PendingDelegation>,
     #[serde(skip)]
-    output_commit: Option<(Id, OutputPaths)>,
+    output_commit: Option<CheckedPublication>,
     #[serde(skip)]
     json_types: BTreeMap<Id, Type>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CheckedPublication {
+    requirement: Id,
+    pub(crate) paths: OutputPaths,
+    pub(crate) success: Option<PublicationSuccess>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -846,20 +854,26 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
-            if let Some((requirement, paths)) = analysis.output_commit.clone() {
-                check_output_commit(graph, requirement, paths.destination, &mut analysis);
-                if paths.protect_completed_input_reads
-                    && let Some(diagnostic) = effects::check_publication_reads(graph, requirement)
+            if let Some(mut publication) = analysis.output_commit.take() {
+                check_output_commit(
+                    graph,
+                    publication.requirement,
+                    publication.paths.destination,
+                    &mut analysis,
+                );
+                if publication.paths.protect_completed_input_reads
+                    && let Some(diagnostic) =
+                        effects::check_publication_reads(graph, publication.requirement)
                 {
                     analysis.diagnostics.push(diagnostic);
                 }
                 check_publication_verifier(
                     graph,
                     &checker.memberships,
-                    requirement,
-                    &paths,
+                    &mut publication,
                     &mut analysis,
                 );
+                analysis.output_commit = Some(publication);
             }
         }
     }
@@ -901,7 +915,11 @@ fn check_publication_paths(
         );
     } else if analysis
         .output_commit
-        .replace((requirement, paths))
+        .replace(CheckedPublication {
+            requirement,
+            paths,
+            success: None,
+        })
         .is_some()
     {
         analysis.error(
@@ -915,10 +933,11 @@ fn check_publication_paths(
 fn check_publication_verifier(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
-    requirement: Id,
-    output: &OutputPaths,
+    publication: &mut CheckedPublication,
     analysis: &mut Analysis,
 ) {
+    let requirement = publication.requirement;
+    let output = &publication.paths;
     let Some(verify) = &output.verify_candidate else {
         return;
     };
@@ -941,7 +960,7 @@ fn check_publication_verifier(
         .then_some(ty)
     });
     let types = std::iter::once(Some(Type::Path))
-        .chain(success.map(|outcome| Some(outcome.evidence)))
+        .chain(success.as_ref().map(|outcome| Some(outcome.evidence)))
         .chain(argument_types)
         .collect::<Option<Vec<_>>>();
     if !can_call(
@@ -955,6 +974,7 @@ fn check_publication_verifier(
             "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments. Path arguments must be protected inputs");
         return;
     }
+    publication.success = success;
     let Node::Function { params, .. } = &graph.nodes[&verify.function] else {
         unreachable!("the verifier signature was checked")
     };
@@ -1169,7 +1189,7 @@ pub struct Buildable<'a> {
     reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
     max_fold_buffer_bytes: Option<u32>,
-    transactional_output: Option<OutputPaths>,
+    transactional_output: Option<CheckedPublication>,
 }
 
 impl<'a> Buildable<'a> {
@@ -1199,7 +1219,7 @@ impl<'a> Buildable<'a> {
         graph: &'a Graph,
         holes: &[Hole],
         mut diagnostics: Vec<Diagnostic>,
-        output_commit: Option<(Id, OutputPaths)>,
+        output_commit: Option<CheckedPublication>,
     ) -> Result<Self, Vec<Diagnostic>> {
         let reachable = graph
             .entry
@@ -1253,7 +1273,7 @@ impl<'a> Buildable<'a> {
             reachable,
             imports,
             max_fold_buffer_bytes: None,
-            transactional_output: output_commit.map(|(_, paths)| paths),
+            transactional_output: output_commit,
         })
     }
 
@@ -1275,7 +1295,7 @@ impl<'a> Buildable<'a> {
         (report_broken_pipe, report_file_limit)
     }
 
-    pub(crate) fn transactional_output(&self) -> Option<&OutputPaths> {
+    pub(crate) fn transactional_output(&self) -> Option<&CheckedPublication> {
         self.transactional_output.as_ref()
     }
 

@@ -28,6 +28,7 @@ pub(crate) struct OutputVerification {
     pub success_variant: Option<Id>,
 }
 
+#[derive(Clone, Debug)]
 pub(crate) struct PublicationSuccess {
     pub sum: Id,
     pub variant: Id,

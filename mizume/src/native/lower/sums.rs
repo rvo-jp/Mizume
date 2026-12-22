@@ -28,6 +28,26 @@ pub(crate) fn payload_position(graph: &Graph, sum: Id, variant: Id) -> (usize, T
         .expect("checked variant payload")
 }
 
+/// Extract the candidate payload and emit the Boolean that guards its use.
+pub(crate) fn emit_payload_check(
+    graph: &Graph,
+    ir: &mut String,
+    sum: Id,
+    variant: Id,
+    result: &str,
+    payload: &str,
+) -> String {
+    let sum_type = llvm_type(Type::Sum(sum));
+    let (position, _) = payload_position(graph, sum, variant);
+    let matches = format!("%{payload}_matches");
+    writeln!(
+        ir,
+        "  %{payload}_tag = extractvalue {sum_type} %{result}, 0\n  {matches} = icmp eq i32 %{payload}_tag, {variant}\n  %{payload} = extractvalue {sum_type} %{result}, {position}"
+    )
+    .unwrap();
+    matches
+}
+
 impl Function<'_> {
     pub(super) fn sum_value(&mut self, id: Id, sum: Id, variant: Id, payload: Option<Id>) {
         let ty = llvm_type(Type::Sum(sum));

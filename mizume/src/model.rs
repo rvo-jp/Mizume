@@ -14,7 +14,9 @@ pub(crate) use command_line::{
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
-pub(crate) use publication::{OutputPaths, OutputPublication, OutputVerification};
+pub(crate) use publication::{
+    OutputPaths, OutputPublication, OutputVerification, PublicationSuccess,
+};
 pub(crate) use stream_check::StreamCheck;
 
 use crate::check::Analysis;

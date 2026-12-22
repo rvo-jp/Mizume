@@ -1,4 +1,4 @@
-use super::lower::{byte_constant, llvm_type, sums::payload_position};
+use super::lower::{byte_constant, llvm_type, sums::emit_payload_check};
 use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
@@ -158,7 +158,8 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         .unwrap();
         operands.push(format!("{llvm_ty} %argument_{index}"));
     }
-    let deferred = program.transactional_output();
+    let publication = program.transactional_output();
+    let deferred = publication.map(|publication| &publication.paths);
     let path_index = |id| {
         params
             .iter()
@@ -195,19 +196,24 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         )
         .unwrap();
     }
-    let success = deferred
-        .and_then(|publication| publication.verify_candidate.as_ref())
-        .and_then(|verify| verify.success(graph, entry));
+    let success = publication.and_then(|publication| publication.success.as_ref());
     let arguments = operands.join(", ");
     let evidence = if let Some(success) = success {
         let outcome = llvm_type(Type::Sum(success.sum));
-        let (slot, _) = payload_position(graph, success.sum, success.variant);
         writeln!(
             ir,
-            "  %completion = call {outcome} @mizume.fn.{entry}({arguments})\n  %outcome_tag = extractvalue {outcome} %completion, 0\n  %may_publish = icmp eq i32 %outcome_tag, {}\n  %entry_evidence = extractvalue {outcome} %completion, {slot}\n  %exit = select i1 %may_publish, i32 0, i32 65",
-            success.variant
+            "  %completion = call {outcome} @mizume.fn.{entry}({arguments})"
         )
         .unwrap();
+        let may_publish = emit_payload_check(
+            graph,
+            ir,
+            success.sum,
+            success.variant,
+            "completion",
+            "entry_evidence",
+        );
+        writeln!(ir, "  %exit = select i1 {may_publish}, i32 0, i32 65").unwrap();
         Some(format!("{} %entry_evidence", llvm_type(success.evidence)))
     } else {
         writeln!(ir, "  %exit = call i32 @mizume.fn.{entry}({arguments})").unwrap();
@@ -325,20 +331,25 @@ fn emit_argument_parser(
     else {
         unreachable!("checked argument parser");
     };
-    let (position, _) = payload_position(graph, sum, parser.success);
     let result = llvm_type(Type::Sum(sum));
     let view = llvm_type(Type::ByteView);
+    let parsed = format!("parsed_{index}");
     emit_arg_view(ir, index);
     writeln!(
         ir,
-        r#"  %parsed_{index} = call {result} @mizume.fn.{}({view} %arg_view_{index})
-  %parsed_kind_{index} = extractvalue {result} %parsed_{index}, 0
-  %accepted_{index} = icmp eq i32 %parsed_kind_{index}, {}
-  %argument_{index} = extractvalue {result} %parsed_{index}, {position}
-  br i1 %accepted_{index}, label %{next}, label %invalid"#,
-        parser.function, parser.success
+        "  %{parsed} = call {result} @mizume.fn.{}({view} %arg_view_{index})",
+        parser.function
     )
     .unwrap();
+    let accepted = emit_payload_check(
+        graph,
+        ir,
+        sum,
+        parser.success,
+        &parsed,
+        &format!("argument_{index}"),
+    );
+    writeln!(ir, "  br i1 {accepted}, label %{next}, label %invalid").unwrap();
 }
 
 fn emit_budget(

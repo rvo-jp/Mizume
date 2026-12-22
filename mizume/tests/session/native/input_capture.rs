@@ -16,6 +16,7 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
     let input = session.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
     let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
     let cancel = session.insert(json!({"kind":"parameter","name":"cancel","ty":"bool"}));
+    let limit = session.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
     let source = session.insert(json!({"kind":"read","binding":input}));
     let source_bytes =
         session.insert(json!({"kind":"byte_buffer","name":"source","source":source}));
@@ -46,7 +47,7 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
         "when_false":accepted,"returns":{"sum":sum}}),
     );
     let entry = session.insert(
-        json!({"kind":"function","name":"report","params":[input,output,cancel],
+        json!({"kind":"function","name":"report","params":[input,output,cancel,limit],
         "body":body,"result":result,"returns":{"sum":sum}}),
     );
     session.ok(json!({"op":"set_entry","entry":entry}));
@@ -54,6 +55,7 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
     let candidate = session.insert(json!({"kind":"parameter","name":"candidate","ty":"path"}));
     let evidence = session
         .insert(json!({"kind":"parameter","name":"evidence","ty":{"record":audit_evidence}}));
+    let ceiling = session.insert(json!({"kind":"parameter","name":"ceiling","ty":"i32"}));
     let candidate_path = session.insert(json!({"kind":"read","binding":candidate}));
     let generated =
         session.insert(json!({"kind":"byte_buffer","name":"generated","source":candidate_path}));
@@ -63,13 +65,19 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
         session.insert(json!({"kind":"record_get","value":evidence_value,"field":input_length}));
     let equal =
         session.insert(json!({"kind":"binary","op":"equal","left":length,"right":observed}));
+    let candidate_length = session.insert(json!({"kind":"byte_len","buffer":generated}));
+    let bound = session.insert(json!({"kind":"read","binding":ceiling}));
+    let within = session
+        .insert(json!({"kind":"binary","op":"less_than","left":candidate_length,"right":bound}));
+    let acceptable =
+        session.insert(json!({"kind":"binary","op":"and","left":equal,"right":within}));
     let audit = session.insert(json!({"kind":"byte_buffer","name":"audit"}));
     let message = session.insert(json!({"kind":"append_text","buffer":audit,"text":"audited\n"}));
     let stderr = session.insert(json!({"kind":"write_stream","buffer":audit,"stream":"stderr"}));
     let check_body =
         session.insert(json!({"kind":"block","statements":[generated,audit,message,stderr]}));
     let verifier = session.insert(json!({"kind":"function","name":"audit_report",
-        "params":[candidate,evidence],"body":check_body,"result":equal,"returns":"bool"}));
+        "params":[candidate,evidence,ceiling],"body":check_body,"result":acceptable,"returns":"bool"}));
     session.insert(
         json!({"kind":"module","name":"reporting","functions":[entry,verifier],
         "exports":[entry],"opaque_records":[audit_evidence]}),
@@ -77,7 +85,8 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
     let mut publication = json!({"kind":"requirement","targets":[entry],
         "statement":"Audit the candidate against the observed input from this execution",
         "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true,
-                                     "verify_candidate":{"function":verifier,"success_variant":publish}}});
+                                     "verify_candidate":{"function":verifier,"success_variant":publish,
+                                                         "arguments":[limit]}}});
     let requirement = session.insert(publication.clone());
     session.ok(json!({"op":"commit"}));
     let program = temp.path().join("report");
@@ -86,29 +95,34 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
 
     let input = temp.path().join("source");
     let output = temp.path().join("out");
-    let run = |source: &[u8], cancel, destination: &std::path::Path| {
+    let run = |source: &[u8], cancel, limit, destination: &std::path::Path| {
         fs::write(&input, source).unwrap();
         fs::write(&output, b"previous").unwrap();
         Command::new(&program)
             .arg(&input)
             .arg(destination)
             .arg(cancel)
+            .arg(limit)
             .output()
             .unwrap()
     };
-    let accepted = run(b"source", "false", &output);
+    let accepted = run(b"source", "false", "7", &output);
     assert!(accepted.status.success());
     assert_eq!(accepted.stderr, b"audited\n");
     assert_eq!(fs::read(&output).unwrap(), b"seven\n");
-    let rejected = run(b"short", "false", &output);
+    let rejected = run(b"short", "false", "7", &output);
     assert_eq!(rejected.status.code(), Some(65));
     assert_eq!(rejected.stderr, b"audited\n");
     assert_eq!(fs::read(&output).unwrap(), b"previous");
-    let cancelled = run(b"source", "true", &output);
+    let over_limit = run(b"source", "false", "6", &output);
+    assert_eq!(over_limit.status.code(), Some(65));
+    assert_eq!(over_limit.stderr, b"audited\n");
+    assert_eq!(fs::read(&output).unwrap(), b"previous");
+    let cancelled = run(b"source", "true", "7", &output);
     assert_eq!(cancelled.status.code(), Some(65));
     assert!(cancelled.stderr.is_empty());
     assert_eq!(fs::read(&output).unwrap(), b"previous");
-    let alias = run(b"source", "false", &input);
+    let alias = run(b"source", "false", "7", &input);
     assert_eq!(alias.status.code(), Some(65));
     assert_eq!(
         alias.stderr,
@@ -123,6 +137,10 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
     assert_eq!(
         contract["publication_verification"]["success_variant"],
         publish
+    );
+    assert_eq!(
+        contract["publication_verification"]["arguments"],
+        json!([limit])
     );
     agent.close();
 
