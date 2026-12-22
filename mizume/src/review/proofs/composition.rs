@@ -78,8 +78,15 @@ impl Composition {
                     .any(|&position| checks[position].function != first)
             })
             .collect();
-        // Spend the solver budget where a successful proof discharges the most obligations.
-        shared.sort_by_key(|(_, positions)| (Reverse(positions.len()), positions[0]));
+        // Reserve the existing budget for complete sets of declared premises.
+        // Groups with unknown results are more likely to need concrete checks.
+        shared.sort_by_key(|((_, caller), positions)| {
+            let has_unknown_calls = caller
+                .callees()
+                .iter()
+                .any(|id| !first_by_function.contains_key(id));
+            (has_unknown_calls, Reverse(positions.len()), positions[0])
+        });
 
         let mut groups = Vec::new();
         let mut group_by_position = BTreeMap::new();
