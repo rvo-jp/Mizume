@@ -2,18 +2,14 @@
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Literal, Node, ParameterFlow, Type},
+    model::{EdgeKind, Graph, Id, Literal, Node, ParameterFlow, Type},
 };
-use std::{
-    cell::OnceCell,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct CallIndex {
     incoming: BTreeMap<Id, BTreeMap<Id, Id>>,
     outgoing: BTreeMap<Id, BTreeSet<Id>>,
     public: BTreeSet<Id>,
-    assigned: OnceCell<BTreeSet<Id>>,
 }
 
 pub(crate) struct Scope {
@@ -55,7 +51,6 @@ impl CallIndex {
             incoming,
             outgoing,
             public,
-            assigned: OnceCell::new(),
         }
     }
 
@@ -279,17 +274,14 @@ impl CallIndex {
             match graph.nodes.get(binding)? {
                 Node::Parameter { .. } => return Some(Origin::Parameter(*binding)),
                 Node::Let { value, .. } => {
-                    let assigned = self.assigned.get_or_init(|| {
-                        graph
-                            .nodes
-                            .values()
-                            .filter_map(|node| match node {
-                                Node::Set { binding, .. } => Some(*binding),
-                                _ => None,
-                            })
-                            .collect()
-                    });
-                    if assigned.contains(binding) {
+                    // A direct reference other than Read may use the local as
+                    // a destination, such as an array write's status field.
+                    // Use the graph's reference index so new such fields do
+                    // not need a separate write rule in this proof.
+                    if graph.incoming().to(*binding).iter().any(|edge| {
+                        edge.kind != EdgeKind::Containment
+                            && !matches!(graph.nodes[&edge.source], Node::Read { .. })
+                    }) {
                         return None;
                     }
                     expression = *value;

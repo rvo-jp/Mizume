@@ -320,6 +320,57 @@ fn retained_parameter_flow_accepts_local_aliases_until_they_are_reassigned() {
 }
 
 #[test]
+fn retained_parameter_flow_rejects_an_alias_written_as_array_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("status-alias.spg.json");
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    let parameter = session.insert(json!({"kind":"parameter","name":"flag","ty":"bool"}));
+    let result = session.insert(json!({"kind":"read","binding":parameter}));
+    let body = empty_block(&mut session);
+    let target = session.insert(
+        json!({"kind":"function","name":"use_flag","params":[parameter],
+        "body":body,"returns":"bool","result":result}),
+    );
+    let source = session.insert(json!({"kind":"parameter","name":"flag","ty":"bool"}));
+    let read = session.insert(json!({"kind":"read","binding":source}));
+    let alias = session.insert(json!({"kind":"let","name":"selected","ty":"bool","value":read}));
+    let argument = session.insert(json!({"kind":"read","binding":alias}));
+    let call = session.insert(json!({"kind":"call","function":target,"args":[argument]}));
+    let body = session.insert(json!({"kind":"block","statements":[alias]}));
+    let entry = session.insert(
+        json!({"kind":"function","name":"source_flag","params":[source],
+        "body":body,"returns":"bool","result":call}),
+    );
+    session.insert(
+        json!({"kind":"requirement","retained":true,"targets":[target],
+        "statement":"Preserve the selected flag","parameter_flow":{
+            "sources":[{"function":entry,"parameter":source}],"target_parameter":parameter,
+            "previous":false
+        }}),
+    );
+    session.ok(json!({"op":"commit"}));
+    let snapshot = fs::read(&path).unwrap();
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let initial = session.insert(json!({"kind":"i32","value":0}));
+    let array = session.insert(json!({"kind":"array","name":"scratch","ty":"i32",
+        "elements":[initial],"inline":true}));
+    let index = session.insert(json!({"kind":"i32","value":0}));
+    let value = session.insert(json!({"kind":"i32","value":1}));
+    let write = session.insert(json!({"kind":"store_element","array":array,"index":index,
+        "value":value,"status":alias}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block",
+        "statements":[alias,array,write]}}));
+    let denied = session.ask(json!({"op":"commit"}));
+    assert!(
+        denied.get("diagnostics").is_some() && diagnostic(&denied, "parameter_flow_violation"),
+        "{denied}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), snapshot);
+}
+
+#[test]
 #[cfg(any(
     all(
         target_os = "macos",
