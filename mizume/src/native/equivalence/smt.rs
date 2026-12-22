@@ -654,7 +654,7 @@ impl<'a> Lower<'a> {
                     (false, Quotient) => "bvudiv",
                     (false, Remainder) => "bvurem",
                 };
-                let width = if *ty == Type::I32 { 32 } else { 64 };
+                let width = ty.integer_width().expect("validated integer division type");
                 let zero = bit_vector(0, width);
                 let invalid = if let Some(minimum) = signed_minimum {
                     let mask = u64::MAX >> (64 - width);

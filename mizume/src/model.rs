@@ -340,6 +340,14 @@ impl Type {
         )
     }
 
+    pub(crate) fn integer_width(self) -> Option<u32> {
+        match self {
+            Self::I32 => Some(32),
+            Self::I64 | Self::Size => Some(64),
+            _ => None,
+        }
+    }
+
     pub(crate) fn signed_minimum(self) -> Option<i64> {
         match self {
             Self::I32 => Some(i32::MIN.into()),

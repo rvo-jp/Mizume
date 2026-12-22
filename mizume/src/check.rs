@@ -1786,7 +1786,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         let byte_view_report = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
                             && matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
-                                if (matches!(returns, Type::I32 | Type::Bool | Type::Size) || matches!(returns,
+                                if (matches!(returns, Type::I32 | Type::I64 | Type::Bool | Type::Size) || matches!(returns,
                                     Type::Record(_) if supports_proof_record_layout(graph, *returns)))
                                     && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter())));
                         let seeded_byte_walk = matches!(targets.as_slice(), [target]
@@ -4908,7 +4908,7 @@ impl Checker<'_> {
                 ty,
                 ..
             } => {
-                if !matches!(ty, Type::I32 | Type::I64 | Type::Size) {
+                if ty.integer_width().is_none() {
                     self.analysis.error(
                         "invalid_integer_division_type",
                         id,

@@ -876,6 +876,69 @@ fn retained_byte_fold_proof_survives_reordering_the_private_update() {
 }
 
 #[test]
+fn a_signed_64_bit_byte_report_retains_a_whole_result_proof() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let state = edit.insert(json!({"kind":"parameter","name":"state","ty":"i64"}));
+    let byte = parameter(&mut edit, "byte");
+    let current = read(&mut edit, &state);
+    let one = edit.insert(json!({"kind":"i64","value":1}));
+    let advanced = edit.insert(json!({"kind":"binary","op":"i64_add","left":current,"right":one}));
+    let step = function(&mut edit, "advance", &[state, byte], &advanced, "i64");
+    let seed = edit.insert(json!({"kind":"i64","value":"9223372036854775807"}));
+    let initial = function(&mut edit, "initial", &[], &seed, "i64");
+    let seed = edit.insert(json!({"kind":"parameter","name":"seed","ty":"i64"}));
+    let octets = edit.insert(json!({"kind":"parameter","name":"octets","ty":"byte_view"}));
+    let fold = edit.insert(json!({"kind":"hole","ty":"i64"}));
+    let walk = function(&mut edit, "walk", &[seed, octets], &fold, "i64");
+    let bytes = edit.insert(json!({"kind":"parameter","name":"bytes","ty":"byte_view"}));
+    let data = read(&mut edit, &bytes);
+    let start = edit.insert(json!({"kind":"call","function":initial,"args":[]}));
+    let fold = edit.insert(json!({"kind":"call","function":walk,"args":[start,data]}));
+    let report = function(&mut edit, "report", &[bytes], &fold, "i64");
+    edit.insert(json!({"kind":"module","name":"reports",
+        "functions":[report,walk,step,initial],"exports":[report]}));
+    edit.ok(json!({"op":"implement_byte_fold","function":walk,"update":step}));
+    edit.insert(
+        json!({"kind":"requirement","statement":"Count from signed maximum","targets":[report],
+        "retained":true,"inputs":[[0,17]],"expected_result":{"i64":"-9223372036854775807"}}),
+    );
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve signed report"],
+    );
+    let approved = git(dir.path(), &["rev-parse", "HEAD"]);
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":advanced,"node":{"kind":"binary","op":"i64_add","left":one,"right":current}},
+            {"op":"insert","node":{"kind":"requirement","targets":[report],"retained":true,
+                "preserve_result_from":approved,"statement":"Maintain the full signed report"}}
+        ]}),
+    );
+    assert!(!error, "{result}");
+    assert_eq!(
+        result["verified_result_equivalence"],
+        json!([result["inserted"][0]["id"]])
+    );
+    mcp.close();
+}
+
+#[test]
 fn byte_first_update_completion_preserves_the_view_and_file_reports() {
     check_byte_report_completion(false);
 }
