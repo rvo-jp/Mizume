@@ -49,7 +49,7 @@
 
 依存の `source` に `{"component":"library.component.json","sha256":"…"}` を指定すると、Kernel は正本のファイル全体を照合し、その依存も解決してから指定したモジュールを取り込む。必要なコンポーネントと SPG はすべて対象 SPG と同じディレクトリに置く。コンポーネントの参照鎖は先頭から最大32ファイル。照合に失敗した依存や、同名で構造の異なるモジュールがあれば組み立ては確定しない。
 
-依存モジュールの `records` にある型には `{"kind":"record","name":"Profile"}`、そのフィールドには `{"kind":"record_field","record":"Profile","name":"days"}` を使う。フィールドが別の名前付き型を指す場合は `record_field_type` に `record` と `field` を指定する。列挙型や直和型から種類を束縛する場合は `record_field_variant` にその `name` も指定する。型の提供元に公開関数を用意する必要はない。
+依存モジュールの `records` にある型には `{"kind":"record","name":"Profile"}`、そのフィールドには `{"kind":"record_field","record":"Profile","name":"days"}` を使う。名前は指定した依存モジュールの中で解決する。フィールドが別の名前付き型を指す場合は `record_field_type` に `record` と `field` を指定する。列挙型や直和型から種類を束縛する場合は `record_field_variant` にその `name` も指定する。型の提供元に公開関数を用意する必要はない。
 
 コンポーネントの ID はファイル内で一意。ローカルのノードと宣言した外部参照だけを指す。取り込み先の割り当てと無関係なので、同じ公開名・型を持つ新版を使う場合は依存の指定を更新すればよい。未解決の参照や束縛があれば、編集途中の SPG も変更せずに診断を返す。通常の確定・発行時に全体の型と保持条件も検証する。 [配布済み実例の定義](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/apps/delimited-check/checker.component.json)
 

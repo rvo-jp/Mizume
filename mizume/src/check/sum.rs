@@ -3,22 +3,18 @@ use super::{Analysis, Checker, OwnedBytesUse, Scope};
 use crate::model::{Graph, Id, MAX_SUM_VARIANTS, Node, SumArm, Type};
 use std::collections::BTreeSet;
 
-pub(super) fn check_definition<'a>(
-    graph: &'a Graph,
+pub(super) fn check_definition(
+    graph: &Graph,
     id: Id,
-    name: &'a str,
+    name: &str,
     variants: &[Id],
-    known: &mut BTreeSet<&'a str>,
     analysis: &mut Analysis,
 ) {
-    if name.trim().is_empty()
-        || !known.insert(name)
-        || !(1..=MAX_SUM_VARIANTS).contains(&variants.len())
-    {
+    if name.trim().is_empty() || !(1..=MAX_SUM_VARIANTS).contains(&variants.len()) {
         analysis.error(
             "invalid_sum_type",
             id,
-            "name a distinct sum with one to sixteen variants",
+            "name the sum and declare one to sixteen variants",
         );
     }
     let owned = variants

@@ -1262,9 +1262,6 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     }
 
     let mut symbols = BTreeSet::<&str>::new();
-    let mut record_names = BTreeSet::new();
-    let mut choice_names = BTreeSet::new();
-    let mut sum_names = BTreeSet::new();
     let mut record_owners = BTreeSet::new();
     let mut predicate_pins = BTreeMap::new();
     let mut pending = Vec::new();
@@ -1355,15 +1352,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             }
             Node::SumType { name, variants } => {
                 pending.push((id, 1));
-                sum::check_definition(graph, id, name, variants, &mut sum_names, analysis);
+                sum::check_definition(graph, id, name, variants, analysis);
             }
             Node::ChoiceType { name, variants } => {
                 pending.push((id, 1));
-                if name.trim().is_empty() || !choice_names.insert(name) || variants.is_empty() {
+                if name.trim().is_empty() || variants.is_empty() {
                     analysis.error(
                         "invalid_choice_type",
                         id,
-                        "name a distinct choice and declare at least one variant",
+                        "name the choice and declare at least one variant",
                     );
                 }
                 let mut names = BTreeSet::new();
@@ -1382,12 +1379,8 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             }
             Node::RecordType { name, fields } => {
                 pending.push((id, 1));
-                if name.trim().is_empty() || !record_names.insert(name) {
-                    analysis.error(
-                        "invalid_record_name",
-                        id,
-                        "use a distinct name for the record type",
-                    );
+                if name.trim().is_empty() {
+                    analysis.error("invalid_record_name", id, "name the record type");
                 }
                 let mut names = BTreeSet::new();
                 for &field in fields {
@@ -1658,18 +1651,28 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         );
                     }
                 }
-                for (declarations, code) in [
-                    (records, "invalid_public_record"),
-                    (opaque_records, "invalid_opaque_record"),
+                let mut record_names = BTreeSet::new();
+                for (declarations, published, code) in [
+                    (records, true, "invalid_public_record"),
+                    (opaque_records, false, "invalid_opaque_record"),
                 ] {
                     for &record in declarations {
-                        if graph.record_fields(record).is_none() {
+                        let Some(Node::RecordType { name, .. }) = graph.nodes.get(&record) else {
                             analysis.error(code, id, format!("select a record type for {record}"));
-                        } else if !record_owners.insert(record) {
+                            continue;
+                        };
+                        if !record_owners.insert(record) {
                             analysis.error(
                                 code,
                                 id,
                                 format!("record {record} needs a single owning module"),
+                            );
+                        }
+                        if published && !record_names.insert(name) {
+                            analysis.error(
+                                "duplicate_public_record",
+                                record,
+                                format!("public record name {name} is already used in this module"),
                             );
                         }
                     }

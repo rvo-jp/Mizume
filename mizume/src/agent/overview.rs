@@ -308,7 +308,11 @@ fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 if let Some(owner) = graph.opaque_record_owner(id) {
                     json!({"id":id,"kind":"record_type","name":name,"opaque_owner":owner})
                 } else {
-                    json!({"id":id,"kind":"record_type","name":name,"field_count":fields.len()})
+                    let mut summary = json!({"id":id,"kind":"record_type","name":name,"field_count":fields.len()});
+                    if let Some(module) = graph.record_owner(id) {
+                        summary["module"] = json!(module);
+                    }
+                    summary
                 }
             }
             Node::Requirement {

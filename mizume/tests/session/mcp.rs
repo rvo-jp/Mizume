@@ -3404,3 +3404,87 @@ fn a_public_record_can_extend_across_a_module_dependency_cycle() {
         }
     }
 }
+
+#[test]
+fn unrelated_modules_can_export_distinct_types_with_the_same_display_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let schema = |file: &str, module: &str, field: &str| {
+        let bytes = serde_json::to_vec(&json!({"format":1,"nodes":{
+            "1":{"kind":"module","name":module,"functions":[],"exports":[],"records":[2]},
+            "2":{"kind":"record_type","name":"Settings","fields":[3,4]},
+            "3":{"kind":"record_field","name":field,"ty":{"choice":5}},
+            "4":{"kind":"record_field","name":"decision","ty":{"sum":7}},
+            "5":{"kind":"choice_type","name":"Status","variants":[6]},
+            "6":{"kind":"choice_variant","name":"Ready","code":1},
+            "7":{"kind":"sum_type","name":"Decision","variants":[8]},
+            "8":{"kind":"sum_variant","name":"Valid","payload":"i32"}
+        }}))
+        .unwrap();
+        fs::write(dir.path().join(file), &bytes).unwrap();
+        json!({"component":file,"sha256":super::sha256(&bytes)})
+    };
+    let left = schema("retention.component.json", "retention", "audit");
+    let right = schema("admissions.component.json", "admissions", "priority");
+    let application = json!({"format":1,"nodes":{},"dependencies":[
+        {"module":"retention","source":left,"bindings":{
+            "100":{"kind":"record","name":"Settings"},
+            "101":{"kind":"record_field_type","record":"Settings","field":"audit"},
+            "102":{"kind":"record_field_type","record":"Settings","field":"decision"}
+        }},
+        {"module":"admissions","source":right,"bindings":{
+            "110":{"kind":"record","name":"Settings"},
+            "111":{"kind":"record_field_type","record":"Settings","field":"priority"},
+            "112":{"kind":"record_field_type","record":"Settings","field":"decision"}
+        }}
+    ]});
+    fs::write(
+        dir.path().join("application.component.json"),
+        serde_json::to_vec(&application).unwrap(),
+    )
+    .unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":"application.component.json","symbols":[100,101,102,110,111,112]}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    let symbols = &receipt["refactorings"][0]["assembled_component"]["symbols"];
+    for (left, right) in [("100", "110"), ("101", "111"), ("102", "112")] {
+        assert!(
+            symbols[left].is_number() && symbols[right].is_number(),
+            "{symbols}"
+        );
+        assert_ne!(symbols[left], symbols[right]);
+    }
+    let before = fs::read(&path).unwrap();
+    let graph: Value = serde_json::from_slice(&before).unwrap();
+    let module = graph["nodes"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find_map(|(id, node)| {
+            (node["kind"] == "module" && node["name"] == "retention")
+                .then(|| id.parse::<u32>().unwrap())
+        })
+        .unwrap();
+    let duplicate = graph["next_id"].as_u64().unwrap();
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"insert","node":{"kind":"record_type","name":"Settings","fields":[duplicate+1]}},
+            {"op":"insert","node":{"kind":"record_field","name":"another","ty":"i32"}},
+            {"op":"replace","id":module,"node":{"kind":"module","name":"retention","functions":[],"exports":[],"records":[symbols["100"],duplicate]}}
+        ]}),
+    );
+    assert!(
+        error && super::diagnostic(&receipt, "duplicate_public_record"),
+        "{receipt}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
