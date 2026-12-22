@@ -4,6 +4,7 @@ pub(crate) mod branch_merge;
 pub(crate) mod byte_fold;
 mod byte_pipeline;
 mod call_argument;
+pub(crate) mod call_contracts;
 mod compatibility;
 pub(crate) mod delegation;
 pub(crate) mod dispatch;

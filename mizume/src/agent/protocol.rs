@@ -109,6 +109,7 @@ pub(super) enum Request {
     EnforceCallScope {
         requirement: Id,
     },
+    EnforceCallContracts {},
     EnforceParameterFlow {
         requirement: Id,
     },
@@ -331,6 +332,7 @@ pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
         Request::EnforceCallScope { requirement } => {
             Reply::refactoring(kernel.enforce_call_scope(requirement)?)
         }
+        Request::EnforceCallContracts {} => Reply::refactoring(kernel.enforce_call_contracts()?),
         Request::EnforceParameterFlow { requirement } => Reply::Refactoring(
             json!({"parameter_flow_repair":kernel.enforce_parameter_flow(requirement)?}),
         ),

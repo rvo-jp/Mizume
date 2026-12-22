@@ -323,6 +323,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::InheritReferenceExamples(_)
                 | Request::EnforceFilePolicy { .. }
                 | Request::EnforceCallScope { .. }
+                | Request::EnforceCallContracts {}
                 | Request::EnforceParameterFlow { .. }
                 | Request::EnforceParameterFlows {}
                 | Request::ImplementDelegation { .. }

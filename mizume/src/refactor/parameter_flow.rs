@@ -206,6 +206,18 @@ pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec
     let Some(requirements) = violated_requirements(&diagnostics) else {
         return Err(diagnostics);
     };
+    let known = known_from_base(graph, base, requirements)?;
+    let (candidate, reports) = repair_flows(graph, known.iter().map(|(&id, relays)| (id, relays)))?;
+    validate_transition(base, &candidate)?;
+    *graph = candidate;
+    Ok(reports)
+}
+
+pub(super) fn known_from_base(
+    graph: &Graph,
+    base: &Graph,
+    requirements: BTreeSet<Id>,
+) -> Outcome<BTreeMap<Id, BTreeSet<Id>>> {
     validate(base)?;
     let index = CallIndex::new(base);
     let mut known = BTreeMap::new();
@@ -215,10 +227,7 @@ pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec
         }
         known.insert(requirement, approved_relays(base, &index, requirement)?);
     }
-    let (candidate, reports) = repair_flows(graph, known.iter().map(|(&id, relays)| (id, relays)))?;
-    validate_transition(base, &candidate)?;
-    *graph = candidate;
-    Ok(reports)
+    Ok(known)
 }
 
 pub(super) fn violated_requirements(diagnostics: &[Diagnostic]) -> Option<BTreeSet<Id>> {

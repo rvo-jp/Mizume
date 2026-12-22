@@ -309,7 +309,6 @@ fn merge_replays_parameter_flows_across_independent_edits() {
     }
 }
 
-#[test]
 #[cfg(any(
     all(
         target_os = "macos",
@@ -321,15 +320,28 @@ fn merge_replays_parameter_flows_across_independent_edits() {
         target_env = "gnu"
     )
 ))]
-fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
-    use std::process::Command;
+struct MixedCallEdit {
+    branch_revision: u64,
+    approved_edit: Value,
+    different_edit: Value,
+    restriction: Value,
+    flow: Value,
+    acceptance: Value,
+}
 
-    let _native = super::native_process_guard();
-    let directory = tempfile::tempdir().unwrap();
-    let base = directory.path().join("base.spg.json");
-    let current = directory.path().join("current.spg.json");
-    let incoming = directory.path().join("incoming.spg.json");
-    let mut seed = Session::open(&base);
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn prepare_mixed_call_edit(base: &std::path::Path, current: &std::path::Path) -> MixedCallEdit {
+    let mut seed = Session::open(base);
     seed.ok(json!({"op":"begin","revision":0}));
     let selected = seed.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
     let result = seed.insert(json!({"kind":"read","binding":selected}));
@@ -377,25 +389,24 @@ fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
         "statement":"Use the report's limit throughout","parameter_flow":{
             "sources":[{"function":report,"parameter":supplied}],"target_parameter":selected,"previous":7
         }}));
-    seed.insert(
+    let acceptance = seed.insert(
         json!({"kind":"requirement","retained":true,"targets":[report],
         "statement":"A report of zero stays zero","inputs":[0],"exit_code":0}),
     );
     seed.ok(json!({"op":"commit"}));
     seed.close();
 
-    let binary = env!("CARGO_BIN_EXE_mizume");
-    let tracked = Command::new(binary)
+    let tracked = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
         .arg("track-ids")
-        .arg(&base)
+        .arg(base)
         .output()
         .unwrap();
     assert!(tracked.status.success(), "{tracked:?}");
     let tracked: Value = serde_json::from_slice(&tracked.stdout).unwrap();
     let revision = tracked["revision"].as_u64().unwrap();
 
-    fs::copy(&base, &current).unwrap();
-    let mut local = Session::open(&current);
+    fs::copy(base, current).unwrap();
+    let mut local = Session::open(current);
     local.ok(json!({"op":"begin","revision":revision}));
     let call = local.insert(json!({"kind":"call","function":audit,"args":[]}));
     report_node["result"] =
@@ -411,19 +422,48 @@ fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
     );
     local.ok(json!({"op":"commit"}));
     local.close();
+    MixedCallEdit {
+        branch_revision: revision,
+        approved_edit: json!({"op":"replace","id":zero,"node":{"kind":"call","function":approved,"args":[]}}),
+        different_edit: json!({"op":"replace","id":zero,"node":{"kind":"call","function":different,"args":[]}}),
+        restriction,
+        flow,
+        acceptance,
+    }
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
+    use std::process::Command;
+
+    let _native = super::native_process_guard();
+    let directory = tempfile::tempdir().unwrap();
+    let base = directory.path().join("base.spg.json");
+    let current = directory.path().join("current.spg.json");
+    let incoming = directory.path().join("incoming.spg.json");
+    let edits = prepare_mixed_call_edit(&base, &current);
     let original = fs::read(&current).unwrap();
 
     fs::copy(&base, &incoming).unwrap();
     let mut remote = Session::open(&incoming);
-    remote.ok(json!({"op":"begin","revision":revision}));
-    remote.ok(
-        json!({"op":"replace","id":zero,"node":{"kind":"call","function":different,"args":[]}}),
-    );
+    remote.ok(json!({"op":"begin","revision":edits.branch_revision}));
+    remote.ok(edits.different_edit);
     remote.ok(json!({"op":"commit"}));
     remote.close();
 
     let merge = || {
-        let result = Command::new(binary)
+        let result = Command::new(env!("CARGO_BIN_EXE_mizume"))
             .arg("merge-driver")
             .args([&base, &current, &incoming])
             .output()
@@ -439,9 +479,8 @@ fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
     assert_eq!(fs::read(&current).unwrap(), original);
 
     let mut remote = Session::open(&incoming);
-    remote.ok(json!({"op":"begin","revision":revision+1}));
-    remote
-        .ok(json!({"op":"replace","id":zero,"node":{"kind":"call","function":approved,"args":[]}}));
+    remote.ok(json!({"op":"begin","revision":edits.branch_revision+1}));
+    remote.ok(edits.approved_edit);
     remote.ok(json!({"op":"commit"}));
     remote.close();
 
@@ -450,9 +489,9 @@ fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
     assert_eq!(receipt["verified_requirements"], 1);
     assert_eq!(
         receipt["call_scope_replay"]["requirements"],
-        json!([restriction])
+        json!([edits.restriction])
     );
-    assert_eq!(receipt["parameter_flow_replay"]["requirement"], flow);
+    assert_eq!(receipt["parameter_flow_replay"]["requirement"], edits.flow);
     let mut merged = Session::open(&current);
     merged.ok(json!({"op":"compile","output":"report"}));
     let observed = Command::new(directory.path().join("report"))
@@ -460,6 +499,58 @@ fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
         .status()
         .unwrap();
     assert_eq!(observed.code(), Some(8));
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn apply_reconciles_retained_call_contracts_without_listing_requirements() {
+    let _native = super::native_process_guard();
+    let directory = tempfile::tempdir().unwrap();
+    let base = directory.path().join("base.spg.json");
+    let project = directory.path().join("report.spg.json");
+    let edits = prepare_mixed_call_edit(&base, &project);
+    let before = fs::read(&project).unwrap();
+    let revision = edits.branch_revision + 1;
+    let mut session = Session::open_as("mcp", &project);
+    initialize(&mut session, "2025-11-25");
+
+    let (error, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":revision,"verify":true,
+        "edits":[edits.different_edit,{"op":"enforce_call_contracts"}]}),
+    );
+    assert!(
+        error && diagnostic(&refused, "parameter_previous_value_mismatch"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&project).unwrap(), before);
+
+    let (error, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":revision,"verify":true,
+        "edits":[edits.approved_edit,{"op":"enforce_call_contracts"}]}),
+    );
+    assert!(!error, "{applied}");
+    assert_eq!(applied["revision"], revision + 1);
+    assert_eq!(applied["verified_requirements"], json!([edits.acceptance]));
+    let replay = &applied["refactorings"][0];
+    assert_eq!(
+        replay["call_scope_replay"]["requirements"],
+        json!([edits.restriction])
+    );
+    assert_eq!(replay["parameter_flow_replay"]["requirement"], edits.flow);
 }
 
 #[test]

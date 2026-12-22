@@ -24,7 +24,7 @@ struct ScopeChanges {
 }
 
 #[derive(Serialize)]
-pub(super) struct MergeScopeRepair {
+pub(super) struct ScopeReplay {
     requirements: BTreeSet<Id>,
     #[serde(flatten)]
     changes: ScopeChanges,
@@ -69,6 +69,12 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     })
 }
 
+pub(super) fn verified_forwarding(graph: &Graph, policy: Id, wrapper: Id) -> bool {
+    matches!(graph.nodes.get(&policy), Some(Node::Requirement { targets, delegation: Some(spec), .. })
+        if targets.iter().any(|&target| delegation_wrapper(graph, target) == wrapper)
+            && forwarding::satisfies(graph, wrapper, spec))
+}
+
 fn scope_required(requirement: Id) -> Failure {
     failure(
         "expected_retained_call_scope",
@@ -81,7 +87,7 @@ pub(super) fn is_violation(issue: &Diagnostic) -> bool {
     matches!(issue.code, "forbidden_call" | "forbidden_call_site")
 }
 
-pub(super) fn plan_merge(
+pub(super) fn plan_violations(
     graph: &Graph,
     mut diagnostics: Failure,
     approved: impl Fn(Id, Id, Id) -> bool,
@@ -116,7 +122,7 @@ pub(super) struct ScopePlan {
 }
 
 impl ScopePlan {
-    pub(super) fn apply(self, graph: &mut Graph) -> Outcome<MergeScopeRepair> {
+    pub(super) fn apply(self, graph: &mut Graph) -> Outcome<ScopeReplay> {
         let mut forwarding_requirements = BTreeSet::new();
         let updated_calls = self.rewrites.len();
         for (call, policy) in self.rewrites {
@@ -135,7 +141,7 @@ impl ScopePlan {
             graph.nodes.insert(call, replacement);
             forwarding_requirements.insert(policy);
         }
-        Ok(MergeScopeRepair {
+        Ok(ScopeReplay {
             requirements: self.requirements,
             changes: ScopeChanges {
                 updated_calls,

@@ -152,6 +152,12 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 制限を追加する編集と同じ `apply`、または拒否された変更を保持した作業版の `draft:"resume"` で使える。元の入口の確定済み委譲を確認できないときは `no_equivalent_scope_repair` を返す。候補全体の構造と保持要求を照合し、`updated_calls` と使用した `forwarding_requirements` を `refactorings` に返す。既存のネイティブ条件も確認する場合は `verify:true` または `deliver` を使う。 [保留した編集を修復する試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_call_scope.py)
 
+## 保持した呼び出し条件をまとめて修復する
+
+関連する構造編集の後に `{"op":"enforce_call_contracts"}` を置く。Kernel が違反している旧入口の利用制限を見つけ、確定版にある同じ制限と実装済みの委譲を根拠に呼び出し先を移行する。続いて、移行後の経路に対して確定版と同じ引数伝播条件を適用する。個々の要求 ID と実行順は Kernel が決める。
+
+修正件数と適用した条件 ID は `refactorings` の `call_scope_replay` と `parameter_flow_replay` または `parameter_flow_replays` に入る。対象の修正がなければその項目を省く。委譲を照合できない場合や、従来値が一致せず別の判断が必要な場合は診断を返し、この操作による変更を作業版に残さない。`apply` の `verify:true` または `deliver` を組み合わせると、構造修正後の実行条件も照合できる。 [Git 統合での承認の参照先](BRANCH_MERGE.md#自動統合する条件)
+
 ## 後続リビジョンでの委譲契約
 
 移行時に `introduce_variant` に `"retain_delegation":"旧料金 API は既定値 3 を使う"` を指定すると、Kernel が元の公開関数、新関数、型付き既定値を結び付け、同じトランザクションで保護付き要求を追加する。値には空白以外を含む要求文を渡す。検証応答 `verified_migration.retained_requirement` は追加した要求 ID。複合編集の `public_migration` にも同じ文を指定すると、確定時に本文・対象・委譲先・既定値・保護の有無を照合する。省略時はその移行リビジョンでの検証だけを行う。

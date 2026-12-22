@@ -824,6 +824,13 @@ impl Kernel {
         crate::refactor::scope::enforce(self.draft_mut()?, &base, requirement)
     }
 
+    pub(crate) fn enforce_call_contracts(
+        &mut self,
+    ) -> Outcome<crate::refactor::call_contracts::CallRepairs> {
+        let base = Arc::clone(&self.committed);
+        crate::refactor::call_contracts::enforce(self.draft_mut()?, &base)
+    }
+
     pub(crate) fn enforce_parameter_flow(
         &mut self,
         requirement: Id,

@@ -1,14 +1,12 @@
 //! Merge validated Git snapshots while preserving the current branch's node IDs.
 use super::{
-    parameter_flow,
-    scope::{self, MergeScopeRepair},
+    call_contracts::{self, CallRepairs},
+    parameter_flow, scope,
 };
 use crate::{
-    check::{
-        delegation_wrapper, forwarding, parameter_flow::CallIndex, validate, validate_transition,
-    },
+    check::{parameter_flow::CallIndex, validate, validate_transition},
     identity::{self, Identity, TrackedIds},
-    kernel::{Failure, Outcome, failure},
+    kernel::{Outcome, failure},
     model::{Graph, Id, Node},
     native,
     review::proofs,
@@ -34,12 +32,8 @@ pub(crate) struct Receipt {
     verified_result_equivalence: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     verified_postconditions: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    call_scope_replay: Option<MergeScopeRepair>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    parameter_flow_replay: Option<parameter_flow::Repair>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    parameter_flow_replays: Vec<parameter_flow::Repair>,
+    #[serde(flatten)]
+    call_repairs: CallRepairs,
 }
 
 #[derive(Serialize)]
@@ -163,13 +157,29 @@ fn merge(
             candidate.tracked_ids.as_ref().expect("merged lineage"),
             &keys,
         );
-        candidate = reconcile_call_contracts(
-            &base_view,
-            [&current_view, &incoming_view],
-            &merged,
+        let first_generated = Id(candidate.next_id);
+        (candidate, receipt.call_repairs) = call_contracts::reconcile(
+            &candidate,
+            current,
             diagnostics,
-            &mut receipt,
+            |restriction, policy, wrapper| {
+                [&current_view, &incoming_view]
+                    .iter()
+                    .any(|parent| parent.approved_forwarding(&merged, restriction, policy, wrapper))
+            },
+            |requirements| {
+                let base_index = CallIndex::new(base);
+                requirements
+                    .into_iter()
+                    .map(|id| {
+                        base_view
+                            .approved_parameter_relays(&base_index, &merged, id)
+                            .map(|relays| (id, relays))
+                    })
+                    .collect()
+            },
         )?;
+        candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
         receipt.record_changes(current, &candidate);
     }
     if proofs::has_checks(&candidate) {
@@ -209,71 +219,6 @@ fn merge(
         )?
         .len();
     Ok((candidate, receipt))
-}
-
-fn reconcile_call_contracts(
-    base: &Indexed<'_>,
-    parents: [&Indexed<'_>; 2],
-    merged: &Indexed<'_>,
-    mut diagnostics: Failure,
-    receipt: &mut Receipt,
-) -> Outcome<Graph> {
-    let current = parents[0].graph;
-    let first_generated = Id(merged.graph.next_id);
-    let mut candidate = merged.graph.clone();
-    if diagnostics.iter().any(scope::is_violation) {
-        if diagnostics
-            .iter()
-            .any(|issue| !scope::is_violation(issue) && issue.parameter_flow_requirement.is_none())
-        {
-            return Err(diagnostics);
-        }
-        let violations = diagnostics
-            .into_iter()
-            .filter(scope::is_violation)
-            .collect();
-        let plan = scope::plan_merge(&candidate, violations, |restriction, policy, wrapper| {
-            parents
-                .iter()
-                .any(|parent| parent.approved_forwarding(merged, restriction, policy, wrapper))
-        })?;
-        receipt.call_scope_replay = Some(plan.apply(&mut candidate)?);
-        // Retargeting a call can add or remove a path governed by a parameter
-        // flow. Discover those violations on the transformed call graph.
-        diagnostics = validate_transition(current, &candidate)
-            .err()
-            .unwrap_or_default();
-    }
-
-    if !diagnostics.is_empty() {
-        let Some(requirements) = parameter_flow::violated_requirements(&diagnostics) else {
-            return Err(diagnostics);
-        };
-        let base_index = CallIndex::new(base.graph);
-        let replay = (|| {
-            let known = requirements
-                .into_iter()
-                .map(|id| {
-                    base.approved_parameter_relays(&base_index, merged, id)
-                        .map(|relays| (id, relays))
-                })
-                .collect::<Outcome<BTreeMap<_, _>>>()?;
-            parameter_flow::repair_flows(&candidate, known.iter().map(|(&id, relays)| (id, relays)))
-        })();
-        let (updated, mut reports) = replay.map_err(|reason| {
-            diagnostics.extend(reason);
-            diagnostics
-        })?;
-        candidate = updated;
-        if reports.len() == 1 {
-            receipt.parameter_flow_replay = reports.pop();
-        } else {
-            receipt.parameter_flow_replays = reports;
-        }
-    }
-    candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
-    validate_transition(current, &candidate)?;
-    Ok(candidate)
 }
 
 /// Compare branches in a common ID space before assigning actual output numbers.
@@ -364,18 +309,7 @@ impl<'a> Indexed<'a> {
         ) else {
             return false;
         };
-        let Node::Requirement {
-            targets,
-            delegation: Some(spec),
-            ..
-        } = &self.graph.nodes[&policy]
-        else {
-            return false;
-        };
-        targets
-            .iter()
-            .any(|&target| delegation_wrapper(self.graph, target) == wrapper)
-            && forwarding::satisfies(self.graph, wrapper, spec)
+        scope::verified_forwarding(self.graph, policy, wrapper)
     }
 }
 
@@ -473,9 +407,7 @@ fn materialize(
         verified_requirements: 0,
         verified_result_equivalence: None,
         verified_postconditions: None,
-        call_scope_replay: None,
-        parameter_flow_replay: None,
-        parameter_flow_replays: Vec::new(),
+        call_repairs: CallRepairs::default(),
     };
     for &key in resolved.keys() {
         let from = remote.handle(key);
