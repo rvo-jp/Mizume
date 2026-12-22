@@ -1722,7 +1722,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         let byte_view_report = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
                             && matches!(graph.nodes.get(target), Some(Node::Function { returns, .. })
-                                if (matches!(returns, Type::I32 | Type::Bool) || matches!(returns,
+                                if (matches!(returns, Type::I32 | Type::Bool | Type::Size) || matches!(returns,
                                     Type::Record(_) if supports_proof_record_layout(graph, *returns)))
                                     && signature_matches(graph, *target, *returns, [Type::ByteView].into_iter())));
                         let seeded_byte_walk = matches!(targets.as_slice(), [target]
@@ -1745,6 +1745,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             matches!(targets.as_slice(), [target]
                                 if field_projection(graph, *target, field).is_some_and(|(_, ty)|
                                     (public_function && ty.is_native_scalar())
+                                    || (byte_view_report && ty == Type::Size)
                                     || (public_byte_function && matches!(ty, Type::I32 | Type::Bool))))
                         } else {
                             module || public_function || public_byte_function

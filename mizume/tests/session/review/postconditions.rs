@@ -823,13 +823,16 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
 
     let total = edit.insert(json!({"kind":"record_field","name":"total","ty":"i32"}));
     let accept = edit.insert(json!({"kind":"record_field","name":"accept","ty":"bool"}));
+    let wide = edit.insert(json!({"kind":"record_field","name":"wide","ty":"size"}));
     let summary =
-        edit.insert(json!({"kind":"record_type","name":"summary","fields":[accept,total]}));
+        edit.insert(json!({"kind":"record_type","name":"summary","fields":[accept,total,wide]}));
     let summary_type = json!({"record":summary});
     let record = |edit: &mut Session, value: &Value| {
         let accepted = edit.insert(json!({"kind":"bool","value":true}));
+        let wide_value = edit.insert(json!({"kind":"size","value":"18446744073709551615"}));
         edit.insert(json!({"kind":"record_value","record":summary,"fields":[
-            {"field":accept,"value":accepted},{"field":total,"value":value}
+            {"field":accept,"value":accepted},{"field":total,"value":value},
+            {"field":wide,"value":wide_value}
         ]}))
     };
     let byte_view = |edit: &mut Session| {
@@ -900,14 +903,14 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
         "functions":[step,walk,initialize_report,report,view_total,file],"exports":[walk,report,view_total,file]}));
     let delegation = edit.insert(json!({"kind":"requirement","targets":[file],"retained":true,
         "statement":"Use the view report to publish byte totals",
-        "delegation":{"function":report,"max_buffer_bytes":4096,"output":{"accept":accept,"fields":[total]}}
+        "delegation":{"function":report,"max_buffer_bytes":4096,"output":{"accept":accept,"fields":[total,wide]}}
     }));
     edit.ok(json!({"op":"implement_byte_fold","function":walk,"update":step}));
     edit.ok(json!({"op":"implement_delegation","requirement":delegation}));
     edit.ok(json!({"op":"set_entry","entry":file}));
     let native = edit.insert(json!({"kind":"requirement","targets":[file],"retained":true,
         "statement":"Write the sum of the byte values in abc","inputs":["input","output"],"exit_code":0,
-        "files":{"setup":{"input":"abc","output":"old"},"expect":{"output":"294\n"}}
+        "files":{"setup":{"input":"abc","output":"old"},"expect":{"output":"294\n18446744073709551615\n"}}
     }));
     edit.ok(json!({"op":"commit"}));
     edit.close();
@@ -925,17 +928,21 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
     };
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-11-25");
+    let retain_wide = json!({"op":"insert","node":{"kind":"requirement","targets":[report],
+        "retained":true,"preserve_result_from":{"commit":reference,"field":wide},
+        "statement":"Keep the unsigned report field"}});
     let (error, approved) = tool(
         &mut mcp,
         "apply",
         json!({"revision":1,"verify":true,
-            "edits":[retain(&walk),retain(&report),retain(&view_total)]}),
+            "edits":[retain(&walk),retain(&report),retain(&view_total),retain_wide]}),
     );
     assert!(!error, "{approved}");
     let expected = json!([
         approved["inserted"][0]["id"],
         approved["inserted"][1]["id"],
-        approved["inserted"][2]["id"]
+        approved["inserted"][2]["id"],
+        approved["inserted"][3]["id"]
     ]);
     let (error, reordered) = tool(
         &mut mcp,

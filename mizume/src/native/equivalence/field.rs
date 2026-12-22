@@ -1,7 +1,7 @@
 //! Compare one stable field of an approved public return record.
 use super::{
-    Equivalence, Purpose, check_public, compare_scalar, confirm_difference, projected_fold, replay,
-    smt,
+    Equivalence, Purpose, check_public, compare_scalar, compare_view_report, confirm_difference,
+    replay, smt,
 };
 use crate::{
     check::field_projection,
@@ -36,19 +36,16 @@ pub(crate) fn compare_field(
             reason: "result_field_type_changed",
         });
     }
-    let model = match (
-        projected_fold::Projection::recognize(prior, target, Some(field)),
-        projected_fold::Projection::recognize(candidate, target, Some(field)),
-    ) {
-        (Some(a), Some(b)) => projected_fold::compare((prior, a), (candidate, b)),
-        _ => compare_scalar(
+    let projection = Some((field, ty));
+    let model = compare_view_report(prior, candidate, target, projection).unwrap_or_else(|| {
+        compare_scalar(
             (prior, target),
             (candidate, target),
             smt::Domain::All,
             Purpose::Verification,
-            Some((field, ty)),
-        ),
-    };
+            projection,
+        )
+    });
     Ok(confirm_difference(model, |inputs, before, after| {
         let observed = |graph, record, value: &ReturnValue| {
             let ReturnValue::Scalar(value) = *value else {

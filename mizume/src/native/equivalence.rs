@@ -7,6 +7,7 @@ mod integer_holes;
 mod postcondition;
 mod projected_fold;
 pub(crate) mod proof_receipt;
+mod report_composition;
 mod shape;
 
 pub(crate) use integer_holes::{Assignment, MAX_HOLES, fit_integer_holes};
@@ -356,11 +357,8 @@ fn comparison(
     candidate: &Graph,
     target: Id,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
-    if let (Some(before), Some(after)) = (
-        projected_fold::Projection::recognize(prior, target, None),
-        projected_fold::Projection::recognize(candidate, target, None),
-    ) {
-        return projected_fold::compare((prior, before), (candidate, after));
+    if let Some(proof) = compare_view_report(prior, candidate, target, None) {
+        return proof;
     }
     use byte_fold::composition;
     match (composition(prior, target), composition(candidate, target)) {
@@ -383,6 +381,27 @@ fn comparison(
             Purpose::Verification,
             None,
         ),
+    }
+}
+
+fn compare_view_report(
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+    field: Option<(Id, Type)>,
+) -> Option<Result<Option<solver::Counterexample>, Equivalence>> {
+    let selected = field.map(|(id, _)| id);
+    let affine = projected_fold::Projection::recognize(prior, target, selected)
+        .zip(projected_fold::Projection::recognize(
+            candidate, target, selected,
+        ))
+        .map(|(before, after)| projected_fold::compare((prior, before), (candidate, after)));
+    if matches!(affine, Some(Ok(_))) {
+        return affine;
+    }
+    match report_composition::prove(prior, candidate, target, field) {
+        Some(Ok(())) => Some(Ok(None)),
+        result => affine.or_else(|| result.map(|proof| proof.map(|()| None))),
     }
 }
 

@@ -4,6 +4,36 @@ use crate::model::{FileReportOutput, Graph, Id, Node, Type};
 
 pub(crate) const REJECTED: i32 = 65;
 
+pub(crate) enum DecimalField {
+    Signed,
+    Unsigned,
+}
+
+impl DecimalField {
+    pub(crate) fn from_field(graph: &Graph, field: Id) -> Option<Self> {
+        match graph.nodes.get(&field) {
+            Some(Node::RecordField { ty: Type::I32, .. }) => Some(Self::Signed),
+            Some(Node::RecordField { ty: Type::Size, .. }) => Some(Self::Unsigned),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn append(self, buffer: Id, value: Id) -> Node {
+        match self {
+            Self::Signed => Node::AppendI32 { buffer, value },
+            Self::Unsigned => Node::AppendSize { buffer, value },
+        }
+    }
+
+    fn appended_value(self, statement: &Node, buffer: Id) -> Option<Id> {
+        let value = match *statement {
+            Node::AppendI32 { value, .. } | Node::AppendSize { value, .. } => value,
+            _ => return None,
+        };
+        (self.append(buffer, value) == *statement).then_some(value)
+    }
+}
+
 pub(super) fn supports(graph: &Graph, ty: Type, output: &FileReportOutput) -> bool {
     let Type::Record(record) = ty else {
         return false;
@@ -11,11 +41,14 @@ pub(super) fn supports(graph: &Graph, ty: Type, output: &FileReportOutput) -> bo
     let Some(fields) = graph.record_fields(record) else {
         return false;
     };
-    let member = |field, ty| {
-        fields.contains(&field)
-            && matches!(graph.nodes.get(&field), Some(Node::RecordField { ty: actual, .. }) if *actual == ty)
-    };
-    member(output.accept, Type::Bool) && output.fields.iter().all(|&field| member(field, Type::I32))
+    fields.contains(&output.accept)
+        && matches!(
+            graph.nodes.get(&output.accept),
+            Some(Node::RecordField { ty: Type::Bool, .. })
+        )
+        && output.fields.iter().all(|&field| {
+            fields.contains(&field) && DecimalField::from_field(graph, field).is_some()
+        })
 }
 
 pub(super) fn matched_update(
@@ -105,8 +138,9 @@ pub(super) fn matched_update(
     )
         && lines.len() == 2 * layout.fields.len()
         && lines.chunks_exact(2).zip(&layout.fields).all(|(pair, &field)| {
-            matches!(graph.nodes.get(&pair[0]), Some(Node::AppendI32 { buffer: out, value })
-                if out == buffer && projected(graph, *value, data, field))
+            DecimalField::from_field(graph, field)
+                .and_then(|decimal| decimal.appended_value(graph.nodes.get(&pair[0])?, *buffer))
+                .is_some_and(|value| projected(graph, value, data, field))
             && matches!(graph.nodes.get(&pair[1]), Some(Node::AppendByte { buffer: out, value })
                 if out == buffer && matches!(graph.nodes.get(value), Some(Node::I32 { value: 10 })))
         })

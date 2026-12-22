@@ -2,7 +2,7 @@
 use crate::{
     check::{
         byte_report::{ByteStep, Readout, Report},
-        file_report::REJECTED,
+        file_report::{DecimalField, REJECTED},
         signature_matches, validate, value_seed_compatible,
     },
     effects::EffectIndex,
@@ -306,8 +306,10 @@ pub(super) fn install_report_output(
     )?;
     let mut output = vec![buffer];
     for &field in &layout.fields {
+        let decimal =
+            DecimalField::from_field(graph, field).expect("validated numeric report field");
         let value = read_report_field(graph, report, field)?;
-        output.push(insert_node(graph, Node::AppendI32 { buffer, value })?);
+        output.push(insert_node(graph, decimal.append(buffer, value))?);
         let newline = insert_node(graph, Node::I32 { value: 10 })?;
         output.push(insert_node(
             graph,
