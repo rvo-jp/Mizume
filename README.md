@@ -20,7 +20,7 @@ git clone https://github.com/rvo-jp/Mizume.git
 cd Mizume
 ```
 
-リポジトリのルートでビルドします。Rust 1.89 以降と Clang が必要です。macOS は arm64 または x86_64 と Apple Command Line Tools、GNU/Linux は aarch64 または x86_64 と Clang、GNU binutils、C/C++ の開発ライブラリを使います。
+[試作環境](docs/guide/DEVELOPMENT.md#試作環境)を用意し、リポジトリのルートでビルドします。
 
 ```sh
 cargo build --release --locked
