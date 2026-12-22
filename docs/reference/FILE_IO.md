@@ -289,7 +289,7 @@ Kernel はその値を前提に分岐と呼び出しをたどり、条件式自�
 
 `routed_file_operations` は変更した直接操作のパス式数。同じパス式に複数の効果があっても一件として数える。`routed_call_arguments` は付け替えた呼び出し引数数で、0 件なら省略する。共通の許可先が複数なら `ambiguous_file_destination`、個々の効果と適用条件に候補があっても共通の引数がなければ `conflicting_file_destination` を返す。計算式の評価を消す場合や、対象関数に適用した方針に未確定の経路やHoleが残る場合も、確定せずに診断を返す。引数を付け替える条件と保証の範囲は設計文書に記載する。 [呼び出し先を共有する場合](DESIGN.md#ファイル効果を保存する契約)
 
-`ambiguous_file_destination` の `file_routing` には、対象の `function`、編集するパス式の `path`、関係する `effects` が入る。`candidate_count` は候補の総数。`candidates` は許可を満たす仮引数の ID と名前を、関数の仮引数順で最大8件返す。入力の役割を決めたら、`path` にその引数を読む `read` を置いて再試行できる。
+`ambiguous_file_destination` の `file_routing` には、対象の `function`、編集するパス式の `path`、関係する `effects` が入る。`candidate_count` は候補の総数。`candidates` は許可を満たす仮引数の ID と名前を、関数の仮引数順で最大8件返す。入力の役割を決めたら、その引数を読む `read` を指定して再試行できる。失敗したバッチで追加する予定だった式は、元の `insert` を直して同じリビジョンに再送する。既存の式は `path` の ID を指定する `replace` で編集する。
 
 ### 読み取り上限を実行入口で指定する
 

@@ -359,6 +359,7 @@ fn a_selected_path_keeps_its_read_budget_and_publication_protection() {
         diagnostic(&refused, "file_path_evaluation_required"),
         "{refused}"
     );
+    assert!(refused["diagnostics"][0].get("file_routing").is_none());
     session.close();
 }
 

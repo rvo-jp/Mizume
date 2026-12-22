@@ -143,8 +143,14 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
     assert!(!alternate.exists());
 
     let path = choice["path"].as_u64().unwrap() as usize;
+    let input = choice["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|candidate| candidate["name"] == "input")
+        .unwrap();
     ambiguous[path - 1]["node"] = json!({
-        "kind":"read","binding":choice["candidates"][0]["parameter"]
+        "kind":"read","binding":input["parameter"]
     });
     let (failed, applied) = tool(
         &mut session,

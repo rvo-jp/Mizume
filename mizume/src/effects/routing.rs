@@ -94,6 +94,71 @@ struct PathSite {
     witness: Id,
 }
 
+enum BlockedPath {
+    EvaluationRequired,
+    Conflicting,
+    Ambiguous {
+        effects: Vec<FileEffect>,
+        shown: Vec<Id>,
+        candidate_count: usize,
+    },
+}
+
+impl PathSite {
+    fn apply(&self, graph: &mut Graph, destination: Result<Id, BlockedPath>) -> Outcome<()> {
+        match destination {
+            Ok(binding) => {
+                *graph
+                    .nodes
+                    .get_mut(&self.path)
+                    .expect("a validated path expression") = Node::Read { binding };
+                Ok(())
+            }
+            Err(BlockedPath::EvaluationRequired) => Err(failure(
+                "file_path_evaluation_required",
+                self.path,
+                "routing this path would remove the evaluation of an expression",
+            )),
+            Err(BlockedPath::Conflicting) => Err(failure(
+                "conflicting_file_destination",
+                self.path,
+                "no path argument satisfies every applicable rule for this value",
+            )),
+            Err(BlockedPath::Ambiguous {
+                effects,
+                shown,
+                candidate_count,
+            }) => {
+                let mut diagnostic = Diagnostic::new(
+                    "ambiguous_file_destination",
+                    self.witness,
+                    "the file policy permits multiple arguments for this operation",
+                );
+                let candidates = shown
+                    .into_iter()
+                    .map(|parameter| {
+                        let Node::Parameter { name, .. } = &graph.nodes[&parameter] else {
+                            unreachable!("a validated function parameter");
+                        };
+                        FileRoutingCandidate {
+                            parameter,
+                            name: name.clone(),
+                        }
+                    })
+                    .collect();
+                diagnostic.file_routing = Some(Box::new(FileRoutingEvidence {
+                    function: self.function,
+                    path: self.path,
+                    effects,
+                    candidate_count,
+                    candidates,
+                }));
+                Err(vec![diagnostic])
+            }
+        }
+    }
+}
+
 struct FileRoles<'a> {
     selected: PermissionSet<'a>,
     other: Vec<PermissionSet<'a>>,
@@ -160,10 +225,12 @@ fn route_operations(
         }
     }
     let mut count = 0;
-    for (path, (site, effects)) in sites {
+    for (site, effects) in sites.into_values() {
         let allowed = &permissions[&site.function];
-        if let Some(binding) = destination(graph, allowed, site, &effects, paths.origins(path))? {
-            retarget(graph, path, binding);
+        if let Some(destination) =
+            destination(graph, allowed, &site, &effects, paths.origins(site.path))
+        {
+            site.apply(graph, destination)?;
             count += 1;
         }
     }
@@ -173,86 +240,56 @@ fn route_operations(
 fn destination(
     graph: &Graph,
     roles: &FileRoles<'_>,
-    site: PathSite,
+    site: &PathSite,
     effects: &[FileEffect],
     origins: impl Iterator<Item = Option<Id>>,
-) -> Outcome<Option<Id>> {
-    let PathSite {
-        function,
-        path,
-        witness,
-    } = site;
+) -> Option<Result<Id, BlockedPath>> {
+    let PathSite { function, path, .. } = *site;
     if !effects.iter().any(|&effect| roles.constrains(effect)) {
-        return Ok(None);
+        return None;
     }
     if !matches!(graph.nodes[&path], Node::Hole { ty: Type::Path }) {
         let mut disallowed = false;
         for origin in origins {
             let Some(parameter) = origin else {
-                return Ok(None);
+                return None;
             };
             disallowed |= !effects
                 .iter()
                 .all(|&effect| permits(&roles.selected, effect, parameter));
         }
         if !disallowed {
-            return Ok(None);
+            return None;
         }
     }
     let Node::Function { params, .. } = &graph.nodes[&function] else {
         unreachable!("a file effect has a function owner");
     };
-    let approved: Vec<_> = params
-        .iter()
-        .copied()
-        .filter(|&parameter| {
-            effects
-                .iter()
-                .all(|&effect| roles.permits(effect, parameter))
-        })
-        .collect();
-    if !approved.is_empty()
-        && !matches!(
+    let mut approved = params.iter().copied().filter(|&parameter| {
+        effects
+            .iter()
+            .all(|&effect| roles.permits(effect, parameter))
+    });
+    if let Some(binding) = approved.next() {
+        if !matches!(
             graph.nodes[&path],
             Node::Read { .. } | Node::Hole { ty: Type::Path }
-        )
-    {
-        return Err(failure(
-            "file_path_evaluation_required",
-            path,
-            "routing this path would remove the evaluation of an expression",
-        ));
-    }
-    if let [binding] = approved.as_slice() {
-        return Ok(Some(*binding));
-    }
-    if !approved.is_empty() {
-        let mut diagnostic = Diagnostic::new(
-            "ambiguous_file_destination",
-            witness,
-            "the file policy permits multiple arguments for this operation",
-        );
-        let candidates = approved
-            .iter()
-            .take(8)
-            .map(|&parameter| {
-                let Node::Parameter { name, .. } = &graph.nodes[&parameter] else {
-                    unreachable!("a validated function parameter");
-                };
-                FileRoutingCandidate {
-                    parameter,
-                    name: name.clone(),
-                }
-            })
-            .collect();
-        diagnostic.file_routing = Some(Box::new(FileRoutingEvidence {
-            function,
-            path,
-            effects: effects.to_vec(),
-            candidate_count: approved.len(),
-            candidates,
-        }));
-        return Err(vec![diagnostic]);
+        ) {
+            return Some(Err(BlockedPath::EvaluationRequired));
+        }
+        if let Some(another) = approved.next() {
+            let shown: Vec<_> = [binding, another]
+                .into_iter()
+                .chain(approved.by_ref())
+                .take(8)
+                .collect();
+            return Some(Err(BlockedPath::Ambiguous {
+                effects: effects.to_vec(),
+                candidate_count: shown.len() + approved.count(),
+                shown,
+            }));
+        }
+        return Some(Ok(binding));
     }
     if roles.rules().all(|rule| {
         effects.iter().all(|&effect| {
@@ -261,23 +298,9 @@ fn destination(
                 .any(|&parameter| permits(rule, effect, parameter))
         })
     }) {
-        return Err(failure(
-            "conflicting_file_destination",
-            path,
-            "no path argument satisfies every applicable rule for this value",
-        ));
+        return Some(Err(BlockedPath::Conflicting));
     }
-    Ok(None)
-}
-
-fn retarget(graph: &mut Graph, path: Id, destination: Id) {
-    let node = graph
-        .nodes
-        .get_mut(&path)
-        .expect("a validated path expression");
-    *node = Node::Read {
-        binding: destination,
-    };
+    None
 }
 
 fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> Outcome<usize> {
@@ -285,14 +308,14 @@ fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> 
     loop {
         let index = EffectIndex::shared(graph, true);
         let routes = call_routes(graph, &index, permissions);
-        let affected = index.caller_closure(routes.iter().map(|route| route.caller));
+        let affected = index.caller_closure(routes.iter().map(|route| route.site.function));
         let before = count;
         // Implementation-derived roles need a stable callee. Declared
         // roles hold under any completion that passes the final policy
         // checks, so changes through them can proceed together.
         for route in routes {
             if route.by_policy || !affected.contains(&route.callee) {
-                retarget(graph, route.argument, route.destination?);
+                route.site.apply(graph, route.destination)?;
                 count += 1;
             }
         }
@@ -303,11 +326,10 @@ fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> 
 }
 
 struct CallRoute {
-    caller: Id,
+    site: PathSite,
     callee: Id,
-    argument: Id,
     by_policy: bool,
-    destination: Outcome<Id>,
+    destination: Result<Id, BlockedPath>,
 }
 
 fn call_routes(
@@ -376,23 +398,17 @@ fn call_routes(
                 if kinds.is_empty() {
                     continue;
                 }
-                if let Some(destination) = destination(
-                    graph,
-                    allowed,
-                    PathSite {
-                        function: caller,
-                        path: argument,
-                        witness: call,
-                    },
-                    kinds,
-                    paths.origins(argument),
-                )
-                .transpose()
+                let site = PathSite {
+                    function: caller,
+                    path: argument,
+                    witness: call,
+                };
+                if let Some(destination) =
+                    destination(graph, allowed, &site, kinds, paths.origins(argument))
                 {
                     routes.push(CallRoute {
-                        caller,
+                        site,
                         callee,
-                        argument,
                         by_policy,
                         destination,
                     });
