@@ -1,9 +1,10 @@
 //! Compare two evaluations of the same function with selected inputs shared.
-use super::{ComparedRun, Postcondition, replay, unsupported};
+use super::{ComparedRun, Postcondition, unsupported};
 use crate::{
     check::field_projection,
     model::{DeterminedResult, Graph, Id, Node, ReturnValue},
     native::equivalence::{
+        replay_examples,
         shape::{Boundary, ValueShape},
         smt::{self, AFTER, BEFORE},
         solver::{self, Purpose, Strategy},
@@ -65,10 +66,22 @@ pub(crate) fn verify_result_determination(
                     result.clone()
                 }
             };
-            if left != right
-                && replay(graph, function, &model.inputs, &expected(&left))
-                && replay(graph, function, &second, &expected(&right))
-            {
+            let target = [function];
+            let examples = [
+                (
+                    function,
+                    target.as_slice(),
+                    model.inputs.as_slice(),
+                    &expected(&left),
+                ),
+                (
+                    function,
+                    target.as_slice(),
+                    second.as_slice(),
+                    &expected(&right),
+                ),
+            ];
+            if left != right && replay_examples(graph, &examples) {
                 Postcondition::Violated {
                     inputs: model.inputs,
                     result: left,

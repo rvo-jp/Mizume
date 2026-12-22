@@ -1290,17 +1290,11 @@ fn a_retained_projection_depends_only_on_its_named_inputs() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), committed);
 
-    let inspected: Value = serde_json::from_slice(&committed).unwrap();
-    let last = inspected["nodes"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(|key| key.parse::<u64>().unwrap())
-        .max()
-        .unwrap();
-    let new_worker_input = last + 1;
-    let order_value = last + 2;
-    let new_worker_value = last + 3;
+    let (error, overview) = tool(&mut mcp, "overview", json!({}));
+    assert!(!error, "{overview}");
+    let new_worker_input = overview["next_id"].as_u64().unwrap();
+    let order_value = new_worker_input + 1;
+    let new_worker_value = new_worker_input + 2;
     let (error, changed) = tool(
         &mut mcp,
         "apply",

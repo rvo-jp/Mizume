@@ -682,12 +682,16 @@ fn unsupported(side: &'static str, issue: smt::Unsupported) -> Equivalence {
 }
 
 fn replay(graph: &Graph, target: Id, inputs: &[Input], expected: &ReturnValue) -> bool {
-    run_function_examples(graph, None, &[(target, &[target], inputs, expected)], None).is_ok_and(
-        |results| {
-            matches!(results.as_slice(), [check] if check.passed
-            && matches!(check.result.execution, Execution::Exited { code: 0 }))
-        },
-    )
+    replay_examples(graph, &[(target, &[target], inputs, expected)])
+}
+
+fn replay_examples(graph: &Graph, examples: &[super::returns::Example<'_>]) -> bool {
+    run_function_examples(graph, None, examples, None).is_ok_and(|results| {
+        results.len() == examples.len()
+            && results.iter().all(|check| {
+                check.passed && matches!(check.result.execution, Execution::Exited { code: 0 })
+            })
+    })
 }
 
 #[cfg(test)]

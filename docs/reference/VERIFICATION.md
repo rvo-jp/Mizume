@@ -205,6 +205,16 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 
 十分な証拠と方針から選べる組は質問を省く。一組でも判断が残る場合は未確定の組を返し、全条件を満たす一意の修復ができた時点で全組を確定する。使った保存方針の ID は成功時の `reference_policies` に入る。 [適用範囲を変えた測定](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/HISTORY_RECOVERY.md#保存した互換方針を後の修復に使う)
 
+## 指定した入力だけで結果が決まることを確かめる
+
+`postcondition.determined_by` には、対象の公開関数で結果を決める仮引数の ID を指定する。Kernel は列挙した入力を共有し、ほかの入力を独立に変えた二実行を比較する。空のリストは、どの入力でも同じ結果になるという条件を表す。引数を追加すると、その入力も二実行で変わり得る。引数の並び順は契約の意味を変えない。`field` を指定するとレコードのその一項目を比較し、省略すると戻り値全体を比較する。
+
+```json
+{"kind":"requirement","statement":"見積額は注文だけで決まる","retained":true,"targets":[52],"postcondition":{"determined_by":[12],"field":21}}
+```
+
+この条件は、既存のソルバー変換で扱える純粋で停止する関数に適用する。違反時は、`inputs` と `result` に一回目、`comparison` の同じ項目に二回目の観測を返す。どちらの入力も現在の引数順で渡せる。両方をネイティブで再実行して差が一致した場合に反例を返す。保持要求は、検証付き編集、発行や候補選択でも他の事後条件と同じ手順で照合する。 [保存した事後条件](DELIVERY.md#承認した出力条件を確定に使う)
+
 ## 変更範囲と検証状況を確認する
 
 たとえば `mizume call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。
@@ -224,16 +234,6 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 `review` の `section:"postcondition"` は、`target` の入力と戻り値に対し、完全な `base_commit` の公開関数 `base_predicate` がすべての入力で真になるかを調べる。条件関数には対象と同じ引数に続けて結果を渡す。スカラーとレコードを使う純粋な計算を対象にする。`postcondition.status` が `violated` の場合は、対象と条件をネイティブで再実行した反例 `inputs` と `result` を返す。同じ条件を発行や統合で検査するには、保持要求に `postcondition` を保存する。 [永続化と確定時の検証](DELIVERY.md#承認した出力条件を確定に使う)・[出力条件の実証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/RESULT_POSTCONDITIONS.md)
 
 繰り返し検査する比較は、承認したコミットを `preserve_result_from` として保持要求に保存できる。対象にモジュールを指定すると、承認した版の公開関数すべてを一つの要求で照合できる。公開するレコードの一項目だけ維持する場合は、対象を関数にし、`preserve_result_from` に `commit` と `field` を指定する。受理範囲の改訂では `domain` を使って、維持する入力と観測値を指定できる。後続の `deliver` では、エージェントが別途比較を依頼しなくても条件を検査する。レコード引数の対応を過去の承認版に戻す場合は、`restore_result_fields` に要求とその版を指定する。 [発行条件の保存と改訂](DELIVERY.md#承認した戻り値の互換性を発行条件にする)・[受理範囲の改訂](DELIVERY.md#受理範囲の改訂で既存の結果を引き継ぐ)・[フィールド対応の復旧](DELIVERY.md#承認済みのフィールド対応を復旧する)
-
-### 指定した入力だけで結果が決まることを確かめる
-
-`postcondition.determined_by` には、対象の公開関数で結果を決める仮引数の ID を指定する。Kernel は列挙した入力を共有し、ほかの入力を独立に変えた二実行を比較する。空のリストは、どの入力でも同じ結果になるという条件を表す。引数を追加すると、その入力も二実行で変わり得る。引数の並び順は契約の意味を変えない。`field` を指定するとレコードのその一項目を比較し、省略すると戻り値全体を比較する。
-
-```json
-{"kind":"requirement","statement":"見積額は注文だけで決まる","retained":true,"targets":[52],"postcondition":{"determined_by":[12],"field":21}}
-```
-
-この条件は、既存のソルバー変換で扱える純粋で停止する関数に適用する。違反時は、`inputs` と `result` に一回目、`comparison` の同じ項目に二回目の観測を返す。どちらの入力も現在の引数順で渡せる。両方をネイティブで再実行して差が一致した場合に反例を返す。保持要求は、検証付き編集、発行や候補選択でも他の事後条件と同じ手順で照合する。 [保存した事後条件](DELIVERY.md#承認した出力条件を確定に使う)
 
 保存例を通った変更でも、保持した戻り値の同値条件に反例がある場合は `recover {}` を使える。承認版から公開関数一つを直し、依存する公開入口の条件も確かめられた場合は、確定リビジョンと修復した `restored_expression` または `restored_affine_body` を返す。発行する場合は、そのリビジョンと空の `edits` を `deliver` に渡して検証済みの成果物を生成する。 [確定条件と診断](VERIFICATION.md#git-履歴から参照版を選んで回帰を直す)
 
