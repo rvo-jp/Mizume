@@ -214,7 +214,8 @@ impl EffectIndex {
             let Node::Requirement { targets, .. } = node else {
                 continue;
             };
-            let ([function], Some(Ok(publication))) = (targets.as_slice(), node.output_paths())
+            let ([function], Some(Ok(publication))) =
+                (targets.as_slice(), graph.output_paths(node))
             else {
                 continue;
             };

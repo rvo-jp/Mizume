@@ -83,8 +83,8 @@ impl EffectIndex {
         let output_checks = self.entry_path_checks.get(&entry.entry).copied();
         if self.report(entry.entry).external_call.is_some()
             || output_checks.is_some_and(|witness| {
-                graph.nodes[&witness.operation]
-                    .output_paths()
+                graph
+                    .output_paths(&graph.nodes[&witness.operation])
                     .is_some_and(|paths| {
                         paths.is_ok_and(|paths| paths.has_unconditional_path_checks())
                     })

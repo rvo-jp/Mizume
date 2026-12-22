@@ -270,37 +270,26 @@ impl Comparison {
         let shared_examples = c_abi::shared_library_examples(base, &candidate, &affected_ids);
         let shared_library_examples = shared_examples.len();
         ids.extend(shared_examples);
-        let changed_runtime_policy = seeds.iter().any(|id| {
-            let before = base.nodes.get(id);
-            let after = candidate.nodes.get(id);
-            read_limits(before) != read_limits(after)
-                || output_commit(before) != output_commit(after)
-        });
+        let old_publication = base.entry_publication().map(|(_, paths)| paths);
+        let new_publication = candidate.entry_publication().map(|(_, paths)| paths);
+        let changed_runtime_policy = old_publication != new_publication
+            || seeds
+                .iter()
+                .any(|id| read_limits(base.nodes.get(id)) != read_limits(candidate.nodes.get(id)));
         // Native exit-code examples run the selected executable even if their
         // declaration links to a different program node.
         if changed_runtime_policy
             || [
-                (base.as_ref(), &before_affected),
-                (candidate.as_ref(), &current_affected),
+                (&old_publication, &before_affected),
+                (&new_publication, &current_affected),
             ]
             .iter()
-            .any(|(graph, affected)| {
-                graph
-                    .entry_publication()
-                    .and_then(|(_, output)| output.verify_candidate)
+            .any(|(publication, affected)| {
+                publication
+                    .as_ref()
+                    .and_then(|output| output.verify_candidate.as_ref())
                     .is_some_and(|verify| affected.contains(&verify.function))
             })
-            || base.entry != candidate.entry
-            || base.entry.is_some_and(|id| before_affected.contains(&id))
-            || candidate
-                .entry
-                .is_some_and(|id| current_affected.contains(&id))
-            || base
-                .command_line()
-                .is_some_and(|cli| before_affected.contains(&cli.id))
-            || candidate
-                .command_line()
-                .is_some_and(|cli| current_affected.contains(&cli.id))
         {
             ids.extend(base.entry);
             ids.extend(candidate.entry);
@@ -1036,8 +1025,8 @@ fn read_limits(node: Option<&Node>) -> Option<&[crate::model::FileReadLimit]> {
     }
 }
 
-fn output_commit(node: Option<&Node>) -> Option<crate::model::OutputPaths> {
-    node?.output_paths()?.ok()
+fn output_commit(graph: &Graph, node: Option<&Node>) -> Option<crate::model::OutputPaths> {
+    graph.output_paths(node?)?.ok()
 }
 
 fn boundary(

@@ -1219,8 +1219,14 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     let mut session = Session::open(&snapshot);
     session.ok(json!({"op":"begin","revision":0}));
 
-    let input = session.insert(json!({"kind":"parameter","name":"orders","ty":"path"}));
-    let output = session.insert(json!({"kind":"parameter","name":"report","ty":"path"}));
+    let input_role = session
+        .insert(json!({"kind":"parameter_role","key":"orders/input","name":"input","ty":"path"}));
+    let output_role = session
+        .insert(json!({"kind":"parameter_role","key":"orders/report","name":"output","ty":"path"}));
+    let input =
+        session.insert(json!({"kind":"parameter","name":"orders","ty":"path","role":input_role}));
+    let output =
+        session.insert(json!({"kind":"parameter","name":"report","ty":"path","role":output_role}));
     let include_report =
         session.insert(json!({"kind":"parameter","name":"include_report","ty":"bool"}));
     let source = session.insert(json!({"kind":"read","binding":input}));
@@ -1266,7 +1272,7 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
 
     session.insert(json!({"kind":"requirement","targets":[entry],"retained":true,
         "statement":"Replace the report only after successfully processing the input",
-        "allowed_file_effects":[{"effect":"read","parameter":input},{"effect":"write","parameter":output}],
+        "allowed_file_effects":[{"effect":"read","role":input_role},{"effect":"write","role":output_role}],
         "file_read_limits":[{"parameter":input,"max_bytes":4,"scope":"per_invocation"}],
         "publish_output_on_success":{"from_file_effects":true,"regular_destination":true,
                                      "verify_candidate":{"function":verifier}}}));

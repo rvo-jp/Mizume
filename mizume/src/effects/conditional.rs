@@ -68,7 +68,7 @@ pub(super) fn assess(
     allowed: &BTreeSet<FilePermission>,
 ) -> FilePolicyResult {
     if let Some(&witness) = index.entry_path_checks.get(&target)
-        && let Some(Ok(publication)) = graph.nodes[&witness.operation].output_paths()
+        && let Some(Ok(publication)) = graph.output_paths(&graph.nodes[&witness.operation])
     {
         for parameter in publication.protect_inputs {
             if let outcome @ FilePolicyResult::Violated(_) =

@@ -78,7 +78,7 @@ pub(super) fn check_requirement(
     node: &Node,
     analysis: &mut Analysis,
 ) {
-    let Some(resolved) = node.output_paths() else {
+    let Some(resolved) = graph.output_paths(node) else {
         return;
     };
     let paths = match resolved {

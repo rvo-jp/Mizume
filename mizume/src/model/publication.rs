@@ -3,6 +3,7 @@ use super::{
     FileEffect, FileEffectPolicy, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Node, Type,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
@@ -124,8 +125,10 @@ impl OutputPaths {
 }
 
 impl OutputPublication {
-    pub(crate) fn resolve(
+    fn resolve(
         &self,
+        graph: &Graph,
+        params: &[Id],
         effects: Option<&FileEffectPolicy>,
     ) -> Result<OutputPaths, &'static str> {
         match self {
@@ -157,20 +160,20 @@ impl OutputPublication {
                         "derive the destination and protected inputs from this requirement's unconditional file effects",
                     );
                 };
-                let mut inputs = Vec::new();
+                let mut inputs = BTreeSet::new();
                 let mut destination = None;
                 for permission in allowed {
-                    match *permission {
-                        FilePermission::Parameter {
+                    match permission.for_parameters(graph, params) {
+                        Some(FilePermission::Parameter {
                             effect: FileEffect::Read,
                             parameter,
-                        } => {
-                            inputs.push(parameter);
+                        }) => {
+                            inputs.insert(parameter);
                         }
-                        FilePermission::Parameter {
+                        Some(FilePermission::Parameter {
                             effect: FileEffect::Write,
                             parameter,
-                        } if destination.is_none() => {
+                        }) if destination.is_none_or(|prior| prior == parameter) => {
                             destination = Some(parameter);
                         }
                         _ => {
@@ -183,7 +186,7 @@ impl OutputPublication {
                 };
                 Ok(OutputPaths {
                     destination,
-                    protect_inputs: inputs,
+                    protect_inputs: inputs.into_iter().collect(),
                     protect_completed_input_reads: false,
                     regular_destination: *regular_destination,
                     stdout_on_dash: false,
@@ -194,17 +197,25 @@ impl OutputPublication {
     }
 }
 
-impl Node {
-    pub(crate) fn output_paths(&self) -> Option<Result<OutputPaths, &'static str>> {
-        let Self::Requirement {
+impl Graph {
+    pub(crate) fn output_paths(&self, node: &Node) -> Option<Result<OutputPaths, &'static str>> {
+        let Node::Requirement {
             publish_output_on_success: Some(publication),
             allowed_file_effects,
+            targets,
             ..
-        } = self
+        } = node
         else {
             return None;
         };
-        Some(publication.resolve(allowed_file_effects.as_ref()))
+        let params = match targets.as_slice() {
+            [target] => match self.nodes.get(target) {
+                Some(Node::Function { params, .. }) => params.as_slice(),
+                _ => &[],
+            },
+            _ => &[],
+        };
+        Some(publication.resolve(self, params, allowed_file_effects.as_ref()))
     }
 }
 
@@ -230,7 +241,7 @@ impl Graph {
         let entry = self.entry?;
         self.nodes.iter().find_map(|(&id, node)| match node {
             Node::Requirement { targets, .. } if targets.as_slice() == [entry] => {
-                Some((id, node.output_paths()?.ok()?))
+                Some((id, self.output_paths(node)?.ok()?))
             }
             _ => None,
         })

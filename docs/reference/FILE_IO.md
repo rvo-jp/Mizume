@@ -414,7 +414,7 @@ Kernel はその値を前提に分岐と呼び出しをたどり、条件式自�
 
 入力のIDは実行入口の `path` 仮引数で、宛先を除く重複のない最大16個。照合は通常の成功終了で発行する内容があるときだけ、最後の置換の直前に行う。どの処理が内容を用意した場合も、入口の条件が適用される。 `save_bytes` 固有の保護もある場合は両方を適用する。`regular_destination` は省略時に偽。真なら未作成のパスと通常ファイルを許可する。入力と同じデバイス・inodeは `output_input_alias`、通常ファイルに限定したときの末端のリンクや特殊ファイルは `output_not_regular` を標準エラーへ書き、終了値65を返す。判定に必要なメタデータが取得できない場合は74で終了する。入力のメタデータ照合は読取り作用に含め、読取り予算のバイト数は消費しない。宛先のメタデータ照合は発行に付随する。入力と宛先の名前を実行中に安定させる。
 
-同じ要求の `allowed_file_effects` がすべて入口のパス仮引数で指定した `read` と一つの `write` なら、`"publish_output_on_success":{"from_file_effects":true,"regular_destination":true}` で両方の役割を使える。Kernel が `write` のパスを発行先、`read` の各パスを保護対象とする。発行時には宣言した入力がすべて存在する必要がある。条件付き許可、無制限の許可、相対読取り、入出力の役割を兼ねる仮引数にはこの形を使えない。
+同じ要求の `allowed_file_effects` が入口のパス仮引数への `read` と一つの `write` を指定する場合、`"publish_output_on_success":{"from_file_effects":true,"regular_destination":true}` で両方の役割を使える。パスは仮引数 ID・引数位置・役割 ID のいずれでも指定できる。Kernel が `write` のパスを発行先、`read` の各パスを保護対象とする。発行時には宣言した入力がすべて存在する必要がある。条件付き許可、無制限の許可、相対読取り、入出力の役割を兼ねる仮引数にはこの形を使えない。
 
 ```json
 {"publish_output_on_success":{"destination":7,"protect_completed_input_reads":true}}
