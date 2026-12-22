@@ -1635,7 +1635,7 @@ fn a_retained_record_frame_protects_fields_added_after_it_was_approved() {
         &mut mcp,
         "apply",
         json!({"revision":1,"verify":true,"edits":[
-            {"op":"insert","node":{"kind":"record_field","name":"quota","ty":"i32"}},
+            {"op":"insert","node":{"kind":"record_field","name":"calibration","ty":"f64"}},
             {"op":"replace","id":symbols["2"],"node":{
                 "kind":"record_type","name":"policy","fields":[new_field,symbols["3"],symbols["4"]]
             }}
@@ -1647,11 +1647,12 @@ fn a_retained_record_frame_protects_fields_added_after_it_was_approved() {
     let (error, overview) = tool(&mut mcp, "overview", json!({}));
     assert!(!error, "{overview}");
     let new_value = overview["next_id"].as_u64().unwrap();
+    let nan = json!({"bits":"9221120237041090737"});
     let (error, changed) = tool(
         &mut mcp,
         "apply",
         json!({"revision":2,"verify":true,"edits":[
-            {"op":"insert","node":{"kind":"i32","value":0}},
+            {"op":"insert","node":{"kind":"f64","value":nan}},
             {"op":"replace","id":symbols["10"],"node":{
                 "kind":"record_update","record":symbols["2"],"base":symbols["11"],
                 "fields":[{"field":symbols["3"],"value":symbols["12"]},{"field":new_field,"value":new_value}]
@@ -1669,5 +1670,6 @@ fn a_retained_record_frame_protects_fields_added_after_it_was_approved() {
         proof["inputs"][0]["fields"][&field],
         proof["result"]["fields"][&field]
     );
+    assert_eq!(proof["result"]["fields"][&field], json!({"f64":nan}));
     assert_eq!(std::fs::read(&path).unwrap(), committed);
 }

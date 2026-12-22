@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     diagnostic::Execution,
-    model::{ChoiceLiteral, Input, Literal, ReturnValue, Type},
+    model::{Binary64, ChoiceLiteral, Input, Literal, ReturnValue, Type},
     native::process,
 };
 use std::{
@@ -305,7 +305,7 @@ fn entry(
             "false" => Literal::Boolean(false),
             _ => return None,
         },
-        Type::I32 | Type::Size | Type::Choice(_) => {
+        Type::I32 | Type::Size | Type::F64 | Type::Choice(_) => {
             if tokens.next()? != "(" || tokens.next()? != "_" {
                 return None;
             }
@@ -325,6 +325,9 @@ fn entry(
                 }),
                 (Type::Size, "64") => Literal::Size {
                     size: bits.parse().ok()?,
+                },
+                (Type::F64, "64") => Literal::F64 {
+                    f64: Binary64::from_bits(bits.parse().ok()?),
                 },
                 _ => return None,
             }

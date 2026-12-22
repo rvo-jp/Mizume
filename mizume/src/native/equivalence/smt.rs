@@ -162,7 +162,7 @@ fn sort(ty: Type) -> Option<&'static str> {
     match ty {
         Type::Bool => Some("Bool"),
         Type::I32 | Type::Choice(_) => Some("(_ BitVec 32)"),
-        Type::Size => Some("(_ BitVec 64)"),
+        Type::Size | Type::F64 => Some("(_ BitVec 64)"),
         _ => None,
     }
 }
@@ -177,7 +177,7 @@ fn literal(value: Literal) -> String {
         Literal::Boolean(b) => b.to_string(),
         Literal::Size { size } => bit_vector(size, 64),
         Literal::Choice(_) => unreachable!("choice constants use the module declaration"),
-        Literal::F64 { .. } => unreachable!("the SMT fragment excludes floats"),
+        Literal::F64 { f64 } => bit_vector(f64.bits(), 64),
     }
 }
 
@@ -300,9 +300,9 @@ impl<'a> Lower<'a> {
             let width = match ty {
                 Type::I32 | Type::Choice(_) => 32,
                 Type::Bool => 1,
-                Type::Size => 64,
+                Type::Size | Type::F64 => 64,
                 Type::Record(inner) => self.record_width(inner)?,
-                Type::F64 | Type::Sum(_) => {
+                Type::Sum(_) => {
                     return Unsupported::at(field, "unsupported_value_type");
                 }
                 _ => unreachable!("record fields have validated value types"),
@@ -509,6 +509,7 @@ impl<'a> Lower<'a> {
             Node::I32 { value } => return Ok(literal(Literal::Integer(*value))),
             Node::Bool { value } => return Ok(literal(Literal::Boolean(*value))),
             Node::Size { value } => return Ok(literal(Literal::Size { size: *value })),
+            Node::F64 { value } => return Ok(literal(Literal::F64 { f64: *value })),
             Node::Hole { ty: Type::I32 } => {
                 let Some(position) = self.integer_holes.iter().position(|&hole| hole == id) else {
                     return Unsupported::at(id, "unsupported_expression");
@@ -1219,13 +1220,10 @@ pub(super) fn record_frame_query(
     for field in retained {
         let input = field_symbol(&arguments[from], *field);
         let output = field_symbol(AFTER, *field);
-        for ((prior, _), (next, _)) in fields[field]
-            .scalars(&input)
-            .into_iter()
-            .zip(fields[field].scalars(&output))
-        {
-            differences.push(format!("(distinct {prior} {next})"));
-        }
+        differences.extend(distinct_values(
+            fields[field].scalars(&input),
+            fields[field].scalars(&output),
+        ));
     }
     if differences.is_empty() {
         query.push_str("(assert false)\n");
@@ -1236,18 +1234,22 @@ pub(super) fn record_frame_query(
 }
 
 fn differing_outputs(before: &ValueShape, after: &ValueShape) -> String {
-    let before_scalars = before.scalars(BEFORE);
-    let after_scalars = after.scalars(AFTER);
-    let different: Vec<_> = before_scalars
-        .iter()
-        .zip(after_scalars)
-        .map(|((prior, _), (next, _))| format!("(distinct {prior} {next})"))
-        .collect();
+    let different: Vec<_> = distinct_values(before.scalars(BEFORE), after.scalars(AFTER)).collect();
     match different.as_slice() {
         [] => "false".to_owned(),
         [output] => output.clone(),
         _ => format!("(or {})", different.join(" ")),
     }
+}
+
+fn distinct_values(
+    before: Vec<(String, Type)>,
+    after: Vec<(String, Type)>,
+) -> impl Iterator<Item = String> {
+    before
+        .into_iter()
+        .zip(after)
+        .map(|((prior, _), (next, _))| format!("(distinct {prior} {next})"))
 }
 
 fn paired_query(
