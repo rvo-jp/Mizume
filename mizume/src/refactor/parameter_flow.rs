@@ -88,10 +88,7 @@ impl Propagation {
             if !scope.affected.contains(&caller) {
                 continue;
             }
-            let Node::Call { args, .. } = &graph.nodes[&call] else {
-                unreachable!("indexed calls are direct calls");
-            };
-            let argument = args[scope.target_slot];
+            let argument = call_argument(graph, call, scope.target_slot);
             if Literal::from_node(&graph.nodes[&argument]) != Some(self.previous) {
                 return Err(failure(
                     "parameter_previous_value_mismatch",
@@ -607,7 +604,7 @@ fn add_relay_parameters(
             let Node::Call { args, .. } = graph.nodes.get_mut(&call).unwrap() else {
                 unreachable!("indexed calls are direct calls");
             };
-            args.push(argument);
+            args.push(context[function], argument);
         }
     }
     Ok((forwarded, fallbacks))

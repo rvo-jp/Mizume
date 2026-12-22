@@ -9,6 +9,7 @@
 
 ## 式と局所状態
 
+- `call` は `function` に関数 ID、`args` に評価順の引数を持つ。`args:[31,32]` は宣言順の仮引数へ対応する。`args:[{"parameter":9,"value":31},{"parameter":8,"value":32}]` は、式 31、32 を順に評価し、値を仮引数 9、8 に渡す。仮引数を ID で指定する場合は呼び出し先の全仮引数を一度ずつ指定する。Kernel は対応する型と式の包含を検査する。 [非公開署名の編集](EDITING.md#非公開関数の仮引数を並べ替える)
 - `integer_division` には `operation`（`quotient` または `remainder`）、`dividend`、`divisor`、`otherwise`、`ty` を指定する。3式と結果に同じ `i32` または `size` を使う。 [評価順と範囲超過](DESIGN.md#整数の商と余り)
 
 - `function` が `byte_view` を返すときは `borrows_from` に起点の読み取り専用引数 ID を指定する。公開 API の投影は、その位置をゼロ始まりの `result_borrows_argument` として返す。 [借用の規則](DESIGN.md#バイトバッファとファイル)

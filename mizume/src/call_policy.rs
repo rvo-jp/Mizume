@@ -272,9 +272,7 @@ impl CallPolicy {
         let mut failed = 0;
         let mut examples = Vec::new();
         for (&call, caller) in &current {
-            let Node::Call { args, .. } = &candidate.nodes[&call] else {
-                unreachable!()
-            };
+            let args = candidate.call_arguments(call).expect("validated call");
             let argument = args[self.argument];
             let value = overrides.get(caller).unwrap_or(&self.value);
             let reason = match value.matches(&candidate.nodes[&argument]) {

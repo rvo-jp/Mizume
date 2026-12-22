@@ -7,7 +7,7 @@ use crate::{
     refactor::{
         BindCArgument, BoundCArgument, BytePipelines, CallArgumentChange, CompatibilityPredicate,
         ExposeResultDetails, LiteralSelection, PackParameters, PipelinePlan, PublicMigration,
-        ReferenceRecordExamples,
+        ReferenceRecordExamples, ReorderParameters,
     },
     review::{self, Verify},
 };
@@ -190,6 +190,8 @@ pub(super) enum Request {
     ExportCBytePipelines(BytePipelines),
     PlanCBytePipeline(PipelinePlan),
     ChangeCallArgument(CallArgumentChange),
+    /// Change private formal order and bind any positional call once.
+    ReorderParameters(ReorderParameters),
     RepairLiteral {},
     MergeLiterals {
         base: String,
@@ -536,6 +538,7 @@ pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
                 json!({"variant":variant,"parameter":parameter,"updated_calls":updated_calls}),
             )
         }
+        Request::ReorderParameters(spec) => Reply::refactoring(kernel.reorder_parameters(spec)?),
         Request::PackParameters(spec) => Reply::refactoring(kernel.pack_parameters(spec)?),
         Request::ScaffoldSumMatch { hole, binding } => {
             Reply::refactoring(kernel.scaffold_sum_match(hole, binding)?)

@@ -2732,3 +2732,183 @@ fn public_migration_can_retain_a_checked_default_in_the_same_commit() {
     ));
     assert_eq!(next.ok(json!({"op":"inspect"})), graph);
 }
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn reordering_private_parameters_keeps_bound_calls_and_their_effects() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("order.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let stop = seed.insert(json!({"kind":"parameter","name":"stop","ty":"bool"}));
+    let mut call_and_emit = |name: &str, value, can_stop| {
+        let buffer = seed.insert(json!({"kind":"byte_buffer","name":"output"}));
+        let fill = seed.insert(json!({"kind":"append_text","buffer":buffer,"text":name}));
+        let write = seed.insert(json!({"kind":"write_stream","buffer":buffer,"stream":"stdout"}));
+        let mut statements = vec![buffer.clone(), fill, write];
+        let mut parameters = Vec::new();
+        let mut arguments = Vec::new();
+        if can_stop {
+            let flag = seed.insert(json!({"kind":"parameter","name":"stop","ty":"bool"}));
+            let condition = seed.insert(json!({"kind":"read","binding":flag}));
+            let outside_byte = seed.insert(json!({"kind":"i32","value":256}));
+            let count = seed.insert(json!({"kind":"i32","value":1}));
+            let append = seed.insert(json!({"kind":"append_repeated_byte","buffer":buffer,
+                "value":outside_byte,"count":count}));
+            let bad = seed.insert(json!({"kind":"block","statements":[append]}));
+            let pass = empty_block(&mut seed);
+            statements.push(seed.insert(json!({"kind":"if","condition":condition,
+                "then_block":bad,"else_block":pass})));
+            parameters.push(flag);
+            arguments.push(seed.insert(json!({"kind":"read","binding":stop})));
+        }
+        let body = seed.insert(json!({"kind":"block","statements":statements}));
+        let result = seed.insert(json!({"kind":"i32","value":value}));
+        let function = seed.insert(json!({"kind":"function","name":name,"params":parameters,
+            "body":body,"result":result,"returns":"i32"}));
+        seed.insert(json!({"kind":"call","function":function,"args":arguments}))
+    };
+    let first = call_and_emit("A", 5, true);
+    let second = call_and_emit("B", 3, false);
+    let left = seed.insert(json!({"kind":"parameter","name":"left","ty":"i32"}));
+    let right = seed.insert(json!({"kind":"parameter","name":"right","ty":"i32"}));
+    let x = seed.insert(json!({"kind":"read","binding":left}));
+    let y = seed.insert(json!({"kind":"read","binding":right}));
+    let result = seed.insert(json!({"kind":"binary","op":"subtract","left":x,"right":y}));
+    let body = empty_block(&mut seed);
+    let subtract = seed.insert(
+        json!({"kind":"function","name":"subtract","params":[left,right],
+            "body":body,"result":result,"returns":"i32"}),
+    );
+    let call = seed.insert(json!({"kind":"call","function":subtract,"args":[first,second]}));
+    let body = empty_block(&mut seed);
+    let run = seed.insert(json!({"kind":"function","name":"run","params":[stop],
+            "body":body,"result":call,"returns":"i32"}));
+    seed.ok(json!({"op":"set_entry","entry":run}));
+    let acceptance = seed.insert(json!({"kind":"requirement","retained":true,
+        "statement":"Subtract the argument values after printing AB in evaluation order",
+        "targets":[run],"inputs":[false],"exit_code":2,"streams":{"stdout":"AB","stderr":""}}));
+    let failed_first = seed.insert(json!({"kind":"requirement","retained":true,
+        "statement":"Do not evaluate a later operand after the first fails",
+        "targets":[run],"inputs":[true],"exit_code":65,"streams":{"stdout":"A","stderr":""}}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+
+    let mut editor = Session::open_as("mcp", &path);
+    initialize(&mut editor, "2025-11-25");
+    let reorder = |order| json!({"op":"reorder_parameters","function":subtract,"order":order});
+    let apply = |revision, edit| json!({"revision":revision,"verify":true,"edits":[edit]});
+    let (error, changed) = tool(&mut editor, "apply", apply(1, reorder([&right, &left])));
+    assert!(!error, "{changed}");
+    assert_eq!(
+        changed["verified_requirements"],
+        json!([acceptance, failed_first])
+    );
+    assert_eq!(
+        changed["refactorings"],
+        json!([{"edit":0,"function":subtract,"bound_legacy_calls":1}])
+    );
+    let after = fs::read(&path).unwrap();
+    let shifted: Value = serde_json::from_slice(&after).unwrap();
+    let key = call.as_u64().unwrap().to_string();
+    assert_eq!(
+        shifted["nodes"][&key],
+        json!({"kind":"call","function":subtract,"args":[
+            {"parameter":left,"value":first},{"parameter":right,"value":second}
+        ]})
+    );
+
+    let mut duplicate_binding = shifted["nodes"][&key].clone();
+    duplicate_binding["args"][1]["parameter"] = left.clone();
+    let bad = json!({"op":"replace","id":call,"node":duplicate_binding});
+    let (error, invalid) = tool(&mut editor, "apply", apply(2, bad));
+    assert!(
+        error && diagnostic(&invalid, "invalid_call_bindings"),
+        "{invalid}"
+    );
+    let (error, invalid) = tool(&mut editor, "apply", apply(2, reorder([&left, &left])));
+    assert!(
+        error && diagnostic(&invalid, "invalid_parameter_order"),
+        "{invalid}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), after);
+
+    editor.close();
+
+    let tracked = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("track-ids")
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(tracked.status.success(), "{tracked:?}");
+    let tracked: Value = serde_json::from_slice(&tracked.stdout).unwrap();
+    let revision = tracked["revision"].as_u64().unwrap();
+    let reordering = dir.path().join("reordering.spg.json");
+    let call_edit = dir.path().join("call-edit.spg.json");
+    fs::copy(&path, &reordering).unwrap();
+    fs::copy(&path, &call_edit).unwrap();
+
+    let mut editor = Session::open_as("mcp", &reordering);
+    initialize(&mut editor, "2025-11-25");
+    let (error, reversed) = tool(
+        &mut editor,
+        "apply",
+        apply(revision, reorder([&left, &right])),
+    );
+    assert!(!error, "{reversed}");
+    assert_eq!(
+        reversed["verified_requirements"],
+        json!([acceptance, failed_first])
+    );
+    assert_eq!(
+        reversed["refactorings"],
+        json!([{"edit":0,"function":subtract,"bound_legacy_calls":0}])
+    );
+    let restored: Value = serde_json::from_slice(&fs::read(&reordering).unwrap()).unwrap();
+    assert_eq!(restored["nodes"][&key], shifted["nodes"][&key]);
+    let function = subtract.as_u64().unwrap().to_string();
+    assert_eq!(restored["nodes"][&function], original["nodes"][&function]);
+    editor.close();
+
+    let mut other = Session::open_as("mcp", &call_edit);
+    initialize(&mut other, "2025-11-25");
+    let replacement = restored["next_id"].clone();
+    let mut updated = restored["nodes"][&key].clone();
+    updated["args"][1]["value"] = replacement.clone();
+    let second_key = second.as_u64().unwrap().to_string();
+    let (error, edited) = tool(
+        &mut other,
+        "apply",
+        json!({"revision":revision,"verify":true,"edits":[
+            insert(restored["nodes"][&second_key].clone()),
+            {"op":"replace","id":call,"node":updated},
+            {"op":"remove","id":second}
+        ]}),
+    );
+    assert!(!error, "{edited}");
+    other.close();
+
+    let merged = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("merge-driver")
+        .args([&path, &reordering, &call_edit])
+        .output()
+        .unwrap();
+    assert!(merged.status.success(), "{merged:?}");
+    let receipt: Value = serde_json::from_slice(&merged.stdout).unwrap();
+    assert_eq!(receipt["verified_requirements"], 2);
+    let joined: Value = serde_json::from_slice(&fs::read(&reordering).unwrap()).unwrap();
+    assert_eq!(joined["nodes"][&function], original["nodes"][&function]);
+    assert_eq!(joined["nodes"][&key]["args"][1]["value"], replacement);
+}

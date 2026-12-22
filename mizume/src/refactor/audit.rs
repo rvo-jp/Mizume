@@ -65,7 +65,10 @@ impl<'a> Comparison<'a> {
         let Node::Call { function, args } = self.fresh_node(delegate)? else {
             return Err(mismatch(delegate, "legacy result must delegate directly"));
         };
-        let Some((&last, forwarded)) = args.split_last() else {
+        let Some(call) = self.final_graph.invocation(*function, args) else {
+            return Err(mismatch(delegate, "invalid delegate arguments"));
+        };
+        let Some((&last, forwarded)) = call.arguments.split_last() else {
             return Err(mismatch(delegate, "missing default argument"));
         };
         if *function != variant || forwarded.len() != params.len() {
@@ -236,12 +239,19 @@ impl PublicMigration {
                     else {
                         return Err(mismatch(id, "selected call removed or bypassed"));
                     };
-                    let Some((&extra, original)) = new_args.split_last() else {
+                    let Some(renamed) = final_graph.invocation(*function, new_args) else {
+                        return Err(mismatch(id, "invalid migrated call arguments"));
+                    };
+                    let Some((&extra, original)) = renamed.arguments.split_last() else {
                         return Err(mismatch(id, "missing default argument"));
                     };
                     check.expect_fresh(extra, default)?;
                     migrated_calls += 1;
-                    *function == variant && original == args.as_slice()
+                    *function == variant
+                        && base
+                            .call_arguments(id)
+                            .is_some_and(|args| original == args.as_ref())
+                        && args.values().chain([extra]).eq(new_args.values())
                 }
                 _ => actual == Some(old),
             };

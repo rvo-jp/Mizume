@@ -89,7 +89,10 @@ impl CallArgumentChange {
             if let Node::Call { function, args } = node
                 && *function == callee
             {
-                let argument = args[index];
+                let argument = graph
+                    .invocation(*function, args)
+                    .expect("validated call")
+                    .arguments[index];
                 match self.from.matches(&graph.nodes[&argument]) {
                     Some(true) => sites.push(argument),
                     Some(false) => {

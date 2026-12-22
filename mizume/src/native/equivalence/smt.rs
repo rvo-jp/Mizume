@@ -604,10 +604,11 @@ impl<'a> Lower<'a> {
                 binary(*op, &left, &right)
             }
             Node::Call { function, args } => {
-                let args = args
-                    .iter()
-                    .map(|arg| self.expression(*arg, env, values, depth + 1))
-                    .collect::<Lowered<Vec<_>>>()?;
+                let Some(invocation) = self.graph.invocation(*function, args) else {
+                    return Unsupported::at(id, "invalid_call_bindings");
+                };
+                let args =
+                    invocation.evaluate(|arg| self.expression(arg, env, values, depth + 1))?;
                 if let Some(calls) = &mut values.calls {
                     if calls.len() == modular::MAX_CALLS {
                         return Unsupported::at(id, "abstract_call_limit");
@@ -1429,7 +1430,7 @@ pub(super) fn byte_projection_query(
                 let Node::Call { function, args } = graph.nodes.get(&enclosing)? else {
                     return None;
                 };
-                if args.as_slice() != [read] {
+                if graph.invocation(*function, args)?.arguments.as_ref() != [read] {
                     return None;
                 }
                 if !matches!(graph.nodes.get(&read), Some(Node::Read { binding }) if binding == param)

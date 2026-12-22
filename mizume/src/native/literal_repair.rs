@@ -143,8 +143,9 @@ fn weights(
                 .filter(|s| s.function == *function)
                 .map_or(*function, |s| s.replacement);
             let (expression, params) = result(graph, target)?;
+            let args = graph.invocation(*function, args)?.arguments;
             let mut actuals = BTreeMap::new();
-            for (&param, &arg) in params.iter().zip(args) {
+            for (&param, &arg) in params.iter().zip(args.iter()) {
                 let value = child(arg)?;
                 if !value.is_empty() {
                     actuals.insert(param, value);

@@ -88,21 +88,9 @@ impl CompatibilityPredicate {
             })
             .collect::<Outcome<_>>()?;
         let allowed_args = forwarding_reads(&mut trial, &arguments)?;
-        let allowed = insert_node(
-            &mut trial,
-            Node::Call {
-                function: except_when,
-                args: allowed_args,
-            },
-        )?;
+        let allowed = insert_node(&mut trial, Node::call(except_when, allowed_args))?;
         let expected_args = forwarding_reads(&mut trial, &arguments)?;
-        let expected = insert_node(
-            &mut trial,
-            Node::Call {
-                function,
-                args: expected_args,
-            },
-        )?;
+        let expected = insert_node(&mut trial, Node::call(function, expected_args))?;
         let actual = insert_node(
             &mut trial,
             Node::parameter("actual_result".into(), *returns),

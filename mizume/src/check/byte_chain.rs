@@ -61,7 +61,8 @@ fn append_calls(
         match graph.nodes.get(&expression)? {
             Node::Read { binding } if *binding == seed => break,
             Node::Call { function, args } => {
-                let &[previous, bytes] = args.as_slice() else {
+                let invocation = graph.invocation(*function, args)?;
+                let &[previous, bytes] = invocation.arguments.as_ref() else {
                     return None;
                 };
                 let Node::Read { binding } = graph.nodes.get(&bytes)? else {

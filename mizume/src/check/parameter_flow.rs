@@ -343,10 +343,7 @@ fn reads_candidate(binding: Option<Id>, slots: &[(usize, Id)]) -> bool {
 }
 
 pub(crate) fn call_argument(graph: &Graph, call: Id, slot: usize) -> Id {
-    let Node::Call { args, .. } = &graph.nodes[&call] else {
-        unreachable!("indexed call sites are direct calls");
-    };
-    args[slot]
+    graph.call_arguments(call).expect("indexed call site")[slot]
 }
 
 pub(crate) fn check_current(graph: &Graph, diagnostics: &mut Vec<Diagnostic>) {

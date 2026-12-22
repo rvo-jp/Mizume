@@ -160,7 +160,7 @@ pub(super) fn install(
     )?;
     let mut branch = |function| {
         let args = forwarding_reads(graph, &forwarded)?;
-        let value = insert_node(graph, Node::Call { function, args })?;
+        let value = insert_node(graph, Node::call(function, args))?;
         let write = insert_node(
             graph,
             Node::Set {

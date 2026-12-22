@@ -1,3 +1,6 @@
+mod call;
+pub(crate) use call::{CallArguments, CallInvocation};
+
 mod binary64;
 pub(crate) mod c_abi;
 mod command_line;
@@ -2397,7 +2400,7 @@ pub(crate) enum Node {
     },
     Call {
         function: Id,
-        args: Vec<Id>,
+        args: CallArguments,
     },
     UnsafeCCall {
         import: Id,
@@ -2551,6 +2554,7 @@ pub(crate) enum EdgeKind {
     Requirement,
     FilePolicy,
     ParameterRole,
+    ArgumentBinding,
     Type,
     Field,
     Containment,
@@ -3571,8 +3575,18 @@ macro_rules! node_edges {
             }
             Node::Call { function, args } => {
                 $reference!(function, Call);
-                for arg in args {
-                    $child!(arg, Expression);
+                match args {
+                    CallArguments::Positional(args) => {
+                        for arg in args {
+                            $child!(arg, Expression);
+                        }
+                    }
+                    CallArguments::Bound(bindings) => {
+                        for call::CallBinding { parameter, value } in bindings {
+                            $reference!(parameter, ArgumentBinding, read);
+                            $child!(value, Expression);
+                        }
+                    }
                 }
             }
             Node::UnsafeCCall {
@@ -3911,6 +3925,13 @@ impl RequirementChecks {
 }
 
 impl Node {
+    pub(crate) fn call(function: Id, args: Vec<Id>) -> Self {
+        Self::Call {
+            function,
+            args: CallArguments::Positional(args),
+        }
+    }
+
     pub(crate) fn requirement_targets<'a>(&'a self, graph: &'a Graph) -> Option<&'a [Id]> {
         let Self::Requirement {
             targets,
@@ -4418,6 +4439,24 @@ impl Graph {
         } else {
             Type::Record(record)
         })
+    }
+
+    pub(crate) fn invocation<'a>(
+        &self,
+        function: Id,
+        args: &'a CallArguments,
+    ) -> Option<CallInvocation<'a>> {
+        let Node::Function { params, .. } = self.nodes.get(&function)? else {
+            return None;
+        };
+        args.invocation(params)
+    }
+
+    pub(crate) fn call_arguments(&self, call: Id) -> Option<std::borrow::Cow<'_, [Id]>> {
+        let Node::Call { function, args } = self.nodes.get(&call)? else {
+            return None;
+        };
+        self.invocation(*function, args).map(|call| call.arguments)
     }
 
     /// Enumerate direct calls in a structurally validated graph, keyed by call ID.

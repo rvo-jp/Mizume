@@ -1287,6 +1287,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             }
         }
         match node {
+            Node::Call {
+                function,
+                args: args @ crate::model::CallArguments::Bound(_),
+            } if graph.invocation(*function, args).is_none() => {
+                analysis.error(
+                    "invalid_call_bindings",
+                    id,
+                    "bind an expression to each formal parameter exactly once",
+                );
+            }
             Node::NativeArchive {
                 name,
                 sha256,
@@ -2400,14 +2410,20 @@ impl Checker<'_> {
                         pending.push(*value);
                     }
                     Some(Node::Call { function, args }) => {
-                        let source = self
-                            .graph
-                            .result_borrow_parameter(*function)
-                            .and_then(|parameter| args.get(parameter));
+                        let source =
+                            self.graph
+                                .result_borrow_parameter(*function)
+                                .and_then(|parameter| {
+                                    self.graph
+                                        .invocation(*function, args)?
+                                        .arguments
+                                        .get(parameter)
+                                        .copied()
+                                });
                         let Some(source) = source else {
                             return Some(None);
                         };
-                        pending.push(*source);
+                        pending.push(source);
                     }
                     Some(Node::IfValue {
                         when_true,
@@ -4909,7 +4925,13 @@ impl Checker<'_> {
         }
     }
 
-    fn call(&mut self, id: Id, function: Id, args: &[Id], scope: &Scope) -> Option<Type> {
+    fn call(
+        &mut self,
+        id: Id,
+        function: Id,
+        args: &crate::model::CallArguments,
+        scope: &Scope,
+    ) -> Option<Type> {
         let Some(Node::Function {
             params, returns, ..
         }) = self.graph.nodes.get(&function)
@@ -4919,11 +4941,13 @@ impl Checker<'_> {
                 id,
                 format!("callee {function} must be a function"),
             );
-            for &arg in args {
+            for arg in args.values() {
                 self.expression(arg, scope);
             }
             return None;
         };
+        let call = args.invocation(params).expect("validated call bindings");
+        let args = &call.arguments;
         if self.graph.can_own_bytes(*returns) && self.owned_bytes_use(id, *returns).is_none() {
             let (code, message) = if matches!(returns, Type::Sum(_)) {
                 (

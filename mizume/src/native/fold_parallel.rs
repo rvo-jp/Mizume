@@ -325,7 +325,8 @@ fn step(graph: &Graph, update: Id, state: Id, byte: Id, field: Option<Id>, ty: T
     let Node::Call { function, ref args } = graph.nodes[&update] else {
         return None;
     };
-    let [left, right] = args.as_slice() else {
+    let invocation = graph.invocation(function, args)?;
+    let [left, right] = invocation.arguments.as_ref() else {
         return None;
     };
     let source = match field {

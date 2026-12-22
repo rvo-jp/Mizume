@@ -1581,6 +1581,13 @@ impl Kernel {
         change.apply(self.draft_mut()?)
     }
 
+    pub(crate) fn reorder_parameters(
+        &mut self,
+        reorder: crate::refactor::ReorderParameters,
+    ) -> Outcome<crate::refactor::ReorderedParameters> {
+        reorder.apply(self.draft_mut()?)
+    }
+
     pub(crate) fn propagate_parameter(
         &mut self,
         propagation: crate::refactor::parameter_flow::Propagation,

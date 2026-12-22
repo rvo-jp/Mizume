@@ -2,13 +2,13 @@
 use super::{byte_fold_state, fold, signature_matches};
 use crate::model::{Graph, Id, Node, Operator, Type};
 
-pub(crate) struct ByteUpdate<'a> {
+pub(crate) struct ByteUpdate {
     pub(crate) call: Id,
     pub(crate) step: Id,
-    pub(crate) args: &'a [Id],
+    pub(crate) args: [Id; 2],
 }
 
-pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>> {
+pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate> {
     let state_type = byte_fold_state(graph, function)?;
     let Node::Function {
         params,
@@ -102,7 +102,8 @@ pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>>
     else {
         return None;
     };
-    let &[previous, byte] = args.as_slice() else {
+    let invocation = graph.invocation(*step, args)?;
+    let &[previous, byte] = invocation.arguments.as_ref() else {
         return None;
     };
     let Node::ViewByte { view, index: at } = node(byte)? else {
@@ -112,7 +113,7 @@ pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>>
         .then_some(ByteUpdate {
             call: *value,
             step: *step,
-            args,
+            args: [previous, byte],
         })
 }
 
@@ -136,9 +137,10 @@ impl Report {
         let (input, expression, result) = expression_result(graph, function, Type::ByteView)?;
         let (readout, folded) = match graph.nodes.get(&expression)? {
             Node::RecordGet { value, field } => (Readout::Field(*field), *value),
-            Node::Call { function, args } if args.len() == 1 => {
-                (Readout::Finalizer(*function), args[0])
-            }
+            Node::Call { function, args } if args.len() == 1 => (
+                Readout::Finalizer(*function),
+                graph.call_arguments(expression)?[0],
+            ),
             _ => (Readout::State, expression),
         };
         let ((step, initial, state), readout) = match view_fold(graph, folded, input) {
@@ -216,7 +218,12 @@ impl Report {
                     function: observed,
                     args,
                 }),
-            ) if function == *observed && args.len() == 1 => args[0],
+            ) if function == *observed && args.len() == 1 => {
+                let Some(args) = graph.call_arguments(expression) else {
+                    return false;
+                };
+                args[0]
+            }
             _ => return false,
         };
         let Some(Node::FoldFile {
@@ -241,9 +248,9 @@ impl Report {
             && reads(*path, input)
             && matches!((shared, graph.nodes.get(initial)),
                 (Some(function), Some(Node::Call { function: actual, args })) if function == *actual && args.is_empty())
-            && matches!(graph.nodes.get(update), Some(Node::Call { function, args })
-                if *function == self.step && matches!(args.as_slice(), [value, octet]
-                    if reads(*value, *state) && reads(*octet,*byte)))
+            && matches!(graph.nodes.get(update), Some(Node::Call { function, .. })
+                if *function == self.step && graph.call_arguments(*update).is_some_and(|args|
+                    matches!(args.as_ref(), [value, octet] if reads(*value, *state) && reads(*octet, *byte))))
     }
 }
 
@@ -271,20 +278,21 @@ fn expression_result(graph: &Graph, function: Id, input_type: Type) -> Option<(I
 
 fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id, Type)> {
     let reads = |expression, input| matches!(graph.nodes.get(&expression), Some(Node::Read { binding }) if *binding == input);
-    let Node::Call { function, args } = graph.nodes.get(&expression)? else {
+    let Node::Call { function, .. } = graph.nodes.get(&expression)? else {
         return None;
     };
-    let (fold, args, input) = match args.as_slice() {
+    let args = graph.call_arguments(expression)?;
+    let (fold, args, input) = match args.as_ref() {
         [argument] if reads(*argument, input) => {
             let (forwarded, result, _) = expression_result(graph, *function, Type::ByteView)?;
-            let Node::Call { function, args } = graph.nodes.get(&result)? else {
+            let Node::Call { function, .. } = graph.nodes.get(&result)? else {
                 return None;
             };
-            (*function, args, forwarded)
+            (*function, graph.call_arguments(result)?, forwarded)
         }
         _ => (*function, args, input),
     };
-    let &[seed, bytes] = args.as_slice() else {
+    let &[seed, bytes] = args.as_ref() else {
         return None;
     };
     if !reads(bytes, input) {

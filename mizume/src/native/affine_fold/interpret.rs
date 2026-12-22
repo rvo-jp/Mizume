@@ -248,10 +248,10 @@ impl<'a> Interpreter<'a> {
                 _ => return None,
             },
             Node::Call { function, args } => {
-                let args = args
-                    .iter()
-                    .map(|&id| self.expression(id, env))
-                    .collect::<Option<_>>()?;
+                let invocation = graph.invocation(*function, args)?;
+                let args = invocation
+                    .evaluate(|id| self.expression(id, env).ok_or(()))
+                    .ok()?;
                 self.call(*function, args)?
             }
             Node::I32Table {

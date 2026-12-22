@@ -334,6 +334,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::ExtractParameter { .. }
                 | Request::PropagateParameter(_)
                 | Request::ChangeCallArgument(_)
+                | Request::ReorderParameters(_)
                 | Request::IntroduceVariant(_)
                 | Request::PackParameters(_)
                 | Request::ScaffoldSumMatch { .. }

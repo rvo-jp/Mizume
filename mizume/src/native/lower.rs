@@ -3070,15 +3070,18 @@ index_status_{id}:
                 else {
                     unreachable!("calls were validated")
                 };
+                let invocation = args.invocation(params).expect("validated call bindings");
+                let values = invocation
+                    .evaluate(|arg| Ok::<_, std::convert::Infallible>(self.expression(arg)))
+                    .unwrap();
                 let mut operands = String::new();
-                for (&arg, &param) in args.iter().zip(params) {
+                for (value, &param) in values.iter().zip(params) {
                     let Node::Parameter { ty, .. } = self.graph.nodes[&param] else {
                         unreachable!("parameters were validated")
                     };
                     if !operands.is_empty() {
                         operands.push_str(", ");
                     }
-                    let value = self.expression(arg);
                     write!(operands, "{} {value}", llvm_type(ty)).unwrap();
                 }
                 let (prefix, target) = call_symbol(id, *function, self.fold_lookup_calls);

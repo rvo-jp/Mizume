@@ -257,10 +257,10 @@ pub(crate) fn complete(
             byte_fold::prepare(&mut trial, *body, *result, parameters, *returns)?
         }
         None if retarget => {
-            let Node::Call { args, .. } = &graph.nodes[result] else {
-                unreachable!("a transparent function returns a direct call");
-            };
-            (*result, args.clone())
+            let args = graph
+                .call_arguments(*result)
+                .expect("resolved forwarding call");
+            (*result, args.into_owned())
         }
         None => (*result, forwarding_reads(&mut trial, params)?),
     };
@@ -291,13 +291,7 @@ pub(crate) fn complete(
         if refuted.contains(&callee) {
             continue;
         }
-        trial.nodes.insert(
-            call,
-            Node::Call {
-                function: callee,
-                args: args.clone(),
-            },
-        );
+        trial.nodes.insert(call, Node::call(callee, args.clone()));
         let checked = match CheckedGraph::new(&trial) {
             Ok(checked) => checked,
             Err(issues) => {
@@ -502,13 +496,7 @@ pub(crate) fn complete(
         return Err(diagnostics);
     }
     let callee = passing[0];
-    trial.nodes.insert(
-        call,
-        Node::Call {
-            function: callee,
-            args,
-        },
-    );
+    trial.nodes.insert(call, Node::call(callee, args));
     if native_oracle.is_some() {
         verified = match native::verify_candidate(CheckedGraph::new(&trial)?, previous.as_ref())? {
             Ok(report) => report.passed_requirements()?,
@@ -690,10 +678,7 @@ fn computed_example(
         };
     };
     // Confirm both sides of the solver witness in native code.
-    let call = |function| Node::Call {
-        function,
-        args: args.to_vec(),
-    };
+    let call = |function| Node::call(function, args.to_vec());
     trial.nodes.insert(hole, call(first));
     let baseline = trial.clone();
     trial.nodes.insert(hole, call(second));

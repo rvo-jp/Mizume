@@ -43,10 +43,7 @@ impl Initial {
     fn expression(self, graph: &mut Graph) -> Outcome<Node> {
         Ok(match self {
             Self::Value(value) => value_expression(graph, value)?,
-            Self::Function { function } => Node::Call {
-                function,
-                args: vec![],
-            },
+            Self::Function { function } => Node::call(function, vec![]),
         })
     }
 }
@@ -149,7 +146,7 @@ impl Bindings {
             .into_iter()
             .map(|binding| insert_node(graph, Node::Read { binding }))
             .collect::<Outcome<_>>()?;
-        insert_node(graph, Node::Call { function, args })
+        insert_node(graph, Node::call(function, args))
     }
 
     fn finish(self, initial: Id, update: Id, max_buffer_bytes: u32) -> Node {
@@ -237,13 +234,7 @@ pub(super) fn stream_report(
             "select an ordered byte report that calls a shared pure initializer",
         ));
     };
-    let initial = insert_node(
-        graph,
-        Node::Call {
-            function: initializer,
-            args: vec![],
-        },
-    )?;
+    let initial = insert_node(graph, Node::call(initializer, vec![]))?;
     let bindings = Bindings::new(graph, path, report.state)?;
     let update = bindings.invoke(graph, report.step)?;
     let fold = bindings.finish(initial, update, max_buffer_bytes);
@@ -253,10 +244,7 @@ pub(super) fn stream_report(
             value: insert_node(graph, fold)?,
             field,
         },
-        Readout::Finalizer(function) => Node::Call {
-            function,
-            args: vec![insert_node(graph, fold)?],
-        },
+        Readout::Finalizer(function) => Node::call(function, vec![insert_node(graph, fold)?]),
     })
 }
 
@@ -468,13 +456,7 @@ impl FileReductions {
                 },
             )?;
             let byte_value = insert_node(&mut trial, Node::Read { binding: byte })?;
-            let value = insert_node(
-                &mut trial,
-                Node::Call {
-                    function: step,
-                    args: vec![previous, byte_value],
-                },
-            )?;
+            let value = insert_node(&mut trial, Node::call(step, vec![previous, byte_value]))?;
             update_fields.push(FieldValue { field, value });
         }
         let initial = insert_node(

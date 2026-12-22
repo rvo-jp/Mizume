@@ -103,7 +103,10 @@ fn matches_fold(graph: &Graph, node: &Node) -> bool {
     let Some(Node::Call { function, args }) = graph.nodes.get(&update) else {
         return false;
     };
-    let [state_arg, byte_arg] = args[..] else {
+    let Some(invocation) = graph.invocation(*function, args) else {
+        return false;
+    };
+    let [state_arg, byte_arg] = invocation.arguments[..] else {
         return false;
     };
     if !reads(graph, state_arg, state) || !reads(graph, byte_arg, byte) {

@@ -142,6 +142,17 @@ fn publication_verifies_staged_bytes_with_evidence_from_the_same_execution() {
         contract["publication_verification"]["arguments"],
         json!([limit])
     );
+    let (error, refused) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"reorder_parameters","function":verifier,"order":[candidate,ceiling,evidence]}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&refused, "external_signature"),
+        "{refused}"
+    );
     agent.close();
 
     let mut session = Session::open(&snapshot);

@@ -208,22 +208,19 @@ pub(super) fn forward_arguments(
                 .fixed_argument(args.len())
                 .expect("validated pending forwarding argument");
             args.insert(index, insert_node(graph, value.node())?);
-            Node::Call { function, args }
+            Node::call(function, args)
         }
         Delegation::Projection { function, project } => {
-            let result = insert_node(graph, Node::Call { function, args })?;
-            Node::Call {
-                function: project,
-                args: vec![result],
-            }
+            let result = insert_node(graph, Node::call(function, args))?;
+            Node::call(project, vec![result])
         }
         Delegation::Field { function, field } => {
-            let value = insert_node(graph, Node::Call { function, args })?;
+            let value = insert_node(graph, Node::call(function, args))?;
             Node::RecordGet { value, field }
         }
         Delegation::Packed { function, ref pack } => {
             super::parameter_pack::pack_arguments(graph, pack, &mut args)?;
-            Node::Call { function, args }
+            Node::call(function, args)
         }
         Delegation::BytePipeline { .. } => {
             unreachable!("byte pipelines use only selected arguments")
@@ -272,10 +269,7 @@ fn byte_pipeline_result(
                 binding: params[view + 1],
             },
         )?;
-        result = Node::Call {
-            function,
-            args: vec![seed, bytes],
-        };
+        result = Node::call(function, vec![seed, bytes]);
     }
     Ok(result)
 }

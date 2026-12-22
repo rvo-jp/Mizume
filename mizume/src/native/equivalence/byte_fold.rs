@@ -92,13 +92,7 @@ pub(super) fn single_byte_sample(
                     binding: params[index + 1],
                 },
             )?;
-            result = insert_node(
-                &mut scratch,
-                Node::Call {
-                    function: segment.step,
-                    args: vec![result, byte],
-                },
-            )?;
+            result = insert_node(&mut scratch, Node::call(segment.step, vec![result, byte]))?;
         }
     }
     let body = insert_node(&mut scratch, Node::Block { statements: vec![] })?;

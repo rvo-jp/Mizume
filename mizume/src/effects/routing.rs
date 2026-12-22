@@ -534,9 +534,7 @@ fn call_routes(
                 let Some(allowed) = permissions.get(&caller) else {
                     continue;
                 };
-                let Node::Call { args, .. } = &graph.nodes[&call] else {
-                    unreachable!("incoming edges identify calls");
-                };
+                let args = graph.call_arguments(call).expect("validated call");
                 let argument = args[position];
                 let (kinds, by_policy) = match graph.nodes[&argument] {
                     Node::Hole { ty: Type::Path } => match promised {

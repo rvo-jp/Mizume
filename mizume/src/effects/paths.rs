@@ -1,7 +1,10 @@
 use super::{EffectWitness, policy_path::PolicyPaths};
 use crate::model::{FileEffect, Graph, Id, Node, Type};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
+};
 
 pub(super) type Origins = BTreeSet<Option<Id>>;
 
@@ -53,8 +56,15 @@ pub(super) fn direct_paths(
 }
 
 enum Rule<'a> {
-    Copy { from: Id, to: Id },
-    Return { from: Id, to: Id, args: &'a [Id] },
+    Copy {
+        from: Id,
+        to: Id,
+    },
+    Return {
+        from: Id,
+        to: Id,
+        args: Cow<'a, [Id]>,
+    },
 }
 
 impl Rule<'_> {
@@ -165,15 +175,16 @@ fn solve(
             }
             Node::Call { function, args } => {
                 if let Node::Function {
+                    params,
                     result,
                     returns: Type::Path,
                     ..
-                } = graph.nodes[function]
+                } = &graph.nodes[function]
                 {
                     rules.push(Rule::Return {
-                        from: result,
+                        from: *result,
                         to: id,
-                        args,
+                        args: args.invocation(params).expect("validated call").arguments,
                     });
                 }
             }
@@ -276,12 +287,10 @@ impl PathIndex {
         while let Some((callee, effect, parameter)) = pending.pop_front() {
             let witness = uses[&(callee, effect, parameter)];
             for &(caller, call) in callers.get(&callee).into_iter().flatten() {
-                let Node::Call { args, .. } = &graph.nodes[&call] else {
-                    unreachable!("only calls are stored as incoming edges");
-                };
+                let args = graph.call_arguments(call).expect("validated call");
                 // Unknown origins remain unknown in callers. Known origins
                 // refer to the callee parameter's corresponding argument.
-                let argument = argument_at_origin(&param_index, parameter, args);
+                let argument = argument_at_origin(&param_index, parameter, &args);
                 let actual = argument.map(|argument| origins(&values, argument));
                 for origin in actual
                     .into_iter()

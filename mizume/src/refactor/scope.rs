@@ -152,6 +152,21 @@ impl ScopeProgress {
             let Node::Call { function, args } = &graph.nodes[&call] else {
                 unreachable!("plan names an existing call");
             };
+            let invocation = graph.invocation(*function, args).ok_or_else(|| {
+                failure(
+                    "invalid_call_bindings",
+                    call,
+                    "repair the call bindings before migration",
+                )
+            })?;
+            if !invocation.is_in_formal_order() {
+                return Err(failure(
+                    "call_evaluation_order",
+                    call,
+                    "migrating this call would change operand evaluation order",
+                ));
+            }
+            let args = invocation.arguments.into_owned();
             let route = self.routes.entry(call).or_insert_with(|| CallRoute {
                 original: call,
                 wrappers: BTreeSet::new(),
@@ -164,7 +179,7 @@ impl ScopeProgress {
                 ));
             }
             let first_generated = graph.next_id;
-            let replacement = delegation::forward_arguments(graph, args.clone(), &spec)?;
+            let replacement = delegation::forward_arguments(graph, args, &spec)?;
             graph.nodes.insert(call, replacement);
             self.forwarding_requirements.insert(policy);
             self.updated_calls.insert(call);

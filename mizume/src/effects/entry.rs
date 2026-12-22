@@ -120,7 +120,7 @@ impl EffectIndex {
         let parameters = params
             .iter()
             .copied()
-            .zip(args)
+            .zip(args.invocation(params)?.arguments.iter())
             .map(|(parameter, arg)| match &graph.nodes[arg] {
                 Node::Read { binding } if entry.params.contains(binding) => {
                     Some((parameter, *binding))

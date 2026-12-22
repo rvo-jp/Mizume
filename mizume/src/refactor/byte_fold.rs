@@ -56,13 +56,7 @@ pub(crate) fn implement(graph: &mut Graph, function: Id, update: Id) -> Outcome<
         .expect("a traversal has two parameters");
     let mut candidate = graph.clone();
     let (call, args) = prepare(&mut candidate, *body, *result, parameters, state)?;
-    candidate.nodes.insert(
-        call,
-        Node::Call {
-            function: update,
-            args,
-        },
-    );
+    candidate.nodes.insert(call, Node::call(update, args));
     validate(&candidate)?;
     *graph = candidate;
     Ok(Implemented {

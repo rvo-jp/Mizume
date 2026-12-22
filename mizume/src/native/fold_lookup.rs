@@ -80,7 +80,10 @@ impl Plan {
                 let Node::Call { function, args } = node else {
                     continue;
                 };
-                if !matches!(args.as_slice(), [_, arg]
+                let Some(invocation) = source.invocation(*function, args) else {
+                    continue;
+                };
+                if !matches!(invocation.arguments.as_ref(), [_, arg]
                     if matches!(source.nodes[arg], Node::Read { binding } if binding == byte))
                     || !signature_matches(source, *function, Type::I32, [Type::I32; 2].into_iter())
                 {

@@ -531,7 +531,13 @@ fn candidates(graph: &Graph, reference: &Graph, function: Id) -> BTreeMap<Id, No
         if function != old_function {
             continue;
         }
-        for (&id, &old) in args.iter().zip(old_args) {
+        let (Some(here), Some(before)) = (
+            graph.invocation(*function, args),
+            reference.invocation(*function, old_args),
+        ) else {
+            continue;
+        };
+        for (&id, &old) in here.arguments.iter().zip(before.arguments.iter()) {
             if id == old
                 && let Some(repaired) = association(&graph.nodes[&id], &reference.nodes[&id])
             {

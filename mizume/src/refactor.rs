@@ -12,6 +12,7 @@ pub(crate) mod file_fold;
 pub(crate) mod integer_holes;
 pub(crate) mod merge;
 pub(crate) mod parameter_flow;
+mod parameter_order;
 mod parameter_pack;
 mod pipeline_examples;
 mod pipeline_plan;
@@ -33,6 +34,7 @@ pub(crate) use audit::MigrationReceipt;
 pub(crate) use byte_pipeline::{BytePipelines, ExportedPipeline, compatible_accumulators};
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
 pub(crate) use compatibility::CompatibilityPredicate;
+pub(crate) use parameter_order::{ReorderParameters, ReorderedParameters};
 pub(crate) use parameter_pack::{PackParameters, PackedParameters};
 pub(crate) use pipeline_examples::example_sources as pipeline_example_sources;
 pub(crate) use pipeline_plan::{PipelinePlan, PlannedPipeline};
@@ -229,7 +231,7 @@ impl BindCArgument {
             };
             args.push(insert_node(&mut candidate, expr)?);
         }
-        let result = insert_node(&mut candidate, Node::Call { function, args })?;
+        let result = insert_node(&mut candidate, Node::call(function, args))?;
         let body = insert_node(&mut candidate, Node::Block { statements: vec![] })?;
         let wrapper = insert_node(
             &mut candidate,
@@ -626,7 +628,7 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
         let Some(Node::Call { args, .. }) = graph.nodes.get_mut(&call) else {
             unreachable!()
         };
-        args.push(Id(id));
+        args.push(parameter, Id(id));
     }
     graph.next_id = next;
     Ok((parameter, calls.len()))
@@ -867,13 +869,7 @@ pub fn introduce_variant(
     )?;
     let forwarded = delegation::forwarding_reads(&mut candidate, params)?;
     let wrapper_body = insert_node(&mut candidate, Node::Block { statements: vec![] })?;
-    let wrapper_result = insert_node(
-        &mut candidate,
-        Node::Call {
-            function: api,
-            args: forwarded,
-        },
-    )?;
+    let wrapper_result = insert_node(&mut candidate, Node::call(api, forwarded))?;
     candidate.nodes.insert(
         function,
         Node::Function {
@@ -899,12 +895,14 @@ pub fn introduce_variant(
             .is_some_and(|m| selected.contains(&m.module))
         {
             let Some(Node::Call {
-                function: target, ..
+                function: target,
+                args,
             }) = candidate.nodes.get_mut(&site)
             else {
                 unreachable!()
             };
             *target = api;
+            args.remap_formals(&bindings);
         }
     }
     // Only the new wrapper and the explicitly migrated calls can refer to the fresh function ID.

@@ -154,7 +154,12 @@ pub(super) fn assess(
         }
         match node {
             Node::Call { function, args } => {
-                let frame = Rc::new(values.callee(&step.frame, *function, args));
+                let args = values
+                    .graph
+                    .invocation(*function, args)
+                    .expect("validated call")
+                    .arguments;
+                let frame = Rc::new(values.callee(&step.frame, *function, &args));
                 if values.remaining == 0 {
                     return assess_file_policy(index, target, allowed);
                 }
@@ -365,13 +370,14 @@ impl<'a> GuardedValues<'a> {
                 let Node::Function { params, result, .. } = &self.graph.nodes[function] else {
                     unreachable!("calls reference validated functions");
                 };
-                let callee = self.passed_booleans(known, params, args);
+                let args = args.invocation(params).expect("validated call").arguments;
+                let callee = self.passed_booleans(known, params, &args);
                 let mut mapped = Origins::new();
                 for origin in self.origins(callee, *result, depth + 1) {
                     if !spend(&mut self.remaining, 1) {
                         break;
                     }
-                    if let Some(argument) = paths.argument_at_origin(origin, args) {
+                    if let Some(argument) = paths.argument_at_origin(origin, &args) {
                         mapped.extend(self.origins(known, argument, depth + 1));
                     } else {
                         mapped.insert(None);

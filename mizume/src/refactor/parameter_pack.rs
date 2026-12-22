@@ -201,15 +201,19 @@ impl PackParameters {
             let Node::Call { args, .. } = &graph.nodes[&site] else {
                 unreachable!("call sites are calls");
             };
-            let mut args = args.clone();
+            let invocation = graph
+                .invocation(legacy, args)
+                .expect("validated invocation");
+            if !invocation.is_in_formal_order() {
+                return Err(failure(
+                    "call_evaluation_order",
+                    site,
+                    "packing would change the evaluation order of grouped operands",
+                ));
+            }
+            let mut args = invocation.arguments.into_owned();
             pack_arguments(&mut candidate, &pack, &mut args)?;
-            candidate.nodes.insert(
-                site,
-                Node::Call {
-                    function: packed,
-                    args,
-                },
-            );
+            candidate.nodes.insert(site, Node::call(packed, args));
             updated_calls += 1;
         }
         let requirement = retain_delegation

@@ -17,8 +17,9 @@ pub(crate) fn transparent_target(graph: &Graph, wrapper: Id) -> Option<Id> {
     let Node::Call { function, args } = graph.nodes.get(result)? else {
         return None;
     };
+    let args = graph.invocation(*function, args)?.arguments;
     Forwarding::new(graph, *body)?
-        .forwards(params, args)
+        .forwards(params, &args)
         .then_some(*function)
 }
 
@@ -87,6 +88,10 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
                 args,
             }),
         ) => {
+            let Some(invocation) = graph.invocation(*called, args) else {
+                return false;
+            };
+            let args = invocation.arguments;
             called == function
                 && args.len() == params.len() + 1
                 && expected
@@ -107,9 +112,9 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
             called == project
                 && wrapper != *project
                 && function != project
-                && matches!(args.as_slice(), [result] if
-                    matches!(graph.nodes.get(result), Some(Node::Call { function: delegate, args })
-                        if delegate == function && bindings.forwards(params, args)))
+                && graph.invocation(*called, args).is_some_and(|call| {
+                    matches!(call.arguments.as_ref(), [result] if bindings.forwards_call(*result, *function, params))
+                })
         }
         (
             Delegation::Field { function, field },
@@ -118,9 +123,7 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
                 field: projected,
             }),
         ) => {
-            projected == field
-                && matches!(graph.nodes.get(value), Some(Node::Call { function: delegate, args })
-                if delegate == function && bindings.forwards(params, args))
+            projected == field && bindings.forwards_call(*value, *function, params)
         }
         (
             Delegation::Packed { function, pack },
@@ -132,6 +135,10 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
             let Some(range) = pack.range(params.len()) else {
                 return false;
             };
+            let Some(invocation) = graph.invocation(*called, args) else {
+                return false;
+            };
+            let args = invocation.arguments;
             let start = range.start;
             called == function
                 && args.len() == params.len() + 1 - range.len()
@@ -204,6 +211,10 @@ fn dispatch(
             let Some(Node::Call { function, args }) = graph.nodes.get(value) else {
                 return false;
             };
+            let Some(invocation) = graph.invocation(*function, args) else {
+                return false;
+            };
+            let args = invocation.arguments;
             binding == local
                 && *function == delegate
                 && args.len() + 1 == params.len()
@@ -240,6 +251,21 @@ impl<'a> Forwarding<'a> {
             forwarding.locals.insert(*statement, value);
         }
         Some(forwarding)
+    }
+
+    fn forwards_call(&self, call: Id, function: Id, params: &[Id]) -> bool {
+        let Some(Node::Call {
+            function: called,
+            args,
+        }) = self.graph.nodes.get(&call)
+        else {
+            return false;
+        };
+        *called == function
+            && self
+                .graph
+                .invocation(function, args)
+                .is_some_and(|call| self.forwards(params, &call.arguments))
     }
 
     fn forwards(&self, params: &[Id], args: &[Id]) -> bool {
