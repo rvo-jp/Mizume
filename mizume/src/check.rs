@@ -4576,7 +4576,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_block_prefix_patch",
                             id,
-                            "patch a reserved prefix of a named block copy",
+                            "patch a reserved prefix of a block copy",
                         );
                     }
                     if !output.suffix_patch.is_empty()
@@ -4585,7 +4585,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_block_suffix_patch",
                             id,
-                            "patch a reserved suffix of a named block copy",
+                            "patch a reserved suffix of a block copy",
                         );
                     }
                     for buffer in [output.copy_prefix, output.copy_suffix]

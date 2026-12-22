@@ -1134,14 +1134,32 @@ static size_t fold_window(size_t capacity, size_t limit) {
     return capacity > limit ? (limit == 0 ? 1 : limit) : capacity;
 }
 
+struct input_scan {
+    int status;
+    int completed;
+};
+
+static void protect_candidate_input(int candidate, const char *path, struct input_scan input) {
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    if (candidate && input.completed) {
+        record_completed_input(path);
+    }
+#else
+    (void)candidate;
+    (void)path;
+    (void)input;
+#endif
+}
+
 /* Owns the input descriptor. Visit bytes from a stream before waiting for a full window. */
-static int scan_fold(int fd, struct read_budget *budget, size_t limit, size_t window,
+static struct input_scan scan_fold(int fd, struct read_budget *budget, size_t limit, size_t window,
                      void *state, fold_update apply, const struct fold_schedule *schedule, int stream) {
     int status = 0;
+    int eof = 0;
     unsigned char *chunk = malloc(window);
     if (chunk == NULL) {
         close(fd);
-        return no_memory;
+        return (struct input_scan){.status = no_memory};
     }
     struct fold_workspace workspace = {0};
 #ifdef MIZUME_FILE_PARALLEL
@@ -1158,6 +1176,7 @@ static int scan_fold(int fd, struct read_budget *budget, size_t limit, size_t wi
         status = read_checked(fd, chunk + used, capacity, remaining, &count);
         consumed += count;
         if (status != 0 || count == 0) {
+            eof = status == 0;
             break;
         }
         used += count;
@@ -1179,7 +1198,7 @@ static int scan_fold(int fd, struct read_budget *budget, size_t limit, size_t wi
     free(workspace.summaries);
     free(chunk);
     charge_budget(budget, consumed);
-    return status;
+    return (struct input_scan){.status = status, .completed = status == 0 && eof};
 }
 
 int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, void *state,
@@ -1191,7 +1210,7 @@ int32_t mizume_file_fold_status(const char *path, struct read_budget *budget, vo
     if (status != 0) {
         return status;
     }
-    return scan_fold(fd, budget, limit, fold_window(capacity, limit), state, apply, schedule, path == NULL);
+    return scan_fold(fd, budget, limit, fold_window(capacity, limit), state, apply, schedule, path == NULL).status;
 }
 
 void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
@@ -1401,15 +1420,12 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
     if (plan != NULL) {
         visit = request != NULL ? scan_requested_blocks_and_copy : scan_fixed_blocks_and_copy;
     }
-    status = scan_fold(fd, budget, limit, fold_window(capacity, limit),
-                       plan != NULL ? (void *)&copy : (void *)&scan, visit, NULL, path == NULL);
+    const struct input_scan input = scan_fold(fd, budget, limit, fold_window(capacity, limit),
+        plan != NULL ? (void *)&copy : (void *)&scan, visit, NULL, path == NULL);
+    protect_candidate_input(plan != NULL && plan->candidate, path, input);
+    status = input.status;
     if (status == 0) {
         status = copy.status != 0 ? copy.status : scan.status;
-#ifdef MIZUME_CHECK_OUTPUT_PATHS
-        if (status == 0 && !scan.stopped && plan != NULL && plan->candidate) {
-            record_completed_input(path);
-        }
-#endif
         if (status == 0 && !scan.stopped && scan.used != 0) {
             scan.stopped = apply(state, pending, scan.used, 0) != 0;
         }
@@ -1600,7 +1616,7 @@ struct line_observation {
 typedef int32_t (*line_visitor)(void *, const unsigned char *, size_t, int32_t,
                                 const struct line_observation *);
 
-static int read_cursor_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
+static struct input_scan read_cursor_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
                              uint32_t maximum, void *context, line_visitor visit,
                              struct line_boundary boundary, int32_t history, int stream) {
     struct line_cursor cursor = {0};
@@ -1620,7 +1636,10 @@ static int read_cursor_lines(int fd, struct read_budget *budget, size_t limit, u
                          (row.flags & line_terminated) != 0, &observation);
     }
     status = close_line_cursor(&cursor, status);
-    return status == 0 && decision != 1 ? decision : status;
+    return (struct input_scan){
+        .status = status == 0 && decision != 1 ? decision : status,
+        .completed = status == 0 && cursor.eof,
+    };
 }
 
 struct line_scan {
@@ -1648,15 +1667,15 @@ static int32_t scan_lines(void *context, const unsigned char *data, size_t lengt
     return 0;
 }
 
-static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
+static struct input_scan read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t capacity,
                       uint32_t maximum, void *context, line_visitor visit,
                       struct line_boundary boundary, int32_t history, int stream) {
     if (history != 0 || stream) {
         return read_cursor_lines(fd, budget, limit, capacity, maximum, context, visit, boundary, history, stream);
     }
     struct line_scan scan = {context, visit, boundary, {{0}, maximum}, {0}, 0};
-    int status = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL, 0);
-    if (status == 0 && scan.result == 0) {
+    struct input_scan input = scan_fold(fd, budget, limit, fold_window(capacity, limit), &scan, scan_lines, NULL, 0);
+    if (input.status == 0 && scan.result == 0) {
         struct line_view line = last_line(&scan.assembly);
         if (line.flags != 0) {
             ++scan.observation.ordinal;
@@ -1664,10 +1683,10 @@ static int read_lines(int fd, struct read_budget *budget, size_t limit, uint32_t
         }
     }
     free(scan.assembly.pending.data);
-    if (status == 0 && scan.result != 1) {
-        status = scan.result;
+    if (input.status == 0 && scan.result != 1) {
+        input.status = scan.result;
     }
-    return status;
+    return input;
 }
 
 int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *state,
@@ -1678,7 +1697,7 @@ int32_t mizume_file_lines(const char *path, struct read_budget *budget, void *st
     int status = open_fold_input(path, limit, &fd);
     if (status == 0) {
         status = read_lines(fd, budget, limit, capacity, maximum, state, apply,
-                            (struct line_boundary){boundary, state}, history, path == NULL);
+                            (struct line_boundary){boundary, state}, history, path == NULL).status;
     }
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
@@ -2030,13 +2049,10 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     if (framed) {
         visit = reply_to_line;
     }
-    status = read_lines(fd, budget, limit, capacity, maximum, &selection, visit,
-                        (struct line_boundary){boundary, state}, history, path == NULL);
-#ifdef MIZUME_CHECK_OUTPUT_PATHS
-    if (status == 0 && plan->candidate) {
-        record_completed_input(path);
-    }
-#endif
+    const struct input_scan input = read_lines(fd, budget, limit, capacity, maximum, &selection, visit,
+        (struct line_boundary){boundary, state}, history, path == NULL);
+    protect_candidate_input(plan->candidate, path, input);
+    status = input.status;
     if (status == 0 && !framed && plan->finish != NULL) {
         status = plan->finish(state);
     }
@@ -2481,13 +2497,10 @@ int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget
             close(fd);
             status = no_memory;
         } else {
-            status = read_lines(fd, budget, limit, capacity, maximum, &counts, count_line_key,
-                                (struct line_boundary){boundary, state}, history, path == NULL);
-#ifdef MIZUME_CHECK_OUTPUT_PATHS
-            if (status == 0 && plan->candidate) {
-                record_completed_input(path);
-            }
-#endif
+            const struct input_scan input = read_lines(fd, budget, limit, capacity, maximum, &counts, count_line_key,
+                (struct line_boundary){boundary, state}, history, path == NULL);
+            protect_candidate_input(plan->candidate, path, input);
+            status = input.status;
             if (status == 0 && plan->finish != NULL) {
                 status = plan->finish(state);
             }
@@ -2697,15 +2710,9 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
         return finish_output(&output, no_memory);
     }
     struct fold_output writer = {state, plan, output.fd, buffer, plan->max_output, 0};
-    status = scan_fold(fd, budget, limit, window, &writer, transform_and_write, NULL, path == NULL);
-    if (status == 0) {
-        status = writer.status;
-    }
-#ifdef MIZUME_CHECK_OUTPUT_PATHS
-    if (status == 0 && plan->candidate) {
-        record_completed_input(path);
-    }
-#endif
+    const struct input_scan input = scan_fold(fd, budget, limit, window, &writer, transform_and_write, NULL, path == NULL);
+    protect_candidate_input(plan->candidate, path, input);
+    status = input.status == 0 ? writer.status : input.status;
     if (status == 0 && plan->finish != NULL) {
         size_t count = 0;
         status = plan->finish(state, buffer, &count);

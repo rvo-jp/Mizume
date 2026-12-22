@@ -256,5 +256,52 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
         Some(65)
     );
     assert_eq!(fs::read(output).unwrap(), packed);
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let alternate = session.insert(json!({"kind":"parameter","name":"alternate","ty":"path"}));
+    let path = session.insert(json!({"kind":"read","binding":alternate}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let status = session.insert(json!({"kind":"let","name":"status","ty":"i32","value":zero}));
+    let state = session.insert(json!({"kind":"parameter","name":"state","ty":"i32"}));
+    let current = session.insert(json!({"kind":"read","binding":state}));
+    let byte = session.insert(json!({"kind":"parameter","name":"byte","ty":"i32"}));
+    let emitted = session.insert(json!({"kind":"read","binding":byte}));
+    let initial = session.insert(json!({"kind":"i32","value":0}));
+    let reject = session.insert(json!({"kind":"bool","value":true}));
+    let declined = session.insert(json!({"kind":"fold_file","path":path,"initial":initial,"state":state,
+        "byte":byte,"update":current,"status":status,"max_buffer_bytes":32,
+        "output":{"candidate":true,"max_bytes":32,"reject_when":reject,"on_byte":[{"value":emitted}]}}));
+    let catch = session.insert(json!({"kind":"discard","value":declined}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block",
+        "statements":[prefix,allocate,performed,status,catch]}}));
+    session.ok(
+        json!({"op":"replace","id":producer,"node":{"kind":"function","name":"envelope",
+        "params":[source,alternate],"body":body,"result":success,"returns":"i32"}}),
+    );
+    session.ok(json!({"op":"commit"}));
+
+    let fallback = temp.path().join("fallback");
+    session.ok(json!({"op":"compile","output":fallback}));
+    fs::write(&input, b"1234567").unwrap();
+    let secondary = temp.path().join("alternate");
+    fs::write(&secondary, b"old").unwrap();
+    let alias = temp.path().join("alias");
+    fs::hard_link(&secondary, &alias).unwrap();
+    let run = || {
+        Command::new(&fallback)
+            .args([&input, &secondary, &alias])
+            .output()
+            .unwrap()
+    };
+    // The final buffered bytes are rejected after EOF. The whole input was acquired.
+    let refused = run();
+    assert_eq!(refused.status.code(), Some(65));
+    assert_eq!(refused.stderr, b"{\"error\":\"output_input_alias\"}\n");
+    assert_eq!(fs::read(&alias).unwrap(), b"old");
+    // A rejection in the first full window precedes an observed EOF.
+    fs::write(&secondary, [b'x'; 33]).unwrap();
+    assert!(run().status.success());
+    assert_eq!(fs::read(&alias).unwrap(), packed);
+    assert_eq!(fs::metadata(secondary).unwrap().len(), 33);
     session.close();
 }
