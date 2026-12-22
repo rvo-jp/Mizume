@@ -48,11 +48,24 @@ struct Hole {
 // An obligation identifies a relay binding that must carry the selected value.
 type Demand = (usize, Id, Id);
 
+#[derive(Clone, Copy)]
+enum Decision {
+    Argument(Id),
+    Relay(usize, Id),
+}
+
+#[derive(Clone, Copy)]
+enum Selection {
+    Argument(Id, Argument),
+    Relay(Demand),
+}
+
 #[derive(Clone, Default)]
 struct Plan {
     pending: Vec<Demand>,
     visited: BTreeSet<Demand>,
     holes: BTreeMap<Id, Hole>,
+    unproven_relays: BTreeSet<(usize, Id)>,
 }
 
 #[derive(Default)]
@@ -153,6 +166,13 @@ impl Resolver<'_> {
     fn targets(&self) -> Outcome<Plan> {
         let mut plan = Plan::default();
         for (flow, replay) in self.flows.iter().enumerate() {
+            // An explicit source can replace the value before the target is
+            // reached. The upstream relays still have to carry their source.
+            plan.unproven_relays.extend(
+                self.proven()[flow]
+                    .iter()
+                    .filter_map(|(&relay, slots)| slots.is_empty().then_some((flow, relay))),
+            );
             for (call, caller) in self.index.incoming(replay.target) {
                 if !replay.scope.affected.contains(&caller) {
                     continue;
@@ -235,6 +255,7 @@ impl Resolver<'_> {
             else {
                 return Err(self.conflict(binding, flow));
             };
+            plan.unproven_relays.remove(&(flow, relay));
             if replay.scope.sources.contains_key(&relay) {
                 continue;
             }
@@ -254,36 +275,48 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    fn advance(&self, plan: &mut Plan) -> Outcome<Option<Id>> {
+    fn advance(&self, plan: &mut Plan) -> Outcome<Option<Decision>> {
         loop {
             self.trace(plan)?;
             let mut forced = Vec::new();
-            let mut next = None;
+            let mut next: Option<(Decision, (bool, usize))> = None;
+            let mut consider = |decision, priority| {
+                if next.is_none_or(|(_, current)| priority < current) {
+                    next = Some((decision, priority));
+                }
+            };
+            for &(flow, relay) in &plan.unproven_relays {
+                match self.carriers[flow][&relay].as_slice() {
+                    [] => return Err(self.conflict(relay, flow)),
+                    &[(_, binding)] => forced.push(Selection::Relay((flow, relay, binding))),
+                    slots => consider(Decision::Relay(flow, relay), (false, slots.len())),
+                }
+            }
             for (&id, hole) in plan
                 .holes
                 .iter()
                 .filter(|(_, hole)| hole.assigned.is_none())
             {
                 if let &[only] = hole.choices.as_slice() {
-                    forced.push((id, only));
+                    forced.push(Selection::Argument(id, only));
                 } else {
-                    let priority = (self.established(hole).is_some(), hole.choices.len());
-                    if next.is_none_or(|(_, current)| priority < current) {
-                        next = Some((id, priority));
-                    }
+                    consider(
+                        Decision::Argument(id),
+                        (self.established(hole).is_some(), hole.choices.len()),
+                    );
                 }
             }
             if forced.is_empty() {
-                return Ok(next.map(|(id, _)| id));
+                return Ok(next.map(|(decision, _)| decision));
             }
-            for (id, only) in forced {
-                plan.assign(id, only);
+            for selection in forced {
+                plan.select(selection);
             }
         }
     }
 
-    fn established(&self, hole: &Hole) -> Option<Argument> {
-        let proven = self.proven.get_or_init(|| {
+    fn proven(&self) -> &[Carriers] {
+        self.proven.get_or_init(|| {
             self.flows
                 .iter()
                 .map(|replay| {
@@ -298,7 +331,11 @@ impl Resolver<'_> {
                     )
                 })
                 .collect()
-        });
+        })
+    }
+
+    fn established(&self, hole: &Hole) -> Option<Argument> {
+        let proven = self.proven();
         hole.choices.iter().copied().find(|&choice| match choice {
             Argument::Fallback(_) => true,
             Argument::Forward(binding) => hole.uses.iter().all(|use_| {
@@ -309,12 +346,42 @@ impl Resolver<'_> {
         })
     }
 
+    fn options(&self, plan: &Plan, decision: Decision) -> Vec<Selection> {
+        match decision {
+            Decision::Argument(id) => {
+                let hole = &plan.holes[&id];
+                let preferred = self.established(hole).unwrap_or(hole.choices[0]);
+                std::iter::once(preferred)
+                    .chain(
+                        hole.choices
+                            .iter()
+                            .copied()
+                            .filter(|&choice| choice != preferred),
+                    )
+                    .map(|choice| Selection::Argument(id, choice))
+                    .collect()
+            }
+            Decision::Relay(flow, relay) => self.carriers[flow][&relay]
+                .iter()
+                .map(|&(_, binding)| Selection::Relay((flow, relay, binding)))
+                .collect(),
+        }
+    }
+
     fn choose(&self, mut plan: Plan) -> Outcome<Plan> {
         // Most choices have no conflicting downstream use. Try a complete
         // plan without copying state for every potential alternative.
-        while let Some(id) = self.advance(&mut plan)? {
-            let hole = &plan.holes[&id];
-            plan.assign(id, self.established(hole).unwrap_or(hole.choices[0]));
+        while let Some(decision) = self.advance(&mut plan)? {
+            let selection = match decision {
+                Decision::Argument(id) => {
+                    let hole = &plan.holes[&id];
+                    Selection::Argument(id, self.established(hole).unwrap_or(hole.choices[0]))
+                }
+                Decision::Relay(flow, relay) => {
+                    Selection::Relay((flow, relay, self.carriers[flow][&relay][0].1))
+                }
+            };
+            plan.select(selection);
         }
         Ok(plan)
     }
@@ -336,33 +403,30 @@ impl Resolver<'_> {
     }
 
     fn solve(&self, mut plan: Plan, budget: &mut usize) -> Outcome<(Plan, Graph)> {
-        let Some(id) = self.advance(&mut plan)? else {
+        let Some(decision) = self.advance(&mut plan)? else {
             return self.finish(plan);
         };
-        let hole = &plan.holes[&id];
-        let preferred = self.established(hole).unwrap_or(hole.choices[0]);
         // Different bindings can introduce different upstream obligations.
         // Explore only choices already admitted by every known use.
         let mut first_error = None;
-        let options = std::iter::once(preferred).chain(
-            hole.choices
-                .iter()
-                .copied()
-                .filter(|&choice| choice != preferred),
-        );
-        for choice in options.clone() {
+        let options = self.options(&plan, decision);
+        for &selection in &options {
             if *budget == 0 {
+                let (node, flow) = match decision {
+                    Decision::Argument(id) => (id, plan.holes[&id].uses[0].flow),
+                    Decision::Relay(flow, relay) => (relay, flow),
+                };
                 let mut errors = failure(
                     "argument_hole_search_exhausted",
-                    id,
-                    "choose a binding for this argument to resolve the remaining repair alternatives",
+                    node,
+                    "choose the value to forward through this argument or relay to resolve the remaining alternatives",
                 );
-                errors[0].parameter_flow_requirement = Some(self.flows[hole.uses[0].flow].id);
+                errors[0].parameter_flow_requirement = Some(self.flows[flow].id);
                 return Err(errors);
             }
             *budget -= 1;
             let mut trial = plan.clone();
-            trial.assign(id, choice);
+            trial.select(selection);
             match self
                 .choose(trial)
                 .and_then(|candidate| self.finish(candidate))
@@ -373,9 +437,9 @@ impl Resolver<'_> {
                 }
             }
         }
-        for choice in options {
+        for selection in options {
             let mut trial = plan.clone();
-            trial.assign(id, choice);
+            trial.select(selection);
             match self.solve(trial, budget) {
                 Ok(complete) => return Ok(complete),
                 Err(errors) if errors[0].code == "argument_hole_search_exhausted" => {
@@ -401,7 +465,14 @@ impl Resolver<'_> {
 }
 
 impl Plan {
-    fn assign(&mut self, id: Id, argument: Argument) {
+    fn select(&mut self, choice: Selection) {
+        let (id, argument) = match choice {
+            Selection::Argument(id, argument) => (id, argument),
+            Selection::Relay(demand) => {
+                self.pending.push(demand);
+                return;
+            }
+        };
         let hole = self.holes.get_mut(&id).unwrap();
         hole.assigned = Some(argument);
         if let Argument::Forward(binding) = argument {

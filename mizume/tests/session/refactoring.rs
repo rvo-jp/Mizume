@@ -1609,7 +1609,7 @@ fn a_directly_governed_hole_can_establish_another_flows_relay_binding() {
 }
 
 #[test]
-fn hole_completion_tries_another_binding_when_a_retained_validation_rejects_the_first() {
+fn hole_completion_checks_relays_before_another_explicit_source() {
     let directory = tempfile::tempdir().unwrap();
     let project = directory.path().join("checked-holes.spg.json");
     let mut session = Session::open(&project);
@@ -1676,11 +1676,41 @@ fn hole_completion_tries_another_binding_when_a_retained_validation_rejects_the_
     }
     session.ok(json!({"op":"commit"}));
     session.ok(json!({"op":"begin","revision":1}));
-    session.ok(json!({"op":"replace","id":shared,"node":{"kind":"hole","ty":"i32"}}));
+    // The first flow has many independent calls where either parameter works.
+    // They need no search to narrow the shared relay input to the other flow's source.
+    let sibling_params: Vec<_> = ["first", "second"]
+        .iter()
+        .map(|name| session.insert(json!({"kind":"parameter","name":name,"ty":"i32"})))
+        .collect();
+    let statements: Vec<_> = (0..129)
+        .map(|_| {
+            let input = session.insert(json!({"kind":"hole","ty":"i32"}));
+            let call = session.insert(json!({"kind":"call","function":left,"args":[input]}));
+            session.insert(json!({"kind":"discard","value":call}))
+        })
+        .collect();
+    let body = session.insert(json!({"kind":"block","statements":statements}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let sibling = session.insert(
+        json!({"kind":"function","name":"sibling","params":sibling_params,
+        "body":body,"returns":"i32","result":result}),
+    );
+    let args: Vec<_> = (0..2)
+        .map(|_| session.insert(read(&entry_params[0])))
+        .collect();
+    let call = session.insert(json!({"kind":"call","function":sibling,"args":args}));
+    let discard = session.insert(json!({"kind":"discard","value":call}));
+    let entry_node = session.ok(json!({"op":"inspect","node":entry}));
+    session.ok(json!({"op":"replace","id":entry_node["node"]["body"],
+        "node":{"kind":"block","statements":[discard]}}));
+    let new_argument = session.insert(json!({"kind":"hole","ty":"i32"}));
+    session.ok(json!({"op":"replace","id":middle_result,
+        "node":{"kind":"call","function":relay,"args":[new_argument]}}));
+    session.ok(json!({"op":"remove","id":shared}));
     session.ok(json!({"op":"enforce_call_contracts"}));
     session.ok(json!({"op":"commit"}));
     assert_eq!(
-        session.ok(json!({"op":"inspect","node":shared}))["node"],
+        session.ok(json!({"op":"inspect","node":new_argument}))["node"],
         read(&middle_params[1])
     );
 }
