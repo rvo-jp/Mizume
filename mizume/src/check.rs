@@ -10,7 +10,9 @@ mod sum;
 mod value_layout;
 
 use crate::call_policy::ScopeIndex;
-use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
+use crate::diagnostic::{
+    DelegationEvidence, Diagnostic, FixtureName, PendingCondition, TypeMismatch,
+};
 use crate::digest::is_sha256;
 use crate::effects::{
     self, EffectIndex, FilePolicyResult, PendingFileEffects,
@@ -741,6 +743,31 @@ pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
     CheckedGraph::new(graph).map(drop)
 }
 
+/// Path routing requires sound types and references. It can resolve a path
+/// mismatch or an unknown origin, so those failures are checked in the result.
+pub(crate) fn validate_for_path_routing(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
+    match validate(graph) {
+        Err(issues)
+            if issues.iter().all(|issue| {
+                issue
+                    .file_effect
+                    .as_ref()
+                    .is_some_and(|effect| effect.parameter.is_some())
+                    || matches!(
+                        issue.pending_condition,
+                        Some(PendingCondition::FileEffect {
+                            effect: Some(_),
+                            ..
+                        })
+                    )
+            }) =>
+        {
+            Ok(())
+        }
+        result => result,
+    }
+}
+
 /// Structural and type analysis of this particular immutable graph.
 /// The analysis can still contain holes and pending requirements.
 pub(crate) struct CheckedGraph<'a> {
@@ -1030,6 +1057,11 @@ fn check_publication_verifier(
         .collect();
     let index = EffectIndex::of(graph, true);
     let report = index.report(verify.function);
+    let mut diagnostic = Diagnostic::new(
+        "output_verifier_effects",
+        requirement,
+        "a publication verifier may read the candidate and protected inputs and report diagnostics to standard error",
+    );
     if !index.writes_standard_output(verify.function)
         && report.stream_read.is_none()
         && report.candidate_write.is_none()
@@ -1052,11 +1084,22 @@ fn check_publication_verifier(
                 );
                 return;
             }
+            FilePolicyResult::Unknown {
+                witness,
+                effect: Some(effect),
+                ..
+            } => {
+                diagnostic.pending_condition = Some(PendingCondition::FileEffect {
+                    target: verify.function,
+                    witness,
+                    effect: Some(effect),
+                });
+            }
+            FilePolicyResult::Violated(evidence) => diagnostic.file_effect = Some(evidence),
             _ => {}
         }
     }
-    analysis.error("output_verifier_effects", requirement,
-        "a publication verifier may read the candidate and protected inputs and report diagnostics to standard error");
+    analysis.diagnostics.push(diagnostic);
 }
 
 fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis: &mut Analysis) {
@@ -1128,7 +1171,7 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
                 requirement,
                 "a deferred output requires known local file effects",
             );
-            diagnostic.pending_condition = Some(crate::diagnostic::PendingCondition::FileEffect {
+            diagnostic.pending_condition = Some(PendingCondition::FileEffect {
                 target,
                 witness,
                 effect,

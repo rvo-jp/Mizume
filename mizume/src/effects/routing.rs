@@ -1,7 +1,6 @@
 use super::{EffectIndex, PermissionSet, scoped_permissions};
 use crate::{
-    check::{CheckedGraph, validate},
-    diagnostic::{Diagnostic, PendingCondition},
+    check::{CheckedGraph, validate_for_path_routing},
     kernel::{Outcome, failure},
     model::{
         FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, PublicationSource, Type,
@@ -31,13 +30,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     else {
         return Err(expected_policy(requirement));
     };
-    // Only path checks can be settled by the planned edits. Type and
-    // structure errors still stop the analysis before it reads the graph.
-    if let Err(issues) = validate(graph)
-        && !issues.iter().all(is_path_check)
-    {
-        return Err(issues);
-    }
+    validate_for_path_routing(graph)?;
     let mut permissions: BTreeMap<_, _> = scoped_permissions(graph, targets, allowed)
         .map_err(|message| failure("invalid_file_effect_requirement", requirement, message))?
         .into_iter()
@@ -90,20 +83,6 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         routed_file_operations: routed,
         routed_call_arguments: call_arguments,
     })
-}
-
-fn is_path_check(issue: &Diagnostic) -> bool {
-    issue
-        .file_effect
-        .as_ref()
-        .is_some_and(|effect| effect.parameter.is_some())
-        || matches!(
-            issue.pending_condition,
-            Some(PendingCondition::FileEffect {
-                effect: Some(FileEffect::Write),
-                ..
-            })
-        )
 }
 
 struct PathSite {

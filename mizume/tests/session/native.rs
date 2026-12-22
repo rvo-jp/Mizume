@@ -2377,7 +2377,7 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
         json!({"kind":"block","statements":[4,9,13]}),
         json!({"kind":"function","name":"produce","params":[1,2,3],"body":14,"result":28,"returns":"i32"}),
         json!({"kind":"parameter","name":"candidate","ty":"path"}),
-        json!({"kind":"read","binding":16}),
+        json!({"kind":"hole","ty":"path"}),
         json!({"kind":"byte_buffer","name":"candidate_bytes","source":17}),
         json!({"kind":"byte_len","buffer":18}),
         json!({"kind":"i32","value":0}),
@@ -2391,14 +2391,18 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
         json!({"kind":"block","statements":[11]}),
         json!({"kind":"block","statements":[]}),
         json!({"kind":"i32","value":0}),
+        json!({"kind":"requirement","statement":"Read only the candidate","retained":true,
+               "targets":[23],"allowed_file_effects":[{"effect":"read","parameter":16}]}),
     ].into_iter().map(insert).collect();
     edits.push(json!({"op":"set_entry","entry":15}));
+    edits.push(json!({"op":"enforce_file_policy","requirement":29}));
     let (error, report) = tool(
         &mut session,
         "apply",
         json!({"revision":0,"edits":edits,"verify":true}),
     );
     assert!(!error, "{report}");
+    assert_eq!(report["refactorings"][0]["routed_file_operations"], 1);
     fs::copy(&graph, temp.path().join("base.spg.json")).unwrap();
     git(temp.path(), &["init", "--quiet"]);
     let checkpoint = |message: &str| {
