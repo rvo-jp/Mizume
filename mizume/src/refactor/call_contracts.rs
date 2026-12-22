@@ -46,7 +46,8 @@ pub(super) fn reconcile(
 ) -> Outcome<(Graph, CallRepairs)> {
     let mut candidate = graph.clone();
     let mut receipt = CallRepairs::default();
-    if diagnostics.iter().any(scope::is_violation) {
+    let mut scope_progress = scope::ScopeProgress::default();
+    while diagnostics.iter().any(scope::is_violation) {
         if diagnostics
             .iter()
             .any(|issue| !scope::is_violation(issue) && issue.parameter_flow_requirement.is_none())
@@ -57,22 +58,22 @@ pub(super) fn reconcile(
             .into_iter()
             .filter(scope::is_violation)
             .collect();
-        let plan = scope::plan_violations(&candidate, violations, approved_forwarding)?;
-        receipt.call_scope_replay = Some(plan.apply(&mut candidate)?);
+        let plan = scope::plan_violations(&candidate, violations, &approved_forwarding)?;
+        scope_progress.apply(plan, &mut candidate)?;
         // Retargeting changes which paths a parameter flow governs. Use the
         // rewritten call graph and recheck contracts before selecting carriers.
         diagnostics = validate_transition(transition_from, &candidate)
             .err()
             .unwrap_or_default();
     }
+    receipt.call_scope_replay = scope_progress.finish();
 
     if !diagnostics.is_empty() {
         let Some(requirements) = parameter_flow::violated_requirements(&diagnostics) else {
             return Err(diagnostics);
         };
-        let replay = approved_relays(requirements).and_then(|known| {
-            parameter_flow::repair_flows(&candidate, known.iter().map(|(&id, relays)| (id, relays)))
-        });
+        let replay = approved_relays(requirements)
+            .and_then(|known| parameter_flow::repair_flows(&candidate, transition_from, &known));
         let (updated, mut reports) = replay.map_err(|reason| {
             diagnostics.extend(reason);
             diagnostics
@@ -83,7 +84,6 @@ pub(super) fn reconcile(
         } else {
             receipt.parameter_flow_replays = reports;
         }
-        validate_transition(transition_from, &candidate)?;
     }
     Ok((candidate, receipt))
 }

@@ -60,7 +60,9 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
                 && targets.iter().any(|&wrapper| delegation_wrapper(base, wrapper) == target))
         },
     )?;
-    let changes = plan.apply(&mut candidate)?.changes;
+    let mut progress = ScopeProgress::default();
+    progress.apply(plan, &mut candidate)?;
+    let changes = progress.finish().expect("planned one scope").changes;
     validate(&candidate)?;
     *graph = candidate;
     Ok(ScopeRepair {
@@ -121,11 +123,24 @@ pub(super) struct ScopePlan {
     rewrites: BTreeMap<Id, Id>,
 }
 
-impl ScopePlan {
-    pub(super) fn apply(self, graph: &mut Graph) -> Outcome<ScopeReplay> {
-        let mut forwarding_requirements = BTreeSet::new();
-        let updated_calls = self.rewrites.len();
-        for (call, policy) in self.rewrites {
+#[derive(Default)]
+pub(super) struct ScopeProgress {
+    requirements: BTreeSet<Id>,
+    forwarding_requirements: BTreeSet<Id>,
+    updated_calls: BTreeSet<Id>,
+    routes: BTreeMap<Id, CallRoute>,
+}
+
+#[derive(Clone)]
+struct CallRoute {
+    original: Id,
+    wrappers: BTreeSet<Id>,
+}
+
+impl ScopeProgress {
+    pub(super) fn apply(&mut self, plan: ScopePlan, graph: &mut Graph) -> Outcome<()> {
+        self.requirements.extend(plan.requirements);
+        for (call, policy) in plan.rewrites {
             let Node::Requirement {
                 delegation: Some(spec),
                 ..
@@ -134,18 +149,43 @@ impl ScopePlan {
                 unreachable!("plan names a retained forwarding contract");
             };
             let spec = spec.clone();
-            let Node::Call { args, .. } = &graph.nodes[&call] else {
+            let Node::Call { function, args } = &graph.nodes[&call] else {
                 unreachable!("plan names an existing call");
             };
+            let route = self.routes.entry(call).or_insert_with(|| CallRoute {
+                original: call,
+                wrappers: BTreeSet::new(),
+            });
+            if !route.wrappers.insert(*function) {
+                return Err(failure(
+                    "cyclic_scope_repair",
+                    route.original,
+                    format!("automatic migration reaches function {function} again"),
+                ));
+            }
+            let first_generated = graph.next_id;
             let replacement = delegation::forward_arguments(graph, args.clone(), &spec)?;
             graph.nodes.insert(call, replacement);
-            forwarding_requirements.insert(policy);
+            self.forwarding_requirements.insert(policy);
+            self.updated_calls.insert(call);
+            // Projection can place a new call underneath the original node.
+            // Its migration still belongs to the same chain.
+            let route = route.clone();
+            for generated in (first_generated..graph.next_id).map(Id) {
+                if matches!(graph.nodes.get(&generated), Some(Node::Call { .. })) {
+                    self.routes.insert(generated, route.clone());
+                }
+            }
         }
-        Ok(ScopeReplay {
+        Ok(())
+    }
+
+    pub(super) fn finish(self) -> Option<ScopeReplay> {
+        (!self.requirements.is_empty()).then_some(ScopeReplay {
             requirements: self.requirements,
             changes: ScopeChanges {
-                updated_calls,
-                forwarding_requirements,
+                updated_calls: self.updated_calls.len(),
+                forwarding_requirements: self.forwarding_requirements,
             },
         })
     }
@@ -190,7 +230,7 @@ fn plan(
     let mut rewrites = BTreeMap::new();
     for (call, (target, scopes)) in violations {
         let policy = contracts.get(&target).into_iter().flatten().find(|&&id| {
-            scopes.iter().any(|&scope| {
+            scopes.iter().all(|&scope| {
                 *checked
                     .entry((scope, id, target))
                     .or_insert_with(|| approved(scope, id, target))

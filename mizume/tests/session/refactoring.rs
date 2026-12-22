@@ -536,6 +536,35 @@ fn apply_reconciles_retained_call_contracts_without_listing_requirements() {
     );
     assert_eq!(fs::read(&project).unwrap(), before);
 
+    let saved: Value = serde_json::from_slice(&before).unwrap();
+    let mut new_restriction = saved["nodes"][edits.restriction.to_string()].clone();
+    new_restriction["statement"] = json!("A separate restriction with no prior approval");
+    let (error, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":revision,"verify":true,"edits":[insert(new_restriction),
+            edits.approved_edit,{"op":"enforce_call_contracts"}]}),
+    );
+    assert!(
+        error && diagnostic(&refused, "no_equivalent_scope_repair"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&project).unwrap(), before);
+
+    let (error, preview) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":revision,"dry_run":true,"output":"checked-report",
+            "edits":[edits.approved_edit,{"op":"enforce_call_contracts"}]}),
+    );
+    assert!(
+        !error && preview["artifact"]["status"] == "verified",
+        "{preview}"
+    );
+    assert_eq!(preview["verified_requirements"], json!([edits.acceptance]));
+    assert_eq!(fs::read(&project).unwrap(), before);
+    assert!(!directory.path().join("checked-report").exists());
+
     let (error, applied) = tool(
         &mut session,
         "apply",
@@ -551,6 +580,153 @@ fn apply_reconciles_retained_call_contracts_without_listing_requirements() {
         json!([edits.restriction])
     );
     assert_eq!(replay["parameter_flow_replay"]["requirement"], edits.flow);
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn apply_migrates_a_call_across_two_approved_api_versions() {
+    let _native = super::native_process_guard();
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("versions.spg.json");
+    let mut seed = Session::open(&project);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let left = seed.insert(json!({"kind":"parameter","name":"left","ty":"i32"}));
+    let right = seed.insert(json!({"kind":"parameter","name":"right","ty":"i32"}));
+    let first = seed.insert(json!({"kind":"read","binding":left}));
+    let second = seed.insert(json!({"kind":"read","binding":right}));
+    let total = seed.insert(json!({"kind":"binary","op":"add","left":first,"right":second}));
+    let body = empty_block(&mut seed);
+    let latest = seed.insert(
+        json!({"kind":"function","name":"total_with_limits","params":[left,right],
+        "body":body,"result":total,"returns":"i32"}),
+    );
+    let mut adapter = |name: &str, function: &Value, accepts_left: bool, default: i32| {
+        let mut parameters = Vec::new();
+        let mut arguments = Vec::new();
+        if accepts_left {
+            let parameter = seed.insert(json!({"kind":"parameter","name":"left","ty":"i32"}));
+            arguments.push(seed.insert(json!({"kind":"read","binding":parameter})));
+            parameters.push(parameter);
+        }
+        arguments.push(seed.insert(json!({"kind":"i32","value":default})));
+        let result = seed.insert(json!({"kind":"call","function":function,"args":arguments}));
+        let body = empty_block(&mut seed);
+        let wrapper = seed.insert(json!({"kind":"function","name":name,"params":parameters,
+            "body":body,"result":result,"returns":"i32"}));
+        let rule = seed.insert(json!({"kind":"requirement","retained":true,"targets":[wrapper],
+            "statement":"Forward with the saved default","delegation":{"function":function,"default":default}}));
+        (wrapper, rule)
+    };
+    let (middle, middle_rule) = adapter("total_with_left", &latest, true, 11);
+    let (oldest, oldest_rule) = adapter("total_with_defaults", &middle, false, 7);
+    seed.insert(
+        json!({"kind":"module","name":"library","functions":[latest,middle,oldest],
+        "exports":[latest,middle,oldest]}),
+    );
+    let result = seed.insert(json!({"kind":"i32","value":18}));
+    let body = empty_block(&mut seed);
+    let report = entry(&mut seed, body, result.clone());
+    let application = seed.insert(json!({"kind":"module","name":"application",
+        "functions":[report],"exports":[report]}));
+    let mut restrictions = Vec::new();
+    for version in [&oldest, &middle] {
+        restrictions.push(seed.insert(
+            json!({"kind":"requirement","retained":true,"targets":[version],
+            "statement":"Use the latest entry from the application",
+            "forbid_calls":{"modules":[application],"except_callers":[]}}),
+        ));
+    }
+    let acceptance = seed.insert(
+        json!({"kind":"requirement","retained":true,"targets":[report],
+        "statement":"The original defaults add to eighteen","inputs":[],"exit_code":18}),
+    );
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let mut session = Session::open_as("mcp", &project);
+    initialize(&mut session, "2025-11-25");
+    let (error, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":result,"node":{"kind":"call","function":oldest,"args":[]}},
+            {"op":"enforce_call_contracts"}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([acceptance]));
+    let receipt = &applied["refactorings"][0]["call_scope_replay"];
+    assert_eq!(receipt["requirements"], json!(restrictions));
+    assert_eq!(receipt["updated_calls"], 1);
+    assert_eq!(
+        receipt["forwarding_requirements"],
+        json!([middle_rule, oldest_rule])
+    );
+}
+
+#[test]
+fn cyclic_call_migration_is_rejected_without_modifying_the_draft() {
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("cycle.spg.json");
+    let mut session = Session::open(&project);
+    session.ok(json!({"op":"begin","revision":0}));
+    let field = session.insert(json!({"kind":"record_field","name":"total","ty":"i32"}));
+    let record =
+        session.insert(json!({"kind":"record_type","name":"report_value","fields":[field]}));
+    let ty = json!({"record":record});
+    let parameter = session.insert(json!({"kind":"parameter","name":"value","ty":ty}));
+    let read = session.insert(json!({"kind":"read","binding":parameter}));
+    let body = empty_block(&mut session);
+    let projector = session.insert(json!({"kind":"function","name":"project_value",
+        "params":[parameter],"body":body,"result":read,"returns":ty}));
+    let mut wrapper = |name: &str| {
+        let result = session.insert(json!({"kind":"hole","ty":ty}));
+        let body = empty_block(&mut session);
+        session.insert(json!({"kind":"function","name":name,"params":[],
+            "body":body,"result":result,"returns":ty}))
+    };
+    let first = wrapper("first");
+    let second = wrapper("second");
+    session.insert(
+        json!({"kind":"module","name":"library","functions":[first,second,projector],
+        "exports":[first,second,projector]}),
+    );
+    for (wrapper, delegate) in [(&first, &second), (&second, &first)] {
+        let requirement = session.insert(json!({"kind":"requirement","retained":true,"targets":[wrapper],
+            "statement":"Keep the projected result","delegation":{"function":delegate,"project":projector}}));
+        session.ok(json!({"op":"implement_delegation","requirement":requirement}));
+    }
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let body = empty_block(&mut session);
+    let report = entry(&mut session, body, result.clone());
+    let application = session.insert(json!({"kind":"module","name":"application",
+        "functions":[report],"exports":[report]}));
+    session.insert(json!({"kind":"requirement","retained":true,"targets":[first,second],
+        "statement":"Avoid the old wrappers","forbid_calls":{"modules":[application],"except_callers":[]}}));
+    session.ok(json!({"op":"commit"}));
+    let saved = fs::read(&project).unwrap();
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let call = session.insert(json!({"kind":"call","function":first,"args":[]}));
+    session.ok(
+        json!({"op":"replace","id":result,"node":{"kind":"record_get","value":call,"field":field}}),
+    );
+    let before = session.ok(json!({"op":"inspect","view":"draft"}));
+    let refused = session.ask(json!({"op":"enforce_call_contracts"}));
+    assert!(diagnostic(&refused, "cyclic_scope_repair"), "{refused}");
+    assert_eq!(refused["diagnostics"][0]["node"], call);
+    assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), before);
+    assert_eq!(fs::read(&project).unwrap(), saved);
 }
 
 #[test]

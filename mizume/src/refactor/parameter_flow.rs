@@ -207,8 +207,7 @@ pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec
         return Err(diagnostics);
     };
     let known = known_from_base(graph, base, requirements)?;
-    let (candidate, reports) = repair_flows(graph, known.iter().map(|(&id, relays)| (id, relays)))?;
-    validate_transition(base, &candidate)?;
+    let (candidate, reports) = repair_flows(graph, base, &known)?;
     *graph = candidate;
     Ok(reports)
 }
@@ -300,13 +299,14 @@ fn upstream_targets(replays: &[Replay<'_>]) -> BTreeMap<Id, BTreeSet<Id>> {
     upstream
 }
 
-pub(super) fn repair_flows<'a>(
+pub(super) fn repair_flows(
     graph: &Graph,
-    flows: impl IntoIterator<Item = (Id, &'a BTreeSet<Id>)>,
+    transition_from: &Graph,
+    flows: &BTreeMap<Id, BTreeSet<Id>>,
 ) -> Outcome<(Graph, Vec<Repair>)> {
     let policies: Vec<_> = flows
-        .into_iter()
-        .map(|(id, known)| retained_policy(graph, id).map(|policy| (id, policy, known)))
+        .iter()
+        .map(|(&id, known)| retained_policy(graph, id).map(|policy| (id, policy, known)))
         .collect::<Outcome<_>>()?;
     let mut candidate = graph.clone();
     // Each violated policy is checked again after all repairs have been tried.
@@ -390,7 +390,7 @@ pub(super) fn repair_flows<'a>(
         }
         pending = deferred;
     }
-    validate(&candidate)?;
+    validate_transition(transition_from, &candidate)?;
     repairs.sort_by_key(|report| report.requirement);
     Ok((candidate, repairs))
 }
