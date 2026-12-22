@@ -60,6 +60,15 @@ enum Binding {
         record: String,
         name: String,
     },
+    RecordFieldType {
+        record: String,
+        field: String,
+    },
+    RecordFieldVariant {
+        record: String,
+        field: String,
+        name: String,
+    },
     ParameterRole {
         function: String,
         key: String,
@@ -93,6 +102,23 @@ impl Binding {
             Self::RecordField { record, name } => {
                 return record_field(graph, module.record(record)?, name);
             }
+            Self::RecordFieldType { record, field } => {
+                return match record_field_type(graph, module.record(record)?, field)? {
+                    Type::Choice(id) | Type::Sum(id) | Type::Record(id) => Some(id),
+                    _ => None,
+                };
+            }
+            Self::RecordFieldVariant {
+                record,
+                field,
+                name,
+            } => {
+                return variant(
+                    graph,
+                    record_field_type(graph, module.record(record)?, field)?,
+                    name,
+                );
+            }
             Self::ParameterRole { function, .. }
             | Self::ReturnRecord { function }
             | Self::ReturnSum { function }
@@ -122,19 +148,18 @@ impl Binding {
                 _ => None,
             },
             Self::ReturnField { name, .. } => record_field(graph, returns.record_id()?, name),
-            Self::ReturnChoice { field, .. } => return_choice(graph, *returns, field.as_deref()),
+            Self::ReturnChoice { field, .. } => match result_type(graph, *returns, field.as_deref())? {
+                Type::Choice(choice) => Some(choice),
+                _ => None,
+            },
             Self::ReturnVariant { field, name, .. } => {
-                if let (Type::Sum(sum), None) = (returns, field) {
-                    return graph.sum_variants(*sum)?.iter().copied().find(|id| {
-                        matches!(graph.nodes.get(id), Some(Node::SumVariant { name: actual, .. }) if actual == name)
-                    });
-                }
-                let choice = return_choice(graph, *returns, field.as_deref())?;
-                graph.choice_variants(choice)?.iter().copied().find(|id| {
-                    matches!(graph.nodes.get(id), Some(Node::ChoiceVariant { name: actual, .. }) if actual == name)
-                })
+                variant(graph, result_type(graph, *returns, field.as_deref())?, name)
             }
-            Self::Function { .. } | Self::Record { .. } | Self::RecordField { .. } => {
+            Self::Function { .. }
+            | Self::Record { .. }
+            | Self::RecordField { .. }
+            | Self::RecordFieldType { .. }
+            | Self::RecordFieldVariant { .. } => {
                 unreachable!("named declarations resolve before signature lookup")
             }
         }
@@ -150,20 +175,29 @@ fn record_field(graph: &Graph, record: Id, name: &str) -> Option<Id> {
     })
 }
 
-fn return_choice(graph: &Graph, returns: Type, field: Option<&str>) -> Option<Id> {
-    let selected = if let Some(field) = field {
-        let field = record_field(graph, returns.record_id()?, field)?;
-        let Node::RecordField { ty, .. } = graph.nodes.get(&field)? else {
-            return None;
-        };
-        *ty
-    } else {
-        returns
-    };
-    match selected {
-        Type::Choice(choice) => Some(choice),
+fn record_field_type(graph: &Graph, record: Id, field: &str) -> Option<Type> {
+    match graph.nodes.get(&record_field(graph, record, field)?)? {
+        Node::RecordField { ty, .. } => Some(*ty),
         _ => None,
     }
+}
+
+fn result_type(graph: &Graph, returns: Type, field: Option<&str>) -> Option<Type> {
+    match field {
+        Some(field) => record_field_type(graph, returns.record_id()?, field),
+        None => Some(returns),
+    }
+}
+
+fn variant(graph: &Graph, ty: Type, name: &str) -> Option<Id> {
+    let variants = match ty {
+        Type::Choice(choice) => graph.choice_variants(choice)?,
+        Type::Sum(sum) => graph.sum_variants(sum)?,
+        _ => return None,
+    };
+    variants.iter().copied().find(|id| {
+        matches!(graph.nodes.get(id), Some(Node::ChoiceVariant { name: actual, .. } | Node::SumVariant { name: actual, .. }) if actual == name)
+    })
 }
 
 #[derive(Serialize)]

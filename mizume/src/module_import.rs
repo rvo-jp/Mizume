@@ -87,7 +87,7 @@ pub(crate) fn link(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<Imp
         return source.import_into(draft);
     }
     let local = lookup(draft, name)?;
-    Ok(source.receipt(&source.pinned_copy(draft, local)?))
+    Ok(source.receipt(&source.pinned_copy(draft, local, &BTreeSet::new(), &BTreeMap::new())?))
 }
 
 pub(crate) fn update(
@@ -121,9 +121,9 @@ pub(crate) fn update_component(
     // Keep the old graph's IDs for authored declarations and unchanged shared
     // dependency closures. Allocation into either temporary graph is incidental.
     let mut copies = Copies::default();
-    next.reuse_dependencies(&from.graph, &mut copies)?;
-    let old_shared = previous.dependency_nodes()?;
-    let new_shared = next.dependency_nodes()?;
+    let next_owned = next.owned_nodes();
+    let old_shared = previous.dependency_nodes(&previous.owned_nodes());
+    let new_shared = next.dependency_nodes(&next_owned);
     for (symbol, &old) in &from.declarations {
         if let Some(&new) = to.declarations.get(symbol)
             && previous.nodes.contains(&old)
@@ -135,6 +135,7 @@ pub(crate) fn update_component(
             copies.insert(new, old)?;
         }
     }
+    next.reuse_dependencies(&from.graph, &mut copies, &next_owned)?;
     let mut rebased = Graph::default();
     let (ids, available) = next.assign(from.graph.next_id, copies.ids)?;
     next.install(&mut rebased, &ids, available);
@@ -152,7 +153,7 @@ fn update_selected(
         unreachable!("selected module");
     };
     let local = lookup(draft, name)?;
-    let current = from.pinned_copy(draft, local)?;
+    let current = from.pinned_copy(draft, local, &BTreeSet::new(), &BTreeMap::new())?;
     let public_slots = from.require_compatible(&to, draft, &current, preserve_parameter_order)?;
 
     let mut retained = Copies::default();
@@ -163,12 +164,12 @@ fn update_selected(
             retained.insert(source, target)?;
         }
     }
-    to.reuse_dependencies(draft, &mut retained)?;
+    to.reuse_dependencies(draft, &mut retained, &to.owned_nodes())?;
     to.reuse_unchanged_policies(&from, &current, draft, &mut retained)?;
     let reused_nodes = retained.ids.len();
     let (ids, next) = to.assign(draft.next_id, retained.ids)?;
     let shared: BTreeSet<_> = from
-        .dependency_nodes()?
+        .dependency_nodes(&from.owned_nodes())
         .into_iter()
         .map(|source| current[&source])
         .collect();
@@ -512,7 +513,7 @@ impl<'a> Module<'a> {
 
     fn import_into(&self, draft: &mut Graph) -> Outcome<ImportedModule> {
         let mut copies = Copies::default();
-        self.reuse_dependencies(draft, &mut copies)?;
+        self.reuse_dependencies(draft, &mut copies, &BTreeSet::new())?;
         let (ids, next) = self.assign(draft.next_id, copies.ids)?;
         // A policy may have had a narrower scope when a dependency was
         // imported on its own. Preserve that dependency's saved definition.
@@ -542,22 +543,50 @@ impl<'a> Module<'a> {
             })
     }
 
-    fn dependency_nodes(&self) -> Outcome<BTreeSet<Id>> {
+    fn owned_nodes(&self) -> BTreeSet<Id> {
+        let Node::Module { opaque_records, .. } = &self.graph.nodes[&self.id] else {
+            unreachable!("selected a module");
+        };
+        let mut pending = vec![self.id];
+        pending.extend(
+            self.records
+                .iter()
+                .chain(opaque_records)
+                .chain(self.contracts),
+        );
         let mut nodes = BTreeSet::new();
-        for (id, _) in self.modules() {
-            nodes.extend(Self::from_root(self.graph, id)?.nodes);
+        while let Some(id) = pending.pop() {
+            if nodes.insert(id) {
+                self.node(id).children(|child, _| pending.push(child));
+            }
         }
-        Ok(nodes)
+        nodes
     }
 
-    fn reuse_dependencies(&self, draft: &Graph, copies: &mut Copies) -> Outcome<()> {
+    fn dependency_nodes(&self, owned: &BTreeSet<Id>) -> BTreeSet<Id> {
+        let mut pending: Vec<_> = self.modules().map(|(id, _)| id).collect();
+        let mut nodes = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if !owned.contains(&id) && nodes.insert(id) {
+                dependencies(self.graph, id, self.node(id), |next| pending.push(next));
+            }
+        }
+        nodes
+    }
+
+    fn reuse_dependencies(
+        &self,
+        draft: &Graph,
+        copies: &mut Copies,
+        revised: &BTreeSet<Id>,
+    ) -> Outcome<()> {
         for (id, name) in self.modules() {
             if named(draft, name).is_empty() {
                 continue;
             }
             let local = lookup(draft, name)?;
             let dependency = Self::from_root(self.graph, id)?;
-            for (source, target) in dependency.pinned_copy(draft, local)? {
+            for (source, target) in dependency.pinned_copy(draft, local, revised, &copies.ids)? {
                 copies.insert(source, target)?;
             }
         }
@@ -643,14 +672,21 @@ impl<'a> Module<'a> {
         Ok(())
     }
 
-    fn pinned_copy(&self, draft: &Graph, local: Id) -> Outcome<BTreeMap<Id, Id>> {
-        self.match_copy(draft, local).ok_or_else(|| {
-            failure(
-                "module_base_mismatch",
-                local,
-                "the local module must match the pinned snapshot",
-            )
-        })
+    fn pinned_copy(
+        &self,
+        draft: &Graph,
+        local: Id,
+        revised: &BTreeSet<Id>,
+        known: &BTreeMap<Id, Id>,
+    ) -> Outcome<BTreeMap<Id, Id>> {
+        self.match_copy(draft, local, revised, known)
+            .ok_or_else(|| {
+                failure(
+                    "module_base_mismatch",
+                    local,
+                    "the local module must match the pinned snapshot",
+                )
+            })
     }
 
     fn assign(&self, next: u32, mut ids: BTreeMap<Id, Id>) -> Outcome<(BTreeMap<Id, Id>, u32)> {
@@ -715,7 +751,13 @@ impl<'a> Module<'a> {
         }
     }
 
-    fn match_copy(&self, draft: &Graph, local: Id) -> Option<BTreeMap<Id, Id>> {
+    fn match_copy(
+        &self,
+        draft: &Graph,
+        local: Id,
+        revised: &BTreeSet<Id>,
+        known: &BTreeMap<Id, Id>,
+    ) -> Option<BTreeMap<Id, Id>> {
         let mut pending = vec![(self.id, local)];
         let mut ids = BTreeMap::new();
         let mut assigned = BTreeSet::new();
@@ -733,6 +775,16 @@ impl<'a> Module<'a> {
             }
             ids.insert(source, target);
 
+            // A shared dependency may refer back to an owned declaration of
+            // the module being updated. Preserve its binding while comparing
+            // the dependency, without comparing the revised declaration body.
+            if revised.contains(&source) {
+                if known.get(&source) != Some(&target) {
+                    return None;
+                }
+                continue;
+            }
+
             let mut source_edges = Vec::new();
             let mut target_edges = Vec::new();
             dependencies(self.graph, source, original, |id| source_edges.push(id));
@@ -744,7 +796,8 @@ impl<'a> Module<'a> {
         }
         ids.iter()
             .all(|(&source, target)| {
-                copy_matches(&self.materialize(source, &ids), &draft.nodes[target])
+                revised.contains(&source)
+                    || copy_matches(&self.materialize(source, &ids), &draft.nodes[target])
             })
             .then_some(ids)
     }

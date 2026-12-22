@@ -3248,9 +3248,13 @@ fn independent_components_share_one_public_record_declaration() {
         "schema.component.json",
         &json!({"format":1,"nodes":{
             "1":{"kind":"module","name":"limits","functions":[],"exports":[],"records":[2]},
-            "2":{"kind":"record_type","name":"limits","fields":[3,4]},
+            "2":{"kind":"record_type","name":"limits","fields":[3,4,5]},
             "3":{"kind":"record_field","name":"days","ty":"i32"},
-            "4":{"kind":"record_field","name":"quota","ty":"i32"}
+            "4":{"kind":"record_field","name":"quota","ty":"i32"},
+            "5":{"kind":"record_field","name":"mode","ty":{"choice":6}},
+            "6":{"kind":"choice_type","name":"mode","variants":[7,8]},
+            "7":{"kind":"choice_variant","name":"preview","code":0},
+            "8":{"kind":"choice_variant","name":"live","code":1}
         }}),
     );
     let amendment = |file: &str, module: &str, field: &str| {
@@ -3285,6 +3289,10 @@ fn independent_components_share_one_public_record_declaration() {
             {"module":"quota","source":quota,"bindings":{
                 "110":{"kind":"return_record","function":"amend"},
                 "111":{"kind":"function","name":"amend"}
+            }},
+            {"module":"limits","source":schema,"bindings":{
+                "120":{"kind":"record_field_type","record":"limits","field":"mode"},
+                "121":{"kind":"record_field_variant","record":"limits","field":"mode","name":"live"}
             }}
         ],"nodes":{}}),
     );
@@ -3294,11 +3302,89 @@ fn independent_components_share_one_public_record_declaration() {
         &mut mcp,
         "apply",
         json!({"revision":0,"edits":[
-            {"op":"assemble_component","component":"application.component.json","symbols":[100,110]}
+            {"op":"assemble_component","component":"application.component.json","symbols":[100,110,120,121]}
         ]}),
     );
     assert!(!error, "{receipt}");
     let symbols = &receipt["refactorings"][0]["assembled_component"]["symbols"];
     assert!(symbols["100"].is_number(), "{receipt}");
     assert_eq!(symbols["100"], symbols["110"]);
+    let graph: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let choice = &graph["nodes"][symbols["120"].to_string()];
+    assert_eq!(choice["variants"][1], symbols["121"]);
+    assert_eq!(graph["nodes"][symbols["121"].to_string()]["name"], "live");
+}
+
+#[test]
+fn a_public_record_can_extend_across_a_module_dependency_cycle() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let write_schema = |file: &str, append: bool, enabled: bool| {
+        let mut component = json!({"format":1,"nodes":{
+            "1":{"kind":"module","name":"requests","functions":[],"exports":[],"records":[2]},
+            "2":{"kind":"record_type","name":"request","fields":[3]},
+            "3":{"kind":"record_field","name":"policy","ty":{"record":5}},
+            "4":{"kind":"module","name":"policies","functions":[],"exports":[],"records":[5,6]},
+            "5":{"kind":"record_type","name":"policy","fields":[9]},
+            "6":{"kind":"record_type","name":"pending","fields":[7]},
+            "7":{"kind":"record_field","name":"request","ty":{"record":2}},
+            "9":{"kind":"record_field","name":"enabled","ty":"bool","default":enabled}
+        }});
+        if append {
+            component["nodes"]["2"]["fields"] = json!([3, 8]);
+            component["nodes"]["8"] =
+                json!({"kind":"record_field","name":"grace","ty":"i32","default":5});
+        }
+        let bytes = serde_json::to_vec(&component).unwrap();
+        fs::write(dir.path().join(file), &bytes).unwrap();
+        json!({"component":file,"sha256":super::sha256(&bytes)})
+    };
+    let original = write_schema("original.component.json", false, true);
+    let next = write_schema("next.component.json", true, true);
+    let changed_dependency = write_schema("changed.component.json", true, false);
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":original["component"]}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    let before = fs::read(&path).unwrap();
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"update_module","module":"requests","from":original,"to":changed_dependency}
+        ]}),
+    );
+    assert!(error, "{receipt}");
+    assert_eq!(receipt["diagnostics"][0]["code"], "module_base_mismatch");
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"update_module","module":"requests","from":original,"to":next}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    assert_eq!(
+        receipt["refactorings"][0]["updated_module"]["reused_nodes"],
+        8
+    );
+    let before: Value = serde_json::from_slice(&before).unwrap();
+    let after: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let request = receipt["refactorings"][0]["updated_module"]["records"]["request"].to_string();
+    assert_eq!(
+        after["nodes"][&request]["fields"].as_array().unwrap().len(),
+        2
+    );
+    for (id, node) in before["nodes"].as_object().unwrap() {
+        if id != &request {
+            assert_eq!(*node, after["nodes"][id]);
+        }
+    }
 }

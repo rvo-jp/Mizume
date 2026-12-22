@@ -1661,7 +1661,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     (opaque_records, "invalid_opaque_record"),
                 ] {
                     for &record in declarations {
-                        if graph.record_fields(record).is_none() || !record_owners.insert(record) {
+                        if graph.record_fields(record).is_none() {
+                            analysis.error(code, id, format!("select a record type for {record}"));
+                        } else if !record_owners.insert(record) {
                             analysis.error(
                                 code,
                                 id,
