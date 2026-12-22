@@ -14,6 +14,7 @@ pub(crate) mod merge;
 pub(crate) mod parameter_flow;
 mod parameter_order;
 mod parameter_pack;
+pub(crate) mod pinned_result;
 mod pipeline_examples;
 mod pipeline_plan;
 mod reference_records;

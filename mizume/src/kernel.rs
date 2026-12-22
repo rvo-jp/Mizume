@@ -796,6 +796,13 @@ impl Kernel {
         )
     }
 
+    pub(crate) fn complete_pinned_result(
+        &mut self,
+        requirement: Id,
+    ) -> Outcome<crate::refactor::pinned_result::Completion> {
+        crate::refactor::pinned_result::complete(self.draft_mut()?, requirement)
+    }
+
     pub(crate) fn complete_dispatch(
         &mut self,
         function: Id,

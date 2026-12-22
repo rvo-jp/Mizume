@@ -97,6 +97,11 @@ pub(super) enum Request {
         reference_commit: Option<String>,
     },
     CompleteIntegerHoles(crate::refactor::integer_holes::IntegerHoles),
+    /// Fill a result Hole from a pinned equality to a pure calculation.
+    /// A retained frame supplies the base record when the equality selects one field.
+    CompletePinnedResult {
+        requirement: Id,
+    },
     CompleteDispatch {
         function: Id,
         library: Id,
@@ -450,6 +455,9 @@ pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
                 json!({"completed_integer_holes":completion,"verified_requirements":verified}),
             )
         }
+        Request::CompletePinnedResult { requirement } => Reply::Refactoring(json!({
+            "completed_pinned_result": kernel.complete_pinned_result(requirement)?,
+        })),
         Request::CompleteDispatch {
             function,
             library,

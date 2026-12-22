@@ -2060,3 +2060,118 @@ fn a_pinned_predicate_can_observe_selected_fields_across_a_layout_extension() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
+
+#[test]
+fn a_pinned_equation_and_frame_can_complete_a_record_update() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let definition = json!({"format":1,"nodes":{
+        "1":{"kind":"record_type","name":"profile","fields":[2,3]},
+        "2":{"kind":"record_field","name":"days","ty":"i32"},
+        "3":{"kind":"record_field","name":"limit","ty":"i32"},
+        "10":{"kind":"function","name":"amend","params":[11,12],"body":13,"result":14,"returns":{"record":1}},
+        "11":{"kind":"parameter","name":"profile","ty":{"record":1}},
+        "12":{"kind":"parameter","name":"increase","ty":"i32"},
+        "13":{"kind":"block","statements":[]},
+        "14":{"kind":"hole","ty":{"record":1}},
+        "20":{"kind":"function","name":"retention","params":[21,22],"body":23,"result":24,"returns":"i32"},
+        "21":{"kind":"parameter","name":"days","ty":"i32"},
+        "22":{"kind":"parameter","name":"increase","ty":"i32"},
+        "23":{"kind":"block","statements":[]},
+        "24":{"kind":"binary","op":"subtract","left":25,"right":26},
+        "25":{"kind":"read","binding":21},
+        "26":{"kind":"read","binding":22},
+        "30":{"kind":"function","name":"valid","params":[31,32,33],"body":34,"result":35,"returns":"bool"},
+        "31":{"kind":"parameter","name":"new_days","ty":"i32"},
+        "32":{"kind":"parameter","name":"increase","ty":"i32"},
+        "33":{"kind":"parameter","name":"old_days","ty":"i32"},
+        "34":{"kind":"block","statements":[]},
+        "35":{"kind":"binary","op":"equal","left":36,"right":37},
+        "36":{"kind":"read","binding":31},
+        "37":{"kind":"call","function":20,"args":[{"parameter":22,"value":38},{"parameter":21,"value":39}]},
+        "38":{"kind":"read","binding":32},
+        "39":{"kind":"read","binding":33},
+        "40":{"kind":"module","name":"profiles","functions":[10,20,30],"exports":[10,30]}
+    }});
+    let file = dir.path().join("profile.component.json");
+    std::fs::write(&file, serde_json::to_vec(&definition).unwrap()).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, placed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":"profile.component.json","symbols":[1,2,3,10,11,12,14,20,30]}
+        ]}),
+    );
+    assert!(!error, "{placed}");
+    let symbols = &placed["refactorings"][0]["assembled_component"]["symbols"];
+    let (error, approval) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"predicate_pin","function":symbols["30"]}),
+    );
+    assert!(!error, "{approval}");
+    let equation = approval["next_id"].as_u64().unwrap();
+    let frame = equation + 1;
+    let saved_example = frame + 1;
+    let mut condition = approval["postcondition"].clone();
+    condition["observes"] = json!([
+        {"source":"result","field":symbols["2"]},
+        {"source":"input","parameter":symbols["12"]},
+        {"source":"input","parameter":symbols["11"],"field":symbols["2"]}
+    ]);
+    let (error, staged) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"insert","node":{"kind":"requirement","targets":[symbols["10"]],"retained":true,
+                "statement":"The days field uses the retained calculation","postcondition":condition}},
+            {"op":"insert","node":{"kind":"requirement","targets":[symbols["10"]],"retained":true,
+                "statement":"Keep the rest of the profile","postcondition":{"keeps_fields":{"from":symbols["11"],"except":[symbols["2"]]}}}},
+            {"op":"insert","node":{"kind":"requirement","targets":[symbols["10"]],"retained":true,
+                "statement":"Amend a normal profile","inputs":[{"record":symbols["1"],"fields":{(symbols["2"].to_string()):10,(symbols["3"].to_string()):23}},3],
+                "expected_result":{"record":symbols["1"],"fields":{(symbols["2"].to_string()):7,(symbols["3"].to_string()):23}}}}
+        ]}),
+    );
+    assert!(!error, "{staged}");
+    let (error, completed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"complete_pinned_result","requirement":equation}
+        ]}),
+    );
+    assert!(!error, "{completed}");
+    assert_eq!(completed["verified_requirements"], json!([saved_example]));
+    assert_eq!(
+        completed["verified_postconditions"],
+        json!([equation, frame])
+    );
+    assert_eq!(
+        completed["refactorings"][0]["completed_pinned_result"]["calculation"],
+        symbols["20"]
+    );
+    let graph: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        graph["nodes"][symbols["14"].to_string()]["kind"],
+        "record_update"
+    );
+    let before = std::fs::read(&path).unwrap();
+    let (error, refused) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"edits":[
+            {"op":"complete_pinned_result","requirement":equation}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&refused, "pinned_result_target_not_empty"),
+        "{refused}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}

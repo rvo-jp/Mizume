@@ -206,7 +206,10 @@ impl EditBatch {
             }
         }
         let restores_fields = matches!(edits, [Request::RestoreResultFields { .. }]);
-        let verification = if restores_fields {
+        let completes_pinned = edits
+            .iter()
+            .any(|edit| matches!(edit, Request::CompletePinnedResult { .. }));
+        let verification = if restores_fields || completes_pinned {
             BatchVerification::RecheckExamples
         } else if completion.is_some()
             || matches!(
@@ -242,7 +245,7 @@ impl EditBatch {
                 "repair_from_base requires verify:true on ordinary structural edits",
             ));
         }
-        if !verification.is_specialized()
+        if (!verification.is_specialized() || completes_pinned)
             && let Some(index) = edits.iter().position(|edit| !is_ordinary_edit(edit))
         {
             let mut diagnostics = failure(
@@ -328,6 +331,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::EnforceParameterFlow { .. }
                 | Request::EnforceParameterFlows {}
                 | Request::ImplementDelegation { .. }
+                | Request::CompletePinnedResult { .. }
                 | Request::ImplementByteFold { .. }
                 | Request::ImplementFileFold(_)
                 | Request::ImplementFileReductions(_)
