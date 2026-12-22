@@ -8,7 +8,6 @@ use crate::{
     native::equivalence::supports_scalar_comparison,
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(crate) struct Completion {
@@ -138,26 +137,18 @@ fn install(
     let equation = equation
         .bind(graph, function, observes)
         .ok_or_else(|| unsupported(requirement))?;
-    let mut call = Node::Call {
-        function: equation.calculation,
-        args: equation.arguments.clone(),
-    };
-    let mut mapped = BTreeMap::new();
-    for argument in equation.arguments.values() {
-        let input = &equation.inputs[&argument];
+    let call = equation.build_call(|input| {
         let read = insert_node(
             trial,
             Node::Read {
                 binding: input.parameter,
             },
         )?;
-        let value = match input.field {
-            Some(field) => insert_node(trial, Node::RecordGet { value: read, field })?,
-            None => read,
-        };
-        mapped.insert(argument, value);
-    }
-    call.map_ids(|id| mapped.get(&id).copied().unwrap_or(id));
+        match input.field {
+            Some(field) => insert_node(trial, Node::RecordGet { value: read, field }),
+            None => Ok(read),
+        }
+    })?;
     let result = if let Some(field) = equation.field {
         let record = returns.record_id().expect("checked record projection");
         let from = frame_input(graph, function, field)?;

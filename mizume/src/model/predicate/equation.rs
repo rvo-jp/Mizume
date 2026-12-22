@@ -97,9 +97,9 @@ impl<'a> ResultEquation<'a> {
 }
 
 pub(crate) struct BoundEquation<'a> {
-    pub(crate) calculation: Id,
-    pub(crate) arguments: &'a CallArguments,
-    pub(crate) inputs: BTreeMap<Id, EquationInput>,
+    calculation: Id,
+    arguments: &'a CallArguments,
+    inputs: BTreeMap<Id, EquationInput>,
     pub(crate) field: Option<Id>,
 }
 
@@ -109,6 +109,19 @@ pub(crate) struct EquationInput {
 }
 
 impl BoundEquation<'_> {
+    pub(crate) fn build_call<E>(
+        &self,
+        mut expression: impl FnMut(&EquationInput) -> Result<Id, E>,
+    ) -> Result<Node, E> {
+        let args = self
+            .arguments
+            .try_map_values(|id| expression(&self.inputs[&id]))?;
+        Ok(Node::Call {
+            function: self.calculation,
+            args,
+        })
+    }
+
     /// An exact scalar adapter needs no solver when its body is empty and
     /// each formal receives the same pure projection as in the equation.
     pub(crate) fn matches_scalar_body(&self, graph: &Graph, target: Id) -> bool {

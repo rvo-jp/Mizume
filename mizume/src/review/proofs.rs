@@ -477,6 +477,7 @@ pub(crate) fn check_postconditions(
     };
     let mut determinations = DeterminationVerifier::new(candidate);
     let mut equations = BTreeMap::new();
+    let mut total_equations = BTreeMap::new();
     let mut evaluate = |context: &mut CheckContext<'_>, position: usize, in_order: bool| {
         let obligation = &applicable[position];
         let Obligation {
@@ -497,13 +498,13 @@ pub(crate) fn check_postconditions(
             } => {
                 let exact_equation = equations
                     .entry(*pinned_predicate)
-                    .or_insert_with(|| {
-                        ResultEquation::read(candidate, *pinned_predicate)
-                            .filter(|_| supports_scalar_comparison(candidate, *pinned_predicate))
-                    })
+                    .or_insert_with(|| ResultEquation::read(candidate, *pinned_predicate))
                     .as_ref()
                     .and_then(|equation| equation.bind(candidate, function, observes))
-                    .is_some_and(|bound| bound.matches_scalar_body(candidate, function));
+                    .is_some_and(|bound| bound.matches_scalar_body(candidate, function))
+                    && *total_equations.entry(*pinned_predicate).or_insert_with(|| {
+                        supports_scalar_comparison(candidate, *pinned_predicate)
+                    });
                 let result = if exact_equation {
                     Postcondition::Satisfied
                 } else {

@@ -46,6 +46,30 @@ impl CallArguments {
             .chain(bindings.iter().map(|binding| binding.value))
     }
 
+    pub(super) fn try_map_values<E>(
+        &self,
+        mut map: impl FnMut(Id) -> Result<Id, E>,
+    ) -> Result<Self, E> {
+        match self {
+            Self::Positional(values) => values
+                .iter()
+                .copied()
+                .map(map)
+                .collect::<Result<_, _>>()
+                .map(Self::Positional),
+            Self::Bound(bindings) => bindings
+                .iter()
+                .map(|binding| {
+                    Ok(CallBinding {
+                        parameter: binding.parameter,
+                        value: map(binding.value)?,
+                    })
+                })
+                .collect::<Result<_, _>>()
+                .map(Self::Bound),
+        }
+    }
+
     /// Promote a legacy call using the callee declaration before it changes.
     pub(crate) fn bind_legacy(&self, parameters: &[Id]) -> Option<Self> {
         let Self::Positional(args) = self else {
