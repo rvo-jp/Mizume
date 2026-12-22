@@ -1983,7 +1983,7 @@ fn late_line_selection_discards_written_bytes_without_refunding_the_output_budge
         json!({"kind":"function","name":"entry","params":[source,destination],
         "returns":"i32","body":body,"result":success}),
     );
-    session.insert(
+    let cli = session.insert(
         json!({"kind":"command_line","entry":main,"positionals":[source,destination],
         "help":"Usage: selection SOURCE DESTINATION\n"}),
     );
@@ -2027,6 +2027,36 @@ fn late_line_selection_discards_written_bytes_without_refunding_the_output_budge
             .starts_with(".mizume-output.")
     }));
 
+    session.ok(json!({"op":"begin","revision":2}));
+    fold["output"].as_object_mut().unwrap().remove("path");
+    fold["output"]["candidate"] = json!(true);
+    session.ok(json!({"op":"replace","id":operation,"node":fold}));
+    session.ok(json!({"op":"remove","id":sink}));
+    session.ok(
+        json!({"op":"replace","id":main,"node":{"kind":"function","name":"entry",
+        "params":[source],"returns":"i32","body":body,"result":success}}),
+    );
+    session.ok(
+        json!({"op":"replace","id":cli,"node":{"kind":"command_line","entry":main,
+        "output":destination,"help":"Usage: selection SOURCE DESTINATION\n"}}),
+    );
+    session.insert(json!({"kind":"requirement","targets":[main],"retained":true,
+        "statement":"Publish only the completed selection",
+        "publish_output_on_success":{"destination":destination,"protect_completed_input_reads":true}}));
+    session.ok(json!({"op":"commit"}));
+    let candidate = temp.path().join("candidate");
+    session.ok(json!({"op":"compile","output":candidate}));
+    assert_eq!(run(&candidate), Some(65));
+    assert_eq!(fs::read(&output).unwrap(), b"previous");
+
+    session.ok(json!({"op":"begin","revision":3}));
+    fold["output"]["max_bytes"] = json!(32768);
+    session.ok(json!({"op":"replace","id":operation,"node":fold}));
+    session.ok(json!({"op":"commit"}));
+    let completed = temp.path().join("completed");
+    session.ok(json!({"op":"compile","output":completed}));
+    assert_eq!(run(&completed), Some(0));
+    assert_eq!(fs::read(&output).unwrap(), b"header\n!\n");
     session.close();
 }
 

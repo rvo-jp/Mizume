@@ -4519,7 +4519,7 @@ impl Checker<'_> {
                     if let Some(fallback) = &output.line_fallback {
                         if line.is_none()
                             || output.keep_line.is_none()
-                            || output.path.is_none()
+                            || (output.path.is_none() && !output.candidate)
                             || output.stdout
                             || output.stdout_on_dash
                             || output.stdout_frame_max_bytes.is_some()
@@ -4531,7 +4531,7 @@ impl Checker<'_> {
                             self.analysis.error(
                                 "invalid_line_fallback",
                                 id,
-                                "use whole-line selection to a staged named path",
+                                "use whole-line selection to a staged file or candidate",
                             );
                         }
                         self.check_output_value(fallback.disabled_by, Type::Bool, &update_scope);
@@ -4567,7 +4567,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_block_copy",
                             id,
-                            "for block output, copy blocks unchanged to a named path",
+                            "for block output, copy blocks unchanged to a file or a candidate",
                         );
                     }
                     if !output.prefix_patch.is_empty()
@@ -4595,11 +4595,7 @@ impl Checker<'_> {
                         self.expect_buffer(id, buffer, scope);
                     }
                     match output.path {
-                        None if output.candidate
-                            && !output.stdout
-                            && !output.stdout_on_dash
-                            && line.is_none()
-                            && block.is_none() => {}
+                        None if output.candidate && !output.stdout && !output.stdout_on_dash => {}
                         Some(path) if !output.stdout && !output.candidate => {
                             self.expect(path, Type::Path, scope)
                         }
@@ -4607,7 +4603,7 @@ impl Checker<'_> {
                         _ => self.analysis.error(
                             "invalid_fold_destination",
                             id,
-                            "choose a path, stdout, or a byte fold candidate",
+                            "choose a path, stdout, or a candidate",
                         ),
                     }
                     if until.is_some() {

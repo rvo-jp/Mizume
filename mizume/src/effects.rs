@@ -367,7 +367,7 @@ pub(crate) fn check_publication_reads(graph: &Graph, requirement: Id) -> Option<
     let (code, message, effect, witness) = if let Some((effect, witness)) = unsupported {
         (
             "untracked_publication_read",
-            "completed-input protection requires a whole-file read or a candidate byte fold for each input",
+            "completed-input protection requires a whole-file read or a candidate fold for each input",
             effect,
             witness,
         )

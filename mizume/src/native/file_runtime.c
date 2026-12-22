@@ -158,7 +158,6 @@ struct output_transaction {
     int fd;
     FILE *spool;
     int retain_candidate;
-    uint64_t candidate_size;
     const char *const *protected_inputs;
     size_t protected_count;
     int regular_destination;
@@ -206,7 +205,10 @@ static int prepare_spool(struct output_transaction *output, int retain_candidate
     return 0;
 }
 
-static int prepare_output(struct output_transaction *output, const char *path) {
+static int prepare_output(struct output_transaction *output, const char *path, int candidate) {
+    if (candidate) {
+        return deferred_output.require_candidate ? prepare_spool(output, 1) : bad_data;
+    }
     if (deferred_output.path != NULL && deferred_output.path != path) {
         return bad_data;
     }
@@ -308,12 +310,15 @@ static int check_output_path(const char *path, const char *const *inputs,
 static int finish_output(struct output_transaction *output, int status) {
     if (output->spool != NULL) {
         if (status == 0 && output->retain_candidate) {
-            if (deferred_output.candidate != NULL && fclose(deferred_output.candidate) != 0) {
+            struct stat snapshot;
+            if (fstat(output->fd, &snapshot) != 0 || snapshot.st_size < 0) {
+                status = io_error;
+            } else if (deferred_output.candidate != NULL && fclose(deferred_output.candidate) != 0) {
                 deferred_output.candidate = NULL;
                 status = io_error;
             } else {
                 deferred_output.candidate = output->spool;
-                deferred_output.candidate_size = output->candidate_size;
+                deferred_output.candidate_size = (uint64_t)snapshot.st_size;
                 return 0;
             }
         } else if (status == 0) {
@@ -1268,6 +1273,7 @@ struct block_copy_plan {
     int32_t patches_suffix;
     uint32_t end_capacity;
     int32_t report_rejection;
+    int32_t candidate;
 };
 
 struct block_copy {
@@ -1366,7 +1372,7 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
     }
     struct output_transaction output;
     if (plan != NULL) {
-        status = prepare_output(&output, destination);
+        status = prepare_output(&output, destination, plan->candidate);
         if (status != 0) {
             close(fd);
             free(pending);
@@ -1399,6 +1405,11 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
                        plan != NULL ? (void *)&copy : (void *)&scan, visit, NULL, path == NULL);
     if (status == 0) {
         status = copy.status != 0 ? copy.status : scan.status;
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+        if (status == 0 && !scan.stopped && plan != NULL && plan->candidate) {
+            record_completed_input(path);
+        }
+#endif
         if (status == 0 && !scan.stopped && scan.used != 0) {
             scan.stopped = apply(state, pending, scan.used, 0) != 0;
         }
@@ -1702,6 +1713,7 @@ struct line_selection_plan {
     int32_t has_range;
     const struct line_fragment *ordinal;
     uint32_t stdout_frame_max;
+    int32_t candidate;
 };
 
 enum line_action { skip_line, select_range, keep_whole_line, parts_written, select_key };
@@ -1994,7 +2006,7 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
         }
         selection.output.fd = STDOUT_FILENO;
     } else {
-        status = prepare_output(&output, destination);
+        status = prepare_output(&output, destination, plan->candidate);
         if (status == 0) {
             selection.output.fd = output.fd;
         }
@@ -2020,6 +2032,11 @@ static int select_lines(const char *path, struct read_budget *budget, void *stat
     }
     status = read_lines(fd, budget, limit, capacity, maximum, &selection, visit,
                         (struct line_boundary){boundary, state}, history, path == NULL);
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    if (status == 0 && plan->candidate) {
+        record_completed_input(path);
+    }
+#endif
     if (status == 0 && !framed && plan->finish != NULL) {
         status = plan->finish(state);
     }
@@ -2432,7 +2449,7 @@ typedef int32_t (*line_key_renderer)(struct output_window *, const unsigned char
 static int write_line_key_counts(const char *destination, const struct line_key_counts *counts,
                                  line_key_renderer render) {
     struct output_transaction transaction;
-    int status = prepare_output(&transaction, destination);
+    int status = prepare_output(&transaction, destination, counts->plan->candidate);
     if (status != 0) {
         return status;
     }
@@ -2466,6 +2483,11 @@ int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget
         } else {
             status = read_lines(fd, budget, limit, capacity, maximum, &counts, count_line_key,
                                 (struct line_boundary){boundary, state}, history, path == NULL);
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+            if (status == 0 && plan->candidate) {
+                record_completed_input(path);
+            }
+#endif
             if (status == 0 && plan->finish != NULL) {
                 status = plan->finish(state);
             }
@@ -2578,7 +2600,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     struct output_transaction output;
     int writing = 0;
     if (status == 0 && write_result != 0) {
-        status = prepare_output(&output, destination);
+        status = prepare_output(&output, destination, 0);
         if (status == 0) {
             window.fd = output.fd;
             window.remaining = output_limit;
@@ -2656,9 +2678,7 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
         return status;
     }
     struct output_transaction output;
-    status = plan->candidate
-        ? (deferred_output.require_candidate ? prepare_spool(&output, 1) : bad_data)
-        : prepare_output(&output, destination);
+    status = prepare_output(&output, destination, plan->candidate);
     if (status != 0) {
         close(fd);
         return status;
@@ -2693,7 +2713,6 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
             status = write_fold_output(&writer, count);
         }
     }
-    output.candidate_size = plan->max_output - writer.remaining;
     free(buffer);
     return finish_output(&output, status);
 }
@@ -2886,7 +2905,7 @@ static void replace_file(const struct bytes *buffer, const char *path,
                          const char *const *protected_inputs, size_t protected_count,
                          int regular_destination) {
     struct output_transaction output;
-    int status = prepare_output(&output, path);
+    int status = prepare_output(&output, path, 0);
     if (status == 0) {
         output.protected_inputs = protected_inputs;
         output.protected_count = protected_count;
@@ -2934,7 +2953,7 @@ static void materialize_spool(void) {
     }
     deferred_output.candidate = NULL;
     struct output_transaction output;
-    int status = prepare_output(&output, deferred_output.path);
+    int status = prepare_output(&output, deferred_output.path, 0);
     if (status == 0) {
         status = copy_spool(fileno(spool), output.fd);
         if (fclose(spool) != 0 && status == 0) {
@@ -2964,7 +2983,7 @@ const char *mizume_output_candidate(struct read_budget *budget, uint64_t *remain
             report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
         }
         struct output_transaction output;
-        int status = prepare_output(&output, deferred_output.path);
+        int status = prepare_output(&output, deferred_output.path, 0);
         if (status == 0) {
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
             output.protected_inputs = deferred_output.protected_inputs;

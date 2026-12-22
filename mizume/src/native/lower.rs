@@ -2736,8 +2736,10 @@ load_done_{id}:
                 };
                 let (operation, operands) = if let Some(block) = block {
                     let (sink, plan, before, after) = if let Some(output) = output {
-                        let path = output.path.expect("checked named block output");
-                        let sink = self.output_path(id, path, false);
+                        let sink = output.path.map_or_else(
+                            || "null".into(),
+                            |path| self.output_path(id, path, false),
+                        );
                         let [before, after] = [
                             ("before", output.copy_prefix),
                             ("after", output.copy_suffix),

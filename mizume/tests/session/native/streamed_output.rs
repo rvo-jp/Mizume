@@ -185,3 +185,76 @@ fn a_streamed_artifact_is_verified_in_full_and_bound_to_the_cli_only() {
     assert_eq!(row["read_limits"]["widened"], 1, "{review}");
     agent.close();
 }
+
+#[test]
+fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("envelope.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let input = session.insert(json!({"kind":"read","binding":source}));
+    let part = session.insert(json!({"kind":"parameter","name":"part","ty":"byte_view"}));
+    let state = session.insert(json!({"kind":"parameter","name":"size","ty":"size"}));
+    let prefix = session.insert(json!({"kind":"byte_buffer","name":"prefix"}));
+    let byte = session.insert(json!({"kind":"i32","value":0}));
+    let width = session.insert(json!({"kind":"i32","value":4}));
+    let allocate = session.insert(json!({"kind":"append_repeated_byte","buffer":prefix,
+        "value":byte,"count":width}));
+    let current = session.insert(json!({"kind":"read","binding":part}));
+    let length = session.insert(json!({"kind":"view_len","view":current}));
+    let previous = session.insert(json!({"kind":"read","binding":state}));
+    let advanced =
+        session.insert(json!({"kind":"binary","op":"size_add","left":previous,"right":length}));
+    let patch = session.insert(json!({"kind":"read","binding":state}));
+    let initial = session.insert(json!({"kind":"size","value":0}));
+    let fold = session.insert(json!({"kind":"fold_file","path":input,"initial":initial,
+        "state":state,"update":advanced,"block":{"binding":part,"width":4},"max_buffer_bytes":32,
+        "output":{"candidate":true,"max_bytes":32,"copy_input":true,"copy_prefix":prefix,
+            "prefix_patch":[{"offset":0,"format":"u32_le","value":patch}]}}));
+    let performed = session.insert(json!({"kind":"discard","value":fold}));
+    let body = session.insert(json!({"kind":"block","statements":[prefix,allocate,performed]}));
+    let success = session.insert(json!({"kind":"i32","value":0}));
+    let producer = session.insert(
+        json!({"kind":"function","name":"envelope","params":[source],
+        "body":body,"result":success,"returns":"i32"}),
+    );
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    session.insert(
+        json!({"kind":"command_line","entry":producer,"output":output,
+        "help":"envelope INPUT OUTPUT\n"}),
+    );
+    session.insert(
+        json!({"kind":"requirement","targets":[producer],"retained":true,
+        "statement":"Publish the envelope after the final header is ready",
+        "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true}}),
+    );
+    session.ok(json!({"op":"set_entry","entry":producer}));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("envelope");
+    session.ok(json!({"op":"compile","output":binary}));
+    let input = temp.path().join("input");
+    let output = temp.path().join("output");
+    fs::write(&input, b"1234567").unwrap();
+    assert!(
+        Command::new(&binary)
+            .args([&input, &output])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let packed = fs::read(&output).unwrap();
+    assert_eq!(&packed[..4], &7u32.to_le_bytes());
+    assert_eq!(&packed[4..], b"1234567");
+    fs::write(&input, [b'a'; 29]).unwrap();
+    assert_eq!(
+        Command::new(binary)
+            .args([&input, &output])
+            .status()
+            .unwrap()
+            .code(),
+        Some(65)
+    );
+    assert_eq!(fs::read(output).unwrap(), packed);
+    session.close();
+}

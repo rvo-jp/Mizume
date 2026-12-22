@@ -467,8 +467,8 @@ invalid_output:
     };
     writeln!(
         module,
-        "@mizume.block.copy.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i64 {}, i32 {prefix_window}, i32 {}, i32 {}, i32 {} }}",
-        output.max_bytes, u8::from(patches_suffix), output.on_end.len(), u8::from(output.rejected_state.is_some()),
+        "@mizume.block.copy.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i64 {}, i32 {prefix_window}, i32 {}, i32 {}, i32 {}, i32 {} }}",
+        output.max_bytes, u8::from(patches_suffix), output.on_end.len(), u8::from(output.rejected_state.is_some()), u8::from(output.candidate),
     )
     .unwrap();
 }

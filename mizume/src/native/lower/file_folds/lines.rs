@@ -492,8 +492,8 @@ fn emit_ordinal_output(
         ));
     }
     writeln!(module,
-        "@mizume.ordinal.plan.{id} = private constant [3 x {{ ptr, i64 }}] [{}]\n@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr, i32 }} {{ ptr null, ptr null, i64 {}, ptr null, i64 0, i32 0, ptr @mizume.ordinal.plan.{id}, i32 0 }}",
-        fragments.join(", "), output.max_bytes,
+        "@mizume.ordinal.plan.{id} = private constant [3 x {{ ptr, i64 }}] [{}]\n@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr, i32, i32 }} {{ ptr null, ptr null, i64 {}, ptr null, i64 0, i32 0, ptr @mizume.ordinal.plan.{id}, i32 0, i32 {} }}",
+        fragments.join(", "), output.max_bytes, u8::from(output.candidate),
     ).unwrap();
 }
 
@@ -716,10 +716,11 @@ skip_line:
     };
     writeln!(
         module,
-        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {}, ptr null, i32 {} }}",
+        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr, i32, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {}, ptr null, i32 {}, i32 {} }}",
         output.max_bytes,
         u8::from(range.is_some()),
         output.stdout_frame_max_bytes.unwrap_or(0),
+        u8::from(output.candidate),
     )
     .unwrap();
 }
