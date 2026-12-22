@@ -1223,14 +1223,23 @@ fn upstream_target_argument_does_not_replace_an_independent_relay_parameter() {
         json!({"kind":"function","name":"source","params":[left,right],
         "result":result,"body":body,"returns":"i32"}),
     );
-    for (target, destination, origin) in [
-        (&target, &target_input, &left),
-        (&relay, &relay_input, &right),
+    let north = session.insert(json!({"kind":"parameter","name":"north","ty":"i32"}));
+    let south = session.insert(json!({"kind":"parameter","name":"south","ty":"i32"}));
+    let args = [session.insert(read(&north)), session.insert(read(&south))];
+    let result = session.insert(json!({"kind":"call","function":source,"args":args}));
+    let body = empty_block(&mut session);
+    let root = session.insert(
+        json!({"kind":"function","name":"root","params":[north,south],
+        "result":result,"body":body,"returns":"i32"}),
+    );
+    for (target, destination, start, origin) in [
+        (&target, &target_input, &source, &left),
+        (&relay, &relay_input, &root, &south),
     ] {
         session.insert(
             json!({"kind":"requirement","retained":true,"targets":[target],
             "statement":"Pass the selected setting","parameter_flow":{
-                "sources":[{"function":source,"parameter":origin}],
+                "sources":[{"function":start,"parameter":origin}],
                 "target_parameter":destination,"previous":7
             }}),
         );

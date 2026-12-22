@@ -1,7 +1,9 @@
 //! Select retained argument values before applying any of the changes.
 use super::{Repair, Replay};
 use crate::{
-    check::parameter_flow::{CallIndex, PlannedArguments, RelayBindings, call_argument},
+    check::parameter_flow::{
+        ArgumentBindings, CallIndex, PlannedArguments, RelayBindings, call_argument,
+    },
     diagnostic::Diagnostic,
     kernel::{Failure, Outcome, failure},
     model::{Graph, Id, Literal, Node},
@@ -85,33 +87,71 @@ struct Plan {
     unproven_relays: BTreeSet<(usize, Id)>,
 }
 
-#[derive(Default)]
 pub(super) struct DeferredArguments {
-    direct: BTreeMap<Id, Option<Id>>,
+    direct: BTreeMap<Id, ArgumentBindings>,
+    first_generated: Id,
     generated: BTreeMap<Id, (Id, Id)>,
 }
 
 impl DeferredArguments {
     pub(super) fn new(graph: &Graph, index: &CallIndex, flows: &[Replay<'_>]) -> Self {
-        let mut plan = Self::default();
-        for replay in flows {
-            for (call, caller) in index.incoming(replay.target) {
-                if !replay.scope.affected.contains(&caller) {
-                    continue;
-                }
-                let argument = call_argument(graph, call, replay.scope.target_slot);
-                let value = &graph.nodes[&argument];
-                if matches!(value, Node::Hole { ty } if *ty == replay.flow.previous.ty())
-                    || Literal::from_node(value) == Some(replay.flow.previous)
-                {
-                    let selected = plan.direct.entry(argument).or_default();
-                    if selected.is_none() {
-                        *selected = replay.scope.sources.get(&caller).copied();
-                    }
-                }
+        let sites: Vec<Vec<_>> = flows
+            .iter()
+            .map(|replay| {
+                index
+                    .incoming(replay.target)
+                    .filter_map(|(call, caller)| {
+                        if !replay.scope.affected.contains(&caller) {
+                            return None;
+                        }
+                        let id = call_argument(graph, call, replay.scope.target_slot);
+                        let value = &graph.nodes[&id];
+                        (matches!(value, Node::Hole { ty } if *ty == replay.flow.previous.ty())
+                            || Literal::from_node(value) == Some(replay.flow.previous))
+                        .then_some((id, caller))
+                    })
+                    .collect()
+            })
+            .collect();
+        let forwards = sites.iter().flatten().map(|&(id, _)| id).collect();
+        let mut direct = BTreeMap::<Id, ArgumentBindings>::new();
+        for (replay, sites) in flows
+            .iter()
+            .zip(sites)
+            .filter(|(_, sites)| !sites.is_empty())
+        {
+            // Ignore unknown inputs when bounding which existing bindings
+            // can carry this flow. Adding parameters later cannot make an
+            // incompatible, unchanged argument use a different binding.
+            let possible = index.infer(
+                graph,
+                &replay.scope,
+                replay.flow.previous,
+                Some(PlannedArguments::Optimistic(&forwards)),
+            );
+            for (argument, caller) in sites {
+                let existing: BTreeSet<_> = possible[&caller]
+                    .iter()
+                    .map(|&(_, binding)| binding)
+                    .collect();
+                let permits_new = !replay.scope.sources.contains_key(&caller);
+                direct
+                    .entry(argument)
+                    .and_modify(|bounds| {
+                        bounds.existing.retain(|id| existing.contains(id));
+                        bounds.permits_new &= permits_new;
+                    })
+                    .or_insert(ArgumentBindings {
+                        existing,
+                        permits_new,
+                    });
             }
         }
-        plan
+        Self {
+            direct,
+            first_generated: Id(graph.next_id),
+            generated: BTreeMap::new(),
+        }
     }
 
     pub(super) fn contains(&self, argument: Id) -> bool {
@@ -121,6 +161,7 @@ impl DeferredArguments {
     pub(super) fn provisional<'a>(&'a self, relays: &'a RelayBindings) -> PlannedArguments<'a> {
         PlannedArguments::Repair {
             targets: &self.direct,
+            first_generated: self.first_generated,
             relays,
         }
     }

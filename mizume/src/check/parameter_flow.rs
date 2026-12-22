@@ -20,10 +20,16 @@ pub(crate) struct Scope {
 
 pub(crate) type RelayBindings = BTreeMap<Id, BTreeSet<Id>>;
 
+pub(crate) struct ArgumentBindings {
+    pub(crate) existing: BTreeSet<Id>,
+    pub(crate) permits_new: bool,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum PlannedArguments<'a> {
     Repair {
-        targets: &'a BTreeMap<Id, Option<Id>>,
+        targets: &'a BTreeMap<Id, ArgumentBindings>,
+        first_generated: Id,
         relays: &'a RelayBindings,
     },
     WithoutEdits(&'a BTreeSet<Id>),
@@ -223,13 +229,22 @@ impl CallIndex {
                         let is_hole = matches!(graph.nodes[&argument],
                             Node::Hole { ty } if ty == previous.ty());
                         match pending_arguments {
-                            Some(PlannedArguments::Repair { targets, relays }) => {
-                                if let Some(&selected) = targets.get(&argument) {
-                                    // Only the same source can serve both
-                                    // flows when an explicit source governs
-                                    // this direct target.
+                            Some(PlannedArguments::Repair {
+                                targets,
+                                first_generated,
+                                relays,
+                            }) => {
+                                if let Some(allowed) = targets.get(&argument) {
+                                    // A prospective input can serve several
+                                    // flows only if they allow the same origin.
                                     return forwarded.is_some_and(|slots| {
-                                        selected.is_none() || reads_candidate(selected, slots)
+                                        slots.iter().any(|&(_, binding)| {
+                                            allowed.existing.contains(&binding)
+                                                || (allowed.permits_new
+                                                    && binding >= first_generated)
+                                        }) || (slots.is_empty()
+                                            && allowed.permits_new
+                                            && !relays.contains_key(&caller))
                                     });
                                 }
                                 if is_hole
