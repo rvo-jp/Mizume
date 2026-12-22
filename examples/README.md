@@ -5,7 +5,7 @@ JSON Lines の操作列を `mizume session` に渡して、SPG の作成、編�
 
 ## 作成から変更と回復まで
 
-[Mizume をビルド](../README.md#開発版の取得とビルド)した後、リポジトリのルートから実行します。[初版の構築](create.jsonl)と[仕様変更](update.jsonl)を順に適用し、初版を別ファイルに保存します。
+[Mizume をビルド](../docs/guide/DEVELOPMENT.md#この作業ツリーのビルド)した後、リポジトリのルートから実行します。[初版の構築](create.jsonl)と[仕様変更](update.jsonl)を順に適用し、初版を別ファイルに保存します。
 
 ```sh
 mizume_repo="$PWD"
@@ -40,4 +40,4 @@ mizume_review_dir="$(mktemp -d)"
 
 2ノードが更新され、実行入口1件が影響を受けます。静的検査の結果と、外部利用側の検証状況が応答に入ります。 [レビューの操作](../docs/reference/VERIFICATION.md#変更範囲と検証状況を確認する)
 
-TSV の構造操作からネイティブ実行までを試すには、[最初のプログラムを動かす](../README.md#最初のプログラムを動かす)を参照する。
+TSV の構造操作からネイティブ実行までを試すには、この作業ツリーで [TSV 集計の実行手順](https://github.com/rvo-jp/Mizume/blob/main/README.md#最初のプログラムを動かす)を使う。
