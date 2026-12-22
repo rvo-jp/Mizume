@@ -320,7 +320,8 @@ pub(crate) fn complete(
 
     let mut trial = graph.clone();
     let (call, args) = match update {
-        Some(update) => (update.call, update.args.to_vec()),
+        // The byte plan already stores the authored arguments for every call.
+        Some(update) => (update.call, Vec::new()),
         None if construct_fold => {
             let parameters = params
                 .as_slice()

@@ -180,10 +180,10 @@ pub(super) fn file_update_dependents(
             continue;
         };
         for wrapper in approved_file_wrappers(committed, draft, requirement, targets, spec) {
-            if let Some((source, call)) = forwarding::file_projection_calls(draft, wrapper, spec)
-                && source == source_call
+            if let Some(calls) = forwarding::file_projection_calls(draft, wrapper, spec)
+                && calls.view_update == source_call
             {
-                dependents.insert(wrapper, call);
+                dependents.insert(wrapper, calls.file_update);
             }
         }
     }

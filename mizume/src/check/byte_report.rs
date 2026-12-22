@@ -51,7 +51,6 @@ impl ByteStep {
 pub(crate) struct ByteUpdate {
     pub(crate) call: Id,
     pub(crate) step: ByteStep,
-    pub(crate) args: [Id; 2],
 }
 
 pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate> {
@@ -164,7 +163,6 @@ pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate> {
                 function: *step,
                 state_first,
             },
-            args: [a, b],
         })
 }
 

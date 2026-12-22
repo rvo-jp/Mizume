@@ -140,12 +140,17 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
     }
 }
 
+pub(crate) struct FileProjectionCalls {
+    pub(crate) view_update: Id,
+    pub(crate) file_update: Id,
+}
+
 /// Both sides of a checked file projection name the same byte update.
 pub(crate) fn file_projection_calls(
     graph: &Graph,
     wrapper: Id,
     spec: &Delegation,
-) -> Option<(Id, Id)> {
+) -> Option<FileProjectionCalls> {
     let Delegation::FileProjection {
         function,
         max_buffer_bytes,
@@ -154,6 +159,9 @@ pub(crate) fn file_projection_calls(
     else {
         return None;
     };
+    if *function == wrapper {
+        return None;
+    }
     let report = Report::from_view(graph, *function)?;
     let file_call = match output {
         Some(output) => {
@@ -161,7 +169,10 @@ pub(crate) fn file_projection_calls(
         }
         None => report.file_update(graph, wrapper, *max_buffer_bytes),
     }?;
-    Some((report.update.call, file_call))
+    Some(FileProjectionCalls {
+        view_update: report.update.call,
+        file_update: file_call,
+    })
 }
 
 fn dispatch(

@@ -854,7 +854,7 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
         (function, state, byte)
     };
     let (step, state, byte) = update(&mut edit, "add_byte", "add", true);
-    let (replacement, _, _) = update(&mut edit, "accumulate", "add", false);
+    let (replacement, new_state, new_byte) = update(&mut edit, "accumulate", "add", false);
     let (wrong, _, _) = update(&mut edit, "subtract_byte", "subtract", false);
     let library = edit.insert(json!({"kind":"module","name":"library",
         "functions":[replacement,wrong],"exports":[replacement,wrong]}));
@@ -880,6 +880,12 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
         json!({"kind":"function","name":"view_report","params":[input],
         "body":body,"result":folded,"returns":summary_type}),
     );
+    let input = byte_view(&mut edit);
+    let bytes = read(&mut edit, &input);
+    let seed = edit.insert(json!({"kind":"call","function":initialize_report,"args":[]}));
+    let folded = edit.insert(json!({"kind":"call","function":walk,"args":[seed,bytes]}));
+    let result = edit.insert(json!({"kind":"record_get","value":folded,"field":total}));
+    let view_total = function(&mut edit, "view_total", &[input], &result, "i32");
     let input_path = edit.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
     let output_path = edit.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
     let output_hole = edit.insert(json!({"kind":"hole","ty":"i32"}));
@@ -891,7 +897,7 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
         "i32",
     );
     edit.insert(json!({"kind":"module","name":"reporting",
-        "functions":[step,walk,initialize_report,report,file],"exports":[walk,report,file]}));
+        "functions":[step,walk,initialize_report,report,view_total,file],"exports":[walk,report,view_total,file]}));
     let delegation = edit.insert(json!({"kind":"requirement","targets":[file],"retained":true,
         "statement":"Use the view report to publish byte totals",
         "delegation":{"function":report,"max_buffer_bytes":4096,"output":{"accept":accept,"fields":[total]}}
@@ -923,10 +929,14 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
         &mut mcp,
         "apply",
         json!({"revision":1,"verify":true,
-        "edits":[retain(&walk),retain(&report)]}),
+            "edits":[retain(&walk),retain(&report),retain(&view_total)]}),
     );
     assert!(!error, "{approved}");
-    let expected = json!([approved["inserted"][0]["id"], approved["inserted"][1]["id"]]);
+    let expected = json!([
+        approved["inserted"][0]["id"],
+        approved["inserted"][1]["id"],
+        approved["inserted"][2]["id"]
+    ]);
     let (error, reordered) = tool(
         &mut mcp,
         "apply",
@@ -970,4 +980,24 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
     assert_eq!(completed["completed_call"]["eliminated_by_equivalence"], 1);
     assert_eq!(completed["verified_requirements"], json!([native]));
     assert_eq!(completed["verified_result_equivalence"], expected);
+    let saved: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let calls_to_step = snapshot["nodes"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, node)| node["kind"] == "call" && node["function"] == step);
+    let mut retargeted = 0;
+    for (id, old) in calls_to_step {
+        assert_eq!(old["args"][0]["parameter"], state);
+        assert_eq!(old["args"][1]["parameter"], byte);
+        assert_eq!(
+            saved["nodes"][id],
+            json!({"kind":"call","function":replacement,"args":[
+                {"parameter":new_state,"value":old["args"][0]["value"]},
+                {"parameter":new_byte,"value":old["args"][1]["value"]}
+            ]})
+        );
+        retargeted += 1;
+    }
+    assert_eq!(retargeted, 2);
 }
