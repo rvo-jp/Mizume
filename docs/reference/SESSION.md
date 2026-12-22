@@ -21,7 +21,7 @@ MCP と `mizume call` は、通信経路で整数を区別できるように、`
 
 MCP は編集や発行の要求を処理する間だけ、同じ親ディレクトリの `.mizume.lock` を保持する。別の書き込み要求は `project_busy` を返す。照会はその接続が選んだ確定版を使い、他の接続の書き込み中も実行できる。保存済みの版が変わってから確定しようとすると `saved_snapshot_changed` を返す。保持した作業版があれば先に破棄し、`overview {"refresh":true}` で最新の保存版を取得する。保存版の内容が変わっていれば、保持していた事前検証も無効になる。JSON Lines の `session` は、終了まで書き込みロックを保持する。 [同じ作業先を開く試験](../../mizume/tests/session/mcp.rs)
 
-別のセッションで確認した版に編集を限定する場合は、`overview` に `include_snapshot_sha256:true` を付け、応答の `revision` と `snapshot_sha256` を `apply` または `deliver` に渡す。番号が同じでも確定版全体の内容が異なれば `stale_snapshot` となり、編集や成果物の生成を始めない。SHA-256 の対象は Kernel が読み込んだ構造化データで、保存ファイルの空白やキー順の変更は同じ版として扱う。保存中に外部から書き換わる場合は同じ照合とロックの条件が適用される。外部操作がロックを使わない場合に残る競合は、[保存直前の実験](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/docs/research/RESEARCH.md#保存直前に外部から変更する場合)を参照。 [別のセッションでの再開を含む試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_preflight.py)
+別のセッションで確認した版に編集を限定する場合は、`overview` に `include_snapshot_sha256:true` を付け、応答の `revision` と `snapshot_sha256` を `apply` または `deliver` に渡す。番号が同じでも確定版全体の内容が異なれば `stale_snapshot` となり、編集や成果物の生成を始めない。SHA-256 の対象は Kernel が読み込んだ構造化データで、保存ファイルの空白やキー順の変更は同じ版として扱う。保存中に外部から書き換わる場合は同じ照合とロックの条件が適用される。外部操作が同じロックを使わない場合は競合が残る。 [別のセッションでの再開を含む試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_preflight.py)
 
 ## 基本操作
 
