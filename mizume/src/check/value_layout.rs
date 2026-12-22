@@ -28,6 +28,7 @@ impl OwnedLayouts {
             | Type::ByteView
             | Type::ByteOutput
             | Type::OwnedBytes
+            | Type::ArtifactView
             | Type::BorrowedRecord(_)
             | Type::LineIndexView(_) => None,
         }

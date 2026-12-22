@@ -2973,14 +2973,43 @@ static void materialize_spool(void) {
     require_published(status);
 }
 
+static void begin_output_verification(void) {
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    deferred_output.inputs.observe_reads = 0;
+#endif
+}
+
+static void candidate_read_budget(struct read_budget *budget, uint64_t *remaining,
+                                  uint64_t limit, struct read_budget *shared) {
+    const uint64_t length = deferred_output.candidate_size;
+    *remaining = length;
+    *budget = (struct read_budget){
+        .per_read = length < limit ? length : limit,
+        .remaining = remaining,
+        .parent = shared,
+    };
+}
+
+/* Borrow the still-private candidate for verification without staging its name. */
+int32_t mizume_output_view(uint64_t *size, struct read_budget *budget, uint64_t *remaining,
+                           uint64_t limit, struct read_budget *shared) {
+    begin_output_verification();
+    if (deferred_output.candidate == NULL) {
+        report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
+    }
+    const int fd = fileno(deferred_output.candidate);
+    if (fd < 0) {
+        mizume_abort(io_error);
+    }
+    *size = deferred_output.candidate_size;
+    candidate_read_budget(budget, remaining, limit, shared);
+    return fd;
+}
+
 /* Called only after successful execution, before the read-only verifier. */
 const char *mizume_output_candidate(struct read_budget *budget, uint64_t *remaining,
                                     uint64_t limit, struct read_budget *shared) {
-#ifdef MIZUME_CHECK_OUTPUT_PATHS
-    // The candidate is temporary. Any verifier input from argv is already
-    // protected by its explicit binding.
-    deferred_output.inputs.observe_reads = 0;
-#endif
+    begin_output_verification();
     if (deferred_output.require_candidate) {
         materialize_spool();
         deferred_output.require_candidate = 0;
@@ -3003,12 +3032,7 @@ const char *mizume_output_candidate(struct read_budget *budget, uint64_t *remain
         require_published(status);
     }
     if (budget != NULL) {
-        *remaining = deferred_output.candidate_size;
-        *budget = (struct read_budget){
-            .per_read = deferred_output.candidate_size < limit ? deferred_output.candidate_size : limit,
-            .remaining = remaining,
-            .parent = shared,
-        };
+        candidate_read_budget(budget, remaining, limit, shared);
     }
     return deferred_output.staged_file;
 }

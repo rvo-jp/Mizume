@@ -139,6 +139,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             | Type::F64
             | Type::ByteOutput
             | Type::OwnedBytes
+            | Type::ArtifactView
             | Type::LineIndexView(_)
             | Type::Record(_)
             | Type::BorrowedRecord(_)
@@ -183,9 +184,12 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     });
     let streamed_candidate =
         publication.is_some_and(|output| matches!(output.source, PublicationSource::Streamed));
-    let staged_verifier = deferred
-        .filter(|_| returned_artifact.is_none())
-        .and_then(|paths| paths.verify_candidate.as_ref());
+    let staged_verifier = publication
+        .filter(|output| output.source != PublicationSource::Returned)
+        .and_then(|output| {
+            let verify = output.paths.verify_candidate.as_ref()?;
+            Some((verify, verify.candidate_type(graph, output.source)))
+        });
     let path_index = |id| {
         params
             .iter()
@@ -260,10 +264,11 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     };
     let mut status = "%exit";
     if let Some(publication) = deferred {
-        if let Some(verify) = staged_verifier {
+        if let Some((verify, candidate_type)) = staged_verifier {
             emit_publication_verification(
                 ir,
                 verify,
+                candidate_type,
                 &operands,
                 evidence.as_deref(),
                 path_index,
@@ -292,8 +297,13 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64, i32)\ndeclare void @mizume_output_finish(i32, i32)\n",
         );
     }
-    if staged_verifier.is_some() {
-        ir.push_str("declare ptr @mizume_output_candidate(ptr, ptr, i64, ptr)\n");
+    if let Some((_, candidate_type)) = staged_verifier {
+        match candidate_type {
+            Type::ArtifactView => {
+                ir.push_str("declare i32 @mizume_output_view(ptr, ptr, ptr, i64, ptr)\n")
+            }
+            _ => ir.push_str("declare ptr @mizume_output_candidate(ptr, ptr, i64, ptr)\n"),
+        }
     }
 }
 
@@ -363,14 +373,15 @@ stage_artifact:"#,
 fn emit_publication_verification(
     ir: &mut String,
     verification: &OutputVerification,
+    candidate_type: Type,
     operands: &[String],
     evidence: Option<&str>,
     argument_index: impl Fn(Id) -> usize,
     destination_index: usize,
     candidate_limit: Option<(u64, &str)>,
 ) {
-    let path_type = llvm_type(Type::Path);
-    let mut args = vec![format!("{path_type} %candidate_path")];
+    let ty = llvm_type(candidate_type);
+    let mut args = vec![format!("{ty} %candidate_ref")];
     args.extend(evidence.map(str::to_owned));
     args.extend(
         verification
@@ -381,19 +392,27 @@ fn emit_publication_verification(
     ir.push_str(
         "  %entry_status = trunc i32 %exit to i8\n  %entry_ok = icmp eq i8 %entry_status, 0\n  br i1 %entry_ok, label %verify_output, label %finish_output\nverify_output:\n",
     );
-    if let Some((limit, shared)) = candidate_limit {
+    if candidate_type == Type::ArtifactView {
+        let (limit, shared) =
+            candidate_limit.expect("an artifact view borrows a streamed candidate");
         allocate_budget(ir, "candidate_budget", true);
-        writeln!(ir, "  %candidate = call ptr @mizume_output_candidate(ptr %candidate_budget, ptr %candidate_budget_remaining, i64 {limit}, ptr {shared})").unwrap();
+        writeln!(ir, "  %candidate_size = alloca i64\n  %candidate_fd = call i32 @mizume_output_view(ptr %candidate_size, ptr %candidate_budget, ptr %candidate_budget_remaining, i64 {limit}, ptr {shared})\n  %candidate_length = load i64, ptr %candidate_size\n  %candidate_loaded = insertvalue {ty} poison, i32 %candidate_fd, 0\n  %candidate_sized = insertvalue {ty} %candidate_loaded, i64 %candidate_length, 1\n  %candidate_ref = insertvalue {ty} %candidate_sized, ptr %candidate_budget, 2").unwrap();
     } else {
-        ir.push_str("  %candidate = call ptr @mizume_output_candidate(ptr null, ptr null, i64 0, ptr null)\n");
-        writeln!(
-            ir,
-            "  %candidate_budget = extractvalue {path_type} %argument_{destination_index}, 1"
-        )
-        .unwrap();
+        if let Some((limit, shared)) = candidate_limit {
+            allocate_budget(ir, "candidate_budget", true);
+            writeln!(ir, "  %candidate = call ptr @mizume_output_candidate(ptr %candidate_budget, ptr %candidate_budget_remaining, i64 {limit}, ptr {shared})").unwrap();
+        } else {
+            ir.push_str("  %candidate = call ptr @mizume_output_candidate(ptr null, ptr null, i64 0, ptr null)\n");
+            writeln!(
+                ir,
+                "  %candidate_budget = extractvalue {ty} %argument_{destination_index}, 1"
+            )
+            .unwrap();
+        }
+        writeln!(ir, "  %candidate_name = insertvalue {ty} poison, ptr %candidate, 0\n  %candidate_ref = insertvalue {ty} %candidate_name, ptr %candidate_budget, 1").unwrap();
     }
     writeln!(ir,
-        "  %candidate_name = insertvalue {path_type} poison, ptr %candidate, 0\n  %candidate_path = insertvalue {path_type} %candidate_name, ptr %candidate_budget, 1\n  %accepted = call i1 @mizume.fn.{}({})\n  %candidate_status = select i1 %accepted, i32 0, i32 65\n  br label %finish_output\nfinish_output:\n  %verified_status = phi i32 [ %exit, %invoke ], [ %candidate_status, %verify_output ]",
+        "  %accepted = call i1 @mizume.fn.{}({})\n  %candidate_status = select i1 %accepted, i32 0, i32 65\n  br label %finish_output\nfinish_output:\n  %verified_status = phi i32 [ %exit, %invoke ], [ %candidate_status, %verify_output ]",
         verification.function, args.join(", ")
     ).unwrap();
 }

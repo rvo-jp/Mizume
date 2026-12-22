@@ -49,6 +49,35 @@ pub(crate) enum PublicationSource {
 }
 
 impl OutputVerification {
+    pub(crate) fn candidate_type(&self, graph: &Graph, source: PublicationSource) -> Type {
+        match source {
+            PublicationSource::Returned => Type::ByteView,
+            PublicationSource::Path => Type::Path,
+            PublicationSource::Streamed => {
+                let artifact_view = match graph.nodes.get(&self.function) {
+                    Some(Node::Function { params, .. }) => params
+                        .first()
+                        .and_then(|id| graph.nodes.get(id))
+                        .is_some_and(|node| {
+                            matches!(
+                                node,
+                                Node::Parameter {
+                                    ty: Type::ArtifactView,
+                                    ..
+                                }
+                            )
+                        }),
+                    _ => false,
+                };
+                if artifact_view {
+                    Type::ArtifactView
+                } else {
+                    Type::Path
+                }
+            }
+        }
+    }
+
     pub(crate) fn success(&self, graph: &Graph, entry: Id) -> Option<PublicationSuccess> {
         let variant = self.success_variant?;
         let Node::Function {

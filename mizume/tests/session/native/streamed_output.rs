@@ -305,3 +305,78 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
     assert_eq!(fs::metadata(secondary).unwrap().len(), 33);
     session.close();
 }
+
+#[test]
+fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("private.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let fold = fold_with_rejection(&mut session, &source, i32::from(b'!'), Some(32));
+    let stage = session.insert(json!({"kind":"discard","value":fold}));
+    let body = session.insert(json!({"kind":"block","statements":[stage]}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let generate = session.insert(
+        json!({"kind":"function","name":"generate","params":[source],
+        "body":body,"result":zero,"returns":"i32"}),
+    );
+    let candidate =
+        session.insert(json!({"kind":"parameter","name":"candidate","ty":"artifact_view"}));
+    let observed = session.insert(json!({"kind":"read","binding":candidate}));
+    let extent = session.insert(json!({"kind":"parameter","name":"bytes","ty":"size"}));
+    let inspected = empty_block(&mut session);
+    let scope = session.insert(json!({"kind":"with_file_input","artifact":observed,
+        "extent":extent,"body":inspected}));
+    let one = session.insert(json!({"kind":"size","value":1}));
+    let offset = session.insert(json!({"kind":"size","value":0}));
+    let first = session.insert(json!({"kind":"byte_buffer","name":"first_byte",
+        "range":{"input":scope,"offset":offset,"length":one}}));
+    let offset = session.insert(json!({"kind":"i32","value":0}));
+    let value = session.insert(json!({"kind":"byte_at","buffer":first,"index":offset}));
+    let wanted = session.insert(json!({"kind":"i32","value":65}));
+    let agrees = session.insert(json!({"kind":"binary","op":"equal","left":value,"right":wanted}));
+    let initial = session.insert(json!({"kind":"bool","value":false}));
+    let accepted =
+        session.insert(json!({"kind":"let","name":"accepted","ty":"bool","value":initial}));
+    let save = session.insert(json!({"kind":"set","binding":accepted,"value":agrees}));
+    session.ok(
+        json!({"op":"replace","id":inspected,"node":{"kind":"block","statements":[first,save]}}),
+    );
+    let body = session.insert(json!({"kind":"block","statements":[accepted,scope]}));
+    let result = session.insert(json!({"kind":"read","binding":accepted}));
+    let verifier = session.insert(
+        json!({"kind":"function","name":"inspect","params":[candidate],
+        "body":body,"result":result,"returns":"bool"}),
+    );
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    session.insert(
+        json!({"kind":"command_line","entry":generate,"output":output,
+        "help":"report INPUT OUTPUT\n"}),
+    );
+    session.insert(json!({"kind":"requirement","targets":[generate],"retained":true,
+        "statement":"Publish only the privately verified candidate",
+        "publish_output_on_success":{"destination":output,"verify_candidate":{"function":verifier}}}));
+    session.ok(json!({"op":"set_entry","entry":generate}));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("report");
+    session.ok(json!({"op":"compile","output":binary}));
+    let source = temp.path().join("input");
+    let missing = temp.path().join("missing/output");
+    let existing = temp.path().join("existing");
+    fs::write(&existing, b"past").unwrap();
+    let run = |bytes: &[u8], destination: &Path| {
+        fs::write(&source, bytes).unwrap();
+        Command::new(&binary)
+            .args([&source, destination])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run(b"B", &missing).status.code(), Some(65));
+    assert_eq!(run(b"B", &existing).status.code(), Some(65));
+    assert_eq!(fs::read(&existing).unwrap(), b"past");
+    assert_eq!(run(b"A", &missing).status.code(), Some(74));
+    assert!(run(b"ABC", &existing).status.success());
+    assert_eq!(fs::read(existing).unwrap(), b"ABC");
+    session.close();
+}

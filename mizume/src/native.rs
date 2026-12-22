@@ -651,6 +651,7 @@ fn executable_reserved_symbols(
         "mizume_bytes_save",
         "mizume_output_begin",
         "mizume_output_candidate",
+        "mizume_output_view",
         "mizume_output_finish",
         "mizume_abort",
     ];

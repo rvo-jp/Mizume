@@ -970,11 +970,7 @@ fn check_publication_verifier(
             && (ty != Type::Path || output.protect_inputs.contains(&argument)))
         .then_some(ty)
     });
-    let candidate_type = if matches!(publication.source, PublicationSource::Returned) {
-        Type::ByteView
-    } else {
-        Type::Path
-    };
+    let candidate_type = verify.candidate_type(graph, publication.source);
     let types = std::iter::once(Some(candidate_type))
         .chain(success.as_ref().map(|outcome| Some(outcome.evidence)))
         .chain(argument_types)
@@ -989,7 +985,7 @@ fn check_publication_verifier(
         let signature = if matches!(publication.source, PublicationSource::Returned) {
             "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
         } else {
-            "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments"
+            "select a Boolean verifier that receives the candidate path or permitted artifact view, any returned evidence, then the selected entry arguments"
         };
         analysis.error(
             "invalid_output_verifier",
@@ -2441,6 +2437,9 @@ impl Checker<'_> {
         source: Option<Id>,
     ) {
         match (ty, source) {
+            (Type::ArtifactView, _) => self.analysis.error(
+                "escaping_artifact_view", function, "use an artifact view without returning it",
+            ),
             (Type::LineIndexView(_), _) => self.analysis.error(
                 "escaping_line_index",
                 function,
@@ -2983,19 +2982,23 @@ impl Checker<'_> {
                 }
                 Node::WithFileInput {
                     path,
+                    artifact,
                     relative,
                     extent,
                     body,
                 } => {
-                    match (path, relative) {
-                        (Some(path), None) => self.expect(*path, Type::Path, scope),
-                        (None, Some(relative)) => {
+                    match (path, artifact, relative) {
+                        (Some(path), None, None) => self.expect(*path, Type::Path, scope),
+                        (None, None, Some(relative)) => {
                             self.check_relative_source(statement, relative, scope);
+                        }
+                        (None, Some(artifact), None) => {
+                            self.expect(*artifact, Type::ArtifactView, scope)
                         }
                         _ => self.analysis.error(
                             "conflicting_file_inputs",
                             statement,
-                            "choose either a path or an approved directory-relative file",
+                            "choose one path, artifact view, or approved directory-relative file",
                         ),
                     }
                     let Node::Parameter { name, ty } = &self.graph.nodes[extent] else {

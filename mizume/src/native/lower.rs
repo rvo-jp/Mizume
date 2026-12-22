@@ -578,6 +578,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::OwnedBytes => "ptr",
+        Type::ArtifactView => "{ i32, i64, ptr }",
         Type::LineIndexView(_) => "ptr",
         Type::Record(record) | Type::BorrowedRecord(record) => {
             return Cow::Owned(format!("%mizume.record.{record}"));
@@ -1112,6 +1113,18 @@ range_body_{id}:"#
                         "  call void @mizume_range_close(i32 %range_fd_{id})"
                     )
                     .unwrap();
+                }
+                Node::WithFileInput {
+                    artifact: Some(reference),
+                    extent,
+                    body,
+                    ..
+                } => {
+                    let candidate = self.expression(reference);
+                    let ty = llvm_type(Type::ArtifactView);
+                    writeln!(self.body,
+                        "  %range_fd_{id} = extractvalue {ty} {candidate}, 0\n  %param_{extent} = extractvalue {ty} {candidate}, 1\n  %range_budget_{id} = extractvalue {ty} {candidate}, 2").unwrap();
+                    self.block(body);
                 }
                 Node::WithFileInput {
                     relative: Some(ref relative),

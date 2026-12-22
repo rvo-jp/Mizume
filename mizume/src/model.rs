@@ -221,6 +221,7 @@ pub enum Type {
     ByteView,
     ByteOutput,
     OwnedBytes,
+    ArtifactView,
     LineIndexView(LineIndexKind),
     Record(Id),
     BorrowedRecord(Id),
@@ -2023,6 +2024,8 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        artifact: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         relative: Option<Box<RelativeFileRead>>,
         extent: Id,
         body: Id,
@@ -3293,12 +3296,16 @@ macro_rules! node_edges {
             }
             Node::WithFileInput {
                 path,
+                artifact,
                 relative,
                 extent,
                 body,
             } => {
                 if let Some(path) = path {
                     $child!(path, Expression);
+                }
+                if let Some(artifact) = artifact {
+                    $child!(artifact, Expression);
                 }
                 relative_source_edges!(relative);
                 $child!(extent, Parameter);
