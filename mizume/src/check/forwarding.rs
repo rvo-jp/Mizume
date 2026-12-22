@@ -190,62 +190,77 @@ fn dispatch(
     let Some(Node::Block { statements }) = graph.nodes.get(&body) else {
         return false;
     };
-    let [local, select] = statements.as_slice() else {
+    let selection = match statements.as_slice() {
+        [] => match graph.nodes.get(&result) {
+            Some(Node::IfValue {
+                condition,
+                when_false,
+                when_true,
+                returns: ty,
+            }) if *ty == returns => Some((*condition, [*when_false, *when_true])),
+            _ => None,
+        },
+        [local, select] => dispatch_statement(graph, result, returns, *local, *select),
+        _ => None,
+    };
+    let Some((condition, branches)) = selection else {
         return false;
     };
-    let Some(Node::Let { ty, value, .. }) = graph.nodes.get(local) else {
-        return false;
-    };
-    let Some(Node::If {
-        condition,
-        then_block,
-        else_block,
-    }) = graph.nodes.get(select)
-    else {
-        return false;
-    };
-    if *ty != returns
-        || !returns.is_native_scalar()
-        || graph
-            .nodes
-            .get(value)
-            .and_then(Literal::from_node)
-            .is_none_or(|literal| literal.ty() != returns)
-        || !matches!(graph.nodes.get(condition), Some(Node::Read { binding }) if *binding == flag)
-        || !matches!(graph.nodes.get(&result), Some(Node::Read { binding }) if binding == local)
+    if !returns.is_native_scalar()
+        || !matches!(graph.nodes.get(&condition), Some(Node::Read { binding }) if *binding == flag)
     {
         return false;
     }
+    let mut forwarded = params.to_vec();
+    forwarded.remove(position);
     let forwarding = Forwarding {
         graph,
         locals: BTreeMap::new(),
     };
-    [else_block, then_block]
+    branches
         .into_iter()
         .zip(delegates)
-        .all(|(block, delegate)| {
-            let Some(Node::Block { statements }) = graph.nodes.get(block) else {
-                return false;
-            };
-            let [assignment] = statements.as_slice() else {
-                return false;
-            };
-            let Some(Node::Set { binding, value }) = graph.nodes.get(assignment) else {
-                return false;
-            };
-            let Some(Node::Call { function, args }) = graph.nodes.get(value) else {
-                return false;
-            };
-            let Some(invocation) = graph.invocation(*function, args) else {
-                return false;
-            };
-            let args = invocation.arguments;
-            binding == local
-                && *function == delegate
-                && args.len() + 1 == params.len()
-                && forwarding.forwards(&params[..position], &args[..position])
-                && forwarding.forwards(&params[position + 1..], &args[position..])
-        })
+        .all(|(call, delegate)| forwarding.forwards_call(call, delegate, &forwarded))
+}
+
+fn dispatch_statement(
+    graph: &Graph,
+    result: Id,
+    returns: Type,
+    local: Id,
+    select: Id,
+) -> Option<(Id, [Id; 2])> {
+    // Earlier snapshots expressed the same choice as a local assigned in both branches.
+    let Node::Let { ty, value, .. } = graph.nodes.get(&local)? else {
+        return None;
+    };
+    if *ty != returns
+        || Literal::from_node(graph.nodes.get(value)?)?.ty() != returns
+        || !matches!(graph.nodes.get(&result), Some(Node::Read { binding }) if *binding == local)
+    {
+        return None;
+    }
+    let Node::If {
+        condition,
+        then_block,
+        else_block,
+    } = graph.nodes.get(&select)?
+    else {
+        return None;
+    };
+    let call = |block| {
+        let Node::Block { statements } = graph.nodes.get(&block)? else {
+            return None;
+        };
+        let [assignment] = statements.as_slice() else {
+            return None;
+        };
+        let Node::Set { binding, value } = graph.nodes.get(assignment)? else {
+            return None;
+        };
+        (*binding == local).then_some(*value)
+    };
+    Some((*condition, [call(*else_block)?, call(*then_block)?]))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -7,7 +7,7 @@ use crate::{
     check::{bool_parameter_position, validate},
     diagnostic::{Diagnostic, DispatchExample, DispatchSynthesisEvidence, SynthesisReturn},
     kernel::{Outcome, failure, insert_node},
-    model::{Delegation, Graph, Id, Input, Literal, Node, ReturnValue, Type},
+    model::{Delegation, Graph, Id, Input, Node, ReturnValue},
     native::{self, probe_return_examples},
 };
 use serde::Serialize;
@@ -129,8 +129,7 @@ pub(super) fn install(
 ) -> Outcome<()> {
     let Node::Function {
         ref params,
-        body,
-        result: hole,
+        result,
         returns,
         ..
     } = graph.nodes[&target]
@@ -139,60 +138,22 @@ pub(super) fn install(
     };
     let mut forwarded = params.clone();
     forwarded.retain(|&parameter| parameter != flag);
-    let initial = match returns {
-        Type::I32 => Literal::Integer(0),
-        Type::Bool => Literal::Boolean(false),
-        Type::Size => Literal::Size { size: 0 },
-        Type::Choice(choice) => Literal::Choice(crate::model::ChoiceLiteral {
-            choice,
-            variant: graph.choice_variants(choice).expect("checked choice type")[0],
-        }),
-        _ => unreachable!("dispatch requires a native scalar"),
-    };
-    let value = insert_node(graph, initial.node())?;
-    let result = insert_node(
-        graph,
-        Node::Let {
-            name: "result".into(),
-            ty: returns,
-            value,
-        },
-    )?;
+    let condition = insert_node(graph, Node::Read { binding: flag })?;
     let mut branch = |function| {
         let args = forwarding_reads(graph, &forwarded)?;
-        let value = insert_node(graph, Node::call(function, args))?;
-        let write = insert_node(
-            graph,
-            Node::Set {
-                binding: result,
-                value,
-            },
-        )?;
-        insert_node(
-            graph,
-            Node::Block {
-                statements: vec![write],
-            },
-        )
+        insert_node(graph, Node::call(function, args))
     };
-    let then_block = branch(when_true)?;
-    let else_block = branch(when_false)?;
-    let condition = insert_node(graph, Node::Read { binding: flag })?;
-    let select = insert_node(
-        graph,
-        Node::If {
-            condition,
-            then_block,
-            else_block,
-        },
-    )?;
+    let when_true = branch(when_true)?;
+    let when_false = branch(when_false)?;
     graph.nodes.insert(
-        body,
-        Node::Block {
-            statements: vec![result, select],
+        result,
+        Node::IfValue {
+            condition,
+            when_true,
+            when_false,
+            returns,
         },
     );
-    graph.nodes.insert(hole, Node::Read { binding: result });
     Ok(())
 }
 

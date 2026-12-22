@@ -2771,3 +2771,59 @@ fn signed_64_bit_values_keep_their_precision_in_native_execution_and_examples() 
         assert!(run.stdout.is_empty());
     }
 }
+
+#[test]
+fn constructed_dispatch_returns_the_selected_branch_without_a_scalar_default() {
+    let _native = native_process_guard();
+    for (ty, values) in [
+        (
+            "i64",
+            [json!("-9223372036854775808"), json!("9223372036854775807")],
+        ),
+        (
+            "f64",
+            [json!({"bits":"9223372036854775808"}), json!({"bits":0})],
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dispatch.spg.json");
+        let mut session = Session::open_as("mcp", &path);
+        initialize(&mut session, "2025-11-25");
+        let expected = values.each_ref().map(|value| json!({(ty):value}));
+        let edits = [
+            json!({"kind":"parameter","name":"choose_second","ty":"bool"}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":"hole","ty":ty}),
+            json!({"kind":"function","name":"select","params":[1],"body":2,"result":3,"returns":ty}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":ty,"value":values[0]}),
+            json!({"kind":"function","name":"first","params":[],"body":5,"result":6,"returns":ty}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":ty,"value":values[1]}),
+            json!({"kind":"function","name":"second","params":[],"body":8,"result":9,"returns":ty}),
+            json!({"kind":"module","name":"branches","functions":[7,10],"exports":[7,10]}),
+            json!({"kind":"module","name":"selection","functions":[4],"exports":[4]}),
+            json!({"kind":"requirement","statement":"Select first when false","targets":[4],
+                "retained":true,"inputs":[false],"expected_result":expected[0]}),
+            json!({"kind":"requirement","statement":"Select second when true","targets":[4],
+                "retained":true,"inputs":[true],"expected_result":expected[1]}),
+        ].map(insert);
+        let (failed, initial) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+        assert!(!failed, "{initial}");
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[
+                {"op":"complete_dispatch","function":4,"library":11,"flag":1,
+                    "retain_delegation":"Return the selected branch's value"}
+            ]}),
+        );
+        assert!(!failed, "{result}");
+        assert_eq!(result["completed_dispatch"]["when_false"], 7);
+        assert_eq!(result["completed_dispatch"]["when_true"], 10);
+        let graph: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(graph["nodes"]["2"]["statements"], json!([]));
+        assert_eq!(graph["nodes"]["3"]["kind"], "if_value");
+        session.close();
+    }
+}
