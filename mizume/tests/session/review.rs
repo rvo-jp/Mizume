@@ -922,6 +922,7 @@ fn review_preserves_file_policies_at_public_argument_positions() {
             .all(|rule| rule["status"] == "passed")
     );
 
+    fs::copy(&path, dir.path().join("cli-base.spg.json")).unwrap();
     let (error, applied) = tool(
         &mut agent,
         "apply",
@@ -930,7 +931,11 @@ fn review_preserves_file_policies_at_public_argument_positions() {
         ]}),
     );
     assert!(!error, "{applied}");
-    let (error, moved) = tool(&mut agent, "review", prior_rules.clone());
+    let (error, moved) = tool(
+        &mut agent,
+        "review",
+        json!({"base":"cli-base.spg.json","section":"prior_rules"}),
+    );
     assert!(!error, "{moved}");
     assert_eq!(moved["items"][0]["id"], reads);
     assert_eq!(

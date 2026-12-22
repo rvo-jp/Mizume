@@ -147,11 +147,7 @@ impl CallContext {
                 ));
             }
             if let FilePermission::Argument { argument, .. } = permission
-                && (argument as usize >= MAX_CALL_PARAMETERS
-                    || self
-                        .parameters
-                        .as_ref()
-                        .is_some_and(|types| types.get(argument as usize) != Some(&Type::Path)))
+                && !self.accepts_argument_type(argument, Type::Path)
             {
                 return Err(failure(
                     "invalid_call_policy",
@@ -183,11 +179,7 @@ impl CallContext {
                 ));
             }
             if let BooleanCondition::Argument { argument, .. } = condition
-                && (argument as usize >= MAX_CALL_PARAMETERS
-                    || self
-                        .parameters
-                        .as_ref()
-                        .is_some_and(|types| types.get(argument as usize) != Some(&Type::Bool)))
+                && !self.accepts_argument_type(argument, Type::Bool)
             {
                 return Err(failure(
                     "invalid_call_policy",
@@ -197,6 +189,14 @@ impl CallContext {
             }
         }
         Ok(())
+    }
+
+    fn accepts_argument_type(&self, argument: u32, expected: Type) -> bool {
+        (argument as usize) < MAX_CALL_PARAMETERS
+            && self
+                .parameters
+                .as_ref()
+                .is_none_or(|types| types.get(argument as usize) == Some(&expected))
     }
 
     fn matches_signature(&self, graph: &Graph, params: &[Id], returns: Type) -> bool {
