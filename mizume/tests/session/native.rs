@@ -5,6 +5,7 @@ use super::{
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 
+mod file_observation;
 mod input_capture;
 mod owned_bytes;
 

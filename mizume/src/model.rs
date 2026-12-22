@@ -2008,6 +2008,12 @@ pub(crate) enum Node {
         value: Id,
         body: Id,
     },
+    WithFileBytes {
+        path: Id,
+        body: Id,
+        on_missing: Id,
+        on_unavailable: Id,
+    },
     WithFileInput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<Id>,
@@ -3265,6 +3271,17 @@ macro_rules! node_edges {
                 $child!(value, Expression);
                 $child!(body, Block);
             }
+            Node::WithFileBytes {
+                path,
+                body,
+                on_missing,
+                on_unavailable,
+            } => {
+                $child!(path, Expression);
+                $child!(body, Block);
+                $child!(on_missing, Block);
+                $child!(on_unavailable, Block);
+            }
             Node::WithFileInput {
                 path,
                 relative,
@@ -3883,6 +3900,7 @@ impl Node {
             | Self::ForRange { .. }
             | Self::WithFileInput { .. }
             | Self::WithBytes { .. }
+            | Self::WithFileBytes { .. }
             | Self::WithDirectoryInput { .. }
             | Self::WithLineIndex { .. }
             | Self::WithCResource { .. } => Role::Statement,

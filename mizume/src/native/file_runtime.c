@@ -33,6 +33,8 @@
 enum { byte_limit = MIZUME_BYTE_LIMIT, bad_data = 65, no_memory = 66, io_error = 74 };
 enum { initial_capacity = 16 * 1024 };
 enum { aliases_input = -1, destination_not_regular = -2 };
+/* Discriminants used by the generated file observation branch. */
+enum { bytes_available = 0, bytes_missing = 1, bytes_unavailable = 2 };
 
 struct bytes {
     unsigned char *data;
@@ -384,12 +386,15 @@ static int duplicate_private(int fd) {
     return private_fd;
 }
 
-static int open_sized_file(const char *path, int *opened, uint64_t *extent) {
+static int open_sized_file(const char *path, int *opened, uint64_t *extent, int *missing) {
     int fd;
     do {
         fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     } while (fd < 0 && errno == EINTR);
     if (fd < 0) {
+        if (missing != NULL) {
+            *missing = errno == ENOENT && path[0] != '\0';
+        }
         return io_error;
     }
     if (fd <= STDERR_FILENO) {
@@ -414,10 +419,10 @@ static int open_sized_file(const char *path, int *opened, uint64_t *extent) {
     return 0;
 }
 
-static int open_regular(const char *path, uint64_t limit, int *opened) {
+static int open_regular(const char *path, uint64_t limit, int *opened, int *missing) {
     int fd;
     uint64_t extent;
-    int status = open_sized_file(path, &fd, &extent);
+    int status = open_sized_file(path, &fd, &extent, missing);
     if (status != 0) {
         return status;
     }
@@ -445,7 +450,7 @@ int32_t mizume_path_is_dash(const char *path) {
 
 static int open_fold_input(const char *path, uint64_t limit, int *opened) {
     if (path != NULL) {
-        return open_regular(path, limit, opened);
+        return open_regular(path, limit, opened, NULL);
     }
     // A borrowed input must never take the place of a closed standard stream.
     const int fd = duplicate_private(STDIN_FILENO);
@@ -497,16 +502,19 @@ static void charge_budget(struct read_budget *budget, size_t consumed) {
     }
 }
 
-static int read_file(struct bytes *buffer, const char *path, size_t limit) {
+static int read_file(struct bytes *buffer, const char *path, struct read_budget *budget, int *missing) {
     int fd;
-    int status = open_regular(path, limit, &fd);
+    const size_t limit = available_budget(budget, byte_limit);
+    int status = open_regular(path, limit, &fd, missing);
     if (status != 0) {
         return status;
     }
     unsigned char chunk[16 * 1024];
+    size_t consumed = 0;
     while (status == 0) {
-        size_t count;
-        status = read_checked(fd, chunk, sizeof chunk, limit - buffer->len, &count);
+        size_t count = 0;
+        status = read_checked(fd, chunk, sizeof chunk, limit - consumed, &count);
+        consumed += count;
         if (status != 0 || count == 0) {
             break;
         }
@@ -515,6 +523,7 @@ static int read_file(struct bytes *buffer, const char *path, size_t limit) {
     if (close(fd) != 0 && status == 0) {
         status = io_error;
     }
+    charge_budget(budget, consumed);
     return status;
 }
 
@@ -549,7 +558,7 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     if (buffer == NULL) {
         mizume_abort(no_memory);
     }
-    int status = path == NULL ? 0 : read_file(buffer, path, available_budget(budget, byte_limit));
+    int status = path == NULL ? 0 : read_file(buffer, path, budget, NULL);
     if (status != 0) {
         mizume_bytes_drop(buffer);
         mizume_abort(status);
@@ -567,16 +576,36 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
 #endif
         report_bad_data("{\"error\":\"input_contents_mismatch\"}\n");
     }
-    charge_budget(budget, buffer->len);
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     record_completed_input(path);
 #endif
     return buffer;
 }
 
+int32_t mizume_file_bytes(const char *path, struct read_budget *budget, struct bytes **result) {
+    struct bytes *buffer = calloc(1, sizeof *buffer);
+    if (buffer == NULL) {
+        mizume_abort(no_memory);
+    }
+    int missing = 0;
+    const int status = read_file(buffer, path, budget, &missing);
+    if (status == 0) {
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+        record_completed_input(path);
+#endif
+        *result = buffer;
+        return bytes_available;
+    }
+    mizume_bytes_drop(buffer);
+    if (status != io_error) {
+        mizume_abort(status);
+    }
+    return missing ? bytes_missing : bytes_unavailable;
+}
+
 int32_t mizume_range_open(const char *path, uint64_t *extent) {
     int fd;
-    const int status = open_sized_file(path, &fd, extent);
+    const int status = open_sized_file(path, &fd, extent, NULL);
     if (status != 0) {
         mizume_abort(status);
     }

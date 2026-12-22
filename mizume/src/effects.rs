@@ -643,7 +643,8 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             ..
         }
     );
-    let tracks_publication_read = matches!(node, Node::ByteBuffer { .. });
+    let tracks_publication_read =
+        matches!(node, Node::ByteBuffer { .. } | Node::WithFileBytes { .. });
     let execution = match node {
         Node::FoldFile {
             path,
@@ -678,7 +679,10 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 }
                 | Node::WithFileInput {
                     path: Some(path), ..
-                } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
+                }
+                | Node::WithFileBytes { path, .. } => {
+                    Some((Signal::Effect(FileEffect::Read), Some(*path)))
+                }
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
                 }

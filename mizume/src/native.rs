@@ -637,6 +637,7 @@ fn executable_reserved_symbols(
         "rename",
         "snprintf",
         "mizume_bytes_new",
+        "mizume_file_bytes",
         "mizume_file_fold",
         "mizume_bytes_drop",
         "mizume_bytes_len",

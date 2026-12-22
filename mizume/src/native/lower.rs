@@ -161,7 +161,10 @@ pub(super) fn llvm(
 }
 
 pub(super) fn uses_byte_storage(node: &Node) -> bool {
-    matches!(node, Node::ByteBuffer { .. } | Node::WithBytes { .. })
+    matches!(
+        node,
+        Node::ByteBuffer { .. } | Node::WithBytes { .. } | Node::WithFileBytes { .. }
+    )
 }
 
 // GNU/Linux arm64 reports available instructions in the AT_HWCAP (16) entry.
@@ -448,6 +451,7 @@ pub(crate) fn functions<'a>(
     if uses_buffers {
         module.push_str(concat!(
             "declare ptr @mizume_bytes_new(ptr, ptr, ptr, ptr)\n",
+            "declare i32 @mizume_file_bytes(ptr, ptr, ptr)\n",
             "declare void @mizume_bytes_drop(ptr)\n",
             "declare i32 @mizume_bytes_len(ptr)\n",
             "declare ptr @mizume_bytes_data(ptr)\n",
@@ -1054,6 +1058,14 @@ range_body_{id}:"#
                     self.block(body);
                     writeln!(self.body, "  call void @mizume_bytes_drop(ptr {bytes})").unwrap();
                 }
+                Node::WithFileBytes {
+                    path,
+                    body,
+                    on_missing,
+                    on_unavailable,
+                } => {
+                    self.with_file_bytes(id, path, body, on_missing, on_unavailable);
+                }
                 Node::WithFileInput {
                     path: Some(path),
                     extent,
@@ -1219,6 +1231,41 @@ range_body_{id}:"#
             self.body,
             "  call void @mizume_bytes_append_text(ptr %bytes_{buffer}, ptr @{symbol}, i64 {})",
             text.len(),
+        )
+        .unwrap();
+    }
+
+    fn with_file_bytes(&mut self, id: Id, path: Id, body: Id, on_missing: Id, on_unavailable: Id) {
+        let path = self.expression(path);
+        let ty = llvm_type(Type::Path);
+        writeln!(self.allocas, "  %buffer_{id} = alloca ptr").unwrap();
+        writeln!(self.body, r#"  %observation_path_{id} = extractvalue {ty} {path}, 0
+  %observation_budget_{id} = extractvalue {ty} {path}, 1
+  %observation_status_{id} = call i32 @mizume_file_bytes(ptr %observation_path_{id}, ptr %observation_budget_{id}, ptr %buffer_{id})
+  switch i32 %observation_status_{id}, label %observation_unavailable_{id} [
+    i32 0, label %observation_ready_{id}
+    i32 1, label %observation_missing_{id}
+  ]
+observation_ready_{id}:
+  %observed_bytes_{id} = load ptr, ptr %buffer_{id}"#).unwrap();
+        self.block(body);
+        writeln!(
+            self.body,
+            r#"  call void @mizume_bytes_drop(ptr %observed_bytes_{id})
+  br label %observation_done_{id}
+observation_missing_{id}:"#
+        )
+        .unwrap();
+        self.block(on_missing);
+        writeln!(
+            self.body,
+            "  br label %observation_done_{id}\nobservation_unavailable_{id}:"
+        )
+        .unwrap();
+        self.block(on_unavailable);
+        writeln!(
+            self.body,
+            "  br label %observation_done_{id}\nobservation_done_{id}:"
         )
         .unwrap();
     }

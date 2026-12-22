@@ -2913,6 +2913,19 @@ impl Checker<'_> {
                     self.nested_block(*body, scope);
                     scope.bindings.remove(&statement);
                 }
+                Node::WithFileBytes {
+                    path,
+                    body,
+                    on_missing,
+                    on_unavailable,
+                } => {
+                    self.expect(*path, Type::Path, scope);
+                    scope.bindings.insert(statement, Binding::SealedBytes);
+                    self.nested_block(*body, scope);
+                    scope.bindings.remove(&statement);
+                    self.nested_block(*on_missing, scope);
+                    self.nested_block(*on_unavailable, scope);
+                }
                 Node::WithFileInput {
                     path,
                     relative,
