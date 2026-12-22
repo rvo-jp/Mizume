@@ -530,6 +530,9 @@ impl<'a> Lower<'a> {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 format!("((_ extract 31 0) {term})")
             }
+            Node::I64FromSizeBits { value } => {
+                return self.expression(*value, env, values, depth + 1);
+            }
             Node::SizeFromU32 { value } => {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 format!("((_ zero_extend 32) {term})")

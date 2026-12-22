@@ -4023,6 +4023,10 @@ impl Checker<'_> {
                 self.expect(*value, Type::I32, scope);
                 Some(Type::Size)
             }
+            Node::I64FromSizeBits { value } => {
+                self.expect(*value, Type::Size, scope);
+                Some(Type::I64)
+            }
             Node::ViewLen { view } => {
                 if let Some(actual) = self.expression(*view, scope)
                     && !actual.is_borrowed_bytes()

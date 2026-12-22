@@ -2827,3 +2827,22 @@ fn constructed_dispatch_returns_the_selected_branch_without_a_scalar_default() {
         session.close();
     }
 }
+
+#[test]
+fn numeric_library_examples_hold_for_the_canonical_snapshot() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("numeric.spg.json");
+    fs::write(&snapshot, include_bytes!("../../stdlib/numeric.spg.json")).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("call")
+        .arg(snapshot)
+        .args(["verify", "{}"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    let cases = report["function_checks"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    assert!(cases.iter().all(|case| case["passed"] == true), "{report}");
+}

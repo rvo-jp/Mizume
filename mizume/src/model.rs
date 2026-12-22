@@ -2306,6 +2306,9 @@ pub(crate) enum Node {
     SizeFromU32 {
         value: Id,
     },
+    I64FromSizeBits {
+        value: Id,
+    },
     ByteViewLiteral {
         #[schemars(length(max = BYTE_LIMIT))]
         bytes: Arc<[u8]>,
@@ -2987,7 +2990,9 @@ macro_rules! node_edges {
                 $child!(start, Expression);
                 $child!(end, Expression);
             }
-            Node::SizeLowI32 { value } | Node::SizeFromU32 { value } => {
+            Node::SizeLowI32 { value }
+            | Node::SizeFromU32 { value }
+            | Node::I64FromSizeBits { value } => {
                 $child!(value, Expression);
             }
             Node::Let { value, ty, .. } => {
@@ -4326,6 +4331,7 @@ impl Node {
             | Self::F64 { .. }
             | Self::SizeLowI32 { .. }
             | Self::SizeFromU32 { .. }
+            | Self::I64FromSizeBits { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
             | Self::ViewWord { .. }

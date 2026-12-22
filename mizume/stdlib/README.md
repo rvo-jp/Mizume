@@ -15,6 +15,6 @@
 - `delimited` の入力は0〜255のバイト。走査中は `initial` から得た状態を各更新へ渡し、EOF で `finish` を呼ぶ。先頭の BOM はレコードに含めず、診断位置は元の入力のバイト数で数える。`csv_records` の列番号は1始まり。
 - `json.check_json` は借用範囲を一つの JSON 値として検査し、入れ子は64段まで扱う。`member_span` が返す位置は入力のバイト位置で、対象は最上位オブジェクトの一意の項目。
 - `ascii.trim` は入力の両端からASCIIの空白とタブを除いた範囲を借りる。
-- `decimal.parse_unsigned_checked` はASCII十進数字の非空列を扱い、無効な入力と64ビットの桁あふれを区別する。`elapsed_time.parse_hms` は24時間以降を経過時間として受け付ける。`uleb128.decode_uleb64` は最短形式と同じ値を表す非最短形式を区別する。
+- `decimal.parse_unsigned_checked` はASCII十進数字の非空列を扱い、無効な入力と64ビットの桁あふれを区別する。`decimal.parse_signed_checked` はASCIIの符号一つと十進数字を受け付け、`parsed(i64)`、`invalid_decimal`、`i64_overflow` を返す。符号は省略できる。`elapsed_time.parse_hms` は24時間以降を経過時間として受け付ける。`uleb128.decode_uleb64` は最短形式と同じ値を表す非最短形式を区別する。
 - `file_status` は入出力の状態を型付き診断に変換する。`cli_io.report_io_status` は正の状態値で診断を標準エラーへ書き、状態値をそのまま返す。
 - `sha256_absorb_block` は64バイトを吸収し、短い最終ブロックならその場で確定する。短い末尾がなければ `sha256_finish` を呼ぶ。`sha256_ready` が真になってから、8個のワードをビッグエンディアンで連結する。

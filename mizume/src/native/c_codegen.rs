@@ -474,6 +474,7 @@ pub(super) fn emit_library_functions(
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
             | Node::SizeFromU32 { .. }
+            | Node::I64FromSizeBits { .. }
             | Node::ByteViewLiteral { .. }
             | Node::ViewLen { .. }
             | Node::ViewSlice { .. }
