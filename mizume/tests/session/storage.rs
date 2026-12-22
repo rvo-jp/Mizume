@@ -15,6 +15,55 @@ use serde_json::json;
 use std::{fs, process::Command};
 
 #[test]
+fn importing_a_policy_path_carries_its_definition_without_entry_conditions() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source.spg.json");
+    let mut author = Session::open(&source);
+    author.ok(json!({"op":"begin","revision":0}));
+    let param = author.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let path = author.insert(json!({"kind":"policy_path","requirements":[8]}));
+    let data = author.insert(json!({"kind":"byte_buffer","name":"data","source":path}));
+    let body = author.insert(json!({"kind":"block","statements":[data]}));
+    let result = author.insert(json!({"kind":"byte_len","buffer":data}));
+    let entry = author.insert(json!({"kind":"function","name":"length","params":[param],
+        "body":body,"result":result,"returns":"i32"}));
+    author.insert(json!({"kind":"module","name":"reports","functions":[entry],"exports":[entry]}));
+    assert_eq!(
+        author.insert(
+            json!({"kind":"requirement","targets":[entry],"retained":true,
+        "statement":"Read an input under the source CLI budget",
+        "allowed_file_effects":[{"effect":"read","parameter":param}],
+        "file_read_limits":[{"parameter":param,"max_bytes":4}]})
+        ),
+        8
+    );
+    author.ok(json!({"op":"set_entry","entry":entry}));
+    author.ok(json!({"op":"commit"}));
+    author.close();
+
+    let destination = temp.path().join("destination.spg.json");
+    let mut consumer = Session::open(&destination);
+    consumer.ok(json!({"op":"begin","revision":0}));
+    consumer.ok(
+        json!({"op":"import_module","snapshot":"source.spg.json","module":"reports",
+        "sha256":super::sha256(&fs::read(&source).unwrap())}),
+    );
+    consumer.ok(json!({"op":"commit"}));
+    let imported: serde_json::Value =
+        serde_json::from_slice(&fs::read(destination).unwrap()).unwrap();
+    assert!(imported["entry"].is_null());
+    let nodes = imported["nodes"].as_object().unwrap();
+    let policy = nodes
+        .values()
+        .find(|node| node["kind"] == "requirement")
+        .unwrap();
+    assert!(policy.get("file_read_limits").is_none());
+    assert_eq!(policy["retained"], true);
+    assert_eq!(policy["allowed_file_effects"][0]["effect"], "read");
+    consumer.close();
+}
+
+#[test]
 fn opening_format_one_from_a_published_preview_preserves_the_snapshot() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("preview.spg.json");

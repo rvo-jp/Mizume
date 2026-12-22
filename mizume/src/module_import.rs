@@ -3,7 +3,7 @@ use crate::{
     component::ComponentSnapshot,
     digest::{Sha256Io, encode_sha256},
     kernel::{Outcome, failure},
-    model::{DeclarationKind, Graph, Id, Node, Type},
+    model::{DeclarationKind, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,7 +31,7 @@ pub(crate) fn fingerprint(graph: &Graph, name: &str) -> Outcome<String> {
     let nodes: Vec<_> = module
         .nodes
         .iter()
-        .map(|id| (id, &graph.nodes[id]))
+        .map(|id| (id, module.node(*id)))
         .collect();
     let mut digest = Sha256Io::new(std::io::sink());
     serde_json::to_writer(&mut digest, &("mizume.module.v1", module.id, nodes))
@@ -233,8 +233,12 @@ impl Copies {
 }
 
 // Copying closes over module ownership. Compilation has narrower reachability
-// and uses the ordinary node dependencies.
+// and uses the ordinary node dependencies. Requirements carry selected
+// declarations into a module without extending the module's code closure.
 fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
+    if matches!(node, Node::Requirement { .. }) {
+        return;
+    }
     node.dependencies(&mut visit);
     let owner = match node {
         Node::Function { .. } => graph
@@ -249,11 +253,60 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
     }
 }
 
+fn portable_policy(node: &Node, included: &BTreeSet<Id>) -> Option<Node> {
+    let Node::Requirement {
+        allowed_file_effects: Some(policy),
+        retained,
+        statement,
+        targets,
+        ..
+    } = node
+    else {
+        return None;
+    };
+    let mut policy = policy.clone();
+    let permissions = match &mut policy {
+        FileEffectPolicy::Always(permissions) => permissions,
+        FileEffectPolicy::Conditional(condition) => &mut condition.allow,
+    };
+    permissions.retain(|permission| match permission {
+        FilePermission::Parameter { parameter, .. } => included.contains(parameter),
+        _ => true,
+    });
+    Some(Node::Requirement {
+        retained: *retained,
+        statement: statement.clone(),
+        targets: targets
+            .iter()
+            .copied()
+            .filter(|target| included.contains(target))
+            .collect(),
+        allowed_file_effects: Some(policy),
+        preserve_reference: false,
+        preserve_result_from: None,
+        postcondition: None,
+        delegation: None,
+        file_read_limits: None,
+        publish_output_on_success: None,
+        forbid_calls: None,
+        parameter_flow: None,
+        expected_result: None,
+        substitute: None,
+        exit_code: None,
+        inputs: Vec::new(),
+        files: None,
+        streams: None,
+        argv: None,
+        arguments: None,
+    })
+}
+
 struct Module<'a> {
     graph: &'a Graph,
     id: Id,
     exports: &'a [Id],
     nodes: BTreeSet<Id>,
+    policies: BTreeMap<Id, Node>,
 }
 
 impl<'a> Module<'a> {
@@ -291,12 +344,23 @@ impl<'a> Module<'a> {
             }
             dependencies(graph, target, node, |dependent| pending.push(dependent));
         }
+        let policies = nodes
+            .iter()
+            .filter_map(|&id| portable_policy(&graph.nodes[&id], &nodes).map(|node| (id, node)))
+            .collect();
         Ok(Self {
             graph,
             id,
             exports,
             nodes,
+            policies,
         })
+    }
+
+    fn node(&self, id: Id) -> &Node {
+        self.policies
+            .get(&id)
+            .unwrap_or_else(|| &self.graph.nodes[&id])
     }
 
     fn import_into(&self, draft: &mut Graph) -> Outcome<ImportedModule> {
@@ -363,7 +427,7 @@ impl<'a> Module<'a> {
     }
 
     fn materialize(&self, id: Id, ids: &BTreeMap<Id, Id>) -> Node {
-        let mut node = self.graph.nodes[&id].clone();
+        let mut node = self.node(id).clone();
         node.map_ids(|reference| ids[&reference]);
         node
     }
@@ -407,7 +471,7 @@ impl<'a> Module<'a> {
                 }
                 continue;
             }
-            let original = &self.graph.nodes[&source];
+            let original = self.node(source);
             let local = draft.nodes.get(&target)?;
             if original.role() != local.role() || !assigned.insert(target) {
                 return None;
