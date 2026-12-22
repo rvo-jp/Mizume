@@ -41,9 +41,11 @@ pub(crate) struct OutputPaths {
 
 impl OutputPaths {
     pub(crate) fn has_path_checks(&self) -> bool {
-        !self.protect_inputs.is_empty()
-            || self.protect_completed_input_reads
-            || self.regular_destination
+        self.has_unconditional_path_checks() || self.protect_completed_input_reads
+    }
+
+    pub(crate) fn has_unconditional_path_checks(&self) -> bool {
+        !self.protect_inputs.is_empty() || self.regular_destination
     }
 }
 

@@ -26,7 +26,9 @@ fn publication_protects_the_inputs_read_in_the_successful_execution() {
     let path_argument = session.insert(json!({"kind":"read","binding":input}));
     let call = session.insert(json!({"kind":"call","function":verify,"args":[path_argument]}));
     let discard = session.insert(json!({"kind":"discard","value":call}));
-    let confirm = session.insert(json!({"kind":"block","statements":[discard]}));
+    let old_result = session.insert(json!({"kind":"read","binding":output}));
+    let old_report = session.insert(json!({"kind":"byte_buffer","name":"old","source":old_result}));
+    let confirm = session.insert(json!({"kind":"block","statements":[old_report,discard]}));
     let skip = session.insert(json!({"kind":"block","statements":[]}));
     let condition = session.insert(json!({"kind":"read","binding":detailed}));
     let choose = session.insert(json!({"kind":"if","condition":condition,

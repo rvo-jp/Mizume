@@ -286,22 +286,6 @@ impl EffectIndex {
             .contains_key(&(function, Signal::OutputWrite))
     }
 
-    pub(crate) fn untracked_publication_read(&self, target: Id) -> Option<FileEffectEvidence> {
-        [FileEffect::Read, FileEffect::ReadRelative]
-            .into_iter()
-            .find_map(|effect| {
-                let witness = self
-                    .witnesses
-                    .get(&(target, Signal::UntrackedPublicationRead(effect)))?;
-                Some(FileEffectEvidence {
-                    target,
-                    effect,
-                    witness: *witness,
-                    parameter: None,
-                })
-            })
-    }
-
     pub(crate) fn is_pure(&self, function: Id) -> bool {
         let report = self.report(function);
         report.read.is_none()
@@ -322,6 +306,53 @@ pub(crate) struct PendingFileEffects {
     pub witness: EffectWitness,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effect: Option<FileEffect>,
+}
+
+/// Ensure each content read can report its completed entry path at runtime.
+/// The enclosing publication check handles holes and external effects.
+pub(crate) fn check_publication_reads(graph: &Graph, requirement: Id) -> Option<Diagnostic> {
+    let target = graph.entry.expect("validated publication entry");
+    let index = EffectIndex::of(graph, true);
+    let unsupported = [FileEffect::Read, FileEffect::ReadRelative]
+        .into_iter()
+        .find_map(|effect| {
+            let signal = Signal::UntrackedPublicationRead(effect);
+            index
+                .witnesses
+                .get(&(target, signal))
+                .map(|&witness| (effect, witness))
+        });
+    let (code, message, effect, witness) = if let Some((effect, witness)) = unsupported {
+        (
+            "untracked_publication_read",
+            "completed-input protection requires entry files read in full by byte_buffer.source",
+            effect,
+            witness,
+        )
+    } else {
+        if index.witnesses.contains_key(&(target, Signal::Hole)) {
+            return None;
+        }
+        let site = index
+            .paths()
+            .expect("publication checks resolve paths")
+            .uses(target, FileEffect::Read)
+            .find(|site| site.parameter.is_none())?;
+        (
+            "unknown_publication_input",
+            "trace each input file to an executable path parameter",
+            FileEffect::Read,
+            site.witness,
+        )
+    };
+    let mut diagnostic = Diagnostic::new(code, requirement, message);
+    diagnostic.file_effect = Some(FileEffectEvidence {
+        target,
+        effect,
+        witness,
+        parameter: None,
+    });
+    Some(diagnostic)
 }
 
 pub(crate) fn check_requirements(
@@ -601,7 +632,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         }
     );
     let tracks_publication_read = matches!(node, Node::ByteBuffer { .. });
-    let direct = match node {
+    let execution = match node {
         Node::FoldFile {
             path,
             stdin_max_bytes,
@@ -661,18 +692,19 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
     }
     .into_iter()
     .flatten();
-    direct
-        .flat_map(move |item| {
-            let untracked = match item.0 {
-                Signal::Effect(effect @ (FileEffect::Read | FileEffect::ReadRelative))
-                    if !tracks_publication_read =>
-                {
-                    Some((Signal::UntrackedPublicationRead(effect), None))
-                }
-                _ => None,
-            };
-            std::iter::once(item).chain(untracked)
-        })
+    let execution = execution.flat_map(move |item| {
+        let untracked = match item.0 {
+            Signal::Effect(effect @ (FileEffect::Read | FileEffect::ReadRelative))
+                if !tracks_publication_read =>
+            {
+                Some((Signal::UntrackedPublicationRead(effect), None))
+            }
+            _ => None,
+        };
+        std::iter::once(item).chain(untracked)
+    });
+    // Metadata checks are file effects but do not consume file contents.
+    execution
         .chain(
             matches!(
                 node,

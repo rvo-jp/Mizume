@@ -1781,6 +1781,29 @@ fn entry_contract_scopes_file_roles_to_a_selected_call() {
     assert!(!error, "{both}");
     assert_eq!(both["effect_scope"]["scope"], "whole_entry");
     assert_eq!(both["file_paths"]["write"]["count"], 2);
+
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":body,"node":{"kind":"block","statements":[]}},
+            {"op":"remove","id":next+2},
+            {"op":"remove","id":next+1},
+            {"op":"remove","id":next},
+            insert(json!({
+                "kind":"requirement","targets":[entry],
+                "statement":"Protect inputs that were read",
+                "publish_output_on_success":{"destination":right,"protect_completed_input_reads":true}
+            }))
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, copy) = tool(&mut agent, "overview", request("copy"));
+    assert!(!error, "{copy}");
+    assert_eq!(copy["effect_scope"]["scope"], "selected_call");
+    assert_eq!(copy["file_paths"]["read"]["count"], 1);
+    assert_eq!(copy["file_paths"]["read"]["origins"][0]["parameter"], left);
+    assert!(copy["file_effects"]["stream_write"].is_object(), "{copy}");
 }
 
 #[test]

@@ -15,6 +15,7 @@ pub(crate) struct EffectScope<'a> {
 struct Forwarded {
     call: Id,
     parameters: BTreeMap<Id, Id>,
+    output_reads_checked: Option<EffectWitness>,
 }
 
 impl EffectIndex {
@@ -41,8 +42,15 @@ impl EffectIndex {
         };
         // A linked archive can execute initialization before a CLI arm is
         // selected. Effects from the whole entry remain authoritative there.
+        let output_checks = self.entry_path_checks.get(&entry.entry).copied();
         if self.report(entry.entry).external_call.is_some()
-            || self.entry_path_checks.contains_key(&entry.entry)
+            || output_checks.is_some_and(|witness| {
+                graph.nodes[&witness.operation]
+                    .output_paths()
+                    .is_some_and(|paths| {
+                        paths.is_ok_and(|paths| paths.has_unconditional_path_checks())
+                    })
+            })
         {
             return None;
         }
@@ -85,7 +93,11 @@ impl EffectIndex {
         Some(EffectScope {
             index: self,
             function: *function,
-            forwarded: Some(Forwarded { call, parameters }),
+            forwarded: Some(Forwarded {
+                call,
+                parameters,
+                output_reads_checked: output_checks,
+            }),
         })
     }
 }
@@ -107,6 +119,10 @@ impl EffectScope<'_> {
             .flatten()
             {
                 witness.first_call = Some(forwarded.call);
+            }
+            // The wrapper can diagnose an input alias after the selected call.
+            if effects.stream_write.is_none() && effects.read.is_some() && effects.write.is_some() {
+                effects.stream_write = forwarded.output_reads_checked;
             }
         }
         effects
