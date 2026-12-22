@@ -1836,12 +1836,23 @@ impl ApprovedResult {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ApprovedPostcondition {
+    Predicate {
+        #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
+        commit: String,
+        // This is an allocation in the approved commit, not a current graph edge.
+        predicate: Id,
+    },
+    Determined(DeterminedResult),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct ApprovedPostcondition {
-    #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
-    pub commit: String,
-    // This is an allocation in the approved commit, not a current graph edge.
-    pub predicate: Id,
+pub struct DeterminedResult {
+    pub determined_by: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<Id>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3626,6 +3637,7 @@ macro_rules! node_edges {
             Node::Requirement {
                 targets,
                 preserve_result_from,
+                postcondition,
                 delegation,
                 allowed_file_effects,
                 file_read_limits,
@@ -3655,6 +3667,18 @@ macro_rules! node_edges {
                         }
                     }
                     _ => {}
+                }
+                if let Some(ApprovedPostcondition::Determined(DeterminedResult {
+                    determined_by,
+                    field,
+                })) = postcondition.$borrow()
+                {
+                    for parameter in determined_by {
+                        $reference!(parameter);
+                    }
+                    if let Some(field) = field {
+                        $reference!(field);
+                    }
                 }
                 if let Some(spec) = delegation {
                     match spec {
@@ -3906,6 +3930,7 @@ pub(crate) struct RequirementChecks {
     pub(crate) reference_policy: bool,
     pub(crate) result_equivalence: bool,
     pub(crate) postcondition: bool,
+    determined_result: bool,
 }
 
 impl RequirementChecks {
@@ -3947,8 +3972,10 @@ impl Node {
         else {
             return None;
         };
-        if postcondition.is_some()
-            && let [scope] = targets.as_slice()
+        if matches!(
+            postcondition.as_deref(),
+            Some(ApprovedPostcondition::Predicate { .. })
+        ) && let [scope] = targets.as_slice()
             && let Some(Self::Module { exports, .. }) = graph.nodes.get(scope)
         {
             return Some(exports);
@@ -3994,6 +4021,10 @@ impl Node {
             reference_policy: *preserve_reference,
             result_equivalence: preserve_result_from.is_some(),
             postcondition: postcondition.is_some(),
+            determined_result: matches!(
+                postcondition.as_deref(),
+                Some(ApprovedPostcondition::Determined(_))
+            ),
         })
     }
 

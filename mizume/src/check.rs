@@ -1759,16 +1759,39 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         }
                     }
                     if let Some(condition) = postcondition {
-                        let public_module = matches!(targets.as_slice(), [target]
-                            if matches!(graph.nodes.get(target), Some(Node::Module { exports, .. })
-                                if !exports.is_empty() && exports.iter().all(supported_public_value_signature)));
-                        if !*retained
-                            || !crate::history::valid_oid(&condition.commit)
-                            || condition.predicate.0 == 0
-                            || !(public_function || public_module)
-                        {
-                            analysis.error("invalid_postcondition", id,
-                                "retain one exact approval with a predicate and a supported public function or a nonempty module of supported public functions");
+                        use crate::model::ApprovedPostcondition;
+                        match condition.as_ref() {
+                            ApprovedPostcondition::Predicate { commit, predicate } => {
+                                let public_module = matches!(targets.as_slice(), [target]
+                                    if matches!(graph.nodes.get(target), Some(Node::Module { exports, .. })
+                                        if !exports.is_empty() && exports.iter().all(supported_public_value_signature)));
+                                if !*retained
+                                    || !crate::history::valid_oid(commit)
+                                    || predicate.0 == 0
+                                    || !(public_function || public_module)
+                                {
+                                    analysis.error("invalid_postcondition", id,
+                                        "retain one exact approval with a predicate and a supported public function or a nonempty module of supported public functions");
+                                }
+                            }
+                            ApprovedPostcondition::Determined(result) => {
+                                let unique = result.determined_by.iter().collect::<BTreeSet<_>>();
+                                let valid = public_function
+                                    && matches!(targets.as_slice(), [target]
+                                    if matches!(graph.nodes.get(target), Some(Node::Function { params, .. })
+                                        if unique.iter().all(|parameter| params.contains(parameter)))
+                                        && result.field.is_none_or(|field| {
+                                            field_projection(graph, *target, field)
+                                                .is_some_and(|(_, ty)| ty.is_native_scalar())
+                                        }));
+                                if !*retained
+                                    || !valid
+                                    || unique.len() != result.determined_by.len()
+                                {
+                                    analysis.error("invalid_postcondition", id,
+                                        "retain a determination over distinct parameters and an optional scalar result field of one supported public function");
+                                }
+                            }
                         }
                     }
                 }

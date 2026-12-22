@@ -1,4 +1,5 @@
 //! Verify an independently approved predicate on a candidate's logical result.
+mod determination;
 use super::{
     is_public_function, replay,
     shape::{Boundary, ValueShape},
@@ -9,6 +10,7 @@ use crate::{
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Literal, ReturnValue, Type},
 };
+pub(crate) use determination::verify_result_determination;
 use serde::Serialize;
 use std::fmt::Write;
 
@@ -19,6 +21,8 @@ pub(crate) enum Postcondition {
     Violated {
         inputs: Vec<Input>,
         result: ReturnValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        comparison: Option<Box<ComparedRun>>,
     },
     Unsupported {
         side: &'static str,
@@ -28,6 +32,12 @@ pub(crate) enum Postcondition {
     Inconclusive {
         reason: &'static str,
     },
+}
+
+#[derive(Serialize)]
+pub(crate) struct ComparedRun {
+    inputs: Vec<Input>,
+    result: ReturnValue,
 }
 
 pub(crate) fn proves_postcondition_group(
@@ -157,6 +167,7 @@ pub(crate) fn verify_postcondition(
                 Ok(Postcondition::Violated {
                     inputs: model.inputs,
                     result,
+                    comparison: None,
                 })
             } else {
                 Ok(Postcondition::Inconclusive {

@@ -47,11 +47,14 @@ impl ModuleGroups {
             return false;
         }
         let candidate = context.candidate;
+        let Some((commit, predicate)) = obligation.predicate() else {
+            return false;
+        };
         let proved = context
-            .baseline(&obligation.commit)
+            .baseline(commit)
             .as_ref()
             .ok()
-            .and_then(|base| base.approved_predicate(obligation.predicate).ok())
+            .and_then(|base| base.approved_predicate(predicate).ok())
             .is_some_and(|(approved, predicate)| {
                 proves_postcondition_group(approved, predicate, candidate, &functions)
             });

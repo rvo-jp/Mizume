@@ -49,10 +49,15 @@ impl Composition {
     ) -> (Self, BTreeMap<usize, Vec<usize>>) {
         let mut first_by_function = BTreeMap::new();
         for (position, check) in checks.iter().enumerate() {
-            first_by_function.entry(check.function).or_insert(position);
+            if check.predicate().is_some() {
+                first_by_function.entry(check.function).or_insert(position);
+            }
         }
         let mut candidates = BTreeMap::new();
         for (position, check) in checks.iter().enumerate() {
+            let Some((commit, predicate)) = check.predicate() else {
+                continue;
+            };
             let Some(caller) = AbstractCaller::prepare(graph, check.function) else {
                 continue;
             };
@@ -62,7 +67,7 @@ impl Composition {
                     .iter()
                     .any(|id| first_by_function.contains_key(id) || caller.repeats(*id))
             {
-                let approval = (check.commit.clone(), check.predicate);
+                let approval = (commit.to_owned(), predicate);
                 candidates
                     .entry((approval, caller))
                     .or_insert_with(Vec::new)
@@ -161,7 +166,8 @@ impl Composition {
                 let baseline = context.baselines.get(commit)?.as_ref().ok()?;
                 baseline.approved_predicate(predicate).ok()
             };
-            let goal = load(&obligation.commit, obligation.predicate)?;
+            let (commit, predicate) = obligation.predicate()?;
+            let goal = load(commit, predicate)?;
             let mut premises = Vec::new();
             let mut evidence = Evidence {
                 composed_from: Vec::new(),

@@ -1221,3 +1221,107 @@ fn explicit_file_report_layout_changes_require_release_approval() {
         2
     );
 }
+
+#[test]
+fn a_retained_projection_depends_only_on_its_named_inputs() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("quote.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let order = parameter(&mut seed, "order");
+    let worker = parameter(&mut seed, "worker");
+    let price = seed.insert(json!({"kind":"record_field","name":"price","ty":"i32"}));
+    let trace = seed.insert(json!({"kind":"record_field","name":"worker","ty":"i32"}));
+    let quote = seed.insert(json!({"kind":"record_type","name":"quote","fields":[price,trace]}));
+    let ty = json!({"record":quote});
+    let cost = read(&mut seed, &order);
+    let seen = read(&mut seed, &worker);
+    let result = seed.insert(json!({"kind":"record_value","record":quote,"fields":[
+        {"field":price,"value":cost},{"field":trace,"value":seen}
+    ]}));
+    let body = empty_block(&mut seed);
+    let implementation = |params: &[Value]| json!({"kind":"function","name":"quote","params":params,"body":body,"result":result,"returns":ty});
+    let target = seed.insert(implementation(&[order.clone(), worker.clone()]));
+    seed.insert(json!({"kind":"module","name":"service","functions":[target],"exports":[target]}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let condition = |fields: Value| {
+        json!({"op":"insert","node":{"kind":"requirement","targets":[target],"retained":true,
+            "statement":"Price depends only on the order","postcondition":fields}})
+    };
+    let (error, accepted) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            condition(json!({"determined_by":[order],"field":price}))
+        ]}),
+    );
+    assert!(!error, "{accepted}");
+    let check = accepted["inserted"][0]["id"].clone();
+    assert_eq!(accepted["verified_postconditions"], json!([check]));
+    let (error, reordered) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"replace","id":target,"node":implementation(&[worker.clone(),order.clone()])}
+        ]}),
+    );
+    assert!(!error, "{reordered}");
+    assert_eq!(reordered["verified_postconditions"], json!([check]));
+
+    let committed = std::fs::read(&path).unwrap();
+    let (error, entire_record) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"verify":true,"edits":[
+            condition(json!({"determined_by":[order]}))
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&entire_record, "postcondition_failed"),
+        "{entire_record}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+
+    let inspected: Value = serde_json::from_slice(&committed).unwrap();
+    let last = inspected["nodes"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(|key| key.parse::<u64>().unwrap())
+        .max()
+        .unwrap();
+    let new_worker_input = last + 1;
+    let order_value = last + 2;
+    let new_worker_value = last + 3;
+    let (error, changed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"parameter","name":"phase","ty":"i32"}},
+            {"op":"insert","node":{"kind":"read","binding":order}},
+            {"op":"insert","node":{"kind":"read","binding":new_worker_input}},
+            {"op":"replace","id":target,"node":implementation(&[worker,order,json!(new_worker_input)])},
+            {"op":"replace","id":cost,"node":{
+                "kind":"binary","op":"add","left":order_value,"right":new_worker_value
+            }}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&changed, "postcondition_failed"),
+        "{changed}"
+    );
+    let witness = &changed["diagnostics"][0]["postcondition"];
+    assert_eq!(witness["requirement"], check);
+    assert_eq!(witness["inputs"][1], witness["comparison"]["inputs"][1]);
+    assert_ne!(witness["inputs"][2], witness["comparison"]["inputs"][2]);
+    assert_ne!(witness["result"], witness["comparison"]["result"]);
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+}

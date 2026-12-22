@@ -6,9 +6,9 @@ use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node},
     model::{same_function_dependencies, same_function_slice},
-    native::equivalence::{Postcondition, proves_same_result},
+    native::equivalence::{Postcondition, proves_same_result, verify_result_determination},
 };
 use composition::Composition;
 use module_groups::ModuleGroups;
@@ -41,14 +41,36 @@ pub(crate) struct Check {
     function: Id,
     #[serde(skip_serializing_if = "Option::is_none")]
     module: Option<Id>,
-    base_commit: String,
-    base_predicate: Id,
+    #[serde(flatten)]
+    condition: Condition,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) reused: bool,
     #[serde(flatten)]
     composition: Option<composition::Evidence>,
     #[serde(flatten)]
     pub(crate) result: Postcondition,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(untagged)]
+enum Condition {
+    Predicate {
+        base_commit: String,
+        base_predicate: Id,
+    },
+    Determined(DeterminedResult),
+}
+
+impl Condition {
+    fn predicate(&self) -> Option<(&str, Id)> {
+        match self {
+            Self::Predicate {
+                base_commit,
+                base_predicate,
+            } => Some((base_commit, *base_predicate)),
+            Self::Determined(_) => None,
+        }
+    }
 }
 
 pub(crate) struct Evidence {
@@ -70,12 +92,9 @@ impl Evidence {
         let postconditions = postconditions
             .iter()
             .filter(|check| matches!(check.result, Postcondition::Satisfied))
-            .map(|check| {
-                (
-                    check.base_commit.clone(),
-                    check.base_predicate,
-                    check.function,
-                )
+            .filter_map(|check| {
+                let (commit, predicate) = check.condition.predicate()?;
+                Some((commit.to_owned(), predicate, check.function))
             })
             .collect();
         let evidence = Self {
@@ -295,7 +314,7 @@ pub(crate) fn require_postconditions(checks: &[Check]) -> Outcome<Vec<Id>> {
             }
             Postcondition::Violated { .. } => (
                 "postcondition_failed",
-                "a native input violates the approved postcondition",
+                "native observations violate the approved postcondition",
             ),
             _ => (
                 "postcondition_unresolved",
@@ -320,8 +339,13 @@ struct Obligation {
     requirement: Id,
     function: Id,
     module: Option<Id>,
-    commit: String,
-    predicate: Id,
+    condition: Condition,
+}
+
+impl Obligation {
+    fn predicate(&self) -> Option<(&str, Id)> {
+        self.condition.predicate()
+    }
 }
 
 pub(crate) fn has_affected_postconditions(graph: &Graph, impacted: &BTreeSet<Id>) -> bool {
@@ -353,7 +377,13 @@ fn obligations<'a>(
             };
             let module = matches!(graph.nodes[target], Node::Module { .. }).then_some(*target);
             let functions = node.requirement_targets(graph).expect("requirement node");
-            let commit = condition.commit.to_ascii_lowercase();
+            let condition = match condition.as_ref() {
+                ApprovedPostcondition::Predicate { commit, predicate } => Condition::Predicate {
+                    base_commit: commit.to_ascii_lowercase(),
+                    base_predicate: *predicate,
+                },
+                ApprovedPostcondition::Determined(result) => Condition::Determined(result.clone()),
+            };
             let relevant = functions.iter().copied().filter(move |function| {
                 !matches!(selection, Selection::Affected(impacted) if !impacted.contains(function))
             });
@@ -361,8 +391,7 @@ fn obligations<'a>(
                 requirement,
                 function,
                 module,
-                commit: commit.clone(),
-                predicate: condition.predicate,
+                condition: condition.clone(),
             }))
         })
         .flatten()
@@ -379,7 +408,7 @@ pub(crate) fn check_postconditions(
     if !context.baselines.is_empty() {
         let commits: BTreeSet<_> = applicable
             .iter()
-            .map(|obligation| obligation.commit.as_str())
+            .filter_map(|obligation| obligation.predicate().map(|(commit, _)| commit))
             .collect();
         context
             .baselines
@@ -399,10 +428,26 @@ pub(crate) fn check_postconditions(
             requirement,
             function,
             module,
-            commit,
-            predicate,
+            condition,
         } = obligation;
-        let (requirement, function, predicate) = (*requirement, *function, *predicate);
+        let (requirement, function) = (*requirement, *function);
+        let (commit, predicate) = match condition {
+            Condition::Predicate {
+                base_commit,
+                base_predicate,
+            } => (base_commit, *base_predicate),
+            Condition::Determined(relations) => {
+                return Check {
+                    requirement,
+                    function,
+                    module: *module,
+                    condition: condition.clone(),
+                    reused: false,
+                    composition: None,
+                    result: verify_result_determination(candidate, function, relations),
+                };
+            }
+        };
         let has_baseline = context.baseline(commit).is_ok();
         let key = (commit.clone(), predicate, function);
         let reused = has_baseline && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
@@ -435,8 +480,7 @@ pub(crate) fn check_postconditions(
             requirement,
             function,
             module: *module,
-            base_commit: commit.clone(),
-            base_predicate: predicate,
+            condition: condition.clone(),
             reused,
             composition: composition_evidence,
             result,
@@ -448,7 +492,9 @@ pub(crate) fn check_postconditions(
             check
         } else {
             if let Some(dependencies) = prerequisites.get(&position)
-                && context.baseline(&obligation.commit).is_ok()
+                && obligation
+                    .predicate()
+                    .is_some_and(|(commit, _)| context.baseline(commit).is_ok())
             {
                 for &dependency in dependencies {
                     prechecked

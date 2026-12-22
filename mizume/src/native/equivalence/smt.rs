@@ -1138,6 +1138,45 @@ pub(super) fn query(
     Ok(Some((query, strategy)))
 }
 
+pub(super) fn determination_query(
+    graph: &Graph,
+    target: Id,
+    signature: &Boundary,
+    varied: &[usize],
+    field: Option<Id>,
+) -> Lowered<(Boundary, String)> {
+    let mut lower = Lower::new(graph, "determination");
+    lower.function(target, 0)?;
+    let arity = signature.params.len();
+    let mut inputs = signature.clone();
+    inputs
+        .params
+        .extend(varied.iter().map(|&slot| signature.params[slot].clone()));
+    let arguments = arguments(&inputs);
+    let (first, alternate) = arguments.split_at(arity);
+    let mut second = first.to_vec();
+    for (&slot, value) in varied.iter().zip(alternate) {
+        second[slot].clone_from(value);
+    }
+    let mut projections = String::new();
+    for (name, args) in [(BEFORE, first), (AFTER, second.as_slice())] {
+        output_terms(
+            &mut projections,
+            name,
+            &mut lower,
+            target,
+            signature,
+            args,
+            field,
+        )?;
+    }
+    let mut query = preamble(&inputs, &arguments, &[&lower.definitions]);
+    query.push_str(&projections);
+    let differs = differing_outputs(&signature.returns, &signature.returns);
+    writeln!(query, "(assert {differs})").unwrap();
+    Ok((inputs, query))
+}
+
 pub(super) fn domain_query(
     before: (&Graph, Id, &Boundary),
     after: (&Graph, Id, &Boundary),

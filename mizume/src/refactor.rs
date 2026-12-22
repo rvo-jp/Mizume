@@ -509,7 +509,7 @@ fn retain_result_contract(
     predicate: Option<Id>,
 ) -> Outcome<Id> {
     let approved = predicate.map(|predicate| {
-        Box::new(ApprovedPostcondition {
+        Box::new(ApprovedPostcondition::Predicate {
             commit: commit.to_owned(),
             predicate,
         })
