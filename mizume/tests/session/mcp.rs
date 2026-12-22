@@ -1740,6 +1740,19 @@ fn entry_contract_scopes_file_roles_to_a_selected_call() {
     initialize(&mut agent, "2025-06-18");
     let request =
         |mode| json!({"view":"entry_contract","include_file_paths":true,"option_value":mode});
+    let no_wrapper_diagnostic_in_calls = |agent: &mut Session| {
+        let (error, function) = tool(
+            agent,
+            "overview",
+            json!({"names":["entry"],"include_file_effects":true}),
+        );
+        assert!(!error, "{function}");
+        assert_eq!(function["roots"][0]["id"], entry);
+        assert!(
+            function["roots"][0]["file_effects"]["stream_write"].is_null(),
+            "{function}"
+        );
+    };
     let (error, copy) = tool(&mut agent, "overview", request("copy"));
     assert!(!error, "{copy}");
     assert_eq!(copy["effect_scope"]["scope"], "selected_call");
@@ -1809,6 +1822,7 @@ fn entry_contract_scopes_file_roles_to_a_selected_call() {
     assert_eq!(copy["file_paths"]["read"]["count"], 1);
     assert_eq!(copy["file_paths"]["read"]["origins"][0]["parameter"], left);
     assert!(copy["file_effects"]["stream_write"].is_object(), "{copy}");
+    no_wrapper_diagnostic_in_calls(&mut agent);
 
     let (error, applied) = tool(
         &mut agent,
@@ -1828,6 +1842,31 @@ fn entry_contract_scopes_file_roles_to_a_selected_call() {
     assert_eq!(read["effect_scope"]["scope"], "selected_call");
     assert!(read["file_effects"]["stream_write"].is_object(), "{read}");
     assert_eq!(read["file_paths"]["write"]["count"], 0);
+
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":4,"edits":[
+            {"op":"replace","id":next+3,"node":{
+                "kind":"requirement","targets":[entry],
+                "statement":"Require a candidate",
+                "publish_output_on_success":{"destination":right,
+                                             "verify_candidate":{"function":verifier}}
+            }}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, executable) = tool(
+        &mut agent,
+        "overview",
+        json!({"view":"entry_contract","include_file_effects":true}),
+    );
+    assert!(!error, "{executable}");
+    assert!(
+        executable["file_effects"]["stream_write"].is_object(),
+        "{executable}"
+    );
+    no_wrapper_diagnostic_in_calls(&mut agent);
 }
 
 #[test]

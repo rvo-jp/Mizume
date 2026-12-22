@@ -191,9 +191,9 @@ impl EffectIndex {
             };
             // The executable diagnoses success without staging a required candidate.
             if publication.verify_candidate.is_some() {
-                for signal in [Signal::MissingPublicationCandidate, Signal::StreamWrite] {
-                    witnesses.entry((*function, signal)).or_insert(witness);
-                }
+                witnesses
+                    .entry((*function, Signal::MissingPublicationCandidate))
+                    .or_insert(witness);
             }
             if !publication.has_path_checks() {
                 continue;
@@ -202,8 +202,13 @@ impl EffectIndex {
             entry_path_checks.insert(*function, witness);
             // The executable wrapper performs these checks after the entry
             // function returns. Internal calls do not have these effects.
-            for signal in [Signal::CheckedSave, Signal::StreamWrite] {
-                witnesses.entry((*function, signal)).or_insert(witness);
+            witnesses
+                .entry((*function, Signal::CheckedSave))
+                .or_insert(witness);
+            if publication.has_unconditional_path_checks() {
+                witnesses
+                    .entry((*function, Signal::StreamWrite))
+                    .or_insert(witness);
             }
             if !inputs.is_empty() {
                 witnesses

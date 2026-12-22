@@ -76,7 +76,7 @@ pub(super) fn project(
             result["effect_scope"] = json!({"option_value":option.label,"argument":option.argument,
                 "scope":if selected.is_some() { "selected_call" } else { "whole_entry" }});
         }
-        let scope = selected.unwrap_or_else(|| effects.scope(interface.entry));
+        let scope = selected.unwrap_or_else(|| effects.executable_scope(interface.entry));
         project_file_effects(&scope, include_paths, &mut result);
     }
     Ok(result)

@@ -10,12 +10,12 @@ pub(crate) struct EffectScope<'a> {
     index: &'a EffectIndex,
     function: Id,
     forwarded: Option<Forwarded>,
+    output_diagnostic: Option<OutputDiagnostic>,
 }
 
 struct Forwarded {
     call: Id,
     parameters: BTreeMap<Id, Id>,
-    output_diagnostic: Option<OutputDiagnostic>,
 }
 
 enum OutputDiagnostic {
@@ -29,7 +29,28 @@ impl EffectIndex {
             index: self,
             function,
             forwarded: None,
+            output_diagnostic: None,
         }
+    }
+
+    pub(crate) fn executable_scope(&self, entry: Id) -> EffectScope<'_> {
+        EffectScope {
+            output_diagnostic: self.output_diagnostic(entry),
+            ..self.scope(entry)
+        }
+    }
+
+    fn output_diagnostic(&self, entry: Id) -> Option<OutputDiagnostic> {
+        self.witnesses
+            .get(&(entry, Signal::MissingPublicationCandidate))
+            .copied()
+            .map(OutputDiagnostic::MissingCandidate)
+            .or_else(|| {
+                self.entry_path_checks
+                    .get(&entry)
+                    .copied()
+                    .map(OutputDiagnostic::InputAlias)
+            })
     }
 
     pub(crate) fn entry_mode(
@@ -96,20 +117,11 @@ impl EffectIndex {
                 _ => None,
             })
             .collect::<Option<_>>()?;
-        let output_diagnostic = self
-            .witnesses
-            .get(&(entry.entry, Signal::MissingPublicationCandidate))
-            .copied()
-            .map(OutputDiagnostic::MissingCandidate)
-            .or(output_checks.map(OutputDiagnostic::InputAlias));
         Some(EffectScope {
             index: self,
             function: *function,
-            forwarded: Some(Forwarded {
-                call,
-                parameters,
-                output_diagnostic,
-            }),
+            forwarded: Some(Forwarded { call, parameters }),
+            output_diagnostic: self.output_diagnostic(entry.entry),
         })
     }
 }
@@ -132,17 +144,17 @@ impl EffectScope<'_> {
             {
                 witness.first_call = Some(forwarded.call);
             }
-            let wrapper = match forwarded.output_diagnostic {
-                Some(OutputDiagnostic::MissingCandidate(witness)) => Some(witness),
-                Some(OutputDiagnostic::InputAlias(witness))
-                    if effects.read.is_some() && effects.write.is_some() =>
-                {
-                    Some(witness)
-                }
-                _ => None,
-            };
-            effects.stream_write = effects.stream_write.or(wrapper);
         }
+        let wrapper = match self.output_diagnostic {
+            Some(OutputDiagnostic::MissingCandidate(witness)) => Some(witness),
+            Some(OutputDiagnostic::InputAlias(witness))
+                if effects.read.is_some() && effects.write.is_some() =>
+            {
+                Some(witness)
+            }
+            _ => None,
+        };
+        effects.stream_write = effects.stream_write.or(wrapper);
         effects
     }
 
