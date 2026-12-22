@@ -265,7 +265,7 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 
 独立した `command_line.output` への書込みは、実行ファイルが候補の発行時に行う。生成関数の書込みとして `allowed_file_effects` を検査する範囲は、その関数の処理から到達する書込み。発行を含む実行入口全体の作用は `overview` の `entry_contract` で確認できる。実行入口で明示した `protect_inputs` のメタデータ照合は、保存する許可条件でも入力への読取りとして扱う。
 
-真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。関数一つを対象にする場合は、`when.parameter` にその関数の `bool` 仮引数 ID を指定できる。`when.argument` は0始まりの位置を指定し、対象の各関数でその位置に `bool` が必要。モジュールを対象にする場合や複数の関数を対象にする場合は、この位置を使う。`allow` では無条件の配列と同様に、作用の種類、パス仮引数 ID、0 始まりの引数位置で許可を指定する。パス仮引数 ID で許可した作用は、その仮引数を宣言した関数に適用する。空ならファイル効果を禁止する。
+真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。関数一つを対象にする場合は、`when.parameter` にその関数の `bool` 仮引数 ID を指定できる。`when.argument` は0始まりの位置を指定し、対象の各関数でその位置に `bool` が必要。モジュールを対象にする場合や複数の関数を対象にする場合は、この位置を使う。`allow` では無条件の配列と同様に、作用の種類、パス仮引数 ID、0 始まりの引数位置で許可を指定する。条件付きの要求でパス仮引数 ID を指定した許可は、その仮引数を宣言した関数に適用する。空ならファイル効果を禁止する。
 
 ```json
 {"kind":"requirement","statement":"保留時はファイルを開かない","targets":[52],"retained":true,"allowed_file_effects":{"when":{"parameter":6,"equals":true},"allow":[]}}

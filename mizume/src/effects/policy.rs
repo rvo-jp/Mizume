@@ -37,24 +37,35 @@ pub(super) fn scopes<'a>(
         return Err("a file policy needs at least one function or module target".into());
     }
     let allowed = policy.permissions();
-    let explicit: BTreeSet<_> = allowed
+    let mut unclaimed: BTreeSet<_> = allowed
         .iter()
         .filter_map(|permission| match permission {
             FilePermission::Parameter { parameter, .. } => Some(*parameter),
             _ => None,
         })
         .collect();
+    let has_explicit = !unclaimed.is_empty();
+    // Earlier unconditional rules could leave a foreign parameter grant
+    // pending on an unfinished sibling. Keep those snapshots loadable.
+    let local_grants = condition.is_some() && has_explicit && targets.len() > 1;
+    for parameter in &unclaimed {
+        if !matches!(
+            graph.nodes.get(parameter),
+            Some(Node::Parameter { ty: Type::Path, .. })
+        ) {
+            return Err(invalid_parameter(*parameter));
+        }
+    }
     let positional = allowed
         .iter()
         .any(|permission| matches!(permission, FilePermission::Argument { .. }));
     let mut seen = BTreeSet::new();
     let mut scopes = Vec::new();
-    let mut unclaimed = explicit.clone();
     for &target in targets {
         let entries = match graph.nodes.get(&target) {
             Some(Node::Function { .. }) => std::slice::from_ref(&target),
             Some(Node::Module { exports, .. }) => {
-                if !explicit.is_empty() {
+                if has_explicit {
                     return Err(
                         "module file policies use argument positions or whole-effect permissions"
                             .into(),
@@ -80,10 +91,16 @@ pub(super) fn scopes<'a>(
             let condition = condition
                 .map(|condition| resolve_condition(graph, function, params, condition))
                 .transpose()?;
-            let allowed = if !positional && (explicit.is_empty() || targets.len() == 1) {
-                Cow::Borrowed(allowed)
+            let allowed = if positional || local_grants {
+                Cow::Owned(permissions_for(
+                    graph,
+                    function,
+                    params,
+                    allowed,
+                    local_grants,
+                )?)
             } else {
-                Cow::Owned(permissions_for(graph, function, params, allowed)?)
+                Cow::Borrowed(allowed)
             };
             scopes.push(ScopedPolicy {
                 function,
@@ -92,18 +109,14 @@ pub(super) fn scopes<'a>(
             });
         }
     }
-    if let Some(parameter) = explicit.iter().find(|parameter| {
-        unclaimed.contains(parameter)
-            || !matches!(
-                graph.nodes.get(parameter),
-                Some(Node::Parameter { ty: Type::Path, .. })
-            )
-    }) {
-        return Err(format!(
-            "file policy parameter {parameter} must be a path parameter of a selected function"
-        ));
+    if let Some(parameter) = unclaimed.first() {
+        return Err(invalid_parameter(*parameter));
     }
     Ok(scopes)
+}
+
+fn invalid_parameter(parameter: Id) -> String {
+    format!("file policy parameter {parameter} must be a path parameter of a selected function")
 }
 
 fn permissions_for(
@@ -111,6 +124,7 @@ fn permissions_for(
     function: Id,
     params: &[Id],
     allowed: &BTreeSet<FilePermission>,
+    local_grants: bool,
 ) -> Result<BTreeSet<FilePermission>, String> {
     let mut permissions = BTreeSet::new();
     for &permission in allowed {
@@ -119,7 +133,7 @@ fn permissions_for(
                 permissions.insert(permission);
             }
             FilePermission::Parameter { parameter, .. } => {
-                if params.contains(&parameter) {
+                if !local_grants || params.contains(&parameter) {
                     permissions.insert(permission);
                 }
             }
