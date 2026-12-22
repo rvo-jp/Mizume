@@ -15,14 +15,26 @@ pub(in crate::native::equivalence) struct EstablishedDetermination<'a> {
 }
 
 pub(super) struct Premises<'a> {
-    pub(super) checked: &'a BTreeMap<Id, Vec<EstablishedDetermination<'a>>>,
+    checked: &'a BTreeMap<Id, Vec<EstablishedDetermination<'a>>>,
+    concrete_callee: Option<Id>,
     used: BTreeSet<Id>,
+    abstracted: BTreeSet<Id>,
+}
+
+impl<'a> Premises<'a> {
+    pub(super) fn for_function(&self, id: Id) -> Option<&'a [EstablishedDetermination<'a>]> {
+        if self.concrete_callee == Some(id) {
+            return None;
+        }
+        self.checked.get(&id).map(Vec::as_slice)
+    }
 }
 
 pub(in crate::native::equivalence) struct Query {
     pub(in crate::native::equivalence) inputs: Boundary,
     pub(in crate::native::equivalence) formula: String,
     pub(in crate::native::equivalence) premises: BTreeSet<Id>,
+    pub(in crate::native::equivalence) abstracted: BTreeSet<Id>,
 }
 
 pub(in crate::native::equivalence) fn determination_query(
@@ -32,11 +44,14 @@ pub(in crate::native::equivalence) fn determination_query(
     varied: &[usize],
     field: Option<Id>,
     checked: &BTreeMap<Id, Vec<EstablishedDetermination<'_>>>,
+    concrete_callee: Option<Id>,
 ) -> Lowered<Query> {
     let mut lower = Lower::new(graph, "determination");
     lower.determinations = (!checked.is_empty()).then(|| Premises {
         checked,
+        concrete_callee,
         used: BTreeSet::new(),
+        abstracted: BTreeSet::new(),
     });
     lower.function(target, 0)?;
 
@@ -63,7 +78,9 @@ pub(in crate::native::equivalence) fn determination_query(
             field,
         )?;
     }
-    let premises = lower.determinations.map_or_else(BTreeSet::new, |p| p.used);
+    let (premises, abstracted) = lower
+        .determinations
+        .map_or_else(Default::default, |p| (p.used, p.abstracted));
     let logic = if premises.is_empty() {
         "QF_BV"
     } else {
@@ -77,6 +94,7 @@ pub(in crate::native::equivalence) fn determination_query(
         inputs,
         formula,
         premises,
+        abstracted,
     })
 }
 
@@ -167,11 +185,11 @@ impl Lower<'_> {
                 writeln!(output, "  {result}").unwrap();
             },
         );
-        self.determinations
-            .as_mut()
-            .expect("checked premises")
+        let premises = self.determinations.as_mut().expect("checked premises");
+        premises
             .used
             .extend(requirements.iter().map(|premise| premise.requirement));
+        premises.abstracted.insert(function);
         Ok(())
     }
 }

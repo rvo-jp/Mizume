@@ -338,13 +338,11 @@ impl<'a> Lower<'a> {
         if !self.active.insert(id) {
             return Unsupported::at(id, "recursive_call");
         }
-        let checked = self
+        let premise = self
             .determinations
             .as_ref()
-            .map(|premises| premises.checked);
-        let premise = checked
             .filter(|_| depth != 0)
-            .and_then(|checked| checked.get(&id));
+            .and_then(|premises| premises.for_function(id));
         let result = match premise {
             Some(requirements) => self.define_determined_function(id, requirements),
             None => self.define_function(id, depth, reverse_pair),

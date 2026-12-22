@@ -166,7 +166,7 @@ fn verify_result_determination(
         (record, field)
     });
     let exact = BTreeMap::new();
-    let prepare = |premises| {
+    let prepare = |premises, concrete_callee| {
         smt::determination_query(
             graph,
             function,
@@ -174,6 +174,7 @@ fn verify_result_determination(
             &varied,
             condition.field,
             premises,
+            concrete_callee,
         )
     };
     let outputs = [(BEFORE, &signature.returns), (AFTER, &signature.returns)];
@@ -186,21 +187,35 @@ fn verify_result_determination(
             Purpose::Verification,
         )
     };
-    let exact_query = match prepare(checked) {
+    let mut abstracted = BTreeSet::new();
+    let exact_query = match prepare(checked, None) {
         Ok(prepared) if prepared.premises.is_empty() => Ok(prepared),
         Ok(mut prepared) => {
             let used = std::mem::take(&mut prepared.premises);
+            abstracted = std::mem::take(&mut prepared.abstracted);
             if matches!(solve(prepared, &[]), Ok(None)) {
                 return (Postcondition::Satisfied, used.into_iter().collect());
             }
-            prepare(&exact)
+            prepare(&exact, None)
         }
-        Err(_) if !checked.is_empty() => prepare(&exact),
+        Err(_) if !checked.is_empty() => prepare(&exact, None),
         Err(issue) => Err(issue),
     };
     let prepared = match exact_query {
         Ok(prepared) => prepared,
-        Err(issue) => return (unsupported("candidate", issue), Vec::new()),
+        Err(issue) => {
+            if issue.reason == "translation_limit"
+                && abstracted.len() > 1
+                && let Some(callee) = cheapest_expansion(graph, &abstracted)
+                && let Ok(mut mixed) = prepare(checked, Some(callee))
+            {
+                let used = std::mem::take(&mut mixed.premises);
+                if matches!(solve(mixed, &[]), Ok(None)) {
+                    return (Postcondition::Satisfied, used.into_iter().collect());
+                }
+            }
+            return (unsupported("candidate", issue), Vec::new());
+        }
     };
     let result = match solve(prepared, &outputs) {
         Ok(None) => Postcondition::Satisfied,
@@ -255,4 +270,30 @@ fn verify_result_determination(
         Err(reason) => Postcondition::Inconclusive { reason },
     };
     (result, Vec::new())
+}
+
+/// Try one smaller concrete body when expansion of the whole computation
+/// exceeded the budget. The other proved boundaries still end traversal.
+fn cheapest_expansion(graph: &Graph, abstracted: &BTreeSet<Id>) -> Option<Id> {
+    let mut smallest = None;
+    let mut limit = usize::MAX;
+    for &function in abstracted {
+        let mut pending = vec![function];
+        let mut visited = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if visited.insert(id) {
+                if visited.len() >= limit {
+                    break;
+                }
+                if id == function || !abstracted.contains(&id) {
+                    graph.nodes[&id].executable_dependencies(|id| pending.push(id));
+                }
+            }
+        }
+        if visited.len() < limit {
+            limit = visited.len();
+            smallest = Some(function);
+        }
+    }
+    smallest
 }

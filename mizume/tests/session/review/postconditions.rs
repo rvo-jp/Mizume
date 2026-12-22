@@ -1442,55 +1442,85 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
     let _native = native_process_guard();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("billing.spg.json");
-    let mut component = json!({"format":1,"nodes":{
-        "1":{"kind":"module","name":"quote","functions":[10,20,30],"exports":[10,20,30],"contracts":[49,50]},
+    let mut component: Value = serde_json::from_str(r#"{"format":1,"nodes":{
+        "1":{"kind":"module","name":"quote","functions":[10,20,30,60],"exports":[10,20,30,60],"contracts":[49,50,51]},
         "2":{"kind":"record_type","name":"quote","fields":[3,4]},
         "3":{"kind":"record_field","name":"price","ty":"i32"},
         "4":{"kind":"record_field","name":"worker","ty":"i32"},
-        "10":{"kind":"function","name":"quote","params":[11,12],"body":13,"result":14,"returns":{"record":2}},
+        "10":{"kind":"function","name":"quote","params":[11,12,17],"body":13,"result":14,"returns":{"record":2}},
         "11":{"kind":"parameter","name":"order","ty":"i32"},
         "12":{"kind":"parameter","name":"worker","ty":"i32"},
         "13":{"kind":"block","statements":[]},
         "14":{"kind":"record_value","record":2,"fields":[{"field":3,"value":15},{"field":4,"value":16}]},
         "15":{"kind":"read","binding":11},
         "16":{"kind":"read","binding":12},
-        "20":{"kind":"function","name":"price","params":[21,22],"body":23,"result":24,"returns":"i32"},
+        "17":{"kind":"parameter","name":"region","ty":"i32"},
+        "20":{"kind":"function","name":"price","params":[21,22,28],"body":23,"result":80,"returns":"i32"},
         "21":{"kind":"parameter","name":"order","ty":"i32"},
         "22":{"kind":"parameter","name":"worker","ty":"i32"},
         "23":{"kind":"block","statements":[]},
         "24":{"kind":"record_get","value":25,"field":3},
-        "25":{"kind":"call","function":10,"args":[26,27]},
+        "25":{"kind":"call","function":10,"args":[26,27,29]},
         "26":{"kind":"read","binding":21},
         "27":{"kind":"read","binding":22},
-        "30":{"kind":"function","name":"audit","params":[31,32],"body":33,"result":34,"returns":{"record":2}},
+        "28":{"kind":"parameter","name":"region","ty":"i32"},
+        "29":{"kind":"read","binding":28},
+        "30":{"kind":"function","name":"audit","params":[31,32,37],"body":33,"result":34,"returns":{"record":2}},
         "31":{"kind":"parameter","name":"order","ty":"i32"},
         "32":{"kind":"parameter","name":"worker","ty":"i32"},
         "33":{"kind":"block","statements":[]},
-        "34":{"kind":"call","function":10,"args":[35,36]},
+        "34":{"kind":"call","function":10,"args":[35,36,38]},
         "35":{"kind":"read","binding":31},
         "36":{"kind":"read","binding":32},
-        "5":{"kind":"requirement","targets":[20],"retained":true,"statement":"Total ignores the worker",
+        "37":{"kind":"parameter","name":"region","ty":"i32"},
+        "38":{"kind":"read","binding":37},
+        "5":{"kind":"requirement","targets":[20],"retained":true,"statement":"Total depends only on the order",
               "postcondition":{"determined_by":[21]}},
-        "49":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price is fixed for both inputs",
+        "49":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price depends on order and worker",
               "postcondition":{"determined_by":[11,12],"field":3}},
-        "50":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price ignores the worker",
-              "postcondition":{"determined_by":[11],"field":3}},
+        "50":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price depends on order and region",
+              "postcondition":{"determined_by":[11,17],"field":3}},
+        "51":{"kind":"requirement","targets":[60],"retained":true,"statement":"Correction depends on its first input",
+              "postcondition":{"determined_by":[61]}},
         "52":{"kind":"requirement","targets":[30],"retained":true,"statement":"Audit ignores the worker",
               "postcondition":{"determined_by":[31]}}
-    }});
-    // Each routine fits the concrete proof budget. Expanding both does not.
+    }}"#).unwrap();
+    let correction = json!({
+        "60":{"kind":"function","name":"correction","params":[61,62],"body":63,"result":64,"returns":"i32"},
+        "61":{"kind":"parameter","name":"worker","ty":"i32"},
+        "62":{"kind":"parameter","name":"region","ty":"i32"},
+        "63":{"kind":"block","statements":[]},
+        "64":{"kind":"binary","op":"bit_and","left":65,"right":66},
+        "65":{"kind":"read","binding":61},
+        "66":{"kind":"i32","value":i32::MIN},
+        "80":{"kind":"binary","op":"add","left":24,"right":81},
+        "81":{"kind":"call","function":60,"args":[82,85]},
+        "82":{"kind":"binary","op":"bit_and","left":83,"right":84},
+        "83":{"kind":"read","binding":22},
+        "84":{"kind":"i32","value":i32::MAX},
+        "85":{"kind":"read","binding":28}
+    });
+    component["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .extend(correction.as_object().unwrap().clone());
+    // Each routine fits the lowering depth. Inlining the quote into the caller exceeds it.
     let mut fresh = 100;
-    for body in ["13", "23"] {
-        let mut statements = Vec::new();
-        for position in 0..1100 {
-            component["nodes"][fresh.to_string()] = json!({"kind":"i32","value":position});
+    for base in [15, 80] {
+        let mut expression = base;
+        for _ in 0..36 {
+            component["nodes"][fresh.to_string()] = json!({"kind":"i32","value":0});
             component["nodes"][(fresh + 1).to_string()] = json!({
-                "kind":"let","name":format!("stage_{position}"),"ty":"i32","value":fresh
+                "kind":"binary","op":"add","left":expression,"right":fresh
             });
-            statements.push(fresh + 1);
+            expression = fresh + 1;
             fresh += 2;
         }
-        component["nodes"][body]["statements"] = json!(statements);
+        if base == 15 {
+            component["nodes"]["14"]["fields"][0]["value"] = json!(expression);
+        } else {
+            component["nodes"]["20"]["result"] = json!(expression);
+        }
     }
     std::fs::write(
         dir.path().join("billing.component.json"),
@@ -1513,12 +1543,13 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
     assert_eq!(proofs[0]["status"], "satisfied");
     assert_eq!(proofs[1]["status"], "satisfied");
     assert_eq!(proofs[2]["status"], "satisfied");
+    assert_eq!(proofs[3]["status"], "satisfied");
     assert_eq!(
         proofs[0]["composed_from"],
         json!([proofs[1]["requirement"], proofs[2]["requirement"]])
     );
-    assert_eq!(proofs[3]["status"], "violated");
-    assert!(proofs[3]["composed_from"].is_null());
+    assert_eq!(proofs[4]["status"], "violated");
+    assert!(proofs[4]["composed_from"].is_null());
     let committed = std::fs::read(&path).unwrap();
     let (error, rejected) = tool(
         &mut mcp,
