@@ -185,7 +185,6 @@ pub(super) fn plan(
             });
         }
     }
-    prove_partition(&cases, remaining)?;
     let references: Vec<_> = cases.iter().collect();
     let (decision, inserted) = decision_tree(&references, &mut BTreeSet::new(), remaining)?;
     Ok(ModeChoice {
@@ -195,57 +194,25 @@ pub(super) fn plan(
     })
 }
 
-fn prove_partition(cases: &[Case], remaining: &mut usize) -> Result<(), ChoiceFailure> {
-    let guard_count = cases
-        .iter()
-        .flat_map(|case| case.conditions.keys())
-        .collect::<BTreeSet<_>>()
-        .len();
-
-    // Each case fixes some of the guards. Add its volume as a binary
-    // exponent, carrying equal powers without computing 2^guard_count.
-    let mut volume = BTreeSet::new();
-    for case in cases {
-        charge(remaining, case.conditions.len() + 1)?;
-        let mut exponent = guard_count - case.conditions.len();
-        while !volume.insert(exponent) {
-            charge(remaining, 1)?;
-            volume.remove(&exponent);
-            exponent += 1;
-            if exponent > guard_count {
-                return Err(ChoiceFailure::NotUnique);
-            }
-        }
-    }
-    if volume.len() != 1 || !volume.contains(&guard_count) {
-        return Err(ChoiceFailure::NotUnique);
-    }
-    for (at, case) in cases.iter().enumerate() {
-        for other in &cases[..at] {
-            let (shorter, longer) = if case.conditions.len() <= other.conditions.len() {
-                (&case.conditions, &other.conditions)
-            } else {
-                (&other.conditions, &case.conditions)
-            };
-            charge(remaining, shorter.len() + 1)?;
-            if !shorter
-                .iter()
-                .any(|(guard, value)| longer.get(guard).is_some_and(|seen| seen != value))
-            {
-                return Err(ChoiceFailure::NotUnique);
-            }
-        }
-    }
-    Ok(())
-}
-
+// Prove and construct together. Restrict the candidate conditions to
+// each branch. A leaf is valid exactly when one candidate covers the
+// whole region, and the two branches partition the parent's region.
 fn decision_tree(
     cases: &[&Case],
     tested: &mut BTreeSet<Id>,
     remaining: &mut usize,
 ) -> Result<(Decision, usize), ChoiceFailure> {
-    if let [only] = cases {
-        return Ok((Decision::Bind(only.binding), 0));
+    match cases {
+        [] => return Err(ChoiceFailure::NotUnique),
+        [only] => {
+            charge(remaining, only.conditions.len() + 1)?;
+            return if only.conditions.keys().all(|guard| tested.contains(guard)) {
+                Ok((Decision::Bind(only.binding), 0))
+            } else {
+                Err(ChoiceFailure::NotUnique)
+            };
+        }
+        _ => {}
     }
     if tested.len() >= MAX_DEPTH {
         return Err(ChoiceFailure::WorkLimit);
@@ -253,10 +220,17 @@ fn decision_tree(
     let mut counts = BTreeMap::<Id, [usize; 2]>::new();
     for case in cases {
         charge(remaining, case.conditions.len() + 1)?;
+        let mut constrained = false;
         for (&guard, &value) in &case.conditions {
             if !tested.contains(&guard) {
                 counts.entry(guard).or_default()[usize::from(value)] += 1;
+                constrained = true;
             }
+        }
+        // Remaining candidates already agree with the tested guards.
+        // A candidate covering this entire region overlaps every other case.
+        if !constrained {
+            return Err(ChoiceFailure::NotUnique);
         }
     }
     // Prefer a guard that duplicates fewer cases between subtrees.
@@ -296,4 +270,75 @@ fn charge(remaining: &mut usize, work: usize) -> Result<(), ChoiceFailure> {
         .checked_sub(work)
         .ok_or(ChoiceFailure::WorkLimit)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{effects::policy::ResolvedCondition, model::FilePermission};
+    use std::borrow::Cow;
+
+    #[test]
+    fn proves_a_dense_mode_table_within_the_work_budget() {
+        const PATHS: u32 = 256;
+        let mut graph = Graph::default();
+        let mut params: Vec<_> = (1..=PATHS).map(Id).collect();
+        let mut roles = FileRoles::new(Cow::Owned(BTreeSet::from([FilePermission::Any(
+            FileEffect::Read,
+        )])));
+        for &id in &params {
+            graph.nodes.insert(
+                id,
+                Node::Parameter {
+                    name: format!("path{id}"),
+                    ty: Type::Path,
+                },
+            );
+        }
+        for bit in 0..PATHS.ilog2() {
+            let flag = Id(PATHS + 1 + bit);
+            graph.nodes.insert(
+                flag,
+                Node::Parameter {
+                    name: format!("mode{bit}"),
+                    ty: Type::Bool,
+                },
+            );
+            params.push(flag);
+            for equals in [true, false] {
+                let permissions = params
+                    .iter()
+                    .copied()
+                    .filter(|id| id.0 <= PATHS && (((id.0 - 1) & (1 << bit) != 0) == equals))
+                    .map(|parameter| FilePermission::Parameter {
+                        effect: FileEffect::Read,
+                        parameter,
+                    })
+                    .collect();
+                roles.add(
+                    Id(flag.0 * 2 + u32::from(equals)),
+                    Some(ResolvedCondition {
+                        parameter: flag,
+                        equals,
+                    }),
+                    Cow::Owned(permissions),
+                );
+            }
+        }
+        let mut remaining = MAX_GUARDED_WORK;
+        let Ok(mode) = plan(&graph, &roles, &params, &[FileEffect::Read], &mut remaining) else {
+            panic!("all Boolean inputs have exactly one path and fit the analysis budget");
+        };
+        for wanted in 0..PATHS {
+            let mut observed = Vec::new();
+            let _ = mode.decision.visit_bindings(
+                &mut |flag| Some(wanted & (1 << (flag.0 - PATHS - 1)) != 0),
+                &mut |path| {
+                    observed.push(path);
+                    Some(())
+                },
+            );
+            assert_eq!(observed, [Id(wanted + 1)]);
+        }
+    }
 }
