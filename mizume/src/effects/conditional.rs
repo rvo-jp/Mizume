@@ -1,4 +1,4 @@
-//! Conservatively check file effects under one known Boolean argument.
+//! Conservatively check file effects under known Boolean arguments.
 use super::{
     EffectIndex, EffectWitness, FilePolicyResult, MAX_GUARDED_WORK, Signal, assess_access,
     assess_file_policy, classify,
@@ -14,7 +14,16 @@ use std::{
     rc::Rc,
 };
 
-type Known = Option<(Id, bool)>;
+// Facts are sorted by binding so equivalent call contexts share cache keys.
+type Known = Option<Rc<[(Id, bool)]>>;
+
+fn known_binding(known: &Known, binding: Id) -> Option<bool> {
+    let known = known.as_deref()?;
+    known
+        .binary_search_by_key(&binding, |&(parameter, _)| parameter)
+        .ok()
+        .map(|at| known[at].1)
+}
 
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 struct Frame {
@@ -98,7 +107,7 @@ pub(super) fn assess(
     let mut values = GuardedValues::new(graph, index, scoped);
     let frame = Rc::new(Frame {
         function: target,
-        known: Some((condition.parameter, condition.equals)),
+        known: Some(Rc::from([(condition.parameter, condition.equals)])),
         paths: BTreeMap::new(),
     });
     let mut functions = BTreeSet::from([Rc::clone(&frame)]);
@@ -118,7 +127,7 @@ pub(super) fn assess(
                     let witness = step.witness();
                     let outcome = assess_access(target, effect, witness, allowed, || {
                         let path = path.expect("a file operation has a path");
-                        let local = values.origins(step.frame.known, path, 0);
+                        let local = values.origins(&step.frame.known, path, 0);
                         step.frame
                             .translate(local, &mut values.remaining)
                             .into_iter()
@@ -182,7 +191,7 @@ pub(super) fn assess(
                 when_true,
                 when_false,
                 ..
-            } => match values.boolean(step.frame.known, *condition) {
+            } => match values.boolean(&step.frame.known, *condition) {
                 Some(value) => {
                     let node = if value { *when_true } else { *when_false };
                     pending.push(Visit {
@@ -202,7 +211,7 @@ pub(super) fn assess(
                 }),
             },
             Node::While { condition, .. }
-                if values.boolean(step.frame.known, *condition) == Some(false) =>
+                if values.boolean(&step.frame.known, *condition) == Some(false) =>
             {
                 pending.push(Visit {
                     node: *condition,
@@ -252,27 +261,33 @@ impl<'a> GuardedValues<'a> {
         }
     }
 
-    fn boolean(&mut self, known: Known, id: Id) -> Option<bool> {
+    fn boolean(&mut self, known: &Known, id: Id) -> Option<bool> {
         known_boolean(self.graph, self.assigned, &mut self.constants, known, id, 0)
     }
 
-    fn passed_boolean(&mut self, known: Known, params: &[Id], args: &[Id]) -> Known {
+    fn passed_booleans(&mut self, known: &Known, params: &[Id], args: &[Id]) -> Known {
         if !spend(&mut self.remaining, params.len()) {
             return None;
         }
-        // One known argument suffices to separate common dispatch paths.
-        // Forgetting any others keeps the result conservative.
-        params
-            .iter()
-            .zip(args)
-            .find_map(|(&param, &arg)| self.boolean(known, arg).map(|value| (param, value)))
+        let mut facts = Vec::new();
+        for (&parameter, &argument) in params.iter().zip(args) {
+            if matches!(
+                self.graph.nodes[&parameter],
+                Node::Parameter { ty: Type::Bool, .. }
+            ) && let Some(value) = self.boolean(known, argument)
+            {
+                facts.push((parameter, value));
+            }
+        }
+        facts.sort_unstable_by_key(|&(parameter, _)| parameter);
+        (!facts.is_empty()).then(|| facts.into())
     }
 
     fn callee(&mut self, caller: &Frame, function: Id, args: &[Id]) -> Frame {
         let Node::Function { params, .. } = &self.graph.nodes[&function] else {
             unreachable!("calls reference validated functions");
         };
-        let known = self.passed_boolean(caller.known, params, args);
+        let known = self.passed_booleans(&caller.known, params, args);
         let mut paths = BTreeMap::new();
         if self.paths.is_some() {
             for (&parameter, &argument) in params.iter().zip(args) {
@@ -283,7 +298,7 @@ impl<'a> GuardedValues<'a> {
                     self.graph.nodes[&parameter],
                     Node::Parameter { ty: Type::Path, .. }
                 ) {
-                    let local = self.origins(caller.known, argument, 0);
+                    let local = self.origins(&caller.known, argument, 0);
                     paths.insert(parameter, caller.translate(local, &mut self.remaining));
                 }
             }
@@ -295,11 +310,11 @@ impl<'a> GuardedValues<'a> {
         }
     }
 
-    fn origins(&mut self, known: Known, id: Id, depth: usize) -> Origins {
+    fn origins(&mut self, known: &Known, id: Id, depth: usize) -> Origins {
         if !spend(&mut self.remaining, 1) {
             return Origins::new();
         }
-        let key = (known, id);
+        let key = (known.clone(), id);
         let paths = self.paths.expect("a scoped policy has path origins");
         if let Some(Some(cached)) = self.guarded_origins.get(&key) {
             return if spend(&mut self.remaining, cached.len()) {
@@ -312,7 +327,7 @@ impl<'a> GuardedValues<'a> {
             return self.unconditional_origins(paths, id);
         }
         // A recursive dependency can always use the unconditional origin bound.
-        self.guarded_origins.insert(key, None);
+        self.guarded_origins.insert(key.clone(), None);
         let result = match &self.graph.nodes[&id] {
             Node::PolicyPath { .. }
                 if let Some((decision, params)) =
@@ -321,11 +336,7 @@ impl<'a> GuardedValues<'a> {
                 let mut origins = Origins::new();
                 let _ = decision.visit_bindings(
                     params,
-                    &mut |guard| {
-                        known
-                            .filter(|&(parameter, _)| guard == parameter)
-                            .map(|(_, value)| value)
-                    },
+                    &mut |guard| known_binding(known, guard),
                     &mut |binding| {
                         if !spend(&mut self.remaining, 1) {
                             return None;
@@ -364,9 +375,9 @@ impl<'a> GuardedValues<'a> {
                 let Node::Function { params, result, .. } = &self.graph.nodes[function] else {
                     unreachable!("calls reference validated functions");
                 };
-                let callee = self.passed_boolean(known, params, args);
+                let callee = self.passed_booleans(known, params, args);
                 let mut mapped = Origins::new();
-                for origin in self.origins(callee, *result, depth + 1) {
+                for origin in self.origins(&callee, *result, depth + 1) {
                     if !spend(&mut self.remaining, 1) {
                         break;
                     }
@@ -402,11 +413,11 @@ fn known_boolean(
     graph: &Graph,
     assigned: &BTreeSet<Id>,
     constants: &mut BTreeMap<(Known, Id), Option<bool>>,
-    known: Known,
+    known: &Known,
     node: Id,
     depth: usize,
 ) -> Option<bool> {
-    let key = (known, node);
+    let key = (known.clone(), node);
     if let Some(value) = constants.get(&key) {
         return *value;
     }
@@ -431,9 +442,7 @@ fn known_boolean(
         }
 
         Node::Read { binding } => {
-            if let Some((parameter, value)) = known
-                && binding == parameter
-            {
+            if let Some(value) = known_binding(known, binding) {
                 return Some(value);
             }
             if assigned.contains(&binding) {

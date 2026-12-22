@@ -827,6 +827,106 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
 }
 
 #[test]
+fn a_caller_proves_file_roles_using_multiple_forwarded_booleans() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("mode.spg.json");
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    let params = |session: &mut Session| {
+        ["primary", "alternate", "fallback", "mode"].map(|name| {
+            let ty = if name == "mode" { "bool" } else { "path" };
+            session.insert(json!({"kind":"parameter","name":name,"ty":ty}))
+        })
+    };
+    let rule = |session: &mut Session,
+                function: &serde_json::Value,
+                guard: &serde_json::Value,
+                equals,
+                allowed: &[serde_json::Value]| {
+        let permissions: Vec<_> = allowed
+            .iter()
+            .map(|parameter| json!({"effect":"read","parameter":parameter}))
+            .collect();
+        session.insert(json!({"kind":"requirement","targets":[function],"statement":"Keep the input role",
+            "allowed_file_effects":{"when":{"parameter":guard,"equals":equals},"allow":permissions}}))
+    };
+    let fixed = session.insert(json!({"kind":"parameter","name":"always_fallback","ty":"bool"}));
+    let [primary, alternate, fallback, mode] = params(&mut session);
+    let choose = session.insert(json!({"kind":"hole","ty":"path"}));
+    let read = session.insert(json!({"kind":"byte_buffer","name":"read","source":choose}));
+    let len = session.insert(json!({"kind":"byte_len","buffer":read}));
+    let body = session.insert(json!({"kind":"block","statements":[read]}));
+    let helper = session.insert(json!({"kind":"function","name":"helper","returns":"i32",
+        "params":[fixed,primary,alternate,fallback,mode],"body":body,"result":len}));
+    let policies = [
+        rule(
+            &mut session,
+            &helper,
+            &fixed,
+            false,
+            &[primary.clone(), alternate.clone()],
+        ),
+        rule(
+            &mut session,
+            &helper,
+            &fixed,
+            true,
+            std::slice::from_ref(&fallback),
+        ),
+        rule(
+            &mut session,
+            &helper,
+            &mode,
+            false,
+            &[primary, fallback.clone()],
+        ),
+        rule(&mut session, &helper, &mode, true, &[alternate, fallback]),
+    ];
+    session.ok(
+        json!({"op":"replace","id":choose,"node":{"kind":"policy_path","requirements":policies}}),
+    );
+    let flags = params(&mut session);
+    let literal = session.insert(json!({"kind":"bool","value":false}));
+    let mut args = vec![literal.clone()];
+    for binding in &flags {
+        args.push(session.insert(json!({"kind":"read","binding":binding})));
+    }
+    let call = session.insert(json!({"kind":"call","function":helper,"args":args}));
+    let empty = session.insert(json!({"kind":"block","statements":[]}));
+    let entry = session.insert(json!({"kind":"function","name":"run","returns":"i32",
+        "params":flags,"body":empty,"result":call}));
+    rule(&mut session, &entry, &flags[3], false, &flags[..1]);
+    rule(&mut session, &entry, &flags[3], true, &flags[1..2]);
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+
+    let executable = temp.path().join("run");
+    session.ok(json!({"op":"compile","output":executable}));
+    fs::write(temp.path().join("one"), b"x").unwrap();
+    fs::write(temp.path().join("two"), b"xx").unwrap();
+    for (mode, expected) in [("false", 1), ("true", 2)] {
+        let result = Command::new(&executable)
+            .current_dir(temp.path())
+            .args(["one", "two", "absent", mode])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(expected), "{result:?}");
+    }
+
+    let approved = fs::read(&path).unwrap();
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":literal,"node":{"kind":"bool","value":true}}));
+    let refused = session.ask(json!({"op":"commit"}));
+    assert!(
+        !refused["ok"].as_bool().unwrap() && diagnostic(&refused, "file_path_not_allowed"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), approved);
+    session.close();
+}
+
+#[test]
 fn a_file_output_flag_cannot_prove_a_constant_input_role() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
