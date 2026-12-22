@@ -26,7 +26,8 @@ use std::{
 
 // This callback code crosses the private line runner ABI and is normalized to 65.
 const LINE_REJECTED: i32 = -1;
-const FILE_BYTES_LIMIT: i32 = 3;
+// The bytes_limit result of mizume_file_bytes in file_runtime.c.
+const FILE_BYTES_LIMIT_EXCEEDED: i32 = 3;
 
 const VIEW_COMPARISONS: &str = r#"
 declare i32 @memcmp(ptr, ptr, i64)
@@ -1296,7 +1297,7 @@ range_body_{id}:"#
         if on_limit.is_some() {
             writeln!(
                 self.body,
-                "    i32 {FILE_BYTES_LIMIT}, label %observation_limit_{id}"
+                "    i32 {FILE_BYTES_LIMIT_EXCEEDED}, label %observation_limit_{id}"
             )
             .unwrap();
         }
