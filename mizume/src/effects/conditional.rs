@@ -315,10 +315,12 @@ impl<'a> GuardedValues<'a> {
         self.guarded_origins.insert(key, None);
         let result = match &self.graph.nodes[&id] {
             Node::PolicyPath { .. }
-                if let Some(decision) = self.index.policy_paths.decision(id) =>
+                if let Some((decision, params)) =
+                    self.index.policy_paths.decision(self.graph, id) =>
             {
                 let mut origins = Origins::new();
                 let _ = decision.visit_bindings(
+                    params,
                     &mut |guard| {
                         known
                             .filter(|&(parameter, _)| guard == parameter)

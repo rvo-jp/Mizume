@@ -7,7 +7,9 @@ use super::{
 };
 use crate::{
     diagnostic::Diagnostic,
-    model::{FileEffect, Graph, Id, Node},
+    model::{
+        BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type,
+    },
 };
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
@@ -16,13 +18,21 @@ use std::{
 
 #[derive(Debug, Default)]
 pub(super) struct PolicyPaths {
-    decisions: BTreeMap<Id, Arc<Decision>>,
+    decisions: BTreeMap<Id, (Id, Arc<Decision>)>,
     pub(super) issue: Option<Diagnostic>,
 }
 
 impl PolicyPaths {
-    pub(super) fn decision(&self, id: Id) -> Option<&Decision> {
-        self.decisions.get(&id).map(Arc::as_ref)
+    pub(super) fn decision<'a>(
+        &'a self,
+        graph: &'a Graph,
+        id: Id,
+    ) -> Option<(&'a Decision, &'a [Id])> {
+        let (function, decision) = self.decisions.get(&id)?;
+        let Node::Function { params, .. } = &graph.nodes[function] else {
+            unreachable!("a resolved policy path has a function owner");
+        };
+        Some((decision, params))
     }
 
     pub(super) fn resolve(graph: &Graph, operations: &[Operation], sites: Vec<Id>) -> Self {
@@ -54,7 +64,9 @@ impl PolicyPaths {
             match resolver.decision(site, direct.witness.function, direct.effects, requirements) {
                 Ok(plan) if plan.cost <= remaining => {
                     remaining -= plan.cost;
-                    result.decisions.insert(site, plan.decision);
+                    result
+                        .decisions
+                        .insert(site, (direct.witness.function, plan.decision));
                 }
                 Ok(_) => {
                     result.issue = Some(Diagnostic::new(
@@ -76,9 +88,39 @@ impl PolicyPaths {
 
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 struct PolicyKey {
-    function: Id,
+    params: ParameterLayout,
     requirements: BTreeSet<Id>,
     effects: BTreeSet<FileEffect>,
+}
+
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+enum ParameterLayout {
+    Function(Id),
+    ByPosition(Vec<Type>),
+}
+
+struct PolicyScopes<'a> {
+    positional: bool,
+    by_function: BTreeMap<Id, ScopedPolicy<'a>>,
+}
+
+impl<'a> PolicyScopes<'a> {
+    fn new(graph: &Graph, targets: &[Id], policy: &'a FileEffectPolicy) -> Result<Self, String> {
+        let positional = !matches!(policy, FileEffectPolicy::Conditional(rule)
+            if matches!(rule.when, BooleanCondition::Parameter { .. }))
+            && !policy
+                .permissions()
+                .iter()
+                .any(|permission| matches!(permission, FilePermission::Parameter { .. }));
+        let by_function = scopes(graph, targets, policy)?
+            .into_iter()
+            .map(|scope| (scope.function, scope))
+            .collect();
+        Ok(Self {
+            positional,
+            by_function,
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -89,7 +131,7 @@ struct Plan {
 
 struct Resolver<'a> {
     graph: &'a Graph,
-    scopes: BTreeMap<Id, BTreeMap<Id, ScopedPolicy<'a>>>,
+    scopes: BTreeMap<Id, PolicyScopes<'a>>,
     plans: BTreeMap<PolicyKey, Plan>,
     remaining: usize,
 }
@@ -110,16 +152,8 @@ impl Resolver<'_> {
                 "name one or more distinct file policies",
             ));
         }
-        let key = PolicyKey {
-            function,
-            requirements: unique,
-            effects: effects.into_iter().collect(),
-        };
-        let slot = match self.plans.entry(key) {
-            Entry::Occupied(slot) => return Ok(slot.get().clone()),
-            Entry::Vacant(slot) => slot,
-        };
-        for &id in &slot.key().requirements {
+        let mut positional = true;
+        for &id in &unique {
             if let Entry::Vacant(entry) = self.scopes.entry(id) {
                 let Some(Node::Requirement {
                     targets,
@@ -133,17 +167,15 @@ impl Resolver<'_> {
                         format!("requirement {id} must declare an allowed_file_effects policy"),
                     ));
                 };
-                let resolved = scopes(self.graph, targets, policy).map_err(|message| {
-                    Diagnostic::new("invalid_file_effect_requirement", id, message)
-                })?;
-                entry.insert(
-                    resolved
-                        .into_iter()
-                        .map(|scope| (scope.function, scope))
-                        .collect(),
-                );
+                let resolved =
+                    PolicyScopes::new(self.graph, targets, policy).map_err(|message| {
+                        Diagnostic::new("invalid_file_effect_requirement", id, message)
+                    })?;
+                entry.insert(resolved);
             }
-            if !self.scopes[&id].contains_key(&function) {
+            let scope = &self.scopes[&id];
+            positional &= scope.positional;
+            if !scope.by_function.contains_key(&function) {
                 return Err(Diagnostic::new(
                     "invalid_policy_path",
                     site,
@@ -154,12 +186,38 @@ impl Resolver<'_> {
         let Node::Function { params, .. } = &self.graph.nodes[&function] else {
             unreachable!("file operations have a function owner");
         };
+        // A positional policy refers to the same argument slots in each
+        // covered function with this signature. Its proof is reusable.
+        let params_key = if positional {
+            ParameterLayout::ByPosition(
+                params
+                    .iter()
+                    .map(|parameter| {
+                        let Node::Parameter { ty, .. } = self.graph.nodes[parameter] else {
+                            unreachable!("validated function parameters");
+                        };
+                        ty
+                    })
+                    .collect(),
+            )
+        } else {
+            ParameterLayout::Function(function)
+        };
+        let key = PolicyKey {
+            params: params_key,
+            requirements: unique,
+            effects: effects.into_iter().collect(),
+        };
+        let slot = match self.plans.entry(key) {
+            Entry::Occupied(slot) => return Ok(slot.get().clone()),
+            Entry::Vacant(slot) => slot,
+        };
         let effects: Vec<_> = slot.key().effects.iter().copied().collect();
         let active = slot
             .key()
             .requirements
             .iter()
-            .map(|&id| (id, &self.scopes[&id][&function]));
+            .map(|&id| (id, &self.scopes[&id].by_function[&function]));
         let (decision, cost) =
             policy_decision(self.graph, params, &effects, active, &mut self.remaining).map_err(
                 |failure| match failure {

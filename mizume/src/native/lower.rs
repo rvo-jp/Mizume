@@ -2378,19 +2378,25 @@ c_done_{id}:
         }
     }
 
-    fn policy_path(&mut self, id: Id, decision: &PathDecision, next: &mut usize) -> String {
+    fn policy_path(
+        &mut self,
+        id: Id,
+        decision: &PathDecision,
+        params: &[Id],
+        next: &mut usize,
+    ) -> String {
         match decision {
-            PathDecision::Bind(binding) => {
-                self.bound_value(*binding, format_args!("path_{id}_{next}"))
+            PathDecision::Bind(position) => {
+                self.bound_value(params[*position], format_args!("path_{id}_{next}"))
             }
             PathDecision::Branch {
                 guard,
                 when_true,
                 when_false,
             } => {
-                let yes = self.policy_path(id, when_true, next);
-                let no = self.policy_path(id, when_false, next);
-                let guard = self.bound_value(*guard, format_args!("guard_{id}_{next}"));
+                let yes = self.policy_path(id, when_true, params, next);
+                let no = self.policy_path(id, when_false, params, next);
+                let guard = self.bound_value(params[*guard], format_args!("guard_{id}_{next}"));
                 let chosen = format!("%path_{id}_{next}");
                 *next += 1;
                 let path = llvm_type(Type::Path);
@@ -2622,8 +2628,9 @@ c_done_{id}:
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
             Node::PolicyPath { .. } => {
-                let decision = path_decision(self.graph, id).expect("checked file policy path");
-                return self.policy_path(id, decision, &mut 0);
+                let (decision, params) =
+                    path_decision(self.graph, id).expect("checked file policy path");
+                return self.policy_path(id, decision, params, &mut 0);
             }
             Node::Read { binding } => {
                 return self.bound_value(*binding, format_args!("v_{id}"));

@@ -386,8 +386,10 @@ pub(crate) fn check_policy_paths(graph: &Graph, diagnostics: &mut Vec<Diagnostic
     }
 }
 
-pub(crate) fn path_decision(graph: &Graph, id: Id) -> Option<&PathDecision> {
-    EffectIndex::of(graph, false).policy_paths.decision(id)
+pub(crate) fn path_decision(graph: &Graph, id: Id) -> Option<(&PathDecision, &[Id])> {
+    EffectIndex::of(graph, false)
+        .policy_paths
+        .decision(graph, id)
 }
 
 #[derive(Clone, Debug, Serialize)]

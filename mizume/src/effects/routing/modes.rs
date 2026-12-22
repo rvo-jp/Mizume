@@ -24,9 +24,9 @@ pub(in crate::effects) enum ChoiceFailure {
 
 #[derive(Debug)]
 pub(crate) enum Decision {
-    Bind(Id),
+    Bind(usize),
     Branch {
-        guard: Id,
+        guard: usize,
         when_true: Box<Decision>,
         when_false: Box<Decision>,
     },
@@ -64,7 +64,11 @@ impl AppliedChoices {
             .next_id
             .checked_add(choice.inserted as u32)
             .ok_or_else(|| failure("id_exhausted", site.path, "no more node IDs are available"))?;
-        let node = choice.decision.node(graph)?;
+        let Node::Function { params, .. } = &graph.nodes[&site.function] else {
+            unreachable!("a path site has a function owner");
+        };
+        let params = params.clone();
+        let node = choice.decision.node(graph, &params)?;
         self.requirements.extend(
             choice
                 .requirements
@@ -78,40 +82,48 @@ impl AppliedChoices {
 impl Decision {
     pub(in crate::effects) fn visit_bindings(
         &self,
+        params: &[Id],
         guard_value: &mut impl FnMut(Id) -> Option<bool>,
         visit: &mut impl FnMut(Id) -> Option<()>,
     ) -> Option<()> {
         match self {
-            Self::Bind(binding) => visit(*binding),
+            Self::Bind(position) => visit(params[*position]),
             Self::Branch {
                 guard,
                 when_true,
                 when_false,
             } => {
-                let value = guard_value(*guard);
+                let value = guard_value(params[*guard]);
                 if value != Some(false) {
-                    when_true.visit_bindings(guard_value, visit)?;
+                    when_true.visit_bindings(params, guard_value, visit)?;
                 }
                 if value != Some(true) {
-                    when_false.visit_bindings(guard_value, visit)?;
+                    when_false.visit_bindings(params, guard_value, visit)?;
                 }
                 Some(())
             }
         }
     }
 
-    fn node(&self, graph: &mut Graph) -> Outcome<Node> {
+    fn node(&self, graph: &mut Graph, params: &[Id]) -> Outcome<Node> {
         match self {
-            Self::Bind(binding) => Ok(Node::Read { binding: *binding }),
+            Self::Bind(position) => Ok(Node::Read {
+                binding: params[*position],
+            }),
             Self::Branch {
                 guard,
                 when_true,
                 when_false,
             } => {
-                let condition = insert_node(graph, Node::Read { binding: *guard })?;
-                let yes = when_true.node(graph)?;
+                let condition = insert_node(
+                    graph,
+                    Node::Read {
+                        binding: params[*guard],
+                    },
+                )?;
+                let yes = when_true.node(graph, params)?;
                 let when_true = insert_node(graph, yes)?;
-                let no = when_false.node(graph)?;
+                let no = when_false.node(graph, params)?;
                 let when_false = insert_node(graph, no)?;
                 Ok(Node::IfValue {
                     condition,
@@ -125,8 +137,8 @@ impl Decision {
 }
 
 struct Case {
-    binding: Id,
-    conditions: BTreeMap<Id, bool>,
+    position: usize,
+    conditions: BTreeMap<usize, bool>,
 }
 
 pub(super) fn plan(
@@ -139,7 +151,18 @@ pub(super) fn plan(
     let mut requirements = BTreeSet::new();
     let mut cases = Vec::new();
     let unconditional_work = roles.rules().count().saturating_mul(effects.len());
-    for &parameter in params {
+    let positions: BTreeMap<_, _> = params
+        .iter()
+        .enumerate()
+        .map(|(position, &id)| (id, position))
+        .collect();
+    charge(remaining, params.len() + roles.guarded.len())?;
+    let guarded: Vec<_> = roles
+        .guarded
+        .iter()
+        .map(|rule| (positions[&rule.condition.parameter], rule))
+        .collect();
+    for (position, &parameter) in params.iter().enumerate() {
         charge(remaining, unconditional_work)?;
         if !matches!(
             graph.nodes[&parameter],
@@ -152,7 +175,7 @@ pub(super) fn plan(
         }
         let mut conditions = BTreeMap::new();
         let mut possible = true;
-        for rule in &roles.guarded {
+        for &(guard_position, rule) in &guarded {
             charge(remaining, effects.len())?;
             if effects
                 .iter()
@@ -162,19 +185,19 @@ pub(super) fn plan(
             }
             let guard = rule.condition;
             // This candidate is possible only when the disallowing rule is inactive.
-            if let Some(&(required, previous)) = conditions.get(&guard.parameter) {
+            if let Some(&(required, previous)) = conditions.get(&guard_position) {
                 if required == guard.equals {
                     requirements.extend([previous, rule.requirement]);
                     possible = false;
                     break;
                 }
             } else {
-                conditions.insert(guard.parameter, (!guard.equals, rule.requirement));
+                conditions.insert(guard_position, (!guard.equals, rule.requirement));
             }
         }
         if possible {
             cases.push(Case {
-                binding: parameter,
+                position,
                 conditions: conditions
                     .into_iter()
                     .map(|(guard, (value, requirement))| {
@@ -185,6 +208,7 @@ pub(super) fn plan(
             });
         }
     }
+    check_volume(&cases, remaining)?;
     let references: Vec<_> = cases.iter().collect();
     let (decision, inserted) = decision_tree(&references, &mut BTreeSet::new(), remaining)?;
     Ok(ModeChoice {
@@ -194,12 +218,33 @@ pub(super) fn plan(
     })
 }
 
+// A unique, complete selection covers one unit of volume. Each case
+// contributes 2^-literals. Carry equal exponents to check that sum without
+// enumerating inputs. This cheaply rejects many gaps before building branches.
+fn check_volume(cases: &[Case], remaining: &mut usize) -> Result<(), ChoiceFailure> {
+    let mut volume = BTreeSet::new();
+    for case in cases {
+        charge(remaining, 1)?;
+        let mut exponent = case.conditions.len();
+        while !volume.insert(exponent) {
+            charge(remaining, 1)?;
+            volume.remove(&exponent);
+            exponent = exponent.checked_sub(1).ok_or(ChoiceFailure::NotUnique)?;
+        }
+    }
+    if volume.len() == 1 && volume.contains(&0) {
+        Ok(())
+    } else {
+        Err(ChoiceFailure::NotUnique)
+    }
+}
+
 // Prove and construct together. Restrict the candidate conditions to
 // each branch. A leaf is valid exactly when one candidate covers the
 // whole region, and the two branches partition the parent's region.
 fn decision_tree(
     cases: &[&Case],
-    tested: &mut BTreeSet<Id>,
+    tested: &mut BTreeSet<usize>,
     remaining: &mut usize,
 ) -> Result<(Decision, usize), ChoiceFailure> {
     match cases {
@@ -207,7 +252,7 @@ fn decision_tree(
         [only] => {
             charge(remaining, only.conditions.len() + 1)?;
             return if only.conditions.keys().all(|guard| tested.contains(guard)) {
-                Ok((Decision::Bind(only.binding), 0))
+                Ok((Decision::Bind(only.position), 0))
             } else {
                 Err(ChoiceFailure::NotUnique)
             };
@@ -217,7 +262,7 @@ fn decision_tree(
     if tested.len() >= MAX_DEPTH {
         return Err(ChoiceFailure::WorkLimit);
     }
-    let mut counts = BTreeMap::<Id, [usize; 2]>::new();
+    let mut counts = BTreeMap::<usize, [usize; 2]>::new();
     for case in cases {
         charge(remaining, case.conditions.len() + 1)?;
         let mut constrained = false;
@@ -332,6 +377,7 @@ mod tests {
         for wanted in 0..PATHS {
             let mut observed = Vec::new();
             let _ = mode.decision.visit_bindings(
+                &params,
                 &mut |flag| Some(wanted & (1 << (flag.0 - PATHS - 1)) != 0),
                 &mut |path| {
                     observed.push(path);

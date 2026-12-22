@@ -739,19 +739,31 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
     };
     let default = session.insert(rule(false, 0));
     let alternate = session.insert(rule(true, 1));
-    let mut params = Vec::new();
-    for name in ["primary", "alternate", "fallback"] {
-        params.push(session.insert(json!({"kind":"parameter","name":name,"ty":"path"})));
-    }
-    params.push(session.insert(json!({"kind":"parameter","name":"mode","ty":"bool"})));
+    let inputs = |session: &mut Session| {
+        ["primary", "alternate", "fallback", "mode"].map(|name| {
+            let ty = if name == "mode" { "bool" } else { "path" };
+            session.insert(json!({"kind":"parameter","name":name,"ty":ty}))
+        })
+    };
+    let helper_params = inputs(&mut session);
     let first = session.insert(json!({"kind":"policy_path","requirements":[default,alternate]}));
-    let second = session.insert(json!({"kind":"policy_path","requirements":[default,alternate]}));
     let a = session.insert(json!({"kind":"byte_buffer","name":"a","source":first}));
-    let b = session.insert(json!({"kind":"byte_buffer","name":"b","source":second}));
-    let body = session.insert(json!({"kind":"block","statements":[a,b]}));
+    let body = session.insert(json!({"kind":"block","statements":[a]}));
     let len_a = session.insert(json!({"kind":"byte_len","buffer":a}));
+    let helper = session.insert(
+        json!({"kind":"function","name":"measure","params":helper_params,
+        "body":body,"result":len_a,"returns":"i32"}),
+    );
+    let params = inputs(&mut session);
+    let second = session.insert(json!({"kind":"policy_path","requirements":[alternate,default]}));
+    let b = session.insert(json!({"kind":"byte_buffer","name":"b","source":second}));
+    let body = session.insert(json!({"kind":"block","statements":[b]}));
+    let copied = params
+        .each_ref()
+        .map(|binding| session.insert(json!({"kind":"read","binding":binding})));
+    let call = session.insert(json!({"kind":"call","function":helper,"args":copied}));
     let len_b = session.insert(json!({"kind":"byte_len","buffer":b}));
-    let sum = session.insert(json!({"kind":"binary","op":"add","left":len_a,"right":len_b}));
+    let sum = session.insert(json!({"kind":"binary","op":"add","left":call,"right":len_b}));
     let entry = session.insert(json!({"kind":"function","name":"run","params":params,
         "body":body,"result":sum,"returns":"i32"}));
     let unreachable = session.insert(json!({"kind":"hole","ty":"i32"}));
@@ -760,7 +772,7 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         "body":empty,"result":unreachable,"returns":"i32"}));
     session.ok(
         json!({"op":"replace","id":module,"node":{"kind":"module","name":"reports",
-        "functions":[entry,sibling],"exports":[entry]}}),
+        "functions":[helper,entry,sibling],"exports":[helper,entry]}}),
     );
     session.ok(json!({"op":"set_entry","entry":entry}));
     let example = |exit| {

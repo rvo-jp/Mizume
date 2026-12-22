@@ -122,9 +122,9 @@ fn solve(
                 values.insert(id, BTreeSet::from([None]));
             }
             Node::PolicyPath { .. } => {
-                if let Some(decision) = policy_paths.decision(id) {
+                if let Some((decision, params)) = policy_paths.decision(graph, id) {
                     let mut origins = Origins::new();
-                    let _ = decision.visit_bindings(&mut |_| None, &mut |parameter| {
+                    let _ = decision.visit_bindings(params, &mut |_| None, &mut |parameter| {
                         origins.insert(Some(parameter));
                         Some(())
                     });
