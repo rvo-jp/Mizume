@@ -1,4 +1,6 @@
 //! Evaluate all retained proofs before verifying a commit, merge, or release.
+mod composition;
+
 use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
@@ -7,6 +9,7 @@ use crate::{
     model::{same_function_dependencies, same_function_slice},
     native::equivalence::{Postcondition, proves_same_result},
 };
+use composition::Composition;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -38,6 +41,8 @@ pub(crate) struct Check {
     base_predicate: Id,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) reused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    composed_from: Option<[Id; 2]>,
     #[serde(flatten)]
     pub(crate) result: Postcondition,
 }
@@ -339,13 +344,22 @@ pub(crate) fn check_postconditions(
             .retain(|commit, _| commits.contains(commit));
     }
 
+    let mut composition = Composition::new(
+        candidate,
+        applicable().map(|(_, function, condition)| (*function, condition.as_ref())),
+    );
     for (requirement, function, condition) in applicable() {
         let commit = condition.commit.to_ascii_lowercase();
-        let baseline = context.baseline(&commit);
+        let has_baseline = context.baseline(&commit).is_ok();
         let key = (commit.clone(), condition.predicate, *function);
-        let reused = baseline.is_ok() && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
-        let result = match baseline {
-            Ok(_) if reused => Postcondition::Satisfied,
+        let reused = has_baseline && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
+        let composed_from = if !reused && has_baseline {
+            composition.prove(context, *function, &commit, condition.predicate)
+        } else {
+            None
+        };
+        let result = match context.baseline(&commit) {
+            Ok(_) if reused || composed_from.is_some() => Postcondition::Satisfied,
             Ok(reference) => reference
                 .postcondition(candidate, *function, condition.predicate)
                 .unwrap_or(Postcondition::Inconclusive {
@@ -354,12 +368,16 @@ pub(crate) fn check_postconditions(
             Err(reason) => Postcondition::Inconclusive { reason },
         };
         let failed = !matches!(result, Postcondition::Satisfied);
+        if !failed {
+            composition.record(*function, requirement, &commit, condition.predicate);
+        }
         checks.push(Check {
             requirement,
             function: *function,
             base_commit: commit,
             base_predicate: condition.predicate,
             reused,
+            composed_from,
             result,
         });
         if failed && matches!(selection, Selection::StopOnFailure) {

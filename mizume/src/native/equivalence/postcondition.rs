@@ -30,6 +30,28 @@ pub(crate) enum Postcondition {
     },
 }
 
+pub(crate) fn proves_implication(contracts: [(&Graph, Id); 3]) -> bool {
+    if !contracts
+        .iter()
+        .all(|(graph, rule)| is_public_function(graph, *rule))
+    {
+        return false;
+    }
+    let Some((query, signature)) = smt::postcondition_implication(contracts) else {
+        return false;
+    };
+    matches!(
+        solver::solve(
+            query,
+            &signature,
+            &[],
+            solver::Strategy::Postcondition,
+            solver::Purpose::Verification
+        ),
+        Ok(None)
+    )
+}
+
 pub(crate) fn verify_postcondition(
     approved: &Graph,
     predicate: Id,

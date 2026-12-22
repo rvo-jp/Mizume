@@ -1309,6 +1309,63 @@ pub(super) fn postcondition_query(
     Ok(query)
 }
 
+/// Search for an abstract intermediate and final value that invalidate the
+/// composition. The verified implementations are not part of this formula.
+pub(super) fn postcondition_implication(
+    contracts: [(&Graph, Id); 3],
+) -> Option<(String, Boundary)> {
+    let [Some(mut producer), Some(consumer), Some(output)] =
+        contracts.map(|(graph, predicate)| Boundary::for_function(graph, predicate).ok())
+    else {
+        return None;
+    };
+    let (intermediate, inputs) = producer.params.split_last()?;
+    let (result, output_inputs) = output.params.split_last()?;
+    let [consumer_input, consumer_output] = consumer.params.as_slice() else {
+        return None;
+    };
+    if [&producer, &consumer, &output].iter().any(|boundary| {
+        boundary.returns != ValueShape::Scalar(Type::Bool)
+            || boundary.params.iter().any(|shape| {
+                !matches!(
+                    shape,
+                    ValueShape::Scalar(Type::Bool | Type::I32 | Type::Size)
+                )
+            })
+    }) || inputs != output_inputs
+        || (intermediate, result) != (consumer_input, consumer_output)
+    {
+        return None;
+    }
+    let input_count = inputs.len();
+    producer.params.push(ValueShape::Scalar(result.ty()));
+    let [source, sink, whole] = contracts;
+    let mut source_rule = Lower::new(source.0, "source_rule");
+    let mut sink_rule = Lower::new(sink.0, "sink_rule");
+    let mut whole_rule = Lower::new(whole.0, "whole_rule");
+    source_rule.function(source.1, 0).ok()?;
+    sink_rule.function(sink.1, 0).ok()?;
+    whole_rule.function(whole.1, 0).ok()?;
+
+    let values = arguments(&producer);
+    let mut query = preamble(
+        &producer,
+        &values,
+        &[
+            &source_rule.definitions,
+            &sink_rule.definitions,
+            &whole_rule.definitions,
+        ],
+    );
+    let source = invoke(&source_rule.symbol(source.1), &values[..=input_count]);
+    let sink = invoke(&sink_rule.symbol(sink.1), &values[input_count..]);
+    let mut whole_inputs = values[..input_count].to_vec();
+    whole_inputs.push(values[input_count + 1].clone());
+    let whole = invoke(&whole_rule.symbol(whole.1), &whole_inputs);
+    writeln!(query, "(assert (and {source} {sink} (not {whole})))").unwrap();
+    Some((query, producer))
+}
+
 fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> String {
     declare(signature, args, definitions, "QF_BV")
 }
