@@ -25,6 +25,33 @@ pub(super) struct Operation {
     pub entry_only: bool,
 }
 
+pub(super) struct DirectPath {
+    pub witness: EffectWitness,
+    pub effects: Vec<FileEffect>,
+}
+
+/// One path expression can carry multiple effects, for example when a
+/// publication checks the metadata of its named destination before writing.
+pub(super) fn direct_paths(
+    operations: &[Operation],
+    include: impl Fn(&Operation) -> bool,
+) -> BTreeMap<Id, DirectPath> {
+    let mut paths = BTreeMap::new();
+    for operation in operations
+        .iter()
+        .filter(|operation| !operation.entry_only && include(operation))
+    {
+        let path = paths.entry(operation.path).or_insert_with(|| DirectPath {
+            witness: operation.witness,
+            effects: Vec::new(),
+        });
+        if !path.effects.contains(&operation.kind) {
+            path.effects.push(operation.kind);
+        }
+    }
+    paths
+}
+
 enum Rule<'a> {
     Copy { from: Id, to: Id },
     Return { from: Id, to: Id, args: &'a [Id] },

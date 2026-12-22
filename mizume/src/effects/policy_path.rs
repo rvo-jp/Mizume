@@ -1,9 +1,9 @@
 //! Resolve explicitly contract-defined values before checking their uses.
 use super::{
     MAX_GUARDED_WORK,
-    paths::Operation,
+    paths::{Operation, direct_paths},
     policy::{ScopedPolicy, scopes},
-    routing::{Decision, policy_decision},
+    routing::{ChoiceFailure, Decision, policy_decision},
 };
 use crate::{
     diagnostic::Diagnostic,
@@ -31,23 +31,16 @@ impl PolicyPaths {
             return result;
         }
         let active: BTreeSet<_> = sites.iter().copied().collect();
-        let mut uses = BTreeMap::<Id, (Id, BTreeSet<FileEffect>)>::new();
-        for operation in operations {
-            if !operation.entry_only && active.contains(&operation.path) {
-                let (_, effects) = uses
-                    .entry(operation.path)
-                    .or_insert_with(|| (operation.witness.function, BTreeSet::new()));
-                effects.insert(operation.kind);
-            }
-        }
+        let mut uses = direct_paths(operations, |operation| active.contains(&operation.path));
         let mut resolver = Resolver {
             graph,
             scopes: BTreeMap::new(),
             plans: BTreeMap::new(),
+            remaining: MAX_GUARDED_WORK,
         };
         let mut remaining = MAX_GUARDED_WORK;
         for site in sites {
-            let Some((function, effects)) = uses.remove(&site) else {
+            let Some(direct) = uses.remove(&site) else {
                 result.issue = Some(Diagnostic::new(
                     "invalid_policy_path",
                     site,
@@ -58,7 +51,7 @@ impl PolicyPaths {
             let Node::PolicyPath { requirements } = &graph.nodes[&site] else {
                 unreachable!("a policy path site belongs to this immutable graph");
             };
-            match resolver.decision(site, function, effects, requirements) {
+            match resolver.decision(site, direct.witness.function, direct.effects, requirements) {
                 Ok(plan) if plan.cost <= remaining => {
                     remaining -= plan.cost;
                     result.decisions.insert(site, plan.decision);
@@ -81,7 +74,12 @@ impl PolicyPaths {
     }
 }
 
-type PolicyKey = (Id, BTreeSet<Id>, BTreeSet<FileEffect>);
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct PolicyKey {
+    function: Id,
+    requirements: BTreeSet<Id>,
+    effects: BTreeSet<FileEffect>,
+}
 
 #[derive(Clone)]
 struct Plan {
@@ -93,6 +91,7 @@ struct Resolver<'a> {
     graph: &'a Graph,
     scopes: BTreeMap<Id, BTreeMap<Id, ScopedPolicy<'a>>>,
     plans: BTreeMap<PolicyKey, Plan>,
+    remaining: usize,
 }
 
 impl Resolver<'_> {
@@ -100,7 +99,7 @@ impl Resolver<'_> {
         &mut self,
         site: Id,
         function: Id,
-        effects: BTreeSet<FileEffect>,
+        effects: Vec<FileEffect>,
         requirements: &[Id],
     ) -> Result<Plan, Diagnostic> {
         let unique: BTreeSet<_> = requirements.iter().copied().collect();
@@ -111,12 +110,16 @@ impl Resolver<'_> {
                 "name one or more distinct file policies",
             ));
         }
-        let key = (function, unique, effects);
+        let key = PolicyKey {
+            function,
+            requirements: unique,
+            effects: effects.into_iter().collect(),
+        };
         let slot = match self.plans.entry(key) {
             Entry::Occupied(slot) => return Ok(slot.get().clone()),
             Entry::Vacant(slot) => slot,
         };
-        for &id in requirements {
+        for &id in &slot.key().requirements {
             if let Entry::Vacant(entry) = self.scopes.entry(id) {
                 let Some(Node::Requirement {
                     targets,
@@ -151,14 +154,27 @@ impl Resolver<'_> {
         let Node::Function { params, .. } = &self.graph.nodes[&function] else {
             unreachable!("file operations have a function owner");
         };
-        let effects: Vec<_> = slot.key().2.iter().copied().collect();
-        let active = requirements
+        let effects: Vec<_> = slot.key().effects.iter().copied().collect();
+        let active = slot
+            .key()
+            .requirements
             .iter()
             .map(|&id| (id, &self.scopes[&id][&function]));
-        let (decision, cost) = policy_decision(self.graph, params, &effects, active).ok_or_else(|| {
-            Diagnostic::new("policy_path_not_unique", site,
-                "the named policies must determine one path for every Boolean input within the analysis limit")
-        })?;
+        let (decision, cost) =
+            policy_decision(self.graph, params, &effects, active, &mut self.remaining).map_err(
+                |failure| match failure {
+                    ChoiceFailure::NotUnique => Diagnostic::new(
+                        "policy_path_not_unique",
+                        site,
+                        "the named policies must determine one path for every Boolean input",
+                    ),
+                    ChoiceFailure::WorkLimit => Diagnostic::new(
+                        "file_policy_work_limit",
+                        site,
+                        "proving policy paths would exceed the analysis work or depth limit",
+                    ),
+                },
+            )?;
         Ok(slot
             .insert(Plan {
                 decision: Arc::new(decision),

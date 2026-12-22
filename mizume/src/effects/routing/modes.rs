@@ -17,6 +17,11 @@ pub(super) struct ModeChoice {
     pub(super) inserted: usize,
 }
 
+pub(in crate::effects) enum ChoiceFailure {
+    NotUnique,
+    WorkLimit,
+}
+
 #[derive(Debug)]
 pub(crate) enum Decision {
     Bind(Id),
@@ -48,7 +53,7 @@ impl AppliedChoices {
         graph: &mut Graph,
         site: &PathSite,
     ) -> Outcome<Node> {
-        charge(&mut self.remaining, choice.inserted).ok_or_else(|| {
+        charge(&mut self.remaining, choice.inserted).map_err(|_| {
             failure(
                 "file_policy_work_limit",
                 site.path,
@@ -129,13 +134,13 @@ pub(super) fn plan(
     roles: &FileRoles<'_>,
     params: &[Id],
     effects: &[FileEffect],
-) -> Option<ModeChoice> {
-    let mut remaining = MAX_GUARDED_WORK;
+    remaining: &mut usize,
+) -> Result<ModeChoice, ChoiceFailure> {
     let mut requirements = BTreeSet::new();
     let mut cases = Vec::new();
     let unconditional_work = roles.rules().count().saturating_mul(effects.len());
     for &parameter in params {
-        charge(&mut remaining, unconditional_work)?;
+        charge(remaining, unconditional_work)?;
         if !matches!(
             graph.nodes[&parameter],
             Node::Parameter { ty: Type::Path, .. }
@@ -148,7 +153,7 @@ pub(super) fn plan(
         let mut conditions = BTreeMap::new();
         let mut possible = true;
         for rule in &roles.guarded {
-            charge(&mut remaining, effects.len())?;
+            charge(remaining, effects.len())?;
             if effects
                 .iter()
                 .all(|&effect| permits(&rule.allowed, effect, parameter))
@@ -180,17 +185,17 @@ pub(super) fn plan(
             });
         }
     }
-    prove_partition(&cases, &mut remaining)?;
+    prove_partition(&cases, remaining)?;
     let references: Vec<_> = cases.iter().collect();
-    let (decision, inserted) = decision_tree(&references, &mut BTreeSet::new(), &mut remaining)?;
-    Some(ModeChoice {
+    let (decision, inserted) = decision_tree(&references, &mut BTreeSet::new(), remaining)?;
+    Ok(ModeChoice {
         requirements,
         decision,
         inserted,
     })
 }
 
-fn prove_partition(cases: &[Case], remaining: &mut usize) -> Option<()> {
+fn prove_partition(cases: &[Case], remaining: &mut usize) -> Result<(), ChoiceFailure> {
     let guard_count = cases
         .iter()
         .flat_map(|case| case.conditions.keys())
@@ -201,17 +206,19 @@ fn prove_partition(cases: &[Case], remaining: &mut usize) -> Option<()> {
     // exponent, carrying equal powers without computing 2^guard_count.
     let mut volume = BTreeSet::new();
     for case in cases {
+        charge(remaining, case.conditions.len() + 1)?;
         let mut exponent = guard_count - case.conditions.len();
         while !volume.insert(exponent) {
+            charge(remaining, 1)?;
             volume.remove(&exponent);
             exponent += 1;
             if exponent > guard_count {
-                return None;
+                return Err(ChoiceFailure::NotUnique);
             }
         }
     }
     if volume.len() != 1 || !volume.contains(&guard_count) {
-        return None;
+        return Err(ChoiceFailure::NotUnique);
     }
     for (at, case) in cases.iter().enumerate() {
         for other in &cases[..at] {
@@ -225,23 +232,23 @@ fn prove_partition(cases: &[Case], remaining: &mut usize) -> Option<()> {
                 .iter()
                 .any(|(guard, value)| longer.get(guard).is_some_and(|seen| seen != value))
             {
-                return None;
+                return Err(ChoiceFailure::NotUnique);
             }
         }
     }
-    Some(())
+    Ok(())
 }
 
 fn decision_tree(
     cases: &[&Case],
     tested: &mut BTreeSet<Id>,
     remaining: &mut usize,
-) -> Option<(Decision, usize)> {
+) -> Result<(Decision, usize), ChoiceFailure> {
     if let [only] = cases {
-        return Some((Decision::Bind(only.binding), 0));
+        return Ok((Decision::Bind(only.binding), 0));
     }
     if tested.len() >= MAX_DEPTH {
-        return None;
+        return Err(ChoiceFailure::WorkLimit);
     }
     let mut counts = BTreeMap::<Id, [usize; 2]>::new();
     for case in cases {
@@ -255,7 +262,8 @@ fn decision_tree(
     // Prefer a guard that duplicates fewer cases between subtrees.
     let (guard, _) = counts
         .into_iter()
-        .max_by_key(|&(guard, [no, yes])| (no + yes, no.min(yes), Reverse(guard)))?;
+        .max_by_key(|&(guard, [no, yes])| (no + yes, no.min(yes), Reverse(guard)))
+        .ok_or(ChoiceFailure::NotUnique)?;
     tested.insert(guard);
     let mut child = |value| {
         charge(remaining, cases.len())?;
@@ -273,7 +281,7 @@ fn decision_tree(
     let (when_true, true_nodes) = child(true)?;
     let (when_false, false_nodes) = child(false)?;
     tested.remove(&guard);
-    Some((
+    Ok((
         Decision::Branch {
             guard,
             when_true: Box::new(when_true),
@@ -283,7 +291,9 @@ fn decision_tree(
     ))
 }
 
-fn charge(remaining: &mut usize, work: usize) -> Option<()> {
-    *remaining = remaining.checked_sub(work)?;
-    Some(())
+fn charge(remaining: &mut usize, work: usize) -> Result<(), ChoiceFailure> {
+    *remaining = remaining
+        .checked_sub(work)
+        .ok_or(ChoiceFailure::WorkLimit)?;
+    Ok(())
 }

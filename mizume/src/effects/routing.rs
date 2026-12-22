@@ -1,7 +1,8 @@
 mod modes;
 
 use super::{
-    EffectIndex, FilePolicyResult, assess_file_policy, conditional,
+    EffectIndex, FilePolicyResult, MAX_GUARDED_WORK, assess_file_policy, conditional,
+    paths::direct_paths,
     policy::{PermissionSet, ResolvedCondition, ScopedPolicy, scopes},
 };
 use crate::{
@@ -10,6 +11,7 @@ use crate::{
     kernel::{Outcome, failure},
     model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
+pub(super) use modes::ChoiceFailure;
 pub(crate) use modes::Decision;
 use modes::{AppliedChoices, ModeChoice};
 use serde::Serialize;
@@ -273,7 +275,9 @@ impl<'a> FileRoles<'a> {
             .borrow_mut()
             .entry(effects.iter().copied().collect())
             .or_insert_with(|| {
-                modes::plan(graph, self, params, effects)
+                let mut remaining = MAX_GUARDED_WORK;
+                modes::plan(graph, self, params, effects, &mut remaining)
+                    .ok()
                     .filter(|choice| !choice.requirements.is_empty())
                     .map(Rc::new)
             })
@@ -288,7 +292,8 @@ pub(super) fn policy_decision<'a>(
     params: &[Id],
     effects: &[FileEffect],
     scopes: impl Iterator<Item = (Id, &'a ScopedPolicy<'a>)>,
-) -> Option<(Decision, usize)> {
+    remaining: &mut usize,
+) -> Result<(Decision, usize), ChoiceFailure> {
     let permissions = FileEffect::ALL
         .map(FilePermission::Any)
         .into_iter()
@@ -297,7 +302,8 @@ pub(super) fn policy_decision<'a>(
     for (id, scope) in scopes {
         roles.add(id, scope.condition, Cow::Borrowed(&scope.allowed));
     }
-    modes::plan(graph, &roles, params, effects).map(|choice| (choice.decision, choice.inserted))
+    modes::plan(graph, &roles, params, effects, remaining)
+        .map(|choice| (choice.decision, choice.inserted))
 }
 
 fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id) -> bool {
@@ -314,37 +320,24 @@ fn route_operations(
     let paths = index
         .paths()
         .expect("the index was built with path origins");
-    let mut sites = BTreeMap::<Id, (PathSite, Vec<FileEffect>)>::new();
-    for operation in index
-        .operations
-        .iter()
-        .filter(|operation| !operation.entry_only)
-    {
-        let function = operation.witness.function;
-        if !permissions.contains_key(&function) {
-            continue;
-        }
-        let path = operation.path;
-        let (_, effects) = sites.entry(path).or_insert_with(|| {
-            (
-                PathSite {
-                    function,
-                    path,
-                    witness: operation.witness.operation,
-                },
-                Vec::new(),
-            )
-        });
-        if !effects.contains(&operation.kind) {
-            effects.push(operation.kind);
-        }
-    }
+    let sites = direct_paths(&index.operations, |operation| {
+        permissions.contains_key(&operation.witness.function)
+    });
     let mut count = 0;
-    for (site, effects) in sites.into_values() {
+    for (path, direct) in sites {
+        let site = PathSite {
+            function: direct.witness.function,
+            path,
+            witness: direct.witness.operation,
+        };
         let allowed = &permissions[&site.function];
-        if let Some(destination) =
-            destination(graph, allowed, &site, &effects, paths.origins(site.path))
-        {
+        if let Some(destination) = destination(
+            graph,
+            allowed,
+            &site,
+            &direct.effects,
+            paths.origins(site.path),
+        ) {
             site.apply(graph, destination, applied_choices)?;
             count += 1;
         }
