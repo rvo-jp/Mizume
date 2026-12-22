@@ -369,13 +369,15 @@ Kernel は初期値から到達する状態を調べ、その状態とバイト�
 
 ### 承認した出力条件を確定に使う
 
-`postcondition` を保持要求に保存すると、指定した版の条件を、対象関数の全入力について検査する。`targets` は公開 SPG 関数一つ。`postcondition.commit` は同じ SPG を保持する承認済み Git コミットの完全な ID。`predicate` はそのコミットで公開されていた条件関数の ID。条件関数は対象と同じ引数に対象の戻り値を加えて受け取り、`bool` を返す。入出力にはスカラーと対応するレコードを使い、演算はその範囲の同値性検査と共通。
+`postcondition` を保持要求に保存すると、指定した版の条件を、対象関数の全入力について検査する。`targets` は公開 SPG 関数一つ、または公開関数を含むモジュール一つ。`postcondition.commit` は同じ SPG を保持する承認済み Git コミットの完全な ID。`predicate` はそのコミットで公開されていた条件関数の ID。条件関数は対象と同じ引数に対象の戻り値を加えて受け取り、`bool` を返す。入出力にはスカラーと対応するレコードを使い、演算はその範囲の同値性検査と共通。
 
 ```json
 {"kind":"requirement","retained":true,"statement":"承認した範囲内の結果を返す","targets":[52],"postcondition":{"commit":"0123456789abcdef0123456789abcdef01234567","predicate":61}}
 ```
 
-検証付きの `apply`、`deliver`、Git の構造統合、履歴修復の確定前にも検査する。`verify` の `postconditions` は条件ごとの判定、`postconditions_summary` は成立・違反・判断不能の件数と先頭の例を返す。`strict:true` は違反と判断不能をエラーとして返す。成功した確定操作では `verified_postconditions` が要求 ID を返し、短い受領結果では `verified_postconditions_count` を返す。違反の診断 `postcondition_failed` には、両関数で確認した反例が入る。
+モジュールを選んだ場合、各検証でその版のすべての公開関数に同じ条件を適用する。追加した公開関数も検査される。すべての公開関数が承認版の述語に合う署名を持ち、条件に合格することが確定の条件。非公開関数や他モジュールの関数を公開入口として検査する場合は、その対象にも条件を宣言する。以前の公開関数が引き続き公開されることまで求める場合は、[公開面を維持する同値条件](#承認した戻り値の互換性を発行条件にする)を併用する。
+
+検証付きの `apply`、`deliver`、Git の構造統合、履歴修復の確定前にも検査する。`verify` の `postconditions` は各対象関数の判定を返し、モジュールを指定した場合は各行に `module` と `function` を示す。`postconditions_summary` は成立・違反・判断不能の判定数と先頭の例を返す。`strict:true` は違反と判断不能をエラーとして返す。成功した確定操作では `verified_postconditions` が要求 ID を返し、短い受領結果では `verified_postconditions_count` を返す。違反の診断 `postcondition_failed` には、両関数で確認した反例が入る。
 
 発行時の条件の取り外しや付け替えは拒否する。条件を意図して改訂する場合は `plan_from` と [改訂対象の指定](#通常の発行と再試行)を使い、明示した承認版の条件が成立することを検査する。 [出力条件の検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/RESULT_POSTCONDITIONS.md)
 

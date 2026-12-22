@@ -1886,11 +1886,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         (ty.is_native_scalar() || matches!(ty, Type::Record(_)))
                             && supports_proof_record_layout(graph, ty)
                     };
-                    let public_function = matches!(targets.as_slice(), [target]
-                        if memberships.get(target).is_some_and(|member| member.exported)
-                        && matches!(graph.nodes.get(target), Some(Node::Function { returns, params, .. })
-                            if result_type(*returns) && params.iter().all(|param| matches!(
-                                graph.nodes.get(param), Some(Node::Parameter { ty, .. }) if result_type(*ty)))));
+                    let supported_public_value_signature = |target| {
+                        memberships
+                            .get(target)
+                            .is_some_and(|member| member.exported)
+                            && matches!(graph.nodes.get(target), Some(Node::Function { returns, params, .. })
+                                if result_type(*returns) && params.iter().all(|param| matches!(
+                                    graph.nodes.get(param), Some(Node::Parameter { ty, .. }) if result_type(*ty))))
+                    };
+                    let public_function =
+                        targets.len() == 1 && supported_public_value_signature(&targets[0]);
                     if let Some(reference) = preserve_result_from {
                         let module = matches!(targets.as_slice(), [target]
                             if matches!(graph.nodes.get(target), Some(Node::Module { .. })));
@@ -1932,14 +1937,18 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 "retain an exact approved Git commit and one module or supported public function: scalar or record values, an ordered byte walk, or a scalar or record projection from one read-only byte view. For a field, select a member of one public function’s return record");
                         }
                     }
-                    if let Some(condition) = postcondition
-                        && (!*retained
+                    if let Some(condition) = postcondition {
+                        let public_module = matches!(targets.as_slice(), [target]
+                            if matches!(graph.nodes.get(target), Some(Node::Module { exports, .. })
+                                if !exports.is_empty() && exports.iter().all(supported_public_value_signature)));
+                        if !*retained
                             || !crate::history::valid_oid(&condition.commit)
                             || condition.predicate.0 == 0
-                            || !public_function)
-                    {
-                        analysis.error("invalid_postcondition", id,
-                            "retain one exact approval with a predicate and one public target with scalar or record values");
+                            || !(public_function || public_module)
+                        {
+                            analysis.error("invalid_postcondition", id,
+                                "retain one exact approval with a predicate and a supported public function or a nonempty module of supported public functions");
+                        }
                     }
                 }
                 if *preserve_reference {

@@ -1,4 +1,4 @@
-use super::super::{Session, empty_block, git, native_process_guard};
+use super::super::{Session, empty_block, git, initialize, native_process_guard, tool};
 use serde_json::{Value, json};
 use std::process::Command;
 
@@ -462,6 +462,100 @@ fn abstract_calls_agree_on_equal_arguments_only_for_a_total_function() {
     for row in report["postconditions"].as_array().unwrap() {
         assert_eq!(row["status"], "unsupported");
         assert!(row["inferred_total"].is_null());
+    }
+    edit.close();
+}
+
+#[test]
+fn a_module_postcondition_applies_to_new_public_functions() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let good = integer(&mut edit, 2);
+    let bad = integer(&mut edit, 99);
+    let param = parameter(&mut edit, "request");
+    let first = function(&mut edit, "first", &[param], &good, "i32");
+    let param = parameter(&mut edit, "request");
+    let added = function(&mut edit, "added", &[param], &bad, "i32");
+    let module = edit.insert(json!({"kind":"module","name":"answers",
+        "functions":[first,added],"exports":[first]}));
+    let param = parameter(&mut edit, "request");
+    let result = parameter(&mut edit, "answer");
+    let bound = less_than(&mut edit, &result, 10);
+    let rule = function(&mut edit, "bounded", &[param, result], &bound, "bool");
+    edit.insert(json!({"kind":"module","name":"specification",
+        "functions":[rule],"exports":[rule]}));
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve the condition"],
+    );
+    let approved = git(dir.path(), &["rev-parse", "HEAD"]);
+
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":1}));
+    let requirement = edit.insert(
+        json!({"kind":"requirement","targets":[module],"retained":true,
+        "statement":"Return an answer below the bound at every public entry",
+        "postcondition":{"commit":approved,"predicate":rule}}),
+    );
+    edit.ok(json!({"op":"commit"}));
+    let initial = edit.ok(json!({"op":"verify","strict":true}));
+    assert_eq!(initial["verified_postconditions"], json!([requirement]));
+    edit.close();
+
+    let expose = json!({"op":"replace","id":module,"node":{"kind":"module","name":"answers",
+        "functions":[first,added],"exports":[first,added]}});
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let mut run = |edits| {
+        tool(
+            &mut mcp,
+            "apply",
+            json!({"revision":2,"verify":true,"edits":edits}),
+        )
+    };
+    let (error, denied) = run(json!([expose]));
+    assert!(error);
+    assert_eq!(denied["diagnostics"][0]["code"], "postcondition_failed");
+    assert_eq!(denied["diagnostics"][0]["node"], requirement);
+    assert_eq!(denied["diagnostics"][0]["postcondition"]["function"], added);
+    assert_eq!(denied["diagnostics"][0]["postcondition"]["result"], 99);
+
+    let repair = json!({"op":"replace","id":bad,"node":{"kind":"i32","value":3}});
+    let (error, accepted) = run(json!([repair, expose]));
+    assert!(!error, "{accepted}");
+    assert_eq!(accepted["verified_postconditions"], json!([requirement]));
+    let (error, overview) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"public_api","module":"answers"}),
+    );
+    assert!(!error, "{overview}");
+    assert_eq!(overview["functions"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        overview["module_postconditions"],
+        json!({"count":1,
+        "items":[{"id":requirement,"module":module}]})
+    );
+    mcp.close();
+    let mut edit = Session::open(&path);
+    let verified = edit.ok(json!({"op":"verify"}));
+    let checks = verified["postconditions"].as_array().unwrap();
+    assert_eq!(checks.len(), 2);
+    for (row, function) in checks.iter().zip([first, added]) {
+        assert_eq!(row["requirement"], requirement);
+        assert_eq!(row["module"], module);
+        assert_eq!(row["function"], function);
+        assert_eq!(row["status"], "satisfied");
     }
     edit.close();
 }

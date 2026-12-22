@@ -1022,39 +1022,58 @@ impl FileContracts {
     }
 }
 
+#[derive(Default)]
+struct PageRequirements<'a> {
+    direct: BTreeMap<Id, Requirements<'a>>,
+    files: FileContracts,
+    module_postconditions: Vec<(Id, Id)>,
+    module_postcondition_count: usize,
+}
+
 fn collect_requirements<'a>(
     graph: &'a Graph,
     entries: impl IntoIterator<Item = Id>,
     file_scope: Option<&FileContractScope>,
-) -> (BTreeMap<Id, Requirements<'a>>, FileContracts) {
-    let mut selected: BTreeMap<_, Requirements<'_>> = entries
-        .into_iter()
-        .map(|id| (id, Requirements::default()))
-        .collect();
-    let mut file_contracts = FileContracts::default();
+) -> PageRequirements<'a> {
+    let mut page = PageRequirements {
+        direct: entries
+            .into_iter()
+            .map(|id| (id, Requirements::default()))
+            .collect(),
+        ..PageRequirements::default()
+    };
     for (&id, node) in &graph.nodes {
         let Node::Requirement {
             targets,
             statement,
             retained,
             allowed_file_effects,
+            postcondition,
             ..
         } = node
         else {
             continue;
         };
         if let (Some(scope), Some(allowed)) = (file_scope, allowed_file_effects) {
-            file_contracts.add(id, *retained, targets, scope, allowed);
+            page.files.add(id, *retained, targets, scope, allowed);
         }
         let [target] = targets.as_slice() else {
             for target in targets {
-                if let Some(requirements) = selected.get_mut(target) {
+                if let Some(requirements) = page.direct.get_mut(target) {
                     requirements.add_shared(id);
                 }
             }
             continue;
         };
-        let Some(requirements) = selected.get_mut(target) else {
+        let Some(requirements) = page.direct.get_mut(target) else {
+            if postcondition.is_some()
+                && file_scope.is_some_and(|scope| scope.targets.contains(target))
+            {
+                page.module_postcondition_count += 1;
+                if page.module_postconditions.len() < MAX_REQUIREMENTS {
+                    page.module_postconditions.push((id, *target));
+                }
+            }
             continue;
         };
         let checks = node.requirement_checks().expect("requirement node");
@@ -1073,7 +1092,7 @@ fn collect_requirements<'a>(
             occurrences: 1,
         });
     }
-    (selected, file_contracts)
+    page
 }
 
 fn project_entry(
@@ -1121,8 +1140,8 @@ pub(super) fn project(
     if roots.is_empty() {
         return Ok(json!({"revision":graph.revision,(key):[],"next_after":next}));
     }
-    let (selected, file_contracts) = if comparisons.is_some() {
-        (BTreeMap::new(), FileContracts::default())
+    let requirements = if comparisons.is_some() {
+        PageRequirements::default()
     } else {
         let file_scope =
             (!c_api).then(|| FileContractScope::on_page(graph, memberships, entries()));
@@ -1140,7 +1159,7 @@ pub(super) fn project(
                 object.insert("saved_example".into(), json!(comparisons[&id]));
                 return summary;
             }
-            let requirements = &selected[&id];
+            let requirements = &requirements.direct[&id];
             if !requirements.shared.is_empty() {
                 object.insert("shared_requirements".into(), json!(requirements.shared));
             }
@@ -1173,8 +1192,18 @@ pub(super) fn project(
         })
         .collect();
     let mut result = json!({"revision":graph.revision,(key):entries,"next_after":next});
-    if file_contracts.count > 0 {
-        result["file_contracts"] = json!(file_contracts);
+    if requirements.files.count > 0 {
+        result["file_contracts"] = json!(requirements.files);
+    }
+    if requirements.module_postcondition_count > 0 {
+        let items: Vec<_> = requirements
+            .module_postconditions
+            .iter()
+            .map(|(id, module)| json!({"id":id,"module":module}))
+            .collect();
+        result["module_postconditions"] = json!({
+            "count":requirements.module_postcondition_count,"items":items
+        });
     }
     Ok(result)
 }

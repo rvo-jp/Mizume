@@ -37,6 +37,8 @@ pub(crate) struct Verified {
 pub(crate) struct Check {
     requirement: Id,
     function: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    module: Option<Id>,
     base_commit: String,
     base_predicate: Id,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -280,25 +282,29 @@ pub(crate) fn verify(
 }
 
 pub(crate) fn require_postconditions(checks: &[Check]) -> Outcome<Vec<Id>> {
-    checks
-        .iter()
-        .map(|check| {
-            let (code, message) = match check.result {
-                Postcondition::Satisfied => return Ok(check.requirement),
-                Postcondition::Violated { .. } => (
-                    "postcondition_failed",
-                    "a native input violates the approved postcondition",
-                ),
-                _ => (
-                    "postcondition_unresolved",
-                    "the approved postcondition could not be established",
-                ),
-            };
-            let mut diagnostic = Diagnostic::new(code, check.requirement, message);
-            diagnostic.postcondition = Some(Box::new(json!(check)));
-            Err(vec![diagnostic])
-        })
-        .collect()
+    let mut verified = Vec::new();
+    for check in checks {
+        let (code, message) = match check.result {
+            Postcondition::Satisfied => {
+                if verified.last() != Some(&check.requirement) {
+                    verified.push(check.requirement);
+                }
+                continue;
+            }
+            Postcondition::Violated { .. } => (
+                "postcondition_failed",
+                "a native input violates the approved postcondition",
+            ),
+            _ => (
+                "postcondition_unresolved",
+                "the approved postcondition could not be established",
+            ),
+        };
+        let mut diagnostic = Diagnostic::new(code, check.requirement, message);
+        diagnostic.postcondition = Some(Box::new(json!(check)));
+        return Err(vec![diagnostic]);
+    }
+    Ok(verified)
 }
 
 #[derive(Clone, Copy)]
@@ -311,6 +317,7 @@ pub(crate) enum Selection<'a> {
 struct Obligation {
     requirement: Id,
     function: Id,
+    module: Option<Id>,
     commit: String,
     predicate: Id,
 }
@@ -323,23 +330,35 @@ pub(crate) fn check_postconditions(
     let mut checks = Vec::new();
     let mut reuse = context.reuse();
 
-    let applicable: Vec<_> = candidate.nodes.iter().filter_map(|(&requirement, node)| {
-            let Node::Requirement {
-                postcondition: Some(condition),
-                targets,
-                ..
-            } = node
-            else {
-                return None;
-            };
-            let [function] = targets.as_slice() else {
-                unreachable!("validated postcondition has one target");
-            };
-            if matches!(selection, Selection::Requirements(wanted) if !wanted.contains(&requirement)) {
-                return None;
-            }
-            Some(Obligation {requirement,function: *function,commit: condition.commit.to_ascii_lowercase(),predicate: condition.predicate})
-        }).collect();
+    let mut applicable = Vec::new();
+    for (&requirement, node) in &candidate.nodes {
+        let Node::Requirement {
+            postcondition: Some(condition),
+            targets,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if matches!(selection, Selection::Requirements(wanted) if !wanted.contains(&requirement)) {
+            continue;
+        }
+        let [target] = targets.as_slice() else {
+            unreachable!("validated postcondition has one target");
+        };
+        let (module, functions) = match &candidate.nodes[target] {
+            Node::Module { exports, .. } => (Some(*target), exports.as_slice()),
+            _ => (None, targets.as_slice()),
+        };
+        let commit = condition.commit.to_ascii_lowercase();
+        applicable.extend(functions.iter().map(|&function| Obligation {
+            requirement,
+            function,
+            module,
+            commit: commit.clone(),
+            predicate: condition.predicate,
+        }));
+    }
     if !context.baselines.is_empty() {
         let commits: BTreeSet<_> = applicable
             .iter()
@@ -357,6 +376,7 @@ pub(crate) fn check_postconditions(
         let Obligation {
             requirement,
             function,
+            module,
             commit,
             predicate,
         } = obligation;
@@ -384,6 +404,7 @@ pub(crate) fn check_postconditions(
         Check {
             requirement,
             function,
+            module: *module,
             base_commit: commit.clone(),
             base_predicate: predicate,
             reused,
