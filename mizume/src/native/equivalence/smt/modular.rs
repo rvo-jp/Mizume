@@ -8,6 +8,7 @@ use crate::model::{Graph, Id, Node, Type};
 use std::fmt::Write;
 
 const MAX_QUERY_BYTES: usize = 512 * 1024;
+pub(super) const MAX_CALLS: usize = 16;
 
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct AbstractCall {
@@ -27,7 +28,7 @@ impl<'a, 'b> Contract<'a, 'b> {
     fn load(
         boundary: &'b Boundary,
         (approved, predicate): (&'a Graph, Id),
-        phase: &'static str,
+        phase: &'a str,
     ) -> Option<Self> {
         let declared = Boundary::for_function(approved, predicate).ok()?;
         if !is_public_function(approved, predicate)
@@ -97,7 +98,7 @@ fn repack(from: &Lower<'_>, to: &Lower<'_>, shape: &ValueShape, term: &str) -> S
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct AbstractCaller {
     signature: Signature,
-    callees: [Id; 2],
+    callees: Vec<Id>,
     values: Body,
     result: String,
 }
@@ -139,35 +140,34 @@ impl AbstractCaller {
         for call in values.calls.as_ref()? {
             if !callees.contains(&call.function) {
                 callees.push(call.function);
-                if callees.len() > 2 {
-                    return None;
-                }
             }
         }
-        Some(Self {
+        (!callees.is_empty()).then_some(Self {
             signature,
-            callees: callees.try_into().ok()?,
+            callees,
             values,
             result,
         })
     }
 
-    pub(crate) fn callees(&self) -> [Id; 2] {
-        self.callees
+    pub(crate) fn callees(&self) -> &[Id] {
+        &self.callees
     }
 
-    /// The premises must describe the two callees in this exact candidate and
+    /// The premises must describe the callees in this exact candidate in
+    /// the same order as callees(), and
     /// have been verified. Record and field IDs must already be aligned.
     pub(crate) fn proves(
         &self,
         candidate: &Graph,
         target: Id,
-        approvals: [(&Graph, Id); 3],
+        premises: &[(&Graph, Id)],
+        goal: (&Graph, Id),
     ) -> bool {
         let Ok(boundary) = Boundary::for_function(candidate, target) else {
             return false;
         };
-        self.query(candidate, &boundary, approvals)
+        self.query(candidate, &boundary, premises, goal)
             .is_some_and(|query| {
                 matches!(
                     solver::solve(
@@ -186,40 +186,51 @@ impl AbstractCaller {
         &self,
         candidate: &Graph,
         boundary: &Boundary,
-        [first_rule, second_rule, goal]: [(&Graph, Id); 3],
+        premises: &[(&Graph, Id)],
+        goal: (&Graph, Id),
     ) -> Option<String> {
-        let [first, second] = self.callees;
-        let first_boundary = Boundary::for_function(candidate, first).ok()?;
-        let second_boundary = Boundary::for_function(candidate, second).ok()?;
-        let first_rule = Contract::load(&first_boundary, first_rule, "source_rule")?;
-        let second_rule = Contract::load(&second_boundary, second_rule, "sink_rule")?;
+        if premises.len() != self.callees.len() {
+            return None;
+        }
+        let boundaries: Vec<_> = self
+            .callees
+            .iter()
+            .map(|&id| Boundary::for_function(candidate, id).ok())
+            .collect::<Option<_>>()?;
+        let namespaces: Vec<_> = (0..premises.len())
+            .map(|i| format!("callee_rule{i}"))
+            .collect();
+        let rules: Vec<_> = boundaries
+            .iter()
+            .zip(premises)
+            .zip(&namespaces)
+            .map(|((boundary, &premise), namespace)| Contract::load(boundary, premise, namespace))
+            .collect::<Option<_>>()?;
         let goal = Contract::load(boundary, goal, "whole_rule")?;
         let mut implementation = Lower::new(candidate, "candidate");
         let args = arguments(boundary);
         let inputs: Vec<_> = packed_arguments(args.len()).collect();
-        let mut query = preamble(
-            boundary,
-            &args,
-            &[
-                &first_rule.rule.definitions,
-                &second_rule.rule.definitions,
-                &goal.rule.definitions,
-            ],
-        );
+        let definitions: Vec<_> = rules
+            .iter()
+            .chain([&goal])
+            .map(|contract| contract.rule.definitions.as_str())
+            .collect();
+        let mut query = preamble(boundary, &args, &definitions);
         for ((shape, name), arg) in boundary.params.iter().zip(&inputs).zip(&args) {
             let sort = implementation.type_sort(shape.ty()).ok()?;
             let term = input_term(&implementation, arg, shape);
             writeln!(query, "(define-fun {name} () {sort} {term})").unwrap();
         }
         let mut constraints = String::from("(and");
-        for call in self.values.calls.as_ref()? {
-            let contract = if call.function == first {
-                &first_rule
-            } else if call.function == second {
-                &second_rule
-            } else {
-                return None;
-            };
+        let calls = self.values.calls.as_ref()?;
+        for (position, call) in calls.iter().enumerate() {
+            let rule = self.callees.iter().position(|&id| id == call.function)?;
+            let contract = &rules[rule];
+            for previous in &calls[..position] {
+                if previous.function == call.function {
+                    write_agreement(&mut constraints, previous, call);
+                }
+            }
             writeln!(query, "(declare-const {} {})", call.result, call.sort).unwrap();
             let condition = contract
                 .apply(&mut implementation, &call.args, &call.result)
@@ -237,6 +248,19 @@ impl AbstractCaller {
         self.values.write(&mut query, &constraints);
         query.push_str(")\n");
         (query.len() <= MAX_QUERY_BYTES).then_some(query)
+    }
+}
+
+/// A total pure function returns the same value for equal arguments.
+fn write_agreement(text: &mut String, before: &AbstractCall, after: &AbstractCall) {
+    if before.args == after.args {
+        write!(text, " (= {} {})", before.result, after.result).unwrap();
+    } else {
+        text.push_str(" (=> (and");
+        for (left, right) in before.args.iter().zip(&after.args) {
+            write!(text, " (= {left} {right})").unwrap();
+        }
+        write!(text, ") (= {} {}))", before.result, after.result).unwrap();
     }
 }
 

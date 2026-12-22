@@ -26,7 +26,7 @@ pub(super) struct Composition {
 }
 
 impl Composition {
-    pub(super) fn new(graph: &Graph, checks: &[Obligation]) -> (Self, BTreeMap<usize, [usize; 2]>) {
+    pub(super) fn new(graph: &Graph, checks: &[Obligation]) -> (Self, BTreeMap<usize, Vec<usize>>) {
         let mut first_by_function = BTreeMap::new();
         for (position, check) in checks.iter().enumerate() {
             first_by_function.entry(check.function).or_insert(position);
@@ -66,12 +66,12 @@ impl Composition {
         let mut prerequisites = BTreeMap::new();
         for ((_, caller), positions) in shared.into_iter().take(MAX_SHARED_CALLER_PROOFS) {
             let callees = caller.callees();
-            let dependencies = callees.map(|id| first_by_function[&id]);
+            let dependencies: Vec<_> = callees.iter().map(|id| first_by_function[id]).collect();
             let first = positions[0];
             if dependencies.iter().any(|&dependency| dependency > first) {
                 prerequisites.insert(first, dependencies);
             }
-            needed.extend(callees);
+            needed.extend(callees.iter().copied());
             for position in positions {
                 group_by_position.insert(position, groups.len());
             }
@@ -104,33 +104,38 @@ impl Composition {
         context: &CheckContext<'_>,
         position: usize,
         obligation: &Obligation,
-    ) -> Option<[Id; 2]> {
+    ) -> Option<Vec<Id>> {
         let group = &mut self.groups[*self.group_by_position.get(&position)?];
-        let [source, sink] = group.caller.callees();
-        let (source_requirement, (source_commit, source_predicate)) = self.proven.get(&source)?;
-        let (sink_requirement, (sink_commit, sink_predicate)) = self.proven.get(&sink)?;
+        let verified = group
+            .caller
+            .callees()
+            .iter()
+            .map(|id| self.proven.get(id))
+            .collect::<Option<Vec<_>>>()?;
         let proved = if let Some(proved) = group.proved {
             proved
         } else {
-            let approvals = [
-                (source_commit.as_str(), *source_predicate),
-                (sink_commit.as_str(), *sink_predicate),
-                (obligation.commit.as_str(), obligation.predicate),
-            ]
-            .map(|(commit, predicate)| {
+            let load = |commit: &str, predicate| {
                 let baseline = context.baselines.get(commit)?.as_ref().ok()?;
                 baseline.approved_predicate(predicate).ok()
-            });
-            let [Some(source), Some(sink), Some(goal)] = approvals else {
-                return None;
             };
+            let premises: Vec<_> = verified
+                .iter()
+                .map(|(_, (commit, predicate))| load(commit, *predicate))
+                .collect::<Option<_>>()?;
+            let goal = load(&obligation.commit, obligation.predicate)?;
             let proved =
                 group
                     .caller
-                    .proves(context.candidate, obligation.function, [source, sink, goal]);
+                    .proves(context.candidate, obligation.function, &premises, goal);
             group.proved = Some(proved);
             proved
         };
-        proved.then_some([*source_requirement, *sink_requirement])
+        proved.then(|| {
+            verified
+                .iter()
+                .map(|(requirement, _)| *requirement)
+                .collect()
+        })
     }
 }

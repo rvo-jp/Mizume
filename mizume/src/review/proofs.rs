@@ -42,7 +42,7 @@ pub(crate) struct Check {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) reused: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    composed_from: Option<[Id; 2]>,
+    composed_from: Option<Vec<Id>>,
     #[serde(flatten)]
     pub(crate) result: Postcondition,
 }

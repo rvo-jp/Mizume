@@ -344,3 +344,97 @@ fn composing_record_contracts_uses_fields_from_each_approved_layout() {
     assert_eq!(rejected["diagnostics"][0]["node"], route_checks[0]);
     edit.close();
 }
+
+#[test]
+fn abstract_calls_agree_only_on_equal_arguments_to_the_same_verified_function() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let arg = parameter(&mut edit, "input");
+    let negative = less_than(&mut edit, &arg, 0);
+    let low = integer(&mut edit, 2);
+    let changed = integer(&mut edit, 2);
+    let result = edit.insert(json!({"kind":"if_value","condition":negative,
+        "when_true":low,"when_false":changed,"returns":"i32"}));
+    let normalize = function(&mut edit, "normalize", &[arg], &result, "i32");
+    let arg = parameter(&mut edit, "input");
+    let result = parameter(&mut edit, "result");
+    let range = less_than(&mut edit, &result, 10);
+    let rule = function(&mut edit, "allowed", &[arg, result], &range, "bool");
+    let arg = parameter(&mut edit, "input");
+    let result = edit.insert(json!({"kind":"parameter","name":"result","ty":"bool"}));
+    let returned = read(&mut edit, &result);
+    let goal = function(&mut edit, "agrees", &[arg, result], &returned, "bool");
+
+    let users = [("different", false), ("first", true), ("second", true)].map(|(name, same)| {
+        let arg = parameter(&mut edit, "input");
+        let left = read(&mut edit, &arg);
+        let left = call(&mut edit, &normalize, left);
+        let zero = integer(&mut edit, 0);
+        let term = if same {
+            let input = read(&mut edit, &arg);
+            edit.insert(json!({"kind":"binary","op":"add","left":input,"right":zero}))
+        } else {
+            zero
+        };
+        let right = call(&mut edit, &normalize, term);
+        let agrees = edit.insert(json!({"kind":"binary","op":"equal","left":left,"right":right}));
+        function(&mut edit, name, &[arg], &agrees, "bool")
+    });
+    let functions = [&normalize, &rule, &goal]
+        .into_iter()
+        .chain(&users)
+        .collect::<Vec<_>>();
+    edit.insert(
+        json!({"kind":"module","name":"observations","functions":functions,"exports":functions}),
+    );
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve the two conditions"],
+    );
+    let commit = git(dir.path(), &["rev-parse", "HEAD"]);
+
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":1}));
+    let mut approval = |function: &Value, predicate: &Value| {
+        edit.insert(json!({"kind":"requirement","targets":[function],"retained":true,
+            "statement":"Retain the approved condition","postcondition":{"commit":commit,"predicate":predicate}}))
+    };
+    let different = approval(&users[0], &goal);
+    approval(&users[1], &goal);
+    approval(&users[2], &goal);
+    let premise = approval(&normalize, &rule);
+    edit.ok(json!({"op":"commit"}));
+
+    for changed_provider in [false, true] {
+        let report = edit.ok(json!({"op":"verify","reuse":true}));
+        let rows = report["postconditions"].as_array().unwrap();
+        assert_eq!(rows[0]["requirement"], different);
+        assert!(rows[0]["composed_from"].is_null());
+        for row in &rows[1..3] {
+            assert_eq!(row["status"], "satisfied");
+            assert_eq!(row["composed_from"], json!([premise]));
+        }
+        assert_eq!(rows[3]["status"], "satisfied");
+        if changed_provider {
+            assert_eq!(rows[0]["status"], "violated");
+            assert!(rows[0]["inputs"][0].as_i64().unwrap() < 0);
+            assert_eq!(rows[0]["result"], false);
+        } else {
+            assert_eq!(rows[0]["status"], "satisfied");
+            edit.ok(json!({"op":"begin","revision":2}));
+            edit.ok(json!({"op":"replace","id":changed,"node":{"kind":"i32","value":3}}));
+            edit.ok(json!({"op":"commit"}));
+        }
+    }
+    edit.close();
+}

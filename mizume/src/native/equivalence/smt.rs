@@ -162,7 +162,7 @@ impl Body {
 struct Lower<'a> {
     graph: &'a Graph,
     integer_holes: &'a [Id],
-    phase: &'static str,
+    phase: &'a str,
     active: BTreeSet<Id>,
     defined: BTreeSet<Id>,
     definitions: String,
@@ -208,7 +208,7 @@ fn pack(terms: Vec<String>) -> String {
 }
 
 impl<'a> Lower<'a> {
-    fn new(graph: &'a Graph, phase: &'static str) -> Self {
+    fn new(graph: &'a Graph, phase: &'a str) -> Self {
         Self {
             graph,
             integer_holes: &[],
@@ -609,6 +609,9 @@ impl<'a> Lower<'a> {
                     .map(|arg| self.expression(*arg, env, values, depth + 1))
                     .collect::<Lowered<Vec<_>>>()?;
                 if let Some(calls) = &mut values.calls {
+                    if calls.len() == modular::MAX_CALLS {
+                        return Unsupported::at(id, "abstract_call_limit");
+                    }
                     let signature = Signature::read(self.graph, *function)?;
                     let sort = self.type_sort(signature.returns)?;
                     let result = format!("abstract_{}", calls.len());
