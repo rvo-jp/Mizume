@@ -465,6 +465,21 @@ fn compact_mcp_describes_the_advertised_schema_and_can_show_the_full_schema() {
     );
     assert!(!full.0 && full.1["inputSchema"]["$defs"].get("Node").is_some());
     assert!(concise["inputSchema"]["$defs"].get("Node").is_none());
+    let (error, repair) = tool(
+        &mut compact,
+        "describe",
+        json!({"edit":"enforce_call_contracts"}),
+    );
+    assert!(!error, "{repair}");
+    let schema = &repair["inputSchema"];
+    assert!(
+        schema["description"].as_str().is_some_and(|help| {
+            help.contains("Typed holes on approved argument paths") && help.contains("verify:true")
+        }),
+        "{repair}"
+    );
+    assert_eq!(schema["required"], json!(["op"]));
+    assert!(schema.get("$defs").is_none());
     let (error, rejected) = tool(&mut compact, "describe", json!({"detail":"full"}));
     assert!(error && diagnostic(&rejected, "invalid_arguments"));
     compact.close();

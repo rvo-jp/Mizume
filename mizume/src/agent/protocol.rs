@@ -109,10 +109,19 @@ pub(super) enum Request {
     EnforceCallScope {
         requirement: Id,
     },
+    /// After structural edits, migrate calls through approved compatibility
+    /// wrappers and repair unchanged argument-flow contracts together.
+    /// Typed holes on approved argument paths can be completed. Use apply
+    /// with verify:true to also run retained native examples.
     EnforceCallContracts {},
+    /// Reapply one unchanged retained parameter-flow requirement to the draft.
+    /// Supply its requirement ID. Other requirements still apply when the draft is checked.
     EnforceParameterFlow {
         requirement: Id,
     },
+    /// Find and repair violated, unchanged argument-flow requirements after
+    /// structural edits. Infer missing values only on approved argument paths.
+    /// Changes are kept together after the structural checks pass.
     EnforceParameterFlows {},
     SetRequirementRetained {
         id: Id,
@@ -123,6 +132,9 @@ pub(super) enum Request {
         literal: LiteralSelection,
         name: String,
     },
+    /// Route selected source parameters through private calls to a target
+    /// argument with a known prior literal. Set retain_parameter_flow to save
+    /// that requirement for future edits.
     PropagateParameter(crate::refactor::parameter_flow::Propagation),
     IntroduceVariant(PublicMigration),
     PackParameters(PackParameters),
