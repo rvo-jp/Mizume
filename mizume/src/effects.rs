@@ -337,7 +337,7 @@ pub(crate) fn check_publication_reads(graph: &Graph, requirement: Id) -> Option<
     let (code, message, effect, witness) = if let Some((effect, witness)) = unsupported {
         (
             "untracked_publication_read",
-            "completed-input protection requires entry files read in full by byte_buffer.source",
+            "completed-input protection requires byte_buffer.source or with_file_bytes for each entry file read",
             effect,
             witness,
         )
