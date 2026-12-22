@@ -110,8 +110,9 @@ pub(super) enum Request {
         requirement: Id,
     },
     EnforceParameterFlow {
-        requirement: Option<Id>,
+        requirement: Id,
     },
+    EnforceParameterFlows {},
     SetRequirementRetained {
         id: Id,
         retained: bool,
@@ -330,10 +331,12 @@ pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
         Request::EnforceCallScope { requirement } => {
             Reply::refactoring(kernel.enforce_call_scope(requirement)?)
         }
-        Request::EnforceParameterFlow { requirement } => Reply::Refactoring(match requirement {
-            Some(id) => json!({"parameter_flow_repair":kernel.enforce_parameter_flow(id)?}),
-            None => json!({"parameter_flow_repairs":kernel.enforce_parameter_flow_violations()?}),
-        }),
+        Request::EnforceParameterFlow { requirement } => Reply::Refactoring(
+            json!({"parameter_flow_repair":kernel.enforce_parameter_flow(requirement)?}),
+        ),
+        Request::EnforceParameterFlows {} => Reply::Refactoring(
+            json!({"parameter_flow_repairs":kernel.enforce_parameter_flow_violations()?}),
+        ),
         Request::RestoreResultFields {
             requirement,
             reference_commit,

@@ -36,10 +36,20 @@ struct ReportFlows {
     )
 ))]
 fn seed_report_flows(path: &std::path::Path) -> ReportFlows {
+    struct Flow {
+        name: &'static str,
+        source: Value,
+        parameter: Value,
+        target: Value,
+        argument: Value,
+        call: Value,
+        previous: i32,
+    }
+
     let mut seed = Session::open(path);
     seed.ok(json!({"op":"begin","revision":0}));
 
-    let mut flow = |name: &str, previous: i32| {
+    let mut flow = |name: &'static str, previous: i32| {
         let source = seed.insert(json!({"kind":"parameter","name":name,"ty":"i32"}));
         let parameter = seed.insert(json!({"kind":"parameter","name":name,"ty":"i32"}));
         let read = seed.insert(json!({"kind":"read","binding":parameter}));
@@ -48,33 +58,31 @@ fn seed_report_flows(path: &std::path::Path) -> ReportFlows {
             "params":[parameter],"returns":"i32","body":body,"result":read}));
         let argument = seed.insert(json!({"kind":"i32","value":previous}));
         let call = seed.insert(json!({"kind":"call","function":target,"args":[argument]}));
-        (source, parameter, target, argument, call, previous)
+        Flow {
+            name,
+            source,
+            parameter,
+            target,
+            argument,
+            call,
+            previous,
+        }
     };
-    let (limit, limit_parameter, limit_target, limit_arg, limit_call, old_limit) = flow("limit", 7);
-    let (offset, offset_parameter, offset_target, offset_arg, offset_call, old_offset) =
-        flow("offset", 11);
+    let limit = flow("limit", 7);
+    let offset = flow("offset", 11);
     let result =
-        seed.insert(json!({"kind":"binary","op":"add","left":limit_call,"right":offset_call}));
+        seed.insert(json!({"kind":"binary","op":"add","left":limit.call,"right":offset.call}));
     let body = empty_block(&mut seed);
-    let entry_node = json!({"kind":"function","name":"report","params":[limit,offset],
+    let entry_node = json!({"kind":"function","name":"report","params":[limit.source,offset.source],
         "returns":"i32","body":body,"result":result});
     let entry = seed.insert(entry_node.clone());
     seed.ok(json!({"op":"set_entry","entry":entry}));
     let mut requirements = Vec::new();
-    for (source, target, parameter, previous, name) in [
-        (&limit, &limit_target, &limit_parameter, old_limit, "limit"),
-        (
-            &offset,
-            &offset_target,
-            &offset_parameter,
-            old_offset,
-            "offset",
-        ),
-    ] {
+    for flow in [&limit, &offset] {
         let saved = seed.ok(json!({"op":"propagate_parameter",
-            "sources":[{"function":entry,"parameter":source}],"target":target,
-            "target_parameter":parameter,"previous":previous,"name":name,
-            "retain_parameter_flow":format!("Forward the requested {name} to the report")}));
+            "sources":[{"function":entry,"parameter":flow.source}],"target":flow.target,
+            "target_parameter":flow.parameter,"previous":flow.previous,"name":flow.name,
+            "retain_parameter_flow":format!("Forward the requested {} to the report",flow.name)}));
         requirements.push(saved["propagated_parameter"]["requirement"].clone());
     }
     let acceptance = seed.insert(json!({"kind":"requirement","retained":true,
@@ -85,10 +93,10 @@ fn seed_report_flows(path: &std::path::Path) -> ReportFlows {
     ReportFlows {
         entry,
         entry_node,
-        limit_arg,
-        offset_arg,
-        limit_target,
-        offset_target,
+        limit_arg: limit.argument,
+        offset_arg: offset.argument,
+        limit_target: limit.target,
+        offset_target: offset.target,
         requirements,
         acceptance,
     }
@@ -147,7 +155,7 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
     );
     assert_eq!(fs::read(&path).unwrap(), saved);
 
-    edits.push(json!({"op":"enforce_parameter_flow"}));
+    edits.push(json!({"op":"enforce_parameter_flows"}));
     let mut unknown = edits.clone();
     unknown[1]["node"]["value"] = json!(19);
     let (failed, refused) = tool(&mut session, "apply", json!({"revision":1,"edits":unknown}));
@@ -182,7 +190,7 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
         "apply",
         json!({"revision":2,"verify":true,"edits":[
             {"op":"replace","id":offset_arg,"node":{"kind":"i32","value":11}},
-            {"op":"enforce_parameter_flow"}
+            {"op":"enforce_parameter_flows"}
         ]}),
     );
     assert!(!failed, "{applied}");
@@ -302,6 +310,105 @@ fn merge_replays_parameter_flows_across_independent_edits() {
 }
 
 #[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn replay_rechecks_a_dependent_flow_after_its_input_is_restored() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dependent.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+
+    let mut forwarding = |name: &str, callee: Option<&Value>| {
+        let parameter = seed.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+        let argument = seed.insert(json!({"kind":"read","binding":parameter}));
+        let result = if let Some(callee) = callee {
+            seed.insert(json!({"kind":"call","function":callee,"args":[argument]}))
+        } else {
+            argument.clone()
+        };
+        let body = empty_block(&mut seed);
+        let function = seed.insert(json!({"kind":"function","name":name,"params":[parameter],
+            "body":body,"result":result,"returns":"i32"}));
+        (function, parameter, argument)
+    };
+    let (store, store_parameter, _) = forwarding("store", None);
+    let (route, route_parameter, _) = forwarding("route", Some(&store));
+    let (report, report_parameter, supplied) = forwarding("report", Some(&route));
+    seed.ok(json!({"op":"set_entry","entry":report}));
+    let mut policies = Vec::new();
+    for (target, parameter) in [(&store, store_parameter), (&route, route_parameter)] {
+        policies.push(seed.insert(json!({"kind":"requirement","retained":true,
+            "statement":"Keep forwarding the caller's limit","targets":[target],
+            "parameter_flow":{"sources":[{"function":report,"parameter":report_parameter}],
+                "target_parameter":parameter,"previous":7}})));
+    }
+    let acceptance = seed.insert(json!({"kind":"requirement","retained":true,
+        "statement":"The report uses the requested limit","targets":[report],
+        "inputs":[23],"exit_code":23}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[{"op":"enforce_parameter_flow","requirement":null}]}),
+    );
+    assert!(failed, "{rejected}");
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":supplied,"node":{"kind":"i32","value":7}},
+            {"op":"enforce_parameter_flows"}
+        ]}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([acceptance]));
+    assert_eq!(
+        applied["refactorings"][0]["parameter_flow_repairs"],
+        json!([{
+            "requirement":policies[1],"added_parameters":0,"forwarded_calls":0,
+            "fallback_calls":0,"target_calls":1
+        }])
+    );
+    let approved = fs::read(&path).unwrap();
+    let graph: Value = serde_json::from_slice(&approved).unwrap();
+    let mut function = graph["nodes"][route.to_string()].clone();
+    let call = function["result"].clone();
+    function["result"] = graph["nodes"][call.to_string()]["args"][0].clone();
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":route,"node":function},
+            {"op":"remove","id":call},
+            {"op":"enforce_parameter_flows"}
+        ]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "no_parameter_path"),
+        "{rejected}"
+    );
+    assert_eq!(
+        rejected["diagnostics"][0]["parameter_flow_requirement"],
+        policies[0]
+    );
+    assert_eq!(fs::read(&path).unwrap(), approved);
+}
+
+#[test]
 fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("binding.spg.json");
@@ -367,6 +474,22 @@ fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
         assert_eq!(receipt["diagnostics"][0]["node"], requirement);
         assert_eq!(fs::read(&path).unwrap(), old_bytes);
     }
+    let mut changed = export.clone();
+    changed["function"] = json!(15);
+    let (error, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":boundary,"node":changed},
+            {"op":"enforce_parameter_flows"}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&receipt, "delegation_reopened"),
+        "{receipt}"
+    );
+    assert_eq!(receipt["diagnostics"][0]["edit"], 1);
+    assert_eq!(fs::read(&path).unwrap(), old_bytes);
     let (error, receipt) = tool(
         &mut session,
         "apply",

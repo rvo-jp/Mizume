@@ -324,6 +324,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::EnforceFilePolicy { .. }
                 | Request::EnforceCallScope { .. }
                 | Request::EnforceParameterFlow { .. }
+                | Request::EnforceParameterFlows {}
                 | Request::ImplementDelegation { .. }
                 | Request::ImplementByteFold { .. }
                 | Request::ImplementFileFold(_)

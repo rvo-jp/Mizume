@@ -4,7 +4,9 @@ use super::{
     scope::{self, MergeScopeRepair},
 };
 use crate::{
-    check::{delegation_wrapper, forwarding, validate, validate_transition},
+    check::{
+        delegation_wrapper, forwarding, parameter_flow::CallIndex, validate, validate_transition,
+    },
     identity::{self, Identity, TrackedIds},
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
@@ -163,25 +165,30 @@ fn merge(
         );
         let first_generated = Id(candidate.next_id);
         if let Some(requirements) = parameter_flow::violated_requirements(&diagnostics) {
+            let base_index = CallIndex::new(base_view.graph);
             let known = requirements
                 .into_iter()
                 .map(|id| {
                     base_view
-                        .approved_parameter_relays(&merged, id)
+                        .approved_parameter_relays(&base_index, &merged, id)
                         .map(|relays| (id, relays))
                 })
                 .collect::<Outcome<BTreeMap<_, _>>>();
             let replay = known.and_then(|known| {
                 parameter_flow::repair_flows(
-                    &mut candidate,
+                    &candidate,
                     known.iter().map(|(&id, relays)| (id, relays)),
                 )
             });
             match replay {
-                Ok(mut reports) if reports.len() == 1 => {
-                    receipt.parameter_flow_replay = reports.pop();
+                Ok((updated, mut reports)) => {
+                    candidate = updated;
+                    if reports.len() == 1 {
+                        receipt.parameter_flow_replay = reports.pop();
+                    } else {
+                        receipt.parameter_flow_replays = reports;
+                    }
                 }
-                Ok(reports) => receipt.parameter_flow_replays = reports,
                 Err(reason) => {
                     let mut diagnostics = diagnostics;
                     diagnostics.extend(reason);
@@ -288,7 +295,12 @@ impl<'a> Indexed<'a> {
         Some(node)
     }
 
-    fn approved_parameter_relays(&self, merged: &Self, requirement: Id) -> Outcome<BTreeSet<Id>> {
+    fn approved_parameter_relays(
+        &self,
+        index: &CallIndex,
+        merged: &Self,
+        requirement: Id,
+    ) -> Outcome<BTreeSet<Id>> {
         let key = merged.unified[&requirement];
         let approved = || {
             failure(
@@ -302,7 +314,7 @@ impl<'a> Indexed<'a> {
             return Err(approved());
         }
         // Node selection already requires both branches to keep the ancestor's retained rules.
-        let scope = parameter_flow::relay_scope(self.graph, id)?;
+        let scope = parameter_flow::approved_relays(self.graph, index, id)?;
         Ok(scope
             .into_iter()
             .filter_map(|old| merged.handle(self.unified[&old]))

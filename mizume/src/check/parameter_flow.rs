@@ -255,16 +255,21 @@ pub(crate) fn check_current(graph: &Graph, diagnostics: &mut Vec<Diagnostic>) {
         else {
             continue;
         };
-        if !retained {
-            diagnostics.push(Diagnostic::new(
+        let checked = if *retained {
+            index
+                .get_or_insert_with(|| CallIndex::new(graph))
+                .check(graph, id, targets, flow)
+        } else {
+            Err(failure(
                 "invalid_parameter_flow",
                 id,
                 "retain the parameter flow requirement",
-            ));
-            continue;
-        }
-        let index = index.get_or_insert_with(|| CallIndex::new(graph));
-        if let Err(errors) = index.check(graph, id, targets, flow) {
+            ))
+        };
+        if let Err(mut errors) = checked {
+            for error in &mut errors {
+                error.parameter_flow_requirement.get_or_insert(id);
+            }
             diagnostics.extend(errors);
         }
     }
