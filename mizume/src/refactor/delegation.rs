@@ -1,7 +1,7 @@
 use crate::{
     check::{CheckedGraph, delegation_wrapper, forwarding, validate},
     kernel::{Outcome, failure, insert_node},
-    model::{Delegation, Graph, Id, Node, ReturnValue},
+    model::{Delegation, FileReportOutput, Graph, Id, Node, ReturnValue},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -134,14 +134,18 @@ fn same_file_report_except_columns(prior: &Delegation, next: &Delegation) -> boo
             Delegation::FileProjection {
                 function: source,
                 max_buffer_bytes: buffer,
-                output: Some(output),
+                output: Some(FileReportOutput { accept, fields: _ }),
             },
             Delegation::FileProjection {
                 function: next_source,
                 max_buffer_bytes: next_buffer,
-                output: Some(next_output),
+                output:
+                    Some(FileReportOutput {
+                        accept: next_accept,
+                        fields: _,
+                    }),
             },
-        ) => source == next_source && buffer == next_buffer && output.accept == next_output.accept,
+        ) => source == next_source && buffer == next_buffer && accept == next_accept,
         _ => prior == next,
     }
 }

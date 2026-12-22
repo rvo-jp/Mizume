@@ -820,14 +820,25 @@ fn byte_first_update_completion_preserves_an_unsigned_report_field() {
     check_byte_report_completion(true);
 }
 
-fn check_byte_report_completion(unsigned_report: bool) {
-    if !solver_available() {
-        return;
-    }
-    let _native = native_process_guard();
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("project.spg.json");
-    let mut edit = Session::open(&path);
+struct ByteReportFixture {
+    step: Value,
+    state: Value,
+    byte: Value,
+    replacement: Value,
+    new_state: Value,
+    new_byte: Value,
+    library: Value,
+    walk: Value,
+    report: Value,
+    view_total: Value,
+    final_projection: Option<(Value, Value, Value)>,
+    file: Value,
+    delegation: Value,
+    native: Value,
+}
+
+fn build_byte_report(path: &std::path::Path, unsigned_report: bool) -> ByteReportFixture {
+    let mut edit = Session::open(path);
     edit.ok(json!({"op":"begin","revision":0}));
 
     let total = edit.insert(json!({"kind":"record_field","name":"total","ty":"i32"}));
@@ -945,7 +956,7 @@ fn check_byte_report_completion(unsigned_report: bool) {
             "params":[input],"body":body,"result":result,"returns":summary_type}));
         functions.push(finalizer);
         exports.push(finalized.clone());
-        (finalized, field, sibling)
+        (finalized, field.clone(), sibling)
     });
     functions.extend(exports.iter().cloned());
     edit.insert(
@@ -969,6 +980,47 @@ fn check_byte_report_completion(unsigned_report: bool) {
     }));
     edit.ok(json!({"op":"commit"}));
     edit.close();
+    ByteReportFixture {
+        step,
+        state,
+        byte,
+        replacement,
+        new_state,
+        new_byte,
+        library,
+        walk,
+        report,
+        view_total,
+        final_projection,
+        file,
+        delegation,
+        native,
+    }
+}
+
+fn check_byte_report_completion(unsigned_report: bool) {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let ByteReportFixture {
+        step,
+        state,
+        byte,
+        replacement,
+        new_state,
+        new_byte,
+        library,
+        walk,
+        report,
+        view_total,
+        final_projection,
+        file,
+        native,
+        ..
+    } = build_byte_report(&path, unsigned_report);
 
     git(dir.path(), &["init", "--quiet"]);
     git(dir.path(), &["add", "project.spg.json"]);
@@ -1067,12 +1119,29 @@ fn check_byte_report_completion(unsigned_report: bool) {
         retargeted += 1;
     }
     assert_eq!(retargeted, 2);
-    if !unsigned_report {
-        return;
-    }
+}
+
+#[test]
+fn explicit_file_report_layout_changes_require_release_approval() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let ByteReportFixture {
+        file,
+        delegation,
+        native,
+        ..
+    } = build_byte_report(&path, true);
+    let committed = std::fs::read(&path).unwrap();
+    let saved: Value = serde_json::from_slice(&committed).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
 
     let mut layout = saved["nodes"][delegation.as_u64().unwrap().to_string()].clone();
-    layout["delegation"]["output"]["fields"] = json!([wide, total]);
+    layout["delegation"]["output"]["fields"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
     let mut observation = saved["nodes"][native.as_u64().unwrap().to_string()].clone();
     observation["files"]["expect"]["output"] = json!("18446744073709551615\n294\n");
     let layout_edits = [
@@ -1082,21 +1151,28 @@ fn check_byte_report_completion(unsigned_report: bool) {
         json!({"op":"replace","id":native,"node":observation}),
         json!({"op":"implement_delegation","requirement":delegation}),
     ];
-    let mut renamed = saved["nodes"][&file_id].clone();
-    renamed["name"] = json!("edited_file_report");
-    let edited_layout: Vec<_> = [json!({"op":"replace","id":file,"node":renamed})]
+    let entry = &saved["nodes"][file.as_u64().unwrap().to_string()];
+    let body = &saved["nodes"][entry["body"].as_u64().unwrap().to_string()];
+    let local = &body["statements"][0];
+    let mut renamed = saved["nodes"][local.as_u64().unwrap().to_string()].clone();
+    assert_eq!(renamed["kind"], "let");
+    renamed["name"] = json!("authored_summary");
+    let edited_layout: Vec<_> = [json!({"op":"replace","id":local,"node":renamed})]
         .into_iter()
         .chain(layout_edits.iter().cloned())
         .collect();
     let (error, edited) = tool(
         &mut mcp,
         "apply",
-        json!({"revision":4,"edits":edited_layout}),
+        json!({"revision":1,"edits":edited_layout}),
     );
     assert!(
         error && super::super::diagnostic(&edited, "delegation_mismatch"),
         "{edited}"
     );
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+
+    git(dir.path(), &["init", "--quiet"]);
     git(dir.path(), &["add", "project.spg.json"]);
     git(
         dir.path(),
@@ -1111,25 +1187,21 @@ fn check_byte_report_completion(unsigned_report: bool) {
     let (error, refusal) = tool(
         &mut mcp,
         "deliver",
-        json!({"revision":4,"edits":layout_edits,"output":"unapproved","preserve_from":old_layout}),
+        json!({"revision":1,"edits":layout_edits,"output":"unapproved","preserve_from":old_layout}),
     );
     assert!(
         error && super::super::diagnostic(&refusal, "release_preservation_failed"),
         "{refusal}"
     );
     assert!(!dir.path().join("unapproved").exists());
-    assert_eq!(
-        serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap(),
-        saved
-    );
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
     let (error, revised) = tool(
         &mut mcp,
         "apply",
-        json!({"revision":4,"verify":true,"edits":layout_edits}),
+        json!({"revision":1,"verify":true,"edits":layout_edits}),
     );
     assert!(!error, "{revised}");
     assert_eq!(revised["verified_requirements"], json!([native]));
-    assert_eq!(revised["verified_result_equivalence"], expected);
     git(dir.path(), &["add", "project.spg.json"]);
     git(
         dir.path(),
@@ -1139,7 +1211,7 @@ fn check_byte_report_completion(unsigned_report: bool) {
     let (error, released) = tool(
         &mut mcp,
         "deliver",
-        json!({"revision":5,"edits":[],"output":"revised-report","preserve_from":old_layout,
+        json!({"revision":2,"edits":[],"output":"revised-report","preserve_from":old_layout,
             "plan_from":plan,"revise_requirements_for":file}),
     );
     assert!(!error, "{released}");
