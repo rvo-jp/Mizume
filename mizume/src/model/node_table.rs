@@ -1,6 +1,8 @@
 //! Keep immutable node pages shared when a draft changes only part of a graph.
 
-use super::{Id, Membership, Node, StructuralInputs, incoming::Incoming};
+use super::{
+    CallArguments, CallInvocation, Id, Membership, Node, StructuralInputs, incoming::Incoming,
+};
 use crate::{check::Analysis, effects::EffectIndex};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
 use std::{
@@ -28,6 +30,7 @@ struct Storage {
     pages: BTreeMap<u32, Arc<Page>>,
     len: usize,
     incoming: OnceLock<Incoming>,
+    bound_calls: OnceLock<BTreeMap<Id, CallInvocation<'static>>>,
     analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
     effects: OnceLock<Arc<EffectIndex>>,
     memberships: OnceLock<Memberships>,
@@ -94,6 +97,7 @@ impl NodeTable {
     fn storage_mut(&mut self) -> &mut Storage {
         let storage = Arc::make_mut(&mut self.0);
         storage.incoming.take();
+        storage.bound_calls.take();
         storage.analysis.take();
         storage.effects.take();
         storage.memberships.take();
@@ -161,6 +165,29 @@ impl NodeTable {
         build: impl FnOnce() -> Arc<EffectIndex>,
     ) -> &Arc<EffectIndex> {
         self.0.effects.get_or_init(build)
+    }
+
+    pub(super) fn bound_invocation(&self, call: Id) -> Option<&CallInvocation<'static>> {
+        self.0
+            .bound_calls
+            .get_or_init(|| {
+                self.iter()
+                    .filter_map(|(&id, node)| {
+                        let Node::Call {
+                            function,
+                            args: args @ CallArguments::Bound(_),
+                        } = node
+                        else {
+                            return None;
+                        };
+                        let Node::Function { params, .. } = self.get(function)? else {
+                            return None;
+                        };
+                        Some((id, args.bound_invocation(params)?))
+                    })
+                    .collect()
+            })
+            .get(&call)
     }
 
     pub(crate) fn len(&self) -> usize {

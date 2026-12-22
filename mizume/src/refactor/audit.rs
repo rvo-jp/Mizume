@@ -248,9 +248,7 @@ impl PublicMigration {
                     check.expect_fresh(extra, default)?;
                     migrated_calls += 1;
                     *function == variant
-                        && base
-                            .call_arguments(id)
-                            .is_some_and(|args| original == args.as_ref())
+                        && base.call_arguments(id).is_some_and(|args| original == args)
                         && args.values().chain([extra]).eq(new_args.values())
                 }
                 _ => actual == Some(old),

@@ -290,7 +290,7 @@ impl PathIndex {
                 let args = graph.call_arguments(call).expect("validated call");
                 // Unknown origins remain unknown in callers. Known origins
                 // refer to the callee parameter's corresponding argument.
-                let argument = argument_at_origin(&param_index, parameter, &args);
+                let argument = argument_at_origin(&param_index, parameter, args);
                 let actual = argument.map(|argument| origins(&values, argument));
                 for origin in actual
                     .into_iter()

@@ -260,7 +260,7 @@ pub(crate) fn complete(
             let args = graph
                 .call_arguments(*result)
                 .expect("resolved forwarding call");
-            (*result, args.into_owned())
+            (*result, args.to_vec())
         }
         None => (*result, forwarding_reads(&mut trial, params)?),
     };

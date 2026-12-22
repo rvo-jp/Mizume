@@ -250,7 +250,7 @@ impl Report {
                 (Some(function), Some(Node::Call { function: actual, args })) if function == *actual && args.is_empty())
             && matches!(graph.nodes.get(update), Some(Node::Call { function, .. })
                 if *function == self.step && graph.call_arguments(*update).is_some_and(|args|
-                    matches!(args.as_ref(), [value, octet] if reads(*value, *state) && reads(*octet, *byte))))
+                    matches!(args, [value, octet] if reads(*value, *state) && reads(*octet, *byte))))
     }
 }
 
@@ -282,7 +282,7 @@ fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id, Type)>
         return None;
     };
     let args = graph.call_arguments(expression)?;
-    let (fold, args, input) = match args.as_ref() {
+    let (fold, args, input) = match args {
         [argument] if reads(*argument, input) => {
             let (forwarded, result, _) = expression_result(graph, *function, Type::ByteView)?;
             let Node::Call { function, .. } = graph.nodes.get(&result)? else {
@@ -292,7 +292,7 @@ fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id, Type)>
         }
         _ => (*function, args, input),
     };
-    let &[seed, bytes] = args.as_ref() else {
+    let &[seed, bytes] = args else {
         return None;
     };
     if !reads(bytes, input) {

@@ -4452,11 +4452,17 @@ impl Graph {
         args.invocation(params)
     }
 
-    pub(crate) fn call_arguments(&self, call: Id) -> Option<std::borrow::Cow<'_, [Id]>> {
+    pub(crate) fn call_arguments(&self, call: Id) -> Option<&[Id]> {
         let Node::Call { function, args } = self.nodes.get(&call)? else {
             return None;
         };
-        self.invocation(*function, args).map(|call| call.arguments)
+        if !matches!(self.nodes.get(function), Some(Node::Function { .. })) {
+            return None;
+        }
+        match args {
+            CallArguments::Positional(args) => Some(args),
+            CallArguments::Bound(_) => Some(&self.nodes.bound_invocation(call)?.arguments),
+        }
     }
 
     /// Enumerate direct calls in a structurally validated graph, keyed by call ID.

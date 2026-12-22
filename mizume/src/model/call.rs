@@ -17,6 +17,7 @@ pub(crate) struct CallBinding {
     pub(super) value: Id,
 }
 
+#[derive(Debug)]
 pub(crate) struct CallInvocation<'a> {
     pub(crate) arguments: Cow<'a, [Id]>,
     evaluation: Vec<usize>,
@@ -79,14 +80,18 @@ impl CallArguments {
 
     /// Resolve evaluation slots against this callee's current formal order.
     pub(crate) fn invocation(&self, parameters: &[Id]) -> Option<CallInvocation<'_>> {
-        let Self::Bound(bindings) = self else {
-            let Self::Positional(args) = self else {
-                unreachable!()
-            };
-            return Some(CallInvocation {
+        match self {
+            Self::Positional(args) => Some(CallInvocation {
                 arguments: Cow::Borrowed(args),
                 evaluation: Vec::new(),
-            });
+            }),
+            Self::Bound(_) => self.bound_invocation(parameters),
+        }
+    }
+
+    pub(super) fn bound_invocation(&self, parameters: &[Id]) -> Option<CallInvocation<'static>> {
+        let Self::Bound(bindings) = self else {
+            return None;
         };
         if bindings.len() != parameters.len() {
             return None;
