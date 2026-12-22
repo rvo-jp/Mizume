@@ -2735,6 +2735,22 @@ fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
     );
 
     let saved = std::fs::read(&path).unwrap();
+    for verify in [false, true] {
+        let (error, report) = tool(
+            &mut mcp,
+            "apply",
+            json!({"revision":2,"verify":verify,"edits":[
+                {"op":"replace","id":symbols["30"],"node":{"kind":"module","name":"amounts",
+                    "functions":[symbols["10"],symbols["20"]],"exports":[symbols["10"],symbols["20"]],
+                    "records":[symbols["1"]],"contracts":[frame.as_u64().unwrap()+1]}}
+            ]}),
+        );
+        assert!(
+            error && super::super::diagnostic(&report, "module_contract_changed"),
+            "{report}"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), saved);
+    }
     let (error, report) = tool(
         &mut mcp,
         "apply",

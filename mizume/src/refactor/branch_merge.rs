@@ -191,8 +191,8 @@ fn merge(
         candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
         receipt.record_changes(current, &candidate);
     }
-    proofs::require_pinned_predicates(base, &candidate)?;
-    proofs::require_pinned_predicates(current, &candidate)?;
+    proofs::require_portable_postconditions(base, &candidate)?;
+    proofs::require_portable_postconditions(current, &candidate)?;
     if proofs::has_checks(&candidate) {
         let (project, name) = project
             .and_then(|path| snapshot_name(path).map(|name| (path, name)))

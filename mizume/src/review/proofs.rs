@@ -209,7 +209,7 @@ pub(crate) fn require_preserved(
     require_unchanged_postconditions(committed, candidate, revisions, |_| true)
 }
 
-pub(crate) fn require_pinned_predicates(committed: &Graph, candidate: &Graph) -> Outcome<()> {
+pub(crate) fn require_portable_postconditions(committed: &Graph, candidate: &Graph) -> Outcome<()> {
     require_unchanged_postconditions(committed, candidate, &BTreeSet::new(), |condition| {
         matches!(condition, ApprovedPostcondition::Pinned { .. })
     })
@@ -230,7 +230,13 @@ fn require_unchanged_postconditions(
         else {
             continue;
         };
-        if !retain(prior) {
+        let mut publishers = committed
+            .incoming()
+            .to(id)
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::ModuleContract)
+            .peekable();
+        if !retain(prior) && publishers.peek().is_none() {
             continue;
         }
         if !matches!(candidate.nodes.get(&id), Some(Node::Requirement {
@@ -243,17 +249,14 @@ fn require_unchanged_postconditions(
                 "retain the approved postcondition or select its revision in an approved release plan",
             ));
         }
-        if matches!(prior.as_ref(), ApprovedPostcondition::Pinned { .. })
-            && committed.incoming().to(id).iter().any(|edge| {
-                edge.kind == EdgeKind::ModuleContract
-                    && !matches!(candidate.nodes.get(&edge.source), Some(Node::Module { contracts, .. })
-                        if contracts.contains(&id))
-            })
-        {
+        if publishers.any(|edge| {
+            !matches!(candidate.nodes.get(&edge.source), Some(Node::Module { contracts, .. })
+                if contracts.contains(&id))
+        }) {
             return Err(failure(
                 "module_contract_changed",
                 id,
-                "keep the pinned predicate contract in its publishing module",
+                "keep the retained postcondition in its publishing module",
             ));
         }
     }

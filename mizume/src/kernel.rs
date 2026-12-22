@@ -1699,7 +1699,7 @@ impl Kernel {
     ) -> Outcome<Commit> {
         let (prepared, checked) =
             self.prepare_commit(policy, migration, true, identity::AllocationMode::Fresh)?;
-        proofs::require_pinned_predicates(&self.committed, checked.graph())?;
+        proofs::require_portable_postconditions(&self.committed, checked.graph())?;
         self.save_commit(prepared)
     }
 
