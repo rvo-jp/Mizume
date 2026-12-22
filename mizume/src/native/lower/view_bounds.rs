@@ -1,4 +1,4 @@
-use crate::model::{EdgeKind, Graph, Id, Node, Operator, Type};
+use crate::model::{Graph, Id, Node, Operator, Type};
 use std::collections::BTreeSet;
 
 pub(super) struct Loop {
@@ -83,11 +83,11 @@ fn read_binding(graph: &Graph, expression: Id) -> Option<Id> {
 fn immutable_size(graph: &Graph, binding: Id) -> bool {
     match graph.nodes[&binding] {
         Node::Parameter { ty: Type::Size, .. } => true,
-        // Some nodes write results into bindings without using a Set node.
-        Node::Let { ty: Type::Size, .. } => graph.incoming().to(binding).iter().all(|edge| {
-            edge.kind == EdgeKind::Containment
-                || matches!(graph.nodes[&edge.source], Node::Read { binding: read } if read == binding)
-        }),
+        Node::Let { ty: Type::Size, .. } => !graph
+            .incoming()
+            .to(binding)
+            .iter()
+            .any(|edge| edge.may_write),
         _ => false,
     }
 }

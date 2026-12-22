@@ -283,7 +283,7 @@ mod tests {
         let mut graph: Graph = serde_json::from_value(json!({
             "format": 1,
             "revision": 0,
-            "next_id": 30,
+            "next_id": 33,
             "entry": null,
             "nodes": {
                 "1": {"kind": "block", "statements": [2, 4, 6]},
@@ -301,7 +301,7 @@ mod tests {
                 "13": {"kind": "set", "binding": 4, "value": 14},
                 "14": {"kind": "unsafe_c_call", "import": 21, "args": []},
                 "15": {"kind": "block", "statements": []},
-                "16": {"kind": "with_c_resource", "resource": 31, "body": 15,
+                "16": {"kind": "with_c_resource", "resource": 32, "body": 15,
                        "on_unavailable": 17, "release_result": 4},
                 "17": {"kind": "block", "statements": []},
                 "18": {"kind": "parameter", "name": "path", "ty": "path"},
@@ -316,6 +316,8 @@ mod tests {
                 "27": {"kind": "parameter", "name": "count", "ty": "i32"},
                 "28": {"kind": "parameter", "name": "byte", "ty": "i32"},
                 "29": {"kind": "read", "binding": 27},
+                "30": {"kind": "parameter", "name": "captured", "ty": "i32"},
+                "31": {"kind": "parameter", "name": "line", "ty": "byte_view"},
             },
         }))
         .unwrap();
@@ -335,5 +337,37 @@ mod tests {
                 "{statement}"
             );
         }
+
+        let Node::FoldFile {
+            line, byte, status, ..
+        } = graph.nodes.get_mut(&Id(24)).unwrap()
+        else {
+            panic!("expected the file fold");
+        };
+        *line = Some(
+            serde_json::from_value(json!({"binding":31,"max_bytes":64,
+            "captures":[{"binding":30,"from":4}]}))
+            .unwrap(),
+        );
+        *byte = None;
+        *status = None;
+        assert_eq!(return_source(&graph, Id(1), Id(8)), Some(Id(20)));
+        let capture_may_write = |graph: &Graph| {
+            graph
+                .incoming()
+                .to(Id(4))
+                .iter()
+                .find(|edge| edge.source == Id(24))
+                .unwrap()
+                .may_write
+        };
+        assert!(!capture_may_write(&graph));
+
+        let Node::FoldFile { status, .. } = graph.nodes.get_mut(&Id(24)).unwrap() else {
+            panic!("expected the file fold");
+        };
+        *status = Some(Id(4));
+        assert_eq!(return_source(&graph, Id(1), Id(8)), None);
+        assert!(capture_may_write(&graph));
     }
 }

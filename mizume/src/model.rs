@@ -2944,7 +2944,7 @@ macro_rules! node_edges {
                     }
                     for LineCapture { binding, from } in captures {
                         $child!(binding, Parameter);
-                        $reference!(from, Binding);
+                        $reference!(from, Binding, read);
                     }
                     if let Some(LineProjection { binding, value }) = projection {
                         $child!(binding, Parameter);
@@ -2957,7 +2957,7 @@ macro_rules! node_edges {
                     }) = index_capture
                     {
                         $child!(binding, LineIndexBinding);
-                        $reference!(from, Binding);
+                        $reference!(from, Binding, read);
                         if let Some(LineIndexProbe {
                             key,
                             when,
@@ -3456,7 +3456,7 @@ macro_rules! node_edges {
                 }
             }
             Node::Read { binding } => {
-                $reference!(binding, Binding);
+                $reference!(binding, Binding, read);
             }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);
@@ -3995,7 +3995,7 @@ impl Node {
             };
         }
         macro_rules! ignore {
-            ($id:expr $(, $kind:ident)?) => {
+            ($id:expr $(, $kind:ident $(, $access:ident)?)?) => {
                 let _ = $id;
             };
         }
@@ -4003,40 +4003,39 @@ impl Node {
     }
 
     pub(crate) fn dependencies(&self, mut visit: impl FnMut(Id)) {
-        self.edges(|id, _| visit(id));
-    }
-
-    pub(crate) fn may_write_local(&self, edge: EdgeKind) -> bool {
-        // An explicit Read only takes a value. Treat other direct
-        // references to locals as potential writes, including status fields.
-        edge != EdgeKind::Containment && !matches!(self, Self::Read { .. })
+        self.edges(|id, _, _| visit(id));
     }
 
     pub(crate) fn visit_possible_local_writes(&self, mut visit: impl FnMut(Id)) {
-        self.edges(|id, edge| {
-            if self.may_write_local(edge) {
+        self.edges(|id, _, may_write| {
+            if may_write {
                 visit(id);
             }
         });
     }
 
-    fn edges(&self, mut visit: impl FnMut(Id, EdgeKind)) {
+    fn edges(&self, mut visit: impl FnMut(Id, EdgeKind, bool)) {
         let ordinary = if matches!(self, Self::Requirement { .. }) {
             EdgeKind::Requirement
         } else {
             EdgeKind::Reference
         };
+        // A reference to a local may be a destination unless the edge is
+        // explicitly marked as reading the value, as with a fold capture.
         macro_rules! reference {
             ($id:expr) => {
-                visit(*$id, ordinary)
+                visit(*$id, ordinary, true)
             };
             ($id:expr, $kind:ident) => {
-                visit(*$id, EdgeKind::$kind)
+                visit(*$id, EdgeKind::$kind, true)
+            };
+            ($id:expr, $kind:ident, read) => {
+                visit(*$id, EdgeKind::$kind, false)
             };
         }
         macro_rules! child {
             ($id:expr, $role:ident) => {
-                reference!($id, Containment)
+                visit(*$id, EdgeKind::Containment, false)
             };
         }
         macro_rules! permissions {
@@ -4051,11 +4050,11 @@ impl Node {
         macro_rules! literal {
             ($fields:expr, fields) => {
                 ReturnValue::field_references($fields, &mut |id, kind| {
-                    visit(id, kind.unwrap_or(ordinary))
+                    visit(id, kind.unwrap_or(ordinary), true)
                 });
             };
             ($value:expr, $kind:ident) => {
-                $value.references(&mut |id, kind| visit(id, kind.unwrap_or(ordinary)));
+                $value.references(&mut |id, kind| visit(id, kind.unwrap_or(ordinary), true));
             };
         }
         node_edges!(self, child, reference, permissions, literal, as_deref);
@@ -4063,7 +4062,7 @@ impl Node {
 
     pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
         macro_rules! reference {
-            ($id:expr $(, $kind:ident)?) => {
+            ($id:expr $(, $kind:ident $(, $access:ident)?)?) => {
                 *$id = map(*$id)
             };
         }

@@ -319,7 +319,7 @@ impl CallIndex {
                         .incoming()
                         .to(*binding)
                         .iter()
-                        .any(|edge| graph.nodes[&edge.source].may_write_local(edge.kind))
+                        .any(|edge| edge.may_write)
                     {
                         return None;
                     }

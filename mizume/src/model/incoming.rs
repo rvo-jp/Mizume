@@ -5,6 +5,7 @@ pub(crate) struct IncomingEdge {
     target: Id,
     pub(crate) source: Id,
     pub(crate) kind: EdgeKind,
+    pub(crate) may_write: bool,
 }
 
 /// Reverse dependencies and containment parents for one immutable node table.
@@ -19,11 +20,12 @@ impl Incoming {
         let mut edges = Vec::new();
         let mut parents = Vec::new();
         for (&source, node) in nodes {
-            node.edges(|target, kind| {
+            node.edges(|target, kind, may_write| {
                 edges.push(IncomingEdge {
                     target,
                     source,
                     kind,
+                    may_write,
                 });
                 if kind == EdgeKind::Containment {
                     parents.push((target, source));
@@ -31,7 +33,13 @@ impl Incoming {
             });
         }
         edges.sort_unstable_by_key(|edge| (edge.target, edge.source, edge.kind));
-        edges.dedup_by_key(|edge| (edge.target, edge.source));
+        edges.dedup_by(|duplicate, kept| {
+            if (duplicate.target, duplicate.source) != (kept.target, kept.source) {
+                return false;
+            }
+            kept.may_write |= duplicate.may_write;
+            true
+        });
         parents.sort_unstable();
         Self { edges, parents }
     }
