@@ -221,9 +221,10 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         let hold = u8::from(can_hold);
         let named_protection = u8::from(publication.verify_candidate.is_some());
         let streamed_candidate = u8::from(streamed_candidate);
+        let stdout_on_dash = u8::from(publication.stdout_on_dash);
         writeln!(
             ir,
-            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {named_protection}, i64 {tracked_capacity}, i32 {streamed_candidate})"
+            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {named_protection}, i64 {tracked_capacity}, i32 {streamed_candidate}, i32 {stdout_on_dash})"
         )
         .unwrap();
     }
@@ -294,7 +295,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     if deferred.is_some() {
         ir.push_str(
-            "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64, i32)\ndeclare void @mizume_output_finish(i32, i32)\n",
+            "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64, i32, i32)\ndeclare void @mizume_output_finish(i32, i32)\n",
         );
     }
     if let Some((_, candidate_type)) = staged_verifier {

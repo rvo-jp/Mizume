@@ -70,18 +70,21 @@ pub(super) fn project(
         };
         result[field] = json!(parameter);
     }
-    if let Some((_, output)) = graph.entry_publication()
-        && let Some(verification) = output.verify_candidate
-    {
-        result["publication_verification"] = json!({"destination":output.destination,
-            "function":verification.function,"arguments":verification.arguments});
-        if let Some(source) = interface.publication_source(output.destination)
-            && verification.candidate_type(graph, source) == crate::model::Type::ArtifactView
-        {
-            result["publication_verification"]["candidate_type"] = json!("artifact_view");
+    if let Some((_, output)) = graph.entry_publication() {
+        if output.stdout_on_dash {
+            result["output_stdout_on_dash"] = json!(true);
         }
-        if let Some(variant) = verification.success_variant {
-            result["publication_verification"]["success_variant"] = json!(variant);
+        if let Some(verification) = output.verify_candidate {
+            result["publication_verification"] = json!({"destination":output.destination,
+            "function":verification.function,"arguments":verification.arguments});
+            if let Some(source) = interface.publication_source(output.destination)
+                && verification.candidate_type(graph, source) == crate::model::Type::ArtifactView
+            {
+                result["publication_verification"]["candidate_type"] = json!("artifact_view");
+            }
+            if let Some(variant) = verification.success_variant {
+                result["publication_verification"]["success_variant"] = json!(variant);
+            }
         }
     }
     if include_effects || include_paths || selection.is_some() {

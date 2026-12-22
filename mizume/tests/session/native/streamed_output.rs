@@ -354,9 +354,12 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
         json!({"kind":"command_line","entry":generate,"output":output,
         "help":"report INPUT OUTPUT\n"}),
     );
-    session.insert(json!({"kind":"requirement","targets":[generate],"retained":true,
+    session.insert(
+        json!({"kind":"requirement","targets":[generate],"retained":true,
         "statement":"Publish only the privately verified candidate",
-        "publish_output_on_success":{"destination":output,"verify_candidate":{"function":verifier}}}));
+        "publish_output_on_success":{"destination":output,"stdout_on_dash":true,
+            "protect_completed_input_reads":true,"verify_candidate":{"function":verifier}}}),
+    );
     session.ok(json!({"op":"set_entry","entry":generate}));
     session.ok(json!({"op":"commit"}));
     let binary = temp.path().join("report");
@@ -368,6 +371,7 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
     let run = |bytes: &[u8], destination: &Path| {
         fs::write(&source, bytes).unwrap();
         Command::new(&binary)
+            .current_dir(temp.path())
             .args([&source, destination])
             .output()
             .unwrap()
@@ -378,5 +382,25 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
     assert_eq!(run(b"A", &missing).status.code(), Some(74));
     assert!(run(b"ABC", &existing).status.success());
     assert_eq!(fs::read(existing).unwrap(), b"ABC");
+    let stream = Path::new("-");
+    let accepted = run(b"ABC", stream);
+    assert!(accepted.status.success());
+    assert_eq!(accepted.stdout, b"ABC");
+    let declined = run(b"B", stream);
+    assert_eq!(declined.status.code(), Some(65));
+    assert!(declined.stdout.is_empty());
+
+    let receiver = fs::OpenOptions::new().write(true).open(&source).unwrap();
+    fs::write(&source, b"A").unwrap();
+    let protected = Command::new(&binary)
+        .current_dir(temp.path())
+        .arg(&source)
+        .arg("-")
+        .stdout(receiver)
+        .output()
+        .unwrap();
+    assert_eq!(protected.status.code(), Some(65));
+    assert_eq!(protected.stderr, b"{\"error\":\"output_input_alias\"}\n");
+    assert_eq!(fs::read(source).unwrap(), b"A");
     session.close();
 }

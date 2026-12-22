@@ -40,9 +40,12 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
         json!({"kind":"function","name":"accept","params":[candidate],
         "body":verifier_body,"returns":"bool","result":allowed}),
     );
-    let requirement = session.insert(json!({"kind":"requirement","targets":[producer],"retained":true,
+    let requirement = session.insert(
+        json!({"kind":"requirement","targets":[producer],"retained":true,
         "statement":"Publish the returned report only after accepting its length",
-        "publish_output_on_success":{"destination":destination,"verify_candidate":{"function":verifier}}}));
+        "publish_output_on_success":{"destination":destination,"stdout_on_dash":true,
+            "verify_candidate":{"function":verifier}}}),
+    );
     let observation = session.insert(json!({"kind":"requirement","targets":[producer],"retained":true,
         "statement":"The public destination receives the accepted bytes",
         "exit_code":0,"arguments":[{"parameter":input,"value":"saved"},{"parameter":destination,"value":"result"}],
@@ -60,6 +63,7 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     let path = temp.path().join("out");
     let run = |output: &Path, input: &str| {
         Command::new(&binary)
+            .current_dir(temp.path())
             .arg(output)
             .arg(input)
             .output()
@@ -70,6 +74,12 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
         assert!(outcome.status.success(), "{outcome:?}");
         assert_eq!(fs::read(&path).unwrap(), input.as_bytes());
     }
+    let stdout = run(Path::new("-"), "report");
+    assert!(stdout.status.success());
+    assert_eq!(stdout.stdout, b"report");
+    let refused = run(Path::new("-"), "long report");
+    assert_eq!(refused.status.code(), Some(65));
+    assert!(refused.stdout.is_empty());
     assert_eq!(run(&path, "long report").status.code(), Some(65));
     assert_eq!(fs::read(&path).unwrap(), b"report");
     let absent_parent = temp.path().join("absent");
@@ -87,6 +97,7 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     );
     assert!(!error, "{contract}");
     assert_eq!(contract["returned_output"], destination);
+    assert_eq!(contract["output_stdout_on_dash"], true);
     assert_eq!(contract["positionals"][0]["parameter"], destination);
     assert_eq!(
         contract["file_paths"]["write"]["origins"][0]["parameter"],

@@ -14,6 +14,7 @@ struct PublishedOutput {
     protected: BTreeSet<usize>,
     protect_completed_input_reads: bool,
     regular_destination: bool,
+    stdout_on_dash: bool,
     source: PublicationSource,
     verification: Option<(OutputVerification, Vec<Option<usize>>)>,
 }
@@ -47,6 +48,7 @@ impl PublishedOutput {
                 .collect::<Option<_>>()?,
             protect_completed_input_reads: publication.protect_completed_input_reads,
             regular_destination: publication.regular_destination,
+            stdout_on_dash: publication.stdout_on_dash,
             source: entry.publication_source(publication.destination)?,
             verification,
         })
@@ -81,6 +83,10 @@ impl RetainedPublication {
             (true, Some(before), Some(after)) if before.destination != after.destination => (
                 "output_commit_moved",
                 "keep the protected output at the same executable argument position",
+            ),
+            (true, Some(before), Some(after)) if before.stdout_on_dash != after.stdout_on_dash => (
+                "output_delivery_changed",
+                "retain the approved destination modes of the executable output",
             ),
             (true, Some(before), Some(after))
                 if before.source != PublicationSource::Path && before.source != after.source =>

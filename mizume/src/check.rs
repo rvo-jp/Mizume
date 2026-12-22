@@ -912,6 +912,14 @@ fn check_publication_paths(
         );
         return;
     };
+    if paths.stdout_on_dash && source == PublicationSource::Path {
+        analysis.error(
+            "invalid_stdout_publication",
+            requirement,
+            "bind stdout delivery to the separate CLI output",
+        );
+        return;
+    }
     if inputs.len() > MAX_PROTECTED_INPUTS
         || inputs.iter().copied().collect::<BTreeSet<_>>().len() != inputs.len()
         || inputs
@@ -971,6 +979,14 @@ fn check_publication_verifier(
         .then_some(ty)
     });
     let candidate_type = verify.candidate_type(graph, publication.source);
+    if output.stdout_on_dash && candidate_type == Type::Path {
+        analysis.error(
+            "invalid_stdout_publication",
+            requirement,
+            "verify the candidate through a read-only artifact view before stdout delivery",
+        );
+        return;
+    }
     let types = std::iter::once(Some(candidate_type))
         .chain(success.as_ref().map(|outcome| Some(outcome.evidence)))
         .chain(argument_types)
@@ -1048,7 +1064,16 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
     let target = graph
         .entry
         .expect("a validated output condition has an entry");
-    if EffectIndex::of(graph, false).can_route_fold_to_stdout(target) {
+    let effects = EffectIndex::of(graph, false);
+    if publication.paths.stdout_on_dash && effects.writes_standard_output(target) {
+        analysis.error(
+            "incompatible_output_commit",
+            requirement,
+            "reserve stdout for the verified artifact",
+        );
+        return;
+    }
+    if effects.can_route_fold_to_stdout(target) {
         analysis.error(
             "incompatible_output_commit",
             requirement,

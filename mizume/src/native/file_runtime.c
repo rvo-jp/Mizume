@@ -59,6 +59,7 @@ static struct {
     FILE *candidate;
     uint64_t candidate_size;
     int require_candidate;
+    int send_stdout;
     struct publication_inputs inputs;
     const struct bytes *held;
     size_t saved_length;
@@ -277,6 +278,20 @@ static int copy_spool(int fd, int destination) {
 }
 
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
+static int check_output_identity(const struct stat *destination, const char *const *inputs,
+                                 size_t input_count) {
+    for (size_t i = 0; i < input_count; ++i) {
+        struct stat input;
+        if (stat(inputs[i], &input) != 0) {
+            return io_error;
+        }
+        if (destination != NULL && destination->st_dev == input.st_dev && destination->st_ino == input.st_ino) {
+            return aliases_input;
+        }
+    }
+    return 0;
+}
+
 static int check_output_path(const char *path, const char *const *inputs,
                              size_t input_count, int regular_destination) {
     struct stat destination;
@@ -294,16 +309,7 @@ static int check_output_path(const char *path, const char *const *inputs,
     if (exists && regular_destination && !S_ISREG(destination.st_mode)) {
         return destination_not_regular;
     }
-    for (size_t i = 0; i < input_count; ++i) {
-        struct stat input;
-        if (stat(inputs[i], &input) != 0) {
-            return io_error;
-        }
-        if (exists && destination.st_dev == input.st_dev && destination.st_ino == input.st_ino) {
-            return aliases_input;
-        }
-    }
-    return 0;
+    return check_output_identity(exists ? &destination : NULL, inputs, input_count);
 }
 #endif
 
@@ -2926,8 +2932,9 @@ static void replace_file(const struct bytes *buffer, const char *path,
  * Nonzero read capacity reserves one slot per entry path argument. */
 void mizume_output_begin(const char *path, int32_t can_hold, const char **inputs,
                          size_t explicit_count, int32_t named_protection, size_t read_capacity,
-                         int32_t require_candidate) {
+                         int32_t require_candidate, int32_t stdout_on_dash) {
     deferred_output.path = path;
+    deferred_output.send_stdout = stdout_on_dash && path[0] == '-' && path[1] == '\0';
     deferred_output.can_hold = can_hold;
     deferred_output.require_candidate = require_candidate;
     deferred_output.inputs = (struct publication_inputs){
@@ -3037,8 +3044,45 @@ const char *mizume_output_candidate(struct read_budget *budget, uint64_t *remain
     return deferred_output.staged_file;
 }
 
+static void publish_artifact_stdout(void) {
+    FILE *candidate = deferred_output.candidate;
+    if (candidate == NULL && !deferred_output.has_saved_bytes) {
+        report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
+    }
+    if (!stdout_is_writable()) {
+        mizume_abort(io_error);
+    }
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    const struct publication_inputs *inputs = &deferred_output.inputs;
+    if (inputs->count != 0) {
+        struct stat receiver;
+        if (fstat(STDOUT_FILENO, &receiver) != 0) {
+            mizume_abort(io_error);
+        }
+        require_published(check_output_identity(&receiver, inputs->paths, inputs->count));
+    }
+#endif
+    if (candidate != NULL) {
+        int status = copy_spool(fileno(candidate), STDOUT_FILENO);
+        deferred_output.candidate = NULL;
+        if (fclose(candidate) != 0 && status == 0) {
+            status = io_error;
+        }
+        require_published(status);
+    } else {
+        const struct bytes result = saved_output_bytes();
+        require_published(write_output(STDOUT_FILENO, result.data, result.len));
+    }
+    discard_saved_bytes();
+}
+
 void mizume_output_finish(int32_t status, int32_t regular_destination) {
     const char *destination = (uint8_t)status == 0 ? deferred_output.path : NULL;
+    if (destination != NULL && deferred_output.send_stdout) {
+        publish_artifact_stdout();
+        deferred_output.path = NULL;
+        return;
+    }
     if (destination != NULL && deferred_output.require_candidate) {
         materialize_spool();
     }

@@ -77,6 +77,7 @@ pub(crate) struct EffectIndex {
     operations: Vec<Operation>,
     entry_path_checks: BTreeMap<Id, EffectWitness>,
     publication_output: Option<(Id, EffectWitness)>,
+    publication_stream: Option<EffectWitness>,
     paths: OnceLock<PathIndex>,
     assigned: OnceLock<BTreeSet<Id>>,
 }
@@ -188,6 +189,7 @@ impl EffectIndex {
         let mut entry_path_checks = BTreeMap::new();
         let executable = graph.entry_interface();
         let mut publication_output = None;
+        let mut publication_stream = None;
         for (&requirement, node) in &graph.nodes {
             let Node::Requirement { targets, .. } = node else {
                 continue;
@@ -209,6 +211,9 @@ impl EffectIndex {
                 Some(PublicationSource::Returned | PublicationSource::Streamed)
             ) {
                 publication_output = Some((publication.destination, witness));
+                if publication.stdout_on_dash {
+                    publication_stream = Some(witness);
+                }
             }
             if matches!(source, Some(PublicationSource::Streamed))
                 || matches!(source, Some(PublicationSource::Path))
@@ -252,6 +257,7 @@ impl EffectIndex {
             operations,
             entry_path_checks,
             publication_output,
+            publication_stream,
             paths: OnceLock::new(),
             assigned: OnceLock::new(),
         }

@@ -107,6 +107,8 @@ pub(crate) struct OutputPaths {
     pub protect_completed_input_reads: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub regular_destination: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stdout_on_dash: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verify_candidate: Option<OutputVerification>,
 }
@@ -132,14 +134,17 @@ impl OutputPublication {
                 protect_inputs: Vec::new(),
                 protect_completed_input_reads: false,
                 regular_destination: false,
+                stdout_on_dash: false,
                 verify_candidate: None,
             }),
-            Self::Checked(paths) if paths.has_path_checks() || paths.verify_candidate.is_some() => {
+            Self::Checked(paths)
+                if paths.has_path_checks()
+                    || paths.verify_candidate.is_some()
+                    || paths.stdout_on_dash =>
+            {
                 Ok(paths.clone())
             }
-            Self::Checked(_) => {
-                Err("protect inputs, require a regular destination, or verify the candidate")
-            }
+            Self::Checked(_) => Err("specify an output check or enable stdout delivery"),
             Self::FromFileEffects {
                 from_file_effects,
                 regular_destination,
@@ -181,6 +186,7 @@ impl OutputPublication {
                     protect_inputs: inputs,
                     protect_completed_input_reads: false,
                     regular_destination: *regular_destination,
+                    stdout_on_dash: false,
                     verify_candidate: verify_candidate.clone(),
                 })
             }

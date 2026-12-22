@@ -10,7 +10,7 @@ pub(crate) struct EffectScope<'a> {
     index: &'a EffectIndex,
     function: Id,
     forwarded: Option<Forwarded>,
-    output_diagnostic: Option<OutputDiagnostic>,
+    publication_stream_effect: Option<PublicationStreamEffect>,
     publication_output: Option<(Id, EffectWitness)>,
 }
 
@@ -19,8 +19,9 @@ struct Forwarded {
     parameters: BTreeMap<Id, Id>,
 }
 
-enum OutputDiagnostic {
+enum PublicationStreamEffect {
     MissingCandidate(EffectWitness),
+    ArtifactStream(EffectWitness),
     InputAlias(EffectWitness),
 }
 
@@ -30,14 +31,14 @@ impl EffectIndex {
             index: self,
             function,
             forwarded: None,
-            output_diagnostic: None,
+            publication_stream_effect: None,
             publication_output: None,
         }
     }
 
     pub(crate) fn executable_scope(&self, entry: Id) -> EffectScope<'_> {
         EffectScope {
-            output_diagnostic: self.output_diagnostic(entry),
+            publication_stream_effect: self.publication_stream_effect(entry),
             publication_output: self
                 .publication_output
                 .filter(|(_, witness)| witness.function == entry),
@@ -45,16 +46,21 @@ impl EffectIndex {
         }
     }
 
-    fn output_diagnostic(&self, entry: Id) -> Option<OutputDiagnostic> {
+    fn publication_stream_effect(&self, entry: Id) -> Option<PublicationStreamEffect> {
         self.witnesses
             .get(&(entry, Signal::MissingPublicationCandidate))
             .copied()
-            .map(OutputDiagnostic::MissingCandidate)
+            .map(PublicationStreamEffect::MissingCandidate)
+            .or_else(|| {
+                self.publication_stream
+                    .filter(|witness| witness.function == entry)
+                    .map(PublicationStreamEffect::ArtifactStream)
+            })
             .or_else(|| {
                 self.entry_path_checks
                     .get(&entry)
                     .copied()
-                    .map(OutputDiagnostic::InputAlias)
+                    .map(PublicationStreamEffect::InputAlias)
             })
     }
 
@@ -126,7 +132,7 @@ impl EffectIndex {
             index: self,
             function: *function,
             forwarded: Some(Forwarded { call, parameters }),
-            output_diagnostic: self.output_diagnostic(entry.entry),
+            publication_stream_effect: self.publication_stream_effect(entry.entry),
             publication_output: self
                 .publication_output
                 .filter(|(_, witness)| witness.function == entry.entry),
@@ -158,9 +164,12 @@ impl EffectScope<'_> {
         if let Some((_, witness)) = self.publication_output {
             effects.write = Some(witness);
         }
-        let wrapper = match self.output_diagnostic {
-            Some(OutputDiagnostic::MissingCandidate(witness)) => Some(witness),
-            Some(OutputDiagnostic::InputAlias(witness))
+        let wrapper = match self.publication_stream_effect {
+            Some(
+                PublicationStreamEffect::MissingCandidate(witness)
+                | PublicationStreamEffect::ArtifactStream(witness),
+            ) => Some(witness),
+            Some(PublicationStreamEffect::InputAlias(witness))
                 if effects.read.is_some() && effects.write.is_some() =>
             {
                 Some(witness)
