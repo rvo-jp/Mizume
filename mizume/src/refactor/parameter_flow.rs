@@ -180,6 +180,30 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     repair(graph, requirement, &known)
 }
 
+pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec<Repair>> {
+    let Err(diagnostics) = validate(graph) else {
+        return Ok(Vec::new());
+    };
+    let Some(requirements) = diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.parameter_flow_requirement)
+        .collect::<Option<BTreeSet<_>>>()
+    else {
+        return Err(diagnostics);
+    };
+    validate(base)?;
+    let index = CallIndex::new(base);
+    let mut known = BTreeMap::new();
+    for requirement in requirements {
+        if graph.nodes.get(&requirement) != base.nodes.get(&requirement) {
+            return Err(expected_policy(requirement));
+        }
+        let (_, target, flow) = retained_policy(base, requirement)?;
+        known.insert(requirement, index.scope(base, target, flow)?.affected);
+    }
+    repair_flows(graph, known.iter().map(|(&id, relays)| (id, relays)))
+}
+
 pub(super) fn relay_scope(graph: &Graph, requirement: Id) -> Outcome<BTreeSet<Id>> {
     let (_, target, flow) = retained_policy(graph, requirement)?;
     Ok(CallIndex::new(graph).scope(graph, target, flow)?.affected)
@@ -204,17 +228,55 @@ fn retained_policy(graph: &Graph, requirement: Id) -> Outcome<(&Node, Id, &Param
 }
 
 pub(super) fn repair(graph: &mut Graph, requirement: Id, known: &BTreeSet<Id>) -> Outcome<Repair> {
-    let (approved, target, flow) = retained_policy(graph, requirement)?;
+    let mut repairs = repair_flows(graph, [(requirement, known)])?;
+    Ok(repairs.pop().expect("selected one parameter flow"))
+}
+
+fn repair_flows<'a>(
+    graph: &mut Graph,
+    flows: impl IntoIterator<Item = (Id, &'a BTreeSet<Id>)>,
+) -> Outcome<Vec<Repair>> {
+    let policies: Vec<_> = flows
+        .into_iter()
+        .map(|(id, known)| retained_policy(graph, id).map(|policy| (id, policy, known)))
+        .collect::<Outcome<_>>()?;
     let mut candidate = graph.clone();
-    let Node::Requirement { parameter_flow, .. } = candidate.nodes.get_mut(&requirement).unwrap()
-    else {
-        unreachable!("selected an approved parameter flow");
-    };
-    *parameter_flow = None;
+    // Each violated policy is checked again after all repairs have been tried.
+    // Other requirements stay in force throughout structural validation.
+    for &(id, _, _) in &policies {
+        let Node::Requirement { parameter_flow, .. } = candidate.nodes.get_mut(&id).unwrap() else {
+            unreachable!("selected an approved parameter flow");
+        };
+        *parameter_flow = None;
+    }
     validate(&candidate)?;
-    let index = CallIndex::new(&candidate);
-    let current = index.scope(&candidate, target, flow)?;
-    let carriers = index.infer(&candidate, &current, flow.previous);
+    let mut repairs = Vec::with_capacity(policies.len());
+    for (id, (approved, target, flow), known) in policies {
+        let repair =
+            repair_flow(&mut candidate, id, target, flow, known).map_err(|mut errors| {
+                for error in &mut errors {
+                    error.parameter_flow_requirement.get_or_insert(id);
+                }
+                errors
+            })?;
+        candidate.nodes.insert(id, approved.clone());
+        repairs.push(repair);
+    }
+    validate(&candidate)?;
+    *graph = candidate;
+    Ok(repairs)
+}
+
+fn repair_flow(
+    candidate: &mut Graph,
+    requirement: Id,
+    target: Id,
+    flow: &ParameterFlow,
+    known: &BTreeSet<Id>,
+) -> Outcome<Repair> {
+    let index = CallIndex::new(candidate);
+    let current = index.scope(candidate, target, flow)?;
+    let carriers = index.infer(candidate, &current, flow.previous);
     let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
         unreachable!("validated target parameter");
     };
@@ -231,7 +293,7 @@ pub(super) fn repair(graph: &mut Graph, requirement: Id, known: &BTreeSet<Id>) -
         if let Some(&(_, parameter)) = slots.first() {
             context.insert(function, parameter);
         } else if !known.contains(&function) {
-            relays.push((function, relay_name(&candidate, function, name)));
+            relays.push((function, relay_name(candidate, function, name)));
         } else {
             return Err(failure(
                 "parameter_flow_no_carrier",
@@ -266,7 +328,7 @@ pub(super) fn repair(graph: &mut Graph, requirement: Id, known: &BTreeSet<Id>) -
     }
 
     let (forwarded, fallbacks) =
-        add_relay_parameters(&mut candidate, &index, &mut context, &relays, flow.previous)?;
+        add_relay_parameters(candidate, &index, &mut context, &relays, flow.previous)?;
     for &(argument, caller) in &edits {
         candidate.nodes.insert(
             argument,
@@ -275,9 +337,6 @@ pub(super) fn repair(graph: &mut Graph, requirement: Id, known: &BTreeSet<Id>) -
             },
         );
     }
-    candidate.nodes.insert(requirement, approved.clone());
-    validate(&candidate)?;
-    *graph = candidate;
     Ok(Repair {
         requirement,
         added_parameters: relays.len(),

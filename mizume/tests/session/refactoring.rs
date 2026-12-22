@@ -3,6 +3,145 @@ use serde_json::{Value, json};
 use std::fs;
 
 #[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+
+    let mut flow = |name: &str, previous: i32| {
+        let source = seed.insert(json!({"kind":"parameter","name":name,"ty":"i32"}));
+        let parameter = seed.insert(json!({"kind":"parameter","name":name,"ty":"i32"}));
+        let read = seed.insert(json!({"kind":"read","binding":parameter}));
+        let body = empty_block(&mut seed);
+        let target = seed.insert(json!({"kind":"function","name":format!("record_{name}"),
+            "params":[parameter],"returns":"i32","body":body,"result":read}));
+        let argument = seed.insert(json!({"kind":"i32","value":previous}));
+        let call = seed.insert(json!({"kind":"call","function":target,"args":[argument]}));
+        (source, parameter, target, argument, call, previous)
+    };
+    let (limit, limit_parameter, limit_target, limit_arg, limit_call, old_limit) = flow("limit", 7);
+    let (offset, offset_parameter, offset_target, offset_arg, offset_call, old_offset) =
+        flow("offset", 11);
+    let result =
+        seed.insert(json!({"kind":"binary","op":"add","left":limit_call,"right":offset_call}));
+    let body = empty_block(&mut seed);
+    let mut entry_node = json!({"kind":"function","name":"report","params":[limit,offset],
+        "returns":"i32","body":body,"result":result});
+    let entry = seed.insert(entry_node.clone());
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    let mut requirements = Vec::new();
+    for (source, target, parameter, previous, name) in [
+        (&limit, &limit_target, &limit_parameter, old_limit, "limit"),
+        (
+            &offset,
+            &offset_target,
+            &offset_parameter,
+            old_offset,
+            "offset",
+        ),
+    ] {
+        let saved = seed.ok(json!({"op":"propagate_parameter",
+            "sources":[{"function":entry,"parameter":source}],"target":target,
+            "target_parameter":parameter,"previous":previous,"name":name,
+            "retain_parameter_flow":format!("Forward the requested {name} to the report")}));
+        requirements.push(saved["propagated_parameter"]["requirement"].clone());
+    }
+    let acceptance = seed.insert(json!({"kind":"requirement","retained":true,
+        "statement":"The report adds the requested limit and offset","targets":[entry],
+        "inputs":[20,17],"exit_code":37}));
+    seed.ok(json!({"op":"commit"}));
+    let saved = fs::read(&path).unwrap();
+    let before: Value = serde_json::from_slice(&saved).unwrap();
+    let first = before["next_id"].as_u64().unwrap();
+    seed.close();
+
+    // A new relay groups both operations. The older constant arguments are
+    // intentionally supplied here so the Kernel can resolve each policy.
+    entry_node["result"] = json!(first + 2);
+    let mut edits = vec![
+        json!({"op":"replace","id":limit_arg,"node":{"kind":"i32","value":old_limit}}),
+        json!({"op":"replace","id":offset_arg,"node":{"kind":"i32","value":old_offset}}),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"summarize","params":[],"returns":"i32",
+            "body":first,"result":result}),
+        ),
+        insert(json!({"kind":"call","function":first+1,"args":[]})),
+        json!({"op":"replace","id":entry,"node":entry_node}),
+    ];
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, without_replay) = tool(&mut session, "apply", json!({"revision":1,"edits":edits}));
+    assert!(
+        failed && diagnostic(&without_replay, "parameter_flow_violation"),
+        "{without_replay}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+
+    edits.push(json!({"op":"enforce_parameter_flow"}));
+    let mut unknown = edits.clone();
+    unknown[1]["node"]["value"] = json!(19);
+    let (failed, refused) = tool(&mut session, "apply", json!({"revision":1,"edits":unknown}));
+    assert!(
+        failed && diagnostic(&refused, "parameter_previous_value_mismatch"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":edits}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["revision"], 2);
+    assert_eq!(applied["verified_requirements"], json!([acceptance]));
+    let repairs = &applied["refactorings"][0]["parameter_flow_repairs"];
+    for (index, requirement) in requirements.iter().enumerate() {
+        assert_eq!(repairs[index]["requirement"], *requirement, "{repairs}");
+        assert_eq!(repairs[index]["added_parameters"], 1, "{repairs}");
+        assert_eq!(repairs[index]["target_calls"], 1, "{repairs}");
+    }
+    assert_eq!(repairs.as_array().unwrap().len(), 2);
+    session.close();
+
+    // A new connection can restore the same condition on an existing relay.
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"replace","id":offset_arg,"node":{"kind":"i32","value":old_offset}},
+            {"op":"enforce_parameter_flow"}
+        ]}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["revision"], 3);
+    assert_eq!(applied["verified_requirements"], json!([acceptance]));
+    assert_eq!(
+        applied["refactorings"][0]["parameter_flow_repairs"],
+        json!([{
+            "requirement":requirements[1],"added_parameters":0,"forwarded_calls":0,
+            "fallback_calls":0,"target_calls":1
+        }])
+    );
+}
+
+#[test]
 fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("binding.spg.json");

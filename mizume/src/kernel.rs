@@ -832,6 +832,13 @@ impl Kernel {
         crate::refactor::parameter_flow::enforce(self.draft_mut()?, &base, requirement)
     }
 
+    pub(crate) fn enforce_parameter_flow_violations(
+        &mut self,
+    ) -> Outcome<Vec<crate::refactor::parameter_flow::Repair>> {
+        let base = Arc::clone(&self.committed);
+        crate::refactor::parameter_flow::enforce_violations(self.draft_mut()?, &base)
+    }
+
     pub(crate) fn derive_example(&mut self, spec: DerivedExample) -> Outcome<Id> {
         let source = self
             .draft()?
