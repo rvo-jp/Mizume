@@ -1,7 +1,8 @@
 //! Select retained argument values before applying any of the changes.
 use super::{Repair, Replay};
 use crate::{
-    check::parameter_flow::{CallIndex, PlannedArguments, call_argument},
+    check::parameter_flow::{CallIndex, PlannedArguments, RelayBindings, call_argument},
+    diagnostic::Diagnostic,
     kernel::{Failure, Outcome, failure},
     model::{Graph, Id, Literal, Node},
 };
@@ -86,7 +87,7 @@ struct Plan {
 
 #[derive(Default)]
 pub(super) struct DeferredArguments {
-    pub(super) sites: BTreeSet<Id>,
+    direct: BTreeMap<Id, Option<Id>>,
     generated: BTreeMap<Id, (Id, Id)>,
 }
 
@@ -94,19 +95,34 @@ impl DeferredArguments {
     pub(super) fn new(graph: &Graph, index: &CallIndex, flows: &[Replay<'_>]) -> Self {
         let mut plan = Self::default();
         for replay in flows {
-            plan.sites
-                .extend(index.incoming(replay.target).filter_map(|(call, caller)| {
-                    if !replay.scope.affected.contains(&caller) {
-                        return None;
+            for (call, caller) in index.incoming(replay.target) {
+                if !replay.scope.affected.contains(&caller) {
+                    continue;
+                }
+                let argument = call_argument(graph, call, replay.scope.target_slot);
+                let value = &graph.nodes[&argument];
+                if matches!(value, Node::Hole { ty } if *ty == replay.flow.previous.ty())
+                    || Literal::from_node(value) == Some(replay.flow.previous)
+                {
+                    let selected = plan.direct.entry(argument).or_default();
+                    if selected.is_none() {
+                        *selected = replay.scope.sources.get(&caller).copied();
                     }
-                    let argument = call_argument(graph, call, replay.scope.target_slot);
-                    let value = &graph.nodes[&argument];
-                    (matches!(value, Node::Hole { ty } if *ty == replay.flow.previous.ty())
-                        || Literal::from_node(value) == Some(replay.flow.previous))
-                    .then_some(argument)
-                }));
+                }
+            }
         }
         plan
+    }
+
+    pub(super) fn contains(&self, argument: Id) -> bool {
+        self.direct.contains_key(&argument)
+    }
+
+    pub(super) fn provisional<'a>(&'a self, relays: &'a RelayBindings) -> PlannedArguments<'a> {
+        PlannedArguments::Repair {
+            targets: &self.direct,
+            relays,
+        }
     }
 
     pub(super) fn record_generated(&mut self, argument: Id, requirement: Id, caller: Id) {
@@ -123,8 +139,8 @@ pub(super) fn complete(
     verify: impl Fn(&Graph) -> Outcome<()>,
 ) -> Outcome<()> {
     let varying = deferred
-        .sites
-        .iter()
+        .direct
+        .keys()
         .chain(deferred.generated.keys())
         .copied()
         .collect();
@@ -139,7 +155,7 @@ pub(super) fn complete(
                     graph,
                     &replay.scope,
                     replay.flow.previous,
-                    Some(replay.provisional(&deferred.sites)),
+                    Some(deferred.provisional(replay.known)),
                 )
             })
             .collect(),
@@ -150,10 +166,7 @@ pub(super) fn complete(
                     graph,
                     &replay.scope,
                     replay.flow.previous,
-                    Some(PlannedArguments {
-                        direct: &varying,
-                        relays: None,
-                    }),
+                    Some(PlannedArguments::WithoutEdits(&varying)),
                 )
             })
             .collect(),
@@ -162,13 +175,19 @@ pub(super) fn complete(
         verify: &verify,
     };
     let initial = resolver.targets()?;
-    let (plan, checked) = resolver
+    let preferred = resolver
         .choose(initial.clone())
-        .and_then(|plan| resolver.finish(plan))
-        .or_else(|_| {
+        .and_then(|plan| resolver.finish(plan));
+    let (plan, checked) = match preferred {
+        Ok(checked) => checked,
+        Err(errors) if errors.iter().any(|issue| resolver.impossible_flow(issue)) => {
+            return Err(errors);
+        }
+        Err(_) => {
             let mut budget = ALTERNATIVE_LIMIT;
-            resolver.solve(initial, &mut budget)
-        })?;
+            resolver.solve(initial, &mut budget)?
+        }
+    };
     for (id, argument) in plan.arguments {
         if deferred.generated.contains_key(&id) {
             // The signature change already counted its new argument.
@@ -205,6 +224,40 @@ pub(super) fn complete(
 }
 
 impl Resolver<'_> {
+    fn impossible_flow(&self, issue: &Diagnostic) -> bool {
+        if issue.code != "parameter_flow_violation" {
+            return false;
+        }
+        let Some(Node::Requirement {
+            targets,
+            parameter_flow: Some(flow),
+            ..
+        }) = issue
+            .parameter_flow_requirement
+            .and_then(|id| self.graph.nodes.get(&id))
+        else {
+            return false;
+        };
+        let &[target] = targets.as_slice() else {
+            return false;
+        };
+        let Ok(scope) = self.index.scope(self.graph, target, flow) else {
+            return false;
+        };
+        // Allow any well-typed hole and any in-scope binding at an argument
+        // that will forward. If even this cannot give the failing flow a
+        // carrier, alternative assignments cannot repair the conflict.
+        self.index
+            .infer(
+                self.graph,
+                &scope,
+                flow.previous,
+                Some(PlannedArguments::Optimistic(&self.varying)),
+            )
+            .values()
+            .any(Vec::is_empty)
+    }
+
     fn targets(&self) -> Outcome<Plan> {
         let mut plan = Plan::default();
         for (flow, replay) in self.flows.iter().enumerate() {

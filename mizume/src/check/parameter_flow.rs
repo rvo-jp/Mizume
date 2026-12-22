@@ -21,9 +21,13 @@ pub(crate) struct Scope {
 pub(crate) type RelayBindings = BTreeMap<Id, BTreeSet<Id>>;
 
 #[derive(Clone, Copy)]
-pub(crate) struct PlannedArguments<'a> {
-    pub(crate) direct: &'a BTreeSet<Id>,
-    pub(crate) relays: Option<&'a RelayBindings>,
+pub(crate) enum PlannedArguments<'a> {
+    Repair {
+        targets: &'a BTreeMap<Id, Option<Id>>,
+        relays: &'a RelayBindings,
+    },
+    WithoutEdits(&'a BTreeSet<Id>),
+    Optimistic(&'a BTreeSet<Id>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -215,24 +219,45 @@ impl CallIndex {
                 .filter(|&(slot, binding)| {
                     self.incoming(function).all(|(call, caller)| {
                         let argument = call_argument(graph, call, slot);
-                        if let Some(plan) = pending_arguments
-                            && plan.direct.contains(&argument)
-                        {
-                            // A direct target may be set to a forwarded value.
-                            // That cannot serve as another flow's literal at
-                            // an incoming edge outside its selected scope.
-                            return plan.relays.is_some() && candidates.contains_key(&caller);
+                        let forwarded = candidates.get(&caller);
+                        let is_hole = matches!(graph.nodes[&argument],
+                            Node::Hole { ty } if ty == previous.ty());
+                        match pending_arguments {
+                            Some(PlannedArguments::Repair { targets, relays }) => {
+                                if let Some(&selected) = targets.get(&argument) {
+                                    // Only the same source can serve both
+                                    // flows when an explicit source governs
+                                    // this direct target.
+                                    return forwarded.is_some_and(|slots| {
+                                        selected.is_none() || reads_candidate(selected, slots)
+                                    });
+                                }
+                                if is_hole
+                                    && relays
+                                        .get(&function)
+                                        .is_some_and(|approved| approved.contains(&binding))
+                                {
+                                    return true;
+                                }
+                            }
+                            Some(PlannedArguments::WithoutEdits(edits))
+                                if edits.contains(&argument) =>
+                            {
+                                return false;
+                            }
+                            Some(PlannedArguments::Optimistic(forwards)) => {
+                                // A planned forward cannot satisfy a default
+                                // on an edge outside this flow's scope.
+                                if forwards.contains(&argument) {
+                                    return forwarded.is_some();
+                                }
+                                if is_hole {
+                                    return true;
+                                }
+                            }
+                            _ => {}
                         }
-                        if matches!(graph.nodes[&argument], Node::Hole { ty } if ty == previous.ty())
-                            && pending_arguments.and_then(|plan| plan.relays)
-                                .and_then(|relays| relays.get(&function))
-                                .is_some_and(|approved| approved.contains(&binding))
-                        {
-                            // Only repair planning may provisionally accept an
-                            // undetermined argument to a proven relay binding.
-                            return true;
-                        }
-                        if let Some(forwarded) = candidates.get(&caller) {
+                        if let Some(forwarded) = forwarded {
                             reads_candidate(self.forwarded_binding(graph, argument), forwarded)
                         } else {
                             self.origin(graph, argument) == Some(Origin::Literal(previous))

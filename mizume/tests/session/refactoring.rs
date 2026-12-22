@@ -1194,6 +1194,153 @@ fn replay_does_not_reuse_a_relay_parameter_whose_fallback_will_change() {
 }
 
 #[test]
+fn upstream_target_argument_does_not_replace_an_independent_relay_parameter() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("independent-settings.spg.json");
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    let mut identity = |name: &str| {
+        let input = session.insert(json!({"kind":"parameter","name":"value","ty":"i32"}));
+        let result = session.insert(json!({"kind":"read","binding":input}));
+        let body = empty_block(&mut session);
+        let function = session.insert(json!({"kind":"function","name":name,"params":[input],
+            "result":result,"body":body,"returns":"i32"}));
+        (function, input, result)
+    };
+    let (target, target_input, _) = identity("target");
+    let (relay, relay_input, relay_result) = identity("relay");
+    let left = session.insert(json!({"kind":"parameter","name":"left","ty":"i32"}));
+    let right = session.insert(json!({"kind":"parameter","name":"right","ty":"i32"}));
+    let read = |binding: &Value| json!({"kind":"read","binding":binding});
+    let passed_left = session.insert(read(&left));
+    let direct = session.insert(json!({"kind":"call","function":target,"args":[passed_left]}));
+    let passed_right = session.insert(read(&right));
+    let via_relay = session.insert(json!({"kind":"call","function":relay,"args":[passed_right]}));
+    let result =
+        session.insert(json!({"kind":"binary","op":"add","left":direct,"right":via_relay}));
+    let body = empty_block(&mut session);
+    let source = session.insert(
+        json!({"kind":"function","name":"source","params":[left,right],
+        "result":result,"body":body,"returns":"i32"}),
+    );
+    for (target, destination, origin) in [
+        (&target, &target_input, &left),
+        (&relay, &relay_input, &right),
+    ] {
+        session.insert(
+            json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Pass the selected setting","parameter_flow":{
+                "sources":[{"function":source,"parameter":origin}],
+                "target_parameter":destination,"previous":7
+            }}),
+        );
+    }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    let missing = session.insert(json!({"kind":"i32","value":7}));
+    session.ok(json!({"op":"replace","id":relay_result,
+        "node":{"kind":"call","function":target,"args":[missing]}}));
+    session.ok(json!({"op":"replace","id":passed_right,"node":{"kind":"i32","value":7}}));
+    session.ok(json!({"op":"enforce_parameter_flows"}));
+    session.ok(json!({"op":"commit"}));
+    let call = session.ok(json!({"op":"inspect","node":via_relay}));
+    let args = call["node"]["args"].as_array().unwrap();
+    assert_eq!(args.len(), 2);
+    for (id, binding) in args.iter().zip([&right, &left]) {
+        assert_eq!(
+            session.ok(json!({"op":"inspect","node":id}))["node"],
+            read(binding)
+        );
+    }
+}
+
+#[test]
+fn replay_reports_the_unchanged_flow_that_requires_a_literal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("protected-default.spg.json");
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    let read = |binding: &Value| json!({"kind":"read","binding":binding});
+    let mut unary = |name: &str, callee: Option<&Value>| {
+        let parameter = session.insert(json!({"kind":"parameter","name":"value","ty":"i32"}));
+        let input = session.insert(read(&parameter));
+        let result = match callee {
+            Some(callee) => session.insert(json!({"kind":"call","function":callee,"args":[input]})),
+            None => input.clone(),
+        };
+        let body = empty_block(&mut session);
+        let function = session.insert(json!({"kind":"function","name":name,"params":[parameter],
+            "result":result,"body":body,"returns":"i32"}));
+        (function, parameter, input, result)
+    };
+    let (store, store_parameter, _, _) = unary("store", None);
+    let (target, target_parameter, _, _) = unary("target", Some(&store));
+    let (other, other_parameter, other_input, other_call) = unary("other", Some(&store));
+    let relay_params: Vec<_> = ["first", "second"]
+        .iter()
+        .map(|name| session.insert(json!({"kind":"parameter","name":name,"ty":"i32"})))
+        .collect();
+    let mut sites = Vec::new();
+    let statements: Vec<_> = (0..8)
+        .map(|_| {
+            let input = session.insert(read(&relay_params[0]));
+            let call = session.insert(json!({"kind":"call","function":target,"args":[input]}));
+            sites.push(input);
+            session.insert(json!({"kind":"discard","value":call}))
+        })
+        .collect();
+    let body = session.insert(json!({"kind":"block","statements":statements}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let relay = session.insert(
+        json!({"kind":"function","name":"relay","params":relay_params,
+        "body":body,"result":result,"returns":"i32"}),
+    );
+    let entry_parameter = session.insert(json!({"kind":"parameter","name":"value","ty":"i32"}));
+    let duplicated: Vec<_> = (0..2)
+        .map(|_| session.insert(read(&entry_parameter)))
+        .collect();
+    let result = session.insert(json!({"kind":"call","function":relay,"args":duplicated}));
+    let body = empty_block(&mut session);
+    let entry = session.insert(
+        json!({"kind":"function","name":"entry","params":[entry_parameter],
+        "body":body,"result":result,"returns":"i32"}),
+    );
+    let mut requirements = Vec::new();
+    for (target, destination, source, origin) in [
+        (&target, &target_parameter, &entry, &entry_parameter),
+        (&store, &store_parameter, &other, &other_parameter),
+    ] {
+        requirements.push(session.insert(
+            json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Pass the selected setting","parameter_flow":{
+                "sources":[{"function":source,"parameter":origin}],
+                "target_parameter":destination,"previous":7
+            }}),
+        ));
+    }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    // The same sites would have to forward the entry's parameter and hold
+    // the other source's external default. Binding choices cannot fix that.
+    session.ok(json!({"op":"replace","id":other_call,
+        "node":{"kind":"call","function":target,"args":[other_input]}}));
+    for input in sites {
+        session.ok(json!({"op":"replace","id":input,"node":{"kind":"i32","value":7}}));
+    }
+    let draft = session.ok(json!({"op":"inspect","view":"draft"}));
+    let failure = session.ask(json!({"op":"enforce_parameter_flows"}));
+    assert!(
+        !diagnostic(&failure, "argument_hole_search_exhausted"),
+        "{failure}"
+    );
+    let issue = &failure["diagnostics"][0];
+    assert_eq!(issue["code"], "parameter_flow_violation", "{failure}");
+    assert_eq!(issue["parameter_flow_requirement"], requirements[1]);
+    assert_eq!(issue["node"], target);
+    assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), draft);
+}
+
+#[test]
 fn replay_waits_for_every_condition_that_repairs_an_upstream_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("shared-target.spg.json");

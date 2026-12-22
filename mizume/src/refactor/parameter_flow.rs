@@ -3,9 +3,7 @@ mod arguments;
 
 use crate::{
     check::{
-        parameter_flow::{
-            CallIndex, PlannedArguments, RelayBindings, Scope, call_argument, parameters,
-        },
+        parameter_flow::{CallIndex, RelayBindings, Scope, call_argument, parameters},
         validate, validate_transition,
     },
     diagnostic::Diagnostic,
@@ -437,13 +435,6 @@ fn complete_flows(
 }
 
 impl Replay<'_> {
-    fn provisional<'a>(&'a self, direct: &'a BTreeSet<Id>) -> PlannedArguments<'a> {
-        PlannedArguments {
-            direct,
-            relays: Some(self.known),
-        }
-    }
-
     fn prepare(
         &self,
         candidate: &mut Graph,
@@ -463,7 +454,7 @@ impl Replay<'_> {
             candidate,
             current,
             flow.previous,
-            Some(self.provisional(&arguments.sites)),
+            Some(arguments.provisional(self.known)),
         );
         let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
             unreachable!("validated target parameter");
@@ -496,7 +487,7 @@ impl Replay<'_> {
                 continue;
             };
             let argument = call_argument(candidate, call, current.target_slot);
-            if !arguments.sites.contains(&argument)
+            if !arguments.contains(argument)
                 && !index
                     .forwarded_binding(candidate, argument)
                     .is_some_and(|binding| slots.iter().any(|&(_, parameter)| parameter == binding))
@@ -509,7 +500,7 @@ impl Replay<'_> {
             }
         }
 
-        if !relays.is_empty() {
+        if !relays.is_empty() && carriers.values().any(|slots| slots.len() > 1) {
             // Try to share newly added parameters among flows governing the
             // same destination. Other flows reuse them only if supported by
             // the actual inputs to the proposed relay.
@@ -525,7 +516,7 @@ impl Replay<'_> {
                         candidate,
                         &peer.scope,
                         peer.flow.previous,
-                        Some(peer.provisional(&arguments.sites)),
+                        Some(arguments.provisional(peer.known)),
                     )
                 })
                 .collect();
