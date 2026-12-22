@@ -131,3 +131,5 @@ while read -r step actor; do
     esac
     cargo_local app run
 done <"$release/steps.txt"
+
+sh "$fixture/replay-retirement.sh" "$release"
