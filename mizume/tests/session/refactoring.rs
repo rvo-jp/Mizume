@@ -1472,16 +1472,36 @@ fn held_argument_flows_choose_joint_bindings_across_different_targets() {
     }
     session.ok(json!({"op":"commit"}));
     session.close();
-    let past = dir.path().join("joint-defaults.spg.json");
-    fs::copy(&path, &past).unwrap();
-    for (path, before) in [
-        (path, json!({"kind":"hole","ty":"i32"})),
-        (past, json!({"kind":"i32","value":7})),
+    for (filename, before, new_relay) in [
+        (
+            "direct-hole.spg.json",
+            json!({"kind":"hole","ty":"i32"}),
+            false,
+        ),
+        (
+            "direct-default.spg.json",
+            json!({"kind":"i32","value":7}),
+            false,
+        ),
+        ("new-relay.spg.json", json!({"kind":"i32","value":7}), true),
     ] {
-        let mut session = Session::open(&path);
+        let edited = dir.path().join(filename);
+        fs::copy(&path, &edited).unwrap();
+        let mut session = Session::open(&edited);
         session.ok(json!({"op":"begin","revision":1}));
         let hole = json!({"kind":"hole","ty":"i32"});
-        session.ok(json!({"op":"replace","id":first_argument,"node":before}));
+        if new_relay {
+            let argument = session.insert(before);
+            let result = session.insert(json!({"kind":"call","function":one,"args":[argument]}));
+            let body = empty_block(&mut session);
+            let function = session.insert(json!({"kind":"function","name":"new_relay",
+                "params":[],"body":body,"returns":"i32","result":result}));
+            session.ok(json!({"op":"replace","id":first_call,
+                "node":{"kind":"call","function":function,"args":[]}}));
+            session.ok(json!({"op":"remove","id":first_argument}));
+        } else {
+            session.ok(json!({"op":"replace","id":first_argument,"node":before}));
+        }
         let explicit = session.insert(hole.clone());
         let fallback = session.insert(hole);
         let call =
@@ -1504,8 +1524,13 @@ fn held_argument_flows_choose_joint_bindings_across_different_targets() {
         session.ok(json!({"op":"replace","id":explicit,"node":{"kind":"hole","ty":"i32"}}));
         session.ok(json!({"op":"enforce_call_contracts"}));
         session.ok(json!({"op":"commit"}));
+        let selected = if new_relay {
+            session.ok(json!({"op":"inspect","node":first_call}))["node"]["args"][0].clone()
+        } else {
+            first_argument.clone()
+        };
         for (argument, expected) in [
-            (first_argument.clone(), read(&relay_params[1])),
+            (selected, read(&relay_params[1])),
             (explicit, read(&entry_params[0])),
             (fallback, json!({"kind":"i32","value":7})),
         ] {

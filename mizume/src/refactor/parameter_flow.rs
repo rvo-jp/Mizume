@@ -114,8 +114,14 @@ impl Propagation {
             .iter()
             .map(|&id| (id, name.to_owned()))
             .collect();
-        let (forwarded, fallbacks) =
-            add_relay_parameters(&mut candidate, &index, &mut context, &relays, self.previous)?;
+        let (forwarded, fallbacks) = add_relay_parameters(
+            &mut candidate,
+            &index,
+            &mut context,
+            &relays,
+            self.previous,
+            |_, _| {},
+        )?;
         for &(argument, caller) in &target_arguments {
             candidate.nodes.insert(
                 argument,
@@ -201,8 +207,8 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
         known: &known,
     };
     let flows = std::slice::from_ref(&replay);
-    let pending = has_holes.then(|| holes::direct_sites(&candidate, &index, flows));
-    let mut report = replay.repair(&mut candidate, &index, &[], pending.as_ref())?;
+    let mut pending = has_holes.then(|| holes::DeferredArguments::new(&candidate, &index, flows));
+    let mut report = replay.repair(&mut candidate, &index, &[], pending.as_mut())?;
     candidate.nodes.insert(requirement, approved.clone());
     if let Some(direct) = &pending {
         holes::complete(
@@ -384,7 +390,8 @@ pub(super) fn repair_flows(
         })
         .collect::<Outcome<_>>()?;
     let upstream = upstream_targets(&replays);
-    let direct = has_holes.then(|| holes::direct_sites(&candidate, &index, &replays));
+    let mut deferred_arguments =
+        has_holes.then(|| holes::DeferredArguments::new(&candidate, &index, &replays));
     let mut by_argument = BTreeMap::<_, Vec<_>>::new();
     for replay in &replays {
         by_argument
@@ -413,7 +420,7 @@ pub(super) fn repair_flows(
                 continue;
             }
             let peers = &by_argument[&(replay.target, replay.scope.target_slot)];
-            match replay.repair(&mut candidate, &index, peers, direct.as_ref()) {
+            match replay.repair(&mut candidate, &index, peers, deferred_arguments.as_mut()) {
                 Ok(report) => {
                     candidate.nodes.insert(replay.id, replay.approved.clone());
                     repairs.push(report);
@@ -443,12 +450,12 @@ pub(super) fn repair_flows(
         pending = deferred;
     }
     repairs.sort_by_key(|report| report.requirement);
-    if let Some(direct) = &direct {
+    if let Some(deferred) = &deferred_arguments {
         holes::complete(
             &mut candidate,
             &index,
             &replays,
-            direct,
+            deferred,
             &mut repairs,
             |graph| validate_transition(transition_from, graph).map(drop),
         )?;
@@ -477,7 +484,7 @@ impl Replay<'_> {
         candidate: &mut Graph,
         index: &CallIndex,
         peers: &[&Replay<'_>],
-        direct: Option<&BTreeSet<Id>>,
+        mut deferred: Option<&mut holes::DeferredArguments>,
     ) -> Outcome<Repair> {
         let Self {
             id: requirement,
@@ -487,6 +494,7 @@ impl Replay<'_> {
             known,
             ..
         } = self;
+        let direct = deferred.as_ref().map(|deferred| &deferred.sites);
         let carriers = index.infer(
             candidate,
             current,
@@ -575,8 +583,18 @@ impl Replay<'_> {
             edits.push((argument, caller));
         }
 
-        let (forwarded, fallbacks) =
-            add_relay_parameters(candidate, index, &mut context, &relays, flow.previous)?;
+        let (forwarded, fallbacks) = add_relay_parameters(
+            candidate,
+            index,
+            &mut context,
+            &relays,
+            flow.previous,
+            |argument, caller| {
+                if let Some(deferred) = &mut deferred {
+                    deferred.record_generated(argument, *requirement, caller);
+                }
+            },
+        )?;
         for &(argument, caller) in &edits {
             let binding = context[&caller];
             candidate.nodes.insert(argument, Node::Read { binding });
@@ -620,6 +638,7 @@ fn add_relay_parameters(
     context: &mut BTreeMap<Id, Id>,
     relays: &[(Id, String)],
     previous: Literal,
+    mut forwarded_argument: impl FnMut(Id, Id),
 ) -> Outcome<(usize, usize)> {
     for (function, name) in relays {
         let parameter = insert_node(
@@ -638,7 +657,8 @@ fn add_relay_parameters(
     let (mut forwarded, mut fallbacks) = (0, 0);
     for (function, _) in relays {
         for (call, caller) in index.incoming(*function) {
-            let value = if let Some(&binding) = context.get(&caller) {
+            let binding = context.get(&caller).copied();
+            let value = if let Some(binding) = binding {
                 forwarded += 1;
                 Node::Read { binding }
             } else {
@@ -646,6 +666,9 @@ fn add_relay_parameters(
                 previous.node()
             };
             let argument = insert_node(graph, value)?;
+            if binding.is_some() {
+                forwarded_argument(argument, caller);
+            }
             let Node::Call { args, .. } = graph.nodes.get_mut(&call).unwrap() else {
                 unreachable!("indexed calls are direct calls");
             };

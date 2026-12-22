@@ -21,7 +21,7 @@ struct Resolver<'a> {
     flows: &'a [Replay<'a>],
     carriers: Vec<Carriers>,
     proven: OnceCell<Vec<Carriers>>,
-    direct: &'a BTreeSet<Id>,
+    deferred: &'a DeferredArguments,
     verify: &'a dyn Fn(&Graph) -> Outcome<()>,
 }
 
@@ -55,28 +55,42 @@ struct Plan {
     holes: BTreeMap<Id, Hole>,
 }
 
-pub(super) fn direct_sites(graph: &Graph, index: &CallIndex, flows: &[Replay<'_>]) -> BTreeSet<Id> {
-    let mut sites = BTreeSet::new();
-    for replay in flows {
-        sites.extend(index.incoming(replay.target).filter_map(|(call, caller)| {
-            if !replay.scope.affected.contains(&caller) {
-                return None;
-            }
-            let argument = call_argument(graph, call, replay.scope.target_slot);
-            let value = &graph.nodes[&argument];
-            (matches!(value, Node::Hole { ty } if *ty == replay.flow.previous.ty())
-                || Literal::from_node(value) == Some(replay.flow.previous))
-            .then_some(argument)
-        }));
+#[derive(Default)]
+pub(super) struct DeferredArguments {
+    pub(super) sites: BTreeSet<Id>,
+    generated: BTreeMap<Id, (Id, Id)>,
+}
+
+impl DeferredArguments {
+    pub(super) fn new(graph: &Graph, index: &CallIndex, flows: &[Replay<'_>]) -> Self {
+        let mut plan = Self::default();
+        for replay in flows {
+            plan.sites
+                .extend(index.incoming(replay.target).filter_map(|(call, caller)| {
+                    if !replay.scope.affected.contains(&caller) {
+                        return None;
+                    }
+                    let argument = call_argument(graph, call, replay.scope.target_slot);
+                    let value = &graph.nodes[&argument];
+                    (matches!(value, Node::Hole { ty } if *ty == replay.flow.previous.ty())
+                        || Literal::from_node(value) == Some(replay.flow.previous))
+                    .then_some(argument)
+                }));
+        }
+        plan
     }
-    sites
+
+    pub(super) fn record_generated(&mut self, argument: Id, requirement: Id, caller: Id) {
+        self.sites.insert(argument);
+        self.generated.insert(argument, (requirement, caller));
+    }
 }
 
 pub(super) fn complete(
     graph: &mut Graph,
     index: &CallIndex,
     flows: &[Replay<'_>],
-    direct: &BTreeSet<Id>,
+    deferred: &DeferredArguments,
     reports: &mut [Repair],
     verify: impl Fn(&Graph) -> Outcome<()>,
 ) -> Outcome<()> {
@@ -91,12 +105,12 @@ pub(super) fn complete(
                     graph,
                     &replay.scope,
                     replay.flow.previous,
-                    Some(replay.provisional(direct)),
+                    Some(replay.provisional(&deferred.sites)),
                 )
             })
             .collect(),
         proven: OnceCell::new(),
-        direct,
+        deferred,
         verify: &verify,
     };
     let initial = resolver.targets()?;
@@ -107,7 +121,11 @@ pub(super) fn complete(
             let mut budget = ALTERNATIVE_LIMIT;
             resolver.solve(initial, &mut budget)
         })?;
-    for hole in plan.holes.into_values() {
+    for (id, hole) in plan.holes {
+        if deferred.generated.contains_key(&id) {
+            // The signature change already counted its new argument.
+            continue;
+        }
         let argument = hole
             .assigned
             .expect("every demanded hole has an assigned value");
@@ -151,19 +169,28 @@ impl Resolver<'_> {
                 )?;
             }
         }
+        for (&argument, &(requirement, caller)) in &self.deferred.generated {
+            let flow = self
+                .flows
+                .binary_search_by_key(&requirement, |replay| replay.id)
+                .expect("a generated argument belongs to a replayed requirement");
+            self.require_argument(
+                &mut plan,
+                argument,
+                Use {
+                    flow,
+                    caller,
+                    target: false,
+                },
+            )?;
+        }
         Ok(plan)
     }
 
     fn require_argument(&self, plan: &mut Plan, id: Id, use_: Use) -> Outcome<()> {
         let flow = use_.flow;
         let callers = &self.carriers[flow];
-        if callers.contains_key(&use_.caller)
-            && let Some(binding) = self.index.forwarded_binding(self.graph, id)
-        {
-            plan.pending.push((flow, use_.caller, binding));
-            return Ok(());
-        }
-        if self.direct.contains(&id) || matches!(self.graph.nodes[&id], Node::Hole { .. }) {
+        if self.deferred.sites.contains(&id) || matches!(self.graph.nodes[&id], Node::Hole { .. }) {
             let choices: Vec<_> = match callers.get(&use_.caller) {
                 Some(slots) => slots
                     .iter()
@@ -188,6 +215,10 @@ impl Resolver<'_> {
                 plan.pending.push((flow, use_.caller, binding));
             }
             hole.uses.push(use_);
+        } else if callers.contains_key(&use_.caller)
+            && let Some(binding) = self.index.forwarded_binding(self.graph, id)
+        {
+            plan.pending.push((flow, use_.caller, binding));
         }
         Ok(())
     }
@@ -207,8 +238,6 @@ impl Resolver<'_> {
             if replay.scope.sources.contains_key(&relay) {
                 continue;
             }
-            // Inference admits holes only at bindings that carry this flow in
-            // the approved revision. The current call graph determines uses.
             for (call, caller) in self.index.incoming(relay) {
                 let id = call_argument(self.graph, call, slot);
                 self.require_argument(
@@ -263,7 +292,7 @@ impl Resolver<'_> {
                         &replay.scope,
                         replay.flow.previous,
                         Some(PlannedArguments {
-                            direct: self.direct,
+                            direct: &self.deferred.sites,
                             relays: None,
                         }),
                     )
