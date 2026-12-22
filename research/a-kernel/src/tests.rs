@@ -192,6 +192,80 @@ fn arithmetic_and_a_shadowable_constructor_need_a_stronger_rule() {
     }
 }
 
+const FORWARDING: &str = include_str!("../fixtures/report/forwarding.rs");
+
+#[test]
+fn forwards_the_change_to_leaf_callers_and_preserves_the_preview_adapter() {
+    let approval = challenge(FORWARDING, POLICY);
+    assert_eq!(Some(approval.offset), FORWARDING.find(NONE));
+    let expected = FORWARDING
+        .replace(
+            "fn render(limit: Option<u32>)",
+            "fn render(limit: crate::policy::RowLimit)",
+        )
+        .replace(
+            "fn scheduled(limit: Option<u32>)",
+            "fn scheduled(limit: crate::policy::RowLimit)",
+        )
+        .replace(
+            "::core::option::Option::Some(3)",
+            "crate::policy::RowLimit::AtMost(3)",
+        )
+        .replacen(NONE, "crate::policy::RowLimit::All", 1);
+    assert_eq!(approved_candidate(FORWARDING, POLICY), expected);
+    execute(&expected);
+}
+
+#[test]
+fn an_inferred_function_value_keeps_the_signature_change_pending() {
+    let source = FORWARDING.replace(
+        "    let export_rows =",
+        "    let _render_type = observe_type(render);\n    let export_rows =",
+    );
+    let source = format!(
+        "{source}\nfn observe_type<T>(_: impl Fn(T) -> Vec<u32>) -> &'static str {{ std::any::type_name::<T>() }}\n"
+    );
+    assert_eq!(plan(&source, POLICY, None).unwrap(), Plan::Unsupported);
+}
+
+#[test]
+fn a_runtime_selected_input_requires_provenance_before_an_all_rows_choice() {
+    let policy = format!(
+        "{}\n{}",
+        POLICY.replace("1..=4", "selected()"),
+        r#"
+fn selected() -> std::vec::IntoIter<u32> {
+    let path = std::env::var_os("REPORT_INPUT").unwrap();
+    let input = std::fs::read_to_string(path).unwrap();
+    input.lines().map(|line| line.parse().unwrap()).collect::<Vec<_>>().into_iter()
+}
+"#,
+    );
+    let old_approval = challenge(FORWARDING, POLICY);
+    for approval in [None, Some(old_approval.approve_all.as_str())] {
+        assert_eq!(
+            plan(FORWARDING, &policy, approval).unwrap(),
+            Plan::MissingProviderEvidence {
+                offset: FORWARDING.find(NONE).unwrap()
+            }
+        );
+    }
+
+    let candidate = approved_candidate(FORWARDING, POLICY);
+    let report = compile_report(&candidate, &policy);
+    for name in ["original-source", "parallel-source"] {
+        let path = report.path().join(name);
+        fs::write(&path, "1\n2\n3\n4\n").unwrap();
+        assert!(
+            Command::new(report.path().join("report"))
+                .env("REPORT_INPUT", path)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+}
+
 fn challenge(source: &str, policy: &str) -> Challenge {
     let Plan::Pending(mut challenges) = plan(source, policy, None).unwrap() else {
         panic!("the product choice should be pending");
@@ -214,6 +288,16 @@ fn execute(source: &str) {
 }
 
 fn execute_with_policy(source: &str, policy: &str) {
+    let work = compile_report(source, policy);
+    assert!(
+        Command::new(work.path().join("report"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+fn compile_report(source: &str, policy: &str) -> tempfile::TempDir {
     let work = tempfile::tempdir().unwrap();
     fs::write(work.path().join("policy.rs"), policy).unwrap();
     fs::write(work.path().join("main.rs"), source).unwrap();
@@ -227,12 +311,7 @@ fn execute_with_policy(source: &str, policy: &str) {
         "{}",
         String::from_utf8_lossy(&compile.stderr)
     );
-    assert!(
-        Command::new(work.path().join("report"))
-            .status()
-            .unwrap()
-            .success()
-    );
+    work
 }
 
 mod typed_comparison {
