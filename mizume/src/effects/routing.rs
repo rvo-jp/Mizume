@@ -41,33 +41,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         .into_iter()
         .collect();
     let mut trial = graph.clone();
-    let index = EffectIndex::shared(&trial, true);
-    let paths = index
-        .paths()
-        .expect("the index was built with path origins");
-    let mut routed = 0;
-    for use_ in &paths.direct {
-        let operation = use_.operation;
-        if operation.entry_only {
-            continue;
-        }
-        let function = operation.witness.function;
-        let Some(allowed) = permissions.get(&function) else {
-            continue;
-        };
-        if let Some(destination) = destination(
-            &trial,
-            allowed,
-            function,
-            &[operation.kind],
-            operation.path,
-            operation.witness.operation,
-            use_.origins.iter().copied(),
-        )? {
-            retarget(&mut trial, operation.path, destination)?;
-            routed += 1;
-        }
-    }
+    let routed = route_operations(&mut trial, &permissions)?;
     let call_arguments = route_calls(&mut trial, &permissions)?;
     drop(permissions);
     let checked = CheckedGraph::new(&trial)?;
@@ -105,15 +79,68 @@ fn is_path_check(issue: &Diagnostic) -> bool {
         )
 }
 
+struct PathSite {
+    function: Id,
+    path: Id,
+    witness: Id,
+}
+
+fn route_operations(
+    graph: &mut Graph,
+    permissions: &BTreeMap<Id, PermissionSet<'_>>,
+) -> Outcome<usize> {
+    let index = EffectIndex::shared(graph, true);
+    let paths = index
+        .paths()
+        .expect("the index was built with path origins");
+    let mut sites = BTreeMap::<Id, (PathSite, Vec<FileEffect>)>::new();
+    for operation in index
+        .operations
+        .iter()
+        .filter(|operation| !operation.entry_only)
+    {
+        let function = operation.witness.function;
+        if !permissions.contains_key(&function) {
+            continue;
+        }
+        let path = operation.path;
+        let (_, effects) = sites.entry(path).or_insert_with(|| {
+            (
+                PathSite {
+                    function,
+                    path,
+                    witness: operation.witness.operation,
+                },
+                Vec::new(),
+            )
+        });
+        if !effects.contains(&operation.kind) {
+            effects.push(operation.kind);
+        }
+    }
+    let mut count = 0;
+    for (path, (site, effects)) in sites {
+        let allowed = &permissions[&site.function];
+        if let Some(binding) = destination(graph, allowed, site, &effects, paths.origins(path))? {
+            retarget(graph, path, binding)?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 fn destination(
     graph: &Graph,
     allowed: &BTreeSet<FilePermission>,
-    function: Id,
+    site: PathSite,
     effects: &[FileEffect],
-    path: Id,
-    witness: Id,
     origins: impl Iterator<Item = Option<Id>>,
 ) -> Outcome<Option<Id>> {
+    let PathSite {
+        function,
+        path,
+        witness,
+    } = site;
     let unscoped = |effect| allowed.contains(&FilePermission::Any(effect));
     let permits = |effect, parameter| {
         unscoped(effect) || allowed.contains(&FilePermission::Parameter { effect, parameter })
@@ -269,10 +296,12 @@ fn call_routes(
                 if let Some(destination) = destination(
                     graph,
                     allowed,
-                    caller,
+                    PathSite {
+                        function: caller,
+                        path: argument,
+                        witness: call,
+                    },
                     &kinds,
-                    argument,
-                    call,
                     paths.origins(argument),
                 )
                 .transpose()

@@ -103,6 +103,9 @@ pub(super) enum Request {
         flag: Id,
         retain_delegation: Option<String>,
     },
+    /// Reapply an unconditional file-effect requirement after structural edits.
+    /// Complete a path Hole when all its known effects permit a unique
+    /// argument and at least one effect declares an argument role.
     EnforceFilePolicy {
         requirement: Id,
     },

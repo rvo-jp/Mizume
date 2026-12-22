@@ -70,7 +70,7 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
     let alternate = temp.path().join("ambiguous.spg.json");
     let mut session = Session::open_as("mcp", &alternate);
     initialize(&mut session, "2025-11-25");
-    let mut ambiguous = edits;
+    let mut ambiguous = edits.clone();
     ambiguous[18]["node"]["allowed_file_effects"]
         .as_array_mut()
         .unwrap()
@@ -85,6 +85,28 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
         "{refused}"
     );
     assert!(!alternate.exists());
+    session.close();
+
+    let mut session = Session::open_as("mcp", &temp.path().join("checked-save.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let mut checked_save = edits;
+    checked_save[9]["node"] = json!({"kind":"read","binding":7});
+    checked_save[14]["node"]["regular_destination"] = json!(true);
+    checked_save[18]["node"]["allowed_file_effects"]
+        .as_array_mut()
+        .unwrap()
+        .extend([
+            json!({"effect":"read","parameter":8}),
+            json!({"effect":"write","parameter":9}),
+        ]);
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":checked_save}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([20]));
+    assert_eq!(applied["refactorings"][0]["routed_file_operations"], 1);
 }
 
 #[test]

@@ -25,12 +25,6 @@ pub(super) struct Operation {
     pub entry_only: bool,
 }
 
-#[derive(Debug)]
-pub(super) struct DirectUse {
-    pub operation: Operation,
-    pub origins: Origins,
-}
-
 enum Rule<'a> {
     Copy { from: Id, to: Id },
     Return { from: Id, to: Id, args: &'a [Id] },
@@ -179,7 +173,6 @@ impl UsePage {
 
 #[derive(Debug)]
 pub(crate) struct PathIndex {
-    pub(super) direct: Vec<DirectUse>,
     values: BTreeMap<Id, Origins>,
     uses: BTreeMap<(Id, FileEffect, Option<Id>), EffectWitness>,
 }
@@ -204,16 +197,14 @@ impl PathIndex {
 
         let mut uses = BTreeMap::new();
         let mut entry_uses = BTreeMap::new();
-        let mut direct = Vec::new();
         for operation in operations {
             let witness = operation.witness;
-            let origins: Origins = origins(&values, operation.path).collect();
             let uses = if operation.entry_only {
                 &mut entry_uses
             } else {
                 &mut uses
             };
-            for &parameter in &origins {
+            for parameter in origins(&values, operation.path) {
                 uses.entry((witness.function, operation.kind, parameter))
                     .and_modify(|prior: &mut EffectWitness| {
                         if witness.operation < prior.operation {
@@ -222,7 +213,6 @@ impl PathIndex {
                     })
                     .or_insert(witness);
             }
-            direct.push(DirectUse { operation, origins });
         }
         let mut pending = VecDeque::from_iter(uses.keys().copied());
         while let Some((callee, effect, parameter)) = pending.pop_front() {
@@ -253,11 +243,7 @@ impl PathIndex {
         for (key, witness) in entry_uses {
             uses.entry(key).or_insert(witness);
         }
-        Self {
-            uses,
-            direct,
-            values,
-        }
+        Self { uses, values }
     }
 
     pub(super) fn origins(&self, expression: Id) -> impl Iterator<Item = Option<Id>> + '_ {
