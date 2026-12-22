@@ -8,7 +8,7 @@ use crate::{
         delegation_wrapper, forwarding, parameter_flow::CallIndex, validate, validate_transition,
     },
     identity::{self, Identity, TrackedIds},
-    kernel::{Outcome, failure},
+    kernel::{Failure, Outcome, failure},
     model::{Graph, Id, Node},
     native,
     review::proofs,
@@ -163,49 +163,13 @@ fn merge(
             candidate.tracked_ids.as_ref().expect("merged lineage"),
             &keys,
         );
-        let first_generated = Id(candidate.next_id);
-        if let Some(requirements) = parameter_flow::violated_requirements(&diagnostics) {
-            let base_index = CallIndex::new(base_view.graph);
-            let known = requirements
-                .into_iter()
-                .map(|id| {
-                    base_view
-                        .approved_parameter_relays(&base_index, &merged, id)
-                        .map(|relays| (id, relays))
-                })
-                .collect::<Outcome<BTreeMap<_, _>>>();
-            let replay = known.and_then(|known| {
-                parameter_flow::repair_flows(
-                    &candidate,
-                    known.iter().map(|(&id, relays)| (id, relays)),
-                )
-            });
-            match replay {
-                Ok((updated, mut reports)) => {
-                    candidate = updated;
-                    if reports.len() == 1 {
-                        receipt.parameter_flow_replay = reports.pop();
-                    } else {
-                        receipt.parameter_flow_replays = reports;
-                    }
-                }
-                Err(reason) => {
-                    let mut diagnostics = diagnostics;
-                    diagnostics.extend(reason);
-                    return Err(diagnostics);
-                }
-            }
-        } else {
-            let plan =
-                scope::plan_merge(&candidate, diagnostics, |restriction, policy, wrapper| {
-                    [&current_view, &incoming_view].iter().any(|parent| {
-                        parent.approved_forwarding(&merged, restriction, policy, wrapper)
-                    })
-                })?;
-            receipt.call_scope_replay = Some(plan.apply(&mut candidate)?);
-        }
-        candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
-        validate_transition(current, &candidate)?;
+        candidate = reconcile_call_contracts(
+            &base_view,
+            [&current_view, &incoming_view],
+            &merged,
+            diagnostics,
+            &mut receipt,
+        )?;
         receipt.record_changes(current, &candidate);
     }
     if proofs::has_checks(&candidate) {
@@ -245,6 +209,71 @@ fn merge(
         )?
         .len();
     Ok((candidate, receipt))
+}
+
+fn reconcile_call_contracts(
+    base: &Indexed<'_>,
+    parents: [&Indexed<'_>; 2],
+    merged: &Indexed<'_>,
+    mut diagnostics: Failure,
+    receipt: &mut Receipt,
+) -> Outcome<Graph> {
+    let current = parents[0].graph;
+    let first_generated = Id(merged.graph.next_id);
+    let mut candidate = merged.graph.clone();
+    if diagnostics.iter().any(scope::is_violation) {
+        if diagnostics
+            .iter()
+            .any(|issue| !scope::is_violation(issue) && issue.parameter_flow_requirement.is_none())
+        {
+            return Err(diagnostics);
+        }
+        let violations = diagnostics
+            .into_iter()
+            .filter(scope::is_violation)
+            .collect();
+        let plan = scope::plan_merge(&candidate, violations, |restriction, policy, wrapper| {
+            parents
+                .iter()
+                .any(|parent| parent.approved_forwarding(merged, restriction, policy, wrapper))
+        })?;
+        receipt.call_scope_replay = Some(plan.apply(&mut candidate)?);
+        // Retargeting a call can add or remove a path governed by a parameter
+        // flow. Discover those violations on the transformed call graph.
+        diagnostics = validate_transition(current, &candidate)
+            .err()
+            .unwrap_or_default();
+    }
+
+    if !diagnostics.is_empty() {
+        let Some(requirements) = parameter_flow::violated_requirements(&diagnostics) else {
+            return Err(diagnostics);
+        };
+        let base_index = CallIndex::new(base.graph);
+        let replay = (|| {
+            let known = requirements
+                .into_iter()
+                .map(|id| {
+                    base.approved_parameter_relays(&base_index, merged, id)
+                        .map(|relays| (id, relays))
+                })
+                .collect::<Outcome<BTreeMap<_, _>>>()?;
+            parameter_flow::repair_flows(&candidate, known.iter().map(|(&id, relays)| (id, relays)))
+        })();
+        let (updated, mut reports) = replay.map_err(|reason| {
+            diagnostics.extend(reason);
+            diagnostics
+        })?;
+        candidate = updated;
+        if reports.len() == 1 {
+            receipt.parameter_flow_replay = reports.pop();
+        } else {
+            receipt.parameter_flow_replays = reports;
+        }
+    }
+    candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
+    validate_transition(current, &candidate)?;
+    Ok(candidate)
 }
 
 /// Compare branches in a common ID space before assigning actual output numbers.

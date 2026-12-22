@@ -3,6 +3,7 @@ use super::delegation;
 use crate::{
     call_policy::ScopeIndex,
     check::{delegation_wrapper, forwarding, validate},
+    diagnostic::Diagnostic,
     kernel::{Failure, Outcome, failure},
     model::{Delegation, Graph, Id, Node},
 };
@@ -74,6 +75,10 @@ fn scope_required(requirement: Id) -> Failure {
         requirement,
         "select a retained requirement restricting direct calls",
     )
+}
+
+pub(super) fn is_violation(issue: &Diagnostic) -> bool {
+    matches!(issue.code, "forbidden_call" | "forbidden_call_site")
 }
 
 pub(super) fn plan_merge(

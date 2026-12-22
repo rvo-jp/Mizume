@@ -321,6 +321,159 @@ fn merge_replays_parameter_flows_across_independent_edits() {
         target_env = "gnu"
     )
 ))]
+fn merge_reconciles_call_scope_before_inferring_the_new_argument_flow() {
+    use std::process::Command;
+
+    let _native = super::native_process_guard();
+    let directory = tempfile::tempdir().unwrap();
+    let base = directory.path().join("base.spg.json");
+    let current = directory.path().join("current.spg.json");
+    let incoming = directory.path().join("incoming.spg.json");
+    let mut seed = Session::open(&base);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let selected = seed.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+    let result = seed.insert(json!({"kind":"read","binding":selected}));
+    let body = empty_block(&mut seed);
+    let target = seed.insert(
+        json!({"kind":"function","name":"selected_limit","params":[selected],
+        "body":body,"result":result,"returns":"i32"}),
+    );
+
+    let mut wrapper = |name: &str, default: i32| {
+        let argument = seed.insert(json!({"kind":"i32","value":default}));
+        let result = seed.insert(json!({"kind":"call","function":target,"args":[argument]}));
+        let body = empty_block(&mut seed);
+        let function = seed.insert(json!({"kind":"function","name":name,"params":[],
+            "body":body,"result":result,"returns":"i32"}));
+        seed.insert(json!({"kind":"requirement","retained":true,"targets":[function],
+            "statement":"Keep the legacy default","delegation":{"function":target,"default":default}}));
+        function
+    };
+    let approved = wrapper("legacy_limit", 7);
+    let different = wrapper("legacy_other_limit", 8);
+    let zero = seed.insert(json!({"kind":"i32","value":0}));
+    let body = empty_block(&mut seed);
+    let audit = seed.insert(json!({"kind":"function","name":"audit","params":[],
+        "body":body,"result":zero,"returns":"i32"}));
+    let supplied = seed.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+    let argument = seed.insert(json!({"kind":"read","binding":supplied}));
+    let direct = seed.insert(json!({"kind":"call","function":target,"args":[argument]}));
+    let report_body = empty_block(&mut seed);
+    let mut report_node = json!({"kind":"function","name":"report","params":[supplied],
+        "body":report_body,"result":direct,"returns":"i32"});
+    let report = seed.insert(report_node.clone());
+    seed.ok(json!({"op":"set_entry","entry":report}));
+
+    let application = seed.insert(json!({"kind":"module","name":"application",
+        "functions":[report],"exports":[report]}));
+    let background = seed.insert(json!({"kind":"module","name":"background",
+        "functions":[target,audit,approved,different],"exports":[target,approved,different]}));
+    let restriction = seed.insert(
+        json!({"kind":"requirement","retained":true,"targets":[approved,different],
+        "statement":"Use the configured entry in the application",
+        "forbid_calls":{"modules":[application],"except_callers":[]}}),
+    );
+    let flow = seed.insert(json!({"kind":"requirement","retained":true,"targets":[target],
+        "statement":"Use the report's limit throughout","parameter_flow":{
+            "sources":[{"function":report,"parameter":supplied}],"target_parameter":selected,"previous":7
+        }}));
+    seed.insert(
+        json!({"kind":"requirement","retained":true,"targets":[report],
+        "statement":"A report of zero stays zero","inputs":[0],"exit_code":0}),
+    );
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let binary = env!("CARGO_BIN_EXE_mizume");
+    let tracked = Command::new(binary)
+        .arg("track-ids")
+        .arg(&base)
+        .output()
+        .unwrap();
+    assert!(tracked.status.success(), "{tracked:?}");
+    let tracked: Value = serde_json::from_slice(&tracked.stdout).unwrap();
+    let revision = tracked["revision"].as_u64().unwrap();
+
+    fs::copy(&base, &current).unwrap();
+    let mut local = Session::open(&current);
+    local.ok(json!({"op":"begin","revision":revision}));
+    let call = local.insert(json!({"kind":"call","function":audit,"args":[]}));
+    report_node["result"] =
+        local.insert(json!({"kind":"binary","op":"add","left":direct,"right":call}));
+    local.ok(json!({"op":"replace","id":report,"node":report_node}));
+    local.ok(
+        json!({"op":"replace","id":application,"node":{"kind":"module","name":"application",
+        "functions":[report,audit],"exports":[report]}}),
+    );
+    local.ok(
+        json!({"op":"replace","id":background,"node":{"kind":"module","name":"background",
+        "functions":[target,approved,different],"exports":[target,approved,different]}}),
+    );
+    local.ok(json!({"op":"commit"}));
+    local.close();
+    let original = fs::read(&current).unwrap();
+
+    fs::copy(&base, &incoming).unwrap();
+    let mut remote = Session::open(&incoming);
+    remote.ok(json!({"op":"begin","revision":revision}));
+    remote.ok(
+        json!({"op":"replace","id":zero,"node":{"kind":"call","function":different,"args":[]}}),
+    );
+    remote.ok(json!({"op":"commit"}));
+    remote.close();
+
+    let merge = || {
+        let result = Command::new(binary)
+            .arg("merge-driver")
+            .args([&base, &current, &incoming])
+            .output()
+            .unwrap();
+        let receipt: Value = serde_json::from_slice(&result.stdout).unwrap();
+        (result.status.success(), receipt)
+    };
+    let (success, refused) = merge();
+    assert!(
+        !success && diagnostic(&refused, "parameter_previous_value_mismatch"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&current).unwrap(), original);
+
+    let mut remote = Session::open(&incoming);
+    remote.ok(json!({"op":"begin","revision":revision+1}));
+    remote
+        .ok(json!({"op":"replace","id":zero,"node":{"kind":"call","function":approved,"args":[]}}));
+    remote.ok(json!({"op":"commit"}));
+    remote.close();
+
+    let (success, receipt) = merge();
+    assert!(success, "{receipt}");
+    assert_eq!(receipt["verified_requirements"], 1);
+    assert_eq!(
+        receipt["call_scope_replay"]["requirements"],
+        json!([restriction])
+    );
+    assert_eq!(receipt["parameter_flow_replay"]["requirement"], flow);
+    let mut merged = Session::open(&current);
+    merged.ok(json!({"op":"compile","output":"report"}));
+    let observed = Command::new(directory.path().join("report"))
+        .arg("4")
+        .status()
+        .unwrap();
+    assert_eq!(observed.code(), Some(8));
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
 fn replay_rechecks_a_dependent_flow_after_its_input_is_restored() {
     let _native = super::native_process_guard();
     let dir = tempfile::tempdir().unwrap();
