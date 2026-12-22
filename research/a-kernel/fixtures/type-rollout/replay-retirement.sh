@@ -3,6 +3,7 @@ set -eu
 
 fixture=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root="$1/retirement"
+promoter=${2:-}
 mkdir -p "$root"
 export CARGO_HOME="$root/cargo-home"
 
@@ -70,6 +71,9 @@ TOML
     expect "$(run_locked "$application")" 'legacy writer: 256 verified'
 done
 cp "$root/beta/Cargo.lock" "$root/beta-rollback.lock"
+if [ -n "$promoter" ]; then
+    cp "$root/alpha/Cargo.lock" "$root/alpha-before.lock"
+fi
 
 sed "s@report-legacy\(.*\)/legacy@report-canonical\1/canonical@" \
     "$root/writer/Cargo.toml" >"$root/canonical-writer.toml"
@@ -133,3 +137,7 @@ printf 'The saved beta lock reproduced the failed rollback with the canonical-on
 cp "$fixture/consumer.rs" "$root/preview/src/lib.rs"
 expect "$(run_locked beta)" 'legacy writer: 256 verified'
 printf 'Rolling back the reader together with the writer restored all 256 results.\n'
+
+if [ -n "$promoter" ]; then
+    sh "$fixture/replay-batch.sh" "$root" "$promoter" "$canonical_writer"
+fi

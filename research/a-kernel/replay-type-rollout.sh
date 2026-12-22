@@ -132,4 +132,15 @@ while read -r step actor; do
     cargo_local app run
 done <"$release/steps.txt"
 
-sh "$fixture/replay-retirement.sh" "$release"
+promoter=
+case "${1:-}" in
+    '') ;;
+    --batch)
+        host=$(rustc -vV | sed -n 's/^host: //p')
+        cargo build --quiet --locked --manifest-path "$here/Cargo.toml" \
+            --bin cargo-promote-dependency --target "$host" --target-dir "$release/tool-target"
+        promoter="$release/tool-target/$host/debug/cargo-promote-dependency"
+        ;;
+    *) echo 'usage: replay-type-rollout.sh [--batch]' >&2; exit 1 ;;
+esac
+sh "$fixture/replay-retirement.sh" "$release" "$promoter"
