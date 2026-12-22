@@ -465,6 +465,7 @@ mod tests {
                 functions: Vec::new(),
                 exports: Vec::new(),
                 opaque_records: Vec::new(),
+                contracts: Vec::new(),
             },
         );
         assert_eq!(nodes.opaque_record_owner(record), None);

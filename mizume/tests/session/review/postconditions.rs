@@ -1335,14 +1335,15 @@ fn a_linked_module_keeps_its_exported_result_condition_during_updates() {
     };
     let base = json!({"format":1,"nodes":{
         "10":{"kind":"module","name":"fees","functions":[20],"exports":[20],"contracts":[50]},
-        "20":{"kind":"function","name":"quote","params":[21,22],"body":30,"result":40,"returns":"i32"},
+        "20":{"kind":"function","name":"quote","params":[21,22,23],"body":30,"result":40,"returns":"i32"},
         "21":{"kind":"parameter","name":"order","ty":"i32"},
         "22":{"kind":"parameter","name":"worker","ty":"i32"},
+        "23":{"kind":"parameter","name":"region","ty":"i32"},
         "30":{"kind":"block","statements":[]},
         "40":{"kind":"read","binding":21},
         "50":{"kind":"requirement","targets":[20],"retained":true,
-            "statement":"Quote depends only on the order","postcondition":{"determined_by":[21]},
-            "inputs":[7,13],"expected_result":7}
+            "statement":"Quote depends only on the order and region","postcondition":{"determined_by":[21,23]},
+            "inputs":[7,13,3],"expected_result":7,"allowed_file_effects":[]}
     }});
     let previous = write_component("fees-approved.component.json", &base);
     let mut faulty = base.clone();
@@ -1352,6 +1353,7 @@ fn a_linked_module_keeps_its_exported_result_condition_during_updates() {
     compatible["nodes"]["20"]["result"] = json!(43);
     compatible["nodes"]["41"] = json!({"kind":"i32","value":0});
     compatible["nodes"]["43"] = json!({"kind":"binary","op":"add","left":40,"right":41});
+    compatible["nodes"]["50"]["postcondition"]["determined_by"] = json!([23, 21]);
     let compatible = write_component("fees-compatible.component.json", &compatible);
     let mut dropped = base;
     dropped["nodes"]["10"]["contracts"] = json!([]);
@@ -1364,10 +1366,11 @@ fn a_linked_module_keeps_its_exported_result_condition_during_updates() {
         }],"entry":1,"nodes":{
             "1":{"kind":"function","name":"collect","params":[],"body":2,"result":3,"returns":"i32"},
             "2":{"kind":"block","statements":[]},
-            "3":{"kind":"call","function":100,"args":[4,5]},
+            "3":{"kind":"call","function":100,"args":[4,5,7]},
             "4":{"kind":"i32","value":7},
             "5":{"kind":"i32","value":7},
-            "6":{"kind":"requirement","targets":[1],"retained":true,"statement":"Collect using the default worker","exit_code":7}
+            "6":{"kind":"requirement","targets":[1],"retained":true,"statement":"Collect using the default worker","exit_code":7},
+            "7":{"kind":"i32","value":3}
         }}),
     );
     let mut mcp = Session::open_as("mcp", &path);
@@ -1393,6 +1396,9 @@ fn a_linked_module_keeps_its_exported_result_condition_during_updates() {
     );
     let postconditions = assembled["verified_postconditions"].clone();
     let committed = std::fs::read(&path).unwrap();
+    let graph: Value = serde_json::from_slice(&committed).unwrap();
+    let contract = &graph["nodes"][postconditions[0].as_u64().unwrap().to_string()];
+    assert!(contract["allowed_file_effects"].is_null(), "{contract}");
     for (component, diagnostic) in [
         (faulty, "postcondition_failed"),
         (dropped, "module_contract_changed"),

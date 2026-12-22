@@ -343,7 +343,17 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
     }
 }
 
-fn portable_requirement(node: &Node, included: &BTreeSet<Id>, declared: bool) -> Option<Node> {
+#[derive(Default)]
+struct PortableChecks {
+    determination: bool,
+    file_policy: bool,
+}
+
+fn portable_requirement(
+    node: &Node,
+    included: &BTreeSet<Id>,
+    checks: PortableChecks,
+) -> Option<Node> {
     let Node::Requirement {
         allowed_file_effects,
         postcondition,
@@ -355,15 +365,16 @@ fn portable_requirement(node: &Node, included: &BTreeSet<Id>, declared: bool) ->
     else {
         return None;
     };
-    let postcondition = if declared {
+    let postcondition = if checks.determination {
         postcondition.clone()
     } else {
         None
     };
+    let allowed_file_effects = allowed_file_effects.as_ref().filter(|_| checks.file_policy);
     if allowed_file_effects.is_none() && postcondition.is_none() {
         return None;
     }
-    let allowed_file_effects = allowed_file_effects.clone().map(|mut policy| {
+    let allowed_file_effects = allowed_file_effects.cloned().map(|mut policy| {
         let permissions = match &mut policy {
             FileEffectPolicy::Always(permissions) => permissions,
             FileEffectPolicy::Conditional(condition) => &mut condition.allow,
@@ -449,19 +460,26 @@ impl<'a> Module<'a> {
             }
             dependencies(graph, target, node, |dependent| pending.push(dependent));
         }
-        let declared: BTreeSet<_> = nodes
-            .iter()
-            .flat_map(|id| match &graph.nodes[id] {
-                Node::Module { contracts, .. } => contracts.as_slice(),
-                _ => &[],
-            })
-            .copied()
-            .collect();
-        let requirements = nodes
-            .iter()
-            .filter_map(|&id| {
-                portable_requirement(&graph.nodes[&id], &nodes, declared.contains(&id))
-                    .map(|node| (id, node))
+        let mut checks = BTreeMap::<Id, PortableChecks>::new();
+        for id in &nodes {
+            match &graph.nodes[id] {
+                Node::Module { contracts, .. } => {
+                    for &contract in contracts {
+                        checks.entry(contract).or_default().determination = true;
+                    }
+                }
+                Node::PolicyPathDefinition { requirements } => {
+                    for &requirement in requirements {
+                        checks.entry(requirement).or_default().file_policy = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let requirements = checks
+            .into_iter()
+            .filter_map(|(id, checks)| {
+                portable_requirement(&graph.nodes[&id], &nodes, checks).map(|node| (id, node))
             })
             .collect();
         Ok(Self {
@@ -573,12 +591,16 @@ impl<'a> Module<'a> {
             {
                 continue;
             }
-            let Some(mut prior) = previous
-                .graph
-                .nodes
-                .get(&source)
-                .and_then(|node| portable_requirement(node, &previous.nodes, false))
-            else {
+            let Some(mut prior) = previous.graph.nodes.get(&source).and_then(|node| {
+                portable_requirement(
+                    node,
+                    &previous.nodes,
+                    PortableChecks {
+                        file_policy: true,
+                        ..PortableChecks::default()
+                    },
+                )
+            }) else {
                 continue;
             };
             if &prior != next

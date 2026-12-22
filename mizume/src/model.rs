@@ -1850,9 +1850,17 @@ pub enum ApprovedPostcondition {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeterminedResult {
+    #[serde(deserialize_with = "sorted_formals")]
+    #[schemars(extend("uniqueItems" = true))]
     pub determined_by: Vec<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<Id>,
+}
+
+fn sorted_formals<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Id>, D::Error> {
+    let mut formals = Vec::<Id>::deserialize(deserializer)?;
+    formals.sort_unstable();
+    Ok(formals)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -4334,6 +4342,14 @@ impl Node {
             };
         }
         node_edges!(self, child, reference, permissions, literal, as_deref_mut);
+        if let Self::Requirement {
+            postcondition: Some(postcondition),
+            ..
+        } = self
+            && let ApprovedPostcondition::Determined(result) = postcondition.as_mut()
+        {
+            result.determined_by.sort_unstable();
+        }
     }
 }
 
