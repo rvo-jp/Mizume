@@ -218,7 +218,7 @@ pub(super) fn plan(
             });
         }
     }
-    check_volume(&cases, remaining)?;
+    check_volume(&cases)?;
     let references: Vec<_> = cases.iter().collect();
     let (decision, inserted) = decision_tree(&references, &mut BTreeSet::new(), remaining)?;
     Ok(ModeChoice {
@@ -230,14 +230,13 @@ pub(super) fn plan(
 
 // A unique, complete selection covers one unit of volume. Each case
 // contributes 2^-literals. Carry equal exponents to check that sum without
-// enumerating inputs. This cheaply rejects many gaps before building branches.
-fn check_volume(cases: &[Case], remaining: &mut usize) -> Result<(), ChoiceFailure> {
+// enumerating inputs. The number of carries is at most the number of cases
+// already charged when they were built.
+fn check_volume(cases: &[Case]) -> Result<(), ChoiceFailure> {
     let mut volume = BTreeSet::new();
     for case in cases {
-        charge(remaining, 1)?;
         let mut exponent = case.conditions.len();
         while !volume.insert(exponent) {
-            charge(remaining, 1)?;
             volume.remove(&exponent);
             exponent = exponent.checked_sub(1).ok_or(ChoiceFailure::NotUnique)?;
         }
