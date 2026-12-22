@@ -33,7 +33,7 @@ C および C++ の利用側に配布する宣言は、公開とインポート�
 
 C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_output` に束ねる。`view_len` が容量を返し、`view_write_byte` は評価した添字が容量未満かつ値が 0–255 の場合だけ 1 バイトを書き込んで `true` を返す。条件に外れた場合は書き込み先に触れず `false` を返す。ビューは同期呼び出し中の局所値として扱う。呼び出し側は宣言した範囲の寿命と書き込み可能性、他のスレッドからのアクセスとの同期を保証する。空の範囲にはヌルポインタを使える。同じメモリを指すビューの読み書きも通常の式の評価順で観測される。
 
-macOS での試験は `cargo build --release --locked` の後に `python3 -m unittest discover -s benchmarks -t . -p test_native_library.py`。C17 の旧クライアントを一度だけリンクし、旧ライブラリを探索先から除外する。旧クライアントのハッシュを照合し、旧 API と追加 API の境界値および Mach-O の公開シンボル集合を検査する。GNU/Linux でも、上流 CRC32C 用にビルド済みの C 利用側と ELF の公開シンボルを照合した。 [GNU/Linux の C 利用側](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
+この設計の実行記録は固定版から参照できる。 [macOS の C 利用側と互換性試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_library.py)・[GNU/Linux の C 利用側](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
 
 ### 外部 C 関数をオブジェクトから呼び出す
 

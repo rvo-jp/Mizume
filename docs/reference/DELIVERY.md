@@ -23,7 +23,7 @@
 
 `preserve_from` で保持された `verify_candidate` の実装や引数のデコードが変わる場合は、候補と同じ検査実装および引数の割当てを含む承認版を `plan_from` に指定する。`revise_requirements` に発行条件のIDを渡すか、`revise_requirements_for` で入口を指定する。要求ノードの文面が同じでも、検査の改訂だけを承認できる。この場合も旧版の保存例、入出力の保護、他の保持条件を検査する。発行担当が承認を管理する環境では、同じ指定を環境ポリシーで固定できる。 [発行時に承認を固定する設定](#発行に使う承認を環境で固定する)
 
-`review` の `preservation.output_verifier_revision` は、基準版・候補版の要求IDと候補の検査関数ID、承認状態 `approved` を示す。承認の選択がない場合は `deliver` が `release_preservation_needs_review` と `stage:"plan"` を返し、計画にある検査が候補と異なる場合は `unapproved_output_verifier` を返す。比較はSPGの構造に基づくため、挙動を維持した改訂でも承認の対象になる。
+保持した検査について、`review` は検査関数と到達するコード・型、検査へ渡す公開引数のパーサーと選択肢を承認版と比較する。検査関数や引数の消失・変更を報告し、実装の変更は関連する保存例にも結び付ける。`preservation.output_verifier_revision` は基準版・候補版の要求 ID、候補の検査関数 ID、承認状態 `approved` を示す。承認の選択がない場合は `deliver` が `release_preservation_needs_review` と `stage:"plan"` を返し、計画にある検査が候補と異なる場合は `unapproved_output_verifier` を返す。比較は SPG の構造に基づくため、挙動を維持した改訂でも承認の対象になる。 [実行時の候補検査](FILE_IO.md#検査してから候補を発行する)
 
 候補版の旧実行例には、発行予定の実行ファイルを使う。引数、事前ファイル、期待する終了コード・出力ファイルが現在の試験と同じ場合は、同じ発行操作で得た合格を再利用する。旧条件が異なる場合は、この実行ファイルを旧条件で実行する。基準版は、基準コミットのアーカイブと実行ファイルで確認する。 [版を区別した検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 

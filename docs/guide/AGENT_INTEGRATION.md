@@ -23,7 +23,7 @@ mizume call demo.spg.json overview '{"names":["fee"]}'
 mizume call demo.spg.json apply - < edits.json
 ```
 
-別セッションの編集案を適用する場合は、`overview` に `include_snapshot_sha256:true` を加え、取得した版とハッシュを `apply` または `deliver` の前提に指定する。 [確定版の照合](../reference/SESSION.md#構造操作プロトコル)・[終了コードと応答](../reference/AGENT_TOOLS.md#単発の-cli-呼び出し)
+[別セッションの版を照合する](../reference/SESSION.md#保存時の照合とロック)・[終了コードと応答](../reference/AGENT_TOOLS.md#単発の-cli-呼び出し)
 
 ## 保守作業の手順
 
@@ -36,15 +36,11 @@ mizume call demo.spg.json apply - < edits.json
 
 ### 検証した成果物を発行する
 
-開発中は `build` で確定版をビルドし、引き渡す版は `deliver` で保存条件を検証して発行する。
-
-1. `revision`、最後の編集を含む `edits`、未使用の出力先 `output` を指定する。確定版を発行するときは `edits:[]` を渡す。
-2. 旧版の条件を引き継ぐ場合は承認版を `preserve_from` に、新しい要求を照合する場合は計画版を `plan_from` に指定する。
-3. `artifact.status:"published"` と出力先を確認する。確定後に発行だけが失敗した場合は、確定リビジョンを確認し、同じ承認条件と未使用の出力先で発行を再試行する。 [要求・応答の仕様](../reference/DELIVERY.md#通常の発行と再試行)
+開発中は `build` で確定版をビルドする。引き渡すときは `deliver` を使う。 [発行の引数、承認条件、結果の確認と再試行](../reference/DELIVERY.md#通常の発行と再試行)
 
 ### 発行環境で承認条件を固定する
 
-CI や発行担当が管理するプロセスに `MIZUME_RELEASE_POLICY` を設定する。エージェントは提出リビジョン、編集、出力名を送り、発行担当が承認済みの条件に沿った成果物を受け取る。候補を比較するときは同じ方針で事前検証する。 [承認の設定形式](../reference/DELIVERY.md#発行に使う承認を環境で固定する)・[候補の比較](../reference/DELIVERY.md#確定前に発行候補を比較する)
+CI や発行担当のプロセスに承認条件を置く。 [発行ポリシーの設定](../reference/DELIVERY.md#発行に使う承認を環境で固定する)・[候補の比較](../reference/DELIVERY.md#確定前に発行候補を比較する)
 
 ### 旧ライブラリから保持例の候補を作る
 
