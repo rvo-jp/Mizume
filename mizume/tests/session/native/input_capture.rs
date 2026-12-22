@@ -746,7 +746,7 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         })
     };
     let helper_params = inputs(&mut session);
-    let first = session.insert(json!({"kind":"policy_path","requirements":[default,alternate]}));
+    let first = session.insert(json!({"kind":"hole","ty":"path"}));
     let a = session.insert(json!({"kind":"byte_buffer","name":"a","source":first}));
     let body = session.insert(json!({"kind":"block","statements":[a]}));
     let len_a = session.insert(json!({"kind":"byte_len","buffer":a}));
@@ -755,7 +755,7 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         "body":body,"result":len_a,"returns":"i32"}),
     );
     let params = inputs(&mut session);
-    let second = session.insert(json!({"kind":"policy_path","requirements":[alternate,default]}));
+    let second = session.insert(json!({"kind":"hole","ty":"path"}));
     let b = session.insert(json!({"kind":"byte_buffer","name":"b","source":second}));
     let body = session.insert(json!({"kind":"block","statements":[b]}));
     let copied = params
@@ -775,6 +775,14 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         "functions":[helper,entry,sibling],"exports":[helper,entry]}}),
     );
     session.ok(json!({"op":"set_entry","entry":entry}));
+    let incomplete = session.ask(json!({"op":"bind_file_paths","requirements":[default]}));
+    assert_eq!(incomplete["ok"], false, "{incomplete}");
+    assert!(
+        diagnostic(&incomplete, "policy_path_not_unique"),
+        "{incomplete}"
+    );
+    let bound = session.ok(json!({"op":"bind_file_paths","requirements":[alternate,default]}));
+    assert_eq!(bound["bound_file_paths"], 2);
     let example = |exit| {
         json!({"kind":"requirement","targets":[entry],
         "statement":"Read the selected input twice","inputs":["one","two","three",true],

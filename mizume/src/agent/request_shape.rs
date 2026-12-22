@@ -322,6 +322,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::DeriveCompatibilityPredicate(_)
                 | Request::InheritReferenceExamples(_)
                 | Request::EnforceFilePolicy { .. }
+                | Request::BindFilePaths { .. }
                 | Request::EnforceCallScope { .. }
                 | Request::EnforceCallContracts {}
                 | Request::EnforceParameterFlow { .. }

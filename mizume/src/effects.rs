@@ -8,6 +8,7 @@ pub(crate) mod routing;
 
 pub(crate) use entry::EffectScope;
 pub(crate) use policy::validate_policy;
+pub(crate) use policy_path::bind as bind_file_paths;
 pub(crate) use read_budgets::ReadBudgets;
 
 use crate::{

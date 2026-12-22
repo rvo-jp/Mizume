@@ -1,18 +1,74 @@
 //! Resolve explicitly contract-defined values before checking their uses.
 use super::{
-    MAX_GUARDED_WORK,
+    EffectIndex, MAX_GUARDED_WORK,
     paths::{Operation, direct_paths},
     policy::{ScopedPolicy, is_positional, scopes},
     routing::{ChoiceFailure, Decision, policy_decision},
 };
 use crate::{
+    check::{CheckedGraph, path_routing_permissions},
     diagnostic::Diagnostic,
+    kernel::Outcome,
     model::{FileEffect, FileEffectPolicy, Graph, Id, Node, Type},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     sync::Arc,
 };
+
+pub(crate) fn bind(graph: &mut Graph, requirements: Vec<Id>) -> Outcome<usize> {
+    let requirements = distinct_requirements(&requirements, None).map_err(|issue| vec![issue])?;
+    path_routing_permissions(graph)?;
+    let mut targets: Option<BTreeSet<Id>> = None;
+    for &requirement in &requirements {
+        let scopes = load_scopes(graph, requirement, requirement).map_err(|issue| vec![issue])?;
+        match &mut targets {
+            Some(targets) => targets.retain(|id| scopes.by_function.contains_key(id)),
+            None => targets = Some(scopes.by_function.into_keys().collect()),
+        }
+    }
+    let targets = targets.expect("a named policy list is nonempty");
+    let index = EffectIndex::of(graph, false);
+    let paths: BTreeSet<_> = index
+        .operations
+        .iter()
+        .filter_map(|operation| {
+            (!operation.entry_only
+                && targets.contains(&operation.witness.function)
+                && matches!(graph.nodes[&operation.path], Node::Hole { ty: Type::Path }))
+            .then_some(operation.path)
+        })
+        .collect();
+    let count = paths.len();
+    let requirements: Vec<_> = requirements.into_iter().collect();
+    let mut trial = graph.clone();
+    for path in paths {
+        trial.nodes.insert(
+            path,
+            Node::PolicyPath {
+                requirements: requirements.clone(),
+            },
+        );
+    }
+    CheckedGraph::new(&trial)?;
+    *graph = trial;
+    Ok(count)
+}
+
+fn distinct_requirements(
+    requirements: &[Id],
+    site: Option<Id>,
+) -> Result<BTreeSet<Id>, Diagnostic> {
+    let unique: BTreeSet<_> = requirements.iter().copied().collect();
+    if unique.is_empty() || unique.len() != requirements.len() {
+        return Err(Diagnostic::new(
+            "invalid_policy_path",
+            site,
+            "name one or more distinct file policies",
+        ));
+    }
+    Ok(unique)
+}
 
 #[derive(Debug, Default)]
 pub(super) struct PolicyPaths {
@@ -129,6 +185,23 @@ struct Resolver<'a> {
     remaining: usize,
 }
 
+fn load_scopes(graph: &Graph, id: Id, site: Id) -> Result<PolicyScopes<'_>, Diagnostic> {
+    let Some(Node::Requirement {
+        targets,
+        allowed_file_effects: Some(policy),
+        ..
+    }) = graph.nodes.get(&id)
+    else {
+        return Err(Diagnostic::new(
+            "invalid_policy_path",
+            site,
+            format!("requirement {id} must declare an allowed_file_effects policy"),
+        ));
+    };
+    PolicyScopes::new(graph, targets, policy)
+        .map_err(|message| Diagnostic::new("invalid_file_effect_requirement", id, message))
+}
+
 impl Resolver<'_> {
     fn decision(
         &mut self,
@@ -137,14 +210,7 @@ impl Resolver<'_> {
         effects: Vec<FileEffect>,
         requirements: &[Id],
     ) -> Result<Plan, Diagnostic> {
-        let unique: BTreeSet<_> = requirements.iter().copied().collect();
-        if unique.is_empty() || unique.len() != requirements.len() {
-            return Err(Diagnostic::new(
-                "invalid_policy_path",
-                site,
-                "name one or more distinct file policies",
-            ));
-        }
+        let unique = distinct_requirements(requirements, Some(site))?;
         let bound = PolicyKey {
             params: ParameterLayout::Function(function),
             requirements: unique,
@@ -156,23 +222,7 @@ impl Resolver<'_> {
         let mut positional = true;
         for &id in &bound.requirements {
             if let Entry::Vacant(entry) = self.scopes.entry(id) {
-                let Some(Node::Requirement {
-                    targets,
-                    allowed_file_effects: Some(policy),
-                    ..
-                }) = self.graph.nodes.get(&id)
-                else {
-                    return Err(Diagnostic::new(
-                        "invalid_policy_path",
-                        site,
-                        format!("requirement {id} must declare an allowed_file_effects policy"),
-                    ));
-                };
-                let resolved =
-                    PolicyScopes::new(self.graph, targets, policy).map_err(|message| {
-                        Diagnostic::new("invalid_file_effect_requirement", id, message)
-                    })?;
-                entry.insert(resolved);
+                entry.insert(load_scopes(self.graph, id, site)?);
             }
             let scope = &self.scopes[&id];
             positional &= scope.positional;

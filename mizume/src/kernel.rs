@@ -809,6 +809,10 @@ impl Kernel {
         )
     }
 
+    pub(crate) fn bind_file_paths(&mut self, requirements: Vec<Id>) -> Outcome<usize> {
+        crate::effects::bind_file_paths(self.draft_mut()?, requirements)
+    }
+
     pub(crate) fn enforce_file_policy(
         &mut self,
         requirement: Id,
