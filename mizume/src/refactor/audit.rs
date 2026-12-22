@@ -97,6 +97,7 @@ fn exported_variant(
         functions,
         exports,
         opaque_records,
+        contracts,
     } = &base.nodes[&owner]
     else {
         unreachable!()
@@ -106,6 +107,7 @@ fn exported_variant(
         functions: members,
         exports: public,
         opaque_records: private_records,
+        contracts: preserved_contracts,
     }) = final_graph.nodes.get(&owner)
     else {
         return Err(mismatch(owner, "module missing"));
@@ -123,6 +125,7 @@ fn exported_variant(
         || members.split_last() != Some((&variant, functions.as_slice()))
         || public.split_last() != Some((&variant, exports.as_slice()))
         || opaque_records != private_records
+        || contracts != preserved_contracts
         || base.entry != final_graph.entry
     {
         return Err(mismatch(

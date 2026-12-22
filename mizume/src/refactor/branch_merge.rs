@@ -459,18 +459,21 @@ fn select(
             functions: original_functions,
             exports: original_exports,
             opaque_records: original_records,
+            contracts: original_contracts,
         }),
         Some(Node::Module {
             name: local_name,
             functions: local_functions,
             exports: local_exports,
             opaque_records: local_records,
+            contracts: local_contracts,
         }),
         Some(Node::Module {
             name: remote_name,
             functions: remote_functions,
             exports: remote_exports,
             opaque_records: remote_records,
+            contracts: remote_contracts,
         }),
     ) = (base, local, incoming)
         && name == local_name
@@ -480,12 +483,15 @@ fn select(
         && let Some(exports) = merge_members(&original_exports, &local_exports, &remote_exports)
         && let Some(opaque_records) =
             merge_members(&original_records, &local_records, &remote_records)
+        && let Some(contracts) =
+            merge_members(&original_contracts, &local_contracts, &remote_contracts)
     {
         return Ok(Some(Node::Module {
             name,
             functions,
             exports,
             opaque_records,
+            contracts,
         }));
     }
     Err(conflict(id))

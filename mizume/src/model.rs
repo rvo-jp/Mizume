@@ -1964,6 +1964,9 @@ pub(crate) enum Node {
         exports: Vec<Id>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         opaque_records: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(extend("uniqueItems" = true))]
+        contracts: Vec<Id>,
     },
     ChoiceType {
         name: String,
@@ -2704,6 +2707,7 @@ macro_rules! node_edges {
                 functions,
                 exports,
                 opaque_records,
+                contracts,
                 ..
             } => {
                 for function in functions {
@@ -2714,6 +2718,9 @@ macro_rules! node_edges {
                 }
                 for record in opaque_records {
                     $reference!(record, Type);
+                }
+                for contract in contracts {
+                    $reference!(contract);
                 }
             }
             Node::ChoiceType { variants, .. } => {

@@ -19,10 +19,11 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
-    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
-    FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
-    Node, PublicationSource, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
+    ApprovedPostcondition, ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult,
+    CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
+    FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
+    MAX_PROTECTED_INPUTS, Membership, Node, PublicationSource, ReturnValue, Role, Type, USAGE_EXIT,
+    valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -1602,9 +1603,24 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 functions,
                 exports,
                 opaque_records,
+                contracts,
             } => {
                 pending.push((id, 1));
                 module_exports(id, name, functions, exports, analysis);
+                let mut declared = BTreeSet::new();
+                for &contract in contracts {
+                    let valid = matches!(graph.nodes.get(&contract), Some(Node::Requirement {
+                        retained: true, targets, postcondition: Some(condition), ..
+                    }) if matches!(condition.as_ref(), ApprovedPostcondition::Determined(_))
+                        && matches!(targets.as_slice(), [target] if exports.contains(target)));
+                    if !valid || !declared.insert(contract) {
+                        analysis.error(
+                            "invalid_module_contract",
+                            id,
+                            format!("contract {contract} must be a distinct retained determination for one export of this module"),
+                        );
+                    }
+                }
                 for &record in opaque_records {
                     if graph.record_fields(record).is_none() || !opaque_record_owners.insert(record)
                     {
@@ -1759,7 +1775,6 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         }
                     }
                     if let Some(condition) = postcondition {
-                        use crate::model::ApprovedPostcondition;
                         match condition.as_ref() {
                             ApprovedPostcondition::Predicate { commit, predicate } => {
                                 let public_module = matches!(targets.as_slice(), [target]

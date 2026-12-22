@@ -704,6 +704,7 @@ impl Kernel {
                 functions: functions.clone(),
                 exports: functions,
                 opaque_records: Vec::new(),
+                contracts: Vec::new(),
             },
         )?;
         validate(&trial)?;

@@ -1319,3 +1319,111 @@ fn a_retained_projection_depends_only_on_its_named_inputs() {
     assert_ne!(witness["result"], witness["comparison"]["result"]);
     assert_eq!(std::fs::read(&path).unwrap(), committed);
 }
+
+#[test]
+fn a_linked_module_keeps_its_exported_result_condition_during_updates() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("collect.spg.json");
+    let write_component = |file: &str, component: &Value| {
+        let bytes = serde_json::to_vec(component).unwrap();
+        std::fs::write(dir.path().join(file), &bytes).unwrap();
+        json!({"component":file,"sha256":super::super::sha256(&bytes)})
+    };
+    let base = json!({"format":1,"nodes":{
+        "10":{"kind":"module","name":"fees","functions":[20],"exports":[20],"contracts":[50]},
+        "20":{"kind":"function","name":"quote","params":[21,22],"body":30,"result":40,"returns":"i32"},
+        "21":{"kind":"parameter","name":"order","ty":"i32"},
+        "22":{"kind":"parameter","name":"worker","ty":"i32"},
+        "30":{"kind":"block","statements":[]},
+        "40":{"kind":"read","binding":21},
+        "50":{"kind":"requirement","targets":[20],"retained":true,
+            "statement":"Quote depends only on the order","postcondition":{"determined_by":[21]},
+            "inputs":[7,13],"expected_result":7}
+    }});
+    let previous = write_component("fees-approved.component.json", &base);
+    let mut faulty = base.clone();
+    faulty["nodes"]["40"]["binding"] = json!(22);
+    let faulty = write_component("fees-faulty.component.json", &faulty);
+    let mut compatible = base.clone();
+    compatible["nodes"]["20"]["result"] = json!(43);
+    compatible["nodes"]["41"] = json!({"kind":"i32","value":0});
+    compatible["nodes"]["43"] = json!({"kind":"binary","op":"add","left":40,"right":41});
+    let compatible = write_component("fees-compatible.component.json", &compatible);
+    let mut dropped = base;
+    dropped["nodes"]["10"]["contracts"] = json!([]);
+    let dropped = write_component("fees-without-contract.component.json", &dropped);
+    write_component(
+        "collect.component.json",
+        &json!({"format":1,"dependencies":[{
+            "module":"fees","source":previous,
+            "bindings":{"100":{"kind":"function","name":"quote"}}
+        }],"entry":1,"nodes":{
+            "1":{"kind":"function","name":"collect","params":[],"body":2,"result":3,"returns":"i32"},
+            "2":{"kind":"block","statements":[]},
+            "3":{"kind":"call","function":100,"args":[4,5]},
+            "4":{"kind":"i32","value":7},
+            "5":{"kind":"i32","value":7},
+            "6":{"kind":"requirement","targets":[1],"retained":true,"statement":"Collect using the default worker","exit_code":7}
+        }}),
+    );
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, assembled) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":[
+            {"op":"assemble_component","component":"collect.component.json"}
+        ]}),
+    );
+    assert!(!error, "{assembled}");
+    assert_eq!(
+        assembled["verified_postconditions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        assembled["verified_requirements"].as_array().unwrap().len(),
+        1
+    );
+    let postconditions = assembled["verified_postconditions"].clone();
+    let committed = std::fs::read(&path).unwrap();
+    for (component, diagnostic) in [
+        (faulty, "postcondition_failed"),
+        (dropped, "module_contract_changed"),
+    ] {
+        let (error, release) = tool(
+            &mut mcp,
+            "deliver",
+            json!({
+                "revision":1,"output":"unapproved","edits":[
+                    {"op":"update_module","module":"fees","from":previous,"to":component}
+                ]
+            }),
+        );
+        assert!(
+            error && super::super::diagnostic(&release, diagnostic),
+            "{release}"
+        );
+        assert!(!dir.path().join("unapproved").exists());
+        assert_eq!(std::fs::read(&path).unwrap(), committed);
+    }
+    let (error, release) = tool(
+        &mut mcp,
+        "deliver",
+        json!({"revision":1,"output":"collect","edits":[
+            {"op":"update_module","module":"fees","from":previous,"to":compatible}
+        ]}),
+    );
+    assert!(!error, "{release}");
+    assert_eq!(release["verified_postconditions"], postconditions);
+    let run = std::process::Command::new(dir.path().join("collect"))
+        .status()
+        .unwrap();
+    assert_eq!(run.code(), Some(7));
+}

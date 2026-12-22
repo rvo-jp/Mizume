@@ -343,9 +343,10 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
     }
 }
 
-fn portable_policy(node: &Node, included: &BTreeSet<Id>) -> Option<Node> {
+fn portable_requirement(node: &Node, included: &BTreeSet<Id>, declared: bool) -> Option<Node> {
     let Node::Requirement {
-        allowed_file_effects: Some(policy),
+        allowed_file_effects,
+        postcondition,
         retained,
         statement,
         targets,
@@ -354,14 +355,24 @@ fn portable_policy(node: &Node, included: &BTreeSet<Id>) -> Option<Node> {
     else {
         return None;
     };
-    let mut policy = policy.clone();
-    let permissions = match &mut policy {
-        FileEffectPolicy::Always(permissions) => permissions,
-        FileEffectPolicy::Conditional(condition) => &mut condition.allow,
+    let postcondition = if declared {
+        postcondition.clone()
+    } else {
+        None
     };
-    permissions.retain(|permission| match permission {
-        FilePermission::Parameter { parameter, .. } => included.contains(parameter),
-        _ => true,
+    if allowed_file_effects.is_none() && postcondition.is_none() {
+        return None;
+    }
+    let allowed_file_effects = allowed_file_effects.clone().map(|mut policy| {
+        let permissions = match &mut policy {
+            FileEffectPolicy::Always(permissions) => permissions,
+            FileEffectPolicy::Conditional(condition) => &mut condition.allow,
+        };
+        permissions.retain(|permission| match permission {
+            FilePermission::Parameter { parameter, .. } => included.contains(parameter),
+            _ => true,
+        });
+        policy
     });
     Some(Node::Requirement {
         retained: *retained,
@@ -371,10 +382,10 @@ fn portable_policy(node: &Node, included: &BTreeSet<Id>) -> Option<Node> {
             .copied()
             .filter(|target| included.contains(target))
             .collect(),
-        allowed_file_effects: Some(policy),
+        allowed_file_effects,
         preserve_reference: false,
         preserve_result_from: None,
-        postcondition: None,
+        postcondition,
         delegation: None,
         file_read_limits: None,
         publish_output_on_success: None,
@@ -395,8 +406,9 @@ struct Module<'a> {
     graph: &'a Graph,
     id: Id,
     exports: &'a [Id],
+    contracts: &'a [Id],
     nodes: BTreeSet<Id>,
-    policies: BTreeMap<Id, Node>,
+    requirements: BTreeMap<Id, Node>,
 }
 
 impl<'a> Module<'a> {
@@ -406,7 +418,10 @@ impl<'a> Module<'a> {
     }
 
     fn from_root(graph: &'a Graph, id: Id) -> Outcome<Self> {
-        let Node::Module { exports, .. } = &graph.nodes[&id] else {
+        let Node::Module {
+            exports, contracts, ..
+        } = &graph.nodes[&id]
+        else {
             unreachable!("selected a module");
         };
         let mut nodes = BTreeSet::new();
@@ -434,21 +449,33 @@ impl<'a> Module<'a> {
             }
             dependencies(graph, target, node, |dependent| pending.push(dependent));
         }
-        let policies = nodes
+        let declared: BTreeSet<_> = nodes
             .iter()
-            .filter_map(|&id| portable_policy(&graph.nodes[&id], &nodes).map(|node| (id, node)))
+            .flat_map(|id| match &graph.nodes[id] {
+                Node::Module { contracts, .. } => contracts.as_slice(),
+                _ => &[],
+            })
+            .copied()
+            .collect();
+        let requirements = nodes
+            .iter()
+            .filter_map(|&id| {
+                portable_requirement(&graph.nodes[&id], &nodes, declared.contains(&id))
+                    .map(|node| (id, node))
+            })
             .collect();
         Ok(Self {
             graph,
             id,
             exports,
+            contracts,
             nodes,
-            policies,
+            requirements,
         })
     }
 
     fn node(&self, id: Id) -> &Node {
-        self.policies
+        self.requirements
             .get(&id)
             .unwrap_or_else(|| &self.graph.nodes[&id])
     }
@@ -459,7 +486,7 @@ impl<'a> Module<'a> {
         let (ids, next) = self.assign(draft.next_id, copies.ids)?;
         // A policy may have had a narrower scope when a dependency was
         // imported on its own. Preserve that dependency's saved definition.
-        for &source in self.policies.keys() {
+        for &source in self.requirements.keys() {
             let target = ids[&source];
             if let Some(existing) = draft.nodes.get(&target)
                 && self.materialize(source, &ids) != *existing
@@ -467,7 +494,7 @@ impl<'a> Module<'a> {
                 return Err(failure(
                     "module_dependency_conflict",
                     target,
-                    "this import would change the file policy of an existing shared dependency",
+                    "this import would change a requirement of an existing shared dependency",
                 ));
             }
         }
@@ -534,15 +561,23 @@ impl<'a> Module<'a> {
         draft: &Graph,
         copies: &mut Copies,
     ) -> Outcome<()> {
-        for (&source, next) in &self.policies {
-            if copies.ids.contains_key(&source) || previous.nodes.contains(&source) {
+        for (&source, next) in &self.requirements {
+            if !matches!(
+                next,
+                Node::Requirement {
+                    allowed_file_effects: Some(_),
+                    ..
+                }
+            ) || copies.ids.contains_key(&source)
+                || previous.nodes.contains(&source)
+            {
                 continue;
             }
             let Some(mut prior) = previous
                 .graph
                 .nodes
                 .get(&source)
-                .and_then(|node| portable_policy(node, &previous.nodes))
+                .and_then(|node| portable_requirement(node, &previous.nodes, false))
             else {
                 continue;
             };
@@ -684,6 +719,27 @@ impl<'a> Module<'a> {
         };
         if self.id != to.id {
             return Err(incompatible(self.id));
+        }
+        for &id in self.contracts {
+            let Node::Requirement {
+                postcondition,
+                targets,
+                ..
+            } = self.node(id)
+            else {
+                unreachable!("validated module contract");
+            };
+            let unchanged = to.contracts.contains(&id)
+                && matches!(to.node(id), Node::Requirement {
+                postcondition: next, targets: next_targets, ..
+            } if next == postcondition && next_targets == targets);
+            if !unchanged {
+                return Err(failure(
+                    "module_contract_changed",
+                    local[&id],
+                    "keep the existing exported contract and its target, inputs, and result field",
+                ));
+            }
         }
         let mut slots = Vec::new();
         for &id in self.exports {
