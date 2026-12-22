@@ -10,6 +10,7 @@ use std::{
 };
 
 const MAX_SHARED_CALLER_PROOFS: usize = 2;
+const MAX_STRICT_LOOKAHEAD: usize = 2;
 
 type Approval = (String, Id);
 
@@ -26,7 +27,11 @@ pub(super) struct Composition {
 }
 
 impl Composition {
-    pub(super) fn new(graph: &Graph, checks: &[Obligation]) -> (Self, BTreeMap<usize, Vec<usize>>) {
+    pub(super) fn new(
+        graph: &Graph,
+        checks: &[Obligation],
+        strict: bool,
+    ) -> (Self, BTreeMap<usize, Vec<usize>>) {
         let mut first_by_function = BTreeMap::new();
         for (position, check) in checks.iter().enumerate() {
             first_by_function.entry(check.function).or_insert(position);
@@ -64,12 +69,25 @@ impl Composition {
         let mut group_by_position = BTreeMap::new();
         let mut needed = BTreeSet::new();
         let mut prerequisites = BTreeMap::new();
+        let mut early = BTreeSet::new();
         for ((_, caller), positions) in shared.into_iter().take(MAX_SHARED_CALLER_PROOFS) {
             let callees = caller.callees();
-            let dependencies: Vec<_> = callees.iter().map(|id| first_by_function[id]).collect();
             let first = positions[0];
-            if dependencies.iter().any(|&dependency| dependency > first) {
-                prerequisites.insert(first, dependencies);
+            let later: Vec<_> = callees
+                .iter()
+                .map(|id| first_by_function[id])
+                .filter(|&position| position > first)
+                .collect();
+            let extra = later
+                .iter()
+                .filter(|position| !early.contains(*position))
+                .count();
+            if !later.is_empty()
+                && (!strict
+                    || (extra < positions.len() && early.len() + extra <= MAX_STRICT_LOOKAHEAD))
+            {
+                early.extend(later.iter().copied());
+                prerequisites.insert(first, later);
             }
             needed.extend(callees.iter().copied());
             for position in positions {

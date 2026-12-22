@@ -350,7 +350,8 @@ pub(crate) fn check_postconditions(
             .retain(|commit, _| commits.contains(commit.as_str()));
     }
 
-    let (mut composition, prerequisites) = Composition::new(candidate, &applicable);
+    let strict = matches!(selection, Selection::StopOnFailure);
+    let (mut composition, prerequisites) = Composition::new(candidate, &applicable, strict);
     let mut evaluate = |context: &mut CheckContext<'_>, position: usize| {
         let obligation = &applicable[position];
         let Obligation {
@@ -399,11 +400,9 @@ pub(crate) fn check_postconditions(
                 && context.baseline(&obligation.commit).is_ok()
             {
                 for &dependency in dependencies {
-                    if dependency > position {
-                        prechecked
-                            .entry(dependency)
-                            .or_insert_with(|| evaluate(context, dependency));
-                    }
+                    prechecked
+                        .entry(dependency)
+                        .or_insert_with(|| evaluate(context, dependency));
                 }
             }
             evaluate(context, position)
