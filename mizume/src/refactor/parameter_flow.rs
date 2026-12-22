@@ -4,6 +4,7 @@ use crate::{
         parameter_flow::{CallIndex, parameters},
         validate,
     },
+    diagnostic::Diagnostic,
     kernel::{Outcome, failure, insert_node},
     model::{Graph, Id, Literal, Node, ParameterFlow, ParameterSource},
 };
@@ -184,11 +185,7 @@ pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec
     let Err(diagnostics) = validate(graph) else {
         return Ok(Vec::new());
     };
-    let Some(requirements) = diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.parameter_flow_requirement)
-        .collect::<Option<BTreeSet<_>>>()
-    else {
+    let Some(requirements) = violated_requirements(&diagnostics) else {
         return Err(diagnostics);
     };
     validate(base)?;
@@ -202,6 +199,13 @@ pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec
         known.insert(requirement, index.scope(base, target, flow)?.affected);
     }
     repair_flows(graph, known.iter().map(|(&id, relays)| (id, relays)))
+}
+
+pub(super) fn violated_requirements(diagnostics: &[Diagnostic]) -> Option<BTreeSet<Id>> {
+    diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.parameter_flow_requirement)
+        .collect()
 }
 
 pub(super) fn relay_scope(graph: &Graph, requirement: Id) -> Outcome<BTreeSet<Id>> {
@@ -227,12 +231,12 @@ fn retained_policy(graph: &Graph, requirement: Id) -> Outcome<(&Node, Id, &Param
     Ok((approved, *target, flow))
 }
 
-pub(super) fn repair(graph: &mut Graph, requirement: Id, known: &BTreeSet<Id>) -> Outcome<Repair> {
+fn repair(graph: &mut Graph, requirement: Id, known: &BTreeSet<Id>) -> Outcome<Repair> {
     let mut repairs = repair_flows(graph, [(requirement, known)])?;
     Ok(repairs.pop().expect("selected one parameter flow"))
 }
 
-fn repair_flows<'a>(
+pub(super) fn repair_flows<'a>(
     graph: &mut Graph,
     flows: impl IntoIterator<Item = (Id, &'a BTreeSet<Id>)>,
 ) -> Outcome<Vec<Repair>> {
@@ -250,15 +254,19 @@ fn repair_flows<'a>(
         *parameter_flow = None;
     }
     validate(&candidate)?;
+    // Adding parameters and replacing literals with reads preserves the
+    // direct call edges and public boundaries throughout the batch.
+    let index = CallIndex::new(&candidate);
     let mut repairs = Vec::with_capacity(policies.len());
     for (id, (approved, target, flow), known) in policies {
-        let repair =
-            repair_flow(&mut candidate, id, target, flow, known).map_err(|mut errors| {
+        let repair = repair_flow(&mut candidate, &index, id, target, flow, known).map_err(
+            |mut errors| {
                 for error in &mut errors {
                     error.parameter_flow_requirement.get_or_insert(id);
                 }
                 errors
-            })?;
+            },
+        )?;
         candidate.nodes.insert(id, approved.clone());
         repairs.push(repair);
     }
@@ -269,12 +277,12 @@ fn repair_flows<'a>(
 
 fn repair_flow(
     candidate: &mut Graph,
+    index: &CallIndex,
     requirement: Id,
     target: Id,
     flow: &ParameterFlow,
     known: &BTreeSet<Id>,
 ) -> Outcome<Repair> {
-    let index = CallIndex::new(candidate);
     let current = index.scope(candidate, target, flow)?;
     let carriers = index.infer(candidate, &current, flow.previous);
     let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
@@ -328,7 +336,7 @@ fn repair_flow(
     }
 
     let (forwarded, fallbacks) =
-        add_relay_parameters(candidate, &index, &mut context, &relays, flow.previous)?;
+        add_relay_parameters(candidate, index, &mut context, &relays, flow.previous)?;
     for &(argument, caller) in &edits {
         candidate.nodes.insert(
             argument,

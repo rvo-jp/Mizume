@@ -2,7 +2,6 @@ use super::{Session, diagnostic, empty_block, entry, initialize, insert, tool};
 use serde_json::{Value, json};
 use std::fs;
 
-#[test]
 #[cfg(any(
     all(
         target_os = "macos",
@@ -14,11 +13,30 @@ use std::fs;
         target_env = "gnu"
     )
 ))]
-fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
-    let _native = super::native_process_guard();
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("report.spg.json");
-    let mut seed = Session::open(&path);
+struct ReportFlows {
+    entry: Value,
+    entry_node: Value,
+    limit_arg: Value,
+    offset_arg: Value,
+    limit_target: Value,
+    offset_target: Value,
+    requirements: Vec<Value>,
+    acceptance: Value,
+}
+
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn seed_report_flows(path: &std::path::Path) -> ReportFlows {
+    let mut seed = Session::open(path);
     seed.ok(json!({"op":"begin","revision":0}));
 
     let mut flow = |name: &str, previous: i32| {
@@ -38,7 +56,7 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
     let result =
         seed.insert(json!({"kind":"binary","op":"add","left":limit_call,"right":offset_call}));
     let body = empty_block(&mut seed);
-    let mut entry_node = json!({"kind":"function","name":"report","params":[limit,offset],
+    let entry_node = json!({"kind":"function","name":"report","params":[limit,offset],
         "returns":"i32","body":body,"result":result});
     let entry = seed.insert(entry_node.clone());
     seed.ok(json!({"op":"set_entry","entry":entry}));
@@ -63,17 +81,55 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
         "statement":"The report adds the requested limit and offset","targets":[entry],
         "inputs":[20,17],"exit_code":37}));
     seed.ok(json!({"op":"commit"}));
+    seed.close();
+    ReportFlows {
+        entry,
+        entry_node,
+        limit_arg,
+        offset_arg,
+        limit_target,
+        offset_target,
+        requirements,
+        acceptance,
+    }
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report.spg.json");
+    let ReportFlows {
+        entry,
+        mut entry_node,
+        limit_arg,
+        offset_arg,
+        requirements,
+        acceptance,
+        ..
+    } = seed_report_flows(&path);
+    let result = entry_node["result"].clone();
     let saved = fs::read(&path).unwrap();
     let before: Value = serde_json::from_slice(&saved).unwrap();
     let first = before["next_id"].as_u64().unwrap();
-    seed.close();
 
     // A new relay groups both operations. The older constant arguments are
     // intentionally supplied here so the Kernel can resolve each policy.
     entry_node["result"] = json!(first + 2);
     let mut edits = vec![
-        json!({"op":"replace","id":limit_arg,"node":{"kind":"i32","value":old_limit}}),
-        json!({"op":"replace","id":offset_arg,"node":{"kind":"i32","value":old_offset}}),
+        json!({"op":"replace","id":limit_arg,"node":{"kind":"i32","value":7}}),
+        json!({"op":"replace","id":offset_arg,"node":{"kind":"i32","value":11}}),
         insert(json!({"kind":"block","statements":[]})),
         insert(
             json!({"kind":"function","name":"summarize","params":[],"returns":"i32",
@@ -125,7 +181,7 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
         &mut session,
         "apply",
         json!({"revision":2,"verify":true,"edits":[
-            {"op":"replace","id":offset_arg,"node":{"kind":"i32","value":old_offset}},
+            {"op":"replace","id":offset_arg,"node":{"kind":"i32","value":11}},
             {"op":"enforce_parameter_flow"}
         ]}),
     );
@@ -139,6 +195,110 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
             "fallback_calls":0,"target_calls":1
         }])
     );
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn merge_replays_parameter_flows_across_independent_edits() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("base.spg.json");
+    let current = dir.path().join("current.spg.json");
+    let incoming = dir.path().join("incoming.spg.json");
+    let ReportFlows {
+        entry_node,
+        limit_target,
+        offset_target,
+        requirements,
+        ..
+    } = seed_report_flows(&base);
+
+    let mut seed = Session::open(&base);
+    seed.ok(json!({"op":"begin","revision":1}));
+    let relay_body = empty_block(&mut seed);
+    let zero = seed.insert(json!({"kind":"i32","value":0}));
+    let relay = seed.insert(json!({"kind":"function","name":"refresh","params":[],
+        "returns":"i32","body":relay_body,"result":zero}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let tracked = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("track-ids")
+        .arg(&base)
+        .output()
+        .unwrap();
+    assert!(tracked.status.success(), "{tracked:?}");
+    let tracked: Value = serde_json::from_slice(&tracked.stdout).unwrap();
+    let revision = tracked["revision"].as_u64().unwrap();
+
+    fs::copy(&base, &current).unwrap();
+    let mut local = Session::open(&current);
+    local.ok(json!({"op":"begin","revision":revision}));
+    let call = local.insert(json!({"kind":"call","function":relay,"args":[]}));
+    let statement = local.insert(json!({"kind":"discard","value":call}));
+    local.ok(json!({"op":"replace","id":entry_node["body"],
+        "node":{"kind":"block","statements":[statement]}}));
+    local.ok(json!({"op":"commit"}));
+    local.close();
+    let original = fs::read(&current).unwrap();
+
+    fs::copy(&base, &incoming).unwrap();
+    let mut remote = Session::open(&incoming);
+    remote.ok(json!({"op":"begin","revision":revision}));
+    let mut operation = |target: Value, previous: i32| {
+        let arg = remote.insert(json!({"kind":"i32","value":previous}));
+        let call = remote.insert(json!({"kind":"call","function":target,"args":[arg]}));
+        let statement = remote.insert(json!({"kind":"discard","value":call}));
+        (arg, statement)
+    };
+    let (_, record_limit) = operation(limit_target, 7);
+    let (offset_arg, record_offset) = operation(offset_target, 19);
+    remote.ok(json!({"op":"replace","id":relay_body,
+        "node":{"kind":"block","statements":[record_limit,record_offset]}}));
+    remote.ok(json!({"op":"commit"}));
+    remote.close();
+
+    let merge = || {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
+            .arg("merge-driver")
+            .args([&base, &current, &incoming])
+            .output()
+            .unwrap();
+        let receipt: Value = serde_json::from_slice(&result.stdout).unwrap();
+        (result.status.success(), receipt)
+    };
+    let (success, refused) = merge();
+    assert!(
+        !success && diagnostic(&refused, "parameter_previous_value_mismatch"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&current).unwrap(), original);
+
+    let mut remote = Session::open(&incoming);
+    remote.ok(json!({"op":"begin","revision":revision+1}));
+    remote.ok(json!({"op":"replace","id":offset_arg,"node":{"kind":"i32","value":11}}));
+    remote.ok(json!({"op":"commit"}));
+    remote.close();
+    let (success, merged) = merge();
+    assert!(success, "{merged}");
+    assert_eq!(merged["verified_requirements"], 1);
+    let repaired = merged["parameter_flow_replays"].as_array().unwrap();
+    assert_eq!(repaired.len(), 2);
+    for (repair, requirement) in repaired.iter().zip(&requirements) {
+        assert_eq!(repair["requirement"], *requirement);
+        assert_eq!(repair["added_parameters"], 1);
+        assert_eq!(repair["forwarded_calls"], 1);
+        assert_eq!(repair["target_calls"], 1);
+    }
 }
 
 #[test]

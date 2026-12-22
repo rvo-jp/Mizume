@@ -36,6 +36,8 @@ pub(crate) struct Receipt {
     call_scope_replay: Option<MergeScopeRepair>,
     #[serde(skip_serializing_if = "Option::is_none")]
     parameter_flow_replay: Option<parameter_flow::Repair>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    parameter_flow_replays: Vec<parameter_flow::Repair>,
 }
 
 #[derive(Serialize)]
@@ -160,18 +162,26 @@ fn merge(
             &keys,
         );
         let first_generated = Id(candidate.next_id);
-        let flow = match diagnostics.as_slice() {
-            [diagnostic] if diagnostic.code == "parameter_flow_violation" => {
-                diagnostic.parameter_flow_requirement
-            }
-            _ => None,
-        };
-        if let Some(requirement) = flow {
-            let replay = base_view
-                .approved_parameter_relays(&merged, requirement)
-                .and_then(|known| parameter_flow::repair(&mut candidate, requirement, &known));
+        if let Some(requirements) = parameter_flow::violated_requirements(&diagnostics) {
+            let known = requirements
+                .into_iter()
+                .map(|id| {
+                    base_view
+                        .approved_parameter_relays(&merged, id)
+                        .map(|relays| (id, relays))
+                })
+                .collect::<Outcome<BTreeMap<_, _>>>();
+            let replay = known.and_then(|known| {
+                parameter_flow::repair_flows(
+                    &mut candidate,
+                    known.iter().map(|(&id, relays)| (id, relays)),
+                )
+            });
             match replay {
-                Ok(report) => receipt.parameter_flow_replay = Some(report),
+                Ok(mut reports) if reports.len() == 1 => {
+                    receipt.parameter_flow_replay = reports.pop();
+                }
+                Ok(reports) => receipt.parameter_flow_replays = reports,
                 Err(reason) => {
                     let mut diagnostics = diagnostics;
                     diagnostics.extend(reason);
@@ -424,6 +434,7 @@ fn materialize(
         verified_postconditions: None,
         call_scope_replay: None,
         parameter_flow_replay: None,
+        parameter_flow_replays: Vec::new(),
     };
     for &key in resolved.keys() {
         let from = remote.handle(key);
