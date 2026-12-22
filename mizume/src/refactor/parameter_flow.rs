@@ -362,12 +362,7 @@ pub(super) fn repair_flows(
                 deferred.push(replay);
                 continue;
             }
-            let peers = if ready.is_empty() {
-                // A repair in a cycle can establish another flow's carriers.
-                &[][..]
-            } else {
-                by_argument[&(replay.target, replay.scope.target_slot)].as_slice()
-            };
+            let peers = &by_argument[&(replay.target, replay.scope.target_slot)];
             match replay.repair(&mut candidate, &index, peers) {
                 Ok(report) => {
                     candidate.nodes.insert(replay.id, replay.approved.clone());
@@ -448,7 +443,10 @@ impl Replay<'_> {
                     if let Some(&(_, shared)) = slots.iter().find(|&&(_, binding)| {
                         related.iter().all(|peer| {
                             peer.get(&function).is_none_or(|accepted| {
-                                accepted.iter().any(|&(_, parameter)| parameter == binding)
+                                // A pending repair can still establish this
+                                // peer's carriers. Check it after the batch.
+                                accepted.is_empty()
+                                    || accepted.iter().any(|&(_, parameter)| parameter == binding)
                             })
                         })
                     }) {

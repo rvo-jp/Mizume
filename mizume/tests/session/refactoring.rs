@@ -1086,6 +1086,78 @@ fn cyclic_argument_flows_can_repair_a_peer_that_has_no_carrier_yet() {
 }
 
 #[test]
+fn cyclic_argument_flows_keep_shared_bindings_when_they_are_available() {
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("shared-recursive-flow.spg.json");
+    let mut session = Session::open(&project);
+    session.ok(json!({"op":"begin","revision":0}));
+    let mut stage = |name: &str, labels: &[&str]| {
+        let parameters: Vec<_> = labels
+            .iter()
+            .map(|label| session.insert(json!({"kind":"parameter","name":label,"ty":"i32"})))
+            .collect();
+        let result = session.insert(json!({"kind":"hole","ty":"i32"}));
+        let body = empty_block(&mut session);
+        let function = session.insert(json!({"kind":"function","name":name,"params":parameters,
+            "body":body,"result":result,"returns":"i32"}));
+        (function, parameters, result)
+    };
+    let (source, source_params, source_result) = stage("source", &["limit"]);
+    let (update, update_params, update_result) = stage("update", &["first", "second"]);
+    let (route, route_params, route_result) = stage("route", &["first", "second"]);
+    let (target, target_params, target_result) = stage("target", &["limit", "downstream"]);
+    let (queue, queue_params, queue_result) = stage("queue", &["downstream"]);
+    let read = |id| json!({"kind":"read","binding":id});
+    let previous = json!({"kind":"i32","value":7});
+    let mut connect = |result: Value, callee: &Value, args: Vec<Value>| {
+        let arguments: Vec<_> = args.into_iter().map(|node| session.insert(node)).collect();
+        session.ok(json!({"op":"replace","id":result,"node":{"kind":"call","function":callee,"args":arguments}}));
+        arguments
+    };
+    connect(
+        source_result,
+        &update,
+        vec![read(&source_params[0]), previous.clone()],
+    );
+    connect(
+        update_result,
+        &route,
+        vec![read(&update_params[0]), read(&update_params[0])],
+    );
+    let selected = connect(
+        route_result,
+        &target,
+        vec![read(&route_params[1]), read(&route_params[1])],
+    );
+    connect(target_result, &queue, vec![read(&target_params[1])]);
+    let returned = connect(
+        queue_result,
+        &update,
+        vec![previous.clone(), read(&queue_params[0])],
+    );
+    session.ok(json!({"op":"set_entry","entry":source}));
+    for (source, parameter, target, target_parameter) in [
+        (&source, &source_params[0], &target, &target_params[0]),
+        (&route, &route_params[1], &target, &target_params[0]),
+        (&route, &route_params[1], &update, &update_params[1]),
+    ] {
+        session.insert(json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Keep the selected value across recursive calls","parameter_flow":{
+                "sources":[{"function":source,"parameter":parameter}],"target_parameter":target_parameter,"previous":7
+            }}));
+    }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    for argument in [&selected[0], &returned[1]] {
+        session.ok(json!({"op":"replace","id":argument,"node":previous}));
+    }
+    session.ok(json!({"op":"enforce_call_contracts"}));
+    session.ok(json!({"op":"commit"}));
+    let observed = session.ok(json!({"op":"inspect","node":selected[0]}));
+    assert_eq!(observed["node"], read(&route_params[1]));
+}
+
+#[test]
 fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("binding.spg.json");
