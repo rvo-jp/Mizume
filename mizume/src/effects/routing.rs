@@ -63,6 +63,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             allowed,
             function,
             operation.kind,
+            operation.path,
             operation.witness.operation,
             use_.origins.iter().copied(),
         )? {
@@ -108,21 +109,24 @@ fn destination(
     allowed: &BTreeSet<FilePermission>,
     function: Id,
     effect: FileEffect,
+    path: Id,
     witness: Id,
     origins: impl Iterator<Item = Option<Id>>,
 ) -> Outcome<Option<Id>> {
     if allowed.contains(&FilePermission::Any(effect)) {
         return Ok(None);
     }
-    let mut disallowed = false;
-    for origin in origins {
-        let Some(parameter) = origin else {
+    if !matches!(graph.nodes[&path], Node::Hole { ty: Type::Path }) {
+        let mut disallowed = false;
+        for origin in origins {
+            let Some(parameter) = origin else {
+                return Ok(None);
+            };
+            disallowed |= !allowed.contains(&FilePermission::Parameter { effect, parameter });
+        }
+        if !disallowed {
             return Ok(None);
-        };
-        disallowed |= !allowed.contains(&FilePermission::Parameter { effect, parameter });
-    }
-    if !disallowed {
-        return Ok(None);
+        }
     }
     let Node::Function { params, .. } = &graph.nodes[&function] else {
         unreachable!("a file effect has a function owner");
@@ -143,14 +147,20 @@ fn destination(
 }
 
 fn retarget(graph: &mut Graph, path: Id, destination: Id) -> Outcome<()> {
-    let Some(Node::Read { binding }) = graph.nodes.get_mut(&path) else {
+    let node = graph
+        .nodes
+        .get_mut(&path)
+        .expect("a validated path expression");
+    if !matches!(node, Node::Read { .. } | Node::Hole { ty: Type::Path }) {
         return Err(failure(
             "file_path_evaluation_required",
             path,
             "routing this path would remove the evaluation of an expression",
         ));
+    }
+    *node = Node::Read {
+        binding: destination,
     };
-    *binding = destination;
     Ok(())
 }
 
@@ -207,7 +217,10 @@ fn route_calls(
                     unreachable!("incoming edges identify calls");
                 };
                 let argument = args[position];
-                if !matches!(graph.nodes[&argument], Node::Read { .. }) {
+                if !matches!(
+                    graph.nodes[&argument],
+                    Node::Read { .. } | Node::Hole { ty: Type::Path }
+                ) {
                     continue;
                 }
                 if let Some(destination) = destination(
@@ -215,6 +228,7 @@ fn route_calls(
                     allowed,
                     caller,
                     effect,
+                    argument,
                     call,
                     paths.origins(argument),
                 )? {

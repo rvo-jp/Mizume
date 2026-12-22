@@ -13,6 +13,80 @@ mod returned_output;
 mod streamed_output;
 
 #[test]
+fn a_file_policy_completes_missing_paths_before_native_verification() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("report.spg.json");
+    let mut session = Session::open_as("mcp", &project);
+    initialize(&mut session, "2025-11-25");
+
+    let edits: Vec<_> = [
+        json!({"kind":"parameter","name":"file","ty":"path"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"byte_buffer","name":"input_bytes","source":2}),
+        json!({"kind":"block","statements":[3]}),
+        json!({"kind":"byte_len","buffer":3}),
+        json!({"kind":"function","name":"file_length","params":[1],"body":4,"result":5,"returns":"i32"}),
+        json!({"kind":"parameter","name":"input","ty":"path"}),
+        json!({"kind":"parameter","name":"output","ty":"path"}),
+        json!({"kind":"parameter","name":"alternate","ty":"path"}),
+        json!({"kind":"hole","ty":"path"}),
+        json!({"kind":"call","function":6,"args":[10]}),
+        json!({"kind":"byte_buffer","name":"report"}),
+        json!({"kind":"append_i32","buffer":12,"value":11}),
+        json!({"kind":"hole","ty":"path"}),
+        json!({"kind":"save_bytes","buffer":12,"path":14}),
+        json!({"kind":"block","statements":[12,13,15]}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"function","name":"report_length","params":[7,8,9],"body":16,"result":17,"returns":"i32"}),
+        json!({"kind":"requirement","statement":"Use the input and output roles","targets":[18],"retained":true,
+            "allowed_file_effects":[{"effect":"read","parameter":7},{"effect":"write","parameter":8}],
+            "publish_output_on_success":8}),
+        json!({"kind":"requirement","statement":"Report the selected input length","targets":[18],
+            "inputs":["source.csv","report.txt","alternate.csv"],"exit_code":0,"retained":true,
+            "files":{"setup":{"source.csv":"a,b\n","report.txt":"old","alternate.csv":"longer input"},
+                     "expect":{"source.csv":"a,b\n","report.txt":"4","alternate.csv":"longer input"}}}),
+    ]
+    .into_iter()
+    .map(insert)
+    .chain([
+        json!({"op":"set_entry","entry":18}),
+        json!({"op":"enforce_file_policy","requirement":19}),
+    ])
+    .collect();
+
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":edits}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([20]));
+    assert_eq!(applied["refactorings"][0]["routed_call_arguments"], 1);
+    assert_eq!(applied["refactorings"][0]["routed_file_operations"], 1);
+    session.close();
+
+    let alternate = temp.path().join("ambiguous.spg.json");
+    let mut session = Session::open_as("mcp", &alternate);
+    initialize(&mut session, "2025-11-25");
+    let mut ambiguous = edits;
+    ambiguous[18]["node"]["allowed_file_effects"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"effect":"read","parameter":9}));
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":ambiguous}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "ambiguous_file_destination"),
+        "{refused}"
+    );
+    assert!(!alternate.exists());
+}
+
+#[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
