@@ -694,6 +694,7 @@ fn executable_reserved_symbols(
             "mizume_cli_parse",
             "mizume_cli_usage",
             "mizume_bytes_append_text",
+            "mizume_bytes_append_i64",
             "mizume_bytes_append_size",
             "mizume_bytes_write_stream",
         ]);
