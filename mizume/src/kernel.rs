@@ -74,6 +74,7 @@ pub struct Kernel {
 struct Draft {
     graph: Graph,
     held_checks: Option<EditChecks>,
+    verify_on_commit: bool,
 }
 
 #[derive(Clone)]
@@ -431,6 +432,7 @@ impl Kernel {
         self.draft = Some(Draft {
             graph: source.clone(),
             held_checks: None,
+            verify_on_commit: false,
         });
         Ok(())
     }
@@ -800,7 +802,10 @@ impl Kernel {
         &mut self,
         requirement: Id,
     ) -> Outcome<crate::refactor::pinned_result::Completion> {
-        crate::refactor::pinned_result::complete(self.draft_mut()?, requirement)
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        let completion = crate::refactor::pinned_result::complete(&mut draft.graph, requirement)?;
+        draft.verify_on_commit = true;
+        Ok(completion)
     }
 
     pub(crate) fn complete_dispatch(
@@ -1666,6 +1671,32 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
+        if self.needs_commit_verification() {
+            let checks = EditChecks {
+                verify: true,
+                reuse: false,
+                repair_from_base: false,
+                policy: policy.cloned(),
+                migration: migration.cloned(),
+            };
+            let (commit, _) =
+                self.finish_edit(&checks, BatchVerification::Ordinary, None, |_| Ok(()))?;
+            return Ok(commit);
+        }
+        self.save_validated_draft(policy, migration)
+    }
+
+    fn needs_commit_verification(&self) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|draft| draft.verify_on_commit)
+    }
+
+    fn save_validated_draft(
+        &mut self,
+        policy: Option<&CallPolicy>,
+        migration: Option<&PublicMigration>,
+    ) -> Outcome<Commit> {
         let (prepared, checked) =
             self.prepare_commit(policy, migration, true, identity::AllocationMode::Fresh)?;
         proofs::require_pinned_predicates(&self.committed, checked.graph())?;
@@ -1679,8 +1710,9 @@ impl Kernel {
         retargeted: Option<&RetargetedCExamples>,
         check: impl FnOnce(&Self) -> Outcome<()>,
     ) -> Outcome<(Commit, Option<EditVerification>)> {
+        let verify = checks.verify || self.needs_commit_verification();
         let mut examples = verification
-            .runs_saved_examples(checks.verify)
+            .runs_saved_examples(verify)
             .then(|| self.check_edit_examples(checks, retargeted))
             .transpose()?;
         let previous =
@@ -1690,13 +1722,14 @@ impl Kernel {
                 None
             };
         let result = (|| {
-            let proofs = if checks.verify || verification.is_specialized() {
+            let proofs = if verify || verification.is_specialized() {
                 self.verify_draft_proofs(checks.reuse && !verification.is_specialized())?
             } else {
                 proofs::Verified::default()
             };
             check(self)?;
-            let mut commit = self.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+            let mut commit =
+                self.save_validated_draft(checks.policy.as_ref(), checks.migration.as_ref())?;
             commit.proofs = proofs;
             let receipt = examples.map(|output| {
                 self.remember_verification(output.observations);
@@ -1934,6 +1967,7 @@ impl Kernel {
         self.draft = Some(Draft {
             graph: draft,
             held_checks: None,
+            verify_on_commit: false,
         });
         let result = self.finish_release(release, false);
         if result.is_err() {

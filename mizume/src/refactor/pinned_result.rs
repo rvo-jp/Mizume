@@ -51,7 +51,6 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
     let function = *function;
     let Node::Function {
         params,
-        body,
         result,
         returns,
         ..
@@ -60,13 +59,11 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
         return Err(unsupported());
     };
     let (hole, returns) = (*result, *returns);
-    if !matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
-        || !matches!(&graph.nodes[result], Node::Hole { .. })
-    {
+    if !matches!(&graph.nodes[result], Node::Hole { .. }) {
         return Err(failure(
             "pinned_result_target_not_empty",
             function,
-            "select an empty function with a result Hole",
+            "select a function with a result Hole",
         ));
     }
     let predicate = pinned_predicate.function;
@@ -80,7 +77,7 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
         return Err(unsupported());
     };
     let Node::Binary {
-        op: Operator::Equal,
+        op: Operator::Equal | Operator::SizeEqual,
         left,
         right,
     } = &graph.nodes[result]

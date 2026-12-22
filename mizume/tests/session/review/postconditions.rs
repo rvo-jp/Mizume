@@ -2076,8 +2076,10 @@ fn a_pinned_equation_and_frame_can_complete_a_record_update() {
         "10":{"kind":"function","name":"amend","params":[11,12],"body":13,"result":14,"returns":{"record":1}},
         "11":{"kind":"parameter","name":"profile","ty":{"record":1}},
         "12":{"kind":"parameter","name":"increase","ty":"i32"},
-        "13":{"kind":"block","statements":[]},
+        "13":{"kind":"block","statements":[15]},
         "14":{"kind":"hole","ty":{"record":1}},
+        "15":{"kind":"let","name":"prior","ty":"i32","value":16},
+        "16":{"kind":"i32","value":2},
         "20":{"kind":"function","name":"retention","params":[21,22],"body":23,"result":24,"returns":"i32"},
         "21":{"kind":"parameter","name":"days","ty":"i32"},
         "22":{"kind":"parameter","name":"increase","ty":"i32"},
@@ -2105,7 +2107,7 @@ fn a_pinned_equation_and_frame_can_complete_a_record_update() {
         &mut mcp,
         "apply",
         json!({"revision":0,"edits":[
-            {"op":"assemble_component","component":"profile.component.json","symbols":[1,2,3,10,11,12,14,20,30]}
+        {"op":"assemble_component","component":"profile.component.json","symbols":[1,2,3,10,11,12,13,14,20,30]}
         ]}),
     );
     assert!(!error, "{placed}");
@@ -2139,6 +2141,24 @@ fn a_pinned_equation_and_frame_can_complete_a_record_update() {
         ]}),
     );
     assert!(!error, "{staged}");
+    let staged_snapshot = std::fs::read(&path).unwrap();
+    let mut raw = Session::open(&path);
+    raw.ok(json!({"op":"begin","revision":2}));
+    raw.insert(json!({"kind":"requirement","targets":[symbols["10"]],"retained":true,
+        "statement":"This second observation disagrees with the equation",
+        "inputs":[{"record":symbols["1"],"fields":{(symbols["2"].to_string()):19,(symbols["3"].to_string()):23}},4],
+        "expected_result":{"record":symbols["1"],"fields":{(symbols["2"].to_string()):99}}}));
+    raw.ok(json!({"op":"complete_pinned_result","requirement":equation}));
+    let failure = raw.ask(json!({"op":"commit"}));
+    assert!(
+        failure["diagnostics"].is_array()
+            && super::super::diagnostic(&failure, "function_example_failed"),
+        "{failure}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), staged_snapshot);
+    raw.ok(json!({"op":"rollback"}));
+    drop(raw);
+
     let (error, completed) = tool(
         &mut mcp,
         "apply",
