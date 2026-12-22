@@ -41,6 +41,13 @@ pub(crate) enum ReturnedArtifact {
     Outcome { sum: Id, success: Id },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PublicationSource {
+    Path,
+    Returned,
+    Streamed,
+}
+
 impl OutputVerification {
     pub(crate) fn success(&self, graph: &Graph, entry: Id) -> Option<PublicationSuccess> {
         let variant = self.success_variant?;

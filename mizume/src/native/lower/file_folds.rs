@@ -161,8 +161,8 @@ entry:
         for (name, callback, finish) in plans.into_iter().chain(checked) {
             writeln!(
                 module,
-                "@mizume.transform.{name}.{id} = private constant {{ ptr, ptr, i64, i32, i32 }} {{ ptr {callback}, ptr {finish}, i64 {}, i32 {}, i32 {} }}",
-                output.max_bytes, output.on_byte.len(), output.on_end.len(),
+                "@mizume.transform.{name}.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32 }} {{ ptr {callback}, ptr {finish}, i64 {}, i32 {}, i32 {}, i32 {} }}",
+                output.max_bytes, output.on_byte.len(), output.on_end.len(), u8::from(output.candidate),
             ).unwrap();
         }
     }

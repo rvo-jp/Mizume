@@ -51,7 +51,7 @@ pub(super) fn check(
         if let Some(Node::Parameter { name, .. }) = parameter {
             check_display_name(analysis, *output, name);
         }
-        if graph.returned_artifact(*entry).is_none()
+        if params.contains(output)
             || !matches!(parameter, Some(Node::Parameter { ty: Type::Path, .. }))
             || !graph
                 .entry_publication()
@@ -60,7 +60,7 @@ pub(super) fn check(
             analysis.error(
                 "invalid_cli_output",
                 id,
-                "bind a separate path parameter to publication of the returned bytes",
+                "bind a separate path parameter to publication of the artifact",
             );
         }
     }

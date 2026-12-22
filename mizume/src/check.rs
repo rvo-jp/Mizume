@@ -20,7 +20,7 @@ use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
     FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
-    Node, OutputPaths, PublicationSuccess, ReturnValue, ReturnedArtifact, Role, Type, USAGE_EXIT,
+    Node, OutputPaths, PublicationSource, PublicationSuccess, ReturnValue, Role, Type, USAGE_EXIT,
     valid_fixture_argument,
 };
 use serde::Serialize;
@@ -689,7 +689,7 @@ pub(crate) struct CheckedPublication {
     requirement: Id,
     pub(crate) paths: OutputPaths,
     pub(crate) success: Option<PublicationSuccess>,
-    pub(crate) returned_artifact: Option<ReturnedArtifact>,
+    pub(crate) source: PublicationSource,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -852,6 +852,24 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
+            if let Some(entry) = graph.entry {
+                let staged = analysis.output_commit.as_ref().filter(|publication| {
+                    matches!(publication.source, PublicationSource::Streamed)
+                });
+                match (EffectIndex::of(graph, false).candidate_write(entry), staged) {
+                    (Some(witness), None) => analysis.error(
+                        "invalid_candidate_output",
+                        witness.operation,
+                        "connect the candidate stream to a separate CLI output",
+                    ),
+                    (None, Some(publication)) => analysis.error(
+                        "invalid_candidate_output",
+                        publication.requirement,
+                        "produce a candidate stream for the CLI output",
+                    ),
+                    _ => {}
+                }
+            }
             if let Some(mut publication) = analysis.output_commit.take() {
                 check_output_commit(graph, &publication, &mut analysis);
                 if publication.paths.protect_completed_input_reads
@@ -885,16 +903,16 @@ fn check_publication_paths(
         .filter(|entry| targets == [entry.entry]);
     let is_path = |id| interface.is_some_and(|entry| entry.is_path_argument(id));
     let inputs = &paths.protect_inputs;
-    let returned_artifact = interface
-        .filter(|entry| entry.publishes_returned_bytes(paths.destination))
-        .and_then(|entry| graph.returned_artifact(entry.entry));
-    if !is_path(paths.destination) && returned_artifact.is_none() {
+    let Some(source) = interface.and_then(|entry| entry.publication_source(paths.destination))
+    else {
         analysis.error(
             "invalid_output_commit",
             requirement,
             "select a path parameter of the executable entry",
         );
-    } else if inputs.len() > MAX_PROTECTED_INPUTS
+        return;
+    };
+    if inputs.len() > MAX_PROTECTED_INPUTS
         || inputs.iter().copied().collect::<BTreeSet<_>>().len() != inputs.len()
         || inputs
             .iter()
@@ -911,7 +929,7 @@ fn check_publication_paths(
             requirement,
             paths,
             success: None,
-            returned_artifact,
+            source,
         })
         .is_some()
     {
@@ -952,7 +970,7 @@ fn check_publication_verifier(
             && (ty != Type::Path || output.protect_inputs.contains(&argument)))
         .then_some(ty)
     });
-    let candidate_type = if publication.returned_artifact.is_some() {
+    let candidate_type = if matches!(publication.source, PublicationSource::Returned) {
         Type::ByteView
     } else {
         Type::Path
@@ -968,7 +986,7 @@ fn check_publication_verifier(
     ) || !types.is_some_and(|types| {
         signature_matches(graph, verify.function, Type::Bool, types.into_iter())
     }) {
-        let signature = if publication.returned_artifact.is_some() {
+        let signature = if matches!(publication.source, PublicationSource::Returned) {
             "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
         } else {
             "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments"
@@ -1000,7 +1018,10 @@ fn check_publication_verifier(
         .collect();
     let index = EffectIndex::of(graph, true);
     let report = index.report(verify.function);
-    if !index.writes_standard_output(verify.function) && report.stream_read.is_none() {
+    if !index.writes_standard_output(verify.function)
+        && report.stream_read.is_none()
+        && report.candidate_write.is_none()
+    {
         match effects::assess_file_policy(index, verify.function, &allowed) {
             FilePolicyResult::Satisfied => return,
             FilePolicyResult::Unknown {
@@ -1043,7 +1064,7 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
         FilePermission::Any(FileEffect::Read),
         FilePermission::Any(FileEffect::ReadRelative),
     ]);
-    if publication.returned_artifact.is_none() {
+    if matches!(publication.source, PublicationSource::Path) {
         allowed.insert(FilePermission::Parameter {
             effect: FileEffect::Write,
             parameter: publication.paths.destination,
@@ -1056,8 +1077,8 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
             let mut diagnostic = Diagnostic::new(
                 "output_commit_invalid_path",
                 requirement,
-                if publication.returned_artifact.is_some() {
-                    "return the output bytes without writing to any file"
+                if !matches!(publication.source, PublicationSource::Path) {
+                    "produce the artifact without directly writing to a named file"
                 } else {
                     "each write must use the output passed by the selected entry parameter"
                 },
@@ -1308,7 +1329,7 @@ impl<'a> Buildable<'a> {
             || self
                 .transactional_output
                 .as_ref()
-                .is_some_and(|output| output.returned_artifact.is_some());
+                .is_some_and(|output| !matches!(output.source, PublicationSource::Path));
         (report_broken_pipe, report_file_limit)
     }
 
@@ -1382,8 +1403,8 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
         let returned = variant.is_none()
             && graph
                 .entry_interface()
-                .is_some_and(|entry| entry.publishes_returned_bytes(output.destination))
-            && graph.returned_artifact(entry).is_some();
+                .and_then(|entry| entry.publication_source(output.destination))
+                .is_some_and(|source| matches!(source, PublicationSource::Returned));
         let staged =
             matches!(returns, Type::Sum(_)) && variant.is_some() && !graph.can_own_bytes(*returns);
         if !(returned || staged) {
@@ -4574,12 +4595,19 @@ impl Checker<'_> {
                         self.expect_buffer(id, buffer, scope);
                     }
                     match output.path {
-                        Some(path) if !output.stdout => self.expect(path, Type::Path, scope),
-                        None if output.stdout && !output.stdout_on_dash => {}
+                        None if output.candidate
+                            && !output.stdout
+                            && !output.stdout_on_dash
+                            && line.is_none()
+                            && block.is_none() => {}
+                        Some(path) if !output.stdout && !output.candidate => {
+                            self.expect(path, Type::Path, scope)
+                        }
+                        None if output.stdout && !output.stdout_on_dash && !output.candidate => {}
                         _ => self.analysis.error(
                             "invalid_fold_destination",
                             id,
-                            "choose a path or stdout; stdout_on_dash requires a path",
+                            "choose a path, stdout, or a byte fold candidate",
                         ),
                     }
                     if until.is_some() {

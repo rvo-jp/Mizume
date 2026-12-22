@@ -9,7 +9,10 @@ pub(crate) use read_budgets::ReadBudgets;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
-    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, StandardStream, Type},
+    model::{
+        FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, PublicationSource,
+        StandardStream, Type,
+    },
 };
 use paths::{Operation, PathIndex};
 use serde::Serialize;
@@ -23,6 +26,7 @@ use std::{
 enum Signal {
     Effect(FileEffect),
     OutputWrite,
+    CandidateWrite,
     StreamRead,
     StreamWrite,
     StandardOutputWrite,
@@ -59,6 +63,8 @@ pub(crate) struct FunctionEffects {
     pub stream_write: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream_read: Option<EffectWitness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub candidate_write: Option<EffectWitness>,
 }
 
 #[derive(Debug)]
@@ -67,7 +73,7 @@ pub(crate) struct EffectIndex {
     callers: BTreeMap<Id, Vec<(Id, Id)>>,
     operations: Vec<Operation>,
     entry_path_checks: BTreeMap<Id, EffectWitness>,
-    returned_output: Option<(Id, EffectWitness)>,
+    publication_output: Option<(Id, EffectWitness)>,
     paths: OnceLock<PathIndex>,
     assigned: OnceLock<BTreeSet<Id>>,
 }
@@ -178,7 +184,7 @@ impl EffectIndex {
         }
         let mut entry_path_checks = BTreeMap::new();
         let executable = graph.entry_interface();
-        let mut returned_output = None;
+        let mut publication_output = None;
         for (&requirement, node) in &graph.nodes {
             let Node::Requirement { targets, .. } = node else {
                 continue;
@@ -192,11 +198,19 @@ impl EffectIndex {
                 operation: requirement,
                 first_call: None,
             };
-            if executable.is_some_and(|entry| {
-                entry.entry == *function && entry.publishes_returned_bytes(publication.destination)
-            }) {
-                returned_output = Some((publication.destination, witness));
-            } else if publication.verify_candidate.is_some() {
+            let source = executable
+                .filter(|entry| entry.entry == *function)
+                .and_then(|entry| entry.publication_source(publication.destination));
+            if matches!(
+                source,
+                Some(PublicationSource::Returned | PublicationSource::Streamed)
+            ) {
+                publication_output = Some((publication.destination, witness));
+            }
+            if matches!(source, Some(PublicationSource::Streamed))
+                || matches!(source, Some(PublicationSource::Path))
+                    && publication.verify_candidate.is_some()
+            {
                 // A staged publication can finish without supplying a required candidate.
                 witnesses
                     .entry((*function, Signal::MissingPublicationCandidate))
@@ -234,7 +248,7 @@ impl EffectIndex {
             callers,
             operations,
             entry_path_checks,
-            returned_output,
+            publication_output,
             paths: OnceLock::new(),
             assigned: OnceLock::new(),
         }
@@ -272,6 +286,7 @@ impl EffectIndex {
             read_relative: self.effect(function, FileEffect::ReadRelative),
             write: self.effect(function, FileEffect::Write),
             pending: self.witnesses.get(&(function, Signal::Hole)).copied(),
+            candidate_write: self.candidate_write(function),
             stream_read: self.witnesses.get(&(function, Signal::StreamRead)).copied(),
             stream_write: self
                 .witnesses
@@ -306,6 +321,12 @@ impl EffectIndex {
             .contains_key(&(function, Signal::OutputWrite))
     }
 
+    pub(crate) fn candidate_write(&self, function: Id) -> Option<EffectWitness> {
+        self.witnesses
+            .get(&(function, Signal::CandidateWrite))
+            .copied()
+    }
+
     pub(crate) fn is_pure(&self, function: Id) -> bool {
         let report = self.report(function);
         report.read.is_none()
@@ -315,6 +336,7 @@ impl EffectIndex {
             && report.external_call.is_none()
             && report.stream_read.is_none()
             && report.stream_write.is_none()
+            && report.candidate_write.is_none()
             && !self.writes_output(function)
     }
 }
@@ -345,7 +367,7 @@ pub(crate) fn check_publication_reads(graph: &Graph, requirement: Id) -> Option<
     let (code, message, effect, witness) = if let Some((effect, witness)) = unsupported {
         (
             "untracked_publication_read",
-            "completed-input protection requires byte_buffer.source or with_file_bytes for each entry file read",
+            "completed-input protection requires a whole-file read or a candidate byte fold for each input",
             effect,
             witness,
         )
@@ -643,6 +665,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         ),
         _ => (&[][..], None),
     };
+    let candidate = matches!(node, Node::FoldFile { output: Some(output), .. } if output.candidate);
     let checked = !protected.is_empty() || regular_destination.is_some();
     let checked_contents = matches!(
         node,
@@ -652,7 +675,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         }
     );
     let tracks_publication_read =
-        matches!(node, Node::ByteBuffer { .. } | Node::WithFileBytes { .. });
+        candidate || matches!(node, Node::ByteBuffer { .. } | Node::WithFileBytes { .. });
     let execution = match node {
         Node::FoldFile {
             path,
@@ -745,6 +768,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 .map(|&input| (Signal::Effect(FileEffect::Read), Some(input))),
         )
         .chain(regular_destination.map(|path| (Signal::Effect(FileEffect::Read), Some(path))))
+        .chain(candidate.then_some((Signal::CandidateWrite, None)))
         .chain(checked.then_some((Signal::CheckedSave, None)))
         .chain((checked || checked_contents).then_some((Signal::StreamWrite, None)))
 }

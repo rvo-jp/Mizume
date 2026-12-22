@@ -15,7 +15,8 @@ pub(crate) use command_line::{
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
 pub(crate) use publication::{
-    OutputPaths, OutputPublication, OutputVerification, PublicationSuccess, ReturnedArtifact,
+    OutputPaths, OutputPublication, OutputVerification, PublicationSource, PublicationSuccess,
+    ReturnedArtifact,
 };
 pub(crate) use stream_check::StreamCheck;
 
@@ -721,6 +722,8 @@ impl FileWordPatch {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileTransform {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub candidate: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

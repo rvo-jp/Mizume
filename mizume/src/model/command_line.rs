@@ -1,5 +1,5 @@
 //! Declare how a native executable binds public arguments to SPG parameters.
-use super::{Graph, Id, Node, Type};
+use super::{Graph, Id, Node, PublicationSource, Type};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -177,8 +177,18 @@ impl<'a> EntryInterface<'a> {
         self.command.and_then(|cli| cli.output)
     }
 
-    pub(crate) fn publishes_returned_bytes(self, destination: Id) -> bool {
-        self.output() == Some(destination)
+    pub(crate) fn publication_source(self, destination: Id) -> Option<PublicationSource> {
+        if self.output() == Some(destination) {
+            Some(if self.graph.returned_artifact(self.entry).is_some() {
+                PublicationSource::Returned
+            } else {
+                PublicationSource::Streamed
+            })
+        } else if self.is_path_argument(destination) {
+            Some(PublicationSource::Path)
+        } else {
+            None
+        }
     }
 
     pub(crate) fn is_path_argument(self, id: Id) -> bool {

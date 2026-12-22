@@ -1,0 +1,145 @@
+use super::{Session, diagnostic, empty_block, fs, initialize, native_process_guard, tool};
+use serde_json::{Value, json};
+use std::{path::Path, process::Command};
+
+fn fold_with_rejection(
+    session: &mut Session,
+    path: &Value,
+    marker: i32,
+    candidate_limit: Option<u64>,
+) -> Value {
+    let input = session.insert(json!({"kind":"read","binding":path}));
+    let state = session.insert(json!({"kind":"parameter","name":"found","ty":"bool"}));
+    let byte = session.insert(json!({"kind":"parameter","name":"byte","ty":"i32"}));
+    let current = session.insert(json!({"kind":"read","binding":byte}));
+    let rejected = session.insert(json!({"kind":"i32","value":marker}));
+    let marker =
+        session.insert(json!({"kind":"binary","op":"equal","left":current,"right":rejected}));
+    let previous = session.insert(json!({"kind":"read","binding":state}));
+    let update = session.insert(json!({"kind":"binary","op":"or","left":previous,"right":marker}));
+    let initial = session.insert(json!({"kind":"bool","value":false}));
+    let mut fold = json!({"kind":"fold_file","path":input,"initial":initial,
+        "state":state,"byte":byte,"update":update,"max_buffer_bytes":32768});
+    if let Some(max_bytes) = candidate_limit {
+        let found = session.insert(json!({"kind":"read","binding":state}));
+        let no = session.insert(json!({"kind":"bool","value":false}));
+        let yes = session.insert(json!({"kind":"bool","value":true}));
+        let accept = session.insert(json!({"kind":"if_value","condition":found,
+            "when_true":no,"when_false":yes,"returns":"bool"}));
+        let value = session.insert(json!({"kind":"read","binding":byte}));
+        fold["output"] = json!({"candidate":true,"max_bytes":max_bytes,"accept":accept,
+            "on_byte":[{"value":value}]});
+    }
+    session.insert(fold)
+}
+
+#[test]
+fn a_streamed_artifact_is_verified_in_full_and_bound_to_the_cli_only() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("report.spg.json");
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":0}));
+    let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let generate = session.insert(json!({"kind":"parameter","name":"generate","ty":"bool"}));
+    let max_bytes = 9 * 1024 * 1024;
+    let fold = fold_with_rejection(&mut session, &source, i32::from(b'!'), Some(max_bytes));
+    let store = session.insert(json!({"kind":"discard","value":fold}));
+    let selected = session.insert(json!({"kind":"read","binding":generate}));
+    let on = session.insert(json!({"kind":"block","statements":[store]}));
+    let off = empty_block(&mut session);
+    let branch =
+        session.insert(json!({"kind":"if","condition":selected,"then_block":on,"else_block":off}));
+    let body = session.insert(json!({"kind":"block","statements":[branch]}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let entry = session.insert(
+        json!({"kind":"function","name":"generate_report","params":[source,generate],
+        "body":body,"result":result,"returns":"i32"}),
+    );
+
+    let candidate = session.insert(json!({"kind":"parameter","name":"candidate","ty":"path"}));
+    let rejected = fold_with_rejection(&mut session, &candidate, i32::from(b'Z'), None);
+    let yes = session.insert(json!({"kind":"bool","value":true}));
+    let no = session.insert(json!({"kind":"bool","value":false}));
+    let accepted = session.insert(json!({"kind":"if_value","condition":rejected,
+        "when_true":no,"when_false":yes,"returns":"bool"}));
+    let body = empty_block(&mut session);
+    let verifier = session.insert(
+        json!({"kind":"function","name":"accept_report","params":[candidate],
+        "body":body,"result":accepted,"returns":"bool"}),
+    );
+
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "invalid_candidate_output"
+    ));
+
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    session.insert(json!({"kind":"command_line","entry":entry,"output":output,
+        "help":"make-report SOURCE GENERATE OUTPUT\n"}));
+    let publication = session.insert(
+        json!({"kind":"requirement","targets":[entry],"retained":true,
+        "statement":"Publish the verified stream",
+        "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true,
+            "verify_candidate":{"function":verifier}},
+        "file_read_limits":[{"parameter":source,"max_bytes":max_bytes}]}),
+    );
+    session.ok(json!({"op":"commit"}));
+
+    let binary = temp.path().join("report");
+    session.ok(json!({"op":"compile","output":binary}));
+    let source_path = temp.path().join("data");
+    let output_path = temp.path().join("result");
+    let absent = temp.path().join("absent/result");
+    fs::write(&output_path, b"previous").unwrap();
+    let run = |enabled: bool, destination: &Path| {
+        Command::new(&binary)
+            .arg(&source_path)
+            .arg(enabled.to_string())
+            .arg(destination)
+            .output()
+            .unwrap()
+    };
+    let nothing = run(false, &output_path);
+    assert_eq!(nothing.status.code(), Some(65));
+    assert_eq!(
+        nothing.stderr,
+        b"{\"error\":\"output_candidate_missing\"}\n"
+    );
+    fs::write(&source_path, b"reject on the last byte!").unwrap();
+    assert_eq!(run(true, &absent).status.code(), Some(65));
+    fs::write(&source_path, b"Z").unwrap();
+    assert_eq!(run(true, &output_path).status.code(), Some(65));
+    assert_eq!(fs::read(&output_path).unwrap(), b"previous");
+
+    fs::File::create(&source_path)
+        .unwrap()
+        .set_len(max_bytes)
+        .unwrap();
+    assert_eq!(run(true, &absent).status.code(), Some(74));
+    assert!(run(true, &output_path).status.success());
+    assert_eq!(fs::metadata(&output_path).unwrap().len(), max_bytes);
+    let alias = temp.path().join("alias");
+    fs::hard_link(&source_path, &alias).unwrap();
+    let refused = run(true, &alias);
+    assert_eq!(refused.status.code(), Some(65));
+    assert_eq!(refused.stderr, b"{\"error\":\"output_input_alias\"}\n");
+
+    let mut agent = Session::open_as("mcp", &snapshot);
+    initialize(&mut agent, "2025-11-25");
+    let (error, contract) = tool(
+        &mut agent,
+        "overview",
+        json!({"view":"entry_contract","include_file_paths":true}),
+    );
+    assert!(!error, "{contract}");
+    assert_eq!(contract["streamed_output"], output);
+    assert_eq!(
+        contract["file_effects"]["candidate_write"]["operation"],
+        fold
+    );
+    assert_eq!(contract["file_effects"]["write"]["operation"], publication);
+    agent.close();
+    session.close();
+}

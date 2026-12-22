@@ -3,8 +3,8 @@ use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
     model::{
-        CliArgumentParser, CliChoice, Graph, Id, Node, OutputVerification, ReturnedArtifact, Type,
-        USAGE_EXIT,
+        CliArgumentParser, CliChoice, Graph, Id, Node, OutputVerification, PublicationSource,
+        ReturnedArtifact, Type, USAGE_EXIT,
     },
 };
 use std::{collections::BTreeMap, fmt::Write};
@@ -172,8 +172,17 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let publication = program.transactional_output();
     let deferred = publication.map(|publication| &publication.paths);
-    let returned_artifact =
-        publication.and_then(|output| output.returned_artifact.map(|artifact| (output, artifact)));
+    let returned_artifact = publication.and_then(|output| match output.source {
+        PublicationSource::Returned => Some((
+            output,
+            graph
+                .returned_artifact(entry)
+                .expect("checked owned artifact return"),
+        )),
+        _ => None,
+    });
+    let streamed_candidate =
+        publication.is_some_and(|output| matches!(output.source, PublicationSource::Streamed));
     let staged_verifier = deferred
         .filter(|_| returned_artifact.is_none())
         .and_then(|paths| paths.verify_candidate.as_ref());
@@ -207,9 +216,10 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         let can_hold = returned_artifact.is_some() || !effects.writes_output(entry);
         let hold = u8::from(can_hold);
         let named_protection = u8::from(publication.verify_candidate.is_some());
+        let streamed_candidate = u8::from(streamed_candidate);
         writeln!(
             ir,
-            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {named_protection}, i64 {tracked_capacity})"
+            "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {named_protection}, i64 {tracked_capacity}, i32 {streamed_candidate})"
         )
         .unwrap();
     }
@@ -258,6 +268,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
                 evidence.as_deref(),
                 path_index,
                 path_index(publication.destination),
+                streamed_candidate,
             );
             status = "%verified_status";
         }
@@ -278,11 +289,14 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     if deferred.is_some() {
         ir.push_str(
-            "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64)\ndeclare void @mizume_output_finish(i32, i32)\n",
+            "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64, i32)\ndeclare void @mizume_output_finish(i32, i32)\n",
         );
     }
     if staged_verifier.is_some() {
         ir.push_str("declare ptr @mizume_output_candidate()\n");
+        if streamed_candidate {
+            ir.push_str("declare void @mizume_candidate_read_budget(ptr, ptr)\n");
+        }
     }
 }
 
@@ -356,6 +370,7 @@ fn emit_publication_verification(
     evidence: Option<&str>,
     argument_index: impl Fn(Id) -> usize,
     destination_index: usize,
+    streamed_candidate: bool,
 ) {
     let path_type = llvm_type(Type::Path);
     let mut args = vec![format!("{path_type} %candidate_path")];
@@ -366,8 +381,21 @@ fn emit_publication_verification(
             .iter()
             .map(|&id| operands[argument_index(id)].clone()),
     );
+    ir.push_str(
+        "  %entry_status = trunc i32 %exit to i8\n  %entry_ok = icmp eq i8 %entry_status, 0\n  br i1 %entry_ok, label %verify_output, label %finish_output\nverify_output:\n  %candidate = call ptr @mizume_output_candidate()\n",
+    );
+    if streamed_candidate {
+        allocate_budget(ir, "candidate_budget", true);
+        ir.push_str("  call void @mizume_candidate_read_budget(ptr %candidate_budget, ptr %candidate_budget_remaining)\n");
+    } else {
+        writeln!(
+            ir,
+            "  %candidate_budget = extractvalue {path_type} %argument_{destination_index}, 1"
+        )
+        .unwrap();
+    }
     writeln!(ir,
-        "  %entry_status = trunc i32 %exit to i8\n  %entry_ok = icmp eq i8 %entry_status, 0\n  br i1 %entry_ok, label %verify_output, label %finish_output\nverify_output:\n  %candidate = call ptr @mizume_output_candidate()\n  %candidate_name = insertvalue {path_type} poison, ptr %candidate, 0\n  %candidate_budget = extractvalue {path_type} %argument_{destination_index}, 1\n  %candidate_path = insertvalue {path_type} %candidate_name, ptr %candidate_budget, 1\n  %accepted = call i1 @mizume.fn.{}({})\n  %candidate_status = select i1 %accepted, i32 0, i32 65\n  br label %finish_output\nfinish_output:\n  %verified_status = phi i32 [ %exit, %invoke ], [ %candidate_status, %verify_output ]",
+        "  %candidate_name = insertvalue {path_type} poison, ptr %candidate, 0\n  %candidate_path = insertvalue {path_type} %candidate_name, ptr %candidate_budget, 1\n  %accepted = call i1 @mizume.fn.{}({})\n  %candidate_status = select i1 %accepted, i32 0, i32 65\n  br label %finish_output\nfinish_output:\n  %verified_status = phi i32 [ %exit, %invoke ], [ %candidate_status, %verify_output ]",
         verification.function, args.join(", ")
     ).unwrap();
 }

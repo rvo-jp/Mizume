@@ -11,7 +11,7 @@ pub(crate) struct EffectScope<'a> {
     function: Id,
     forwarded: Option<Forwarded>,
     output_diagnostic: Option<OutputDiagnostic>,
-    returned_output: Option<(Id, EffectWitness)>,
+    publication_output: Option<(Id, EffectWitness)>,
 }
 
 struct Forwarded {
@@ -31,15 +31,15 @@ impl EffectIndex {
             function,
             forwarded: None,
             output_diagnostic: None,
-            returned_output: None,
+            publication_output: None,
         }
     }
 
     pub(crate) fn executable_scope(&self, entry: Id) -> EffectScope<'_> {
         EffectScope {
             output_diagnostic: self.output_diagnostic(entry),
-            returned_output: self
-                .returned_output
+            publication_output: self
+                .publication_output
                 .filter(|(_, witness)| witness.function == entry),
             ..self.scope(entry)
         }
@@ -127,8 +127,8 @@ impl EffectIndex {
             function: *function,
             forwarded: Some(Forwarded { call, parameters }),
             output_diagnostic: self.output_diagnostic(entry.entry),
-            returned_output: self
-                .returned_output
+            publication_output: self
+                .publication_output
                 .filter(|(_, witness)| witness.function == entry.entry),
         })
     }
@@ -146,6 +146,7 @@ impl EffectScope<'_> {
                 &mut effects.stream_read,
                 &mut effects.stream_write,
                 &mut effects.external_call,
+                &mut effects.candidate_write,
             ]
             .into_iter()
             .flatten()
@@ -153,7 +154,7 @@ impl EffectScope<'_> {
                 witness.first_call = Some(forwarded.call);
             }
         }
-        if let Some((_, witness)) = self.returned_output {
+        if let Some((_, witness)) = self.publication_output {
             effects.write = Some(witness);
         }
         let wrapper = match self.output_diagnostic {
@@ -172,7 +173,7 @@ impl EffectScope<'_> {
     pub(crate) fn file_uses(&self, effect: FileEffect) -> Option<UsePage> {
         let paths = self.index.paths()?;
         if effect == FileEffect::Write
-            && let Some((parameter, witness)) = self.returned_output
+            && let Some((parameter, witness)) = self.publication_output
         {
             return Some(UsePage::bounded(
                 1,

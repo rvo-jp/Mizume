@@ -10,6 +10,7 @@ mod input_capture;
 mod owned_bytes;
 mod owned_outcomes;
 mod returned_output;
+mod streamed_output;
 
 #[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {

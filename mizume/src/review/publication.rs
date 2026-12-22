@@ -2,7 +2,8 @@
 use crate::{
     diagnostic::Diagnostic,
     model::{
-        EntryInterface, Graph, Id, Node, OutputPaths, OutputVerification, Type, same_function_slice,
+        EntryInterface, Graph, Id, Node, OutputPaths, OutputVerification, PublicationSource, Type,
+        same_function_slice,
     },
 };
 use std::collections::BTreeSet;
@@ -13,7 +14,7 @@ struct PublishedOutput {
     protected: BTreeSet<usize>,
     protect_completed_input_reads: bool,
     regular_destination: bool,
-    returned_output: bool,
+    source: PublicationSource,
     verification: Option<(OutputVerification, Vec<Option<usize>>)>,
 }
 
@@ -46,7 +47,7 @@ impl PublishedOutput {
                 .collect::<Option<_>>()?,
             protect_completed_input_reads: publication.protect_completed_input_reads,
             regular_destination: publication.regular_destination,
-            returned_output: entry.publishes_returned_bytes(publication.destination),
+            source: entry.publication_source(publication.destination)?,
             verification,
         })
     }
@@ -82,11 +83,11 @@ impl RetainedPublication {
                 "keep the protected output at the same executable argument position",
             ),
             (true, Some(before), Some(after))
-                if before.returned_output && !after.returned_output =>
+                if before.source != PublicationSource::Path && before.source != after.source =>
             {
                 (
                     "output_source_changed",
-                    "retain publication of the bytes returned by the executable entry",
+                    "retain the approved way the executable entry produces its artifact",
                 )
             }
             (true, Some(before), Some(after))

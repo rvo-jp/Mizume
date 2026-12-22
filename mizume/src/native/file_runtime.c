@@ -56,6 +56,9 @@ struct publication_inputs {
 static struct {
     const char *path;
     char *staged_file;
+    FILE *candidate;
+    uint64_t candidate_size;
+    int require_candidate;
     struct publication_inputs inputs;
     const struct bytes *held;
     size_t saved_length;
@@ -112,6 +115,9 @@ static void retain_output_checks(const char *const *inputs, size_t count, int re
 
 _Noreturn void mizume_abort(int32_t status) {
     finish_deferred_file(NULL);
+    if (deferred_output.candidate != NULL) {
+        fclose(deferred_output.candidate);
+    }
     _Exit(status);
 }
 
@@ -151,6 +157,8 @@ struct output_transaction {
     char *temporary;
     int fd;
     FILE *spool;
+    int retain_candidate;
+    uint64_t candidate_size;
     const char *const *protected_inputs;
     size_t protected_count;
     int regular_destination;
@@ -164,25 +172,46 @@ static int stdout_is_writable(void) {
     return flags >= 0 && (flags & O_ACCMODE) != O_RDONLY;
 }
 
+static int duplicate_private(int fd);
+
+static int prepare_spool(struct output_transaction *output, int retain_candidate) {
+    FILE *spool = tmpfile();
+    if (spool == NULL) {
+        return io_error;
+    }
+    int fd = fileno(spool);
+    if (fd < 0) {
+        fclose(spool);
+        return io_error;
+    }
+    if (fd <= STDERR_FILENO) {
+        const int private_fd = duplicate_private(fd);
+        const int closed = fclose(spool);
+        if (private_fd < 0 || closed != 0) {
+            if (private_fd >= 0) {
+                close(private_fd);
+            }
+            return io_error;
+        }
+        spool = fdopen(private_fd, "r+b");
+        if (spool == NULL) {
+            close(private_fd);
+            return io_error;
+        }
+        fd = private_fd;
+    }
+    *output = (struct output_transaction){
+        .fd = fd, .spool = spool, .retain_candidate = retain_candidate,
+    };
+    return 0;
+}
+
 static int prepare_output(struct output_transaction *output, const char *path) {
     if (deferred_output.path != NULL && deferred_output.path != path) {
         return bad_data;
     }
     if (path == NULL) {
-        if (!stdout_is_writable()) {
-            return io_error;
-        }
-        FILE *spool = tmpfile();
-        if (spool == NULL) {
-            return io_error;
-        }
-        int fd = fileno(spool);
-        if (fd < 0) {
-            fclose(spool);
-            return io_error;
-        }
-        *output = (struct output_transaction){.fd = fd, .spool = spool};
-        return 0;
+        return stdout_is_writable() ? prepare_spool(output, 0) : io_error;
     }
     static const char suffix[] = ".mizume-output.XXXXXX";
     const char *separator = strrchr(path, '/');
@@ -225,7 +254,7 @@ static _Noreturn void report_bad_data(const char *diagnostic) {
     mizume_abort(bad_data);
 }
 
-static int publish_stdout(int fd) {
+static int copy_spool(int fd, int destination) {
     if (lseek(fd, 0, SEEK_SET) < 0) {
         return io_error;
     }
@@ -238,7 +267,7 @@ static int publish_stdout(int fd) {
         if (count <= 0) {
             return count == 0 ? 0 : io_error;
         }
-        int status = write_output(STDOUT_FILENO, buffer, (size_t)count);
+        int status = write_output(destination, buffer, (size_t)count);
         if (status != 0) {
             return status;
         }
@@ -278,8 +307,17 @@ static int check_output_path(const char *path, const char *const *inputs,
 
 static int finish_output(struct output_transaction *output, int status) {
     if (output->spool != NULL) {
-        if (status == 0) {
-            status = publish_stdout(output->fd);
+        if (status == 0 && output->retain_candidate) {
+            if (deferred_output.candidate != NULL && fclose(deferred_output.candidate) != 0) {
+                deferred_output.candidate = NULL;
+                status = io_error;
+            } else {
+                deferred_output.candidate = output->spool;
+                deferred_output.candidate_size = output->candidate_size;
+                return 0;
+            }
+        } else if (status == 0) {
+            status = copy_spool(output->fd, STDOUT_FILENO);
         }
         if (fclose(output->spool) != 0 && status == 0) {
             status = io_error;
@@ -2576,6 +2614,7 @@ struct transform_plan {
     uint64_t max_output;
     uint32_t bytes_per_step;
     uint32_t bytes_at_end;
+    int32_t candidate;
 };
 
 struct fold_output {
@@ -2617,7 +2656,9 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
         return status;
     }
     struct output_transaction output;
-    status = prepare_output(&output, destination);
+    status = plan->candidate
+        ? (deferred_output.require_candidate ? prepare_spool(&output, 1) : bad_data)
+        : prepare_output(&output, destination);
     if (status != 0) {
         close(fd);
         return status;
@@ -2640,6 +2681,11 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
     if (status == 0) {
         status = writer.status;
     }
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    if (status == 0 && plan->candidate) {
+        record_completed_input(path);
+    }
+#endif
     if (status == 0 && plan->finish != NULL) {
         size_t count = 0;
         status = plan->finish(state, buffer, &count);
@@ -2647,6 +2693,7 @@ static int transform_file(const char *path, struct read_budget *budget, void *st
             status = write_fold_output(&writer, count);
         }
     }
+    output.candidate_size = plan->max_output - writer.remaining;
     free(buffer);
     return finish_output(&output, status);
 }
@@ -2852,9 +2899,11 @@ static void replace_file(const struct bytes *buffer, const char *path,
 /* The wrapper owns the storage through finish. The explicit prefix is initialized.
  * Nonzero read capacity reserves one slot per entry path argument. */
 void mizume_output_begin(const char *path, int32_t can_hold, const char **inputs,
-                         size_t explicit_count, int32_t named_protection, size_t read_capacity) {
+                         size_t explicit_count, int32_t named_protection, size_t read_capacity,
+                         int32_t require_candidate) {
     deferred_output.path = path;
     deferred_output.can_hold = can_hold;
+    deferred_output.require_candidate = require_candidate;
     deferred_output.inputs = (struct publication_inputs){
         .paths = inputs,
         .count = explicit_count,
@@ -2878,6 +2927,26 @@ static struct bytes saved_output_bytes(void) {
     return result;
 }
 
+static void materialize_spool(void) {
+    FILE *spool = deferred_output.candidate;
+    if (spool == NULL) {
+        report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
+    }
+    deferred_output.candidate = NULL;
+    struct output_transaction output;
+    int status = prepare_output(&output, deferred_output.path);
+    if (status == 0) {
+        status = copy_spool(fileno(spool), output.fd);
+        if (fclose(spool) != 0 && status == 0) {
+            status = io_error;
+        }
+        status = finish_output(&output, status);
+    } else {
+        fclose(spool);
+    }
+    require_published(status);
+}
+
 /* Called only after successful execution, before the read-only verifier. */
 const char *mizume_output_candidate(void) {
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
@@ -2885,6 +2954,10 @@ const char *mizume_output_candidate(void) {
     // protected by its explicit binding.
     deferred_output.inputs.observe_reads = 0;
 #endif
+    if (deferred_output.require_candidate) {
+        materialize_spool();
+        deferred_output.require_candidate = 0;
+    }
     if (deferred_output.staged_file == NULL) {
         if (!deferred_output.has_saved_bytes) {
             report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
@@ -2905,9 +2978,25 @@ const char *mizume_output_candidate(void) {
     return deferred_output.staged_file;
 }
 
+void mizume_candidate_read_budget(struct read_budget *budget, uint64_t *remaining) {
+    *remaining = deferred_output.candidate_size;
+    *budget = (struct read_budget){
+        .per_read = deferred_output.candidate_size,
+        .remaining = remaining,
+    };
+}
+
 void mizume_output_finish(int32_t status, int32_t regular_destination) {
     const char *destination = (uint8_t)status == 0 ? deferred_output.path : NULL;
+    if (destination != NULL && deferred_output.require_candidate) {
+        materialize_spool();
+    }
+    deferred_output.require_candidate = 0;
     deferred_output.path = NULL;
+    if (deferred_output.candidate != NULL) {
+        fclose(deferred_output.candidate);
+        deferred_output.candidate = NULL;
+    }
     const char *const *protected_inputs = NULL;
     size_t input_count = 0;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
