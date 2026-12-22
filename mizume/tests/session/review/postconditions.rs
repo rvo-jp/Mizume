@@ -485,8 +485,14 @@ fn a_module_postcondition_applies_to_new_public_functions() {
     let hole = edit.insert(json!({"kind":"hole","ty":"i32"}));
     let param = parameter(&mut edit, "request");
     let latent = function(&mut edit, "latent", &[param], &hole, "i32");
+    let [other, last] = [("other", 4), ("last", 5)].map(|(name, value)| {
+        let argument = parameter(&mut edit, "request");
+        let result = integer(&mut edit, value);
+        function(&mut edit, name, &[argument], &result, "i32")
+    });
+    let functions = [&first, &other, &last, &added, &latent];
     let module = edit.insert(json!({"kind":"module","name":"answers",
-        "functions":[first,added,latent],"exports":[first]}));
+        "functions":functions,"exports":[first]}));
     let arbitrary = integer(&mut edit, 99);
     let param = parameter(&mut edit, "request");
     let arbitrary = function(&mut edit, "arbitrary", &[param], &arbitrary, "i32");
@@ -520,8 +526,9 @@ fn a_module_postcondition_applies_to_new_public_functions() {
     assert_eq!(initial["verified_postconditions"], json!([requirement]));
     edit.close();
 
+    let exports = &functions[..4];
     let expose = json!({"op":"replace","id":module,"node":{"kind":"module","name":"answers",
-        "functions":[first,added,latent],"exports":[first,added]}});
+        "functions":functions,"exports":exports}});
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-11-25");
     let (error, boundaries) = tool(
@@ -576,7 +583,10 @@ fn a_module_postcondition_applies_to_new_public_functions() {
         json!({"view":"public_api","module":"answers"}),
     );
     assert!(!error, "{overview}");
-    assert_eq!(overview["functions"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        overview["functions"].as_array().unwrap().len(),
+        exports.len()
+    );
     assert_eq!(
         overview["module_postconditions"],
         json!({"count":1,
@@ -586,11 +596,11 @@ fn a_module_postcondition_applies_to_new_public_functions() {
     let mut edit = Session::open(&path);
     let verified = edit.ok(json!({"op":"verify"}));
     let checks = verified["postconditions"].as_array().unwrap();
-    assert_eq!(checks.len(), 2);
-    for (row, function) in checks.iter().zip([first, added]) {
+    assert_eq!(checks.len(), exports.len());
+    for (row, &function) in checks.iter().zip(exports) {
         assert_eq!(row["requirement"], requirement);
         assert_eq!(row["module"], module);
-        assert_eq!(row["function"], function);
+        assert_eq!(&row["function"], function);
         assert_eq!(row["status"], "satisfied");
     }
     edit.close();

@@ -1,5 +1,6 @@
 //! Evaluate all retained proofs before verifying a commit, merge, or release.
 mod composition;
+mod module_groups;
 
 use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
@@ -10,6 +11,7 @@ use crate::{
     native::equivalence::{Postcondition, proves_same_result},
 };
 use composition::Composition;
+use module_groups::ModuleGroups;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -386,7 +388,9 @@ pub(crate) fn check_postconditions(
 
     let strict = matches!(selection, Selection::StopOnFailure);
     let (mut composition, prerequisites) = Composition::new(candidate, &applicable, strict);
-    let mut evaluate = |context: &mut CheckContext<'_>, position: usize| {
+    let mut module_groups = (reuse.is_none() && !matches!(selection, Selection::Affected(_)))
+        .then(ModuleGroups::default);
+    let mut evaluate = |context: &mut CheckContext<'_>, position: usize, in_order: bool| {
         let obligation = &applicable[position];
         let Obligation {
             requirement,
@@ -404,8 +408,16 @@ pub(crate) fn check_postconditions(
         } else {
             None
         };
+        let proved_with_group = in_order
+            && has_baseline
+            && composition_evidence.is_none()
+            && module_groups
+                .as_mut()
+                .is_some_and(|groups| groups.prove(context, &applicable, position, &composition));
         let result = match context.baseline(commit) {
-            Ok(_) if reused || composition_evidence.is_some() => Postcondition::Satisfied,
+            Ok(_) if reused || composition_evidence.is_some() || proved_with_group => {
+                Postcondition::Satisfied
+            }
             Ok(reference) => reference
                 .postcondition(candidate, function, predicate)
                 .unwrap_or(Postcondition::Inconclusive {
@@ -438,10 +450,10 @@ pub(crate) fn check_postconditions(
                 for &dependency in dependencies {
                     prechecked
                         .entry(dependency)
-                        .or_insert_with(|| evaluate(context, dependency));
+                        .or_insert_with(|| evaluate(context, dependency, false));
                 }
             }
-            evaluate(context, position)
+            evaluate(context, position, true)
         };
         let failed = !matches!(check.result, Postcondition::Satisfied);
         checks.push(check);

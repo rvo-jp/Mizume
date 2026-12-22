@@ -137,6 +137,10 @@ impl Composition {
         )
     }
 
+    pub(super) fn scheduled_between(&self, range: std::ops::Range<usize>) -> bool {
+        self.group_by_position.range(range).next().is_some()
+    }
+
     pub(super) fn record(&mut self, function: Id, requirement: Id, commit: &str, predicate: Id) {
         if self.needed.contains(&function) {
             self.proven

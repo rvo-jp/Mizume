@@ -30,6 +30,52 @@ pub(crate) enum Postcondition {
     },
 }
 
+pub(crate) fn proves_postcondition_group(
+    approved: &Graph,
+    predicate: Id,
+    candidate: &Graph,
+    targets: &[Id],
+) -> bool {
+    let Some(&first) = targets.first() else {
+        return false;
+    };
+    let (Ok(signature), Ok(rule)) = (
+        Boundary::for_function(candidate, first),
+        Boundary::for_function(approved, predicate),
+    ) else {
+        return false;
+    };
+    if !predicate_matches(&rule, &signature)
+        || !is_public_function(approved, predicate)
+        || targets.iter().any(|&target| {
+            !is_public_function(candidate, target)
+                || !Boundary::for_function(candidate, target).is_ok_and(|shape| shape == signature)
+        })
+    {
+        return false;
+    }
+    let Ok(query) = smt::postcondition_query(approved, predicate, candidate, targets, &signature)
+    else {
+        return false;
+    };
+    query.len() <= 512 * 1024
+        && matches!(
+            solver::solve(
+                query,
+                &signature,
+                &[],
+                solver::Strategy::Postcondition,
+                solver::Purpose::Verification,
+            ),
+            Ok(None)
+        )
+}
+
+fn predicate_matches(predicate: &Boundary, target: &Boundary) -> bool {
+    predicate.returns == ValueShape::Scalar(Type::Bool)
+        && predicate.params.split_last() == Some((&target.returns, target.params.as_slice()))
+}
+
 pub(crate) fn verify_postcondition(
     approved: &Graph,
     predicate: Id,
@@ -58,19 +104,18 @@ pub(crate) fn verify_postcondition(
         Ok(signature) => signature,
         Err(issue) => return Ok(unsupported("predicate", issue)),
     };
-    if rules.returns != ValueShape::Scalar(Type::Bool)
-        || rules.params.split_last() != Some((&signature.returns, signature.params.as_slice()))
-    {
+    if !predicate_matches(&rules, &signature) {
         return Ok(Postcondition::Unsupported {
             side: "predicate",
             node: predicate,
             reason: "postcondition_signature_mismatch",
         });
     }
-    let query = match smt::postcondition_query(approved, predicate, candidate, target, &signature) {
-        Ok(query) => query,
-        Err((side, issue)) => return Ok(unsupported(side, issue)),
-    };
+    let query =
+        match smt::postcondition_query(approved, predicate, candidate, &[target], &signature) {
+            Ok(query) => query,
+            Err((side, issue)) => return Ok(unsupported(side, issue)),
+        };
     let outputs = [(AFTER, &signature.returns)];
     let solve = |query, strategy| {
         solver::solve(

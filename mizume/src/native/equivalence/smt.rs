@@ -1290,7 +1290,7 @@ pub(super) fn postcondition_query(
     approved: &Graph,
     predicate: Id,
     candidate: &Graph,
-    target: Id,
+    targets: &[Id],
     signature: &Boundary,
 ) -> Result<String, (&'static str, Unsupported)> {
     let mut rules = Lower::new(approved, "predicate");
@@ -1298,34 +1298,49 @@ pub(super) fn postcondition_query(
     rules
         .function(predicate, 0)
         .map_err(|failure| ("predicate", failure))?;
-    implementation
-        .function(target, 0)
-        .map_err(|failure| ("candidate", failure))?;
+    for &target in targets {
+        implementation
+            .function(target, 0)
+            .map_err(|failure| ("candidate", failure))?;
+    }
     let args = arguments(signature);
     let mut query = preamble(
         signature,
         &args,
         &[&rules.definitions, &implementation.definitions],
     );
-    output_terms(
-        &mut query,
-        AFTER,
-        &mut implementation,
-        target,
-        signature,
-        &args,
-        None,
-    )
-    .map_err(|failure| ("candidate", failure))?;
-    let condition = invoke_predicate(
-        &rules,
-        predicate,
-        args.iter()
-            .map(String::as_str)
-            .zip(&signature.params)
-            .chain(std::iter::once((AFTER, &signature.returns))),
-    );
-    writeln!(query, "(assert (not {condition}))").unwrap();
+    let mut violations = Vec::new();
+    for (index, &target) in targets.iter().enumerate() {
+        let output = if targets.len() == 1 {
+            AFTER.to_owned()
+        } else {
+            format!("{AFTER}_{index}")
+        };
+        output_terms(
+            &mut query,
+            &output,
+            &mut implementation,
+            target,
+            signature,
+            &args,
+            None,
+        )
+        .map_err(|failure| ("candidate", failure))?;
+        let condition = invoke_predicate(
+            &rules,
+            predicate,
+            args.iter()
+                .map(String::as_str)
+                .zip(&signature.params)
+                .chain(std::iter::once((output.as_str(), &signature.returns))),
+        );
+        violations.push(format!("(not {condition})"));
+    }
+    if let [violation] = violations.as_slice() {
+        writeln!(query, "(assert {violation})").unwrap();
+    } else {
+        writeln!(query, "(assert (or {}))", violations.join(" ")).unwrap();
+    }
     Ok(query)
 }
 

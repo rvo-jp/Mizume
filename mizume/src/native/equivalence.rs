@@ -10,7 +10,7 @@ pub(crate) mod proof_receipt;
 mod shape;
 
 pub(crate) use integer_holes::{Assignment, MAX_HOLES, fit_integer_holes};
-pub(crate) use postcondition::{Postcondition, verify_postcondition};
+pub(crate) use postcondition::{Postcondition, proves_postcondition_group, verify_postcondition};
 pub(crate) use smt::AbstractCaller;
 mod smt;
 mod solver;
