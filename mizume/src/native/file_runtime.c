@@ -34,7 +34,7 @@ enum { byte_limit = MIZUME_BYTE_LIMIT, bad_data = 65, no_memory = 66, io_error =
 enum { initial_capacity = 16 * 1024 };
 enum { aliases_input = -1, destination_not_regular = -2 };
 /* Discriminants used by the generated file observation branch. */
-enum { bytes_available = 0, bytes_missing = 1, bytes_unavailable = 2 };
+enum { bytes_available = 0, bytes_missing = 1, bytes_unavailable = 2, bytes_limit = 3 };
 
 struct bytes {
     unsigned char *data;
@@ -631,7 +631,9 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     return buffer;
 }
 
-int32_t mizume_file_bytes(const char *path, struct read_budget *budget, struct bytes **result) {
+int32_t mizume_file_bytes(
+    const char *path, struct read_budget *budget, struct bytes **result, int32_t observe_limit
+) {
     struct bytes *buffer = calloc(1, sizeof *buffer);
     if (buffer == NULL) {
         mizume_abort(no_memory);
@@ -646,6 +648,9 @@ int32_t mizume_file_bytes(const char *path, struct read_budget *budget, struct b
         return bytes_available;
     }
     mizume_bytes_drop(buffer);
+    if (observe_limit && status == bad_data) {
+        return bytes_limit;
+    }
     if (status != io_error) {
         mizume_abort(status);
     }

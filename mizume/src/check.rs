@@ -2828,6 +2828,7 @@ impl Checker<'_> {
                     body,
                     on_missing,
                     on_unavailable,
+                    on_limit,
                 } => {
                     self.expect(*path, Type::Path, scope);
                     scope.bindings.insert(statement, Binding::SealedBytes);
@@ -2835,6 +2836,9 @@ impl Checker<'_> {
                     scope.bindings.remove(&statement);
                     self.nested_block(*on_missing, scope);
                     self.nested_block(*on_unavailable, scope);
+                    if let Some(on_limit) = on_limit {
+                        self.nested_block(*on_limit, scope);
+                    }
                 }
                 Node::WithFileInput {
                     path,

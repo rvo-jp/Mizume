@@ -26,6 +26,7 @@ use std::{
 
 // This callback code crosses the private line runner ABI and is normalized to 65.
 const LINE_REJECTED: i32 = -1;
+const FILE_BYTES_LIMIT: i32 = 3;
 
 const VIEW_COMPARISONS: &str = r#"
 declare i32 @memcmp(ptr, ptr, i64)
@@ -462,7 +463,7 @@ pub(crate) fn functions<'a>(
     if uses_buffers {
         module.push_str(concat!(
             "declare ptr @mizume_bytes_new(ptr, ptr, ptr, ptr)\n",
-            "declare i32 @mizume_file_bytes(ptr, ptr, ptr)\n",
+            "declare i32 @mizume_file_bytes(ptr, ptr, ptr, i32)\n",
             "declare void @mizume_bytes_drop(ptr)\n",
             "declare i32 @mizume_bytes_len(ptr)\n",
             "declare ptr @mizume_bytes_data(ptr)\n",
@@ -1088,8 +1089,9 @@ range_body_{id}:"#
                     body,
                     on_missing,
                     on_unavailable,
+                    on_limit,
                 } => {
-                    self.with_file_bytes(id, path, body, on_missing, on_unavailable);
+                    self.with_file_bytes(id, path, body, on_missing, on_unavailable, on_limit);
                 }
                 Node::WithFileInput {
                     path: Some(path),
@@ -1272,19 +1274,39 @@ range_body_{id}:"#
         .unwrap();
     }
 
-    fn with_file_bytes(&mut self, id: Id, path: Id, body: Id, on_missing: Id, on_unavailable: Id) {
+    fn with_file_bytes(
+        &mut self,
+        id: Id,
+        path: Id,
+        body: Id,
+        on_missing: Id,
+        on_unavailable: Id,
+        on_limit: Option<Id>,
+    ) {
         let path = self.expression(path);
         let ty = llvm_type(Type::Path);
+        let observe_limit = i32::from(on_limit.is_some());
         writeln!(self.allocas, "  %buffer_{id} = alloca ptr").unwrap();
         writeln!(self.body, r#"  %observation_path_{id} = extractvalue {ty} {path}, 0
   %observation_budget_{id} = extractvalue {ty} {path}, 1
-  %observation_status_{id} = call i32 @mizume_file_bytes(ptr %observation_path_{id}, ptr %observation_budget_{id}, ptr %buffer_{id})
+  %observation_status_{id} = call i32 @mizume_file_bytes(ptr %observation_path_{id}, ptr %observation_budget_{id}, ptr %buffer_{id}, i32 {observe_limit})
   switch i32 %observation_status_{id}, label %observation_unavailable_{id} [
     i32 0, label %observation_ready_{id}
-    i32 1, label %observation_missing_{id}
-  ]
+    i32 1, label %observation_missing_{id}"#).unwrap();
+        if on_limit.is_some() {
+            writeln!(
+                self.body,
+                "    i32 {FILE_BYTES_LIMIT}, label %observation_limit_{id}"
+            )
+            .unwrap();
+        }
+        writeln!(
+            self.body,
+            r#"  ]
 observation_ready_{id}:
-  %observed_bytes_{id} = load ptr, ptr %buffer_{id}"#).unwrap();
+  %observed_bytes_{id} = load ptr, ptr %buffer_{id}"#
+        )
+        .unwrap();
         self.block(body);
         writeln!(
             self.body,
@@ -1300,11 +1322,13 @@ observation_missing_{id}:"#
         )
         .unwrap();
         self.block(on_unavailable);
-        writeln!(
-            self.body,
-            "  br label %observation_done_{id}\nobservation_done_{id}:"
-        )
-        .unwrap();
+        writeln!(self.body, "  br label %observation_done_{id}").unwrap();
+        if let Some(on_limit) = on_limit {
+            writeln!(self.body, "observation_limit_{id}:").unwrap();
+            self.block(on_limit);
+            writeln!(self.body, "  br label %observation_done_{id}").unwrap();
+        }
+        writeln!(self.body, "observation_done_{id}:").unwrap();
     }
 
     fn with_directory_input(

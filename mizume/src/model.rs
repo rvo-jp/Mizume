@@ -2127,6 +2127,8 @@ pub(crate) enum Node {
         body: Id,
         on_missing: Id,
         on_unavailable: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on_limit: Option<Id>,
     },
     WithFileInput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3416,11 +3418,15 @@ macro_rules! node_edges {
                 body,
                 on_missing,
                 on_unavailable,
+                on_limit,
             } => {
                 $child!(path, Expression);
                 $child!(body, Block);
                 $child!(on_missing, Block);
                 $child!(on_unavailable, Block);
+                if let Some(on_limit) = on_limit {
+                    $child!(on_limit, Block);
+                }
             }
             Node::WithFileInput {
                 path,
