@@ -516,6 +516,109 @@ fn a_path_hole_is_completed_from_both_modes_of_a_saved_contract() {
 }
 
 #[test]
+fn a_path_selection_can_be_derived_from_intersecting_mode_rules() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("file-modes.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits: Vec<_> = [
+        json!({"kind":"parameter","name":"original","ty":"path"}),
+        json!({"kind":"parameter","name":"backup","ty":"path"}),
+        json!({"kind":"parameter","name":"archive","ty":"path"}),
+        json!({"kind":"parameter","name":"recover","ty":"bool"}),
+        json!({"kind":"parameter","name":"historical","ty":"bool"}),
+        json!({"kind":"hole","ty":"path"}),
+        json!({"kind":"byte_buffer","name":"input","source":6}),
+        json!({"kind":"block","statements":[7]}),
+        json!({"kind":"byte_len","buffer":7}),
+        json!({"kind":"function","name":"measure","params":[1,2,3,4,5],"body":8,"result":9,"returns":"i32"}),
+        json!({"kind":"requirement","targets":[10],"retained":true,
+            "statement":"Read the file selected for this report","allowed_file_effects":[
+                {"effect":"read","parameter":1},{"effect":"read","parameter":2},
+                {"effect":"read","parameter":3}]}),
+    ].into_iter().map(insert).collect();
+    let allow = |parameters: &[i32]| {
+        parameters
+            .iter()
+            .map(|parameter| json!({"effect":"read","parameter":parameter}))
+            .collect::<Vec<_>>()
+    };
+    for (parameter, equals, paths) in [
+        (4, false, &[1][..]),
+        (4, true, &[2, 3]),
+        (5, false, &[1, 2]),
+        (5, true, &[1, 3]),
+    ] {
+        edits.push(insert(json!({"kind":"requirement","targets":[10],"retained":true,
+            "statement":"Limit the source for this flag",
+            "allowed_file_effects":{"when":{"parameter":parameter,"equals":equals},"allow":allow(paths)}})));
+    }
+    for (flags, args, name, data) in [
+        (
+            [false, false],
+            ["original", "absent1", "absent2"],
+            "original",
+            "ordinary",
+        ),
+        (
+            [false, true],
+            ["original", "absent1", "absent2"],
+            "original",
+            "ordinary",
+        ),
+        (
+            [true, false],
+            ["absent1", "backup", "absent2"],
+            "backup",
+            "cached",
+        ),
+        (
+            [true, true],
+            ["absent1", "absent2", "archive"],
+            "archive",
+            "old",
+        ),
+    ] {
+        let [original, backup, archive] = args;
+        let [recover, historical] = flags;
+        edits.push(insert(
+            json!({"kind":"requirement","targets":[10],"retained":true,
+            "statement":"Measure the selected file even when the others are absent",
+            "inputs":[original,backup,archive,recover,historical],"exit_code":data.len(),
+            "files":{"setup":{(name):data},"expect":{}}}),
+        ));
+    }
+    edits.extend([
+        json!({"op":"set_entry","entry":10}),
+        json!({"op":"enforce_file_policy","requirement":11}),
+    ]);
+    for (rule, allowed) in [(13, &[1][..]), (14, &[1, 2, 3][..])] {
+        let mut incomplete = edits.clone();
+        incomplete[rule]["node"]["allowed_file_effects"]["allow"] = json!(allow(allowed));
+        let (failed, report) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":0,"edits":incomplete}),
+        );
+        assert!(
+            failed && diagnostic(&report, "ambiguous_file_destination"),
+            "{report}"
+        );
+        assert!(!path.exists());
+    }
+    let (failed, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits,"verify":true}),
+    );
+    assert!(!failed, "{report}");
+    assert_eq!(report["verified_requirements"], json!([16, 17, 18, 19]));
+    assert_eq!(report["refactorings"][0]["routed_file_operations"], 1);
+    session.close();
+}
+
+#[test]
 fn a_file_output_flag_cannot_prove_a_constant_input_role() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

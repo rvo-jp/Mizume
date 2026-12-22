@@ -22,6 +22,8 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+const MAX_GUARDED_WORK: usize = 200_000;
+
 #[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq)]
 enum Signal {
     Effect(FileEffect),

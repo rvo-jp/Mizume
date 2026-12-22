@@ -1,17 +1,17 @@
 //! Conservatively check file effects under one known Boolean argument.
 use super::{
-    EffectIndex, EffectWitness, FilePolicyResult, Signal, assess_access, assess_file_policy,
-    classify,
+    EffectIndex, EffectWitness, FilePolicyResult, MAX_GUARDED_WORK, Signal, assess_access,
+    assess_file_policy, classify,
     paths::{FileUse, Origins, PathIndex},
 };
-use crate::model::{BooleanCondition, FileEffect, FilePermission, Graph, Id, Node, Operator, Type};
+use crate::{
+    check::MAX_DEPTH,
+    model::{BooleanCondition, FileEffect, FilePermission, Graph, Id, Node, Operator, Type},
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
-
-const MAX_BRANCH_EXPRESSION_DEPTH: usize = 64;
-const MAX_ANALYSIS_WORK: usize = 200_000;
 
 type Known = Option<(Id, bool)>;
 
@@ -257,7 +257,7 @@ impl<'a> GuardedValues<'a> {
             assigned,
             constants: BTreeMap::new(),
             guarded_origins: BTreeMap::new(),
-            remaining: MAX_ANALYSIS_WORK,
+            remaining: MAX_GUARDED_WORK,
         }
     }
 
@@ -317,7 +317,7 @@ impl<'a> GuardedValues<'a> {
                 Origins::new()
             };
         }
-        if depth >= MAX_BRANCH_EXPRESSION_DEPTH || self.guarded_origins.contains_key(&key) {
+        if depth >= MAX_DEPTH || self.guarded_origins.contains_key(&key) {
             return self.unconditional_origins(paths, id);
         }
         // A recursive dependency can always use the unconditional origin bound.
@@ -397,7 +397,7 @@ fn known_boolean(
     if let Some(value) = constants.get(&key) {
         return *value;
     }
-    if depth >= MAX_BRANCH_EXPRESSION_DEPTH || constants.len() >= MAX_ANALYSIS_WORK {
+    if depth >= MAX_DEPTH || constants.len() >= MAX_GUARDED_WORK {
         return None;
     }
     let mut value = |id| known_boolean(graph, assigned, constants, known, id, depth + 1);

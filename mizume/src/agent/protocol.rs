@@ -106,8 +106,8 @@ pub(super) enum Request {
     /// Reapply an unconditional file-effect requirement after structural edits.
     /// Complete a path Hole when all its known effects permit a unique
     /// argument and at least one effect declares an argument role.
-    /// If both states of one Boolean parameter determine the role uniquely,
-    /// use a conditional path value.
+    /// If the guarded permissions determine one path for every combination
+    /// of Boolean parameters, construct a conditional path value.
     EnforceFilePolicy {
         requirement: Id,
     },

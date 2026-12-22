@@ -1,12 +1,15 @@
+mod modes;
+
 use super::{EffectIndex, FilePolicyResult, PermissionSet, assess_file_policy, scoped_permissions};
 use crate::{
     check::{CheckedGraph, path_routing_permissions},
     diagnostic::{Diagnostic, FileRoutingCandidate, FileRoutingEvidence},
-    kernel::{Outcome, failure, insert_node},
+    kernel::{Outcome, failure},
     model::{
         BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type,
     },
 };
+use modes::{AppliedChoices, ModeChoice};
 use serde::Serialize;
 use std::{
     borrow::Cow,
@@ -74,15 +77,15 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         roles.other.push(Cow::Owned(allowed));
     }
     let mut trial = graph.clone();
-    let mut used_requirements = BTreeSet::new();
-    let routed = route_operations(&mut trial, &permissions, &mut used_requirements)?;
-    let call_arguments = route_calls(&mut trial, &permissions, &mut used_requirements)?;
+    let mut applied_choices = AppliedChoices::default();
+    let routed = route_operations(&mut trial, &permissions, &mut applied_choices)?;
+    let call_arguments = route_calls(&mut trial, &permissions, &mut applied_choices)?;
     let checked = CheckedGraph::new(&trial)?;
     if let Some(pending) = checked
         .analysis()
         .pending_file_effects
         .iter()
-        .find(|pending| used_requirements.contains(&pending.requirement))
+        .find(|pending| applied_choices.requirements.contains(&pending.requirement))
     {
         return Err(pending_policy(pending.witness.operation));
     }
@@ -135,57 +138,18 @@ enum PathValue {
     Select(Rc<ModeChoice>),
 }
 
-struct ModeChoice {
-    guard: Id,
-    when_false: Id,
-    when_true: Id,
-    requirements: BTreeSet<Id>,
-}
-
 impl PathSite {
     fn apply(
         &self,
         graph: &mut Graph,
         destination: Result<PathValue, BlockedPath>,
-        used_requirements: &mut BTreeSet<Id>,
+        applied_choices: &mut AppliedChoices,
     ) -> Outcome<()> {
         match destination {
             Ok(value) => {
                 let node = match value {
                     PathValue::Read(binding) => Node::Read { binding },
-                    PathValue::Select(choice) => {
-                        used_requirements.extend(choice.requirements.iter().copied());
-                        if choice.when_false == choice.when_true {
-                            Node::Read {
-                                binding: choice.when_true,
-                            }
-                        } else {
-                            let condition = insert_node(
-                                graph,
-                                Node::Read {
-                                    binding: choice.guard,
-                                },
-                            )?;
-                            let when_true = insert_node(
-                                graph,
-                                Node::Read {
-                                    binding: choice.when_true,
-                                },
-                            )?;
-                            let when_false = insert_node(
-                                graph,
-                                Node::Read {
-                                    binding: choice.when_false,
-                                },
-                            )?;
-                            Node::IfValue {
-                                condition,
-                                when_true,
-                                when_false,
-                                returns: Type::Path,
-                            }
-                        }
-                    }
+                    PathValue::Select(choice) => applied_choices.node(&choice, graph, self.path)?,
                 };
                 *graph
                     .nodes
@@ -288,61 +252,8 @@ impl<'a> FileRoles<'a> {
         self.choices
             .borrow_mut()
             .entry(effects.iter().copied().collect())
-            .or_insert_with(|| self.plan_mode_choice(graph, params, effects).map(Rc::new))
+            .or_insert_with(|| modes::plan(graph, self, params, effects).map(Rc::new))
             .clone()
-    }
-
-    fn plan_mode_choice(
-        &self,
-        graph: &Graph,
-        params: &[Id],
-        effects: &[FileEffect],
-    ) -> Option<ModeChoice> {
-        let domain: Vec<_> = params
-            .iter()
-            .copied()
-            .filter(|parameter| {
-                matches!(
-                    graph.nodes[parameter],
-                    Node::Parameter { ty: Type::Path, .. }
-                ) && effects
-                    .iter()
-                    .all(|&effect| self.permits(effect, *parameter))
-            })
-            .collect();
-        let rules: Vec<_> = self
-            .guarded
-            .iter()
-            .filter(|rule| {
-                domain.iter().any(|&parameter| {
-                    effects
-                        .iter()
-                        .any(|&effect| !permits(&rule.allowed, effect, parameter))
-                })
-            })
-            .collect();
-        let guard = rules.first()?.condition.parameter;
-        if rules.iter().any(|rule| rule.condition.parameter != guard) {
-            return None;
-        }
-        let bind = |mode| {
-            let guarded = rules.iter().filter(|rule| rule.condition.equals == mode);
-            let mut candidates = domain.iter().copied().filter(|&parameter| {
-                effects.iter().all(|&effect| {
-                    guarded
-                        .clone()
-                        .all(|rule| permits(&rule.allowed, effect, parameter))
-                })
-            });
-            let binding = candidates.next()?;
-            candidates.next().is_none().then_some(binding)
-        };
-        Some(ModeChoice {
-            guard,
-            when_false: bind(false)?,
-            when_true: bind(true)?,
-            requirements: rules.iter().map(|rule| rule.requirement).collect(),
-        })
     }
 }
 
@@ -354,7 +265,7 @@ fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id
 fn route_operations(
     graph: &mut Graph,
     permissions: &BTreeMap<Id, FileRoles<'_>>,
-    used_requirements: &mut BTreeSet<Id>,
+    applied_choices: &mut AppliedChoices,
 ) -> Outcome<usize> {
     let index = EffectIndex::shared(graph, true);
     let paths = index
@@ -391,7 +302,7 @@ fn route_operations(
         if let Some(destination) =
             destination(graph, allowed, &site, &effects, paths.origins(site.path))
         {
-            site.apply(graph, destination, used_requirements)?;
+            site.apply(graph, destination, applied_choices)?;
             count += 1;
         }
     }
@@ -471,7 +382,7 @@ fn destination(
 fn route_calls(
     graph: &mut Graph,
     permissions: &BTreeMap<Id, FileRoles<'_>>,
-    used_requirements: &mut BTreeSet<Id>,
+    applied_choices: &mut AppliedChoices,
 ) -> Outcome<usize> {
     let mut count = 0;
     loop {
@@ -486,7 +397,7 @@ fn route_calls(
             if route.by_policy || !affected.contains(&route.callee) {
                 route
                     .site
-                    .apply(graph, route.destination, used_requirements)?;
+                    .apply(graph, route.destination, applied_choices)?;
                 count += 1;
             }
         }
