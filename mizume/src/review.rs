@@ -264,8 +264,8 @@ impl Comparison {
         let before_affected = affected(base, &seeds);
         let current_affected = affected(&candidate, &seeds);
         let affected_ids: BTreeSet<_> = before_affected.union(&current_affected).copied().collect();
-        let before_links = direct_requirements(base);
-        let current_links = direct_requirements(&candidate);
+        let before_links = boundary_requirements(base);
+        let current_links = boundary_requirements(&candidate);
         let mut ids = affected_ids.clone();
         let shared_examples = c_abi::shared_library_examples(base, &candidate, &affected_ids);
         let shared_library_examples = shared_examples.len();
@@ -328,8 +328,12 @@ impl Comparison {
         }
         let mut changed_links = BTreeSet::new();
         for id in &seeds {
-            for node in [base.nodes.get(id), candidate.nodes.get(id)] {
-                if let Some(Node::Requirement { targets, .. }) = node {
+            for graph in [base.as_ref(), candidate.as_ref()] {
+                if let Some(targets) = graph
+                    .nodes
+                    .get(id)
+                    .and_then(|node| node.requirement_targets(graph))
+                {
                     changed_links.extend(targets.iter().copied());
                 }
             }
@@ -1003,17 +1007,16 @@ pub(crate) fn affected(graph: &Graph, seeds: &BTreeSet<Id>) -> BTreeSet<Id> {
     affected
 }
 
-fn direct_requirements(graph: &Graph) -> BTreeMap<Id, DirectRequirements> {
+fn boundary_requirements(graph: &Graph) -> BTreeMap<Id, DirectRequirements> {
     let mut links = BTreeMap::<_, DirectRequirements>::new();
     for node in graph.nodes.values() {
         if let Node::Requirement {
-            targets,
             exit_code,
             expected_result,
             ..
         } = node
         {
-            for &target in targets {
+            for &target in node.requirement_targets(graph).expect("requirement node") {
                 let entry = links.entry(target).or_default();
                 entry.linked += 1;
                 entry.native_examples +=

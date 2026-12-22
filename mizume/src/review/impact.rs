@@ -102,10 +102,22 @@ pub(super) fn route<'a>(
             Node::CExport { function, .. } => function,
             _ => return None,
         };
-        let source = seeds.iter().find(|id| {
-            matches!(graph.nodes.get(id), Some(Node::Requirement { targets, .. }) if targets.contains(&function))
+        let (source, scope) = seeds.iter().find_map(|id| {
+            let node = graph.nodes.get(id)?;
+            if !node.requirement_targets(graph)?.contains(&function) {
+                return None;
+            }
+            match node {
+                Node::Requirement { targets, .. } if !targets.contains(&function) => {
+                    Some((*id, targets.first().copied()))
+                }
+                _ => Some((*id, None)),
+            }
         })?;
-        (Relation::RequirementLink, vec![target, *source])
+        let mut path = vec![target];
+        path.extend(scope);
+        path.push(source);
+        (Relation::RequirementLink, path)
     };
     let source = *ids.last().expect("a route has a change site");
     let change = match (

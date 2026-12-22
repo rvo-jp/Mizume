@@ -311,7 +311,7 @@ pub(crate) fn require_postconditions(checks: &[Check]) -> Outcome<Vec<Id>> {
 pub(crate) enum Selection<'a> {
     All,
     StopOnFailure,
-    Requirements(&'a BTreeSet<Id>),
+    Affected(&'a BTreeSet<Id>),
 }
 
 struct Obligation {
@@ -322,6 +322,50 @@ struct Obligation {
     predicate: Id,
 }
 
+pub(crate) fn has_affected_postconditions(graph: &Graph, impacted: &BTreeSet<Id>) -> bool {
+    obligations(graph, Selection::Affected(impacted))
+        .next()
+        .is_some()
+}
+
+fn obligations<'a>(
+    graph: &'a Graph,
+    selection: Selection<'a>,
+) -> impl Iterator<Item = Obligation> + 'a {
+    graph
+        .nodes
+        .iter()
+        .filter_map(move |(&requirement, node)| {
+            let Node::Requirement {
+                postcondition: Some(condition),
+                targets,
+                ..
+            } = node else {
+                return None;
+            };
+            if matches!(selection, Selection::Affected(impacted) if !impacted.contains(&requirement)) {
+                return None;
+            }
+            let [target] = targets.as_slice() else {
+                unreachable!("validated postcondition has one target");
+            };
+            let module = matches!(graph.nodes[target], Node::Module { .. }).then_some(*target);
+            let functions = node.requirement_targets(graph).expect("requirement node");
+            let commit = condition.commit.to_ascii_lowercase();
+            let relevant = functions.iter().copied().filter(move |function| {
+                !matches!(selection, Selection::Affected(impacted) if !impacted.contains(function))
+            });
+            Some(relevant.map(move |function| Obligation {
+                requirement,
+                function,
+                module,
+                commit: commit.clone(),
+                predicate: condition.predicate,
+            }))
+        })
+        .flatten()
+}
+
 pub(crate) fn check_postconditions(
     context: &mut CheckContext<'_>,
     selection: Selection<'_>,
@@ -329,36 +373,7 @@ pub(crate) fn check_postconditions(
     let candidate = context.candidate;
     let mut checks = Vec::new();
     let mut reuse = context.reuse();
-
-    let mut applicable = Vec::new();
-    for (&requirement, node) in &candidate.nodes {
-        let Node::Requirement {
-            postcondition: Some(condition),
-            targets,
-            ..
-        } = node
-        else {
-            continue;
-        };
-        if matches!(selection, Selection::Requirements(wanted) if !wanted.contains(&requirement)) {
-            continue;
-        }
-        let [target] = targets.as_slice() else {
-            unreachable!("validated postcondition has one target");
-        };
-        let (module, functions) = match &candidate.nodes[target] {
-            Node::Module { exports, .. } => (Some(*target), exports.as_slice()),
-            _ => (None, targets.as_slice()),
-        };
-        let commit = condition.commit.to_ascii_lowercase();
-        applicable.extend(functions.iter().map(|&function| Obligation {
-            requirement,
-            function,
-            module,
-            commit: commit.clone(),
-            predicate: condition.predicate,
-        }));
-    }
+    let applicable: Vec<_> = obligations(candidate, selection).collect();
     if !context.baselines.is_empty() {
         let commits: BTreeSet<_> = applicable
             .iter()

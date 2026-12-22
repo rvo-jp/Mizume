@@ -175,15 +175,7 @@ pub(crate) fn complete(
             }
         )
     });
-    let postconditions = impacted.iter().any(|id| {
-        matches!(
-            &graph.nodes[id],
-            Node::Requirement {
-                postcondition: Some(_),
-                ..
-            }
-        )
-    });
+    let postconditions = proofs::has_affected_postconditions(graph, &impacted);
     if retarget && !equivalence && !postconditions {
         return Err(failure(
             "missing_synthesis_equivalence",
@@ -373,7 +365,7 @@ pub(crate) fn complete(
             postcondition_trials += 1;
             let checks = proofs::check_postconditions(
                 &mut proof_context,
-                proofs::Selection::Requirements(&impacted),
+                proofs::Selection::Affected(&impacted),
             );
             if let Some(conflict) = checks
                 .iter()

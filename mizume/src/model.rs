@@ -3760,6 +3760,24 @@ impl RequirementChecks {
 }
 
 impl Node {
+    pub(crate) fn requirement_targets<'a>(&'a self, graph: &'a Graph) -> Option<&'a [Id]> {
+        let Self::Requirement {
+            targets,
+            postcondition,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        if postcondition.is_some()
+            && let [scope] = targets.as_slice()
+            && let Some(Self::Module { exports, .. }) = graph.nodes.get(scope)
+        {
+            return Some(exports);
+        }
+        Some(targets)
+    }
+
     pub(crate) fn requirement_checks(&self) -> Option<RequirementChecks> {
         let Self::Requirement {
             exit_code,

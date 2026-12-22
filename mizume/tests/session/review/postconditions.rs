@@ -482,8 +482,16 @@ fn a_module_postcondition_applies_to_new_public_functions() {
     let first = function(&mut edit, "first", &[param], &good, "i32");
     let param = parameter(&mut edit, "request");
     let added = function(&mut edit, "added", &[param], &bad, "i32");
+    let hole = edit.insert(json!({"kind":"hole","ty":"i32"}));
+    let param = parameter(&mut edit, "request");
+    let latent = function(&mut edit, "latent", &[param], &hole, "i32");
     let module = edit.insert(json!({"kind":"module","name":"answers",
-        "functions":[first,added],"exports":[first]}));
+        "functions":[first,added,latent],"exports":[first]}));
+    let arbitrary = integer(&mut edit, 99);
+    let param = parameter(&mut edit, "request");
+    let arbitrary = function(&mut edit, "arbitrary", &[param], &arbitrary, "i32");
+    let library = edit.insert(json!({"kind":"module","name":"library",
+        "functions":[arbitrary],"exports":[arbitrary]}));
     let param = parameter(&mut edit, "request");
     let result = parameter(&mut edit, "answer");
     let bound = less_than(&mut edit, &result, 10);
@@ -513,9 +521,30 @@ fn a_module_postcondition_applies_to_new_public_functions() {
     edit.close();
 
     let expose = json!({"op":"replace","id":module,"node":{"kind":"module","name":"answers",
-        "functions":[first,added],"exports":[first,added]}});
+        "functions":[first,added,latent],"exports":[first,added]}});
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-11-25");
+    let (error, boundaries) = tool(
+        &mut mcp,
+        "review",
+        json!({"base_commit":approved,
+        "section":"boundaries","revision":2}),
+    );
+    assert!(!error, "{boundaries}");
+    assert_eq!(boundaries["items"][0]["id"], first);
+    let (error, impact) = tool(
+        &mut mcp,
+        "review",
+        json!({"base_commit":approved,
+        "section":"impact_path","target":first,"revision":2}),
+    );
+    assert!(!error, "{impact}");
+    assert_eq!(
+        impact["items"][0]["after"]["steps"],
+        json!([
+            {"id":first,"name":"first"}, {"id":module,"name":"answers"}, {"id":requirement}
+        ])
+    );
     let mut run = |edits| {
         tool(
             &mut mcp,
@@ -523,6 +552,13 @@ fn a_module_postcondition_applies_to_new_public_functions() {
             json!({"revision":2,"verify":true,"edits":edits}),
         )
     };
+    let (error, unrelated) =
+        run(json!([{"op":"complete_call","function":latent,"library":library}]));
+    assert!(error);
+    assert_eq!(
+        unrelated["diagnostics"][0]["code"],
+        "missing_synthesis_examples"
+    );
     let (error, denied) = run(json!([expose]));
     assert!(error);
     assert_eq!(denied["diagnostics"][0]["code"], "postcondition_failed");

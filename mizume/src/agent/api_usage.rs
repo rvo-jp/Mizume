@@ -922,12 +922,12 @@ const MAX_FILE_CONTRACTS: usize = 4;
 const MAX_FILE_PERMISSIONS: usize = 8;
 
 #[derive(Default)]
-struct FileContractScope {
+struct PublicPageScope {
     targets: BTreeSet<Id>,
     parameters: BTreeSet<Id>,
 }
 
-impl FileContractScope {
+impl PublicPageScope {
     fn on_page(
         graph: &Graph,
         memberships: &BTreeMap<Id, Membership>,
@@ -967,7 +967,7 @@ impl FileContracts {
         id: Id,
         retained: bool,
         targets: &[Id],
-        scope: &FileContractScope,
+        scope: &PublicPageScope,
         policy: &FileEffectPolicy,
     ) {
         let selected_targets: Vec<_> = targets
@@ -1033,7 +1033,7 @@ struct PageRequirements<'a> {
 fn collect_requirements<'a>(
     graph: &'a Graph,
     entries: impl IntoIterator<Item = Id>,
-    file_scope: Option<&FileContractScope>,
+    public_scope: Option<&PublicPageScope>,
 ) -> PageRequirements<'a> {
     let mut page = PageRequirements {
         direct: entries
@@ -1054,7 +1054,7 @@ fn collect_requirements<'a>(
         else {
             continue;
         };
-        if let (Some(scope), Some(allowed)) = (file_scope, allowed_file_effects) {
+        if let (Some(scope), Some(allowed)) = (public_scope, allowed_file_effects) {
             page.files.add(id, *retained, targets, scope, allowed);
         }
         let [target] = targets.as_slice() else {
@@ -1067,7 +1067,7 @@ fn collect_requirements<'a>(
         };
         let Some(requirements) = page.direct.get_mut(target) else {
             if postcondition.is_some()
-                && file_scope.is_some_and(|scope| scope.targets.contains(target))
+                && public_scope.is_some_and(|scope| scope.targets.contains(target))
             {
                 page.module_postcondition_count += 1;
                 if page.module_postconditions.len() < MAX_REQUIREMENTS {
@@ -1143,9 +1143,9 @@ pub(super) fn project(
     let requirements = if comparisons.is_some() {
         PageRequirements::default()
     } else {
-        let file_scope =
-            (!c_api).then(|| FileContractScope::on_page(graph, memberships, entries()));
-        collect_requirements(graph, entries(), file_scope.as_ref())
+        let public_scope =
+            (!c_api).then(|| PublicPageScope::on_page(graph, memberships, entries()));
+        collect_requirements(graph, entries(), public_scope.as_ref())
     };
 
     let mut parameter_budget = ParameterBudget::default();
