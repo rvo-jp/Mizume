@@ -1,62 +1,98 @@
-//! Derive a shared caller's postcondition from already verified callees.
+//! Schedule shared caller proofs and retain evidence from the current check.
 use super::{CheckContext, Obligation};
 use crate::{
-    model::{Graph, Id, Node},
-    native::equivalence::proves_implication,
+    model::{Graph, Id},
+    native::equivalence::AbstractCaller,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 
-const MAX_IMPLICATIONS: usize = 2;
+const MAX_SHARED_CALLER_PROOFS: usize = 2;
 
 type Approval = (String, Id);
-type Goal = ([Id; 2], Approval);
+
+struct Group {
+    caller: AbstractCaller,
+    proved: Option<bool>,
+}
 
 pub(super) struct Composition {
-    shared: BTreeSet<Goal>,
+    groups: Vec<Group>,
+    group_by_position: BTreeMap<usize, usize>,
+    needed: BTreeSet<Id>,
     proven: BTreeMap<Id, (Id, Approval)>,
-    implications: BTreeMap<[Approval; 3], bool>,
 }
 
 impl Composition {
     pub(super) fn new(graph: &Graph, checks: &[Obligation]) -> (Self, BTreeMap<usize, [usize; 2]>) {
-        let mut groups = BTreeMap::new();
-        for (position, check) in checks.iter().enumerate() {
-            if let Some(callees) = direct_composition(graph, check.function) {
-                let approval = (check.commit.clone(), check.predicate);
-                groups.entry((callees, approval)).or_insert((position, 0)).1 += 1;
-            }
-        }
-        groups.retain(|_, (_, count)| *count > 1);
         let mut first_by_function = BTreeMap::new();
-        if !groups.is_empty() {
-            for (position, check) in checks.iter().enumerate() {
-                first_by_function.entry(check.function).or_insert(position);
+        for (position, check) in checks.iter().enumerate() {
+            first_by_function.entry(check.function).or_insert(position);
+        }
+        let mut candidates = BTreeMap::new();
+        for (position, check) in checks.iter().enumerate() {
+            let Some(caller) = AbstractCaller::prepare(graph, check.function) else {
+                continue;
+            };
+            if caller
+                .callees()
+                .iter()
+                .all(|id| *id != check.function && first_by_function.contains_key(id))
+            {
+                let approval = (check.commit.clone(), check.predicate);
+                candidates
+                    .entry((approval, caller))
+                    .or_insert_with(Vec::new)
+                    .push(position);
             }
         }
-        let prerequisites = groups
-            .iter()
-            .filter_map(|((callees, _), (first, _))| {
-                let [source, consumer] =
-                    callees.map(|function| first_by_function.get(&function).copied());
-                let (source, consumer) = (source?, consumer?);
-                (source > *first || consumer > *first).then_some((*first, [source, consumer]))
-            })
-            .collect::<BTreeMap<_, _>>()
+        let mut shared: Vec<_> = candidates
             .into_iter()
-            .take(MAX_IMPLICATIONS)
+            .filter(|(_, positions)| {
+                let first = checks[positions[0]].function;
+                positions
+                    .iter()
+                    .any(|&position| checks[position].function != first)
+            })
             .collect();
+        // Spend the solver budget where a successful proof discharges the most obligations.
+        shared.sort_by_key(|(_, positions)| (Reverse(positions.len()), positions[0]));
+
+        let mut groups = Vec::new();
+        let mut group_by_position = BTreeMap::new();
+        let mut needed = BTreeSet::new();
+        let mut prerequisites = BTreeMap::new();
+        for ((_, caller), positions) in shared.into_iter().take(MAX_SHARED_CALLER_PROOFS) {
+            let callees = caller.callees();
+            let dependencies = callees.map(|id| first_by_function[&id]);
+            let first = positions[0];
+            if dependencies.iter().any(|&dependency| dependency > first) {
+                prerequisites.insert(first, dependencies);
+            }
+            needed.extend(callees);
+            for position in positions {
+                group_by_position.insert(position, groups.len());
+            }
+            groups.push(Group {
+                caller,
+                proved: None,
+            });
+        }
         (
             Self {
-                shared: groups.into_keys().collect(),
+                groups,
+                group_by_position,
+                needed,
                 proven: BTreeMap::new(),
-                implications: BTreeMap::new(),
             },
             prerequisites,
         )
     }
 
     pub(super) fn record(&mut self, function: Id, requirement: Id, commit: &str, predicate: Id) {
-        if !self.shared.is_empty() {
+        if self.needed.contains(&function) {
             self.proven
                 .entry(function)
                 .or_insert_with(|| (requirement, (commit.to_owned(), predicate)));
@@ -66,76 +102,32 @@ impl Composition {
     pub(super) fn prove(
         &mut self,
         context: &CheckContext<'_>,
-        function: Id,
-        commit: &str,
-        predicate: Id,
+        position: usize,
+        goal: (&str, Id),
     ) -> Option<[Id; 2]> {
-        if self.shared.is_empty() {
-            return None;
-        }
-        let callees = direct_composition(context.candidate, function)?;
-        let goal = (callees, (commit.to_owned(), predicate));
-        if !self.shared.contains(&goal) {
-            return None;
-        }
-        let [producer, consumer] = callees;
-        let (producer_requirement, producer) = self.proven.get(&producer)?;
-        let (consumer_requirement, consumer) = self.proven.get(&consumer)?;
-        let approvals = [producer.clone(), consumer.clone(), goal.1];
-        let implied = if let Some(&known) = self.implications.get(&approvals) {
-            known
-        } else if self.implications.len() == MAX_IMPLICATIONS {
-            return None;
+        let group = &mut self.groups[*self.group_by_position.get(&position)?];
+        let [source, sink] = group.caller.callees();
+        let (source_requirement, (source_commit, source_predicate)) = self.proven.get(&source)?;
+        let (sink_requirement, (sink_commit, sink_predicate)) = self.proven.get(&sink)?;
+        let proved = if let Some(proved) = group.proved {
+            proved
         } else {
-            let loaded = approvals.each_ref().map(|(commit, predicate)| {
+            let approvals = [
+                (source_commit.as_str(), *source_predicate),
+                (sink_commit.as_str(), *sink_predicate),
+                goal,
+            ]
+            .map(|(commit, predicate)| {
                 let baseline = context.baselines.get(commit)?.as_ref().ok()?;
-                baseline.approved_predicate(*predicate).ok()
+                baseline.approved_predicate(predicate).ok()
             });
-            let [Some(producer), Some(consumer), Some(conclusion)] = loaded else {
+            let [Some(source), Some(sink), Some(goal)] = approvals else {
                 return None;
             };
-            let implied = proves_implication([producer, consumer, conclusion]);
-            self.implications.insert(approvals, implied);
-            implied
+            let proved = group.caller.proves(context.candidate, [source, sink, goal]);
+            group.proved = Some(proved);
+            proved
         };
-        implied.then_some([*producer_requirement, *consumer_requirement])
+        proved.then_some([*source_requirement, *sink_requirement])
     }
-}
-
-fn direct_composition(graph: &Graph, target: Id) -> Option<[Id; 2]> {
-    let Node::Function {
-        params,
-        body,
-        result,
-        ..
-    } = graph.nodes.get(&target)?
-    else {
-        return None;
-    };
-    if !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty()) {
-        return None;
-    }
-    let Node::Call {
-        function: consumer,
-        args,
-    } = graph.nodes.get(result)?
-    else {
-        return None;
-    };
-    let [intermediate] = args.as_slice() else {
-        return None;
-    };
-    let Node::Call {
-        function: producer,
-        args,
-    } = graph.nodes.get(intermediate)?
-    else {
-        return None;
-    };
-    if args.len() != params.len() || args.iter().zip(params).any(|(argument, parameter)| {
-        !matches!(graph.nodes.get(argument), Some(Node::Read { binding }) if binding == parameter)
-    }) {
-        return None;
-    }
-    Some([*producer, *consumer])
 }

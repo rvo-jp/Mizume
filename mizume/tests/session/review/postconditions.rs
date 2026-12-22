@@ -54,7 +54,7 @@ fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_res
     }
     let _native = native_process_guard();
 
-    for upper in [10, 11] {
+    for upper in [9, 10] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("project.spg.json");
         let mut edit = Session::open(&path);
@@ -90,16 +90,30 @@ fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_res
         let result = parameter(&mut edit, "result");
         let check = less_than(&mut edit, &result, 10);
         let route_rule = function(&mut edit, "valid_route", &[request, result], &check, "bool");
-        let routes = ["first", "second", "substitute"].map(|name| {
+        let routes = [
+            ("adjust_two", 2),
+            ("adjust_three", 3),
+            ("first", 1),
+            ("second", 1),
+        ]
+        .map(|(name, increment)| {
             let request = parameter(&mut edit, "request");
-            let arg = if name == "substitute" {
-                integer(&mut edit, 0)
-            } else {
-                read(&mut edit, &request)
-            };
-            let value = call(&mut edit, &producer, arg);
+            let arg = read(&mut edit, &request);
+            let produced = call(&mut edit, &producer, arg);
+            let local =
+                edit.insert(json!({"kind":"let","name":"normal","ty":"i32","value":produced}));
+            let original = read(&mut edit, &local);
+            let operand = read(&mut edit, &local);
+            let increment = integer(&mut edit, increment);
+            let adjusted =
+                edit.insert(json!({"kind":"binary","op":"add","left":operand,"right":increment}));
+            let condition = less_than(&mut edit, &request, 0);
+            let value = edit.insert(json!({"kind":"if_value","condition":condition,
+                "when_true":original,"when_false":adjusted,"returns":"i32"}));
             let result = call(&mut edit, &consumer, value);
-            function(&mut edit, name, &[request], &result, "i32")
+            let body = edit.insert(json!({"kind":"block","statements":[local]}));
+            edit.insert(json!({"kind":"function","name":name,"params":[request],
+                "body":body,"result":result,"returns":"i32"}))
         });
         let exports = [
             &producer,
@@ -138,39 +152,51 @@ fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_res
             .map(|route| requirement(route, &route_rule));
         edit.ok(json!({"op":"commit"}));
 
-        for (revision, value) in [(2, 2), (3, 3), (4, 10)] {
+        for (revision, value) in [(2, 2), (3, 8), (4, 9)] {
             let result = edit.ok(json!({"op":"verify","reuse":true}));
             let rows = result["postconditions"].as_array().unwrap();
-            let [provider, _, first, second, changed_input] = rows.as_slice() else {
-                panic!("expected two callee and three caller checks: {result}");
+            let [provider, _, first_adjusted, second_adjusted, first, second] = rows.as_slice()
+            else {
+                panic!("expected two callee and four caller checks: {result}");
             };
-            let evidence = if upper == 10 && value < 10 {
+            let evidence = if upper == 9 && value < 9 {
                 json!([producer_check, consumer_check])
             } else {
                 Value::Null
             };
-            assert_eq!(first["requirement"], caller_checks[0]);
-            assert_eq!(second["requirement"], caller_checks[1]);
-            assert_eq!(changed_input["requirement"], caller_checks[2]);
+            for (row, id) in rows[2..].iter().zip(&caller_checks) {
+                assert_eq!(&row["requirement"], id);
+            }
             assert_eq!(first["composed_from"], evidence);
             assert_eq!(second["composed_from"], evidence);
-            assert!(changed_input["composed_from"].is_null());
-            if value == 10 {
+            assert_eq!(
+                provider["status"],
+                if value < upper {
+                    "satisfied"
+                } else {
+                    "violated"
+                }
+            );
+            for row in [first, second] {
                 assert_eq!(
-                    provider["status"],
-                    if upper == 10 { "violated" } else { "satisfied" }
+                    row["status"],
+                    if value < 9 { "satisfied" } else { "violated" }
                 );
-                assert!(
-                    rows[2..].iter().all(|row| row["status"] == "violated"),
-                    "{result}"
-                );
-            } else {
-                assert!(
-                    rows.iter().all(|row| row["status"] == "satisfied"),
-                    "{result}"
-                );
+            }
+            for (adjusted, increment) in [(first_adjusted, 2), (second_adjusted, 3)] {
+                assert!(adjusted["composed_from"].is_null());
+                if value >= 8 {
+                    assert_eq!(adjusted["status"], "violated");
+                    assert_eq!(adjusted["result"], value + increment);
+                } else {
+                    assert_eq!(adjusted["status"], "satisfied");
+                }
+            }
+            if revision < 4 {
                 edit.ok(json!({"op":"begin","revision":revision}));
-                edit.ok(json!({"op":"replace","id":seed,"node":{"kind":"i32","value":if revision == 2 { 3 } else { 10 }}}));
+                edit.ok(
+                    json!({"op":"replace","id":seed,"node":{"kind":"i32","value":revision + 6}}),
+                );
                 edit.ok(json!({"op":"commit"}));
             }
         }

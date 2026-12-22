@@ -2,14 +2,14 @@
 use crate::model::{Graph, Id, Node, Type};
 use std::collections::BTreeMap;
 
-#[derive(Eq, PartialEq)]
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct Boundary {
     pub(super) params: Vec<ValueShape>,
     pub(super) returns: ValueShape,
     pub(super) choices: BTreeMap<Id, BTreeMap<i32, Id>>,
 }
 
-#[derive(Eq, PartialEq)]
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum ValueShape {
     Scalar(Type),
     Record {

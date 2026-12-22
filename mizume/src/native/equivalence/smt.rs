@@ -1,4 +1,5 @@
 //! Translate total, effect-free computations into bit-vector proof obligations.
+mod modular;
 use super::{
     affine_table_columns,
     projected_fold::Transition,
@@ -6,6 +7,7 @@ use super::{
     solver::Strategy,
 };
 use crate::model::{DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, Type};
+pub(crate) use modular::AbstractCaller;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
@@ -132,9 +134,10 @@ fn literal(value: Literal) -> String {
 
 type Environment = BTreeMap<Id, String>;
 
-#[derive(Default)]
+#[derive(Default, Eq, Ord, PartialEq, PartialOrd)]
 struct Body {
     bindings: Vec<(String, String)>,
+    calls: Option<Vec<modular::AbstractCall>>,
 }
 
 impl Body {
@@ -604,8 +607,21 @@ impl<'a> Lower<'a> {
                     .iter()
                     .map(|arg| self.expression(*arg, env, values, depth + 1))
                     .collect::<Lowered<Vec<_>>>()?;
-                self.function(*function, depth + 1)?;
-                invoke(&self.symbol(*function), &args)
+                if let Some(calls) = &mut values.calls {
+                    let signature = Signature::read(self.graph, *function)?;
+                    let sort = self.type_sort(signature.returns)?;
+                    let result = format!("abstract_{}", calls.len());
+                    calls.push(modular::AbstractCall {
+                        function: *function,
+                        args,
+                        result: result.clone(),
+                        sort,
+                    });
+                    result
+                } else {
+                    self.function(*function, depth + 1)?;
+                    invoke(&self.symbol(*function), &args)
+                }
             }
             _ => return Unsupported::at(id, "unsupported_expression"),
         };
@@ -1318,71 +1334,6 @@ fn invoke_predicate<'a>(
         .map(|(name, shape)| input_term(lower, name, shape))
         .collect();
     invoke(&lower.symbol(predicate), &terms)
-}
-
-/// Search for an abstract intermediate and final value that invalidate the
-/// composition. The verified implementations are not part of this formula.
-pub(super) fn postcondition_implication(
-    contracts: [(&Graph, Id); 3],
-) -> Option<(String, Boundary)> {
-    let [Some(mut producer), Some(consumer), Some(mut output)] =
-        contracts.map(|(graph, predicate)| Boundary::for_function(graph, predicate).ok())
-    else {
-        return None;
-    };
-    let (intermediate, inputs) = producer.params.split_last()?;
-    let result = output.params.pop()?;
-    let [consumer_input, consumer_output] = consumer.params.as_slice() else {
-        return None;
-    };
-    if [&producer, &consumer, &output].iter().any(|boundary| {
-        boundary.returns != ValueShape::Scalar(Type::Bool) || !boundary.choices.is_empty()
-    }) || inputs != output.params
-        || (intermediate, &result) != (consumer_input, consumer_output)
-    {
-        return None;
-    }
-    let input_count = inputs.len();
-    producer.params.push(result);
-    let [source, sink, whole] = contracts;
-    let mut source_rule = Lower::new(source.0, "source_rule");
-    let mut sink_rule = Lower::new(sink.0, "sink_rule");
-    let mut whole_rule = Lower::new(whole.0, "whole_rule");
-    source_rule.function(source.1, 0).ok()?;
-    sink_rule.function(sink.1, 0).ok()?;
-    whole_rule.function(whole.1, 0).ok()?;
-
-    let values = arguments(&producer);
-    let mut query = preamble(
-        &producer,
-        &values,
-        &[
-            &source_rule.definitions,
-            &sink_rule.definitions,
-            &whole_rule.definitions,
-        ],
-    );
-    let pairs: Vec<_> = values
-        .iter()
-        .map(String::as_str)
-        .zip(&producer.params)
-        .collect();
-    let source = invoke_predicate(
-        &source_rule,
-        source.1,
-        pairs[..=input_count].iter().copied(),
-    );
-    let sink = invoke_predicate(&sink_rule, sink.1, pairs[input_count..].iter().copied());
-    let whole = invoke_predicate(
-        &whole_rule,
-        whole.1,
-        pairs[..input_count]
-            .iter()
-            .copied()
-            .chain([pairs[input_count + 1]]),
-    );
-    writeln!(query, "(assert (and {source} {sink} (not {whole})))").unwrap();
-    Some((query, producer))
 }
 
 fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> String {

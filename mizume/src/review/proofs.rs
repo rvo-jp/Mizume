@@ -351,7 +351,8 @@ pub(crate) fn check_postconditions(
     }
 
     let (mut composition, prerequisites) = Composition::new(candidate, &applicable);
-    let mut evaluate = |context: &mut CheckContext<'_>, obligation: &Obligation| {
+    let mut evaluate = |context: &mut CheckContext<'_>, position: usize| {
+        let obligation = &applicable[position];
         let Obligation {
             requirement,
             function,
@@ -363,7 +364,7 @@ pub(crate) fn check_postconditions(
         let key = (commit.clone(), predicate, function);
         let reused = has_baseline && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
         let composed_from = if !reused && has_baseline {
-            composition.prove(context, function, commit, predicate)
+            composition.prove(context, position, (commit, predicate))
         } else {
             None
         };
@@ -401,11 +402,11 @@ pub(crate) fn check_postconditions(
                     if dependency > position {
                         prechecked
                             .entry(dependency)
-                            .or_insert_with(|| evaluate(context, &applicable[dependency]));
+                            .or_insert_with(|| evaluate(context, dependency));
                     }
                 }
             }
-            evaluate(context, obligation)
+            evaluate(context, position)
         };
         let failed = !matches!(check.result, Postcondition::Satisfied);
         checks.push(check);
