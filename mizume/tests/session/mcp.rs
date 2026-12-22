@@ -500,7 +500,8 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         file_input["inputSchema"]["oneOf"],
         json!([
             {"required":["path"],"properties":{"path":{"not":{"type":"null"}}}},
-            {"required":["relative"],"properties":{"relative":{"not":{"type":"null"}}}}
+            {"required":["relative"],"properties":{"relative":{"not":{"type":"null"}}}},
+            {"required":["artifact"],"properties":{"artifact":{"not":{"type":"null"}}}}
         ])
     );
     let (failed, buffer) = tool(&mut session, "describe", json!({"kind":"byte_buffer"}));

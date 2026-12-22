@@ -72,7 +72,7 @@ pub(super) fn edits() -> &'static Value {
         let supplied = |field: &str| {
             json!({"required": [field], "properties": {field: {"not": {"type": "null"}}}})
         };
-        file_input["oneOf"] = json!([supplied("path"), supplied("relative")]);
+        file_input["oneOf"] = json!([supplied("path"), supplied("relative"), supplied("artifact")]);
         schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
             json!(ReadLimitScope::default());
         c_abi_positions(&mut schema);
