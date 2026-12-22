@@ -795,6 +795,42 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         diagnostic(&incomplete, "policy_path_not_unique"),
         "{incomplete}"
     );
+    let witness = &incomplete["diagnostics"][0]["file_selection"];
+    assert_eq!(witness["function"], helper);
+    assert_eq!(witness["effects"], json!(["read"]));
+    assert_eq!(
+        witness["when"],
+        json!([{"parameter":helper_params[0],"equals":true}])
+    );
+    let alternatives = witness["paths"].as_array().unwrap();
+    assert_eq!(alternatives.len(), 2);
+    assert_ne!(alternatives[0], alternatives[1]);
+    assert!(
+        alternatives
+            .iter()
+            .all(|parameter| helper_params[1..].contains(parameter))
+    );
+
+    let deny_alternate = session.insert(json!({"kind":"requirement","targets":[module],
+        "statement":"Only the fallback is allowed in alternate mode",
+        "allowed_file_effects":{"when":{"role":roles[3],"equals":true},"allow":[{"effect":"read","role":roles[2]}]}}));
+    let uncovered = session
+        .ask(json!({"op":"bind_file_paths","requirements":[default,alternate,deny_alternate]}));
+    assert!(
+        diagnostic(&uncovered, "policy_path_not_unique"),
+        "{uncovered}"
+    );
+    let witness = &uncovered["diagnostics"][0]["file_selection"];
+    assert_eq!(witness["function"], helper);
+    assert_eq!(
+        witness["when"],
+        json!([{"parameter":helper_params[0],"equals":true}])
+    );
+    assert!(
+        witness.get("paths").is_some_and(serde_json::Value::is_null),
+        "{uncovered}"
+    );
+    session.ok(json!({"op":"remove","id":deny_alternate}));
     let bound = session.ok(json!({"op":"bind_file_paths","definition":definition}));
     assert_eq!(bound["bound_file_paths"], 2);
     let example = |mode, exit| {

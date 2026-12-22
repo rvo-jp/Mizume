@@ -276,7 +276,7 @@ impl<'a> FileRoles<'a> {
             .entry(effects.iter().copied().collect())
             .or_insert_with(|| {
                 let mut remaining = MAX_GUARDED_WORK;
-                modes::plan(graph, self, params, effects, &mut remaining)
+                modes::plan(graph, self, params, effects, &mut remaining, false)
                     .ok()
                     .filter(|choice| !choice.requirements.is_empty())
                     .map(|plan| {
@@ -307,7 +307,7 @@ pub(super) fn policy_decision<'a>(
     for (id, scope) in scopes {
         roles.add(id, scope.condition, Cow::Borrowed(&scope.allowed));
     }
-    modes::plan(graph, &roles, params, effects, remaining)
+    modes::plan(graph, &roles, params, effects, remaining, true)
         .map(|choice| (choice.decision, choice.inserted))
 }
 

@@ -7,7 +7,7 @@ use crate::{
     model::{FileEffect, Graph, Id, Node, Type},
 };
 use std::{
-    cmp::Reverse,
+    cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet},
 };
 
@@ -23,8 +23,14 @@ pub(super) struct BoundChoice {
 }
 
 pub(in crate::effects) enum ChoiceFailure {
-    NotUnique,
+    NotUnique(Option<ModeCounterexample>),
     WorkLimit,
+}
+
+pub(in crate::effects) struct ModeCounterexample {
+    pub(in crate::effects) when: BTreeMap<usize, bool>,
+    // Empty means no path. A pair proves ambiguity, regardless of any other paths.
+    pub(in crate::effects) paths: Option<[usize; 2]>,
 }
 
 #[derive(Debug)]
@@ -168,6 +174,7 @@ pub(super) fn plan(
     params: &[Id],
     effects: &[FileEffect],
     remaining: &mut usize,
+    explain_failure: bool,
 ) -> Result<ModeChoice, ChoiceFailure> {
     let mut requirements = BTreeSet::new();
     let mut cases = Vec::new();
@@ -218,9 +225,18 @@ pub(super) fn plan(
             });
         }
     }
-    check_volume(&cases)?;
+    // If the volume differs from one, some inputs lack a unique path.
+    // Look for them without traversing branches whose volume already equals one.
+    let imbalance = volume(cases.iter().map(|case| case.conditions.len()));
+    if imbalance != Ordering::Equal {
+        let mut explanation = (*remaining).min(MAX_COUNTEREXAMPLE_WORK);
+        if explain_failure && cases.len() <= explanation {
+            return Err(volume_counterexample(&cases, imbalance, &mut explanation));
+        }
+        return Err(ChoiceFailure::NotUnique(None));
+    }
     let references: Vec<_> = cases.iter().collect();
-    let (decision, inserted) = decision_tree(&references, &mut BTreeSet::new(), remaining)?;
+    let (decision, inserted) = decision_tree(&references, &mut BTreeMap::new(), remaining)?;
     Ok(ModeChoice {
         requirements,
         decision,
@@ -232,20 +248,96 @@ pub(super) fn plan(
 // contributes 2^-literals. Carry equal exponents to check that sum without
 // enumerating inputs. The number of carries is at most the number of cases
 // already charged when they were built.
-fn check_volume(cases: &[Case]) -> Result<(), ChoiceFailure> {
+fn volume(exponents: impl IntoIterator<Item = usize>) -> Ordering {
     let mut volume = BTreeSet::new();
-    for case in cases {
-        let mut exponent = case.conditions.len();
+    for mut exponent in exponents {
         while !volume.insert(exponent) {
             volume.remove(&exponent);
-            exponent = exponent.checked_sub(1).ok_or(ChoiceFailure::NotUnique)?;
+            let Some(carried) = exponent.checked_sub(1) else {
+                return Ordering::Greater;
+            };
+            exponent = carried;
         }
     }
-    if volume.len() == 1 && volume.contains(&0) {
-        Ok(())
-    } else {
-        Err(ChoiceFailure::NotUnique)
+    match volume.first() {
+        Some(0) => volume.len().cmp(&1),
+        _ => Ordering::Less,
     }
+}
+
+const MAX_REPORTED_GUARDS: usize = 16;
+const MAX_COUNTEREXAMPLE_WORK: usize = 16_384;
+
+fn volume_counterexample(
+    cases: &[Case],
+    imbalance: Ordering,
+    remaining: &mut usize,
+) -> ChoiceFailure {
+    let mut tested = BTreeMap::new();
+    let mut active: Vec<_> = cases
+        .iter()
+        .map(|case| (case, case.conditions.len()))
+        .collect();
+    loop {
+        if active.is_empty() {
+            return rejected(&tested, [], None);
+        }
+        if charge(remaining, active.len()).is_err() {
+            return ChoiceFailure::NotUnique(None);
+        }
+        let Some((case, _)) = active.iter().find(|(_, exponent)| *exponent != 0) else {
+            let paths = [active[0].0.position, active[1].0.position];
+            return rejected(&tested, [], Some(paths));
+        };
+        if tested.len() == MAX_REPORTED_GUARDS || charge(remaining, case.conditions.len()).is_err()
+        {
+            return ChoiceFailure::NotUnique(None);
+        }
+        let guard = *case
+            .conditions
+            .keys()
+            .find(|guard| !tested.contains_key(*guard))
+            .expect("the case still has untested guards");
+        let mut branches = [Vec::new(), Vec::new()];
+        for (case, exponent) in active {
+            if let Some(&value) = case.conditions.get(&guard) {
+                branches[usize::from(value)].push((case, exponent - 1));
+            } else {
+                for branch in &mut branches {
+                    branch.push((case, exponent));
+                }
+            }
+        }
+        // The parent volume is the average of the two child volumes.
+        // At least one child retains the parent's strict inequality.
+        let [no, yes] = branches;
+        if volume(yes.iter().map(|(_, exponent)| *exponent)) == imbalance {
+            tested.insert(guard, true);
+            active = yes;
+        } else {
+            tested.insert(guard, false);
+            active = no;
+        }
+    }
+}
+
+fn rejected(
+    tested: &BTreeMap<usize, bool>,
+    additional: impl IntoIterator<Item = (usize, bool)>,
+    paths: Option<[usize; 2]>,
+) -> ChoiceFailure {
+    // A truncated assignment could turn a valid proof into an incorrect hint.
+    if tested.len() > MAX_REPORTED_GUARDS {
+        return ChoiceFailure::NotUnique(None);
+    }
+    let mut when = tested.clone();
+    for (guard, value) in additional {
+        when.insert(guard, value);
+        if when.len() > MAX_REPORTED_GUARDS {
+            return ChoiceFailure::NotUnique(None);
+        }
+    }
+    ChoiceFailure::NotUnique(Some(ModeCounterexample { when, paths }))
 }
 
 // Prove and construct together. Restrict the candidate conditions to
@@ -253,18 +345,21 @@ fn check_volume(cases: &[Case]) -> Result<(), ChoiceFailure> {
 // whole region, and the two branches partition the parent's region.
 fn decision_tree(
     cases: &[&Case],
-    tested: &mut BTreeSet<usize>,
+    tested: &mut BTreeMap<usize, bool>,
     remaining: &mut usize,
 ) -> Result<(Decision, usize), ChoiceFailure> {
     match cases {
-        [] => return Err(ChoiceFailure::NotUnique),
+        [] => return Err(rejected(tested, [], None)),
         [only] => {
             charge(remaining, only.conditions.len() + 1)?;
-            return if only.conditions.keys().all(|guard| tested.contains(guard)) {
-                Ok((Decision::Bind(only.position), 0))
-            } else {
-                Err(ChoiceFailure::NotUnique)
-            };
+            if let Some((&guard, &value)) = only
+                .conditions
+                .iter()
+                .find(|(guard, _)| !tested.contains_key(*guard))
+            {
+                return Err(rejected(tested, [(guard, !value)], None));
+            }
+            return Ok((Decision::Bind(only.position), 0));
         }
         _ => {}
     }
@@ -276,7 +371,7 @@ fn decision_tree(
         charge(remaining, case.conditions.len() + 1)?;
         let mut constrained = false;
         for (&guard, &value) in &case.conditions {
-            if !tested.contains(&guard) {
+            if !tested.contains_key(&guard) {
                 counts.entry(guard).or_default()[usize::from(value)] += 1;
                 constrained = true;
             }
@@ -284,15 +379,28 @@ fn decision_tree(
         // Remaining candidates already agree with the tested guards.
         // A candidate covering this entire region overlaps every other case.
         if !constrained {
-            return Err(ChoiceFailure::NotUnique);
+            let other = if case.position == cases[0].position {
+                cases[1]
+            } else {
+                cases[0]
+            };
+            let mut paths = [case.position, other.position];
+            paths.sort_unstable();
+            return Err(rejected(
+                tested,
+                other
+                    .conditions
+                    .iter()
+                    .map(|(&guard, &value)| (guard, value)),
+                Some(paths),
+            ));
         }
     }
     // Prefer a guard that duplicates fewer cases between subtrees.
     let (guard, _) = counts
         .into_iter()
         .max_by_key(|&(guard, [no, yes])| (no + yes, no.min(yes), Reverse(guard)))
-        .ok_or(ChoiceFailure::NotUnique)?;
-    tested.insert(guard);
+        .expect("multiple constrained cases contain an untested guard");
     let mut child = |value| {
         charge(remaining, cases.len())?;
         let reachable: Vec<_> = cases
@@ -304,6 +412,7 @@ fn decision_tree(
                     .is_none_or(|&condition| condition == value)
             })
             .collect();
+        tested.insert(guard, value);
         decision_tree(&reachable, tested, remaining)
     };
     let (when_true, true_nodes) = child(true)?;
@@ -331,6 +440,68 @@ mod tests {
     use super::*;
     use crate::{effects::policy::ResolvedCondition, model::FilePermission};
     use std::borrow::Cow;
+
+    #[test]
+    fn counterexamples_cover_every_extension_of_the_reported_inputs() {
+        let cubes: Vec<BTreeMap<_, _>> = [None, Some(false), Some(true)]
+            .into_iter()
+            .flat_map(|a| [None, Some(false), Some(true)].map(|b| [a, b]))
+            .map(|values| {
+                values
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(guard, value)| value.map(|value| (guard, value)))
+                    .collect()
+            })
+            .collect();
+        for a in &cubes {
+            for b in &cubes {
+                for c in &cubes {
+                    let cases: Vec<_> = [a, b, c]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(position, conditions)| Case {
+                            position,
+                            conditions: conditions.clone(),
+                        })
+                        .collect();
+                    check_witness(&cases);
+                }
+            }
+        }
+    }
+
+    fn check_witness(cases: &[Case]) {
+        let imbalance = volume(cases.iter().map(|case| case.conditions.len()));
+        let mut work = MAX_COUNTEREXAMPLE_WORK;
+        let failure = if imbalance == Ordering::Equal {
+            let active: Vec<_> = cases.iter().collect();
+            let Err(failure) = decision_tree(&active, &mut BTreeMap::new(), &mut work) else {
+                return;
+            };
+            failure
+        } else {
+            volume_counterexample(cases, imbalance, &mut work)
+        };
+        let ChoiceFailure::NotUnique(Some(example)) = failure else {
+            panic!("this small case must produce an explanation");
+        };
+        let satisfies = |bits: usize, map: &BTreeMap<usize, bool>| {
+            map.iter()
+                .all(|(&guard, &value)| (bits & (1 << guard) != 0) == value)
+        };
+        for bits in (0..4).filter(|&bits| satisfies(bits, &example.when)) {
+            let permitted: Vec<_> = cases
+                .iter()
+                .filter(|case| satisfies(bits, &case.conditions))
+                .map(|case| case.position)
+                .collect();
+            match example.paths {
+                None => assert!(permitted.is_empty()),
+                Some([a, b]) => assert!(a != b && permitted.contains(&a) && permitted.contains(&b)),
+            }
+        }
+    }
 
     #[test]
     fn proves_a_dense_mode_table_within_the_work_budget() {
@@ -373,7 +544,14 @@ mod tests {
             }
         }
         let mut remaining = MAX_GUARDED_WORK;
-        let Ok(mode) = plan(&graph, &roles, &params, &[FileEffect::Read], &mut remaining) else {
+        let Ok(mode) = plan(
+            &graph,
+            &roles,
+            &params,
+            &[FileEffect::Read],
+            &mut remaining,
+            false,
+        ) else {
             panic!("all Boolean inputs have exactly one path and fit the analysis budget");
         };
         for wanted in 0..PATHS {

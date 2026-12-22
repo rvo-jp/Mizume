@@ -384,7 +384,9 @@ pub(crate) fn check_policy_paths(graph: &Graph, diagnostics: &mut Vec<Diagnostic
         .any(|node| matches!(node, Node::PolicyPath(_)))
         && let Some(issue) = &EffectIndex::of(graph, false).policy_paths.issue
     {
-        diagnostics.push(Diagnostic::new(issue.code, issue.node, &issue.message));
+        let mut diagnostic = Diagnostic::new(issue.code, issue.node, &issue.message);
+        diagnostic.file_selection = issue.file_selection.clone();
+        diagnostics.push(diagnostic);
     }
 }
 

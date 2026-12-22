@@ -312,7 +312,7 @@ Kernel はその値を前提に分岐と呼び出しをたどり、条件式自�
 
 #### 方針をパスの定義として使う
 
-`{"kind":"policy_path","requirements":[80,81]}` をファイル操作のパス式として使う。指定する ID は、操作を含む関数に適用される `allowed_file_effects` の要求。Kernel はその操作のすべてのファイル効果を調べ、指定した方針の共通許可が真偽値の各組み合わせで一つのパス引数を選ぶことを確認する。候補がない場合や、候補を一つに絞れない場合は `policy_path_not_unique` を返す。解析や展開が処理の上限に達した場合は `file_policy_work_limit` を返す。
+`{"kind":"policy_path","requirements":[80,81]}` をファイル操作のパス式として使う。指定する ID は、操作を含む関数に適用される `allowed_file_effects` の要求。Kernel はその操作のすべてのファイル効果を調べ、指定した方針の共通許可が真偽値の各組み合わせで一つのパス引数を選ぶことを確認する。候補がない場合や、候補を一つに絞れない場合は `policy_path_not_unique` を返す。短い反例を得られた場合、`file_selection` に対象関数、ファイル効果、真偽値仮引数と値の組を返す。その入力条件の下で候補が0件なら `paths:null`、複数ならどちらも許可される二つのパス仮引数 ID を示す。解析や展開が処理の上限に達した場合は `file_policy_work_limit` を返す。
 
 作業版のファイル操作に `path` 型のHoleが複数ある場合、`{"op":"bind_file_paths","requirements":[80,81]}` で一括して定義できる。異なる `allowed_file_effects` の要求 ID を一つ以上指定する。Kernel はすべてが適用される関数を選び、ファイル操作の直接のパスを補完する。`bound_file_paths` は変更した式の数で、対象のHoleがなければ0を返す。方針が効果自体を禁止している場合は、通常の検査が `file_effect_not_allowed` を返す。選択式が一意に決まるかは、作業版全体の検査で確認する。
 

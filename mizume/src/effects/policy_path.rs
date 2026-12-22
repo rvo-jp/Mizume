@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     check::{CheckedGraph, path_routing_permissions},
-    diagnostic::Diagnostic,
+    diagnostic::{BooleanInput, Diagnostic, FileSelectionEvidence},
     kernel::Outcome,
     model::{FileEffect, FileEffectPolicy, Graph, Id, Node, PathPolicySource, Type},
 };
@@ -332,11 +332,29 @@ impl Resolver<'_> {
         let (decision, cost) =
             policy_decision(self.graph, params, &effects, active, &mut self.remaining).map_err(
                 |failure| match failure {
-                    ChoiceFailure::NotUnique => Diagnostic::new(
-                        "policy_path_not_unique",
-                        site,
-                        "the named policies must determine one path for every Boolean input",
-                    ),
+                    ChoiceFailure::NotUnique(example) => {
+                        let mut diagnostic = Diagnostic::new(
+                            "policy_path_not_unique",
+                            site,
+                            "the named policies must determine one path for every Boolean input",
+                        );
+                        diagnostic.file_selection = example.map(|example| {
+                            Box::new(FileSelectionEvidence {
+                                function,
+                                effects: effects.clone(),
+                                when: example
+                                    .when
+                                    .into_iter()
+                                    .map(|(slot, equals)| BooleanInput {
+                                        parameter: params[slot],
+                                        equals,
+                                    })
+                                    .collect(),
+                                paths: example.paths.map(|pair| pair.map(|slot| params[slot])),
+                            })
+                        });
+                        diagnostic
+                    }
                     ChoiceFailure::WorkLimit => Diagnostic::new(
                         "file_policy_work_limit",
                         site,

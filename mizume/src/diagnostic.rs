@@ -36,6 +36,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) file_routing: Option<Box<FileRoutingEvidence>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) file_selection: Option<Box<FileSelectionEvidence>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) pending_condition: Option<PendingCondition>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) resource_invalidation: Option<ResourceInvalidation>,
@@ -80,6 +82,20 @@ pub struct Diagnostic {
     pub(crate) native_failure_summary: Option<Box<NativeFailureSummary>>,
     #[serde(skip)]
     pub(crate) candidate_execution: Option<CandidateExecution>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct FileSelectionEvidence {
+    pub function: Id,
+    pub effects: Vec<FileEffect>,
+    pub when: Vec<BooleanInput>,
+    pub paths: Option<[Id; 2]>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct BooleanInput {
+    pub parameter: Id,
+    pub equals: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -130,6 +146,7 @@ impl Diagnostic {
             delegation: None,
             file_effect: None,
             file_routing: None,
+            file_selection: None,
             pending_condition: None,
             resource_invalidation: None,
             function_result: None,
