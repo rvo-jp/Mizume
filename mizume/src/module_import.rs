@@ -3,7 +3,10 @@ use crate::{
     component::ComponentSnapshot,
     digest::{Sha256Io, encode_sha256},
     kernel::{Outcome, failure},
-    model::{DeclarationKind, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
+    model::{
+        CallArguments, DeclarationKind, EdgeKind, FileEffectPolicy, FilePermission, Graph, Id,
+        Node, Type,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -188,15 +191,72 @@ fn update_selected(
                 .then_some(target)
         })
         .collect();
+    let updates = external_bindings(&from, &to, draft, &current, &ids, &used);
     for id in &removed {
         draft.nodes.remove(id);
     }
     to.install(draft, &ids, next);
+    for (call, node) in updates {
+        if draft.nodes.contains_key(&call) {
+            draft.nodes.insert(call, node);
+        }
+    }
     Ok(UpdatedModule {
         imported: to.receipt(&ids),
         reused_nodes,
         removed_nodes: removed.len(),
     })
+}
+
+/// Existing clients use the compatible public slots even when the new module
+/// implements them with different formal IDs. Expression order travels with
+/// the client; only the formal references are relocated.
+fn external_bindings(
+    from: &Module<'_>,
+    to: &Module<'_>,
+    draft: &Graph,
+    current: &BTreeMap<Id, Id>,
+    next: &BTreeMap<Id, Id>,
+    installed: &BTreeSet<Id>,
+) -> Vec<(Id, Node)> {
+    let mut updates = Vec::new();
+    for &export in from.exports {
+        let (Node::Function { params: old, .. }, Node::Function { params: new, .. }) =
+            (&from.graph.nodes[&export], &to.graph.nodes[&export])
+        else {
+            unreachable!("compatible exports were checked");
+        };
+        let replacements: BTreeMap<_, _> = old
+            .iter()
+            .zip(new)
+            .map(|(before, after)| (current[before], next[after]))
+            .filter(|(before, after)| before != after)
+            .collect();
+        if replacements.is_empty() {
+            continue;
+        }
+        for edge in draft.incoming().to(current[&export]) {
+            if edge.kind != EdgeKind::Call || installed.contains(&edge.source) {
+                continue;
+            }
+            if let Node::Call {
+                function,
+                args: args @ CallArguments::Bound(_),
+            } = &draft.nodes[&edge.source]
+            {
+                let mut args = args.clone();
+                args.remap_formals(&replacements);
+                updates.push((
+                    edge.source,
+                    Node::Call {
+                        function: *function,
+                        args,
+                    },
+                ));
+            }
+        }
+    }
+    updates
 }
 
 fn same_declaration(before: &Node, after: &Node) -> bool {

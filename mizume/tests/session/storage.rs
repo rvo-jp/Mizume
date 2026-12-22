@@ -215,6 +215,15 @@ fn a_module_update_preserves_existing_public_parameter_roles() {
     let mut swapped = first_export.clone();
     swapped["revision"] = json!(3);
     swapped["nodes"]["11"]["params"] = json!([6, 5]);
+    let mut refreshed = first_export.clone();
+    refreshed["revision"] = json!(3);
+    refreshed["next_id"] = json!(14);
+    let nodes = refreshed["nodes"].as_object_mut().unwrap();
+    let primary = nodes.remove("5").unwrap();
+    let spare = nodes.remove("6").unwrap();
+    nodes.insert("12".into(), primary);
+    nodes.insert("13".into(), spare);
+    refreshed["nodes"]["11"]["params"] = json!([12, 13]);
     let save = |filename, graph| {
         let bytes = serde_json::to_vec(&graph).unwrap();
         fs::write(temp.path().join(filename), &bytes).unwrap();
@@ -223,6 +232,7 @@ fn a_module_update_preserves_existing_public_parameter_roles() {
     let old = save("empty.spg.json", old);
     let first_export = save("first.spg.json", first_export);
     let swapped = save("swapped.spg.json", swapped);
+    let refreshed = save("refreshed.spg.json", refreshed);
     let host = temp.path().join("consumer.spg.json");
     let mut session = Session::open_as("mcp", &host);
     initialize(&mut session, "2025-11-25");
@@ -268,6 +278,40 @@ fn a_module_update_preserves_existing_public_parameter_roles() {
         "{refused}"
     );
     assert_eq!(fs::read(&host).unwrap(), approved);
+    let length = &installed["refactorings"][0]["updated_module"]["exports"]["length"];
+    let key = length.as_u64().unwrap().to_string();
+    let params = &graph["nodes"][&key]["params"];
+    let next = graph["next_id"].as_u64().unwrap();
+    let (failed, bound) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[
+            insert(json!({"kind":"parameter","name":"source","ty":"path"})),
+            insert(json!({"kind":"parameter","name":"backup","ty":"path"})),
+            insert(json!({"kind":"read","binding":next})),
+            insert(json!({"kind":"read","binding":next+1})),
+            insert(json!({"kind":"call","function":length,"args":[
+                {"parameter":params[1],"value":next+3},{"parameter":params[0],"value":next+2}
+            ]})),
+            insert(json!({"kind":"block","statements":[]})),
+            insert(json!({"kind":"function","name":"consumer","params":[next,next+1],
+                "body":next+5,"result":next+4,"returns":"i32"}))
+        ]}),
+    );
+    assert!(!failed, "{bound}");
+    let (failed, updated) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":3,"edits":[update(&first_export,&refreshed)]}),
+    );
+    assert!(!failed, "{updated}");
+    let after: serde_json::Value = serde_json::from_slice(&fs::read(&host).unwrap()).unwrap();
+    let new_params = &after["nodes"][&key]["params"];
+    assert_ne!(new_params, params);
+    assert_eq!(
+        after["nodes"][(next + 4).to_string()]["args"],
+        json!([{"parameter":new_params[1],"value":next+3},{"parameter":new_params[0],"value":next+2}])
+    );
     session.close();
 }
 
