@@ -2,7 +2,7 @@
 use super::{
     EffectIndex, MAX_GUARDED_WORK,
     paths::{Operation, direct_paths},
-    policy::{ScopedPolicy, scopes, shares_layout},
+    policy::{ParameterOrder, ScopedPolicy, scopes},
     routing::{ChoiceFailure, Decision, policy_decision},
 };
 use crate::{
@@ -130,7 +130,7 @@ pub(crate) fn check_definition(
 
 #[derive(Debug, Default)]
 pub(super) struct PolicyPaths {
-    decisions: BTreeMap<Id, (Id, Arc<Decision>)>,
+    decisions: BTreeMap<Id, BoundPlan>,
     issue: Option<PolicyPathError>,
 }
 
@@ -144,18 +144,37 @@ impl PolicyPaths {
         graph: &'a Graph,
         id: Id,
     ) -> Option<(&'a Decision, &'a [Id])> {
-        let (function, decision) = self.decisions.get(&id)?;
-        let Node::Function { params, .. } = &graph.nodes[function] else {
-            unreachable!("a resolved policy path has a function owner");
-        };
-        Some((decision, params))
+        let binding = self.decisions.get(&id)?;
+        Some((&binding.plan.decision, binding.parameters(graph)))
     }
 
     pub(super) fn resolve(graph: &Graph, operations: &[Operation], sites: Vec<Id>) -> Self {
-        let mut result = Self::default();
         if sites.is_empty() {
-            return result;
+            return Self::default();
         }
+        let (result, reordered) = Self::resolve_paths(graph, operations, &sites, true);
+        if reordered
+            && result
+                .issue
+                .as_ref()
+                .is_some_and(|issue| issue.code == "file_policy_work_limit")
+        {
+            // A different guard order can produce a larger tree. Preserve
+            // graphs that fit the original signature-ordered proof budget.
+            drop(result);
+            Self::resolve_paths(graph, operations, &sites, false).0
+        } else {
+            result
+        }
+    }
+
+    fn resolve_paths(
+        graph: &Graph,
+        operations: &[Operation],
+        sites: &[Id],
+        normalize_roles: bool,
+    ) -> (Self, bool) {
+        let mut result = Self::default();
         let active: BTreeSet<_> = sites.iter().copied().collect();
         let mut uses = direct_paths(operations, |operation| active.contains(&operation.path));
         let mut resolver = Resolver {
@@ -163,10 +182,13 @@ impl PolicyPaths {
             scopes: BTreeMap::new(),
             definitions: BTreeMap::new(),
             plans: BTreeMap::new(),
+            templates: BTreeMap::new(),
+            normalize_roles,
+            reordered: false,
             remaining: MAX_GUARDED_WORK,
         };
         let mut remaining = MAX_GUARDED_WORK;
-        for site in sites {
+        for &site in sites {
             let Some(direct) = uses.remove(&site) else {
                 result.issue = Some(PolicyPathError::new(
                     "invalid_policy_path",
@@ -179,11 +201,9 @@ impl PolicyPaths {
                 unreachable!("a policy path site belongs to this immutable graph");
             };
             match resolver.decision(site, direct.witness.function, direct.effects, source) {
-                Ok(plan) if plan.cost <= remaining => {
-                    remaining -= plan.cost;
-                    result
-                        .decisions
-                        .insert(site, (direct.witness.function, plan.decision));
+                Ok(binding) if binding.plan.cost <= remaining => {
+                    remaining -= binding.plan.cost;
+                    result.decisions.insert(site, binding);
                 }
                 Ok(_) => {
                     result.issue = Some(PolicyPathError::new(
@@ -199,13 +219,12 @@ impl PolicyPaths {
                 }
             }
         }
-        result
+        (result, resolver.reordered)
     }
 }
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 struct PolicyKey {
-    params: ParameterLayout,
     selection: PolicySelection,
     effects: BTreeSet<FileEffect>,
 }
@@ -216,45 +235,66 @@ enum PolicySelection {
     Definition(Id),
 }
 
-#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
-enum ParameterLayout {
-    Function(Id),
-    ByPosition(Vec<(Type, Option<Id>)>),
-}
+type ParameterLayout = Vec<(Type, Option<Id>)>;
 
 struct PolicyScopes<'a> {
-    reusable: bool,
+    order: ParameterOrder,
     roles: BTreeSet<Id>,
     by_function: BTreeMap<Id, ScopedPolicy<'a>>,
 }
 
 impl<'a> PolicyScopes<'a> {
     fn new(graph: &Graph, targets: &[Id], policy: &'a FileEffectPolicy) -> Result<Self, String> {
-        let reusable = shares_layout(policy);
+        let order = ParameterOrder::for_policy(policy);
         let by_function = scopes(graph, targets, policy)?
             .into_iter()
             .map(|scope| (scope.function, scope))
             .collect();
         Ok(Self {
-            reusable,
+            order,
             roles: policy.roles().collect(),
             by_function,
         })
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Plan {
     decision: Arc<Decision>,
     cost: usize,
+}
+
+#[derive(Clone, Debug)]
+struct BoundPlan {
+    function: Id,
+    plan: Plan,
+    ordered: Option<Arc<[Id]>>,
+}
+
+impl BoundPlan {
+    fn parameters<'a>(&'a self, graph: &'a Graph) -> &'a [Id] {
+        self.ordered
+            .as_deref()
+            .unwrap_or_else(|| function_parameters(graph, self.function))
+    }
+}
+
+fn function_parameters(graph: &Graph, function: Id) -> &[Id] {
+    let Node::Function { params, .. } = &graph.nodes[&function] else {
+        unreachable!("file operations have a function owner");
+    };
+    params
 }
 
 struct Resolver<'a> {
     graph: &'a Graph,
     scopes: BTreeMap<Id, PolicyScopes<'a>>,
     definitions: BTreeMap<Id, BTreeSet<Id>>,
-    plans: BTreeMap<PolicyKey, Plan>,
+    plans: BTreeMap<(Id, PolicyKey), BoundPlan>,
+    templates: BTreeMap<(ParameterLayout, PolicyKey), Plan>,
     remaining: usize,
+    normalize_roles: bool,
+    reordered: bool,
 }
 
 fn load_scopes(graph: &Graph, id: Id, site: Id) -> Result<PolicyScopes<'_>, PolicyPathError> {
@@ -288,22 +328,22 @@ impl Resolver<'_> {
         function: Id,
         effects: Vec<FileEffect>,
         source: &PathPolicySource,
-    ) -> Result<Plan, PolicyPathError> {
+    ) -> Result<BoundPlan, PolicyPathError> {
         let selection = match source {
             PathPolicySource::Requirements { requirements } => {
                 PolicySelection::Requirements(distinct_requirements(requirements, Some(site))?)
             }
             PathPolicySource::Definition { definition } => PolicySelection::Definition(*definition),
         };
-        let bound = PolicyKey {
-            params: ParameterLayout::Function(function),
+        let key = PolicyKey {
             selection,
             effects: effects.into_iter().collect(),
         };
-        if let Some(plan) = self.plans.get(&bound) {
-            return Ok(plan.clone());
+        let bound = (function, key.clone());
+        if let Some(binding) = self.plans.get(&bound) {
+            return Ok(binding.clone());
         }
-        let requirements = match &bound.selection {
+        let requirements = match &key.selection {
             PolicySelection::Requirements(requirements) => requirements,
             PolicySelection::Definition(id) => match self.definitions.entry(*id) {
                 Entry::Occupied(entry) => entry.into_mut(),
@@ -313,14 +353,14 @@ impl Resolver<'_> {
                 )?),
             },
         };
-        let mut reusable = true;
+        let mut order = ParameterOrder::Roles;
         let mut roles = BTreeSet::new();
         for &id in requirements {
             if let Entry::Vacant(entry) = self.scopes.entry(id) {
                 entry.insert(load_scopes(self.graph, id, site)?);
             }
             let scope = &self.scopes[&id];
-            reusable &= scope.reusable;
+            order = order.max(scope.order);
             roles.extend(scope.roles.iter().copied());
             if !scope.by_function.contains_key(&function) {
                 return Err(PolicyPathError::new(
@@ -330,76 +370,91 @@ impl Resolver<'_> {
                 ));
             }
         }
-        let Node::Function { params, .. } = &self.graph.nodes[&function] else {
-            unreachable!("file operations have a function owner");
-        };
-        // The same types and referenced role bindings give the selected
-        // rules the same meaning with different concrete parameter IDs.
-        let template = reusable.then(|| PolicyKey {
-            params: ParameterLayout::ByPosition(
-                params
-                    .iter()
-                    .map(|parameter| {
-                        let Node::Parameter { ty, role, .. } = self.graph.nodes[parameter] else {
-                            unreachable!("validated function parameters");
-                        };
-                        (ty, role.filter(|id| roles.contains(id)))
-                    })
-                    .collect(),
-            ),
-            ..bound.clone()
+        let params = function_parameters(self.graph, function);
+        let mut ordered = None;
+        let template = (order != ParameterOrder::Function).then(|| {
+            let by_slot = params.iter().map(|&parameter| {
+                let Node::Parameter { ty, role, .. } = self.graph.nodes[&parameter] else {
+                    unreachable!("validated function parameters");
+                };
+                ((ty, role.filter(|id| roles.contains(id))), parameter)
+            });
+            let layout =
+                if self.normalize_roles && order == ParameterOrder::Roles && !roles.is_empty() {
+                    // Rules expressed by role give no meaning to the physical
+                    // argument order. Sort the proof inputs independently of it.
+                    let mut bindings: Vec<_> = by_slot.collect();
+                    bindings.sort_by_key(|&(slot, _)| slot);
+                    let (layout, parameters): (Vec<_>, Vec<_>) = bindings.into_iter().unzip();
+                    ordered = (parameters != params).then(|| Arc::from(parameters));
+                    layout
+                } else {
+                    by_slot.map(|(slot, _)| slot).collect()
+                };
+            (layout, key.clone())
         });
-        if let Some(plan) = template
-            .as_ref()
-            .and_then(|key| self.plans.get(key))
-            .cloned()
-        {
-            self.plans.insert(bound, plan.clone());
-            return Ok(plan);
-        }
-        let effects: Vec<_> = bound.effects.iter().copied().collect();
+        self.reordered |= ordered.is_some();
+        let selected_params = ordered.as_deref().unwrap_or(params);
+        let effects: Vec<_> = key.effects.iter().copied().collect();
         let active = requirements
             .iter()
             .map(|&id| (id, &self.scopes[&id].by_function[&function]));
-        let (decision, cost) =
-            policy_decision(self.graph, params, &effects, active, &mut self.remaining).map_err(
-                |failure| match failure {
-                    ChoiceFailure::NotUnique(example) => {
-                        let mut diagnostic = PolicyPathError::new(
-                            "policy_path_not_unique",
-                            site,
-                            "the named policies must determine one path for every Boolean input",
-                        );
-                        diagnostic.selection = example.map(|example| FileSelectionEvidence {
-                            function,
-                            effects: effects.clone(),
-                            when: example
-                                .when
-                                .into_iter()
-                                .map(|(slot, equals)| BooleanInput {
-                                    parameter: params[slot],
-                                    equals,
-                                })
-                                .collect(),
-                            paths: example.paths.map(|pair| pair.map(|slot| params[slot])),
-                        });
-                        diagnostic
-                    }
-                    ChoiceFailure::WorkLimit => PolicyPathError::new(
-                        "file_policy_work_limit",
+        let make_plan = || -> Result<Plan, PolicyPathError> {
+            let (decision, cost) = policy_decision(
+                self.graph,
+                selected_params,
+                &effects,
+                active,
+                &mut self.remaining,
+            )
+            .map_err(|failure| match failure {
+                ChoiceFailure::NotUnique(example) => {
+                    let mut diagnostic = PolicyPathError::new(
+                        "policy_path_not_unique",
                         site,
-                        "proving policy paths would exceed the analysis work or depth limit",
-                    ),
-                },
-            )?;
-        let plan = Plan {
-            decision: Arc::new(decision),
-            cost,
+                        "the named policies must determine one path for every Boolean input",
+                    );
+                    diagnostic.selection = example.map(|example| FileSelectionEvidence {
+                        function,
+                        effects: effects.clone(),
+                        when: example
+                            .when
+                            .into_iter()
+                            .map(|(slot, equals)| BooleanInput {
+                                parameter: selected_params[slot],
+                                equals,
+                            })
+                            .collect(),
+                        paths: example
+                            .paths
+                            .map(|pair| pair.map(|slot| selected_params[slot])),
+                    });
+                    diagnostic
+                }
+                ChoiceFailure::WorkLimit => PolicyPathError::new(
+                    "file_policy_work_limit",
+                    site,
+                    "proving policy paths would exceed the analysis work or depth limit",
+                ),
+            })?;
+            Ok(Plan {
+                decision: Arc::new(decision),
+                cost,
+            })
         };
-        if let Some(template) = template {
-            self.plans.insert(template, plan.clone());
-        }
-        self.plans.insert(bound, plan.clone());
-        Ok(plan)
+        let plan = match template {
+            Some(template) => match self.templates.entry(template) {
+                Entry::Occupied(entry) => entry.get().clone(),
+                Entry::Vacant(entry) => entry.insert(make_plan()?).clone(),
+            },
+            None => make_plan()?,
+        };
+        let binding = BoundPlan {
+            function,
+            ordered,
+            plan,
+        };
+        self.plans.insert(bound, binding.clone());
+        Ok(binding)
     }
 }

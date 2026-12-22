@@ -17,13 +17,33 @@ pub(super) struct ResolvedCondition {
     pub equals: bool,
 }
 
-pub(super) fn shares_layout(policy: &FileEffectPolicy) -> bool {
-    !matches!(policy, FileEffectPolicy::Conditional(rule)
-        if matches!(rule.when, BooleanCondition::Parameter { .. }))
-        && !policy
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum ParameterOrder {
+    Roles,
+    Signature,
+    Function,
+}
+
+impl ParameterOrder {
+    pub(super) fn for_policy(policy: &FileEffectPolicy) -> Self {
+        let condition = match policy {
+            FileEffectPolicy::Conditional(rule) => match rule.when {
+                BooleanCondition::Parameter { .. } => Self::Function,
+                BooleanCondition::Argument { .. } => Self::Signature,
+                BooleanCondition::Role { .. } => Self::Roles,
+            },
+            FileEffectPolicy::Always(_) => Self::Roles,
+        };
+        let permissions = policy
             .permissions()
             .iter()
-            .any(|permission| matches!(permission, FilePermission::Parameter { .. }))
+            .map(|permission| match permission {
+                FilePermission::Parameter { .. } => Self::Function,
+                FilePermission::Argument { .. } => Self::Signature,
+                FilePermission::Any(_) | FilePermission::Role { .. } => Self::Roles,
+            });
+        permissions.fold(condition, Self::max)
+    }
 }
 
 pub(super) fn scopes<'a>(

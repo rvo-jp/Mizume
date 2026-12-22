@@ -299,6 +299,7 @@ impl<'a> FileRoles<'a> {
 
 /// A policy reference is a path-valued expression, so it can also
 /// denote a constant path when the selected policies determine one.
+/// The parameters are the scoped function's complete formals in proof order.
 pub(super) fn policy_decision<'a>(
     graph: &Graph,
     params: &[Id],
@@ -312,7 +313,16 @@ pub(super) fn policy_decision<'a>(
         .collect();
     let mut roles = FileRoles::new(Cow::Owned(permissions));
     for (id, scope) in scopes {
-        roles.add(id, scope.condition, Cow::Borrowed(&scope.allowed));
+        let condition = scope.condition.map(|mut condition| {
+            if params.get(condition.position) != Some(&condition.parameter) {
+                condition.position = params
+                    .iter()
+                    .position(|&id| id == condition.parameter)
+                    .expect("a scoped Boolean mode always belongs to the selection parameters");
+            }
+            condition
+        });
+        roles.add(id, condition, Cow::Borrowed(&scope.allowed));
     }
     modes::plan(
         graph,

@@ -566,13 +566,125 @@ fn a_module_shares_dense_path_proofs_only_within_their_scope() {
     session.ok(set_exports(&exports));
     session.ok(json!({"op":"commit"}));
 
-    let approved = fs::read(&snapshot).unwrap();
+    let positional: serde_json::Value =
+        serde_json::from_slice(&fs::read(&snapshot).unwrap()).unwrap();
     session.ok(json!({"op":"begin","revision":1}));
+    let roles: Vec<_> = (0..PATHS + BITS)
+        .map(|index| {
+            let ty = if index < PATHS { "path" } else { "bool" };
+            session.insert(
+                json!({"kind":"parameter_role","name":format!("choice{index}"),
+            "key":format!("reports/choice{index}"),"ty":ty}),
+            )
+        })
+        .collect();
+    for (index, id) in policies.iter().enumerate() {
+        let bit = index / 2;
+        let equals = index % 2 != 0;
+        let allow: Vec<_> = (0..PATHS)
+            .filter(|argument| (argument & (1 << bit) != 0) == equals)
+            .map(|argument| json!({"effect":"read","role":roles[argument]}))
+            .collect();
+        let mut rule = positional["nodes"][id.to_string()].clone();
+        rule["allowed_file_effects"] =
+            json!({"when":{"role":roles[PATHS+bit],"equals":equals},"allow":allow});
+        session.ok(json!({"op":"replace","id":id,"node":rule}));
+    }
+    for (offset, function) in exports.iter().enumerate() {
+        let mut definition = positional["nodes"][function.to_string()].clone();
+        let params = definition["params"].as_array_mut().unwrap();
+        for (parameter, role) in params.iter().zip(&roles) {
+            let mut formal = positional["nodes"][parameter.to_string()].clone();
+            formal["role"] = role.clone();
+            session.ok(json!({"op":"replace","id":parameter,"node":formal}));
+        }
+        params.rotate_left(offset);
+        session.ok(json!({"op":"replace","id":function,"node":definition}));
+    }
+    session.ok(json!({"op":"commit"}));
+
+    let approved = fs::read(&snapshot).unwrap();
+    session.ok(json!({"op":"begin","revision":2}));
     session.ok(set_exports(&exports[..exports.len() - 1]));
     let result = session.ask(json!({"op":"commit"}));
     assert_eq!(result["ok"], false, "{result}");
     assert!(diagnostic(&result, "invalid_policy_path"), "{result}");
     assert_eq!(fs::read(snapshot).unwrap(), approved);
+    session.close();
+}
+
+#[test]
+fn a_larger_role_ordered_plan_keeps_an_existing_signature_ordered_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("order.spg.json");
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":0}));
+    // This partition has different decision tree sizes when the first
+    // four guard ties are broken in opposite orders.
+    let partition = [
+        "0**0", "1000", "11**", "1010", "*001", "0101", "0*11", "1011",
+    ];
+    let cubes: Vec<_> = (0..16)
+        .flat_map(|prefix| partition.map(|suffix| format!("{suffix}{prefix:04b}")))
+        .collect();
+    let paths: Vec<_> = (0..cubes.len())
+        .map(|i| {
+            session.insert(
+                json!({"kind":"parameter_role","key":format!("orders/path{i}"),
+            "name":format!("path{i}"),"ty":"path"}),
+            )
+        })
+        .collect();
+    let guards: std::collections::BTreeMap<_, _> = "DCBAEFGH"
+        .chars()
+        .map(|name| {
+            let role = session.insert(
+                json!({"kind":"parameter_role","key":format!("orders/{name}"),
+            "name":name,"ty":"bool"}),
+            );
+            (name, role)
+        })
+        .collect();
+    let mut params: Vec<_> = paths
+        .iter()
+        .enumerate()
+        .map(|(i, role)| {
+            session.insert(
+                json!({"kind":"parameter","name":format!("path{i}"),"ty":"path","role":role}),
+            )
+        })
+        .collect();
+    params.extend("ABCDEFGH".chars().map(|name| {
+        session.insert(json!({"kind":"parameter","name":name,"ty":"bool","role":guards[&name]}))
+    }));
+    let body = empty_block(&mut session);
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let function = session.insert(json!({"kind":"function","name":"read","params":params,
+        "body":body,"result":result,"returns":"i32"}));
+    let mut policies = Vec::new();
+    for (index, name) in "ABCDEFGH".chars().enumerate() {
+        for equals in [false, true] {
+            let bit = b'0' + u8::from(equals);
+            let allow: Vec<_> = paths
+                .iter()
+                .zip(&cubes)
+                .filter(|(_, cube)| cube.as_bytes()[index] == b'*' || cube.as_bytes()[index] == bit)
+                .map(|(role, _)| json!({"effect":"read","role":role}))
+                .collect();
+            policies.push(session.insert(json!({"kind":"requirement","targets":[function],
+                "statement":"Choose the path for the mode",
+                "allowed_file_effects":{"when":{"role":guards[&name],"equals":equals},"allow":allow}})));
+        }
+    }
+    let operations: Vec<_> = (0..430)
+        .map(|n| {
+            let source = session.insert(json!({"kind":"policy_path","requirements":policies}));
+            session.insert(json!({"kind":"byte_buffer","name":format!("data{n}"),"source":source}))
+        })
+        .collect();
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":operations}}));
+    session.ok(json!({"op":"set_entry","entry":function}));
+    session.ok(json!({"op":"commit"}));
     session.close();
 }
 
