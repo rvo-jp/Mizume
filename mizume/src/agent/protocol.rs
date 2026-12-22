@@ -98,7 +98,7 @@ pub(super) enum Request {
     },
     CompleteIntegerHoles(crate::refactor::integer_holes::IntegerHoles),
     /// Fill a result Hole from a pinned equality to a pure calculation.
-    /// A retained frame supplies the base record when the equality selects one field.
+    /// A retained record frame can construct all exception fields from their pinned equations.
     CompletePinnedResult {
         requirement: Id,
     },

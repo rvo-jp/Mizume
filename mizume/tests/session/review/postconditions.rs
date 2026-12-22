@@ -2452,3 +2452,155 @@ fn a_module_equation_completes_exports_by_role_and_checks_future_exports() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
+
+#[test]
+fn a_frame_can_construct_every_selected_field_from_approved_equations() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let balance = edit.insert(json!({"kind":"record_field","name":"balance","ty":"i64"}));
+    let count = edit.insert(json!({"kind":"record_field","name":"count","ty":"size"}));
+    let flagged = edit.insert(json!({"kind":"record_field","name":"flagged","ty":"bool"}));
+    let record = edit.insert(json!({"kind":"record_type","name":"ledger",
+        "fields":[balance,count,flagged]}));
+    let ty = json!({"record":record});
+    let previous = edit.insert(json!({"kind":"parameter","name":"previous","ty":ty}));
+    let returned = edit.insert(json!({"kind":"hole","ty":ty}));
+    let body = empty_block(&mut edit);
+    let update = edit.insert(
+        json!({"kind":"function","name":"advance","params":[previous],
+        "body":body,"result":returned,"returns":ty}),
+    );
+    let scope = edit.insert(
+        json!({"kind":"module","name":"ledgers","functions":[update],
+        "exports":[update],"records":[record]}),
+    );
+    let rules = [
+        ("i64", "advance_balance", "i64_add", "i64_equal", &balance),
+        ("size", "advance_count", "size_add", "size_equal", &count),
+    ]
+    .map(|(ty, name, add, equal, field)| {
+        let input = edit.insert(json!({"kind":"parameter","name":"previous","ty":ty}));
+        let value = read(&mut edit, &input);
+        let one = edit.insert(json!({"kind":ty,"value":1}));
+        let addition = edit.insert(json!({"kind":"binary","op":add,"left":value,"right":one}));
+        let calculation = function(&mut edit, name, &[input], &addition, ty);
+        let output = edit.insert(json!({"kind":"parameter","name":"current","ty":ty}));
+        let input = edit.insert(json!({"kind":"parameter","name":"past","ty":ty}));
+        let past = read(&mut edit, &input);
+        let computed = call(&mut edit, &calculation, past);
+        let current = read(&mut edit, &output);
+        let comparison = edit.insert(json!({"kind":"binary","op":equal,
+            "left":current,"right":computed}));
+        (
+            field,
+            function(
+                &mut edit,
+                &format!("verify_{name}"),
+                &[output, input],
+                &comparison,
+                "bool",
+            ),
+        )
+    });
+    edit.insert(
+        json!({"kind":"module","name":"rules","functions":[rules[0].1,rules[1].1],
+        "exports":[rules[0].1,rules[1].1]}),
+    );
+    let frame = edit.insert(
+        json!({"kind":"requirement","statement":"Keep every other field",
+        "retained":true,"targets":[update],"postcondition":{"keeps_fields":{
+            "from":previous,"except":[balance,count]}}}),
+    );
+    let values = |balance_input: Value, count_input| {
+        json!({"record":record,"fields":{
+            balance.as_u64().unwrap().to_string(): {"i64":balance_input},
+            count.as_u64().unwrap().to_string(): {"size":count_input},
+            flagged.as_u64().unwrap().to_string(): true
+        }})
+    };
+    edit.insert(
+        json!({"kind":"requirement","statement":"Change just the approved fields",
+        "targets":[update],"retained":true,"inputs":[values(json!("9223372036854775807"), 8)],
+        "expected_result":values(json!("-9223372036854775808"), 9)}),
+    );
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let equations = rules.map(|(field, predicate)| {
+        let (error, approval) = tool(
+            &mut mcp,
+            "overview",
+            json!({
+                "view":"predicate_pin","function":predicate
+            }),
+        );
+        assert!(!error, "{approval}");
+        let mut condition = approval["postcondition"].clone();
+        condition["observes"] = json!([{"source":"result","field":field},
+            {"source":"input","parameter":previous,"field":field}]);
+        let target = if field == &balance { &update } else { &scope };
+        super::super::insert(
+            json!({"kind":"requirement","statement":"For each approved field",
+            "targets":[target],"retained":true,"postcondition":condition}),
+        )
+    });
+    let construct = json!({"op":"complete_pinned_result","requirement":frame});
+    let saved = std::fs::read(&path).unwrap();
+    let (error, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,
+        "edits":[equations[0],construct]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&result, "pinned_result_field_unresolved"),
+        "{result}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+
+    let mut contrary = equations[0].clone();
+    contrary["node"]["postcondition"]["observes"]
+        .as_array_mut()
+        .unwrap()
+        .swap(0, 1);
+    let (error, conflict) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,
+        "edits":[equations[0],equations[1],contrary,construct]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&conflict, "postcondition_failed"),
+        "{conflict}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+
+    let (error, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,
+        "edits":[equations[0],equations[1],construct]}),
+    );
+    assert!(!error, "{result}");
+    assert_eq!(
+        result["refactorings"][0]["completed_pinned_result"]["completed_fields"],
+        2
+    );
+    assert_eq!(
+        result["verified_postconditions"].as_array().unwrap().len(),
+        3
+    );
+    let snapshot: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let update = &snapshot["nodes"][returned.as_u64().unwrap().to_string()];
+    assert_eq!(update["kind"], "record_update");
+    assert_eq!(update["fields"].as_array().unwrap().len(), 2);
+    mcp.close();
+}

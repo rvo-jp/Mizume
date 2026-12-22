@@ -1,22 +1,27 @@
 //! Construct a result whose unique value is given by a retained equation.
 use crate::{
-    check::validate,
+    check::{record_frame_input, validate},
     kernel::{Outcome, failure, insert_node},
     model::{
-        ApprovedPostcondition, FieldValue, Graph, Id, Node, PredicateObservation, ResultEquation,
+        ApprovedPostcondition, BoundEquation, FieldValue, Graph, Id, Node, PredicateObservation,
+        RecordFrame, ResultEquation,
     },
     native::equivalence::supports_scalar_comparison,
 };
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(crate) struct Completion {
     requirement: Id,
-    calculation: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    calculation: Option<Id>,
     #[serde(flatten)]
     scope: CompletedScope,
     #[serde(skip_serializing_if = "Option::is_none")]
     field: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    completed_fields: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -46,21 +51,16 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
     else {
         return Err(unsupported(requirement));
     };
-    let (
-        ApprovedPostcondition::Pinned {
-            pinned_predicate,
-            observes,
-        },
-        [scope],
-    ) = (condition.as_ref(), targets.as_slice())
-    else {
+    let &[scope] = targets.as_slice() else {
         return Err(unsupported(requirement));
     };
-    let scope = *scope;
-    let predicate = pinned_predicate.function;
-    let equation = ResultEquation::read(graph, predicate)
-        .filter(|_| supports_scalar_comparison(graph, predicate))
-        .ok_or_else(|| unsupported(requirement))?;
+    if let ApprovedPostcondition::KeepsFields { keeps_fields } = condition.as_ref() {
+        let (trial, completion) = prepare_record(graph, scope, requirement, keeps_fields)?;
+        *graph = trial;
+        return Ok(completion);
+    }
+    let (equation, observes) =
+        approved_equation(graph, condition).ok_or_else(|| unsupported(requirement))?;
     let mut unfinished = approval
         .requirement_targets(graph)
         .expect("requirement node")
@@ -70,13 +70,7 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
             matches!(&graph.nodes[function], Node::Function { result, .. }
             if matches!(&graph.nodes[result], Node::Hole { .. }))
         });
-    let first = unfinished.next().ok_or_else(|| {
-        failure(
-            "pinned_result_target_not_empty",
-            scope,
-            "select a scope with a public function containing a result Hole",
-        )
-    })?;
+    let first = unfinished.next().ok_or_else(|| expected_hole(scope))?;
     let mut trial = graph.clone();
     let field = install(graph, &mut trial, first, &equation, observes, requirement)?;
     let mut completed_functions = 1;
@@ -104,17 +98,142 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
     *graph = trial;
     Ok(Completion {
         requirement,
-        calculation,
+        calculation: Some(calculation),
         scope,
         field,
+        completed_fields: None,
     })
+}
+
+fn approved_equation<'a>(
+    graph: &'a Graph,
+    condition: &'a ApprovedPostcondition,
+) -> Option<(ResultEquation<'a>, &'a [PredicateObservation])> {
+    let ApprovedPostcondition::Pinned {
+        pinned_predicate,
+        observes,
+    } = condition
+    else {
+        return None;
+    };
+    let predicate = pinned_predicate.function;
+    let equation = ResultEquation::read(graph, predicate)?;
+    supports_scalar_comparison(graph, predicate).then_some((equation, observes))
+}
+
+fn prepare_record(
+    graph: &Graph,
+    function: Id,
+    requirement: Id,
+    frame: &RecordFrame,
+) -> Outcome<(Graph, Completion)> {
+    let Node::Function { result, .. } = graph.nodes[&function] else {
+        unreachable!("a checked frame selects a public function");
+    };
+    if !matches!(graph.nodes[&result], Node::Hole { .. }) {
+        return Err(expected_hole(function));
+    }
+    let (_, record) = record_frame_input(graph, function, frame).expect("validated record frame");
+    let mut trial = graph.clone();
+    let base = Node::Read {
+        binding: frame.from,
+    };
+    let updated = if frame.except.is_empty() {
+        base
+    } else {
+        let equations = field_equations(graph, function, &frame.except);
+        let fields = frame
+            .except
+            .iter()
+            .map(|&field| {
+                let equation = equations.get(&field).ok_or_else(|| {
+                failure(
+                    "pinned_result_field_unresolved",
+                    field,
+                    "retain a pinned equation that determines this result field from the inputs",
+                )
+            })?;
+                let call = build_call(&mut trial, equation)?;
+                let value = insert_node(&mut trial, call)?;
+                Ok(FieldValue { field, value })
+            })
+            .collect::<Outcome<Vec<_>>>()?;
+        let base = insert_node(&mut trial, base)?;
+        Node::RecordUpdate {
+            record,
+            base,
+            fields,
+        }
+    };
+    trial.nodes.insert(result, updated);
+    validate(&trial)?;
+    Ok((
+        trial,
+        Completion {
+            requirement,
+            calculation: None,
+            scope: CompletedScope::Function { function },
+            field: None,
+            completed_fields: Some(frame.except.len()),
+        },
+    ))
+}
+
+fn field_equations<'a>(
+    graph: &'a Graph,
+    function: Id,
+    fields: &[Id],
+) -> BTreeMap<Id, BoundEquation<'a>> {
+    let owner = graph
+        .function_memberships()
+        .get(&function)
+        .map(|owner| owner.module);
+    let mut equations = BTreeMap::new();
+    for scope in std::iter::once(function).chain(owner) {
+        for edge in graph.incoming().to(scope) {
+            let Node::Requirement {
+                targets,
+                retained: true,
+                postcondition: Some(condition),
+                ..
+            } = &graph.nodes[&edge.source]
+            else {
+                continue;
+            };
+            if targets.as_slice() != [scope] {
+                continue;
+            }
+            let Some((equation, observes)) = approved_equation(graph, condition) else {
+                continue;
+            };
+            let Some(bound) = equation.bind(graph, function, observes) else {
+                continue;
+            };
+            if let Some(field) = bound.field
+                && fields.binary_search(&field).is_ok()
+            {
+                // Prefer a function's own equation. Commit checks the full scope,
+                // including other equations for the same field.
+                equations.entry(field).or_insert(bound);
+            }
+        }
+    }
+    equations
+}
+
+fn expected_hole(scope: Id) -> crate::kernel::Failure {
+    failure(
+        "pinned_result_target_not_empty",
+        scope,
+        "select a scope with a public function containing a result Hole",
+    )
 }
 
 fn unsupported(requirement: Id) -> crate::kernel::Failure {
     failure(
         "pinned_result_not_determined",
         requirement,
-        "select a pinned result equality to a pure calculation called with observed inputs",
+        "select a record frame or a pinned equality to a pure calculation called with observed inputs",
     )
 }
 
@@ -137,18 +256,7 @@ fn install(
     let equation = equation
         .bind(graph, function, observes)
         .ok_or_else(|| unsupported(requirement))?;
-    let call = equation.build_call(|input| {
-        let read = insert_node(
-            trial,
-            Node::Read {
-                binding: input.parameter,
-            },
-        )?;
-        match input.field {
-            Some(field) => insert_node(trial, Node::RecordGet { value: read, field }),
-            None => Ok(read),
-        }
-    })?;
+    let call = build_call(trial, &equation)?;
     let result = if let Some(field) = equation.field {
         let record = returns.record_id().expect("checked record projection");
         let from = frame_input(graph, function, field)?;
@@ -164,6 +272,21 @@ fn install(
     };
     trial.nodes.insert(*hole, result);
     Ok(equation.field)
+}
+
+fn build_call(trial: &mut Graph, equation: &BoundEquation<'_>) -> Outcome<Node> {
+    equation.build_call(|input| {
+        let read = insert_node(
+            trial,
+            Node::Read {
+                binding: input.parameter,
+            },
+        )?;
+        match input.field {
+            Some(field) => insert_node(trial, Node::RecordGet { value: read, field }),
+            None => Ok(read),
+        }
+    })
 }
 
 fn frame_input(graph: &Graph, function: Id, field: Id) -> Outcome<Id> {

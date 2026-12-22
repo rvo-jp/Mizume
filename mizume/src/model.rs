@@ -19,7 +19,7 @@ pub(crate) use command_line::{
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
-pub(crate) use predicate::{PredicateArgument, ResultEquation, predicate_arguments};
+pub(crate) use predicate::{BoundEquation, PredicateArgument, ResultEquation, predicate_arguments};
 pub use predicate::{PredicateObservation, PredicatePin};
 pub(crate) use publication::{
     OutputPaths, OutputPublication, OutputVerification, PublicationSource, PublicationSuccess,
