@@ -129,7 +129,7 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 mizume call project.spg.json overview '{"view":"public_api","module":"processing","for_call":{"require_retained":true,"allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}}'
 ```
 
-入力の真偽値が決まっている呼び出しは、`for_call.when` に `{"role":71,"equals":false}` または `{"argument":2,"equals":false}` を並べて指定する。候補の仮引数に対応付け、すべての値を前提に作用を調べる。指定できる条件は最大16件。真偽値引数が見つからない候補や、同じ仮引数に相反する値を指定した候補は署名の不一致に数える。`require_retained:true` の場合は無条件の保持契約か、指定した条件の一つと同じ成立条件を持つ保持契約を照合する。条件付きの根拠は `file_policy_evidence.when` でも確認できる。
+入力の真偽値が決まっている呼び出しは、`for_call.when` に `{"role":71,"equals":false}` または `{"argument":2,"equals":false}` を並べて指定する。候補の仮引数に対応付け、すべての値を前提に作用を調べる。指定できる条件は最大16件。真偽値引数が見つからない候補や、同じ仮引数に相反する値を指定した候補は署名の不一致に数える。`require_retained:true` の場合は無条件の保持契約か、指定した条件の一つと、引数位置または役割 ID、その値がすべて同じ保持契約を照合する。条件付きの根拠は `file_policy_evidence.when` でも確認できる。
 
 全候補を一度に評価し、`coverage` に適合・署名の不一致・許可外の作用・未確認の件数を返す。一意なら `status:"unique"` と `entry`、複数の適合なら `ambiguous` と最大4件を返す。未確認候補があり適合が一意に確定しない場合は `unknown` と根拠を返す。候補が全件不適合なら `no_match` と、ファイル作用で除外した候補の根拠を最大4件返す。由来が引数なら、許可範囲から外れた引数の位置 `argument` も表示する。長い関数名は省略し、ID で照会できる。
 

@@ -289,6 +289,17 @@ impl Comparison {
                     .and_then(|output| output.verify_candidate.as_ref())
                     .is_some_and(|verify| affected.contains(&verify.function))
             })
+            || base.entry != candidate.entry
+            || base.entry.is_some_and(|id| before_affected.contains(&id))
+            || candidate
+                .entry
+                .is_some_and(|id| current_affected.contains(&id))
+            || base
+                .command_line()
+                .is_some_and(|cli| before_affected.contains(&cli.id))
+            || candidate
+                .command_line()
+                .is_some_and(|cli| current_affected.contains(&cli.id))
         {
             ids.extend(base.entry);
             ids.extend(candidate.entry);

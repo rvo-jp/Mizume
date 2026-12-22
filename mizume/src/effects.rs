@@ -466,11 +466,9 @@ pub(crate) fn assess_call_file_policy(
     facts: Vec<(Id, bool)>,
     allowed: &BTreeSet<FilePermission>,
 ) -> FilePolicyResult {
-    if facts.is_empty() {
-        return assess_file_policy(index, target, allowed);
-    }
-    let actual = conditional::assess(graph, index, target, facts, allowed);
-    if !matches!(actual, FilePolicyResult::Satisfied) {
+    let narrowed = !facts.is_empty();
+    let actual = assess_file_policy_under(graph, index, target, facts, allowed);
+    if !narrowed || !matches!(actual, FilePolicyResult::Satisfied) {
         return actual;
     }
     // An inactive branch may still reference a Hole or bring in a native
