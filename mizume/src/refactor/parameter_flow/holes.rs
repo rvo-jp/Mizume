@@ -135,10 +135,13 @@ impl Resolver<'_> {
     fn require_argument(&self, plan: &mut Plan, id: Id, use_: Use) -> Outcome<()> {
         let flow = use_.flow;
         let callers = &self.carriers[flow];
+        if callers.contains_key(&use_.caller)
+            && let Some(binding) = self.index.forwarded_binding(self.graph, id)
+        {
+            plan.pending.push((flow, use_.caller, binding));
+            return Ok(());
+        }
         match self.graph.nodes[&id] {
-            Node::Read { binding } if callers.contains_key(&use_.caller) => {
-                plan.pending.push((flow, use_.caller, binding));
-            }
             Node::Hole { .. } => {
                 let choices: Vec<_> = match callers.get(&use_.caller) {
                     Some(slots) => slots

@@ -535,7 +535,9 @@ impl Replay<'_> {
             };
             let argument = call_argument(candidate, call, current.target_slot);
             let value = &candidate.nodes[&argument];
-            if matches!(value, Node::Read { binding } if slots.iter().any(|&(_, parameter)| parameter == *binding))
+            if index
+                .forwarded_binding(candidate, argument)
+                .is_some_and(|binding| slots.iter().any(|&(_, parameter)| parameter == binding))
                 || matches!(value, Node::Hole { ty } if *ty == flow.previous.ty())
             {
                 continue;

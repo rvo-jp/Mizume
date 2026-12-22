@@ -273,6 +273,64 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
         target_env = "gnu"
     )
 ))]
+fn retained_parameter_flow_accepts_local_aliases_until_they_are_reassigned() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("alias.spg.json");
+    let ReportFlows {
+        entry_node,
+        limit_arg,
+        acceptance,
+        ..
+    } = seed_report_flows(&path);
+    let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let first = saved["next_id"].as_u64().unwrap();
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (error, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            insert(json!({"kind":"read","binding":entry_node["params"][0]})),
+            insert(json!({"kind":"let","name":"configured_limit","ty":"i32","value":first})),
+            insert(json!({"kind":"read","binding":first+1})),
+            insert(json!({"kind":"let","name":"report_limit","ty":"i32","value":first+2})),
+            {"op":"replace","id":entry_node["body"],"node":{"kind":"block","statements":[first+1,first+3]}},
+            {"op":"replace","id":limit_arg,"node":{"kind":"read","binding":first+3}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([acceptance]));
+    let snapshot = fs::read(&path).unwrap();
+
+    let (error, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            insert(json!({"kind":"i32","value":99})),
+            insert(json!({"kind":"set","binding":first+1,"value":first+4})),
+            {"op":"replace","id":entry_node["body"],"node":{"kind":"block","statements":[first+1,first+5,first+3]}}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&refused, "parameter_flow_violation"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), snapshot);
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
 fn merge_replays_parameter_flows_across_independent_edits() {
     let _native = super::native_process_guard();
     let dir = tempfile::tempdir().unwrap();

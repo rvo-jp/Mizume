@@ -4,12 +4,16 @@ use crate::{
     kernel::{Outcome, failure},
     model::{Graph, Id, Literal, Node, ParameterFlow, Type},
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::OnceCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 pub(crate) struct CallIndex {
     incoming: BTreeMap<Id, BTreeMap<Id, Id>>,
     outgoing: BTreeMap<Id, BTreeSet<Id>>,
     public: BTreeSet<Id>,
+    assigned: OnceCell<BTreeSet<Id>>,
 }
 
 pub(crate) struct Scope {
@@ -19,6 +23,12 @@ pub(crate) struct Scope {
 }
 
 pub(crate) type RelayBindings = BTreeMap<Id, BTreeSet<Id>>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Parameter(Id),
+    Literal(Literal),
+}
 
 impl CallIndex {
     pub(crate) fn new(graph: &Graph) -> Self {
@@ -39,6 +49,7 @@ impl CallIndex {
             incoming,
             outgoing,
             public,
+            assigned: OnceCell::new(),
         }
     }
 
@@ -153,7 +164,7 @@ impl CallIndex {
                 continue;
             };
             let argument = call_argument(graph, call, scope.target_slot);
-            if !reads_candidate(&graph.nodes[&argument], slots) {
+            if !reads_candidate(self.forwarded_binding(graph, argument), slots) {
                 return Err(violation(
                     requirement,
                     argument,
@@ -202,8 +213,8 @@ impl CallIndex {
                 .copied()
                 .filter(|&(slot, binding)| {
                     self.incoming(function).all(|(call, caller)| {
-                        let argument = &graph.nodes[&call_argument(graph, call, slot)];
-                        if matches!(argument, Node::Hole { ty } if *ty == previous.ty())
+                        let argument = call_argument(graph, call, slot);
+                        if matches!(graph.nodes[&argument], Node::Hole { ty } if ty == previous.ty())
                             && approved_holes
                                 .and_then(|relays| relays.get(&function))
                                 .is_some_and(|approved| approved.contains(&binding))
@@ -213,9 +224,9 @@ impl CallIndex {
                             return true;
                         }
                         if let Some(forwarded) = candidates.get(&caller) {
-                            reads_candidate(argument, forwarded)
+                            reads_candidate(self.forwarded_binding(graph, argument), forwarded)
                         } else {
-                            Literal::from_node(argument) == Some(previous)
+                            self.origin(graph, argument) == Some(Origin::Literal(previous))
                         }
                     })
                 })
@@ -236,6 +247,45 @@ impl CallIndex {
         }
         candidates
     }
+
+    pub(crate) fn forwarded_binding(&self, graph: &Graph, expression: Id) -> Option<Id> {
+        match self.origin(graph, expression)? {
+            Origin::Parameter(id) => Some(id),
+            Origin::Literal(_) => None,
+        }
+    }
+
+    fn origin(&self, graph: &Graph, mut expression: Id) -> Option<Origin> {
+        // Local declarations are resolved by the checker before this query.
+        // Alias chains keep the initializer's value only for unassigned lets.
+        for _ in 0..graph.nodes.len() {
+            let node = graph.nodes.get(&expression)?;
+            let Node::Read { binding } = node else {
+                return Literal::from_node(node).map(Origin::Literal);
+            };
+            match graph.nodes.get(binding)? {
+                Node::Parameter { .. } => return Some(Origin::Parameter(*binding)),
+                Node::Let { value, .. } => {
+                    let assigned = self.assigned.get_or_init(|| {
+                        graph
+                            .nodes
+                            .values()
+                            .filter_map(|node| match node {
+                                Node::Set { binding, .. } => Some(*binding),
+                                _ => None,
+                            })
+                            .collect()
+                    });
+                    if assigned.contains(binding) {
+                        return None;
+                    }
+                    expression = *value;
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
 }
 
 fn violation(requirement: Id, node: Id, message: String) -> crate::kernel::Failure {
@@ -244,8 +294,8 @@ fn violation(requirement: Id, node: Id, message: String) -> crate::kernel::Failu
     vec![diagnostic]
 }
 
-fn reads_candidate(node: &Node, slots: &[(usize, Id)]) -> bool {
-    matches!(node, Node::Read { binding } if slots.iter().any(|&(_, id)| id == *binding))
+fn reads_candidate(binding: Option<Id>, slots: &[(usize, Id)]) -> bool {
+    binding.is_some_and(|binding| slots.iter().any(|&(_, id)| id == binding))
 }
 
 pub(crate) fn call_argument(graph: &Graph, call: Id, slot: usize) -> Id {
