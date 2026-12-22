@@ -62,11 +62,17 @@ impl ReorderParameters {
         };
         if let Some(usage) = positional_use(graph, function, moved, |_| true) {
             return Err(match usage {
-                PositionalUse::External(id) => failure(
-                    "external_signature",
-                    id,
-                    "preserve the positions used by a public or native caller",
-                ),
+                PositionalUse::External(id) => {
+                    let subject = match graph.nodes.get(&id) {
+                        Some(Node::CExport { .. } | Node::Module { .. }) => function,
+                        _ => id,
+                    };
+                    failure(
+                        "external_signature",
+                        subject,
+                        "preserve the positions used by a public or native caller",
+                    )
+                }
                 PositionalUse::Requirement(id) => failure(
                     "positional_requirement",
                     id,

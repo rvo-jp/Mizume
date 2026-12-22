@@ -2882,6 +2882,36 @@ fn reordering_private_parameters_keeps_bound_calls_and_their_effects() {
     assert_eq!(restored["nodes"][&function], original["nodes"][&function]);
     editor.close();
 
+    let exported = dir.path().join("exported.spg.json");
+    fs::copy(&path, &exported).unwrap();
+    let mut publisher = Session::open_as("mcp", &exported);
+    initialize(&mut publisher, "2025-11-25");
+    let (error, added) = tool(
+        &mut publisher,
+        "apply",
+        apply(
+            revision,
+            insert(
+                json!({"kind":"module","name":"api","functions":[subtract],"exports":[subtract]}),
+            ),
+        ),
+    );
+    assert!(!error, "{added}");
+    publisher.close();
+    let before_refusal = fs::read(&reordering).unwrap();
+    let refused = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("merge-driver")
+        .args([&path, &reordering, &exported])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success(), "{refused:?}");
+    let refusal = serde_json::from_slice(&refused.stdout).unwrap();
+    assert!(
+        diagnostic(&refusal, "merge_positional_signature"),
+        "{refusal}"
+    );
+    assert_eq!(fs::read(&reordering).unwrap(), before_refusal);
+
     let mut other = Session::open_as("mcp", &call_edit);
     initialize(&mut other, "2025-11-25");
     let replacement = restored["next_id"].clone();
@@ -2922,4 +2952,93 @@ fn reordering_private_parameters_keeps_bound_calls_and_their_effects() {
     let joined: Value = serde_json::from_slice(&fs::read(&reordering).unwrap()).unwrap();
     assert_eq!(joined["nodes"][&function], original["nodes"][&function]);
     assert_eq!(joined["nodes"][&key]["args"][1]["value"], replacement);
+}
+
+#[test]
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+fn merge_accepts_one_call_edit_when_both_branches_chose_the_same_parameter_order() {
+    let _native = super::native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("base.spg.json");
+    let current = dir.path().join("current.spg.json");
+    let incoming = dir.path().join("incoming.spg.json");
+    let mut seed = Session::open(&base);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let left = seed.insert(json!({"kind":"parameter","name":"left","ty":"i32"}));
+    let right = seed.insert(json!({"kind":"parameter","name":"right","ty":"i32"}));
+    let lhs = seed.insert(json!({"kind":"read","binding":left}));
+    let rhs = seed.insert(json!({"kind":"read","binding":right}));
+    let difference = seed.insert(json!({"kind":"binary","op":"subtract","left":lhs,"right":rhs}));
+    let body = empty_block(&mut seed);
+    let helper = seed.insert(
+        json!({"kind":"function","name":"subtract","params":[left,right],
+        "body":body,"returns":"i32","result":difference}),
+    );
+    let five = seed.insert(json!({"kind":"i32","value":5}));
+    let three = seed.insert(json!({"kind":"i32","value":3}));
+    let call = seed.insert(json!({"kind":"call","function":helper,"args":[five,three]}));
+    let run_body = empty_block(&mut seed);
+    let entry = entry(&mut seed, run_body, call.clone());
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let tracked = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("track-ids")
+        .arg(&base)
+        .output()
+        .unwrap();
+    assert!(tracked.status.success(), "{tracked:?}");
+    let receipt: Value = serde_json::from_slice(&tracked.stdout).unwrap();
+    let revision = receipt["revision"].as_u64().unwrap();
+    let graph: Value = serde_json::from_slice(&fs::read(&base).unwrap()).unwrap();
+    let seven = &graph["next_id"];
+    fs::copy(&base, &current).unwrap();
+    fs::copy(&base, &incoming).unwrap();
+    let reorder = json!({"op":"reorder_parameters","function":helper,"order":[right,left]});
+    let mut ours = Session::open_as("mcp", &current);
+    initialize(&mut ours, "2025-11-25");
+    let (error, result) = tool(
+        &mut ours,
+        "apply",
+        json!({"revision":revision,"edits":[reorder]}),
+    );
+    assert!(!error, "{result}");
+    ours.close();
+
+    let mut theirs = Session::open_as("mcp", &incoming);
+    initialize(&mut theirs, "2025-11-25");
+    let (error, result) = tool(
+        &mut theirs,
+        "apply",
+        json!({"revision":revision,"verify":true,"edits":[
+            reorder, insert(json!({"kind":"i32","value":7})),
+            {"op":"replace","id":call,"node":{"kind":"call","function":helper,"args":[
+                {"parameter":left,"value":seven},{"parameter":right,"value":three}
+            ]}},
+            {"op":"remove","id":five},
+            insert(json!({"kind":"requirement","targets":[entry],"retained":true,
+                "statement":"Subtract three from the edited value seven","exit_code":4}))
+        ]}),
+    );
+    assert!(!error, "{result}");
+    theirs.close();
+
+    let merged = std::process::Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("merge-driver")
+        .args([&base, &current, &incoming])
+        .output()
+        .unwrap();
+    let receipt: Value = serde_json::from_slice(&merged.stdout).unwrap();
+    assert!(merged.status.success(), "{receipt}");
+    assert_eq!(receipt["verified_requirements"], 1);
 }

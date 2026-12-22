@@ -129,11 +129,10 @@ fn merge(
         (current, current_ids),
         (incoming, incoming_ids),
     ])?;
-    let base_view = Indexed::new(base, base_ids, &keys);
-    let current_view = Indexed::new(current, current_ids, &keys);
-    let incoming_view = Indexed::new(incoming, incoming_ids, &keys);
-    let [base_orders, current_orders, incoming_orders] =
-        reordered_signatures(&base_view, &current_view, &incoming_view);
+    let mut base_view = Indexed::new(base, base_ids, &keys);
+    let mut current_view = Indexed::new(current, current_ids, &keys);
+    let mut incoming_view = Indexed::new(incoming, incoming_ids, &keys);
+    index_reordered_signatures(&mut base_view, &mut current_view, &mut incoming_view);
     let mut resolved = BTreeMap::new();
     for (&identity, &key) in &keys {
         let label = current_view
@@ -143,20 +142,16 @@ fn merge(
             .expect("union identities have a source");
         if let Some(node) = select(
             label,
-            base_view.node_for_merge(key, &base_orders),
-            current_view.node_for_merge(key, &current_orders),
-            incoming_view.node_for_merge(key, &incoming_orders),
+            base_view.node_for_merge(key),
+            current_view.node_for_merge(key),
+            incoming_view.node_for_merge(key),
         )? {
             resolved.insert(key, (identity, node));
         }
     }
 
-    for (branch, orders) in [
-        (&current_view, &current_orders),
-        (&incoming_view, &incoming_orders),
-    ] {
-        branch.check_positional_uses(orders, &resolved)?;
-    }
+    current_view.check_positional_uses(&resolved)?;
+    incoming_view.check_positional_uses(&resolved)?;
 
     let (mut candidate, mut receipt) = materialize(
         &current_view,
@@ -256,6 +251,7 @@ struct Indexed<'a> {
     graph: &'a Graph,
     handles: BTreeMap<Id, Id>,
     unified: BTreeMap<Id, Id>,
+    reordered: BTreeMap<Id, Vec<Id>>,
 }
 
 impl<'a> Indexed<'a> {
@@ -270,6 +266,7 @@ impl<'a> Indexed<'a> {
             graph,
             handles,
             unified,
+            reordered: BTreeMap::new(),
         }
     }
 
@@ -290,10 +287,10 @@ impl<'a> Indexed<'a> {
         Some(params.iter().map(|id| self.unified[id]).collect())
     }
 
-    fn node_for_merge(&self, key: Id, orders: &BTreeMap<Id, Vec<Id>>) -> Option<Node> {
+    fn node_for_merge(&self, key: Id) -> Option<Node> {
         let mut node = self.node(key)?;
         if let Node::Call { function, args } = &mut node
-            && let Some(parameters) = orders.get(function)
+            && let Some(parameters) = self.reordered.get(function)
             && let Some(bound) = args.bind_legacy(parameters)
         {
             *args = bound;
@@ -301,12 +298,8 @@ impl<'a> Indexed<'a> {
         Some(node)
     }
 
-    fn check_positional_uses(
-        &self,
-        orders: &BTreeMap<Id, Vec<Id>>,
-        resolved: &BTreeMap<Id, (Identity, Node)>,
-    ) -> Outcome<()> {
-        for (&function, authored) in orders {
+    fn check_positional_uses(&self, resolved: &BTreeMap<Id, (Identity, Node)>) -> Outcome<()> {
+        for (&function, authored) in &self.reordered {
             let Some((_, Node::Function { params, .. })) = resolved.get(&function) else {
                 continue;
             };
@@ -392,29 +385,36 @@ impl<'a> Indexed<'a> {
 }
 
 /// A positional call belongs to the signature of the branch that authored it.
-fn reordered_signatures(
-    base: &Indexed<'_>,
-    current: &Indexed<'_>,
-    incoming: &Indexed<'_>,
-) -> [BTreeMap<Id, Vec<Id>>; 3] {
-    let mut orders: [BTreeMap<_, _>; 3] = std::array::from_fn(|_| BTreeMap::new());
+fn index_reordered_signatures(
+    base: &mut Indexed<'_>,
+    current: &mut Indexed<'_>,
+    incoming: &mut Indexed<'_>,
+) {
+    let reordered = |a: &[Id], b: &[Id]| {
+        a != b
+            && a.len() == b.len()
+            && a.iter().collect::<BTreeSet<_>>() == b.iter().collect::<BTreeSet<_>>()
+    };
     for &key in current.handles.keys() {
         let (Some(left), Some(right)) = (current.parameters(key), incoming.parameters(key)) else {
             continue;
         };
-        if left == right
-            || left.len() != right.len()
-            || left.iter().collect::<BTreeSet<_>>() != right.iter().collect::<BTreeSet<_>>()
-        {
-            continue;
+        let previous = base.parameters(key);
+        let moved = if left == right {
+            previous
+                .as_ref()
+                .is_some_and(|before| reordered(before, &left))
+        } else {
+            reordered(&left, &right)
+        };
+        if moved {
+            if let Some(previous) = previous {
+                base.reordered.insert(key, previous);
+            }
+            current.reordered.insert(key, left);
+            incoming.reordered.insert(key, right);
         }
-        if let Some(previous) = base.parameters(key) {
-            orders[0].insert(key, previous);
-        }
-        orders[1].insert(key, left);
-        orders[2].insert(key, right);
     }
-    orders
 }
 
 fn select(
