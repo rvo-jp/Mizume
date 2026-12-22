@@ -350,10 +350,10 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
     }
     if let Node::Module { contracts, .. } = node {
         for contract in contracts {
-            if let Node::Requirement {
+            if let Some(Node::Requirement {
                 postcondition: Some(condition),
                 ..
-            } = &graph.nodes[contract]
+            }) = graph.nodes.get(contract)
                 && let ApprovedPostcondition::Pinned { pinned_predicate } = condition.as_ref()
             {
                 visit(pinned_predicate.function);

@@ -1866,6 +1866,35 @@ fn a_pinned_predicate_travels_with_a_module_without_git_history() {
     );
     assert_eq!(std::fs::read(&provider).unwrap(), before);
 
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"set_requirement_retained","id":next,"retained":false},
+            {"op":"replace","id":next,"node":{"kind":"requirement","targets":[convert],"retained":true,
+                "statement":"Use a weaker condition","postcondition":{"determined_by":[]}}},
+            {"op":"replace","id":factor,"node":{"kind":"i32","value":0}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&receipt, "postcondition_requirement_changed"),
+        "{receipt}"
+    );
+    assert_eq!(std::fs::read(&provider).unwrap(), before);
+
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":library,"node":{"kind":"module","name":"time","functions":[convert],"exports":[convert]}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&receipt, "module_contract_changed"),
+        "{receipt}"
+    );
+    assert_eq!(std::fs::read(&provider).unwrap(), before);
+
     let path = dir.path().join("consumer.spg.json");
     let mut consumer = Session::open_as("mcp", &path);
     initialize(&mut consumer, "2025-11-25");
@@ -1887,6 +1916,32 @@ fn a_pinned_predicate_travels_with_a_module_without_git_history() {
         imported["sha256"],
         pin["postcondition"]["pinned_predicate"]["sha256"]
     );
+    let module = receipt["refactorings"][0]["imported_module"]["module"].clone();
+    let mut broken = graph["nodes"][module.to_string()].clone();
+    broken["contracts"] = json!([99999]);
+    std::fs::write(
+        dir.path().join("bind.component.json"),
+        serde_json::to_vec(&json!({
+            "format":1,"dependencies":[{"module":"time","source":{
+                "snapshot":"provider.spg.json","sha256":super::super::sha256(&before)
+            },"bindings":{}}],"nodes":{}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let (error, diagnosis) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":module,"node":broken},
+            {"op":"assemble_component","component":"bind.component.json"}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&diagnosis, "module_base_mismatch"),
+        "{diagnosis}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
     let local = receipt["refactorings"][0]["imported_module"]["exports"]["millis"].to_string();
     let computation = graph["nodes"][local]["result"].to_string();
     let factor = &graph["nodes"][computation]["right"];

@@ -1659,8 +1659,9 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
-        let (prepared, _) =
+        let (prepared, checked) =
             self.prepare_commit(policy, migration, true, identity::AllocationMode::Fresh)?;
+        proofs::require_pinned_predicates(&self.committed, checked.graph())?;
         self.save_commit(prepared)
     }
 

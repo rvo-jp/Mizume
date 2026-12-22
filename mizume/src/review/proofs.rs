@@ -6,7 +6,7 @@ use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node, RecordFrame},
+    model::{ApprovedPostcondition, DeterminedResult, EdgeKind, Graph, Id, Node, RecordFrame},
     model::{same_function_dependencies, same_function_slice},
     native::equivalence::{
         DeterminationVerifier, Postcondition, proves_same_result, verify_postcondition,
@@ -201,13 +201,34 @@ pub(crate) fn require_preserved(
     revisions: &BTreeSet<Id>,
 ) -> Outcome<()> {
     result_equivalence::require_preserved(committed, candidate, revisions)?;
+    require_unchanged_postconditions(committed, candidate, revisions, |_| true)
+}
+
+pub(crate) fn require_pinned_predicates(committed: &Graph, candidate: &Graph) -> Outcome<()> {
+    require_unchanged_postconditions(committed, candidate, &BTreeSet::new(), |condition| {
+        matches!(condition, ApprovedPostcondition::Pinned { .. })
+    })
+}
+
+fn require_unchanged_postconditions(
+    committed: &Graph,
+    candidate: &Graph,
+    revisions: &BTreeSet<Id>,
+    retain: impl Fn(&ApprovedPostcondition) -> bool,
+) -> Outcome<()> {
     for (&id, node) in &committed.nodes {
-        if let Node::Requirement {
+        let Node::Requirement {
             postcondition: Some(prior),
             targets,
             ..
         } = node
-            && !matches!(candidate.nodes.get(&id), Some(Node::Requirement {
+        else {
+            continue;
+        };
+        if !retain(prior) {
+            continue;
+        }
+        if !matches!(candidate.nodes.get(&id), Some(Node::Requirement {
                 retained: true, postcondition: Some(current), targets: current_targets, ..
             }) if targets == current_targets && (prior == current || revisions.contains(&id)))
         {
@@ -215,6 +236,19 @@ pub(crate) fn require_preserved(
                 "postcondition_requirement_changed",
                 id,
                 "retain the approved postcondition or select its revision in an approved release plan",
+            ));
+        }
+        if matches!(prior.as_ref(), ApprovedPostcondition::Pinned { .. })
+            && committed.incoming().to(id).iter().any(|edge| {
+                edge.kind == EdgeKind::ModuleContract
+                    && !matches!(candidate.nodes.get(&edge.source), Some(Node::Module { contracts, .. })
+                        if contracts.contains(&id))
+            })
+        {
+            return Err(failure(
+                "module_contract_changed",
+                id,
+                "keep the pinned predicate contract in its publishing module",
             ));
         }
     }
