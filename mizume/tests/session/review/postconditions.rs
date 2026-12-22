@@ -1958,3 +1958,105 @@ fn a_pinned_predicate_travels_with_a_module_without_git_history() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), saved);
 }
+
+#[test]
+fn a_pinned_predicate_can_observe_selected_fields_across_a_layout_extension() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let definition = json!({"format":1,"nodes":{
+        "1":{"kind":"record_type","name":"quantity","fields":[2]},
+        "2":{"kind":"record_field","name":"raw","ty":"i32"},
+        "3":{"kind":"record_type","name":"report","fields":[4,5]},
+        "4":{"kind":"record_field","name":"converted","ty":"i32"},
+        "5":{"kind":"record_field","name":"version","ty":"i32"},
+        "10":{"kind":"function","name":"convert","params":[11],"body":12,"result":13,"returns":{"record":3}},
+        "11":{"kind":"parameter","name":"input","ty":{"record":1}},
+        "12":{"kind":"block","statements":[]},
+        "13":{"kind":"record_value","record":3,"fields":[{"field":4,"value":14},{"field":5,"value":18}]},
+        "14":{"kind":"binary","op":"multiply","left":15,"right":17},
+        "15":{"kind":"record_get","value":16,"field":2},
+        "16":{"kind":"read","binding":11},
+        "17":{"kind":"i32","value":3},
+        "18":{"kind":"i32","value":5},
+        "20":{"kind":"function","name":"observes_scale","params":[21,22],"body":23,"result":24,"returns":"bool"},
+        "21":{"kind":"parameter","name":"raw","ty":"i32"},
+        "22":{"kind":"parameter","name":"converted","ty":"i32"},
+        "23":{"kind":"block","statements":[]},
+        "24":{"kind":"binary","op":"equal","left":25,"right":26},
+        "25":{"kind":"read","binding":22},
+        "26":{"kind":"binary","op":"multiply","left":27,"right":28},
+        "27":{"kind":"read","binding":21},
+        "28":{"kind":"i32","value":3},
+        "30":{"kind":"module","name":"convert","functions":[10],"exports":[10],"records":[1,3]},
+        "40":{"kind":"module","name":"rule","functions":[20],"exports":[20]}
+    }});
+    std::fs::write(
+        dir.path().join("quantity.component.json"),
+        serde_json::to_vec(&definition).unwrap(),
+    )
+    .unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, placed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":"quantity.component.json","symbols":[1,2,3,4,10,11,17,18,20,30]}
+        ]}),
+    );
+    assert!(!error, "{placed}");
+    let symbols = &placed["refactorings"][0]["assembled_component"]["symbols"];
+    let (error, approval) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"predicate_pin","function":symbols["20"]}),
+    );
+    assert!(!error, "{approval}");
+    let requirement = approval["next_id"].clone();
+    let mut condition = approval["postcondition"].clone();
+    condition["observes"] = json!([
+        {"source":"input","parameter":symbols["11"],"field":symbols["2"]},
+        {"source":"result","field":symbols["4"]}
+    ]);
+    let (error, saved) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"requirement","targets":[symbols["10"]],"retained":true,
+                "statement":"The selected result is three times the selected input","postcondition":condition}},
+            {"op":"replace","id":symbols["30"],"node":{"kind":"module","name":"convert","functions":[symbols["10"]],
+                "exports":[symbols["10"]],"records":[symbols["1"],symbols["3"]],"contracts":[requirement]}}
+        ]}),
+    );
+    assert!(!error, "{saved}");
+    let graph: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let new = graph["next_id"].clone();
+    let (error, changed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"record_field","name":"epoch","ty":"i32","default":0}},
+            {"op":"replace","id":symbols["1"],"node":{"kind":"record_type","name":"quantity","fields":[symbols["2"],new]}},
+            {"op":"replace","id":symbols["18"],"node":{"kind":"i32","value":6}}
+        ]}),
+    );
+    assert!(!error, "{changed}");
+    assert_eq!(changed["verified_postconditions"], json!([requirement]));
+    let before = std::fs::read(&path).unwrap();
+    let (error, diagnosis) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"verify":true,"edits":[
+            {"op":"replace","id":symbols["17"],"node":{"kind":"i32","value":4}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&diagnosis, "postcondition_failed"),
+        "{diagnosis}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}

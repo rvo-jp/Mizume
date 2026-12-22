@@ -9,7 +9,10 @@ use super::{
 use crate::{
     check::record_frame_input,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Literal, RecordFrame, ReturnValue, Type},
+    model::{
+        Graph, Id, Input, Literal, PredicateArgument, PredicateObservation, RecordFrame,
+        ReturnValue, Type, predicate_arguments,
+    },
 };
 pub(crate) use determination::DeterminationVerifier;
 use serde::Serialize;
@@ -119,7 +122,8 @@ pub(crate) fn proves_postcondition_group(
     {
         return false;
     }
-    let Ok(query) = smt::postcondition_query(approved, predicate, candidate, targets, &signature)
+    let Ok(query) =
+        smt::postcondition_query(approved, predicate, candidate, targets, &signature, &[])
     else {
         return false;
     };
@@ -146,6 +150,35 @@ pub(crate) fn verify_postcondition(
     candidate: &Graph,
     target: Id,
 ) -> Outcome<Postcondition> {
+    verify_relation(approved, predicate, candidate, target, &[])
+}
+
+pub(crate) fn verify_pinned_postcondition(
+    graph: &Graph,
+    predicate: Id,
+    target: Id,
+    observes: &[PredicateObservation],
+) -> Outcome<Postcondition> {
+    if observes.is_empty() {
+        return verify_relation(graph, predicate, graph, target, &[]);
+    }
+    let inputs = predicate_arguments(graph, target, observes).ok_or_else(|| {
+        failure(
+            "invalid_postcondition_target",
+            target,
+            "select matching inputs and result fields",
+        )
+    })?;
+    verify_relation(graph, predicate, graph, target, &inputs)
+}
+
+fn verify_relation(
+    approved: &Graph,
+    predicate: Id,
+    candidate: &Graph,
+    target: Id,
+    observes: &[PredicateArgument],
+) -> Outcome<Postcondition> {
     if !is_public_function(candidate, target) {
         return Err(failure(
             "invalid_postcondition_target",
@@ -168,18 +201,34 @@ pub(crate) fn verify_postcondition(
         Ok(signature) => signature,
         Err(issue) => return Ok(unsupported("predicate", issue)),
     };
-    if !predicate_matches(&rules, &signature) {
+    let matches = if observes.is_empty() {
+        predicate_matches(&rules, &signature)
+    } else {
+        rules.returns == ValueShape::Scalar(Type::Bool)
+            && rules
+                .params
+                .iter()
+                .map(ValueShape::ty)
+                .eq(observes.iter().map(|binding| binding.ty))
+    };
+    if !matches {
         return Ok(Postcondition::Unsupported {
             side: "predicate",
             node: predicate,
             reason: "postcondition_signature_mismatch",
         });
     }
-    let query =
-        match smt::postcondition_query(approved, predicate, candidate, &[target], &signature) {
-            Ok(query) => query,
-            Err((side, issue)) => return Ok(unsupported(side, issue)),
-        };
+    let query = match smt::postcondition_query(
+        approved,
+        predicate,
+        candidate,
+        &[target],
+        &signature,
+        observes,
+    ) {
+        Ok(query) => query,
+        Err((side, issue)) => return Ok(unsupported(side, issue)),
+    };
     let outputs = [(AFTER, &signature.returns)];
     let solve = |query, strategy| {
         solver::solve(
@@ -190,14 +239,15 @@ pub(crate) fn verify_postcondition(
             solver::Purpose::Verification,
         )
     };
-    let projected = proves_byte_projection((candidate, target), (approved, predicate), &signature)
-        .then(|| {
-            let mut projected = query.clone();
-            for argument in smt::arguments(&signature) {
-                writeln!(projected, "(assert (bvule {argument} (_ bv255 32)))").unwrap();
-            }
-            solve(projected, solver::Strategy::BitBlast)
-        });
+    let projected = (observes.is_empty()
+        && proves_byte_projection((candidate, target), (approved, predicate), &signature))
+    .then(|| {
+        let mut projected = query.clone();
+        for argument in smt::arguments(&signature) {
+            writeln!(projected, "(assert (bvule {argument} (_ bv255 32)))").unwrap();
+        }
+        solve(projected, solver::Strategy::BitBlast)
+    });
     let outcome = match projected {
         Some(Ok(result)) => Ok(result),
         _ => match solve(query.clone(), solver::Strategy::Postcondition) {
@@ -210,8 +260,7 @@ pub(crate) fn verify_postcondition(
         Ok(Some(model)) => {
             let [result]: [ReturnValue; 1] =
                 model.outputs.try_into().expect("one requested output");
-            let mut rule_input = model.inputs.clone();
-            rule_input.push(Input::from(result.clone()));
+            let rule_input = rule_inputs(&model.inputs, &result, observes);
             if replay(candidate, target, &model.inputs, &result)
                 && replay(
                     approved,
@@ -233,6 +282,30 @@ pub(crate) fn verify_postcondition(
         }
         Err(reason) => Ok(Postcondition::Inconclusive { reason }),
     }
+}
+
+fn rule_inputs(
+    inputs: &[Input],
+    result: &ReturnValue,
+    observes: &[PredicateArgument],
+) -> Vec<Input> {
+    let result = Input::from(result.clone());
+    if observes.is_empty() {
+        return inputs.iter().cloned().chain([result]).collect();
+    }
+    observes
+        .iter()
+        .map(|binding| {
+            let value = binding
+                .parameter
+                .map_or(&result, |position| &inputs[position]);
+            match (binding.field, value) {
+                (Some(field), Input::Record { fields, .. }) => fields[&field].clone().into(),
+                (None, value) => value.clone(),
+                _ => unreachable!("checked field binding requires a record"),
+            }
+        })
+        .collect()
 }
 
 pub(super) fn proves_byte_projection(

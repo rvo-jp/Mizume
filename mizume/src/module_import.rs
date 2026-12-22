@@ -354,7 +354,9 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
                 postcondition: Some(condition),
                 ..
             }) = graph.nodes.get(contract)
-                && let ApprovedPostcondition::Pinned { pinned_predicate } = condition.as_ref()
+                && let ApprovedPostcondition::Pinned {
+                    pinned_predicate, ..
+                } = condition.as_ref()
             {
                 visit(pinned_predicate.function);
             }

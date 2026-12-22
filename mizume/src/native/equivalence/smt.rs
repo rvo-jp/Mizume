@@ -9,7 +9,9 @@ use super::{
 };
 use crate::{
     check::byte_report::ByteStep,
-    model::{DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, Type},
+    model::{
+        DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, PredicateArgument, Type,
+    },
 };
 pub(super) use determination::{
     EstablishedDetermination, Query as DeterminationQuery, determination_query,
@@ -1440,6 +1442,7 @@ pub(super) fn postcondition_query(
     candidate: &Graph,
     targets: &[Id],
     signature: &Boundary,
+    observes: &[PredicateArgument],
 ) -> Result<String, (&'static str, Unsupported)> {
     const MAX_GROUP_QUERY_BYTES: usize = 512 * 1024;
     let grouped = targets.len() > 1;
@@ -1500,10 +1503,9 @@ pub(super) fn postcondition_query(
         let condition = invoke_predicate(
             &rules,
             predicate,
-            args.iter()
-                .map(String::as_str)
-                .zip(&signature.params)
-                .chain(std::iter::once((output.as_str(), &signature.returns))),
+            predicate_inputs(signature, &args, &output, observes)
+                .iter()
+                .map(|(name, shape)| (name.as_ref(), *shape)),
         );
         if index != 0 {
             violations.push(' ');
@@ -1517,6 +1519,39 @@ pub(super) fn postcondition_query(
         writeln!(query, "(assert {violations})").unwrap();
     }
     Ok(query)
+}
+
+fn predicate_inputs<'a>(
+    signature: &'a Boundary,
+    args: &'a [String],
+    output: &'a str,
+    observes: &[PredicateArgument],
+) -> Vec<(Cow<'a, str>, &'a ValueShape)> {
+    if observes.is_empty() {
+        return args
+            .iter()
+            .map(String::as_str)
+            .zip(&signature.params)
+            .chain([(output, &signature.returns)])
+            .map(|(name, shape)| (Cow::Borrowed(name), shape))
+            .collect();
+    }
+    observes
+        .iter()
+        .map(|binding| {
+            let (name, shape) = match binding.parameter {
+                Some(position) => (args[position].as_str(), &signature.params[position]),
+                None => (output, &signature.returns),
+            };
+            match (binding.field, shape) {
+                (Some(field), ValueShape::Record { fields, .. }) => {
+                    (Cow::Owned(field_symbol(name, field)), &fields[&field])
+                }
+                (None, shape) => (Cow::Borrowed(name), shape),
+                _ => unreachable!("checked field binding requires a record"),
+            }
+        })
+        .collect()
 }
 
 fn invoke_predicate<'a>(

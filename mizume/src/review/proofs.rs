@@ -6,10 +6,13 @@ use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    model::{ApprovedPostcondition, DeterminedResult, EdgeKind, Graph, Id, Node, RecordFrame},
+    model::{
+        ApprovedPostcondition, DeterminedResult, EdgeKind, Graph, Id, Node, PredicateObservation,
+        RecordFrame,
+    },
     model::{same_function_dependencies, same_function_slice},
     native::equivalence::{
-        DeterminationVerifier, Postcondition, proves_same_result, verify_postcondition,
+        DeterminationVerifier, Postcondition, proves_same_result, verify_pinned_postcondition,
         verify_record_frame,
     },
 };
@@ -63,6 +66,8 @@ enum Condition {
     },
     Pinned {
         pinned_predicate: Id,
+        #[serde(skip)]
+        observes: Vec<PredicateObservation>,
     },
     Determined(DeterminedResult),
     KeepsFields {
@@ -425,8 +430,9 @@ fn obligations<'a>(
                     base_commit: commit.to_ascii_lowercase(),
                     base_predicate: *predicate,
                 },
-                ApprovedPostcondition::Pinned { pinned_predicate } => Condition::Pinned {
+                ApprovedPostcondition::Pinned { pinned_predicate, observes } => Condition::Pinned {
                     pinned_predicate: pinned_predicate.function,
+                    observes: observes.clone(),
                 },
                 ApprovedPostcondition::Determined(result) => Condition::Determined(result.clone()),
                 ApprovedPostcondition::KeepsFields { keeps_fields } => Condition::KeepsFields { keeps_fields: keeps_fields.clone() },
@@ -484,7 +490,10 @@ pub(crate) fn check_postconditions(
                 base_commit,
                 base_predicate,
             } => (base_commit, *base_predicate),
-            Condition::Pinned { pinned_predicate } => {
+            Condition::Pinned {
+                pinned_predicate,
+                observes,
+            } => {
                 return Check {
                     requirement,
                     function,
@@ -492,10 +501,15 @@ pub(crate) fn check_postconditions(
                     condition: condition.clone(),
                     reused: false,
                     composition: None,
-                    result: verify_postcondition(candidate, *pinned_predicate, candidate, function)
-                        .unwrap_or(Postcondition::Inconclusive {
-                            reason: "approved_predicate_unavailable",
-                        }),
+                    result: verify_pinned_postcondition(
+                        candidate,
+                        *pinned_predicate,
+                        function,
+                        observes,
+                    )
+                    .unwrap_or(Postcondition::Inconclusive {
+                        reason: "approved_predicate_unavailable",
+                    }),
                 };
             }
             Condition::Determined(_) => {

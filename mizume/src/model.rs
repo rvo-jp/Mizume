@@ -7,6 +7,7 @@ mod command_line;
 mod dependencies;
 mod incoming;
 mod node_table;
+mod predicate;
 mod publication;
 mod stream_check;
 
@@ -17,6 +18,8 @@ pub(crate) use command_line::{
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
+pub(crate) use predicate::{PredicateArgument, predicate_arguments};
+pub use predicate::{PredicateObservation, PredicatePin};
 pub(crate) use publication::{
     OutputPaths, OutputPublication, OutputVerification, PublicationSource, PublicationSuccess,
     ReturnedArtifact,
@@ -1860,6 +1863,8 @@ pub enum ApprovedPostcondition {
     },
     Pinned {
         pinned_predicate: PredicatePin,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        observes: Vec<PredicateObservation>,
     },
     Determined(DeterminedResult),
     KeepsFields {
@@ -1873,36 +1878,6 @@ impl ApprovedPostcondition {
             self,
             Self::Pinned { .. } | Self::Determined(_) | Self::KeepsFields { .. }
         )
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PredicatePin {
-    pub function: Id,
-    #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
-    pub sha256: String,
-}
-
-impl PredicatePin {
-    pub(crate) fn capture(graph: &Graph, function: Id) -> Option<Self> {
-        if !matches!(
-            graph.nodes.get(&function),
-            Some(Node::Function {
-                returns: Type::Bool,
-                ..
-            })
-        ) || !graph
-            .function_memberships()
-            .get(&function)
-            .is_some_and(|owner| owner.exported)
-        {
-            return None;
-        }
-        Some(Self {
-            function,
-            sha256: dependencies::function_fingerprint(graph, function)?,
-        })
     }
 }
 
@@ -3761,8 +3736,21 @@ macro_rules! node_edges {
                 match postcondition.$borrow() {
                     Some(ApprovedPostcondition::Pinned {
                         pinned_predicate: PredicatePin { function, .. },
+                        observes,
                     }) => {
                         $reference!(function);
+                        for observation in observes {
+                            let field = match observation {
+                                PredicateObservation::Input { parameter, field } => {
+                                    $reference!(parameter);
+                                    field
+                                }
+                                PredicateObservation::Result { field } => field,
+                            };
+                            if let Some(field) = field {
+                                $reference!(field);
+                            }
+                        }
                     }
                     Some(ApprovedPostcondition::Determined(DeterminedResult {
                         determined_by,
