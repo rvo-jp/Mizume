@@ -8,7 +8,7 @@ Mizume の公開元は [rvo-jp/Mizume](https://github.com/rvo-jp/Mizume) とす�
 
 ## 公開済みの技術プレビュー
 
-公開済みの配布内容と動作環境は各版のリリースノートで確認する。再現には対象タグを別の作業ツリーで取得し、その版のツールと手順を使う。初期版の配布方式は、配布対象とその検証条件が決まった段階で設計する。 [公開した版](https://github.com/rvo-jp/Mizume/releases)
+公開済みの配布内容と動作環境は各版のリリースノートで確認する。対象のソースは各版のタグで参照できる。 [公開した版](https://github.com/rvo-jp/Mizume/releases)
 
 ## バージョン管理
 <!-- authority: agent -->
