@@ -227,12 +227,16 @@ impl<'a> Interpreter<'a> {
             },
             Node::Bool { value } => Value::Flag(*value),
             Node::Read { binding } => env.get(binding)?.clone(),
-            Node::RecordValue { fields, .. } => Value::Record(
-                fields
-                    .iter()
-                    .map(|slot| Some((slot.field, self.expression(slot.value, env)?)))
-                    .collect::<Option<_>>()?,
-            ),
+            Node::RecordValue { record, fields }
+                if fields.len() == graph.record_fields(*record)?.len() =>
+            {
+                Value::Record(
+                    fields
+                        .iter()
+                        .map(|slot| Some((slot.field, self.expression(slot.value, env)?)))
+                        .collect::<Option<_>>()?,
+                )
+            }
             Node::RecordUpdate { base, fields, .. } => {
                 let Value::Record(mut record) = self.expression(*base, env)? else {
                     return None;

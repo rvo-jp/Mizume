@@ -1850,6 +1850,12 @@ pub enum ApprovedPostcondition {
     },
 }
 
+impl ApprovedPostcondition {
+    pub(crate) fn is_self_contained(&self) -> bool {
+        matches!(self, Self::Determined(_) | Self::KeepsFields { .. })
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeterminedResult {
@@ -2013,6 +2019,8 @@ pub(crate) enum Node {
     RecordField {
         name: String,
         ty: Type,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<Literal>,
     },
     Function {
         name: String,
@@ -3914,7 +3922,14 @@ macro_rules! node_edges {
                     $reference!(role, ParameterRole, read);
                 }
             }
-            Node::ParameterRole { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
+            Node::RecordField { ty, default, .. } => {
+                type_reference!(ty, $reference);
+                if let Some(Literal::Choice(ChoiceLiteral { choice, variant })) = default {
+                    $reference!(choice, Type);
+                    $reference!(variant);
+                }
+            }
+            Node::ParameterRole { ty, .. } | Node::Hole { ty } => {
                 type_reference!(ty, $reference);
             }
             Node::CImport {
@@ -4522,6 +4537,13 @@ impl Graph {
     pub(crate) fn record_fields(&self, record: Id) -> Option<&[Id]> {
         match self.nodes.get(&record) {
             Some(Node::RecordType { fields, .. }) => Some(fields),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn record_default(&self, field: Id) -> Option<Literal> {
+        match self.nodes.get(&field) {
+            Some(Node::RecordField { default, .. }) => *default,
             _ => None,
         }
     }

@@ -345,7 +345,7 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
 
 #[derive(Default)]
 struct PortableChecks {
-    determination: bool,
+    contract: bool,
     file_policy: bool,
 }
 
@@ -365,7 +365,7 @@ fn portable_requirement(
     else {
         return None;
     };
-    let postcondition = if checks.determination {
+    let postcondition = if checks.contract {
         postcondition.clone()
     } else {
         None
@@ -475,7 +475,7 @@ impl<'a> Module<'a> {
                     .filter(|edge| nodes.contains(&edge.source))
                 {
                     match edge.kind {
-                        EdgeKind::ModuleContract => checks.determination = true,
+                        EdgeKind::ModuleContract => checks.contract = true,
                         EdgeKind::FilePolicy => checks.file_policy = true,
                         _ => {}
                     }
@@ -851,25 +851,37 @@ impl<'a> Module<'a> {
             return matches!((&self.graph.nodes[&record], to.graph.nodes.get(&record)),
                 (Node::RecordType { name, .. }, Some(Node::RecordType { name: next, .. })) if name == next);
         }
-        self.graph.nodes.get(&record) == to.graph.nodes.get(&record)
-            && self.graph.record_fields(record).is_some_and(|fields| {
-                fields.iter().all(|id| {
-                    self.graph.nodes.get(id) == to.graph.nodes.get(id)
-                        && match self.graph.nodes.get(id) {
-                            Some(Node::RecordField {
-                                ty: Type::Choice(choice),
-                                ..
-                            }) => self.same_choice(to, *choice),
-                            Some(Node::RecordField {
-                                ty: Type::Record(nested) | Type::BorrowedRecord(nested),
-                                ..
-                            }) => self.same_layout(to, *nested),
-                            Some(Node::RecordField {
-                                ty: Type::Sum(sum), ..
-                            }) => self.same_sum(to, *sum),
-                            _ => true,
-                        }
-                })
+        let (
+            Some(Node::RecordType { name, fields }),
+            Some(Node::RecordType {
+                name: next_name,
+                fields: next_fields,
+            }),
+        ) = (self.graph.nodes.get(&record), to.graph.nodes.get(&record))
+        else {
+            return false;
+        };
+        name == next_name
+            && next_fields.starts_with(fields)
+            && next_fields[fields.len()..]
+                .iter()
+                .all(|&field| to.graph.record_default(field).is_some())
+            && fields.iter().all(|id| {
+                self.graph.nodes.get(id) == to.graph.nodes.get(id)
+                    && match self.graph.nodes.get(id) {
+                        Some(Node::RecordField {
+                            ty: Type::Choice(choice),
+                            ..
+                        }) => self.same_choice(to, *choice),
+                        Some(Node::RecordField {
+                            ty: Type::Record(nested) | Type::BorrowedRecord(nested),
+                            ..
+                        }) => self.same_layout(to, *nested),
+                        Some(Node::RecordField {
+                            ty: Type::Sum(sum), ..
+                        }) => self.same_sum(to, *sum),
+                        _ => true,
+                    }
             })
     }
 

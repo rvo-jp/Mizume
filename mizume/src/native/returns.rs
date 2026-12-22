@@ -946,14 +946,24 @@ fn project_value(actual: &ReturnValue, expected: &ReturnValue) -> ReturnValue {
 
 fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, ReturnValue>) -> String {
     let ty = llvm_type(Type::Record(record));
-    if fields.is_empty() {
+    let declared = graph
+        .record_fields(record)
+        .expect("record input type was validated");
+    if declared.is_empty() {
         return format!("{ty} zeroinitializer");
     }
-    let members: Vec<_> = graph
-        .record_fields(record)
-        .expect("record input type was validated")
+    let members: Vec<_> = declared
         .iter()
-        .map(|field| value_operand(graph, &fields[field]))
+        .map(|field| {
+            if let Some(value) = fields.get(field) {
+                value_operand(graph, value)
+            } else {
+                let default = graph
+                    .record_default(*field)
+                    .expect("checked record default");
+                value_operand(graph, &ReturnValue::Scalar(default))
+            }
+        })
         .collect();
     format!("{ty} {{ {} }}", members.join(", "))
 }

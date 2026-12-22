@@ -286,7 +286,11 @@ fn fold_steps(
             return Ok(Fold { ty, update });
         }
         (Type::Record(expected), Node::RecordValue { record, fields })
-            if expected == *record && !fields.is_empty() =>
+            if expected == *record
+                && !fields.is_empty()
+                && graph
+                    .record_fields(*record)
+                    .is_some_and(|declared| fields.len() == declared.len()) =>
         {
             fields
                 .iter()

@@ -1673,3 +1673,121 @@ fn a_retained_record_frame_protects_fields_added_after_it_was_approved() {
     assert_eq!(proof["result"]["fields"][&field], json!({"f64":nan}));
     assert_eq!(std::fs::read(&path).unwrap(), committed);
 }
+
+#[test]
+fn a_defaulted_record_extension_keeps_old_constructors_examples_and_public_contracts() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("policy.spg.json");
+    let write_component = |file: &str, component: &Value| {
+        let bytes = serde_json::to_vec(component).unwrap();
+        std::fs::write(dir.path().join(file), &bytes).unwrap();
+        json!({"component":file,"sha256":super::super::sha256(&bytes)})
+    };
+    let base = json!({"format":1,"nodes":{
+        "1":{"kind":"module","name":"policies","functions":[6],"exports":[6],"contracts":[15]},
+        "2":{"kind":"record_type","name":"policy","fields":[3,4]},
+        "3":{"kind":"record_field","name":"days_retained","ty":"i32"},
+        "4":{"kind":"record_field","name":"period_seconds","ty":"i32"},
+        "6":{"kind":"function","name":"amend","params":[7,8],"body":9,"result":10,"returns":{"record":2}},
+        "7":{"kind":"parameter","name":"baseline","ty":{"record":2}},
+        "8":{"kind":"parameter","name":"days","ty":"i32"},
+        "9":{"kind":"block","statements":[]},
+        "10":{"kind":"record_update","record":2,"base":11,"fields":[{"field":3,"value":12}]},
+        "11":{"kind":"read","binding":7},
+        "12":{"kind":"read","binding":8},
+        "15":{"kind":"requirement","targets":[6],"retained":true,
+            "statement":"An amendment can change only retention days",
+            "postcondition":{"keeps_fields":{"from":7,"except":[3]}}}
+    }});
+    let prior = write_component("prior.component.json", &base);
+    let mut evolved = base;
+    evolved["nodes"]["2"]["fields"] = json!([3, 4, 5]);
+    evolved["nodes"]["5"] = json!({"kind":"record_field","name":"quota","ty":"i32"});
+    let required = write_component("required.component.json", &evolved);
+    evolved["nodes"]["5"]["default"] = json!(500);
+    let with_default = write_component("evolved.component.json", &evolved);
+    evolved["nodes"]["10"]["fields"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"field":5,"value":16}));
+    evolved["nodes"]["16"] = json!({"kind":"i32","value":500});
+    let faulty = write_component("faulty.component.json", &evolved);
+
+    write_component(
+        "application.component.json",
+        &json!({"format":1,"entry":1,"dependencies":[{
+            "module":"policies","source":prior,"bindings":{
+                "100":{"kind":"return_record","function":"amend"},
+                "101":{"kind":"return_field","function":"amend","name":"days_retained"},
+                "102":{"kind":"return_field","function":"amend","name":"period_seconds"},
+                "103":{"kind":"function","name":"amend"}
+            }
+        }],"nodes":{
+            "1":{"kind":"function","name":"check","params":[],"body":2,"result":3,"returns":"i32"},
+            "2":{"kind":"block","statements":[]},
+            "3":{"kind":"record_get","value":4,"field":102},
+            "4":{"kind":"call","function":103,"args":[5,6]},
+            "5":{"kind":"record_value","record":100,"fields":[{"field":101,"value":7},{"field":102,"value":8}]},
+            "6":{"kind":"i32","value":30},
+            "7":{"kind":"i32","value":15},
+            "8":{"kind":"i32","value":90},
+            "9":{"kind":"requirement","targets":[1],"retained":true,"statement":"The entry reports the original period","exit_code":90},
+            "10":{"kind":"requirement","targets":[103],"retained":true,"statement":"An older caller passes both original fields",
+                "inputs":[{"record":100,"fields":{"101":15,"102":90}},30],
+                "expected_result":{"record":100,"fields":{"101":30,"102":90}}}
+        }}),
+    );
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, assembled) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":[
+            {"op":"assemble_component","component":"application.component.json"}
+        ]}),
+    );
+    assert!(!error, "{assembled}");
+    let before = std::fs::read(&path).unwrap();
+
+    for (to, code) in [
+        (required, "module_api_changed"),
+        (faulty, "postcondition_failed"),
+    ] {
+        let (error, rejected) = tool(
+            &mut mcp,
+            "deliver",
+            json!({"revision":1,"output":"refused","edits":[
+                {"op":"update_module","module":"policies","from":prior,"to":to}
+            ]}),
+        );
+        assert!(
+            error && super::super::diagnostic(&rejected, code),
+            "{rejected}"
+        );
+        assert!(!dir.path().join("refused").exists());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    let (error, published) = tool(
+        &mut mcp,
+        "deliver",
+        json!({"revision":1,"output":"updated","edits":[
+            {"op":"update_module","module":"policies","from":prior,"to":with_default}
+        ]}),
+    );
+    assert!(!error, "{published}");
+    assert_eq!(
+        assembled["verified_postconditions"],
+        published["verified_postconditions"]
+    );
+    assert_eq!(
+        assembled["verified_requirements"],
+        published["verified_requirements"]
+    );
+    let child = Command::new(dir.path().join("updated")).status().unwrap();
+    assert_eq!(child.code(), Some(90));
+}

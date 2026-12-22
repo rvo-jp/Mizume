@@ -570,7 +570,23 @@ impl<'a> Lower<'a> {
                     .expect("record was validated");
                 let terms = order
                     .iter()
-                    .map(|field| items.remove(field).expect("validated field"))
+                    .map(|field| {
+                        items.remove(field).unwrap_or_else(|| {
+                            let default = self
+                                .graph
+                                .record_default(*field)
+                                .expect("checked record default");
+                            let value = match default {
+                                Literal::Choice(choice) => literal(Literal::Integer(
+                                    self.graph
+                                        .code_for_choice(choice)
+                                        .expect("checked choice default"),
+                                )),
+                                _ => literal(default),
+                            };
+                            bit_term(default.ty(), value)
+                        })
+                    })
                     .collect();
                 pack(terms)
             }

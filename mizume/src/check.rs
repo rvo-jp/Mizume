@@ -644,9 +644,6 @@ fn record_value_matches(
     private: bool,
 ) -> bool {
     graph.record_fields(record).is_some_and(|declared| {
-        if complete && declared.len() != fields.len() {
-            return false;
-        }
         let mut matched = 0;
         for field in declared {
             if let Some(value) = fields.get(field) {
@@ -656,6 +653,8 @@ fn record_value_matches(
                     return false;
                 }
                 matched += 1;
+            } else if complete && graph.record_default(*field).is_none() {
+                return false;
             }
         }
         matched == fields.len()
@@ -1391,21 +1390,33 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 }
                 let mut names = BTreeSet::new();
                 for &field in fields {
-                    if let Some(Node::RecordField { name, ty }) = graph.nodes.get(&field)
-                        && (name.trim().is_empty()
-                            || !names.insert(name)
-                            || !(ty.is_native_scalar()
-                                || matches!(ty, Type::Sum(_))
-                                || ty.is_read_only_borrow()
-                                || matches!(ty, Type::Record(_)))
-                            || ty
-                                .record_id()
-                                .is_some_and(|child| graph.record_value_type(child) != Some(*ty)))
+                    let Some(Node::RecordField { name, ty, default }) = graph.nodes.get(&field)
+                    else {
+                        continue;
+                    };
+                    if name.trim().is_empty()
+                        || !names.insert(name)
+                        || !(ty.is_native_scalar()
+                            || matches!(ty, Type::Sum(_))
+                            || ty.is_read_only_borrow()
+                            || matches!(ty, Type::Record(_)))
+                        || ty
+                            .record_id()
+                            .is_some_and(|child| graph.record_value_type(child) != Some(*ty))
                     {
                         analysis.error(
                             "invalid_record_field",
                             field,
                             "a record field needs a distinct name and its declared owned or read-only borrowed type",
+                        );
+                    }
+                    if let Some(value) = default
+                        && (value.ty() != *ty || !literal_compatible(graph, *value))
+                    {
+                        analysis.error(
+                            "invalid_record_default",
+                            field,
+                            "give the field a scalar default of its declared type",
                         );
                     }
                 }
@@ -1634,13 +1645,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 for &contract in contracts {
                     let valid = matches!(graph.nodes.get(&contract), Some(Node::Requirement {
                         retained: true, targets, postcondition: Some(condition), ..
-                    }) if matches!(condition.as_ref(), ApprovedPostcondition::Determined(_))
+                    }) if condition.is_self_contained()
                         && matches!(targets.as_slice(), [target] if exports.contains(target)));
                     if !valid || !declared.insert(contract) {
                         analysis.error(
                             "invalid_module_contract",
                             id,
-                            format!("contract {contract} must be a distinct retained determination for one export of this module"),
+                            format!("contract {contract} must be a distinct retained postcondition for one export of this module"),
                         );
                     }
                 }
@@ -3309,10 +3320,13 @@ impl Checker<'_> {
         let declared: BTreeSet<_> = declared.iter().copied().collect();
         let provided: BTreeSet<_> = fields.iter().map(|entry| entry.field).collect();
         let valid = provided.len() == fields.len()
+            && provided.is_subset(&declared)
             && if base.is_some() {
-                !provided.is_empty() && provided.is_subset(&declared)
+                !provided.is_empty()
             } else {
-                declared == provided
+                declared
+                    .difference(&provided)
+                    .all(|&field| self.graph.record_default(field).is_some())
             };
         if !valid {
             let (code, message) = if base.is_some() {
@@ -3323,7 +3337,7 @@ impl Checker<'_> {
             } else {
                 (
                     "invalid_record_value",
-                    "initialize every declared field once",
+                    "initialize every required field once and omit fields with a declared default",
                 )
             };
             self.analysis.error(code, id, message);
@@ -3761,7 +3775,7 @@ impl Checker<'_> {
                 self.graph.record_fields(record).is_some_and(|fields| {
                     fields.iter().all(|field| matches!(
                         self.graph.nodes.get(field),
-                        Some(Node::RecordField { name, ty }) if name.len() <= BYTE_LIMIT && json_scalar(*ty)
+                        Some(Node::RecordField { name, ty, .. }) if name.len() <= BYTE_LIMIT && json_scalar(*ty)
                     ))
                 })
             }

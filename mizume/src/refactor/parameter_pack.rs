@@ -61,7 +61,7 @@ impl PackSelection {
             let fields: BTreeMap<_, _> = declared
                 .iter()
                 .map(|id| {
-                    let Node::RecordField { name, ty } = &graph.nodes[id] else {
+                    let Node::RecordField { name, ty, .. } = &graph.nodes[id] else {
                         unreachable!("validated record field");
                     };
                     ((name.as_str(), *ty), *id)

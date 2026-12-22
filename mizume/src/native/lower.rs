@@ -211,7 +211,7 @@ pub(crate) fn byte_constant(
 }
 
 fn record_field(graph: &Graph, field: Id) -> (&str, Type) {
-    let Node::RecordField { name, ty } = &graph.nodes[&field] else {
+    let Node::RecordField { name, ty, .. } = &graph.nodes[&field] else {
         unreachable!("validated record field");
     };
     (name, *ty)
@@ -1869,14 +1869,32 @@ write_done_{id}:"#
         id: Id,
         record: Id,
         fields: &[FieldValue],
-        mut aggregate: String,
+        base: Option<Id>,
     ) -> String {
         let ty = Type::Record(record);
+        let mut aggregate = base.map_or_else(
+            || "zeroinitializer".to_owned(),
+            |value| self.expression(value),
+        );
         for (position, FieldValue { field, value }) in fields.iter().enumerate() {
             let value = self.expression(*value);
             let next = format!("%record_{id}_{position}");
             self.insert_field(ty, &aggregate, *field, &value, &next);
             aggregate = next;
+        }
+        let declared = self.graph.record_fields(record).expect("checked record");
+        if base.is_none() && fields.len() < declared.len() {
+            let written: BTreeSet<_> = fields.iter().map(|entry| entry.field).collect();
+            for &field in declared.iter().filter(|id| !written.contains(id)) {
+                let default = self
+                    .graph
+                    .record_default(field)
+                    .expect("checked record default");
+                let value = scalar_literal(self.graph, default);
+                let next = format!("%record_{id}_default_{field}");
+                self.insert_field(ty, &aggregate, field, &value, &next);
+                aggregate = next;
+            }
         }
         aggregate
     }
@@ -2443,15 +2461,14 @@ c_done_{id}:
                 arms,
             } => self.match_sum(id, *sum, *value, *returns, arms),
             Node::RecordValue { record, fields } => {
-                return self.record_value(id, *record, fields, "zeroinitializer".to_owned());
+                return self.record_value(id, *record, fields, None);
             }
             Node::RecordUpdate {
                 record,
                 base,
                 fields,
             } => {
-                let base = self.expression(*base);
-                return self.record_value(id, *record, fields, base);
+                return self.record_value(id, *record, fields, Some(*base));
             }
             Node::RecordGet { value, field } => {
                 let layout = self.fields[field];

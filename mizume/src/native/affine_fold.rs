@@ -130,6 +130,9 @@ impl Seeded {
         let Node::RecordValue { record, fields } = literal_seed(graph, seed)? else {
             return None;
         };
+        if fields.len() != graph.record_fields(*record)?.len() {
+            return None;
+        }
         let state = Type::Record(*record);
         if !signature_matches(
             graph,

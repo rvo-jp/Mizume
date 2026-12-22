@@ -150,6 +150,7 @@ pub(crate) fn declare(
             Node::RecordField {
                 name: "returned".into(),
                 ty: c_return.graph_type(),
+                default: None,
             },
         )?;
         let mut lengths = Vec::new();
@@ -159,6 +160,7 @@ pub(crate) fn declare(
                 Node::RecordField {
                     name,
                     ty: Type::Size,
+                    default: None,
                 },
             )?;
             lengths.push(CLengthResult { parameter, field });
