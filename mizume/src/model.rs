@@ -1775,6 +1775,18 @@ pub struct ViewComparisonRange {
 pub(crate) const MAX_BYTE_RANGES: usize = 16;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum PathPolicySource {
+    Requirements {
+        #[schemars(length(min = 1))]
+        requirements: Vec<Id>,
+    },
+    Definition {
+        definition: Id,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Node {
     NativeArchive {
@@ -2280,9 +2292,7 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<Id>,
     },
-    PolicyPath {
-        requirements: Vec<Id>,
-    },
+    PolicyPath(PathPolicySource),
     IfValue {
         condition: Id,
         when_true: Id,
@@ -2313,6 +2323,10 @@ pub(crate) enum Node {
     },
     Hole {
         ty: Type,
+    },
+    PolicyPathDefinition {
+        #[schemars(length(min = 1))]
+        requirements: Vec<Id>,
     },
     Requirement {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2432,6 +2446,7 @@ pub enum Role {
     Block,
     Statement,
     Expression,
+    PolicyPathDefinition,
     Requirement,
 }
 
@@ -3419,10 +3434,14 @@ macro_rules! node_edges {
                     $child!(length, Expression);
                 }
             }
-            Node::PolicyPath { requirements } => {
+            Node::PolicyPath(PathPolicySource::Requirements { requirements })
+            | Node::PolicyPathDefinition { requirements } => {
                 for requirement in requirements {
                     $reference!(requirement, FilePolicy, read);
                 }
+            }
+            Node::PolicyPath(PathPolicySource::Definition { definition }) => {
+                $reference!(definition, FilePolicy, read);
             }
             Node::IfValue {
                 condition,
@@ -3902,7 +3921,7 @@ impl Node {
             Self::Function { returns, .. } => Some(*returns),
             Self::MatchSum { returns, .. } | Self::IfValue { returns, .. } => Some(*returns),
             Self::IntegerDivision { ty, .. } => Some(*ty),
-            Self::PolicyPath { .. } => Some(Type::Path),
+            Self::PolicyPath(_) => Some(Type::Path),
             Self::SumVariant { payload, .. } => *payload,
             Self::Parameter { ty, .. }
             | Self::RecordField { ty, .. }
@@ -3996,7 +4015,7 @@ impl Node {
             | Self::FoldView { .. }
             | Self::FoldFile { .. }
             | Self::FoldLinePair { .. }
-            | Self::PolicyPath { .. }
+            | Self::PolicyPath(_)
             | Self::IfValue { .. }
             | Self::IntegerDivision { .. }
             | Self::Binary { .. }
@@ -4004,6 +4023,7 @@ impl Node {
             | Self::SealBytes { .. }
             | Self::UnsafeCCall { .. }
             | Self::Hole { .. } => Role::Expression,
+            Self::PolicyPathDefinition { .. } => Role::PolicyPathDefinition,
             Self::Requirement { .. } => Role::Requirement,
         }
     }

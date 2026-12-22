@@ -113,10 +113,7 @@ pub(super) enum Request {
     },
     /// Define the direct file path holes governed by the named policies.
     /// The same policies determine each path after subsequent revisions.
-    BindFilePaths {
-        #[schemars(length(min = 1))]
-        requirements: Vec<Id>,
-    },
+    BindFilePaths(crate::model::PathPolicySource),
     EnforceCallScope {
         requirement: Id,
     },
@@ -496,8 +493,8 @@ pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
         Request::EnforceFilePolicy { requirement } => {
             Reply::refactoring(kernel.enforce_file_policy(requirement)?)
         }
-        Request::BindFilePaths { requirements } => {
-            Reply::refactoring(json!({"bound_file_paths": kernel.bind_file_paths(requirements)?}))
+        Request::BindFilePaths(source) => {
+            Reply::refactoring(json!({"bound_file_paths": kernel.bind_file_paths(source)?}))
         }
         Request::SetRequirementRetained { id, retained } => {
             kernel.set_requirement_retained(id, retained)?;

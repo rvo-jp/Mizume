@@ -2616,7 +2616,7 @@ c_done_{id}:
             Node::ChoiceCode { value } => return self.expression(*value),
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
-            Node::PolicyPath { .. } => return self.policy_path(id),
+            Node::PolicyPath(_) => return self.policy_path(id),
             Node::Read { binding } => {
                 return self.bound_value(*binding, format_args!("v_{id}"));
             }

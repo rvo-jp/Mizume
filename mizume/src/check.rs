@@ -1606,6 +1606,14 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 }
             }
             Node::Function { .. } if !memberships.contains_key(&id) => pending.push((id, 1)),
+            Node::PolicyPathDefinition { requirements } => {
+                seen.insert(id);
+                if let Err(diagnostic) =
+                    effects::check_policy_path_definition(graph, id, requirements)
+                {
+                    analysis.diagnostics.push(diagnostic);
+                }
+            }
             Node::Requirement {
                 retained,
                 preserve_reference,
@@ -3781,7 +3789,7 @@ impl Checker<'_> {
                     None
                 }
             }
-            Node::PolicyPath { .. } => Some(Type::Path),
+            Node::PolicyPath(_) => Some(Type::Path),
             Node::Size { .. } => Some(Type::Size),
             Node::F64 { .. } => Some(Type::F64),
             Node::ByteViewLiteral { bytes } => {

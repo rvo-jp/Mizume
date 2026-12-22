@@ -35,14 +35,12 @@ pub(crate) fn same_function_dependencies(
         if let Some(alias) = substitute.filter(|alias| id == alias.function) {
             pending.push(alias.replacement);
         }
-        if let Node::PolicyPath { requirements } = node
-            && requirements
-                .iter()
-                .any(|rule| previous.nodes.get(rule) != current.nodes.get(rule))
-        {
-            return false;
+        // A policy declaration contributes its contents to the choice.
+        // Its scope is already validated, and its target bodies do not
+        // belong to this function's dependency slice.
+        if !matches!(node, Node::Requirement { .. }) {
+            node.dependencies(|dependency| pending.push(dependency));
         }
-        node.executable_dependencies(|dependency| pending.push(dependency));
     }
     true
 }

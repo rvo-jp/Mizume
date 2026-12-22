@@ -9,15 +9,21 @@ use crate::{
     check::{CheckedGraph, path_routing_permissions},
     diagnostic::Diagnostic,
     kernel::Outcome,
-    model::{FileEffect, FileEffectPolicy, Graph, Id, Node, Type},
+    model::{FileEffect, FileEffectPolicy, Graph, Id, Node, PathPolicySource, Type},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     sync::Arc,
 };
 
-pub(crate) fn bind(graph: &mut Graph, requirements: Vec<Id>) -> Outcome<usize> {
-    let requirements = distinct_requirements(&requirements, None).map_err(|issue| vec![issue])?;
+pub(crate) fn bind(graph: &mut Graph, source: PathPolicySource) -> Outcome<usize> {
+    let listed = match &source {
+        PathPolicySource::Requirements { requirements } => requirements.as_slice(),
+        PathPolicySource::Definition { definition } => {
+            definition_requirements(graph, *definition).map_err(|issue| vec![issue])?
+        }
+    };
+    let requirements = distinct_requirements(listed, None).map_err(|issue| vec![issue])?;
     path_routing_permissions(graph)?;
     let mut targets: Option<BTreeSet<Id>> = None;
     for &requirement in &requirements {
@@ -34,15 +40,15 @@ pub(crate) fn bind(graph: &mut Graph, requirements: Vec<Id>) -> Outcome<usize> {
             && matches!(graph.nodes[&operation.path], Node::Hole { ty: Type::Path })
     });
     let count = paths.len();
-    let requirements: Vec<_> = requirements.into_iter().collect();
+    let source = match source {
+        PathPolicySource::Requirements { .. } => PathPolicySource::Requirements {
+            requirements: requirements.into_iter().collect(),
+        },
+        definition => definition,
+    };
     let mut trial = graph.clone();
     for path in paths.into_keys() {
-        trial.nodes.insert(
-            path,
-            Node::PolicyPath {
-                requirements: requirements.clone(),
-            },
-        );
+        trial.nodes.insert(path, Node::PolicyPath(source.clone()));
     }
     CheckedGraph::new(&trial)?;
     *graph = trial;
@@ -62,6 +68,36 @@ fn distinct_requirements(
         ));
     }
     Ok(unique)
+}
+
+fn definition_requirements(graph: &Graph, definition: Id) -> Result<&[Id], Diagnostic> {
+    let Some(Node::PolicyPathDefinition { requirements }) = graph.nodes.get(&definition) else {
+        return Err(Diagnostic::new(
+            "invalid_policy_path_definition",
+            definition,
+            "select a saved policy path definition",
+        ));
+    };
+    Ok(requirements)
+}
+
+pub(crate) fn check_definition(
+    graph: &Graph,
+    id: Id,
+    requirements: &[Id],
+) -> Result<(), Diagnostic> {
+    let unique = distinct_requirements(requirements, Some(id))?;
+    if let Some(requirement) = unique
+        .into_iter()
+        .find(|&id| file_policy(graph, id).is_none())
+    {
+        return Err(Diagnostic::new(
+            "invalid_policy_path_definition",
+            id,
+            format!("requirement {requirement} must declare an allowed_file_effects policy"),
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Default)]
@@ -93,6 +129,7 @@ impl PolicyPaths {
         let mut resolver = Resolver {
             graph,
             scopes: BTreeMap::new(),
+            definitions: BTreeMap::new(),
             plans: BTreeMap::new(),
             remaining: MAX_GUARDED_WORK,
         };
@@ -106,10 +143,10 @@ impl PolicyPaths {
                 ));
                 break;
             };
-            let Node::PolicyPath { requirements } = &graph.nodes[&site] else {
+            let Node::PolicyPath(source) = &graph.nodes[&site] else {
                 unreachable!("a policy path site belongs to this immutable graph");
             };
-            match resolver.decision(site, direct.witness.function, direct.effects, requirements) {
+            match resolver.decision(site, direct.witness.function, direct.effects, source) {
                 Ok(plan) if plan.cost <= remaining => {
                     remaining -= plan.cost;
                     result
@@ -137,8 +174,14 @@ impl PolicyPaths {
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 struct PolicyKey {
     params: ParameterLayout,
-    requirements: BTreeSet<Id>,
+    selection: PolicySelection,
     effects: BTreeSet<FileEffect>,
+}
+
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
+enum PolicySelection {
+    Requirements(BTreeSet<Id>),
+    Definition(Id),
 }
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
@@ -175,25 +218,33 @@ struct Plan {
 struct Resolver<'a> {
     graph: &'a Graph,
     scopes: BTreeMap<Id, PolicyScopes<'a>>,
+    definitions: BTreeMap<Id, BTreeSet<Id>>,
     plans: BTreeMap<PolicyKey, Plan>,
     remaining: usize,
 }
 
 fn load_scopes(graph: &Graph, id: Id, site: Id) -> Result<PolicyScopes<'_>, Diagnostic> {
-    let Some(Node::Requirement {
-        targets,
-        allowed_file_effects: Some(policy),
-        ..
-    }) = graph.nodes.get(&id)
-    else {
-        return Err(Diagnostic::new(
+    let (targets, policy) = file_policy(graph, id).ok_or_else(|| {
+        Diagnostic::new(
             "invalid_policy_path",
             site,
             format!("requirement {id} must declare an allowed_file_effects policy"),
-        ));
-    };
+        )
+    })?;
     PolicyScopes::new(graph, targets, policy)
         .map_err(|message| Diagnostic::new("invalid_file_effect_requirement", id, message))
+}
+
+fn file_policy(graph: &Graph, id: Id) -> Option<(&[Id], &FileEffectPolicy)> {
+    let Node::Requirement {
+        targets,
+        allowed_file_effects: Some(policy),
+        ..
+    } = graph.nodes.get(&id)?
+    else {
+        return None;
+    };
+    Some((targets, policy))
 }
 
 impl Resolver<'_> {
@@ -202,19 +253,34 @@ impl Resolver<'_> {
         site: Id,
         function: Id,
         effects: Vec<FileEffect>,
-        requirements: &[Id],
+        source: &PathPolicySource,
     ) -> Result<Plan, Diagnostic> {
-        let unique = distinct_requirements(requirements, Some(site))?;
+        let selection = match source {
+            PathPolicySource::Requirements { requirements } => {
+                PolicySelection::Requirements(distinct_requirements(requirements, Some(site))?)
+            }
+            PathPolicySource::Definition { definition } => PolicySelection::Definition(*definition),
+        };
         let bound = PolicyKey {
             params: ParameterLayout::Function(function),
-            requirements: unique,
+            selection,
             effects: effects.into_iter().collect(),
         };
         if let Some(plan) = self.plans.get(&bound) {
             return Ok(plan.clone());
         }
+        let requirements = match &bound.selection {
+            PolicySelection::Requirements(requirements) => requirements,
+            PolicySelection::Definition(id) => match self.definitions.entry(*id) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => entry.insert(distinct_requirements(
+                    definition_requirements(self.graph, *id)?,
+                    Some(*id),
+                )?),
+            },
+        };
         let mut positional = true;
-        for &id in &bound.requirements {
+        for &id in requirements {
             if let Entry::Vacant(entry) = self.scopes.entry(id) {
                 entry.insert(load_scopes(self.graph, id, site)?);
             }
@@ -256,8 +322,7 @@ impl Resolver<'_> {
             return Ok(plan);
         }
         let effects: Vec<_> = bound.effects.iter().copied().collect();
-        let active = bound
-            .requirements
+        let active = requirements
             .iter()
             .map(|&id| (id, &self.scopes[&id].by_function[&function]));
         let (decision, cost) =

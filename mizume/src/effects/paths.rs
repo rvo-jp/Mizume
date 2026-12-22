@@ -121,7 +121,7 @@ fn solve(
             Node::Hole { ty: Type::Path } => {
                 values.insert(id, BTreeSet::from([None]));
             }
-            Node::PolicyPath { .. } => {
+            Node::PolicyPath(_) => {
                 if let Some((decision, params)) = policy_paths.decision(graph, id) {
                     let mut origins = Origins::new();
                     let _ = decision.visit_bindings(params, &mut |_| None, &mut |parameter| {

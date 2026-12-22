@@ -8,7 +8,9 @@ pub(crate) mod routing;
 
 pub(crate) use entry::EffectScope;
 pub(crate) use policy::validate_policy;
-pub(crate) use policy_path::bind as bind_file_paths;
+pub(crate) use policy_path::{
+    bind as bind_file_paths, check_definition as check_policy_path_definition,
+};
 pub(crate) use read_budgets::ReadBudgets;
 
 use crate::{
@@ -140,7 +142,7 @@ impl EffectIndex {
         let mut operations = Vec::new();
         let mut policy_sites = Vec::new();
         for (&function, node) in &graph.nodes {
-            if matches!(node, Node::PolicyPath { .. }) {
+            if matches!(node, Node::PolicyPath(_)) {
                 policy_sites.push(function);
             }
             let Node::Function { body, result, .. } = node else {
@@ -379,7 +381,7 @@ pub(crate) fn check_policy_paths(graph: &Graph, diagnostics: &mut Vec<Diagnostic
     if graph
         .nodes
         .values()
-        .any(|node| matches!(node, Node::PolicyPath { .. }))
+        .any(|node| matches!(node, Node::PolicyPath(_)))
         && let Some(issue) = &EffectIndex::of(graph, false).policy_paths.issue
     {
         diagnostics.push(Diagnostic::new(issue.code, issue.node, &issue.message));

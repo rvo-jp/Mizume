@@ -68,6 +68,8 @@ pub(super) fn edits() -> &'static Value {
             "native_archive",
         ));
         require_archive_pin(variant(&mut schema, "op", "update_native_archive"));
+        require_path_source(variant(&mut schema["$defs"]["Node"], "kind", "policy_path"));
+        require_path_source(variant(&mut schema, "op", "bind_file_paths"));
         let file_input = variant(&mut schema["$defs"]["Node"], "kind", "with_file_input");
         let supplied = |field: &str| {
             json!({"required": [field], "properties": {field: {"not": {"type": "null"}}}})
@@ -132,6 +134,33 @@ fn constrain_sha256(property: &mut Value) {
     property["pattern"] = json!(SHA256_PATTERN);
     property["minLength"] = json!(HEX_LEN);
     property["maxLength"] = json!(HEX_LEN);
+}
+
+fn require_path_source(schema: &mut Value) {
+    let forms = schema
+        .as_object_mut()
+        .expect("path source schema")
+        .remove("anyOf")
+        .expect("path source forms");
+    let cases = forms.as_array().expect("path source alternatives");
+    let properties = schema["properties"]
+        .as_object_mut()
+        .expect("tagged path source fields");
+    for form in cases {
+        properties.extend(
+            form["properties"]
+                .as_object()
+                .expect("path source fields")
+                .clone(),
+        );
+    }
+    schema["oneOf"] = Value::Array(
+        cases
+            .iter()
+            .map(|form| json!({"required":form["required"]}))
+            .collect(),
+    );
+    schema["additionalProperties"] = json!(false);
 }
 
 fn require_archive_pin(archive: &mut Value) {
@@ -241,7 +270,7 @@ pub(in crate::agent) fn node_guide() -> &'static str {
             let properties = variant["properties"].as_object().expect("node properties");
             let required = variant["required"].as_array().expect("required node fields");
             let fields = |mandatory| {
-                properties.keys().filter(|field| *field != "kind" && required.iter().any(|name| name == field.as_str()) == mandatory)
+                properties.keys().filter(|field| *field != "kind" && required.iter().any(|name| name.as_str() == Some(field.as_str())) == mandatory)
                     .map(|field| format!("`{field}`")).collect::<Vec<_>>().join(", ")
             };
             let name = properties["kind"]["const"].as_str().expect("node kind");

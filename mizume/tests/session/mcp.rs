@@ -519,6 +519,18 @@ fn mcp_describes_accepted_node_and_edit_fields() {
             {"required":["artifact"],"properties":{"artifact":{"not":{"type":"null"}}}}
         ])
     );
+    for selection in [
+        json!({"kind":"policy_path"}),
+        json!({"edit":"bind_file_paths"}),
+    ] {
+        let (failed, input) = tool(&mut session, "describe", selection);
+        assert!(!failed, "{input}");
+        assert_eq!(
+            input["inputSchema"]["oneOf"],
+            json!([{"required":["requirements"]},{"required":["definition"]}])
+        );
+        assert_eq!(input["inputSchema"]["additionalProperties"], false);
+    }
     let (failed, buffer) = tool(&mut session, "describe", json!({"kind":"byte_buffer"}));
     assert!(!failed, "{buffer}");
     let expected = &buffer["inputSchema"]["properties"]["expected_contents"];

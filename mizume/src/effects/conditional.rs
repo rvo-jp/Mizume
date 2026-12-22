@@ -322,7 +322,7 @@ impl<'a> GuardedValues<'a> {
         // A recursive dependency can always use the unconditional origin bound.
         self.guarded_origins.insert(key, None);
         let result = match &self.graph.nodes[&id] {
-            Node::PolicyPath { .. }
+            Node::PolicyPath(_)
                 if let Some((decision, params)) =
                     self.index.policy_paths.decision(self.graph, id) =>
             {

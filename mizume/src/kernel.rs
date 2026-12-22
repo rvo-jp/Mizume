@@ -4,7 +4,7 @@ use crate::{
     diagnostic::{Diagnostic, RevisionConflict},
     effects::PendingFileEffects,
     identity::{self, TrackedIds},
-    model::{ArchiveTargets, Graph, Id, Input, Node, ReturnValue, Substitution},
+    model::{ArchiveTargets, Graph, Id, Input, Node, PathPolicySource, ReturnValue, Substitution},
     native::{
         self, Observations, RetargetedCExamples, ReuseCounts, SessionEvidence, Verification,
         c_interface::approval, snapshot_repair,
@@ -809,8 +809,8 @@ impl Kernel {
         )
     }
 
-    pub(crate) fn bind_file_paths(&mut self, requirements: Vec<Id>) -> Outcome<usize> {
-        crate::effects::bind_file_paths(self.draft_mut()?, requirements)
+    pub(crate) fn bind_file_paths(&mut self, source: PathPolicySource) -> Outcome<usize> {
+        crate::effects::bind_file_paths(self.draft_mut()?, source)
     }
 
     pub(crate) fn enforce_file_policy(
