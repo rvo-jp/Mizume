@@ -6,6 +6,7 @@ pub(crate) mod file_report;
 mod fold;
 pub(crate) mod forwarding;
 pub(crate) mod parameter_flow;
+mod publication;
 mod sum;
 mod value_layout;
 
@@ -15,16 +16,15 @@ use crate::diagnostic::{
 };
 use crate::digest::is_sha256;
 use crate::effects::{
-    self, EffectIndex, FilePolicyResult, PendingFileEffects,
-    check_requirements as check_file_effect_requirements,
+    self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
-    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
-    FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
-    Node, OutputPaths, PublicationSource, PublicationSuccess, ReturnValue, Role, Type, USAGE_EXIT,
-    valid_fixture_argument,
+    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileReadLimit,
+    Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node,
+    PublicationSource, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
 };
+use publication::CheckedPublication;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -686,14 +686,6 @@ pub struct Analysis {
     json_types: BTreeMap<Id, Type>,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct CheckedPublication {
-    requirement: Id,
-    pub(crate) paths: OutputPaths,
-    pub(crate) success: Option<PublicationSuccess>,
-    pub(crate) source: PublicationSource,
-}
-
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct PendingDelegation {
     pub requirement: Id,
@@ -879,306 +871,10 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
-            if let Some(entry) = graph.entry {
-                let staged = analysis.output_commit.as_ref().filter(|publication| {
-                    matches!(publication.source, PublicationSource::Streamed)
-                });
-                match (EffectIndex::of(graph, false).candidate_write(entry), staged) {
-                    (Some(witness), None) => analysis.error(
-                        "invalid_candidate_output",
-                        witness.operation,
-                        "connect the candidate stream to a separate CLI output",
-                    ),
-                    (None, Some(publication)) => analysis.error(
-                        "invalid_candidate_output",
-                        publication.requirement,
-                        "produce a candidate stream for the CLI output",
-                    ),
-                    _ => {}
-                }
-            }
-            if let Some(mut publication) = analysis.output_commit.take() {
-                check_output_commit(graph, &publication, &mut analysis);
-                if publication.paths.protect_completed_input_reads
-                    && let Some(diagnostic) =
-                        effects::check_publication_reads(graph, publication.requirement)
-                {
-                    analysis.diagnostics.push(diagnostic);
-                }
-                check_publication_verifier(
-                    graph,
-                    &checker.memberships,
-                    &mut publication,
-                    &mut analysis,
-                );
-                analysis.output_commit = Some(publication);
-            }
+            publication::check_effects(graph, &checker.memberships, &mut analysis);
         }
     }
     analysis
-}
-
-fn check_publication_paths(
-    graph: &Graph,
-    requirement: Id,
-    targets: &[Id],
-    paths: OutputPaths,
-    analysis: &mut Analysis,
-) {
-    let interface = graph
-        .entry_interface()
-        .filter(|entry| targets == [entry.entry]);
-    let is_path = |id| interface.is_some_and(|entry| entry.is_path_argument(id));
-    let inputs = &paths.protect_inputs;
-    let Some(source) = interface.and_then(|entry| entry.publication_source(paths.destination))
-    else {
-        analysis.error(
-            "invalid_output_commit",
-            requirement,
-            "select a path parameter of the executable entry",
-        );
-        return;
-    };
-    if paths.stdout_on_dash && source == PublicationSource::Path {
-        analysis.error(
-            "invalid_stdout_publication",
-            requirement,
-            "bind stdout delivery to the separate CLI output",
-        );
-        return;
-    }
-    if inputs.len() > MAX_PROTECTED_INPUTS
-        || inputs.iter().copied().collect::<BTreeSet<_>>().len() != inputs.len()
-        || inputs
-            .iter()
-            .any(|&path| path == paths.destination || !is_path(path))
-    {
-        analysis.error(
-            "invalid_output_path_checks",
-            requirement,
-            "protect distinct input path parameters other than the destination",
-        );
-    } else if analysis
-        .output_commit
-        .replace(CheckedPublication {
-            requirement,
-            paths,
-            success: None,
-            source,
-        })
-        .is_some()
-    {
-        analysis.error(
-            "duplicate_output_commit",
-            requirement,
-            "only one output may be published on success",
-        );
-    }
-}
-
-fn check_publication_verifier(
-    graph: &Graph,
-    memberships: &BTreeMap<Id, Membership>,
-    publication: &mut CheckedPublication,
-    analysis: &mut Analysis,
-) {
-    let requirement = publication.requirement;
-    let output = &publication.paths;
-    let Some(verify) = &output.verify_candidate else {
-        return;
-    };
-    let entry = graph
-        .entry_interface()
-        .expect("validated publication entry");
-    let success = verify.success(graph, entry.entry);
-    if verify.success_variant.is_some() && success.is_none() {
-        analysis.error(
-            "invalid_publication_outcome",
-            requirement,
-            "select a variant with evidence in the executable entry's return sum",
-        );
-        return;
-    }
-    let argument_types = verify.arguments.iter().map(|&argument| {
-        let (_, ty) = entry.parameter(argument)?;
-        (entry.params.contains(&argument)
-            && (ty != Type::Path || output.protect_inputs.contains(&argument)))
-        .then_some(ty)
-    });
-    let candidate_type = verify.candidate_type(graph, publication.source);
-    if output.stdout_on_dash && candidate_type == Type::Path {
-        analysis.error(
-            "invalid_stdout_publication",
-            requirement,
-            "verify the candidate through a read-only artifact view before stdout delivery",
-        );
-        return;
-    }
-    let types = std::iter::once(Some(candidate_type))
-        .chain(success.as_ref().map(|outcome| Some(outcome.evidence)))
-        .chain(argument_types)
-        .collect::<Option<Vec<_>>>();
-    if !can_call(
-        memberships,
-        memberships.get(&entry.entry).map(|m| m.module),
-        verify.function,
-    ) || !types.is_some_and(|types| {
-        signature_matches(graph, verify.function, Type::Bool, types.into_iter())
-    }) {
-        let signature = if matches!(publication.source, PublicationSource::Returned) {
-            "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
-        } else {
-            "select a Boolean verifier that receives the candidate path or permitted artifact view, any returned evidence, then the selected entry arguments"
-        };
-        analysis.error(
-            "invalid_output_verifier",
-            requirement,
-            format!("{signature}. Path arguments must be protected inputs"),
-        );
-        return;
-    }
-    publication.success = success;
-    let Node::Function { params, .. } = &graph.nodes[&verify.function] else {
-        unreachable!("the verifier signature was checked")
-    };
-    let allowed = params
-        .iter()
-        .copied()
-        .filter_map(|parameter| {
-            matches!(
-                graph.nodes[&parameter],
-                Node::Parameter { ty: Type::Path, .. }
-            )
-            .then_some(FilePermission::Parameter {
-                effect: FileEffect::Read,
-                parameter,
-            })
-        })
-        .collect();
-    let index = EffectIndex::of(graph, true);
-    let report = index.report(verify.function);
-    let mut diagnostic = Diagnostic::new(
-        "output_verifier_effects",
-        requirement,
-        "a publication verifier may read the candidate and protected inputs and report diagnostics to standard error",
-    );
-    if !index.writes_standard_output(verify.function)
-        && report.stream_read.is_none()
-        && report.candidate_write.is_none()
-    {
-        match effects::assess_file_policy(index, verify.function, &allowed) {
-            FilePolicyResult::Satisfied => return,
-            FilePolicyResult::Unknown {
-                witness,
-                effect,
-                reason: "hole",
-            } => {
-                pending_output_effect(
-                    analysis,
-                    PendingFileEffects {
-                        requirement,
-                        target: verify.function,
-                        witness,
-                        effect,
-                    },
-                );
-                return;
-            }
-            FilePolicyResult::Unknown {
-                witness,
-                effect: Some(effect),
-                ..
-            } => {
-                diagnostic.pending_condition = Some(PendingCondition::FileEffect {
-                    target: verify.function,
-                    witness,
-                    effect: Some(effect),
-                });
-            }
-            FilePolicyResult::Violated(evidence) => diagnostic.file_effect = Some(evidence),
-            _ => {}
-        }
-    }
-    analysis.diagnostics.push(diagnostic);
-}
-
-fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis: &mut Analysis) {
-    let requirement = publication.requirement;
-    let target = graph
-        .entry
-        .expect("a validated output condition has an entry");
-    let effects = EffectIndex::of(graph, false);
-    if publication.paths.stdout_on_dash && effects.writes_standard_output(target) {
-        analysis.error(
-            "incompatible_output_commit",
-            requirement,
-            "reserve stdout for the verified artifact",
-        );
-        return;
-    }
-    if effects.can_route_fold_to_stdout(target) {
-        analysis.error(
-            "incompatible_output_commit",
-            requirement,
-            "an entry output condition needs a file destination without a standard-output route",
-        );
-        return;
-    }
-    let allowed = publication.paths.file_permissions(publication.source);
-    let index = EffectIndex::of(graph, true);
-    match effects::assess_file_policy(index, target, &allowed) {
-        FilePolicyResult::Satisfied => {}
-        FilePolicyResult::Violated(evidence) => {
-            let mut diagnostic = Diagnostic::new(
-                "output_commit_invalid_path",
-                requirement,
-                if !matches!(publication.source, PublicationSource::Path) {
-                    "produce the artifact without directly writing to a named file"
-                } else {
-                    "each write must use the output passed by the selected entry parameter"
-                },
-            );
-            diagnostic.file_effect = Some(evidence);
-            analysis.diagnostics.push(diagnostic);
-        }
-        FilePolicyResult::Unknown {
-            witness,
-            effect,
-            reason: "hole",
-        } => pending_output_effect(
-            analysis,
-            PendingFileEffects {
-                requirement,
-                target,
-                witness,
-                effect,
-            },
-        ),
-        FilePolicyResult::Unknown {
-            witness, effect, ..
-        } => {
-            let mut diagnostic = Diagnostic::new(
-                "output_commit_unknown_effect",
-                requirement,
-                "a deferred output requires known local file effects",
-            );
-            diagnostic.pending_condition = Some(PendingCondition::FileEffect {
-                target,
-                witness,
-                effect,
-            });
-            analysis.diagnostics.push(diagnostic);
-        }
-    }
-}
-
-fn pending_output_effect(analysis: &mut Analysis, pending: PendingFileEffects) {
-    if let Err(index) = analysis
-        .pending_file_effects
-        .binary_search_by_key(&pending.requirement, |row| row.requirement)
-    {
-        analysis.pending_file_effects.insert(index, pending);
-    }
 }
 
 pub(crate) fn analyze_retired_rule(
@@ -2017,12 +1713,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "give one valid size per scope for the executable entry or one of its path parameters",
                     );
                 }
-                if let Some(resolved) = node.output_paths() {
-                    match resolved {
-                        Ok(paths) => check_publication_paths(graph, id, targets, paths, analysis),
-                        Err(message) => analysis.error("invalid_output_path_checks", id, message),
-                    }
-                }
+                publication::check_requirement(graph, id, targets, node, analysis);
                 if let Some(spec) = delegation {
                     check_delegation_requirement(
                         graph,
