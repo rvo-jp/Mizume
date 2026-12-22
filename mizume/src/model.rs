@@ -1920,6 +1920,13 @@ pub enum ApprovedPostcondition {
 }
 
 impl ApprovedPostcondition {
+    pub(crate) fn applies_to_exports(&self) -> bool {
+        matches!(
+            self,
+            Self::Predicate { .. } | Self::Pinned { .. } | Self::KeepsFields { .. }
+        )
+    }
+
     pub(crate) fn is_self_contained(&self) -> bool {
         matches!(
             self,
@@ -1941,10 +1948,17 @@ pub struct DeterminedResult {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecordFrame {
-    pub from: Id,
+    pub from: RecordFrameSource,
     #[serde(deserialize_with = "sorted_ids")]
     #[schemars(extend("uniqueItems" = true))]
     pub except: Vec<Id>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum RecordFrameSource {
+    Parameter(Id),
+    Role { role: Id },
 }
 
 fn sorted_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Id>, D::Error> {
@@ -3802,9 +3816,9 @@ macro_rules! node_edges {
                                     $reference!(parameter);
                                     field
                                 }
-                                PredicateObservation::InputRole { role } => {
+                                PredicateObservation::InputRole { role, field } => {
                                     $reference!(role, ParameterRole, read);
-                                    continue;
+                                    field
                                 }
                                 PredicateObservation::Result { field } => field,
                             };
@@ -3827,7 +3841,14 @@ macro_rules! node_edges {
                     Some(ApprovedPostcondition::KeepsFields {
                         keeps_fields: RecordFrame { from, except },
                     }) => {
-                        $reference!(from);
+                        match from {
+                            RecordFrameSource::Parameter(parameter) => {
+                                $reference!(parameter);
+                            }
+                            RecordFrameSource::Role { role } => {
+                                $reference!(role, ParameterRole, read);
+                            }
+                        }
                         for field in except {
                             $reference!(field);
                         }
@@ -4140,10 +4161,10 @@ impl Node {
         else {
             return None;
         };
-        if matches!(
-            postcondition.as_deref(),
-            Some(ApprovedPostcondition::Predicate { .. } | ApprovedPostcondition::Pinned { .. })
-        ) && let [scope] = targets.as_slice()
+        if postcondition
+            .as_deref()
+            .is_some_and(ApprovedPostcondition::applies_to_exports)
+            && let [scope] = targets.as_slice()
             && let Some(Self::Module { exports, .. }) = graph.nodes.get(scope)
         {
             return Some(exports);

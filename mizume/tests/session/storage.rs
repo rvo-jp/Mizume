@@ -1116,3 +1116,62 @@ fn nested_borrowed_records_keep_one_origin_across_both_branches() {
     session.ok(json!({"op":"commit"}));
     session.close();
 }
+
+#[test]
+fn independently_imported_record_roles_share_the_local_record_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.spg.json");
+    let mut author = Session::open(&source);
+    author.ok(json!({"op":"begin","revision":0}));
+    author.insert(json!({"kind":"record_type","name":"private_padding","fields":[]}));
+    let field = author.insert(json!({"kind":"record_field","name":"total","ty":"i64"}));
+    let record = author.insert(json!({"kind":"record_type","name":"amount","fields":[field]}));
+    let ty = json!({"record":record});
+    author.insert(
+        json!({"kind":"module","name":"schema","functions":[],"exports":[],"records":[record]}),
+    );
+    let role = author
+        .insert(json!({"kind":"parameter_role","key":"previous.amount","name":"previous","ty":ty}));
+    for name in ["clearing", "reporting"] {
+        let input = author.insert(json!({"kind":"parameter","name":"input","ty":ty,"role":role}));
+        let body = empty_block(&mut author);
+        let result = author.insert(json!({"kind":"read","binding":input}));
+        let function = author.insert(json!({"kind":"function","name":name,"params":[input],
+            "body":body,"result":result,"returns":ty}));
+        author.insert(
+            json!({"kind":"module","name":name,"functions":[function],"exports":[function]}),
+        );
+    }
+    author.ok(json!({"op":"commit"}));
+    author.close();
+
+    let bytes = fs::read(source).unwrap();
+    let sha256 = super::sha256(&bytes);
+    let host = dir.path().join("consumer.spg.json");
+    let mut consumer = Session::open_as("mcp", &host);
+    initialize(&mut consumer, "2025-11-25");
+    for (revision, module) in ["clearing", "reporting"].into_iter().enumerate() {
+        let (failed, imported) = tool(
+            &mut consumer,
+            "apply",
+            json!({"revision":revision,"edits":[{
+                "op":"import_module","snapshot":"source.spg.json","module":module,"sha256":sha256
+            }]}),
+        );
+        assert!(!failed, "{imported}");
+    }
+    let graph: serde_json::Value = serde_json::from_slice(&fs::read(host).unwrap()).unwrap();
+    let nodes = graph["nodes"].as_object().unwrap();
+    let roles: Vec<_> = nodes
+        .values()
+        .filter(|node| node["kind"] == "parameter_role")
+        .collect();
+    assert_eq!(roles.len(), 1);
+    let local = &roles[0]["ty"]["record"];
+    assert_ne!(local, &record);
+    assert_eq!(
+        nodes[&local.as_u64().unwrap().to_string()]["name"],
+        "amount"
+    );
+    consumer.close();
+}

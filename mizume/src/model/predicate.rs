@@ -44,6 +44,8 @@ pub enum PredicateObservation {
     },
     InputRole {
         role: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<Id>,
     },
     Result {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -98,10 +100,10 @@ pub(crate) fn predicate_arguments(
                     field,
                     argument_type(parameter)?,
                 ),
-                PredicateObservation::InputRole { role } => {
+                PredicateObservation::InputRole { role, field } => {
                     let ty = graph.parameter_role_type(role)?;
                     let (position, _) = graph.role_parameter(params, role, ty)?;
-                    (Some(position), None, ty)
+                    (Some(position), field, ty)
                 }
                 PredicateObservation::Result { field } => (None, field, *returns),
             };

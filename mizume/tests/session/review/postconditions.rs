@@ -2625,3 +2625,128 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
     assert_eq!(update["fields"].as_array().unwrap().len(), 2);
     mcp.close();
 }
+
+#[test]
+fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut definition = json!({"format":1,"nodes":{
+        "1":{"kind":"record_type","name":"amount","fields":[2,3]},
+        "2":{"kind":"record_field","name":"total","ty":"i64"},
+        "3":{"kind":"record_field","name":"marked","ty":"bool"},
+        "4":{"kind":"parameter_role","key":"amount.previous","name":"previous","ty":{"record":1}},
+        "5":{"kind":"parameter","name":"earlier","ty":{"record":1},"role":4},
+        "6":{"kind":"parameter","name":"control","ty":"bool"},
+        "7":{"kind":"parameter","name":"latest","ty":{"record":1},"role":4},
+        "10":{"kind":"function","name":"first","params":[5],"body":11,"result":12,"returns":{"record":1}},
+        "11":{"kind":"block","statements":[]},
+        "12":{"kind":"hole","ty":{"record":1}},
+        "20":{"kind":"function","name":"second","params":[6,7],"body":21,"result":22,"returns":{"record":1}},
+        "21":{"kind":"block","statements":[]},
+        "22":{"kind":"hole","ty":{"record":1}},
+        "30":{"kind":"module","name":"amounts","functions":[10,20],"exports":[10,20],"records":[1]}
+    }});
+    let rules = json!({
+        "40":{"kind":"function","name":"advance","params":[41],"body":42,"result":43,"returns":"i64"},
+        "41":{"kind":"parameter","name":"old","ty":"i64"},
+        "42":{"kind":"block","statements":[]},
+        "43":{"kind":"binary","op":"i64_add","left":44,"right":45},
+        "44":{"kind":"read","binding":41},
+        "45":{"kind":"i64","value":1},
+        "50":{"kind":"function","name":"check","params":[51,52],"body":53,"result":54,"returns":"bool"},
+        "51":{"kind":"parameter","name":"old","ty":"i64"},
+        "52":{"kind":"parameter","name":"new","ty":"i64"},
+        "53":{"kind":"block","statements":[]},
+        "54":{"kind":"binary","op":"i64_equal","left":55,"right":56},
+        "55":{"kind":"read","binding":52},
+        "56":{"kind":"call","function":40,"args":[57]},
+        "57":{"kind":"read","binding":51},
+        "60":{"kind":"module","name":"rules","functions":[40,50],"exports":[40,50]},
+        "70":{"kind":"requirement","targets":[10],"statement":"First argument is the base","retained":true,
+            "inputs":[{"record":1,"fields":{"2":{"i64":5},"3":true}}],
+            "expected_result":{"record":1,"fields":{"2":{"i64":6},"3":true}}},
+        "71":{"kind":"requirement","targets":[20],"statement":"Second argument is the base","retained":true,
+            "inputs":[false,{"record":1,"fields":{"2":{"i64":7},"3":false}}],
+            "expected_result":{"record":1,"fields":{"2":{"i64":8},"3":false}}}
+    });
+    definition["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .extend(rules.as_object().unwrap().clone());
+    std::fs::write(
+        dir.path().join("amounts.component.json"),
+        serde_json::to_vec(&definition).unwrap(),
+    )
+    .unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, placement) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":"amounts.component.json","symbols":[1,2,4,7,10,20,30,50]}
+        ]}),
+    );
+    assert!(!error, "{placement}");
+    let symbols = &placement["refactorings"][0]["assembled_component"]["symbols"];
+    let (error, pin) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"predicate_pin","function":symbols["50"]}),
+    );
+    assert!(!error, "{pin}");
+    let frame = pin["next_id"].clone();
+    let mut predicate = pin["postcondition"].clone();
+    predicate["observes"] = json!([{"source":"input_role","role":symbols["4"],"field":symbols["2"]},
+        {"source":"result","field":symbols["2"]}]);
+    let (error, complete) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            super::super::insert(json!({"kind":"requirement","targets":[symbols["30"]],"retained":true,
+                "statement":"Keep the base record except the total","postcondition":{"keeps_fields":{
+                    "from":{"role":symbols["4"]},"except":[symbols["2"]]}}})),
+            super::super::insert(json!({"kind":"requirement","targets":[symbols["30"]],"retained":true,
+                "statement":"Advance each total","postcondition":predicate})),
+            {"op":"replace","id":symbols["30"],"node":{"kind":"module","name":"amounts",
+            "functions":[symbols["10"],symbols["20"]],"exports":[symbols["10"],symbols["20"]],
+            "records":[symbols["1"]],"contracts":[frame,frame.as_u64().unwrap()+1]}},
+        {"op":"complete_pinned_result","requirement":frame}
+        ]}),
+    );
+    assert!(!error, "{complete}");
+    let receipt = &complete["refactorings"][0]["completed_pinned_result"];
+    assert_eq!(receipt["module"], symbols["30"]);
+    assert_eq!(receipt["completed_functions"], 2);
+    assert_eq!(
+        complete["verified_postconditions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        complete["verified_requirements"].as_array().unwrap().len(),
+        2
+    );
+
+    let saved = std::fs::read(&path).unwrap();
+    let (error, report) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":symbols["7"],"node":{"kind":"parameter","name":"latest",
+                "ty":{"record":symbols["1"]}}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&report, "invalid_postcondition"),
+        "{report}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+    mcp.close();
+}

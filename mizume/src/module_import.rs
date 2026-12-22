@@ -608,19 +608,29 @@ impl<'a> Module<'a> {
             let Node::ParameterRole { key, .. } = self.node(source) else {
                 continue;
             };
-            match draft.nodes.role_declarations(key) {
-                [] => {}
-                [target] if copy_matches(self.node(source), &draft.nodes[target]) => {
-                    copies.insert(source, *target)?;
-                }
-                [target, ..] => {
-                    return Err(failure(
-                        "module_dependency_conflict",
-                        *target,
-                        format!("installed parameter role {key} must have the same type"),
-                    ));
-                }
+            let declarations = draft.nodes.role_declarations(key);
+            let &[target, ..] = declarations else {
+                continue;
+            };
+            let mut expected = self.node(source).clone();
+            let mut unresolved_type = false;
+            expected.map_ids(|id| {
+                copies.ids.get(&id).copied().unwrap_or_else(|| {
+                    unresolved_type = true;
+                    id
+                })
+            });
+            if declarations.len() != 1
+                || unresolved_type
+                || !copy_matches(&expected, &draft.nodes[&target])
+            {
+                return Err(failure(
+                    "module_dependency_conflict",
+                    target,
+                    format!("installed parameter role {key} must have the same type"),
+                ));
             }
+            copies.insert(source, target)?;
         }
         Ok(())
     }

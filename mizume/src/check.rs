@@ -23,7 +23,8 @@ use crate::model::{
     CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
     FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
     MAX_PROTECTED_INPUTS, Membership, Node, PredicatePin, PublicationSource, RecordFrame,
-    ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments, valid_fixture_argument,
+    RecordFrameSource, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
+    valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -295,11 +296,15 @@ pub(crate) fn record_frame_input(
     else {
         return None;
     };
-    let slot = params
-        .iter()
-        .position(|&parameter| parameter == frame.from)?;
+    let ty = Type::Record(*record);
+    let slot = match frame.from {
+        RecordFrameSource::Parameter(source) => {
+            params.iter().position(|&parameter| parameter == source)?
+        }
+        RecordFrameSource::Role { role } => graph.role_parameter(params, role, ty)?.0,
+    };
     let fields = graph.record_fields(*record)?;
-    (matches!(graph.nodes.get(&frame.from), Some(Node::Parameter { ty: Type::Record(input), .. }) if input == record)
+    (matches!(graph.nodes.get(&params[slot]), Some(Node::Parameter { ty: actual, .. }) if *actual == ty)
         && frame.except.windows(2).all(|pair| pair[0] != pair[1])
         && frame.except.iter().all(|field| fields.contains(field)))
         .then_some((slot, *record))
@@ -1642,12 +1647,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         retained: true, targets, postcondition: Some(condition), ..
                     }) if condition.is_self_contained()
                         && matches!(targets.as_slice(), [target] if exports.contains(target)
-                            || (*target == id && matches!(condition.as_ref(), ApprovedPostcondition::Pinned { .. }))));
+                            || (*target == id && condition.applies_to_exports())));
                     if !valid || !declared.insert(contract) {
                         analysis.error(
                             "invalid_module_contract",
                             id,
-                            format!("contract {contract} must be a distinct retained postcondition for an export or a pinned condition for this module"),
+                            format!("contract {contract} must be a distinct retained postcondition for an export or this module"),
                         );
                     }
                 }
@@ -1699,13 +1704,19 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     || name.trim().is_empty()
                     || !matches!(
                         ty,
-                        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Size | Type::Path
+                        Type::Bool
+                            | Type::I32
+                            | Type::I64
+                            | Type::F64
+                            | Type::Size
+                            | Type::Path
+                            | Type::Record(_)
                     )
                 {
                     analysis.error(
                         "invalid_parameter_role",
                         id,
-                        "give the parameter role a qualified key, a name, and a built-in scalar or path type",
+                        "give the parameter role a qualified key, a name, and a built-in scalar, path, or owned record type",
                     );
                 }
                 let declared = graph.nodes.role_declarations(key);
@@ -1887,13 +1898,21 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 }
                             }
                             ApprovedPostcondition::KeepsFields { keeps_fields } => {
-                                if !*retained
-                                    || !public_function
-                                    || !matches!(targets.as_slice(), [target]
-                                    if record_frame_input(graph, *target, keeps_fields).is_some())
-                                {
+                                let functions =
+                                    node.requirement_targets(graph).expect("requirement node");
+                                let single_scope = matches!(targets.as_slice(), [target]
+                                    if !matches!(graph.nodes.get(target), Some(Node::Module { .. }))
+                                    || matches!(keeps_fields.from, RecordFrameSource::Role { .. }));
+                                if !*retained || !single_scope || functions.is_empty() {
                                     analysis.error("invalid_postcondition", id,
-                                        "retain a record field condition for one public function with the same input and result record and distinct exceptions from that record");
+                                        "retain a record frame on one public function or select the input record by role for a public module");
+                                } else if let Some(function) = functions.iter().find(|target| {
+                                    !supported_public_value_signature(target)
+                                        || record_frame_input(graph, **target, keeps_fields)
+                                            .is_none()
+                                }) {
+                                    analysis.error("invalid_postcondition", id,
+                                        format!("function {function} must receive the selected input record and return the same record with the declared exceptions"));
                                 }
                             }
                         }
