@@ -9,7 +9,10 @@ use crate::{
     model::{Graph, Id, Literal, Node, ParameterFlow, ParameterSource},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::OnceCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -184,15 +187,15 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     validate(&candidate)?;
     let index = CallIndex::new(&candidate);
     let scope = index.scope(&candidate, target, flow)?;
-    let report = repair_flow(
-        &mut candidate,
-        &index,
-        requirement,
+    let replay = Replay {
+        id: requirement,
+        approved,
         target,
         flow,
-        &scope,
-        &known,
-    )?;
+        scope,
+        known: &known,
+    };
+    let report = replay.repair(&mut candidate, &index, &[])?;
     candidate.nodes.insert(requirement, approved.clone());
     validate(&candidate)?;
     *graph = candidate;
@@ -318,7 +321,7 @@ pub(super) fn repair_flows(
     // Adding parameters and replacing literals with reads preserves the
     // direct call edges and public boundaries throughout the batch.
     let index = CallIndex::new(&candidate);
-    let mut pending: Vec<_> = policies
+    let replays: Vec<_> = policies
         .into_iter()
         .map(|(id, (approved, target, flow), known)| {
             Ok(Replay {
@@ -331,7 +334,15 @@ pub(super) fn repair_flows(
             })
         })
         .collect::<Outcome<_>>()?;
-    let upstream = upstream_targets(&pending);
+    let upstream = upstream_targets(&replays);
+    let mut by_argument = BTreeMap::<_, Vec<_>>::new();
+    for replay in &replays {
+        by_argument
+            .entry((replay.target, replay.scope.target_slot))
+            .or_default()
+            .push(replay);
+    }
+    let mut pending: Vec<_> = replays.iter().collect();
     let mut repairs = Vec::with_capacity(pending.len());
     while !pending.is_empty() {
         let remaining = pending.len();
@@ -351,24 +362,17 @@ pub(super) fn repair_flows(
                 deferred.push(replay);
                 continue;
             }
-            let Replay {
-                id,
-                approved,
-                target,
-                flow,
-                ref scope,
-                known,
-            } = replay;
-            match repair_flow(&mut candidate, &index, id, target, flow, scope, known) {
+            let peers = &by_argument[&(replay.target, replay.scope.target_slot)];
+            match replay.repair(&mut candidate, &index, peers) {
                 Ok(report) => {
-                    candidate.nodes.insert(id, approved.clone());
+                    candidate.nodes.insert(replay.id, replay.approved.clone());
                     if report.added_parameters != 0 || report.target_calls != 0 {
                         repairs.push(report);
                     }
                 }
                 Err(mut errors) => {
                     for error in &mut errors {
-                        error.parameter_flow_requirement = Some(id);
+                        error.parameter_flow_requirement = Some(replay.id);
                     }
                     // These checks run before mutation. Another flow may restore the
                     // argument that supplies the missing carrier in this flow.
@@ -395,83 +399,117 @@ pub(super) fn repair_flows(
     Ok((candidate, repairs))
 }
 
-fn repair_flow(
-    candidate: &mut Graph,
-    index: &CallIndex,
-    requirement: Id,
-    target: Id,
-    flow: &ParameterFlow,
-    current: &Scope,
-    known: &BTreeSet<Id>,
-) -> Outcome<Repair> {
-    let carriers = index.infer(candidate, current, flow.previous);
-    let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
-        unreachable!("validated target parameter");
-    };
-    let mut context = BTreeMap::new();
-    let mut relays = Vec::new();
-    for (&function, slots) in &carriers {
-        if index.is_public(function) && !current.sources.contains_key(&function) {
-            return Err(failure(
-                "parameter_crosses_public_boundary",
-                function,
-                "choose a source at this public boundary before repairing the flow",
-            ));
+impl Replay<'_> {
+    fn repair(
+        &self,
+        candidate: &mut Graph,
+        index: &CallIndex,
+        peers: &[&Replay<'_>],
+    ) -> Outcome<Repair> {
+        let Self {
+            id: requirement,
+            target,
+            flow,
+            scope: current,
+            known,
+            ..
+        } = self;
+        let carriers = index.infer(candidate, current, flow.previous);
+        let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
+            unreachable!("validated target parameter");
+        };
+        let mut context = BTreeMap::new();
+        let mut relays = Vec::new();
+        for (&function, slots) in &carriers {
+            if index.is_public(function) && !current.sources.contains_key(&function) {
+                return Err(failure(
+                    "parameter_crosses_public_boundary",
+                    function,
+                    "choose a source at this public boundary before repairing the flow",
+                ));
+            }
+            if let Some(&(_, parameter)) = slots.first() {
+                context.insert(function, parameter);
+            } else if !known.contains(&function) {
+                relays.push((function, relay_name(candidate, function, name)));
+            } else {
+                return Err(failure(
+                    "parameter_flow_no_carrier",
+                    function,
+                    "the existing relay needs an explicit decision about which parameter to forward",
+                ));
+            }
         }
-        if let Some(&(_, parameter)) = slots.first() {
-            context.insert(function, parameter);
-        } else if !known.contains(&function) {
-            relays.push((function, relay_name(candidate, function, name)));
-        } else {
-            return Err(failure(
-                "parameter_flow_no_carrier",
-                function,
-                "the existing relay needs an explicit decision about which parameter to forward",
-            ));
-        }
-    }
 
-    let mut edits = Vec::new();
-    for (call, caller) in index.incoming(target) {
-        let Some(slots) = carriers.get(&caller) else {
-            continue;
-        };
-        let Node::Call { args, .. } = &candidate.nodes[&call] else {
-            unreachable!("indexed calls are direct calls");
-        };
-        let argument = args[current.target_slot];
-        let value = &candidate.nodes[&argument];
-        if matches!(value, Node::Read {binding} if slots.iter().any(|&(_, parameter)| parameter == *binding))
-        {
-            continue;
+        let mut edits = Vec::new();
+        let peer_carriers = OnceCell::new();
+        for (call, caller) in index.incoming(*target) {
+            let Some(slots) = carriers.get(&caller) else {
+                continue;
+            };
+            let Node::Call { args, .. } = &candidate.nodes[&call] else {
+                unreachable!("indexed calls are direct calls");
+            };
+            let argument = args[current.target_slot];
+            let value = &candidate.nodes[&argument];
+            if matches!(value, Node::Read {binding} if slots.iter().any(|&(_, parameter)| parameter == *binding))
+            {
+                continue;
+            }
+            if Literal::from_node(value) != Some(flow.previous) {
+                return Err(failure(
+                    "parameter_previous_value_mismatch",
+                    argument,
+                    format!("call {call} needs an explicit decision about the target argument"),
+                ));
+            }
+            let binding = match slots.as_slice() {
+                [] => None,
+                slots if peers.len() <= 1 => Some(slots[0].1),
+                _ => {
+                    // Two retained flows may constrain the same call. Prefer a
+                    // parameter proved to carry the value under every such flow.
+                    let peers = peer_carriers.get_or_init(|| {
+                        peers
+                            .iter()
+                            .filter(|peer| peer.id != *requirement)
+                            .map(|peer| index.infer(candidate, &peer.scope, peer.flow.previous))
+                            .collect::<Vec<_>>()
+                    });
+                    let shared = slots.iter().find(|&&(_, binding)| {
+                        peers.iter().all(|peer| {
+                            peer.get(&caller).is_none_or(|accepted| {
+                                accepted.iter().any(|&(_, parameter)| parameter == binding)
+                            })
+                        })
+                    });
+                    Some(shared.ok_or_else(|| failure(
+                    "parameter_flow_no_carrier", argument,
+                    format!("call {call} needs a parameter shared by its retained argument flows"),
+                ))?.1)
+                }
+            };
+            edits.push((argument, caller, binding));
         }
-        if Literal::from_node(value) != Some(flow.previous) {
-            return Err(failure(
-                "parameter_previous_value_mismatch",
+
+        let (forwarded, fallbacks) =
+            add_relay_parameters(candidate, index, &mut context, &relays, flow.previous)?;
+        for &(argument, caller, binding) in &edits {
+            candidate.nodes.insert(
                 argument,
-                format!("call {call} needs an explicit decision about the target argument"),
-            ));
+                Node::Read {
+                    binding: binding.unwrap_or_else(|| context[&caller]),
+                },
+            );
         }
-        edits.push((argument, caller));
+        Ok(Repair {
+            requirement: *requirement,
+            added_parameters: relays.len(),
+            forwarded_calls: forwarded,
+            fallback_calls: fallbacks,
+            target_calls: edits.len(),
+        })
     }
-
-    let (forwarded, fallbacks) =
-        add_relay_parameters(candidate, index, &mut context, &relays, flow.previous)?;
-    for &(argument, caller) in &edits {
-        candidate.nodes.insert(
-            argument,
-            Node::Read {
-                binding: context[&caller],
-            },
-        );
-    }
-    Ok(Repair {
-        requirement,
-        added_parameters: relays.len(),
-        forwarded_calls: forwarded,
-        fallback_calls: fallbacks,
-        target_calls: edits.len(),
-    })
 }
 
 fn expected_policy(requirement: Id) -> crate::kernel::Failure {

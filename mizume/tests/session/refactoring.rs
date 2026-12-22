@@ -970,6 +970,57 @@ fn replay_waits_for_every_condition_that_repairs_an_upstream_argument() {
 }
 
 #[test]
+fn replay_uses_the_binding_shared_by_two_conditions_on_one_call() {
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("shared-binding.spg.json");
+    let mut session = Session::open(&project);
+    session.ok(json!({"op":"begin","revision":0}));
+    let target_parameter = session.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+    let read = session.insert(json!({"kind":"read","binding":target_parameter}));
+    let body = empty_block(&mut session);
+    let target = session.insert(
+        json!({"kind":"function","name":"store","params":[target_parameter],
+        "body":body,"result":read,"returns":"i32"}),
+    );
+    let first = session.insert(json!({"kind":"parameter","name":"first","ty":"i32"}));
+    let second = session.insert(json!({"kind":"parameter","name":"required","ty":"i32"}));
+    let target_argument = session.insert(json!({"kind":"read","binding":second}));
+    let store = session.insert(json!({"kind":"call","function":target,"args":[target_argument]}));
+    let body = empty_block(&mut session);
+    let relay = session.insert(
+        json!({"kind":"function","name":"relay","params":[first,second],
+        "body":body,"result":store,"returns":"i32"}),
+    );
+    let limit = session.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+    let args: Vec<_> = (0..2)
+        .map(|_| session.insert(json!({"kind":"read","binding":limit})))
+        .collect();
+    let result = session.insert(json!({"kind":"call","function":relay,"args":args}));
+    let body = empty_block(&mut session);
+    let source = session.insert(json!({"kind":"function","name":"report","params":[limit],
+        "body":body,"result":result,"returns":"i32"}));
+    session.ok(json!({"op":"set_entry","entry":source}));
+    for (function, parameter) in [(&source, &limit), (&relay, &second)] {
+        session.insert(
+            json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Use the selected limit at storage","parameter_flow":{
+                "sources":[{"function":function,"parameter":parameter}],
+                "target_parameter":target_parameter,"previous":7
+            }}),
+        );
+    }
+    session.ok(json!({"op":"commit"}));
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":target_argument,"node":{"kind":"i32","value":7}}));
+    let repaired = session.ok(json!({"op":"enforce_call_contracts"}));
+    assert_eq!(repaired["parameter_flow_replay"]["target_calls"], 1);
+    session.ok(json!({"op":"commit"}));
+    let argument = session.ok(json!({"op":"inspect","node":target_argument}));
+    assert_eq!(argument["node"], json!({"kind":"read","binding":second}));
+}
+
+#[test]
 fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("binding.spg.json");
