@@ -31,7 +31,9 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph) -> Outcome<CallRepairs> {
                 && base.nodes.get(&policy) == graph.nodes.get(&policy)
                 && scope::verified_forwarding(base, policy, wrapper)
         },
-        |requirements| parameter_flow::known_from_base(graph, base, requirements),
+        |requirements, has_holes| {
+            parameter_flow::known_from_base(graph, base, requirements, has_holes)
+        },
     )?;
     *graph = candidate;
     Ok(repairs)
@@ -42,7 +44,7 @@ pub(super) fn reconcile(
     transition_from: &Graph,
     mut diagnostics: Failure,
     approved_forwarding: impl Fn(Id, Id, Id) -> bool,
-    approved_relays: impl FnOnce(BTreeSet<Id>) -> Outcome<BTreeMap<Id, RelayBindings>>,
+    approved_relays: impl FnOnce(BTreeSet<Id>, bool) -> Outcome<BTreeMap<Id, RelayBindings>>,
 ) -> Outcome<(Graph, CallRepairs)> {
     let mut candidate = graph.clone();
     let mut receipt = CallRepairs::default();
@@ -72,8 +74,10 @@ pub(super) fn reconcile(
         let Some(requirements) = parameter_flow::violated_requirements(&diagnostics) else {
             return Err(diagnostics);
         };
-        let replay = approved_relays(requirements)
-            .and_then(|known| parameter_flow::repair_flows(&candidate, transition_from, &known));
+        let has_holes = parameter_flow::has_holes(&candidate);
+        let replay = approved_relays(requirements, has_holes).and_then(|known| {
+            parameter_flow::repair_flows(&candidate, transition_from, &known, has_holes)
+        });
         let (updated, mut reports) = replay.map_err(|reason| {
             diagnostics.extend(reason);
             diagnostics

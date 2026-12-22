@@ -1,7 +1,8 @@
 //! Carry an existing scalar parameter through calls to a selected operation.
+mod holes;
+
 use crate::{
     check::{
-        CheckedGraph,
         parameter_flow::{CallIndex, RelayBindings, Scope, call_argument, parameters},
         validate, validate_transition,
     },
@@ -181,11 +182,12 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
         return Err(expected_policy(requirement));
     }
     validate(base)?;
-    let known = approved_relays(base, &CallIndex::new(base), requirement)?;
+    let has_holes = has_holes(graph);
+    let known = approved_relays(base, &CallIndex::new(base), requirement, has_holes)?;
     let (approved, target, flow) = retained_policy(graph, requirement)?;
     let mut candidate = graph.clone();
     suspend_flow(&mut candidate, requirement);
-    let has_holes = !CheckedGraph::new(&candidate)?.analysis().holes.is_empty();
+    validate(&candidate)?;
     let index = CallIndex::new(&candidate);
     let scope = index.scope(&candidate, target, flow)?;
     let replay = Replay {
@@ -196,7 +198,15 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
         scope,
         known: &known,
     };
-    let report = replay.repair(&mut candidate, &index, &[], has_holes)?;
+    let mut report = replay.repair(&mut candidate, &index, &[], has_holes)?;
+    if has_holes {
+        holes::complete(
+            &mut candidate,
+            &index,
+            std::slice::from_ref(&replay),
+            std::slice::from_mut(&mut report),
+        )?;
+    }
     candidate.nodes.insert(requirement, approved.clone());
     validate(&candidate)?;
     *graph = candidate;
@@ -210,8 +220,9 @@ pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec
     let Some(requirements) = violated_requirements(&diagnostics) else {
         return Err(diagnostics);
     };
-    let known = known_from_base(graph, base, requirements)?;
-    let (candidate, reports) = repair_flows(graph, base, &known)?;
+    let has_holes = has_holes(graph);
+    let known = known_from_base(graph, base, requirements, has_holes)?;
+    let (candidate, reports) = repair_flows(graph, base, &known, has_holes)?;
     *graph = candidate;
     Ok(reports)
 }
@@ -220,6 +231,7 @@ pub(super) fn known_from_base(
     graph: &Graph,
     base: &Graph,
     requirements: BTreeSet<Id>,
+    has_holes: bool,
 ) -> Outcome<BTreeMap<Id, RelayBindings>> {
     validate(base)?;
     let index = CallIndex::new(base);
@@ -228,7 +240,10 @@ pub(super) fn known_from_base(
         if graph.nodes.get(&requirement) != base.nodes.get(&requirement) {
             return Err(expected_policy(requirement));
         }
-        known.insert(requirement, approved_relays(base, &index, requirement)?);
+        known.insert(
+            requirement,
+            approved_relays(base, &index, requirement, has_holes)?,
+        );
     }
     Ok(known)
 }
@@ -247,9 +262,17 @@ pub(super) fn approved_relays(
     graph: &Graph,
     index: &CallIndex,
     requirement: Id,
+    has_holes: bool,
 ) -> Outcome<RelayBindings> {
     let (_, target, flow) = retained_policy(graph, requirement)?;
     let scope = index.scope(graph, target, flow)?;
+    if !has_holes {
+        return Ok(scope
+            .affected
+            .into_iter()
+            .map(|relay| (relay, BTreeSet::new()))
+            .collect());
+    }
     Ok(index
         .infer(graph, &scope, flow.previous, None)
         .into_iter()
@@ -260,6 +283,13 @@ pub(super) fn approved_relays(
             )
         })
         .collect())
+}
+
+pub(super) fn has_holes(graph: &Graph) -> bool {
+    graph
+        .nodes
+        .values()
+        .any(|node| matches!(node, Node::Hole { .. }))
 }
 
 fn retained_policy(graph: &Graph, requirement: Id) -> Outcome<(&Node, Id, &ParameterFlow)> {
@@ -317,6 +347,7 @@ pub(super) fn repair_flows(
     graph: &Graph,
     transition_from: &Graph,
     flows: &BTreeMap<Id, RelayBindings>,
+    has_holes: bool,
 ) -> Outcome<(Graph, Vec<Repair>)> {
     let policies: Vec<_> = flows
         .iter()
@@ -328,7 +359,7 @@ pub(super) fn repair_flows(
     for &(id, _, _) in &policies {
         suspend_flow(&mut candidate, id);
     }
-    let has_holes = !CheckedGraph::new(&candidate)?.analysis().holes.is_empty();
+    validate(&candidate)?;
     // Adding parameters and replacing literals with reads preserves the
     // direct call edges and public boundaries throughout the batch.
     let index = CallIndex::new(&candidate);
@@ -377,13 +408,7 @@ pub(super) fn repair_flows(
             match replay.repair(&mut candidate, &index, peers, has_holes) {
                 Ok(report) => {
                     candidate.nodes.insert(replay.id, replay.approved.clone());
-                    if report.added_parameters != 0
-                        || report.target_calls != 0
-                        || report.forwarded_calls != 0
-                        || report.fallback_calls != 0
-                    {
-                        repairs.push(report);
-                    }
+                    repairs.push(report);
                 }
                 Err(mut errors) => {
                     for error in &mut errors {
@@ -409,8 +434,17 @@ pub(super) fn repair_flows(
         }
         pending = deferred;
     }
-    validate_transition(transition_from, &candidate)?;
     repairs.sort_by_key(|report| report.requirement);
+    if has_holes {
+        holes::complete(&mut candidate, &index, &replays, &mut repairs)?;
+    }
+    validate_transition(transition_from, &candidate)?;
+    repairs.retain(|report| {
+        report.added_parameters != 0
+            || report.target_calls != 0
+            || report.forwarded_calls != 0
+            || report.fallback_calls != 0
+    });
     Ok((candidate, repairs))
 }
 
@@ -495,24 +529,18 @@ impl Replay<'_> {
         }
 
         let mut edits = Vec::new();
-        let mut demanded = Vec::new();
         for (call, caller) in index.incoming(*target) {
             let Some(slots) = carriers.get(&caller) else {
                 continue;
             };
             let argument = call_argument(candidate, call, current.target_slot);
             let value = &candidate.nodes[&argument];
-            if let Node::Read { binding } = *value
-                && slots.iter().any(|&(_, parameter)| parameter == binding)
+            if matches!(value, Node::Read { binding } if slots.iter().any(|&(_, parameter)| parameter == *binding))
+                || matches!(value, Node::Hole { ty } if *ty == flow.previous.ty())
             {
-                if has_holes {
-                    demanded.push((caller, binding));
-                }
                 continue;
             }
-            if !matches!(value, Node::Hole { ty } if *ty == flow.previous.ty())
-                && Literal::from_node(value) != Some(flow.previous)
-            {
+            if Literal::from_node(value) != Some(flow.previous) {
                 return Err(failure(
                     "parameter_previous_value_mismatch",
                     argument,
@@ -522,20 +550,11 @@ impl Replay<'_> {
             edits.push((argument, caller));
         }
 
-        let (mut forwarded, mut fallbacks) =
+        let (forwarded, fallbacks) =
             add_relay_parameters(candidate, index, &mut context, &relays, flow.previous)?;
         for &(argument, caller) in &edits {
             let binding = context[&caller];
             candidate.nodes.insert(argument, Node::Read { binding });
-            if has_holes {
-                demanded.push((caller, binding));
-            }
-        }
-        if has_holes {
-            let (forwarded_holes, fallback_holes) =
-                self.fill_relay_holes(candidate, index, &context, demanded);
-            forwarded += forwarded_holes;
-            fallbacks += fallback_holes;
         }
         Ok(Repair {
             requirement: *requirement,
@@ -544,54 +563,6 @@ impl Replay<'_> {
             fallback_calls: fallbacks,
             target_calls: edits.len(),
         })
-    }
-
-    fn fill_relay_holes(
-        &self,
-        graph: &mut Graph,
-        index: &CallIndex,
-        context: &BTreeMap<Id, Id>,
-        mut demanded: Vec<(Id, Id)>,
-    ) -> (usize, usize) {
-        let mut visited = BTreeSet::new();
-        let (mut forwarded, mut fallbacks) = (0, 0);
-        // Follow the bindings actually read by the target, including reads
-        // preserved by a repair. Other inputs of the same relay stay as authored.
-        while let Some((relay, binding)) = demanded.pop() {
-            if self.scope.sources.contains_key(&relay) || !visited.insert((relay, binding)) {
-                continue;
-            }
-            let params = parameters(graph, relay).expect("checked relay function");
-            let Some(slot) = params.iter().position(|id| *id == binding) else {
-                continue;
-            };
-            for (call, caller) in index.incoming(relay) {
-                let argument = call_argument(graph, call, slot);
-                match graph.nodes[&argument] {
-                    Node::Read { binding } if context.contains_key(&caller) => {
-                        demanded.push((caller, binding));
-                    }
-                    Node::Hole { .. }
-                        if self
-                            .known
-                            .get(&relay)
-                            .is_some_and(|allowed| allowed.contains(&binding)) =>
-                    {
-                        let value = if let Some(&binding) = context.get(&caller) {
-                            demanded.push((caller, binding));
-                            forwarded += 1;
-                            Node::Read { binding }
-                        } else {
-                            fallbacks += 1;
-                            self.flow.previous.node()
-                        };
-                        graph.nodes.insert(argument, value);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        (forwarded, fallbacks)
     }
 }
 

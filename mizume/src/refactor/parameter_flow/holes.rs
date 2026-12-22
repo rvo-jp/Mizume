@@ -1,0 +1,327 @@
+//! Resolve shared argument holes without committing a choice for any one flow first.
+use super::{Repair, Replay};
+use crate::{
+    check::parameter_flow::{CallIndex, call_argument},
+    kernel::{Failure, Outcome, failure},
+    model::{Graph, Id, Literal, Node},
+};
+use std::{
+    cell::OnceCell,
+    collections::{BTreeMap, BTreeSet},
+};
+
+// Forced assignments and walks along call edges do not spend this budget.
+const ALTERNATIVE_LIMIT: usize = 256;
+
+type Carriers = BTreeMap<Id, Vec<(usize, Id)>>;
+
+struct Resolver<'a> {
+    graph: &'a Graph,
+    index: &'a CallIndex,
+    flows: &'a [Replay<'a>],
+    carriers: Vec<Carriers>,
+    proven: OnceCell<Vec<Carriers>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Argument {
+    Forward(Id),
+    Fallback(Literal),
+}
+
+#[derive(Clone, Copy)]
+struct Use {
+    flow: usize,
+    caller: Id,
+    target: bool,
+}
+
+#[derive(Clone)]
+struct Hole {
+    choices: Vec<Argument>,
+    uses: Vec<Use>,
+    assigned: Option<Argument>,
+}
+
+// An obligation identifies a relay binding that must carry the selected value.
+type Demand = (usize, Id, Id);
+
+#[derive(Clone, Default)]
+struct Plan {
+    pending: Vec<Demand>,
+    visited: BTreeSet<Demand>,
+    holes: BTreeMap<Id, Hole>,
+}
+
+pub(super) fn complete(
+    graph: &mut Graph,
+    index: &CallIndex,
+    flows: &[Replay<'_>],
+    reports: &mut [Repair],
+) -> Outcome<()> {
+    let resolver = Resolver {
+        graph,
+        index,
+        flows,
+        carriers: flows
+            .iter()
+            .map(|replay| {
+                index.infer(
+                    graph,
+                    &replay.scope,
+                    replay.flow.previous,
+                    Some(replay.known),
+                )
+            })
+            .collect(),
+        proven: OnceCell::new(),
+    };
+    let initial = resolver.targets()?;
+    let plan = resolver.choose(initial.clone()).or_else(|_| {
+        let mut budget = ALTERNATIVE_LIMIT;
+        resolver.solve(initial, &mut budget)
+    })?;
+    for (id, hole) in plan.holes {
+        let argument = hole
+            .assigned
+            .expect("every demanded hole has an assigned value");
+        // A single edit can satisfy several flows. Count it once, preferring
+        // the condition that directly governs the call when present.
+        let use_ = hole
+            .uses
+            .iter()
+            .min_by_key(|use_| (!use_.target, use_.flow))
+            .unwrap();
+        let report = &mut reports[use_.flow];
+        if use_.target {
+            report.target_calls += 1;
+        } else if matches!(argument, Argument::Forward(_)) {
+            report.forwarded_calls += 1;
+        } else {
+            report.fallback_calls += 1;
+        }
+        let node = match argument {
+            Argument::Forward(binding) => Node::Read { binding },
+            Argument::Fallback(value) => value.node(),
+        };
+        graph.nodes.insert(id, node);
+    }
+    Ok(())
+}
+
+impl Resolver<'_> {
+    fn targets(&self) -> Outcome<Plan> {
+        let mut plan = Plan::default();
+        for (flow, replay) in self.flows.iter().enumerate() {
+            for (call, caller) in self.index.incoming(replay.target) {
+                if !replay.scope.affected.contains(&caller) {
+                    continue;
+                }
+                let id = call_argument(self.graph, call, replay.scope.target_slot);
+                self.require_argument(
+                    &mut plan,
+                    id,
+                    Use {
+                        flow,
+                        caller,
+                        target: true,
+                    },
+                )?;
+            }
+        }
+        Ok(plan)
+    }
+
+    fn require_argument(&self, plan: &mut Plan, id: Id, use_: Use) -> Outcome<()> {
+        let flow = use_.flow;
+        let callers = &self.carriers[flow];
+        match self.graph.nodes[&id] {
+            Node::Read { binding } if callers.contains_key(&use_.caller) => {
+                plan.pending.push((flow, use_.caller, binding));
+            }
+            Node::Hole { .. } => {
+                let choices: Vec<_> = match callers.get(&use_.caller) {
+                    Some(slots) => slots
+                        .iter()
+                        .map(|&(_, binding)| Argument::Forward(binding))
+                        .collect(),
+                    None => vec![Argument::Fallback(self.flows[flow].flow.previous)],
+                };
+                let hole = plan.holes.entry(id).or_insert_with(|| Hole {
+                    choices: choices.clone(),
+                    uses: Vec::new(),
+                    assigned: None,
+                });
+                hole.choices.retain(|choice| choices.contains(choice));
+                if hole.choices.is_empty()
+                    || hole
+                        .assigned
+                        .is_some_and(|value| !hole.choices.contains(&value))
+                {
+                    return Err(self.conflict(id, flow));
+                }
+                if let Some(Argument::Forward(binding)) = hole.assigned {
+                    plan.pending.push((flow, use_.caller, binding));
+                }
+                hole.uses.push(use_);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn trace(&self, plan: &mut Plan) -> Outcome<()> {
+        while let Some(demand @ (flow, relay, binding)) = plan.pending.pop() {
+            let replay = &self.flows[flow];
+            if !plan.visited.insert(demand) {
+                continue;
+            }
+            let Some(&(slot, _)) = self.carriers[flow]
+                .get(&relay)
+                .and_then(|slots| slots.iter().find(|&&(_, id)| id == binding))
+            else {
+                return Err(self.conflict(binding, flow));
+            };
+            if replay.scope.sources.contains_key(&relay) {
+                continue;
+            }
+            // Inference admits holes only at bindings that carry this flow in
+            // the approved revision. The current call graph determines uses.
+            for (call, caller) in self.index.incoming(relay) {
+                let id = call_argument(self.graph, call, slot);
+                self.require_argument(
+                    plan,
+                    id,
+                    Use {
+                        flow,
+                        caller,
+                        target: false,
+                    },
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn advance(&self, plan: &mut Plan) -> Outcome<Option<Id>> {
+        loop {
+            self.trace(plan)?;
+            let mut forced = Vec::new();
+            let mut next = None;
+            for (&id, hole) in plan
+                .holes
+                .iter()
+                .filter(|(_, hole)| hole.assigned.is_none())
+            {
+                if let &[only] = hole.choices.as_slice() {
+                    forced.push((id, only));
+                } else if next.is_none_or(|(_, length)| hole.choices.len() < length) {
+                    next = Some((id, hole.choices.len()));
+                }
+            }
+            if forced.is_empty() {
+                return Ok(next.map(|(id, _)| id));
+            }
+            for (id, only) in forced {
+                plan.assign(id, only);
+            }
+        }
+    }
+
+    fn preferred(&self, hole: &Hole) -> Argument {
+        let proven = self.proven.get_or_init(|| {
+            self.flows
+                .iter()
+                .map(|replay| {
+                    self.index
+                        .infer(self.graph, &replay.scope, replay.flow.previous, None)
+                })
+                .collect()
+        });
+        hole.choices
+            .iter()
+            .copied()
+            .find(|&choice| match choice {
+                Argument::Fallback(_) => true,
+                Argument::Forward(binding) => hole.uses.iter().all(|use_| {
+                    proven[use_.flow].get(&use_.caller).is_some_and(|slots| {
+                        slots.iter().any(|&(_, parameter)| parameter == binding)
+                    })
+                }),
+            })
+            .unwrap_or(hole.choices[0])
+    }
+
+    fn choose(&self, mut plan: Plan) -> Outcome<Plan> {
+        // Most choices have no conflicting downstream use. Try a complete
+        // plan without copying state for every potential alternative.
+        while let Some(id) = self.advance(&mut plan)? {
+            plan.assign(id, self.preferred(&plan.holes[&id]));
+        }
+        Ok(plan)
+    }
+
+    fn solve(&self, mut plan: Plan, budget: &mut usize) -> Outcome<Plan> {
+        let Some(id) = self.advance(&mut plan)? else {
+            return Ok(plan);
+        };
+        let hole = &plan.holes[&id];
+        let preferred = self.preferred(hole);
+        // Different bindings can introduce different upstream obligations.
+        // Explore only choices already admitted by every known use.
+        let mut first_error = None;
+        for choice in std::iter::once(preferred).chain(
+            hole.choices
+                .iter()
+                .copied()
+                .filter(|&choice| choice != preferred),
+        ) {
+            if *budget == 0 {
+                let mut errors = failure(
+                    "argument_hole_search_exhausted",
+                    id,
+                    "choose a binding for this argument to resolve the remaining repair alternatives",
+                );
+                errors[0].parameter_flow_requirement = Some(self.flows[hole.uses[0].flow].id);
+                return Err(errors);
+            }
+            *budget -= 1;
+            let mut trial = plan.clone();
+            trial.assign(id, choice);
+            match self.solve(trial, budget) {
+                Ok(complete) => return Ok(complete),
+                Err(errors) if errors[0].code == "argument_hole_search_exhausted" => {
+                    return Err(errors);
+                }
+                Err(errors) => {
+                    first_error.get_or_insert(errors);
+                }
+            }
+        }
+        Err(first_error.expect("every unresolved hole has an available choice"))
+    }
+
+    fn conflict(&self, node: Id, flow: usize) -> Failure {
+        let mut errors = failure(
+            "parameter_flow_no_carrier",
+            node,
+            "no approved binding or fallback satisfies the overlapping argument flows",
+        );
+        errors[0].parameter_flow_requirement = Some(self.flows[flow].id);
+        errors
+    }
+}
+
+impl Plan {
+    fn assign(&mut self, id: Id, argument: Argument) {
+        let hole = self.holes.get_mut(&id).unwrap();
+        hole.assigned = Some(argument);
+        if let Argument::Forward(binding) = argument {
+            self.pending.extend(
+                hole.uses
+                    .iter()
+                    .map(|use_| (use_.flow, use_.caller, binding)),
+            );
+        }
+    }
+}

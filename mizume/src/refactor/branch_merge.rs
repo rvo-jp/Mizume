@@ -170,13 +170,13 @@ fn merge(
                     .iter()
                     .any(|parent| parent.approved_forwarding(&merged, restriction, policy, wrapper))
             },
-            |requirements| {
+            |requirements, has_holes| {
                 let base_index = CallIndex::new(base);
                 requirements
                     .into_iter()
                     .map(|id| {
                         base_view
-                            .approved_parameter_relays(&base_index, &merged, id)
+                            .approved_parameter_relays(&base_index, &merged, id, has_holes)
                             .map(|relays| (id, relays))
                     })
                     .collect()
@@ -277,6 +277,7 @@ impl<'a> Indexed<'a> {
         index: &CallIndex,
         merged: &Self,
         requirement: Id,
+        has_holes: bool,
     ) -> Outcome<RelayBindings> {
         let key = merged.unified[&requirement];
         let approved = || {
@@ -292,7 +293,7 @@ impl<'a> Indexed<'a> {
         }
         // Node selection already requires both branches to keep the ancestor's retained rules.
         let current_handle = |old| merged.handle(self.unified[&old]);
-        let approved = parameter_flow::approved_relays(self.graph, index, id)?;
+        let approved = parameter_flow::approved_relays(self.graph, index, id, has_holes)?;
         Ok(approved
             .into_iter()
             .filter_map(|(relay, parameters)| {

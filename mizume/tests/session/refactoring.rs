@@ -1312,6 +1312,92 @@ fn cyclic_argument_flows_keep_shared_bindings_when_they_are_available() {
 }
 
 #[test]
+fn held_argument_flows_choose_joint_bindings_across_different_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("joint-holes.spg.json");
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    let mut stage = |name: &str, labels: &[&str]| {
+        let parameters: Vec<_> = labels
+            .iter()
+            .map(|label| session.insert(json!({"kind":"parameter","name":label,"ty":"i32"})))
+            .collect();
+        let result = session.insert(json!({"kind":"hole","ty":"i32"}));
+        let body = empty_block(&mut session);
+        let function = session.insert(json!({"kind":"function","name":name,"params":parameters,
+            "body":body,"result":result,"returns":"i32"}));
+        (function, parameters, result, body)
+    };
+    let (one, one_params, one_result, _) = stage("first_target", &["value"]);
+    let (two, two_params, two_result, _) = stage("second_target", &["value"]);
+    let (relay, relay_params, relay_result, _) = stage("relay", &["first", "second"]);
+    let (intermediate, intermediate_params, intermediate_result, _) = stage("middle", &["limit"]);
+    let (entry, entry_params, entry_result, entry_body) = stage("entry", &["limit"]);
+    let read = |id| json!({"kind":"read","binding":id});
+    for (result, parameter) in [(&one_result, &one_params[0]), (&two_result, &two_params[0])] {
+        session.ok(json!({"op":"replace","id":result,"node":read(parameter)}));
+    }
+    let first_argument = session.insert(read(&relay_params[0]));
+    let first_call = session.insert(json!({"kind":"call","function":one,"args":[first_argument]}));
+    let other_argument = session.insert(read(&relay_params[0]));
+    let second_call = session.insert(json!({"kind":"call","function":two,"args":[other_argument]}));
+    session.ok(json!({"op":"replace","id":relay_result,"node":{"kind":"binary","op":"add","left":first_call,"right":second_call}}));
+    let through_middle: Vec<_> = (0..2)
+        .map(|_| session.insert(read(&intermediate_params[0])))
+        .collect();
+    session.ok(json!({"op":"replace","id":intermediate_result,"node":{"kind":"call","function":relay,"args":through_middle}}));
+    let initial = session.insert(read(&entry_params[0]));
+    session.ok(json!({"op":"replace","id":entry_result,"node":{"kind":"call","function":intermediate,"args":[initial]}}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    for (source, parameter, target, target_parameter) in [
+        (&entry, &entry_params[0], &one, &one_params[0]),
+        (&intermediate, &intermediate_params[0], &two, &two_params[0]),
+    ] {
+        session.insert(
+            json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Forward the scoped setting","parameter_flow":{
+                "sources":[{"function":source,"parameter":parameter}],
+                "target_parameter":target_parameter,"previous":7
+            }}),
+        );
+    }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    let hole = json!({"kind":"hole","ty":"i32"});
+    session.ok(json!({"op":"replace","id":first_argument,"node":hole}));
+    let explicit = session.insert(hole.clone());
+    let fallback = session.insert(hole);
+    let call = session.insert(json!({"kind":"call","function":relay,"args":[fallback,explicit]}));
+    let discard = session.insert(json!({"kind":"discard","value":call}));
+    session
+        .ok(json!({"op":"replace","id":entry_body,"node":{"kind":"block","statements":[discard]}}));
+    session.ok(json!({"op":"replace","id":explicit,"node":{"kind":"i32","value":99}}));
+    let incompatible = session.ok(json!({"op":"inspect","view":"draft"}));
+    let refused = session.ask(json!({"op":"enforce_call_contracts"}));
+    assert!(
+        diagnostic(&refused, "parameter_flow_no_carrier"),
+        "{refused}"
+    );
+    assert_eq!(
+        session.ok(json!({"op":"inspect","view":"draft"})),
+        incompatible
+    );
+    session.ok(json!({"op":"replace","id":explicit,"node":{"kind":"hole","ty":"i32"}}));
+    session.ok(json!({"op":"enforce_call_contracts"}));
+    session.ok(json!({"op":"commit"}));
+    for (argument, expected) in [
+        (first_argument, read(&relay_params[1])),
+        (explicit, read(&entry_params[0])),
+        (fallback, json!({"kind":"i32","value":7})),
+    ] {
+        assert_eq!(
+            session.ok(json!({"op":"inspect","node":argument}))["node"],
+            expected
+        );
+    }
+}
+
+#[test]
 fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("binding.spg.json");
