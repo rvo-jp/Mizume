@@ -231,7 +231,7 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 
 `checked.static` は両版の静的妥当性検査の結果で、Hole や判断待ちの構造条件は `pending` に数える。要求の `native_example` は実行例の有無を表し、結果は `verify` で取得する。`verify` の厳密モードで未解決のファイル効果や委譲条件がある場合は、要求 ID と `pending_condition` を返す。保持された条件については同じ診断が `deliver` の事前検証と確定を止める。ファイル読み取りの上限は実行時の条件として表示する。自由記述の要求の充足、外部利用側の互換性、変更の意図は独立したレビュー対象となる。
 
-両版で ID を追跡している場合は共通の系統を要求し、割り当ての由来でノードを対応付ける。統合などで番号が変わったものは `relocated_nodes` に数え、該当行の `id` は候補での番号、`base_id` は基準版での番号になる。削除されたノードの番号が候補の別ノードと重なる場合は、行の `id` をレビュー内だけの照会キーとし、基準版の番号を `base_id` に返す。続きの取得には常に `next_after` を使う。`identity:"node_numbers"` の場合は、同じプログラムの版を選んだことを利用側で確認する。 [統合した親からの比較](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/docs/research/RESEARCH.md#xxh32-の公開-api-での検証)
+両版で ID を追跡している場合は共通の系統を要求し、割り当ての由来でノードを対応付ける。統合などで番号が変わったものは `relocated_nodes` に数え、該当行の `id` は候補での番号、`base_id` は基準版での番号になる。削除されたノードの番号が候補の別ノードと重なる場合は、行の `id` をレビュー内だけの照会キーとし、基準版の番号を `base_id` に返す。続きの取得には常に `next_after` を使う。`identity:"node_numbers"` の場合は、同じプログラムの版を選んだことを利用側で確認する。
 
 `section:"prior_summary"` では、基準版で保持され、候補で改訂または削除されたネイティブ例を一括実行する。公開関数の戻り値に加え、実行入口の終了コードと出力ファイルを旧版の入力・期待値で照合する。`prior_summary` に合格・不一致・判断不能・未実行の件数、`items` に合格以外の先頭 4 件までを返す。`section:"prior_examples"` は同じ対象を 20 件ずつ検証する。実行環境に適用できない旧例は `not_run`、異常終了などで結果を取得できない行は `inconclusive`。旧振る舞いの変化を意図して許可したかはレビュー担当が判断する。 [旧例の弱体化の再現](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CHANGE_REVIEW.md#基準版の例を候補で実行する)
 
