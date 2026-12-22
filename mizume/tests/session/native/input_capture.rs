@@ -1,4 +1,4 @@
-use super::{Session, diagnostic, fs, git, initialize, native_process_guard, tool};
+use super::{Session, diagnostic, fs, git, initialize, insert, native_process_guard, tool};
 use serde_json::json;
 use std::{
     io,
@@ -422,6 +422,96 @@ fn a_selected_path_keeps_its_read_budget_and_publication_protection() {
     let evidence = &wrong_input["diagnostics"][0]["file_effect"];
     assert_eq!(evidence["target"], wrapper);
     assert_eq!(evidence["witness"]["first_call"], delegated);
+    session.close();
+}
+
+#[test]
+fn a_path_hole_is_completed_from_both_modes_of_a_saved_contract() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("mode-selection.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits: Vec<_> = [
+        json!({"kind":"parameter","name":"primary","ty":"path"}),
+        json!({"kind":"parameter","name":"backup","ty":"path"}),
+        json!({"kind":"parameter","name":"output","ty":"path"}),
+        json!({"kind":"parameter","name":"use_backup","ty":"bool"}),
+        json!({"kind":"hole","ty":"path"}),
+        json!({"kind":"byte_buffer","name":"report","source":5}),
+        json!({"kind":"read","binding":3}),
+        json!({"kind":"save_bytes","buffer":6,"path":7}),
+        json!({"kind":"block","statements":[6,8]}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"function","name":"copy_report","params":[1,2,3,4,18],"body":9,"result":10,"returns":"i32"}),
+        json!({"kind":"requirement","targets":[11],"retained":true,
+            "statement":"Copy a permitted input to the report",
+            "allowed_file_effects":[{"effect":"read","parameter":1},{"effect":"read","parameter":2},
+                                    {"effect":"write","parameter":3}]}),
+        json!({"kind":"requirement","targets":[11],"retained":true,
+            "statement":"Read the primary by default",
+            "allowed_file_effects":{"when":{"parameter":4,"equals":false},
+                "allow":[{"effect":"read","parameter":1},"write"]}}),
+        json!({"kind":"requirement","targets":[11],"retained":true,
+            "statement":"Read the backup in backup mode",
+            "allowed_file_effects":{"when":{"parameter":4,"equals":true},
+                "allow":[{"effect":"read","parameter":2},"write"]}}),
+        json!({"kind":"requirement","targets":[11],"retained":true,
+            "statement":"Publish once the selected input is copied",
+            "publish_output_on_success":{"destination":3,"protect_completed_input_reads":true}}),
+        json!({"kind":"requirement","targets":[11],"retained":true,
+            "statement":"The default mode opens the primary","inputs":["primary","absent","report",false,true],
+            "exit_code":0,"files":{"setup":{"primary":"original"},"expect":{"report":"original"}}}),
+        json!({"kind":"requirement","targets":[11],"retained":true,
+            "statement":"The backup mode opens the backup","inputs":["absent","backup","report",true,true],
+            "exit_code":0,"files":{"setup":{"backup":"fallback"},"expect":{"report":"fallback"}}}),
+        json!({"kind":"parameter","name":"audit","ty":"bool"}),
+        json!({"kind":"requirement","targets":[11],"retained":true,"statement":"Audit permits file effects",
+            "allowed_file_effects":{"when":{"parameter":18,"equals":true},"allow":["read","write"]}}),
+    ].into_iter().map(insert).chain([
+        json!({"op":"set_entry","entry":11}),
+        json!({"op":"enforce_file_policy","requirement":12}),
+        insert(json!({"kind":"requirement","targets":[11],"statement":"Keep an independent note"})),
+    ]).collect();
+    let mut one_mode = edits.clone();
+    one_mode[13]["node"] =
+        json!({"kind":"requirement","targets":[11],"statement":"Backup behavior open"});
+    let (failed, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":one_mode,"verify":true}),
+    );
+    assert!(
+        failed && diagnostic(&report, "ambiguous_file_destination"),
+        "{report}"
+    );
+    assert!(!path.exists());
+
+    let mut authored = edits.clone();
+    authored[4]["node"] = json!({"kind":"read","binding":1});
+    let (failed, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":authored}),
+    );
+    assert!(
+        failed && diagnostic(&report, "file_path_not_allowed"),
+        "{report}"
+    );
+    assert!(!path.exists());
+
+    let (failed, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits,"verify":true}),
+    );
+    assert!(!failed, "{report}");
+    assert_eq!(report["verified_requirements"], json!([16, 17]));
+    assert_eq!(report["refactorings"][0]["routed_file_operations"], 1);
+    assert_eq!(
+        report["inserted"].as_array().unwrap().last().unwrap()["id"],
+        23
+    );
     session.close();
 }
 

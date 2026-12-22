@@ -2,13 +2,17 @@ use super::{EffectIndex, FilePolicyResult, PermissionSet, assess_file_policy, sc
 use crate::{
     check::{CheckedGraph, path_routing_permissions},
     diagnostic::{Diagnostic, FileRoutingCandidate, FileRoutingEvidence},
-    kernel::{Outcome, failure},
-    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
+    kernel::{Outcome, failure, insert_node},
+    model::{
+        BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type,
+    },
 };
 use serde::Serialize;
 use std::{
     borrow::Cow,
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
+    rc::Rc,
 };
 
 #[derive(Serialize)]
@@ -42,15 +46,24 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         if id != requirement
             && let Node::Requirement {
                 targets,
-                allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
+                allowed_file_effects: Some(policy),
                 ..
             } = node
         {
-            for (function, allowed) in scoped_permissions(graph, targets, allowed)
+            for (function, allowed) in scoped_permissions(graph, targets, policy.permissions())
                 .expect("file policy scope was validated")
             {
                 if let Some(roles) = permissions.get_mut(&function) {
-                    roles.other.push(allowed);
+                    match policy {
+                        FileEffectPolicy::Always(_) => roles.other.push(allowed),
+                        FileEffectPolicy::Conditional(rule) => {
+                            roles.guarded.push(GuardedFileRoles {
+                                requirement: id,
+                                condition: rule.when,
+                                allowed,
+                            })
+                        }
+                    }
                 }
             }
         }
@@ -61,9 +74,18 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         roles.other.push(Cow::Owned(allowed));
     }
     let mut trial = graph.clone();
-    let routed = route_operations(&mut trial, &permissions)?;
-    let call_arguments = route_calls(&mut trial, &permissions)?;
-    CheckedGraph::new(&trial)?;
+    let mut used_requirements = BTreeSet::new();
+    let routed = route_operations(&mut trial, &permissions, &mut used_requirements)?;
+    let call_arguments = route_calls(&mut trial, &permissions, &mut used_requirements)?;
+    let checked = CheckedGraph::new(&trial)?;
+    if let Some(pending) = checked
+        .analysis()
+        .pending_file_effects
+        .iter()
+        .find(|pending| used_requirements.contains(&pending.requirement))
+    {
+        return Err(pending_policy(pending.witness.operation));
+    }
     let index = EffectIndex::of(&trial, true);
     // A requirement can cover many functions. Check the rules used for each
     // selected function even if another target reported the first pending use.
@@ -72,11 +94,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             if let FilePolicyResult::Unknown { witness, .. } =
                 assess_file_policy(index, function, allowed)
             {
-                return Err(failure(
-                    "file_policy_pending",
-                    witness.operation,
-                    "an applicable file policy still has an unresolved path, Hole, or external call",
-                ));
+                return Err(pending_policy(witness.operation));
             }
         }
     }
@@ -86,6 +104,14 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         routed_file_operations: routed,
         routed_call_arguments: call_arguments,
     })
+}
+
+fn pending_policy(operation: Id) -> crate::kernel::Failure {
+    failure(
+        "file_policy_pending",
+        operation,
+        "an applicable file policy still has an unresolved path, Hole, or external call",
+    )
 }
 
 struct PathSite {
@@ -104,14 +130,67 @@ enum BlockedPath {
     },
 }
 
+enum PathValue {
+    Read(Id),
+    Select(Rc<ModeChoice>),
+}
+
+struct ModeChoice {
+    guard: Id,
+    when_false: Id,
+    when_true: Id,
+    requirements: BTreeSet<Id>,
+}
+
 impl PathSite {
-    fn apply(&self, graph: &mut Graph, destination: Result<Id, BlockedPath>) -> Outcome<()> {
+    fn apply(
+        &self,
+        graph: &mut Graph,
+        destination: Result<PathValue, BlockedPath>,
+        used_requirements: &mut BTreeSet<Id>,
+    ) -> Outcome<()> {
         match destination {
-            Ok(binding) => {
+            Ok(value) => {
+                let node = match value {
+                    PathValue::Read(binding) => Node::Read { binding },
+                    PathValue::Select(choice) => {
+                        used_requirements.extend(choice.requirements.iter().copied());
+                        if choice.when_false == choice.when_true {
+                            Node::Read {
+                                binding: choice.when_true,
+                            }
+                        } else {
+                            let condition = insert_node(
+                                graph,
+                                Node::Read {
+                                    binding: choice.guard,
+                                },
+                            )?;
+                            let when_true = insert_node(
+                                graph,
+                                Node::Read {
+                                    binding: choice.when_true,
+                                },
+                            )?;
+                            let when_false = insert_node(
+                                graph,
+                                Node::Read {
+                                    binding: choice.when_false,
+                                },
+                            )?;
+                            Node::IfValue {
+                                condition,
+                                when_true,
+                                when_false,
+                                returns: Type::Path,
+                            }
+                        }
+                    }
+                };
                 *graph
                     .nodes
                     .get_mut(&self.path)
-                    .expect("a validated path expression") = Node::Read { binding };
+                    .expect("a validated path expression") = node;
                 Ok(())
             }
             Err(BlockedPath::EvaluationRequired) => Err(failure(
@@ -162,6 +241,16 @@ impl PathSite {
 struct FileRoles<'a> {
     selected: PermissionSet<'a>,
     other: Vec<PermissionSet<'a>>,
+    guarded: Vec<GuardedFileRoles<'a>>,
+    choices: RefCell<ModeChoices>,
+}
+
+type ModeChoices = BTreeMap<BTreeSet<FileEffect>, Option<Rc<ModeChoice>>>;
+
+struct GuardedFileRoles<'a> {
+    requirement: Id,
+    condition: BooleanCondition,
+    allowed: PermissionSet<'a>,
 }
 
 impl<'a> FileRoles<'a> {
@@ -169,6 +258,8 @@ impl<'a> FileRoles<'a> {
         Self {
             selected,
             other: Vec::new(),
+            guarded: Vec::new(),
+            choices: RefCell::new(BTreeMap::new()),
         }
     }
 
@@ -184,6 +275,75 @@ impl<'a> FileRoles<'a> {
     fn permits(&self, effect: FileEffect, parameter: Id) -> bool {
         self.rules().all(|rule| permits(rule, effect, parameter))
     }
+
+    fn mode_choice(
+        &self,
+        graph: &Graph,
+        params: &[Id],
+        effects: &[FileEffect],
+    ) -> Option<Rc<ModeChoice>> {
+        if self.guarded.is_empty() {
+            return None;
+        }
+        self.choices
+            .borrow_mut()
+            .entry(effects.iter().copied().collect())
+            .or_insert_with(|| self.plan_mode_choice(graph, params, effects).map(Rc::new))
+            .clone()
+    }
+
+    fn plan_mode_choice(
+        &self,
+        graph: &Graph,
+        params: &[Id],
+        effects: &[FileEffect],
+    ) -> Option<ModeChoice> {
+        let domain: Vec<_> = params
+            .iter()
+            .copied()
+            .filter(|parameter| {
+                matches!(
+                    graph.nodes[parameter],
+                    Node::Parameter { ty: Type::Path, .. }
+                ) && effects
+                    .iter()
+                    .all(|&effect| self.permits(effect, *parameter))
+            })
+            .collect();
+        let rules: Vec<_> = self
+            .guarded
+            .iter()
+            .filter(|rule| {
+                domain.iter().any(|&parameter| {
+                    effects
+                        .iter()
+                        .any(|&effect| !permits(&rule.allowed, effect, parameter))
+                })
+            })
+            .collect();
+        let guard = rules.first()?.condition.parameter;
+        if rules.iter().any(|rule| rule.condition.parameter != guard) {
+            return None;
+        }
+        let bind = |mode| {
+            let guarded = rules.iter().filter(|rule| rule.condition.equals == mode);
+            let mut candidates = domain.iter().copied().filter(|&parameter| {
+                effects.iter().all(|&effect| {
+                    guarded
+                        .clone()
+                        .all(|rule| permits(&rule.allowed, effect, parameter))
+                })
+            });
+            let binding = candidates.next()?;
+            candidates.next().is_none().then_some(binding)
+        };
+        Some(ModeChoice {
+            guard,
+            when_false: bind(false)?,
+            when_true: bind(true)?,
+            requirements: rules.iter().map(|rule| rule.requirement).collect(),
+        })
+    }
 }
 
 fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id) -> bool {
@@ -194,6 +354,7 @@ fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id
 fn route_operations(
     graph: &mut Graph,
     permissions: &BTreeMap<Id, FileRoles<'_>>,
+    used_requirements: &mut BTreeSet<Id>,
 ) -> Outcome<usize> {
     let index = EffectIndex::shared(graph, true);
     let paths = index
@@ -230,7 +391,7 @@ fn route_operations(
         if let Some(destination) =
             destination(graph, allowed, &site, &effects, paths.origins(site.path))
         {
-            site.apply(graph, destination)?;
+            site.apply(graph, destination, used_requirements)?;
             count += 1;
         }
     }
@@ -243,12 +404,19 @@ fn destination(
     site: &PathSite,
     effects: &[FileEffect],
     origins: impl Iterator<Item = Option<Id>>,
-) -> Option<Result<Id, BlockedPath>> {
+) -> Option<Result<PathValue, BlockedPath>> {
     let PathSite { function, path, .. } = *site;
+    let Node::Function { params, .. } = &graph.nodes[&function] else {
+        unreachable!("a file effect has a function owner");
+    };
+    let missing = matches!(graph.nodes[&path], Node::Hole { ty: Type::Path });
+    if missing && let Some(choice) = roles.mode_choice(graph, params, effects) {
+        return Some(Ok(PathValue::Select(choice)));
+    }
     if !effects.iter().any(|&effect| roles.constrains(effect)) {
         return None;
     }
-    if !matches!(graph.nodes[&path], Node::Hole { ty: Type::Path }) {
+    if !missing {
         let mut disallowed = false;
         for origin in origins {
             let Some(parameter) = origin else {
@@ -262,9 +430,6 @@ fn destination(
             return None;
         }
     }
-    let Node::Function { params, .. } = &graph.nodes[&function] else {
-        unreachable!("a file effect has a function owner");
-    };
     let mut approved = params.iter().copied().filter(|&parameter| {
         effects
             .iter()
@@ -289,7 +454,7 @@ fn destination(
                 shown,
             }));
         }
-        return Some(Ok(binding));
+        return Some(Ok(PathValue::Read(binding)));
     }
     if roles.rules().all(|rule| {
         effects.iter().all(|&effect| {
@@ -303,7 +468,11 @@ fn destination(
     None
 }
 
-fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> Outcome<usize> {
+fn route_calls(
+    graph: &mut Graph,
+    permissions: &BTreeMap<Id, FileRoles<'_>>,
+    used_requirements: &mut BTreeSet<Id>,
+) -> Outcome<usize> {
     let mut count = 0;
     loop {
         let index = EffectIndex::shared(graph, true);
@@ -315,7 +484,9 @@ fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> 
         // checks, so changes through them can proceed together.
         for route in routes {
             if route.by_policy || !affected.contains(&route.callee) {
-                route.site.apply(graph, route.destination)?;
+                route
+                    .site
+                    .apply(graph, route.destination, used_requirements)?;
                 count += 1;
             }
         }
@@ -329,7 +500,7 @@ struct CallRoute {
     site: PathSite,
     callee: Id,
     by_policy: bool,
-    destination: Result<Id, BlockedPath>,
+    destination: Result<PathValue, BlockedPath>,
 }
 
 fn call_routes(
