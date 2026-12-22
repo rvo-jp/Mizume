@@ -1,6 +1,37 @@
-use super::{Session, diagnostic, empty_block, fs, native_process_guard};
+use super::{Session, diagnostic, empty_block, entry, fs, native_process_guard};
 use serde_json::json;
 use std::process::Command;
+
+#[test]
+fn owned_byte_scopes_supply_runtime_without_a_local_builder() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("scope.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let body = empty_block(&mut session);
+    let result = session.insert(json!({"kind":"hole","ty":"owned_bytes"}));
+    let forward = session.insert(json!({"kind":"function","name":"forward","params":[],
+        "body":body,"result":result,"returns":"owned_bytes"}));
+    session.ok(
+        json!({"op":"replace","id":result,"node":{"kind":"call","function":forward,"args":[]}}),
+    );
+
+    let call = session.insert(json!({"kind":"call","function":forward,"args":[]}));
+    let scope = empty_block(&mut session);
+    let owned = session.insert(json!({"kind":"with_bytes","value":call,"body":scope}));
+    let never = session.insert(json!({"kind":"bool","value":false}));
+    let inactive = session.insert(json!({"kind":"block","statements":[owned]}));
+    let active = empty_block(&mut session);
+    let branch = session.insert(json!({"kind":"if","condition":never,
+        "then_block":inactive,"else_block":active}));
+    let body = session.insert(json!({"kind":"block","statements":[branch]}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    entry(&mut session, body, result);
+    session.ok(json!({"op":"commit"}));
+    let program = temp.path().join("skip");
+    session.ok(json!({"op":"compile","output":program}));
+    assert!(Command::new(&program).status().unwrap().success());
+}
 
 #[test]
 fn generated_bytes_cross_modules_as_a_scoped_read_only_value() {
@@ -99,15 +130,18 @@ fn generated_bytes_cross_modules_as_a_scoped_read_only_value() {
     session.ok(json!({"op":"replace","id":frame_body,
         "node":{"kind":"block","statements":[update,discard,publish]}}));
     let error = session.ask(json!({"op":"commit"}));
-    assert!(diagnostic(&error, "immutable_bytes"), "{error}");
-    assert!(
-        error["diagnostics"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|record| { record["node"] == writable && record["code"] == "immutable_bytes" }),
-        "{error}"
-    );
+    for rejected in [update, writable] {
+        assert!(
+            error["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|record| {
+                    record["node"] == rejected && record["code"] == "immutable_bytes"
+                }),
+            "{error}"
+        );
+    }
     session.ok(json!({"op":"rollback"}));
 
     session.ok(json!({"op":"begin","revision":1}));

@@ -71,13 +71,13 @@ impl Code {
             || report_file_limit
             || program.graph().command_line().is_some()
             || program.nodes().any(|(_, node)| {
-                matches!(
-                    node,
-                    Node::ByteBuffer { .. }
-                        | Node::WithFileInput { .. }
-                        | Node::FoldFile { .. }
-                        | Node::FoldLinePair { .. }
-                )
+                lower::uses_byte_storage(node)
+                    || matches!(
+                        node,
+                        Node::WithFileInput { .. }
+                            | Node::FoldFile { .. }
+                            | Node::FoldLinePair { .. }
+                    )
             }))
         .then_some(FileRuntime {
             parallel,

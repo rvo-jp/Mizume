@@ -2261,6 +2261,12 @@ enum Binding {
     LineIndex(LineIndexKind),
 }
 
+#[derive(PartialEq, Eq)]
+enum OwnedBytesUse {
+    Return,
+    Scope,
+}
+
 #[derive(Clone)]
 struct Scope {
     module: Option<Id>,
@@ -3190,6 +3196,19 @@ impl Checker<'_> {
         }
     }
 
+    fn owned_bytes_use(&self, expression: Id) -> Option<OwnedBytesUse> {
+        let parent = self.graph.incoming().parent(expression)?;
+        match self.graph.nodes[&parent] {
+            Node::Function {
+                result,
+                returns: Type::OwnedBytes,
+                ..
+            } if result == expression => Some(OwnedBytesUse::Return),
+            Node::WithBytes { value, .. } if value == expression => Some(OwnedBytesUse::Scope),
+            _ => None,
+        }
+    }
+
     fn expect(&mut self, id: Id, expected: Type, scope: &Scope) {
         if let Some(actual) = self.expression(id, scope)
             && actual != expected
@@ -3932,11 +3951,7 @@ impl Checker<'_> {
                 }
             }
             Node::SealBytes { buffer } => {
-                if !self.graph.incoming().parent(id).is_some_and(|parent| {
-                    matches!(self.graph.nodes[&parent], Node::Function {
-                        result, returns: Type::OwnedBytes, ..
-                    } if result == id)
-                }) {
+                if self.owned_bytes_use(id) != Some(OwnedBytesUse::Return) {
                     self.analysis.error(
                         "unbound_owned_bytes",
                         id,
@@ -4958,19 +4973,7 @@ impl Checker<'_> {
             }
             return None;
         };
-        if *returns == Type::OwnedBytes
-            && !self.graph.incoming().parent(id).is_some_and(|parent| {
-                match self.graph.nodes[&parent] {
-                    Node::WithBytes { value, .. } => value == id,
-                    Node::Function {
-                        result,
-                        returns: Type::OwnedBytes,
-                        ..
-                    } => result == id,
-                    _ => false,
-                }
-            })
-        {
+        if *returns == Type::OwnedBytes && self.owned_bytes_use(id).is_none() {
             self.analysis.error(
                 "unbound_owned_bytes",
                 id,

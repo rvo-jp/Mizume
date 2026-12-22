@@ -160,6 +160,10 @@ pub(super) fn llvm(
     (module, compares_views)
 }
 
+pub(super) fn uses_byte_storage(node: &Node) -> bool {
+    matches!(node, Node::ByteBuffer { .. } | Node::WithBytes { .. })
+}
+
 // GNU/Linux arm64 reports available instructions in the AT_HWCAP (16) entry.
 const ARM_HWCAP: &str = r#"@mizume.arm64.hwcap = internal global i64 0
 declare dso_local i64 @getauxval(i64)
@@ -253,6 +257,7 @@ pub(crate) fn functions<'a>(
     let mut selects_lines = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
+        uses_buffers |= uses_byte_storage(node);
         match node {
             Node::WithLineIndex { .. } => {
                 uses_line_index = true;
@@ -378,7 +383,6 @@ pub(crate) fn functions<'a>(
         }
         uses_arrays |= !function.arrays.is_empty();
         checks_array_bounds |= function.checks_bounds;
-        uses_buffers |= !function.buffers.is_empty();
     }
     for choice in choice_writers {
         emit_choice_writer(graph, choice, module);
