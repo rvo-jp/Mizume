@@ -29,6 +29,7 @@ enum Signal {
     FoldStdout,
     UntrackedPublicationRead(FileEffect),
     CheckedSave,
+    MissingPublicationCandidate,
     ExternalCall,
     ResourceInvalidation(Id),
     Hole,
@@ -183,15 +184,21 @@ impl EffectIndex {
             else {
                 continue;
             };
-            if !publication.has_path_checks() {
-                continue;
-            }
-            let inputs = &publication.protect_inputs;
             let witness = EffectWitness {
                 function: *function,
                 operation: requirement,
                 first_call: None,
             };
+            // The executable diagnoses success without staging a required candidate.
+            if publication.verify_candidate.is_some() {
+                for signal in [Signal::MissingPublicationCandidate, Signal::StreamWrite] {
+                    witnesses.entry((*function, signal)).or_insert(witness);
+                }
+            }
+            if !publication.has_path_checks() {
+                continue;
+            }
+            let inputs = &publication.protect_inputs;
             entry_path_checks.insert(*function, witness);
             // The executable wrapper performs these checks after the entry
             // function returns. Internal calls do not have these effects.

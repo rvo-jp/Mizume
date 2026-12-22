@@ -111,7 +111,7 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 同じ SPG の仮引数を維持する改訂では、仮引数 ID と `positionals` から起動時の順を求められる。ID が再割り当てされる取り込みや統合をまたぐ場合は対応付けを確認する。`include_file_paths:true` は到達し得る読取り・書込みと、その由来の仮引数 ID を返す。由来が確定しないときは `parameter:null`、返した由来が全件より少ないときは `count` が配列長を超える。作用の照会が表すのは実行前に構造から分かる可能性。必要な場合は `revision` と `snapshot_sha256` を `build` へ渡し、照会した版から成果物を生成する。 [実行入口の意味論](FILE_IO.md#ヘルプと名前付きオプションを持つ実行入口)
 
-出力候補の検査を指定した入口は `publication_verification` に、発行先の仮引数ID `destination`、検査関数ID `function`、候補に続けて渡す仮引数IDの配列 `arguments` を返す。入口の作用とパスの照会は生成処理と宛先保護を扱う。検査関数が使う作用はその関数IDから確認できる。 [候補の検査](FILE_IO.md#検査してから候補を発行する)
+出力候補の検査を指定した入口は `publication_verification` に、発行先の仮引数ID `destination`、検査関数ID `function`、候補に続けて渡す仮引数IDの配列 `arguments` を返す。入口の作用とパスの照会は生成処理、宛先保護、候補が得られない場合の診断を扱う。検査関数が使う作用はその関数IDから確認できる。 [候補の検査](FILE_IO.md#検査してから候補を発行する)
 
 モードごとの作用を調べるときは `option_value` に名前付きオプションのラベル、真偽値、または `{"variant":26}` を指定する。`effect_scope.option_value` がその版のラベル、`effect_scope.argument` が仮引数に保存できる値。後の版にも同じ `argument` を指定すると、ラベルの改訂を追従できる。
 

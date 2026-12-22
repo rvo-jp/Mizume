@@ -1722,6 +1722,11 @@ fn entry_contract_scopes_file_roles_to_a_selected_call() {
         json!({"kind":"function","name":"entry","params":[left,mode,right],
         "body":body,"result":result,"returns":"i32"}),
     );
+    let candidate = seed.insert(json!({"kind":"parameter","name":"candidate","ty":"path"}));
+    let accepted = seed.insert(json!({"kind":"bool","value":true}));
+    let verifier_body = empty_block(&mut seed);
+    let verifier = seed.insert(json!({"kind":"function","name":"verify_output",
+        "params":[candidate],"body":verifier_body,"returns":"bool","result":accepted}));
     seed.insert(
         json!({"kind":"command_line","entry":entry,"positionals":[left,right],
         "help":"choose LEFT RIGHT\n","choice":{"parameter":mode,"option":"--mode",
@@ -1804,6 +1809,25 @@ fn entry_contract_scopes_file_roles_to_a_selected_call() {
     assert_eq!(copy["file_paths"]["read"]["count"], 1);
     assert_eq!(copy["file_paths"]["read"]["origins"][0]["parameter"], left);
     assert!(copy["file_effects"]["stream_write"].is_object(), "{copy}");
+
+    let (error, applied) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":3,"edits":[
+            {"op":"replace","id":next+3,"node":{
+                "kind":"requirement","targets":[entry],
+                "statement":"Protect inputs that were read and require a candidate",
+                "publish_output_on_success":{"destination":right,"protect_completed_input_reads":true,
+                                             "verify_candidate":{"function":verifier}}
+            }}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, read) = tool(&mut agent, "overview", request("read"));
+    assert!(!error, "{read}");
+    assert_eq!(read["effect_scope"]["scope"], "selected_call");
+    assert!(read["file_effects"]["stream_write"].is_object(), "{read}");
+    assert_eq!(read["file_paths"]["write"]["count"], 0);
 }
 
 #[test]

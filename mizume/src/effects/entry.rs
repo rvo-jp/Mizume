@@ -1,6 +1,6 @@
 //! Narrow a file-effect projection when the selected CLI mode directly forwards arguments.
 use super::{
-    EffectIndex, EffectWitness, FunctionEffects,
+    EffectIndex, EffectWitness, FunctionEffects, Signal,
     paths::{FileUse, UsePage},
 };
 use crate::model::{CliChoice, EntryInterface, FileEffect, Graph, Id, Node};
@@ -15,7 +15,12 @@ pub(crate) struct EffectScope<'a> {
 struct Forwarded {
     call: Id,
     parameters: BTreeMap<Id, Id>,
-    output_reads_checked: Option<EffectWitness>,
+    output_diagnostic: Option<OutputDiagnostic>,
+}
+
+enum OutputDiagnostic {
+    MissingCandidate(EffectWitness),
+    InputAlias(EffectWitness),
 }
 
 impl EffectIndex {
@@ -42,6 +47,7 @@ impl EffectIndex {
         };
         // A linked archive can execute initialization before a CLI arm is
         // selected. Effects from the whole entry remain authoritative there.
+        // Fixed publication checks can access paths outside the selected call.
         let output_checks = self.entry_path_checks.get(&entry.entry).copied();
         if self.report(entry.entry).external_call.is_some()
             || output_checks.is_some_and(|witness| {
@@ -90,13 +96,19 @@ impl EffectIndex {
                 _ => None,
             })
             .collect::<Option<_>>()?;
+        let output_diagnostic = self
+            .witnesses
+            .get(&(entry.entry, Signal::MissingPublicationCandidate))
+            .copied()
+            .map(OutputDiagnostic::MissingCandidate)
+            .or(output_checks.map(OutputDiagnostic::InputAlias));
         Some(EffectScope {
             index: self,
             function: *function,
             forwarded: Some(Forwarded {
                 call,
                 parameters,
-                output_reads_checked: output_checks,
+                output_diagnostic,
             }),
         })
     }
@@ -120,10 +132,16 @@ impl EffectScope<'_> {
             {
                 witness.first_call = Some(forwarded.call);
             }
-            // The wrapper can diagnose an input alias after the selected call.
-            if effects.stream_write.is_none() && effects.read.is_some() && effects.write.is_some() {
-                effects.stream_write = forwarded.output_reads_checked;
-            }
+            let wrapper = match forwarded.output_diagnostic {
+                Some(OutputDiagnostic::MissingCandidate(witness)) => Some(witness),
+                Some(OutputDiagnostic::InputAlias(witness))
+                    if effects.read.is_some() && effects.write.is_some() =>
+                {
+                    Some(witness)
+                }
+                _ => None,
+            };
+            effects.stream_write = effects.stream_write.or(wrapper);
         }
         effects
     }
