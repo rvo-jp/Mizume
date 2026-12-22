@@ -62,7 +62,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             &trial,
             allowed,
             function,
-            operation.kind,
+            &[operation.kind],
             operation.path,
             operation.witness.operation,
             use_.origins.iter().copied(),
@@ -108,12 +108,16 @@ fn destination(
     graph: &Graph,
     allowed: &BTreeSet<FilePermission>,
     function: Id,
-    effect: FileEffect,
+    effects: &[FileEffect],
     path: Id,
     witness: Id,
     origins: impl Iterator<Item = Option<Id>>,
 ) -> Outcome<Option<Id>> {
-    if allowed.contains(&FilePermission::Any(effect)) {
+    let unscoped = |effect| allowed.contains(&FilePermission::Any(effect));
+    let permits = |effect, parameter| {
+        unscoped(effect) || allowed.contains(&FilePermission::Parameter { effect, parameter })
+    };
+    if effects.iter().copied().all(unscoped) {
         return Ok(None);
     }
     if !matches!(graph.nodes[&path], Node::Hole { ty: Type::Path }) {
@@ -122,7 +126,7 @@ fn destination(
             let Some(parameter) = origin else {
                 return Ok(None);
             };
-            disallowed |= !allowed.contains(&FilePermission::Parameter { effect, parameter });
+            disallowed |= !effects.iter().all(|&effect| permits(effect, parameter));
         }
         if !disallowed {
             return Ok(None);
@@ -134,13 +138,25 @@ fn destination(
     let mut approved = params
         .iter()
         .copied()
-        .filter(|&parameter| allowed.contains(&FilePermission::Parameter { effect, parameter }));
+        .filter(|&parameter| effects.iter().all(|&effect| permits(effect, parameter)));
     let choice = approved.next();
     if approved.next().is_some() {
         return Err(failure(
             "ambiguous_file_destination",
             witness,
             "the file policy permits multiple arguments for this operation",
+        ));
+    }
+    if choice.is_none()
+        && effects.len() > 1
+        && effects
+            .iter()
+            .all(|&effect| params.iter().any(|&parameter| permits(effect, parameter)))
+    {
+        return Err(failure(
+            "conflicting_file_destination",
+            path,
+            "no path argument is permitted for every file effect using this value",
         ));
     }
     Ok(choice)
@@ -201,14 +217,15 @@ fn route_calls(
             continue;
         }
         // Path cannot be compared or passed to a native C import.
-        // A parameter that only flows to one kind of file operation has no other observable use.
+        // The path can only be observed at these file operations.
         for (position, &parameter) in params.iter().enumerate() {
-            let mut kinds = FileEffect::ALL
+            let kinds: Vec<_> = FileEffect::ALL
                 .into_iter()
-                .filter(|&effect| paths.has_use(callee, effect, Some(parameter)));
-            let (Some(effect), None) = (kinds.next(), kinds.next()) else {
+                .filter(|&effect| paths.has_use(callee, effect, Some(parameter)))
+                .collect();
+            if kinds.is_empty() {
                 continue;
-            };
+            }
             for &(caller, call) in calls {
                 let Some(allowed) = permissions.get(&caller) else {
                     continue;
@@ -217,17 +234,16 @@ fn route_calls(
                     unreachable!("incoming edges identify calls");
                 };
                 let argument = args[position];
-                if !matches!(
-                    graph.nodes[&argument],
-                    Node::Read { .. } | Node::Hole { ty: Type::Path }
-                ) {
-                    continue;
+                match graph.nodes[&argument] {
+                    Node::Hole { ty: Type::Path } => {}
+                    Node::Read { .. } if kinds.len() == 1 => {}
+                    _ => continue,
                 }
                 if let Some(destination) = destination(
                     graph,
                     allowed,
                     caller,
-                    effect,
+                    &kinds,
                     argument,
                     call,
                     paths.origins(argument),

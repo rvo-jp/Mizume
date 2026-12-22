@@ -87,6 +87,75 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
 }
 
 #[test]
+fn a_missing_path_can_satisfy_several_effects_at_the_same_call() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("normalizer.spg.json");
+    let mut session = Session::open_as("mcp", &project);
+    initialize(&mut session, "2025-11-25");
+    let edits: Vec<_> = [
+        json!({"kind":"parameter","name":"file","ty":"path"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"byte_buffer","name":"bytes","source":2}),
+        json!({"kind":"append_text","buffer":3,"text":"!"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"save_bytes","buffer":3,"path":5}),
+        json!({"kind":"block","statements":[3,4,6]}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"function","name":"normalize","params":[1],"body":7,"result":8,"returns":"i32"}),
+        json!({"kind":"parameter","name":"source","ty":"path"}),
+        json!({"kind":"parameter","name":"current","ty":"path"}),
+        json!({"kind":"parameter","name":"archive","ty":"path"}),
+        json!({"kind":"hole","ty":"path"}),
+        json!({"kind":"call","function":9,"args":[13]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"function","name":"refresh","params":[10,11,12],"body":15,"result":14,"returns":"i32"}),
+        json!({"kind":"requirement","statement":"Refresh the current report","targets":[16],"retained":true,
+            "allowed_file_effects":[{"effect":"read","parameter":10},{"effect":"read","parameter":11},
+                                    {"effect":"write","parameter":11},{"effect":"write","parameter":12}]}),
+        json!({"kind":"requirement","statement":"Only the current report changes","targets":[16],"exit_code":0,
+            "inputs":["source","current","archive"],
+            "files":{"setup":{"source":"incoming","current":"report","archive":"kept"},
+                     "expect":{"source":"incoming","current":"report!","archive":"kept"}}}),
+    ]
+    .into_iter()
+    .map(insert)
+    .chain([
+        json!({"op":"set_entry","entry":16}),
+        json!({"op":"enforce_file_policy","requirement":17}),
+    ])
+    .collect();
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":edits}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([18]));
+    assert_eq!(applied["refactorings"][0]["routed_call_arguments"], 1);
+    session.close();
+
+    let conflicting = temp.path().join("conflicting.spg.json");
+    let mut session = Session::open_as("mcp", &conflicting);
+    initialize(&mut session, "2025-11-25");
+    let mut conflicting_edits = edits;
+    conflicting_edits[16]["node"]["allowed_file_effects"]
+        .as_array_mut()
+        .unwrap()
+        .remove(1);
+    let (failed, denied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":conflicting_edits}),
+    );
+    assert!(
+        failed && diagnostic(&denied, "conflicting_file_destination"),
+        "{denied}"
+    );
+    assert!(!conflicting.exists());
+}
+
+#[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
