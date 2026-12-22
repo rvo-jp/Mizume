@@ -1,7 +1,9 @@
 //! Merge validated Git snapshots while preserving the current branch's node IDs.
 use super::{
     call_contracts::{self, CallRepairs},
-    parameter_flow, scope,
+    parameter_flow,
+    parameter_order::positional_use,
+    scope,
 };
 use crate::{
     check::{
@@ -130,6 +132,8 @@ fn merge(
     let base_view = Indexed::new(base, base_ids, &keys);
     let current_view = Indexed::new(current, current_ids, &keys);
     let incoming_view = Indexed::new(incoming, incoming_ids, &keys);
+    let [base_orders, current_orders, incoming_orders] =
+        reordered_signatures(&base_view, &current_view, &incoming_view);
     let mut resolved = BTreeMap::new();
     for (&identity, &key) in &keys {
         let label = current_view
@@ -139,12 +143,19 @@ fn merge(
             .expect("union identities have a source");
         if let Some(node) = select(
             label,
-            base_view.node(key),
-            current_view.node(key),
-            incoming_view.node(key),
+            base_view.node_for_merge(key, &base_orders),
+            current_view.node_for_merge(key, &current_orders),
+            incoming_view.node_for_merge(key, &incoming_orders),
         )? {
             resolved.insert(key, (identity, node));
         }
+    }
+
+    for (branch, orders) in [
+        (&current_view, &current_orders),
+        (&incoming_view, &incoming_orders),
+    ] {
+        branch.check_positional_uses(orders, &resolved)?;
     }
 
     let (mut candidate, mut receipt) = materialize(
@@ -272,6 +283,63 @@ impl<'a> Indexed<'a> {
         Some(node)
     }
 
+    fn parameters(&self, key: Id) -> Option<Vec<Id>> {
+        let Node::Function { params, .. } = &self.graph.nodes[&self.handle(key)?] else {
+            return None;
+        };
+        Some(params.iter().map(|id| self.unified[id]).collect())
+    }
+
+    fn node_for_merge(&self, key: Id, orders: &BTreeMap<Id, Vec<Id>>) -> Option<Node> {
+        let mut node = self.node(key)?;
+        if let Node::Call { function, args } = &mut node
+            && let Some(parameters) = orders.get(function)
+            && let Some(bound) = args.bind_legacy(parameters)
+        {
+            *args = bound;
+        }
+        Some(node)
+    }
+
+    fn check_positional_uses(
+        &self,
+        orders: &BTreeMap<Id, Vec<Id>>,
+        resolved: &BTreeMap<Id, (Identity, Node)>,
+    ) -> Outcome<()> {
+        for (&function, authored) in orders {
+            let Some((_, Node::Function { params, .. })) = resolved.get(&function) else {
+                continue;
+            };
+            if authored == params {
+                continue;
+            }
+            let handle = self
+                .handle(function)
+                .expect("branch defines each ordered signature");
+            let moved = |argument: u32| {
+                let slot = argument as usize;
+                authored.get(slot) != params.get(slot)
+            };
+            let kept = |id| {
+                let key = self.unified[&id];
+                match resolved.get(&key) {
+                    Some((_, Node::Module { exports, .. })) => exports.contains(&function),
+                    Some((_, Node::Function { .. })) => key == function,
+                    Some((_, node)) => self.node(key).as_ref() == Some(node),
+                    None => false,
+                }
+            };
+            if let Some(position) = positional_use(self.graph, handle, moved, kept) {
+                return Err(failure(
+                    "merge_positional_signature",
+                    position.node(),
+                    "resolve the positional contract introduced for the other parameter order",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn approved_parameter_relays(
         &self,
         index: &CallIndex,
@@ -321,6 +389,32 @@ impl<'a> Indexed<'a> {
         };
         scope::verified_forwarding(self.graph, policy, wrapper)
     }
+}
+
+/// A positional call belongs to the signature of the branch that authored it.
+fn reordered_signatures(
+    base: &Indexed<'_>,
+    current: &Indexed<'_>,
+    incoming: &Indexed<'_>,
+) -> [BTreeMap<Id, Vec<Id>>; 3] {
+    let mut orders: [BTreeMap<_, _>; 3] = std::array::from_fn(|_| BTreeMap::new());
+    for &key in current.handles.keys() {
+        let (Some(left), Some(right)) = (current.parameters(key), incoming.parameters(key)) else {
+            continue;
+        };
+        if left == right
+            || left.len() != right.len()
+            || left.iter().collect::<BTreeSet<_>>() != right.iter().collect::<BTreeSet<_>>()
+        {
+            continue;
+        }
+        if let Some(previous) = base.parameters(key) {
+            orders[0].insert(key, previous);
+        }
+        orders[1].insert(key, left);
+        orders[2].insert(key, right);
+    }
+    orders
 }
 
 fn select(

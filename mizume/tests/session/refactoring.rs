@@ -2888,13 +2888,24 @@ fn reordering_private_parameters_keeps_bound_calls_and_their_effects() {
     let mut updated = restored["nodes"][&key].clone();
     updated["args"][1]["value"] = replacement.clone();
     let second_key = second.as_u64().unwrap().to_string();
+    let fresh = replacement.as_u64().unwrap();
+    let run_key = run.as_u64().unwrap().to_string();
+    let mut run_node = restored["nodes"][&run_key].clone();
+    run_node["result"] = json!(fresh + 6);
     let (error, edited) = tool(
         &mut other,
         "apply",
         json!({"revision":revision,"verify":true,"edits":[
             insert(restored["nodes"][&second_key].clone()),
             {"op":"replace","id":call,"node":updated},
-            {"op":"remove","id":second}
+            {"op":"remove","id":second},
+            insert(json!({"kind":"i32","value":3})),
+            insert(json!({"kind":"i32","value":5})),
+            insert(json!({"kind":"call","function":subtract,"args":[fresh+1,fresh+2]})),
+            insert(json!({"kind":"i32","value":2})),
+            insert(json!({"kind":"binary","op":"subtract","left":fresh+3,"right":fresh+4})),
+            insert(json!({"kind":"binary","op":"add","left":call,"right":fresh+5})),
+            {"op":"replace","id":run,"node":run_node}
         ]}),
     );
     assert!(!error, "{edited}");
