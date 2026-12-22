@@ -362,7 +362,12 @@ pub(super) fn repair_flows(
                 deferred.push(replay);
                 continue;
             }
-            let peers = &by_argument[&(replay.target, replay.scope.target_slot)];
+            let peers = if ready.is_empty() {
+                // A repair in a cycle can establish another flow's carriers.
+                &[][..]
+            } else {
+                by_argument[&(replay.target, replay.scope.target_slot)].as_slice()
+            };
             match replay.repair(&mut candidate, &index, peers) {
                 Ok(report) => {
                     candidate.nodes.insert(replay.id, replay.approved.clone());
@@ -420,6 +425,7 @@ impl Replay<'_> {
         };
         let mut context = BTreeMap::new();
         let mut relays = Vec::new();
+        let peer_carriers = OnceCell::new();
         for (&function, slots) in &carriers {
             if index.is_public(function) && !current.sources.contains_key(&function) {
                 return Err(failure(
@@ -428,7 +434,27 @@ impl Replay<'_> {
                     "choose a source at this public boundary before repairing the flow",
                 ));
             }
-            if let Some(&(_, parameter)) = slots.first() {
+            if let Some(&(_, first)) = slots.first() {
+                let mut parameter = first;
+                if slots.len() > 1 && peers.len() > 1 {
+                    // Both direct calls and new relay arguments use this binding.
+                    let related = peer_carriers.get_or_init(|| {
+                        peers
+                            .iter()
+                            .filter(|peer| peer.id != *requirement)
+                            .map(|peer| index.infer(candidate, &peer.scope, peer.flow.previous))
+                            .collect::<Vec<_>>()
+                    });
+                    if let Some(&(_, shared)) = slots.iter().find(|&&(_, binding)| {
+                        related.iter().all(|peer| {
+                            peer.get(&function).is_none_or(|accepted| {
+                                accepted.iter().any(|&(_, parameter)| parameter == binding)
+                            })
+                        })
+                    }) {
+                        parameter = shared;
+                    }
+                }
                 context.insert(function, parameter);
             } else if !known.contains(&function) {
                 relays.push((function, relay_name(candidate, function, name)));
@@ -442,7 +468,6 @@ impl Replay<'_> {
         }
 
         let mut edits = Vec::new();
-        let peer_carriers = OnceCell::new();
         for (call, caller) in index.incoming(*target) {
             let Some(slots) = carriers.get(&caller) else {
                 continue;
@@ -463,42 +488,16 @@ impl Replay<'_> {
                     format!("call {call} needs an explicit decision about the target argument"),
                 ));
             }
-            let binding = match slots.as_slice() {
-                [] => None,
-                slots if peers.len() <= 1 => Some(slots[0].1),
-                _ => {
-                    // Two retained flows may constrain the same call. Prefer a
-                    // parameter proved to carry the value under every such flow.
-                    let peers = peer_carriers.get_or_init(|| {
-                        peers
-                            .iter()
-                            .filter(|peer| peer.id != *requirement)
-                            .map(|peer| index.infer(candidate, &peer.scope, peer.flow.previous))
-                            .collect::<Vec<_>>()
-                    });
-                    let shared = slots.iter().find(|&&(_, binding)| {
-                        peers.iter().all(|peer| {
-                            peer.get(&caller).is_none_or(|accepted| {
-                                accepted.iter().any(|&(_, parameter)| parameter == binding)
-                            })
-                        })
-                    });
-                    Some(shared.ok_or_else(|| failure(
-                    "parameter_flow_no_carrier", argument,
-                    format!("call {call} needs a parameter shared by its retained argument flows"),
-                ))?.1)
-                }
-            };
-            edits.push((argument, caller, binding));
+            edits.push((argument, caller));
         }
 
         let (forwarded, fallbacks) =
             add_relay_parameters(candidate, index, &mut context, &relays, flow.previous)?;
-        for &(argument, caller, binding) in &edits {
+        for &(argument, caller) in &edits {
             candidate.nodes.insert(
                 argument,
                 Node::Read {
-                    binding: binding.unwrap_or_else(|| context[&caller]),
+                    binding: context[&caller],
                 },
             );
         }

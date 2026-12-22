@@ -987,10 +987,9 @@ fn replay_uses_the_binding_shared_by_two_conditions_on_one_call() {
     let target_argument = session.insert(json!({"kind":"read","binding":second}));
     let store = session.insert(json!({"kind":"call","function":target,"args":[target_argument]}));
     let body = empty_block(&mut session);
-    let relay = session.insert(
-        json!({"kind":"function","name":"relay","params":[first,second],
-        "body":body,"result":store,"returns":"i32"}),
-    );
+    let mut relay_node = json!({"kind":"function","name":"relay","params":[first,second],
+        "body":body,"result":store,"returns":"i32"});
+    let relay = session.insert(relay_node.clone());
     let limit = session.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
     let args: Vec<_> = (0..2)
         .map(|_| session.insert(json!({"kind":"read","binding":limit})))
@@ -1010,7 +1009,11 @@ fn replay_uses_the_binding_shared_by_two_conditions_on_one_call() {
         );
     }
     session.ok(json!({"op":"commit"}));
+    session.close();
 
+    let added = directory.path().join("added-relay.spg.json");
+    fs::copy(&project, &added).unwrap();
+    let mut session = Session::open(&project);
     session.ok(json!({"op":"begin","revision":1}));
     session.ok(json!({"op":"replace","id":target_argument,"node":{"kind":"i32","value":7}}));
     let repaired = session.ok(json!({"op":"enforce_call_contracts"}));
@@ -1018,6 +1021,68 @@ fn replay_uses_the_binding_shared_by_two_conditions_on_one_call() {
     session.ok(json!({"op":"commit"}));
     let argument = session.ok(json!({"op":"inspect","node":target_argument}));
     assert_eq!(argument["node"], json!({"kind":"read","binding":second}));
+    session.close();
+
+    let mut session = Session::open(&added);
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":target_argument,"node":{"kind":"i32","value":7}}));
+    let body = empty_block(&mut session);
+    let helper = session.insert(json!({"kind":"function","name":"helper","params":[],
+        "body":body,"result":store,"returns":"i32"}));
+    let call = session.insert(json!({"kind":"call","function":helper,"args":[]}));
+    relay_node["result"] = call.clone();
+    session.ok(json!({"op":"replace","id":relay,"node":relay_node}));
+    let repaired = session.ok(json!({"op":"enforce_call_contracts"}));
+    assert_eq!(repaired["parameter_flow_replay"]["added_parameters"], 1);
+    session.ok(json!({"op":"commit"}));
+    let invocation = session.ok(json!({"op":"inspect","node":call}));
+    let argument = session.ok(json!({"op":"inspect","node":invocation["node"]["args"][0]}));
+    assert_eq!(argument["node"], json!({"kind":"read","binding":second}));
+}
+
+#[test]
+fn cyclic_argument_flows_can_repair_a_peer_that_has_no_carrier_yet() {
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("recursive-flow.spg.json");
+    let mut session = Session::open(&project);
+    session.ok(json!({"op":"begin","revision":0}));
+    let mut bindings = Vec::new();
+    for (index, name) in ["route", "target", "queue", "update"]
+        .into_iter()
+        .enumerate()
+    {
+        let parameter = session.insert(json!({"kind":"parameter","name":"limit","ty":"i32"}));
+        let argument = session.insert(json!({"kind":"read","binding":parameter}));
+        // Each function occupies five nodes. Forward references close the cycle.
+        let next = ((index + 1) % 4 + 1) * 5;
+        let call = session.insert(json!({"kind":"call","function":next,"args":[argument]}));
+        let body = empty_block(&mut session);
+        let function = session.insert(json!({"kind":"function","name":name,"params":[parameter],
+            "body":body,"result":call,"returns":"i32"}));
+        bindings.push((function, parameter, argument));
+    }
+    for (source, target) in [(0, 1), (2, 1), (0, 3)] {
+        let (source, parameter, _) = &bindings[source];
+        let (target, target_parameter, _) = &bindings[target];
+        session.insert(
+            json!({"kind":"requirement","retained":true,"targets":[target],
+            "statement":"Keep the selected value across recursive calls","parameter_flow":{
+                "sources":[{"function":source,"parameter":parameter}],
+                "target_parameter":target_parameter,"previous":7
+            }}),
+        );
+    }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    for (_, _, argument) in [&bindings[0], &bindings[2]] {
+        session.ok(json!({"op":"replace","id":argument,"node":{"kind":"i32","value":7}}));
+    }
+    let repaired = session.ok(json!({"op":"enforce_call_contracts"}));
+    assert_eq!(
+        repaired["parameter_flow_replays"].as_array().unwrap().len(),
+        2
+    );
+    session.ok(json!({"op":"commit"}));
 }
 
 #[test]
