@@ -812,6 +812,15 @@ fn retained_byte_fold_proof_survives_reordering_the_private_update() {
 
 #[test]
 fn byte_first_update_completion_preserves_the_view_and_file_reports() {
+    check_byte_report_completion(false);
+}
+
+#[test]
+fn byte_first_update_completion_preserves_an_unsigned_report_field() {
+    check_byte_report_completion(true);
+}
+
+fn check_byte_report_completion(unsigned_report: bool) {
     if !solver_available() {
         return;
     }
@@ -823,17 +832,26 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
 
     let total = edit.insert(json!({"kind":"record_field","name":"total","ty":"i32"}));
     let accept = edit.insert(json!({"kind":"record_field","name":"accept","ty":"bool"}));
-    let wide = edit.insert(json!({"kind":"record_field","name":"wide","ty":"size"}));
-    let summary =
-        edit.insert(json!({"kind":"record_type","name":"summary","fields":[accept,total,wide]}));
+    let wide = unsigned_report
+        .then(|| edit.insert(json!({"kind":"record_field","name":"wide","ty":"size"})));
+    let columns: Vec<_> = [total.clone()].into_iter().chain(wide.clone()).collect();
+    let fields: Vec<_> = [accept.clone()]
+        .into_iter()
+        .chain(columns.clone())
+        .collect();
+    let summary = edit.insert(json!({"kind":"record_type","name":"summary","fields":fields}));
     let summary_type = json!({"record":summary});
     let record = |edit: &mut Session, value: &Value| {
         let accepted = edit.insert(json!({"kind":"bool","value":true}));
-        let wide_value = edit.insert(json!({"kind":"size","value":"18446744073709551615"}));
-        edit.insert(json!({"kind":"record_value","record":summary,"fields":[
-            {"field":accept,"value":accepted},{"field":total,"value":value},
-            {"field":wide,"value":wide_value}
-        ]}))
+        let mut fields = vec![
+            json!({"field":accept,"value":accepted}),
+            json!({"field":total,"value":value}),
+        ];
+        if let Some(wide) = &wide {
+            let value = edit.insert(json!({"kind":"size","value":"18446744073709551615"}));
+            fields.push(json!({"field":wide,"value":value}));
+        }
+        edit.insert(json!({"kind":"record_value","record":summary,"fields":fields}))
     };
     let byte_view = |edit: &mut Session| {
         edit.insert(json!({"kind":"parameter","name":"bytes","ty":"byte_view"}))
@@ -874,19 +892,20 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
     let body = empty_block(&mut edit);
     let initialize_report = edit.insert(json!({"kind":"function","name":"initialize_report",
         "params":[],"body":body,"result":initial,"returns":summary_type}));
-    let input = byte_view(&mut edit);
-    let bytes = read(&mut edit, &input);
-    let seed = edit.insert(json!({"kind":"call","function":initialize_report,"args":[]}));
-    let folded = edit.insert(json!({"kind":"call","function":walk,"args":[seed,bytes]}));
+    let fold_view = |edit: &mut Session| {
+        let input = byte_view(edit);
+        let bytes = read(edit, &input);
+        let seed = edit.insert(json!({"kind":"call","function":initialize_report,"args":[]}));
+        let folded = edit.insert(json!({"kind":"call","function":walk,"args":[seed,bytes]}));
+        (input, folded)
+    };
+    let (input, folded) = fold_view(&mut edit);
     let body = empty_block(&mut edit);
     let report = edit.insert(
         json!({"kind":"function","name":"view_report","params":[input],
         "body":body,"result":folded,"returns":summary_type}),
     );
-    let input = byte_view(&mut edit);
-    let bytes = read(&mut edit, &input);
-    let seed = edit.insert(json!({"kind":"call","function":initialize_report,"args":[]}));
-    let folded = edit.insert(json!({"kind":"call","function":walk,"args":[seed,bytes]}));
+    let (input, folded) = fold_view(&mut edit);
     let result = edit.insert(json!({"kind":"record_get","value":folded,"field":total}));
     let view_total = function(&mut edit, "view_total", &[input], &result, "i32");
     let input_path = edit.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
@@ -899,18 +918,54 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
         &output_hole,
         "i32",
     );
-    edit.insert(json!({"kind":"module","name":"reporting",
-        "functions":[step,walk,initialize_report,report,view_total,file],"exports":[walk,report,view_total,file]}));
+    let mut functions = vec![step.clone(), initialize_report.clone()];
+    let mut exports = vec![
+        walk.clone(),
+        report.clone(),
+        view_total.clone(),
+        file.clone(),
+    ];
+    let final_projection = wide.as_ref().map(|field| {
+        let state = edit.insert(json!({"kind":"parameter","name":"state","ty":summary_type}));
+        let value = read(&mut edit, &state);
+        let wide_value = edit.insert(json!({"kind":"record_get","value":value,"field":field}));
+        let sibling = integer(&mut edit, 77);
+        let accepted = edit.insert(json!({"kind":"bool","value":true}));
+        let result = edit.insert(json!({"kind":"record_value","record":summary,"fields":[
+            {"field":accept,"value":accepted},{"field":total,"value":sibling},
+            {"field":field,"value":wide_value}
+        ]}));
+        let body = empty_block(&mut edit);
+        let finalizer = edit.insert(json!({"kind":"function","name":"finalize_report",
+            "params":[state],"body":body,"result":result,"returns":summary_type}));
+        let (input, folded) = fold_view(&mut edit);
+        let result = call(&mut edit, &finalizer, folded);
+        let body = empty_block(&mut edit);
+        let finalized = edit.insert(json!({"kind":"function","name":"final_view",
+            "params":[input],"body":body,"result":result,"returns":summary_type}));
+        functions.push(finalizer);
+        exports.push(finalized.clone());
+        (finalized, field, sibling)
+    });
+    functions.extend(exports.iter().cloned());
+    edit.insert(
+        json!({"kind":"module","name":"reporting","functions":functions,"exports":exports}),
+    );
     let delegation = edit.insert(json!({"kind":"requirement","targets":[file],"retained":true,
         "statement":"Use the view report to publish byte totals",
-        "delegation":{"function":report,"max_buffer_bytes":4096,"output":{"accept":accept,"fields":[total,wide]}}
+        "delegation":{"function":report,"max_buffer_bytes":4096,"output":{"accept":accept,"fields":columns}}
     }));
     edit.ok(json!({"op":"implement_byte_fold","function":walk,"update":step}));
     edit.ok(json!({"op":"implement_delegation","requirement":delegation}));
     edit.ok(json!({"op":"set_entry","entry":file}));
+    let expected_output = if unsigned_report {
+        "294\n18446744073709551615\n"
+    } else {
+        "294\n"
+    };
     let native = edit.insert(json!({"kind":"requirement","targets":[file],"retained":true,
         "statement":"Write the sum of the byte values in abc","inputs":["input","output"],"exit_code":0,
-        "files":{"setup":{"input":"abc","output":"old"},"expect":{"output":"294\n18446744073709551615\n"}}
+        "files":{"setup":{"input":"abc","output":"old"},"expect":{"output":expected_output}}
     }));
     edit.ok(json!({"op":"commit"}));
     edit.close();
@@ -928,28 +983,33 @@ fn byte_first_update_completion_preserves_the_view_and_file_reports() {
     };
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-11-25");
-    let retain_wide = json!({"op":"insert","node":{"kind":"requirement","targets":[report],
-        "retained":true,"preserve_result_from":{"commit":reference,"field":wide},
-        "statement":"Keep the unsigned report field"}});
+    let mut requirements = vec![retain(&walk), retain(&report), retain(&view_total)];
+    let mut reorder = vec![json!({"op":"reorder_parameters","function":step,"order":[byte,state]})];
+    if let Some((finalized, field, sibling)) = final_projection {
+        requirements.push(
+            json!({"op":"insert","node":{"kind":"requirement","targets":[finalized],
+            "retained":true,"preserve_result_from":{"commit":reference,"field":field},
+            "statement":"Keep the unsigned report field"}}),
+        );
+        reorder.push(json!({"op":"replace","id":sibling,"node":{"kind":"i32","value":78}}));
+    }
     let (error, approved) = tool(
         &mut mcp,
         "apply",
-        json!({"revision":1,"verify":true,
-            "edits":[retain(&walk),retain(&report),retain(&view_total),retain_wide]}),
+        json!({"revision":1,"verify":true,"edits":requirements}),
     );
     assert!(!error, "{approved}");
-    let expected = json!([
-        approved["inserted"][0]["id"],
-        approved["inserted"][1]["id"],
-        approved["inserted"][2]["id"],
-        approved["inserted"][3]["id"]
-    ]);
+    let expected: Vec<_> = approved["inserted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].clone())
+        .collect();
+    let expected = json!(expected);
     let (error, reordered) = tool(
         &mut mcp,
         "apply",
-        json!({"revision":2,"verify":true,"edits":[
-            {"op":"reorder_parameters","function":step,"order":[byte,state]}
-        ]}),
+        json!({"revision":2,"verify":true,"edits":reorder}),
     );
     assert!(!error, "{reordered}");
     assert_eq!(reordered["verified_result_equivalence"], expected);
