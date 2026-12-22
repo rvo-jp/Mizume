@@ -64,6 +64,121 @@ fn importing_a_policy_path_carries_its_definition_without_entry_conditions() {
 }
 
 #[test]
+fn larger_module_import_does_not_rewrite_a_reused_policy_projection() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source.spg.json");
+    let mut author = Session::open(&source);
+    author.ok(json!({"op":"begin","revision":0}));
+    let base =
+        author.insert(json!({"kind":"module","name":"base_reader","functions":[],"exports":[]}));
+    let combined = author
+        .insert(json!({"kind":"module","name":"combined_reader","functions":[],"exports":[]}));
+    let policy = author.insert(json!({"kind":"requirement","targets":[base,combined],"retained":true,
+        "statement":"Read only the first path","allowed_file_effects":[{"effect":"read","argument":0}]}));
+    let mut callee = None;
+    for (module, name) in [(base, "base_reader"), (combined, "combined_reader")] {
+        let input = author.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+        let source = author.insert(json!({"kind":"policy_path","requirements":[policy]}));
+        let bytes = author.insert(json!({"kind":"byte_buffer","name":"data","source":source}));
+        let mut statements = vec![bytes.clone()];
+        if let Some(target) = &callee {
+            let arg = author.insert(json!({"kind":"read","binding":input}));
+            let call = author.insert(json!({"kind":"call","function":target,"args":[arg]}));
+            statements.push(author.insert(json!({"kind":"discard","value":call})));
+        }
+        let body = author.insert(json!({"kind":"block","statements":statements}));
+        let result = author.insert(json!({"kind":"byte_len","buffer":bytes}));
+        let function = author.insert(
+            json!({"kind":"function","name":name,"params":[input],"returns":"i32",
+            "body":body,"result":result}),
+        );
+        author.ok(
+            json!({"op":"replace","id":module,"node":{"kind":"module","name":name,
+            "functions":[function],"exports":[function]}}),
+        );
+        callee = Some(function);
+    }
+    author.ok(json!({"op":"commit"}));
+    author.close();
+    let digest = super::sha256(&fs::read(source).unwrap());
+    let host = temp.path().join("host.spg.json");
+    let mut consumer = Session::open_as("mcp", &host);
+    initialize(&mut consumer, "2025-11-25");
+    let import = |module| json!({"op":"import_module","snapshot":"source.spg.json","module":module,"sha256":digest});
+    let (failed, saved) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":0,"edits":[import("base_reader")]}),
+    );
+    assert!(!failed, "{saved}");
+    let approved = fs::read(&host).unwrap();
+    let (failed, rejected) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":1,"edits":[import("combined_reader")]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "module_dependency_conflict"),
+        "{rejected}"
+    );
+    assert_eq!(fs::read(host).unwrap(), approved);
+    consumer.close();
+}
+
+#[test]
+fn binding_path_holes_checks_the_whole_edit_and_intersected_scope() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("binding.spg.json");
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    let mut readers = Vec::new();
+    for (name, count) in [("one_path", 1), ("two_paths", 2), ("private", 1)] {
+        let params: Vec<_> = (0..count)
+            .map(|index| {
+                session
+                    .insert(json!({"kind":"parameter","name":format!("input{index}"),"ty":"path"}))
+            })
+            .collect();
+        let source = session.insert(json!({"kind":"hole","ty":"path"}));
+        let buffer = session.insert(json!({"kind":"byte_buffer","name":"data","source":source}));
+        let body = session.insert(json!({"kind":"block","statements":[buffer]}));
+        let result = session.insert(json!({"kind":"byte_len","buffer":buffer}));
+        readers.push((
+            session.insert(
+                json!({"kind":"function","name":name,"params":params,"returns":"i32",
+            "body":body,"result":result}),
+            ),
+            source,
+        ));
+    }
+    let members: Vec<_> = readers.iter().map(|(id, _)| id).collect();
+    let module = session.insert(json!({"kind":"module","name":"readers",
+        "functions":members,"exports":&members[..2]}));
+    let broad = session.insert(json!({"kind":"requirement","targets":[module,readers[2].0],
+        "statement":"Allow named reads","allowed_file_effects":["read"]}));
+    let narrow = session.insert(
+        json!({"kind":"requirement","targets":[module],"statement":"Use the first argument",
+        "allowed_file_effects":[{"effect":"read","argument":0}]}),
+    );
+
+    let refused = session.ask(json!({"op":"bind_file_paths","requirements":[broad]}));
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert!(diagnostic(&refused, "policy_path_not_unique"), "{refused}");
+    assert_eq!(refused["diagnostics"][0]["node"], readers[1].1);
+    for (_, source) in &readers {
+        let draft = session.ok(json!({"op":"inspect","view":"draft","node":source}));
+        assert_eq!(draft["node"]["kind"], "hole");
+    }
+    let bound = session.ok(json!({"op":"bind_file_paths","requirements":[broad,narrow]}));
+    assert_eq!(bound["bound_file_paths"], 2);
+    session.ok(json!({"op":"commit"}));
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let excluded = readers[2].1.to_string();
+    assert_eq!(saved["nodes"][excluded]["kind"], "hole");
+    session.close();
+}
+
+#[test]
 fn a_module_shares_dense_path_proofs_only_within_their_scope() {
     const BITS: usize = 6;
     const PATHS: usize = 1 << BITS;

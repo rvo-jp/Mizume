@@ -29,20 +29,14 @@ pub(crate) fn bind(graph: &mut Graph, requirements: Vec<Id>) -> Outcome<usize> {
     }
     let targets = targets.expect("a named policy list is nonempty");
     let index = EffectIndex::of(graph, false);
-    let paths: BTreeSet<_> = index
-        .operations
-        .iter()
-        .filter_map(|operation| {
-            (!operation.entry_only
-                && targets.contains(&operation.witness.function)
-                && matches!(graph.nodes[&operation.path], Node::Hole { ty: Type::Path }))
-            .then_some(operation.path)
-        })
-        .collect();
+    let paths = direct_paths(&index.operations, |operation| {
+        targets.contains(&operation.witness.function)
+            && matches!(graph.nodes[&operation.path], Node::Hole { ty: Type::Path })
+    });
     let count = paths.len();
     let requirements: Vec<_> = requirements.into_iter().collect();
     let mut trial = graph.clone();
-    for path in paths {
+    for path in paths.into_keys() {
         trial.nodes.insert(
             path,
             Node::PolicyPath {

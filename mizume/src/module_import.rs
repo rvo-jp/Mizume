@@ -367,6 +367,20 @@ impl<'a> Module<'a> {
         let mut copies = Copies::default();
         self.reuse_dependencies(draft, &mut copies)?;
         let (ids, next) = self.assign(draft.next_id, copies.ids)?;
+        // A policy may have had a narrower scope when a dependency was
+        // imported on its own. Preserve that dependency's saved definition.
+        for &source in self.policies.keys() {
+            let target = ids[&source];
+            if let Some(existing) = draft.nodes.get(&target)
+                && self.materialize(source, &ids) != *existing
+            {
+                return Err(failure(
+                    "module_dependency_conflict",
+                    target,
+                    "this import would change the file policy of an existing shared dependency",
+                ));
+            }
+        }
         self.install(draft, &ids, next);
         Ok(self.receipt(&ids))
     }
