@@ -182,7 +182,8 @@ fn a_missing_path_can_satisfy_several_effects_at_the_same_call() {
 fn module_file_roles_complete_paths_through_several_exported_functions() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
-    let mut session = Session::open_as("mcp", &temp.path().join("transfer.spg.json"));
+    let project = temp.path().join("transfer.spg.json");
+    let mut session = Session::open_as("mcp", &project);
     initialize(&mut session, "2025-11-25");
     let path = |name: &str| json!({"kind":"parameter","name":name,"ty":"path"});
     let hole = || json!({"kind":"hole","ty":"path"});
@@ -240,6 +241,52 @@ fn module_file_roles_complete_paths_through_several_exported_functions() {
     assert_eq!(applied["verified_requirements"], json!([26]));
     assert_eq!(applied["refactorings"][0]["routed_file_operations"], 2);
     assert_eq!(applied["refactorings"][0]["routed_call_arguments"], 4);
+    session.close();
+
+    let mut session = Session::open_as("mcp", &project);
+    initialize(&mut session, "2025-11-25");
+    let mut revise = Vec::new();
+    // The two new wrappers each occupy 14 nodes and call each other.
+    let (left, right) = (40, 54);
+    for (name, peer, again) in [("check_report", right, true), ("retry_report", left, false)] {
+        let first = 27 + revise.len();
+        revise.extend([
+            path("source"),
+            path("destination"),
+            json!({"kind":"parameter","name":"again","ty":"bool"}),
+            json!({"kind":"read","binding":first+2}),
+            hole(),
+            hole(),
+            json!({"kind":"bool","value":again}),
+            json!({"kind":"call","function":peer,"args":[first+4,first+5,first+6]}),
+            hole(),
+            hole(),
+            json!({"kind":"call","function":9,"args":[first+8,first+9]}),
+            json!({"kind":"if_value","condition":first+3,"when_true":first+7,
+                "when_false":first+10,"returns":"i32"}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":"function","name":name,"params":[first,first+1,first+2],"body":first+12,
+                "result":first+11,"returns":"i32"}),
+        ].into_iter().map(insert));
+    }
+    revise.extend([
+        insert(json!({"kind":"bool","value":true})),
+        json!({"op":"replace","id":19,"node":hole()}),
+        json!({"op":"replace","id":20,"node":hole()}),
+        json!({"op":"replace","id":21,"node":{"kind":"call","function":left,"args":[19,20,55]}}),
+        json!({"op":"replace","id":24,"node":{"kind":"module","name":"transfer",
+            "functions":[9,16,23,left,right],"exports":[9,16,23,left,right]}}),
+        json!({"op":"enforce_file_policy","requirement":25}),
+    ]);
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":revise}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([26]));
+    assert_eq!(applied["refactorings"][0]["routed_file_operations"], 0);
+    assert_eq!(applied["refactorings"][0]["routed_call_arguments"], 10);
 }
 
 #[test]

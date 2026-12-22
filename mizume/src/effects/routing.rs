@@ -215,11 +215,11 @@ fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, PermissionSet<'_>>)
         let routes = call_routes(graph, &index, permissions);
         let affected = index.caller_closure(routes.iter().map(|route| route.caller));
         let before = count;
-        // A callee that reaches a proposed edit may acquire different path
-        // uses. Route calls from stable summaries first and recheck the rest
-        // against the new graph. Cyclic proposals cannot justify each other.
+        // Implementation-derived roles need a stable callee. Declared
+        // roles hold under any completion that passes the final policy
+        // checks, so changes through them can proceed together.
         for route in routes {
-            if !affected.contains(&route.callee) {
+            if route.by_policy || !affected.contains(&route.callee) {
                 retarget(graph, route.argument, route.destination?)?;
                 count += 1;
             }
@@ -234,6 +234,7 @@ struct CallRoute {
     caller: Id,
     callee: Id,
     argument: Id,
+    by_policy: bool,
     destination: Outcome<Id>,
 }
 
@@ -261,25 +262,29 @@ fn call_routes(
             unreachable!("incoming edges have a function target");
         };
         let effects = index.report(callee);
-        if *returns == Type::Path
-            || effects.pending.is_some()
-            || effects.external_call.is_some()
-            || FileEffect::ALL
+        if *returns == Type::Path || effects.external_call.is_some() {
+            continue;
+        }
+        let resolved = effects.pending.is_none()
+            && !FileEffect::ALL
                 .iter()
-                .any(|&effect| paths.has_use(callee, effect, None))
-        {
+                .any(|&effect| paths.has_use(callee, effect, None));
+        let declared = permissions
+            .get(&callee)
+            .and_then(|allowed| declared_roles(index, callee, params, allowed));
+        if !resolved && declared.is_none() {
             continue;
         }
         // Path cannot be compared or passed to a native C import.
         // The path can only be observed at these file operations.
         for (position, &parameter) in params.iter().enumerate() {
-            let kinds: Vec<_> = FileEffect::ALL
+            let actual: Vec<_> = FileEffect::ALL
                 .into_iter()
-                .filter(|&effect| paths.has_use(callee, effect, Some(parameter)))
+                .filter(|&effect| resolved && paths.has_use(callee, effect, Some(parameter)))
                 .collect();
-            if kinds.is_empty() {
-                continue;
-            }
+            let promised = declared
+                .as_ref()
+                .map(|roles| roles.get(&parameter).map(Vec::as_slice).unwrap_or_default());
             for &(caller, call) in calls {
                 let Some(allowed) = permissions.get(&caller) else {
                     continue;
@@ -288,10 +293,16 @@ fn call_routes(
                     unreachable!("incoming edges identify calls");
                 };
                 let argument = args[position];
-                match graph.nodes[&argument] {
-                    Node::Hole { ty: Type::Path } => {}
-                    Node::Read { .. } if kinds.len() == 1 => {}
+                let (kinds, by_policy) = match graph.nodes[&argument] {
+                    Node::Hole { ty: Type::Path } => match promised {
+                        Some(kinds) => (kinds, true),
+                        None => (actual.as_slice(), false),
+                    },
+                    Node::Read { .. } if actual.len() == 1 => (actual.as_slice(), false),
                     _ => continue,
+                };
+                if kinds.is_empty() {
+                    continue;
                 }
                 if let Some(destination) = destination(
                     graph,
@@ -301,7 +312,7 @@ fn call_routes(
                         path: argument,
                         witness: call,
                     },
-                    &kinds,
+                    kinds,
                     paths.origins(argument),
                 )
                 .transpose()
@@ -310,6 +321,7 @@ fn call_routes(
                         caller,
                         callee,
                         argument,
+                        by_policy,
                         destination,
                     });
                 }
@@ -317,6 +329,32 @@ fn call_routes(
         }
     }
     routes
+}
+
+fn declared_roles(
+    index: &EffectIndex,
+    function: Id,
+    params: &[Id],
+    allowed: &BTreeSet<FilePermission>,
+) -> Option<BTreeMap<Id, Vec<FileEffect>>> {
+    let mut roles = BTreeMap::<_, Vec<_>>::new();
+    for effect in FileEffect::ALL
+        .into_iter()
+        .filter(|&effect| index.effect(function, effect).is_some())
+    {
+        if allowed.contains(&FilePermission::Any(effect)) {
+            return None;
+        }
+        let mut bindings = params.iter().copied().filter(|&parameter| {
+            allowed.contains(&FilePermission::Parameter { effect, parameter })
+        });
+        let binding = bindings.next()?;
+        if bindings.next().is_some() {
+            return None;
+        }
+        roles.entry(binding).or_default().push(effect);
+    }
+    Some(roles)
 }
 
 fn expected_policy(requirement: Id) -> crate::kernel::Failure {
