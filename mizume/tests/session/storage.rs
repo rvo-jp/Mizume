@@ -64,6 +64,64 @@ fn importing_a_policy_path_carries_its_definition_without_entry_conditions() {
 }
 
 #[test]
+fn a_module_shares_dense_path_proofs_only_within_their_scope() {
+    const BITS: usize = 6;
+    const PATHS: usize = 1 << BITS;
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("roles.spg.json");
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":0}));
+    let module =
+        session.insert(json!({"kind":"module","name":"reports","functions":[],"exports":[]}));
+    let mut policies = Vec::new();
+    for bit in 0..BITS {
+        for equals in [false, true] {
+            let allow: Vec<_> = (0..PATHS)
+                .filter(|argument| (argument & (1 << bit) != 0) == equals)
+                .map(|argument| json!({"effect":"read","argument":argument}))
+                .collect();
+            policies.push(session.insert(json!({"kind":"requirement","targets":[module],
+                "statement":"Constrain a selection bit",
+                "allowed_file_effects":{"when":{"argument":PATHS+bit,"equals":equals},"allow":allow}})));
+        }
+    }
+    let mut exports = Vec::new();
+    for index in 0..48 {
+        let params: Vec<_> = (0..PATHS + BITS)
+            .map(|argument| {
+                let ty = if argument < PATHS { "path" } else { "bool" };
+                session.insert(
+                    json!({"kind":"parameter","name":format!("argument{argument}"),"ty":ty}),
+                )
+            })
+            .collect();
+        let path = session.insert(json!({"kind":"policy_path","requirements":policies}));
+        let buffer = session.insert(json!({"kind":"byte_buffer","name":"data","source":path}));
+        let result = session.insert(json!({"kind":"byte_len","buffer":buffer}));
+        let body = session.insert(json!({"kind":"block","statements":[buffer]}));
+        exports.push(session.insert(
+            json!({"kind":"function","name":format!("reader{index}"),"params":params,
+            "body":body,"result":result,"returns":"i32"}),
+        ));
+    }
+    let set_exports = |list: &[serde_json::Value]| {
+        json!({"op":"replace","id":module,"node":{
+        "kind":"module","name":"reports","functions":exports,"exports":list}})
+    };
+    session.ok(set_exports(&exports));
+    session.ok(json!({"op":"commit"}));
+
+    let approved = fs::read(&snapshot).unwrap();
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(set_exports(&exports[..exports.len() - 1]));
+    let result = session.ask(json!({"op":"commit"}));
+    assert_eq!(result["ok"], false, "{result}");
+    assert!(diagnostic(&result, "invalid_policy_path"), "{result}");
+    assert_eq!(fs::read(snapshot).unwrap(), approved);
+    session.close();
+}
+
+#[test]
 fn opening_format_one_from_a_published_preview_preserves_the_snapshot() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("preview.spg.json");

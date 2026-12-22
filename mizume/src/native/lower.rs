@@ -11,7 +11,7 @@ use file_folds::{
 use super::{FoldPlan, entry, fold_lookup, fold_parallel};
 use crate::{
     check::Buildable,
-    effects::{PathDecision, path_decision},
+    effects::fold_path_decision,
     model::{
         CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
         FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
@@ -2378,36 +2378,25 @@ c_done_{id}:
         }
     }
 
-    fn policy_path(
-        &mut self,
-        id: Id,
-        decision: &PathDecision,
-        params: &[Id],
-        next: &mut usize,
-    ) -> String {
-        match decision {
-            PathDecision::Bind(position) => {
-                self.bound_value(params[*position], format_args!("path_{id}_{next}"))
-            }
-            PathDecision::Branch {
-                guard,
-                when_true,
-                when_false,
-            } => {
-                let yes = self.policy_path(id, when_true, params, next);
-                let no = self.policy_path(id, when_false, params, next);
-                let guard = self.bound_value(params[*guard], format_args!("guard_{id}_{next}"));
+    fn policy_path(&mut self, id: Id) -> String {
+        let mut next = 0;
+        let path = llvm_type(Type::Path);
+        fold_path_decision(
+            self.graph,
+            id,
+            |binding| format!("%param_{binding}"),
+            |guard, yes, no| {
                 let chosen = format!("%path_{id}_{next}");
-                *next += 1;
-                let path = llvm_type(Type::Path);
+                next += 1;
                 writeln!(
                     self.body,
-                    "  {chosen} = select i1 {guard}, {path} {yes}, {path} {no}"
+                    "  {chosen} = select i1 %param_{guard}, {path} {yes}, {path} {no}"
                 )
                 .unwrap();
                 chosen
-            }
-        }
+            },
+        )
+        .expect("checked file policy path")
     }
 
     fn expression(&mut self, id: Id) -> String {
@@ -2627,11 +2616,7 @@ c_done_{id}:
             Node::ChoiceCode { value } => return self.expression(*value),
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
-            Node::PolicyPath { .. } => {
-                let (decision, params) =
-                    path_decision(self.graph, id).expect("checked file policy path");
-                return self.policy_path(id, decision, params, &mut 0);
-            }
+            Node::PolicyPath { .. } => return self.policy_path(id),
             Node::Read { binding } => {
                 return self.bound_value(*binding, format_args!("v_{id}"));
             }

@@ -9,7 +9,6 @@ pub(crate) mod routing;
 pub(crate) use entry::EffectScope;
 pub(crate) use policy::validate_policy;
 pub(crate) use read_budgets::ReadBudgets;
-pub(crate) use routing::Decision as PathDecision;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
@@ -386,10 +385,17 @@ pub(crate) fn check_policy_paths(graph: &Graph, diagnostics: &mut Vec<Diagnostic
     }
 }
 
-pub(crate) fn path_decision(graph: &Graph, id: Id) -> Option<(&PathDecision, &[Id])> {
-    EffectIndex::of(graph, false)
+/// Fold this path choice over resolved formal parameters for the backend.
+pub(crate) fn fold_path_decision<T>(
+    graph: &Graph,
+    id: Id,
+    mut bind: impl FnMut(Id) -> T,
+    mut select: impl FnMut(Id, T, T) -> T,
+) -> Option<T> {
+    let (decision, params) = EffectIndex::of(graph, false)
         .policy_paths
-        .decision(graph, id)
+        .decision(graph, id)?;
+    Some(decision.fold(params, &mut bind, &mut select))
 }
 
 #[derive(Clone, Debug, Serialize)]

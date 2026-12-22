@@ -12,8 +12,8 @@ use crate::{
     model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
 pub(super) use modes::ChoiceFailure;
-pub(crate) use modes::Decision;
-use modes::{AppliedChoices, ModeChoice};
+pub(super) use modes::Decision;
+use modes::{AppliedChoices, BoundChoice};
 use serde::Serialize;
 use std::{
     borrow::Cow,
@@ -141,7 +141,7 @@ enum BlockedPath {
 
 enum PathValue {
     Read(Id),
-    Select(Rc<ModeChoice>),
+    Select(Rc<BoundChoice>),
 }
 
 impl PathSite {
@@ -215,7 +215,7 @@ struct FileRoles<'a> {
     choices: RefCell<ModeChoices>,
 }
 
-type ModeChoices = BTreeMap<BTreeSet<FileEffect>, Option<Rc<ModeChoice>>>;
+type ModeChoices = BTreeMap<BTreeSet<FileEffect>, Option<Rc<BoundChoice>>>;
 
 struct GuardedFileRoles<'a> {
     requirement: Id,
@@ -267,7 +267,7 @@ impl<'a> FileRoles<'a> {
         graph: &Graph,
         params: &[Id],
         effects: &[FileEffect],
-    ) -> Option<Rc<ModeChoice>> {
+    ) -> Option<Rc<BoundChoice>> {
         if self.guarded.is_empty() {
             return None;
         }
@@ -279,7 +279,12 @@ impl<'a> FileRoles<'a> {
                 modes::plan(graph, self, params, effects, &mut remaining)
                     .ok()
                     .filter(|choice| !choice.requirements.is_empty())
-                    .map(Rc::new)
+                    .map(|plan| {
+                        Rc::new(BoundChoice {
+                            plan,
+                            params: params.into(),
+                        })
+                    })
             })
             .clone()
     }

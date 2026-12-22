@@ -17,13 +17,18 @@ pub(super) struct ModeChoice {
     pub(super) inserted: usize,
 }
 
+pub(super) struct BoundChoice {
+    pub(super) plan: ModeChoice,
+    pub(super) params: Box<[Id]>,
+}
+
 pub(in crate::effects) enum ChoiceFailure {
     NotUnique,
     WorkLimit,
 }
 
 #[derive(Debug)]
-pub(crate) enum Decision {
+pub(in crate::effects) enum Decision {
     Bind(usize),
     Branch {
         guard: usize,
@@ -49,11 +54,12 @@ impl Default for AppliedChoices {
 impl AppliedChoices {
     pub(super) fn node(
         &mut self,
-        choice: &ModeChoice,
+        choice: &BoundChoice,
         graph: &mut Graph,
         site: &PathSite,
     ) -> Outcome<Node> {
-        charge(&mut self.remaining, choice.inserted).map_err(|_| {
+        let BoundChoice { plan, params } = choice;
+        charge(&mut self.remaining, plan.inserted).map_err(|_| {
             failure(
                 "file_policy_work_limit",
                 site.path,
@@ -62,16 +68,11 @@ impl AppliedChoices {
         })?;
         graph
             .next_id
-            .checked_add(choice.inserted as u32)
+            .checked_add(plan.inserted as u32)
             .ok_or_else(|| failure("id_exhausted", site.path, "no more node IDs are available"))?;
-        let Node::Function { params, .. } = &graph.nodes[&site.function] else {
-            unreachable!("a path site has a function owner");
-        };
-        let params = params.clone();
-        let node = choice.decision.node(graph, &params)?;
+        let node = plan.decision.node(graph, params)?;
         self.requirements.extend(
-            choice
-                .requirements
+            plan.requirements
                 .iter()
                 .map(|&requirement| (site.function, requirement)),
         );
@@ -80,6 +81,26 @@ impl AppliedChoices {
 }
 
 impl Decision {
+    pub(in crate::effects) fn fold<T>(
+        &self,
+        params: &[Id],
+        bind: &mut impl FnMut(Id) -> T,
+        select: &mut impl FnMut(Id, T, T) -> T,
+    ) -> T {
+        match self {
+            Self::Bind(position) => bind(params[*position]),
+            Self::Branch {
+                guard,
+                when_true,
+                when_false,
+            } => {
+                let yes = when_true.fold(params, bind, select);
+                let no = when_false.fold(params, bind, select);
+                select(params[*guard], yes, no)
+            }
+        }
+    }
+
     pub(in crate::effects) fn visit_bindings(
         &self,
         params: &[Id],
@@ -151,17 +172,6 @@ pub(super) fn plan(
     let mut requirements = BTreeSet::new();
     let mut cases = Vec::new();
     let unconditional_work = roles.rules().count().saturating_mul(effects.len());
-    let positions: BTreeMap<_, _> = params
-        .iter()
-        .enumerate()
-        .map(|(position, &id)| (id, position))
-        .collect();
-    charge(remaining, params.len() + roles.guarded.len())?;
-    let guarded: Vec<_> = roles
-        .guarded
-        .iter()
-        .map(|rule| (positions[&rule.condition.parameter], rule))
-        .collect();
     for (position, &parameter) in params.iter().enumerate() {
         charge(remaining, unconditional_work)?;
         if !matches!(
@@ -175,7 +185,7 @@ pub(super) fn plan(
         }
         let mut conditions = BTreeMap::new();
         let mut possible = true;
-        for &(guard_position, rule) in &guarded {
+        for rule in &roles.guarded {
             charge(remaining, effects.len())?;
             if effects
                 .iter()
@@ -185,14 +195,14 @@ pub(super) fn plan(
             }
             let guard = rule.condition;
             // This candidate is possible only when the disallowing rule is inactive.
-            if let Some(&(required, previous)) = conditions.get(&guard_position) {
+            if let Some(&(required, previous)) = conditions.get(&guard.position) {
                 if required == guard.equals {
                     requirements.extend([previous, rule.requirement]);
                     possible = false;
                     break;
                 }
             } else {
-                conditions.insert(guard_position, (!guard.equals, rule.requirement));
+                conditions.insert(guard.position, (!guard.equals, rule.requirement));
             }
         }
         if possible {
@@ -364,6 +374,7 @@ mod tests {
                     Id(flag.0 * 2 + u32::from(equals)),
                     Some(ResolvedCondition {
                         parameter: flag,
+                        position: (PATHS + bit) as usize,
                         equals,
                     }),
                     Cow::Owned(permissions),

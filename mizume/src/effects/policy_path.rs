@@ -2,14 +2,12 @@
 use super::{
     MAX_GUARDED_WORK,
     paths::{Operation, direct_paths},
-    policy::{ScopedPolicy, scopes},
+    policy::{ScopedPolicy, is_positional, scopes},
     routing::{ChoiceFailure, Decision, policy_decision},
 };
 use crate::{
     diagnostic::Diagnostic,
-    model::{
-        BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type,
-    },
+    model::{FileEffect, FileEffectPolicy, Graph, Id, Node, Type},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
@@ -86,14 +84,14 @@ impl PolicyPaths {
     }
 }
 
-#[derive(Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 struct PolicyKey {
     params: ParameterLayout,
     requirements: BTreeSet<Id>,
     effects: BTreeSet<FileEffect>,
 }
 
-#[derive(Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 enum ParameterLayout {
     Function(Id),
     ByPosition(Vec<Type>),
@@ -106,12 +104,7 @@ struct PolicyScopes<'a> {
 
 impl<'a> PolicyScopes<'a> {
     fn new(graph: &Graph, targets: &[Id], policy: &'a FileEffectPolicy) -> Result<Self, String> {
-        let positional = !matches!(policy, FileEffectPolicy::Conditional(rule)
-            if matches!(rule.when, BooleanCondition::Parameter { .. }))
-            && !policy
-                .permissions()
-                .iter()
-                .any(|permission| matches!(permission, FilePermission::Parameter { .. }));
+        let positional = is_positional(policy);
         let by_function = scopes(graph, targets, policy)?
             .into_iter()
             .map(|scope| (scope.function, scope))
@@ -152,8 +145,16 @@ impl Resolver<'_> {
                 "name one or more distinct file policies",
             ));
         }
+        let bound = PolicyKey {
+            params: ParameterLayout::Function(function),
+            requirements: unique,
+            effects: effects.into_iter().collect(),
+        };
+        if let Some(plan) = self.plans.get(&bound) {
+            return Ok(plan.clone());
+        }
         let mut positional = true;
-        for &id in &unique {
+        for &id in &bound.requirements {
             if let Entry::Vacant(entry) = self.scopes.entry(id) {
                 let Some(Node::Requirement {
                     targets,
@@ -188,8 +189,8 @@ impl Resolver<'_> {
         };
         // A positional policy refers to the same argument slots in each
         // covered function with this signature. Its proof is reusable.
-        let params_key = if positional {
-            ParameterLayout::ByPosition(
+        let template = positional.then(|| PolicyKey {
+            params: ParameterLayout::ByPosition(
                 params
                     .iter()
                     .map(|parameter| {
@@ -199,22 +200,19 @@ impl Resolver<'_> {
                         ty
                     })
                     .collect(),
-            )
-        } else {
-            ParameterLayout::Function(function)
-        };
-        let key = PolicyKey {
-            params: params_key,
-            requirements: unique,
-            effects: effects.into_iter().collect(),
-        };
-        let slot = match self.plans.entry(key) {
-            Entry::Occupied(slot) => return Ok(slot.get().clone()),
-            Entry::Vacant(slot) => slot,
-        };
-        let effects: Vec<_> = slot.key().effects.iter().copied().collect();
-        let active = slot
-            .key()
+            ),
+            ..bound.clone()
+        });
+        if let Some(plan) = template
+            .as_ref()
+            .and_then(|key| self.plans.get(key))
+            .cloned()
+        {
+            self.plans.insert(bound, plan.clone());
+            return Ok(plan);
+        }
+        let effects: Vec<_> = bound.effects.iter().copied().collect();
+        let active = bound
             .requirements
             .iter()
             .map(|&id| (id, &self.scopes[&id].by_function[&function]));
@@ -233,11 +231,14 @@ impl Resolver<'_> {
                     ),
                 },
             )?;
-        Ok(slot
-            .insert(Plan {
-                decision: Arc::new(decision),
-                cost,
-            })
-            .clone())
+        let plan = Plan {
+            decision: Arc::new(decision),
+            cost,
+        };
+        if let Some(template) = template {
+            self.plans.insert(template, plan.clone());
+        }
+        self.plans.insert(bound, plan.clone());
+        Ok(plan)
     }
 }

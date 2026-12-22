@@ -13,7 +13,17 @@ pub(super) struct ScopedPolicy<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct ResolvedCondition {
     pub parameter: Id,
+    pub position: usize,
     pub equals: bool,
+}
+
+pub(super) fn is_positional(policy: &FileEffectPolicy) -> bool {
+    !matches!(policy, FileEffectPolicy::Conditional(rule)
+        if matches!(rule.when, BooleanCondition::Parameter { .. }))
+        && !policy
+            .permissions()
+            .iter()
+            .any(|permission| matches!(permission, FilePermission::Parameter { .. }))
 }
 
 pub(super) fn scopes<'a>(
@@ -161,25 +171,30 @@ fn resolve_condition(
     params: &[Id],
     condition: BooleanCondition,
 ) -> Result<ResolvedCondition, String> {
-    let (parameter, equals) = match condition {
+    let (position, equals) = match condition {
         BooleanCondition::Parameter { parameter, equals } => {
-            (params.contains(&parameter).then_some(parameter), equals)
+            (params.iter().position(|&id| id == parameter), equals)
         }
-        BooleanCondition::Argument { argument, equals } => {
-            (params.get(argument as usize).copied(), equals)
-        }
+        BooleanCondition::Argument { argument, equals } => (Some(argument as usize), equals),
     };
-    let Some(parameter) = parameter.filter(|id| {
-        matches!(
-            graph.nodes.get(id),
-            Some(Node::Parameter { ty: Type::Bool, .. })
-        )
-    }) else {
+    let Some((position, parameter)) = position
+        .and_then(|position| params.get(position).map(|&id| (position, id)))
+        .filter(|&(_, id)| {
+            matches!(
+                graph.nodes.get(&id),
+                Some(Node::Parameter { ty: Type::Bool, .. })
+            )
+        })
+    else {
         return Err(format!(
             "the file policy condition needs a Boolean parameter of function {function}"
         ));
     };
-    Ok(ResolvedCondition { parameter, equals })
+    Ok(ResolvedCondition {
+        parameter,
+        position,
+        equals,
+    })
 }
 
 pub(crate) fn validate_policy(
