@@ -2,7 +2,7 @@
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    model::{EdgeKind, Graph, Id, Literal, Node, ParameterFlow, Type},
+    model::{Graph, Id, Literal, Node, ParameterFlow, Type},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -315,14 +315,12 @@ impl CallIndex {
             match graph.nodes.get(binding)? {
                 Node::Parameter { .. } => return Some(Origin::Parameter(*binding)),
                 Node::Let { value, .. } => {
-                    // A direct reference other than Read may use the local as
-                    // a destination, such as an array write's status field.
-                    // Use the graph's reference index so new such fields do
-                    // not need a separate write rule in this proof.
-                    if graph.incoming().to(*binding).iter().any(|edge| {
-                        edge.kind != EdgeKind::Containment
-                            && !matches!(graph.nodes[&edge.source], Node::Read { .. })
-                    }) {
+                    if graph
+                        .incoming()
+                        .to(*binding)
+                        .iter()
+                        .any(|edge| graph.nodes[&edge.source].may_write_local(edge.kind))
+                    {
                         return None;
                     }
                     expression = *value;

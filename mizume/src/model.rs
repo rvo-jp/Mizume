@@ -4006,6 +4006,20 @@ impl Node {
         self.edges(|id, _| visit(id));
     }
 
+    pub(crate) fn may_write_local(&self, edge: EdgeKind) -> bool {
+        // An explicit Read only takes a value. Treat other direct
+        // references to locals as potential writes, including status fields.
+        edge != EdgeKind::Containment && !matches!(self, Self::Read { .. })
+    }
+
+    pub(crate) fn visit_possible_local_writes(&self, mut visit: impl FnMut(Id)) {
+        self.edges(|id, edge| {
+            if self.may_write_local(edge) {
+                visit(id);
+            }
+        });
+    }
+
     fn edges(&self, mut visit: impl FnMut(Id, EdgeKind)) {
         let ordinary = if matches!(self, Self::Requirement { .. }) {
             EdgeKind::Requirement

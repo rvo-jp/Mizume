@@ -5,7 +5,7 @@ use crate::{
     history,
     kernel::{Outcome, failure},
     model::c_abi,
-    model::{ArchivePin, Graph, Id, Node, Role},
+    model::{ArchivePin, Graph, Id, Node},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -233,13 +233,15 @@ fn return_source(graph: &Graph, body: Id, result: Id) -> Option<Id> {
             Node::Let { value, .. } => (statement, *value),
             Node::Set { binding, value } => (*binding, *value),
             _ => {
-                forget_conditional_writes(graph, statement, &mut locals);
+                forget_possible_writes(graph, statement, &mut locals);
                 continue;
             }
         };
         // Evaluate using the values at this assignment, before replacing the
         // destination. A previously saved copy retains its earlier source.
-        if let Some(origin) = value_source(graph, value, &locals) {
+        let origin = value_source(graph, value, &locals);
+        forget_possible_writes(graph, value, &mut locals);
+        if let Some(origin) = origin {
             locals.insert(binding, origin);
         } else {
             locals.remove(&binding);
@@ -260,25 +262,14 @@ fn value_source(graph: &Graph, mut value: Id, locals: &BTreeMap<Id, Id>) -> Opti
     }
 }
 
-fn forget_conditional_writes(graph: &Graph, statement: Id, locals: &mut BTreeMap<Id, Id>) {
-    let mut pending = vec![statement];
-    while let Some(id) = pending.pop() {
+fn forget_possible_writes(graph: &Graph, root: Id, locals: &mut BTreeMap<Id, Id>) {
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop().filter(|_| !locals.is_empty()) {
         let node = &graph.nodes[&id];
-        match node {
-            Node::Set { binding, .. }
-            | Node::WithCResource {
-                release_result: Some(binding),
-                ..
-            } => {
-                locals.remove(binding);
-            }
-            _ => {}
-        }
-        node.children(|child, role| {
-            if matches!(role, Role::Statement | Role::Block) {
-                pending.push(child);
-            }
+        node.visit_possible_local_writes(|binding| {
+            locals.remove(&binding);
         });
+        node.children(|child, _| pending.push(child));
     }
 }
 
@@ -292,7 +283,7 @@ mod tests {
         let mut graph: Graph = serde_json::from_value(json!({
             "format": 1,
             "revision": 0,
-            "next_id": 22,
+            "next_id": 30,
             "entry": null,
             "nodes": {
                 "1": {"kind": "block", "statements": [2, 4, 6]},
@@ -310,35 +301,39 @@ mod tests {
                 "13": {"kind": "set", "binding": 4, "value": 14},
                 "14": {"kind": "unsafe_c_call", "import": 21, "args": []},
                 "15": {"kind": "block", "statements": []},
+                "16": {"kind": "with_c_resource", "resource": 31, "body": 15,
+                       "on_unavailable": 17, "release_result": 4},
+                "17": {"kind": "block", "statements": []},
+                "18": {"kind": "parameter", "name": "path", "ty": "path"},
+                "19": {"kind": "read", "binding": 18},
+                "22": {"kind": "with_directory_input", "path": 19, "body": 15,
+                       "on_unavailable": 17, "close_status": 4},
+                "23": {"kind": "let", "name": "scanned", "ty": "i32", "value": 24},
+                "24": {"kind": "fold_file", "path": 25, "initial": 26, "state": 27,
+                       "byte": 28, "update": 29, "max_buffer_bytes": 64, "status": 4},
+                "25": {"kind": "read", "binding": 18},
+                "26": {"kind": "i32", "value": 0},
+                "27": {"kind": "parameter", "name": "count", "ty": "i32"},
+                "28": {"kind": "parameter", "name": "byte", "ty": "i32"},
+                "29": {"kind": "read", "binding": 27},
             },
         }))
         .unwrap();
         assert_eq!(return_source(&graph, Id(1), Id(9)), Some(Id(21)));
         assert_eq!(return_source(&graph, Id(1), Id(8)), Some(Id(20)));
-        let Node::Block { statements } = graph.nodes.get_mut(&Id(1)).unwrap() else {
-            panic!("expected the body block");
-        };
-        statements.push(Id(10));
-        assert_eq!(return_source(&graph, Id(1), Id(8)), None);
-        graph.nodes.insert(
-            Id(16),
-            serde_json::from_value(json!({
-                "kind":"with_c_resource", "resource":18, "body":15,
-                "on_unavailable":17, "release_result":4
-            }))
-            .unwrap(),
-        );
-        graph.nodes.insert(
-            Id(17),
-            Node::Block {
-                statements: Vec::new(),
-            },
-        );
-        let Node::Block { statements } = graph.nodes.get_mut(&Id(1)).unwrap() else {
-            panic!("expected the body block");
-        };
-        *statements.last_mut().unwrap() = Id(16);
-        assert_eq!(return_source(&graph, Id(1), Id(8)), None);
-        assert_eq!(return_source(&graph, Id(1), Id(9)), Some(Id(21)));
+        for statement in [Id(10), Id(16), Id(22), Id(23)] {
+            graph.nodes.insert(
+                Id(1),
+                Node::Block {
+                    statements: vec![Id(2), Id(4), Id(6), statement],
+                },
+            );
+            assert_eq!(return_source(&graph, Id(1), Id(8)), None, "{statement}");
+            assert_eq!(
+                return_source(&graph, Id(1), Id(9)),
+                Some(Id(21)),
+                "{statement}"
+            );
+        }
     }
 }

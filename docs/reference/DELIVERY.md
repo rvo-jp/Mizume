@@ -100,7 +100,7 @@
 
 共有ライブラリを発行する場合、`native_headers` の各依存に `"return_from":[{"export":"decode_counts","import":"uncompress2_z"}]` を指定できる。公開 C シンボルと外部 C インポートのシンボルを名前で指定する。各依存につき32件まで。公開シンボルは承認全体で一意とする。候補の公開入口が正常に返る場合、その値が指定した承認済みアーカイブのインポートに由来することをコンパイル前に検査する。共有ライブラリ向けの規則を実行ファイルの発行に指定した場合は `invalid_release_policy` となる。
 
-Kernel は関数の戻り式を辿り、内部関数への呼び出し、レコードのフィールド取得、ローカル変数を経由できる。同じブロックの直列の初期化・代入は実行順に追跡する。分岐やループで書き換わり得る変数の出所は未確認に戻し、その後の無条件の代入から追跡を再開する。指定した公開入口が見つからなければ `missing_approved_c_export`、結果の出所を確認できなければ `unproven_native_export_result` を返す。他の入口での呼び出しや、後で上書きされた値だけでは条件を満たさない。成功時は `native_headers` の各項目に `checked_export_results` が入る。引数や出力バイトが正しいことは、保存した要求とネイティブ試験で確認する。 [zlib の発行試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZLIB_COUNTS.md#新版-api-の利用を公開入口ごとに保持する)
+Kernel は関数の戻り式を辿り、内部関数への呼び出し、レコードのフィールド取得、ローカル変数を経由できる。同じブロックの直列の初期化・代入は実行順に追跡する。分岐、ループ、ファイル処理の状態値への書き込みなどで変わり得る変数の出所は未確認に戻し、その後の無条件の代入から追跡を再開する。指定した公開入口が見つからなければ `missing_approved_c_export`、結果の出所を確認できなければ `unproven_native_export_result` を返す。他の入口での呼び出しや、後で上書きされた値だけでは条件を満たさない。成功時は `native_headers` の各項目に `checked_export_results` が入る。引数や出力バイトが正しいことは、保存した要求とネイティブ試験で確認する。 [zlib の発行試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZLIB_COUNTS.md#新版-api-の利用を公開入口ごとに保持する)
 
 #### 既存のネイティブ試験を発行条件にする
 
