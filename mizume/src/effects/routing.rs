@@ -1,13 +1,14 @@
 mod modes;
 
-use super::{EffectIndex, FilePolicyResult, PermissionSet, assess_file_policy, scoped_permissions};
+use super::{
+    EffectIndex, FilePolicyResult, assess_file_policy, conditional,
+    policy::{PermissionSet, ResolvedCondition, scopes},
+};
 use crate::{
     check::{CheckedGraph, path_routing_permissions},
     diagnostic::{Diagnostic, FileRoutingCandidate, FileRoutingEvidence},
     kernel::{Outcome, failure},
-    model::{
-        BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type,
-    },
+    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
 use modes::{AppliedChoices, ModeChoice};
 use serde::Serialize;
@@ -32,7 +33,7 @@ fn is_zero(count: &usize) -> bool {
 
 pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     let Some(Node::Requirement {
-        allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
+        allowed_file_effects: Some(selected @ FileEffectPolicy::Always(_)),
         targets,
         ..
     }) = graph.nodes.get(&requirement)
@@ -40,10 +41,10 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         return Err(expected_policy(requirement));
     };
     let publication = path_routing_permissions(graph)?;
-    let mut permissions: BTreeMap<_, _> = scoped_permissions(graph, targets, allowed)
+    let mut permissions: BTreeMap<_, _> = scopes(graph, targets, selected)
         .map_err(|message| failure("invalid_file_effect_requirement", requirement, message))?
         .into_iter()
-        .map(|(function, selected)| (function, FileRoles::new(selected)))
+        .map(|scope| (scope.function, FileRoles::new(scope.allowed)))
         .collect();
     for (&id, node) in &graph.nodes {
         if id != requirement
@@ -53,19 +54,15 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
                 ..
             } = node
         {
-            for (function, allowed) in scoped_permissions(graph, targets, policy.permissions())
-                .expect("file policy scope was validated")
-            {
-                if let Some(roles) = permissions.get_mut(&function) {
-                    match policy {
-                        FileEffectPolicy::Always(_) => roles.other.push(allowed),
-                        FileEffectPolicy::Conditional(rule) => {
-                            roles.guarded.push(GuardedFileRoles {
-                                requirement: id,
-                                condition: rule.when,
-                                allowed,
-                            })
-                        }
+            for scope in scopes(graph, targets, policy).expect("file policy scope was validated") {
+                if let Some(roles) = permissions.get_mut(&scope.function) {
+                    match scope.condition {
+                        None => roles.other.push(scope.allowed),
+                        Some(condition) => roles.guarded.push(GuardedFileRoles {
+                            requirement: id,
+                            condition,
+                            allowed: scope.allowed,
+                        }),
                     }
                 }
             }
@@ -81,15 +78,28 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     let routed = route_operations(&mut trial, &permissions, &mut applied_choices)?;
     let call_arguments = route_calls(&mut trial, &permissions, &mut applied_choices)?;
     let checked = CheckedGraph::new(&trial)?;
-    if let Some(pending) = checked
+    let index = EffectIndex::of(&trial, true);
+    let pending: BTreeSet<_> = checked
         .analysis()
         .pending_file_effects
         .iter()
-        .find(|pending| applied_choices.requirements.contains(&pending.requirement))
-    {
-        return Err(pending_policy(pending.witness.operation));
+        .map(|pending| pending.requirement)
+        .collect();
+    for (function, requirement) in applied_choices.requirements {
+        if !pending.contains(&requirement) {
+            continue;
+        }
+        let rule = permissions[&function]
+            .guarded
+            .iter()
+            .find(|rule| rule.requirement == requirement)
+            .expect("a path choice cites an applied requirement");
+        if let FilePolicyResult::Unknown { witness, .. } =
+            conditional::assess(&trial, index, function, rule.condition, &rule.allowed)
+        {
+            return Err(pending_policy(witness.operation));
+        }
     }
-    let index = EffectIndex::of(&trial, true);
     // A requirement can cover many functions. Check the rules used for each
     // selected function even if another target reported the first pending use.
     for (function, roles) in permissions {
@@ -149,7 +159,7 @@ impl PathSite {
             Ok(value) => {
                 let node = match value {
                     PathValue::Read(binding) => Node::Read { binding },
-                    PathValue::Select(choice) => applied_choices.node(&choice, graph, self.path)?,
+                    PathValue::Select(choice) => applied_choices.node(&choice, graph, self)?,
                 };
                 *graph
                     .nodes
@@ -213,7 +223,7 @@ type ModeChoices = BTreeMap<BTreeSet<FileEffect>, Option<Rc<ModeChoice>>>;
 
 struct GuardedFileRoles<'a> {
     requirement: Id,
-    condition: BooleanCondition,
+    condition: ResolvedCondition,
     allowed: PermissionSet<'a>,
 }
 

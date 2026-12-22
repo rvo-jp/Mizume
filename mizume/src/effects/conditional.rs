@@ -3,10 +3,11 @@ use super::{
     EffectIndex, EffectWitness, FilePolicyResult, MAX_GUARDED_WORK, Signal, assess_access,
     assess_file_policy, classify,
     paths::{FileUse, Origins, PathIndex},
+    policy::ResolvedCondition,
 };
 use crate::{
     check::MAX_DEPTH,
-    model::{BooleanCondition, FileEffect, FilePermission, Graph, Id, Node, Operator, Type},
+    model::{FileEffect, FilePermission, Graph, Id, Node, Operator, Type},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -59,23 +60,11 @@ impl Visit {
     }
 }
 
-pub(super) fn valid_target(graph: &Graph, targets: &[Id], condition: BooleanCondition) -> bool {
-    let [target] = targets else {
-        return false;
-    };
-    matches!(graph.nodes.get(target), Some(Node::Function { params, .. })
-        if params.contains(&condition.parameter))
-        && matches!(
-            graph.nodes.get(&condition.parameter),
-            Some(Node::Parameter { ty: Type::Bool, .. })
-        )
-}
-
 pub(super) fn assess(
     graph: &Graph,
     index: &EffectIndex,
     target: Id,
-    condition: BooleanCondition,
+    condition: ResolvedCondition,
     allowed: &BTreeSet<FilePermission>,
 ) -> FilePolicyResult {
     if let Some(&witness) = index.entry_path_checks.get(&target)

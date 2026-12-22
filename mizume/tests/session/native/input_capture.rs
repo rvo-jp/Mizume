@@ -619,6 +619,93 @@ fn a_path_selection_can_be_derived_from_intersecting_mode_rules() {
 }
 
 #[test]
+fn module_mode_permissions_follow_new_exports_by_argument_position() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("shared-modes.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut policies = vec![
+        insert(json!({"kind":"module","name":"reports","functions":[],"exports":[]})),
+        insert(json!({"kind":"requirement","targets":[1],"retained":true,
+            "statement":"Read one report input","allowed_file_effects":["read"]})),
+    ];
+    for (mode, source) in [(false, 0), (true, 1)] {
+        policies.push(insert(
+            json!({"kind":"requirement","targets":[1],"retained":true,
+            "statement":"Choose the input by mode","allowed_file_effects":{
+                "when":{"argument":2,"equals":mode},"allow":[{"effect":"read","argument":source}]
+            }}),
+        ));
+    }
+    let (failed, stored) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":policies}),
+    );
+    assert!(!failed, "{stored}");
+    session.close();
+
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = Vec::new();
+    let mut exports = Vec::new();
+    let mut flags = Vec::new();
+    for name in ["measure", "measure_now"] {
+        let first = 5 + edits.len();
+        exports.push(first + 7);
+        flags.push(first + 2);
+        edits.extend(
+            [
+                json!({"kind":"parameter","name":"primary","ty":"path"}),
+                json!({"kind":"parameter","name":"alternate","ty":"path"}),
+                json!({"kind":"parameter","name":"use_alternate","ty":"bool"}),
+                json!({"kind":"hole","ty":"path"}),
+                json!({"kind":"byte_buffer","name":"contents","source":first+3}),
+                json!({"kind":"block","statements":[first+4]}),
+                json!({"kind":"byte_len","buffer":first+4}),
+                json!({"kind":"function","name":name,"params":[first,first+1,first+2],
+                "body":first+5,"result":first+6,"returns":"i32"}),
+            ]
+            .into_iter()
+            .map(insert),
+        );
+    }
+    let entry = exports[0];
+    edits.extend([
+        json!({"op":"replace","id":1,"node":{"kind":"module","name":"reports",
+            "functions":exports,"exports":exports}}),
+        json!({"op":"set_entry","entry":entry}),
+        insert(json!({"kind":"requirement","targets":[entry],"statement":"Check the alternate mode",
+            "inputs":["absent","other",true],"exit_code":6,"files":{"setup":{"other":"backup"},"expect":{}}})),
+        json!({"op":"enforce_file_policy","requirement":2}),
+    ]);
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":edits,"verify":true}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["refactorings"][0]["routed_file_operations"], 2);
+    assert_eq!(applied["verified_requirements"], json!([21]));
+
+    let approved = fs::read(&path).unwrap();
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[{
+            "op":"replace","id":flags[1],"node":{"kind":"parameter","name":"use_alternate","ty":"i32"}
+        }]}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "invalid_file_effect_requirement"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), approved);
+    session.close();
+}
+
+#[test]
 fn a_file_output_flag_cannot_prove_a_constant_input_role() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

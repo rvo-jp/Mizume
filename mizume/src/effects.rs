@@ -1,23 +1,24 @@
 mod conditional;
 mod entry;
 mod paths;
+mod policy;
 mod read_budgets;
 pub(crate) mod routing;
 
 pub(crate) use entry::EffectScope;
+pub(crate) use policy::validate_policy;
 pub(crate) use read_budgets::ReadBudgets;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
     model::{
         FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, PublicationSource,
-        StandardStream, Type,
+        StandardStream,
     },
 };
 use paths::{FileUse, Operation, PathIndex};
 use serde::Serialize;
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
     sync::{Arc, OnceLock},
 };
@@ -448,94 +449,6 @@ pub(crate) fn check_requirements(
         .collect()
 }
 
-type PermissionSet<'a> = Cow<'a, BTreeSet<FilePermission>>;
-
-/// Expand a policy over each public function of a targeted module. Positions
-/// become stable parameter references for this validated snapshot.
-pub(crate) fn scoped_permissions<'a>(
-    graph: &Graph,
-    targets: &[Id],
-    allowed: &'a BTreeSet<FilePermission>,
-) -> Result<Vec<(Id, PermissionSet<'a>)>, String> {
-    if targets.is_empty() {
-        return Err("a file policy needs at least one function or module target".into());
-    }
-    let mut functions = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut by_module = false;
-    for &target in targets {
-        let entries = match graph.nodes.get(&target) {
-            Some(Node::Function { .. }) => std::slice::from_ref(&target),
-            Some(Node::Module { exports, .. }) => {
-                by_module = true;
-                exports.as_slice()
-            }
-            _ => {
-                return Err(format!(
-                    "file policy target {target} must be a function or module"
-                ));
-            }
-        };
-        functions.extend(entries.iter().copied().filter(|id| seen.insert(*id)));
-    }
-    for permission in allowed {
-        if let FilePermission::Parameter { parameter, .. } = permission {
-            if by_module {
-                return Err(
-                    "module file policies use argument positions or whole-effect permissions"
-                        .into(),
-                );
-            }
-            if !matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
-                || !functions.iter().any(|target| {
-                    matches!(&graph.nodes[target], Node::Function { params, .. } if params.contains(parameter))
-                })
-            {
-                return Err(format!("file policy parameter {parameter} must be a path parameter of a selected function"));
-            }
-        }
-    }
-    let positional = allowed
-        .iter()
-        .any(|permission| matches!(permission, FilePermission::Argument { .. }));
-    functions
-        .into_iter()
-        .map(|function| {
-            let Some(Node::Function { params, .. }) = graph.nodes.get(&function) else {
-                return Err(format!("file-policy export {function} must be a function"));
-            };
-            if !positional {
-                return Ok((function, Cow::Borrowed(allowed)));
-            }
-            let mut permissions = BTreeSet::new();
-            for &permission in allowed {
-                if let FilePermission::Argument { argument, .. } = permission
-                    && !params.get(argument as usize).is_some_and(|parameter| {
-                        matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
-                    })
-                {
-                    return Err(format!("argument {argument} of function {function} must be a path for this file policy"));
-                }
-                permissions.insert(permission.for_parameters(params));
-            }
-            Ok((function, Cow::Owned(permissions)))
-        })
-        .collect()
-}
-
-pub(crate) fn validate_policy(
-    graph: &Graph,
-    targets: &[Id],
-    policy: &FileEffectPolicy,
-) -> Result<(), String> {
-    if let FileEffectPolicy::Conditional(rule) = policy
-        && !conditional::valid_target(graph, targets, rule.when)
-    {
-        return Err("a conditional file policy needs one function and one Boolean parameter of that function".into());
-    }
-    scoped_permissions(graph, targets, policy.permissions()).map(|_| ())
-}
-
 pub(crate) enum FilePolicyResult {
     Satisfied,
     Violated(FileEffectEvidence),
@@ -639,15 +552,15 @@ pub(crate) fn check_requirement(
     policy: &FileEffectPolicy,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<PendingFileEffects> {
-    let permissions = scoped_permissions(graph, targets, policy.permissions())
+    let scopes = policy::scopes(graph, targets, policy)
         .expect("file policy targets are checked before effect analysis");
     let mut unresolved = None;
-    for (target, allowed) in permissions {
-        let outcome = match policy {
-            FileEffectPolicy::Always(_) => assess_file_policy(index, target, &allowed),
-            FileEffectPolicy::Conditional(rule) => {
-                conditional::assess(graph, index, target, rule.when, &allowed)
-            }
+    for scope in scopes {
+        let target = scope.function;
+        let outcome = if let Some(condition) = scope.condition {
+            conditional::assess(graph, index, target, condition, &scope.allowed)
+        } else {
+            assess_file_policy(index, target, &scope.allowed)
         };
         match outcome {
             FilePolicyResult::Satisfied => {}

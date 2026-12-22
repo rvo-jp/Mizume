@@ -265,7 +265,7 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 
 独立した `command_line.output` への書込みは、実行ファイルが候補の発行時に行う。生成関数の書込みとして `allowed_file_effects` を検査する範囲は、その関数の処理から到達する書込み。発行を含む実行入口全体の作用は `overview` の `entry_contract` で確認できる。実行入口で明示した `protect_inputs` のメタデータ照合は、保存する許可条件でも入力への読取りとして扱う。
 
-真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。`targets` は関数一つ。`when.parameter` はその関数の `bool` 仮引数 ID。`allow` では無条件の配列と同様に、作用の種類、パス仮引数 ID、0 始まりの引数位置で許可を指定する。空ならファイル効果を禁止する。
+真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。関数一つを対象にする場合は、`when.parameter` にその関数の `bool` 仮引数 ID を指定できる。`when.argument` は0始まりの位置を指定し、対象の各関数でその位置に `bool` が必要。モジュールを対象にする場合や複数の関数を対象にする場合は、この位置を使う。`allow` では無条件の配列と同様に、作用の種類、パス仮引数 ID、0 始まりの引数位置で許可を指定する。空ならファイル効果を禁止する。
 
 ```json
 {"kind":"requirement","statement":"保留時はファイルを開かない","targets":[52],"retained":true,"allowed_file_effects":{"when":{"parameter":6,"equals":true},"allow":[]}}
@@ -282,6 +282,8 @@ Kernel はその値を前提に分岐と呼び出しをたどり、条件式自�
 ```
 
 公開が追加された結果、許可外の作用やパス引数の不一致が生じる変更は確定前に拒否する。未完成や外部呼び出しのため確認できない条件は `pending_file_effects` に入る。厳密な `verify` は未確認の条件を拒否する。`deliver` は、保持したファイル効果や委譲条件が未確認なら、要求 ID と `pending_condition` を返し、発行前に止める。モジュールの公開関数が0件の間も要求を保持できる。 [200関数と後続の公開追加](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_PRESENTATION.md#新しい公開関数にも同じ作用の制約を適用する)
+
+条件付きの方針でも、`when.argument` と `allow` の位置は新しい公開関数に適用される。`{"when":{"argument":2,"equals":true},"allow":[{"effect":"read","argument":1}]}` は、第3引数の真偽値が真のときに、第2引数からの読み取りだけを許可する。
 
 `overview` の `include_file_paths:true` は、`file_paths.read` と `file_paths.write` に仮引数ごとの証拠を追加する。各効果の `count` は全由来数、`origins` は最大 8 件。`parameter:null` は由来が未確定。実行時のファイルの同一性はこの照会の対象外。
 

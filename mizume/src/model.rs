@@ -132,10 +132,10 @@ pub(crate) struct ConditionalFileEffects {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct BooleanCondition {
-    pub parameter: Id,
-    pub equals: bool,
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum BooleanCondition {
+    Parameter { parameter: Id, equals: bool },
+    Argument { argument: u32, equals: bool },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3579,11 +3579,10 @@ macro_rules! node_edges {
                     Some(FileEffectPolicy::Always(entries)) => {
                         $permissions!(entries);
                     }
-                    Some(FileEffectPolicy::Conditional(ConditionalFileEffects {
-                        when: BooleanCondition { parameter, .. },
-                        allow,
-                    })) => {
-                        $reference!(parameter);
+                    Some(FileEffectPolicy::Conditional(ConditionalFileEffects { when, allow })) => {
+                        if let BooleanCondition::Parameter { parameter, .. } = when {
+                            $reference!(parameter);
+                        }
                         $permissions!(allow);
                     }
                     None => {}

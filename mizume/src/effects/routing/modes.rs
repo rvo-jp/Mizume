@@ -1,5 +1,5 @@
 //! Establish a total, unique path value from conditional permissions.
-use super::{FileRoles, permits};
+use super::{FileRoles, PathSite, permits};
 use crate::{
     check::MAX_DEPTH,
     effects::MAX_GUARDED_WORK,
@@ -27,7 +27,7 @@ enum Decision {
 }
 
 pub(super) struct AppliedChoices {
-    pub(super) requirements: BTreeSet<Id>,
+    pub(super) requirements: BTreeSet<(Id, Id)>,
     remaining: usize,
 }
 
@@ -45,22 +45,26 @@ impl AppliedChoices {
         &mut self,
         choice: &ModeChoice,
         graph: &mut Graph,
-        site: Id,
+        site: &PathSite,
     ) -> Outcome<Node> {
         charge(&mut self.remaining, choice.inserted).ok_or_else(|| {
             failure(
                 "file_policy_work_limit",
-                site,
+                site.path,
                 "completing the file selections would exceed the edit work budget",
             )
         })?;
         graph
             .next_id
             .checked_add(choice.inserted as u32)
-            .ok_or_else(|| failure("id_exhausted", site, "no more node IDs are available"))?;
+            .ok_or_else(|| failure("id_exhausted", site.path, "no more node IDs are available"))?;
         let node = choice.decision.node(graph)?;
-        self.requirements
-            .extend(choice.requirements.iter().copied());
+        self.requirements.extend(
+            choice
+                .requirements
+                .iter()
+                .map(|&requirement| (site.function, requirement)),
+        );
         Ok(node)
     }
 }
