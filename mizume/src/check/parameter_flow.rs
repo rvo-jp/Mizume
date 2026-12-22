@@ -218,9 +218,10 @@ impl CallIndex {
                         if let Some(plan) = pending_arguments
                             && plan.direct.contains(&argument)
                         {
-                            // Another approved flow can set this exact argument.
-                            // Its value is still subject to joint validation.
-                            return plan.relays.is_some();
+                            // A direct target may be set to a forwarded value.
+                            // That cannot serve as another flow's literal at
+                            // an incoming edge outside its selected scope.
+                            return plan.relays.is_some() && candidates.contains_key(&caller);
                         }
                         if matches!(graph.nodes[&argument], Node::Hole { ty } if ty == previous.ty())
                             && pending_arguments.and_then(|plan| plan.relays)

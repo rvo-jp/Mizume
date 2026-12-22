@@ -165,6 +165,28 @@ fn saved_parameter_flows_are_found_and_replayed_on_later_edits() {
     );
     assert_eq!(fs::read(&path).unwrap(), saved);
 
+    // Each retained value needs its own relay parameter even when both
+    // incoming values have the same type and the targets are still holes.
+    let holes_path = dir.path().join("report-holes.spg.json");
+    fs::write(&holes_path, &saved).unwrap();
+    let mut holes_session = Session::open_as("mcp", &holes_path);
+    initialize(&mut holes_session, "2025-11-25");
+    let mut hole_edits = edits.clone();
+    for edit in &mut hole_edits[..2] {
+        edit["node"] = json!({"kind":"hole","ty":"i32"});
+    }
+    let (failed, applied) = tool(
+        &mut holes_session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":hole_edits}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([acceptance]));
+    let repairs = &applied["refactorings"][0]["parameter_flow_repairs"];
+    assert_eq!(repairs[0]["added_parameters"], 1, "{repairs}");
+    assert_eq!(repairs[1]["added_parameters"], 1, "{repairs}");
+    holes_session.close();
+
     let (failed, applied) = tool(
         &mut session,
         "apply",
@@ -1713,6 +1735,31 @@ fn hole_completion_checks_relays_before_another_explicit_source() {
         session.ok(json!({"op":"inspect","node":new_argument}))["node"],
         read(&middle_params[1])
     );
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let fixed = session.insert(json!({"kind":"i32","value":99}));
+    let result = session.insert(json!({"kind":"call","function":second_source,"args":[fixed]}));
+    let unused = session.insert(json!({"kind":"parameter","name":"unused","ty":"i32"}));
+    let body = empty_block(&mut session);
+    let dormant = session.insert(json!({"kind":"function","name":"dormant","params":[unused],
+        "body":body,"returns":"i32","result":result}));
+    let dormant_argument = session.insert(read(&middle_params[1]));
+    let call = session.insert(json!({"kind":"call","function":dormant,"args":[dormant_argument]}));
+    let discard = session.insert(json!({"kind":"discard","value":call}));
+    let middle_node = session.ok(json!({"op":"inspect","node":middle}));
+    session.ok(json!({"op":"replace","id":middle_node["node"]["body"],
+        "node":{"kind":"block","statements":[discard]}}));
+    session.ok(json!({"op":"commit"}));
+
+    session.ok(json!({"op":"begin","revision":3}));
+    session.ok(json!({"op":"replace","id":dormant_argument,"node":{"kind":"hole","ty":"i32"}}));
+    let draft = session.ok(json!({"op":"inspect","view":"draft"}));
+    let denied = session.ask(json!({"op":"enforce_call_contracts"}));
+    assert!(
+        denied.get("diagnostics").is_some() && diagnostic(&denied, "parameter_flow_no_carrier"),
+        "{denied}"
+    );
+    assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), draft);
 }
 
 #[test]

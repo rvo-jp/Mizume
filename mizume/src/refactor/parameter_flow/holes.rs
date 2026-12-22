@@ -5,10 +5,7 @@ use crate::{
     kernel::{Failure, Outcome, failure},
     model::{Graph, Id, Literal, Node},
 };
-use std::{
-    cell::OnceCell,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 // Forced assignments and walks along call edges do not spend this budget.
 const ALTERNATIVE_LIMIT: usize = 256;
@@ -20,8 +17,9 @@ struct Resolver<'a> {
     index: &'a CallIndex,
     flows: &'a [Replay<'a>],
     carriers: Vec<Carriers>,
-    proven: OnceCell<Vec<Carriers>>,
+    proven: Vec<Carriers>,
     deferred: &'a DeferredArguments,
+    varying: BTreeSet<Id>,
     verify: &'a dyn Fn(&Graph) -> Outcome<()>,
 }
 
@@ -35,7 +33,25 @@ enum Argument {
 struct Use {
     flow: usize,
     caller: Id,
-    target: bool,
+    kind: UseKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UseKind {
+    Target,
+    Relay,
+    ScopeOnly,
+}
+
+impl Use {
+    fn demand(self, binding: Id) -> Demand {
+        (
+            self.flow,
+            self.caller,
+            binding,
+            self.kind == UseKind::ScopeOnly,
+        )
+    }
 }
 
 #[derive(Clone)]
@@ -45,8 +61,8 @@ struct Hole {
     assigned: Option<Argument>,
 }
 
-// An obligation identifies a relay binding that must carry the selected value.
-type Demand = (usize, Id, Id);
+// A scope-only obligation checks a carrier without authorizing new writes.
+type Demand = (usize, Id, Id, bool);
 
 #[derive(Clone, Copy)]
 enum Decision {
@@ -57,7 +73,7 @@ enum Decision {
 #[derive(Clone, Copy)]
 enum Selection {
     Argument(Id, Argument),
-    Relay(Demand),
+    Relay(usize, Id, Id),
 }
 
 #[derive(Clone, Default)]
@@ -94,7 +110,6 @@ impl DeferredArguments {
     }
 
     pub(super) fn record_generated(&mut self, argument: Id, requirement: Id, caller: Id) {
-        self.sites.insert(argument);
         self.generated.insert(argument, (requirement, caller));
     }
 }
@@ -107,6 +122,12 @@ pub(super) fn complete(
     reports: &mut [Repair],
     verify: impl Fn(&Graph) -> Outcome<()>,
 ) -> Outcome<()> {
+    let varying = deferred
+        .sites
+        .iter()
+        .chain(deferred.generated.keys())
+        .copied()
+        .collect();
     let resolver = Resolver {
         graph,
         index,
@@ -122,8 +143,22 @@ pub(super) fn complete(
                 )
             })
             .collect(),
-        proven: OnceCell::new(),
+        proven: flows
+            .iter()
+            .map(|replay| {
+                index.infer(
+                    graph,
+                    &replay.scope,
+                    replay.flow.previous,
+                    Some(PlannedArguments {
+                        direct: &varying,
+                        relays: None,
+                    }),
+                )
+            })
+            .collect(),
         deferred,
+        varying,
         verify: &verify,
     };
     let initial = resolver.targets()?;
@@ -142,15 +177,22 @@ pub(super) fn complete(
         let argument = hole
             .assigned
             .expect("every demanded hole has an assigned value");
-        // A single edit can satisfy several flows. Count it once, preferring
-        // the condition that directly governs the call when present.
+        // A single edit can satisfy several flows. Count it once, at the
+        // most direct use and where the source is defined when possible.
         let use_ = hole
             .uses
             .iter()
-            .min_by_key(|use_| (!use_.target, use_.flow))
+            .filter(|use_| use_.kind != UseKind::ScopeOnly)
+            .min_by_key(|use_| {
+                (
+                    use_.kind != UseKind::Target,
+                    !flows[use_.flow].scope.sources.contains_key(&use_.caller),
+                    use_.flow,
+                )
+            })
             .unwrap();
         let report = &mut reports[use_.flow];
-        if use_.target {
+        if use_.kind == UseKind::Target {
             report.target_calls += 1;
         } else if matches!(argument, Argument::Forward(_)) {
             report.forwarded_calls += 1;
@@ -169,7 +211,7 @@ impl Resolver<'_> {
             // An explicit source can replace the value before the target is
             // reached. The upstream relays still have to carry their source.
             plan.unproven_relays.extend(
-                self.proven()[flow]
+                self.proven[flow]
                     .iter()
                     .filter_map(|(&relay, slots)| slots.is_empty().then_some((flow, relay))),
             );
@@ -184,7 +226,7 @@ impl Resolver<'_> {
                     Use {
                         flow,
                         caller,
-                        target: true,
+                        kind: UseKind::Target,
                     },
                 )?;
             }
@@ -200,7 +242,7 @@ impl Resolver<'_> {
                 Use {
                     flow,
                     caller,
-                    target: false,
+                    kind: UseKind::Relay,
                 },
             )?;
         }
@@ -210,7 +252,7 @@ impl Resolver<'_> {
     fn require_argument(&self, plan: &mut Plan, id: Id, use_: Use) -> Outcome<()> {
         let flow = use_.flow;
         let callers = &self.carriers[flow];
-        if self.deferred.sites.contains(&id) || matches!(self.graph.nodes[&id], Node::Hole { .. }) {
+        if self.varying.contains(&id) || matches!(self.graph.nodes[&id], Node::Hole { .. }) {
             let choices: Vec<_> = match callers.get(&use_.caller) {
                 Some(slots) => slots
                     .iter()
@@ -232,19 +274,19 @@ impl Resolver<'_> {
                 return Err(self.conflict(id, flow));
             }
             if let Some(Argument::Forward(binding)) = hole.assigned {
-                plan.pending.push((flow, use_.caller, binding));
+                plan.pending.push(use_.demand(binding));
             }
             hole.uses.push(use_);
         } else if callers.contains_key(&use_.caller)
             && let Some(binding) = self.index.forwarded_binding(self.graph, id)
         {
-            plan.pending.push((flow, use_.caller, binding));
+            plan.pending.push(use_.demand(binding));
         }
         Ok(())
     }
 
     fn trace(&self, plan: &mut Plan) -> Outcome<()> {
-        while let Some(demand @ (flow, relay, binding)) = plan.pending.pop() {
+        while let Some(demand @ (flow, relay, binding, scope_only)) = plan.pending.pop() {
             let replay = &self.flows[flow];
             if !plan.visited.insert(demand) {
                 continue;
@@ -267,7 +309,11 @@ impl Resolver<'_> {
                     Use {
                         flow,
                         caller,
-                        target: false,
+                        kind: if scope_only {
+                            UseKind::ScopeOnly
+                        } else {
+                            UseKind::Relay
+                        },
                     },
                 )?;
             }
@@ -288,7 +334,7 @@ impl Resolver<'_> {
             for &(flow, relay) in &plan.unproven_relays {
                 match self.carriers[flow][&relay].as_slice() {
                     [] => return Err(self.conflict(relay, flow)),
-                    &[(_, binding)] => forced.push(Selection::Relay((flow, relay, binding))),
+                    &[(_, binding)] => forced.push(Selection::Relay(flow, relay, binding)),
                     slots => consider(Decision::Relay(flow, relay), (false, slots.len())),
                 }
             }
@@ -315,42 +361,26 @@ impl Resolver<'_> {
         }
     }
 
-    fn proven(&self) -> &[Carriers] {
-        self.proven.get_or_init(|| {
-            self.flows
-                .iter()
-                .map(|replay| {
-                    self.index.infer(
-                        self.graph,
-                        &replay.scope,
-                        replay.flow.previous,
-                        Some(PlannedArguments {
-                            direct: &self.deferred.sites,
-                            relays: None,
-                        }),
-                    )
-                })
-                .collect()
-        })
-    }
-
     fn established(&self, hole: &Hole) -> Option<Argument> {
-        let proven = self.proven();
         hole.choices.iter().copied().find(|&choice| match choice {
             Argument::Fallback(_) => true,
             Argument::Forward(binding) => hole.uses.iter().all(|use_| {
-                proven[use_.flow]
+                self.proven[use_.flow]
                     .get(&use_.caller)
                     .is_some_and(|slots| slots.iter().any(|&(_, parameter)| parameter == binding))
             }),
         })
     }
 
+    fn preferred(&self, hole: &Hole) -> Argument {
+        self.established(hole).unwrap_or(hole.choices[0])
+    }
+
     fn options(&self, plan: &Plan, decision: Decision) -> Vec<Selection> {
         match decision {
             Decision::Argument(id) => {
                 let hole = &plan.holes[&id];
-                let preferred = self.established(hole).unwrap_or(hole.choices[0]);
+                let preferred = self.preferred(hole);
                 std::iter::once(preferred)
                     .chain(
                         hole.choices
@@ -363,7 +393,7 @@ impl Resolver<'_> {
             }
             Decision::Relay(flow, relay) => self.carriers[flow][&relay]
                 .iter()
-                .map(|&(_, binding)| Selection::Relay((flow, relay, binding)))
+                .map(|&(_, binding)| Selection::Relay(flow, relay, binding))
                 .collect(),
         }
     }
@@ -375,10 +405,10 @@ impl Resolver<'_> {
             let selection = match decision {
                 Decision::Argument(id) => {
                     let hole = &plan.holes[&id];
-                    Selection::Argument(id, self.established(hole).unwrap_or(hole.choices[0]))
+                    Selection::Argument(id, self.preferred(hole))
                 }
                 Decision::Relay(flow, relay) => {
-                    Selection::Relay((flow, relay, self.carriers[flow][&relay][0].1))
+                    Selection::Relay(flow, relay, self.carriers[flow][&relay][0].1)
                 }
             };
             plan.select(selection);
@@ -389,6 +419,14 @@ impl Resolver<'_> {
     fn finish(&self, plan: Plan) -> Outcome<(Plan, Graph)> {
         let mut trial = self.graph.clone();
         for (&id, hole) in &plan.holes {
+            if hole.uses.iter().all(|use_| use_.kind == UseKind::ScopeOnly) {
+                return Err(self.diagnostic(
+                    "parameter_flow_no_carrier",
+                    id,
+                    hole.uses[0].flow,
+                    "choose an argument for this relay: its value does not reach a governed target",
+                ));
+            }
             let node = match hole
                 .assigned
                 .expect("every demanded hole has an assigned value")
@@ -416,13 +454,12 @@ impl Resolver<'_> {
                     Decision::Argument(id) => (id, plan.holes[&id].uses[0].flow),
                     Decision::Relay(flow, relay) => (relay, flow),
                 };
-                let mut errors = failure(
+                return Err(self.diagnostic(
                     "argument_hole_search_exhausted",
                     node,
+                    flow,
                     "choose the value to forward through this argument or relay to resolve the remaining alternatives",
-                );
-                errors[0].parameter_flow_requirement = Some(self.flows[flow].id);
-                return Err(errors);
+                ));
             }
             *budget -= 1;
             let mut trial = plan.clone();
@@ -454,11 +491,21 @@ impl Resolver<'_> {
     }
 
     fn conflict(&self, node: Id, flow: usize) -> Failure {
-        let mut errors = failure(
+        self.diagnostic(
             "parameter_flow_no_carrier",
             node,
+            flow,
             "no approved binding or fallback satisfies the overlapping argument flows",
-        );
+        )
+    }
+
+    fn diagnostic(&self, code: &'static str, node: Id, flow: usize, message: &str) -> Failure {
+        let node = if self.deferred.generated.contains_key(&node) {
+            self.graph.incoming().parent(node).unwrap_or(node)
+        } else {
+            node
+        };
+        let mut errors = failure(code, node, message);
         errors[0].parameter_flow_requirement = Some(self.flows[flow].id);
         errors
     }
@@ -468,19 +515,16 @@ impl Plan {
     fn select(&mut self, choice: Selection) {
         let (id, argument) = match choice {
             Selection::Argument(id, argument) => (id, argument),
-            Selection::Relay(demand) => {
-                self.pending.push(demand);
+            Selection::Relay(flow, relay, binding) => {
+                self.pending.push((flow, relay, binding, true));
                 return;
             }
         };
         let hole = self.holes.get_mut(&id).unwrap();
         hole.assigned = Some(argument);
         if let Argument::Forward(binding) = argument {
-            self.pending.extend(
-                hole.uses
-                    .iter()
-                    .map(|use_| (use_.flow, use_.caller, binding)),
-            );
+            self.pending
+                .extend(hole.uses.iter().map(|use_| use_.demand(binding)));
         }
     }
 }
