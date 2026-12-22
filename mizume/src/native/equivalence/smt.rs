@@ -13,6 +13,7 @@ use crate::{
 };
 pub(super) use determination::{
     EstablishedDetermination, Query as DeterminationQuery, determination_query,
+    smallest_open_region,
 };
 pub(crate) use modular::AbstractCaller;
 use std::{

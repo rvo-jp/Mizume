@@ -1443,7 +1443,7 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("billing.spg.json");
     let mut component: Value = serde_json::from_str(r#"{"format":1,"nodes":{
-        "1":{"kind":"module","name":"quote","functions":[10,20,30,60],"exports":[10,20,30,60],"contracts":[49,50,51]},
+        "1":{"kind":"module","name":"quote","functions":[10,20,30,60,70],"exports":[10,20,30,60,70],"contracts":[48,49,50,51]},
         "2":{"kind":"record_type","name":"quote","fields":[3,4]},
         "3":{"kind":"record_field","name":"price","ty":"i32"},
         "4":{"kind":"record_field","name":"worker","ty":"i32"},
@@ -1476,6 +1476,8 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
         "38":{"kind":"read","binding":37},
         "5":{"kind":"requirement","targets":[20],"retained":true,"statement":"Total depends only on the order",
               "postcondition":{"determined_by":[21]}},
+        "48":{"kind":"requirement","targets":[70],"retained":true,"statement":"The rounded adjustment is constant",
+              "postcondition":{"determined_by":[]}},
         "49":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price depends on order and worker",
               "postcondition":{"determined_by":[11,12],"field":3}},
         "50":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price depends on order and region",
@@ -1483,32 +1485,34 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
         "51":{"kind":"requirement","targets":[60],"retained":true,"statement":"Correction depends on its first input",
               "postcondition":{"determined_by":[61]}},
         "52":{"kind":"requirement","targets":[30],"retained":true,"statement":"Audit ignores the worker",
-              "postcondition":{"determined_by":[31]}}
-    }}"#).unwrap();
-    let correction = json!({
-        "60":{"kind":"function","name":"correction","params":[61,62],"body":63,"result":64,"returns":"i32"},
+              "postcondition":{"determined_by":[31]}},
+        "60":{"kind":"function","name":"correction","params":[61,62],"body":63,"result":67,"returns":"i32"},
         "61":{"kind":"parameter","name":"worker","ty":"i32"},
         "62":{"kind":"parameter","name":"region","ty":"i32"},
         "63":{"kind":"block","statements":[]},
         "64":{"kind":"binary","op":"bit_and","left":65,"right":66},
         "65":{"kind":"read","binding":61},
-        "66":{"kind":"i32","value":i32::MIN},
+        "66":{"kind":"i32","value":-2147483648},
+        "67":{"kind":"binary","op":"add","left":64,"right":68},
+        "68":{"kind":"call","function":70,"args":[69]},
+        "69":{"kind":"read","binding":62},
+        "70":{"kind":"function","name":"rounding_adjustment","params":[71],"body":72,"result":73,"returns":"i32"},
+        "71":{"kind":"parameter","name":"region","ty":"i32"},
+        "72":{"kind":"block","statements":[]},
+        "73":{"kind":"i32","value":0},
         "80":{"kind":"binary","op":"add","left":24,"right":81},
         "81":{"kind":"call","function":60,"args":[82,85]},
         "82":{"kind":"binary","op":"bit_and","left":83,"right":84},
         "83":{"kind":"read","binding":22},
-        "84":{"kind":"i32","value":i32::MAX},
+        "84":{"kind":"i32","value":2147483647},
         "85":{"kind":"read","binding":28}
-    });
-    component["nodes"]
-        .as_object_mut()
-        .unwrap()
-        .extend(correction.as_object().unwrap().clone());
+    }}"#).unwrap();
     // Each routine fits the lowering depth. Inlining the quote into the caller exceeds it.
+    const ADDITIONS_PER_FUNCTION: usize = 36;
     let mut fresh = 100;
     for base in [15, 80] {
         let mut expression = base;
-        for _ in 0..36 {
+        for _ in 0..ADDITIONS_PER_FUNCTION {
             component["nodes"][fresh.to_string()] = json!({"kind":"i32","value":0});
             component["nodes"][(fresh + 1).to_string()] = json!({
                 "kind":"binary","op":"add","left":expression,"right":fresh
@@ -1522,6 +1526,17 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
             component["nodes"]["20"]["result"] = json!(expression);
         }
     }
+    // Correction only stays smaller than quote if its proved callee stays abstract.
+    let mut rounding_steps = Vec::new();
+    for step in 0..2 * ADDITIONS_PER_FUNCTION {
+        component["nodes"][fresh.to_string()] = json!({"kind":"i32","value":0});
+        component["nodes"][(fresh + 1).to_string()] = json!({
+            "kind":"let","name":format!("rounding_step_{step}"),"ty":"i32","value":fresh
+        });
+        rounding_steps.push(fresh + 1);
+        fresh += 2;
+    }
+    component["nodes"]["72"]["statements"] = json!(rounding_steps);
     std::fs::write(
         dir.path().join("billing.component.json"),
         serde_json::to_vec(&component).unwrap(),
@@ -1544,12 +1559,17 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
     assert_eq!(proofs[1]["status"], "satisfied");
     assert_eq!(proofs[2]["status"], "satisfied");
     assert_eq!(proofs[3]["status"], "satisfied");
+    assert_eq!(proofs[4]["status"], "satisfied");
     assert_eq!(
         proofs[0]["composed_from"],
-        json!([proofs[1]["requirement"], proofs[2]["requirement"]])
+        json!([
+            proofs[1]["requirement"],
+            proofs[2]["requirement"],
+            proofs[3]["requirement"]
+        ])
     );
-    assert_eq!(proofs[4]["status"], "violated");
-    assert!(proofs[4]["composed_from"].is_null());
+    assert_eq!(proofs[5]["status"], "violated");
+    assert!(proofs[5]["composed_from"].is_null());
     let committed = std::fs::read(&path).unwrap();
     let (error, rejected) = tool(
         &mut mcp,

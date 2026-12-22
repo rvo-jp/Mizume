@@ -30,6 +30,37 @@ impl<'a> Premises<'a> {
     }
 }
 
+/// Count unique executable nodes that would become visible when one summary is opened.
+/// A proved boundary below it remains closed, even if the first query never reached it.
+pub(in crate::native::equivalence) fn smallest_open_region(
+    graph: &Graph,
+    candidates: &BTreeSet<Id>,
+    checked: &BTreeMap<Id, Vec<EstablishedDetermination<'_>>>,
+) -> Option<Id> {
+    let mut smallest = None;
+    let mut limit = usize::MAX;
+    for &function in candidates {
+        let mut pending = vec![function];
+        let mut visited = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            if visited.len() >= limit {
+                break;
+            }
+            if id == function || !checked.contains_key(&id) {
+                graph.nodes[&id].executable_dependencies(|child| pending.push(child));
+            }
+        }
+        if visited.len() < limit {
+            limit = visited.len();
+            smallest = Some(function);
+        }
+    }
+    smallest
+}
+
 pub(in crate::native::equivalence) struct Query {
     pub(in crate::native::equivalence) inputs: Boundary,
     pub(in crate::native::equivalence) formula: String,

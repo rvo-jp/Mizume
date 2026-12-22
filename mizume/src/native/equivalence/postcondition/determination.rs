@@ -187,14 +187,18 @@ fn verify_result_determination(
             Purpose::Verification,
         )
     };
+    let prove = |mut prepared: smt::DeterminationQuery| {
+        let used = std::mem::take(&mut prepared.premises);
+        matches!(solve(prepared, &[]), Ok(None))
+            .then(|| (Postcondition::Satisfied, used.into_iter().collect()))
+    };
     let mut abstracted = BTreeSet::new();
     let exact_query = match prepare(checked, None) {
         Ok(prepared) if prepared.premises.is_empty() => Ok(prepared),
         Ok(mut prepared) => {
-            let used = std::mem::take(&mut prepared.premises);
             abstracted = std::mem::take(&mut prepared.abstracted);
-            if matches!(solve(prepared, &[]), Ok(None)) {
-                return (Postcondition::Satisfied, used.into_iter().collect());
+            if let Some(proved) = prove(prepared) {
+                return proved;
             }
             prepare(&exact, None)
         }
@@ -205,14 +209,13 @@ fn verify_result_determination(
         Ok(prepared) => prepared,
         Err(issue) => {
             if issue.reason == "translation_limit"
-                && abstracted.len() > 1
-                && let Some(callee) = cheapest_expansion(graph, &abstracted)
-                && let Ok(mut mixed) = prepare(checked, Some(callee))
+                && checked.len() > 1
+                && let Some(callee) = smt::smallest_open_region(graph, &abstracted, checked)
+                && let Ok(mixed) = prepare(checked, Some(callee))
+                && !mixed.premises.is_empty()
+                && let Some(proved) = prove(mixed)
             {
-                let used = std::mem::take(&mut mixed.premises);
-                if matches!(solve(mixed, &[]), Ok(None)) {
-                    return (Postcondition::Satisfied, used.into_iter().collect());
-                }
+                return proved;
             }
             return (unsupported("candidate", issue), Vec::new());
         }
@@ -270,30 +273,4 @@ fn verify_result_determination(
         Err(reason) => Postcondition::Inconclusive { reason },
     };
     (result, Vec::new())
-}
-
-/// Try one smaller concrete body when expansion of the whole computation
-/// exceeded the budget. The other proved boundaries still end traversal.
-fn cheapest_expansion(graph: &Graph, abstracted: &BTreeSet<Id>) -> Option<Id> {
-    let mut smallest = None;
-    let mut limit = usize::MAX;
-    for &function in abstracted {
-        let mut pending = vec![function];
-        let mut visited = BTreeSet::new();
-        while let Some(id) = pending.pop() {
-            if visited.insert(id) {
-                if visited.len() >= limit {
-                    break;
-                }
-                if id == function || !abstracted.contains(&id) {
-                    graph.nodes[&id].executable_dependencies(|id| pending.push(id));
-                }
-            }
-        }
-        if visited.len() < limit {
-            limit = visited.len();
-            smallest = Some(function);
-        }
-    }
-    smallest
 }
