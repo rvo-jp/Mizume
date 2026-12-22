@@ -1,13 +1,14 @@
-use super::{EffectIndex, PermissionSet, scoped_permissions};
+use super::{EffectIndex, FilePolicyResult, PermissionSet, assess_file_policy, scoped_permissions};
 use crate::{
     check::{CheckedGraph, validate_for_path_routing},
     kernel::{Outcome, failure},
-    model::{
-        FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, PublicationSource, Type,
-    },
+    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
 #[derive(Serialize)]
 pub(crate) struct Routing {
@@ -56,26 +57,31 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     if let Some(entry) = graph.entry_interface()
         && let Some(roles) = permissions.get_mut(&entry.entry)
         && let Some((_, output)) = graph.entry_publication()
-        && entry.publication_source(output.destination) == Some(PublicationSource::Path)
+        && let Some(source) = entry.publication_source(output.destination)
     {
-        roles.output = Some(output.destination);
+        roles
+            .other
+            .push(Cow::Owned(output.file_permissions(source)));
     }
     let mut trial = graph.clone();
     let routed = route_operations(&mut trial, &permissions)?;
     let call_arguments = route_calls(&mut trial, &permissions)?;
-    drop(permissions);
-    let checked = CheckedGraph::new(&trial)?;
-    if let Some(pending) = checked
-        .analysis()
-        .pending_file_effects
-        .iter()
-        .find(|item| item.requirement == requirement)
-    {
-        return Err(failure(
-            "file_policy_pending",
-            pending.witness.operation,
-            "the file policy still has an unresolved path, Hole, or external call",
-        ));
+    CheckedGraph::new(&trial)?;
+    let index = EffectIndex::of(&trial, true);
+    // A requirement can cover many functions. Check the rules used for each
+    // selected function even if another target reported the first pending use.
+    for (function, roles) in permissions {
+        for allowed in roles.rules() {
+            if let FilePolicyResult::Unknown { witness, .. } =
+                assess_file_policy(index, function, allowed)
+            {
+                return Err(failure(
+                    "file_policy_pending",
+                    witness.operation,
+                    "an applicable file policy still has an unresolved path, Hole, or external call",
+                ));
+            }
+        }
     }
     *graph = trial;
     Ok(Routing {
@@ -94,7 +100,6 @@ struct PathSite {
 struct FileRoles<'a> {
     selected: PermissionSet<'a>,
     other: Vec<PermissionSet<'a>>,
-    output: Option<Id>,
 }
 
 impl<'a> FileRoles<'a> {
@@ -102,7 +107,6 @@ impl<'a> FileRoles<'a> {
         Self {
             selected,
             other: Vec::new(),
-            output: None,
         }
     }
 
@@ -111,15 +115,12 @@ impl<'a> FileRoles<'a> {
     }
 
     fn constrains(&self, effect: FileEffect) -> bool {
-        (effect == FileEffect::Write && self.output.is_some())
-            || self
-                .rules()
-                .any(|rule| !rule.contains(&FilePermission::Any(effect)))
+        self.rules()
+            .any(|rule| !rule.contains(&FilePermission::Any(effect)))
     }
 
     fn permits(&self, effect: FileEffect, parameter: Id) -> bool {
-        (effect != FileEffect::Write || self.output.is_none_or(|output| output == parameter))
-            && self.rules().all(|rule| permits(rule, effect, parameter))
+        self.rules().all(|rule| permits(rule, effect, parameter))
     }
 }
 
@@ -218,17 +219,18 @@ fn destination(
         ));
     }
     if choice.is_none()
-        && effects.len() > 1
-        && effects.iter().all(|&effect| {
-            params
-                .iter()
-                .any(|&parameter| roles.permits(effect, parameter))
+        && roles.rules().all(|rule| {
+            effects.iter().all(|&effect| {
+                params
+                    .iter()
+                    .any(|&parameter| permits(rule, effect, parameter))
+            })
         })
     {
         return Err(failure(
             "conflicting_file_destination",
             path,
-            "no path argument is permitted for every file effect using this value",
+            "no path argument satisfies every applicable rule for this value",
         ));
     }
     Ok(choice)

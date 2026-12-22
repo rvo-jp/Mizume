@@ -3,6 +3,7 @@ use super::{
     FileEffect, FileEffectPolicy, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Node, Type,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
@@ -114,6 +115,20 @@ pub(crate) struct OutputPaths {
 }
 
 impl OutputPaths {
+    pub(crate) fn file_permissions(&self, source: PublicationSource) -> BTreeSet<FilePermission> {
+        let mut allowed = BTreeSet::from([
+            FilePermission::Any(FileEffect::Read),
+            FilePermission::Any(FileEffect::ReadRelative),
+        ]);
+        if source == PublicationSource::Path {
+            allowed.insert(FilePermission::Parameter {
+                effect: FileEffect::Write,
+                parameter: self.destination,
+            });
+        }
+        allowed
+    }
+
     pub(crate) fn has_path_checks(&self) -> bool {
         self.has_unconditional_path_checks() || self.protect_completed_input_reads
     }

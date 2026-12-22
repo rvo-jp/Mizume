@@ -96,6 +96,45 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
         "{refused}"
     );
     assert!(!alternate.exists());
+
+    let mut conflicting = edits.clone();
+    conflicting[21]["node"]["allowed_file_effects"] = json!([
+        {"effect":"read","parameter":7},{"effect":"write","parameter":9}
+    ]);
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":conflicting}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "conflicting_file_destination"),
+        "{refused}"
+    );
+    assert!(!alternate.exists());
+
+    let mut unresolved = edits.clone();
+    unresolved[18]["node"]["allowed_file_effects"] = json!(["read", "write"]);
+    unresolved[9]["node"] = json!({"kind":"read","binding":7});
+    unresolved[13]["node"] = json!({"kind":"read","binding":8});
+    unresolved[1]["node"] = json!({"kind":"call","function":27,"args":[28]});
+    unresolved.splice(22..22, [
+        json!({"kind":"parameter","name":"file","ty":"path"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"read","binding":23}),
+        json!({"kind":"call","function":27,"args":[25]}),
+        json!({"kind":"function","name":"defer_path","params":[23],"body":24,"result":26,"returns":"path"}),
+        json!({"kind":"read","binding":1}),
+    ].into_iter().map(insert));
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":unresolved}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "file_policy_pending"),
+        "{refused}"
+    );
+    assert!(!alternate.exists());
     session.close();
 
     let mut session = Session::open_as("mcp", &temp.path().join("checked-save.spg.json"));

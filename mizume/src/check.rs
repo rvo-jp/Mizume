@@ -1124,16 +1124,7 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
         );
         return;
     }
-    let mut allowed = BTreeSet::from([
-        FilePermission::Any(FileEffect::Read),
-        FilePermission::Any(FileEffect::ReadRelative),
-    ]);
-    if matches!(publication.source, PublicationSource::Path) {
-        allowed.insert(FilePermission::Parameter {
-            effect: FileEffect::Write,
-            parameter: publication.paths.destination,
-        });
-    }
+    let allowed = publication.paths.file_permissions(publication.source);
     let index = EffectIndex::of(graph, true);
     match effects::assess_file_policy(index, target, &allowed) {
         FilePolicyResult::Satisfied => {}
