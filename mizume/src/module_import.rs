@@ -147,7 +147,7 @@ fn update_selected(
     };
     let local = lookup(draft, name)?;
     let current = from.pinned_copy(draft, local)?;
-    from.require_compatible(&to, &current, preserve_parameter_order)?;
+    let public_slots = from.require_compatible(&to, &current, preserve_parameter_order)?;
 
     let mut retained = Copies::default();
     for (&source, &target) in &current {
@@ -191,7 +191,7 @@ fn update_selected(
                 .then_some(target)
         })
         .collect();
-    let updates = external_bindings(&from, &to, draft, &current, &ids, &used);
+    let updates = external_bindings(&public_slots, draft, &current, &ids, &used);
     for id in &removed {
         draft.nodes.remove(id);
     }
@@ -208,34 +208,33 @@ fn update_selected(
     })
 }
 
+struct ExportSlots {
+    function: Id,
+    positions: Vec<(Id, Id)>,
+}
+
 /// Existing clients use the compatible public slots even when the new module
 /// implements them with different formal IDs. Expression order travels with
 /// the client; only the formal references are relocated.
 fn external_bindings(
-    from: &Module<'_>,
-    to: &Module<'_>,
+    exports: &[ExportSlots],
     draft: &Graph,
     current: &BTreeMap<Id, Id>,
     next: &BTreeMap<Id, Id>,
     installed: &BTreeSet<Id>,
 ) -> Vec<(Id, Node)> {
     let mut updates = Vec::new();
-    for &export in from.exports {
-        let (Node::Function { params: old, .. }, Node::Function { params: new, .. }) =
-            (&from.graph.nodes[&export], &to.graph.nodes[&export])
-        else {
-            unreachable!("compatible exports were checked");
-        };
-        let replacements: BTreeMap<_, _> = old
+    for export in exports {
+        let replacements: BTreeMap<_, _> = export
+            .positions
             .iter()
-            .zip(new)
             .map(|(before, after)| (current[before], next[after]))
             .filter(|(before, after)| before != after)
             .collect();
         if replacements.is_empty() {
             continue;
         }
-        for edge in draft.incoming().to(current[&export]) {
+        for edge in draft.incoming().to(current[&export.function]) {
             if edge.kind != EdgeKind::Call || installed.contains(&edge.source) {
                 continue;
             }
@@ -675,7 +674,7 @@ impl<'a> Module<'a> {
         to: &Self,
         local: &BTreeMap<Id, Id>,
         preserve_parameter_order: bool,
-    ) -> Outcome<()> {
+    ) -> Outcome<Vec<ExportSlots>> {
         let incompatible = |id| {
             failure(
                 "module_api_changed",
@@ -686,6 +685,7 @@ impl<'a> Module<'a> {
         if self.id != to.id {
             return Err(incompatible(self.id));
         }
+        let mut slots = Vec::new();
         for &id in self.exports {
             let Node::Function {
                 name,
@@ -702,17 +702,34 @@ impl<'a> Module<'a> {
                 };
                 ty
             });
+            let Some(Node::Function {
+                name: next,
+                params: next_params,
+                ..
+            }) = to.graph.nodes.get(&id)
+            else {
+                return Err(incompatible(id));
+            };
             if !to.exports.contains(&id)
-                || !matches!(to.graph.nodes.get(&id),
-                Some(Node::Function { name: next, params: next_params, .. })
-                if next == name && (!preserve_parameter_order || next_params == params)
-                && params.iter().zip(next_params).all(|(&before, &after)|
-                    self.preserves_role(to, before, after)))
+                || next != name
+                || (preserve_parameter_order && next_params != params)
+                || params
+                    .iter()
+                    .zip(next_params)
+                    .any(|(&before, &after)| !self.preserves_role(to, before, after))
                 || !signature_matches(to.graph, id, *returns, types.clone())
                 || self.graph.result_borrow_parameter(id) != to.graph.result_borrow_parameter(id)
             {
                 return Err(incompatible(id));
             }
+            slots.push(ExportSlots {
+                function: id,
+                positions: params
+                    .iter()
+                    .copied()
+                    .zip(next_params.iter().copied())
+                    .collect(),
+            });
             for ty in types.chain([*returns]) {
                 match ty {
                     Type::Record(record) | Type::BorrowedRecord(record)
@@ -730,7 +747,7 @@ impl<'a> Module<'a> {
                 }
             }
         }
-        Ok(())
+        Ok(slots)
     }
 
     fn preserves_role(&self, to: &Self, before: Id, after: Id) -> bool {
