@@ -40,7 +40,7 @@ pub(crate) fn compare_field(
         projected_fold::Projection::recognize(prior, target, Some(field)),
         projected_fold::Projection::recognize(candidate, target, Some(field)),
     ) {
-        (Some(a), Some(b)) => projected_fold::compare((prior, a), (candidate, b)),
+        (Some(a), Some(b)) => projected_fold::compare(a, b),
         _ => compare_scalar(
             (prior, target),
             (candidate, target),

@@ -1,7 +1,7 @@
 //! Construct an ordered file fold around selected per-byte updates.
 use crate::{
     check::{
-        byte_report::{Readout, Report},
+        byte_report::{ByteStep, Readout, Report},
         file_report::REJECTED,
         signature_matches, validate, value_seed_compatible,
     },
@@ -141,12 +141,15 @@ impl Bindings {
         Ok(Self { path, state, byte })
     }
 
-    fn invoke(&self, graph: &mut Graph, function: Id) -> Outcome<Id> {
-        let args = [self.state, self.byte]
-            .into_iter()
-            .map(|binding| insert_node(graph, Node::Read { binding }))
-            .collect::<Outcome<_>>()?;
-        insert_node(graph, Node::call(function, args))
+    fn invoke(&self, graph: &mut Graph, step: ByteStep) -> Outcome<Id> {
+        let state = insert_node(
+            graph,
+            Node::Read {
+                binding: self.state,
+            },
+        )?;
+        let octet = insert_node(graph, Node::Read { binding: self.byte })?;
+        insert_node(graph, step.call(state, octet))
     }
 
     fn finish(self, initial: Id, update: Id, max_buffer_bytes: u32) -> Node {
@@ -208,7 +211,7 @@ impl FileFold {
         let initial = initial.expression(&mut trial)?;
         let initial = insert_node(&mut trial, initial)?;
         let bindings = target.bindings(&mut trial)?;
-        let update = bindings.invoke(&mut trial, update)?;
+        let update = bindings.invoke(&mut trial, ByteStep::positions(update))?;
         publish(
             graph,
             trial,

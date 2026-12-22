@@ -1,16 +1,16 @@
 //! Recognize a sequential byte fold whose only changing state is a value accumulator.
-use crate::check::byte_report::byte_update;
+use crate::check::byte_report::{ByteStep, byte_update};
 use crate::{
     check::{byte_chain, byte_walk_state},
     kernel::{Outcome, insert_node},
     model::{Graph, Id, Node, Type},
 };
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 #[derive(Clone, Copy)]
 pub(super) struct Segment {
     pub(super) input: usize,
-    pub(super) step: Id,
+    pub(super) step: ByteStep,
 }
 
 pub(super) struct Composition {
@@ -64,6 +64,47 @@ pub(super) fn distinguishing_inputs(before: &[usize], after: &[usize]) -> Option
     Some(vec![*a, *b])
 }
 
+/// Prove the same relation after projecting a step to (state, octet).
+/// The temporary adapter belongs to the step's module to keep private calls legal.
+pub(super) fn canonical_step(
+    graph: &Graph,
+    step: ByteStep,
+    state_type: Type,
+) -> Outcome<(Cow<'_, Graph>, Id)> {
+    if step.uses_state_first() {
+        return Ok((Cow::Borrowed(graph), step.function));
+    }
+    let membership = graph
+        .function_memberships()
+        .get(&step.function)
+        .map(|owner| owner.module);
+    let mut trial = graph.clone();
+    let state = insert_node(&mut trial, Node::parameter("state".into(), state_type))?;
+    let octet = insert_node(&mut trial, Node::parameter("octet".into(), Type::I32))?;
+    let a = insert_node(&mut trial, Node::Read { binding: state })?;
+    let b = insert_node(&mut trial, Node::Read { binding: octet })?;
+    let result = insert_node(&mut trial, step.call(a, b))?;
+    let body = insert_node(&mut trial, Node::Block { statements: vec![] })?;
+    let name = format!("fold_step_{}", trial.next_id);
+    let function = insert_node(
+        &mut trial,
+        Node::Function {
+            name,
+            params: vec![state, octet],
+            body,
+            result,
+            returns: state_type,
+            borrows_from: None,
+        },
+    )?;
+    if let Some(module) = membership
+        && let Some(Node::Module { functions, .. }) = trial.nodes.get_mut(&module)
+    {
+        functions.push(function);
+    }
+    Ok((Cow::Owned(trial), function))
+}
+
 /// Form the exact scalar computation when listed inputs contain one byte each
 /// and all other views are empty. The scratch graph is used only by the solver.
 pub(super) fn single_byte_sample(
@@ -92,7 +133,7 @@ pub(super) fn single_byte_sample(
                     binding: params[index + 1],
                 },
             )?;
-            result = insert_node(&mut scratch, Node::call(segment.step, vec![result, byte]))?;
+            result = insert_node(&mut scratch, segment.step.call(result, byte))?;
         }
     }
     let body = insert_node(&mut scratch, Node::Block { statements: vec![] })?;

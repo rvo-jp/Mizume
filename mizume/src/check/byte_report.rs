@@ -2,9 +2,40 @@
 use super::{byte_fold_state, fold, signature_matches};
 use crate::model::{Graph, Id, Node, Operator, Type};
 
+/// The two logical operands of a byte update, in the implementation's slots.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct ByteStep {
+    pub(crate) function: Id,
+    state_first: bool,
+}
+
+impl ByteStep {
+    pub(crate) fn positions(function: Id) -> Self {
+        Self {
+            function,
+            state_first: true,
+        }
+    }
+
+    pub(crate) fn uses_state_first(self) -> bool {
+        self.state_first
+    }
+
+    pub(crate) fn argument_order<T>(self, mut operands: [T; 2]) -> [T; 2] {
+        if !self.state_first {
+            operands.swap(0, 1);
+        }
+        operands
+    }
+
+    pub(crate) fn call(self, state: Id, octet: Id) -> Node {
+        Node::call(self.function, self.argument_order([state, octet]).into())
+    }
+}
+
 pub(crate) struct ByteUpdate {
     pub(crate) call: Id,
-    pub(crate) step: Id,
+    pub(crate) step: ByteStep,
     pub(crate) args: [Id; 2],
 }
 
@@ -103,16 +134,21 @@ pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate> {
         return None;
     };
     let invocation = graph.invocation(*step, args)?;
-    let &[previous, byte] = invocation.arguments.as_ref() else {
+    let &[a, b] = invocation.arguments.as_ref() else {
         return None;
     };
+    let state_first = reads(a, state);
+    let (previous, byte) = if state_first { (a, b) } else { (b, a) };
     let Node::ViewByte { view, index: at } = node(byte)? else {
         return None;
     };
     (*binding == state && reads(previous, state) && reads(*view, bytes) && reads(*at, index))
         .then_some(ByteUpdate {
             call: *value,
-            step: *step,
+            step: ByteStep {
+                function: *step,
+                state_first,
+            },
             args: [previous, byte],
         })
 }
@@ -125,7 +161,7 @@ pub(crate) enum Readout {
 }
 
 pub(crate) struct Report {
-    pub(crate) step: Id,
+    pub(crate) step: ByteStep,
     pub(crate) initial: Id,
     pub(crate) state: Type,
     pub(crate) result: Type,
@@ -249,8 +285,11 @@ impl Report {
             && matches!((shared, graph.nodes.get(initial)),
                 (Some(function), Some(Node::Call { function: actual, args })) if function == *actual && args.is_empty())
             && matches!(graph.nodes.get(update), Some(Node::Call { function, .. })
-                if *function == self.step && graph.call_arguments(*update).is_some_and(|args|
-                    matches!(args, [value, octet] if reads(*value, *state) && reads(*octet, *byte))))
+            if *function == self.step.function && graph.call_arguments(*update).is_some_and(|args| {
+                let &[first, second] = args else { return false; };
+                let [value, octet] = self.step.argument_order([first, second]);
+                reads(value, *state) && reads(octet, *byte)
+            }))
     }
 }
 
@@ -276,7 +315,7 @@ fn expression_result(graph: &Graph, function: Id, input_type: Type) -> Option<(I
     Some((input, *result, *returns))
 }
 
-fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(Id, Id, Type)> {
+fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(ByteStep, Id, Type)> {
     let reads = |expression, input| matches!(graph.nodes.get(&expression), Some(Node::Read { binding }) if *binding == input);
     let Node::Call { function, .. } = graph.nodes.get(&expression)? else {
         return None;

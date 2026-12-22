@@ -360,7 +360,7 @@ fn comparison(
         projected_fold::Projection::recognize(prior, target, None),
         projected_fold::Projection::recognize(candidate, target, None),
     ) {
-        return projected_fold::compare((prior, before), (candidate, after));
+        return projected_fold::compare(before, after);
     }
     use byte_fold::composition;
     match (composition(prior, target), composition(candidate, target)) {
@@ -440,13 +440,22 @@ fn compare_byte_walks(
         // Each equal step implies equality over the complete view by induction.
         // Distinct views can be empty independently, so a one-byte difference
         // in this view is reachable with the original initial state.
+        let exhausted = |_| Equivalence::Inconclusive {
+            reason: "step_adapter_allocation_failed",
+        };
+        let (left_graph, left_step) =
+            byte_fold::canonical_step(prior, left.step, before.state).map_err(exhausted)?;
+        let (right_graph, right_step) =
+            byte_fold::canonical_step(candidate, right.step, after.state).map_err(exhausted)?;
         if let Some(model) = compare_scalar(
-            (prior, left.step),
-            (candidate, right.step),
+            (&left_graph, left_step),
+            (&right_graph, right_step),
             smt::Domain::BytesAfterSeed,
             Purpose::Verification,
             None,
-        )? {
+        )
+        .map_err(|issue| remap_scratch_issue(issue, prior, candidate, target))?
+        {
             return byte_witness(model, before.parameters, &[left.input]).map(Some);
         }
     }

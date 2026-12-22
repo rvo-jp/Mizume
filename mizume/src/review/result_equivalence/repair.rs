@@ -576,15 +576,15 @@ fn candidates(graph: &Graph, reference: &Graph, function: Id) -> BTreeMap<Id, No
 fn byte_update_result(graph: &Graph, reference: &Graph, function: Id) -> Option<(Id, Node)> {
     let current = byte_update(graph, function)?;
     let previous = byte_update(reference, function)?;
-    if current.call != previous.call || current.step != previous.step {
+    if current.call != previous.call || current.step.function != previous.step.function {
         return None;
     }
-    let Node::Function { result, .. } = graph.nodes.get(&current.step)? else {
+    let Node::Function { result, .. } = graph.nodes.get(&current.step.function)? else {
         return None;
     };
     let Node::Function {
         result: approved, ..
-    } = reference.nodes.get(&previous.step)?
+    } = reference.nodes.get(&previous.step.function)?
     else {
         return None;
     };

@@ -1,6 +1,8 @@
 //! Compare public results across changes to the private fold state.
 use super::{
-    Equivalence, prove_condition, smt,
+    Equivalence,
+    byte_fold::canonical_step,
+    prove_condition, smt,
     solver::{Counterexample, Purpose},
 };
 use crate::{
@@ -14,11 +16,12 @@ use crate::{
         returns,
     },
 };
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 const OCTETS: usize = 256;
 
-pub(super) struct Projection {
+pub(super) struct Projection<'a> {
+    graph: Cow<'a, Graph>,
     seeded: Seeded,
     readout: Readout,
     returns: Type,
@@ -35,8 +38,8 @@ pub(super) struct Transition {
     pub(super) increment: i32,
 }
 
-impl Projection {
-    pub(super) fn recognize(graph: &Graph, target: Id, selected: Option<Id>) -> Option<Self> {
+impl<'a> Projection<'a> {
+    pub(super) fn recognize(graph: &'a Graph, target: Id, selected: Option<Id>) -> Option<Self> {
         let source = Report::from_view(graph, target)?;
         let returns = match selected {
             Some(field) => field_projection(graph, target, field)?.1,
@@ -53,8 +56,10 @@ impl Projection {
                 field: selected,
             },
         };
-        let seeded = Seeded::at(graph, source.step, source.initial)?;
+        let (graph, step) = canonical_step(graph, source.step, source.state).ok()?;
+        let seeded = Seeded::at(&graph, step, source.initial)?;
         Some(Self {
+            graph,
             seeded,
             readout,
             returns,
@@ -180,18 +185,24 @@ impl Projection {
         })
     }
 
-    fn exact(&self, graph: &Graph, selected: Option<&BTreeSet<Id>>) -> Option<Machine> {
-        Machine::derive(graph, &self.seeded, self.readout, self.returns, selected)
+    fn exact(&self, selected: Option<&BTreeSet<Id>>) -> Option<Machine> {
+        Machine::derive(
+            &self.graph,
+            &self.seeded,
+            self.readout,
+            self.returns,
+            selected,
+        )
     }
 
-    fn model(&self, graph: &Graph) -> Result<Machine, &'static str> {
-        if let Some(derived) = self.exact(graph, None) {
+    fn model(&self) -> Result<Machine, &'static str> {
+        if let Some(derived) = self.exact(None) {
             return Ok(derived);
         }
         if matches!(self.returns, Type::Record(_)) {
             return Err("unproved_fold_report");
         }
-        self.derive_with_solver(graph)
+        self.derive_with_solver(&self.graph)
     }
 
     fn derive_with_solver(&self, graph: &Graph) -> Result<Machine, &'static str> {
@@ -302,8 +313,8 @@ pub(super) fn prove_fields(
     target: Id,
     fields: &BTreeSet<Id>,
 ) -> Option<()> {
-    let before = Projection::recognize(prior, target, None)?.exact(prior, Some(fields))?;
-    let after = Projection::recognize(candidate, target, None)?.exact(candidate, Some(fields))?;
+    let before = Projection::recognize(prior, target, None)?.exact(Some(fields))?;
+    let after = Projection::recognize(candidate, target, None)?.exact(Some(fields))?;
     affine_fold::compare(before, after)?.is_none().then_some(())
 }
 
@@ -318,9 +329,7 @@ pub(super) fn compare_domain(
     let exact = |graph| {
         let source =
             Projection::recognize(graph, target, None).ok_or("unsupported_domain_report")?;
-        source
-            .exact(graph, Some(fields))
-            .ok_or("unproved_domain_report")
+        source.exact(Some(fields)).ok_or("unproved_domain_report")
     };
     let before = exact(prior).map_err(unproved)?;
     let after = exact(candidate).map_err(unproved)?;
@@ -328,17 +337,18 @@ pub(super) fn compare_domain(
 }
 
 pub(super) fn compare(
-    (prior, before): (&Graph, Projection),
-    (candidate, after): (&Graph, Projection),
+    before: Projection<'_>,
+    after: Projection<'_>,
 ) -> Result<Option<Counterexample>, Equivalence> {
     let unproved = |reason| Equivalence::Inconclusive { reason };
     use super::shape::ValueShape;
-    if ValueShape::for_type(prior, before.returns) != ValueShape::for_type(candidate, after.returns)
+    if ValueShape::for_type(&before.graph, before.returns)
+        != ValueShape::for_type(&after.graph, after.returns)
     {
         return Err(unproved("public_result_type_changed"));
     }
-    let before = before.model(prior).map_err(unproved)?;
-    let after = after.model(candidate).map_err(unproved)?;
+    let before = before.model().map_err(unproved)?;
+    let after = after.model().map_err(unproved)?;
     compare_models(before, after, affine_fold::Relation::Equal)
 }
 

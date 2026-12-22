@@ -723,3 +723,83 @@ fn proof_reuse_rechecks_bound_callers_after_a_positional_signature_change() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), saved);
 }
+
+#[test]
+fn retained_byte_fold_proof_survives_reordering_the_private_update() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let state = parameter(&mut edit, "state");
+    let octet = parameter(&mut edit, "octet");
+    let left = read(&mut edit, &state);
+    let right = read(&mut edit, &octet);
+    let difference =
+        edit.insert(json!({"kind":"binary","op":"subtract","left":left,"right":right}));
+    let step = function(
+        &mut edit,
+        "subtract_octet",
+        &[state.clone(), octet.clone()],
+        &difference,
+        "i32",
+    );
+    let seed = parameter(&mut edit, "seed");
+    let bytes = edit.insert(json!({"kind":"parameter","name":"bytes","ty":"byte_view"}));
+    let hole = edit.insert(json!({"kind":"hole","ty":"i32"}));
+    let walk = function(&mut edit, "walk", &[seed, bytes], &hole, "i32");
+    edit.insert(
+        json!({"kind":"module","name":"ordered_fold","functions":[walk,step],"exports":[walk]}),
+    );
+    edit.ok(json!({"op":"implement_byte_fold","function":walk,"update":step}));
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve ordered subtraction"],
+    );
+    let approved = git(dir.path(), &["rev-parse", "HEAD"]);
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, established) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"requirement","targets":[walk],"retained":true,
+                "preserve_result_from":approved,"statement":"Preserve the result for every byte sequence"}}
+        ]}),
+    );
+    assert!(!error, "{established}");
+    let (error, reordered) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"reorder_parameters","function":step,"order":[octet,state]}
+        ]}),
+    );
+    assert!(!error, "{reordered}");
+    assert_eq!(
+        reordered["verified_result_equivalence"],
+        json!([established["inserted"][0]["id"]])
+    );
+
+    let saved = std::fs::read(&path).unwrap();
+    let (error, changed_result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"verify":true,"edits":[
+            {"op":"replace","id":difference,"node":{"kind":"binary","op":"add","left":left,"right":right}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&changed_result, "result_equivalence_failed"),
+        "{changed_result}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+}
