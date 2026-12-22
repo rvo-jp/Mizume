@@ -1,6 +1,9 @@
 //! Restrict a finite affine update to compositions suitable for native summaries.
 use super::{Machine, Readout, ResultForm, Scalar, Seeded, byte_classes};
-use crate::model::{Graph, Id, Type};
+use crate::{
+    check::byte_report::ByteStep,
+    model::{Graph, Id, Type},
+};
 mod local;
 pub(crate) use local::{LocalScan, Mask};
 
@@ -10,7 +13,7 @@ pub(in crate::native) fn plan(
     initial: Id,
     record: Id,
 ) -> Option<CopySchedule> {
-    let source = Seeded::at(graph, step, initial)?;
+    let source = Seeded::at(graph, ByteStep::state_then_octet(step), initial)?;
     if source.record != record {
         return None;
     }

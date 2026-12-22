@@ -211,7 +211,7 @@ impl FileFold {
         let initial = initial.expression(&mut trial)?;
         let initial = insert_node(&mut trial, initial)?;
         let bindings = target.bindings(&mut trial)?;
-        let update = bindings.invoke(&mut trial, ByteStep::positions(update))?;
+        let update = bindings.invoke(&mut trial, ByteStep::state_then_octet(update))?;
         publish(
             graph,
             trial,

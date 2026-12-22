@@ -6,7 +6,7 @@ pub(crate) mod view;
 pub(super) use compare::{Relation, compare, compare_with};
 
 use crate::{
-    check::signature_matches,
+    check::{byte_report::ByteStep, signature_matches},
     model::{FileEmission, Graph, Id, Literal, Node, ReturnValue, Type},
 };
 use interpret::{Affine, Bindings, Interpreter, Value};
@@ -86,7 +86,7 @@ fn copies_octet(
 }
 
 pub(super) struct Seeded {
-    pub(super) step: Id,
+    pub(super) step: ByteStep,
     pub(super) record: Id,
     pub(super) mode: Vec<Id>,
     pub(super) initial_mode: usize,
@@ -126,12 +126,17 @@ fn literal_seed(graph: &Graph, value: Id) -> Option<&Node> {
 }
 
 impl Seeded {
-    pub(super) fn at(graph: &Graph, step: Id, seed: Id) -> Option<Self> {
+    pub(super) fn at(graph: &Graph, step: ByteStep, seed: Id) -> Option<Self> {
         let Node::RecordValue { record, fields } = literal_seed(graph, seed)? else {
             return None;
         };
         let state = Type::Record(*record);
-        if !signature_matches(graph, step, state, [state, Type::I32].into_iter()) {
+        if !signature_matches(
+            graph,
+            step.function,
+            state,
+            step.in_signature_order([state, Type::I32]).into_iter(),
+        ) {
             return None;
         }
         let mut numbers = BTreeMap::new();
@@ -425,8 +430,13 @@ impl Machine {
             let mut row = Vec::new();
             for byte in 0..=u8::MAX {
                 let octet = Value::Word(Affine::constant(words.len(), u32::from(byte)));
-                let Value::Record(mut output) =
-                    evaluator.call(source.step, vec![Value::Record(state.clone()), octet])?
+                let Value::Record(mut output) = evaluator.call(
+                    source.step.function,
+                    source
+                        .step
+                        .in_signature_order([Value::Record(state.clone()), octet])
+                        .into(),
+                )?
                 else {
                     return None;
                 };

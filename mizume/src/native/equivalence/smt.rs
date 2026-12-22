@@ -6,9 +6,13 @@ use super::{
     shape::{Boundary, ValueShape, field_symbol},
     solver::Strategy,
 };
-use crate::model::{DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, Type};
+use crate::{
+    check::byte_report::ByteStep,
+    model::{DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, Type},
+};
 pub(crate) use modular::AbstractCaller;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
 };
@@ -63,6 +67,45 @@ impl Signature {
             params,
             returns: *returns,
         })
+    }
+}
+
+/// An entry into a proof uses either declared parameter order or the two
+/// logical operands of a recognized byte update.
+#[derive(Clone, Copy)]
+pub(super) struct ComparisonFunction<'a> {
+    pub(super) graph: &'a Graph,
+    pub(super) id: Id,
+    reverse_pair: bool,
+}
+
+impl<'a> From<(&'a Graph, Id)> for ComparisonFunction<'a> {
+    fn from((graph, id): (&'a Graph, Id)) -> Self {
+        Self {
+            graph,
+            id,
+            reverse_pair: false,
+        }
+    }
+}
+
+impl<'a> From<(&'a Graph, ByteStep)> for ComparisonFunction<'a> {
+    fn from((graph, step): (&'a Graph, ByteStep)) -> Self {
+        Self {
+            graph,
+            id: step.function,
+            reverse_pair: !step.uses_state_first(),
+        }
+    }
+}
+
+impl ComparisonFunction<'_> {
+    pub(super) fn boundary(self) -> Lowered<Boundary> {
+        let mut boundary = Boundary::for_function(self.graph, self.id)?;
+        if self.reverse_pair {
+            boundary.params.swap(0, 1);
+        }
+        Ok(boundary)
     }
 }
 
@@ -278,6 +321,10 @@ impl<'a> Lower<'a> {
     }
 
     fn function(&mut self, id: Id, depth: usize) -> Lowered<()> {
+        self.function_in_order(id, depth, false)
+    }
+
+    fn function_in_order(&mut self, id: Id, depth: usize, reverse_pair: bool) -> Lowered<()> {
         self.visit(id, depth)?;
         if self.defined.contains(&id) {
             return Ok(());
@@ -285,7 +332,7 @@ impl<'a> Lower<'a> {
         if !self.active.insert(id) {
             return Unsupported::at(id, "recursive_call");
         }
-        let result = self.define_function(id, depth);
+        let result = self.define_function(id, depth, reverse_pair);
         self.active.remove(&id);
         if result.is_ok() {
             self.defined.insert(id);
@@ -293,8 +340,8 @@ impl<'a> Lower<'a> {
         result
     }
 
-    fn define_function(&mut self, id: Id, depth: usize) -> Lowered<()> {
-        let signature = Signature::read(self.graph, id)?;
+    fn define_function(&mut self, id: Id, depth: usize, reverse_pair: bool) -> Lowered<()> {
+        let mut signature = Signature::read(self.graph, id)?;
         let Node::Function {
             params,
             body,
@@ -304,6 +351,13 @@ impl<'a> Lower<'a> {
         else {
             unreachable!("signature was checked");
         };
+        let mut params = Cow::Borrowed(params.as_slice());
+        if reverse_pair {
+            // The comparison root has two operands. Its callees still use their
+            // usual order, and a recursive call to the root is rejected.
+            signature.params.swap(0, 1);
+            params.to_mut().swap(0, 1);
+        }
         let formals: Vec<_> = (0..params.len())
             .map(|position| format!("p{position}"))
             .collect();
@@ -994,7 +1048,7 @@ pub(super) fn record_finalizer_query(
 
 pub(super) fn record_projection_query(
     graph: &Graph,
-    function: Id,
+    step: ByteStep,
     record: Id,
     signature: &Boundary,
     mode: &[Id],
@@ -1002,13 +1056,19 @@ pub(super) fn record_projection_query(
     table: &[Transition],
 ) -> Lowered<(String, Strategy)> {
     let mut lower = Lower::new(graph, "projected_step");
+    let function = step.function;
     lower.function(function, 0)?;
     let fields = graph
         .record_fields(record)
         .expect("validated projection record");
     let args = arguments(signature);
-    let [state, byte] = args.as_slice() else {
+    let [first, second] = args.as_slice() else {
         unreachable!("a projected record update takes its state and a byte");
+    };
+    let [state, byte] = if step.uses_state_first() {
+        [first, second]
+    } else {
+        [second, first]
     };
     let mut before = String::new();
     output_terms(
@@ -1062,18 +1122,14 @@ pub(super) fn record_projection_query(
 }
 
 pub(super) fn query(
-    (prior, before_id): (&Graph, Id),
-    (candidate, after_id): (&Graph, Id),
+    before: ComparisonFunction<'_>,
+    after: ComparisonFunction<'_>,
     signature: &Boundary,
     domain: Domain,
     field: Option<Id>,
 ) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
-    let Some((mut query, strategy)) = paired_query(
-        (prior, before_id, signature),
-        (candidate, after_id, signature),
-        domain,
-        field,
-    )?
+    let Some((mut query, strategy)) =
+        paired_query((before, signature), (after, signature), domain, field)?
     else {
         return Ok(None);
     };
@@ -1088,7 +1144,13 @@ pub(super) fn domain_query(
     accept: Id,
     direction: DomainDirection,
 ) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
-    let Some((mut query, strategy)) = paired_query(before, after, Domain::All, None)? else {
+    let Some((mut query, strategy)) = paired_query(
+        ((before.0, before.1).into(), before.2),
+        ((after.0, after.1).into(), after.2),
+        Domain::All,
+        None,
+    )?
+    else {
         return Ok(None);
     };
     let protected = match direction {
@@ -1117,18 +1179,18 @@ fn differing_outputs(before: &ValueShape, after: &ValueShape) -> String {
 }
 
 fn paired_query(
-    (prior, before_id, before_signature): (&Graph, Id, &Boundary),
-    (candidate, after_id, after_signature): (&Graph, Id, &Boundary),
+    (prior, before_signature): (ComparisonFunction<'_>, &Boundary),
+    (candidate, after_signature): (ComparisonFunction<'_>, &Boundary),
     domain: Domain,
     field: Option<Id>,
 ) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
-    let mut before = Lower::new(prior, "before");
-    let mut after = Lower::new(candidate, "after");
+    let mut before = Lower::new(prior.graph, "before");
+    let mut after = Lower::new(candidate.graph, "after");
     before
-        .function(before_id, 0)
+        .function_in_order(prior.id, 0, prior.reverse_pair)
         .map_err(|failure| ("baseline", failure))?;
     after
-        .function(after_id, 0)
+        .function_in_order(candidate.id, 0, candidate.reverse_pair)
         .map_err(|failure| ("candidate", failure))?;
 
     let args = arguments(before_signature);
@@ -1138,7 +1200,7 @@ fn paired_query(
         &mut before_outputs,
         BEFORE,
         &mut before,
-        before_id,
+        prior.id,
         before_signature,
         &args,
         field,
@@ -1148,7 +1210,7 @@ fn paired_query(
         &mut after_outputs,
         AFTER,
         &mut after,
-        after_id,
+        candidate.id,
         after_signature,
         &args,
         field,

@@ -726,9 +726,6 @@ fn proof_reuse_rechecks_bound_callers_after_a_positional_signature_change() {
 
 #[test]
 fn retained_byte_fold_proof_survives_reordering_the_private_update() {
-    if !solver_available() {
-        return;
-    }
     let _native = native_process_guard();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("project.spg.json");
@@ -765,7 +762,9 @@ fn retained_byte_fold_proof_survives_reordering_the_private_update() {
         &["commit", "--quiet", "-m", "Approve ordered subtraction"],
     );
     let approved = git(dir.path(), &["rev-parse", "HEAD"]);
-    let mut mcp = Session::open_as("mcp", &path);
+    let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"));
+    process.env("MIZUME_Z3", dir.path().join("no-solver"));
+    let mut mcp = Session::start(&mut process, &["mcp"], &path);
     initialize(&mut mcp, "2025-11-25");
     let (error, established) = tool(
         &mut mcp,
@@ -788,8 +787,15 @@ fn retained_byte_fold_proof_survives_reordering_the_private_update() {
         reordered["verified_result_equivalence"],
         json!([established["inserted"][0]["id"]])
     );
+    mcp.close();
+
+    if !solver_available() {
+        return;
+    }
 
     let saved = std::fs::read(&path).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
     let (error, changed_result) = tool(
         &mut mcp,
         "apply",
@@ -802,4 +808,111 @@ fn retained_byte_fold_proof_survives_reordering_the_private_update() {
         "{changed_result}"
     );
     assert_eq!(std::fs::read(&path).unwrap(), saved);
+}
+
+#[test]
+fn byte_first_update_can_be_replaced_under_the_retained_record_report_proof() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+
+    let total = edit.insert(json!({"kind":"record_field","name":"total","ty":"i32"}));
+    let summary = edit.insert(json!({"kind":"record_type","name":"summary","fields":[total]}));
+    let summary_type = json!({"record":summary});
+    let record = |edit: &mut Session, value: &Value| {
+        edit.insert(json!({"kind":"record_value","record":summary,"fields":[{"field":total,"value":value}]}))
+    };
+    let byte_view = |edit: &mut Session| {
+        edit.insert(json!({"kind":"parameter","name":"bytes","ty":"byte_view"}))
+    };
+    let update = |edit: &mut Session, name, state_first| {
+        let state = edit.insert(json!({"kind":"parameter","name":"state","ty":summary_type}));
+        let byte = parameter(edit, "byte");
+        let value = read(edit, &state);
+        let old = edit.insert(json!({"kind":"record_get","value":value,"field":total}));
+        let byte_value = read(edit, &byte);
+        let sum = edit.insert(json!({"kind":"binary","op":"add","left":old,"right":byte_value}));
+        let result = record(edit, &sum);
+        let body = empty_block(edit);
+        let params = if state_first {
+            [&state, &byte]
+        } else {
+            [&byte, &state]
+        };
+        let function = edit.insert(json!({"kind":"function","name":name,"params":params,
+            "body":body,"result":result,"returns":summary_type}));
+        (function, state, byte)
+    };
+    let (step, state, byte) = update(&mut edit, "add_byte", true);
+    let (replacement, _, _) = update(&mut edit, "accumulate", false);
+    let library = edit.insert(json!({"kind":"module","name":"library",
+        "functions":[replacement],"exports":[replacement]}));
+    let seed = edit.insert(json!({"kind":"parameter","name":"seed","ty":summary_type}));
+    let input = byte_view(&mut edit);
+    let hole = edit.insert(json!({"kind":"hole","ty":summary_type}));
+    let walk_body = empty_block(&mut edit);
+    let walk = edit.insert(
+        json!({"kind":"function","name":"walk","params":[seed,input],
+        "body":walk_body,"result":hole,"returns":summary_type}),
+    );
+    let zero = integer(&mut edit, 0);
+    let seed = record(&mut edit, &zero);
+    let input = byte_view(&mut edit);
+    let bytes = read(&mut edit, &input);
+    let folded = edit.insert(json!({"kind":"call","function":walk,"args":[seed,bytes]}));
+    let result = edit.insert(json!({"kind":"record_get","value":folded,"field":total}));
+    let report = function(&mut edit, "report", &[input], &result, "i32");
+    edit.insert(
+        json!({"kind":"module","name":"reporting","functions":[step,walk,report],
+        "exports":[walk,report]}),
+    );
+    edit.ok(json!({"op":"implement_byte_fold","function":walk,"update":step}));
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve the byte report"],
+    );
+    let reference = git(dir.path(), &["rev-parse", "HEAD"]);
+    let retain = |target| {
+        json!({"op":"insert","node":{"kind":"requirement","targets":[target],
+        "retained":true,"preserve_result_from":reference,"statement":"Keep the published byte totals"}})
+    };
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, approved) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,
+        "edits":[retain(&walk),retain(&report)]}),
+    );
+    assert!(!error, "{approved}");
+    let expected = json!([approved["inserted"][0]["id"], approved["inserted"][1]["id"]]);
+    let (error, reordered) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"reorder_parameters","function":step,"order":[byte,state]}
+        ]}),
+    );
+    assert!(!error, "{reordered}");
+    assert_eq!(reordered["verified_result_equivalence"], expected);
+    let (error, completed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"verify":true,"edits":[
+            {"op":"complete_call","function":walk,"library":library}
+        ]}),
+    );
+    assert!(!error, "{completed}");
+    assert_eq!(completed["completed_call"]["callee"], replacement);
+    assert_eq!(completed["verified_result_equivalence"], expected);
 }

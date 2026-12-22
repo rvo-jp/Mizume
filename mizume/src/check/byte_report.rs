@@ -10,7 +10,7 @@ pub(crate) struct ByteStep {
 }
 
 impl ByteStep {
-    pub(crate) fn positions(function: Id) -> Self {
+    pub(crate) fn state_then_octet(function: Id) -> Self {
         Self {
             function,
             state_first: true,
@@ -21,15 +21,30 @@ impl ByteStep {
         self.state_first
     }
 
-    pub(crate) fn argument_order<T>(self, mut operands: [T; 2]) -> [T; 2] {
-        if !self.state_first {
-            operands.swap(0, 1);
+    fn state_and_octet(self, args: &[Id]) -> Option<(Id, Id)> {
+        let &[first, second] = args else {
+            return None;
+        };
+        if self.state_first {
+            Some((first, second))
+        } else {
+            Some((second, first))
         }
-        operands
+    }
+
+    pub(crate) fn in_signature_order<T>(self, [state, octet]: [T; 2]) -> [T; 2] {
+        if self.state_first {
+            [state, octet]
+        } else {
+            [octet, state]
+        }
     }
 
     pub(crate) fn call(self, state: Id, octet: Id) -> Node {
-        Node::call(self.function, self.argument_order([state, octet]).into())
+        Node::call(
+            self.function,
+            self.in_signature_order([state, octet]).into(),
+        )
     }
 }
 
@@ -149,7 +164,7 @@ pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate> {
                 function: *step,
                 state_first,
             },
-            args: [previous, byte],
+            args: [a, b],
         })
 }
 
@@ -284,12 +299,11 @@ impl Report {
             && reads(*path, input)
             && matches!((shared, graph.nodes.get(initial)),
                 (Some(function), Some(Node::Call { function: actual, args })) if function == *actual && args.is_empty())
-            && matches!(graph.nodes.get(update), Some(Node::Call { function, .. })
-            if *function == self.step.function && graph.call_arguments(*update).is_some_and(|args| {
-                let &[first, second] = args else { return false; };
-                let [value, octet] = self.step.argument_order([first, second]);
-                reads(value, *state) && reads(octet, *byte)
-            }))
+            && matches!(graph.nodes.get(update), Some(Node::Call { function, .. }) if *function == self.step.function)
+            && graph
+                .call_arguments(*update)
+                .and_then(|args| self.step.state_and_octet(args))
+                .is_some_and(|(value, octet)| reads(value, *state) && reads(octet, *byte))
     }
 }
 

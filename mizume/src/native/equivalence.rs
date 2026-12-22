@@ -360,7 +360,7 @@ fn comparison(
         projected_fold::Projection::recognize(prior, target, None),
         projected_fold::Projection::recognize(candidate, target, None),
     ) {
-        return projected_fold::compare(before, after);
+        return projected_fold::compare((prior, before), (candidate, after));
     }
     use byte_fold::composition;
     match (composition(prior, target), composition(candidate, target)) {
@@ -407,6 +407,16 @@ fn compare_byte_walks(
             .map(|segment| segment.input)
             .collect::<Vec<_>>()
     };
+    let compare_steps = |old: smt::ComparisonFunction<'_>, new: smt::ComparisonFunction<'_>| {
+        compare_scalar(
+            old,
+            new,
+            smt::Domain::BytesAfterSeed,
+            Purpose::Verification,
+            None,
+        )
+        .map_err(|issue| remap_scratch_issue(issue, prior, candidate, target))
+    };
     if let Some(positions) = byte_fold::distinguishing_inputs(&order(before), &order(after)) {
         let exhausted = |_| Equivalence::Inconclusive {
             reason: "sample_graph_allocation_failed",
@@ -415,14 +425,7 @@ fn compare_byte_walks(
             byte_fold::single_byte_sample(prior, before, &positions).map_err(exhausted)?;
         let (new_sample, new) =
             byte_fold::single_byte_sample(candidate, after, &positions).map_err(exhausted)?;
-        let sample = compare_scalar(
-            (&old_sample, old),
-            (&new_sample, new),
-            smt::Domain::BytesAfterSeed,
-            Purpose::Verification,
-            None,
-        )
-        .map_err(|issue| remap_scratch_issue(issue, prior, candidate, target))?;
+        let sample = compare_steps((&old_sample, old).into(), (&new_sample, new).into())?;
         return match sample {
             Some(model) => byte_witness(model, before.parameters, &positions).map(Some),
             None => Err(Equivalence::Unsupported {
@@ -440,21 +443,8 @@ fn compare_byte_walks(
         // Each equal step implies equality over the complete view by induction.
         // Distinct views can be empty independently, so a one-byte difference
         // in this view is reachable with the original initial state.
-        let exhausted = |_| Equivalence::Inconclusive {
-            reason: "step_adapter_allocation_failed",
-        };
-        let (left_graph, left_step) =
-            byte_fold::canonical_step(prior, left.step, before.state).map_err(exhausted)?;
-        let (right_graph, right_step) =
-            byte_fold::canonical_step(candidate, right.step, after.state).map_err(exhausted)?;
-        if let Some(model) = compare_scalar(
-            (&left_graph, left_step),
-            (&right_graph, right_step),
-            smt::Domain::BytesAfterSeed,
-            Purpose::Verification,
-            None,
-        )
-        .map_err(|issue| remap_scratch_issue(issue, prior, candidate, target))?
+        if let Some(model) =
+            compare_steps((prior, left.step).into(), (candidate, right.step).into())?
         {
             return byte_witness(model, before.parameters, &[left.input]).map(Some);
         }
@@ -489,18 +479,20 @@ fn byte_witness(
     Ok(model)
 }
 
-fn compare_scalar(
-    prior: (&Graph, Id),
-    candidate: (&Graph, Id),
+fn compare_scalar<'a>(
+    prior: impl Into<smt::ComparisonFunction<'a>>,
+    candidate: impl Into<smt::ComparisonFunction<'a>>,
     domain: smt::Domain,
     purpose: Purpose,
     selected: Option<(Id, Type)>,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
-    let baseline = match shape::Boundary::for_function(prior.0, prior.1) {
+    let prior = prior.into();
+    let candidate = candidate.into();
+    let baseline = match prior.boundary() {
         Ok(signature) => signature,
         Err(issue) => return Err(unsupported("baseline", issue)),
     };
-    let mut signature = match shape::Boundary::for_function(candidate.0, candidate.1) {
+    let mut signature = match candidate.boundary() {
         Ok(signature) => signature,
         Err(issue) => return Err(unsupported("candidate", issue)),
     };
@@ -511,7 +503,7 @@ fn compare_scalar(
         return Err(Equivalence::Unsupported {
             side: "candidate",
             reason: "different_signature",
-            node: candidate.1,
+            node: candidate.id,
         });
     }
     if let Some((_, ty)) = selected {

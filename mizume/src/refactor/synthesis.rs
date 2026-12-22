@@ -203,7 +203,9 @@ pub(crate) fn complete(
                 }
             )
         });
-    let types: Vec<_> = if fold {
+    let types: Vec<_> = if let Some(update) = &update {
+        update.step.in_signature_order([*returns, Type::I32]).into()
+    } else if construct_fold {
         vec![*returns, Type::I32]
     } else {
         params
