@@ -113,7 +113,7 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 同じ SPG の仮引数を維持する改訂では、仮引数 ID と `positionals` から起動時の順を求められる。ID が再割り当てされる取り込みや統合をまたぐ場合は対応付けを確認する。`include_file_paths:true` は到達し得る読取り・書込みと、その由来の仮引数 ID を返す。由来が確定しないときは `parameter:null`、返した由来が全件より少ないときは `count` が配列長を超える。作用の照会が表すのは実行前に構造から分かる可能性。必要な場合は `revision` と `snapshot_sha256` を `build` へ渡し、照会した版から成果物を生成する。 [実行入口の意味論](FILE_IO.md#ヘルプと名前付きオプションを持つ実行入口)
 
-出力候補の検査を指定した入口は `publication_verification` に、発行先の仮引数ID `destination`、検査関数ID `function`、検査に渡す入口仮引数のIDの配列 `arguments` を返す。直和型の戻り値から観測を渡す場合は、その成功種類のIDを `success_variant` に返す。借用した候補を検査する入口は `candidate_type:"artifact_view"` を含む。CLIだけが受け取る宛先のIDは、戻り値を発行する場合は `returned_output`、畳み込みで候補を作る場合は `streamed_output` に返す。この書込みは入口の効果に含まれる。`output_stdout_on_dash:true` の入口は、発行先の一文字の `-` を標準出力として使える。検査関数が使う作用はその関数IDから確認できる。 [候補の検査](FILE_IO.md#検査してから候補を発行する)・[戻り値の発行](FILE_IO.md#戻り値のバイト列を発行する)
+出力候補の検査を指定した入口は `publication_verification` に、発行先の仮引数ID `destination`、検査関数ID `function`、検査に渡す入口仮引数のIDの配列 `arguments` を返す。直和型の戻り値から観測を渡す場合は、その成功種類のIDを `success_variant` に返す。借用した候補を検査する入口は `candidate_type:"artifact_view"` を含む。CLIだけが受け取る宛先のIDは、戻り値を発行する場合は `returned_output`、畳み込みで候補を作る場合は `streamed_output` に返す。この書込みは実行ファイルの発行処理が行い、`entry_contract` の効果に含まれる。 [保存する作用条件の適用範囲](FILE_IO.md#ファイル効果を照会して保存条件にする)`output_stdout_on_dash:true` の入口は、発行先の一文字の `-` を標準出力として使える。検査関数が使う作用はその関数IDから確認できる。 [候補の検査](FILE_IO.md#検査してから候補を発行する)・[戻り値の発行](FILE_IO.md#戻り値のバイト列を発行する)
 
 モードごとの作用を調べるときは `option_value` に名前付きオプションのラベル、真偽値、または `{"variant":26}` を指定する。`effect_scope.option_value` がその版のラベル、`effect_scope.argument` が仮引数に保存できる値。後の版にも同じ `argument` を指定すると、ラベルの改訂を追従できる。
 
