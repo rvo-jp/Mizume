@@ -750,6 +750,7 @@ impl Kernel {
         let draft = &mut self.draft.as_mut().ok_or_else(no_transaction)?.graph;
         crate::refactor::synthesis::complete(
             draft,
+            &self.committed,
             function,
             library,
             byte_fold,

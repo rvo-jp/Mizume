@@ -2,10 +2,14 @@
 mod oracle;
 pub(crate) use oracle::Oracle;
 
-use super::{byte_fold, delegation::forwarding_reads};
+use super::{
+    byte_fold,
+    delegation::{file_update_dependents, forwarding_reads},
+};
 use crate::{
     check::{
-        CheckedGraph, byte_fold_state, forwarding::transparent_target, signature_matches, validate,
+        CheckedGraph, byte_fold_state, byte_report::ByteUpdate, forwarding::transparent_target,
+        signature_matches, validate,
     },
     diagnostic::{
         CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, Execution,
@@ -13,7 +17,9 @@ use crate::{
     },
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{FileEffectPolicy, FilePermission, Graph, Id, Input, Node, ReturnValue, Type},
+    model::{
+        CallArguments, FileEffectPolicy, FilePermission, Graph, Id, Input, Node, ReturnValue, Type,
+    },
     native::{
         self, FunctionEvidence,
         equivalence::{self, CandidateDistinction, Equivalence, Postcondition},
@@ -73,6 +79,8 @@ pub(crate) struct Completion {
     #[serde(skip_serializing_if = "Option::is_none")]
     call: Option<Id>,
     callee: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refreshed_file_reports: Option<usize>,
     native_trials: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     equivalence_trials: Option<usize>,
@@ -90,8 +98,64 @@ pub(crate) struct Completion {
     native_oracle: Option<oracle::Used>,
 }
 
+/// The verified file wrappers have the same logical update as the source
+/// traversal. Keep their call nodes and argument evaluation schedules.
+struct ByteCallPlan {
+    callee: Id,
+    original_params: Vec<Id>,
+    calls: BTreeMap<Id, CallArguments>,
+    reports: BTreeSet<Id>,
+}
+
+impl ByteCallPlan {
+    fn new(committed: &Graph, graph: &Graph, update: &ByteUpdate, impacted: &BTreeSet<Id>) -> Self {
+        let reports = file_update_dependents(committed, graph, update.call, impacted);
+        let callee = update.step.function;
+        let Node::Function { params, .. } = &graph.nodes[&callee] else {
+            unreachable!("the recognized update has a callee");
+        };
+        let calls = std::iter::once(update.call)
+            .chain(reports.values().copied())
+            .map(|id| match &graph.nodes[&id] {
+                Node::Call { args, .. } => (id, args.clone()),
+                _ => unreachable!("a projection identifies an update call"),
+            })
+            .collect();
+        Self {
+            callee,
+            original_params: params.clone(),
+            calls,
+            reports: reports.into_keys().collect(),
+        }
+    }
+
+    fn retarget(&self, graph: &mut Graph, callee: Id) {
+        let Node::Function { params, .. } = &graph.nodes[&callee] else {
+            unreachable!("candidates are functions with a matching signature");
+        };
+        let bindings = self
+            .original_params
+            .iter()
+            .copied()
+            .zip(params.iter().copied())
+            .collect();
+        for (&id, args) in &self.calls {
+            let mut args = args.clone();
+            args.remap_formals(&bindings);
+            graph.nodes.insert(
+                id,
+                Node::Call {
+                    function: callee,
+                    args,
+                },
+            );
+        }
+    }
+}
+
 pub(crate) fn complete(
     graph: &mut Graph,
+    committed: &Graph,
     target: Id,
     library: Id,
     byte_fold: bool,
@@ -145,7 +209,13 @@ pub(crate) fn complete(
             "select a module of reusable functions",
         ));
     };
-    let impacted = affected(graph, &BTreeSet::from([target]));
+    let mut impacted = affected(graph, &BTreeSet::from([target]));
+    let byte_plan = update
+        .as_ref()
+        .map(|update| ByteCallPlan::new(committed, graph, update, &impacted));
+    if let Some(plan) = &byte_plan {
+        impacted.extend(affected(graph, &plan.reports));
+    }
     let file_examples =
         stub && !fold && oracle.is_none() && executable_file_examples(graph, &impacted);
     let examples = file_examples
@@ -266,6 +336,13 @@ pub(crate) fn complete(
         }
         None => (*result, forwarding_reads(&mut trial, params)?),
     };
+    let place = |trial: &mut Graph, callee| {
+        if let Some(plan) = &byte_plan {
+            plan.retarget(trial, callee);
+        } else {
+            trial.nodes.insert(call, Node::call(callee, args.clone()));
+        }
+    };
     let mut previous = None;
     let mut inconclusive = Vec::new();
     let mut native_failure = None;
@@ -293,7 +370,7 @@ pub(crate) fn complete(
         if refuted.contains(&callee) {
             continue;
         }
-        trial.nodes.insert(call, Node::call(callee, args.clone()));
+        place(&mut trial, callee);
         let checked = match CheckedGraph::new(&trial) {
             Ok(checked) => checked,
             Err(issues) => {
@@ -498,7 +575,7 @@ pub(crate) fn complete(
         return Err(diagnostics);
     }
     let callee = passing[0];
-    trial.nodes.insert(call, Node::call(callee, args));
+    place(&mut trial, callee);
     if native_oracle.is_some() {
         verified = match native::verify_candidate(CheckedGraph::new(&trial)?, previous.as_ref())? {
             Ok(report) => report.passed_requirements()?,
@@ -533,6 +610,10 @@ pub(crate) fn complete(
             hole,
             call: (fold || retarget).then_some(call),
             callee,
+            refreshed_file_reports: byte_plan
+                .as_ref()
+                .filter(|plan| plan.callee != callee && !plan.reports.is_empty())
+                .map(|plan| plan.reports.len()),
             native_trials,
             equivalence_trials: equivalence.then_some(equivalence_trials),
             eliminated_by_equivalence: equivalence.then_some(eliminated_by_equivalence),

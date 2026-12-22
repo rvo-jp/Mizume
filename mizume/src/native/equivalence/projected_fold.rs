@@ -53,7 +53,7 @@ impl Projection {
                 field: selected,
             },
         };
-        let seeded = Seeded::at(graph, source.step, source.initial)?;
+        let seeded = Seeded::at(graph, source.update.step, source.initial)?;
         Some(Self {
             seeded,
             readout,

@@ -176,7 +176,7 @@ pub(crate) enum Readout {
 }
 
 pub(crate) struct Report {
-    pub(crate) step: ByteStep,
+    pub(crate) update: ByteUpdate,
     pub(crate) initial: Id,
     pub(crate) state: Type,
     pub(crate) result: Type,
@@ -194,7 +194,7 @@ impl Report {
             ),
             _ => (Readout::State, expression),
         };
-        let ((step, initial, state), readout) = match view_fold(graph, folded, input) {
+        let ((update, initial, state), readout) = match view_fold(graph, folded, input) {
             Some(walk) => (walk, readout),
             None if folded != expression => (view_fold(graph, expression, input)?, Readout::State),
             None => return None,
@@ -214,7 +214,7 @@ impl Report {
             }
         };
         valid.then_some(Self {
-            step,
+            update,
             initial,
             state,
             result,
@@ -236,23 +236,23 @@ impl Report {
         Some(*function)
     }
 
-    pub(crate) fn matches_file(&self, graph: &Graph, file: Id, capacity: u32) -> bool {
+    pub(super) fn file_update(&self, graph: &Graph, file: Id, capacity: u32) -> Option<Id> {
         let Some((input, expression, result)) = expression_result(graph, file, Type::Path) else {
-            return false;
+            return None;
         };
         if result != self.result {
-            return false;
+            return None;
         }
-        self.matches_traversal(graph, input, expression, capacity)
+        self.traversal_update(graph, input, expression, capacity)
     }
 
-    pub(super) fn matches_traversal(
+    pub(super) fn traversal_update(
         &self,
         graph: &Graph,
         input: Id,
         expression: Id,
         capacity: u32,
-    ) -> bool {
+    ) -> Option<Id> {
         let shared = self.shared_initializer(graph);
         let folded = match (self.readout, graph.nodes.get(&expression)) {
             (Readout::State, _) => expression,
@@ -271,11 +271,11 @@ impl Report {
                 }),
             ) if function == *observed && args.len() == 1 => {
                 let Some(args) = graph.call_arguments(expression) else {
-                    return false;
+                    return None;
                 };
                 args[0]
             }
-            _ => return false,
+            _ => return None,
         };
         let Some(Node::FoldFile {
             path,
@@ -292,18 +292,19 @@ impl Report {
             output: None,
         }) = graph.nodes.get(&folded)
         else {
-            return false;
+            return None;
         };
         let reads = |id, binding| matches!(graph.nodes.get(&id), Some(Node::Read { binding: target }) if *target == binding);
-        *max_buffer_bytes == capacity
+        (*max_buffer_bytes == capacity
             && reads(*path, input)
             && matches!((shared, graph.nodes.get(initial)),
                 (Some(function), Some(Node::Call { function: actual, args })) if function == *actual && args.is_empty())
-            && matches!(graph.nodes.get(update), Some(Node::Call { function, .. }) if *function == self.step.function)
+            && matches!(graph.nodes.get(update), Some(Node::Call { function, .. }) if *function == self.update.step.function)
             && graph
                 .call_arguments(*update)
-                .and_then(|args| self.step.state_and_octet(args))
-                .is_some_and(|(value, octet)| reads(value, *state) && reads(octet, *byte))
+                .and_then(|args| self.update.step.state_and_octet(args))
+                .is_some_and(|(value, octet)| reads(value, *state) && reads(octet, *byte)))
+            .then_some(*update)
     }
 }
 
@@ -329,7 +330,7 @@ fn expression_result(graph: &Graph, function: Id, input_type: Type) -> Option<(I
     Some((input, *result, *returns))
 }
 
-fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(ByteStep, Id, Type)> {
+fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(ByteUpdate, Id, Type)> {
     let reads = |expression, input| matches!(graph.nodes.get(&expression), Some(Node::Read { binding }) if *binding == input);
     let Node::Call { function, .. } = graph.nodes.get(&expression)? else {
         return None;
@@ -352,7 +353,7 @@ fn view_fold(graph: &Graph, expression: Id, input: Id) -> Option<(ByteStep, Id, 
         return None;
     }
     Some((
-        byte_update(graph, fold)?.step,
+        byte_update(graph, fold)?,
         seed,
         byte_fold_state(graph, fold)?,
     ))

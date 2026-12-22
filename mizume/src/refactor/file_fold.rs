@@ -239,7 +239,7 @@ pub(super) fn stream_report(
     };
     let initial = insert_node(graph, Node::call(initializer, vec![]))?;
     let bindings = Bindings::new(graph, path, report.state)?;
-    let update = bindings.invoke(graph, report.step)?;
+    let update = bindings.invoke(graph, report.update.step)?;
     let fold = bindings.finish(initial, update, max_buffer_bytes);
     Ok(match report.readout {
         Readout::State => fold,

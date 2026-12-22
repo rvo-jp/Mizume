@@ -64,18 +64,8 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
                         .all(|(call, view)| call.function == *function && call.view == *view)
             });
     }
-    if let Delegation::FileProjection {
-        function,
-        max_buffer_bytes,
-        ref output,
-    } = *expected
-    {
-        return Report::from_view(graph, function).is_some_and(|report| match output {
-            Some(output) => {
-                file_report::satisfies(graph, wrapper, &report, max_buffer_bytes, output)
-            }
-            None => report.matches_file(graph, wrapper, max_buffer_bytes),
-        });
+    if matches!(expected, Delegation::FileProjection { .. }) {
+        return file_projection_calls(graph, wrapper, expected).is_some();
     }
     let Some(bindings) = Forwarding::new(graph, *body) else {
         return false;
@@ -148,6 +138,30 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
         }
         _ => false,
     }
+}
+
+/// Both sides of a checked file projection name the same byte update.
+pub(crate) fn file_projection_calls(
+    graph: &Graph,
+    wrapper: Id,
+    spec: &Delegation,
+) -> Option<(Id, Id)> {
+    let Delegation::FileProjection {
+        function,
+        max_buffer_bytes,
+        output,
+    } = spec
+    else {
+        return None;
+    };
+    let report = Report::from_view(graph, *function)?;
+    let file_call = match output {
+        Some(output) => {
+            file_report::matched_update(graph, wrapper, &report, *max_buffer_bytes, output)
+        }
+        None => report.file_update(graph, wrapper, *max_buffer_bytes),
+    }?;
+    Some((report.update.call, file_call))
 }
 
 fn dispatch(

@@ -18,13 +18,13 @@ pub(super) fn supports(graph: &Graph, ty: Type, output: &FileReportOutput) -> bo
     member(output.accept, Type::Bool) && output.fields.iter().all(|&field| member(field, Type::I32))
 }
 
-pub(super) fn satisfies(
+pub(super) fn matched_update(
     graph: &Graph,
     wrapper: Id,
     report: &Report,
     buffer: u32,
     layout: &FileReportOutput,
-) -> bool {
+) -> Option<Id> {
     if !supports(graph, report.result, layout)
         || !signature_matches(
             graph,
@@ -33,7 +33,7 @@ pub(super) fn satisfies(
             [Type::Path, Type::Path].into_iter(),
         )
     {
-        return false;
+        return None;
     }
     let Some(Node::Function {
         params,
@@ -42,37 +42,38 @@ pub(super) fn satisfies(
         ..
     }) = graph.nodes.get(&wrapper)
     else {
-        return false;
+        return None;
     };
     let &[input, destination] = params.as_slice() else {
-        return false;
+        return None;
     };
     let Some(Node::Block { statements }) = graph.nodes.get(body) else {
-        return false;
+        return None;
     };
     let &[data, status, branch] = statements.as_slice() else {
-        return false;
+        return None;
     };
     let Some(Node::Let { ty, value, .. }) = graph.nodes.get(&data) else {
-        return false;
+        return None;
     };
-    if *ty != report.result || !report.matches_traversal(graph, input, *value, buffer) {
-        return false;
+    if *ty != report.result {
+        return None;
     }
+    let update = report.traversal_update(graph, input, *value, buffer)?;
     let Some(Node::Let {
         ty: Type::I32,
         value: rejected,
         ..
     }) = graph.nodes.get(&status)
     else {
-        return false;
+        return None;
     };
     if !matches!(
         graph.nodes.get(rejected),
         Some(Node::I32 { value: REJECTED })
     ) || !reads(graph, *result, status)
     {
-        return false;
+        return None;
     }
     let Some(Node::If {
         condition,
@@ -80,20 +81,20 @@ pub(super) fn satisfies(
         else_block,
     }) = graph.nodes.get(&branch)
     else {
-        return false;
+        return None;
     };
     if !projected(graph, *condition, data, layout.accept)
         || !matches!(graph.nodes.get(else_block), Some(Node::Block{statements}) if statements.is_empty())
     {
-        return false;
+        return None;
     }
     let Some(Node::Block { statements }) = graph.nodes.get(then_block) else {
-        return false;
+        return None;
     };
     let [buffer, lines @ .., save, ok] = statements.as_slice() else {
-        return false;
+        return None;
     };
-    matches!(
+    (matches!(
         graph.nodes.get(buffer),
         Some(Node::ByteBuffer {
             source: None,
@@ -113,7 +114,8 @@ pub(super) fn satisfies(
             Some(Node::SaveBytes { buffer: out, path, protect_inputs, regular_destination: false })
             if protect_inputs.is_empty() && out == buffer && reads(graph, *path, destination))
         && matches!(graph.nodes.get(ok), Some(Node::Set { binding, value })
-            if *binding == status && matches!(graph.nodes.get(value), Some(Node::I32 { value: 0 })))
+            if *binding == status && matches!(graph.nodes.get(value), Some(Node::I32 { value: 0 }))))
+        .then_some(update)
 }
 
 fn reads(graph: &Graph, expression: Id, binding: Id) -> bool {

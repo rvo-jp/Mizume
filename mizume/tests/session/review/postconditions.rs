@@ -811,7 +811,7 @@ fn retained_byte_fold_proof_survives_reordering_the_private_update() {
 }
 
 #[test]
-fn byte_first_update_can_be_replaced_under_the_retained_record_report_proof() {
+fn byte_first_update_completion_preserves_the_view_and_file_reports() {
     if !solver_available() {
         return;
     }
@@ -822,21 +822,26 @@ fn byte_first_update_can_be_replaced_under_the_retained_record_report_proof() {
     edit.ok(json!({"op":"begin","revision":0}));
 
     let total = edit.insert(json!({"kind":"record_field","name":"total","ty":"i32"}));
-    let summary = edit.insert(json!({"kind":"record_type","name":"summary","fields":[total]}));
+    let accept = edit.insert(json!({"kind":"record_field","name":"accept","ty":"bool"}));
+    let summary =
+        edit.insert(json!({"kind":"record_type","name":"summary","fields":[accept,total]}));
     let summary_type = json!({"record":summary});
     let record = |edit: &mut Session, value: &Value| {
-        edit.insert(json!({"kind":"record_value","record":summary,"fields":[{"field":total,"value":value}]}))
+        let accepted = edit.insert(json!({"kind":"bool","value":true}));
+        edit.insert(json!({"kind":"record_value","record":summary,"fields":[
+            {"field":accept,"value":accepted},{"field":total,"value":value}
+        ]}))
     };
     let byte_view = |edit: &mut Session| {
         edit.insert(json!({"kind":"parameter","name":"bytes","ty":"byte_view"}))
     };
-    let update = |edit: &mut Session, name, state_first| {
+    let update = |edit: &mut Session, name, op, state_first| {
         let state = edit.insert(json!({"kind":"parameter","name":"state","ty":summary_type}));
         let byte = parameter(edit, "byte");
         let value = read(edit, &state);
         let old = edit.insert(json!({"kind":"record_get","value":value,"field":total}));
         let byte_value = read(edit, &byte);
-        let sum = edit.insert(json!({"kind":"binary","op":"add","left":old,"right":byte_value}));
+        let sum = edit.insert(json!({"kind":"binary","op":op,"left":old,"right":byte_value}));
         let result = record(edit, &sum);
         let body = empty_block(edit);
         let params = if state_first {
@@ -848,10 +853,11 @@ fn byte_first_update_can_be_replaced_under_the_retained_record_report_proof() {
             "body":body,"result":result,"returns":summary_type}));
         (function, state, byte)
     };
-    let (step, state, byte) = update(&mut edit, "add_byte", true);
-    let (replacement, _, _) = update(&mut edit, "accumulate", false);
+    let (step, state, byte) = update(&mut edit, "add_byte", "add", true);
+    let (replacement, _, _) = update(&mut edit, "accumulate", "add", false);
+    let (wrong, _, _) = update(&mut edit, "subtract_byte", "subtract", false);
     let library = edit.insert(json!({"kind":"module","name":"library",
-        "functions":[replacement],"exports":[replacement]}));
+        "functions":[replacement,wrong],"exports":[replacement,wrong]}));
     let seed = edit.insert(json!({"kind":"parameter","name":"seed","ty":summary_type}));
     let input = byte_view(&mut edit);
     let hole = edit.insert(json!({"kind":"hole","ty":summary_type}));
@@ -861,17 +867,42 @@ fn byte_first_update_can_be_replaced_under_the_retained_record_report_proof() {
         "body":walk_body,"result":hole,"returns":summary_type}),
     );
     let zero = integer(&mut edit, 0);
-    let seed = record(&mut edit, &zero);
+    let initial = record(&mut edit, &zero);
+    let body = empty_block(&mut edit);
+    let initialize_report = edit.insert(json!({"kind":"function","name":"initialize_report",
+        "params":[],"body":body,"result":initial,"returns":summary_type}));
     let input = byte_view(&mut edit);
     let bytes = read(&mut edit, &input);
+    let seed = edit.insert(json!({"kind":"call","function":initialize_report,"args":[]}));
     let folded = edit.insert(json!({"kind":"call","function":walk,"args":[seed,bytes]}));
-    let result = edit.insert(json!({"kind":"record_get","value":folded,"field":total}));
-    let report = function(&mut edit, "report", &[input], &result, "i32");
-    edit.insert(
-        json!({"kind":"module","name":"reporting","functions":[step,walk,report],
-        "exports":[walk,report]}),
+    let body = empty_block(&mut edit);
+    let report = edit.insert(
+        json!({"kind":"function","name":"view_report","params":[input],
+        "body":body,"result":folded,"returns":summary_type}),
     );
+    let input_path = edit.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let output_path = edit.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let output_hole = edit.insert(json!({"kind":"hole","ty":"i32"}));
+    let file = function(
+        &mut edit,
+        "file_report",
+        &[input_path, output_path],
+        &output_hole,
+        "i32",
+    );
+    edit.insert(json!({"kind":"module","name":"reporting",
+        "functions":[step,walk,initialize_report,report,file],"exports":[walk,report,file]}));
+    let delegation = edit.insert(json!({"kind":"requirement","targets":[file],"retained":true,
+        "statement":"Use the view report to publish byte totals",
+        "delegation":{"function":report,"max_buffer_bytes":4096,"output":{"accept":accept,"fields":[total]}}
+    }));
     edit.ok(json!({"op":"implement_byte_fold","function":walk,"update":step}));
+    edit.ok(json!({"op":"implement_delegation","requirement":delegation}));
+    edit.ok(json!({"op":"set_entry","entry":file}));
+    let native = edit.insert(json!({"kind":"requirement","targets":[file],"retained":true,
+        "statement":"Write the sum of the byte values in abc","inputs":["input","output"],"exit_code":0,
+        "files":{"setup":{"input":"abc","output":"old"},"expect":{"output":"294\n"}}
+    }));
     edit.ok(json!({"op":"commit"}));
     edit.close();
 
@@ -905,6 +936,27 @@ fn byte_first_update_can_be_replaced_under_the_retained_record_report_proof() {
     );
     assert!(!error, "{reordered}");
     assert_eq!(reordered["verified_result_equivalence"], expected);
+    mcp.close();
+
+    let committed = std::fs::read(&path).unwrap();
+    let snapshot: Value = serde_json::from_slice(&committed).unwrap();
+    let file_id = file.as_u64().unwrap().to_string();
+    let mut manual = snapshot["nodes"][&file_id].clone();
+    manual["name"] = json!("manually_renamed_report");
+    let mut draft = Session::open(&path);
+    draft.ok(json!({"op":"begin","revision":3}));
+    draft.ok(json!({"op":"replace","id":file,"node":manual}));
+    let refused = draft.ask(json!({"op":"complete_call","function":walk,"library":library}));
+    assert!(
+        super::super::diagnostic(&refused, "no_satisfying_call"),
+        "{refused}"
+    );
+    draft.ok(json!({"op":"rollback"}));
+    draft.close();
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
     let (error, completed) = tool(
         &mut mcp,
         "apply",
@@ -914,5 +966,8 @@ fn byte_first_update_can_be_replaced_under_the_retained_record_report_proof() {
     );
     assert!(!error, "{completed}");
     assert_eq!(completed["completed_call"]["callee"], replacement);
+    assert_eq!(completed["completed_call"]["refreshed_file_reports"], 1);
+    assert_eq!(completed["completed_call"]["eliminated_by_equivalence"], 1);
+    assert_eq!(completed["verified_requirements"], json!([native]));
     assert_eq!(completed["verified_result_equivalence"], expected);
 }

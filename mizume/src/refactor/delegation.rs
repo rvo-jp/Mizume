@@ -4,7 +4,7 @@ use crate::{
     model::{Delegation, Graph, Id, Node, ReturnValue},
 };
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
 pub(crate) struct SynthesizedDelegations {
@@ -106,37 +106,9 @@ fn reopen_stale_file_projections(
     targets: &[Id],
     spec: &Delegation,
 ) -> Option<Graph> {
-    if !matches!(spec, Delegation::FileProjection { .. })
-        || !matches!(
-            draft.nodes.get(&requirement),
-            Some(Node::Requirement { retained: true, .. })
-        )
-    {
-        return None;
-    }
-    let Some(Node::Requirement {
-        targets: prior_targets,
-        delegation: Some(prior),
-        retained: true,
-        ..
-    }) = committed.nodes.get(&requirement)
-    else {
-        return None;
-    };
-    if prior != spec || prior_targets != targets {
-        return None;
-    }
-    let wrappers: BTreeSet<_> = targets
-        .iter()
-        .filter_map(|&target| {
-            let wrapper = delegation_wrapper(committed, target);
-            (delegation_wrapper(draft, target) == wrapper).then_some(wrapper)
-        })
-        .filter(|&wrapper| {
-            forwarding::satisfies(committed, wrapper, prior)
-                && !forwarding::satisfies(draft, wrapper, spec)
-                && unchanged_owned_nodes(committed, draft, wrapper)
-        })
+    let wrappers: Vec<_> = approved_file_wrappers(committed, draft, requirement, targets, spec)
+        .into_iter()
+        .filter(|&wrapper| !forwarding::satisfies(draft, wrapper, spec))
         .collect();
     if wrappers.is_empty() {
         return None;
@@ -146,6 +118,76 @@ fn reopen_stale_file_projections(
         super::clear_function_body(&mut trial, wrapper);
     }
     Some(trial)
+}
+
+/// Only unchanged, previously checked file wrappers may follow an authored edit.
+fn approved_file_wrappers(
+    committed: &Graph,
+    draft: &Graph,
+    requirement: Id,
+    targets: &[Id],
+    spec: &Delegation,
+) -> BTreeSet<Id> {
+    if !matches!(spec, Delegation::FileProjection { .. })
+        || !matches!(
+            draft.nodes.get(&requirement),
+            Some(Node::Requirement { retained: true, .. })
+        )
+    {
+        return BTreeSet::new();
+    }
+    let Some(Node::Requirement {
+        targets: prior_targets,
+        delegation: Some(prior),
+        retained: true,
+        ..
+    }) = committed.nodes.get(&requirement)
+    else {
+        return BTreeSet::new();
+    };
+    if prior != spec || prior_targets != targets {
+        return BTreeSet::new();
+    }
+    targets
+        .iter()
+        .filter_map(|&target| {
+            let wrapper = delegation_wrapper(committed, target);
+            (delegation_wrapper(draft, target) == wrapper).then_some(wrapper)
+        })
+        .filter(|&wrapper| {
+            forwarding::satisfies(committed, wrapper, prior)
+                && unchanged_owned_nodes(committed, draft, wrapper)
+        })
+        .collect()
+}
+
+pub(super) fn file_update_dependents(
+    committed: &Graph,
+    draft: &Graph,
+    source_call: Id,
+    impacted: &BTreeSet<Id>,
+) -> BTreeMap<Id, Id> {
+    let mut dependents = BTreeMap::new();
+    for &requirement in impacted {
+        let node = &draft.nodes[&requirement];
+        let Node::Requirement {
+            targets,
+            retained: true,
+            delegation: Some(spec),
+            ..
+        } = node
+        else {
+            continue;
+        };
+        for wrapper in approved_file_wrappers(committed, draft, requirement, targets, spec) {
+            if let Some((source, call)) = forwarding::file_projection_calls(draft, wrapper, spec)
+                && source == source_call
+            {
+                dependents.insert(wrapper, call);
+            }
+        }
+    }
+    dependents
 }
 
 fn unchanged_owned_nodes(committed: &Graph, draft: &Graph, root: Id) -> bool {
