@@ -47,10 +47,9 @@ pub(crate) fn proves_postcondition_group(
     };
     if !predicate_matches(&rule, &signature)
         || !is_public_function(approved, predicate)
-        || targets.iter().any(|&target| {
-            !is_public_function(candidate, target)
-                || !Boundary::for_function(candidate, target).is_ok_and(|shape| shape == signature)
-        })
+        || targets
+            .iter()
+            .any(|&target| !is_public_function(candidate, target))
     {
         return false;
     }
@@ -58,17 +57,16 @@ pub(crate) fn proves_postcondition_group(
     else {
         return false;
     };
-    query.len() <= 512 * 1024
-        && matches!(
-            solver::solve(
-                query,
-                &signature,
-                &[],
-                solver::Strategy::Postcondition,
-                solver::Purpose::Verification,
-            ),
-            Ok(None)
-        )
+    matches!(
+        solver::solve(
+            query,
+            &signature,
+            &[],
+            solver::Strategy::Postcondition,
+            solver::Purpose::Verification,
+        ),
+        Ok(None)
+    )
 }
 
 fn predicate_matches(predicate: &Boundary, target: &Boundary) -> bool {

@@ -1293,15 +1293,36 @@ pub(super) fn postcondition_query(
     targets: &[Id],
     signature: &Boundary,
 ) -> Result<String, (&'static str, Unsupported)> {
+    const MAX_GROUP_QUERY_BYTES: usize = 512 * 1024;
+    let grouped = targets.len() > 1;
+    let check_size = |size, node| {
+        if grouped && size > MAX_GROUP_QUERY_BYTES {
+            Unsupported::at(node, "postcondition_group_size_limit")
+                .map_err(|failure| ("candidate", failure))
+        } else {
+            Ok(())
+        }
+    };
     let mut rules = Lower::new(approved, "predicate");
     let mut implementation = Lower::new(candidate, "candidate");
     rules
         .function(predicate, 0)
         .map_err(|failure| ("predicate", failure))?;
+    check_size(rules.definitions.len(), predicate)?;
     for &target in targets {
+        if grouped
+            && !Boundary::for_function(candidate, target).is_ok_and(|shape| &shape == signature)
+        {
+            return Unsupported::at(target, "different_group_signature")
+                .map_err(|failure| ("candidate", failure));
+        }
         implementation
             .function(target, 0)
             .map_err(|failure| ("candidate", failure))?;
+        check_size(
+            rules.definitions.len() + implementation.definitions.len(),
+            target,
+        )?;
     }
     let args = arguments(signature);
     let mut query = preamble(
@@ -1309,12 +1330,13 @@ pub(super) fn postcondition_query(
         &args,
         &[&rules.definitions, &implementation.definitions],
     );
-    let mut violations = Vec::new();
+    check_size(query.len(), predicate)?;
+    let mut violations = String::new();
     for (index, &target) in targets.iter().enumerate() {
-        let output = if targets.len() == 1 {
-            AFTER.to_owned()
-        } else {
+        let output = if grouped {
             format!("{AFTER}_{index}")
+        } else {
+            AFTER.to_owned()
         };
         output_terms(
             &mut query,
@@ -1326,6 +1348,7 @@ pub(super) fn postcondition_query(
             None,
         )
         .map_err(|failure| ("candidate", failure))?;
+        check_size(query.len() + violations.len(), target)?;
         let condition = invoke_predicate(
             &rules,
             predicate,
@@ -1334,12 +1357,16 @@ pub(super) fn postcondition_query(
                 .zip(&signature.params)
                 .chain(std::iter::once((output.as_str(), &signature.returns))),
         );
-        violations.push(format!("(not {condition})"));
+        if index != 0 {
+            violations.push(' ');
+        }
+        write!(violations, "(not {condition})").unwrap();
+        check_size(query.len() + violations.len(), target)?;
     }
-    if let [violation] = violations.as_slice() {
-        writeln!(query, "(assert {violation})").unwrap();
+    if grouped {
+        writeln!(query, "(assert (or {violations}))").unwrap();
     } else {
-        writeln!(query, "(assert (or {}))", violations.join(" ")).unwrap();
+        writeln!(query, "(assert {violations})").unwrap();
     }
     Ok(query)
 }
