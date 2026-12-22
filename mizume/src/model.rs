@@ -2003,6 +2003,9 @@ pub(crate) enum Node {
         functions: Vec<Id>,
         exports: Vec<Id>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(extend("uniqueItems" = true))]
+        records: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         opaque_records: Vec<Id>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[schemars(extend("uniqueItems" = true))]
@@ -2749,6 +2752,7 @@ macro_rules! node_edges {
             Node::Module {
                 functions,
                 exports,
+                records,
                 opaque_records,
                 contracts,
                 ..
@@ -2759,7 +2763,7 @@ macro_rules! node_edges {
                 for function in exports {
                     $reference!(function);
                 }
-                for record in opaque_records {
+                for record in records.into_iter().chain(opaque_records) {
                     $reference!(record, Type);
                 }
                 for contract in contracts {
@@ -4805,6 +4809,10 @@ impl Graph {
 
     pub(crate) fn opaque_record_owner(&self, record: Id) -> Option<Id> {
         self.nodes.opaque_record_owner(record)
+    }
+
+    pub(crate) fn record_owner(&self, record: Id) -> Option<Id> {
+        self.nodes.record_owner(record)
     }
 
     pub(crate) fn result_borrow_parameter(&self, function: Id) -> Option<usize> {

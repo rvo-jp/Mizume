@@ -3234,3 +3234,71 @@ fn api_cases_treat_an_omitted_default_as_the_same_typed_input() {
         "{duplicate}"
     );
 }
+
+#[test]
+fn independent_components_share_one_public_record_declaration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let write_component = |file: &str, component: &Value| {
+        let bytes = serde_json::to_vec(component).unwrap();
+        fs::write(dir.path().join(file), &bytes).unwrap();
+        json!({"component":file,"sha256":super::sha256(&bytes)})
+    };
+    let schema = write_component(
+        "schema.component.json",
+        &json!({"format":1,"nodes":{
+            "1":{"kind":"module","name":"limits","functions":[],"exports":[],"records":[2]},
+            "2":{"kind":"record_type","name":"limits","fields":[3,4]},
+            "3":{"kind":"record_field","name":"days","ty":"i32"},
+            "4":{"kind":"record_field","name":"quota","ty":"i32"}
+        }}),
+    );
+    let amendment = |file: &str, module: &str, field: &str| {
+        write_component(
+            file,
+            &json!({"format":1,"dependencies":[{
+                "module":"limits","source":schema,"bindings":{
+                    "100":{"kind":"record","name":"limits"},
+                    "101":{"kind":"record_field","record":"limits","name":field}
+                }
+            }],"nodes":{
+                "1":{"kind":"module","name":module,"functions":[2],"exports":[2]},
+                "2":{"kind":"function","name":"amend","params":[3,4],"body":5,"result":6,"returns":{"record":100}},
+                "3":{"kind":"parameter","name":"settings","ty":{"record":100}},
+                "4":{"kind":"parameter","name":"value","ty":"i32"},
+                "5":{"kind":"block","statements":[]},
+                "6":{"kind":"record_update","record":100,"base":7,"fields":[{"field":101,"value":8}]},
+                "7":{"kind":"read","binding":3},
+                "8":{"kind":"read","binding":4}
+            }}),
+        )
+    };
+    let retention = amendment("retention.component.json", "retention", "days");
+    let quota = amendment("quota.component.json", "quota", "quota");
+    write_component(
+        "application.component.json",
+        &json!({"format":1,"dependencies":[
+            {"module":"retention","source":retention,"bindings":{
+                "100":{"kind":"return_record","function":"amend"},
+                "101":{"kind":"function","name":"amend"}
+            }},
+            {"module":"quota","source":quota,"bindings":{
+                "110":{"kind":"return_record","function":"amend"},
+                "111":{"kind":"function","name":"amend"}
+            }}
+        ],"nodes":{}}),
+    );
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":"application.component.json","symbols":[100,110]}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    let symbols = &receipt["refactorings"][0]["assembled_component"]["symbols"];
+    assert!(symbols["100"].is_number(), "{receipt}");
+    assert_eq!(symbols["100"], symbols["110"]);
+}

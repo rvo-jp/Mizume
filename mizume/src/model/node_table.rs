@@ -40,7 +40,7 @@ struct Storage {
 #[derive(Debug)]
 struct Memberships {
     functions: Arc<BTreeMap<Id, Membership>>,
-    opaque_records: BTreeMap<Id, Id>,
+    records: BTreeMap<Id, Membership>,
 }
 
 #[derive(Clone, Copy)]
@@ -128,6 +128,7 @@ impl NodeTable {
                 if let Node::Module {
                     functions,
                     exports,
+                    records,
                     opaque_records,
                     ..
                 } = node
@@ -142,18 +143,35 @@ impl NodeTable {
                             },
                         );
                     }
-                    record_owners.extend(opaque_records.iter().map(|&record| (record, module)));
+                    for (records, exported) in [(records, true), (opaque_records, false)] {
+                        record_owners.extend(
+                            records
+                                .iter()
+                                .map(|&record| (record, Membership { module, exported })),
+                        );
+                    }
                 }
             }
             Memberships {
                 functions: Arc::new(function_memberships),
-                opaque_records: record_owners,
+                records: record_owners,
             }
         })
     }
 
     pub(super) fn opaque_record_owner(&self, record: Id) -> Option<Id> {
-        self.memberships().opaque_records.get(&record).copied()
+        self.memberships()
+            .records
+            .get(&record)
+            .filter(|owner| !owner.exported)
+            .map(|owner| owner.module)
+    }
+
+    pub(super) fn record_owner(&self, record: Id) -> Option<Id> {
+        self.memberships()
+            .records
+            .get(&record)
+            .map(|owner| owner.module)
     }
 
     pub(crate) fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {
@@ -464,6 +482,7 @@ mod tests {
                 name: "owner".into(),
                 functions: Vec::new(),
                 exports: Vec::new(),
+                records: Vec::new(),
                 opaque_records: Vec::new(),
                 contracts: Vec::new(),
             },

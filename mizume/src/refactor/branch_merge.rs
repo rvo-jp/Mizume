@@ -458,21 +458,24 @@ fn select(
             name,
             functions: original_functions,
             exports: original_exports,
-            opaque_records: original_records,
+            records: original_records,
+            opaque_records: original_opaque,
             contracts: original_contracts,
         }),
         Some(Node::Module {
             name: local_name,
             functions: local_functions,
             exports: local_exports,
-            opaque_records: local_records,
+            records: local_records,
+            opaque_records: local_opaque,
             contracts: local_contracts,
         }),
         Some(Node::Module {
             name: remote_name,
             functions: remote_functions,
             exports: remote_exports,
-            opaque_records: remote_records,
+            records: remote_records,
+            opaque_records: remote_opaque,
             contracts: remote_contracts,
         }),
     ) = (base, local, incoming)
@@ -481,8 +484,8 @@ fn select(
         && let Some(functions) =
             merge_members(&original_functions, &local_functions, &remote_functions)
         && let Some(exports) = merge_members(&original_exports, &local_exports, &remote_exports)
-        && let Some(opaque_records) =
-            merge_members(&original_records, &local_records, &remote_records)
+        && let Some(records) = merge_members(&original_records, &local_records, &remote_records)
+        && let Some(opaque_records) = merge_members(&original_opaque, &local_opaque, &remote_opaque)
         && let Some(contracts) =
             merge_members(&original_contracts, &local_contracts, &remote_contracts)
     {
@@ -490,6 +493,7 @@ fn select(
             name,
             functions,
             exports,
+            records,
             opaque_records,
             contracts,
         }));

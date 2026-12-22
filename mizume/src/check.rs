@@ -1265,7 +1265,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut record_names = BTreeSet::new();
     let mut choice_names = BTreeSet::new();
     let mut sum_names = BTreeSet::new();
-    let mut opaque_record_owners = BTreeSet::new();
+    let mut record_owners = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
@@ -1636,6 +1636,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 name,
                 functions,
                 exports,
+                records,
                 opaque_records,
                 contracts,
             } => {
@@ -1655,14 +1656,18 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         );
                     }
                 }
-                for &record in opaque_records {
-                    if graph.record_fields(record).is_none() || !opaque_record_owners.insert(record)
-                    {
-                        analysis.error(
-                            "invalid_opaque_record",
-                            id,
-                            format!("record {record} needs a single owning module"),
-                        );
+                for (declarations, code) in [
+                    (records, "invalid_public_record"),
+                    (opaque_records, "invalid_opaque_record"),
+                ] {
+                    for &record in declarations {
+                        if graph.record_fields(record).is_none() || !record_owners.insert(record) {
+                            analysis.error(
+                                code,
+                                id,
+                                format!("record {record} needs a single owning module"),
+                            );
+                        }
                     }
                 }
             }

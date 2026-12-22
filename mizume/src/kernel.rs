@@ -703,6 +703,7 @@ impl Kernel {
                 name: module,
                 functions: functions.clone(),
                 exports: functions,
+                records: Vec::new(),
                 opaque_records: Vec::new(),
                 contracts: Vec::new(),
             },
@@ -2207,6 +2208,7 @@ mod tests {
                 name: "example".to_owned(),
                 functions: Vec::new(),
                 exports: Vec::new(),
+                records: Vec::new(),
                 opaque_records: Vec::new(),
                 contracts: Vec::new(),
             })

@@ -46,12 +46,18 @@ pub(crate) fn fingerprint(graph: &Graph, name: &str) -> Outcome<String> {
 pub(crate) struct ImportedModule {
     module: Id,
     exports: BTreeMap<String, Id>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    records: BTreeMap<String, Id>,
     nodes: usize,
 }
 
 impl ImportedModule {
     pub(crate) fn export(&self, name: &str) -> Option<Id> {
         self.exports.get(name).copied()
+    }
+
+    pub(crate) fn record(&self, name: &str) -> Option<Id> {
+        self.records.get(name).copied()
     }
 }
 
@@ -335,7 +341,7 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
             .function_memberships()
             .get(&id)
             .map(|owner| owner.module),
-        Node::RecordType { .. } => graph.opaque_record_owner(id),
+        Node::RecordType { .. } => graph.record_owner(id),
         _ => None,
     };
     if let Some(owner) = owner {
@@ -417,6 +423,7 @@ struct Module<'a> {
     graph: &'a Graph,
     id: Id,
     exports: &'a [Id],
+    records: &'a [Id],
     contracts: &'a [Id],
     nodes: BTreeSet<Id>,
     requirements: BTreeMap<Id, Node>,
@@ -430,7 +437,10 @@ impl<'a> Module<'a> {
 
     fn from_root(graph: &'a Graph, id: Id) -> Outcome<Self> {
         let Node::Module {
-            exports, contracts, ..
+            exports,
+            records,
+            contracts,
+            ..
         } = &graph.nodes[&id]
         else {
             unreachable!("selected a module");
@@ -487,6 +497,7 @@ impl<'a> Module<'a> {
             graph,
             id,
             exports,
+            records,
             contracts,
             nodes,
             requirements,
@@ -686,9 +697,20 @@ impl<'a> Module<'a> {
                 (name.clone(), ids[original])
             })
             .collect();
+        let records = self
+            .records
+            .iter()
+            .map(|original| {
+                let Node::RecordType { name, .. } = &self.graph.nodes[original] else {
+                    unreachable!("validated public record");
+                };
+                (name.clone(), ids[original])
+            })
+            .collect();
         ImportedModule {
             module: ids[&self.id],
             exports,
+            records,
             nodes: ids.len(),
         }
     }
@@ -743,6 +765,11 @@ impl<'a> Module<'a> {
         };
         if self.id != to.id {
             return Err(incompatible(self.id));
+        }
+        for &record in self.records {
+            if !to.records.contains(&record) || !self.same_layout(to, record) {
+                return Err(incompatible(record));
+            }
         }
         for &id in self.contracts {
             let Node::Requirement {

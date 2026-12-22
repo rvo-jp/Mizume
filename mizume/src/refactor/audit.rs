@@ -96,6 +96,7 @@ fn exported_variant(
         name: module_name,
         functions,
         exports,
+        records,
         opaque_records,
         contracts,
     } = &base.nodes[&owner]
@@ -106,6 +107,7 @@ fn exported_variant(
         name,
         functions: members,
         exports: public,
+        records: public_records,
         opaque_records: private_records,
         contracts: preserved_contracts,
     }) = final_graph.nodes.get(&owner)
@@ -124,6 +126,7 @@ fn exported_variant(
     if name != module_name
         || members.split_last() != Some((&variant, functions.as_slice()))
         || public.split_last() != Some((&variant, exports.as_slice()))
+        || records != public_records
         || opaque_records != private_records
         || contracts != preserved_contracts
         || base.entry != final_graph.entry

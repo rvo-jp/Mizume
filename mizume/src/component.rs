@@ -53,6 +53,13 @@ enum Binding {
     Function {
         name: String,
     },
+    Record {
+        name: String,
+    },
+    RecordField {
+        record: String,
+        name: String,
+    },
     ParameterRole {
         function: String,
         key: String,
@@ -82,6 +89,10 @@ impl Binding {
     fn resolve(&self, graph: &Graph, module: &ImportedModule) -> Option<Id> {
         let function = match self {
             Self::Function { name } => return module.export(name),
+            Self::Record { name } => return module.record(name),
+            Self::RecordField { record, name } => {
+                return record_field(graph, module.record(record)?, name);
+            }
             Self::ParameterRole { function, .. }
             | Self::ReturnRecord { function }
             | Self::ReturnSum { function }
@@ -110,7 +121,7 @@ impl Binding {
                 Type::Sum(sum) => Some(*sum),
                 _ => None,
             },
-            Self::ReturnField { name, .. } => return_field(graph, *returns, name),
+            Self::ReturnField { name, .. } => record_field(graph, returns.record_id()?, name),
             Self::ReturnChoice { field, .. } => return_choice(graph, *returns, field.as_deref()),
             Self::ReturnVariant { field, name, .. } => {
                 if let (Type::Sum(sum), None) = (returns, field) {
@@ -123,13 +134,14 @@ impl Binding {
                     matches!(graph.nodes.get(id), Some(Node::ChoiceVariant { name: actual, .. }) if actual == name)
                 })
             }
-            Self::Function { .. } => unreachable!("function bindings resolve before type lookup"),
+            Self::Function { .. } | Self::Record { .. } | Self::RecordField { .. } => {
+                unreachable!("named declarations resolve before signature lookup")
+            }
         }
     }
 }
 
-fn return_field(graph: &Graph, returns: Type, name: &str) -> Option<Id> {
-    let record = returns.record_id()?;
+fn record_field(graph: &Graph, record: Id, name: &str) -> Option<Id> {
     if graph.opaque_record_owner(record).is_some() {
         return None;
     }
@@ -140,7 +152,7 @@ fn return_field(graph: &Graph, returns: Type, name: &str) -> Option<Id> {
 
 fn return_choice(graph: &Graph, returns: Type, field: Option<&str>) -> Option<Id> {
     let selected = if let Some(field) = field {
-        let field = return_field(graph, returns, field)?;
+        let field = record_field(graph, returns.record_id()?, field)?;
         let Node::RecordField { ty, .. } = graph.nodes.get(&field)? else {
             return None;
         };
@@ -191,7 +203,7 @@ impl Component {
                     failure(
                         "unresolved_component_binding",
                         None,
-                        format!("binding {symbol} must select an exported function or an accessible declaration in its signature"),
+                        format!("binding {symbol} must select a public module declaration or an accessible declaration in an exported function's signature"),
                     )
                 })?;
                 bind(&mut ids, symbol, target)?;
