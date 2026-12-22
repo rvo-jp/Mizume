@@ -1,7 +1,7 @@
 use crate::{
     effects::{EffectIndex, PendingFileEffects, check_requirement},
     kernel::Outcome,
-    model::{FileEffectPolicy, FilePermission, Graph, Id, Node},
+    model::{BooleanCondition, FileEffectPolicy, FilePermission, Graph, Id, Node},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
@@ -19,17 +19,20 @@ pub(super) struct PolicyEvidence {
     target: Id,
     allowed_file_effects: Vec<FilePermission>,
     permission_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    when: Option<BooleanCondition>,
 }
 
 impl Scope {
     pub(super) fn evidence(self, graph: &Graph) -> PolicyEvidence {
         let Node::Requirement {
-            allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
+            allowed_file_effects: Some(policy),
             ..
         } = &graph.nodes[&self.requirement]
         else {
             unreachable!("proof evidence refers to a retained file policy");
         };
+        let allowed = policy.permissions();
         PolicyEvidence {
             target: self.target,
             allowed_file_effects: allowed
@@ -38,6 +41,10 @@ impl Scope {
                 .copied()
                 .collect(),
             permission_count: allowed.len(),
+            when: match policy {
+                FileEffectPolicy::Always(_) => None,
+                FileEffectPolicy::Conditional(rule) => Some(rule.when),
+            },
         }
     }
 }
@@ -55,7 +62,11 @@ pub(super) struct Proofs {
 }
 
 impl Proofs {
-    pub(super) fn collect(graph: &Graph, requested: &[FilePermission]) -> Self {
+    pub(super) fn collect(
+        graph: &Graph,
+        requested: &[FilePermission],
+        known: &[BooleanCondition],
+    ) -> Self {
         let mut proofs = Self {
             by_target: BTreeMap::new(),
             checks: BTreeMap::new(),
@@ -66,12 +77,17 @@ impl Proofs {
             let Node::Requirement {
                 targets,
                 retained: true,
-                allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
+                allowed_file_effects: Some(policy),
                 ..
             } = node
             else {
                 continue;
             };
+            if matches!(policy, FileEffectPolicy::Conditional(rule) if !known.contains(&rule.when))
+            {
+                continue;
+            }
+            let allowed = policy.permissions();
             if !within_bound(allowed, &requested) {
                 continue;
             }
@@ -110,7 +126,7 @@ impl Proofs {
                 Entry::Vacant(proof) => {
                     let Node::Requirement {
                         targets,
-                        allowed_file_effects: Some(policy @ FileEffectPolicy::Always(_)),
+                        allowed_file_effects: Some(policy),
                         ..
                     } = &graph.nodes[&id]
                     else {

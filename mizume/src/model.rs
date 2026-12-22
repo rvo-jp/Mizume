@@ -176,6 +176,36 @@ pub(crate) enum BooleanCondition {
     Role { role: Id, equals: bool },
 }
 
+impl BooleanCondition {
+    pub(crate) fn invalid_role(self, graph: &Graph) -> Option<Id> {
+        match self {
+            Self::Role { role, .. } if graph.parameter_role_type(role) != Some(Type::Bool) => {
+                Some(role)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn for_parameters(self, graph: &Graph, params: &[Id]) -> Option<(usize, Id, bool)> {
+        let (position, equals) = match self {
+            Self::Parameter { parameter, equals } => {
+                (params.iter().position(|&id| id == parameter)?, equals)
+            }
+            Self::Argument { argument, equals } => (argument as usize, equals),
+            Self::Role { role, equals } => {
+                let (position, parameter) = graph.role_parameter(params, role, Type::Bool)?;
+                return Some((position, parameter, equals));
+            }
+        };
+        let &parameter = params.get(position)?;
+        matches!(
+            graph.nodes.get(&parameter),
+            Some(Node::Parameter { ty: Type::Bool, .. })
+        )
+        .then_some((position, parameter, equals))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FileReadLimit {

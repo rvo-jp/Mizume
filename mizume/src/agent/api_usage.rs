@@ -2,7 +2,7 @@ mod file_proofs;
 
 use crate::{
     check::{example_target_matches, return_value_compatible},
-    effects::{EffectIndex, FilePolicyResult, assess_file_policy},
+    effects::{EffectIndex, FilePolicyResult, assess_call_file_policy},
     kernel::{Kernel, Outcome, failure},
     model::{
         BooleanCondition, FileEffectPolicy, FilePermission, Graph, Id, Input, Literal, Membership,
@@ -61,6 +61,7 @@ pub(super) const EXAMPLE_QUERY_DESCRIPTION: &str = "Compare direct saved example
 pub(super) const MAX_CALL_PARAMETERS: usize = 32;
 pub(super) const MAX_CALL_PERMISSIONS: usize = MAX_CALL_PARAMETERS * 2 + 2;
 const CALL_SAMPLES: usize = 4;
+const MAX_CALL_CONDITIONS: usize = 16;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -71,15 +72,29 @@ pub(super) struct CallContext {
     #[schemars(schema_with = "call_permissions_schema")]
     allowed_file_effects: Vec<FilePermission>,
     #[serde(default)]
+    #[schemars(schema_with = "call_conditions_schema")]
+    when: Vec<BooleanCondition>,
+    #[serde(default)]
     require_retained: bool,
 }
 
 fn call_permissions_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    let mut permission =
-        <FilePermission as schemars::JsonSchema>::json_schema(generator).to_value();
-    let alternatives = permission["anyOf"]
+    let permission = call_selector_schema::<FilePermission>(generator);
+    schemars::json_schema!({"type":"array", "items":permission, "maxItems":MAX_CALL_PERMISSIONS, "uniqueItems":true})
+}
+
+fn call_conditions_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let condition = call_selector_schema::<BooleanCondition>(generator);
+    schemars::json_schema!({"type":"array", "items":condition, "maxItems":MAX_CALL_CONDITIONS})
+}
+
+fn call_selector_schema<T: schemars::JsonSchema>(
+    generator: &mut schemars::SchemaGenerator,
+) -> Value {
+    let mut schema = T::json_schema(generator).to_value();
+    let alternatives = schema["anyOf"]
         .as_array_mut()
-        .expect("file permission alternatives");
+        .expect("argument selector alternatives");
     alternatives.retain(|choice| choice["properties"].get("parameter").is_none());
     for choice in alternatives {
         if let Some(argument) = choice
@@ -89,7 +104,7 @@ fn call_permissions_schema(generator: &mut schemars::SchemaGenerator) -> schemar
             argument["maximum"] = json!(MAX_CALL_PARAMETERS - 1);
         }
     }
-    schemars::json_schema!({"type":"array", "items":permission, "maxItems":MAX_CALL_PERMISSIONS, "uniqueItems":true})
+    schema
 }
 
 impl CallContext {
@@ -145,6 +160,42 @@ impl CallContext {
                 ));
             }
         }
+        if self.when.len() > MAX_CALL_CONDITIONS {
+            return Err(failure(
+                "invalid_call_policy",
+                None,
+                format!("specify at most {MAX_CALL_CONDITIONS} Boolean input conditions"),
+            ));
+        }
+        for &condition in &self.when {
+            if matches!(condition, BooleanCondition::Parameter { .. }) {
+                return Err(failure(
+                    "invalid_call_policy",
+                    None,
+                    "select Boolean inputs by parameter role or zero-based argument position",
+                ));
+            }
+            if let Some(role) = condition.invalid_role(graph) {
+                return Err(failure(
+                    "invalid_call_policy",
+                    role,
+                    "select a declared Boolean parameter role",
+                ));
+            }
+            if let BooleanCondition::Argument { argument, .. } = condition
+                && (argument as usize >= MAX_CALL_PARAMETERS
+                    || self
+                        .parameters
+                        .as_ref()
+                        .is_some_and(|types| types.get(argument as usize) != Some(&Type::Bool)))
+            {
+                return Err(failure(
+                    "invalid_call_policy",
+                    None,
+                    format!("condition argument {argument} must index a Boolean parameter"),
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -160,6 +211,20 @@ impl CallContext {
                     })
                     .eq(wanted.iter().copied())
             })
+    }
+
+    fn known_inputs(&self, graph: &Graph, params: &[Id]) -> Option<Vec<(Id, bool)>> {
+        let mut known = BTreeMap::new();
+        for &condition in &self.when {
+            let (_, parameter, equals) = condition.for_parameters(graph, params)?;
+            if known
+                .insert(parameter, equals)
+                .is_some_and(|prior| prior != equals)
+            {
+                return None;
+            }
+        }
+        Some(known.into_iter().collect())
     }
 
     fn entry(
@@ -235,7 +300,7 @@ pub(super) fn call_compatibility(
         .any(|permission| !matches!(permission, FilePermission::Any(_)));
     let mut proofs = context
         .require_retained
-        .then(|| file_proofs::Proofs::collect(graph, &context.allowed_file_effects));
+        .then(|| file_proofs::Proofs::collect(graph, &context.allowed_file_effects, &context.when));
     let needs_paths = needs_paths || proofs.as_ref().is_some_and(|proofs| proofs.needs_paths);
     let mut effects = None;
     let mut coverage = CallCoverage {
@@ -266,6 +331,10 @@ pub(super) fn call_compatibility(
             coverage.incompatible_signature += 1;
             continue;
         };
+        let Some(known) = context.known_inputs(graph, params) else {
+            coverage.incompatible_signature += 1;
+            continue;
+        };
         let index = effects.get_or_insert_with(|| EffectIndex::of(graph, needs_paths));
         let module = memberships[&id].module;
         let mut file_policy = None;
@@ -292,7 +361,7 @@ pub(super) fn call_compatibility(
                 }
             }
         }
-        match assess_file_policy(index, id, &allowed) {
+        match assess_call_file_policy(graph, index, id, known, &allowed) {
             FilePolicyResult::Satisfied => {
                 coverage.compatible += 1;
                 if compatible.len() < CALL_SAMPLES {

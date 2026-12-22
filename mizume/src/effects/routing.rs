@@ -1,7 +1,7 @@
 mod modes;
 
 use super::{
-    EffectIndex, FilePolicyResult, MAX_GUARDED_WORK, assess_file_policy, conditional,
+    EffectIndex, FilePolicyResult, MAX_GUARDED_WORK, assess_file_policy, assess_file_policy_under,
     paths::direct_paths,
     policy::{PermissionSet, ResolvedCondition, ScopedPolicy, scopes},
 };
@@ -90,9 +90,13 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             .iter()
             .find(|rule| rule.requirement == requirement)
             .expect("a path choice cites an applied requirement");
-        if let FilePolicyResult::Unknown { witness, .. } =
-            conditional::assess(&trial, index, function, rule.condition, &rule.allowed)
-        {
+        if let FilePolicyResult::Unknown { witness, .. } = assess_file_policy_under(
+            &trial,
+            index,
+            function,
+            vec![(rule.condition.parameter, rule.condition.equals)],
+            &rule.allowed,
+        ) {
             return Err(pending_policy(witness.operation));
         }
     }

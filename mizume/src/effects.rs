@@ -457,6 +457,39 @@ pub(crate) fn check_publication_reads(graph: &Graph, requirement: Id) -> Option<
     Some(diagnostic)
 }
 
+/// Validate a call's file effects while keeping incomplete code pending.
+pub(crate) fn assess_call_file_policy(
+    graph: &Graph,
+    index: &EffectIndex,
+    target: Id,
+    facts: Vec<(Id, bool)>,
+    allowed: &BTreeSet<FilePermission>,
+) -> FilePolicyResult {
+    if facts.is_empty() {
+        return assess_file_policy(index, target, allowed);
+    }
+    let actual = conditional::assess(graph, index, target, facts, allowed);
+    if !matches!(actual, FilePolicyResult::Satisfied) {
+        return actual;
+    }
+    // An inactive branch may still reference a Hole or bring in a native
+    // initializer that runs independently of the call.
+    let report = index.report(target);
+    match (report.pending, report.external_call) {
+        (Some(witness), _) => FilePolicyResult::Unknown {
+            witness,
+            effect: None,
+            reason: "hole",
+        },
+        (_, Some(witness)) => FilePolicyResult::Unknown {
+            witness,
+            effect: None,
+            reason: "external_call",
+        },
+        _ => actual,
+    }
+}
+
 pub(crate) fn check_requirements(
     graph: &Graph,
     diagnostics: &mut Vec<Diagnostic>,
@@ -585,6 +618,21 @@ pub(crate) fn assess_file_policy(
         .unwrap_or(Satisfied)
 }
 
+/// The caller supplies distinct, typed Boolean formal parameters.
+pub(crate) fn assess_file_policy_under(
+    graph: &Graph,
+    index: &EffectIndex,
+    target: Id,
+    facts: Vec<(Id, bool)>,
+    allowed: &BTreeSet<FilePermission>,
+) -> FilePolicyResult {
+    if facts.is_empty() {
+        assess_file_policy(index, target, allowed)
+    } else {
+        conditional::assess(graph, index, target, facts, allowed)
+    }
+}
+
 pub(crate) fn check_requirement(
     graph: &Graph,
     index: &EffectIndex,
@@ -598,11 +646,17 @@ pub(crate) fn check_requirement(
     let mut unresolved = None;
     for scope in scopes {
         let target = scope.function;
-        let outcome = if let Some(condition) = scope.condition {
-            conditional::assess(graph, index, target, condition, &scope.allowed)
-        } else {
-            assess_file_policy(index, target, &scope.allowed)
-        };
+        let outcome = assess_file_policy_under(
+            graph,
+            index,
+            target,
+            scope
+                .condition
+                .into_iter()
+                .map(|condition| (condition.parameter, condition.equals))
+                .collect(),
+            &scope.allowed,
+        );
         match outcome {
             FilePolicyResult::Satisfied => {}
             FilePolicyResult::Unknown {

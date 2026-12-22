@@ -1737,6 +1737,127 @@ fn component_updates_follow_authored_ids_and_keep_caller_references() {
 }
 
 #[test]
+fn call_selection_checks_specified_boolean_inputs_and_retained_mode_guarantees() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("modes.spg.json");
+    let mut draft = Session::open(&path);
+    draft.ok(json!({"op":"begin","revision":0}));
+    let module =
+        draft.insert(json!({"kind":"module","name":"readers","functions":[],"exports":[]}));
+    let roles = ["primary", "backup", "alternate", "diagnostic"].map(|name| {
+        let ty = if matches!(name, "primary" | "backup") {
+            "path"
+        } else {
+            "bool"
+        };
+        draft.insert(
+            json!({"kind":"parameter_role","key":format!("readers/{name}"),"name":name,"ty":ty}),
+        )
+    });
+    let mut candidates = Vec::new();
+    let mut optional_paths = Vec::new();
+    for (name, both) in [("both", true), ("mode_only", false)] {
+        let params = [0, 1, 2, 3].map(|index| {
+            let ty = if index < 2 { "path" } else { "bool" };
+            draft.insert(json!({"kind":"parameter","name":format!("argument{index}"),"ty":ty,"role":roles[index]}))
+        });
+        let mode = draft.insert(json!({"kind":"read","binding":params[2]}));
+        let condition = if both {
+            let diagnostic = draft.insert(json!({"kind":"read","binding":params[3]}));
+            draft.insert(json!({"kind":"binary","op":"or","left":mode,"right":diagnostic}))
+        } else {
+            mode
+        };
+        let source = draft.insert(json!({"kind":"read","binding":params[0]}));
+        let substitute = draft.insert(json!({"kind":"read","binding":params[1]}));
+        optional_paths.push(substitute.clone());
+        let choose = draft.insert(json!({"kind":"if_value","condition":condition,
+            "when_true":substitute,"when_false":source,"returns":"path"}));
+        let data = draft.insert(json!({"kind":"byte_buffer","name":"data","source":choose}));
+        let body = draft.insert(json!({"kind":"block","statements":[data]}));
+        let result = draft.insert(json!({"kind":"byte_len","buffer":data}));
+        let function = draft.insert(json!({"kind":"function","name":name,"params":params,
+            "body":body,"result":result,"returns":"i32"}));
+        draft.ok(json!({"op":"export_function","module":module,"function":function}));
+        candidates.push(function);
+    }
+    let permitted = json!([{"effect":"read","role":roles[0]}]);
+    let primary_mode = json!({"role":roles[2],"equals":false});
+    let condition = draft.insert(
+        json!({"kind":"requirement","targets":[candidates[1]],"retained":true,
+        "statement":"Use only the main input in normal mode",
+        "allowed_file_effects":{"when":primary_mode,"allow":permitted}}),
+    );
+    draft.ok(json!({"op":"commit"}));
+    draft.close();
+
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut query = |name, when: Value, retained| {
+        let (failed, answer) = tool(
+            &mut session,
+            "overview",
+            json!({
+                "view":"public_api","module":"readers","names":[name],"for_call":{
+                    "when":when,"allowed_file_effects":permitted,"require_retained":retained
+                }
+            }),
+        );
+        assert!(!failed, "{answer}");
+        answer
+    };
+    let ordinary = json!([primary_mode,{"role":roles[3],"equals":false}]);
+    assert_eq!(
+        query("both", ordinary.clone(), false)["entry"]["id"],
+        candidates[0]
+    );
+    assert_eq!(
+        query("both", json!([primary_mode]), false)["coverage"]["forbidden_file_effect"],
+        1
+    );
+    assert_eq!(
+        query("both", ordinary, true)["coverage"]["missing_retained_file_policy"],
+        1
+    );
+
+    let retained = query("mode_only", json!([primary_mode]), true);
+    assert_eq!(retained["entry"]["file_contract"], condition);
+    assert_eq!(
+        retained["entry"]["file_policy_evidence"]["when"],
+        primary_mode
+    );
+    let opposite = query("mode_only", json!([{"role":roles[2],"equals":true}]), true);
+    assert_eq!(opposite["coverage"]["missing_retained_file_policy"], 1);
+    let contradictory = query(
+        "mode_only",
+        json!([primary_mode,{"argument":2,"equals":true}]),
+        false,
+    );
+    assert_eq!(contradictory["coverage"]["incompatible_signature"], 1);
+    let (failed, saved) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[{
+            "op":"replace","id":optional_paths[0],"node":{"kind":"hole","ty":"path"}
+        }]}),
+    );
+    assert!(!failed, "{saved}");
+    let (failed, incomplete) = tool(
+        &mut session,
+        "overview",
+        json!({
+            "view":"public_api","module":"readers","names":["both"],"for_call":{
+                "when":[primary_mode,{"role":roles[3],"equals":false}],"allowed_file_effects":permitted
+            }
+        }),
+    );
+    assert!(!failed, "{incomplete}");
+    assert_eq!(incomplete["status"], "unknown");
+    assert_eq!(incomplete["unknown"][0]["reason"], "hole");
+    session.close();
+}
+
+#[test]
 fn entry_contract_scopes_file_roles_to_a_selected_call() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mode.spg.json");

@@ -5,7 +5,6 @@ use super::{
     EffectIndex, EffectWitness, FilePolicyResult, MAX_GUARDED_WORK, Signal, assess_access,
     assess_file_policy, classify,
     paths::{FileUse, Origins, PathIndex},
-    policy::ResolvedCondition,
 };
 use crate::{
     check::MAX_DEPTH,
@@ -65,7 +64,7 @@ pub(super) fn assess(
     graph: &Graph,
     index: &EffectIndex,
     target: Id,
-    condition: ResolvedCondition,
+    facts: Vec<(Id, bool)>,
     allowed: &BTreeSet<FilePermission>,
 ) -> FilePolicyResult {
     if let Some(&witness) = index.entry_path_checks.get(&target)
@@ -99,9 +98,7 @@ pub(super) fn assess(
     let mut values = GuardedValues::new(graph, index, scoped);
     let frame = Rc::new(Frame {
         function: target,
-        known: values
-            .booleans
-            .intern(vec![(condition.parameter, condition.equals)]),
+        known: values.booleans.intern(facts),
         paths: BTreeMap::new(),
     });
     let mut functions = BTreeSet::from([Rc::clone(&frame)]);

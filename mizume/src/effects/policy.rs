@@ -66,9 +66,7 @@ pub(super) fn scopes<'a>(
     if targets.is_empty() {
         return Err("a file policy needs at least one function or module target".into());
     }
-    if let Some(BooleanCondition::Role { role, .. }) = condition
-        && graph.parameter_role_type(role) != Some(Type::Bool)
-    {
+    if let Some(role) = condition.and_then(|condition| condition.invalid_role(graph)) {
         return Err(format!(
             "file policy condition role {role} must declare a Boolean argument"
         ));
@@ -212,33 +210,7 @@ fn resolve_condition(
     params: &[Id],
     condition: BooleanCondition,
 ) -> Result<ResolvedCondition, String> {
-    let (position, equals) = match condition {
-        BooleanCondition::Parameter { parameter, equals } => {
-            (params.iter().position(|&id| id == parameter), equals)
-        }
-        BooleanCondition::Argument { argument, equals } => (Some(argument as usize), equals),
-        BooleanCondition::Role { role, equals } => {
-            let Some((position, parameter)) = graph.role_parameter(params, role, Type::Bool) else {
-                return Err(format!(
-                    "function {function} must bind Boolean role {role} for this file policy"
-                ));
-            };
-            return Ok(ResolvedCondition {
-                parameter,
-                position,
-                equals,
-            });
-        }
-    };
-    let Some((position, parameter)) = position
-        .and_then(|position| params.get(position).map(|&id| (position, id)))
-        .filter(|&(_, id)| {
-            matches!(
-                graph.nodes.get(&id),
-                Some(Node::Parameter { ty: Type::Bool, .. })
-            )
-        })
-    else {
+    let Some((position, parameter, equals)) = condition.for_parameters(graph, params) else {
         return Err(format!(
             "the file policy condition needs a Boolean parameter of function {function}"
         ));
