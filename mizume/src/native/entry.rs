@@ -268,7 +268,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
                 evidence.as_deref(),
                 path_index,
                 path_index(publication.destination),
-                streamed_candidate,
+                streamed_candidate.then(|| (read_limits.candidate_per_read_limit(), shared)),
             );
             status = "%verified_status";
         }
@@ -293,10 +293,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         );
     }
     if staged_verifier.is_some() {
-        ir.push_str("declare ptr @mizume_output_candidate()\n");
-        if streamed_candidate {
-            ir.push_str("declare void @mizume_candidate_read_budget(ptr, ptr)\n");
-        }
+        ir.push_str("declare ptr @mizume_output_candidate(ptr, ptr, i64, ptr)\n");
     }
 }
 
@@ -370,7 +367,7 @@ fn emit_publication_verification(
     evidence: Option<&str>,
     argument_index: impl Fn(Id) -> usize,
     destination_index: usize,
-    streamed_candidate: bool,
+    candidate_limit: Option<(u64, &str)>,
 ) {
     let path_type = llvm_type(Type::Path);
     let mut args = vec![format!("{path_type} %candidate_path")];
@@ -382,12 +379,13 @@ fn emit_publication_verification(
             .map(|&id| operands[argument_index(id)].clone()),
     );
     ir.push_str(
-        "  %entry_status = trunc i32 %exit to i8\n  %entry_ok = icmp eq i8 %entry_status, 0\n  br i1 %entry_ok, label %verify_output, label %finish_output\nverify_output:\n  %candidate = call ptr @mizume_output_candidate()\n",
+        "  %entry_status = trunc i32 %exit to i8\n  %entry_ok = icmp eq i8 %entry_status, 0\n  br i1 %entry_ok, label %verify_output, label %finish_output\nverify_output:\n",
     );
-    if streamed_candidate {
+    if let Some((limit, shared)) = candidate_limit {
         allocate_budget(ir, "candidate_budget", true);
-        ir.push_str("  call void @mizume_candidate_read_budget(ptr %candidate_budget, ptr %candidate_budget_remaining)\n");
+        writeln!(ir, "  %candidate = call ptr @mizume_output_candidate(ptr %candidate_budget, ptr %candidate_budget_remaining, i64 {limit}, ptr {shared})").unwrap();
     } else {
+        ir.push_str("  %candidate = call ptr @mizume_output_candidate(ptr null, ptr null, i64 0, ptr null)\n");
         writeln!(
             ir,
             "  %candidate_budget = extractvalue {path_type} %argument_{destination_index}, 1"

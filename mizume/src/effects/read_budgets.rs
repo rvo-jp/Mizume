@@ -60,6 +60,10 @@ impl ReadBudgets {
         })
     }
 
+    pub(crate) fn candidate_per_read_limit(&self) -> u64 {
+        self.limit(None).per_read.map_or(u64::MAX, u64::from)
+    }
+
     fn total(&self, argument: Option<Id>) -> u64 {
         self.invocation_limit(argument).map_or(u64::MAX, u64::from)
     }
@@ -68,6 +72,7 @@ impl ReadBudgets {
         &self,
         paths: impl Iterator<Item = Id>,
         condition: &FileReadLimit,
+        candidate_bytes: Option<u64>,
     ) -> u64 {
         let shared = self.total(None);
         let single = |path| self.per_read(path).min(self.total(Some(path)));
@@ -80,12 +85,25 @@ impl ReadBudgets {
                 self.total(Some(path))
             }
         };
+        let candidate_read = self.candidate_per_read_limit();
+        let candidate_bytes = candidate_bytes.unwrap_or_default();
         let maximum = match (condition.scope, condition.parameter) {
             (ReadLimitScope::PerRead, Some(path)) => single(path),
-            (ReadLimitScope::PerRead, None) => paths.map(single).max().unwrap_or(0),
+            (ReadLimitScope::PerRead, None) => paths
+                .map(single)
+                .max()
+                .unwrap_or(0)
+                .max(candidate_bytes.min(candidate_read)),
             (ReadLimitScope::PerInvocation, Some(path)) => cumulative(path),
             (ReadLimitScope::PerInvocation, None) => {
-                paths.map(cumulative).fold(0, u64::saturating_add)
+                let candidate_total = if candidate_read == 0 {
+                    0
+                } else {
+                    candidate_bytes
+                };
+                paths
+                    .map(cumulative)
+                    .fold(candidate_total, u64::saturating_add)
             }
         };
         maximum.min(shared)

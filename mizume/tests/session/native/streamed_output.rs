@@ -141,5 +141,47 @@ fn a_streamed_artifact_is_verified_in_full_and_bound_to_the_cli_only() {
     );
     assert_eq!(contract["file_effects"]["write"]["operation"], publication);
     agent.close();
+    session.ok(json!({"op":"begin","revision":1}));
+    let mut budgets = json!({"kind":"requirement","targets":[entry],"retained":true,
+        "statement":"Source and candidate share this invocation budget",
+        "file_read_limits":[{"scope":"per_invocation","max_bytes":1}]});
+    let budget = session.insert(budgets.clone());
+    session.ok(json!({"op":"commit"}));
+    fs::copy(&snapshot, temp.path().join("with-budget.spg.json")).unwrap();
+    let limited = temp.path().join("limited");
+    session.ok(json!({"op":"compile","output":limited}));
+    fs::write(&source_path, b"a").unwrap();
+    fs::write(&output_path, b"previous").unwrap();
+    let result = Command::new(limited)
+        .arg(&source_path)
+        .arg("true")
+        .arg(&output_path)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(65));
+    assert_eq!(fs::read(&output_path).unwrap(), b"previous");
+
+    session.ok(json!({"op":"begin","revision":2}));
+    session.ok(json!({"op":"set_requirement_retained","id":budget,"retained":false}));
+    budgets["file_read_limits"][0]["parameter"] = source;
+    session.ok(json!({"op":"replace","id":budget,"node":budgets}));
+    session.ok(json!({"op":"commit"}));
     session.close();
+
+    let mut agent = Session::open_as("mcp", &snapshot);
+    initialize(&mut agent, "2025-11-25");
+    let (error, review) = tool(
+        &mut agent,
+        "review",
+        json!({"base":"with-budget.spg.json","section":"prior_rules"}),
+    );
+    assert!(!error, "{review}");
+    let row = review["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == budget)
+        .unwrap();
+    assert_eq!(row["read_limits"]["widened"], 1, "{review}");
+    agent.close();
 }

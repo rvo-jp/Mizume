@@ -347,7 +347,9 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     if (strcmp(argv[1], "validated_transform") == 0) {
         size_t count = 0;
-        struct transform_plan plan = {copy_and_count, NULL, 8, 1, 0};
+        struct transform_plan plan = {
+            .transform = copy_and_count, .max_output = 8, .bytes_per_step = 1,
+        };
         assert(mizume_file_transform("input", NULL, &count, 4, "output", &plan, 0) == 0);
         assert(count == 8 && descriptors == 0 && read_calls == 3);
         return 0;

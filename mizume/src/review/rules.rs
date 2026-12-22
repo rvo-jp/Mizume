@@ -2,10 +2,13 @@
 use super::{output_commit, publication::RetainedPublication};
 use crate::{
     call_policy::ScopeIndex,
-    check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
+    check::{
+        Analysis, PendingDelegation, analyze_retired_rule, executable_nodes,
+        parameter_flow::CallIndex,
+    },
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node},
+    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, PublicationSource},
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -85,10 +88,31 @@ impl<'a> EntryArguments<'a> {
     }
 }
 
+fn staged_candidate_capacity(graph: &Graph) -> Option<u64> {
+    let (_, output) = graph.entry_publication()?;
+    let entry = graph.entry_interface()?;
+    if output.verify_candidate.is_none()
+        || entry.publication_source(output.destination) != Some(PublicationSource::Streamed)
+    {
+        return None;
+    }
+    executable_nodes(graph, entry.entry)
+        .into_iter()
+        .filter_map(|id| match graph.nodes.get(&id) {
+            Some(Node::FoldFile {
+                output: Some(output),
+                ..
+            }) if output.candidate => Some(output.max_bytes),
+            _ => None,
+        })
+        .max()
+}
+
 struct ReadPolicy<'a> {
     before: EntryArguments<'a>,
     after: EntryArguments<'a>,
     budgets: ReadBudgets,
+    candidate_bytes: Option<u64>,
 }
 
 impl ReadPolicy<'_> {
@@ -139,7 +163,12 @@ fn check_limits(
     for &expected in limits {
         let checked = policy.and_then(|policy| {
             let bound = policy.at_executable_boundary(expected)?;
-            Some((bound, policy.budgets.maximum(policy.after.paths(), &bound)))
+            Some((
+                bound,
+                policy
+                    .budgets
+                    .maximum(policy.after.paths(), &bound, policy.candidate_bytes),
+            ))
         });
         let maximum = checked.map(|(_, maximum)| maximum);
         let status = match maximum {
@@ -205,6 +234,7 @@ pub(super) fn run(
                 before,
                 after,
                 budgets: ReadBudgets::from_graph(candidate),
+                candidate_bytes: staged_candidate_capacity(candidate),
             })
     } else {
         None

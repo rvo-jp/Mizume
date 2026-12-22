@@ -2948,7 +2948,8 @@ static void materialize_spool(void) {
 }
 
 /* Called only after successful execution, before the read-only verifier. */
-const char *mizume_output_candidate(void) {
+const char *mizume_output_candidate(struct read_budget *budget, uint64_t *remaining,
+                                    uint64_t limit, struct read_budget *shared) {
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     // The candidate is temporary. Any verifier input from argv is already
     // protected by its explicit binding.
@@ -2975,15 +2976,15 @@ const char *mizume_output_candidate(void) {
         }
         require_published(status);
     }
+    if (budget != NULL) {
+        *remaining = deferred_output.candidate_size;
+        *budget = (struct read_budget){
+            .per_read = deferred_output.candidate_size < limit ? deferred_output.candidate_size : limit,
+            .remaining = remaining,
+            .parent = shared,
+        };
+    }
     return deferred_output.staged_file;
-}
-
-void mizume_candidate_read_budget(struct read_budget *budget, uint64_t *remaining) {
-    *remaining = deferred_output.candidate_size;
-    *budget = (struct read_budget){
-        .per_read = deferred_output.candidate_size,
-        .remaining = remaining,
-    };
 }
 
 void mizume_output_finish(int32_t status, int32_t regular_destination) {
