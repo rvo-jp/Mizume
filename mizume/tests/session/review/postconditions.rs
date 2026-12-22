@@ -48,6 +48,71 @@ fn solver_available() -> bool {
 }
 
 #[test]
+fn signed_64_bit_division_reports_a_native_confirmed_overflow_witness() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let input = edit.insert(json!({"kind":"parameter","name":"input","ty":"i64"}));
+    let numerator = read(&mut edit, &input);
+    let denominator = edit.insert(json!({"kind":"i64","value":-1}));
+    let fallback = edit.insert(json!({"kind":"i64","value":"9223372036854775807"}));
+    let division = edit.insert(json!({"kind":"integer_division","operation":"quotient",
+        "dividend":numerator,"divisor":denominator,"otherwise":fallback,"ty":"i64"}));
+    let operation = function(&mut edit, "saturated_negation", &[input], &division, "i64");
+    edit.insert(
+        json!({"kind":"module","name":"amount","functions":[operation],
+        "exports":[operation]}),
+    );
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve overflow fallback"],
+    );
+    let approved = git(dir.path(), &["rev-parse", "HEAD"]);
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, changed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":fallback,"node":{"kind":"i64","value":"9223372036854775806"}}
+        ]}),
+    );
+    assert!(!error, "{changed}");
+    let (error, comparison) = tool(
+        &mut mcp,
+        "review",
+        json!({"section":"equivalence",
+        "base_commit":approved,"target":operation}),
+    );
+    assert!(!error, "{comparison}");
+    let comparison = &comparison["equivalence"];
+    assert_eq!(comparison["status"], "different", "{comparison}");
+    assert_eq!(
+        comparison["inputs"],
+        json!([{"i64":"-9223372036854775808"}])
+    );
+    assert_eq!(
+        comparison["baseline_result"],
+        json!({"i64":"9223372036854775807"})
+    );
+    assert_eq!(
+        comparison["candidate_result"],
+        json!({"i64":"9223372036854775806"})
+    );
+    mcp.close();
+}
+
+#[test]
 fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_result() {
     if !solver_available() {
         return;

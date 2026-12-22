@@ -45,9 +45,9 @@
 {"kind":"append_json_line","buffer":43,"fields":[{"name":"count","value":12},{"name":"byte","value":14,"when":16},{"name":"detail"}]}
 ```
 
-`value` は `i32`、`size`、`bool`、列挙型の式。列挙値と項目名は必要なエスケープを適用した文字列になる。同じ名前は使えない。`when` は真偽値の式で、偽のときは `value` を評価せず `null` を書く。`value` の省略も `null` を書く。末尾に LF を付けてバッファへ追加する。出力先のストリームは `write_stream` で選ぶ。 [二つのファイル CLI の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/file-reports/results.json)
+`value` は `i32`、`i64`、`size`、`bool`、列挙型の式。列挙値と項目名は必要なエスケープを適用した文字列になる。整数は全桁を JSON の数値として書く。同じ名前は使えない。`when` は真偽値の式で、偽のときは `value` を評価せず `null` を書く。`value` の省略も `null` を書く。末尾に LF を付けてバッファへ追加する。出力先のストリームは `write_stream` で選ぶ。 [二つのファイル CLI の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/measurements/file-reports/results.json)
 
-`fields` の代わりに `record` へ公開レコードを返す式のIDを指定できる。処理系が式を一度評価し、レコードのフィールド名と宣言順でJSONオブジェクト一行を組み立てる。フィールド型は `i32`、`size`、`bool`、列挙型。借用レコードや内部が非公開のレコードはこの指定で展開できない。
+`fields` の代わりに `record` へ公開レコードを返す式のIDを指定できる。処理系が式を一度評価し、レコードのフィールド名と宣言順でJSONオブジェクト一行を組み立てる。フィールド型は `i32`、`i64`、`size`、`bool`、列挙型。借用レコードや内部が非公開のレコードはこの指定で展開できない。
 
 ## ファイル処理と資源制約
 

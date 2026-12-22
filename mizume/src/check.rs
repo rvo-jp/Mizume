@@ -1208,7 +1208,7 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
         .iter()
         .map(|id| match graph.nodes.get(id) {
             Some(Node::Parameter { ty, .. })
-                if matches!(ty, Type::I32 | Type::Bool | Type::Path)
+                if matches!(ty, Type::I32 | Type::I64 | Type::Bool | Type::Path)
                     || command_line.is_some_and(|command| {
                         *ty == Type::ByteView
                             || command.parsers.iter().any(|parser| parser.parameter == *id)
@@ -1699,7 +1699,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     || name.trim().is_empty()
                     || !matches!(
                         ty,
-                        Type::Bool | Type::I32 | Type::F64 | Type::Size | Type::Path
+                        Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Size | Type::Path
                     )
                 {
                     analysis.error(
@@ -2330,7 +2330,10 @@ fn valid_rejection_binding(scope: &Scope, status: Option<Id>, observed: Id, stat
 }
 
 fn json_scalar(ty: Type) -> bool {
-    matches!(ty, Type::I32 | Type::Size | Type::Bool | Type::Choice(_))
+    matches!(
+        ty,
+        Type::I32 | Type::I64 | Type::Size | Type::Bool | Type::Choice(_)
+    )
 }
 
 struct Checker<'a> {
@@ -4175,6 +4178,7 @@ impl Checker<'_> {
                 Some(Type::I32)
             }
             Node::I32 { .. } => Some(Type::I32),
+            Node::I64 { .. } => Some(Type::I64),
             Node::Bool { .. } => Some(Type::Bool),
             Node::Read { binding } => match scope.bindings.get(binding) {
                 Some(Binding::Scalar { ty, .. }) => Some(*ty),
@@ -4904,11 +4908,11 @@ impl Checker<'_> {
                 ty,
                 ..
             } => {
-                if !matches!(ty, Type::I32 | Type::Size) {
+                if !matches!(ty, Type::I32 | Type::I64 | Type::Size) {
                     self.analysis.error(
                         "invalid_integer_division_type",
                         id,
-                        "divide signed i32 or unsigned size values",
+                        "divide signed i32, signed i64, or unsigned size values",
                     );
                 }
                 for &value in [dividend, divisor, otherwise] {

@@ -164,7 +164,7 @@ fn sort(ty: Type) -> Option<&'static str> {
     match ty {
         Type::Bool => Some("Bool"),
         Type::I32 | Type::Choice(_) => Some("(_ BitVec 32)"),
-        Type::Size | Type::F64 => Some("(_ BitVec 64)"),
+        Type::Size | Type::I64 | Type::F64 => Some("(_ BitVec 64)"),
         _ => None,
     }
 }
@@ -178,6 +178,7 @@ fn literal(value: Literal) -> String {
         Literal::Integer(i) => bit_vector(u64::from(i as u32), 32),
         Literal::Boolean(b) => b.to_string(),
         Literal::Size { size } => bit_vector(size, 64),
+        Literal::I64 { i64 } => bit_vector(i64 as u64, 64),
         Literal::Choice(_) => unreachable!("choice constants use the module declaration"),
         Literal::F64 { f64 } => bit_vector(f64.bits(), 64),
     }
@@ -302,7 +303,7 @@ impl<'a> Lower<'a> {
             let width = match ty {
                 Type::I32 | Type::Choice(_) => 32,
                 Type::Bool => 1,
-                Type::Size | Type::F64 => 64,
+                Type::Size | Type::I64 | Type::F64 => 64,
                 Type::Record(inner) => self.record_width(inner)?,
                 Type::Sum(_) => {
                     return Unsupported::at(field, "unsupported_value_type");
@@ -511,6 +512,7 @@ impl<'a> Lower<'a> {
             Node::I32 { value } => return Ok(literal(Literal::Integer(*value))),
             Node::Bool { value } => return Ok(literal(Literal::Boolean(*value))),
             Node::Size { value } => return Ok(literal(Literal::Size { size: *value })),
+            Node::I64 { value } => return Ok(literal(Literal::I64 { i64: *value })),
             Node::F64 { value } => return Ok(literal(Literal::F64 { f64: *value })),
             Node::Hole { ty: Type::I32 } => {
                 let Some(position) = self.integer_holes.iter().position(|&hole| hole == id) else {
@@ -645,19 +647,24 @@ impl<'a> Lower<'a> {
                 let numerator = self.expression(*dividend, env, values, depth + 1)?;
                 let denominator = self.expression(*divisor, env, values, depth + 1)?;
                 let fallback = self.expression(*otherwise, env, values, depth + 1)?;
-                let signed = *ty == Type::I32;
-                let instruction = match (signed, operation) {
+                let signed_minimum = ty.signed_minimum();
+                let instruction = match (signed_minimum.is_some(), operation) {
                     (true, Quotient) => "bvsdiv",
                     (true, Remainder) => "bvsrem",
                     (false, Quotient) => "bvudiv",
                     (false, Remainder) => "bvurem",
                 };
-                let invalid = if signed {
+                let width = if *ty == Type::I32 { 32 } else { 64 };
+                let zero = bit_vector(0, width);
+                let invalid = if let Some(minimum) = signed_minimum {
+                    let mask = u64::MAX >> (64 - width);
+                    let minimum = bit_vector(minimum as u64 & mask, width);
+                    let minus_one = bit_vector(mask, width);
                     format!(
-                        "(or (= {denominator} (_ bv0 32)) (and (= {numerator} (_ bv2147483648 32)) (= {denominator} (_ bv4294967295 32))))"
+                        "(or (= {denominator} {zero}) (and (= {numerator} {minimum}) (= {denominator} {minus_one})))"
                     )
                 } else {
-                    format!("(= {denominator} (_ bv0 64))")
+                    format!("(= {denominator} {zero})")
                 };
                 format!("(ite {invalid} {fallback} ({instruction} {numerator} {denominator}))")
             }
@@ -678,6 +685,9 @@ impl<'a> Lower<'a> {
                             | Operator::BitXor
                             | Operator::Equal
                             | Operator::SizeEqual
+                            | Operator::I64Add
+                            | Operator::I64Multiply
+                            | Operator::I64Equal
                             | Operator::And
                             | Operator::Or
                     ) {
@@ -775,14 +785,14 @@ fn invoke(name: &str, args: &[String]) -> String {
 
 fn binary(operator: Operator, left: &str, right: &str) -> String {
     let op = match operator {
-        Operator::Add | Operator::SizeAdd => "bvadd",
-        Operator::Subtract | Operator::SizeSubtract => "bvsub",
-        Operator::Multiply | Operator::SizeMultiply => "bvmul",
+        Operator::Add | Operator::I64Add | Operator::SizeAdd => "bvadd",
+        Operator::Subtract | Operator::I64Subtract | Operator::SizeSubtract => "bvsub",
+        Operator::Multiply | Operator::I64Multiply | Operator::SizeMultiply => "bvmul",
         Operator::BitAnd => "bvand",
         Operator::BitXor => "bvxor",
-        Operator::LessThan => "bvslt",
+        Operator::LessThan | Operator::I64LessThan => "bvslt",
         Operator::SizeLessThan => "bvult",
-        Operator::Equal | Operator::SizeEqual => "=",
+        Operator::Equal | Operator::I64Equal | Operator::SizeEqual => "=",
         Operator::And => "and",
         Operator::Or => "or",
         Operator::LogicalShiftRight => {

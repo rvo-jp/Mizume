@@ -27,7 +27,7 @@ impl<'a> ResultEquation<'a> {
             return None;
         }
         let Node::Binary {
-            op: Operator::Equal | Operator::SizeEqual,
+            op: Operator::Equal | Operator::I64Equal | Operator::SizeEqual,
             left,
             right,
         } = graph.nodes.get(result)?

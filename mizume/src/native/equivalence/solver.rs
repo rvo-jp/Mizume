@@ -305,7 +305,7 @@ fn entry(
             "false" => Literal::Boolean(false),
             _ => return None,
         },
-        Type::I32 | Type::Size | Type::F64 | Type::Choice(_) => {
+        Type::I32 | Type::Size | Type::I64 | Type::F64 | Type::Choice(_) => {
             if tokens.next()? != "(" || tokens.next()? != "_" {
                 return None;
             }
@@ -325,6 +325,9 @@ fn entry(
                 }),
                 (Type::Size, "64") => Literal::Size {
                     size: bits.parse().ok()?,
+                },
+                (Type::I64, "64") => Literal::I64 {
+                    i64: bits.parse::<u64>().ok()? as i64,
                 },
                 (Type::F64, "64") => Literal::F64 {
                     f64: Binary64::from_bits(bits.parse().ok()?),

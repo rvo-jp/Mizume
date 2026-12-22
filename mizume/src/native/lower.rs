@@ -475,6 +475,7 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_bytes_repeat(ptr, i32, i32)\n",
             "declare void @mizume_bytes_append_i32(ptr, i32)\n",
             "declare void @mizume_bytes_append_size(ptr, i64)\n",
+            "declare void @mizume_bytes_append_i64(ptr, i64)\n",
             "declare void @mizume_bytes_append_text(ptr, ptr, i64)\n",
             "declare void @mizume_bytes_save(ptr, ptr)\n",
             "declare void @mizume_bytes_write_stream(ptr, i32)\n",
@@ -549,6 +550,7 @@ pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
 pub(crate) fn scalar_literal(graph: &Graph, literal: Literal) -> String {
     match literal {
         Literal::Integer(value) => value.to_string(),
+        Literal::I64 { i64 } => i64.to_string(),
         Literal::Size { size } => size.to_string(),
         Literal::F64 { f64 } => format!("0x{:016X}", f64.bits()),
         Literal::Boolean(value) => value.to_string(),
@@ -576,7 +578,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
     Cow::Borrowed(match ty {
         Type::I32 | Type::Choice(_) => "i32",
         Type::Bool => "i1",
-        Type::Size => "i64",
+        Type::Size | Type::I64 => "i64",
         Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
@@ -1238,6 +1240,11 @@ range_body_{id}:"#
             Type::Size => writeln!(
                 self.body,
                 "  call void @mizume_bytes_append_size(ptr %bytes_{id}, i64 {value})"
+            )
+            .unwrap(),
+            Type::I64 => writeln!(
+                self.body,
+                "  call void @mizume_bytes_append_i64(ptr %bytes_{id}, i64 {value})"
             )
             .unwrap(),
             Type::Choice(choice) => writeln!(
@@ -2651,6 +2658,7 @@ c_done_{id}:
             }
             Node::ChoiceCode { value } => return self.expression(*value),
             Node::I32 { value } => return value.to_string(),
+            Node::I64 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
             Node::PolicyPath(_) => return self.policy_path(id),
             Node::Read { binding } => {
@@ -3034,19 +3042,19 @@ index_status_{id}:
 
                 let dividend = self.expression(*dividend);
                 let divisor = self.expression(*divisor);
-                let signed = *ty == Type::I32;
+                let signed_minimum = ty.signed_minimum();
                 let ty = llvm_type(*ty);
                 let zero = format!("%divisor_zero_{id}");
                 writeln!(self.body, "  {zero} = icmp eq {ty} {divisor}, 0").unwrap();
-                let invalid = if signed {
+                let invalid = if let Some(minimum) = signed_minimum {
                     writeln!(self.body,
-                        "  %minimum_{id} = icmp eq i32 {dividend}, -2147483648\n  %minus_one_{id} = icmp eq i32 {divisor}, -1\n  %division_overflow_{id} = and i1 %minimum_{id}, %minus_one_{id}\n  %division_invalid_{id} = or i1 {zero}, %division_overflow_{id}"
+                        "  %minimum_{id} = icmp eq {ty} {dividend}, {minimum}\n  %minus_one_{id} = icmp eq {ty} {divisor}, -1\n  %division_overflow_{id} = and i1 %minimum_{id}, %minus_one_{id}\n  %division_invalid_{id} = or i1 {zero}, %division_overflow_{id}"
                     ).unwrap();
                     format!("%division_invalid_{id}")
                 } else {
                     zero
                 };
-                let instruction = match (signed, operation) {
+                let instruction = match (signed_minimum.is_some(), operation) {
                     (true, Quotient) => "sdiv",
                     (true, Remainder) => "srem",
                     (false, Quotient) => "udiv",
@@ -3064,10 +3072,10 @@ index_status_{id}:
                 let left = self.expression(*left);
                 let mut right = self.expression(*right);
                 let instruction = match op {
-                    Operator::SizeAdd | Operator::Add => "add",
-                    Operator::SizeSubtract | Operator::Subtract => "sub",
+                    Operator::SizeAdd | Operator::I64Add | Operator::Add => "add",
+                    Operator::SizeSubtract | Operator::I64Subtract | Operator::Subtract => "sub",
                     Operator::SizeLessThan => "icmp ult",
-                    Operator::Multiply | Operator::SizeMultiply => "mul",
+                    Operator::Multiply | Operator::I64Multiply | Operator::SizeMultiply => "mul",
                     Operator::BitXor => "xor",
                     Operator::LogicalShiftRight | Operator::SizeShiftRight => {
                         let ty = llvm_type(op.operand());
@@ -3084,8 +3092,8 @@ index_status_{id}:
                         writeln!(self.body, "  %v_{id} = call i32 @llvm.fshl.i32(i32 {left}, i32 {left}, i32 {right})").unwrap();
                         return format!("%v_{id}");
                     }
-                    Operator::LessThan => "icmp slt",
-                    Operator::Equal | Operator::SizeEqual => "icmp eq",
+                    Operator::LessThan | Operator::I64LessThan => "icmp slt",
+                    Operator::Equal | Operator::I64Equal | Operator::SizeEqual => "icmp eq",
                     Operator::F64Add => "fadd",
                     Operator::F64Multiply => "fmul",
                     Operator::F64Equal => "fcmp oeq",

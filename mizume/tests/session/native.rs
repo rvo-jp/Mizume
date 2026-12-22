@@ -2668,3 +2668,85 @@ fn a_publication_verifier_reads_the_closed_candidate_and_remains_required() {
     );
     session.close();
 }
+
+#[test]
+fn signed_64_bit_values_keep_their_precision_in_native_execution_and_examples() {
+    let _native = native_process_guard();
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("project.spg.json");
+    let component = json!({"format":1,"entry":20,"nodes":{
+        "1":{"kind":"module","name":"ledger","functions":[2],"exports":[2]},
+        "2":{"kind":"function","name":"adjust","params":[3,4],"body":5,"result":6,"returns":"i64"},
+        "3":{"kind":"parameter","name":"balance","ty":"i64"},
+        "4":{"kind":"parameter","name":"delta","ty":"i64"},
+        "5":{"kind":"block","statements":[]},
+        "6":{"kind":"binary","op":"i64_add","left":7,"right":8},
+        "7":{"kind":"read","binding":3},
+        "8":{"kind":"read","binding":4},
+        "9":{"kind":"requirement","targets":[2],"retained":true,"statement":"Full signed width is preserved",
+            "inputs":[{"i64":"9223372036854775807"},{"i64":1}],"expected_result":{"i64":"-9223372036854775808"}},
+        "10":{"kind":"record_type","name":"balance_report","fields":[11]},
+        "11":{"kind":"record_field","name":"balance","ty":"i64"},
+        "20":{"kind":"function","name":"entry","params":[21,22],"body":23,"result":24,"returns":"i32"},
+        "21":{"kind":"parameter","name":"balance","ty":"i64"},
+        "22":{"kind":"parameter","name":"delta","ty":"i64"},
+        "23":{"kind":"block","statements":[25,31,32]},
+        "24":{"kind":"i32","value":0},
+        "25":{"kind":"byte_buffer","name":"report"},
+        "26":{"kind":"record_value","record":10,"fields":[{"field":11,"value":27}]},
+        "27":{"kind":"call","function":2,"args":[28,29]},
+        "28":{"kind":"read","binding":21},
+        "29":{"kind":"read","binding":22},
+        "31":{"kind":"append_json_line","buffer":25,"record":26},
+        "32":{"kind":"write_stream","buffer":25,"stream":"stdout"},
+        "33":{"kind":"requirement","targets":[20],"retained":true,"statement":"Report a signed adjustment",
+            "argv":["-9223372036854775808","9223372036854775807"],"exit_code":0,"streams":{"stdout":{"json":{"balance":-1}}}}
+    }});
+    std::fs::write(
+        root.path().join("ledger.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let published = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("call")
+        .arg(&path)
+        .args([
+            "deliver",
+            &json!({"revision":0,"output":"ledger","edits":[
+                {"op":"assemble_component","component":"ledger.component.json"}
+            ]})
+            .to_string(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        published.status.success(),
+        "{}",
+        String::from_utf8_lossy(&published.stdout)
+    );
+    let receipt: Value = serde_json::from_slice(&published.stdout).unwrap();
+    assert_eq!(
+        receipt["verified_requirements"].as_array().unwrap().len(),
+        2
+    );
+    let binary = root.path().join("ledger");
+    for (balance, delta) in [
+        (i64::MIN, i64::MAX),
+        (i64::MAX, 1),
+        (9_007_199_254_740_993, -2),
+        (-9_007_199_254_740_993, -1),
+    ] {
+        let run = Command::new(&binary)
+            .args([balance.to_string(), delta.to_string()])
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{run:?}");
+        let result: Value = serde_json::from_slice(&run.stdout).unwrap();
+        assert_eq!(result["balance"], balance.wrapping_add(delta));
+    }
+    for invalid in ["9223372036854775808", "-9223372036854775809", "1s", "-", ""] {
+        let run = Command::new(&binary).args([invalid, "0"]).output().unwrap();
+        assert_eq!(run.status.code(), Some(64), "{run:?}");
+        assert!(run.stdout.is_empty());
+    }
+}

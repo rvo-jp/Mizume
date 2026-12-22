@@ -1,7 +1,7 @@
 <!-- authority: agent -->
 # SPG ノード
 
-ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`f64`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、列挙型の `{"choice":ID}`、直和型の `{"sum":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../../mizume/src/model.rs) にある。
+ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`i64`、`f64`、`bool`、`path`、`size`、`byte_view`、`byte_output`、レコードの `{"record":ID}`、列挙型の `{"choice":ID}`、直和型の `{"sum":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../../mizume/src/model.rs) にある。
 
 リテラルや変数を読む式も含め、各包含ノードを使う位置は一つ。例えば `x + x` は二つの `read` ノードを作り、同じ変数 ID を参照する。関数呼び出しの関数 ID や、要求から実装への参照も共有できる。
 
@@ -10,12 +10,13 @@
 ## 式と局所状態
 
 - `call` は `function` に関数 ID、`args` に評価順の引数を持つ。`args:[31,32]` は宣言順の仮引数へ対応する。`args:[{"parameter":9,"value":31},{"parameter":8,"value":32}]` は、式 31、32 を順に評価し、値を仮引数 9、8 に渡す。仮引数を ID で指定する場合は呼び出し先の全仮引数を一度ずつ指定する。Kernel は対応する型と式の包含を検査する。 [非公開署名の編集](EDITING.md#非公開関数の仮引数を並べ替える)
-- `integer_division` には `operation`（`quotient` または `remainder`）、`dividend`、`divisor`、`otherwise`、`ty` を指定する。3式と結果に同じ `i32` または `size` を使う。 [評価順と範囲超過](DESIGN.md#整数の商と余り)
+- `integer_division` には `operation`（`quotient` または `remainder`）、`dividend`、`divisor`、`otherwise`、`ty` を指定する。3式と結果に同じ型を使う。対応する型は `i32`、`i64`、`size`。 [評価順と範囲超過](DESIGN.md#整数の商と余り)
 
 - `function` が `byte_view` を返すときは `borrows_from` に起点の読み取り専用引数 ID を指定する。公開 API の投影は、その位置をゼロ始まりの `result_borrows_argument` として返す。 [借用の規則](DESIGN.md#バイトバッファとファイル)
 - `size` は符号なし 64 ビット整数で、十進文字列でも入力できる。`size_low_i32` は下位 32 ビットを `i32` として返す。 `size_from_u32` は `i32` のビットを符号なしの値として `size` に広げる。
+- `i64` は `value` で符号付き64ビット整数を指定する。 [数値の指定](VERIFICATION.md#公開関数の戻り値を保存する)
 - `f64` は十進文字列または正確なビット列から倍精度の値を作る。 [リテラルの形](VERIFICATION.md#浮動小数点の値と保存例を指定する)
-- `binary` の `i32` 加減乗算は折り返す。`and` と `or` の両オペランドは `bool`、`bit_and` と `bit_xor` は `i32`、`size` と `f64` の演算は専用の操作名で指定する。 [型と演算](DESIGN.md)
+- `binary` の `i32` 加減乗算は折り返す。`and` と `or` の両オペランドは `bool`、`bit_and` と `bit_xor` は `i32`、`i64`、`size`、`f64` の演算は専用の操作名で指定する。 [型と演算](DESIGN.md)
 - `if_value` の `condition` は `bool`。真なら `when_true`、偽なら `when_false` の式だけを評価する。両方の式の型は `returns` と一致させる。 [利用できる型と検証](DESIGN.md#値を返す分岐)
 - `i32_table` は添字を一度だけ評価する。負数、表の末尾以降、空表では指定した既定値を返す。
 - `record_type` では指定順がフィールドのレイアウトになる。レコードやバイト列を所有しない直和型の値をフィールドに持てる。直和型のペイロードを経由する場合も値型の循環は `cyclic_record_type`、入れ子の深さや展開したフィールド数が上限を超える場合は `record_layout_limit` を返す。`module.opaque_records` に属する型は、外部から型付きの値として渡せる。構築とフィールドの操作は所有モジュールで行う。`record_value` では各必須フィールドに一つずつ式を対応付け、`record_field.default` がある場合はそのフィールドを省略できる。`record_get` では型に属するフィールドを選ぶ。`record_update` は `base` の一部を `fields` で差し替えた値を返す。 [レコード型とフィールドの同一性](DESIGN.md#レコード型とフィールドの同一性)

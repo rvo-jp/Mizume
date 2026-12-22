@@ -9,6 +9,7 @@ mod incoming;
 mod node_table;
 mod predicate;
 mod publication;
+mod signed64;
 mod stream_check;
 
 pub use binary64::Binary64;
@@ -306,6 +307,7 @@ impl ReadLimitScope {
 #[serde(rename_all = "snake_case")]
 pub enum Type {
     I32,
+    I64,
     F64,
     Bool,
     Path,
@@ -334,8 +336,16 @@ impl Type {
     pub(crate) fn is_native_scalar(self) -> bool {
         matches!(
             self,
-            Self::I32 | Self::F64 | Self::Bool | Self::Size | Self::Choice(_)
+            Self::I32 | Self::I64 | Self::F64 | Self::Bool | Self::Size | Self::Choice(_)
         )
+    }
+
+    pub(crate) fn signed_minimum(self) -> Option<i64> {
+        match self {
+            Self::I32 => Some(i32::MIN.into()),
+            Self::I64 => Some(i64::MIN),
+            _ => None,
+        }
     }
 
     pub(crate) fn is_borrowed_bytes(self) -> bool {
@@ -755,6 +765,11 @@ pub enum Literal {
     },
     F64 {
         f64: Binary64,
+    },
+    I64 {
+        #[serde(with = "signed64")]
+        #[schemars(with = "signed64::Wire")]
+        i64: i64,
     },
 }
 
@@ -1292,6 +1307,7 @@ impl Literal {
     pub fn from_node(node: &Node) -> Option<Self> {
         match node {
             Node::I32 { value } => Some(Self::Integer(*value)),
+            Node::I64 { value } => Some(Self::I64 { i64: *value }),
             Node::Bool { value } => Some(Self::Boolean(*value)),
             Node::Choose { choice, variant } => Some(Self::Choice(ChoiceLiteral {
                 choice: *choice,
@@ -1306,6 +1322,7 @@ impl Literal {
     pub fn node(self) -> Node {
         match self {
             Self::Integer(value) => Node::I32 { value },
+            Self::I64 { i64 } => Node::I64 { value: i64 },
             Self::Boolean(value) => Node::Bool { value },
             Self::Choice(ChoiceLiteral { choice, variant }) => Node::Choose { choice, variant },
             Self::Size { size } => Node::Size { value: size },
@@ -1320,6 +1337,7 @@ impl Literal {
             Self::Choice(literal) => Type::Choice(literal.choice),
             Self::Size { .. } => Type::Size,
             Self::F64 { .. } => Type::F64,
+            Self::I64 { .. } => Type::I64,
         }
     }
 
@@ -1520,6 +1538,11 @@ pub enum Input {
     F64 {
         f64: Binary64,
     },
+    I64 {
+        #[serde(with = "signed64")]
+        #[schemars(with = "signed64::Wire")]
+        i64: i64,
+    },
     Record {
         record: Id,
         #[serde(deserialize_with = "deserialize_record_fields")]
@@ -1536,6 +1559,7 @@ impl From<ReturnValue> for Input {
             ReturnValue::Scalar(Literal::Choice(value)) => Self::Choice(value),
             ReturnValue::Scalar(Literal::Size { size }) => Self::Size { size },
             ReturnValue::Scalar(Literal::F64 { f64 }) => Self::F64 { f64 },
+            ReturnValue::Scalar(Literal::I64 { i64 }) => Self::I64 { i64 },
             ReturnValue::Record { record, fields } => Self::Record { record, fields },
             ReturnValue::Sum(value) => Self::Sum(value),
         }
@@ -1568,6 +1592,7 @@ impl Input {
             Self::Output { .. } => Type::ByteOutput,
             Self::Size { .. } => Type::Size,
             Self::F64 { .. } => Type::F64,
+            Self::I64 { .. } => Type::I64,
             Self::Record { record, .. } => Type::Record(*record),
         }
     }
@@ -1575,6 +1600,7 @@ impl Input {
     pub fn cli_argument(&self) -> Option<String> {
         match self {
             Self::I32(n) => Some(n.to_string()),
+            Self::I64 { i64 } => Some(i64.to_string()),
             Self::Bool(b) => Some(b.to_string()),
             Self::Path(path) => Some(path.clone()),
             Self::Bytes(_)
@@ -1746,6 +1772,11 @@ pub enum Operator {
     SizeEqual,
     LessThan,
     Equal,
+    I64Add,
+    I64Subtract,
+    I64Multiply,
+    I64LessThan,
+    I64Equal,
     F64Add,
     F64Multiply,
     F64Equal,
@@ -1767,11 +1798,14 @@ impl Operator {
                 Type::Size
             }
             Self::F64Add | Self::F64Multiply => Type::F64,
+            Self::I64Add | Self::I64Subtract | Self::I64Multiply => Type::I64,
             Self::SizeLessThan
             | Self::SizeEqual
             | Self::LessThan
             | Self::Equal
             | Self::F64Equal
+            | Self::I64LessThan
+            | Self::I64Equal
             | Self::And
             | Self::Or => Type::Bool,
         }
@@ -1780,6 +1814,11 @@ impl Operator {
     pub fn operand(self) -> Type {
         match self {
             Self::And | Self::Or => Type::Bool,
+            Self::I64Add
+            | Self::I64Subtract
+            | Self::I64Multiply
+            | Self::I64LessThan
+            | Self::I64Equal => Type::I64,
             Self::F64Add | Self::F64Multiply | Self::F64Equal => Type::F64,
             Self::SizeAdd
             | Self::SizeSubtract
@@ -2360,6 +2399,11 @@ pub(crate) enum Node {
     },
     I32 {
         value: i32,
+    },
+    I64 {
+        #[serde(with = "signed64")]
+        #[schemars(with = "signed64::Wire")]
+        value: i64,
     },
     Choose {
         choice: Id,
@@ -4015,6 +4059,7 @@ macro_rules! node_edges {
             | Node::Size { .. }
             | Node::F64 { .. }
             | Node::I32 { .. }
+            | Node::I64 { .. }
             | Node::ByteViewLiteral { .. }
             | Node::Bool { .. } => {}
         }
@@ -4294,6 +4339,7 @@ impl Node {
             | Self::ViewSlice { .. }
             | Self::BufferView { .. }
             | Self::I32 { .. }
+            | Self::I64 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }
             | Self::I32Table { .. }

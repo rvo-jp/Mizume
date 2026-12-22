@@ -46,8 +46,14 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         .unwrap();
         return;
     }
+    if types.iter().any(|ty| ty.signed_minimum().is_some()) {
+        ir.push_str(PARSE_SIGNED);
+    }
     if types.contains(&Type::I32) {
         ir.push_str(PARSE_I32);
+    }
+    if types.contains(&Type::I64) {
+        ir.push_str(PARSE_I64);
     }
     if types.contains(&Type::Bool) {
         ir.push_str(PARSE_BOOL);
@@ -134,6 +140,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         }
         let parser = match ty {
             Type::I32 => "mizume_arg_i32",
+            Type::I64 => "mizume_arg_i64",
             Type::Bool => "mizume_arg_bool",
             Type::Size
             | Type::F64
@@ -538,8 +545,8 @@ pub(super) fn initialize_budget(
 
 // argv supplies NUL-terminated strings. The loop advances only after a digit,
 // and the accumulator is bounded before its next multiply.
-const PARSE_I32: &str = r#"
-define internal { i1, i32 } @mizume_arg_i32(ptr %text) {
+const PARSE_SIGNED: &str = r#"
+define internal { i1, i64 } @mizume_arg_signed(ptr %text, i64 %positive_limit, i64 %negative_limit) {
 entry:
   %first = load i8, ptr %text
   %negative = icmp eq i8 %first, 45
@@ -549,7 +556,9 @@ entry:
   %start = getelementptr i8, ptr %text, i64 %skip
   %first_digit = load i8, ptr %start
   %empty = icmp eq i8 %first_digit, 0
-  %limit = select i1 %negative, i64 2147483648, i64 2147483647
+  %limit = select i1 %negative, i64 %negative_limit, i64 %positive_limit
+  %last_prefix = udiv i64 %limit, 10
+  %last_digit = urem i64 %limit, 10
   br i1 %empty, label %invalid, label %scan
 scan:
   %position = phi ptr [ %start, %entry ], [ %next, %advance ]
@@ -561,22 +570,44 @@ accumulate:
   %digit = sub i8 %byte, 48
   %is_digit = icmp ult i8 %digit, 10
   %wide_digit = zext i8 %digit to i64
-  %shifted = mul i64 %total, 10
-  %sum = add i64 %shifted, %wide_digit
-  %in_range = icmp ule i64 %sum, %limit
+  %short_prefix = icmp ult i64 %total, %last_prefix
+  %final_prefix = icmp eq i64 %total, %last_prefix
+  %digit_fits = icmp ule i64 %wide_digit, %last_digit
+  %fits_last = and i1 %final_prefix, %digit_fits
+  %in_range = or i1 %short_prefix, %fits_last
   %valid = and i1 %is_digit, %in_range
   br i1 %valid, label %advance, label %invalid
 advance:
+  %shifted = mul i64 %total, 10
+  %sum = add i64 %shifted, %wide_digit
   %next = getelementptr i8, ptr %position, i64 1
   br label %scan
 finish:
   %negated = sub i64 0, %total
   %number = select i1 %negative, i64 %negated, i64 %total
-  %value = trunc i64 %number to i32
-  %result = insertvalue { i1, i32 } { i1 true, i32 0 }, i32 %value, 1
-  ret { i1, i32 } %result
+  %result = insertvalue { i1, i64 } { i1 true, i64 0 }, i64 %number, 1
+  ret { i1, i64 } %result
 invalid:
-  ret { i1, i32 } { i1 false, i32 0 }
+  ret { i1, i64 } { i1 false, i64 0 }
+}
+"#;
+
+const PARSE_I32: &str = r#"
+define internal { i1, i32 } @mizume_arg_i32(ptr %text) {
+  %wide = call { i1, i64 } @mizume_arg_signed(ptr %text, i64 2147483647, i64 2147483648)
+  %valid = extractvalue { i1, i64 } %wide, 0
+  %number = extractvalue { i1, i64 } %wide, 1
+  %value = trunc i64 %number to i32
+  %status = insertvalue { i1, i32 } poison, i1 %valid, 0
+  %result = insertvalue { i1, i32 } %status, i32 %value, 1
+  ret { i1, i32 } %result
+}
+"#;
+
+const PARSE_I64: &str = r#"
+define internal { i1, i64 } @mizume_arg_i64(ptr %text) {
+  %result = call { i1, i64 } @mizume_arg_signed(ptr %text, i64 9223372036854775807, i64 9223372036854775808)
+  ret { i1, i64 } %result
 }
 "#;
 

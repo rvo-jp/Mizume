@@ -39,6 +39,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::Read { .. }
             | Node::Binary { .. }
             | Node::I32 { .. }
+            | Node::I64 { .. }
             | Node::Bool { .. }
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }

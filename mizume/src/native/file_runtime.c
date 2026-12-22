@@ -2836,6 +2836,15 @@ void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
     mizume_bytes_append_text(buffer, decimal, (size_t)length);
 }
 
+void mizume_bytes_append_i64(struct bytes *buffer, int64_t value) {
+    char decimal[21];
+    int length = snprintf(decimal, sizeof decimal, "%" PRId64, value);
+    if (length < 0 || (size_t)length >= sizeof decimal) {
+        mizume_abort(io_error);
+    }
+    mizume_bytes_append_text(buffer, decimal, (size_t)length);
+}
+
 void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {
     unsigned char digits[max_size_digits];
     unsigned char *end = digits + sizeof digits;
