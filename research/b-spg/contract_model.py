@@ -72,11 +72,13 @@ class Evaluation:
             for claim in self._operations[name].confirms
         }
 
+    def missing_before(self, name):
+        return frozenset(self._operations[name].requires) - self._confirmed()
+
     def observe(self, name, reply):
-        operation = self._operations[name]
         if name in self._replies:
             raise ValueError(f"Receipt already recorded for operation {name}")
-        if not set(operation.requires) <= self._confirmed():
+        if self.missing_before(name):
             raise ValueError(f"Missing pre-operation evidence for {name}")
         self._replies[name] = reply
 
@@ -129,6 +131,89 @@ class Evaluation:
             outstanding=frozenset(outstanding),
             uncertain=frozenset(uncertain),
         )
+
+
+
+@dataclass(frozen=True)
+class Readers:
+    accepting: bool
+    active: bool
+
+    def next_states(self):
+        if self.accepting:
+            yield replace(self, accepting=False)
+            if not self.active:
+                yield replace(self, active=True)
+        if self.active:
+            yield replace(self, active=False)
+
+
+def a_read_remains_possible(initial):
+    pending = [initial]
+    visited = set()
+    while pending:
+        state = pending.pop()
+        if state.active:
+            return True
+        if state not in visited:
+            visited.add(state)
+            pending.extend(state.next_states())
+    return False
+
+
+def check_return_with_borrowed_views():
+    loan = "shared-loan:epoch-1"
+    borrowed = Claim("lender", "borrowed", loan)
+    returned = Claim("lender", "returned", loan)
+    idle = Claim("lender", "observed idle", loan)
+    quiescent = Claim("lender", "sealed and drained", loan)
+    old_quiescent = Claim("lender", "sealed and drained", "shared-loan:epoch-0")
+
+    def evaluate_return(guard=()):
+        operations = (
+            Operation("borrow", (), (borrowed,), (returned,)),
+            Operation("observe idle", (borrowed,), (idle,)),
+            Operation("confirm previous epoch drained", (), (old_quiescent,)),
+            Operation("confirm current epoch drained", (borrowed,), (quiescent,)),
+            Operation("return", (borrowed, *guard), (returned,)),
+        )
+        evaluation = Evaluation(operations, ())
+        evaluation.observe("borrow", Reply.CONFIRMED)
+        return evaluation
+
+    # Cancelling a request does not end an already admitted read.
+    outstanding_reader = Readers(accepting=False, active=True)
+    cancelled = evaluate_return()
+    assert cancelled.assess((), ()).outstanding == {returned}
+    cancelled.observe("return", Reply.CONFIRMED)
+    assert not cancelled.assess((), ()).outstanding
+    assert a_read_remains_possible(outstanding_reader)
+
+    # An honest observation of zero readers can lose its force before return.
+    observed_idle = Readers(accepting=True, active=False)
+    snapshot = evaluate_return((idle,))
+    snapshot.observe("observe idle", Reply.CONFIRMED)
+    new_reader = Readers(accepting=True, active=True)
+    assert new_reader in tuple(observed_idle.next_states())
+    snapshot.observe("return", Reply.CONFIRMED)
+    assert not snapshot.assess((), ()).outstanding
+    assert a_read_remains_possible(new_reader)
+
+    for accepting in (False, True):
+        for active in (False, True):
+            state = Readers(accepting, active)
+            protected = evaluate_return((quiescent,))
+            protected.observe("confirm previous epoch drained", Reply.CONFIRMED)
+            assert protected.missing_before("return") == {quiescent}
+            proof = Reply.CONFIRMED if not accepting and not active else Reply.REFUSED
+            protected.observe("confirm current epoch drained", proof)
+            can_return = not protected.missing_before("return")
+            assert can_return == (not a_read_remains_possible(state))
+            if can_return:
+                protected.observe("return", Reply.CONFIRMED)
+                assert not protected.assess((), ()).outstanding
+            else:
+                assert protected.assess((), ()).outstanding == {returned}
 
 
 def main():
@@ -211,8 +296,10 @@ def main():
         assert evaluation.assess((base, amended), ("notice",)).missing == {"notice": set()}
 
     assert after_timeout[0] == after_timeout[1]
+    check_return_with_borrowed_views()
     print("Publication obligations follow the selected interface; loan duties survive cancellation.")
     print("Both timeout histories agree until a matching lender receipt distinguishes them.")
+    print("Returning a borrowed view requires closed admission and drained readers.")
 
 
 if __name__ == "__main__":
