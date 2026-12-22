@@ -7,7 +7,7 @@ use crate::{
     diagnostic::Diagnostic,
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{CallArguments, Graph, Id, Node},
     native::equivalence::{Equivalence, byte_update},
 };
 use serde::Serialize;
@@ -509,8 +509,8 @@ fn unresolved(failure: &super::Check, candidates: &[Id]) -> crate::kernel::Failu
     vec![diagnostic]
 }
 
-/// Follow stable call positions in both snapshots. Ordinary calls can restore a
-/// direct record argument, and byte updates can restore their direct result.
+/// Follow the same argument binding across snapshots. Ordinary calls can
+/// restore a direct record argument, and byte updates their direct result.
 fn candidates(graph: &Graph, reference: &Graph, function: Id) -> BTreeMap<Id, Node> {
     let previous: BTreeSet<_> = local_calls(reference, function).collect();
     let mut repairs = BTreeMap::new();
@@ -531,14 +531,36 @@ fn candidates(graph: &Graph, reference: &Graph, function: Id) -> BTreeMap<Id, No
         if function != old_function {
             continue;
         }
-        let (Some(here), Some(before)) = (
-            graph.invocation(*function, args),
-            reference.invocation(*function, old_args),
-        ) else {
+        let (Some(here), Some(before)) =
+            (graph.call_arguments(call), reference.call_arguments(call))
+        else {
             continue;
         };
-        for (&id, &old) in here.arguments.iter().zip(before.arguments.iter()) {
-            if id == old
+        let argument_slots = match (args, old_args) {
+            (CallArguments::Positional(_), CallArguments::Positional(_)) => None,
+            _ => {
+                let (Node::Function { params: here, .. }, Node::Function { params: before, .. }) =
+                    (&graph.nodes[function], &reference.nodes[function])
+                else {
+                    unreachable!("checked callee");
+                };
+                let old: BTreeMap<_, _> = before
+                    .iter()
+                    .enumerate()
+                    .map(|(slot, &id)| (id, slot))
+                    .collect();
+                Some(
+                    here.iter()
+                        .map(|id| old.get(id).copied())
+                        .collect::<Vec<_>>(),
+                )
+            }
+        };
+        for (slot, &id) in here.iter().enumerate() {
+            let previous = argument_slots
+                .as_ref()
+                .map_or(Some(slot), |slots| slots[slot]);
+            if previous.and_then(|slot| before.get(slot)) == Some(&id)
                 && let Some(repaired) = association(&graph.nodes[&id], &reference.nodes[&id])
             {
                 repairs.insert(id, repaired);

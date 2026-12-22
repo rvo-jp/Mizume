@@ -237,10 +237,15 @@ fn confirm_difference(
     }
 }
 
-/// Equality for a shared helper needs no public boundary. If equivalence
-/// cannot be established, the public checks still run.
+/// A positional proof may justify reusing callers only while the positions
+/// refer to the same formals, including callers bound by identity.
 pub(crate) fn proves_same_result(prior: &Graph, candidate: &Graph, target: Id) -> bool {
-    matches!(comparison(prior, candidate, target), Ok(None))
+    let (Some(Node::Function { params: before, .. }), Some(Node::Function { params: after, .. })) =
+        (prior.nodes.get(&target), candidate.nodes.get(&target))
+    else {
+        return false;
+    };
+    before == after && matches!(comparison(prior, candidate, target), Ok(None))
 }
 
 /// The file runtime zero-extends each byte. The state remains unconstrained.

@@ -646,3 +646,80 @@ fn a_module_postcondition_applies_to_new_public_functions() {
         );
     }
 }
+
+#[test]
+fn proof_reuse_rechecks_bound_callers_after_a_positional_signature_change() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let start = parameter(&mut edit, "left");
+    let end = parameter(&mut edit, "right");
+    let left = read(&mut edit, &start);
+    let right = read(&mut edit, &end);
+    let difference =
+        edit.insert(json!({"kind":"binary","op":"subtract","left":left,"right":right}));
+    let helper = function(
+        &mut edit,
+        "difference",
+        &[start.clone(), end.clone()],
+        &difference,
+        "i32",
+    );
+    let mut exports = Vec::new();
+    for name in ["top", "second", "third", "fourth"] {
+        let a = integer(&mut edit, 5);
+        let b = integer(&mut edit, 3);
+        let result = edit.insert(json!({"kind":"call","function":helper,"args":[
+            {"parameter":start,"value":a},{"parameter":end,"value":b}
+        ]}));
+        exports.push(function(&mut edit, name, &[], &result, "i32"));
+    }
+    let functions: Vec<_> = std::iter::once(&helper).chain(&exports).collect();
+    let module = edit.insert(json!({"kind":"module","name":"subtraction",
+        "functions":functions,"exports":exports}));
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve the subtraction results"],
+    );
+    let approved = git(dir.path(), &["rev-parse", "HEAD"]);
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, established) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"reuse":true,
+        "edits":[super::super::insert(json!({
+            "kind":"requirement","targets":[module],"retained":true,
+            "preserve_result_from":approved,"statement":"Maintain subtraction results"
+        }))]}),
+    );
+    assert!(!error, "{established}");
+    let saved = std::fs::read(&path).unwrap();
+
+    // A positional caller sees the same subtraction. An identity-bound caller
+    // still supplies the same values to each formal and sees the reversed result.
+    let (error, changed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"reuse":true,"edits":[
+            {"op":"reorder_parameters","function":helper,"order":[end,start]},
+            {"op":"replace","id":left,"node":{"kind":"read","binding":end}},
+            {"op":"replace","id":right,"node":{"kind":"read","binding":start}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&changed, "result_equivalence_failed"),
+        "{changed}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+}
