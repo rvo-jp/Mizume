@@ -1,6 +1,6 @@
 //! Construct a result whose unique value is given by a retained equation.
 use crate::{
-    check::{record_frame_input, validate},
+    check::{can_call, record_frame_input, validate},
     kernel::{Outcome, failure, insert_node},
     model::{
         ApprovedPostcondition, BoundEquation, FieldValue, Graph, Id, Node, PredicateObservation,
@@ -150,7 +150,7 @@ fn prepare_record(
                 failure(
                     "pinned_result_field_unresolved",
                     field,
-                    "retain a pinned equation that determines this result field from the inputs",
+                    "retain a pinned equation with a callable calculation for this result field",
                 )
             })?;
                 let call = build_call(&mut trial, equation)?;
@@ -184,10 +184,8 @@ fn field_equations<'a>(
     function: Id,
     fields: &[Id],
 ) -> BTreeMap<Id, BoundEquation<'a>> {
-    let owner = graph
-        .function_memberships()
-        .get(&function)
-        .map(|owner| owner.module);
+    let memberships = graph.function_memberships();
+    let owner = memberships.get(&function).map(|owner| owner.module);
     let mut equations = BTreeMap::new();
     for scope in std::iter::once(function).chain(owner) {
         for edge in graph.incoming().to(scope) {
@@ -206,6 +204,9 @@ fn field_equations<'a>(
             let Some((equation, observes)) = approved_equation(graph, condition) else {
                 continue;
             };
+            if !can_call(&memberships, owner, equation.calculation) {
+                continue;
+            }
             let Some(bound) = equation.bind(graph, function, observes) else {
                 continue;
             };

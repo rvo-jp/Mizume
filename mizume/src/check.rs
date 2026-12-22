@@ -424,7 +424,7 @@ fn check_delegation_requirement<'a>(
     }
 }
 
-fn can_call(
+pub(crate) fn can_call(
     memberships: &BTreeMap<Id, Membership>,
     caller_module: Option<Id>,
     function: Id,

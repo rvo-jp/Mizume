@@ -2506,11 +2506,30 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
                 &comparison,
                 "bool",
             ),
+            calculation,
         )
     });
+    let private_input = edit.insert(json!({"kind":"parameter","name":"past","ty":"i64"}));
+    let past = read(&mut edit, &private_input);
+    let via_public = call(&mut edit, &rules[0].2, past);
+    let private = function(
+        &mut edit,
+        "private_advance",
+        &[private_input],
+        &via_public,
+        "i64",
+    );
+    let output = edit.insert(json!({"kind":"parameter","name":"current","ty":"i64"}));
+    let input = edit.insert(json!({"kind":"parameter","name":"past","ty":"i64"}));
+    let past = read(&mut edit, &input);
+    let expected = call(&mut edit, &private, past);
+    let current = read(&mut edit, &output);
+    let same =
+        edit.insert(json!({"kind":"binary","op":"i64_equal","left":current,"right":expected}));
+    let private_rule = function(&mut edit, "verify_private", &[output, input], &same, "bool");
     edit.insert(
-        json!({"kind":"module","name":"rules","functions":[rules[0].1,rules[1].1],
-        "exports":[rules[0].1,rules[1].1]}),
+        json!({"kind":"module","name":"rules","functions":[rules[0].1,rules[1].1,private,private_rule],
+        "exports":[rules[0].1,rules[1].1,private_rule]}),
     );
     let frame = edit.insert(
         json!({"kind":"requirement","statement":"Keep every other field",
@@ -2534,9 +2553,9 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
 
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-11-25");
-    let equations = rules.map(|(field, predicate)| {
+    let equation = |mcp: &mut Session, field: &Value, predicate: &Value, target: &Value| {
         let (error, approval) = tool(
-            &mut mcp,
+            mcp,
             "overview",
             json!({
                 "view":"predicate_pin","function":predicate
@@ -2546,19 +2565,21 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
         let mut condition = approval["postcondition"].clone();
         condition["observes"] = json!([{"source":"result","field":field},
             {"source":"input","parameter":previous,"field":field}]);
-        let target = if field == &balance { &update } else { &scope };
         super::super::insert(
             json!({"kind":"requirement","statement":"For each approved field",
             "targets":[target],"retained":true,"postcondition":condition}),
         )
-    });
+    };
+    let equations =
+        rules.map(|(field, predicate, _)| equation(&mut mcp, field, &predicate, &scope));
+    let private_equation = equation(&mut mcp, &balance, &private_rule, &update);
     let construct = json!({"op":"complete_pinned_result","requirement":frame});
     let saved = std::fs::read(&path).unwrap();
     let (error, result) = tool(
         &mut mcp,
         "apply",
         json!({"revision":1,
-        "edits":[equations[0],construct]}),
+        "edits":[private_equation,equations[1],construct]}),
     );
     assert!(
         error && super::super::diagnostic(&result, "pinned_result_field_unresolved"),
@@ -2587,7 +2608,7 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
         &mut mcp,
         "apply",
         json!({"revision":1,
-        "edits":[equations[0],equations[1],construct]}),
+        "edits":[private_equation,equations[0],equations[1],construct]}),
     );
     assert!(!error, "{result}");
     assert_eq!(
@@ -2596,7 +2617,7 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
     );
     assert_eq!(
         result["verified_postconditions"].as_array().unwrap().len(),
-        3
+        4
     );
     let snapshot: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     let update = &snapshot["nodes"][returned.as_u64().unwrap().to_string()];
