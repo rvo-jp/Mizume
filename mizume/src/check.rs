@@ -4955,12 +4955,15 @@ impl Checker<'_> {
             } => {
                 if !(returns.is_native_scalar()
                     || returns.is_read_only_borrow()
-                    || matches!(returns, Type::OwnedBytes | Type::Record(_) | Type::Sum(_)))
+                    || matches!(
+                        returns,
+                        Type::Path | Type::OwnedBytes | Type::Record(_) | Type::Sum(_)
+                    ))
                 {
                     self.analysis.error(
                         "invalid_branch_result",
                         id,
-                        "return an owned value or a read-only borrow of the same type from both branches",
+                        "return a supported value of the same type from both branches",
                     );
                 }
                 self.expect(*condition, Type::Bool, scope);

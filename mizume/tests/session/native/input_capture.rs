@@ -260,6 +260,97 @@ fn publication_protects_the_inputs_read_in_the_successful_execution() {
 }
 
 #[test]
+fn a_selected_path_keeps_its_read_budget_and_publication_protection() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("selected.spg.json");
+    let mut session = Session::open(&snapshot);
+    session.ok(json!({"op":"begin","revision":0}));
+
+    let first = session.insert(json!({"kind":"parameter","name":"first","ty":"path"}));
+    let second = session.insert(json!({"kind":"parameter","name":"second","ty":"path"}));
+    let alternate = session.insert(json!({"kind":"parameter","name":"alternate","ty":"bool"}));
+    let condition = session.insert(json!({"kind":"read","binding":alternate}));
+    let when_true = session.insert(json!({"kind":"read","binding":second}));
+    let when_false = session.insert(json!({"kind":"read","binding":first}));
+    let path = session.insert(json!({"kind":"if_value","condition":condition,
+        "when_true":when_true,"when_false":when_false,"returns":"path"}));
+    let body = session.insert(json!({"kind":"block","statements":[]}));
+    let select = session.insert(json!({"kind":"function","name":"select_source",
+        "params":[first,second,alternate],"body":body,"result":path,"returns":"path"}));
+
+    let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let backup = session.insert(json!({"kind":"parameter","name":"backup","ty":"path"}));
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let prefer_backup =
+        session.insert(json!({"kind":"parameter","name":"prefer_backup","ty":"bool"}));
+    let args = [&source, &backup, &prefer_backup]
+        .map(|binding| session.insert(json!({"kind":"read","binding":binding})));
+    let input = session.insert(json!({"kind":"call","function":select,"args":args}));
+    let contents = session.insert(json!({"kind":"byte_buffer","name":"input","source":input}));
+    let destination = session.insert(json!({"kind":"read","binding":output}));
+    let save = session.insert(json!({"kind":"save_bytes","buffer":contents,"path":destination}));
+    let body = session.insert(json!({"kind":"block","statements":[contents,save]}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let entry = session.insert(json!({"kind":"function","name":"copy_selected",
+        "params":[source,backup,output,prefer_backup],"body":body,"result":result,"returns":"i32"}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    let rule = json!({"kind":"requirement","targets":[entry],
+        "statement":"Copy the selected input without overwriting it",
+        "allowed_file_effects":[{"effect":"read","parameter":source},
+            {"effect":"read","parameter":backup},{"effect":"write","parameter":output}],
+        "file_read_limits":[{"parameter":source,"max_bytes":4},{"parameter":backup,"max_bytes":8}],
+        "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true}});
+    let requirement = session.insert(rule.clone());
+    session.ok(json!({"op":"commit"}));
+    session.close();
+
+    let mut session = Session::open(&snapshot);
+    let program = temp.path().join("copy-selected");
+    session.ok(json!({"op":"compile","output":program}));
+    let primary = temp.path().join("primary");
+    let alternate = temp.path().join("backup");
+    let output = temp.path().join("report");
+    let run = |primary: &std::path::Path, destination: &std::path::Path, mode| {
+        Command::new(&program)
+            .args([primary, &alternate, destination])
+            .arg(mode)
+            .output()
+            .unwrap()
+    };
+    fs::write(&primary, b"one").unwrap();
+    assert!(run(&primary, &output, "false").status.success());
+    assert_eq!(fs::read(&output).unwrap(), b"one");
+    fs::write(&alternate, b"backup").unwrap();
+    assert!(run(&alternate, &output, "true").status.success());
+    assert_eq!(fs::read(&output).unwrap(), b"backup");
+    fs::write(&output, b"old").unwrap();
+    // Passing the same file twice still gives the selected role its own limit.
+    assert_eq!(run(&alternate, &output, "false").status.code(), Some(65));
+    assert_eq!(fs::read(&output).unwrap(), b"old");
+    let refusal = run(&primary, &alternate, "true");
+    assert_eq!(refusal.status.code(), Some(65));
+    assert_eq!(refusal.stderr, b"{\"error\":\"output_input_alias\"}\n");
+    assert_eq!(fs::read(&alternate).unwrap(), b"backup");
+    assert!(run(&primary, &primary, "true").status.success());
+    assert_eq!(fs::read(&primary).unwrap(), b"backup");
+
+    for disallowed in [0, 1] {
+        session.ok(json!({"op":"begin","revision":1}));
+        let mut narrowed = rule.clone();
+        narrowed["allowed_file_effects"]
+            .as_array_mut()
+            .unwrap()
+            .remove(disallowed);
+        session.ok(json!({"op":"replace","id":requirement,"node":narrowed}));
+        let refused = session.ask(json!({"op":"commit"}));
+        assert!(diagnostic(&refused, "file_path_not_allowed"), "{refused}");
+        session.ok(json!({"op":"rollback"}));
+    }
+    session.close();
+}
+
+#[test]
 fn an_input_mismatch_exits_with_bad_data_even_when_stderr_is_unavailable() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

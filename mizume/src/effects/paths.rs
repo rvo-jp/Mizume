@@ -108,6 +108,16 @@ fn solve(graph: &Graph, param_index: &BTreeMap<Id, usize>) -> BTreeMap<Id, Origi
                     to: id,
                 });
             }
+            Node::IfValue {
+                when_true,
+                when_false,
+                returns: Type::Path,
+                ..
+            } => {
+                for from in [*when_true, *when_false] {
+                    rules.push(Rule::Copy { from, to: id });
+                }
+            }
             Node::Call { function, args } => {
                 if let Node::Function {
                     result,
