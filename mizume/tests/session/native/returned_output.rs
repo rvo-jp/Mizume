@@ -1,10 +1,6 @@
 use super::{Session, diagnostic, empty_block, fs, initialize, native_process_guard, tool};
 use serde_json::json;
-use std::{
-    io::Write,
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::{path::Path, process::Command};
 
 #[test]
 fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_the_function() {
@@ -171,14 +167,15 @@ fn returned_output_keeps_protected_names_and_excludes_its_cli_port_from_read_bud
     session.ok(json!({"op":"compile","output":binary}));
 
     fs::write(temp.path().join("-"), b"abc").unwrap();
-    let mut process = Command::new(binary)
+    let stdin = temp.path().join("provided-stdin");
+    fs::write(&stdin, b"q").unwrap();
+    let completed = Command::new(binary)
         .current_dir(temp.path())
         .args(["--", "-", "reported"])
-        .stdin(Stdio::piped())
-        .spawn()
+        .stdin(fs::File::open(stdin).unwrap())
+        .status()
         .unwrap();
-    process.stdin.take().unwrap().write_all(b"q").unwrap();
-    assert!(process.wait().unwrap().success());
+    assert!(completed.success());
     assert_eq!(fs::read(temp.path().join("reported")).unwrap(), b"3");
     fs::copy(&snapshot, temp.path().join("base.spg.json")).unwrap();
 
