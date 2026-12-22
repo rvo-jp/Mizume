@@ -2,10 +2,9 @@
 <!-- authority: agent -->
 
 - 設計と実装に `$codebase-design` を使う。
-- [研究の核となる指針](docs/research/VISION.md#研究の核となる指針) と [初期版で示す成果](docs/research/VISION.md#初期版で示す成果) から研究の優先順位を決める。試作は検証したい仮説と次の設計判断に結び付ける。実測の対照は、結果がその判断に役立つ場合に用意する。配布の準備は配布を判断する段階で行う。
-- 試作は独立した作業ツリーで行い、採用した意味論と必要な契約試験を統合する。退役したアプリや測定は、必要になったときに [固定版](docs/README.md#固定した研究資料) から参照する。
+- [Research A の記録](research/a-kernel/README.md)を起点に、この分岐の問いと検証を決める。成果は前提・観測・未解決の問いを添えて `main` に渡す。 [研究と統合](https://github.com/rvo-jp/Mizume/blob/main/docs/guide/DEVELOPMENT.md#研究と統合)
 - 処理系、標準ライブラリ、言語の契約試験は `mizume/` に置く。ローカル開発用の操作は Rust で `xtask/` に実装する。
 - 論理的な区切りでコミットし、プッシュする。ユーザーの作業差分を自分のコミットに含めない。
 - 完了時に不要になったコード、文書、試験、一時成果物を削除する。
 
-[目標](docs/research/VISION.md)・[未完了の作業](TODO.md)・[開発手順](docs/guide/DEVELOPMENT.md)
+[この作業ツリーの開発手順](docs/guide/DEVELOPMENT.md)
