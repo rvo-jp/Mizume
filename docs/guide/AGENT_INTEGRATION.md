@@ -5,7 +5,7 @@ Codex CLI と Claude Code は、Mizume をローカルの stdio MCP サーバー
 
 ## 接続の設定
 
-[開発版をビルド](../../README.md#開発版の取得とビルド)した後、リポジトリのルートで次のように登録する。例では `demo.spg.json` を作業先とする。既存のプロジェクトを編集する場合は、対象 SPG の絶対パスを指定する。対象ディレクトリは事前に用意する。
+[開発版をビルド](DEVELOPMENT.md#この作業ツリーのビルド)した後、リポジトリのルートで次のように登録する。例では `demo.spg.json` を作業先とする。既存のプロジェクトを編集する場合は、対象 SPG の絶対パスを指定する。対象ディレクトリは事前に用意する。
 
 ```sh
 codex mcp add mizume -- "$PWD/target/release/mizume" mcp "$PWD/demo.spg.json"
