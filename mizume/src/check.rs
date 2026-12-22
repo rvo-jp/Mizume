@@ -1667,8 +1667,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 id,
                                 format!("record {record} needs a single owning module"),
                             );
-                        }
-                        if published && !record_names.insert(name) {
+                        } else if published && !record_names.insert(name) {
                             analysis.error(
                                 "duplicate_public_record",
                                 record,
