@@ -316,8 +316,7 @@ pub(crate) fn check_postconditions(
     let mut checks = Vec::new();
     let mut reuse = context.reuse();
 
-    let applicable = || {
-        candidate.nodes.iter().filter_map(|(&requirement, node)| {
+    let applicable: Vec<_> = candidate.nodes.iter().filter_map(|(&requirement, node)| {
             let Node::Requirement {
                 postcondition: Some(condition),
                 targets,
@@ -332,36 +331,37 @@ pub(crate) fn check_postconditions(
             if matches!(selection, Selection::Requirements(wanted) if !wanted.contains(&requirement)) {
                 return None;
             }
-            Some((requirement, function, condition))
-        })
-    };
+            Some((requirement, *function, condition.commit.to_ascii_lowercase(), condition.predicate))
+        }).collect();
     if !context.baselines.is_empty() {
-        let commits: BTreeSet<_> = applicable()
-            .map(|(_, _, condition)| condition.commit.to_ascii_lowercase())
+        let commits: BTreeSet<_> = applicable
+            .iter()
+            .map(|(_, _, commit, _)| commit.as_str())
             .collect();
         context
             .baselines
-            .retain(|commit, _| commits.contains(commit));
+            .retain(|commit, _| commits.contains(commit.as_str()));
     }
 
     let mut composition = Composition::new(
         candidate,
-        applicable().map(|(_, function, condition)| (*function, condition.as_ref())),
+        applicable
+            .iter()
+            .map(|(_, function, commit, predicate)| (*function, commit.as_str(), *predicate)),
     );
-    for (requirement, function, condition) in applicable() {
-        let commit = condition.commit.to_ascii_lowercase();
+    for (requirement, function, commit, predicate) in applicable {
         let has_baseline = context.baseline(&commit).is_ok();
-        let key = (commit.clone(), condition.predicate, *function);
+        let key = (commit.clone(), predicate, function);
         let reused = has_baseline && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
         let composed_from = if !reused && has_baseline {
-            composition.prove(context, *function, &commit, condition.predicate)
+            composition.prove(context, function, &commit, predicate)
         } else {
             None
         };
         let result = match context.baseline(&commit) {
             Ok(_) if reused || composed_from.is_some() => Postcondition::Satisfied,
             Ok(reference) => reference
-                .postcondition(candidate, *function, condition.predicate)
+                .postcondition(candidate, function, predicate)
                 .unwrap_or(Postcondition::Inconclusive {
                     reason: "approved_predicate_unavailable",
                 }),
@@ -369,13 +369,13 @@ pub(crate) fn check_postconditions(
         };
         let failed = !matches!(result, Postcondition::Satisfied);
         if !failed {
-            composition.record(*function, requirement, &commit, condition.predicate);
+            composition.record(function, requirement, &commit, predicate);
         }
         checks.push(Check {
             requirement,
-            function: *function,
+            function,
             base_commit: commit,
-            base_predicate: condition.predicate,
+            base_predicate: predicate,
             reused,
             composed_from,
             result,

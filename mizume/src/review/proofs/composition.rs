@@ -1,7 +1,7 @@
 //! Derive a shared caller's postcondition from already verified callees.
 use super::CheckContext;
 use crate::{
-    model::{ApprovedPostcondition, Graph, Id, Node},
+    model::{Graph, Id, Node},
     native::equivalence::proves_implication,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,14 +18,11 @@ pub(super) struct Composition {
 }
 
 impl Composition {
-    pub(super) fn new<'a>(
-        graph: &Graph,
-        checks: impl Iterator<Item = (Id, &'a ApprovedPostcondition)>,
-    ) -> Self {
+    pub(super) fn new<'a>(graph: &Graph, checks: impl Iterator<Item = (Id, &'a str, Id)>) -> Self {
         let mut counts = BTreeMap::new();
-        for (function, condition) in checks {
+        for (function, commit, predicate) in checks {
             if let Some(callees) = direct_composition(graph, function) {
-                let approval = (condition.commit.to_ascii_lowercase(), condition.predicate);
+                let approval = (commit.to_owned(), predicate);
                 *counts.entry((callees, approval)).or_insert(0) += 1;
             }
         }

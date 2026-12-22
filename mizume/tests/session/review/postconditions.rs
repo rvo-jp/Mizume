@@ -1,4 +1,4 @@
-use super::super::{Session, empty_block, git};
+use super::super::{Session, empty_block, git, native_process_guard};
 use serde_json::{Value, json};
 use std::process::Command;
 
@@ -43,6 +43,7 @@ fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_res
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
         output => assert!(output.unwrap().status.success()),
     }
+    let _native = native_process_guard();
 
     for upper in [10, 11] {
         let dir = tempfile::tempdir().unwrap();

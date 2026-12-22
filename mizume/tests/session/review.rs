@@ -10,6 +10,17 @@
     )
 ))]
 use super::native_process_guard;
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
 mod postconditions;
 
 use super::{Session, diagnostic, empty_block, initialize, insert, tool};
