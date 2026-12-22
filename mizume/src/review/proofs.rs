@@ -66,7 +66,7 @@ enum Condition {
     },
     Pinned {
         pinned_predicate: Id,
-        #[serde(skip)]
+        #[serde(skip_serializing_if = "Vec::is_empty")]
         observes: Vec<PredicateObservation>,
     },
     Determined(DeterminedResult),

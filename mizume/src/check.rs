@@ -1836,22 +1836,25 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 observes,
                             } => {
                                 let rule = pinned_predicate.function;
-                                let matches_target = public_function
-                                    && predicate_arguments(graph, targets[0], observes)
-                                        .is_some_and(|args| {
-                                            signature_matches(
-                                                graph,
-                                                rule,
-                                                Type::Bool,
-                                                args.into_iter().map(|arg| arg.ty),
-                                            )
-                                        });
-                                if !*retained
-                                    || !matches_target
+                                let invalid = if !*retained
+                                    || !public_function
                                     || !is_sha256(&pinned_predicate.sha256)
                                 {
-                                    analysis.error("invalid_postcondition", id,
-                                        "retain a pinned Boolean predicate accepting the selected inputs and result fields in order");
+                                    Some(
+                                        "retain a pinned predicate on one supported public function",
+                                    )
+                                } else if let Some(args) =
+                                    predicate_arguments(graph, targets[0], observes)
+                                {
+                                    (!signature_matches(graph, rule, Type::Bool, args.into_iter().map(|arg| arg.ty)))
+                                        .then_some("retain a pinned Boolean predicate accepting the selected inputs and result fields in order")
+                                } else {
+                                    Some(
+                                        "select parameters of the target and fields belonging to the selected input or result record",
+                                    )
+                                };
+                                if let Some(message) = invalid {
+                                    analysis.error("invalid_postcondition", id, message);
                                 } else if predicate_pins
                                     .entry(rule)
                                     .or_insert_with(|| PredicatePin::capture(graph, rule))
