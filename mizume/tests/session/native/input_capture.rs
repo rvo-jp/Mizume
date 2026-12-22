@@ -302,6 +302,18 @@ fn a_selected_path_keeps_its_read_budget_and_publication_protection() {
         "file_read_limits":[{"parameter":source,"max_bytes":4},{"parameter":backup,"max_bytes":8}],
         "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true}});
     let requirement = session.insert(rule.clone());
+    for (mode, label, input) in [
+        (false, "Read the primary in default mode", &source),
+        (true, "Read the backup in backup mode", &backup),
+    ] {
+        session.insert(
+            json!({"kind":"requirement","targets":[entry],"retained":true,
+            "statement":label,"allowed_file_effects":{
+                "when":{"parameter":prefer_backup,"equals":mode},
+                "allow":[{"effect":"read","parameter":input},{"effect":"write","parameter":output}]
+            }}),
+        );
+    }
     session.ok(json!({"op":"commit"}));
     session.close();
 
@@ -335,6 +347,15 @@ fn a_selected_path_keeps_its_read_budget_and_publication_protection() {
     assert!(run(&primary, &primary, "true").status.success());
     assert_eq!(fs::read(&primary).unwrap(), b"backup");
 
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":path,"node":{
+        "kind":"if_value","condition":condition,
+        "when_true":when_false,"when_false":when_true,"returns":"path"
+    }}));
+    let swapped = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&swapped, "file_path_not_allowed"), "{swapped}");
+    session.ok(json!({"op":"rollback"}));
+
     for disallowed in [0, 1] {
         session.ok(json!({"op":"begin","revision":1}));
         let mut narrowed = rule.clone();
@@ -360,6 +381,111 @@ fn a_selected_path_keeps_its_read_budget_and_publication_protection() {
         "{refused}"
     );
     assert!(refused["diagnostics"][0].get("file_routing").is_none());
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let left = session.insert(json!({"kind":"parameter","name":"left","ty":"path"}));
+    let right = session.insert(json!({"kind":"parameter","name":"right","ty":"path"}));
+    let result_path = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let choose_right =
+        session.insert(json!({"kind":"parameter","name":"choose_right","ty":"bool"}));
+    let condition = session.insert(json!({"kind":"read","binding":choose_right}));
+    let yes = session.insert(json!({"kind":"bool","value":true}));
+    let no = session.insert(json!({"kind":"bool","value":false}));
+    let inverted = session.insert(json!({"kind":"if_value","condition":condition,
+        "when_true":no,"when_false":yes,"returns":"bool"}));
+    let [read_left, read_right, target] = [&left, &right, &result_path]
+        .map(|binding| session.insert(json!({"kind":"read","binding":binding})));
+    let delegated = session.insert(json!({"kind":"call","function":entry,
+        "args":[read_right,read_left,target,inverted]}));
+    let body = session.insert(json!({"kind":"block","statements":[]}));
+    let wrapper = session.insert(json!({"kind":"function","name":"copy_with_reordered_inputs",
+        "params":[left,right,result_path,choose_right],"body":body,"result":delegated,"returns":"i32"}));
+    for (choice, argument) in [(false, 0), (true, 1)] {
+        session.insert(json!({"kind":"requirement","targets":[wrapper],
+            "statement":"Preserve the input role through the reordered call",
+            "allowed_file_effects":{"when":{"parameter":choose_right,"equals":choice},
+                "allow":[{"effect":"read","argument":argument},{"effect":"write","argument":2}]}}));
+    }
+    session.ok(json!({"op":"commit"}));
+
+    session.ok(json!({"op":"begin","revision":2}));
+    session.ok(
+        json!({"op":"replace","id":delegated,"node":{"kind":"call","function":entry,
+        "args":[read_left,read_right,target,inverted]}}),
+    );
+    let wrong_input = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&wrong_input, "file_path_not_allowed"),
+        "{wrong_input}"
+    );
+    let evidence = &wrong_input["diagnostics"][0]["file_effect"];
+    assert_eq!(evidence["target"], wrapper);
+    assert_eq!(evidence["witness"]["first_call"], delegated);
+    session.close();
+}
+
+#[test]
+fn a_file_output_flag_cannot_prove_a_constant_input_role() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("guard.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let primary = session.insert(json!({"kind":"parameter","name":"primary","ty":"path"}));
+    let backup = session.insert(json!({"kind":"parameter","name":"backup","ty":"path"}));
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let mode = session.insert(json!({"kind":"parameter","name":"mode","ty":"bool"}));
+    let no = session.insert(json!({"kind":"bool","value":false}));
+    let used_stdout =
+        session.insert(json!({"kind":"let","name":"used_stdout","ty":"bool","value":no}));
+    let source = session.insert(json!({"kind":"read","binding":primary}));
+    let destination = session.insert(json!({"kind":"read","binding":output}));
+    let state = session.insert(json!({"kind":"parameter","name":"state","ty":"i32"}));
+    let byte = session.insert(json!({"kind":"parameter","name":"byte","ty":"i32"}));
+    let initial = session.insert(json!({"kind":"i32","value":0}));
+    let update = session.insert(json!({"kind":"read","binding":state}));
+    let octet = session.insert(json!({"kind":"read","binding":byte}));
+    let fold = session.insert(json!({"kind":"fold_file","path":source,
+        "state":state,"byte":byte,"initial":initial,"update":update,"max_buffer_bytes":64,
+        "output":{"path":destination,"max_bytes":32,"stdout_on_dash":true,
+            "stdout_used":used_stdout,"on_byte":[{"value":octet}]}}));
+    let copy = session.insert(json!({"kind":"discard","value":fold}));
+    let condition = session.insert(json!({"kind":"read","binding":used_stdout}));
+    let when_true = session.insert(json!({"kind":"read","binding":backup}));
+    let when_false = session.insert(json!({"kind":"read","binding":primary}));
+    let chosen = session.insert(json!({"kind":"if_value","condition":condition,
+        "when_true":when_true,"when_false":when_false,"returns":"path"}));
+    let observed = session.insert(json!({"kind":"byte_buffer","name":"checked","source":chosen}));
+    let body = session.insert(json!({"kind":"block","statements":[used_stdout,copy,observed]}));
+    let length = session.insert(json!({"kind":"byte_len","buffer":observed}));
+    let entry = session.insert(json!({"kind":"function","name":"inspect",
+        "params":[primary,backup,output,mode],"body":body,"result":length,"returns":"i32"}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+    let executable = temp.path().join("inspect");
+    session.ok(json!({"op":"compile","output":executable}));
+    fs::write(temp.path().join("primary"), b"x").unwrap();
+    fs::write(temp.path().join("backup"), b"xxxx").unwrap();
+    let run = Command::new(executable)
+        .current_dir(temp.path())
+        .args(["primary", "backup", "-", "false"])
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(4), "{run:?}");
+    assert_eq!(run.stdout, b"x");
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.insert(json!({"kind":"requirement","targets":[entry],
+        "statement":"Only read the primary in default mode",
+        "allowed_file_effects":{"when":{"parameter":mode,"equals":false},
+            "allow":[{"effect":"read","parameter":primary},{"effect":"write","parameter":output}]}}));
+    let refused = session.ask(json!({"op":"commit"}));
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert!(diagnostic(&refused, "file_path_not_allowed"), "{refused}");
+    assert_eq!(
+        refused["diagnostics"][0]["file_effect"]["parameter"],
+        backup
+    );
     session.close();
 }
 

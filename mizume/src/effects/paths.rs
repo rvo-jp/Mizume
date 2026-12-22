@@ -3,7 +3,7 @@ use crate::model::{FileEffect, Graph, Id, Node, Type};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
 
-type Origins = BTreeSet<Option<Id>>;
+pub(super) type Origins = BTreeSet<Option<Id>>;
 
 fn origins(
     values: &BTreeMap<Id, Origins>,
@@ -51,21 +51,25 @@ impl Rule<'_> {
             Self::Copy { from, to } => (*to, values.get(from).cloned().unwrap_or_default()),
             Self::Return { from, to, args } => {
                 let mut origins = Origins::new();
-                for origin in values.get(from).into_iter().flatten() {
-                    match origin {
-                        Some(param) => {
-                            let argument = args[param_index[param]];
-                            origins.extend(values.get(&argument).into_iter().flatten().copied());
-                        }
-                        None => {
-                            origins.insert(None);
-                        }
+                for &origin in values.get(from).into_iter().flatten() {
+                    if let Some(argument) = argument_at_origin(param_index, origin, args) {
+                        origins.extend(values.get(&argument).into_iter().flatten().copied());
+                    } else {
+                        origins.insert(None);
                     }
                 }
                 (*to, origins)
             }
         }
     }
+}
+
+fn argument_at_origin(
+    positions: &BTreeMap<Id, usize>,
+    origin: Option<Id>,
+    args: &[Id],
+) -> Option<Id> {
+    args.get(*positions.get(&origin?)?).copied()
 }
 
 fn path_binding(node: &Node) -> bool {
@@ -183,6 +187,7 @@ impl UsePage {
 
 #[derive(Debug)]
 pub(crate) struct PathIndex {
+    param_index: BTreeMap<Id, usize>,
     values: BTreeMap<Id, Origins>,
     uses: BTreeMap<(Id, FileEffect, Option<Id>), EffectWitness>,
 }
@@ -201,6 +206,7 @@ impl PathIndex {
                 _ => None,
             })
             .flatten()
+            .filter(|(_, parameter)| path_binding(&graph.nodes[parameter]))
             .map(|(index, &param)| (param, index))
             .collect();
         let values = solve(graph, &param_index);
@@ -233,11 +239,12 @@ impl PathIndex {
                 };
                 // Unknown origins remain unknown in callers. Known origins
                 // refer to the callee parameter's corresponding argument.
-                let actual = parameter.map(|param| origins(&values, args[param_index[&param]]));
+                let argument = argument_at_origin(&param_index, parameter, args);
+                let actual = argument.map(|argument| origins(&values, argument));
                 for origin in actual
                     .into_iter()
                     .flatten()
-                    .chain(parameter.is_none().then_some(None))
+                    .chain(argument.is_none().then_some(None))
                 {
                     let key = (caller, effect, origin);
                     if let Entry::Vacant(entry) = uses.entry(key) {
@@ -253,7 +260,15 @@ impl PathIndex {
         for (key, witness) in entry_uses {
             uses.entry(key).or_insert(witness);
         }
-        Self { uses, values }
+        Self {
+            param_index,
+            uses,
+            values,
+        }
+    }
+
+    pub(super) fn argument_at_origin(&self, origin: Option<Id>, args: &[Id]) -> Option<Id> {
+        argument_at_origin(&self.param_index, origin, args)
     }
 
     pub(super) fn origins(&self, expression: Id) -> impl Iterator<Item = Option<Id>> + '_ {

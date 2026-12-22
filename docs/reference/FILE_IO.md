@@ -265,13 +265,15 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 
 独立した `command_line.output` への書込みは、実行ファイルが候補の発行時に行う。生成関数の書込みとして `allowed_file_effects` を検査する範囲は、その関数の処理から到達する書込み。発行を含む実行入口全体の作用は `overview` の `entry_contract` で確認できる。実行入口で明示した `protect_inputs` のメタデータ照合は、保存する許可条件でも入力への読取りとして扱う。
 
-真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。`targets` は関数一つ。`when.parameter` はその関数の `bool` 仮引数 ID。`allow` には `"read"` と `"write"` を指定でき、空なら両方を禁止する。
+真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。`targets` は関数一つ。`when.parameter` はその関数の `bool` 仮引数 ID。`allow` では無条件の配列と同様に、作用の種類、パス仮引数 ID、0 始まりの引数位置で許可を指定する。空ならファイル効果を禁止する。
 
 ```json
 {"kind":"requirement","statement":"保留時はファイルを開かない","targets":[52],"retained":true,"allowed_file_effects":{"when":{"parameter":6,"equals":true},"allow":[]}}
 ```
 
-Kernel はその値を前提に分岐と呼び出しをたどり、条件式自身が行う操作も検査する。確定できない分岐は両側を調べる。実行入口では、別の分岐だけが呼ぶ外部コードでも、リンク時に初期化処理が組み込まれる可能性があるため未確認とする。保持契約として未確認の間は発行できない。`for_call.require_retained` の無条件の照合と、`enforce_file_policy` の修復には従来の配列形式を使う。 [保留経路の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/DEFERRED_RELEASE.md#条件を作用の契約として表す)
+`allow:[{"effect":"read","parameter":7}]` は、その条件の下で仮引数 7 に由来する読み取りだけを許可する。
+
+Kernel はその値を前提に分岐と呼び出しをたどり、条件式自身が行う操作も検査する。呼び出す際は真偽値と実引数のパスの由来を対応付ける。確定できない分岐は両側を調べる。実行入口では、別の分岐だけが呼ぶ外部コードでも、リンク時に初期化処理が組み込まれる可能性があるため未確認とする。保持契約として未確認の間は発行できない。`for_call.require_retained` の無条件の照合と、`enforce_file_policy` の修復には従来の配列形式を使う。 [保留経路の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/DEFERRED_RELEASE.md#条件を作用の契約として表す)
 
 モジュール ID を `targets` に指定すると、Kernel が各リビジョンの公開関数を選ぶ。将来公開した関数も同じ要求で検査される。複数の関数でパスの役割を共有する場合は、次のように0始まりの位置を使う。指定した位置はすべての対象関数で `path` 型を要する。モジュールを含む要求では、個別の仮引数 ID を使う `parameter` に代えて `argument` または作用の種類を使う。
 

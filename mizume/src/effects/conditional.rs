@@ -1,31 +1,58 @@
 //! Conservatively check file effects under one known Boolean argument.
-use super::{EffectIndex, EffectWitness, FilePolicyResult, Signal, assess_file_policy, classify};
-use crate::{
-    diagnostic::FileEffectEvidence,
-    model::{
-        BooleanCondition, ConditionalFileEffects, FileEffect, FilePermission, Graph, Id, Node,
-        Operator, Type,
-    },
+use super::{
+    EffectIndex, EffectWitness, FilePolicyResult, Signal, assess_access, assess_file_policy,
+    classify,
+    paths::{FileUse, Origins, PathIndex},
 };
-use std::collections::{BTreeMap, BTreeSet};
+use crate::model::{BooleanCondition, FileEffect, FilePermission, Graph, Id, Node, Operator, Type};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 
 const MAX_BRANCH_EXPRESSION_DEPTH: usize = 64;
-const MAX_VISITS: usize = 200_000;
+const MAX_ANALYSIS_WORK: usize = 200_000;
 
 type Known = Option<(Id, bool)>;
 
-#[derive(Clone, Copy)]
-struct Visit {
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct Frame {
     function: Id,
-    node: Id,
     known: Known,
+    paths: BTreeMap<Id, Origins>,
+}
+
+impl Frame {
+    fn translate(&self, local: Origins, remaining: &mut usize) -> Origins {
+        let mut origins = Origins::new();
+        for origin in local {
+            if let Some(mapped) = origin.and_then(|parameter| self.paths.get(&parameter)) {
+                if !spend(remaining, mapped.len()) {
+                    break;
+                }
+                origins.extend(mapped);
+            } else {
+                if !spend(remaining, 1) {
+                    break;
+                }
+                origins.insert(origin);
+            }
+        }
+        origins
+    }
+}
+
+#[derive(Clone)]
+struct Visit {
+    frame: Rc<Frame>,
+    node: Id,
     first_call: Option<Id>,
 }
 
 impl Visit {
-    fn witness(self) -> EffectWitness {
+    fn witness(&self) -> EffectWitness {
         EffectWitness {
-            function: self.function,
+            function: self.frame.function,
             operation: self.node,
             first_call: self.first_call,
         }
@@ -48,20 +75,24 @@ pub(super) fn assess(
     graph: &Graph,
     index: &EffectIndex,
     target: Id,
-    rule: &ConditionalFileEffects,
+    condition: BooleanCondition,
+    allowed: &BTreeSet<FilePermission>,
 ) -> FilePolicyResult {
-    if !rule.allow.contains(&FileEffect::Read)
-        && let Some(&witness) = index.entry_path_checks.get(&target)
-        && graph.nodes[&witness.operation]
-            .output_paths()
-            .is_some_and(|paths| paths.is_ok_and(|paths| !paths.protect_inputs.is_empty()))
+    if let Some(&witness) = index.entry_path_checks.get(&target)
+        && let Some(Ok(publication)) = graph.nodes[&witness.operation].output_paths()
     {
-        return FilePolicyResult::Violated(FileEffectEvidence {
-            target,
-            effect: FileEffect::Read,
-            witness,
-            parameter: None,
-        });
+        for parameter in publication.protect_inputs {
+            if let outcome @ FilePolicyResult::Violated(_) =
+                assess_access(target, FileEffect::Read, witness, allowed, || {
+                    [FileUse {
+                        parameter: Some(parameter),
+                        witness,
+                    }]
+                })
+            {
+                return outcome;
+            }
+        }
     }
     // A linked library can have a constructor independent of the runtime branch.
     let mut unknown = (graph.entry == Some(target))
@@ -72,47 +103,48 @@ pub(super) fn assess(
             effect: None,
             reason: "external_call",
         });
-    let assigned = index.assigned.get_or_init(|| {
-        graph
-            .nodes
-            .values()
-            .filter_map(|node| match node {
-                Node::Set { binding, .. } => Some(*binding),
-                _ => None,
-            })
-            .collect()
-    });
-    let known = Some((rule.when.parameter, rule.when.equals));
-    let mut functions = BTreeSet::from([(target, known)]);
-    let mut pending = vec![Visit {
+    let scoped = allowed
+        .iter()
+        .any(|permission| matches!(permission, FilePermission::Parameter { .. }));
+    let mut values = GuardedValues::new(graph, index, scoped);
+    let frame = Rc::new(Frame {
         function: target,
+        known: Some((condition.parameter, condition.equals)),
+        paths: BTreeMap::new(),
+    });
+    let mut functions = BTreeSet::from([Rc::clone(&frame)]);
+    let mut pending = vec![Visit {
+        frame,
         node: target,
-        known,
         first_call: None,
     }];
-    let mut visits = 0;
-    let mut constants = BTreeMap::new();
     while let Some(step) = pending.pop() {
-        visits += 1;
-        if visits > MAX_VISITS {
-            let allowed = rule
-                .allow
-                .iter()
-                .copied()
-                .map(FilePermission::Any)
-                .collect();
-            return assess_file_policy(index, target, &allowed);
+        if !spend(&mut values.remaining, 1) {
+            return assess_file_policy(index, target, allowed);
         }
         let node = &graph.nodes[&step.node];
-        for (signal, _) in classify(node) {
+        for (signal, path) in classify(node) {
             match signal {
-                Signal::Effect(effect) if !rule.allow.contains(&effect) => {
-                    return FilePolicyResult::Violated(FileEffectEvidence {
-                        target,
-                        effect,
-                        witness: step.witness(),
-                        parameter: None,
+                Signal::Effect(effect) => {
+                    let witness = step.witness();
+                    let outcome = assess_access(target, effect, witness, allowed, || {
+                        let path = path.expect("a file operation has a path");
+                        let local = values.origins(step.frame.known, path, 0);
+                        step.frame
+                            .translate(local, &mut values.remaining)
+                            .into_iter()
+                            .map(move |parameter| FileUse { parameter, witness })
                     });
+                    if values.remaining == 0 {
+                        return assess_file_policy(index, target, allowed);
+                    }
+                    match outcome {
+                        FilePolicyResult::Satisfied => {}
+                        outcome @ FilePolicyResult::Violated(_) => return outcome,
+                        outcome @ FilePolicyResult::Unknown { .. } => {
+                            unknown.get_or_insert(outcome);
+                        }
+                    }
                 }
                 Signal::ExternalCall => {
                     unknown.get_or_insert(FilePolicyResult::Unknown {
@@ -131,27 +163,25 @@ pub(super) fn assess(
                 _ => {}
             }
         }
-        let mut value = |id| known_boolean(graph, assigned, &mut constants, step.known, id, 0);
         match node {
             Node::Call { function, args } => {
-                let Node::Function { params, .. } = &graph.nodes[function] else {
-                    unreachable!("calls reference validated functions");
-                };
-                // One known parameter suffices to split the common dispatch case.
-                // Forgetting other known arguments only widens the effect estimate.
-                let known = params
-                    .iter()
-                    .zip(args)
-                    .find_map(|(&param, &arg)| value(arg).map(|value| (param, value)));
-                if functions.insert((*function, known)) {
+                let frame = Rc::new(values.callee(&step.frame, *function, args));
+                if values.remaining == 0 {
+                    return assess_file_policy(index, target, allowed);
+                }
+                if functions.insert(Rc::clone(&frame)) {
                     pending.push(Visit {
-                        function: *function,
+                        frame,
                         node: *function,
-                        known,
                         first_call: step.first_call.or(Some(step.node)),
                     });
                 }
-                node.children(|node, _| pending.push(Visit { node, ..step }));
+                node.children(|node, _| {
+                    pending.push(Visit {
+                        node,
+                        ..step.clone()
+                    })
+                });
             }
             Node::If {
                 condition,
@@ -163,27 +193,196 @@ pub(super) fn assess(
                 when_true,
                 when_false,
                 ..
-            } => match value(*condition) {
+            } => match values.boolean(step.frame.known, *condition) {
                 Some(value) => {
                     let node = if value { *when_true } else { *when_false };
-                    pending.push(Visit { node, ..step });
+                    pending.push(Visit {
+                        node,
+                        ..step.clone()
+                    });
                     pending.push(Visit {
                         node: *condition,
                         ..step
                     });
                 }
-                None => node.children(|node, _| pending.push(Visit { node, ..step })),
+                None => node.children(|node, _| {
+                    pending.push(Visit {
+                        node,
+                        ..step.clone()
+                    })
+                }),
             },
-            Node::While { condition, .. } if value(*condition) == Some(false) => {
+            Node::While { condition, .. }
+                if values.boolean(step.frame.known, *condition) == Some(false) =>
+            {
                 pending.push(Visit {
                     node: *condition,
                     ..step
                 });
             }
-            _ => node.children(|node, _| pending.push(Visit { node, ..step })),
+            _ => node.children(|node, _| {
+                pending.push(Visit {
+                    node,
+                    ..step.clone()
+                })
+            }),
         }
     }
     unknown.unwrap_or(FilePolicyResult::Satisfied)
+}
+
+struct GuardedValues<'a> {
+    graph: &'a Graph,
+    paths: Option<&'a PathIndex>,
+    assigned: &'a BTreeSet<Id>,
+    constants: BTreeMap<(Known, Id), Option<bool>>,
+    guarded_origins: BTreeMap<(Known, Id), Option<Origins>>,
+    remaining: usize,
+}
+
+impl<'a> GuardedValues<'a> {
+    fn new(graph: &'a Graph, index: &'a EffectIndex, scoped: bool) -> Self {
+        let assigned = index.assigned.get_or_init(|| {
+            let mut assigned = BTreeSet::new();
+            for node in graph.nodes.values() {
+                node.visit_possible_local_writes(|binding| {
+                    assigned.insert(binding);
+                });
+            }
+            assigned
+        });
+        Self {
+            graph,
+            paths: scoped.then(|| index.paths().expect("a scoped policy has path origins")),
+            assigned,
+            constants: BTreeMap::new(),
+            guarded_origins: BTreeMap::new(),
+            remaining: MAX_ANALYSIS_WORK,
+        }
+    }
+
+    fn boolean(&mut self, known: Known, id: Id) -> Option<bool> {
+        known_boolean(self.graph, self.assigned, &mut self.constants, known, id, 0)
+    }
+
+    fn passed_boolean(&mut self, known: Known, params: &[Id], args: &[Id]) -> Known {
+        if !spend(&mut self.remaining, params.len()) {
+            return None;
+        }
+        // One known argument suffices to separate common dispatch paths.
+        // Forgetting any others keeps the result conservative.
+        params
+            .iter()
+            .zip(args)
+            .find_map(|(&param, &arg)| self.boolean(known, arg).map(|value| (param, value)))
+    }
+
+    fn callee(&mut self, caller: &Frame, function: Id, args: &[Id]) -> Frame {
+        let Node::Function { params, .. } = &self.graph.nodes[&function] else {
+            unreachable!("calls reference validated functions");
+        };
+        let known = self.passed_boolean(caller.known, params, args);
+        let mut paths = BTreeMap::new();
+        if self.paths.is_some() {
+            for (&parameter, &argument) in params.iter().zip(args) {
+                if self.remaining == 0 {
+                    break;
+                }
+                if matches!(
+                    self.graph.nodes[&parameter],
+                    Node::Parameter { ty: Type::Path, .. }
+                ) {
+                    let local = self.origins(caller.known, argument, 0);
+                    paths.insert(parameter, caller.translate(local, &mut self.remaining));
+                }
+            }
+        }
+        Frame {
+            function,
+            known,
+            paths,
+        }
+    }
+
+    fn origins(&mut self, known: Known, id: Id, depth: usize) -> Origins {
+        if !spend(&mut self.remaining, 1) {
+            return Origins::new();
+        }
+        let key = (known, id);
+        let paths = self.paths.expect("a scoped policy has path origins");
+        if let Some(Some(cached)) = self.guarded_origins.get(&key) {
+            return if spend(&mut self.remaining, cached.len()) {
+                cached.clone()
+            } else {
+                Origins::new()
+            };
+        }
+        if depth >= MAX_BRANCH_EXPRESSION_DEPTH || self.guarded_origins.contains_key(&key) {
+            return self.unconditional_origins(paths, id);
+        }
+        // A recursive dependency can always use the unconditional origin bound.
+        self.guarded_origins.insert(key, None);
+        let result = match &self.graph.nodes[&id] {
+            Node::IfValue {
+                condition,
+                when_true,
+                when_false,
+                ..
+            } => match self.boolean(known, *condition) {
+                Some(true) => self.origins(known, *when_true, depth + 1),
+                Some(false) => self.origins(known, *when_false, depth + 1),
+                None => self
+                    .origins(known, *when_true, depth + 1)
+                    .union(&self.origins(known, *when_false, depth + 1))
+                    .copied()
+                    .collect(),
+            },
+            Node::Read { binding }
+                if !self.assigned.contains(binding)
+                    && let Node::Let {
+                        ty: Type::Path,
+                        value,
+                        ..
+                    } = self.graph.nodes[binding] =>
+            {
+                self.origins(known, value, depth + 1)
+            }
+            Node::Call { function, args } => {
+                let Node::Function { params, result, .. } = &self.graph.nodes[function] else {
+                    unreachable!("calls reference validated functions");
+                };
+                let callee = self.passed_boolean(known, params, args);
+                let mut mapped = Origins::new();
+                for origin in self.origins(callee, *result, depth + 1) {
+                    if !spend(&mut self.remaining, 1) {
+                        break;
+                    }
+                    if let Some(argument) = paths.argument_at_origin(origin, args) {
+                        mapped.extend(self.origins(known, argument, depth + 1));
+                    } else {
+                        mapped.insert(None);
+                    }
+                }
+                mapped
+            }
+            _ => self.unconditional_origins(paths, id),
+        };
+        if spend(&mut self.remaining, result.len()) {
+            self.guarded_origins.insert(key, Some(result.clone()));
+        }
+        result
+    }
+
+    fn unconditional_origins(&mut self, paths: &PathIndex, id: Id) -> Origins {
+        let origins: Origins = paths.origins(id).take(self.remaining).collect();
+        spend(&mut self.remaining, origins.len());
+        origins
+    }
+}
+
+fn spend(remaining: &mut usize, work: usize) -> bool {
+    *remaining = remaining.saturating_sub(work);
+    *remaining != 0
 }
 
 fn known_boolean(
@@ -198,7 +397,7 @@ fn known_boolean(
     if let Some(value) = constants.get(&key) {
         return *value;
     }
-    if depth >= MAX_BRANCH_EXPRESSION_DEPTH || constants.len() >= MAX_VISITS {
+    if depth >= MAX_BRANCH_EXPRESSION_DEPTH || constants.len() >= MAX_ANALYSIS_WORK {
         return None;
     }
     let mut value = |id| known_boolean(graph, assigned, constants, known, id, depth + 1);

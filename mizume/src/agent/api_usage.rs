@@ -984,37 +984,27 @@ impl FileContracts {
         {
             return;
         }
-        let (allowed_file_effects, permission_count, when) = match policy {
-            FileEffectPolicy::Always(allowed) => {
-                let relevant = allowed.iter().filter(|permission| match permission {
-                    FilePermission::Parameter { parameter, .. } => {
-                        scope.parameters.contains(parameter)
-                    }
-                    _ => true,
-                });
-                let permissions = relevant
-                    .clone()
-                    .take(MAX_FILE_PERMISSIONS)
-                    .copied()
-                    .collect();
-                (permissions, relevant.count(), None)
-            }
-            FileEffectPolicy::Conditional(rule) => {
-                let permissions = rule
-                    .allow
-                    .iter()
-                    .copied()
-                    .map(FilePermission::Any)
-                    .collect();
-                (permissions, rule.allow.len(), Some(rule.when))
-            }
+        let relevant = policy
+            .permissions()
+            .iter()
+            .filter(|permission| match permission {
+                FilePermission::Parameter { parameter, .. } => scope.parameters.contains(parameter),
+                _ => true,
+            });
+        let when = match policy {
+            FileEffectPolicy::Always(_) => None,
+            FileEffectPolicy::Conditional(rule) => Some(rule.when),
         };
         self.items.push(FileContract {
             id,
             retained,
             selected_targets,
-            allowed_file_effects,
-            permission_count,
+            allowed_file_effects: relevant
+                .clone()
+                .take(MAX_FILE_PERMISSIONS)
+                .copied()
+                .collect(),
+            permission_count: relevant.count(),
             when,
         });
         self.items.sort_by_key(|item| (!item.retained, item.id));

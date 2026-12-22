@@ -115,11 +115,20 @@ pub(crate) enum FileEffectPolicy {
     Conditional(ConditionalFileEffects),
 }
 
+impl FileEffectPolicy {
+    pub(crate) fn permissions(&self) -> &BTreeSet<FilePermission> {
+        match self {
+            Self::Always(permissions) => permissions,
+            Self::Conditional(rule) => &rule.allow,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ConditionalFileEffects {
     pub when: BooleanCondition,
-    pub allow: BTreeSet<FileEffect>,
+    pub allow: BTreeSet<FilePermission>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3572,9 +3581,10 @@ macro_rules! node_edges {
                     }
                     Some(FileEffectPolicy::Conditional(ConditionalFileEffects {
                         when: BooleanCondition { parameter, .. },
-                        ..
+                        allow,
                     })) => {
                         $reference!(parameter);
+                        $permissions!(allow);
                     }
                     None => {}
                 }

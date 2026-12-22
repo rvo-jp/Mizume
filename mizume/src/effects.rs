@@ -14,7 +14,7 @@ use crate::{
         StandardStream, Type,
     },
 };
-use paths::{Operation, PathIndex};
+use paths::{FileUse, Operation, PathIndex};
 use serde::Serialize;
 use std::{
     borrow::Cow,
@@ -90,8 +90,10 @@ impl EffectIndex {
         let mut policies = policies.peekable();
         policies.peek()?;
         let include_paths = policies.any(|policy| {
-            matches!(policy, FileEffectPolicy::Always(allowed) if allowed.iter().any(|permission|
-                !matches!(permission, FilePermission::Any(_))))
+            policy
+                .permissions()
+                .iter()
+                .any(|permission| !matches!(permission, FilePermission::Any(_)))
         });
         Some(Self::of(graph, include_paths))
     }
@@ -524,15 +526,12 @@ pub(crate) fn validate_policy(
     targets: &[Id],
     policy: &FileEffectPolicy,
 ) -> Result<(), String> {
-    match policy {
-        FileEffectPolicy::Always(allowed) => scoped_permissions(graph, targets, allowed).map(|_| ()),
-        FileEffectPolicy::Conditional(rule) if conditional::valid_target(graph, targets, rule.when) => {
-            Ok(())
-        }
-        FileEffectPolicy::Conditional(_) => {
-            Err("a conditional file policy needs one function and one Boolean parameter of that function".into())
-        }
+    if let FileEffectPolicy::Conditional(rule) = policy
+        && !conditional::valid_target(graph, targets, rule.when)
+    {
+        return Err("a conditional file policy needs one function and one Boolean parameter of that function".into());
     }
+    scoped_permissions(graph, targets, policy.permissions()).map(|_| ())
 }
 
 pub(crate) enum FilePolicyResult {
@@ -543,6 +542,50 @@ pub(crate) enum FilePolicyResult {
         effect: Option<FileEffect>,
         reason: &'static str,
     },
+}
+
+fn assess_access<Uses: IntoIterator<Item = FileUse>>(
+    target: Id,
+    effect: FileEffect,
+    witness: EffectWitness,
+    allowed: &BTreeSet<FilePermission>,
+    uses: impl FnOnce() -> Uses,
+) -> FilePolicyResult {
+    use FilePolicyResult::*;
+    if allowed.contains(&FilePermission::Any(effect)) {
+        return Satisfied;
+    }
+    let scoped = allowed.iter().any(|permission| {
+        matches!(permission, FilePermission::Parameter { effect: kind, .. } if *kind == effect)
+    });
+    if !scoped {
+        return Violated(FileEffectEvidence {
+            target,
+            effect,
+            witness,
+            parameter: None,
+        });
+    }
+    let mut unresolved = None;
+    for site in uses() {
+        if let Some(parameter) = site.parameter {
+            if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
+                return Violated(FileEffectEvidence {
+                    target,
+                    effect,
+                    witness: site.witness,
+                    parameter: Some(parameter),
+                });
+            }
+        } else {
+            unresolved.get_or_insert(Unknown {
+                witness: site.witness,
+                effect: Some(effect),
+                reason: "path_origin",
+            });
+        }
+    }
+    unresolved.unwrap_or(Satisfied)
 }
 
 pub(crate) fn assess_file_policy(
@@ -556,37 +599,17 @@ pub(crate) fn assess_file_policy(
         let Some(witness) = index.effect(target, effect) else {
             continue;
         };
-        if allowed.contains(&FilePermission::Any(effect)) {
-            continue;
-        }
-        let scoped = allowed.iter().any(|permission| {
-            matches!(permission, FilePermission::Parameter { effect: kind, .. } if *kind == effect)
+        let outcome = assess_access(target, effect, witness, allowed, || {
+            index
+                .paths()
+                .expect("some policy scopes an effect by path")
+                .uses(target, effect)
         });
-        if !scoped {
-            return Violated(FileEffectEvidence {
-                target,
-                effect,
-                witness,
-                parameter: None,
-            });
-        }
-        let paths = index.paths().expect("some policy scopes an effect by path");
-        for site in paths.uses(target, effect) {
-            if let Some(parameter) = site.parameter {
-                if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
-                    return Violated(FileEffectEvidence {
-                        target,
-                        effect,
-                        witness: site.witness,
-                        parameter: Some(parameter),
-                    });
-                }
-            } else if unresolved.is_none() {
-                unresolved = Some(Unknown {
-                    witness: site.witness,
-                    effect: Some(effect),
-                    reason: "path_origin",
-                });
+        match outcome {
+            Satisfied => {}
+            outcome @ Violated(_) => return outcome,
+            outcome @ Unknown { .. } => {
+                unresolved.get_or_insert(outcome);
             }
         }
     }
@@ -614,24 +637,16 @@ pub(crate) fn check_requirement(
     policy: &FileEffectPolicy,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<PendingFileEffects> {
-    let unconditional = match policy {
-        FileEffectPolicy::Always(allowed) => scoped_permissions(graph, targets, allowed)
-            .expect("file policy targets are checked before effect analysis"),
-        FileEffectPolicy::Conditional(_) => Vec::new(),
-    };
-    let conditional = match policy {
-        FileEffectPolicy::Conditional(rule) => {
-            let target = targets[0];
-            Some((target, conditional::assess(graph, index, target, rule)))
-        }
-        FileEffectPolicy::Always(_) => None,
-    };
-    let outcomes = unconditional
-        .into_iter()
-        .map(|(target, permissions)| (target, assess_file_policy(index, target, &permissions)))
-        .chain(conditional);
+    let permissions = scoped_permissions(graph, targets, policy.permissions())
+        .expect("file policy targets are checked before effect analysis");
     let mut unresolved = None;
-    for (target, outcome) in outcomes {
+    for (target, allowed) in permissions {
+        let outcome = match policy {
+            FileEffectPolicy::Always(_) => assess_file_policy(index, target, &allowed),
+            FileEffectPolicy::Conditional(rule) => {
+                conditional::assess(graph, index, target, rule.when, &allowed)
+            }
+        };
         match outcome {
             FilePolicyResult::Satisfied => {}
             FilePolicyResult::Unknown {
