@@ -347,6 +347,18 @@ fn a_selected_path_keeps_its_read_budget_and_publication_protection() {
         assert!(diagnostic(&refused, "file_path_not_allowed"), "{refused}");
         session.ok(json!({"op":"rollback"}));
     }
+    // Neither of the two allowed arguments can replace the call that selects
+    // the source without discarding the evaluation of that call.
+    session.ok(json!({"op":"begin","revision":1}));
+    let mut narrowed = rule;
+    let destination = narrowed["allowed_file_effects"][2]["parameter"].clone();
+    narrowed["allowed_file_effects"][0] = json!({"effect":"read","parameter":destination});
+    session.ok(json!({"op":"replace","id":requirement,"node":narrowed}));
+    let refused = session.ask(json!({"op":"enforce_file_policy","requirement":requirement}));
+    assert!(
+        diagnostic(&refused, "file_path_evaluation_required"),
+        "{refused}"
+    );
     session.close();
 }
 

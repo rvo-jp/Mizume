@@ -1,6 +1,7 @@
 use super::{EffectIndex, FilePolicyResult, PermissionSet, assess_file_policy, scoped_permissions};
 use crate::{
     check::{CheckedGraph, path_routing_permissions},
+    diagnostic::{Diagnostic, FileRoutingCandidate, FileRoutingEvidence},
     kernel::{Outcome, failure},
     model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
@@ -162,7 +163,7 @@ fn route_operations(
     for (path, (site, effects)) in sites {
         let allowed = &permissions[&site.function];
         if let Some(binding) = destination(graph, allowed, site, &effects, paths.origins(path))? {
-            retarget(graph, path, binding)?;
+            retarget(graph, path, binding);
             count += 1;
         }
     }
@@ -201,53 +202,82 @@ fn destination(
     let Node::Function { params, .. } = &graph.nodes[&function] else {
         unreachable!("a file effect has a function owner");
     };
-    let mut approved = params.iter().copied().filter(|&parameter| {
-        effects
-            .iter()
-            .all(|&effect| roles.permits(effect, parameter))
-    });
-    let choice = approved.next();
-    if approved.next().is_some() {
-        return Err(failure(
-            "ambiguous_file_destination",
-            witness,
-            "the file policy permits multiple arguments for this operation",
-        ));
-    }
-    if choice.is_none()
-        && roles.rules().all(|rule| {
-            effects.iter().all(|&effect| {
-                params
-                    .iter()
-                    .any(|&parameter| permits(rule, effect, parameter))
-            })
+    let approved: Vec<_> = params
+        .iter()
+        .copied()
+        .filter(|&parameter| {
+            effects
+                .iter()
+                .all(|&effect| roles.permits(effect, parameter))
         })
+        .collect();
+    if !approved.is_empty()
+        && !matches!(
+            graph.nodes[&path],
+            Node::Read { .. } | Node::Hole { ty: Type::Path }
+        )
     {
-        return Err(failure(
-            "conflicting_file_destination",
-            path,
-            "no path argument satisfies every applicable rule for this value",
-        ));
-    }
-    Ok(choice)
-}
-
-fn retarget(graph: &mut Graph, path: Id, destination: Id) -> Outcome<()> {
-    let node = graph
-        .nodes
-        .get_mut(&path)
-        .expect("a validated path expression");
-    if !matches!(node, Node::Read { .. } | Node::Hole { ty: Type::Path }) {
         return Err(failure(
             "file_path_evaluation_required",
             path,
             "routing this path would remove the evaluation of an expression",
         ));
     }
+    if let [binding] = approved.as_slice() {
+        return Ok(Some(*binding));
+    }
+    if !approved.is_empty() {
+        let mut diagnostic = Diagnostic::new(
+            "ambiguous_file_destination",
+            witness,
+            "the file policy permits multiple arguments for this operation",
+        );
+        let candidates = approved
+            .iter()
+            .take(8)
+            .map(|&parameter| {
+                let Node::Parameter { name, .. } = &graph.nodes[&parameter] else {
+                    unreachable!("a validated function parameter");
+                };
+                FileRoutingCandidate {
+                    parameter,
+                    name: name.clone(),
+                }
+            })
+            .collect();
+        diagnostic.file_routing = Some(Box::new(FileRoutingEvidence {
+            function,
+            path,
+            effects: effects.to_vec(),
+            candidate_count: approved.len(),
+            candidates,
+        }));
+        return Err(vec![diagnostic]);
+    }
+    if roles.rules().all(|rule| {
+        effects.iter().all(|&effect| {
+            params
+                .iter()
+                .any(|&parameter| permits(rule, effect, parameter))
+        })
+    }) {
+        return Err(failure(
+            "conflicting_file_destination",
+            path,
+            "no path argument satisfies every applicable rule for this value",
+        ));
+    }
+    Ok(None)
+}
+
+fn retarget(graph: &mut Graph, path: Id, destination: Id) {
+    let node = graph
+        .nodes
+        .get_mut(&path)
+        .expect("a validated path expression");
     *node = Node::Read {
         binding: destination,
     };
-    Ok(())
 }
 
 fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> Outcome<usize> {
@@ -262,7 +292,7 @@ fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, FileRoles<'_>>) -> 
         // checks, so changes through them can proceed together.
         for route in routes {
             if route.by_policy || !affected.contains(&route.callee) {
-                retarget(graph, route.argument, route.destination?)?;
+                retarget(graph, route.argument, route.destination?);
                 count += 1;
             }
         }

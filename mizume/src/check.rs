@@ -737,6 +737,8 @@ pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
 
 /// Path routing requires sound types and references. It can resolve a path
 /// mismatch or an unknown origin, so those failures are checked in the result.
+/// The returned permissions cover only publication at the executable entry.
+/// `None` means the draft has no publication requirement.
 pub(crate) fn path_routing_permissions(
     graph: &Graph,
 ) -> Result<Option<(Id, BTreeSet<FilePermission>)>, Vec<Diagnostic>> {

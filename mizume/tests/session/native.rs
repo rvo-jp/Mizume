@@ -83,6 +83,12 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
         failed && diagnostic(&refused, "ambiguous_file_destination"),
         "{refused}"
     );
+    let choice = &refused["diagnostics"][0]["file_routing"];
+    assert_eq!(
+        choice,
+        &json!({"function":18,"path":10,"effects":["read"],"candidate_count":2,
+        "candidates":[{"parameter":7,"name":"input"},{"parameter":9,"name":"alternate"}]})
+    );
     assert!(!alternate.exists());
     let mut explicit = edits.clone();
     explicit[9]["node"] = json!({"kind":"read","binding":9});
@@ -135,6 +141,18 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
         "{refused}"
     );
     assert!(!alternate.exists());
+
+    let path = choice["path"].as_u64().unwrap() as usize;
+    ambiguous[path - 1]["node"] = json!({
+        "kind":"read","binding":choice["candidates"][0]["parameter"]
+    });
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":ambiguous}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([20]));
     session.close();
 
     let mut session = Session::open_as("mcp", &temp.path().join("checked-save.spg.json"));

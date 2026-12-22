@@ -34,6 +34,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_effect: Option<FileEffectEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) file_routing: Option<Box<FileRoutingEvidence>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) pending_condition: Option<PendingCondition>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) resource_invalidation: Option<ResourceInvalidation>,
@@ -127,6 +129,7 @@ impl Diagnostic {
             parameter_flow_requirement: None,
             delegation: None,
             file_effect: None,
+            file_routing: None,
             pending_condition: None,
             resource_invalidation: None,
             function_result: None,
@@ -308,6 +311,21 @@ pub(crate) struct FileEffectEvidence {
     pub witness: EffectWitness,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parameter: Option<Id>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct FileRoutingEvidence {
+    pub function: Id,
+    pub path: Id,
+    pub effects: Vec<FileEffect>,
+    pub candidate_count: usize,
+    pub candidates: Vec<FileRoutingCandidate>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct FileRoutingCandidate {
+    pub parameter: Id,
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
