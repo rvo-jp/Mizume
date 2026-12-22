@@ -1,5 +1,5 @@
 //! Carry an existing scalar parameter through calls to a selected operation.
-mod holes;
+mod arguments;
 
 use crate::{
     check::{
@@ -13,10 +13,7 @@ use crate::{
     model::{Graph, Id, Literal, Node, ParameterFlow, ParameterSource},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    cell::OnceCell,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -190,40 +187,13 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
         return Err(expected_policy(requirement));
     }
     validate(base)?;
-    let has_holes = has_holes(graph);
-    let known = approved_relays(base, &CallIndex::new(base), requirement, has_holes)?;
-    let (approved, target, flow) = retained_policy(graph, requirement)?;
-    let mut candidate = graph.clone();
-    suspend_flow(&mut candidate, requirement);
-    validate(&candidate)?;
-    let index = CallIndex::new(&candidate);
-    let scope = index.scope(&candidate, target, flow)?;
-    let replay = Replay {
-        id: requirement,
-        approved,
-        target,
-        flow,
-        scope,
-        known: &known,
-    };
-    let flows = std::slice::from_ref(&replay);
-    let mut pending = has_holes.then(|| holes::DeferredArguments::new(&candidate, &index, flows));
-    let mut report = replay.repair(&mut candidate, &index, &[], pending.as_mut())?;
-    candidate.nodes.insert(requirement, approved.clone());
-    if let Some(direct) = &pending {
-        holes::complete(
-            &mut candidate,
-            &index,
-            flows,
-            direct,
-            std::slice::from_mut(&mut report),
-            validate,
-        )?;
-    } else {
-        validate(&candidate)?;
-    }
+    let known = approved_relays(base, &CallIndex::new(base), requirement, has_holes(graph))?;
+    let (candidate, mut reports) =
+        complete_flows(graph, &BTreeMap::from([(requirement, known)]), validate)?;
     *graph = candidate;
-    Ok(report)
+    Ok(reports
+        .pop()
+        .expect("the explicit policy produces one report"))
 }
 
 pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec<Repair>> {
@@ -235,7 +205,7 @@ pub(crate) fn enforce_violations(graph: &mut Graph, base: &Graph) -> Outcome<Vec
     };
     let has_holes = has_holes(graph);
     let known = known_from_base(graph, base, requirements, has_holes)?;
-    let (candidate, reports) = repair_flows(graph, base, &known, has_holes)?;
+    let (candidate, reports) = repair_flows(graph, base, &known)?;
     *graph = candidate;
     Ok(reports)
 }
@@ -277,7 +247,7 @@ pub(super) fn approved_relays(
     requirement: Id,
     has_holes: bool,
 ) -> Outcome<RelayBindings> {
-    let (_, target, flow) = retained_policy(graph, requirement)?;
+    let (target, flow) = retained_policy(graph, requirement)?;
     let scope = index.scope(graph, target, flow)?;
     if !has_holes {
         return Ok(scope
@@ -305,22 +275,20 @@ pub(super) fn has_holes(graph: &Graph) -> bool {
         .any(|node| matches!(node, Node::Hole { .. }))
 }
 
-fn retained_policy(graph: &Graph, requirement: Id) -> Outcome<(&Node, Id, &ParameterFlow)> {
-    let Some(
-        approved @ Node::Requirement {
-            retained: true,
-            targets,
-            parameter_flow: Some(flow),
-            ..
-        },
-    ) = graph.nodes.get(&requirement)
+fn retained_policy(graph: &Graph, requirement: Id) -> Outcome<(Id, &ParameterFlow)> {
+    let Some(Node::Requirement {
+        retained: true,
+        targets,
+        parameter_flow: Some(flow),
+        ..
+    }) = graph.nodes.get(&requirement)
     else {
         return Err(expected_policy(requirement));
     };
     let [target] = targets.as_slice() else {
         return Err(expected_policy(requirement));
     };
-    Ok((approved, *target, flow))
+    Ok((*target, flow))
 }
 
 fn suspend_flow(graph: &mut Graph, id: Id) {
@@ -332,7 +300,6 @@ fn suspend_flow(graph: &mut Graph, id: Id) {
 
 struct Replay<'a> {
     id: Id,
-    approved: &'a Node,
     target: Id,
     flow: &'a ParameterFlow,
     scope: Scope,
@@ -360,7 +327,23 @@ pub(super) fn repair_flows(
     graph: &Graph,
     transition_from: &Graph,
     flows: &BTreeMap<Id, RelayBindings>,
-    has_holes: bool,
+) -> Outcome<(Graph, Vec<Repair>)> {
+    let (candidate, mut repairs) = complete_flows(graph, flows, |graph| {
+        validate_transition(transition_from, graph).map(drop)
+    })?;
+    repairs.retain(|report| {
+        report.added_parameters != 0
+            || report.target_calls != 0
+            || report.forwarded_calls != 0
+            || report.fallback_calls != 0
+    });
+    Ok((candidate, repairs))
+}
+
+fn complete_flows(
+    graph: &Graph,
+    flows: &BTreeMap<Id, RelayBindings>,
+    verify: impl Fn(&Graph) -> Outcome<()>,
 ) -> Outcome<(Graph, Vec<Repair>)> {
     let policies: Vec<_> = flows
         .iter()
@@ -378,10 +361,9 @@ pub(super) fn repair_flows(
     let index = CallIndex::new(&candidate);
     let replays: Vec<_> = policies
         .into_iter()
-        .map(|(id, (approved, target, flow), known)| {
+        .map(|(id, (target, flow), known)| {
             Ok(Replay {
                 id,
-                approved,
                 target,
                 flow,
                 scope: index.scope(&candidate, target, flow)?,
@@ -390,15 +372,7 @@ pub(super) fn repair_flows(
         })
         .collect::<Outcome<_>>()?;
     let upstream = upstream_targets(&replays);
-    let mut deferred_arguments =
-        has_holes.then(|| holes::DeferredArguments::new(&candidate, &index, &replays));
-    let mut by_argument = BTreeMap::<_, Vec<_>>::new();
-    for replay in &replays {
-        by_argument
-            .entry((replay.target, replay.scope.target_slot))
-            .or_default()
-            .push(replay);
-    }
+    let mut arguments = arguments::DeferredArguments::new(&candidate, &index, &replays);
     let mut pending: Vec<_> = replays.iter().collect();
     let mut repairs = Vec::with_capacity(pending.len());
     while !pending.is_empty() {
@@ -419,12 +393,8 @@ pub(super) fn repair_flows(
                 deferred.push(replay);
                 continue;
             }
-            let peers = &by_argument[&(replay.target, replay.scope.target_slot)];
-            match replay.repair(&mut candidate, &index, peers, deferred_arguments.as_mut()) {
-                Ok(report) => {
-                    candidate.nodes.insert(replay.id, replay.approved.clone());
-                    repairs.push(report);
-                }
+            match replay.prepare(&mut candidate, &index, &replays, &mut arguments) {
+                Ok(report) => repairs.push(report),
                 Err(mut errors) => {
                     for error in &mut errors {
                         error.parameter_flow_requirement = Some(replay.id);
@@ -449,25 +419,20 @@ pub(super) fn repair_flows(
         }
         pending = deferred;
     }
-    repairs.sort_by_key(|report| report.requirement);
-    if let Some(deferred) = &deferred_arguments {
-        holes::complete(
-            &mut candidate,
-            &index,
-            &replays,
-            deferred,
-            &mut repairs,
-            |graph| validate_transition(transition_from, graph).map(drop),
-        )?;
-    } else {
-        validate_transition(transition_from, &candidate)?;
+    for replay in &replays {
+        candidate
+            .nodes
+            .insert(replay.id, graph.nodes[&replay.id].clone());
     }
-    repairs.retain(|report| {
-        report.added_parameters != 0
-            || report.target_calls != 0
-            || report.forwarded_calls != 0
-            || report.fallback_calls != 0
-    });
+    repairs.sort_by_key(|report| report.requirement);
+    arguments::complete(
+        &mut candidate,
+        &index,
+        &replays,
+        &arguments,
+        &mut repairs,
+        verify,
+    )?;
     Ok((candidate, repairs))
 }
 
@@ -479,12 +444,12 @@ impl Replay<'_> {
         }
     }
 
-    fn repair(
+    fn prepare(
         &self,
         candidate: &mut Graph,
         index: &CallIndex,
-        peers: &[&Replay<'_>],
-        mut deferred: Option<&mut holes::DeferredArguments>,
+        flows: &[Replay<'_>],
+        arguments: &mut arguments::DeferredArguments,
     ) -> Outcome<Repair> {
         let Self {
             id: requirement,
@@ -494,19 +459,17 @@ impl Replay<'_> {
             known,
             ..
         } = self;
-        let direct = deferred.as_ref().map(|deferred| &deferred.sites);
         let carriers = index.infer(
             candidate,
             current,
             flow.previous,
-            direct.map(|sites| self.provisional(sites)),
+            Some(self.provisional(&arguments.sites)),
         );
         let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
             unreachable!("validated target parameter");
         };
         let mut context = BTreeMap::new();
         let mut relays = Vec::new();
-        let peer_carriers = OnceCell::new();
         for (&function, slots) in &carriers {
             if index.is_public(function) && !current.sources.contains_key(&function) {
                 return Err(failure(
@@ -515,38 +478,7 @@ impl Replay<'_> {
                     "choose a source at this public boundary before repairing the flow",
                 ));
             }
-            if let Some(&first) = slots.first() {
-                let mut selected = first;
-                if slots.len() > 1 && peers.len() > 1 {
-                    // Both direct calls and new relay arguments use this binding.
-                    let related = peer_carriers.get_or_init(|| {
-                        peers
-                            .iter()
-                            .filter(|peer| peer.id != *requirement)
-                            .map(|peer| {
-                                index.infer(
-                                    candidate,
-                                    &peer.scope,
-                                    peer.flow.previous,
-                                    direct.map(|sites| peer.provisional(sites)),
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    });
-                    if let Some(&shared) = slots.iter().find(|&&(_, binding)| {
-                        related.iter().all(|peer| {
-                            peer.get(&function).is_none_or(|accepted| {
-                                // A pending repair can still establish this
-                                // peer's carriers. Check it after the batch.
-                                accepted.is_empty()
-                                    || accepted.iter().any(|&(_, parameter)| parameter == binding)
-                            })
-                        })
-                    }) {
-                        selected = shared;
-                    }
-                }
-                let (_, parameter) = selected;
+            if let Some(&(_, parameter)) = slots.first() {
                 context.insert(function, parameter);
             } else if !known.contains_key(&function) {
                 relays.push((function, relay_name(candidate, function, name)));
@@ -559,52 +491,70 @@ impl Replay<'_> {
             }
         }
 
-        let mut edits = Vec::new();
         for (call, caller) in index.incoming(*target) {
             let Some(slots) = carriers.get(&caller) else {
                 continue;
             };
             let argument = call_argument(candidate, call, current.target_slot);
-            let value = &candidate.nodes[&argument];
-            if index
-                .forwarded_binding(candidate, argument)
-                .is_some_and(|binding| slots.iter().any(|&(_, parameter)| parameter == binding))
-                || direct.is_some_and(|sites| sites.contains(&argument))
+            if !arguments.sites.contains(&argument)
+                && !index
+                    .forwarded_binding(candidate, argument)
+                    .is_some_and(|binding| slots.iter().any(|&(_, parameter)| parameter == binding))
             {
-                continue;
-            }
-            if Literal::from_node(value) != Some(flow.previous) {
                 return Err(failure(
                     "parameter_previous_value_mismatch",
                     argument,
                     format!("call {call} needs an explicit decision about the target argument"),
                 ));
             }
-            edits.push((argument, caller));
         }
 
+        if !relays.is_empty() {
+            // Try to share newly added parameters among flows governing the
+            // same destination. Other flows reuse them only if supported by
+            // the actual inputs to the proposed relay.
+            let peers: Vec<_> = flows
+                .iter()
+                .filter(|peer| {
+                    peer.id != *requirement
+                        && peer.target == *target
+                        && peer.scope.target_slot == current.target_slot
+                })
+                .map(|peer| {
+                    index.infer(
+                        candidate,
+                        &peer.scope,
+                        peer.flow.previous,
+                        Some(peer.provisional(&arguments.sites)),
+                    )
+                })
+                .collect();
+            for (&caller, selected) in &mut context {
+                if let Some(&(_, binding)) = carriers[&caller].iter().find(|&&(_, id)| {
+                    peers.iter().all(|peer| {
+                        peer.get(&caller).is_none_or(|slots| {
+                            slots.is_empty() || slots.iter().any(|&(_, binding)| binding == id)
+                        })
+                    })
+                }) {
+                    *selected = binding;
+                }
+            }
+        }
         let (forwarded, fallbacks) = add_relay_parameters(
             candidate,
             index,
             &mut context,
             &relays,
             flow.previous,
-            |argument, caller| {
-                if let Some(deferred) = &mut deferred {
-                    deferred.record_generated(argument, *requirement, caller);
-                }
-            },
+            |argument, caller| arguments.record_generated(argument, *requirement, caller),
         )?;
-        for &(argument, caller) in &edits {
-            let binding = context[&caller];
-            candidate.nodes.insert(argument, Node::Read { binding });
-        }
         Ok(Repair {
             requirement: *requirement,
             added_parameters: relays.len(),
             forwarded_calls: forwarded,
             fallback_calls: fallbacks,
-            target_calls: edits.len(),
+            target_calls: 0,
         })
     }
 }

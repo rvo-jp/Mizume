@@ -75,9 +75,8 @@ pub(super) fn reconcile(
             return Err(diagnostics);
         };
         let has_holes = parameter_flow::has_holes(&candidate);
-        let replay = approved_relays(requirements, has_holes).and_then(|known| {
-            parameter_flow::repair_flows(&candidate, transition_from, &known, has_holes)
-        });
+        let replay = approved_relays(requirements, has_holes)
+            .and_then(|known| parameter_flow::repair_flows(&candidate, transition_from, &known));
         let (updated, mut reports) = replay.map_err(|reason| {
             diagnostics.extend(reason);
             diagnostics
