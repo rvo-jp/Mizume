@@ -105,6 +105,14 @@ Cargo 1.96.1 の一時的なワークスペースで、`rows(&str) -> Vec<u32>` 
 
 参照検索と Rust の型検査は、経路の発見や型付き受付の確認に使える。公開 API の SemVer 検査には対象となる規則とビルド条件があり、この例の値の条件は生成元の定数アサートや受付の検査で確かめた。受け付けた値の処理が同じ場合、全呼び出し元の見直しを省ける条件は、新版の前提を満たす最終値が確認済みの生成経路から届き、受付範囲が変わる利用側の扱いも入口で決まっていることである。既存の Rust でも生成元と受付が集約できれば、次の改訂で調べる箇所を絞れる。追加の効果を比較できるのは、集約されていない複数の生成経路について既存の契約から同じ充足条件を導ける場合である。 [Cargo の SemVer ガイド](https://doc.rust-lang.org/cargo/reference/semver.html)、[cargo-semver-checks の検査範囲](https://github.com/obi1kenobi/cargo-semver-checks#will-cargo-semver-checks-catch-every-semver-violation)
 
+### 型・契約・テストの食い違いを解消する
+
+帳票設定で `mode` を省略すると、Rust の読取りと旧版の受入試験は要約を選び、配布スキーマには詳細と書いてあるとする。この一式は「新版だけ詳細に変える判断が承認済みで、読取りが未対応」と「要約を継続する予定で、スキーマが誤り」のどちらでも生じる。型検査や旧版の試験が通った時点でも、新版で選ぶ値には判断の根拠が要る。JSON Schema の `default` は注釈であり、実際に選ぶ値は読取りの設定で決まる。 [JSON Schema の注釈](https://json-schema.org/understanding-json-schema/reference/annotations)
+
+候補は「旧版で省略した場合は要約、新版では詳細」のように、対象の版を含む方針を一度確認し、その方針から導出される表現だけを再生成する方式である。入力の版を読取り時に確定し、Rust の読取り、配布スキーマ、仕様から生成する検査を同じ方針に結び付ける。公開済みの設定を読み取れることは、独立した受入試験で検証する。導出先は生成記録や明示した依存関係から確かめる。従来の値が一致しているだけの箇所や、入力の版が区別できない箇所は判断を保留する。
+
+通常の Rust では、Serde の読取りと Schemars のスキーマ生成で版別の既定値を共有できる。Rust の生成処理と CI で、承認された方針の版と生成物を照合し、コンパイルと独立した試験が通った組を配布できる。`cargo fix` が適用するコンパイラの修正提案も、導ける編集を人から移す既存の手段である。初回の不一致でどの意味が承認されたかを確かめる仕事は残る。この条件では、テキストを正本にした Rust でも同じ保証を組み立てられる。今回の整理からは Kernel 固有の保証を示せなかったため、対照実装は追加しなかった。 [Serde のフィールド属性](https://serde.rs/field-attrs.html)、[Schemars の既定値](https://docs.rs/schemars/latest/schemars/derive.JsonSchema.html#supported-serde-attributes)、[Cargo の生成](https://doc.rust-lang.org/cargo/reference/build-scripts.html)、[cargo fix](https://doc.rust-lang.org/cargo/commands/cargo-fix.html)
+
 ## 再現
 
 リポジトリのルートで実行する。RustのJSON診断を使うため、使用した `rustc --version` を併記する。試作は Rust 1.96.1 で確認した。
