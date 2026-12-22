@@ -16,18 +16,45 @@ use std::{
     sync::Arc,
 };
 
+#[derive(Debug)]
+struct PolicyPathError {
+    code: &'static str,
+    node: Option<Id>,
+    message: String,
+    selection: Option<FileSelectionEvidence>,
+}
+
+impl PolicyPathError {
+    fn new(code: &'static str, node: impl Into<Option<Id>>, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            node: node.into(),
+            message: message.into(),
+            selection: None,
+        }
+    }
+
+    fn diagnostic(&self) -> Diagnostic {
+        let mut diagnostic = Diagnostic::new(self.code, self.node, &self.message);
+        diagnostic.file_selection = self.selection.clone().map(Box::new);
+        diagnostic
+    }
+}
+
 pub(crate) fn bind(graph: &mut Graph, source: PathPolicySource) -> Outcome<usize> {
     let listed = match &source {
         PathPolicySource::Requirements { requirements } => requirements.as_slice(),
         PathPolicySource::Definition { definition } => {
-            definition_requirements(graph, *definition).map_err(|issue| vec![issue])?
+            definition_requirements(graph, *definition).map_err(|issue| vec![issue.diagnostic()])?
         }
     };
-    let requirements = distinct_requirements(listed, None).map_err(|issue| vec![issue])?;
+    let requirements =
+        distinct_requirements(listed, None).map_err(|issue| vec![issue.diagnostic()])?;
     path_routing_permissions(graph)?;
     let mut targets: Option<BTreeSet<Id>> = None;
     for &requirement in &requirements {
-        let scopes = load_scopes(graph, requirement, requirement).map_err(|issue| vec![issue])?;
+        let scopes = load_scopes(graph, requirement, requirement)
+            .map_err(|issue| vec![issue.diagnostic()])?;
         match &mut targets {
             Some(targets) => targets.retain(|id| scopes.by_function.contains_key(id)),
             None => targets = Some(scopes.by_function.into_keys().collect()),
@@ -58,10 +85,10 @@ pub(crate) fn bind(graph: &mut Graph, source: PathPolicySource) -> Outcome<usize
 fn distinct_requirements(
     requirements: &[Id],
     site: Option<Id>,
-) -> Result<BTreeSet<Id>, Diagnostic> {
+) -> Result<BTreeSet<Id>, PolicyPathError> {
     let unique: BTreeSet<_> = requirements.iter().copied().collect();
     if unique.is_empty() || unique.len() != requirements.len() {
-        return Err(Diagnostic::new(
+        return Err(PolicyPathError::new(
             "invalid_policy_path",
             site,
             "name one or more distinct file policies",
@@ -70,9 +97,9 @@ fn distinct_requirements(
     Ok(unique)
 }
 
-fn definition_requirements(graph: &Graph, definition: Id) -> Result<&[Id], Diagnostic> {
+fn definition_requirements(graph: &Graph, definition: Id) -> Result<&[Id], PolicyPathError> {
     let Some(Node::PolicyPathDefinition { requirements }) = graph.nodes.get(&definition) else {
-        return Err(Diagnostic::new(
+        return Err(PolicyPathError::new(
             "invalid_policy_path_definition",
             definition,
             "select a saved policy path definition",
@@ -86,7 +113,8 @@ pub(crate) fn check_definition(
     id: Id,
     requirements: &[Id],
 ) -> Result<(), Diagnostic> {
-    let unique = distinct_requirements(requirements, Some(id))?;
+    let unique =
+        distinct_requirements(requirements, Some(id)).map_err(|error| error.diagnostic())?;
     if let Some(requirement) = unique
         .into_iter()
         .find(|&id| file_policy(graph, id).is_none())
@@ -103,10 +131,14 @@ pub(crate) fn check_definition(
 #[derive(Debug, Default)]
 pub(super) struct PolicyPaths {
     decisions: BTreeMap<Id, (Id, Arc<Decision>)>,
-    pub(super) issue: Option<Diagnostic>,
+    issue: Option<PolicyPathError>,
 }
 
 impl PolicyPaths {
+    pub(super) fn diagnostic(&self) -> Option<Diagnostic> {
+        self.issue.as_ref().map(PolicyPathError::diagnostic)
+    }
+
     pub(super) fn decision<'a>(
         &'a self,
         graph: &'a Graph,
@@ -136,7 +168,7 @@ impl PolicyPaths {
         let mut remaining = MAX_GUARDED_WORK;
         for site in sites {
             let Some(direct) = uses.remove(&site) else {
-                result.issue = Some(Diagnostic::new(
+                result.issue = Some(PolicyPathError::new(
                     "invalid_policy_path",
                     site,
                     "use a policy path directly as the path of a file operation",
@@ -154,7 +186,7 @@ impl PolicyPaths {
                         .insert(site, (direct.witness.function, plan.decision));
                 }
                 Ok(_) => {
-                    result.issue = Some(Diagnostic::new(
+                    result.issue = Some(PolicyPathError::new(
                         "file_policy_work_limit",
                         site,
                         "resolving policy paths would exceed the graph's selection work budget",
@@ -225,16 +257,16 @@ struct Resolver<'a> {
     remaining: usize,
 }
 
-fn load_scopes(graph: &Graph, id: Id, site: Id) -> Result<PolicyScopes<'_>, Diagnostic> {
+fn load_scopes(graph: &Graph, id: Id, site: Id) -> Result<PolicyScopes<'_>, PolicyPathError> {
     let (targets, policy) = file_policy(graph, id).ok_or_else(|| {
-        Diagnostic::new(
+        PolicyPathError::new(
             "invalid_policy_path",
             site,
             format!("requirement {id} must declare an allowed_file_effects policy"),
         )
     })?;
     PolicyScopes::new(graph, targets, policy)
-        .map_err(|message| Diagnostic::new("invalid_file_effect_requirement", id, message))
+        .map_err(|message| PolicyPathError::new("invalid_file_effect_requirement", id, message))
 }
 
 fn file_policy(graph: &Graph, id: Id) -> Option<(&[Id], &FileEffectPolicy)> {
@@ -256,7 +288,7 @@ impl Resolver<'_> {
         function: Id,
         effects: Vec<FileEffect>,
         source: &PathPolicySource,
-    ) -> Result<Plan, Diagnostic> {
+    ) -> Result<Plan, PolicyPathError> {
         let selection = match source {
             PathPolicySource::Requirements { requirements } => {
                 PolicySelection::Requirements(distinct_requirements(requirements, Some(site))?)
@@ -291,7 +323,7 @@ impl Resolver<'_> {
             reusable &= scope.reusable;
             roles.extend(scope.roles.iter().copied());
             if !scope.by_function.contains_key(&function) {
-                return Err(Diagnostic::new(
+                return Err(PolicyPathError::new(
                     "invalid_policy_path",
                     site,
                     format!("requirement {id} must apply to function {function}"),
@@ -333,29 +365,27 @@ impl Resolver<'_> {
             policy_decision(self.graph, params, &effects, active, &mut self.remaining).map_err(
                 |failure| match failure {
                     ChoiceFailure::NotUnique(example) => {
-                        let mut diagnostic = Diagnostic::new(
+                        let mut diagnostic = PolicyPathError::new(
                             "policy_path_not_unique",
                             site,
                             "the named policies must determine one path for every Boolean input",
                         );
-                        diagnostic.file_selection = example.map(|example| {
-                            Box::new(FileSelectionEvidence {
-                                function,
-                                effects: effects.clone(),
-                                when: example
-                                    .when
-                                    .into_iter()
-                                    .map(|(slot, equals)| BooleanInput {
-                                        parameter: params[slot],
-                                        equals,
-                                    })
-                                    .collect(),
-                                paths: example.paths.map(|pair| pair.map(|slot| params[slot])),
-                            })
+                        diagnostic.selection = example.map(|example| FileSelectionEvidence {
+                            function,
+                            effects: effects.clone(),
+                            when: example
+                                .when
+                                .into_iter()
+                                .map(|(slot, equals)| BooleanInput {
+                                    parameter: params[slot],
+                                    equals,
+                                })
+                                .collect(),
+                            paths: example.paths.map(|pair| pair.map(|slot| params[slot])),
                         });
                         diagnostic
                     }
-                    ChoiceFailure::WorkLimit => Diagnostic::new(
+                    ChoiceFailure::WorkLimit => PolicyPathError::new(
                         "file_policy_work_limit",
                         site,
                         "proving policy paths would exceed the analysis work or depth limit",

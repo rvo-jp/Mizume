@@ -789,7 +789,9 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         "functions":[helper,entry,sibling],"exports":[helper,entry]}}),
     );
     session.ok(json!({"op":"set_entry","entry":entry}));
-    let incomplete = session.ask(json!({"op":"bind_file_paths","requirements":[default]}));
+    session.ok(json!({"op":"replace","id":first,
+        "node":{"kind":"policy_path","requirements":[default]}}));
+    let incomplete = session.ask(json!({"op":"commit"}));
     assert_eq!(incomplete["ok"], false, "{incomplete}");
     assert!(
         diagnostic(&incomplete, "policy_path_not_unique"),
@@ -811,6 +813,7 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
             .all(|parameter| helper_params[1..].contains(parameter))
     );
 
+    session.ok(json!({"op":"replace","id":first,"node":{"kind":"hole","ty":"path"}}));
     let deny_alternate = session.insert(json!({"kind":"requirement","targets":[module],
         "statement":"Only the fallback is allowed in alternate mode",
         "allowed_file_effects":{"when":{"role":roles[3],"equals":true},"allow":[{"effect":"read","role":roles[2]}]}}));

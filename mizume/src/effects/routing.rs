@@ -13,7 +13,7 @@ use crate::{
 };
 pub(super) use modes::ChoiceFailure;
 pub(super) use modes::Decision;
-use modes::{AppliedChoices, BoundChoice};
+use modes::{AppliedChoices, BoundChoice, FailureEvidence};
 use serde::Serialize;
 use std::{
     borrow::Cow,
@@ -276,15 +276,22 @@ impl<'a> FileRoles<'a> {
             .entry(effects.iter().copied().collect())
             .or_insert_with(|| {
                 let mut remaining = MAX_GUARDED_WORK;
-                modes::plan(graph, self, params, effects, &mut remaining, false)
-                    .ok()
-                    .filter(|choice| !choice.requirements.is_empty())
-                    .map(|plan| {
-                        Rc::new(BoundChoice {
-                            plan,
-                            params: params.into(),
-                        })
+                modes::plan(
+                    graph,
+                    self,
+                    params,
+                    effects,
+                    &mut remaining,
+                    FailureEvidence::Discard,
+                )
+                .ok()
+                .filter(|choice| !choice.requirements.is_empty())
+                .map(|plan| {
+                    Rc::new(BoundChoice {
+                        plan,
+                        params: params.into(),
                     })
+                })
             })
             .clone()
     }
@@ -307,8 +314,15 @@ pub(super) fn policy_decision<'a>(
     for (id, scope) in scopes {
         roles.add(id, scope.condition, Cow::Borrowed(&scope.allowed));
     }
-    modes::plan(graph, &roles, params, effects, remaining, true)
-        .map(|choice| (choice.decision, choice.inserted))
+    modes::plan(
+        graph,
+        &roles,
+        params,
+        effects,
+        remaining,
+        FailureEvidence::Explain,
+    )
+    .map(|choice| (choice.decision, choice.inserted))
 }
 
 fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id) -> bool {

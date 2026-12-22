@@ -168,13 +168,19 @@ struct Case {
     conditions: BTreeMap<usize, bool>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum FailureEvidence {
+    Explain,
+    Discard,
+}
+
 pub(super) fn plan(
     graph: &Graph,
     roles: &FileRoles<'_>,
     params: &[Id],
     effects: &[FileEffect],
     remaining: &mut usize,
-    explain_failure: bool,
+    evidence: FailureEvidence,
 ) -> Result<ModeChoice, ChoiceFailure> {
     let mut requirements = BTreeSet::new();
     let mut cases = Vec::new();
@@ -230,13 +236,14 @@ pub(super) fn plan(
     let imbalance = volume(cases.iter().map(|case| case.conditions.len()));
     if imbalance != Ordering::Equal {
         let mut explanation = (*remaining).min(MAX_COUNTEREXAMPLE_WORK);
-        if explain_failure && cases.len() <= explanation {
+        if matches!(evidence, FailureEvidence::Explain) && cases.len() <= explanation {
             return Err(volume_counterexample(&cases, imbalance, &mut explanation));
         }
         return Err(ChoiceFailure::NotUnique(None));
     }
     let references: Vec<_> = cases.iter().collect();
-    let (decision, inserted) = decision_tree(&references, &mut BTreeMap::new(), remaining)?;
+    let (decision, inserted) =
+        decision_tree(&references, &mut BTreeMap::new(), remaining, evidence)?;
     Ok(ModeChoice {
         requirements,
         decision,
@@ -280,14 +287,14 @@ fn volume_counterexample(
         .collect();
     loop {
         if active.is_empty() {
-            return rejected(&tested, [], None);
+            return rejected(&tested, [], None, FailureEvidence::Explain);
         }
         if charge(remaining, active.len()).is_err() {
             return ChoiceFailure::NotUnique(None);
         }
         let Some((case, _)) = active.iter().find(|(_, exponent)| *exponent != 0) else {
             let paths = [active[0].0.position, active[1].0.position];
-            return rejected(&tested, [], Some(paths));
+            return rejected(&tested, [], Some(paths), FailureEvidence::Explain);
         };
         if tested.len() == MAX_REPORTED_GUARDS || charge(remaining, case.conditions.len()).is_err()
         {
@@ -325,7 +332,11 @@ fn rejected(
     tested: &BTreeMap<usize, bool>,
     additional: impl IntoIterator<Item = (usize, bool)>,
     paths: Option<[usize; 2]>,
+    evidence: FailureEvidence,
 ) -> ChoiceFailure {
+    if matches!(evidence, FailureEvidence::Discard) {
+        return ChoiceFailure::NotUnique(None);
+    }
     // A truncated assignment could turn a valid proof into an incorrect hint.
     if tested.len() > MAX_REPORTED_GUARDS {
         return ChoiceFailure::NotUnique(None);
@@ -347,9 +358,10 @@ fn decision_tree(
     cases: &[&Case],
     tested: &mut BTreeMap<usize, bool>,
     remaining: &mut usize,
+    evidence: FailureEvidence,
 ) -> Result<(Decision, usize), ChoiceFailure> {
     match cases {
-        [] => return Err(rejected(tested, [], None)),
+        [] => return Err(rejected(tested, [], None, evidence)),
         [only] => {
             charge(remaining, only.conditions.len() + 1)?;
             if let Some((&guard, &value)) = only
@@ -357,7 +369,7 @@ fn decision_tree(
                 .iter()
                 .find(|(guard, _)| !tested.contains_key(*guard))
             {
-                return Err(rejected(tested, [(guard, !value)], None));
+                return Err(rejected(tested, [(guard, !value)], None, evidence));
             }
             return Ok((Decision::Bind(only.position), 0));
         }
@@ -393,6 +405,7 @@ fn decision_tree(
                     .iter()
                     .map(|(&guard, &value)| (guard, value)),
                 Some(paths),
+                evidence,
             ));
         }
     }
@@ -413,7 +426,7 @@ fn decision_tree(
             })
             .collect();
         tested.insert(guard, value);
-        decision_tree(&reachable, tested, remaining)
+        decision_tree(&reachable, tested, remaining, evidence)
     };
     let (when_true, true_nodes) = child(true)?;
     let (when_false, false_nodes) = child(false)?;
@@ -476,7 +489,12 @@ mod tests {
         let mut work = MAX_COUNTEREXAMPLE_WORK;
         let failure = if imbalance == Ordering::Equal {
             let active: Vec<_> = cases.iter().collect();
-            let Err(failure) = decision_tree(&active, &mut BTreeMap::new(), &mut work) else {
+            let Err(failure) = decision_tree(
+                &active,
+                &mut BTreeMap::new(),
+                &mut work,
+                FailureEvidence::Explain,
+            ) else {
                 return;
             };
             failure
@@ -550,7 +568,7 @@ mod tests {
             &params,
             &[FileEffect::Read],
             &mut remaining,
-            false,
+            FailureEvidence::Discard,
         ) else {
             panic!("all Boolean inputs have exactly one path and fit the analysis budget");
         };
