@@ -31,6 +31,7 @@
 ## バイト列とファイル
 
 - `byte_buffer.source` は指定したパスを読み込み、`expected_contents` を添えると照合に通ったバイト列でバッファを初期化する。 [指定した内容のファイルだけを使う](FILE_IO.md#指定した内容のファイルだけを使う)
+- `seal_bytes` の `buffer` に局所バッファを指定し、`owned_bytes` の戻り式として使う。`with_bytes` の `value` に呼び出しを置き、`body` 内では `with_bytes` のノードIDを読み取り専用バッファとして指定する。 [確定したバイト列の引渡し](DESIGN.md#確定したバイト列を関数から返す)
 - `with_file_input` はパスか根の相対名を一度開き、ファイル長と読み取りの範囲を `body` に提供する。範囲を読む `byte_buffer` は `range` にスコープのID、開始位置、長さを指定する。 [同じファイルから指定範囲を読む](FILE_IO.md#同じファイルから指定範囲を読む)
 - `with_directory_input` で指定したパスのディレクトリを開き、その有効範囲にある `byte_buffer.relative` で相対名の通常ファイルを読む。 [範囲と状態](FILE_IO.md#指定された根から相対名で読む)
 - `buffer_view` はバッファを読み取り用または書き込み用に借りる。 [借用したビューを使える場所](DESIGN.md#バイトバッファとファイル)

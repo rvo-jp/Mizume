@@ -2255,6 +2255,7 @@ enum Binding {
     Scalar { ty: Type, mutable: bool },
     Array { ty: Type },
     Bytes,
+    SealedBytes,
     FileInput,
     DirectoryInput,
     LineIndex(LineIndexKind),
@@ -2344,6 +2345,10 @@ impl Checker<'_> {
                         unreachable!("containment was validated")
                     };
                     self.name(param, name);
+                    if *ty == Type::OwnedBytes {
+                        self.analysis.error("owned_bytes_parameter", param,
+                            "pass a read-only byte view to a function or acquire an owned result in with_bytes");
+                    }
                     let binding = match *ty {
                         Type::LineIndexView(kind) => Binding::LineIndex(kind),
                         _ => Binding::Scalar {
@@ -2727,7 +2732,7 @@ impl Checker<'_> {
                     scope.locals.push(statement);
                 }
                 Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     self.expect(*value, Type::I32, scope);
                 }
                 Node::AppendChoiceJson {
@@ -2735,7 +2740,7 @@ impl Checker<'_> {
                     value,
                     choice,
                 } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     if self.graph.choice_variants(*choice).is_none() {
                         self.analysis.error(
                             "invalid_choice_type",
@@ -2750,7 +2755,7 @@ impl Checker<'_> {
                     fields,
                     record,
                 } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     if fields.is_some() == record.is_some() {
                         self.analysis.error(
                             "invalid_json_object",
@@ -2796,7 +2801,7 @@ impl Checker<'_> {
                     }
                 }
                 Node::AppendText { buffer, text } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     if text.len() > BYTE_LIMIT {
                         self.analysis.error(
                             "text_too_long",
@@ -2806,11 +2811,11 @@ impl Checker<'_> {
                     }
                 }
                 Node::AppendView { buffer, view } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     self.expect(*view, Type::ByteView, scope);
                 }
                 Node::AppendSize { buffer, value } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     self.expect(*value, Type::Size, scope);
                 }
                 Node::AppendRepeatedByte {
@@ -2818,12 +2823,12 @@ impl Checker<'_> {
                     value,
                     count,
                 } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     self.expect(*value, Type::I32, scope);
                     self.expect(*count, Type::I32, scope);
                 }
                 Node::TruncateBytes { buffer, length } => {
-                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect_mutable_buffer(statement, *buffer, scope);
                     self.expect(*length, Type::Size, scope);
                 }
                 Node::WriteStream { buffer, .. } => {
@@ -2895,6 +2900,12 @@ impl Checker<'_> {
                         self.expect(*next, Type::Size, scope);
                     }
                     scope.bindings.remove(index);
+                }
+                Node::WithBytes { value, body } => {
+                    self.expect(*value, Type::OwnedBytes, scope);
+                    scope.bindings.insert(statement, Binding::SealedBytes);
+                    self.nested_block(*body, scope);
+                    scope.bindings.remove(&statement);
                 }
                 Node::WithFileInput {
                     path,
@@ -3150,7 +3161,7 @@ impl Checker<'_> {
 
     fn expect_buffer(&mut self, at: Id, buffer: Id, scope: &Scope) -> Option<Type> {
         match scope.bindings.get(&buffer) {
-            Some(Binding::Bytes) => Some(Type::I32),
+            Some(Binding::Bytes | Binding::SealedBytes) => Some(Type::I32),
             Some(_) => {
                 self.analysis.error(
                     "expected_byte_buffer",
@@ -3163,6 +3174,19 @@ impl Checker<'_> {
                 self.out_of_scope(at, buffer);
                 None
             }
+        }
+    }
+
+    fn expect_mutable_buffer(&mut self, at: Id, buffer: Id, scope: &Scope) -> Option<Type> {
+        if matches!(scope.bindings.get(&buffer), Some(Binding::SealedBytes)) {
+            self.analysis.error(
+                "immutable_bytes",
+                at,
+                "use the completed byte value for reading or output",
+            );
+            None
+        } else {
+            self.expect_buffer(at, buffer, scope)
         }
     }
 
@@ -3899,13 +3923,28 @@ impl Checker<'_> {
                 Some(Type::Size)
             }
             Node::BufferView { buffer, writable } => {
-                self.expect_buffer(id, *buffer, scope).map(|_| {
-                    if *writable {
-                        Type::ByteOutput
-                    } else {
-                        Type::ByteView
-                    }
-                })
+                if *writable {
+                    self.expect_mutable_buffer(id, *buffer, scope)
+                        .map(|_| Type::ByteOutput)
+                } else {
+                    self.expect_buffer(id, *buffer, scope)
+                        .map(|_| Type::ByteView)
+                }
+            }
+            Node::SealBytes { buffer } => {
+                if !self.graph.incoming().parent(id).is_some_and(|parent| {
+                    matches!(self.graph.nodes[&parent], Node::Function {
+                        result, returns: Type::OwnedBytes, ..
+                    } if result == id)
+                }) {
+                    self.analysis.error(
+                        "unbound_owned_bytes",
+                        id,
+                        "seal a mutable byte buffer as the direct owned result of the function",
+                    );
+                }
+                self.expect_mutable_buffer(id, *buffer, scope)
+                    .map(|_| Type::OwnedBytes)
             }
             Node::ViewByte { view, index }
             | Node::ViewU32Le { view, index, .. }
@@ -4919,6 +4958,25 @@ impl Checker<'_> {
             }
             return None;
         };
+        if *returns == Type::OwnedBytes
+            && !self.graph.incoming().parent(id).is_some_and(|parent| {
+                match self.graph.nodes[&parent] {
+                    Node::WithBytes { value, .. } => value == id,
+                    Node::Function {
+                        result,
+                        returns: Type::OwnedBytes,
+                        ..
+                    } => result == id,
+                    _ => false,
+                }
+            })
+        {
+            self.analysis.error(
+                "unbound_owned_bytes",
+                id,
+                "receive an owned byte value in with_bytes or return it directly to the caller",
+            );
+        }
         if !scope.resources.is_empty() {
             let effects = EffectIndex::of(self.graph, false);
             self.check_resource_invalidation(id, scope, |resource| {

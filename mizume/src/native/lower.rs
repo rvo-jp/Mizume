@@ -546,6 +546,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
+        Type::OwnedBytes => "ptr",
         Type::LineIndexView(_) => "ptr",
         Type::Record(record) | Type::BorrowedRecord(record) => {
             return Cow::Owned(format!("%mizume.record.{record}"));
@@ -1041,6 +1042,13 @@ range_body_{id}:"#
                         "  store i64 {next}, ptr %range_{id}\n  br label %range_test_{id}\nrange_done_{id}:"
                     )
                     .unwrap();
+                }
+                Node::WithBytes { value, body } => {
+                    let bytes = self.expression(value);
+                    writeln!(self.allocas, "  %buffer_{id} = alloca ptr").unwrap();
+                    writeln!(self.body, "  store ptr {bytes}, ptr %buffer_{id}").unwrap();
+                    self.block(body);
+                    writeln!(self.body, "  call void @mizume_bytes_drop(ptr {bytes})").unwrap();
                 }
                 Node::WithFileInput {
                     path: Some(path),
@@ -2540,6 +2548,12 @@ load_done_{id}:
                     "  %v_{id} = call i32 @mizume_bytes_len(ptr %bytes_{id})"
                 )
                 .unwrap();
+            }
+            Node::SealBytes { buffer } => {
+                self.load_buffer(id, *buffer);
+                // The caller now owns these bytes. The callee still drops its other buffers.
+                writeln!(self.body, "  store ptr null, ptr %buffer_{buffer}").unwrap();
+                return format!("%bytes_{id}");
             }
             Node::BufferView { buffer, .. } => {
                 self.load_buffer(id, *buffer);

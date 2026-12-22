@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::{fs, process::Command};
 
 mod input_capture;
+mod owned_bytes;
 
 #[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {

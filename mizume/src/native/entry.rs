@@ -129,6 +129,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             Type::Size
             | Type::F64
             | Type::ByteOutput
+            | Type::OwnedBytes
             | Type::LineIndexView(_)
             | Type::Record(_)
             | Type::BorrowedRecord(_)

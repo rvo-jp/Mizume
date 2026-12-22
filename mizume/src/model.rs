@@ -219,6 +219,7 @@ pub enum Type {
     Size,
     ByteView,
     ByteOutput,
+    OwnedBytes,
     LineIndexView(LineIndexKind),
     Record(Id),
     BorrowedRecord(Id),
@@ -2003,6 +2004,10 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         next: Option<Id>,
     },
+    WithBytes {
+        value: Id,
+        body: Id,
+    },
     WithFileInput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<Id>,
@@ -2076,6 +2081,9 @@ pub(crate) enum Node {
         buffer: Id,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         writable: bool,
+    },
+    SealBytes {
+        buffer: Id,
     },
     ViewByte {
         view: Id,
@@ -3253,6 +3261,10 @@ macro_rules! node_edges {
                     $child!(next, Expression);
                 }
             }
+            Node::WithBytes { value, body } => {
+                $child!(value, Expression);
+                $child!(body, Block);
+            }
             Node::WithFileInput {
                 path,
                 relative,
@@ -3387,6 +3399,9 @@ macro_rules! node_edges {
             Node::Binary { left, right, .. } | Node::ViewCompare { left, right } => {
                 $child!(left, Expression);
                 $child!(right, Expression);
+            }
+            Node::SealBytes { buffer } => {
+                $reference!(buffer, Binding);
             }
             Node::Call { function, args } => {
                 $reference!(function, Call);
@@ -3867,6 +3882,7 @@ impl Node {
             | Self::While { .. }
             | Self::ForRange { .. }
             | Self::WithFileInput { .. }
+            | Self::WithBytes { .. }
             | Self::WithDirectoryInput { .. }
             | Self::WithLineIndex { .. }
             | Self::WithCResource { .. } => Role::Statement,
@@ -3913,6 +3929,7 @@ impl Node {
             | Self::IntegerDivision { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
+            | Self::SealBytes { .. }
             | Self::UnsafeCCall { .. }
             | Self::Hole { .. } => Role::Expression,
             Self::Requirement { .. } => Role::Requirement,

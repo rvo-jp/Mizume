@@ -27,6 +27,7 @@ impl OwnedLayouts {
             Type::Path
             | Type::ByteView
             | Type::ByteOutput
+            | Type::OwnedBytes
             | Type::BorrowedRecord(_)
             | Type::LineIndexView(_) => None,
         }
