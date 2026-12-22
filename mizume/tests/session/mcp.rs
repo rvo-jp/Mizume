@@ -846,6 +846,13 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         .remove("node_guide")
         .unwrap();
     assert_eq!(guide, description["nodes"]);
+    assert!(
+        guide
+            .as_str()
+            .unwrap()
+            .contains("`requirements` / `definition` のいずれか")
+    );
+
     assert_eq!(bundled, plain);
     let (failed, verification) = tool(&mut session, "verify", json!({}));
     assert!(!failed, "{verification}");

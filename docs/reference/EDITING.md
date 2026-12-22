@@ -25,6 +25,8 @@
 
 返り値の `updated_module` はモジュール ID、公開名と利用先 ID の対応、再利用・削除したノード数を含む。実行結果の保持は、保存条件を使う `deliver` または検証付きの `apply` で確認する。 [共有依存と利用側の検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/files/test_delimited_check.py)
 
+旧版から取り込んだ保持方針が、新版でもそのモジュールや関数に適用される場合は、共有定義が参照しなくなっても利用側に保持する。後の版が同じ方針を再び参照した場合は、内容の一致を照合して利用側のIDを再利用する。
+
 ### 依存モジュールからコンポーネントを組み立てる
 
 `{"op":"assemble_component","component":"checker.component.json"}` を編集に指定する。コンポーネントのファイルを対象 SPG と同じディレクトリに置く。形式は `format:1`、依存を並べた任意の `dependencies`、ノード ID と構造化ノードの対応表 `nodes`、任意の `entry`。指定した入口を実行入口にする。入口を省略した場合は、組み立て前の入口を引き継ぐ。

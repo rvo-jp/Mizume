@@ -4046,6 +4046,14 @@ impl Node {
         self.edges(|id, _, _| visit(id));
     }
 
+    /// Follow code, types, and constructive declarations. A requirement's
+    /// targets describe its scope and are not implementation dependencies.
+    pub(crate) fn implementation_dependencies(&self, visit: impl FnMut(Id)) {
+        if !matches!(self, Self::Requirement { .. }) {
+            self.dependencies(visit);
+        }
+    }
+
     /// Policy references affect the choice but carry no executable code.
     pub(crate) fn executable_dependencies(&self, mut visit: impl FnMut(Id)) {
         self.edges(|id, kind, _| {

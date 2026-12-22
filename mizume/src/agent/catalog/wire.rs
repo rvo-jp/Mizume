@@ -70,6 +70,8 @@ pub(super) fn edits() -> &'static Value {
         require_archive_pin(variant(&mut schema, "op", "update_native_archive"));
         require_path_source(variant(&mut schema["$defs"]["Node"], "kind", "policy_path"));
         require_path_source(variant(&mut schema, "op", "bind_file_paths"));
+        variant(&mut schema["$defs"]["Node"], "kind", "policy_path_definition")
+            ["properties"]["requirements"]["uniqueItems"] = json!(true);
         let file_input = variant(&mut schema["$defs"]["Node"], "kind", "with_file_input");
         let supplied = |field: &str| {
             json!({"required": [field], "properties": {field: {"not": {"type": "null"}}}})
@@ -161,6 +163,7 @@ fn require_path_source(schema: &mut Value) {
             .collect(),
     );
     schema["additionalProperties"] = json!(false);
+    schema["properties"]["requirements"]["uniqueItems"] = json!(true);
 }
 
 fn require_archive_pin(archive: &mut Value) {
@@ -269,9 +272,21 @@ pub(in crate::agent) fn node_guide() -> &'static str {
         for variant in edits()["$defs"]["Node"]["oneOf"].as_array().expect("node kinds") {
             let properties = variant["properties"].as_object().expect("node properties");
             let required = variant["required"].as_array().expect("required node fields");
+            let alternatives: Vec<_> = variant["oneOf"].as_array().into_iter().flatten()
+                .filter_map(|form| match form["required"].as_array()?.as_slice() {
+                    [field] if properties.contains_key(field.as_str()?) => field.as_str(),
+                    _ => None,
+                }).collect();
             let fields = |mandatory| {
-                properties.keys().filter(|field| *field != "kind" && required.iter().any(|name| name.as_str() == Some(field.as_str())) == mandatory)
-                    .map(|field| format!("`{field}`")).collect::<Vec<_>>().join(", ")
+                let mut fields: Vec<_> = properties.keys()
+                    .filter(|field| *field != "kind" && !alternatives.contains(&field.as_str())
+                        && required.iter().any(|name| name == field.as_str()) == mandatory)
+                    .map(|field| format!("`{field}`")).collect();
+                if mandatory && !alternatives.is_empty() {
+                    fields.push(format!("{} のいずれか", alternatives.iter()
+                        .map(|field| format!("`{field}`")).collect::<Vec<_>>().join(" / ")));
+                }
+                fields.join(", ")
             };
             let name = properties["kind"]["const"].as_str().expect("node kind");
             writeln!(guide, "| `{name}` | {} | {} |", fields(true), fields(false)).unwrap();

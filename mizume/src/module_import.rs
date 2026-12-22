@@ -155,6 +155,7 @@ fn update_selected(
         }
     }
     to.reuse_dependencies(draft, &mut retained)?;
+    to.reuse_unchanged_policies(&from, &current, draft, &mut retained)?;
     let reused_nodes = retained.ids.len();
     let (ids, next) = to.assign(draft.next_id, retained.ids)?;
     let shared: BTreeSet<_> = from
@@ -172,10 +173,14 @@ fn update_selected(
         }
     }
     let used: BTreeSet<_> = ids.values().copied().collect();
-    let removed: Vec<_> = current
-        .values()
-        .copied()
-        .filter(|id| !used.contains(id) && !shared.contains(id))
+    let removed: Vec<_> = current.iter()
+        .filter_map(|(&source, &target)| {
+            let retained = matches!(&draft.nodes[&target], Node::Requirement { retained: true, .. })
+                && matches!(to.graph.nodes.get(&source),
+                    Some(Node::Requirement { allowed_file_effects: Some(_), retained: true, targets, .. })
+                    if targets.iter().any(|id| to.nodes.contains(id)));
+            (!used.contains(&target) && !shared.contains(&target) && !retained).then_some(target)
+        })
         .collect();
     for id in &removed {
         draft.nodes.remove(id);
@@ -236,10 +241,7 @@ impl Copies {
 // and uses the ordinary node dependencies. Requirements carry selected
 // declarations into a module without extending the module's code closure.
 fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
-    if matches!(node, Node::Requirement { .. }) {
-        return;
-    }
-    node.dependencies(&mut visit);
+    node.implementation_dependencies(&mut visit);
     let owner = match node {
         Node::Function { .. } => graph
             .function_memberships()
@@ -411,6 +413,50 @@ impl<'a> Module<'a> {
             let local = lookup(draft, name)?;
             let dependency = Self::from_root(self.graph, id)?;
             for (source, target) in dependency.pinned_copy(draft, local)? {
+                copies.insert(source, target)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Recover an unchanged policy that was kept locally when a previous
+    /// version stopped using it in its path definitions.
+    fn reuse_unchanged_policies(
+        &self,
+        previous: &Self,
+        current: &BTreeMap<Id, Id>,
+        draft: &Graph,
+        copies: &mut Copies,
+    ) -> Outcome<()> {
+        for (&source, next) in &self.policies {
+            if copies.ids.contains_key(&source) || previous.nodes.contains(&source) {
+                continue;
+            }
+            let Some(mut prior) = previous
+                .graph
+                .nodes
+                .get(&source)
+                .and_then(|node| portable_policy(node, &previous.nodes))
+            else {
+                continue;
+            };
+            if &prior != next
+                || !matches!(&prior, Node::Requirement { retained: true, targets, .. } if !targets.is_empty())
+            {
+                continue;
+            }
+            prior.map_ids(|id| current[&id]);
+            let mut candidates = draft.nodes.iter().filter_map(|(&id, rule)| {
+                (rule == &prior && !copies.assigned.contains(&id)).then_some(id)
+            });
+            if let Some(target) = candidates.next() {
+                if candidates.next().is_some() {
+                    return Err(failure(
+                        "module_dependency_conflict",
+                        target,
+                        "more than one installed requirement matches the retained file policy",
+                    ));
+                }
                 copies.insert(source, target)?;
             }
         }

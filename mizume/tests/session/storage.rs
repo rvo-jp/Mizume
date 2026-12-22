@@ -126,6 +126,70 @@ fn larger_module_import_does_not_rewrite_a_reused_policy_projection() {
 }
 
 #[test]
+fn module_update_keeps_and_reuses_a_retained_policy_unlinked_from_its_definition() {
+    let temp = tempfile::tempdir().unwrap();
+    let initial = temp.path().join("initial.spg.json");
+    let revised = temp.path().join("revised.spg.json");
+    let graph = json!({"format":1,"revision":1,"next_id":11,"entry":null,"nodes":{
+        "1":{"kind":"parameter","name":"input","ty":"path"},
+        "2":{"kind":"policy_path","definition":10},
+        "3":{"kind":"byte_buffer","name":"data","source":2},
+        "4":{"kind":"block","statements":[3]},
+        "5":{"kind":"byte_len","buffer":3},
+        "6":{"kind":"function","name":"length","params":[1],"body":4,"result":5,"returns":"i32"},
+        "7":{"kind":"module","name":"reader","functions":[6],"exports":[6]},
+        "8":{"kind":"requirement","targets":[7],"retained":true,"statement":"Read the input",
+             "allowed_file_effects":[{"effect":"read","argument":0},"write"]},
+        "9":{"kind":"requirement","targets":[7],"retained":true,"statement":"No named writes",
+             "allowed_file_effects":["read"]},
+        "10":{"kind":"policy_path_definition","requirements":[8,9]}
+    }});
+    let original = serde_json::to_vec(&graph).unwrap();
+    fs::write(&initial, &original).unwrap();
+    let mut modified = graph;
+    modified["nodes"]["10"]["requirements"] = json!([8]);
+    let modified = serde_json::to_vec(&modified).unwrap();
+    fs::write(revised, &modified).unwrap();
+    let from = json!({"snapshot":"initial.spg.json","sha256":super::sha256(&original)});
+    let to = json!({"snapshot":"revised.spg.json","sha256":super::sha256(&modified)});
+    let path = temp.path().join("consumer.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, imported) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[
+        {"op":"import_module","module":"reader","snapshot":from["snapshot"],"sha256":from["sha256"]}]}),
+    );
+    assert!(!failed, "{imported}");
+    let retained = |snapshot: &std::path::Path| -> serde_json::Value {
+        let graph: serde_json::Value =
+            serde_json::from_slice(&fs::read(snapshot).unwrap()).unwrap();
+        json!(
+            graph["nodes"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter_map(|(id, node)| (node["statement"] == "No named writes").then_some(id))
+                .collect::<Vec<_>>()
+        )
+    };
+    let installed = retained(&path);
+    assert_eq!(installed.as_array().unwrap().len(), 1);
+    for (revision, old, new) in [(1, &from, &to), (2, &to, &from)] {
+        let (failed, updated) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":revision,"edits":[
+            {"op":"update_module","module":"reader","from":old,"to":new}]}),
+        );
+        assert!(!failed, "{updated}");
+        assert_eq!(retained(&path), installed);
+    }
+    session.close();
+}
+
+#[test]
 fn binding_path_holes_checks_the_whole_edit_and_intersected_scope() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("binding.spg.json");
