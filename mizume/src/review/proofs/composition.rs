@@ -71,7 +71,7 @@ impl Composition {
         } else {
             let loaded = approvals.each_ref().map(|(commit, predicate)| {
                 let baseline = context.baselines.get(commit)?.as_ref().ok()?;
-                Some((baseline.historical(), *predicate))
+                baseline.approved_predicate(*predicate).ok()
             });
             let [Some(producer), Some(consumer), Some(conclusion)] = loaded else {
                 return None;

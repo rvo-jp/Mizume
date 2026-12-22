@@ -162,6 +162,20 @@ impl AlignedBase {
     ) -> Outcome<crate::native::equivalence::Postcondition> {
         use crate::native::equivalence::{Postcondition, verify_postcondition};
 
+        let (reference, predicate) = self.approved_predicate(base_predicate)?;
+        let mut result = verify_postcondition(reference, predicate, candidate, target)?;
+        if let Postcondition::Unsupported {
+            side: "predicate",
+            node,
+            ..
+        } = &mut result
+        {
+            *node = self.source_id(*node);
+        }
+        Ok(result)
+    }
+
+    pub(super) fn approved_predicate(&self, base_predicate: Id) -> Outcome<(&Graph, Id)> {
         if !self
             .historical()
             .function_memberships()
@@ -179,16 +193,7 @@ impl AlignedBase {
             .iter()
             .find_map(|(&key, &source)| (source == base_predicate).then_some(key))
             .unwrap_or(base_predicate);
-        let mut result = verify_postcondition(&self.graph, predicate, candidate, target)?;
-        if let Postcondition::Unsupported {
-            side: "predicate",
-            node,
-            ..
-        } = &mut result
-        {
-            *node = self.source_id(*node);
-        }
-        Ok(result)
+        Ok((&self.graph, predicate))
     }
 
     pub(super) fn annotate(&self, items: &mut [Value]) {

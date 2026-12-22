@@ -36,12 +36,21 @@ fn less_than(session: &mut Session, binding: &Value, upper: i32) -> Value {
     session.insert(json!({"kind":"binary","op":"less_than","left":value,"right":upper}))
 }
 
-#[test]
-fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_result() {
+fn solver_available() -> bool {
     let executable = std::env::var_os("MIZUME_Z3").unwrap_or_else(|| "z3".into());
     match Command::new(executable).arg("--version").output() {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-        output => assert!(output.unwrap().status.success()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        output => {
+            assert!(output.unwrap().status.success());
+            true
+        }
+    }
+}
+
+#[test]
+fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_result() {
+    if !solver_available() {
+        return;
     }
     let _native = native_process_guard();
 
@@ -167,4 +176,138 @@ fn approved_contracts_cover_shared_callers_only_when_they_imply_the_promised_res
         }
         edit.close();
     }
+}
+
+#[test]
+fn composing_record_contracts_uses_fields_from_each_approved_layout() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":0}));
+    let amount = edit.insert(json!({"kind":"record_field","name":"amount","ty":"i32"}));
+    let other = edit.insert(json!({"kind":"record_field","name":"irrelevant","ty":"i32"}));
+    let data = edit.insert(json!({"kind":"record_type","name":"Data","fields":[amount,other]}));
+    let data_type = json!({"record":data});
+    let seed = integer(&mut edit, 2);
+    let unrelated = integer(&mut edit, 99);
+    let value = edit.insert(json!({"kind":"record_value","record":data,
+        "fields":[{"field":amount,"value":seed},{"field":other,"value":unrelated}]}));
+    let input = parameter(&mut edit, "request");
+    let body = empty_block(&mut edit);
+    let provider = edit.insert(json!({"kind":"function","name":"produce","params":[input],
+        "body":body,"result":value,"returns":data_type}));
+
+    let entry =
+        |edit: &mut Session| edit.insert(json!({"kind":"parameter","name":"data","ty":data_type}));
+    let field = |edit: &mut Session, param: &Value| {
+        let value = read(edit, param);
+        edit.insert(json!({"kind":"record_get","value":value,"field":amount}))
+    };
+    let available = |edit: &mut Session, param: &Value| {
+        let field = field(edit, param);
+        let limit = integer(edit, 10);
+        edit.insert(json!({"kind":"binary","op":"less_than","left":field,"right":limit}))
+    };
+    let request = parameter(&mut edit, "request");
+    let data_value = entry(&mut edit);
+    let bound = available(&mut edit, &data_value);
+    let provider_rule = function(
+        &mut edit,
+        "valid_data",
+        &[request, data_value],
+        &bound,
+        "bool",
+    );
+
+    let parameter_value = entry(&mut edit);
+    let selected = field(&mut edit, &parameter_value);
+    let consumer = function(&mut edit, "consume", &[parameter_value], &selected, "i32");
+    let data_value = entry(&mut edit);
+    let output = parameter(&mut edit, "output");
+    let source_bound = available(&mut edit, &data_value);
+    let result_bound = less_than(&mut edit, &output, 10);
+    let no_promise = edit.insert(json!({"kind":"bool","value":true}));
+    let rule = edit.insert(json!({"kind":"if_value","condition":source_bound,
+        "when_true":result_bound,"when_false":no_promise,"returns":"bool"}));
+    let consumer_rule = function(&mut edit, "valid_use", &[data_value, output], &rule, "bool");
+
+    let request = parameter(&mut edit, "request");
+    let output = parameter(&mut edit, "output");
+    let bound = less_than(&mut edit, &output, 10);
+    let conclusion = function(&mut edit, "valid_route", &[request, output], &bound, "bool");
+    let routes = ["first", "second"].map(|name| {
+        let input = parameter(&mut edit, "request");
+        let arg = read(&mut edit, &input);
+        let produced = call(&mut edit, &provider, arg);
+        let result = call(&mut edit, &consumer, produced);
+        function(&mut edit, name, &[input], &result, "i32")
+    });
+    let functions = [
+        &provider,
+        &provider_rule,
+        &consumer,
+        &consumer_rule,
+        &conclusion,
+    ]
+    .into_iter()
+    .chain(&routes)
+    .collect::<Vec<_>>();
+    edit.insert(
+        json!({"kind":"module","name":"workflow","functions":functions,"exports":functions}),
+    );
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+    git(dir.path(), &["init", "--quiet"]);
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &["commit", "--quiet", "-m", "Approve data producer"],
+    );
+    let producer_approval = git(dir.path(), &["rev-parse", "HEAD"]);
+
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":1}));
+    edit.ok(json!({"op":"replace","id":data,"node":{"kind":"record_type","name":"Data","fields":[other,amount]}}));
+    edit.ok(json!({"op":"commit"}));
+    edit.close();
+    git(dir.path(), &["add", "project.spg.json"]);
+    git(
+        dir.path(),
+        &[
+            "commit",
+            "--quiet",
+            "-m",
+            "Approve consumer with the alternative layout",
+        ],
+    );
+    let consumer_approval = git(dir.path(), &["rev-parse", "HEAD"]);
+
+    let mut edit = Session::open(&path);
+    edit.ok(json!({"op":"begin","revision":2}));
+    let mut retain = |target: &Value, condition: &Value, commit: &str| {
+        edit.insert(json!({"kind":"requirement","targets":[target],"retained":true,
+            "statement":"Keep the approved boundary condition.","postcondition":{"commit":commit,"predicate":condition}}))
+    };
+    let provider_check = retain(&provider, &provider_rule, &producer_approval);
+    let consumer_check = retain(&consumer, &consumer_rule, &consumer_approval);
+    let route_checks = routes
+        .each_ref()
+        .map(|route| retain(route, &conclusion, &consumer_approval));
+    edit.ok(json!({"op":"commit"}));
+    let verification = edit.ok(json!({"op":"verify"}));
+    let rows = verification["postconditions"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    for (route, row) in route_checks.iter().zip(&rows[2..]) {
+        assert_eq!(&row["requirement"], route);
+        assert_eq!(row["status"], "satisfied");
+        assert_eq!(
+            row["composed_from"],
+            json!([provider_check, consumer_check])
+        );
+    }
+    edit.close();
 }

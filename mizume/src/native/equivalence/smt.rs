@@ -1297,16 +1297,27 @@ pub(super) fn postcondition_query(
         None,
     )
     .map_err(|failure| ("candidate", failure))?;
-    let predicate_inputs: Vec<_> = args
-        .iter()
-        .map(String::as_str)
-        .zip(&signature.params)
-        .chain(std::iter::once((AFTER, &signature.returns)))
-        .map(|(name, shape)| input_term(&rules, name, shape))
-        .collect();
-    let condition = invoke(&rules.symbol(predicate), &predicate_inputs);
+    let condition = invoke_predicate(
+        &rules,
+        predicate,
+        args.iter()
+            .map(String::as_str)
+            .zip(&signature.params)
+            .chain(std::iter::once((AFTER, &signature.returns))),
+    );
     writeln!(query, "(assert (not {condition}))").unwrap();
     Ok(query)
+}
+
+fn invoke_predicate<'a>(
+    lower: &Lower<'_>,
+    predicate: Id,
+    inputs: impl Iterator<Item = (&'a str, &'a ValueShape)>,
+) -> String {
+    let terms: Vec<_> = inputs
+        .map(|(name, shape)| input_term(lower, name, shape))
+        .collect();
+    invoke(&lower.symbol(predicate), &terms)
 }
 
 /// Search for an abstract intermediate and final value that invalidate the
@@ -1314,31 +1325,25 @@ pub(super) fn postcondition_query(
 pub(super) fn postcondition_implication(
     contracts: [(&Graph, Id); 3],
 ) -> Option<(String, Boundary)> {
-    let [Some(mut producer), Some(consumer), Some(output)] =
+    let [Some(mut producer), Some(consumer), Some(mut output)] =
         contracts.map(|(graph, predicate)| Boundary::for_function(graph, predicate).ok())
     else {
         return None;
     };
     let (intermediate, inputs) = producer.params.split_last()?;
-    let (result, output_inputs) = output.params.split_last()?;
+    let result = output.params.pop()?;
     let [consumer_input, consumer_output] = consumer.params.as_slice() else {
         return None;
     };
     if [&producer, &consumer, &output].iter().any(|boundary| {
-        boundary.returns != ValueShape::Scalar(Type::Bool)
-            || boundary.params.iter().any(|shape| {
-                !matches!(
-                    shape,
-                    ValueShape::Scalar(Type::Bool | Type::I32 | Type::Size)
-                )
-            })
-    }) || inputs != output_inputs
-        || (intermediate, result) != (consumer_input, consumer_output)
+        boundary.returns != ValueShape::Scalar(Type::Bool) || !boundary.choices.is_empty()
+    }) || inputs != output.params
+        || (intermediate, &result) != (consumer_input, consumer_output)
     {
         return None;
     }
     let input_count = inputs.len();
-    producer.params.push(ValueShape::Scalar(result.ty()));
+    producer.params.push(result);
     let [source, sink, whole] = contracts;
     let mut source_rule = Lower::new(source.0, "source_rule");
     let mut sink_rule = Lower::new(sink.0, "sink_rule");
@@ -1357,11 +1362,25 @@ pub(super) fn postcondition_implication(
             &whole_rule.definitions,
         ],
     );
-    let source = invoke(&source_rule.symbol(source.1), &values[..=input_count]);
-    let sink = invoke(&sink_rule.symbol(sink.1), &values[input_count..]);
-    let mut whole_inputs = values[..input_count].to_vec();
-    whole_inputs.push(values[input_count + 1].clone());
-    let whole = invoke(&whole_rule.symbol(whole.1), &whole_inputs);
+    let pairs: Vec<_> = values
+        .iter()
+        .map(String::as_str)
+        .zip(&producer.params)
+        .collect();
+    let source = invoke_predicate(
+        &source_rule,
+        source.1,
+        pairs[..=input_count].iter().copied(),
+    );
+    let sink = invoke_predicate(&sink_rule, sink.1, pairs[input_count..].iter().copied());
+    let whole = invoke_predicate(
+        &whole_rule,
+        whole.1,
+        pairs[..input_count]
+            .iter()
+            .copied()
+            .chain([pairs[input_count + 1]]),
+    );
     writeln!(query, "(assert (and {source} {sink} (not {whole})))").unwrap();
     Some((query, producer))
 }
