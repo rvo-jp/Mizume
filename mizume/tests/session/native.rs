@@ -40,12 +40,13 @@ fn a_file_policy_completes_missing_paths_before_native_verification() {
         json!({"kind":"i32","value":0}),
         json!({"kind":"function","name":"report_length","params":[7,8,9],"body":16,"result":17,"returns":"i32"}),
         json!({"kind":"requirement","statement":"Use the input and output roles","targets":[18],"retained":true,
-            "allowed_file_effects":[{"effect":"read","parameter":7},{"effect":"write","parameter":8}],
-            "publish_output_on_success":8}),
+            "allowed_file_effects":[{"effect":"read","parameter":7},{"effect":"write","parameter":8}]}),
         json!({"kind":"requirement","statement":"Report the selected input length","targets":[18],
             "inputs":["source.csv","report.txt","alternate.csv"],"exit_code":0,"retained":true,
             "files":{"setup":{"source.csv":"a,b\n","report.txt":"old","alternate.csv":"longer input"},
                      "expect":{"source.csv":"a,b\n","report.txt":"4","alternate.csv":"longer input"}}}),
+        json!({"kind":"requirement","statement":"Publish the report only on success",
+            "targets":[18],"retained":true,"publish_output_on_success":8}),
     ]
     .into_iter()
     .map(insert)

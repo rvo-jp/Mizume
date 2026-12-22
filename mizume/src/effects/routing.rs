@@ -1,6 +1,7 @@
 use super::{EffectIndex, PermissionSet, scoped_permissions};
 use crate::{
     check::{CheckedGraph, validate},
+    diagnostic::{Diagnostic, PendingCondition},
     kernel::{Outcome, failure},
     model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
@@ -20,30 +21,26 @@ fn is_zero(count: &usize) -> bool {
 }
 
 pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
-    let mut trial = graph.clone();
-    // The operation can follow insertion of its policy in the same draft.
-    // Temporarily omit that policy while checking structural preconditions.
     let Some(Node::Requirement {
-        allowed_file_effects,
-        publish_output_on_success,
+        allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
         targets,
         ..
-    }) = trial.nodes.get_mut(&requirement)
+    }) = graph.nodes.get(&requirement)
     else {
         return Err(expected_policy(requirement));
     };
-    let Some(FileEffectPolicy::Always(allowed)) = allowed_file_effects.take() else {
-        return Err(expected_policy(requirement));
-    };
-    // The output check also constrains the write path before it is routed.
-    // Restore the declaration before validating and installing the result.
-    let publication = publish_output_on_success.take();
-    let targets = targets.clone();
-    validate(&trial)?;
-    let permissions: BTreeMap<_, _> = scoped_permissions(&trial, &targets, &allowed)
+    // Only path checks can be settled by the planned edits. Type and
+    // structure errors still stop the analysis before it reads the graph.
+    if let Err(issues) = validate(graph)
+        && !issues.iter().all(is_path_check)
+    {
+        return Err(issues);
+    }
+    let permissions: BTreeMap<_, _> = scoped_permissions(graph, targets, allowed)
         .map_err(|message| failure("invalid_file_effect_requirement", requirement, message))?
         .into_iter()
         .collect();
+    let mut trial = graph.clone();
     let index = EffectIndex::shared(&trial, true);
     let paths = index
         .paths()
@@ -72,17 +69,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         }
     }
     let call_arguments = route_calls(&mut trial, &permissions)?;
-    let Some(Node::Requirement {
-        allowed_file_effects,
-        publish_output_on_success,
-        ..
-    }) = trial.nodes.get_mut(&requirement)
-    else {
-        unreachable!("routing preserves the requirement");
-    };
     drop(permissions);
-    *allowed_file_effects = Some(FileEffectPolicy::Always(allowed));
-    *publish_output_on_success = publication;
     let checked = CheckedGraph::new(&trial)?;
     if let Some(pending) = checked
         .analysis()
@@ -102,6 +89,20 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         routed_file_operations: routed,
         routed_call_arguments: call_arguments,
     })
+}
+
+fn is_path_check(issue: &Diagnostic) -> bool {
+    issue
+        .file_effect
+        .as_ref()
+        .is_some_and(|effect| effect.parameter.is_some())
+        || matches!(
+            issue.pending_condition,
+            Some(PendingCondition::FileEffect {
+                effect: Some(FileEffect::Write),
+                ..
+            })
+        )
 }
 
 fn destination(
