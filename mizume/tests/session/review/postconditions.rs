@@ -604,4 +604,45 @@ fn a_module_postcondition_applies_to_new_public_functions() {
         assert_eq!(row["status"], "satisfied");
     }
     edit.close();
+
+    if std::env::var_os("MIZUME_Z3").is_some_and(|path| std::path::Path::new(&path).is_absolute()) {
+        let compiler = env!("CARGO_BIN_EXE_mizume");
+        let recorded = Command::new(compiler)
+            .arg("record-proofs")
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(recorded.status.success(), "{recorded:?}");
+        let receipt: Value = serde_json::from_slice(&recorded.stdout).unwrap();
+        assert_eq!(
+            receipt["discharged"].as_array().unwrap().len(),
+            exports.len()
+        );
+        let approved_receipt = dir.path().join("proofs.json");
+        std::fs::write(&approved_receipt, &recorded.stdout).unwrap();
+
+        let mut edit = Session::open(&path);
+        edit.ok(json!({"op":"begin","revision":3}));
+        edit.ok(json!({"op":"replace","id":bad,"node":{"kind":"i32","value":99}}));
+        edit.ok(json!({"op":"commit"}));
+        edit.close();
+        let checked = Command::new(compiler)
+            .arg("call")
+            .arg(&path)
+            .args(["verify", "{}"])
+            .env("MIZUME_APPROVED_PROOF_RECEIPT", approved_receipt)
+            .env(
+                "MIZUME_APPROVED_PROOF_RECEIPT_SHA256",
+                super::super::sha256(&recorded.stdout),
+            )
+            .output()
+            .unwrap();
+        assert!(checked.status.success(), "{checked:?}");
+        let checked: Value = serde_json::from_slice(&checked.stdout).unwrap();
+        assert_eq!(checked["reused_solver_checks"], exports.len() - 1);
+        assert_eq!(
+            checked["postconditions"][exports.len() - 1]["status"],
+            "violated"
+        );
+    }
 }
