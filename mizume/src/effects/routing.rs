@@ -1,6 +1,6 @@
 use super::{EffectIndex, FilePolicyResult, PermissionSet, assess_file_policy, scoped_permissions};
 use crate::{
-    check::{CheckedGraph, validate_for_path_routing},
+    check::{CheckedGraph, path_routing_permissions},
     kernel::{Outcome, failure},
     model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
@@ -31,7 +31,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     else {
         return Err(expected_policy(requirement));
     };
-    validate_for_path_routing(graph)?;
+    let publication = path_routing_permissions(graph)?;
     let mut permissions: BTreeMap<_, _> = scoped_permissions(graph, targets, allowed)
         .map_err(|message| failure("invalid_file_effect_requirement", requirement, message))?
         .into_iter()
@@ -54,14 +54,10 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             }
         }
     }
-    if let Some(entry) = graph.entry_interface()
-        && let Some(roles) = permissions.get_mut(&entry.entry)
-        && let Some((_, output)) = graph.entry_publication()
-        && let Some(source) = entry.publication_source(output.destination)
+    if let Some((entry, allowed)) = publication
+        && let Some(roles) = permissions.get_mut(&entry)
     {
-        roles
-            .other
-            .push(Cow::Owned(output.file_permissions(source)));
+        roles.other.push(Cow::Owned(allowed));
     }
     let mut trial = graph.clone();
     let routed = route_operations(&mut trial, &permissions)?;

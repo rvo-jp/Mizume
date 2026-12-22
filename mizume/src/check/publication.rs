@@ -18,6 +18,22 @@ pub(crate) struct CheckedPublication {
     pub(crate) source: PublicationSource,
 }
 
+impl CheckedPublication {
+    pub(super) fn file_permissions(&self) -> BTreeSet<FilePermission> {
+        let mut allowed = BTreeSet::from([
+            FilePermission::Any(FileEffect::Read),
+            FilePermission::Any(FileEffect::ReadRelative),
+        ]);
+        if self.source == PublicationSource::Path {
+            allowed.insert(FilePermission::Parameter {
+                effect: FileEffect::Write,
+                parameter: self.paths.destination,
+            });
+        }
+        allowed
+    }
+}
+
 pub(super) fn check_effects(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -271,7 +287,7 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
         );
         return;
     }
-    let allowed = publication.paths.file_permissions(publication.source);
+    let allowed = publication.file_permissions();
     let index = EffectIndex::of(graph, true);
     match effects::assess_file_policy(index, target, &allowed) {
         FilePolicyResult::Satisfied => {}

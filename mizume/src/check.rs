@@ -20,9 +20,9 @@ use crate::effects::{
 };
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
-    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileReadLimit,
-    Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node,
-    PublicationSource, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
+    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
+    FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
+    Node, PublicationSource, ReturnValue, Role, Type, USAGE_EXIT, valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -737,10 +737,21 @@ pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
 
 /// Path routing requires sound types and references. It can resolve a path
 /// mismatch or an unknown origin, so those failures are checked in the result.
-pub(crate) fn validate_for_path_routing(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
-    match validate(graph) {
-        Err(issues)
-            if issues.iter().all(|issue| {
+pub(crate) fn path_routing_permissions(
+    graph: &Graph,
+) -> Result<Option<(Id, BTreeSet<FilePermission>)>, Vec<Diagnostic>> {
+    let publication = |analysis: &Analysis| {
+        graph.entry.zip(
+            analysis
+                .output_commit
+                .as_ref()
+                .map(CheckedPublication::file_permissions),
+        )
+    };
+    match validate_structure(graph) {
+        Ok(analysis) => Ok(publication(&analysis)),
+        Err(analysis)
+            if analysis.diagnostics.iter().all(|issue| {
                 issue
                     .file_effect
                     .as_ref()
@@ -754,9 +765,9 @@ pub(crate) fn validate_for_path_routing(graph: &Graph) -> Result<(), Vec<Diagnos
                     )
             }) =>
         {
-            Ok(())
+            Ok(publication(&analysis))
         }
-        result => result,
+        Err(analysis) => Err(analysis.diagnostics),
     }
 }
 
