@@ -1648,12 +1648,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     let valid = matches!(graph.nodes.get(&contract), Some(Node::Requirement {
                         retained: true, targets, postcondition: Some(condition), ..
                     }) if condition.is_self_contained()
-                        && matches!(targets.as_slice(), [target] if exports.contains(target)));
+                        && matches!(targets.as_slice(), [target] if exports.contains(target)
+                            || (*target == id && matches!(condition.as_ref(), ApprovedPostcondition::Pinned { .. }))));
                     if !valid || !declared.insert(contract) {
                         analysis.error(
                             "invalid_module_contract",
                             id,
-                            format!("contract {contract} must be a distinct retained postcondition for one export of this module"),
+                            format!("contract {contract} must be a distinct retained postcondition for an export or a pinned condition for this module"),
                         );
                     }
                 }
@@ -1694,12 +1695,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 seen.insert(id);
                 if key.trim().is_empty()
                     || name.trim().is_empty()
-                    || !matches!(ty, Type::Bool | Type::Path)
+                    || !matches!(
+                        ty,
+                        Type::Bool | Type::I32 | Type::F64 | Type::Size | Type::Path
+                    )
                 {
                     analysis.error(
                         "invalid_parameter_role",
                         id,
-                        "give the parameter role a qualified key, a name, and a bool or path type",
+                        "give the parameter role a qualified key, a name, and a built-in scalar or path type",
                     );
                 }
                 let declared = graph.nodes.role_declarations(key);
@@ -1836,24 +1840,21 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 observes,
                             } => {
                                 let rule = pinned_predicate.function;
-                                let invalid = if !*retained
-                                    || !public_function
-                                    || !is_sha256(&pinned_predicate.sha256)
-                                {
-                                    Some(
-                                        "retain a pinned predicate on one supported public function",
-                                    )
-                                } else if let Some(args) =
-                                    predicate_arguments(graph, targets[0], observes)
-                                {
+                                let functions =
+                                    node.requirement_targets(graph).expect("requirement node");
+                                if !*retained || targets.len() != 1 || functions.is_empty() || !is_sha256(&pinned_predicate.sha256) {
+                                    analysis.error("invalid_postcondition", id,
+                                        "retain a pinned predicate on one public function or a module with public functions");
+                                } else if let Some(message) = functions.iter().find_map(|target| {
+                                    if !supported_public_value_signature(target) {
+                                        return Some(format!("function {target} must have a supported public value signature"));
+                                    }
+                                    let Some(args) = predicate_arguments(graph, *target, observes) else {
+                                        return Some(format!("select existing parameters, roles, and record fields of function {target}"));
+                                    };
                                     (!signature_matches(graph, rule, Type::Bool, args.into_iter().map(|arg| arg.ty)))
-                                        .then_some("retain a pinned Boolean predicate accepting the selected inputs and result fields in order")
-                                } else {
-                                    Some(
-                                        "select parameters of the target and fields belonging to the selected input or result record",
-                                    )
-                                };
-                                if let Some(message) = invalid {
+                                        .then(|| format!("the pinned Boolean predicate must accept the observations of function {target} in order"))
+                                }) {
                                     analysis.error("invalid_postcondition", id, message);
                                 } else if predicate_pins
                                     .entry(rule)

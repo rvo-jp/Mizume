@@ -2195,3 +2195,113 @@ fn a_pinned_equation_and_frame_can_complete_a_record_update() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
+
+#[test]
+fn a_module_equation_completes_exports_by_role_and_checks_future_exports() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let source = json!({"format":1,"nodes":{
+        "1":{"kind":"parameter_role","key":"quantity.amount","name":"amount","ty":"i32"},
+        "2":{"kind":"module","name":"readers","functions":[10,20,30],"exports":[10,20]},
+        "10":{"kind":"function","name":"read_left","params":[11,12],"body":13,"result":14,"returns":"i32"},
+        "11":{"kind":"parameter","name":"count","ty":"i32","role":1},
+        "12":{"kind":"parameter","name":"tracking","ty":"i32"},
+        "13":{"kind":"block","statements":[]},
+        "14":{"kind":"hole","ty":"i32"},
+        "20":{"kind":"function","name":"read_right","params":[21,22],"body":23,"result":24,"returns":"i32"},
+        "21":{"kind":"parameter","name":"tracking","ty":"i32"},
+        "22":{"kind":"parameter","name":"records","ty":"i32","role":1},
+        "23":{"kind":"block","statements":[]},
+        "24":{"kind":"hole","ty":"i32"},
+        "30":{"kind":"function","name":"unverified","params":[31],"body":32,"result":33,"returns":"i32"},
+        "31":{"kind":"parameter","name":"count","ty":"i32","role":1},
+        "32":{"kind":"block","statements":[]},
+        "33":{"kind":"i32","value":0},
+        "40":{"kind":"module","name":"rule","functions":[41,49],"exports":[41,49]},
+        "41":{"kind":"function","name":"scaled","params":[42,43],"body":44,"result":45,"returns":"bool"},
+        "42":{"kind":"parameter","name":"amount","ty":"i32"},
+        "43":{"kind":"parameter","name":"total","ty":"i32"},
+        "44":{"kind":"block","statements":[]},
+        "45":{"kind":"binary","op":"equal","left":46,"right":47},
+        "46":{"kind":"read","binding":43},
+        "47":{"kind":"call","function":49,"args":[48]},
+        "48":{"kind":"read","binding":42},
+        "49":{"kind":"function","name":"scale","params":[50],"body":51,"result":52,"returns":"i32"},
+        "50":{"kind":"parameter","name":"quantity","ty":"i32"},
+        "51":{"kind":"block","statements":[]},
+        "52":{"kind":"binary","op":"multiply","left":53,"right":54},
+        "53":{"kind":"read","binding":50},
+        "54":{"kind":"i32","value":3}
+    }});
+    std::fs::write(
+        dir.path().join("readers.component.json"),
+        serde_json::to_vec(&source).unwrap(),
+    )
+    .unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, placed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":"readers.component.json","symbols":[1,2,10,20,30,41,49]}
+        ]}),
+    );
+    assert!(!error, "{placed}");
+    let symbols = &placed["refactorings"][0]["assembled_component"]["symbols"];
+    let (error, approval) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"predicate_pin","function":symbols["41"]}),
+    );
+    assert!(!error, "{approval}");
+    let requirement = approval["next_id"].clone();
+    let mut condition = approval["postcondition"].clone();
+    condition["observes"] =
+        json!([{"source":"input_role","role":symbols["1"]},{"source":"result"}]);
+    let (error, completed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"insert","node":{"kind":"requirement","retained":true,"targets":[symbols["2"]],
+                "statement":"Every reader scales the declared quantity","postcondition":condition}},
+            {"op":"replace","id":symbols["2"],"node":{"kind":"module","name":"readers","functions":[symbols["10"],symbols["20"],symbols["30"]],
+                "exports":[symbols["10"],symbols["20"]],"contracts":[requirement]}},
+            {"op":"insert","node":{"kind":"requirement","retained":true,"targets":[symbols["10"]],
+                "statement":"Read an amount first","inputs":[7,17],"expected_result":21}},
+            {"op":"insert","node":{"kind":"requirement","retained":true,"targets":[symbols["20"]],
+                "statement":"Read an amount second","inputs":[17,7],"expected_result":21}},
+            {"op":"complete_pinned_result","requirement":requirement}
+        ]}),
+    );
+    assert!(!error, "{completed}");
+    assert_eq!(completed["verified_postconditions"], json!([requirement]));
+    assert_eq!(
+        completed["verified_requirements"].as_array().unwrap().len(),
+        2
+    );
+    let derived = &completed["refactorings"][0]["completed_pinned_result"];
+    assert_eq!(derived["completed_functions"], 2);
+    assert_eq!(derived["calculation"], symbols["49"]);
+    let before = std::fs::read(&path).unwrap();
+    let (error, rejected) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"export_function","module":symbols["2"],"function":symbols["30"]}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&rejected, "postcondition_failed"),
+        "{rejected}"
+    );
+    assert_eq!(
+        rejected["diagnostics"][0]["postcondition"]["function"],
+        symbols["30"]
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}

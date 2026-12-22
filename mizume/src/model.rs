@@ -3745,6 +3745,10 @@ macro_rules! node_edges {
                                     $reference!(parameter);
                                     field
                                 }
+                                PredicateObservation::InputRole { role } => {
+                                    $reference!(role, ParameterRole, read);
+                                    continue;
+                                }
                                 PredicateObservation::Result { field } => field,
                             };
                             if let Some(field) = field {
@@ -4080,7 +4084,7 @@ impl Node {
         };
         if matches!(
             postcondition.as_deref(),
-            Some(ApprovedPostcondition::Predicate { .. })
+            Some(ApprovedPostcondition::Predicate { .. } | ApprovedPostcondition::Pinned { .. })
         ) && let [scope] = targets.as_slice()
             && let Some(Self::Module { exports, .. }) = graph.nodes.get(scope)
         {
