@@ -3335,7 +3335,7 @@ impl Checker<'_> {
                     when_false,
                     returns,
                     ..
-                } if matches!(ty, Type::Sum(_))
+                } if matches!(ty, Type::OwnedBytes | Type::Sum(_))
                     && returns == ty
                     && [when_true, when_false].contains(&expression) => {}
                 _ => return None,
@@ -4921,7 +4921,7 @@ impl Checker<'_> {
             } => {
                 if !(returns.is_native_scalar()
                     || returns.is_read_only_borrow()
-                    || matches!(returns, Type::Record(_) | Type::Sum(_)))
+                    || matches!(returns, Type::OwnedBytes | Type::Record(_) | Type::Sum(_)))
                 {
                     self.analysis.error(
                         "invalid_branch_result",

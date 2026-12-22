@@ -238,3 +238,82 @@ fn library_lowering_diagnoses_owned_outcomes_before_invoking_the_backend() {
     assert_eq!(fs::read(output).unwrap(), b"past");
     session.close();
 }
+
+#[test]
+fn a_late_choice_can_return_either_already_loaded_buffer() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("report.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let [primary, secondary] = ["primary", "secondary"]
+        .map(|name| session.insert(json!({"kind":"parameter","name":name,"ty":"path"})));
+    let [first, second] = [&primary, &secondary].map(|parameter| {
+        let source = read(&mut session, parameter);
+        session.insert(json!({"kind":"byte_buffer","name":"candidate","source":source}))
+    });
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let marker = session.insert(json!({"kind":"byte_at","buffer":second,"index":zero}));
+    let reject = session.insert(json!({"kind":"i32","value":33}));
+    let use_primary =
+        session.insert(json!({"kind":"binary","op":"equal","left":marker,"right":reject}));
+    let first_value = session.insert(json!({"kind":"seal_bytes","buffer":first}));
+    let second_value = session.insert(json!({"kind":"seal_bytes","buffer":second}));
+    let select = session.insert(json!({"kind":"if_value","condition":use_primary,
+        "when_true":first_value,"when_false":second_value,"returns":"owned_bytes"}));
+    let body = session.insert(json!({"kind":"block","statements":[first,second]}));
+    let generate = session.insert(
+        json!({"kind":"function","name":"generate","params":[primary,secondary],
+        "body":body,"result":select,"returns":"owned_bytes"}),
+    );
+    let destination = session.insert(json!({"kind":"parameter","name":"destination","ty":"path"}));
+    session.insert(
+        json!({"kind":"command_line","entry":generate,"output":destination,
+        "help":"report PRIMARY SECONDARY DESTINATION\n"}),
+    );
+    session.insert(json!({"kind":"requirement","targets":[generate],"retained":true,
+        "statement":"Publish the selected report and protect both observed inputs",
+        "publish_output_on_success":{"destination":destination,"protect_completed_input_reads":true}}));
+    session.ok(json!({"op":"set_entry","entry":generate}));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("select");
+    session.ok(json!({"op":"compile","output":binary}));
+    let primary_path = temp.path().join("primary");
+    let secondary_path = temp.path().join("secondary");
+    let output_path = temp.path().join("output");
+    let run = |destination: &Path| {
+        Command::new(&binary)
+            .args([&primary_path, &secondary_path, destination])
+            .output()
+            .unwrap()
+    };
+    fs::write(&primary_path, b"primary report").unwrap();
+    for (second_bytes, chosen) in [
+        (
+            b"secondary report".as_slice(),
+            b"secondary report".as_slice(),
+        ),
+        (b"!declined".as_slice(), b"primary report".as_slice()),
+    ] {
+        fs::write(&secondary_path, second_bytes).unwrap();
+        let outcome = run(&output_path);
+        assert!(outcome.status.success(), "{outcome:?}");
+        assert_eq!(fs::read(&output_path).unwrap(), chosen);
+        assert_eq!(run(&secondary_path).status.code(), Some(65));
+        assert_eq!(fs::read(&secondary_path).unwrap(), second_bytes);
+    }
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let drop_late_choice = session.insert(json!({"kind":"discard","value":select}));
+    let replacement = session.insert(json!({"kind":"seal_bytes","buffer":first}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[first,second,drop_late_choice]}}));
+    session.ok(
+        json!({"op":"replace","id":generate,"node":{"kind":"function","name":"generate",
+        "params":[primary,secondary],"body":body,"result":replacement,"returns":"owned_bytes"}}),
+    );
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "unbound_owned_bytes"
+    ));
+    session.ok(json!({"op":"rollback"}));
+    session.close();
+}
