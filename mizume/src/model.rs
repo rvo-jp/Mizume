@@ -1540,6 +1540,20 @@ impl From<ReturnValue> for Input {
 }
 
 impl Input {
+    pub(crate) fn same_value(&self, other: &Self, graph: &Graph) -> bool {
+        match (self, other) {
+            (
+                Self::Record { record, fields },
+                Self::Record {
+                    record: second,
+                    fields: other,
+                },
+            ) if record == second => graph.same_record_value(*record, fields, other),
+            (Self::Sum(value), Self::Sum(other)) => graph.same_sum_value(value, other),
+            _ => self == other,
+        }
+    }
+
     pub fn ty(&self) -> Type {
         match self {
             Self::I32(_) => Type::I32,
@@ -4545,6 +4559,86 @@ impl Graph {
         match self.nodes.get(&field) {
             Some(Node::RecordField { default, .. }) => *default,
             _ => None,
+        }
+    }
+
+    pub(crate) fn omitted_record_defaults(
+        &self,
+        record: Id,
+        explicit: &[FieldValue],
+    ) -> impl Iterator<Item = (Id, Literal)> + '_ {
+        let fields = self.record_fields(record).expect("checked record type");
+        let (candidates, present) = if fields.len() > explicit.len() {
+            (
+                fields,
+                explicit
+                    .iter()
+                    .map(|entry| entry.field)
+                    .collect::<BTreeSet<_>>(),
+            )
+        } else {
+            (&[][..], BTreeSet::new())
+        };
+        candidates.iter().copied().filter_map(move |field| {
+            if present.contains(&field) {
+                return None;
+            }
+            Some((
+                field,
+                self.record_default(field).expect("checked record default"),
+            ))
+        })
+    }
+
+    pub(crate) fn record_field_value<'a>(
+        &self,
+        fields: &'a BTreeMap<Id, ReturnValue>,
+        field: Id,
+    ) -> Option<Cow<'a, ReturnValue>> {
+        fields.get(&field).map(Cow::Borrowed).or_else(|| {
+            self.record_default(field)
+                .map(|value| Cow::Owned(ReturnValue::Scalar(value)))
+        })
+    }
+
+    fn same_record_value(
+        &self,
+        record: Id,
+        before: &BTreeMap<Id, ReturnValue>,
+        after: &BTreeMap<Id, ReturnValue>,
+    ) -> bool {
+        self.record_fields(record).is_some_and(|fields| {
+            fields.iter().all(|&field| {
+                self.record_field_value(before, field)
+                    .zip(self.record_field_value(after, field))
+                    .is_some_and(|(before, after)| self.same_returned_value(&before, &after))
+            })
+        })
+    }
+
+    fn same_sum_value(&self, before: &SumLiteral, after: &SumLiteral) -> bool {
+        before.sum == after.sum
+            && before.variant == after.variant
+            && match (before.payload.as_deref(), after.payload.as_deref()) {
+                (None, None) => true,
+                (Some(before), Some(after)) => self.same_returned_value(before, after),
+                _ => false,
+            }
+    }
+
+    fn same_returned_value(&self, before: &ReturnValue, after: &ReturnValue) -> bool {
+        match (before, after) {
+            (
+                ReturnValue::Record { record, fields },
+                ReturnValue::Record {
+                    record: next,
+                    fields: new_fields,
+                },
+            ) if record == next => self.same_record_value(*record, fields, new_fields),
+            (ReturnValue::Sum(before), ReturnValue::Sum(after)) => {
+                self.same_sum_value(before, after)
+            }
+            _ => before == after,
         }
     }
 

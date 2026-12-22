@@ -3180,3 +3180,57 @@ fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
         shell("overview", r#"{"names":["fee"]}"#).1
     );
 }
+
+#[test]
+fn api_cases_treat_an_omitted_default_as_the_same_typed_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("signals.spg.json");
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let implicit = json!({"record":1,"fields":{}});
+    let explicit = json!({"record":1,"fields":{"2":500}});
+    let nodes = [
+        json!({"kind":"record_type","name":"settings","fields":[2]}),
+        json!({"kind":"record_field","name":"quota","ty":"i32","default":500}),
+        json!({"kind":"parameter","name":"configuration","ty":{"record":1}}),
+        json!({"kind":"read","binding":3}),
+        json!({"kind":"record_get","value":4,"field":2}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"function","name":"quota","params":[3],"body":6,"result":5,"returns":"i32"}),
+        json!({"kind":"module","name":"settings_api","functions":[7,14],"exports":[7,14]}),
+        json!({"kind":"requirement","targets":[7],"retained":true,"statement":"Observe a default quota",
+            "inputs":[explicit],"expected_result":500}),
+        json!({"kind":"parameter","name":"configuration","ty":{"record":1}}),
+        json!({"kind":"read","binding":10}),
+        json!({"kind":"record_get","value":11,"field":2}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"function","name":"read_quota","params":[10],"body":13,"result":12,"returns":"i32"}),
+        json!({"kind":"requirement","targets":[14],"retained":true,"statement":"Observe the quota when its field is omitted",
+            "inputs":[implicit],"expected_result":500}),
+    ];
+    let edits = nodes.map(insert);
+    let (failed, receipt) = tool(&mut mcp, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{receipt}");
+    let (failed, view) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"public_api","names":["quota"],"case":{"from_requirement":15}}),
+    );
+    assert!(!failed, "{view}");
+    assert_eq!(
+        view["functions"][0]["saved_example"],
+        json!({"status":"matches","id":9})
+    );
+    let (failed, duplicate) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"public_api","names":["quota"],"case":{"all_of":[
+            {"from_requirement":15},
+            {"from_requirement":9}
+        ]}}),
+    );
+    assert!(
+        failed && diagnostic(&duplicate, "duplicate_case_inputs"),
+        "{duplicate}"
+    );
+}

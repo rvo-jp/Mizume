@@ -1882,14 +1882,8 @@ write_done_{id}:"#
             self.insert_field(ty, &aggregate, *field, &value, &next);
             aggregate = next;
         }
-        let declared = self.graph.record_fields(record).expect("checked record");
-        if base.is_none() && fields.len() < declared.len() {
-            let written: BTreeSet<_> = fields.iter().map(|entry| entry.field).collect();
-            for &field in declared.iter().filter(|id| !written.contains(id)) {
-                let default = self
-                    .graph
-                    .record_default(field)
-                    .expect("checked record default");
+        if base.is_none() {
+            for (field, default) in self.graph.omitted_record_defaults(record, fields) {
                 let value = scalar_literal(self.graph, default);
                 let next = format!("%record_{id}_default_{field}");
                 self.insert_field(ty, &aggregate, field, &value, &next);

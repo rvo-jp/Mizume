@@ -954,15 +954,13 @@ fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, ReturnValue>)
     }
     let members: Vec<_> = declared
         .iter()
-        .map(|field| {
-            if let Some(value) = fields.get(field) {
-                value_operand(graph, value)
-            } else {
-                let default = graph
-                    .record_default(*field)
-                    .expect("checked record default");
-                value_operand(graph, &ReturnValue::Scalar(default))
-            }
+        .map(|&field| {
+            value_operand(
+                graph,
+                &graph
+                    .record_field_value(fields, field)
+                    .expect("checked record input"),
+            )
         })
         .collect();
     format!("{ty} {{ {} }}", members.join(", "))

@@ -564,29 +564,24 @@ impl<'a> Lower<'a> {
                         bit_term(self.packed_fields[&field.field].ty, term),
                     );
                 }
+                for (field, default) in self.graph.omitted_record_defaults(*record, fields) {
+                    let value = match default {
+                        Literal::Choice(choice) => literal(Literal::Integer(
+                            self.graph
+                                .code_for_choice(choice)
+                                .expect("checked choice default"),
+                        )),
+                        _ => literal(default),
+                    };
+                    items.insert(field, bit_term(default.ty(), value));
+                }
                 let order = self
                     .graph
                     .record_fields(*record)
                     .expect("record was validated");
                 let terms = order
                     .iter()
-                    .map(|field| {
-                        items.remove(field).unwrap_or_else(|| {
-                            let default = self
-                                .graph
-                                .record_default(*field)
-                                .expect("checked record default");
-                            let value = match default {
-                                Literal::Choice(choice) => literal(Literal::Integer(
-                                    self.graph
-                                        .code_for_choice(choice)
-                                        .expect("checked choice default"),
-                                )),
-                                _ => literal(default),
-                            };
-                            bit_term(default.ty(), value)
-                        })
-                    })
+                    .map(|field| items.remove(field).expect("validated field"))
                     .collect();
                 pack(terms)
             }

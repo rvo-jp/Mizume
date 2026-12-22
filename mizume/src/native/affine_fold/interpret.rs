@@ -1,5 +1,5 @@
 //! Evaluate total SPG expressions on a known octet and symbolic state words.
-use crate::model::{Graph, Id, Node, Operator};
+use crate::model::{Graph, Id, Literal, Node, Operator};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -227,15 +227,26 @@ impl<'a> Interpreter<'a> {
             },
             Node::Bool { value } => Value::Flag(*value),
             Node::Read { binding } => env.get(binding)?.clone(),
-            Node::RecordValue { record, fields }
-                if fields.len() == graph.record_fields(*record)?.len() =>
-            {
-                Value::Record(
-                    fields
-                        .iter()
-                        .map(|slot| Some((slot.field, self.expression(slot.value, env)?)))
-                        .collect::<Option<_>>()?,
-                )
+            Node::RecordValue { record, fields } => {
+                let mut values: Bindings = fields
+                    .iter()
+                    .map(|slot| Some((slot.field, self.expression(slot.value, env)?)))
+                    .collect::<Option<_>>()?;
+                for (field, literal) in graph.omitted_record_defaults(*record, fields) {
+                    let value = match literal {
+                        Literal::Boolean(value) => Value::Flag(value),
+                        Literal::Integer(value) => {
+                            Value::Word(Affine::constant(self.words, value as u32))
+                        }
+                        Literal::Choice(choice) => Value::Word(Affine::constant(
+                            self.words,
+                            graph.code_for_choice(choice)? as u32,
+                        )),
+                        _ => return None,
+                    };
+                    values.insert(field, value);
+                }
+                Value::Record(values)
             }
             Node::RecordUpdate { base, fields, .. } => {
                 let Value::Record(mut record) = self.expression(*base, env)? else {

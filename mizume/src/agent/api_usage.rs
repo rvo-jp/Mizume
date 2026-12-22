@@ -494,8 +494,8 @@ struct ResolvedCase {
 }
 
 impl ResolvedCase {
-    fn compare(&self, inputs: &[Input], result: &ReturnValue) -> Option<bool> {
-        if !same_arguments(&self.inputs, inputs) {
+    fn compare(&self, graph: &Graph, inputs: &[Input], result: &ReturnValue) -> Option<bool> {
+        if !same_arguments(graph, &self.inputs, inputs) {
             return None;
         }
         compare_observations(
@@ -539,7 +539,7 @@ impl ExampleQuery {
             }
             if let Some(duplicate) = cases[..index]
                 .iter()
-                .position(|other| same_arguments(&case.inputs, &other.inputs))
+                .position(|other| same_arguments(graph, &case.inputs, &other.inputs))
             {
                 return Err(failure(
                     "duplicate_case_inputs",
@@ -647,7 +647,7 @@ fn verdict(evidence: Vec<ExampleEvidence>) -> ExampleVerdict {
     ExampleVerdict::Matches { examples }
 }
 
-fn same_arguments(requested: &[Input], recorded: &[Input]) -> bool {
+fn same_arguments(graph: &Graph, requested: &[Input], recorded: &[Input]) -> bool {
     requested.len() == recorded.len()
         && requested
             .iter()
@@ -656,7 +656,7 @@ fn same_arguments(requested: &[Input], recorded: &[Input]) -> bool {
                 (Input::Output { output }, Input::Output { output: other }) => {
                     output.initial == other.initial
                 }
-                _ => input == observed,
+                _ => input.same_value(observed, graph),
             })
 }
 
@@ -745,7 +745,7 @@ pub(super) fn compare_cases(
                 && let Some(evidence) = eligible.get_mut(target)
             {
                 for (case, observed) in cases.iter().zip(evidence) {
-                    if let Some(matches) = case.compare(recorded, result) {
+                    if let Some(matches) = case.compare(graph, recorded, result) {
                         observed.record(id, matches);
                     }
                 }

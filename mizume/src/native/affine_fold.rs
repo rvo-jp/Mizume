@@ -130,9 +130,6 @@ impl Seeded {
         let Node::RecordValue { record, fields } = literal_seed(graph, seed)? else {
             return None;
         };
-        if fields.len() != graph.record_fields(*record)?.len() {
-            return None;
-        }
         let state = Type::Record(*record);
         if !signature_matches(
             graph,
@@ -145,14 +142,21 @@ impl Seeded {
         let mut numbers = BTreeMap::new();
         let mut mode = Vec::new();
         let mut initial_mode = 0;
-        for slot in fields {
-            match graph.nodes.get(&slot.value)? {
-                Node::Bool { value } if mode.len() < MAX_MODE_FIELDS => {
-                    initial_mode |= usize::from(*value) << mode.len();
-                    mode.push(slot.field);
+        let explicit = fields.iter().map(|slot| {
+            Some((
+                slot.field,
+                Literal::from_node(graph.nodes.get(&slot.value)?)?,
+            ))
+        });
+        for initial in explicit.chain(graph.omitted_record_defaults(*record, fields).map(Some)) {
+            let (field, initial) = initial?;
+            match initial {
+                Literal::Boolean(value) if mode.len() < MAX_MODE_FIELDS => {
+                    initial_mode |= usize::from(value) << mode.len();
+                    mode.push(field);
                 }
-                Node::I32 { value } => {
-                    numbers.insert(slot.field, *value);
+                Literal::Integer(value) => {
+                    numbers.insert(field, value);
                 }
                 _ => return None,
             }

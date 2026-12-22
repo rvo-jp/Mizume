@@ -147,7 +147,7 @@ fn update_selected(
     };
     let local = lookup(draft, name)?;
     let current = from.pinned_copy(draft, local)?;
-    let public_slots = from.require_compatible(&to, &current, preserve_parameter_order)?;
+    let public_slots = from.require_compatible(&to, draft, &current, preserve_parameter_order)?;
 
     let mut retained = Copies::default();
     for (&source, &target) in &current {
@@ -730,6 +730,7 @@ impl<'a> Module<'a> {
     fn require_compatible(
         &self,
         to: &Self,
+        draft: &Graph,
         local: &BTreeMap<Id, Id>,
         preserve_parameter_order: bool,
     ) -> Outcome<Vec<ExportSlots>> {
@@ -762,6 +763,22 @@ impl<'a> Module<'a> {
                     local[&id],
                     "keep the existing exported contract and its target, inputs, and result field",
                 ));
+            }
+        }
+        let imported: BTreeSet<_> = local.values().copied().collect();
+        let incoming = draft.incoming();
+        let used_by_client = |id| {
+            incoming
+                .to(local[&id])
+                .iter()
+                .any(|edge| !imported.contains(&edge.source))
+        };
+        for &id in &self.nodes {
+            if let Some(fields) = self.graph.record_fields(id)
+                && (used_by_client(id) || fields.iter().copied().any(used_by_client))
+                && (!to.nodes.contains(&id) || !self.same_layout(to, id))
+            {
+                return Err(incompatible(id));
             }
         }
         let mut slots = Vec::new();
