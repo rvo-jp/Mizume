@@ -156,6 +156,70 @@ fn a_missing_path_can_satisfy_several_effects_at_the_same_call() {
 }
 
 #[test]
+fn module_file_roles_complete_paths_through_several_exported_functions() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("transfer.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let path = |name: &str| json!({"kind":"parameter","name":name,"ty":"path"});
+    let hole = || json!({"kind":"hole","ty":"path"});
+    let mut edits: Vec<_> = [
+        path("source"),
+        path("destination"),
+        hole(),
+        json!({"kind":"byte_buffer","name":"bytes","source":3}),
+        hole(),
+        json!({"kind":"save_bytes","buffer":4,"path":5}),
+        json!({"kind":"block","statements":[4,6]}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"function","name":"copy_file","params":[1,2],"body":7,"result":8,"returns":"i32"}),
+    ]
+    .into_iter()
+    .map(insert)
+    .collect();
+    let mut callee = 9;
+    for name in ["export_report", "run"] {
+        let first = edits.len() + 1;
+        edits.extend(
+            [
+                path("source"),
+                path("destination"),
+                hole(),
+                hole(),
+                json!({"kind":"call","function":callee,"args":[first+2,first+3]}),
+                json!({"kind":"block","statements":[]}),
+                json!({"kind":"function","name":name,"params":[first,first+1],"body":first+5,
+                "result":first+4,"returns":"i32"}),
+            ]
+            .into_iter()
+            .map(insert),
+        );
+        callee = edits.len();
+    }
+    edits.extend([
+        insert(json!({"kind":"module","name":"transfer","functions":[9,16,23],"exports":[9,16,23]})),
+        insert(json!({"kind":"requirement","statement":"Keep input and output roles on every export",
+                      "targets":[24],"retained":true,"allowed_file_effects":[
+                          {"effect":"read","argument":0},{"effect":"write","argument":1}]})),
+        insert(json!({"kind":"requirement","statement":"Copy the report with both paths bound","targets":[23],
+                      "inputs":["input","output"],"exit_code":0,
+                      "files":{"setup":{"input":"2027 report\n","output":"old"},
+                               "expect":{"input":"2027 report\n","output":"2027 report\n"}}})),
+        json!({"op":"set_entry","entry":23}),
+        json!({"op":"enforce_file_policy","requirement":25}),
+    ]);
+    let (failed, applied) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":edits}),
+    );
+    assert!(!failed, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([26]));
+    assert_eq!(applied["refactorings"][0]["routed_file_operations"], 2);
+    assert_eq!(applied["refactorings"][0]["routed_call_arguments"], 4);
+}
+
+#[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

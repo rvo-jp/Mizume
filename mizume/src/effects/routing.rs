@@ -71,7 +71,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             routed += 1;
         }
     }
-    let call_arguments = route_calls(&mut trial, &index, &permissions)?;
+    let call_arguments = route_calls(&mut trial, &permissions)?;
     let Some(Node::Requirement {
         allowed_file_effects,
         publish_output_on_success,
@@ -180,20 +180,46 @@ fn retarget(graph: &mut Graph, path: Id, destination: Id) -> Outcome<()> {
     Ok(())
 }
 
-fn route_calls(
-    graph: &mut Graph,
+fn route_calls(graph: &mut Graph, permissions: &BTreeMap<Id, PermissionSet<'_>>) -> Outcome<usize> {
+    let mut count = 0;
+    loop {
+        let index = EffectIndex::shared(graph, true);
+        let routes = call_routes(graph, &index, permissions);
+        let affected = index.caller_closure(routes.iter().map(|route| route.caller));
+        let before = count;
+        // A callee that reaches a proposed edit may acquire different path
+        // uses. Route calls from stable summaries first and recheck the rest
+        // against the new graph. Cyclic proposals cannot justify each other.
+        for route in routes {
+            if !affected.contains(&route.callee) {
+                retarget(graph, route.argument, route.destination?)?;
+                count += 1;
+            }
+        }
+        if before == count {
+            return Ok(count);
+        }
+    }
+}
+
+struct CallRoute {
+    caller: Id,
+    callee: Id,
+    argument: Id,
+    destination: Outcome<Id>,
+}
+
+fn call_routes(
+    graph: &Graph,
     index: &EffectIndex,
     permissions: &BTreeMap<Id, PermissionSet<'_>>,
-) -> Outcome<usize> {
+) -> Vec<CallRoute> {
     let paths = index
         .paths()
         .expect("the index was built with path origins");
-    // A callee that reaches a modified function could acquire a different effect summary.
-    let affected = index.caller_closure(permissions.keys().copied());
-    let mut replacements = Vec::new();
+    let mut routes = Vec::new();
     for (&callee, calls) in &index.callers {
-        if affected.contains(&callee)
-            || index.entry_path_checks.contains_key(&callee)
+        if index.entry_path_checks.contains_key(&callee)
             || !calls
                 .iter()
                 .any(|(caller, _)| permissions.contains_key(caller))
@@ -247,16 +273,20 @@ fn route_calls(
                     argument,
                     call,
                     paths.origins(argument),
-                )? {
-                    replacements.push((argument, destination));
+                )
+                .transpose()
+                {
+                    routes.push(CallRoute {
+                        caller,
+                        callee,
+                        argument,
+                        destination,
+                    });
                 }
             }
         }
     }
-    for &(argument, destination) in &replacements {
-        retarget(graph, argument, destination)?;
-    }
-    Ok(replacements.len())
+    routes
 }
 
 fn expected_policy(requirement: Id) -> crate::kernel::Failure {
