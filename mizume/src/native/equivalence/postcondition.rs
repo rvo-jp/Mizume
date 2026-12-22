@@ -10,11 +10,11 @@ use crate::{
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Literal, ReturnValue, Type},
 };
-pub(crate) use determination::verify_result_determination;
+pub(crate) use determination::DeterminationVerifier;
 use serde::Serialize;
 use std::fmt::Write;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(crate) enum Postcondition {
     Satisfied,
@@ -34,7 +34,7 @@ pub(crate) enum Postcondition {
     },
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct ComparedRun {
     inputs: Vec<Input>,
     result: ReturnValue,

@@ -11,7 +11,9 @@ use crate::{
     check::byte_report::ByteStep,
     model::{DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, Type},
 };
-pub(super) use determination::{Query as DeterminationQuery, determination_query};
+pub(super) use determination::{
+    EstablishedDetermination, Query as DeterminationQuery, determination_query,
+};
 pub(crate) use modular::AbstractCaller;
 use std::{
     borrow::Cow,
@@ -336,14 +338,15 @@ impl<'a> Lower<'a> {
         if !self.active.insert(id) {
             return Unsupported::at(id, "recursive_call");
         }
-        let premise = self.determinations.as_ref().and_then(|premises| {
-            (depth != 0)
-                .then(|| premises.checked.get(&id))
-                .flatten()
-                .copied()
-        });
+        let checked = self
+            .determinations
+            .as_ref()
+            .map(|premises| premises.checked);
+        let premise = checked
+            .filter(|_| depth != 0)
+            .and_then(|checked| checked.get(&id));
         let result = match premise {
-            Some(requirement) => self.define_determined_function(id, requirement),
+            Some(requirements) => self.define_determined_function(id, requirements),
             None => self.define_function(id, depth, reverse_pair),
         };
         self.active.remove(&id);
@@ -389,13 +392,16 @@ impl<'a> Lower<'a> {
         self.block(*body, &mut env, &mut slots, depth + 1)?;
         let result = self.expression(*result, &env, &mut slots, depth + 1)?;
         let name = self.symbol(id);
-        write!(&mut self.definitions, "(define-fun {name} (").unwrap();
-        for (name, sort) in formals.iter().zip(formal_sorts) {
-            write!(&mut self.definitions, "({name} {sort})").unwrap();
-        }
-        writeln!(&mut self.definitions, ") {return_sort}").unwrap();
-        slots.write(&mut self.definitions, &result);
-        self.definitions.push_str(")\n");
+        write_definition(
+            &mut self.definitions,
+            &name,
+            &formals,
+            &formal_sorts,
+            &return_sort,
+            |output| {
+                slots.write(output, &result);
+            },
+        );
         Ok(())
     }
 
@@ -699,6 +705,23 @@ impl<'a> Lower<'a> {
         };
         Ok(values.bind(expression))
     }
+}
+
+fn write_definition(
+    output: &mut String,
+    symbol: &str,
+    formals: &[String],
+    sorts: &[String],
+    returns: &str,
+    body: impl FnOnce(&mut String),
+) {
+    write!(output, "(define-fun {symbol} (").unwrap();
+    for (name, sort) in formals.iter().zip(sorts) {
+        write!(output, "({name} {sort})").unwrap();
+    }
+    writeln!(output, ") {returns}").unwrap();
+    body(output);
+    output.push_str(")\n");
 }
 
 fn affine_table_value(index: &str, baseline: i32, columns: &[u32]) -> String {

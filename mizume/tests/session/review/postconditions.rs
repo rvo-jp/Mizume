@@ -1442,8 +1442,8 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
     let _native = native_process_guard();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("billing.spg.json");
-    let component = json!({"format":1,"nodes":{
-        "1":{"kind":"module","name":"quote","functions":[10,20,30],"exports":[10,20,30],"contracts":[50]},
+    let mut component = json!({"format":1,"nodes":{
+        "1":{"kind":"module","name":"quote","functions":[10,20,30],"exports":[10,20,30],"contracts":[49,50]},
         "2":{"kind":"record_type","name":"quote","fields":[3,4]},
         "3":{"kind":"record_field","name":"price","ty":"i32"},
         "4":{"kind":"record_field","name":"worker","ty":"i32"},
@@ -1469,13 +1469,29 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
         "34":{"kind":"call","function":10,"args":[35,36]},
         "35":{"kind":"read","binding":31},
         "36":{"kind":"read","binding":32},
+        "5":{"kind":"requirement","targets":[20],"retained":true,"statement":"Total ignores the worker",
+              "postcondition":{"determined_by":[21]}},
+        "49":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price is fixed for both inputs",
+              "postcondition":{"determined_by":[11,12],"field":3}},
         "50":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price ignores the worker",
               "postcondition":{"determined_by":[11],"field":3}},
-        "51":{"kind":"requirement","targets":[20],"retained":true,"statement":"Total ignores the worker",
-              "postcondition":{"determined_by":[21]}},
         "52":{"kind":"requirement","targets":[30],"retained":true,"statement":"Audit ignores the worker",
               "postcondition":{"determined_by":[31]}}
     }});
+    // Each routine fits the concrete proof budget. Expanding both does not.
+    let mut fresh = 100;
+    for body in ["13", "23"] {
+        let mut statements = Vec::new();
+        for position in 0..1100 {
+            component["nodes"][fresh.to_string()] = json!({"kind":"i32","value":position});
+            component["nodes"][(fresh + 1).to_string()] = json!({
+                "kind":"let","name":format!("stage_{position}"),"ty":"i32","value":fresh
+            });
+            statements.push(fresh + 1);
+            fresh += 2;
+        }
+        component["nodes"][body]["statements"] = json!(statements);
+    }
     std::fs::write(
         dir.path().join("billing.component.json"),
         serde_json::to_vec(&component).unwrap(),
@@ -1496,12 +1512,13 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
     let proofs = report["postconditions"].as_array().unwrap();
     assert_eq!(proofs[0]["status"], "satisfied");
     assert_eq!(proofs[1]["status"], "satisfied");
+    assert_eq!(proofs[2]["status"], "satisfied");
     assert_eq!(
-        proofs[1]["composed_from"],
-        json!([proofs[0]["requirement"]])
+        proofs[0]["composed_from"],
+        json!([proofs[1]["requirement"], proofs[2]["requirement"]])
     );
-    assert_eq!(proofs[2]["status"], "violated");
-    assert!(proofs[2]["composed_from"].is_null());
+    assert_eq!(proofs[3]["status"], "violated");
+    assert!(proofs[3]["composed_from"].is_null());
     let committed = std::fs::read(&path).unwrap();
     let (error, rejected) = tool(
         &mut mcp,
@@ -1512,7 +1529,7 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
         ]}),
     );
     assert!(
-        error && super::super::diagnostic(&rejected, "postcondition_failed"),
+        error && super::super::diagnostic(&rejected, "postcondition_unresolved"),
         "{rejected}"
     );
     assert_eq!(std::fs::read(&path).unwrap(), committed);

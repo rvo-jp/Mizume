@@ -8,7 +8,7 @@ use crate::{
     kernel::{Outcome, failure},
     model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node},
     model::{same_function_dependencies, same_function_slice},
-    native::equivalence::{Postcondition, proves_same_result, verify_result_determination},
+    native::equivalence::{DeterminationVerifier, Postcondition, proves_same_result},
 };
 use composition::Composition;
 use module_groups::ModuleGroups;
@@ -422,7 +422,7 @@ pub(crate) fn check_postconditions(
     } else {
         None
     };
-    let mut determinations = BTreeMap::new();
+    let mut determinations = DeterminationVerifier::new(candidate);
     let mut evaluate = |context: &mut CheckContext<'_>, position: usize, in_order: bool| {
         let obligation = &applicable[position];
         let Obligation {
@@ -437,12 +437,8 @@ pub(crate) fn check_postconditions(
                 base_commit,
                 base_predicate,
             } => (base_commit, *base_predicate),
-            Condition::Determined(relations) => {
-                let (result, used) =
-                    verify_result_determination(candidate, function, relations, &determinations);
-                if matches!(result, Postcondition::Satisfied) {
-                    determinations.entry(function).or_insert(requirement);
-                }
+            Condition::Determined(_) => {
+                let (result, used) = determinations.verify(requirement);
                 return Check {
                     requirement,
                     function,

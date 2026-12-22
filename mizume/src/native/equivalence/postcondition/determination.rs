@@ -2,22 +2,151 @@
 use super::{ComparedRun, Postcondition, unsupported};
 use crate::{
     check::field_projection,
-    model::{DeterminedResult, Graph, Id, Node, ReturnValue},
+    model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node, ReturnValue},
     native::equivalence::{
         replay_examples,
         shape::{Boundary, ValueShape},
-        smt::{self, AFTER, BEFORE},
+        smt::{self, AFTER, BEFORE, EstablishedDetermination},
         solver::{self, Purpose, Strategy},
     },
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn verify_result_determination(
+type Check = (Postcondition, Vec<Id>);
+
+/// Results and premises belong to one validated candidate. A selected caller
+/// may need proof of a dependency outside the selected reporting scope.
+pub(crate) struct DeterminationVerifier<'a> {
+    graph: &'a Graph,
+    checks: BTreeMap<Id, Check>,
+    established: BTreeMap<Id, Vec<EstablishedDetermination<'a>>>,
+    by_function: Option<BTreeMap<Id, Vec<Id>>>,
+}
+
+impl<'a> DeterminationVerifier<'a> {
+    pub(crate) fn new(graph: &'a Graph) -> Self {
+        Self {
+            graph,
+            checks: BTreeMap::new(),
+            established: BTreeMap::new(),
+            by_function: None,
+        }
+    }
+
+    pub(crate) fn verify(&mut self, requirement: Id) -> Check {
+        if let Some(previous) = self.checks.get(&requirement) {
+            return previous.clone();
+        }
+        let (function, condition) =
+            determination(self.graph, requirement).expect("selected determination");
+        let mut result =
+            verify_result_determination(self.graph, function, condition, &self.established);
+        if matches!(
+            result.0,
+            Postcondition::Unsupported {
+                reason: "translation_limit",
+                ..
+            } | Postcondition::Inconclusive {
+                reason: "solver_timeout" | "solver_unknown"
+            }
+        ) {
+            let mut added_premise = false;
+            for dependency in self.prerequisites(function) {
+                if !self.checks.contains_key(&dependency) {
+                    let (callee, condition) =
+                        determination(self.graph, dependency).expect("indexed determination");
+                    let result = verify_result_determination(
+                        self.graph,
+                        callee,
+                        condition,
+                        &self.established,
+                    );
+                    added_premise |= self.record(dependency, callee, condition, result);
+                }
+            }
+            if added_premise {
+                result =
+                    verify_result_determination(self.graph, function, condition, &self.established);
+            }
+        }
+        self.record(requirement, function, condition, result.clone());
+        result
+    }
+
+    fn record(
+        &mut self,
+        requirement: Id,
+        function: Id,
+        condition: &'a DeterminedResult,
+        check: Check,
+    ) -> bool {
+        let verified = matches!(check.0, Postcondition::Satisfied);
+        if verified {
+            self.established
+                .entry(function)
+                .or_default()
+                .push(EstablishedDetermination {
+                    requirement,
+                    condition,
+                });
+        }
+        self.checks.insert(requirement, check);
+        verified
+    }
+
+    fn prerequisites(&mut self, function: Id) -> Vec<Id> {
+        let by_function = self.by_function.get_or_insert_with(|| {
+            let mut indexed = BTreeMap::<Id, Vec<Id>>::new();
+            for &id in self.graph.nodes.keys() {
+                if let Some((target, _)) = determination(self.graph, id) {
+                    indexed.entry(target).or_default().push(id);
+                }
+            }
+            indexed
+        });
+        let mut checked = BTreeSet::new();
+        let mut pending = vec![(function, false)];
+        let mut prerequisites = Vec::new();
+        while let Some((id, visited)) = pending.pop() {
+            if visited {
+                if let Some(requirements) = by_function.get(&id) {
+                    prerequisites.extend(requirements.iter().copied());
+                }
+            } else if checked.insert(id) {
+                if id != function && by_function.contains_key(&id) {
+                    pending.push((id, true));
+                }
+                self.graph.nodes[&id].executable_dependencies(|child| pending.push((child, false)));
+            }
+        }
+        prerequisites
+    }
+}
+
+fn determination(graph: &Graph, requirement: Id) -> Option<(Id, &DeterminedResult)> {
+    let Node::Requirement {
+        retained: true,
+        targets,
+        postcondition: Some(condition),
+        ..
+    } = graph.nodes.get(&requirement)?
+    else {
+        return None;
+    };
+    let ([function], ApprovedPostcondition::Determined(condition)) =
+        (targets.as_slice(), condition.as_ref())
+    else {
+        return None;
+    };
+    Some((*function, condition))
+}
+
+fn verify_result_determination(
     graph: &Graph,
     function: Id,
     condition: &DeterminedResult,
-    checked: &BTreeMap<Id, Id>,
-) -> (Postcondition, Vec<Id>) {
+    checked: &BTreeMap<Id, Vec<EstablishedDetermination<'_>>>,
+) -> Check {
     let Node::Function { params, .. } = &graph.nodes[&function] else {
         unreachable!("a validated determination targets one public function");
     };

@@ -1,16 +1,21 @@
 //! Compare paired results using only already established summaries for callees.
 use super::{
     AFTER, BEFORE, Boundary, Lower, Lowered, Signature, arguments, bit_term, declare,
-    differing_outputs, invoke, output_terms, pack,
+    differing_outputs, invoke, output_terms, pack, write_definition,
 };
-use crate::model::{ApprovedPostcondition, Graph, Id, Node, Type};
+use crate::model::{DeterminedResult, Graph, Id, Node, Type};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
 };
 
+pub(in crate::native::equivalence) struct EstablishedDetermination<'a> {
+    pub(in crate::native::equivalence) requirement: Id,
+    pub(in crate::native::equivalence) condition: &'a DeterminedResult,
+}
+
 pub(super) struct Premises<'a> {
-    pub(super) checked: &'a BTreeMap<Id, Id>,
+    pub(super) checked: &'a BTreeMap<Id, Vec<EstablishedDetermination<'a>>>,
     used: BTreeSet<Id>,
 }
 
@@ -26,7 +31,7 @@ pub(in crate::native::equivalence) fn determination_query(
     signature: &Boundary,
     varied: &[usize],
     field: Option<Id>,
-    checked: &BTreeMap<Id, Id>,
+    checked: &BTreeMap<Id, Vec<EstablishedDetermination<'_>>>,
 ) -> Lowered<Query> {
     let mut lower = Lower::new(graph, "determination");
     lower.determinations = (!checked.is_empty()).then(|| Premises {
@@ -77,26 +82,27 @@ pub(in crate::native::equivalence) fn determination_query(
 
 impl Lower<'_> {
     /// The real function is one admissible interpretation of these symbols.
-    /// The observed result uses the proved input subset. Other fields may
-    /// still depend on every input to the call.
+    /// Each observed projection depends on the intersection of its proved
+    /// input subsets. For two subsets, joining the inputs from both runs
+    /// gives a third valid input sharing each subset with one of the runs.
     pub(super) fn define_determined_function(
         &mut self,
         function: Id,
-        requirement: Id,
+        requirements: &[EstablishedDetermination<'_>],
     ) -> Lowered<()> {
-        let Node::Requirement {
-            postcondition: Some(condition),
-            ..
-        } = &self.graph.nodes[&requirement]
-        else {
-            unreachable!("a proved determination is a retained requirement")
-        };
-        let ApprovedPostcondition::Determined(condition) = condition.as_ref() else {
-            unreachable!("the established premise is a determination");
-        };
         let Node::Function { params, .. } = &self.graph.nodes[&function] else {
             unreachable!("a proved determination targets a function");
         };
+        let mut dependencies = BTreeMap::<Option<Id>, BTreeSet<Id>>::new();
+        for EstablishedDetermination { condition, .. } in requirements {
+            dependencies
+                .entry(condition.field)
+                .and_modify(|fixed| fixed.retain(|id| condition.determined_by.contains(id)))
+                .or_insert_with(|| condition.determined_by.iter().copied().collect());
+        }
+        let whole = dependencies
+            .remove(&None)
+            .unwrap_or_else(|| params.iter().copied().collect());
         let signature = Signature::read(self.graph, function)?;
         let sorts = signature
             .params
@@ -106,73 +112,66 @@ impl Lower<'_> {
         let formals: Vec<_> = (0..params.len())
             .map(|position| format!("p{position}"))
             .collect();
-        let selected: Vec<_> = params
-            .iter()
-            .enumerate()
-            .filter_map(|(position, id)| condition.determined_by.contains(id).then_some(position))
-            .collect();
         let result_sort = self.type_sort(signature.returns)?;
-        let abstract_value = format!("{}_determined", self.symbol(function));
-        let observed_sort = match condition.field {
-            Some(field) => self.type_sort(self.packed_fields[&field].ty)?,
-            None => result_sort.clone(),
+        let name = self.symbol(function);
+        let mut term = |symbol: &str, inputs: &BTreeSet<Id>, returns: &str| {
+            let mut argument_sorts = Vec::new();
+            let mut arguments = Vec::new();
+            for ((parameter, sort), formal) in params.iter().zip(&sorts).zip(&formals) {
+                if inputs.contains(parameter) {
+                    argument_sorts.push(sort.as_str());
+                    arguments.push(formal.clone());
+                }
+            }
+            let argument_sorts = argument_sorts.join(" ");
+            writeln!(
+                self.definitions,
+                "(declare-fun {symbol} ({argument_sorts}) {returns})"
+            )
+            .unwrap();
+            invoke(symbol, &arguments)
         };
-        let selected_sorts = selected
-            .iter()
-            .map(|&i| sorts[i].as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        writeln!(
-            self.definitions,
-            "(declare-fun {abstract_value} ({selected_sorts}) {observed_sort})"
-        )
-        .unwrap();
-        let abstract_args = selected
-            .iter()
-            .map(|&i| formals[i].clone())
-            .collect::<Vec<_>>();
-        let observed = invoke(&abstract_value, &abstract_args);
-        let result = if let Some(field) = condition.field {
+        let unprojected = term(&format!("{name}_whole"), &whole, &result_sort);
+        let result = if dependencies.is_empty() {
+            unprojected
+        } else {
             let Type::Record(record) = signature.returns else {
                 unreachable!("a scalar projection has a checked return record");
             };
-            let remainder = format!("{}_other_fields", self.symbol(function));
-            let argument_sorts = sorts.join(" ");
-            writeln!(
-                self.definitions,
-                "(declare-fun {remainder} ({argument_sorts}) {result_sort})"
-            )
-            .unwrap();
-            let rest = invoke(&remainder, &formals);
             let fields = self.graph.record_fields(record).expect("checked record");
             pack(
                 fields
                     .iter()
                     .map(|id| {
                         let layout = self.packed_fields[id];
-                        let value = if *id == field {
-                            observed.clone()
+                        let value = if let Some(inputs) = dependencies.get_mut(&Some(*id)) {
+                            inputs.retain(|id| whole.contains(id));
+                            let returns =
+                                super::sort(layout.ty).expect("a checked scalar projection");
+                            term(&format!("{name}_field_{id}"), inputs, returns)
                         } else {
-                            layout.extract(&rest)
+                            layout.extract(&unprojected)
                         };
                         bit_term(layout.ty, value)
                     })
                     .collect(),
             )
-        } else {
-            observed
         };
-        let name = self.symbol(function);
-        write!(self.definitions, "(define-fun {name} (").unwrap();
-        for (name, sort) in formals.iter().zip(sorts) {
-            write!(self.definitions, "({name} {sort})").unwrap();
-        }
-        writeln!(self.definitions, ") {result_sort} {result})").unwrap();
+        write_definition(
+            &mut self.definitions,
+            &name,
+            &formals,
+            &sorts,
+            &result_sort,
+            |output| {
+                writeln!(output, "  {result}").unwrap();
+            },
+        );
         self.determinations
             .as_mut()
             .expect("checked premises")
             .used
-            .insert(requirement);
+            .extend(requirements.iter().map(|premise| premise.requirement));
         Ok(())
     }
 }
