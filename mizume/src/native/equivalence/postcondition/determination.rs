@@ -10,12 +10,14 @@ use crate::{
         solver::{self, Purpose, Strategy},
     },
 };
+use std::collections::BTreeMap;
 
 pub(crate) fn verify_result_determination(
     graph: &Graph,
     function: Id,
     condition: &DeterminedResult,
-) -> Postcondition {
+    checked: &BTreeMap<Id, Id>,
+) -> (Postcondition, Vec<Id>) {
     let Node::Function { params, .. } = &graph.nodes[&function] else {
         unreachable!("a validated determination targets one public function");
     };
@@ -26,7 +28,7 @@ pub(crate) fn verify_result_determination(
         .collect();
     let mut signature = match Boundary::for_function(graph, function) {
         Ok(signature) => signature,
-        Err(issue) => return unsupported("candidate", issue),
+        Err(issue) => return (unsupported("candidate", issue), Vec::new()),
     };
     let observed = condition.field.map(|field| {
         let (record, ty) =
@@ -34,19 +36,44 @@ pub(crate) fn verify_result_determination(
         signature.returns = ValueShape::Scalar(ty);
         (record, field)
     });
-    let (inputs, query) =
-        match smt::determination_query(graph, function, &signature, &varied, condition.field) {
-            Ok(prepared) => prepared,
-            Err(issue) => return unsupported("candidate", issue),
-        };
+    let exact = BTreeMap::new();
+    let prepare = |premises| {
+        smt::determination_query(
+            graph,
+            function,
+            &signature,
+            &varied,
+            condition.field,
+            premises,
+        )
+    };
     let outputs = [(BEFORE, &signature.returns), (AFTER, &signature.returns)];
-    match solver::solve(
-        query,
-        &inputs,
-        &outputs,
-        Strategy::Equality,
-        Purpose::Verification,
-    ) {
+    let solve = |prepared: smt::DeterminationQuery, outputs: &[(&str, &ValueShape)]| {
+        solver::solve(
+            prepared.formula,
+            &prepared.inputs,
+            outputs,
+            Strategy::Equality,
+            Purpose::Verification,
+        )
+    };
+    let exact_query = match prepare(checked) {
+        Ok(prepared) if prepared.premises.is_empty() => Ok(prepared),
+        Ok(mut prepared) => {
+            let used = std::mem::take(&mut prepared.premises);
+            if matches!(solve(prepared, &[]), Ok(None)) {
+                return (Postcondition::Satisfied, used.into_iter().collect());
+            }
+            prepare(&exact)
+        }
+        Err(_) if !checked.is_empty() => prepare(&exact),
+        Err(issue) => Err(issue),
+    };
+    let prepared = match exact_query {
+        Ok(prepared) => prepared,
+        Err(issue) => return (unsupported("candidate", issue), Vec::new()),
+    };
+    let result = match solve(prepared, &outputs) {
         Ok(None) => Postcondition::Satisfied,
         Ok(Some(mut model)) => {
             let alternate = model.inputs.split_off(params.len());
@@ -97,5 +124,6 @@ pub(crate) fn verify_result_determination(
             }
         }
         Err(reason) => Postcondition::Inconclusive { reason },
-    }
+    };
+    (result, Vec::new())
 }

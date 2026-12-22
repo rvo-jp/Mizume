@@ -18,9 +18,9 @@ type Approval = (String, Id);
 #[derive(Clone, Serialize)]
 pub(super) struct Evidence {
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    composed_from: Vec<Id>,
+    pub(super) composed_from: Vec<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    inferred_total: Vec<Id>,
+    pub(super) inferred_total: Vec<Id>,
 }
 
 enum Attempt {

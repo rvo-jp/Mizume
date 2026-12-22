@@ -422,6 +422,7 @@ pub(crate) fn check_postconditions(
     } else {
         None
     };
+    let mut determinations = BTreeMap::new();
     let mut evaluate = |context: &mut CheckContext<'_>, position: usize, in_order: bool| {
         let obligation = &applicable[position];
         let Obligation {
@@ -437,14 +438,22 @@ pub(crate) fn check_postconditions(
                 base_predicate,
             } => (base_commit, *base_predicate),
             Condition::Determined(relations) => {
+                let (result, used) =
+                    verify_result_determination(candidate, function, relations, &determinations);
+                if matches!(result, Postcondition::Satisfied) {
+                    determinations.entry(function).or_insert(requirement);
+                }
                 return Check {
                     requirement,
                     function,
                     module: *module,
                     condition: condition.clone(),
                     reused: false,
-                    composition: None,
-                    result: verify_result_determination(candidate, function, relations),
+                    composition: (!used.is_empty()).then_some(composition::Evidence {
+                        composed_from: used,
+                        inferred_total: Vec::new(),
+                    }),
+                    result,
                 };
             }
         };

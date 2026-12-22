@@ -1433,3 +1433,87 @@ fn a_linked_module_keeps_its_exported_result_condition_during_updates() {
         .unwrap();
     assert_eq!(run.code(), Some(7));
 }
+
+#[test]
+fn a_proven_field_determination_can_support_callers_without_covering_other_fields() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("billing.spg.json");
+    let component = json!({"format":1,"nodes":{
+        "1":{"kind":"module","name":"quote","functions":[10,20,30],"exports":[10,20,30],"contracts":[50]},
+        "2":{"kind":"record_type","name":"quote","fields":[3,4]},
+        "3":{"kind":"record_field","name":"price","ty":"i32"},
+        "4":{"kind":"record_field","name":"worker","ty":"i32"},
+        "10":{"kind":"function","name":"quote","params":[11,12],"body":13,"result":14,"returns":{"record":2}},
+        "11":{"kind":"parameter","name":"order","ty":"i32"},
+        "12":{"kind":"parameter","name":"worker","ty":"i32"},
+        "13":{"kind":"block","statements":[]},
+        "14":{"kind":"record_value","record":2,"fields":[{"field":3,"value":15},{"field":4,"value":16}]},
+        "15":{"kind":"read","binding":11},
+        "16":{"kind":"read","binding":12},
+        "20":{"kind":"function","name":"price","params":[21,22],"body":23,"result":24,"returns":"i32"},
+        "21":{"kind":"parameter","name":"order","ty":"i32"},
+        "22":{"kind":"parameter","name":"worker","ty":"i32"},
+        "23":{"kind":"block","statements":[]},
+        "24":{"kind":"record_get","value":25,"field":3},
+        "25":{"kind":"call","function":10,"args":[26,27]},
+        "26":{"kind":"read","binding":21},
+        "27":{"kind":"read","binding":22},
+        "30":{"kind":"function","name":"audit","params":[31,32],"body":33,"result":34,"returns":{"record":2}},
+        "31":{"kind":"parameter","name":"order","ty":"i32"},
+        "32":{"kind":"parameter","name":"worker","ty":"i32"},
+        "33":{"kind":"block","statements":[]},
+        "34":{"kind":"call","function":10,"args":[35,36]},
+        "35":{"kind":"read","binding":31},
+        "36":{"kind":"read","binding":32},
+        "50":{"kind":"requirement","targets":[10],"retained":true,"statement":"Price ignores the worker",
+              "postcondition":{"determined_by":[11],"field":3}},
+        "51":{"kind":"requirement","targets":[20],"retained":true,"statement":"Total ignores the worker",
+              "postcondition":{"determined_by":[21]}},
+        "52":{"kind":"requirement","targets":[30],"retained":true,"statement":"Audit ignores the worker",
+              "postcondition":{"determined_by":[31]}}
+    }});
+    std::fs::write(
+        dir.path().join("billing.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, assembled) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"assemble_component","component":"billing.component.json","symbols":[12,15]}
+        ]}),
+    );
+    assert!(!error, "{assembled}");
+    let (error, report) = tool(&mut mcp, "verify", json!({}));
+    assert!(!error, "{report}");
+    let proofs = report["postconditions"].as_array().unwrap();
+    assert_eq!(proofs[0]["status"], "satisfied");
+    assert_eq!(proofs[1]["status"], "satisfied");
+    assert_eq!(
+        proofs[1]["composed_from"],
+        json!([proofs[0]["requirement"]])
+    );
+    assert_eq!(proofs[2]["status"], "violated");
+    assert!(proofs[2]["composed_from"].is_null());
+    let committed = std::fs::read(&path).unwrap();
+    let (error, rejected) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":assembled["refactorings"][0]["assembled_component"]["symbols"]["15"],
+             "node":{"kind":"read","binding":assembled["refactorings"][0]["assembled_component"]["symbols"]["12"]}}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&rejected, "postcondition_failed"),
+        "{rejected}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+}

@@ -1,4 +1,5 @@
 //! Translate total, effect-free computations into bit-vector proof obligations.
+mod determination;
 mod modular;
 use super::{
     affine_table_columns,
@@ -10,6 +11,7 @@ use crate::{
     check::byte_report::ByteStep,
     model::{DomainDirection, EdgeKind, Graph, Id, Literal, Node, Operator, Type},
 };
+pub(super) use determination::{Query as DeterminationQuery, determination_query};
 pub(crate) use modular::AbstractCaller;
 use std::{
     borrow::Cow,
@@ -213,6 +215,7 @@ struct Lower<'a> {
     uses_tables: bool,
     record_widths: BTreeMap<Id, u32>,
     packed_fields: BTreeMap<Id, PackedField>,
+    determinations: Option<determination::Premises<'a>>,
 }
 
 #[derive(Clone, Copy)]
@@ -263,6 +266,7 @@ impl<'a> Lower<'a> {
             uses_tables: false,
             record_widths: BTreeMap::new(),
             packed_fields: BTreeMap::new(),
+            determinations: None,
         }
     }
 
@@ -332,7 +336,16 @@ impl<'a> Lower<'a> {
         if !self.active.insert(id) {
             return Unsupported::at(id, "recursive_call");
         }
-        let result = self.define_function(id, depth, reverse_pair);
+        let premise = self.determinations.as_ref().and_then(|premises| {
+            (depth != 0)
+                .then(|| premises.checked.get(&id))
+                .flatten()
+                .copied()
+        });
+        let result = match premise {
+            Some(requirement) => self.define_determined_function(id, requirement),
+            None => self.define_function(id, depth, reverse_pair),
+        };
         self.active.remove(&id);
         if result.is_ok() {
             self.defined.insert(id);
@@ -1136,45 +1149,6 @@ pub(super) fn query(
     let different = differing_outputs(&signature.returns, &signature.returns);
     writeln!(query, "(assert {different})").unwrap();
     Ok(Some((query, strategy)))
-}
-
-pub(super) fn determination_query(
-    graph: &Graph,
-    target: Id,
-    signature: &Boundary,
-    varied: &[usize],
-    field: Option<Id>,
-) -> Lowered<(Boundary, String)> {
-    let mut lower = Lower::new(graph, "determination");
-    lower.function(target, 0)?;
-    let arity = signature.params.len();
-    let mut inputs = signature.clone();
-    inputs
-        .params
-        .extend(varied.iter().map(|&slot| signature.params[slot].clone()));
-    let arguments = arguments(&inputs);
-    let (first, alternate) = arguments.split_at(arity);
-    let mut second = first.to_vec();
-    for (&slot, value) in varied.iter().zip(alternate) {
-        second[slot].clone_from(value);
-    }
-    let mut projections = String::new();
-    for (name, args) in [(BEFORE, first), (AFTER, second.as_slice())] {
-        output_terms(
-            &mut projections,
-            name,
-            &mut lower,
-            target,
-            signature,
-            args,
-            field,
-        )?;
-    }
-    let mut query = preamble(&inputs, &arguments, &[&lower.definitions]);
-    query.push_str(&projections);
-    let differs = differing_outputs(&signature.returns, &signature.returns);
-    writeln!(query, "(assert {differs})").unwrap();
-    Ok((inputs, query))
 }
 
 pub(super) fn domain_query(
