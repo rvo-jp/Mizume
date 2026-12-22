@@ -84,13 +84,7 @@ impl CompatibilityPredicate {
                 let Node::Parameter { ty, .. } = graph.nodes[id] else {
                     unreachable!()
                 };
-                insert_node(
-                    &mut trial,
-                    Node::Parameter {
-                        name: format!("input{position}"),
-                        ty,
-                    },
-                )
+                insert_node(&mut trial, Node::parameter(format!("input{position}"), ty))
             })
             .collect::<Outcome<_>>()?;
         let allowed_args = forwarding_reads(&mut trial, &arguments)?;
@@ -111,10 +105,7 @@ impl CompatibilityPredicate {
         )?;
         let actual = insert_node(
             &mut trial,
-            Node::Parameter {
-                name: "actual_result".into(),
-                ty: *returns,
-            },
+            Node::parameter("actual_result".into(), *returns),
         )?;
         arguments.push(actual);
         let (statements, same) = if let Some(fields) = fields {

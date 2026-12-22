@@ -219,7 +219,7 @@ impl<'a> EntryInterface<'a> {
 
     pub(crate) fn parameter(self, id: Id) -> Option<(&'a str, Type)> {
         match self.graph.nodes.get(&id) {
-            Some(Node::Parameter { name, ty }) => Some((name, *ty)),
+            Some(Node::Parameter { name, ty, .. }) => Some((name, *ty)),
             _ => None,
         }
     }

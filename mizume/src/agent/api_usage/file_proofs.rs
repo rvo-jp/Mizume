@@ -149,7 +149,8 @@ fn within_bound(allowed: &BTreeSet<FilePermission>, requested: &BTreeSet<FilePer
         let effect = match *permission {
             FilePermission::Any(kind)
             | FilePermission::Parameter { effect: kind, .. }
-            | FilePermission::Argument { effect: kind, .. } => kind,
+            | FilePermission::Argument { effect: kind, .. }
+            | FilePermission::Role { effect: kind, .. } => kind,
         };
         requested.contains(&FilePermission::Any(effect)) || requested.contains(permission)
     })

@@ -123,7 +123,7 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 ### 型とファイル作用で呼び出し先を探す
 
-利用側が許せるファイル作用を決めている場合は、`for_call` を `view:"public_api"` と名前またはモジュールに加える。署名に条件があるときは `parameters` と `returns` を指定する。型が要件に含まれなければ省略でき、省略した型は選ばれた候補に表示する。次の照会では、署名を事前に取得せず、引数0からの読み取りと引数1への書き込みを許す保持契約を使える入口を探す。指定する位置は0始まりで、`path` 引数に限る。
+利用側が許せるファイル作用を決めている場合は、`for_call` を `view:"public_api"` と名前またはモジュールに加える。署名に条件があるときは `parameters` と `returns` を指定する。型が要件に含まれなければ省略でき、省略した型は選ばれた候補に表示する。次の照会では、署名を事前に取得せず、引数0からの読み取りと引数1への書き込みを許す保持契約を使える入口を探す。指定する位置は0始まりで、`path` 引数に限る。共有する引数の役割が分かっていれば、`argument` の代わりにその `role` ID で探せる。公開署名には、仮引数に結び付く `role` ID が表示される。
 
 ```sh
 mizume call project.spg.json overview '{"view":"public_api","module":"processing","for_call":{"require_retained":true,"allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}}'
@@ -137,7 +137,7 @@ mizume call project.spg.json overview '{"view":"public_api","module":"processing
 
 該当する保持契約が見つからない候補は `coverage.missing_retained_file_policy` に数え、該当しても確認できない契約は `unknown` と理由を返す。複数の異なる保持契約の組み合わせによる証明はこの照会の範囲外。
 
-引数位置で要求した制約には、位置で宣言した保持契約か、同じ作用を禁止した契約を照合する。仮引数 ID に結び付いた宣言には、引数の並べ替え後も同じ ID に作用を許す意味がある。
+保持契約の照合では、引数位置で指定した許可は同じ位置に、役割で指定した許可は同じ役割 ID に照合する。保持契約がその作用を禁止している場合も、利用側の許可内に収まる。
 
 `allowed_file_effects:[]` は読み取りと書き込みの両方を許さない。`"read"`、`"write"` はその種類を任意のパスで許す。型と許可範囲の一致を調べる照会で、どの分岐が実際に動くか、実行結果、パス同士の実ファイルの同一性は別に確認する。解析は現行の確定リビジョンに対して行い、今後も守る条件は保持要求に保存する。外部 C 呼び出し・Hole・パスの由来が不明な場合に、候補を保証済みとして扱わない。現在は Mizume の公開関数が対象で、`case` やページ送りとは個別に使う。 [判定の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_PRESENTATION.md#型とファイル作用をもとに公開入口を絞る)
 

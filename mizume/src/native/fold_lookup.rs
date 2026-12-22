@@ -162,14 +162,8 @@ fn sample(graph: &Graph, function: Id) -> Option<Vec<i32>> {
 
 fn build(graph: &mut Graph, values: Vec<i32>) -> Outcome<GeneratedStep> {
     let mut insert = |node| insert_node(graph, node);
-    let state = insert(Node::Parameter {
-        name: "state".into(),
-        ty: Type::I32,
-    })?;
-    let byte = insert(Node::Parameter {
-        name: "byte".into(),
-        ty: Type::I32,
-    })?;
+    let state = insert(Node::parameter("state".into(), Type::I32))?;
+    let byte = insert(Node::parameter("byte".into(), Type::I32))?;
     let state_for_index = insert(Node::Read { binding: state })?;
     let byte_for_index = insert(Node::Read { binding: byte })?;
     let mix = insert(Node::Binary {

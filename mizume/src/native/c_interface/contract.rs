@@ -59,7 +59,7 @@ pub(crate) fn forward_import(graph: &mut Graph, import: Id, wrapper: ImportWrapp
     let mut params = Vec::with_capacity(types.len());
     let mut args = Vec::with_capacity(types.len());
     for (name, ty) in wrapper.parameters.into_iter().zip(types) {
-        let binding = insert_node(graph, Node::Parameter { name, ty })?;
+        let binding = insert_node(graph, Node::parameter(name, ty))?;
         params.push(binding);
         args.push(insert_node(graph, Node::Read { binding })?);
     }
@@ -224,10 +224,7 @@ pub(crate) fn declare(
         .map(|(index, &ty)| {
             insert_node(
                 graph,
-                Node::Parameter {
-                    name: format!("argument_{index}"),
-                    ty: ty.graph_type(),
-                },
+                Node::parameter(format!("argument_{index}"), ty.graph_type()),
             )
         })
         .collect::<Outcome<Vec<_>>>()?;

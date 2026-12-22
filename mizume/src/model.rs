@@ -94,16 +94,39 @@ pub(crate) enum FilePermission {
     Any(FileEffect),
     Parameter { effect: FileEffect, parameter: Id },
     Argument { effect: FileEffect, argument: u32 },
+    Role { effect: FileEffect, role: Id },
 }
 
 impl FilePermission {
-    pub(crate) fn for_parameters(self, params: &[Id]) -> Self {
+    pub(crate) fn role(self) -> Option<Id> {
         match self {
-            Self::Argument { effect, argument } => Self::Parameter {
+            Self::Role { role, .. } => Some(role),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn invalid_role(self, graph: &Graph) -> Option<Id> {
+        self.role()
+            .filter(|&role| graph.parameter_role_type(role) != Some(Type::Path))
+    }
+
+    /// Bind position and role permissions to a concrete path formal.
+    /// The caller checks the scope of explicit parameter IDs.
+    pub(crate) fn for_parameters(self, graph: &Graph, params: &[Id]) -> Option<Self> {
+        match self {
+            Self::Argument { effect, argument } => {
+                let &parameter = params.get(argument as usize)?;
+                matches!(
+                    graph.nodes.get(&parameter),
+                    Some(Node::Parameter { ty: Type::Path, .. })
+                )
+                .then_some(Self::Parameter { effect, parameter })
+            }
+            Self::Role { effect, role } => Some(Self::Parameter {
                 effect,
-                parameter: params[argument as usize],
-            },
-            permission => permission,
+                parameter: graph.role_parameter(params, role, Type::Path)?.1,
+            }),
+            permission => Some(permission),
         }
     }
 }
@@ -122,6 +145,20 @@ impl FileEffectPolicy {
             Self::Conditional(rule) => &rule.allow,
         }
     }
+
+    pub(crate) fn roles(&self) -> impl Iterator<Item = Id> {
+        let guard = match self {
+            Self::Conditional(ConditionalFileEffects {
+                when: BooleanCondition::Role { role, .. },
+                ..
+            }) => Some(*role),
+            _ => None,
+        };
+        self.permissions()
+            .iter()
+            .filter_map(|permission| permission.role())
+            .chain(guard)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -136,6 +173,7 @@ pub(crate) struct ConditionalFileEffects {
 pub(crate) enum BooleanCondition {
     Parameter { parameter: Id, equals: bool },
     Argument { argument: u32, equals: bool },
+    Role { role: Id, equals: bool },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -1909,9 +1947,16 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         borrows_from: Option<Id>,
     },
+    ParameterRole {
+        key: String,
+        name: String,
+        ty: Type,
+    },
     Parameter {
         name: String,
         ty: Type,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        role: Option<Id>,
     },
     Block {
         statements: Vec<Id>,
@@ -2441,6 +2486,7 @@ pub enum Role {
     ChoiceType,
     ChoiceVariant,
     Function,
+    ParameterRole,
     Parameter,
     LineIndexBinding,
     Block,
@@ -2465,6 +2511,7 @@ pub(crate) enum EdgeKind {
     Call,
     Requirement,
     FilePolicy,
+    ParameterRole,
     Type,
     Field,
     Containment,
@@ -2520,6 +2567,16 @@ macro_rules! archive_reference {
     ($archive:expr, $reference:ident) => {
         if let Some(ArchivePin::Shared { dependency }) = $archive {
             $reference!(dependency);
+        }
+    };
+}
+
+macro_rules! permission_reference {
+    ($entry:expr, $reference:ident) => {
+        match $entry {
+            FilePermission::Parameter { parameter, .. } => $reference!(parameter),
+            FilePermission::Role { role, .. } => $reference!(role, ParameterRole, read),
+            FilePermission::Any(_) | FilePermission::Argument { .. } => {}
         }
     };
 }
@@ -3608,8 +3665,14 @@ macro_rules! node_edges {
                         $permissions!(entries);
                     }
                     Some(FileEffectPolicy::Conditional(ConditionalFileEffects { when, allow })) => {
-                        if let BooleanCondition::Parameter { parameter, .. } = when {
-                            $reference!(parameter);
+                        match when {
+                            BooleanCondition::Parameter { parameter, .. } => {
+                                $reference!(parameter);
+                            }
+                            BooleanCondition::Role { role, .. } => {
+                                $reference!(role, ParameterRole, read);
+                            }
+                            BooleanCondition::Argument { .. } => {}
                         }
                         $permissions!(allow);
                     }
@@ -3718,7 +3781,13 @@ macro_rules! node_edges {
                     }
                 }
             }
-            Node::Parameter { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
+            Node::Parameter { ty, role, .. } => {
+                type_reference!(ty, $reference);
+                if let Some(role) = role {
+                    $reference!(role, ParameterRole, read);
+                }
+            }
+            Node::ParameterRole { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
                 type_reference!(ty, $reference);
             }
             Node::CImport {
@@ -3856,6 +3925,14 @@ impl Node {
         })
     }
 
+    pub(crate) fn parameter(name: String, ty: Type) -> Self {
+        Self::Parameter {
+            name,
+            ty,
+            role: None,
+        }
+    }
+
     pub(crate) fn return_example(
         statement: String,
         targets: Vec<Id>,
@@ -3947,6 +4024,7 @@ impl Node {
             Self::ChoiceType { .. } => Role::ChoiceType,
             Self::ChoiceVariant { .. } => Role::ChoiceVariant,
             Self::Function { .. } => Role::Function,
+            Self::ParameterRole { .. } => Role::ParameterRole,
             Self::Parameter { .. } => Role::Parameter,
             Self::LineIndexBinding { .. } => Role::LineIndexBinding,
             Self::Block { .. } => Role::Block,
@@ -4057,7 +4135,7 @@ impl Node {
     /// Policy references affect the choice but carry no executable code.
     pub(crate) fn executable_dependencies(&self, mut visit: impl FnMut(Id)) {
         self.edges(|id, kind, _| {
-            if kind != EdgeKind::FilePolicy {
+            if !matches!(kind, EdgeKind::FilePolicy | EdgeKind::ParameterRole) {
                 visit(id);
             }
         });
@@ -4098,9 +4176,7 @@ impl Node {
         macro_rules! permissions {
             ($entries:expr) => {
                 for entry in $entries {
-                    if let FilePermission::Parameter { parameter, .. } = entry {
-                        reference!(parameter);
-                    }
+                    permission_reference!(entry, reference);
                 }
             };
         }
@@ -4133,9 +4209,7 @@ impl Node {
                 *$entries = std::mem::take($entries)
                     .into_iter()
                     .map(|mut item| {
-                        if let FilePermission::Parameter { parameter, .. } = &mut item {
-                            reference!(parameter);
-                        }
+                        permission_reference!(&mut item, reference);
                         item
                     })
                     .collect();
@@ -4173,6 +4247,23 @@ struct StructuralInputs {
 }
 
 impl Graph {
+    pub(crate) fn parameter_role_type(&self, id: Id) -> Option<Type> {
+        match self.nodes.get(&id) {
+            Some(Node::ParameterRole { ty, .. }) => Some(*ty),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn role_parameter(&self, params: &[Id], role: Id, ty: Type) -> Option<(usize, Id)> {
+        if self.parameter_role_type(role) != Some(ty) {
+            return None;
+        }
+        params.iter().enumerate().find_map(|(position, &id)| {
+            matches!(self.nodes.get(&id), Some(Node::Parameter { ty: actual, role: Some(binding), .. })
+                if *actual == ty && *binding == role).then_some((position, id))
+        })
+    }
+
     pub(crate) fn command_line(&self) -> Option<CommandLineRef<'_>> {
         self.nodes.iter().find_map(|(&id, node)| match node {
             Node::CommandLine {

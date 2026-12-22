@@ -582,13 +582,7 @@ fn add_relay_parameters(
     mut forwarded_argument: impl FnMut(Id, Id),
 ) -> Outcome<(usize, usize)> {
     for (function, name) in relays {
-        let parameter = insert_node(
-            graph,
-            Node::Parameter {
-                name: name.clone(),
-                ty: previous.ty(),
-            },
-        )?;
+        let parameter = insert_node(graph, Node::parameter(name.clone(), previous.ty()))?;
         let Node::Function { params, .. } = graph.nodes.get_mut(function).unwrap() else {
             unreachable!("relay functions were validated");
         };

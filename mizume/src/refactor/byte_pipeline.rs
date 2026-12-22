@@ -212,21 +212,12 @@ pub(super) fn declare(
     count: usize,
     spec: Option<&Delegation>,
 ) -> Outcome<Id> {
-    let seed = insert_node(
-        graph,
-        Node::Parameter {
-            name: "seed".into(),
-            ty: state,
-        },
-    )?;
+    let seed = insert_node(graph, Node::parameter("seed".into(), state))?;
     let mut params = vec![seed];
     for view in 0..count {
         params.push(insert_node(
             graph,
-            Node::Parameter {
-                name: format!("view{view}"),
-                ty: Type::ByteView,
-            },
+            Node::parameter(format!("view{view}"), Type::ByteView),
         )?);
     }
     let body = insert_node(graph, Node::Block { statements: vec![] })?;

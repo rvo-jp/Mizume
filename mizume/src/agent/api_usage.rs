@@ -30,13 +30,16 @@ impl ParameterBudget {
         }
         let mut parameters = Vec::new();
         for id in params {
-            let Node::Parameter { name, ty } = &graph.nodes[id] else {
+            let Node::Parameter { name, ty, role } = &graph.nodes[id] else {
                 unreachable!("a committed function has only parameter nodes in params");
             };
             if name.len() > self.0 - bytes {
                 return None;
             }
-            let parameter = json!({"name":name,"type":ty});
+            let mut parameter = json!({"name":name,"type":ty});
+            if let Some(role) = role {
+                parameter["role"] = json!(role);
+            }
             bytes += parameter.to_string().len() + usize::from(!parameters.is_empty());
             if bytes > self.0 {
                 return None;
@@ -90,7 +93,7 @@ fn call_permissions_schema(generator: &mut schemars::SchemaGenerator) -> schemar
 }
 
 impl CallContext {
-    fn validate(&self) -> Outcome<()> {
+    fn validate(&self, graph: &Graph) -> Outcome<()> {
         if self
             .parameters
             .as_ref()
@@ -118,7 +121,14 @@ impl CallContext {
                 return Err(failure(
                     "invalid_call_policy",
                     None,
-                    "give a zero-based argument position instead of a parameter ID for for_call",
+                    "select file permissions by parameter role or zero-based argument position for for_call",
+                ));
+            }
+            if let Some(role) = permission.invalid_role(graph) {
+                return Err(failure(
+                    "invalid_call_policy",
+                    role,
+                    "select a declared path parameter role",
                 ));
             }
             if let FilePermission::Argument { argument, .. } = permission
@@ -139,26 +149,16 @@ impl CallContext {
     }
 
     fn matches_signature(&self, graph: &Graph, params: &[Id], returns: Type) -> bool {
-        let parameter_type = |id: &Id| {
-            graph.nodes[id]
-                .declared_type()
-                .expect("a committed function references typed parameters")
-        };
-        if self.returns.is_some_and(|wanted| wanted != returns)
-            || self
-                .parameters
-                .as_ref()
-                .is_some_and(|wanted| params.iter().map(parameter_type).ne(wanted.iter().copied()))
-        {
-            return false;
-        }
-        self.allowed_file_effects
-            .iter()
-            .all(|permission| match *permission {
-                FilePermission::Argument { argument, .. } => {
-                    params.get(argument as usize).map(parameter_type) == Some(Type::Path)
-                }
-                _ => true,
+        self.returns.is_none_or(|wanted| wanted == returns)
+            && self.parameters.as_ref().is_none_or(|wanted| {
+                params
+                    .iter()
+                    .map(|id| {
+                        graph.nodes[id]
+                            .declared_type()
+                            .expect("a committed function references typed parameters")
+                    })
+                    .eq(wanted.iter().copied())
             })
     }
 
@@ -228,11 +228,11 @@ pub(super) fn call_compatibility(
     entries: Vec<Id>,
     context: CallContext,
 ) -> Outcome<Value> {
-    context.validate()?;
+    context.validate(graph)?;
     let needs_paths = context
         .allowed_file_effects
         .iter()
-        .any(|permission| matches!(permission, FilePermission::Argument { .. }));
+        .any(|permission| !matches!(permission, FilePermission::Any(_)));
     let mut proofs = context
         .require_retained
         .then(|| file_proofs::Proofs::collect(graph, &context.allowed_file_effects));
@@ -257,6 +257,15 @@ pub(super) fn call_compatibility(
             coverage.incompatible_signature += 1;
             continue;
         }
+        let Some(allowed) = context
+            .allowed_file_effects
+            .iter()
+            .map(|permission| permission.for_parameters(graph, params))
+            .collect::<Option<BTreeSet<_>>>()
+        else {
+            coverage.incompatible_signature += 1;
+            continue;
+        };
         let index = effects.get_or_insert_with(|| EffectIndex::of(graph, needs_paths));
         let module = memberships[&id].module;
         let mut file_policy = None;
@@ -283,11 +292,6 @@ pub(super) fn call_compatibility(
                 }
             }
         }
-        let allowed = context
-            .allowed_file_effects
-            .iter()
-            .map(|permission| permission.for_parameters(params))
-            .collect::<BTreeSet<_>>();
         match assess_file_policy(index, id, &allowed) {
             FilePolicyResult::Satisfied => {
                 coverage.compatible += 1;

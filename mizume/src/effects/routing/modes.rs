@@ -341,23 +341,15 @@ mod tests {
             FileEffect::Read,
         )])));
         for &id in &params {
-            graph.nodes.insert(
-                id,
-                Node::Parameter {
-                    name: format!("path{id}"),
-                    ty: Type::Path,
-                },
-            );
+            graph
+                .nodes
+                .insert(id, Node::parameter(format!("path{id}"), Type::Path));
         }
         for bit in 0..PATHS.ilog2() {
             let flag = Id(PATHS + 1 + bit);
-            graph.nodes.insert(
-                flag,
-                Node::Parameter {
-                    name: format!("mode{bit}"),
-                    ty: Type::Bool,
-                },
-            );
+            graph
+                .nodes
+                .insert(flag, Node::parameter(format!("mode{bit}"), Type::Bool));
             params.push(flag);
             for equals in [true, false] {
                 let permissions = params

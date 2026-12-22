@@ -2,7 +2,7 @@
 use super::{
     EffectIndex, MAX_GUARDED_WORK,
     paths::{Operation, direct_paths},
-    policy::{ScopedPolicy, is_positional, scopes},
+    policy::{ScopedPolicy, scopes, shares_layout},
     routing::{ChoiceFailure, Decision, policy_decision},
 };
 use crate::{
@@ -187,23 +187,25 @@ enum PolicySelection {
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 enum ParameterLayout {
     Function(Id),
-    ByPosition(Vec<Type>),
+    ByPosition(Vec<(Type, Option<Id>)>),
 }
 
 struct PolicyScopes<'a> {
-    positional: bool,
+    reusable: bool,
+    roles: BTreeSet<Id>,
     by_function: BTreeMap<Id, ScopedPolicy<'a>>,
 }
 
 impl<'a> PolicyScopes<'a> {
     fn new(graph: &Graph, targets: &[Id], policy: &'a FileEffectPolicy) -> Result<Self, String> {
-        let positional = is_positional(policy);
+        let reusable = shares_layout(policy);
         let by_function = scopes(graph, targets, policy)?
             .into_iter()
             .map(|scope| (scope.function, scope))
             .collect();
         Ok(Self {
-            positional,
+            reusable,
+            roles: policy.roles().collect(),
             by_function,
         })
     }
@@ -279,13 +281,15 @@ impl Resolver<'_> {
                 )?),
             },
         };
-        let mut positional = true;
+        let mut reusable = true;
+        let mut roles = BTreeSet::new();
         for &id in requirements {
             if let Entry::Vacant(entry) = self.scopes.entry(id) {
                 entry.insert(load_scopes(self.graph, id, site)?);
             }
             let scope = &self.scopes[&id];
-            positional &= scope.positional;
+            reusable &= scope.reusable;
+            roles.extend(scope.roles.iter().copied());
             if !scope.by_function.contains_key(&function) {
                 return Err(Diagnostic::new(
                     "invalid_policy_path",
@@ -297,17 +301,17 @@ impl Resolver<'_> {
         let Node::Function { params, .. } = &self.graph.nodes[&function] else {
             unreachable!("file operations have a function owner");
         };
-        // A positional policy refers to the same argument slots in each
-        // covered function with this signature. Its proof is reusable.
-        let template = positional.then(|| PolicyKey {
+        // The same types and referenced role bindings give the selected
+        // rules the same meaning with different concrete parameter IDs.
+        let template = reusable.then(|| PolicyKey {
             params: ParameterLayout::ByPosition(
                 params
                     .iter()
                     .map(|parameter| {
-                        let Node::Parameter { ty, .. } = self.graph.nodes[parameter] else {
+                        let Node::Parameter { ty, role, .. } = self.graph.nodes[parameter] else {
                             unreachable!("validated function parameters");
                         };
-                        ty
+                        (ty, role.filter(|id| roles.contains(id)))
                     })
                     .collect(),
             ),

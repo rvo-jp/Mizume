@@ -578,7 +578,7 @@ fn executable_file_examples(graph: &Graph, impacted: &BTreeSet<Id>) -> bool {
             example |= exit_code.is_some() && files.is_some();
             policy |= matches!(allowed_file_effects, Some(FileEffectPolicy::Always(permissions))
                 if !permissions.is_empty()
-                && permissions.iter().all(|permission| matches!(permission, FilePermission::Parameter { .. })));
+                && permissions.iter().all(|permission| !matches!(permission, FilePermission::Any(_))));
         }
     }
     example && policy

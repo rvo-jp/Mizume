@@ -191,13 +191,7 @@ impl PublicMigration {
             check.expect_fresh(new, &base.nodes[&old])?;
             bindings.insert(old, new);
         }
-        check.expect_fresh(
-            parameter,
-            &Node::Parameter {
-                name: self.name.clone(),
-                ty: value.ty(),
-            },
-        )?;
+        check.expect_fresh(parameter, &Node::parameter(self.name.clone(), value.ty()))?;
         let Some(Node::Function {
             name,
             params: kept,

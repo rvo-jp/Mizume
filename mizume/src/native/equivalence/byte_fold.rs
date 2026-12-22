@@ -74,19 +74,13 @@ pub(super) fn single_byte_sample(
     let mut scratch = graph.clone();
     let seed = insert_node(
         &mut scratch,
-        Node::Parameter {
-            name: "seed".into(),
-            ty: composition.state,
-        },
+        Node::parameter("seed".into(), composition.state),
     )?;
     let mut params = vec![seed];
     for &input in positions {
         params.push(insert_node(
             &mut scratch,
-            Node::Parameter {
-                name: format!("byte{input}"),
-                ty: Type::I32,
-            },
+            Node::parameter(format!("byte{input}"), Type::I32),
         )?);
     }
     let mut result = insert_node(&mut scratch, Node::Read { binding: seed })?;

@@ -53,6 +53,10 @@ enum Binding {
     Function {
         name: String,
     },
+    ParameterRole {
+        function: String,
+        key: String,
+    },
     ReturnRecord {
         function: String,
     },
@@ -78,16 +82,29 @@ impl Binding {
     fn resolve(&self, graph: &Graph, module: &ImportedModule) -> Option<Id> {
         let function = match self {
             Self::Function { name } => return module.export(name),
-            Self::ReturnRecord { function }
+            Self::ParameterRole { function, .. }
+            | Self::ReturnRecord { function }
             | Self::ReturnSum { function }
             | Self::ReturnField { function, .. }
             | Self::ReturnChoice { function, .. }
             | Self::ReturnVariant { function, .. } => module.export(function)?,
         };
-        let Node::Function { returns, .. } = graph.nodes.get(&function)? else {
+        let Node::Function {
+            params, returns, ..
+        } = graph.nodes.get(&function)?
+        else {
             return None;
         };
         match self {
+            Self::ParameterRole { key, .. } => {
+                params.iter().find_map(|parameter| {
+                    let Node::Parameter { role: Some(role), .. } = &graph.nodes[parameter] else {
+                        return None;
+                    };
+                    matches!(&graph.nodes[role], Node::ParameterRole { key: declared, .. } if declared == key)
+                        .then_some(*role)
+                })
+            }
             Self::ReturnRecord { .. } => returns.record_id(),
             Self::ReturnSum { .. } => match returns {
                 Type::Sum(sum) => Some(*sum),
@@ -174,7 +191,7 @@ impl Component {
                     failure(
                         "unresolved_component_binding",
                         None,
-                        format!("binding {symbol} must select an exported function or an accessible declaration in its return type"),
+                        format!("binding {symbol} must select an exported function or an accessible declaration in its signature"),
                     )
                 })?;
                 bind(&mut ids, symbol, target)?;

@@ -139,20 +139,8 @@ struct Bindings {
 
 impl Bindings {
     fn new(graph: &mut Graph, path: Id, ty: Type) -> Outcome<Self> {
-        let state = insert_node(
-            graph,
-            Node::Parameter {
-                name: "state".into(),
-                ty,
-            },
-        )?;
-        let byte = insert_node(
-            graph,
-            Node::Parameter {
-                name: "byte".into(),
-                ty: Type::I32,
-            },
-        )?;
+        let state = insert_node(graph, Node::parameter("state".into(), ty))?;
+        let byte = insert_node(graph, Node::parameter("byte".into(), Type::I32))?;
         Ok(Self { path, state, byte })
     }
 

@@ -1648,27 +1648,31 @@ fn component_updates_follow_authored_ids_and_keep_caller_references() {
     let base = json!({"format":1,"nodes":{
         "10":{"kind":"module","name":"library","functions":[20],"exports":[20]},
         "20":{"kind":"function","name":"value","params":[21,22],"body":30,"result":40,"returns":"i32"},
-        "21":{"kind":"parameter","name":"first","ty":"i32"},
-        "22":{"kind":"parameter","name":"second","ty":"i32"},
+        "21":{"kind":"parameter","name":"first","ty":"bool","role":61},
+        "22":{"kind":"parameter","name":"second","ty":"bool"},
         "30":{"kind":"block","statements":[]},
-        "40":{"kind":"read","binding":21}
+        "40":{"kind":"i32","value":7},
+        "61":{"kind":"parameter_role","key":"test.library/first","name":"first value","ty":"bool"}
     }});
     let from = write("old.component.json", &base);
     let root = json!({"format":1,"dependencies":[{
-        "module":"library","source":from,"bindings":{"100":{"kind":"function","name":"value"}}
+        "module":"library","source":from,"bindings":{
+            "100":{"kind":"function","name":"value"},
+            "101":{"kind":"parameter_role","function":"value","key":"test.library/first"}}
     }],"entry":1,"nodes":{
-        "1":{"kind":"function","name":"main","params":[],"body":2,"result":3,"returns":"i32"},
+        "1":{"kind":"function","name":"main","params":[6],"body":2,"result":3,"returns":"i32"},
         "2":{"kind":"block","statements":[]},
         "3":{"kind":"call","function":100,"args":[4,5]},
-        "4":{"kind":"i32","value":7},
-        "5":{"kind":"i32","value":9}
+        "4":{"kind":"read","binding":6},
+        "5":{"kind":"bool","value":false},
+        "6":{"kind":"parameter","name":"flag","ty":"bool","role":101}
     }});
     write("main.component.json", &root);
     let (error, assembled) = tool(
         &mut agent,
         "apply",
         json!({"revision":0,"edits":[{
-            "op":"assemble_component","component":"main.component.json","symbols":[1,3,100]
+            "op":"assemble_component","component":"main.component.json","symbols":[1,3,6,100,101]
         }]}),
     );
     assert!(!error, "{assembled}");
@@ -1677,12 +1681,15 @@ fn component_updates_follow_authored_ids_and_keep_caller_references() {
     let before: Value = serde_json::from_slice(&saved).unwrap();
     let mut newer = base;
     newer["nodes"]["10"]["functions"] = json!([20, 11]);
-    newer["nodes"]["11"] = json!({"kind":"function","name":"new_internal","params":[],"body":12,"result":13,"returns":"i32"});
+    newer["nodes"]["11"] = json!({"kind":"function","name":"new_internal","params":[14],"body":12,"result":13,"returns":"i32"});
     newer["nodes"]["12"] = json!({"kind":"block","statements":[]});
     newer["nodes"]["13"] = json!({"kind":"i32","value":3});
+    newer["nodes"]["14"] = json!({"kind":"parameter","name":"new_flag","ty":"bool","role":6});
+    newer["nodes"]["6"] = json!({"kind":"parameter_role","key":"test.library/internal","name":"internal flag","ty":"bool"});
     let to = write("new.component.json", &newer);
-    newer["nodes"]["20"]["params"] = json!([22, 21]);
-    let reordered = write("reordered.component.json", &newer);
+    let mut reordered = newer.clone();
+    reordered["nodes"]["20"]["params"] = json!([22, 21]);
+    let reordered = write("reordered.component.json", &reordered);
     let edit =
         |target: &Value| json!({"op":"update_module","module":"library","from":from,"to":target});
     let (error, refused) = tool(
@@ -1706,8 +1713,23 @@ fn component_updates_follow_authored_ids_and_keep_caller_references() {
         updated["refactorings"][0]["updated_module"]["exports"]["value"],
         symbols["100"]
     );
+    newer["nodes"]["40"]["value"] = json!(8);
+    newer["nodes"]["61"]["name"] = json!("updated label");
+    let next = write("next.component.json", &newer);
+    let (error, updated) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":2,"edits":[{
+            "op":"update_module","module":"library","from":to,"to":next
+        }]}),
+    );
+    assert!(!error, "{updated}");
+    assert_eq!(
+        updated["refactorings"][0]["updated_module"]["exports"]["value"],
+        symbols["100"]
+    );
     let after: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    for retained in ["1", "3"] {
+    for retained in ["1", "3", "6", "101"] {
         let node = symbols[retained].as_u64().unwrap().to_string();
         assert_eq!(after["nodes"][&node], before["nodes"][&node]);
     }

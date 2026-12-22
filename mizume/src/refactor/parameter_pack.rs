@@ -52,7 +52,7 @@ impl PackSelection {
         };
         let range = pack.range(params.len()).ok_or_else(invalid)?;
         let parameters = params[range].iter().map(|id| {
-            let Node::Parameter { name, ty } = &graph.nodes[id] else {
+            let Node::Parameter { name, ty, .. } = &graph.nodes[id] else {
                 unreachable!("validated function parameter");
             };
             (*id, name.as_str(), *ty)
@@ -137,10 +137,7 @@ impl PackParameters {
         let mut candidate = graph.clone();
         let parameter = insert_node(
             &mut candidate,
-            Node::Parameter {
-                name,
-                ty: Type::Record(pack.record),
-            },
+            Node::parameter(name, Type::Record(pack.record)),
         )?;
         let new_params = project_parameters(&mut candidate, graph, params, parameter, &pack)?;
         let relocated_borrow = graph.result_borrow_parameter(legacy).map(|index| {

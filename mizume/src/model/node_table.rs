@@ -52,6 +52,7 @@ struct DeclarationNames {
     functions: BTreeMap<String, Vec<Id>>,
     c_exports: BTreeMap<String, Vec<Id>>,
     modules: BTreeMap<String, Vec<Id>>,
+    role_keys: BTreeMap<String, Vec<Id>>,
 }
 
 impl DeclarationNames {
@@ -62,6 +63,7 @@ impl DeclarationNames {
                 Node::Function { name, .. } => (&mut names.functions, name),
                 Node::CExport { symbol, .. } => (&mut names.c_exports, symbol),
                 Node::Module { name, .. } => (&mut names.modules, name),
+                Node::ParameterRole { key, .. } => (&mut names.role_keys, key),
                 _ => continue,
             };
             if let Some(ids) = index.get_mut(name) {
@@ -97,6 +99,11 @@ impl NodeTable {
         storage.memberships.take();
         storage.names.take();
         storage
+    }
+
+    pub(crate) fn role_declarations(&self, key: &str) -> &[Id] {
+        let names = self.0.names.get_or_init(|| DeclarationNames::collect(self));
+        names.role_keys.get(key).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn named(&self, kind: DeclarationKind, name: &str) -> &[Id] {

@@ -265,7 +265,7 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 
 独立した `command_line.output` への書込みは、実行ファイルが候補の発行時に行う。生成関数の書込みとして `allowed_file_effects` を検査する範囲は、その関数の処理から到達する書込み。発行を含む実行入口全体の作用は `overview` の `entry_contract` で確認できる。実行入口で明示した `protect_inputs` のメタデータ照合は、保存する許可条件でも入力への読取りとして扱う。
 
-真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。関数一つを対象にする場合は、`when.parameter` にその関数の `bool` 仮引数 ID を指定できる。`when.argument` は0始まりの位置を指定し、対象の各関数でその位置に `bool` が必要。モジュールを対象にする場合や複数の関数を対象にする場合は、この位置を使う。`allow` では無条件の配列と同様に、作用の種類、パス仮引数 ID、0 始まりの引数位置で許可を指定する。条件付きの要求でパス仮引数 ID を指定した許可は、その仮引数を宣言した関数に適用する。空ならファイル効果を禁止する。
+真偽値の特定の入力にだけ条件を課すには、`allowed_file_effects` に次のオブジェクトを指定する。関数一つを対象にする場合は、`when.parameter` にその関数の `bool` 仮引数 ID を指定できる。`when.argument` は0始まりの位置を指定し、対象の各関数でその位置に `bool` が必要。モジュールや複数の関数には、位置か次節の役割 ID を使う。`allow` では無条件の配列と同様に、作用の種類、パス仮引数 ID、0 始まりの引数位置で許可を指定する。条件付きの要求でパス仮引数 ID を指定した許可は、その仮引数を宣言した関数に適用する。空ならファイル効果を禁止する。
 
 ```json
 {"kind":"requirement","statement":"保留時はファイルを開かない","targets":[52],"retained":true,"allowed_file_effects":{"when":{"parameter":6,"equals":true},"allow":[]}}
@@ -275,7 +275,7 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 
 Kernel はその値を前提に分岐と呼び出しをたどり、条件式自身が行う操作も検査する。呼び出す際は真偽値と実引数のパスの由来を対応付ける。確定できない分岐は両側を調べる。実行入口では、別の分岐だけが呼ぶ外部コードでも、リンク時に初期化処理が組み込まれる可能性があるため未確認とする。保持契約として未確認の間は発行できない。`for_call.require_retained` で無条件の保証を照合する際は配列形式の方針を使う。 [保留経路の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/DEFERRED_RELEASE.md#条件を作用の契約として表す)
 
-モジュール ID を `targets` に指定すると、Kernel が各リビジョンの公開関数を選ぶ。将来公開した関数も同じ要求で検査される。複数の関数でパスの役割を共有する場合は、次のように0始まりの位置を使う。指定した位置はすべての対象関数で `path` 型を要する。モジュールを含む要求では、個別の仮引数 ID を使う `parameter` に代えて `argument` または作用の種類を使う。
+モジュール ID を `targets` に指定すると、Kernel が各リビジョンの公開関数を選ぶ。将来公開した関数も同じ要求で検査される。複数の関数でパスの役割を共有する場合は、次のように0始まりの位置を使う。指定した位置はすべての対象関数で `path` 型を要する。モジュールを含む要求では、個別の仮引数 ID に代えて、位置、役割 ID、または作用の種類を使う。
 
 ```json
 {"kind":"requirement","statement":"入力は第1引数から読み、出力は第2引数に書く","targets":[52],"retained":true,"allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}
@@ -286,6 +286,19 @@ Kernel はその値を前提に分岐と呼び出しをたどり、条件式自�
 条件付きの方針でも、`when.argument` と `allow` の位置は新しい公開関数に適用される。`{"when":{"argument":2,"equals":true},"allow":[{"effect":"read","argument":1}]}` は、第3引数の真偽値が真のときに、第2引数からの読み取りだけを許可する。
 
 `overview` の `include_file_paths:true` は、`file_paths.read` と `file_paths.write` に仮引数ごとの証拠を追加する。各効果の `count` は全由来数、`origins` は最大 8 件。`parameter:null` は由来が未確定。実行時のファイルの同一性はこの照会の対象外。
+
+#### 引数の並びが違う関数に方針を適用する
+
+`parameter_role` にプロジェクト内で一意の修飾キー、表示名、`path` または `bool` の型を指定する。使う関数では、その型の仮引数の `role` に同じノード ID を指定する。一つの関数では一つの仮引数だけが同じ役割を持てる。名前を変更しても ID は変わらない。
+
+```json
+{"kind":"parameter_role","key":"example.reports/source","name":"source","ty":"path"}
+{"kind":"parameter","name":"input_file","ty":"path","role":60}
+{"kind":"requirement","statement":"1次入力だけを読む","targets":[52],"retained":true,
+ "allowed_file_effects":[{"effect":"read","role":60}]}
+```
+
+この例では役割の ID は60。条件付きの方針では `when:{"role":61,"equals":true}` により、`bool` の役割61を使える。要求が適用されるすべての関数は指定された役割を宣言する。モジュールに後から公開する関数も検査する。呼び出しの実引数は引き続き署名の順に指定する。
 
 #### ファイル効果の方針を適用する
 

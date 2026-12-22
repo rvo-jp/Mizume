@@ -1605,7 +1605,62 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     }
                 }
             }
-            Node::Function { .. } if !memberships.contains_key(&id) => pending.push((id, 1)),
+            Node::Function { params, .. } => {
+                if !memberships.contains_key(&id) {
+                    pending.push((id, 1));
+                }
+                let mut roles = BTreeSet::new();
+                for parameter in params {
+                    if let Some(Node::Parameter {
+                        role: Some(role), ..
+                    }) = graph.nodes.get(parameter)
+                        && !roles.insert(*role)
+                    {
+                        analysis.error("duplicate_parameter_role", id,
+                            format!("role {role} must identify a single formal parameter in this function"));
+                    }
+                }
+            }
+            Node::ParameterRole { key, name, ty } => {
+                seen.insert(id);
+                if key.trim().is_empty()
+                    || name.trim().is_empty()
+                    || !matches!(ty, Type::Bool | Type::Path)
+                {
+                    analysis.error(
+                        "invalid_parameter_role",
+                        id,
+                        "give the parameter role a qualified key, a name, and a bool or path type",
+                    );
+                }
+                let declared = graph.nodes.role_declarations(key);
+                if declared.first() != Some(&id) {
+                    analysis.error(
+                        "duplicate_parameter_role_key",
+                        id,
+                        "parameter role keys must be unique",
+                    );
+                }
+            }
+            Node::Parameter {
+                ty,
+                role: Some(role),
+                ..
+            } => {
+                if graph.parameter_role_type(*role) != Some(*ty)
+                    || !graph
+                        .incoming()
+                        .parent(id)
+                        .and_then(|parent| graph.nodes.get(&parent))
+                        .is_some_and(|owner| matches!(owner, Node::Function { .. }))
+                {
+                    analysis.error(
+                        "invalid_parameter_role",
+                        id,
+                        format!("role {role} must match the type of a formal function parameter"),
+                    );
+                }
+            }
             Node::PolicyPathDefinition { requirements } => {
                 seen.insert(id);
                 if let Err(diagnostic) =
@@ -2184,7 +2239,7 @@ impl Checker<'_> {
                 self.check_result_borrow(id, params, *returns, *result, *borrows_from);
                 let mut scope = Scope::new(self.memberships.get(&id).map(|member| member.module));
                 for &param in params {
-                    let Node::Parameter { name, ty } = &self.graph.nodes[&param] else {
+                    let Node::Parameter { name, ty, .. } = &self.graph.nodes[&param] else {
                         unreachable!("containment was validated")
                     };
                     self.name(param, name);
@@ -2720,7 +2775,7 @@ impl Checker<'_> {
                 } => {
                     self.expect(*start, Type::Size, scope);
                     self.expect(*end, Type::Size, scope);
-                    let Node::Parameter { name, ty } = &self.graph.nodes[index] else {
+                    let Node::Parameter { name, ty, .. } = &self.graph.nodes[index] else {
                         unreachable!("the range index has the parameter role");
                     };
                     self.name(*index, name);
@@ -2784,7 +2839,7 @@ impl Checker<'_> {
                             "choose one path, artifact view, or approved directory-relative file",
                         ),
                     }
-                    let Node::Parameter { name, ty } = &self.graph.nodes[extent] else {
+                    let Node::Parameter { name, ty, .. } = &self.graph.nodes[extent] else {
                         unreachable!("the input extent has the parameter role");
                     };
                     self.name(*extent, name);
@@ -3216,7 +3271,7 @@ impl Checker<'_> {
         if let Some(enabled) = validation.enabled {
             self.expect(enabled, Type::Bool, outer);
         }
-        let Node::Parameter { ref name, ty } = self.graph.nodes[&validation.state] else {
+        let Node::Parameter { ref name, ty, .. } = self.graph.nodes[&validation.state] else {
             unreachable!("the validation binding has the parameter role");
         };
         self.name(validation.state, name);
@@ -3288,7 +3343,7 @@ impl Checker<'_> {
                 "a fold binds a byte as i32 or a record as a read-only byte view",
             ),
         ] {
-            let Node::Parameter { name, ty } = &self.graph.nodes[&binding] else {
+            let Node::Parameter { name, ty, .. } = &self.graph.nodes[&binding] else {
                 unreachable!("fold bindings have a validated containment role");
             };
             self.name(binding, name);
@@ -3387,7 +3442,7 @@ impl Checker<'_> {
         update_scope: &mut Scope,
     ) {
         for capture in captures {
-            let Node::Parameter { name, ty } = &self.graph.nodes[&capture.binding] else {
+            let Node::Parameter { name, ty, .. } = &self.graph.nodes[&capture.binding] else {
                 unreachable!("a capture has the parameter role");
             };
             self.name(capture.binding, name);
@@ -3420,7 +3475,10 @@ impl Checker<'_> {
     }
 
     fn check_read_parameter(&mut self, id: Id, ty: Type, code: &'static str, scope: &mut Scope) {
-        let Node::Parameter { name, ty: actual } = &self.graph.nodes[&id] else {
+        let Node::Parameter {
+            name, ty: actual, ..
+        } = &self.graph.nodes[&id]
+        else {
             unreachable!("a read binding has the parameter role");
         };
         self.name(id, name);

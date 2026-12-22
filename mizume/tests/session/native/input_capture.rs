@@ -731,23 +731,36 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
     session.ok(json!({"op":"begin","revision":0}));
     let module =
         session.insert(json!({"kind":"module","name":"reports","functions":[],"exports":[]}));
-    let rule = |mode, selected| {
+    let role = |session: &mut Session, name, ty| {
+        session.insert(
+            json!({"kind":"parameter_role","key":format!("reports/{name}"),"name":name,"ty":ty}),
+        )
+    };
+    let roles = [
+        role(&mut session, "primary", "path"),
+        role(&mut session, "alternate", "path"),
+        role(&mut session, "fallback", "path"),
+        role(&mut session, "mode", "bool"),
+    ];
+    let rule = |mode, selected: usize| {
         json!({"kind":"requirement","targets":[module],"retained":true,
         "statement":"Choose the named input in this mode","allowed_file_effects":{
-            "when":{"argument":3,"equals":mode},"allow":[{"effect":"read","argument":selected}]
+            "when":{"role":roles[3],"equals":mode},"allow":[{"effect":"read","role":roles[selected]}]
         }})
     };
     let default = session.insert(rule(false, 0));
     let alternate = session.insert(rule(true, 1));
     let definition =
         session.insert(json!({"kind":"policy_path_definition","requirements":[default,alternate]}));
-    let inputs = |session: &mut Session| {
-        ["primary", "alternate", "fallback", "mode"].map(|name| {
-            let ty = if name == "mode" { "bool" } else { "path" };
-            session.insert(json!({"kind":"parameter","name":name,"ty":ty}))
+    let inputs = |session: &mut Session, order: [usize; 4]| {
+        order.map(|index| {
+            let ty = if index == 3 { "bool" } else { "path" };
+            let name = format!("parameter_{index}");
+            session.insert(json!({"kind":"parameter","name":name,"ty":ty,"role":roles[index]}))
         })
     };
-    let helper_params = inputs(&mut session);
+    let helper_order = [3, 1, 2, 0];
+    let helper_params = inputs(&mut session, helper_order);
     let first = session.insert(json!({"kind":"hole","ty":"path"}));
     let a = session.insert(json!({"kind":"byte_buffer","name":"a","source":first}));
     let body = session.insert(json!({"kind":"block","statements":[a]}));
@@ -756,13 +769,12 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         json!({"kind":"function","name":"measure","params":helper_params,
         "body":body,"result":len_a,"returns":"i32"}),
     );
-    let params = inputs(&mut session);
+    let params = inputs(&mut session, [0, 1, 2, 3]);
     let second = session.insert(json!({"kind":"hole","ty":"path"}));
     let b = session.insert(json!({"kind":"byte_buffer","name":"b","source":second}));
     let body = session.insert(json!({"kind":"block","statements":[b]}));
-    let copied = params
-        .each_ref()
-        .map(|binding| session.insert(json!({"kind":"read","binding":binding})));
+    let copied =
+        helper_order.map(|index| session.insert(json!({"kind":"read","binding":params[index]})));
     let call = session.insert(json!({"kind":"call","function":helper,"args":copied}));
     let len_b = session.insert(json!({"kind":"byte_len","buffer":b}));
     let sum = session.insert(json!({"kind":"binary","op":"add","left":call,"right":len_b}));
@@ -785,12 +797,13 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
     );
     let bound = session.ok(json!({"op":"bind_file_paths","definition":definition}));
     assert_eq!(bound["bound_file_paths"], 2);
-    let example = |exit| {
+    let example = |mode, exit| {
         json!({"kind":"requirement","targets":[entry],
-        "statement":"Read the selected input twice","inputs":["one","two","three",true],
+        "statement":"Read the selected input twice","inputs":["one","two","three",mode],
         "exit_code":exit,"files":{"setup":{"one":"a","two":"bb","three":"ccc"},"expect":{}}})
     };
-    let fixture = session.insert(example(4));
+    session.insert(example(false, 2));
+    let fixture = session.insert(example(true, 4));
     session.ok(json!({"op":"commit"}));
     let initial = temp.path().join("initial");
     session.ok(json!({"op":"compile","output":initial}));
@@ -801,6 +814,20 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
     let approved = fs::read(&snapshot).unwrap();
     let old: serde_json::Value = serde_json::from_slice(&approved).unwrap();
     let replacement = old["next_id"].as_u64().unwrap();
+    let mut duplicated = old["nodes"][helper_params[3].to_string()].clone();
+    duplicated["role"] = roles[1].clone();
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({
+            "revision":1,"edits":[{"op":"replace","id":helper_params[3],"node":duplicated}]
+        }),
+    );
+    assert!(
+        failed && diagnostic(&refused, "duplicate_parameter_role"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&snapshot).unwrap(), approved);
     let change = [
         json!({"op":"set_requirement_retained","id":alternate,"retained":false}),
         json!({"op":"remove","id":alternate}),
@@ -821,7 +848,10 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
     );
     assert_eq!(fs::read(&snapshot).unwrap(), approved);
     let mut edits = change.to_vec();
-    edits.push(json!({"op":"replace","id":fixture,"node":example(6)}));
+    let mut renamed = old["nodes"][helper_params[3].to_string()].clone();
+    renamed["name"] = json!("source");
+    edits.push(json!({"op":"replace","id":helper_params[3],"node":renamed}));
+    edits.push(json!({"op":"replace","id":fixture,"node":example(true, 6)}));
     let (failed, applied) = tool(
         &mut session,
         "apply",
@@ -838,6 +868,59 @@ fn file_roles_recompute_opted_in_paths_after_a_saved_rule_changes() {
         old["nodes"][second.to_string()],
         new["nodes"][second.to_string()]
     );
+    session.close();
+}
+
+#[test]
+fn retained_role_permission_enables_file_call_completion() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("completion.spg.json");
+    let mut draft = Session::open(&path);
+    draft.ok(json!({"op":"begin","revision":0}));
+    let library =
+        draft.insert(json!({"kind":"module","name":"library","functions":[],"exports":[]}));
+    let role = draft
+        .insert(json!({"kind":"parameter_role","key":"library/input","name":"input","ty":"path"}));
+    let parameter = |draft: &mut Session| {
+        draft.insert(json!({"kind":"parameter","name":"path","ty":"path","role":role}))
+    };
+    let input = parameter(&mut draft);
+    let read = draft.insert(json!({"kind":"read","binding":input}));
+    let data = draft.insert(json!({"kind":"byte_buffer","name":"data","source":read}));
+    let body = draft.insert(json!({"kind":"block","statements":[data]}));
+    let length = draft.insert(json!({"kind":"byte_len","buffer":data}));
+    let reader = draft.insert(json!({"kind":"function","name":"length","params":[input],
+        "body":body,"result":length,"returns":"i32"}));
+    draft.ok(json!({"op":"export_function","module":library,"function":reader}));
+    let input = parameter(&mut draft);
+    let body = draft.insert(json!({"kind":"block","statements":[]}));
+    let hole = draft.insert(json!({"kind":"hole","ty":"i32"}));
+    let entry = draft.insert(json!({"kind":"function","name":"run","params":[input],
+        "body":body,"result":hole,"returns":"i32"}));
+    draft.ok(json!({"op":"set_entry","entry":entry}));
+    draft.insert(json!({"kind":"requirement","targets":[entry],"retained":true,
+        "statement":"Read only the designated input","allowed_file_effects":[{"effect":"read","role":role}]}));
+    let example = draft.insert(
+        json!({"kind":"requirement","targets":[entry],"retained":true,
+        "statement":"Count the bytes of the given file","inputs":["input"],"exit_code":3,
+        "files":{"setup":{"input":"abc"},"expect":{}}}),
+    );
+    draft.ok(json!({"op":"commit"}));
+    draft.close();
+
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, completed) = tool(
+        &mut session,
+        "apply",
+        json!({
+            "revision":1,"edits":[{"op":"complete_call","function":entry,"library":library}]
+        }),
+    );
+    assert!(!failed, "{completed}");
+    assert_eq!(completed["completed_call"]["callee"], reader);
+    assert_eq!(completed["verified_requirements"], json!([example]));
     session.close();
 }
 

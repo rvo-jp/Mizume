@@ -17,7 +17,7 @@ pub(super) struct ResolvedCondition {
     pub equals: bool,
 }
 
-pub(super) fn is_positional(policy: &FileEffectPolicy) -> bool {
+pub(super) fn shares_layout(policy: &FileEffectPolicy) -> bool {
     !matches!(policy, FileEffectPolicy::Conditional(rule)
         if matches!(rule.when, BooleanCondition::Parameter { .. }))
         && !policy
@@ -39,12 +39,19 @@ pub(super) fn scopes<'a>(
         && !matches!(targets, [target] if matches!(graph.nodes.get(target), Some(Node::Function { .. })))
     {
         return Err(
-            "a Boolean condition on a module or multiple functions needs an argument position"
+            "a Boolean condition on a module or multiple functions needs a parameter role or argument position"
                 .into(),
         );
     }
     if targets.is_empty() {
         return Err("a file policy needs at least one function or module target".into());
+    }
+    if let Some(BooleanCondition::Role { role, .. }) = condition
+        && graph.parameter_role_type(role) != Some(Type::Bool)
+    {
+        return Err(format!(
+            "file policy condition role {role} must declare a Boolean argument"
+        ));
     }
     let allowed = policy.permissions();
     let mut unclaimed: BTreeSet<_> = allowed
@@ -66,9 +73,20 @@ pub(super) fn scopes<'a>(
             return Err(invalid_parameter(*parameter));
         }
     }
-    let positional = allowed
+    if let Some(role) = allowed
         .iter()
-        .any(|permission| matches!(permission, FilePermission::Argument { .. }));
+        .find_map(|permission| permission.invalid_role(graph))
+    {
+        return Err(format!(
+            "file policy role {role} must declare a path argument"
+        ));
+    }
+    let needs_binding = allowed.iter().any(|permission| {
+        matches!(
+            permission,
+            FilePermission::Argument { .. } | FilePermission::Role { .. }
+        )
+    });
     let mut seen = BTreeSet::new();
     let mut scopes = Vec::new();
     for &target in targets {
@@ -77,7 +95,7 @@ pub(super) fn scopes<'a>(
             Some(Node::Module { exports, .. }) => {
                 if has_explicit {
                     return Err(
-                        "module file policies use argument positions or whole-effect permissions"
+                        "module file policies use parameter roles, argument positions, or whole-effect permissions"
                             .into(),
                     );
                 }
@@ -101,7 +119,7 @@ pub(super) fn scopes<'a>(
             let condition = condition
                 .map(|condition| resolve_condition(graph, function, params, condition))
                 .transpose()?;
-            let allowed = if positional || local_grants {
+            let allowed = if needs_binding || local_grants {
                 Cow::Owned(permissions_for(
                     graph,
                     function,
@@ -147,18 +165,21 @@ fn permissions_for(
                     permissions.insert(permission);
                 }
             }
-            FilePermission::Argument { effect, argument } => {
-                let Some(&parameter) = params.get(argument as usize).filter(|id| {
-                    matches!(
-                        graph.nodes.get(id),
-                        Some(Node::Parameter { ty: Type::Path, .. })
-                    )
-                }) else {
+            FilePermission::Role { role, .. } => {
+                let Some(bound) = permission.for_parameters(graph, params) else {
+                    return Err(format!(
+                        "function {function} must bind path role {role} for this file policy"
+                    ));
+                };
+                permissions.insert(bound);
+            }
+            FilePermission::Argument { argument, .. } => {
+                let Some(bound) = permission.for_parameters(graph, params) else {
                     return Err(format!(
                         "argument {argument} of function {function} must be a path for this file policy"
                     ));
                 };
-                permissions.insert(FilePermission::Parameter { effect, parameter });
+                permissions.insert(bound);
             }
         }
     }
@@ -176,6 +197,18 @@ fn resolve_condition(
             (params.iter().position(|&id| id == parameter), equals)
         }
         BooleanCondition::Argument { argument, equals } => (Some(argument as usize), equals),
+        BooleanCondition::Role { role, equals } => {
+            let Some((position, parameter)) = graph.role_parameter(params, role, Type::Bool) else {
+                return Err(format!(
+                    "function {function} must bind Boolean role {role} for this file policy"
+                ));
+            };
+            return Ok(ResolvedCondition {
+                parameter,
+                position,
+                equals,
+            });
+        }
     };
     let Some((position, parameter)) = position
         .and_then(|position| params.get(position).map(|&id| (position, id)))

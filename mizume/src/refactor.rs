@@ -613,7 +613,7 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
         .and_then(|n| n.checked_add(1))
         .ok_or_else(|| failure("id_exhausted", None, "no more node IDs are available"))?;
     let parameter = Id(graph.next_id);
-    graph.nodes.insert(parameter, Node::Parameter { name, ty });
+    graph.nodes.insert(parameter, Node::parameter(name, ty));
     let Some(Node::Function { params, .. }) = graph.nodes.get_mut(&function) else {
         unreachable!()
     };

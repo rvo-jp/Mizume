@@ -190,6 +190,275 @@ fn module_update_keeps_and_reuses_a_retained_policy_unlinked_from_its_definition
 }
 
 #[test]
+fn a_module_update_preserves_existing_public_parameter_roles() {
+    let temp = tempfile::tempdir().unwrap();
+    let old = json!({"format":1,"revision":1,"next_id":5,"entry":null,"nodes":{
+        "1":{"kind":"module","name":"reader","functions":[],"exports":[]},
+        "2":{"kind":"parameter_role","key":"reader/source","name":"source","ty":"path"},
+        "3":{"kind":"parameter_role","key":"reader/backup","name":"backup","ty":"path"},
+        "4":{"kind":"requirement","targets":[1],"retained":true,"statement":"Read only the source",
+             "allowed_file_effects":[{"effect":"read","role":2}]}
+    }});
+    let mut first_export = old.clone();
+    first_export["revision"] = json!(2);
+    first_export["next_id"] = json!(12);
+    first_export["nodes"].as_object_mut().unwrap().extend([
+        ("1", json!({"kind":"module","name":"reader","functions":[11],"exports":[11]})),
+        ("5", json!({"kind":"parameter","name":"input","ty":"path","role":2})),
+        ("6", json!({"kind":"parameter","name":"spare","ty":"path","role":3})),
+        ("7", json!({"kind":"policy_path","requirements":[4]})),
+        ("8", json!({"kind":"byte_buffer","name":"data","source":7})),
+        ("9", json!({"kind":"block","statements":[8]})),
+        ("10", json!({"kind":"byte_len","buffer":8})),
+        ("11", json!({"kind":"function","name":"length","params":[5,6],"body":9,"result":10,"returns":"i32"})),
+    ].into_iter().map(|(id, node)| (id.to_owned(), node)));
+    let mut swapped = first_export.clone();
+    swapped["revision"] = json!(3);
+    swapped["nodes"]["11"]["params"] = json!([6, 5]);
+    let save = |filename, graph| {
+        let bytes = serde_json::to_vec(&graph).unwrap();
+        fs::write(temp.path().join(filename), &bytes).unwrap();
+        json!({"snapshot":filename,"sha256":super::sha256(&bytes)})
+    };
+    let old = save("empty.spg.json", old);
+    let first_export = save("first.spg.json", first_export);
+    let swapped = save("swapped.spg.json", swapped);
+    let host = temp.path().join("consumer.spg.json");
+    let mut session = Session::open_as("mcp", &host);
+    initialize(&mut session, "2025-11-25");
+    let (failed, imported) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[{
+            "op":"import_module","module":"reader","snapshot":old["snapshot"],"sha256":old["sha256"]
+        }]}),
+    );
+    assert!(!failed, "{imported}");
+    let update = |from, to| json!({"op":"update_module","module":"reader","from":from,"to":to});
+    let (failed, installed) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[update(&old,&first_export)]}),
+    );
+    assert!(!failed, "{installed}");
+    let approved = fs::read(&host).unwrap();
+    let graph: serde_json::Value = serde_json::from_slice(&approved).unwrap();
+    let role = graph["nodes"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, node)| node["kind"] == "parameter_role" && node["key"] == "reader/source")
+        .and_then(|(id, _)| id.parse::<u32>().ok())
+        .unwrap();
+    let (failed, found) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":"reader",
+        "for_call":{"require_retained":true,"allowed_file_effects":[{"effect":"read","role":role}]}}),
+    );
+    assert!(!failed && found["status"] == "unique", "{found}");
+    assert_eq!(found["entry"]["parameters"][0]["role"], role);
+    let (failed, refused) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[update(&first_export,&swapped)]}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "module_api_changed"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&host).unwrap(), approved);
+    session.close();
+}
+
+#[test]
+fn separate_module_imports_share_the_declared_parameter_role() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source.spg.json");
+    let mut author = Session::open(&source);
+    author.ok(json!({"op":"begin","revision":0}));
+    let role = author
+        .insert(json!({"kind":"parameter_role","key":"files/input","name":"input","ty":"path"}));
+    let mut exports = Vec::new();
+    for module in ["left", "right", "combined"] {
+        let param =
+            author.insert(json!({"kind":"parameter","name":"path","ty":"path","role":role}));
+        let body = empty_block(&mut author);
+        let result = if module == "combined" {
+            let calls: Vec<_> = exports
+                .iter()
+                .map(|function| {
+                    let path = author.insert(json!({"kind":"read","binding":param}));
+                    author.insert(json!({"kind":"call","function":function,"args":[path]}))
+                })
+                .collect();
+            author.insert(json!({"kind":"binary","op":"add","left":calls[0],"right":calls[1]}))
+        } else {
+            author.insert(json!({"kind":"i32","value":1}))
+        };
+        let function = author.insert(json!({"kind":"function","name":module,"params":[param],
+            "body":body,"result":result,"returns":"i32"}));
+        author.insert(
+            json!({"kind":"module","name":module,"functions":[function],"exports":[function]}),
+        );
+        exports.push(function);
+    }
+    author.ok(json!({"op":"commit"}));
+    author.close();
+    let original = fs::read(source).unwrap();
+    let sha256 = super::sha256(&original);
+    let host = temp.path().join("consumer.spg.json");
+    let mut consumer = Session::open_as("mcp", &host);
+    initialize(&mut consumer, "2025-11-25");
+    for (revision, module) in ["left", "right", "combined"].into_iter().enumerate() {
+        let (failed, imported) = tool(
+            &mut consumer,
+            "apply",
+            json!({"revision":revision,"edits":[{
+                "op":"import_module","snapshot":"source.spg.json","module":module,"sha256":sha256
+            }]}),
+        );
+        assert!(!failed, "{imported}");
+    }
+    let before = fs::read(&host).unwrap();
+    let graph: serde_json::Value = serde_json::from_slice(&before).unwrap();
+    let nodes = graph["nodes"].as_object().unwrap();
+    let roles: Vec<_> = nodes
+        .iter()
+        .filter(|(_, node)| node["kind"] == "parameter_role")
+        .collect();
+    assert_eq!(roles.len(), 1);
+    let local = roles[0].0.parse::<u32>().unwrap();
+    assert_eq!(
+        nodes
+            .values()
+            .filter(|node| node["kind"] == "parameter" && node["role"] == local)
+            .count(),
+        3
+    );
+    let mut changed: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    let all = changed["nodes"].as_object_mut().unwrap();
+    let result = all[&exports[2].to_string()]["result"].to_string();
+    all.get_mut(&result).unwrap()["op"] = json!("subtract");
+    let modified = serde_json::to_vec(&changed).unwrap();
+    fs::write(temp.path().join("updated.spg.json"), &modified).unwrap();
+    let (failed, updated) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":3,"edits":[{
+            "op":"update_module","module":"combined",
+            "from":{"snapshot":"source.spg.json","sha256":sha256},
+            "to":{"snapshot":"updated.spg.json","sha256":super::sha256(&modified)}
+        }]}),
+    );
+    assert!(!failed, "{updated}");
+
+    let invalid = json!({"format":1,"revision":1,"next_id":7,"entry":null,"nodes":{
+        "1":{"kind":"parameter_role","key":"files/input","name":"flag","ty":"bool"},
+        "2":{"kind":"parameter","name":"flag","ty":"bool","role":1},
+        "3":{"kind":"block","statements":[]},
+        "4":{"kind":"i32","value":1},
+        "5":{"kind":"function","name":"incompatible","params":[2],"body":3,"result":4,"returns":"i32"},
+        "6":{"kind":"module","name":"incompatible","functions":[5],"exports":[5]}
+    }});
+    let bytes = serde_json::to_vec(&invalid).unwrap();
+    fs::write(temp.path().join("incompatible.spg.json"), &bytes).unwrap();
+    let approved = fs::read(&host).unwrap();
+    let (failed, refused) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":4,"edits":[{
+            "op":"import_module","module":"incompatible","snapshot":"incompatible.spg.json",
+            "sha256":super::sha256(&bytes)
+        }]}),
+    );
+    assert!(
+        failed && diagnostic(&refused, "module_dependency_conflict"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&host).unwrap(), approved);
+    consumer.close();
+}
+
+#[test]
+fn module_update_keeps_an_independently_declared_role_after_its_last_use() {
+    let temp = tempfile::tempdir().unwrap();
+    let graph = json!({"format":1,"revision":1,"next_id":12,"entry":null,"nodes":{
+        "1":{"kind":"parameter_role","key":"test/input","name":"input","ty":"path"},
+        "2":{"kind":"parameter","name":"file","ty":"path","role":1},
+        "3":{"kind":"block","statements":[]},
+        "4":{"kind":"i32","value":1},
+        "5":{"kind":"function","name":"private","params":[2],"body":3,"result":4,"returns":"i32"},
+        "6":{"kind":"module","name":"provider","functions":[5],"exports":[]},
+        "7":{"kind":"parameter","name":"file","ty":"path","role":1},
+        "8":{"kind":"block","statements":[]},
+        "9":{"kind":"i32","value":1},
+        "10":{"kind":"function","name":"public","params":[7],"body":8,"result":9,"returns":"i32"},
+        "11":{"kind":"module","name":"reader","functions":[10],"exports":[10]}
+    }});
+    let save = |filename: &str, graph: &serde_json::Value| {
+        let bytes = serde_json::to_vec(graph).unwrap();
+        fs::write(temp.path().join(filename), &bytes).unwrap();
+        json!({"snapshot":filename,"sha256":super::sha256(&bytes)})
+    };
+    let original = save("original.spg.json", &graph);
+    let mut renamed = graph.clone();
+    renamed["nodes"]["1"]["name"] = json!("source");
+    let renamed = save("renamed.spg.json", &renamed);
+    let mut revised = graph;
+    revised["nodes"]["6"]["functions"] = json!([]);
+    let revised = save("revised.spg.json", &revised);
+    let path = temp.path().join("host.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, seed) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[
+            {"op":"insert","node":{"kind":"module","name":"local","functions":[],"exports":[]}},
+            {"op":"insert","node":{"kind":"parameter_role","key":"test/input","name":"local input","ty":"path"}}
+        ]}),
+    );
+    assert!(!failed, "{seed}");
+    let role = &seed["inserted"][1]["id"];
+    let import = |name, source: &serde_json::Value| {
+        json!({"op":"import_module","module":name,
+        "snapshot":source["snapshot"],"sha256":source["sha256"]})
+    };
+    let (failed, attached) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[import("provider", &original)]}),
+    );
+    assert!(!failed, "{attached}");
+    let (failed, updated) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[{
+            "op":"update_module","module":"provider","from":original,"to":revised
+        }]}),
+    );
+    assert!(!failed, "{updated}");
+    let (failed, attached) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":3,"edits":[import("reader", &renamed)]}),
+    );
+    assert!(!failed, "{attached}");
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let nodes = saved["nodes"].as_object().unwrap();
+    let roles: Vec<_> = nodes
+        .iter()
+        .filter(|(_, node)| node["kind"] == "parameter_role")
+        .collect();
+    assert_eq!(roles.len(), 1);
+    assert_eq!(roles[0].0, &role.to_string());
+    assert_eq!(roles[0].1["name"], "local input");
+    assert!(nodes.values().all(|node| node["name"] != "private"));
+    session.close();
+}
+
+#[test]
 fn binding_path_holes_checks_the_whole_edit_and_intersected_scope() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("binding.spg.json");
@@ -266,12 +535,19 @@ fn a_module_shares_dense_path_proofs_only_within_their_scope() {
     }
     let mut exports = Vec::new();
     for index in 0..48 {
+        let role = session.insert(
+            json!({"kind":"parameter_role","key":format!("reports/context{index}"),
+            "name":"context","ty":"bool"}),
+        );
         let params: Vec<_> = (0..PATHS + BITS)
             .map(|argument| {
                 let ty = if argument < PATHS { "path" } else { "bool" };
-                session.insert(
-                    json!({"kind":"parameter","name":format!("argument{argument}"),"ty":ty}),
-                )
+                let mut formal =
+                    json!({"kind":"parameter","name":format!("argument{argument}"),"ty":ty});
+                if argument == PATHS + BITS - 1 {
+                    formal["role"] = role.clone();
+                }
+                session.insert(formal)
             })
             .collect();
         let path = session.insert(json!({"kind":"policy_path","requirements":policies}));

@@ -81,15 +81,7 @@ fn empty_arm(
     returns: Type,
 ) -> Outcome<SumArm> {
     let binding = payload
-        .map(|ty| {
-            insert_node(
-                graph,
-                Node::Parameter {
-                    name: "payload".to_owned(),
-                    ty,
-                },
-            )
-        })
+        .map(|ty| insert_node(graph, Node::parameter("payload".to_owned(), ty)))
         .transpose()?;
     let result = insert_node(graph, Node::Hole { ty: returns })?;
     Ok(SumArm {

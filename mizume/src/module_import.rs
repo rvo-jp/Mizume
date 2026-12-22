@@ -121,7 +121,7 @@ pub(crate) fn update_component(
             && next.nodes.contains(&new)
             && !old_shared.contains(&old)
             && !new_shared.contains(&new)
-            && from.graph.nodes[&old].role() == to.graph.nodes[&new].role()
+            && same_declaration(&from.graph.nodes[&old], &to.graph.nodes[&new])
         {
             copies.insert(new, old)?;
         }
@@ -149,7 +149,7 @@ fn update_selected(
     let mut retained = Copies::default();
     for (&source, &target) in &current {
         if to.nodes.contains(&source)
-            && from.graph.nodes[&source].role() == to.graph.nodes[&source].role()
+            && same_declaration(&from.graph.nodes[&source], &to.graph.nodes[&source])
         {
             retained.insert(source, target)?;
         }
@@ -164,7 +164,9 @@ fn update_selected(
         .map(|source| current[&source])
         .collect();
     for (&source, &target) in &ids {
-        if shared.contains(&target) && to.materialize(source, &ids) != draft.nodes[&target] {
+        if shared.contains(&target)
+            && !copy_matches(&to.materialize(source, &ids), &draft.nodes[&target])
+        {
             return Err(failure(
                 "module_dependency_conflict",
                 target,
@@ -179,7 +181,11 @@ fn update_selected(
                 && matches!(to.graph.nodes.get(&source),
                     Some(Node::Requirement { allowed_file_effects: Some(_), retained: true, targets, .. })
                     if targets.iter().any(|id| to.nodes.contains(id)));
-            (!used.contains(&target) && !shared.contains(&target) && !retained).then_some(target)
+            // Roles are shared project declarations after import. A module
+            // cannot tell whether the same key was already declared locally.
+            let role = matches!(&draft.nodes[&target], Node::ParameterRole { .. });
+            (!used.contains(&target) && !shared.contains(&target) && !retained && !role)
+                .then_some(target)
         })
         .collect();
     for id in &removed {
@@ -191,6 +197,29 @@ fn update_selected(
         reused_nodes,
         removed_nodes: removed.len(),
     })
+}
+
+fn same_declaration(before: &Node, after: &Node) -> bool {
+    match (before, after) {
+        (Node::ParameterRole { key, .. }, Node::ParameterRole { key: other, .. }) => key == other,
+        _ => before.role() == after.role(),
+    }
+}
+
+// Numeric IDs and display names are local. The key identifies the role
+// declaration when an independently edited module reaches the same one.
+fn copy_matches(expected: &Node, existing: &Node) -> bool {
+    match (expected, existing) {
+        (
+            Node::ParameterRole { key, ty, .. },
+            Node::ParameterRole {
+                key: local,
+                ty: actual,
+                ..
+            },
+        ) => key == local && ty == actual,
+        _ => expected == existing,
+    }
 }
 
 fn named<'a>(graph: &'a Graph, name: &str) -> &'a [Id] {
@@ -416,6 +445,24 @@ impl<'a> Module<'a> {
                 copies.insert(source, target)?;
             }
         }
+        for &source in &self.nodes {
+            let Node::ParameterRole { key, .. } = self.node(source) else {
+                continue;
+            };
+            match draft.nodes.role_declarations(key) {
+                [] => {}
+                [target] if copy_matches(self.node(source), &draft.nodes[target]) => {
+                    copies.insert(source, *target)?;
+                }
+                [target, ..] => {
+                    return Err(failure(
+                        "module_dependency_conflict",
+                        *target,
+                        format!("installed parameter role {key} must have the same type"),
+                    ));
+                }
+            }
+        }
         Ok(())
     }
 
@@ -443,6 +490,11 @@ impl<'a> Module<'a> {
             if &prior != next
                 || !matches!(&prior, Node::Requirement { retained: true, targets, .. } if !targets.is_empty())
             {
+                continue;
+            }
+            let mut all_mapped = true;
+            prior.dependencies(|id| all_mapped &= current.contains_key(&id));
+            if !all_mapped {
                 continue;
             }
             prior.map_ids(|id| current[&id]);
@@ -495,7 +547,11 @@ impl<'a> Module<'a> {
     fn install(&self, draft: &mut Graph, ids: &BTreeMap<Id, Id>, next: u32) {
         for (&original, &id) in ids {
             let node = self.materialize(original, ids);
-            if draft.nodes.get(&id) != Some(&node) {
+            if draft
+                .nodes
+                .get(&id)
+                .is_none_or(|existing| !copy_matches(&node, existing))
+            {
                 draft.nodes.insert(id, node);
             }
         }
@@ -548,7 +604,9 @@ impl<'a> Module<'a> {
             pending.extend(source_edges.into_iter().zip(target_edges));
         }
         ids.iter()
-            .all(|(&source, target)| self.materialize(source, &ids) == draft.nodes[target])
+            .all(|(&source, target)| {
+                copy_matches(&self.materialize(source, &ids), &draft.nodes[target])
+            })
             .then_some(ids)
     }
 
@@ -562,7 +620,7 @@ impl<'a> Module<'a> {
             failure(
                 "module_api_changed",
                 local[&id],
-                "preserve the module, existing exports, their signatures and public value definitions",
+                "preserve the module, existing exports, their signatures and parameter roles, and public value definitions",
             )
         };
         if self.id != to.id {
@@ -586,8 +644,10 @@ impl<'a> Module<'a> {
             });
             if !to.exports.contains(&id)
                 || !matches!(to.graph.nodes.get(&id),
-                    Some(Node::Function { name: next, params: next_params, .. })
-                    if next == name && (!preserve_parameter_order || next_params == params))
+                Some(Node::Function { name: next, params: next_params, .. })
+                if next == name && (!preserve_parameter_order || next_params == params)
+                && params.iter().zip(next_params).all(|(&before, &after)|
+                    self.preserves_role(to, before, after)))
                 || !signature_matches(to.graph, id, *returns, types.clone())
                 || self.graph.result_borrow_parameter(id) != to.graph.result_borrow_parameter(id)
             {
@@ -611,6 +671,18 @@ impl<'a> Module<'a> {
             }
         }
         Ok(())
+    }
+
+    fn preserves_role(&self, to: &Self, before: Id, after: Id) -> bool {
+        let Node::Parameter {
+            role: Some(role), ..
+        } = self.graph.nodes[&before]
+        else {
+            return true;
+        };
+        matches!(to.graph.nodes.get(&after),
+            Some(Node::Parameter { role: Some(next), .. })
+                if copy_matches(&self.graph.nodes[&role], &to.graph.nodes[next]))
     }
 
     fn same_layout(&self, to: &Self, record: Id) -> bool {
