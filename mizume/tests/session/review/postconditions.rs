@@ -346,7 +346,7 @@ fn composing_record_contracts_uses_fields_from_each_approved_layout() {
 }
 
 #[test]
-fn abstract_calls_agree_only_on_equal_arguments_to_the_same_verified_function() {
+fn abstract_calls_agree_on_equal_arguments_only_for_a_total_function() {
     if !solver_available() {
         return;
     }
@@ -361,7 +361,9 @@ fn abstract_calls_agree_only_on_equal_arguments_to_the_same_verified_function() 
     let changed = integer(&mut edit, 2);
     let result = edit.insert(json!({"kind":"if_value","condition":negative,
         "when_true":low,"when_false":changed,"returns":"i32"}));
-    let normalize = function(&mut edit, "normalize", &[arg], &result, "i32");
+    let body = empty_block(&mut edit);
+    let normalize = edit.insert(json!({"kind":"function","name":"normalize","params":[arg],
+        "body":body,"result":result,"returns":"i32"}));
     let arg = parameter(&mut edit, "input");
     let result = parameter(&mut edit, "result");
     let range = less_than(&mut edit, &result, 10);
@@ -435,6 +437,31 @@ fn abstract_calls_agree_only_on_equal_arguments_to_the_same_verified_function() 
             edit.ok(json!({"op":"replace","id":changed,"node":{"kind":"i32","value":3}}));
             edit.ok(json!({"op":"commit"}));
         }
+    }
+    edit.ok(json!({"op":"begin","revision":3}));
+    edit.ok(json!({"op":"set_requirement_retained","id":premise,"retained":false}));
+    edit.ok(json!({"op":"remove","id":premise}));
+    edit.ok(json!({"op":"commit"}));
+    let report = edit.ok(json!({"op":"verify"}));
+    let rows = report["postconditions"].as_array().unwrap();
+    assert_eq!(rows[0]["status"], "violated");
+    assert!(rows[0]["inferred_total"].is_null());
+    for row in &rows[1..] {
+        assert_eq!(row["status"], "satisfied");
+        assert_eq!(row["inferred_total"], json!([normalize]));
+        assert!(row["composed_from"].is_null());
+    }
+
+    edit.ok(json!({"op":"begin","revision":4}));
+    let condition = edit.insert(json!({"kind":"bool","value":true}));
+    let repeat = empty_block(&mut edit);
+    let forever = edit.insert(json!({"kind":"while","condition":condition,"body":repeat}));
+    edit.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[forever]}}));
+    edit.ok(json!({"op":"commit"}));
+    let report = edit.ok(json!({"op":"verify"}));
+    for row in report["postconditions"].as_array().unwrap() {
+        assert_eq!(row["status"], "unsupported");
+        assert!(row["inferred_total"].is_null());
     }
     edit.close();
 }

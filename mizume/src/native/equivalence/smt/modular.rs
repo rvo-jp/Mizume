@@ -1,4 +1,4 @@
-//! Replace calls with arbitrary values that satisfy currently verified contracts.
+//! Replace total pure calls with consistent values subject to any verified contracts.
 use super::super::{is_public_function, solver};
 use super::{
     Body, Boundary, Lower, Lowered, Signature, ValueShape, arguments, bit_term, input_term, invoke,
@@ -154,14 +154,24 @@ impl AbstractCaller {
         &self.callees
     }
 
-    /// The premises must describe the callees in this exact candidate in
-    /// the same order as callees(), and
-    /// have been verified. Record and field IDs must already be aligned.
+    pub(crate) fn repeats(&self, function: Id) -> bool {
+        self.values
+            .calls
+            .iter()
+            .flatten()
+            .filter(|call| call.function == function)
+            .nth(1)
+            .is_some()
+    }
+
+    /// The premises follow the order of `callees()`. Present contracts must
+    /// be verified in this candidate with aligned record and field IDs.
+    /// Without a contract, check that the implementation is total and pure.
     pub(crate) fn proves(
         &self,
         candidate: &Graph,
         target: Id,
-        premises: &[(&Graph, Id)],
+        premises: &[Option<(&Graph, Id)>],
         goal: (&Graph, Id),
     ) -> bool {
         let Ok(boundary) = Boundary::for_function(candidate, target) else {
@@ -186,7 +196,7 @@ impl AbstractCaller {
         &self,
         candidate: &Graph,
         boundary: &Boundary,
-        premises: &[(&Graph, Id)],
+        premises: &[Option<(&Graph, Id)>],
         goal: (&Graph, Id),
     ) -> Option<String> {
         if premises.len() != self.callees.len() {
@@ -200,18 +210,27 @@ impl AbstractCaller {
         let namespaces: Vec<_> = (0..premises.len())
             .map(|i| format!("callee_rule{i}"))
             .collect();
-        let rules: Vec<_> = boundaries
+        let mut rules = Vec::new();
+        for (((boundary, &premise), namespace), &function) in boundaries
             .iter()
             .zip(premises)
             .zip(&namespaces)
-            .map(|((boundary, &premise), namespace)| Contract::load(boundary, premise, namespace))
-            .collect::<Option<_>>()?;
+            .zip(&self.callees)
+        {
+            let rule = match premise {
+                Some(predicate) => Some(Contract::load(boundary, predicate, namespace)?),
+                None if super::can_lower_function(candidate, function) => None,
+                None => return None,
+            };
+            rules.push(rule);
+        }
         let goal = Contract::load(boundary, goal, "whole_rule")?;
         let mut implementation = Lower::new(candidate, "candidate");
         let args = arguments(boundary);
         let inputs: Vec<_> = packed_arguments(args.len()).collect();
         let definitions: Vec<_> = rules
             .iter()
+            .flatten()
             .chain([&goal])
             .map(|contract| contract.rule.definitions.as_str())
             .collect();
@@ -225,17 +244,18 @@ impl AbstractCaller {
         let calls = self.values.calls.as_ref()?;
         for (position, call) in calls.iter().enumerate() {
             let rule = self.callees.iter().position(|&id| id == call.function)?;
-            let contract = &rules[rule];
             for previous in &calls[..position] {
                 if previous.function == call.function {
                     write_agreement(&mut constraints, previous, call);
                 }
             }
             writeln!(query, "(declare-const {} {})", call.result, call.sort).unwrap();
-            let condition = contract
-                .apply(&mut implementation, &call.args, &call.result)
-                .ok()?;
-            write!(constraints, " {condition}").unwrap();
+            if let Some(contract) = &rules[rule] {
+                let condition = contract
+                    .apply(&mut implementation, &call.args, &call.result)
+                    .ok()?;
+                write!(constraints, " {condition}").unwrap();
+            }
             if query.len() + constraints.len() > MAX_QUERY_BYTES {
                 return None;
             }

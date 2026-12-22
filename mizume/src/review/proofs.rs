@@ -41,8 +41,8 @@ pub(crate) struct Check {
     base_predicate: Id,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) reused: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    composed_from: Option<Vec<Id>>,
+    #[serde(flatten)]
+    composition: Option<composition::Evidence>,
     #[serde(flatten)]
     pub(crate) result: Postcondition,
 }
@@ -364,13 +364,13 @@ pub(crate) fn check_postconditions(
         let has_baseline = context.baseline(commit).is_ok();
         let key = (commit.clone(), predicate, function);
         let reused = has_baseline && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
-        let composed_from = if !reused && has_baseline {
-            composition.prove(context, position, obligation)
+        let composition_evidence = if !reused && has_baseline {
+            composition.prove(context, position, obligation).cloned()
         } else {
             None
         };
         let result = match context.baseline(commit) {
-            Ok(_) if reused || composed_from.is_some() => Postcondition::Satisfied,
+            Ok(_) if reused || composition_evidence.is_some() => Postcondition::Satisfied,
             Ok(reference) => reference
                 .postcondition(candidate, function, predicate)
                 .unwrap_or(Postcondition::Inconclusive {
@@ -387,7 +387,7 @@ pub(crate) fn check_postconditions(
             base_commit: commit.clone(),
             base_predicate: predicate,
             reused,
-            composed_from,
+            composition: composition_evidence,
             result,
         }
     };

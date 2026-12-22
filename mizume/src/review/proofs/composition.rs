@@ -4,6 +4,7 @@ use crate::{
     model::{Graph, Id},
     native::equivalence::AbstractCaller,
 };
+use serde::Serialize;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
@@ -14,9 +15,23 @@ const MAX_STRICT_LOOKAHEAD: usize = 2;
 
 type Approval = (String, Id);
 
+#[derive(Clone, Serialize)]
+pub(super) struct Evidence {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    composed_from: Vec<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    inferred_total: Vec<Id>,
+}
+
+enum Attempt {
+    Pending,
+    Rejected,
+    Proved(Evidence),
+}
+
 struct Group {
     caller: AbstractCaller,
-    proved: Option<bool>,
+    attempt: Attempt,
 }
 
 pub(super) struct Composition {
@@ -41,10 +56,11 @@ impl Composition {
             let Some(caller) = AbstractCaller::prepare(graph, check.function) else {
                 continue;
             };
-            if caller
-                .callees()
-                .iter()
-                .all(|id| *id != check.function && first_by_function.contains_key(id))
+            if !caller.callees().contains(&check.function)
+                && caller
+                    .callees()
+                    .iter()
+                    .any(|id| first_by_function.contains_key(id) || caller.repeats(*id))
             {
                 let approval = (check.commit.clone(), check.predicate);
                 candidates
@@ -75,7 +91,7 @@ impl Composition {
             let first = positions[0];
             let later: Vec<_> = callees
                 .iter()
-                .map(|id| first_by_function[id])
+                .filter_map(|id| first_by_function.get(id).copied())
                 .filter(|&position| position > first)
                 .collect();
             let extra = later
@@ -89,13 +105,18 @@ impl Composition {
                 early.extend(later.iter().copied());
                 prerequisites.insert(first, later);
             }
-            needed.extend(callees.iter().copied());
+            needed.extend(
+                callees
+                    .iter()
+                    .copied()
+                    .filter(|id| first_by_function.contains_key(id)),
+            );
             for position in positions {
                 group_by_position.insert(position, groups.len());
             }
             groups.push(Group {
                 caller,
-                proved: None,
+                attempt: Attempt::Pending,
             });
         }
         (
@@ -122,38 +143,42 @@ impl Composition {
         context: &CheckContext<'_>,
         position: usize,
         obligation: &Obligation,
-    ) -> Option<Vec<Id>> {
+    ) -> Option<&Evidence> {
         let group = &mut self.groups[*self.group_by_position.get(&position)?];
-        let verified = group
-            .caller
-            .callees()
-            .iter()
-            .map(|id| self.proven.get(id))
-            .collect::<Option<Vec<_>>>()?;
-        let proved = if let Some(proved) = group.proved {
-            proved
-        } else {
+        if matches!(group.attempt, Attempt::Pending) {
             let load = |commit: &str, predicate| {
                 let baseline = context.baselines.get(commit)?.as_ref().ok()?;
                 baseline.approved_predicate(predicate).ok()
             };
-            let premises: Vec<_> = verified
-                .iter()
-                .map(|(_, (commit, predicate))| load(commit, *predicate))
-                .collect::<Option<_>>()?;
             let goal = load(&obligation.commit, obligation.predicate)?;
-            let proved =
-                group
+            let mut premises = Vec::new();
+            let mut evidence = Evidence {
+                composed_from: Vec::new(),
+                inferred_total: Vec::new(),
+            };
+            for &id in group.caller.callees() {
+                if self.needed.contains(&id) {
+                    let (requirement, (commit, predicate)) = self.proven.get(&id)?;
+                    premises.push(Some(load(commit, *predicate)?));
+                    evidence.composed_from.push(*requirement);
+                } else {
+                    premises.push(None);
+                    evidence.inferred_total.push(id);
+                }
+            }
+            group.attempt =
+                if group
                     .caller
-                    .proves(context.candidate, obligation.function, &premises, goal);
-            group.proved = Some(proved);
-            proved
-        };
-        proved.then(|| {
-            verified
-                .iter()
-                .map(|(requirement, _)| *requirement)
-                .collect()
-        })
+                    .proves(context.candidate, obligation.function, &premises, goal)
+                {
+                    Attempt::Proved(evidence)
+                } else {
+                    Attempt::Rejected
+                };
+        }
+        match &group.attempt {
+            Attempt::Proved(evidence) => Some(evidence),
+            _ => None,
+        }
     }
 }
