@@ -3319,17 +3319,24 @@ fn independent_components_share_one_public_record_declaration() {
 fn a_public_record_can_extend_across_a_module_dependency_cycle() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("project.spg.json");
-    let write_schema = |file: &str, append: bool, enabled: bool| {
+    let write_schema = |file: &str, owned: bool, append: bool, enabled: bool| {
         let mut component = json!({"format":1,"nodes":{
-            "1":{"kind":"module","name":"requests","functions":[],"exports":[],"records":[2]},
+            "1":{"kind":"module","name":"requests","functions":[10],"exports":[10]},
             "2":{"kind":"record_type","name":"request","fields":[3]},
             "3":{"kind":"record_field","name":"policy","ty":{"record":5}},
             "4":{"kind":"module","name":"policies","functions":[],"exports":[],"records":[5,6]},
             "5":{"kind":"record_type","name":"policy","fields":[9]},
             "6":{"kind":"record_type","name":"pending","fields":[7]},
             "7":{"kind":"record_field","name":"request","ty":{"record":2}},
-            "9":{"kind":"record_field","name":"enabled","ty":"bool","default":enabled}
+            "9":{"kind":"record_field","name":"enabled","ty":"bool","default":enabled},
+            "10":{"kind":"function","name":"retain","params":[11],"body":12,"result":13,"returns":{"record":2}},
+            "11":{"kind":"parameter","name":"request","ty":{"record":2}},
+            "12":{"kind":"block","statements":[]},
+            "13":{"kind":"read","binding":11}
         }});
+        if owned {
+            component["nodes"]["1"]["records"] = json!([2]);
+        }
         if append {
             component["nodes"]["2"]["fields"] = json!([3, 8]);
             component["nodes"]["8"] =
@@ -3339,9 +3346,10 @@ fn a_public_record_can_extend_across_a_module_dependency_cycle() {
         fs::write(dir.path().join(file), &bytes).unwrap();
         json!({"component":file,"sha256":super::sha256(&bytes)})
     };
-    let original = write_schema("original.component.json", false, true);
-    let next = write_schema("next.component.json", true, true);
-    let changed_dependency = write_schema("changed.component.json", true, false);
+    let original = write_schema("original.component.json", false, false, true);
+    let owned = write_schema("owned.component.json", true, false, true);
+    let next = write_schema("next.component.json", true, true, true);
+    let changed_dependency = write_schema("changed.component.json", true, true, false);
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-11-25");
     let (error, receipt) = tool(
@@ -3352,12 +3360,20 @@ fn a_public_record_can_extend_across_a_module_dependency_cycle() {
         ]}),
     );
     assert!(!error, "{receipt}");
-    let before = fs::read(&path).unwrap();
     let (error, receipt) = tool(
         &mut mcp,
         "apply",
         json!({"revision":1,"edits":[
-            {"op":"update_module","module":"requests","from":original,"to":changed_dependency}
+            {"op":"update_module","module":"requests","from":original,"to":owned}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    let before = fs::read(&path).unwrap();
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"update_module","module":"requests","from":owned,"to":changed_dependency}
         ]}),
     );
     assert!(error, "{receipt}");
@@ -3366,14 +3382,14 @@ fn a_public_record_can_extend_across_a_module_dependency_cycle() {
     let (error, receipt) = tool(
         &mut mcp,
         "apply",
-        json!({"revision":1,"edits":[
-            {"op":"update_module","module":"requests","from":original,"to":next}
+        json!({"revision":2,"edits":[
+            {"op":"update_module","module":"requests","from":owned,"to":next}
         ]}),
     );
     assert!(!error, "{receipt}");
     assert_eq!(
         receipt["refactorings"][0]["updated_module"]["reused_nodes"],
-        8
+        12
     );
     let before: Value = serde_json::from_slice(&before).unwrap();
     let after: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();

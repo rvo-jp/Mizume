@@ -128,7 +128,7 @@ pub(crate) fn update_component(
         if let Some(&new) = to.declarations.get(symbol)
             && previous.nodes.contains(&old)
             && next.nodes.contains(&new)
-            && !old_shared.contains(&old)
+            && (next_owned.contains(&new) || !old_shared.contains(&old))
             && !new_shared.contains(&new)
             && same_declaration(&from.graph.nodes[&old], &to.graph.nodes[&new])
         {

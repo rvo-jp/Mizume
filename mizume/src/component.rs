@@ -104,8 +104,8 @@ impl Binding {
             }
             Self::RecordFieldType { record, field } => {
                 return match record_field_type(graph, module.record(record)?, field)? {
-                    Type::Choice(id) | Type::Sum(id) | Type::Record(id) => Some(id),
-                    _ => None,
+                    Type::Choice(id) | Type::Sum(id) => Some(id),
+                    ty => ty.record_id(),
                 };
             }
             Self::RecordFieldVariant {
