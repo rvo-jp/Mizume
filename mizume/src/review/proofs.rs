@@ -8,12 +8,12 @@ use crate::{
     kernel::{Outcome, failure},
     model::{
         ApprovedPostcondition, DeterminedResult, EdgeKind, Graph, Id, Node, PredicateObservation,
-        RecordFrame,
+        RecordFrame, ResultEquation,
     },
     model::{same_function_dependencies, same_function_slice},
     native::equivalence::{
-        DeterminationVerifier, Postcondition, proves_same_result, verify_pinned_postcondition,
-        verify_record_frame,
+        DeterminationVerifier, Postcondition, proves_same_result, supports_scalar_comparison,
+        verify_pinned_postcondition, verify_record_frame,
     },
 };
 use composition::Composition;
@@ -476,6 +476,7 @@ pub(crate) fn check_postconditions(
         None
     };
     let mut determinations = DeterminationVerifier::new(candidate);
+    let mut equations = BTreeMap::new();
     let mut evaluate = |context: &mut CheckContext<'_>, position: usize, in_order: bool| {
         let obligation = &applicable[position];
         let Obligation {
@@ -494,6 +495,23 @@ pub(crate) fn check_postconditions(
                 pinned_predicate,
                 observes,
             } => {
+                let exact_equation = equations
+                    .entry(*pinned_predicate)
+                    .or_insert_with(|| {
+                        ResultEquation::read(candidate, *pinned_predicate)
+                            .filter(|_| supports_scalar_comparison(candidate, *pinned_predicate))
+                    })
+                    .as_ref()
+                    .and_then(|equation| equation.bind(candidate, function, observes))
+                    .is_some_and(|bound| bound.matches_scalar_body(candidate, function));
+                let result = if exact_equation {
+                    Postcondition::Satisfied
+                } else {
+                    verify_pinned_postcondition(candidate, *pinned_predicate, function, observes)
+                        .unwrap_or(Postcondition::Inconclusive {
+                            reason: "approved_predicate_unavailable",
+                        })
+                };
                 return Check {
                     requirement,
                     function,
@@ -501,15 +519,7 @@ pub(crate) fn check_postconditions(
                     condition: condition.clone(),
                     reused: false,
                     composition: None,
-                    result: verify_pinned_postcondition(
-                        candidate,
-                        *pinned_predicate,
-                        function,
-                        observes,
-                    )
-                    .unwrap_or(Postcondition::Inconclusive {
-                        reason: "approved_predicate_unavailable",
-                    }),
+                    result,
                 };
             }
             Condition::Determined(_) => {

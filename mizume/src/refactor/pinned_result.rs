@@ -3,8 +3,7 @@ use crate::{
     check::validate,
     kernel::{Outcome, failure, insert_node},
     model::{
-        ApprovedPostcondition, FieldValue, Graph, Id, Node, Operator, PredicateArgument,
-        PredicateObservation, predicate_arguments,
+        ApprovedPostcondition, FieldValue, Graph, Id, Node, PredicateObservation, ResultEquation,
     },
     native::equivalence::supports_scalar_comparison,
 };
@@ -60,34 +59,9 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
     };
     let scope = *scope;
     let predicate = pinned_predicate.function;
-    let Node::Function {
-        params,
-        body,
-        result,
-        ..
-    } = &graph.nodes[&predicate]
-    else {
-        return Err(unsupported(requirement));
-    };
-    let Node::Binary {
-        op: Operator::Equal | Operator::SizeEqual,
-        left,
-        right,
-    } = &graph.nodes[result]
-    else {
-        return Err(unsupported(requirement));
-    };
-    if !matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
-        || !supports_scalar_comparison(graph, predicate)
-    {
-        return Err(unsupported(requirement));
-    }
-    let equation = Equation {
-        requirement,
-        params,
-        operands: [*left, *right],
-        observes,
-    };
+    let equation = ResultEquation::read(graph, predicate)
+        .filter(|_| supports_scalar_comparison(graph, predicate))
+        .ok_or_else(|| unsupported(requirement))?;
     let mut unfinished = approval
         .requirement_targets(graph)
         .expect("requirement node")
@@ -105,10 +79,17 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
         )
     })?;
     let mut trial = graph.clone();
-    let (calculation, field) = equation.install(graph, &mut trial, first)?;
+    let field = install(graph, &mut trial, first, &equation, observes, requirement)?;
     let mut completed_functions = 1;
     for function in unfinished {
-        equation.install(graph, &mut trial, function)?;
+        install(
+            graph,
+            &mut trial,
+            function,
+            &equation,
+            observes,
+            requirement,
+        )?;
         completed_functions += 1;
     }
     let scope = if matches!(&graph.nodes[&scope], Node::Module { .. }) {
@@ -119,6 +100,7 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
     } else {
         CompletedScope::Function { function: first }
     };
+    let calculation = equation.calculation;
     validate(&trial)?;
     *graph = trial;
     Ok(Completion {
@@ -137,78 +119,60 @@ fn unsupported(requirement: Id) -> crate::kernel::Failure {
     )
 }
 
-struct Equation<'a> {
+fn install(
+    graph: &Graph,
+    trial: &mut Graph,
+    function: Id,
+    equation: &ResultEquation<'_>,
+    observes: &[PredicateObservation],
     requirement: Id,
-    params: &'a [Id],
-    operands: [Id; 2],
-    observes: &'a [PredicateObservation],
-}
-
-impl Equation<'_> {
-    fn install(&self, graph: &Graph, trial: &mut Graph, function: Id) -> Outcome<(Id, Option<Id>)> {
-        let unsupported = || unsupported(self.requirement);
-        let Node::Function {
-            params,
-            result: hole,
-            returns,
-            ..
-        } = &graph.nodes[&function]
-        else {
-            unreachable!("a checked obligation selects public functions");
+) -> Outcome<Option<Id>> {
+    let Node::Function {
+        result: hole,
+        returns,
+        ..
+    } = &graph.nodes[&function]
+    else {
+        unreachable!("a checked obligation selects public functions");
+    };
+    let equation = equation
+        .bind(graph, function, observes)
+        .ok_or_else(|| unsupported(requirement))?;
+    let mut call = Node::Call {
+        function: equation.calculation,
+        args: equation.arguments.clone(),
+    };
+    let mut mapped = BTreeMap::new();
+    for argument in equation.arguments.values() {
+        let input = &equation.inputs[&argument];
+        let read = insert_node(
+            trial,
+            Node::Read {
+                binding: input.parameter,
+            },
+        )?;
+        let value = match input.field {
+            Some(field) => insert_node(trial, Node::RecordGet { value: read, field })?,
+            None => read,
         };
-        let bindings =
-            predicate_arguments(graph, function, self.observes).ok_or_else(unsupported)?;
-        let read = |id| -> Option<PredicateArgument> {
-            let Node::Read { binding } = graph.nodes.get(&id)? else {
-                return None;
-            };
-            bindings
-                .get(self.params.iter().position(|id| id == binding)?)
-                .copied()
-        };
-        let output = |id| read(id).filter(|binding| binding.parameter.is_none());
-        let [left, right] = self.operands;
-        let (observed, expression) = match (output(left), output(right)) {
-            (Some(result), None) => (result, right),
-            (None, Some(result)) => (result, left),
-            _ => return Err(unsupported()),
-        };
-        let Node::Call {
-            function: calculation,
-            args,
-        } = &graph.nodes[&expression]
-        else {
-            return Err(unsupported());
-        };
-        let mut call = graph.nodes[&expression].clone();
-        let mut mapped = BTreeMap::new();
-        for argument in args.values() {
-            let binding = read(argument).ok_or_else(unsupported)?;
-            let parameter = params[binding.parameter.ok_or_else(unsupported)?];
-            let read = insert_node(trial, Node::Read { binding: parameter })?;
-            let value = match binding.field {
-                Some(field) => insert_node(trial, Node::RecordGet { value: read, field })?,
-                None => read,
-            };
-            mapped.insert(argument, value);
-        }
-        call.map_ids(|id| mapped.get(&id).copied().unwrap_or(id));
-        let result = if let Some(field) = observed.field {
-            let record = returns.record_id().expect("checked record projection");
-            let from = frame_input(graph, function, field)?;
-            let base = insert_node(trial, Node::Read { binding: from })?;
-            let value = insert_node(trial, call)?;
-            Node::RecordUpdate {
-                record,
-                base,
-                fields: vec![FieldValue { field, value }],
-            }
-        } else {
-            call
-        };
-        trial.nodes.insert(*hole, result);
-        Ok((*calculation, observed.field))
+        mapped.insert(argument, value);
     }
+    call.map_ids(|id| mapped.get(&id).copied().unwrap_or(id));
+    let result = if let Some(field) = equation.field {
+        let record = returns.record_id().expect("checked record projection");
+        let from = frame_input(graph, function, field)?;
+        let base = insert_node(trial, Node::Read { binding: from })?;
+        let value = insert_node(trial, call)?;
+        Node::RecordUpdate {
+            record,
+            base,
+            fields: vec![FieldValue { field, value }],
+        }
+    } else {
+        call
+    };
+    trial.nodes.insert(*hole, result);
+    Ok(equation.field)
 }
 
 fn frame_input(graph: &Graph, function: Id, field: Id) -> Outcome<Id> {

@@ -2217,10 +2217,12 @@ fn a_module_equation_completes_exports_by_role_and_checks_future_exports() {
         "22":{"kind":"parameter","name":"records","ty":"i32","role":1},
         "23":{"kind":"block","statements":[]},
         "24":{"kind":"hole","ty":"i32"},
-        "30":{"kind":"function","name":"unverified","params":[31],"body":32,"result":33,"returns":"i32"},
+        "30":{"kind":"function","name":"unverified","params":[31,34],"body":32,"result":33,"returns":"i32"},
         "31":{"kind":"parameter","name":"count","ty":"i32","role":1},
         "32":{"kind":"block","statements":[]},
-        "33":{"kind":"i32","value":0},
+        "33":{"kind":"call","function":49,"args":[35]},
+        "34":{"kind":"parameter","name":"tracking","ty":"i32"},
+        "35":{"kind":"read","binding":34},
         "40":{"kind":"module","name":"rule","functions":[41,49],"exports":[41,49]},
         "41":{"kind":"function","name":"scaled","params":[42,43],"body":44,"result":45,"returns":"bool"},
         "42":{"kind":"parameter","name":"amount","ty":"i32"},
@@ -2287,6 +2289,23 @@ fn a_module_equation_completes_exports_by_role_and_checks_future_exports() {
     let derived = &completed["refactorings"][0]["completed_pinned_result"];
     assert_eq!(derived["completed_functions"], 2);
     assert_eq!(derived["calculation"], symbols["49"]);
+    let without_solver = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("call")
+        .arg(&path)
+        .args(["verify", "{}"])
+        .env("MIZUME_Z3", dir.path().join("solver-missing"))
+        .output()
+        .unwrap();
+    assert!(without_solver.status.success(), "{without_solver:?}");
+    let checked: Value = serde_json::from_slice(&without_solver.stdout).unwrap();
+    let properties = checked["postconditions"].as_array().unwrap();
+    assert_eq!(properties.len(), 2, "{checked}");
+    assert!(
+        properties
+            .iter()
+            .all(|check| check["status"] == "satisfied"),
+        "{checked}"
+    );
     let before = std::fs::read(&path).unwrap();
     let (error, rejected) = tool(
         &mut mcp,

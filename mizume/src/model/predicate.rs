@@ -1,3 +1,6 @@
+mod equation;
+pub(crate) use equation::ResultEquation;
+
 use super::{Graph, Id, Node, Type, dependencies};
 use serde::{Deserialize, Serialize};
 
